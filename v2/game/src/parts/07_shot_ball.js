@@ -1,0 +1,91 @@
+
+// ================= 出手與球物理 =================
+function notifyShot(shooter) { for (const q of opp(shooter)) { if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = A ? secTo(A, A.ev.rel ? 'rel' : 'apex') : 0.5; q.contestT = Math.max(0.03, rel - 0.42 + rand(0.0, 0.16) * D().react); q.contestOf = shooter; } } }
+function meterFlash(kind) { S.meterHold = 0.55; const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
+function releaseShot(p) {
+  p.released = true; const kind = p.shotKind, bx = basketX(p.team), s = S.attack[p.team], b = p.A.bl, from = V3(b.x, b.y, b.z), d = hyp(p.pos.x - bx, p.pos.z), three = kind === 'jump' && isThreeSpot(p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, p.team), [nd, cd] = nearestOpp(p), user = isUser(p), q = p.sh;
+  let prob = shotProb(p, d, kind === 'hook' ? cd * 1.6 : cd, three, kind); p.shotGrade = null; p.timingErr = 0;
+  if (kind === 'jump') {
+    if (user && q) { const err = (q.up ?? q.t) - q.T; p.timingErr = err; if (Math.abs(err) <= q.win) { p.shotGrade = 'perfect'; tutEv('perfect'); prob = cd < 0.9 ? 0.72 : cd < 1.5 ? 0.88 : 0.97; if (d > 8.6) prob *= 0.8; meterFlash('perfect'); } else if (Math.abs(err) <= q.win * 2.3) { p.shotGrade = 'good'; prob += 0.05; meterFlash('good'); } else { p.shotGrade = 'bad'; prob *= 0.45; meterFlash('bad'); } }
+    else prob += (D().ai - 1) * 0.6 + rand(-0.03, 0.03);
+    if (p.fade) prob += cd < 1.4 ? 0.06 : -0.04;
+  } else if (p.team === 1) prob += (D().ai - 1) * 0.4;
+  let fouled = false; if (nd && !p.fade && cd < 0.85 && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (kind === 'jump' ? 0.2 : 0.26) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc) { fouled = true; prob -= 0.12; } }
+  prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 0.97 : 0.95); let make = Math.random() < prob; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
+  (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), make, team: p.team, res: null, y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2) }); ball.shotRec = window.__shots[window.__shots.length - 1];
+  const rimC = V3(bx, RIM_H, 0), tgt = rimC.clone(), toShooter = V3(from.x - bx, 0, from.z); if (toShooter.length() < 0.05) toShooter.set(-s, 0, 0); toShooter.normalize(); const perp = V3(-toShooter.z, 0, toShooter.x);
+  if (make) { tgt.x += rand(-0.03, 0.03); tgt.z += rand(-0.03, 0.03); }
+  else if (kind === 'jump' && p.shotGrade && p.shotGrade !== 'perfect') { const m = rand(0.2, 0.3) + (d > 9 ? rand(0, 0.5) : 0); tgt.addScaledVector(toShooter, p.timingErr < 0 ? m : -m).addScaledVector(perp, rand(-0.06, 0.06)); }
+  else if (kind === 'jump' && p.shotGrade === 'perfect') tgt.addScaledVector(perp, rand(0.17, 0.22) * (Math.random() < 0.5 ? 1 : -1));
+  else { const r = Math.random(), m = (kind === 'layup' ? rand(0.26, 0.34) : rand(0.19, 0.3)) + (d > 9 ? rand(0, 0.8) : 0); if (r < 0.45) tgt.addScaledVector(toShooter, m); else if (r < 0.8) tgt.addScaledVector(toShooter, -m); else tgt.addScaledVector(perp, m * (Math.random() < 0.5 ? 1 : -1)); }
+  S.stats[p.team].fga++; p.st.fga++; if (three) { S.stats[p.team].tpa++; p.st.tpa++; } ball.hRec = { team: p.team, num: p.num, dep: HX - p.pos.x * s, v: p.pos.z * s, three, made: false }; (S.shots = S.shots || []).push(ball.hRec);
+  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, buzzer: S.clock < 1.2 }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5;
+  if (kind === 'dunk') {
+    ball.pos.set(bx + clamp(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + 0.06), clamp(from.z, -0.1, 0.1)); ball.vel.set((bx - ball.pos.x) * 3, make ? -7 : 2.4, -ball.pos.z * 3); if (!make) ball.vel.addScaledVector(toShooter, 2.6); ball.prevY = ball.pos.y;
+    if (make) say(p.dunk ? pick([DUNKS[p.dunk.style][0] + '！', '一記' + DUNKS[p.dunk.style][0] + '！']) : '灌籃！', 2); sfx.rim(1); sfx.board(1); if (make) sfx.cheer(1); stage.cheer(1); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p);
+  } else if (kind === 'layup') { const hl = hyp(from.x - bx, from.z); ball.vel.copy(launch(from, tgt, hl < 0.5 ? 0.22 : 0.34)); if (hl > 0.55 && Math.abs(from.z) > 0.25 && Math.abs(from.x) < BOARD_X - 0.1 && make && Math.random() < 0.6) bankShot(from, s); }
+  else if (kind === 'hook') ball.vel.copy(launch(from, tgt, 0.75)); else ball.vel.copy(launch(from, tgt, 0.95 + 0.115 * d));
+  if (fouled) callFoul(nd, p, 'shoot', three ? 3 : 2);
+}
+// 擦板：算出打板點，讓球經籃板反彈後剛好落進籃框
+function bankShot(from, s) {
+  const plane = BOARD_X - BALL_R, bx = s * BASKET_X; let best = null;
+  for (let ty = RIM_H + 0.32; ty <= RIM_H + 0.62; ty += 0.05) for (let t1 = 0.18; t1 < 0.6; t1 += 0.03) { const dx = plane - from.x * s; if (dx <= 0.05) return; const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1; const rx = -vx * 0.6 * 0.92, vy2 = vyi * 0.92, dist = plane - BASKET_X, t2 = dist / -rx, y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2, err = Math.abs(y2 - (RIM_H + 0.05)); if (vy2 - G * t2 > -0.8) continue; if (!best || err < best.err) best = { err, t1, t2, vx, vy, ty }; }
+  if (!best || best.err > 0.07) return; const T_ = best.t1 + best.t2 / 0.92; ball.vel.set(best.vx * s, best.vy, -from.z / T_);
+}
+const tmp = V3(), tmp2 = V3(), rimFlex = [0, 0];
+function collideRims() {
+  for (const s of [-1, 1]) {
+    const cx = s * BASKET_X, dx = ball.pos.x - cx, dz = ball.pos.z, hd = hyp(dx, dz);
+    if (hd > 1e-5 && Math.abs(ball.pos.y - RIM_H) < 0.3) { tmp.set(cx + dx / hd * RIM_R, RIM_H, dz / hd * RIM_R); tmp2.copy(ball.pos).sub(tmp); const dist = tmp2.length(), minD = BALL_R + 0.009; if (dist < minD && !(ball.shot && ball.shot.kind === 'dunk' && !ball.missed && ball.vel.y < -3)) { tmp2.divideScalar(dist); ball.pos.copy(tmp).addScaledVector(tmp2, minD); const vn = ball.vel.dot(tmp2); if (vn < 0) { ball.vel.addScaledVector(tmp2, -1.55 * vn); ball.vel.multiplyScalar(0.9); if (ball.rimT <= 0) { sfx.rim(clamp(-vn / 4, 0.2, 1)); ball.rimT = 0.12; rimFlex[s > 0 ? 1 : 0] = Math.max(rimFlex[s > 0 ? 1 : 0], 0.16); } } ball.rimTouched = true; if (ball.state === 'shot') ball.missed = true; } }
+    const x0 = s > 0 ? BOARD_X : -BOARD_X - 0.03, x1 = x0 + 0.03; tmp.set(clamp(ball.pos.x, x0, x1), clamp(ball.pos.y, BOARD_BOTTOM, BOARD_BOTTOM + BOARD_H), clamp(ball.pos.z, -BOARD_W / 2, BOARD_W / 2)); tmp2.copy(ball.pos).sub(tmp); const bd = tmp2.length();
+    if (bd < BALL_R) { if (bd < 1e-5) tmp2.set(-s, 0, 0); else tmp2.divideScalar(bd); ball.pos.copy(tmp).addScaledVector(tmp2, BALL_R); const vn = ball.vel.dot(tmp2); if (vn < 0) { ball.vel.addScaledVector(tmp2, -1.6 * vn); ball.vel.multiplyScalar(0.92); if (ball.boardT <= 0) { sfx.board(clamp(-vn / 5, 0.2, 1)); ball.boardT = 0.12; } } if (ball.state === 'shot' && ball.shot.kind !== 'layup') ball.missed = true; }
+    if (Math.abs(ball.pos.z) < 0.25 && s * ball.pos.x > BOARD_X && s * ball.pos.x < HX + 2.9 && Math.abs(ball.pos.y - (BOARD_BOTTOM + BOARD_H / 2 + 0.1)) < 0.22) ball.vel.y = -Math.abs(ball.vel.y) * 0.5;
+    if (hd < RIM_R && ball.pos.y < RIM_H - 0.05 && ball.pos.y > RIM_H - 0.5) { if (ball.vel.y < -2.4) ball.vel.y += (-2.4 - ball.vel.y) * 0.3; ball.vel.x *= 0.9; ball.vel.z *= 0.9; ball.vel.x += (cx - ball.pos.x) * 0.15; ball.vel.z += (-ball.pos.z) * 0.15; }
+  }
+}
+function stepBall(dt) {
+  ball.rimT -= dt; ball.boardT -= dt;
+  if (ball.state === 'held') { const b = ball.holder.A.bl; ball.pos.set(b.x, b.y, b.z); ball.vel.set(b.vx || 0, b.vy || 0, b.vz || 0); if (ball.holder.pathRel) { ball.holder.pathRel = false; if (!ball.holder.released) releaseShot(ball.holder); } return; }
+  if (ball.state === 'toss' && ball.pos.y < 1.75 && ball.vel.y <= 0) { ball.vel.set(0, 0, 0); return; }
+  const n = 4, h = dt / n;
+  for (let i = 0; i < n; i++) {
+    ball.prevY = ball.pos.y; ball.vel.y -= G * h; ball.pos.addScaledVector(ball.vel, h); collideRims();
+    if (ball.prevY >= RIM_H && ball.pos.y < RIM_H && ball.vel.y < 0) for (const s of [-1, 1]) if (hyp(ball.pos.x - s * BASKET_X, ball.pos.z) < RIM_R - 0.035) scored(s);
+    if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; if (ball.vel.y < -0.6) sfx.bounce(clamp(-ball.vel.y / 6, 0.1, 0.8)); ball.vel.y = -ball.vel.y * 0.76; ball.vel.x *= 0.88; ball.vel.z *= 0.88; if (Math.abs(ball.vel.y) < 0.4) ball.vel.y = 0; if (ball.state === 'shot') { ball.missed = true; ball.state = 'loose'; } if (ball.state === 'pass') { if (ball.pass && ball.pass.bounce && !ball.pass.bounced) ball.pass.bounced = true; else ball.state = 'loose'; } if (S.phase === 'live' && (Math.abs(ball.pos.x) > HX || Math.abs(ball.pos.z) > HZ)) outOfBounds(ball.pos.x, ball.pos.z, ball.lastTeam); }
+    if (ball.pos.y <= BALL_R + 0.001) { const f = Math.max(0, 1 - 0.7 * h); ball.vel.x *= f; ball.vel.z *= f; }
+    if (Math.abs(ball.pos.z) > HZ + 1.9 && ball.pos.y < 1.0) { ball.pos.z = Math.sign(ball.pos.z) * (HZ + 1.9); ball.vel.z *= -0.4; } if (Math.abs(ball.pos.x) > 18.5) { ball.pos.x = Math.sign(ball.pos.x) * 18.5; ball.vel.x *= -0.4; } if (Math.abs(ball.pos.z) > 10.8) { ball.pos.z = Math.sign(ball.pos.z) * 10.8; ball.vel.z *= -0.4; }
+  }
+  if (ball.state === 'shot' && ball.shot.kind !== 'ft') {
+    const sh = ball.shot; sh.t += dt;
+    for (const q of opp(sh.shooter)) { if (!airborne(q) || sh.tried.has(q)) continue; const hd = topHand(q), dH = hd.distanceTo(ball.pos);
+      if (sh.t > 0.3 && ball.vel.y < 0 && !ball.missed && ball.pos.y > RIM_H + 0.08 && dH < 0.3 && hyp(ball.pos.x - basketX(sh.team), ball.pos.z) < 1.6) { sh.tried.add(q); goaltend(sh, q); return; }
+      if (sh.t < 0.4 && dH < 0.36) { sh.tried.add(q); if (Math.random() < 0.5 * q.blk * (sh.kind === 'dunk' ? 0.35 : sh.kind === 'layup' ? 0.7 : 1)) { const bx = basketX(sh.team), away = V3(ball.pos.x - bx, 0, ball.pos.z).normalize(); ball.vel.set(away.x * rand(3, 5) + rand(-2, 2), rand(0, 2.2), away.z * rand(3, 5) + rand(-2, 2)); ball.state = 'loose'; ball.missed = true; ball.lastTeam = q.team; S.stats[q.team].blk++; q.st.blk++; msg('火鍋！', 'big'); sfx.board(0.8); sfx.oh(); if (q.team === 0) buzz(40); break; } } }
+  }
+  if (ball.state === 'pass') {
+    const ps = ball.pass; ps.t += dt;
+    for (const q of opp(ps.from)) { if (ps.tried.has(q)) continue; if (hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < 0.6 && ball.pos.y < q.reach + 0.1 + q.jy) { ps.tried.add(q); if (Math.random() < 0.12 * q.def / (ps.from.pass || 1) * (q.team === 1 ? D().steal : 1)) { S.stats[q.team].stl++; q.st.stl++; S.stats[ps.from.team].tov++; ps.from.st.tov++; msg('抄截！'); sfx.steal(); sfx.oh(); giveBall(q, 'steal'); return; } } }
+    const t = ps.to; if (ps.lob) { if (airborne(t) && topHand(t).distanceTo(ball.pos) < 0.42) { oopCatch(t); return; } } else { const near = chest(t).distanceTo(ball.pos), left = ps.T - ps.t; if (near < 0.62 || (left < 0.02 && near < 0.95)) { giveBall(t, 'pass'); return; } for (const o of teams[ps.from.team]) if (o !== t && o !== ps.from && ps.t > ps.T && chest(o).distanceTo(ball.pos) < 0.6) { giveBall(o, 'pass'); return; } }
+    if (ps.t > ps.T + 0.45) ball.state = 'loose';
+  }
+  if (ball.state === 'loose' || ball.state === 'shot') tryGrab();
+}
+const chest = p => p.A ? V3(p.A.body.P[BN.UpperChest * 3] + Math.sin(p.facing) * 0.28, p.A.body.P[BN.UpperChest * 3 + 1] - 0.12, p.A.body.P[BN.UpperChest * 3 + 2] + Math.cos(p.facing) * 0.28) : V3(p.pos.x, 1.3 * p.scale, p.pos.z);
+const _th = [new Float32Array(3), new Float32Array(3)];
+function topHand(p) { p.A.palm(0, _th[0]); p.A.palm(1, _th[1]); const h = _th[0][1] > _th[1][1] ? _th[0] : _th[1]; return V3(h[0], h[1] + 0.06, h[2]); }
+function oopCatch(t) { const o = t.oop; t.oop = null; giveBall(t, 'pass'); msg('空中接力！', 'big'); t.oopGo = true; const e = t.act; if (e) { dunkFromAir(t, o); } }
+// 抓球：搶籃板動作在「抓到」那一格由動作決定；其餘情況手搆得到就抓
+function tryGrab() {
+  if (S.phase === 'ft' || S.pendingFT) return; if (ball.state === 'shot' && !(ball.missed && ball.vel.y < 0) && ball.pos.y > 2.0) return; if (S.phase !== 'live' && S.phase !== 'tipoff') return;
+  if (ball.state === 'shot') { const bx = Math.sign(ball.pos.x) * BASKET_X; if (hyp(ball.pos.x - bx, ball.pos.z) < 0.5 && ball.pos.y > RIM_H - 0.15) return; }
+  let best = null, bd = 1e9;
+  for (const p of players) {
+    if (p.noGrabT > 0 || !p.A || ['shoot', 'layup', 'dunk', 'hang', 'pass', 'fall'].includes(p.action)) continue; const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (d > 1.25) continue;
+    const grab = p.action === 'rebound' || p.action === 'pickup', A = p.act, hot = grab && A && Math.abs(A.ev.grab - p.A.an.f) < 1.6, h = topHand(p), dh = Math.min(h.distanceTo(ball.pos), chest(p).distanceTo(ball.pos)); let ok;
+    if (grab) ok = hot && dh < 0.62; else if (airborne(p)) ok = dh < 0.3; else ok = ball.pos.y > 0.55 && ball.pos.y < p.reach + 0.05 && d < 0.72 && (dh < 0.42 || d < 0.45) && hyp(ball.vel.x, ball.vel.z) < 9; if (!ok) continue;
+    const sc = dh - p.reb * 0.15 + rand(0, 0.1) - (p.boxing ? 0.08 : 0) + (p.boxedT > 0 ? 0.1 : 0) - (grab ? 0.25 : 0); if (sc < bd) { bd = sc; best = p; }
+  }
+  if (!best) return;
+  if ((ball.state === 'shot' || ball.missed) && best.boxedT > 0 && airborne(best)) { const bx = players.find(q => q.team !== best.team && q.boxing && hyp(q.pos.x - best.pos.x, q.pos.z - best.pos.z) < 0.7 && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < hyp(best.pos.x - ball.pos.x, best.pos.z - ball.pos.z)); if (bx && Math.random() < 0.35) { ball.state = 'loose'; callFoul(best, bx, 'loose'); return; } }
+  giveBall(best, (ball.state === 'shot' || ball.missed) ? 'rebound' : 'loose');
+}

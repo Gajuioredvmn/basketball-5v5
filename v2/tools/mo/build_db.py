@@ -38,12 +38,19 @@ def main():
     F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H')
     import actions; actions.build(add, cmu, cal_of, sm, smcal)
     write()
+def ctype(e, r, a, k, h):   # 換手方式：x 體前、l 胯下、b 背後、s 轉身
+    if e['name'] in ('102_11', '102_12', '102_15'): return 's'
+    if 'pick2back' in e['name']: return 'b'
+    o = e['c']; n = len(o.D); r, k = int(round(r)), int(round(k))
+    if r < 0 or k >= n: return 'x'
+    P = fkD(o.D, o.hips); m = (r + k) // 2; hd = heading(o.D)[m]; mid = (palm(o, a, P)[r] + palm(o, h, P)[k]) / 2 - P[m, 0]; z = lambda v: np.sin(hd) * v[0] + np.cos(hd) * v[2]; zl, zr = z(P[m, BI['LToe']] - P[m, 0]), z(P[m, BI['RToe']] - P[m, 0])
+    return 'l' if abs(z(mid)) < .24 and max(zl, zr) > .33 and min(zl, zr) < -.1 else 'x'
 def write():
     from qa import spikes
     for e in ALL:
         s = spikes(e['c'].D, 30, 1700); 
         if s: print('  尖峰', e['name'], len(s), s[:3])
-    Q, HP, RT, KB, meta = [], [], [], [], []; s = 0
+    Q, HP, RT, KB, meta, BL, WB = [], [], [], [], [], [], []; s = 0
     for e in ALL:
         c = e['c']; n = len(c.D); h = c.hips; hd = np.unwrap(heading(c.D)); pad = lambda x, m=12: np.pad(x, [(m, m)] + [(0, 0)] * (x.ndim - 1), mode='reflect', reflect_type='odd'); cut = lambda x, m=12: x[m:-m]
         if n > 13: rx = cut(gf(pad(h[:, [0, 2]]), 2.6, axis=0)); ry = cut(gf(pad(hd), 4.0))
@@ -51,13 +58,17 @@ def write():
         rx0 = rx - (rx[0] + rx[-1]) / 2 if n < 3000 else rx - rx.mean(0); iy = qaxis([0, 1, 0], -ry); D_ = c.D.copy(); L_ = locals_(D_); L_[:, 0] = qmul(iy, D_[:, 0]); off = h - np.stack([rx[:, 0], 0 * ry, rx[:, 1]], 1); lo = qrot(iy, off)
         L_ = np.where(L_[..., 3:4] < 0, -L_, L_); Q.append(np.round(L_[..., :3] * 8192).astype(np.int16)); HP.append(np.round(lo * 4000).astype(np.int16)); RT.append(np.column_stack([np.round(rx0 * 2000), np.round(np.arctan2(np.sin(ry), np.cos(ry)) * 10000)]).astype(np.int16)); KB.append((c.K[:, 0] * 1 + c.K[:, 1] * 2).astype(np.uint8))
         m = dict(n=e['name'], s=s, l=n, t=e['sets']); 
-        if e['ev']: m['ev'] = [[round(float(a), 1), x, round(float(b), 1), y] for a, x, b, y in e['ev']]
+        if e['ev']: m['ev'] = [[round(float(a), 1), x, round(float(b), 1), y] + ([ctype(e, a, x, b, y)] if x != y else []) for a, x, b, y in e['ev']]
         if e['info']: m['i'] = e['info']
+        if e.get('ball'):
+            bl, w = e['ball']; loc = qrot(iy, bl - np.stack([rx[:, 0], 0 * ry, rx[:, 1]], 1)); BL.append(np.round(loc * 4000).astype(np.int16)); WB.append((np.round(np.clip(w[:, 0], 0, 1) * 15) + 16 * np.round(np.clip(w[:, 1], 0, 1) * 15)).astype(np.uint8)); m['b'] = sum(len(x) for x in BL[:-1])
         meta.append(m); s += n
     Q = np.concatenate(Q).reshape(s, -1); HP = np.concatenate(HP); RT = np.concatenate(RT); KB = np.concatenate(KB); X = np.column_stack([Q, HP, RT]); d = np.diff(X, axis=0, prepend=np.zeros((1, X.shape[1]), np.int16)).astype(np.int16)
     z = ((d.astype(np.int32) << 1) ^ (d.astype(np.int32) >> 15)).astype(np.uint16); lo, hi = (z & 255).astype(np.uint8).T.tobytes(), (z >> 8).astype(np.uint8).T.tobytes()   # 差分＋zigzag＋高低位元組分開，壓縮率好
-    raw = lo + hi + KB.tobytes(); co = zlib.compressobj(9, zlib.DEFLATED, -15); comp = co.compress(raw) + co.flush(); js = json.dumps(dict(N=s, C=X.shape[1], clips=meta), separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
+    bl = np.concatenate(BL) if BL else np.zeros((0, 3), np.int16); db = np.diff(bl, axis=0, prepend=np.zeros((1, 3), np.int16)).astype(np.int16); zb = ((db.astype(np.int32) << 1) ^ (db.astype(np.int32) >> 15)).astype(np.uint16); wb = np.concatenate(WB) if WB else np.zeros(0, np.uint8)
+    raw = lo + hi + KB.tobytes() + (zb & 255).astype(np.uint8).T.tobytes() + (zb >> 8).astype(np.uint8).T.tobytes() + wb.tobytes(); co = zlib.compressobj(9, zlib.DEFLATED, -15); comp = co.compress(raw) + co.flush(); js = json.dumps(dict(N=s, C=X.shape[1], M=len(bl), clips=meta), separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
     open(OUT, 'wb').write(np.uint32(len(js)).tobytes() + js + comp); print('frames', s, f'{s/30:.0f}s', 'raw', len(raw) // 1024, 'KB → 檔案', os.path.getsize(OUT) // 1024, 'KB'); t = collections.Counter()
     for m in meta: t[m['t']] += m['l'] / 30
     print({k: round(v, 1) for k, v in t.items()})
-if __name__ == '__main__': import json; main()
+if __name__ == '__main__':
+    import build_db; build_db.main()

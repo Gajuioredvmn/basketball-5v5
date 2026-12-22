@@ -15,7 +15,7 @@ def load(n):
     d = f'/home/claude/work/chars/raw/{n}'; m = json.load(open(d + '/meta.json')); N = m['n']
     r = lambda f, t: np.fromfile(f'{d}/{f}.bin', t)
     return dict(name=n, dir=d, meta=m, pos=r('pos', np.float32).reshape(N, 3).astype(float), nor=r('nor', np.float32).reshape(N, 3).astype(float), uv=r('uv', np.float32).reshape(N, 2), idx=r('idx', np.uint32), jnt=r('jnt', np.uint32).reshape(N, 4), wgt=r('wgt', np.float32).reshape(N, 4).astype(float))
-def build(n, verbose=True):
+def build(n, verbose=True, nofing=False):
     c = load(n); P, m = c['pos'], c['meta']; N = len(P); IBM = np.array(m['ibm']).reshape(-1, 4, 4).transpose(0, 2, 1); G = np.linalg.inv(IBM); jp = {j: G[i][:3, 3] for i, j in enumerate(m['joints'])}
     J = np.array([jp[MESHY[b]] for b in BONES]); W = np.zeros((N, len(BONES))); jm = {i: BONES.index(b) for i, j in enumerate(m['joints']) for b in [k for k, v in MESHY.items() if v == j]}
     jm.update({m['joints'].index('head_end'): BI['Head'], m['joints'].index('headfront'): BI['Head']})
@@ -32,6 +32,9 @@ def build(n, verbose=True):
     for s, sg in (('L', 1), ('R', -1)):
         ax = np.array([sg, 0, 0.0]); ia, ifo, ih = BI[s + 'Arm'], BI[s + 'ForeArm'], BI[s + 'Hand']
         hv = np.where(WQ[:, ih] > .5)[0]; wrist = J[ih]
+        if nofing:   # 工作人員、吉祥物：不拆手指
+            fr = lambda v: v / np.linalg.norm(v); d_arm = J[ifo] - J[ia]; d_fore = J[ih] - J[ifo]; flat = np.array([d_arm[0], d_arm[1], 0]); R1 = qaxis([0, 0, 1.0], np.arctan2(flat[1] * sg, flat[0] * sg)); Ra = qmul(qbetween(qrot(R1, ax), fr(d_arm)), R1); Rf = qmul(qbetween(fr(d_arm), fr(d_fore)), Ra)
+            A[ia], A[ifo], A[ih] = Ra, Rf, Rf; c.setdefault('twist', {})[s] = 0.0; c.setdefault('fing', {})[s] = None; info[s] = (0, 0, 0); continue
         d0 = geo([hv[np.argmin(np.linalg.norm(Q[hv] - wrist, axis=1))]])
         # 找 5 個指尖：手掌區域裡、離手腕測地距離的區域最大值
         cand = hv[np.argsort(-d0[hv])]; scale = d0[hv].max()
@@ -79,6 +82,11 @@ def finish(c):
     c['pos'], c['nor'] = P, nor; Q[inv] = P
     for s, sg in (('L', 1), ('R', -1)):
         ifo, ih = BI[s + 'ForeArm'], BI[s + 'Hand']; el, wr = J[ifo], J[ih]; axb = fr(wr - el); ln = np.linalg.norm(wr - el)
+        if c['fing'][s] is None:
+            A[XI[s + 'ForeTw']] = A[ifo]; XJ[XI[s + 'ForeTw']] = el + (wr - el) * .5; t = ((P - el) @ axb) / ln; wt = XW[:, ifo] * sm(.15, .95, t); XW[:, XI[s + 'ForeTw']] = wt; XW[:, ifo] -= wt
+            for f in FING:
+                for q in '12': XJ[XI[s + f + q]] = wr; A[XI[s + f + q]] = A[ih]
+            continue
         fl, tips, _, d0, scale = c['fing'][s]; wh = XW[:, ih].copy(); NB = np.stack([tips[f][1] for f in fl], 1)[inv]
         Ls = np.array([.30, .40, .43, .40, .33]) * scale; rel = NB / Ls; best = rel.argmin(1); A[XI[s + 'ForeTw']] = A[ifo]; XJ[XI[s + 'ForeTw']] = el + (wr - el) * .5
         t = ((P - el) @ axb) / ln; wt = XW[:, ifo] * sm(.15, .95, t); XW[:, XI[s + 'ForeTw']] = wt; XW[:, ifo] -= wt

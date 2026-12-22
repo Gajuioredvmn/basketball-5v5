@@ -9,7 +9,7 @@ export class MoDB {
   constructor(ab) {
     const jl = new DataView(ab).getUint32(0, true), js = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, jl))), raw = inflateSync(new Uint8Array(ab, 4 + jl)), N = this.N = js.N, C = this.C = js.C, X = this.X = new Int16Array(N * C);
     for (let c = 0; c < C; c++) { let a = 0; for (let i = 0; i < N; i++) { const z = raw[c * N + i] | raw[(C + c) * N + i] << 8; a = (a + ((z >>> 1) ^ -(z & 1))) << 16 >> 16; X[i * C + c] = a; } }
-    this.K = raw.slice(2 * C * N, 2 * C * N + N); this.clips = js.clips; this.by = {}; this.cid = new Uint16Array(N); js.clips.forEach((c, k) => { this.by[c.n] = c; c.e = c.s + c.l; c.id = k; this.cid.fill(k, c.s, c.e); });
+    this.K = raw.slice(2 * C * N, 2 * C * N + N); const M = js.M || 0, o0 = 2 * C * N + N, BL = this.BL = new Int16Array(M * 3); for (let c = 0; c < 3; c++) { let a = 0; for (let i = 0; i < M; i++) { const z = raw[o0 + c * M + i] | raw[o0 + (3 + c) * M + i] << 8; a = (a + ((z >>> 1) ^ -(z & 1))) << 16 >> 16; BL[i * 3 + c] = a; } } this.WB = raw.slice(o0 + 6 * M, o0 + 7 * M); this.clips = js.clips; this.by = {}; this.cid = new Uint16Array(N); js.clips.forEach((c, k) => { this.by[c.n] = c; c.e = c.s + c.l; c.id = k; this.cid.fill(k, c.s, c.e); });
     this.prep();
   }
   // 取樣：f 為小數幀，mir 為鏡像；輸出 22 個本地旋轉、骨盆相對根的位移、根的位置與方向
@@ -21,6 +21,12 @@ export class MoDB {
     const ra = X[a+71] / 10000, rb = X[b+71] / 10000; o.rx = (X[a+69] * (1-t) + X[b+69] * t) / 2000 * sg; o.rz = (X[a+70] * (1-t) + X[b+70] * t) / 2000; o.ry = (ra + wrap(rb - ra) * t) * sg;
     const kc = this.K[t < .5 ? i : j]; o.c0 = mir ? kc >> 1 & 1 : kc & 1; o.c1 = mir ? kc & 1 : kc >> 1 & 1; return o;
   }
+  // 動作片段裡的球：根座標位置與左右手持球比重
+  ball(f, mir, o) { const c = this.clips[this.cid[f | 0]]; if (c.b == null) { o.wl = o.wr = 0; return o; } const i = clamp(Math.floor(f) - c.s, 0, c.l - 1), j = Math.min(i + 1, c.l - 1), t = clamp(f - c.s - i), a = (c.b + i) * 3, b = (c.b + j) * 3, B_ = this.BL, sg = mir ? -1 : 1; o.x = (B_[a] * (1-t) + B_[b] * t) / 4000 * sg; o.y = (B_[a+1] * (1-t) + B_[b+1] * t) / 4000; o.z = (B_[a+2] * (1-t) + B_[b+2] * t) / 4000; const w = this.WB[c.b + (t < .5 ? i : j)], l = (w & 15) / 15, r = (w >> 4) / 15; o.wl = mir ? r : l; o.wr = mir ? l : r; return o; }
+  // 任一格的手心位置（根座標）；h：0 左 1 右
+  palmAt(i, mir, h, o) { const { X, C, W } = this, w = i * 21 + ((h ^ (mir ? 1 : 0)) ? 18 : 15), dx = W[w] - X[i*C+69] / 2000, dz = W[w+2] - X[i*C+70] / 2000, a = X[i*C+71] / 10000, c = Math.cos(a), s = Math.sin(a); o[0] = (c * dx - s * dz) * (mir ? -1 : 1); o[1] = W[w+1]; o[2] = s * dx + c * dz; return o; }
+  // 從 i 到 j 的根位移（以 i 的方向為準）
+  rootDelta(i, j, mir, o) { const { X, C } = this, dx = (X[j*C+69] - X[i*C+69]) / 2000, dz = (X[j*C+70] - X[i*C+70]) / 2000, a = X[i*C+71] / 10000, c = Math.cos(a), s = Math.sin(a), g = mir ? -1 : 1; o.x = (c * dx - s * dz) * g; o.z = s * dx + c * dz; o.yaw = wrap(X[j*C+71] / 10000 - a) * g; return o; }
   prep() {
     const { N, X, C } = this, W = this.W = new Float32Array(N * 21), D = new Float32Array(NB * 4), P = new Float32Array(NB * 3), o = { L: new Float32Array(NB * 4), h: new Float32Array(3) };   // W：骨盆、左右踝、左右腳尖、左右掌心（片段座標）
     for (let i = 0; i < N; i++) { this.sample(i, false, o); const cy = Math.cos(o.ry), sy = Math.sin(o.ry), q = [0, Math.sin(o.ry / 2), 0, Math.cos(o.ry / 2)]; qmul(D, 0, q, 0, o.L, 0); P[0] = o.rx + cy * o.h[0] + sy * o.h[2]; P[1] = o.h[1]; P[2] = o.rz - sy * o.h[0] + cy * o.h[2];

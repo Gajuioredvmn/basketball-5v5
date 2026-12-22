@@ -44,8 +44,8 @@ def repack(c, S=1024, src=2048, face=2.3, pad=3):
 def remap(img, M, ok, S):
     h, w = img.shape[:2]; k = max(1, int(round(h / S / 1.0)))
     r = cv2.remap(img, (M[..., 0] * w - .5).astype(np.float32), (M[..., 1] * h - .5).astype(np.float32), cv2.INTER_LINEAR if img.ndim == 3 else cv2.INTER_NEAREST, borderMode=cv2.BORDER_REPLICATE); return fillnear(r, ok)
-def full(n, S=1024, uniform=True, face=2.3):
-    c = textures(finish(build(n, False)), 2048, uniform); c2, M, ok, g, nc = repack(c, S, face=face); b = cv2.GaussianBlur(c['tbase'], (0, 0), .55)
+def full(n, S=1024, uniform=True, face=2.3, nofing=False):
+    c = textures(finish(build(n, False, nofing)), 2048, uniform); c2, M, ok, g, nc = repack(c, S, face=face); b = cv2.GaussianBlur(c['tbase'], (0, 0), .55)
     c2['tbase'] = remap(b, M, ok, S); tm = remap(c['torm'], M, ok, S).astype(np.float32); tm[..., 0] = cv2.GaussianBlur(tm[..., 0], (0, 0), .6); c2['torm'] = tm.clip(0, 255).astype(np.uint8); nn = remap(c['tnorm'], M, ok, S).astype(np.float32) / 127.5 - 1; nn /= np.maximum(np.linalg.norm(nn, axis=2, keepdims=True), 1e-6); c2['tnorm'] = ((nn + 1) * 127.5).clip(0, 255).astype(np.uint8)
     print(n, 'charts', nc, 'scale', round(g, 2), 'fill', round(ok.mean(), 2)); return c2
 if __name__ == '__main__':

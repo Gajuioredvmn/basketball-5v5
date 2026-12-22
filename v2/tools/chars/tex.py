@@ -42,6 +42,7 @@ def textures(c, S=1024, uniform=True):
     if uniform:
         gray = bs @ np.array([.114, .587, .299], np.float32); ref = np.percentile(gray[cloth > 0], 80); gray = np.clip(gray / ref * 236, 0, 255); gray = np.maximum(gray, 118); mk = (mask > 60)[..., None]; bs = np.where(mk, gray[..., None], bs)
     rough = cv2.resize(mr, (S, S), interpolation=cv2.INTER_AREA)[..., 1].astype(np.float32); hair = ok & (M[..., 7] > .5) & (V < .30); rough = np.where(mask > 60, 215, np.clip(rough, 95, 235)); rough = np.where(hair, np.clip(rough, 150, 220), rough)
+    if not uniform: rough = np.clip(rough, 150, 235)
     skin = ok & (mask < 60) & (Sa > .2) & (V > .3) & ~hair; rough = np.where(skin, np.clip(rough, 118, 165), rough); rough = fillnear(rough, er); bs = fillnear(bs, er)
     n1 = cv2.resize(nrm, (S, S), interpolation=cv2.INTER_AREA).astype(np.float32) / 127.5 - 1; n1 /= np.maximum(np.linalg.norm(n1, axis=2, keepdims=True), 1e-6)
     c.update(tbase=np.clip(bs, 0, 255).astype(np.uint8), tnorm=fillnear(((n1 + 1) * 127.5).clip(0, 255).astype(np.uint8), er), torm=np.dstack([trm, rough.astype(np.uint8), mask]))  # BGR：B=滾邊 G=粗糙 R=布料
