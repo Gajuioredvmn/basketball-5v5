@@ -2,25 +2,19 @@
 // ================= 灌籃 =================
 const DUNKS = { one: ['單手灌籃', 7.0], two: ['雙手暴扣', 7.4], windmill: ['風車灌籃', 8.6], '360': ['360 轉身灌籃', 9.0], reverse: ['背扣', 8.3] };
 const RIMV = s => V3(s * BASKET_X, RIM_H, 0);
+const DCLIP = { one: ['gd1', 'gd2'], two: ['gd6'], windmill: ['gd3'], '360': ['gd4'], reverse: ['gd5'] };
 function runDunk(p) {
-  const s = S.attack[p.team], rim = RIMV(s), style = p.forceStyle || (Math.random() < 0.55 ? 'one' : 'two'); p.forceStyle = null;
-  const lat = p.pos.z * s, mir = style === 'two' || style === 'reverse' ? lat < 0 : (Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0), U = { from: [15, 33], along: -0.34, right: 0.14, yaw: 30, rate: 1.14 }; if (style === 'reverse') { U.along = 0.2; U.right = 0.3; }
-  const P = pathPlan(p, 'lu1', mir, rim, U); if (approach(p, P, () => { p.forceStyle = style; runDunk(p); })) return; if (p.drib) pickUp(p); dunkGo(p, 'lu1', { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: style === '360' || style === 'reverse' ? null : P.yaw }, scale: clamp(P.sc, 0.72, 1.24), rate: 1.16 }, style, P);
+  const s = S.attack[p.team], rim = RIMV(s), style = p.forceStyle || (Math.random() < 0.6 ? 'one' : 'two'), lat = p.pos.z * s, left = Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0; let K = p.appr && p.dkpick && p.dkpick.style === style ? p.dkpick : null; p.forceStyle = null;
+  if (!K) for (const n of DCLIP[style]) { const U = glParam(n), mir = U.two ? lat < 0 : left !== !!U.left, P = pathPlan(p, n, mir, rim, U), c = P.cost + rand(0, 0.6); if (!K || c < K.c) K = { n, U, mir, P, c, style }; } else K.P = pathPlan(p, K.n, K.mir, rim, K.U);
+  const { n, U, mir, P } = K; p.dkpick = K; if (approach(p, P, () => { p.forceStyle = style; runDunk(p); })) return; p.dkpick = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, scale: clamp(P.sc, 0.72, 1.24), rate: U.rate }, style, P);
 }
-function standDunk(p) { const s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), T = V3(s * BASKET_X - Math.sin(yaw) * 0.44, 0, -Math.cos(yaw) * 0.44); p.forceStyle = null; if (p.drib) pickUp(p); dunkGo(p, 'jp1', { mir: false, from: 6, tgt: { x: T.x, z: T.z, yaw }, rate: 1.1 }, 'two', { T, ux: Math.sin(yaw), uz: Math.cos(yaw) }); }
+function standDunk(p) { const s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam('gd7'), ux = Math.sin(yaw), uz = Math.cos(yaw), T = V3(s * BASKET_X + ux * U.along * p.scale - uz * U.right * p.scale, 0, uz * U.along * p.scale + ux * U.right * p.scale); p.forceStyle = null; if (p.drib) pickUp(p); dunkGo(p, 'gd7', { mir: false, from: 6, tgt: { x: T.x, z: T.z, yaw: yaw + U.yaw * D2R }, rate: U.rate }, 'two', { T, ux, uz }); }
 function dunkGo(p, clip, o, style, P) {
-  const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.17 - p.reach, peak = A0.airPeak(clip), hs = clamp(need / peak, 0.95, 2.3); p.shotKind = 'dunk'; p.released = false; p.sh = null;
-  const hand = o.mir ? 0 : 1, two = style === 'two', A = act(p, 'dunk', clip, { ...o, keepBall: true, key: 'apex', gain: 1.6, hs, on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; } }); A.maxWarp = 4;
-  if (style === '360') A.spin = (o.mir ? -1 : 1) * Math.PI * 2; if (style === 'reverse') A.spin = (o.mir ? -1 : 1) * Math.PI;
-  p.dunk = { style, hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim }; const c = V3(), e = A.ev; p.A.bl.m = 'path'; p.A.bl.src = '';
-  p.A.path = (dt, q) => { // 收球 → 舉到頭後上方 → 從籃框上方扣進去
-    const X = p.A, an = X.an, f = an.f, y = an.root.yaw, sn = Math.sin(y), cs = Math.cos(y), k = X.k, B_ = X.body.P, sh = (hand ? BN.RArm : BN.LArm) * 3, U = BN.UpperChest * 3, L = X.aA + X.aB, sd = hand ? -1 : 1, up = smooth(e.off - 2, e.apex - 4, f), go = smooth(e.apex - 4.2, e.apex + 0.6, f), dn = smooth(e.apex + 0.4, e.apex + 3.0, f);
-    let lx = B_[U] + sn * 0.3 * k, ly = B_[U + 1] - 0.3 * k, lz = B_[U + 2] + cs * 0.3 * k;
-    if (style === 'windmill') { const w = smooth(e.off - 1, e.apex - 2.5, f), a = -0.6 - w * 5.0, r = L * 0.9; c.set(B_[sh] + sn * Math.cos(a) * r * 0.9 + cs * sd * 0.12, B_[sh + 1] + Math.sin(a) * r, B_[sh + 2] + cs * Math.cos(a) * r * 0.9 - sn * sd * 0.12); const m = smooth(0.02, 0.2, w); lx = lerp(lx, c.x, m); ly = lerp(ly, c.y, m); lz = lerp(lz, c.z, m); if (w >= 0.98) c.set(lx, ly, lz); q[0] = lx; q[1] = ly; q[2] = lz; }
-    else { const mx = two ? (B_[BN.LArm * 3] + B_[BN.RArm * 3]) / 2 : B_[sh], mz = two ? (B_[BN.LArm * 3 + 2] + B_[BN.RArm * 3 + 2]) / 2 : B_[sh + 2]; c.set(mx - sn * 0.16 * k + (two ? 0 : cs * sd * 0.08), B_[sh + 1] + L * 0.86, mz - cs * 0.16 * k - (two ? 0 : sn * sd * 0.08)); q[0] = lerp(lx, c.x, up); q[1] = lerp(ly, c.y, up); q[2] = lerp(lz, c.z, up); }
-    const tx = rim.x + p.dunk.dir.x * 0.05, tz = p.dunk.dir.z * 0.05, ty = RIM_H + 0.21; q[0] = lerp(q[0], tx, go); q[1] = lerp(q[1], ty, go); q[2] = lerp(q[2], tz, go); q[1] -= dn * 0.36; const g2 = Math.max(go, 0);
-    const d0 = p.dunk.dir, dir = [lerp(-sn * 0.45, d0.x * 0.75, g2), lerp(-0.7, 0.62, g2), lerp(-cs * 0.45, d0.z * 0.75, g2)]; if (f >= e.apex + 1.9 && !p.released && ball.holder === p) p.pathRel = true;
-    return { l: two || hand === 0 ? 1 : 1 - smooth(e.off, e.off + 4, f), r: two || hand === 1 ? 1 : 1 - smooth(e.off, e.off + 4, f), up, dir: up > 0.3 ? dir : null }; };
+  const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.2 - p.reach, peak = A0.airPeak(clip), hs = clamp(need / peak, 0.92, 2.3), U = GL[clip]; p.shotKind = 'dunk'; p.released = false; p.sh = null;
+  const hand = !!U.left !== !!o.mir ? 0 : 1, two = !!U.two, A = act(p, 'dunk', clip, { ...o, key: 'rel', gain: 1.6, hs, on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; p.A.fix = null; } }); A.maxWarp = 4;
+  p.dunk = { style, hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim }; const e = A.ev;
+  // 球跟著真人的手，快到籃框時修正到籃框正上方，再往下扣進去
+  p.A.fix = q => { if (p.released) return; const f = p.A.an.f, go = smooth(e.rel - 7, e.rel - 0.4, f), dn = smooth(e.rel + 0.2, e.rel + 2.6, f), d0 = p.dunk ? p.dunk.dir : V3(); q[0] = lerp(q[0], rim.x + d0.x * 0.04, go); q[1] = lerp(q[1], RIM_H + 0.2, go) - dn * 0.36; q[2] = lerp(q[2], d0.z * 0.04, go); if (f >= e.rel + 1.7 && ball.holder === p) p.pathRel = true; };
   notifyShot(p);
 }
 // 灌進後抓框：身體吊在籃框下，再放手落地
@@ -41,10 +35,10 @@ function passKind(p, to) {
   for (const q of opp(p)) { const ax = to.pos.x - p.pos.x, az = to.pos.z - p.pos.z, t = ((q.pos.x - p.pos.x) * ax + (q.pos.z - p.pos.z) * az) / (d * d); if (t > 0.2 && t < 0.8 && hyp(p.pos.x + ax * t - q.pos.x, p.pos.z + az * t - q.pos.z) < 1.1 && d < 8.5) return 'passB'; }
   return 'passC';
 }
-const PS = [['ps1', 2.5, -4], ['ps2', 10, 10], ['ps3', 10, -13]];
+const PS = [['ps1', 2.5, -4], ['ps2', 10, 10], ['ps3', 10, -13]], PSO = ['gps1', 17, 18], PSL = ['gps3', 13, 22];
 function doPass(p, to, speed = 12.5) {
   if (!to || ball.holder !== p || p.action || !p.A) return; if (p.A.bl.fly) { p.queue = { fn: () => doPass(p, to, speed), t: 0.3 }; return; }
-  const kind = passKind(p, to), [clip, from, az] = PS[(p.num + (kind === 'passB' ? 1 : 0)) % 3], yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R; p.passTo = to; p.passSpd = speed; p.passKind = kind; if (p.drib) pickUp(p); p.post = null;
+  const kind = passKind(p, to), [clip, from, az] = kind !== 'passO' ? PS[(p.num + (kind === 'passB' ? 1 : 0)) % 3] : hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R; p.passTo = to; p.passSpd = speed; p.passKind = kind; if (p.drib) pickUp(p); p.post = null;
   const rel = () => { if (ball.holder === p && p.passTo) throwPass(p); };
   const turn = Math.abs(wrap(yaw() - p.facing));
   if (speedOf(p) < 1.5 && turn < 2.0) { const A = act(p, 'pass', clip, { from, key: 'rel', tgt: { yaw: yaw() }, gain: 2.2, rate: 1.15, on: k => { if (k === 'rel') rel(); } }); A.az = yaw; A.to = A.ev.rel + 9; }

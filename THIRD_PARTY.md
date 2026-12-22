@@ -12,6 +12,7 @@
 
 ## 模型與圖片
 
+- 上籃、歐洲步、灌籃、後撤步三分、後仰、轉身跳投、封阻、防守站姿，以及裁判手勢、教練、板凳、啦啦隊的動作：以專案擁有者的 Meshy 帳號用「文字生成動作」產生，再由 `source/tools/mo/t2m.py` 轉到本遊戲的骨架。
 - 球員、裁判、教練、啦啦隊、吉祥物的模型與貼圖、場邊與慶祝動作、觀眾圖片：以專案擁有者的 Meshy（https://www.meshy.ai ）帳號產生，再用 `source/tools/chars/` 重新綁骨、減面、壓縮。人物皆為虛構。
 - 楓木地板貼圖：Poly Haven「White Maple Veneer」— https://polyhaven.com ，CC0 1.0。
 

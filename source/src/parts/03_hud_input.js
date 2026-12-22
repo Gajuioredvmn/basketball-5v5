@@ -32,7 +32,7 @@ function updateHUD() {
   }
   const offense = ball.holder && ball.holder.team === 0 && S.phase !== 'ft', ftUser = S.phase === 'ft' && S.ft && S.ft.shooter === ctrl && !AUTO;
   setTxt('b1t', ftUser ? '罰球' : (offense ? '投籃' : '跳')); setTxt('b1s', ftUser || offense ? '按住·最高點放開' : (ball.holder ? '封阻' : '搶籃板'));
-  const solo = ['three', 'dunk', 'practice', 'tutorial'].includes(S.mode) && S.phase !== 'title'; if (solo) setTxt('b1t', '投籃'); setTxt('b2', offense ? '傳球' : '抄截'); setTxt('b4', offense ? (ctrl && ctrl.post ? '腳步' : (ctrl && distB(ctrl) < 4.6 && S.fc ? '背打' : '招式')) : solo ? '招式' : '換人');
+  const solo = ['three', 'dunk', 'practice', 'tutorial'].includes(S.mode) && S.phase !== 'title'; if (solo) { setTxt('b1t', '投籃'); setTxt('b1s', '按住·最高點放開'); } setTxt('b2', offense ? '傳球' : '抄截'); setTxt('b4', offense ? (ctrl && ctrl.post ? '腳步' : (ctrl && distB(ctrl) < 4.6 && S.fc ? '背打' : '招式')) : solo ? '招式' : '換人');
   $('replayTag').style.display = S.phase === 'replay' ? 'block' : 'none';
   const clutch = S.mode !== 'three' && S.mode !== 'dunk' && S.quarter >= 4 && S.clock <= S.qlen / 4 && Math.abs(S.score[0] - S.score[1]) <= 5 && ['live', 'dead', 'inbound', 'ft'].includes(S.phase);
   if (clutch !== S.clutch) { S.clutch = clutch; sfx.setCrowd(clutch ? 0.17 : 0.09); if (clutch) say('比賽進入關鍵時刻！', 2); }

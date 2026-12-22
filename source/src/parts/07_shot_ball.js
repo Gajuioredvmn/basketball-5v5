@@ -1,7 +1,7 @@
 
 // ================= 出手與球物理 =================
 function notifyShot(shooter) { for (const q of opp(shooter)) { if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = A ? secTo(A, A.ev.rel ? 'rel' : 'apex') : 0.5; q.contestT = Math.max(0.03, rel - 0.42 + rand(0.0, 0.16) * D().react); q.contestOf = shooter; } } }
-function meterFlash(kind) { S.meterHold = 0.55; const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
+function meterFlash(kind) { S.meterHold = 0.55; if (kind === 'perfect') { sfx.perfect(); buzz(35); } else buzz(12); const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
 // 出手落點（相對籃框中心，單位公尺；數值用彈跳模擬挑過）：進球＝空心或打後框滾進；沒進＝短打前框、長打後框、偏左右
 function aimShot(tgt, toS, perp, d, make, perfect, err) {
   const go = (along, side) => tgt.addScaledVector(toS, -along).addScaledVector(perp, side), sg = Math.random() < 0.5 ? 1 : -1; // along>0＝長
@@ -9,23 +9,29 @@ function aimShot(tgt, toS, perp, d, make, perfect, err) {
   const far = d > 9 ? rand(0, 0.35) : 0, r = Math.random(), long = err ? err > 0 : r >= 0.4 && r < 0.78, short = err ? err < 0 : r < 0.4;
   if (short) go(-rand(d < 3.5 ? 0.24 : 0.2, 0.3) - far, rand(-0.04, 0.04)); else if (long) go((d < 5 || Math.random() < 0.5 ? rand(0.335, 0.385) : rand(0.236, 0.262)) + far, rand(-0.03, 0.03)); else go(rand(-0.03, 0.03), sg * (rand(d < 3.5 ? 0.2 : 0.17, 0.25) + far));
 }
+// 出手後手臂停在高處、手腕下壓，看著球到籃框才放下
+function followThrough(p) { const A = p.A.an.act; if (!A || A.ev.rel == null) return; p.follow = { clip: A.name, mir: A.mir, at: A.ev.rel + 4, f: A.ev.rel - A.c.s + 4, t: 0, O: null }; }
+function updateFollow(p, dt) {
+  const F = p.follow, an = p.A.an; if (!F.O) { if (an.act && an.f < F.at) return; if (an.ov || (p.action && !['shoot', 'ftshoot'].includes(p.action))) { p.follow = null; return; } F.O = an.overlay(F.clip, { from: F.f, to: F.f + 2.4, rate: 0.05, mir: F.mir, arms: true, inT: 0.1, outT: 0.34 }); return; }
+  F.t += dt; if (an.ov !== F.O) { p.follow = null; return; } if ((ball.state !== 'shot' && F.t > 0.3) || (ball.missed && F.t > 0.45) || F.t > 1.25 || speedOf(p) > 2.2 || (p.action && !['shoot', 'ftshoot'].includes(p.action))) { F.O.out = true; p.follow = null; }
+}
 function releaseShot(p) {
-  p.released = true; const kind = p.shotKind, bx = basketX(p.team), s = S.attack[p.team], b = p.A.bl, from = V3(b.x, b.y, b.z), d = hyp(p.pos.x - bx, p.pos.z), three = kind === 'jump' && isThreeSpot(p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, p.team), [nd, cd] = nearestOpp(p), user = isUser(p), q = p.sh;
+  p.released = true; if (p.shotKind === 'jump') followThrough(p); const kind = p.shotKind, bx = basketX(p.team), s = S.attack[p.team], b = p.A.bl, from = V3(b.x, b.y, b.z), d = hyp(p.pos.x - bx, p.pos.z), three = kind === 'jump' && isThreeSpot(p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, p.team), [nd, cd] = nearestOpp(p), user = isUser(p), q = p.sh;
   let prob = shotProb(p, d, kind === 'hook' ? cd * 1.6 : cd, three, kind); p.shotGrade = null; p.timingErr = 0;
   if (kind === 'jump') {
-    if (user && q) { const err = (q.up ?? q.t) - q.T; p.timingErr = err; if (Math.abs(err) <= q.win) { p.shotGrade = 'perfect'; tutEv('perfect'); prob = cd < 0.9 ? 0.72 : cd < 1.5 ? 0.88 : 0.97; if (d > 8.6) prob *= clamp(1 - (d - 8.6) * 0.16, 0.05, 0.9); meterFlash('perfect'); } else if (Math.abs(err) <= q.win * 2.3) { p.shotGrade = 'good'; prob += 0.05; meterFlash('good'); } else { p.shotGrade = 'bad'; prob *= 0.45; meterFlash('bad'); } }
+    if (user && q && q.tap) { p.shotGrade = null; } else if (user && q) { const err = (q.up ?? q.t) - q.T; p.timingErr = err; if (Math.abs(err) <= q.win) { p.shotGrade = 'perfect'; tutEv('perfect'); prob = cd < 0.9 ? 0.72 : cd < 1.5 ? 0.88 : 0.97; if (d > 8.6) prob *= clamp(1 - (d - 8.6) * 0.16, 0.05, 0.9); meterFlash('perfect', p); } else if (Math.abs(err) <= q.win * 2.3) { p.shotGrade = 'good'; prob += 0.05; meterFlash('good'); } else { p.shotGrade = 'bad'; prob *= 0.45; meterFlash('bad'); } }
     else prob += (D().ai - 1) * 0.6 + rand(-0.03, 0.03);
     if (p.fade) prob += cd < 1.4 ? 0.06 : -0.04;
   } else if (p.team === 1) prob += (D().ai - 1) * 0.4;
   let fouled = false; if (nd && !p.fade && cd < 0.85 && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (kind === 'jump' ? 0.2 : 0.26) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc) { fouled = true; prob -= 0.12; } }
   prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 0.97 : 0.95); let make = Math.random() < prob; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
-  (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2) }); ball.shotRec = window.__shots[window.__shots.length - 1];
+  (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2), c: p.act ? p.act.c.n : '' }); ball.shotRec = window.__shots[window.__shots.length - 1];
   const rimC = V3(bx, RIM_H, 0), tgt = rimC.clone(), toShooter = V3(from.x - bx, 0, from.z); if (toShooter.length() < 0.05) toShooter.set(-s, 0, 0); toShooter.normalize(); const perp = V3(-toShooter.z, 0, toShooter.x);
   if (kind === 'jump') aimShot(tgt, toShooter, perp, d, make, p.shotGrade === 'perfect', p.shotGrade && p.shotGrade !== 'perfect' ? p.timingErr : 0);
   else if (make) { tgt.x += rand(-0.03, 0.03); tgt.z += rand(-0.03, 0.03); }
   else { const r = Math.random(), m = kind === 'layup' ? rand(0.26, 0.34) : rand(0.335, 0.385); if (r < 0.45) tgt.addScaledVector(toShooter, kind === 'layup' ? m : rand(0.24, 0.3)); else if (r < 0.8) tgt.addScaledVector(toShooter, -m); else tgt.addScaledVector(perp, (kind === 'layup' ? m : rand(0.2, 0.25)) * (Math.random() < 0.5 ? 1 : -1)); }
   S.stats[p.team].fga++; p.st.fga++; if (three) { S.stats[p.team].tpa++; p.st.tpa++; } ball.hRec = { team: p.team, num: p.num, dep: HX - p.pos.x * s, v: p.pos.z * s, three, made: false }; (S.shots = S.shots || []).push(ball.hRec);
-  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, make, buzzer: S.clock < 1.2 }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5;
+  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, make, buzzer: S.clock < 1.2, glow: user && p.shotGrade === 'perfect' }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5;
   if (kind === 'dunk') {
     ball.pos.set(bx + clamp(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + 0.06), clamp(from.z, -0.1, 0.1)); ball.vel.set((bx - ball.pos.x) * 3, make ? -7 : 2.4, -ball.pos.z * 3); if (!make) ball.vel.addScaledVector(toShooter, 2.6); ball.prevY = ball.pos.y;
     if (make) say(p.dunk ? pick([DUNKS[p.dunk.style][0] + '！', '一記' + DUNKS[p.dunk.style][0] + '！']) : '灌籃！', 2); sfx.rim(1); sfx.board(1); if (make) sfx.cheer(1); stage.cheer(1); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p);

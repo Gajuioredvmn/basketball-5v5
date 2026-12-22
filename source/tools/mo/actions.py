@@ -48,3 +48,34 @@ def build(add, cmu, cal_of, sm, smcal):
     # 跌倒（被晃倒、被撞倒）與起身
     act('fl1', cmu('90_18'), cal_of('90_18'), 30, 72, hit=58)
     act('gu1', sm('pickle_getup_12'), S, 34, 158); act('gu2', sm('pickle_getup_1'), S, 50, 176); act('gu3', sm('pickle_getup_14'), S, 14, 132)
+
+    # ---- Meshy 文字生成的籃球動作（t2m）：上籃、灌籃、投籃、封阻、籃板、傳球 ----
+    from t2m import load_t2
+    def gen(name, f, a, b, hold=None, **ev):
+        if hold and ev.get('rel') and hold[-1][1] < ev['rel'] + 7: hold = hold[:-1] + [(hold[-1][0], ev['rel'] + 7, hold[-1][2])]   # 出手後多留幾格，插值不會跑掉
+        c, cal = load_t2(f); return act(name, c, cal, a, b, hold=hold, **ev)
+    gen('gl1', 'tl1p', 72, 200, [(72, 141, 'B'), (141, 150, 'R')], gather=100, off=134, apex=146, rel=148, land=159)
+    gen('gl2', 'yEuro', 70, 232, [(70, 176, 'B'), (176, 187, 'R')], gather=98, off=174, apex=182, rel=185, land=200)
+    gen('gl3', 'yRev', 48, 182, [(48, 118, 'B'), (118, 126, 'R')], gather=62, off=104, apex=120, rel=124, land=141)
+    gen('gl4', 'yFloat', 56, 184, [(56, 126, 'B'), (126, 133, 'R')], gather=76, off=111, apex=124, rel=131, land=143)
+    gen('gl5', 'yPower', 78, 200, [(78, 134, 'B'), (134, 143, 'R')], gather=92, off=125, apex=140, rel=141, land=158)
+    gen('gl6', 'yScoop', 60, 178, [(60, 116, 'B'), (116, 124, 'R')], gather=92, off=110, apex=120, rel=122, land=131)
+    gen('gl7', 'yLeft', 70, 200, [(70, 134, 'B'), (134, 149, 'L')], gather=104, off=125, apex=142, rel=146, land=160)
+    gen('gl8', 'yPut', 4, 130, [(4, 68, 'B'), (68, 79, 'R')], fake=26, off=65, apex=80, rel=77, land=97)
+    gen('gd1', 'kOne', 20, 152, [(20, 74, 'B'), (74, 101, 'R')], gather=48, off=64, apex=92, rel=97, land=107)
+    gen('gd2', 'kTwo', 62, 186, [(62, 112, 'B'), (112, 137, 'L')], gather=88, off=97, apex=120, rel=132, land=140)
+    gen('gd3', 'kWind', 56, 190, [(56, 118, 'B'), (118, 145, 'R')], gather=88, off=93, apex=130, rel=140, land=151)
+    gen('gd4', 'k360', 44, 168, [(44, 88, 'B'), (88, 114, 'R')], gather=66, off=83, apex=102, rel=109, land=121)
+    gen('gd5', 'kRev', 66, 194, [(66, 142, 'B')], gather=88, off=106, apex=128, rel=137, land=149)
+    gen('gd6', 'kTwoB', 60, 196, [(60, 142, 'B')], gather=70, off=113, apex=132, rel=138, land=150)
+    gen('gd7', 'kTwoC', 20, 130, [(20, 82, 'B')], off=60, apex=72, rel=78, land=85)
+    gen('gs1', 'sStep', 46, 192, [(46, 130, 'B'), (130, 136, 'R')], hop=71, hopl=88, load=102, off=116, apex=132, rel=135, land=148)
+    gen('gs2', 'sPull', 66, 204, [(66, 135, 'B'), (135, 141, 'R')], load=104, off=128, apex=146, rel=140, land=160)
+    gen('gs3', 'sCatch', 50, 176, [(50, 118, 'B'), (118, 124, 'R')], load=90, off=116, apex=128, rel=123, land=144)
+    gen('gs4', 'sTurn', 50, 206, [(50, 139, 'B'), (139, 145, 'R')], load=111, off=133, apex=148, rel=144, land=165)
+    gen('gs5', 'sFade', 8, 156, [(8, 67, 'B'), (67, 73, 'R')], load=45, off=67, apex=80, rel=72, land=96)
+    gen('gs6', 'sHook', 20, 136, [(20, 68, 'B'), (68, 75, 'R')], load=42, off=61, apex=78, rel=74, land=93)
+    gen('gb1', 'dBlock', 20, 170, off=76, apex=100, land=120); gen('gb2', 'dBlk2', 4, 120, off=31, apex=46, land=65); gen('gb3', 'dCont', 4, 110, off=29, apex=50, land=68)
+    gen('gst', 'dSteal', 30, 150, hit=74); gen('gtp', 'rTip', 10, 120, off=52, apex=64, land=80)
+    gen('grb1', 'rReb1', 4, 170, [(43, 170, 'B')], grab=43, off=33, apex=47, land=62); gen('grb2', 'rReb2', 70, 236, [(147, 236, 'B')], grab=147, off=135, apex=150, land=170)
+    gen('gps1', 'aOver', 30, 130, [(30, 91, 'B')], rel=90); gen('gps3', 'aBase', 40, 156, [(40, 60, 'B'), (60, 95, 'R')], rel=94)
