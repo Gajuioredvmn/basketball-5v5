@@ -5,6 +5,9 @@
       __defProp(target, name, { get: all[name], enumerable: true });
   };
 
+  // <define:__VER__>
+  var define_VER_default = {};
+
   // ../node_modules/three/build/three.module.js
   var three_module_exports = {};
   __export(three_module_exports, {
@@ -46011,7 +46014,12 @@ void main() {
     return t.buffer;
   };
   async function loadChar(base, n, get2) {
-    const [bin, tb, tn, tm] = await Promise.all([get2(`${base}${n}.bin`), get2(`${base}${n}_b.webp`, 1), get2(`${base}${n}_n.webp`, 1), get2(`${base}${n}_m.webp`, 1)]);
+    const pk = await get2(`${base}${n}.bin`), h = new Uint32Array(pk, 4, 4);
+    let o = 20;
+    const sl = [...h].map((l) => {
+      o += l;
+      return pk.slice(o - l, o);
+    }), bin = sl[0], [tb, tn, tm] = await Promise.all(sl.slice(1).map((b) => get2.bitmap(new Blob([b], { type: "image/webp" }))));
     const hl = new DataView(bin).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, hl))), sec = (k) => new Uint8Array(bin, 4 + hl + m.secs[k][0], m.secs[k][1]);
     const at = { position: new BufferAttribute(new Int16Array(dv(m.n, 8, sec("pos"))), 4), normal: new BufferAttribute(new Int8Array(dv(m.n, 4, sec("nor"))), 4, true), uv: new BufferAttribute(new Uint16Array(dv(m.n, 4, sec("uv"))), 2, true), skinIndex: new BufferAttribute(new Uint8Array(dv(m.n, 4, sec("jnt"))), 4), skinWeight: new BufferAttribute(new Uint8Array(dv(m.n, 4, sec("wgt"))), 4, true) };
     const pf = new Float32Array(m.n * 3), ps = at.position.array;
@@ -48124,7 +48132,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     let r;
     for (let k = 0; k < 3; k++) {
       try {
-        r = await fetch("assets/" + url);
+        r = await fetch("assets/" + url + (define_VER_default[url] ? "?v=" + define_VER_default[url] : ""));
         if (r.ok) break;
       } catch (e) {
         r = null;
@@ -48135,7 +48143,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const b = img ? await r.blob() : await r.arrayBuffer();
     LOAD.done++;
     progress();
-    if (!img) return b;
+    return img ? get.bitmap(b) : b;
+  }
+  get.bitmap = async (b) => {
     if (window.createImageBitmap) try {
       return await createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
     } catch (e) {
@@ -48150,7 +48160,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       i2.onerror = no;
       i2.src = URL.createObjectURL(b);
     });
-  }
+  };
   function progress() {
     const p = Math.min(100, Math.round(LOAD.done / LOAD.total * 100)), el = $("ldbar");
     if (el) el.style.width = p + "%";
@@ -48166,6 +48176,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   renderer.shadowMap.enabled = SET.quality !== "low";
   renderer.shadowMap.type = PCFShadowMap;
   $("game").appendChild(renderer.domElement);
+  renderer.domElement.addEventListener("webglcontextrestored", () => location.reload());
   var scene = new Scene();
   var camera = new PerspectiveCamera(26, 2, 0.1, 160);
   var stage = null;
@@ -49709,7 +49720,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
           p.shotGrade = "perfect";
           tutEv("perfect");
           prob = cd < 0.9 ? 0.72 : cd < 1.5 ? 0.88 : 0.97;
-          if (d > 8.6) prob *= 0.8;
+          if (d > 8.6) prob *= clamp3(1 - (d - 8.6) * 0.16, 0.05, 0.9);
           meterFlash("perfect");
         } else if (Math.abs(err2) <= q.win * 2.3) {
           p.shotGrade = "good";
@@ -53717,7 +53728,7 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
   }
   async function boot() {
     const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map((p) => p.model).concat("rf"), rest = [...roster[0].slice(5), ...roster[1].slice(5)].map((p) => p.model).concat("ch1", "ch2", "co1", "co2", "ms");
-    LOAD.total = 1 + first.length * 4 + STAGE_FILES.length;
+    LOAD.total = 1 + first.length + STAGE_FILES.length;
     try {
       const st = {};
       const [mo] = await Promise.all([get("mo.bin"), ...first.map(async (n) => {
