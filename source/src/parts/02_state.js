@@ -1,0 +1,46 @@
+
+// ================= 球員（每隊 10 人：5 先發 + 5 替補） =================
+const roster = [[], []], teams = [[], []]; let players = [], ctrl = null;
+const newStats = () => ({ pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pf: 0, tov: 0, sec: 0 });
+for (let t = 0; t < 2; t++) for (let i = 0; i < 10; i++) {
+  const role = i % 5, bench = i >= 5, [model, name, en, num, arch] = ROSTER[t][i], a = { pass: 1, jmp: 1, postA: 1, slash: 0, ...ATTR[role] }, ar = ARCH[arch]; a.arch = ar.name;
+  for (const [k, v] of Object.entries(ar.m)) a[k] = k === 'slash' ? 1 : a[k] * v; if (ar === ARCH.slasher) a.canDunk = true;
+  if (bench) for (const k of ['spd', 'shoot', 'three', 'ft', 'def', 'blk', 'reb', 'handle']) a[k] *= 0.97;
+  const H = { p1: 1.83, p2: 1.85, p3: 1.90, p4: 1.92, p5: 1.98, p6: 1.96, p7: 2.03, p8: 2.05, c1: 2.11, c2: 2.13, q1: 1.80, q2: 1.88, q3: 1.93, q4: 1.91, q5: 1.99, q6: 1.97, q7: 2.04, q8: 2.06, k1: 2.10, k2: 2.14 }[model];
+  roster[t].push({ team: t, role, idx: bench ? -1 : role, num, name, en, model, ...a, H, scale: H / 1.96, hcm: Math.round(H * 100), A: null, pos: V3(), vel: V3(), facing: 0, jy: 0, action: null, actT: 0, slowT: 0, stealCD: 0, moveCD: 0, openT: 0, noGrabT: 0, holdT: 0, decT: 0, contestT: -1, cutT: rand(3, 8), cutting: 0, landT: 0, keyT: 0, dkeyT: 0,
+    dunk: null, drib: false, usedDrib: false, sta: 1, st: newStats(), onCourt: !bench, chair: -1, walkTo: null, style: (num * 7 + t * 3) % 6 });
+}
+function rebuildLists() { for (let t = 0; t < 2; t++) { teams[t] = [null, null, null, null, null]; for (const p of roster[t]) if (p.onCourt) teams[t][p.idx] = p; } players = [...teams[0], ...teams[1]].filter(Boolean); }
+rebuildLists();
+const jerseyOf = p => { const c = PALETTE[S.colors[p.team]]; return { pri: new THREE.Color(c.color), trim: new THREE.Color(c.trim), num: c.num, edge: c.trim === c.num ? c.dark : c.trim }; };
+function attach(p) {
+  const c = CH[p.model]; if (!c || p.A) return; const j = jerseyOf(p); p.numTex = numberTexture(null, CITY[p.team], p.en, p.num, j.num, j.edge);
+  const m = charMaterial(c, { pri: 0xffffff, trim: 0xffffff, num: p.numTex }); m.userData.u.uPri.value.copy(j.pri); m.userData.u.uTrim.value.copy(j.trim); m.envMapIntensity = 1;
+  p.A = new Actor(db, c, m, sets, p.num + p.team * 50); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.ev = (k, a, b) => ballEvent(p, k, a, b); p.reach = c.jp[BN.LArm * 3 + 1] + p.A.aA + p.A.aB + .10 * p.A.k + .06; p.A.an.place(p.pos.x, p.pos.z, p.facing);
+}
+function ballEvent(p, k, a) { if (S.phase === 'title') return; if (k === 'bounce') { sfx.dribble(p === ctrl ? 0.8 : 0.42); stage.dust && stage.dust(a); } }
+function setPos(p, x, z, yaw) { p.pos.set(x, 0, z); p.vel.set(0, 0, 0); if (yaw != null) p.facing = yaw; if (p.A) p.A.an.place(x, z, p.facing); }
+// 推開（碰撞、出界修正）：模擬位置和顯示位置一起移，踩地的腳由 IK 吃掉小位移
+function shift(p, dx, dz) { p.pos.x += dx; p.pos.z += dz; const a = p.A && p.A.an; if (a) { a.root.x += dx; a.root.z += dz; a.sim.x += dx; a.sim.z += dz; } }
+
+// ================= 遊戲狀態 =================
+const S = { play: ['motion', 'motion'], defense: ['man', 'man'], slowmo: 0, shake: 0, phase: 'title', paused: false, quarter: 1, qlen: 180, clock: 180, shotClock: 24, score: [0, 0], poss: 0, attack: [1, -1], arrow: 0, diff: 1, timer: 0, ib: null, next: null, pendingEnd: false, tip: null,
+  teamFouls: [0, 0], timeouts: [7, 7], fc: false, bcT: 0, ft: null, pendingFT: null, assist: null, gameT: 0, run: [0, 0], aiTOused: false, autoSub: true, subQueue: [], screen: [null, null], screenCD: [0, 0],
+  replay: null, lastReplay: -99, highlight: null, lastScoreSide: 0, chargeCD: 0, mode: 'game', colors: store.get('colors', [0, 1]),
+  stats: [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 })) };
+const DIFF = [{ ai: 0.85, react: 1.4, steal: 0.7 }, { ai: 1.0, react: 1.0, steal: 1.0 }, { ai: 1.12, react: 0.75, steal: 1.25 }];
+const D = () => DIFF[S.diff] || DIFF[1];
+const isUser = p => !AUTO && p === ctrl;
+const basketX = team => S.attack[team] * BASKET_X;
+const distB = (p, team = p.team) => hyp(p.pos.x - basketX(team), p.pos.z);
+const fwd = p => V3(Math.sin(p.facing), 0, Math.cos(p.facing));
+const opp = p => teams[1 - p.team];
+const speedOf = p => hyp(p.vel.x, p.vel.z);
+const dirTo = (p, x, z) => Math.atan2(x - p.pos.x, z - p.pos.z);
+const inFront = (team, x) => x * S.attack[team] > 0.05;
+const inKey = (x, z, side) => Math.abs(z) < KEY_HALF && x * side > FT_X && x * side <= HX; // 底線外（出界）不算禁區
+const tag = p => `#${p.num} ${POS_NAMES[p.role]}`;
+function nearestOpp(p) { let best = null, bd = 1e9; for (const q of opp(p)) { const d = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z); if (d < bd) { bd = d; best = q; } } return [best, bd]; }
+function isThreeSpot(x, z, team) { const bx = basketX(team), s = S.attack[team], cornerX = BASKET_X - Math.sqrt(THREE_R ** 2 - THREE_SIDE ** 2); if (x * s > cornerX) return Math.abs(z) > THREE_SIDE + 0.03; return hyp(x - bx, z) > THREE_R + 0.03; }
+const airborne = p => p.jy > 0.06;
+const busy = p => !!p.action;

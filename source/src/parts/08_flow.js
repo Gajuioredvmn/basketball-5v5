@@ -1,0 +1,128 @@
+
+// ================= 得分、死球、發球 =================
+function goaltend(sh, q) { sfx.whistle(); msg('干擾球！進球算'); refSignal('goal'); const s = S.attack[sh.team]; ball.vel.set(-s * 1.5, -1, rand(-1, 1)); creditBasket(sh.team, sh.shooter, sh.three ? 3 : 2, s); }
+function scored(s) {
+  if (ball.state === 'dead' || ball.state === 'held') return; stage.net(s > 0 ? 1 : 0);
+  if (S.phase === 'contest3') return contest3Scored(); if (S.phase === 'contestD') return contestDScored(); if (S.phase === 'practice') return practiceScored(); if (S.phase !== 'live' && S.phase !== 'ft') return;
+  const team = S.attack[0] === s ? 0 : 1, sh = ball.shot;
+  if (sh && sh.kind === 'ft') {
+    S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; sfx.swish(); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; return; }
+    ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
+  }
+  creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
+}
+function celebrate(team, shooter, big) {
+  if (shooter) { shooter.celebT = 1.8; if (big) emote(shooter, pick(['fist', 'point', 'three']), 0.9); } for (const q of teams[team]) if (q !== shooter && shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, 'clap', rand(0.4, 0.9)); for (const q of teams[1 - team]) if (shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3; if (big) for (const q of roster[team]) if (!q.onCourt) q.cheerT = 2.6; if (team === 0) extras.cheer(big);
+}
+function emote(p, kind, delay = 0) { p.emo = { kind, t: -delay }; }
+function creditBasket(team, shooter, pts, s) {
+  if (ball.shotRec) ball.shotRec.res = 'in'; const sh = ball.shot; if (ball.hRec && sh && sh.kind !== 'ft') ball.hRec.made = true; S.score[team] += pts;
+  if (shooter) { S.stats[team].fgm++; shooter.st.fgm++; shooter.st.pts += pts; if (pts === 3) { S.stats[team].tpm++; shooter.st.tpm++; } const a = S.assist; if (a && a.to === shooter && S.gameT - a.t < 5 && a.passer.team === team) a.passer.st.ast++; }
+  S.assist = null; S.run[team] += pts; S.run[1 - team] = 0; if (team === 0) buzz(sh && sh.kind === 'dunk' ? 60 : 25); if (sh && sh.kind === 'dunk') sfx.slam(); sfx.swish(); sfx.cheer(team === 0 ? (pts === 3 ? 1 : 0.7) : 0.25); stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || (sh && sh.kind === 'dunk') || S.clutch ? 0.95 : 0.42));
+  const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : 'jump', nm = shooter ? shooter.name : '';
+  if (andOne) say(pick(['進算！還有加罰！', '打進還有一罰！']), 2); else if (pts === 3) say(pick(['三分球命中！', nm + '，三分球進了！', '漂亮的三分球！']), 2); else if (k === 'dunk') { } else if (k === 'layup') say(pick(['上籃得手', nm + '切入上籃，進了', '輕鬆放進']), 1); else if (k === 'hook') say(pick(['勾射得分', '低位勾射，進了']), 1); else say(pick(['跳投命中', nm + '中距離，進了', '兩分到手']), 0);
+  const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big); if (shooter && team === 0) milestone(shooter);
+  if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) { S.highlight = { side: s, kind: sh.kind, who: shooter }; S.lastReplay = S.gameT; }
+  ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.75; S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
+  if (andOne) { S.next = { ft: true, shooter, n: 1 }; S.pendingFT = null; S.timer = 1.8; } else if (S.pendingEnd) { S.next = 'end'; S.timer = 1.8; } else S.next = { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true };
+}
+function outOfBounds(x, z, lastTeam) {
+  sfx.whistle(); msg('出界'); refSignal('out'); const team = 1 - lastTeam; if (ball.holder) { S.stats[lastTeam].tov++; ball.holder.st.tov++; } let ix, iz;
+  if (Math.abs(x) > HX && Math.abs(z) < HZ) { ix = Math.sign(x) * (HX + 0.45); iz = Math.abs(z) < 1.4 ? 1.9 * (z < 0 ? -1 : 1) : clamp(z, -HZ + 0.5, HZ - 0.5); } else { iz = Math.sign(z) * (HZ + 0.45); ix = clamp(x, -12.5, 12.5); } deadBall({ team, kind: 'side', x: ix, z: iz, keepClock: team === S.poss }, 1.2);
+}
+function deadBall(next, t) {
+  S.runClock = false; S.phase = 'dead'; S.timer = t; S.next = next; if (!next.ft && next !== 'end') S.poss = next.team;
+  if (ball.holder) { const h = ball.holder; releaseBall(h, 'dead'); ball.vel.set(h.vel.x * 0.4, 0, h.vel.z * 0.4); if (h.A.an.act && h.jy < 0.05 && ['shoot', 'ftshoot', 'pass'].includes(h.action)) h.A.an.endAct(); } ball.vel.y = Math.min(0, ball.vel.y); ball.state = 'dead'; ball.holder = null; ball.shot = null; ball.pass = null; for (const p of players) { p.queue = null; p.appr = null; p.moveOn = 0; p.post = null; p.oop = null; }
+}
+function startInbound(n) {
+  S.phase = 'inbound'; const tm = teams[n.team]; let thrower; if (n.kind === 'baseline') thrower = tm.slice().sort((a, b) => (a.role >= 3 ? 0 : 3) + hyp(a.pos.x - ball.pos.x, a.pos.z - ball.pos.z) - ((b.role >= 3 ? 0 : 3) + hyp(b.pos.x - ball.pos.x, b.pos.z - ball.pos.z)))[0]; else { let bd = 1e9; for (const p of tm) { const d = hyp(p.pos.x - n.x, p.pos.z - n.z); if (d < bd && p.idx !== 0) { bd = d; thrower = p; } } }
+  const receiver = thrower.idx === 0 ? tm[1] : tm[0], spot = V3(n.x, 0, n.z), inward = V3(-Math.sign(n.x) * (Math.abs(n.x) > HX ? 1 : 0), 0, -Math.sign(n.z) * (Math.abs(n.z) > HZ ? 1 : 0)).normalize(); ball.state = 'dead'; ball.holder = null; ball.shot = null;
+  if (!n.live) { ball.vel.set(0, 0, 0); ball.pos.set(n.x + inward.x * 0.1, BALL_R, n.z + inward.z * 0.1); }
+  S.ib = { thrower, receiver, spot, inward, t: 0, step: 'fetch', kind: n.kind, team: n.team }; const keep = n.keepClock && S.poss === n.team; if (S.poss !== n.team || !keep) S.shotClock = n.keepClock ? Math.max(S.shotClock, 14) : 24;
+  S.poss = n.team; S.fc = false; S.bcT = 0; S.ibFront = inFront(n.team, n.x); if (S.ibFront) S.fc = true; if (n.team === 0) ctrl = receiver; else ctrl = guardOf(receiver);
+}
+function updateInbound(dt) {
+  const ib = S.ib; ib.t += dt; const th = ib.thrower;
+  if (ib.step === 'fetch') {
+    const d = hyp(th.pos.x - ball.pos.x, th.pos.z - ball.pos.z); if (!th.action && ball.pos.y < 1.3 && d < 1.5 && ib.t > 0.15) startPickup(th, true); if (th.action === 'pickup' && th.act && th.A.an.f >= th.act.ev.grab - 0.3) ibTake(th); else if (ib.t > 5 && !th.action) { ball.pos.set(th.pos.x + Math.sin(th.facing) * 0.35, 0.9, th.pos.z + Math.cos(th.facing) * 0.35); ibTake(th); } else if (d < 0.9 && ball.pos.y > 0.7 && ball.pos.y < 1.7 && !th.action) ibTake(th);
+  } else if (ib.step === 'wait' && ib.t > 5) { sfx.whistle(); msg('發球 5 秒違例'); S.stats[ib.team].tov++; ib.thrower.st.tov++; releaseBall(th, 'dead'); S.ib = null; deadBall({ team: 1 - ib.team, kind: ib.kind, x: ib.spot.x, z: ib.spot.z }, 1.3); return; }
+  else if (ib.step === 'wait') {
+    if (th.action) { ib.t = Math.min(ib.t, 0.1); return; } const at = hyp(th.pos.x - ib.spot.x, th.pos.z - ib.spot.z) < 0.55; if (!at && !ib.at && ib.t < 4) { ib.w = (ib.w || 0) + dt; if (ib.w < 4) ib.t = 0.05; return; } ib.at = true;
+    if (ib.team === 0 && !AUTO) { if (!ib.hinted) { ib.hinted = true; msg('發界外球：按「傳球」傳給你控制的人，或直接點隊友（5 秒內）'); } if (ctrl === th) ctrl = ib.receiver; if (inp.b2Down || ib.tapTo) { const to = ib.tapTo || ctrl; ib.receiver = to; ibPass(th, to); ctrl = to; } }
+    else if (ib.t > 0.7) { const rec = ib.receiver, open = nearestOpp(rec)[1]; if (open > 0.8 || ib.t > 2.2) ibPass(th, rec); }
+  } else if (ib.step === 'passed') { if ((ball.state === 'loose' && ib.t > 2.0) || (ball.state === 'held' && ball.holder !== th)) { S.phase = 'live'; S.ib = null; } }
+}
+function ibTake(th) { const ib = S.ib; ball.state = 'held'; ball.holder = th; ball.lastTeam = th.team; ball.shot = null; th.drib = false; th.usedDrib = true; th.A.take(ball.pos.x, ball.pos.y, ball.pos.z, th.act && th.act.c.b != null ? 'act' : 'hold'); ib.step = 'wait'; ib.t = 0; ib.w = 0; }
+function ibPass(th, to) { th.usedDrib = false; doPass(th, to, 10); S.ib.step = 'passed'; S.ib.t = 0; th.noGrabT = 0.8; }
+
+// ================= 換人與體力 =================
+const CHAIRS = t => Array.from({ length: 8 }, (_, i) => V3((t === 0 ? -1 : 1) * (4.2 + i * 0.78), 0, -(HZ + 2.25)));
+function benchSeat(p) { const used = new Set(roster[p.team].filter(q => !q.onCourt && q !== p).map(q => q.chair)), chairs = CHAIRS(p.team); for (let i = 0; i < chairs.length; i++) if (!used.has(i)) { p.chair = i; return chairs[i]; } p.chair = 0; return chairs[0]; }
+function doSub(out, inn) {
+  if (!out.onCourt || inn.onCourt || inn.st.pf >= 6 || !inn.A) return false; inn.onCourt = true; inn.idx = out.idx; inn.chair = -1; inn.walkTo = null; if (inn.amb) amb(inn, null); inn.action = null; inn.cheerT = 0;
+  out.onCourt = false; out.idx = -1; if (out.A && out.A.an.act) out.A.an.endAct(); out.action = null; out.walkTo = benchSeat(out); if (ctrl === out) ctrl = inn; if (ball.holder === out) { ball.holder = inn; out.A.drop(); inn.A.take(inn.pos.x, 1, inn.pos.z, 'hold'); } rebuildLists(); return true;
+}
+function autoSubs() {
+  const msgs = [];
+  for (let t = 0; t < 2; t++) { if (t === 0 && !S.autoSub && !AUTO) continue;
+    for (const p of teams[t].slice()) { if (S.ft && S.ft.shooter === p) continue; const fouledOut = p.st.pf >= 6; if (!fouledOut && p.sta > 0.42) continue; const cands = roster[t].filter(q => !q.onCourt && q.A && q.st.pf < 6 && (fouledOut || q.sta > 0.82)).sort((a, b) => (b.role === p.role) - (a.role === p.role) || b.sta - a.sta); if (cands[0] && doSub(p, cands[0])) msgs.push(`${TEAM_INFO[t].name}換人，${cands[0].name}換下${p.name}`); }
+    for (const q of roster[t]) { if (q.onCourt || roster[t].indexOf(q) >= 5 || q.sta < 0.92 || q.st.pf >= 6) continue; const cur = teams[t].find(p => p.role === q.role && roster[t].indexOf(p) >= 5 && p.sta < 0.7); if (cur && !(S.ft && S.ft.shooter === cur) && doSub(cur, q)) msgs.push(`${TEAM_INFO[t].name}換人，${q.name}回場`); } }
+  for (const [o, i] of S.subQueue) doSub(o, i); S.subQueue = []; if (msgs.length) msg(msgs[0]);
+}
+
+// ================= 暫停 =================
+function canUserTimeout() { if (S.timeouts[0] <= 0 || !['live', 'dead', 'inbound'].includes(S.phase)) return false; if (S.phase === 'dead' && (S.next === 'end' || (S.next && S.next.ft))) return false; if (S.phase === 'live') return ball.state === 'held' && ball.holder.team === 0; return true; }
+function callTimeout(team) {
+  S.timeouts[team]--; sfx.whistle(); msg(`${TEAM_INFO[team].name} 請求暫停`); let resume;
+  if (S.phase === 'live') { const bp = ball.holder.pos; resume = { team: 0, kind: 'side', x: clamp(bp.x, -12, 12), z: (bp.z < 0 ? -1 : 1) * (HZ + 0.45), keepClock: true }; } else if (S.phase === 'inbound' && S.ib) resume = { team: S.ib.team, kind: S.ib.kind, x: S.ib.spot.x, z: S.ib.spot.z, keepClock: true }; else resume = S.next;
+  S.toResume = resume; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; S.phase = 'timeout'; S.runClock = false; for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + 0.12);
+  for (const t of [0, 1]) teams[t].forEach((p, i) => { const a = i / 5 * Math.PI * 2; p.huddle = V3((t === 0 ? -1 : 1) * 6.4 + Math.cos(a) * 0.95, 0, -(HZ + 0.6) + Math.sin(a) * 0.62); });
+  S.showT = AUTO ? 0 : 5.5; document.body.classList.toggle('tshow', S.showT > 0); if (S.showT <= 0) openSubPanel(true);
+}
+function updateHuddle(dt) {
+  if (S.showT > 0) { S.showT -= dt; if (S.showT <= 0) { openSubPanel(true); document.body.classList.remove('tshow'); } }
+  for (const p of players) { if (!p.huddle) continue; const c = (p.team === 0 ? -1 : 1) * 6.4; walkTo(p, p.huddle.x, p.huddle.z, 2.6, Math.atan2(c - p.pos.x, -(HZ + 0.6) - p.pos.z)); p.A.look = null; p.A.setMode('free'); stepActor(p, dt); }
+}
+addEventListener('pointerdown', () => { if (S.phase === 'timeout' && S.showT > 0) { S.showT = 0; openSubPanel(true); document.body.classList.remove('tshow'); } }, true);
+function endTimeout() { $('subp').classList.remove('show'); S.showT = 0; for (const p of [...roster[0], ...roster[1]]) p.huddle = null; autoSubs(); const r = S.toResume; S.toResume = null; if (r && r.ft) startFT(r.shooter, r.n, r.keep); else if (r === 'end') endQuarter(); else startInbound(r || { team: S.poss, kind: 'side', x: 0, z: -(HZ + 0.45) }); }
+let subSel = null;
+function openSubPanel(isTO) { const el = $('subp'); el.classList.add('show'); $('subTitle').textContent = isTO ? `暫停　剩 ${S.timeouts[0]} 次` : '陣容與換人'; $('subGo').textContent = isTO ? '回到比賽' : '關閉'; subSel = null; renderSubPanel(); }
+function renderSubPanel() {
+  const row = (p, onC) => { const queued = S.subQueue.some(([o, i]) => o === p || i === p), pct = Math.round(p.sta * 100); return `<button class="pl${subSel === p ? ' sel' : ''}${queued ? ' q' : ''}${p.st.pf >= 6 ? ' out' : ''}" data-n="${p.num}" data-c="${onC ? 1 : 0}"><b>#${p.num}</b> ${p.name} <span class="ps2">${POS_NAMES[p.role]}</span> <em class="arch">${p.arch}</em> <span class="bar"><i style="width:${pct}%;background:${pct > 60 ? '#5dd36b' : pct > 40 ? '#f2c14e' : '#ff5a4a'}"></i></span> <small>${p.st.pts}分 ${p.st.pf}犯</small><i class="rt">${topRatings(p)}</i></button>`; };
+  $('subCourt').innerHTML = teams[0].map(p => row(p, true)).join(''); $('subBench').innerHTML = roster[0].filter(p => !p.onCourt).map(p => row(p, false)).join(''); $('autoSub').textContent = '電腦自動換人：' + (S.autoSub ? '開' : '關'); $('subQ').textContent = S.subQueue.length ? '待換：' + S.subQueue.map(([o, i]) => `#${i.num}↔#${o.num}`).join('　') + '（下一次死球生效）' : '先點場上球員，再點板凳球員';
+}
+$('subp').addEventListener('click', e => { const b = e.target.closest('.pl'); if (!b) return; const p = roster[0].find(q => q.num === +b.dataset.n); if (p.st.pf >= 6) return; if (b.dataset.c === '1') subSel = subSel === p ? null : p; else if (subSel) { S.subQueue = S.subQueue.filter(([o, i]) => o !== subSel && i !== p); S.subQueue.push([subSel, p]); subSel = null; } renderSubPanel(); });
+$('autoSub').addEventListener('click', () => { S.autoSub = !S.autoSub; renderSubPanel(); });
+$('subGo').addEventListener('click', () => { if (S.phase === 'timeout') endTimeout(); else { $('subp').classList.remove('show'); if (S.paused) togglePause(); } });
+
+// ================= 節次 =================
+function placeTeams() { for (const p of players) { if (p.A && p.A.an.act) p.A.an.endAct(); if (p.A) { p.A.drop(); p.A.reach[0] = p.A.reach[1] = null; p.A.an.pin = null; p.A.an.ov = null; } p.vel.set(0, 0, 0); p.jy = 0; p.action = null; p.slowT = 0; p.ftSpot = null; p.drib = false; p.usedDrib = false; p.queue = null; p.appr = null; p.post = null; p.moveOn = 0; } }
+function startTipoff(ot) {
+  S.phase = 'tipoff'; S.timer = 0; placeTeams(); const spots = [[0.62, 0], [2.5, 2.7], [2.5, -2.7], [5.0, 4.0], [5.0, -3.8]];
+  for (const p of players) { const side = -S.attack[p.team], sp = p.idx === 4 ? spots[0] : spots[p.idx + 1]; setPos(p, side * sp[0], sp[1] * (p.team ? -1 : 1), 0); p.facing = Math.atan2(-p.pos.x, -p.pos.z); if (p.idx === 4) p.facing = Math.atan2(-side, 0); p.A.an.place(p.pos.x, p.pos.z, p.facing); }
+  ball.state = 'toss'; ball.holder = null; ball.pos.set(0, 1.35, -0.42); ball.vel.set(0, 0, 0); setPos(referee, 0, -0.95, 0); S.tip = { tossed: false, res: false, aiJump: [rand(1.02, 1.2), rand(0.98, 1.3)] }; ctrl = teams[0][4]; say((ot ? QNAME(S.quarter) + '，' : '') + '雙方準備跳球', 1); document.body.classList.add('tiphint');
+}
+function updateTipoff(dt) {
+  S.timer += dt; const tip = S.tip; if (!tip.tossed) ball.pos.set(referee.pos.x + Math.sin(referee.facing) * 0.42, 1.28, referee.pos.z + Math.cos(referee.facing) * 0.42); if (!tip.tossed && S.timer > 0.9) { tip.tossed = true; ball.pos.set(0, 1.76, -0.1); ball.vel.set(0, 6.6, 0.07); }
+  for (let t = 0; t < 2; t++) { const c = teams[t][4]; if (isUser(c)) { if (inp.b1Down && tip.tossed && canAct(c)) tipJump(c); } else if (S.timer > tip.aiJump[t] && canAct(c) && !c.tipped) tipJump(c); }
+  if (tip.tossed && !tip.res && ball.vel.y < 0 && ball.pos.y < 3.12) {
+    tip.res = true; const h = t => { const c = teams[t][4]; return c.reach + c.jy + rand(0, 0.12); }, w = h(0) >= h(1) ? 0 : 1, mate = teams[w][1]; ball.state = 'loose'; ball.lastTeam = w; const T = 0.85; ball.vel.set((mate.pos.x - ball.pos.x) / T, (1.3 - ball.pos.y + 0.5 * G * T * T) / T, (mate.pos.z - ball.pos.z) / T); if (S.quarter === 1) S.arrow = 1 - w; S.phase = 'live'; S.poss = -1; S.shotClock = 24; document.body.classList.remove('tiphint'); sfx.cheer(0.4); for (const c of [teams[0][4], teams[1][4]]) c.tipped = false;
+  }
+}
+function tipJump(c) { c.tipped = true; act(c, 'block', 'jp1', { from: 9, key: 'apex', tgt: { x: c.pos.x * 0.55, z: 0, yaw: c.facing }, gain: 1.6, hs: 1.05 * c.jmp, rate: 1.1, on: k => { if (k === 'land') c.landT = 0.2; } }); c.reachBall = c.num % 2; }
+function startQuarter() {
+  placeTeams(); S.teamFouls = [0, 0]; S.pendingEnd = false; autoSubs(); if (S.quarter >= 5) { S.clock = Math.max(60, Math.round(S.qlen * 5 / 12)); msg(QNAME(S.quarter)); startTipoff(true); return; }
+  const team = S.quarter === 4 ? 1 - S.arrow : S.arrow; for (const p of players) { const dir = S.attack[p.team], sp = SPOTS[p.idx], w = toWorld(p.team, sp[0], sp[1]); setPos(p, p.team === team ? w.x * 0.3 : -dir * (3 + p.idx * 1.2), p.team === team ? w.z : (p.idx - 2) * 2.3, p.team === team ? Math.atan2(dir, 0) : Math.atan2(-dir, 0)); }
+  S.clock = S.qlen; msg(QNAME(S.quarter)); startInbound({ team, kind: 'baseline', x: -S.attack[team] * (HX + 0.45), z: 1.9 });
+}
+function endQuarter() {
+  sfx.buzzer(); S.pendingEnd = false; S.pendingFT = null; S.phase = 'break'; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; ball.shot = null; const q = S.quarter, over = q >= 4 && S.score[0] !== S.score[1];
+  if (over) {
+    S.phase = 'over'; const win = S.score[0] > S.score[1]; $('brkTitle').textContent = win ? '勝利！' : '比賽結束'; $('brkBtn').textContent = '再來一場'; for (const p of teams[win ? 0 : 1]) emote(p, pick(['fist', 'clap', 'arms']), rand(0, 1.5));
+    if (S.mode === 'series') { const sr = S.series; sr.wins[win ? 0 : 1]++; const done = sr.wins[0] >= 4 || sr.wins[1] >= 4; $('brkTitle').textContent = done ? (sr.wins[0] >= 4 ? '🏆 總冠軍！' : '系列賽落敗') : `第 ${sr.game} 戰${win ? '勝利' : '落敗'}`; $('brkBtn').textContent = done ? '開始新的系列賽' : `第 ${sr.game + 1} 戰`; S.seriesTxt = `　系列賽 ${TEAM_INFO[0].name} ${sr.wins[0]}:${sr.wins[1]} ${TEAM_INFO[1].name}`; if (done) S.series = { wins: [0, 0], game: 1 }; else sr.game++; store.set('series', S.series); }
+    sfx.cheer(win ? 1 : 0.3); stage.cheer(win ? 1 : 0.3);
+  } else { $('brkTitle').textContent = q === 2 ? '中場休息' : (q >= 4 ? '平手！進入延長賽' : QNAME(q) + '結束'); $('brkBtn').textContent = '繼續'; }
+  $('brkSub').textContent = `${TEAM_INFO[0].name} ${S.score[0]} : ${S.score[1]} ${TEAM_INFO[1].name}` + (q === 2 && !over ? '　下半場交換場地' : '') + (over && S.seriesTxt ? S.seriesTxt : ''); S.seriesTxt = '';
+  if (over) { const all = [...roster[0], ...roster[1]].filter(p => p.st.sec > 0), gs = p => p.st.pts + p.st.reb * 1.2 + p.st.ast * 1.5 + (p.st.stl + p.st.blk) * 2 - p.st.tov + (p.team === (S.score[0] > S.score[1] ? 0 : 1) ? 4 : 0), mvp = all.sort((a, b) => gs(b) - gs(a))[0]; if (mvp) $('brkSub').textContent += `\n全場最佳：${TEAM_INFO[mvp.team].name} #${mvp.num} ${mvp.name}　${mvp.st.pts} 分 ${mvp.st.reb} 籃板 ${mvp.st.ast} 助攻`; }
+  boxTab = 0; renderBox(); setTimeout(() => $('brk').classList.add('show'), over && !AUTO ? 1800 : 0); for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + (q === 2 ? 0.5 : 0.2));
+}

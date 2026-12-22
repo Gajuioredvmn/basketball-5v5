@@ -2,14 +2,22 @@
 
 ## 真人動作資料
 
-遊戲裡球員、板凳、裁判、啦啦隊的真人動作（投籃、罰球、運球、換手運球、胯下、背後、轉身、假動作、切入、防守、傳接球、搶籃板、撿球、坐姿、裁判手勢等）來自以下動作捕捉資料，已用 `source/tools/` 裡的程式轉換到本遊戲的骨架（只取關節方向，重新取樣成 30fps，並對齊遊戲的起跳／出手／落地時間）。
+球員的跑動、急停、變向、防守、運球、投籃、上籃、籃板、撿球、傳接球等動作來自以下動作捕捉資料，用 `source/tools/mo/` 的程式轉到本遊戲的骨架（統一骨架、修正手掌與球的位置、清除抖動、標註腳步與球路，重新取樣成 30 fps）。
 
-- **CMU Graphics Lab Motion Capture Database** — http://mocap.cs.cmu.edu/ 
+- **CMU Graphics Lab Motion Capture Database** — http://mocap.cs.cmu.edu/
   The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
-  使用片段：06_02～06_15（各種運球、換手運球、投籃）、102_01～102_33（持球跑動轉彎、轉身、切入、假動作、投籃假動作、防守滑步、軸心腳；不含 102_09 校正動作）、124_03～124_06（投籃、罰球、跳投、上籃）、26～32、40、41 號（籃球裁判手勢）
-- **SkillMimic / BallPlay-M** — https://github.com/wyhuai/SkillMimic ，Apache License 2.0 
-  Copyright the SkillMimic authors. 使用片段：BallPlay-M 全部籃球技能（跑動運球、左右跑、搶籃板 31 段、接球 12 段、撿球 34 段、三種投籃、傳球、上籃、轉身上籃、勾手、換手運球、胯下轉身、背後運球），只略過 5 段開頭就已經拿著球的撿球。 
-  修改：從 .pt 讀出關節座標，轉成本遊戲骨架的骨頭旋轉並壓縮，見 `source/tools/sm2json.py`、`retarget.mjs`、`build_mocap.mjs`。
+- **SkillMimic（BallPlay-M）與 SkillMimic-V2** — https://github.com/wyhuai/SkillMimic 、 https://github.com/Ingrid789/SkillMimic-V2 ，Apache License 2.0。Copyright the SkillMimic authors.
+  修改：從 .pt 讀出關節與球的座標，轉成本遊戲骨架的旋轉、改寫部分球路並壓縮。
+- **MotionMatching 專案的示範動作資料** — https://github.com/JLPM22/MotionMatching ，MIT License。Copyright (c) Jose Luis Ponton.
 
-- **Quaternius Universal Animation Library 1 & 2** — https://quaternius.com ，CC0 1.0（公眾領域）
-  使用片段：Walk_Loop、Walk_Formal_Loop、Sitting_Idle_Loop、Sitting_Talking_Loop、Sitting_Enter、Sitting_Exit、Idle_Loop、Idle_Talking_Loop、Idle_FoldArms_Loop、Idle_No_Loop、Idle_Rail_Call、Yes、Hit_Chest、Hit_Head、Hit_Knockback、Dance_Loop。其他（武器、殭屍、游泳、農務等）跟籃球無關，沒有使用。
+## 模型與圖片
+
+- 球員、裁判、教練、啦啦隊、吉祥物的模型與貼圖、場邊與慶祝動作、觀眾圖片：以專案擁有者的 Meshy（https://www.meshy.ai ）帳號產生，再用 `source/tools/chars/` 重新綁骨、減面、壓縮。人物皆為虛構。
+- 楓木地板貼圖：Poly Haven「White Maple Veneer」— https://polyhaven.com ，CC0 1.0。
+
+## 程式庫
+
+- three.js — MIT License，https://threejs.org
+- fflate — MIT License，https://github.com/101arrowz/fflate
+- meshoptimizer（製作時使用）— MIT License，https://github.com/zeux/meshoptimizer
+- esbuild（打包時使用）— MIT License，https://esbuild.github.io

@@ -1,0 +1,76 @@
+# 產生遊戲用動作資料庫：game/assets/mo.bin
+import zlib, json; from events import *
+OUT = '/home/claude/work/game/assets/mo.bin'; ALL = []
+def sm(pat): return load_sm(sorted(glob.glob(f'{EXT}/sm*/**/*{pat}.pt', recursive=True))[0])
+def smcal(): return subject_cal('sm', [sm(x) for x in ('catch_012', 'catch_016', 'rebound_002', 'pass_001', 'shot_001', 'pick_40' if False else 'catch_020')], 'sm')
+def add(name, c, cal, a=0, b=None, sets='F', ev=None, trim=3, info=None, x=None, **kw):
+    n = len(c.D); a = max(a, trim); b = min(n if b is None else b, n - trim); o = clean(c, cal, a, b, **kw); f2 = lambda f: (f - a) / 2
+    ALL.append(dict(name=name, c=o, sets=sets, x=x, ev=[(f2(r), x, f2(k), y) for r, x, k, y in ev if k - a > 2 and r < b + 20] if ev else None, info={k: ([round(f2(x), 1) for x in v] if isinstance(v, (list, tuple)) else round(f2(v), 1)) for k, v in (info or {}).items()})); return o
+CUT = {'104_53': (0, 80), '104_54': (0, 69), '104_55': (0, 152), '104_06': (0, 64), '104_08': (0, 80), '104_56': (34, None), '104_57': (42, None), '104_09': (58, None), '104_10': (55, None), '102_15': (0, 73)}   # 這位演員跑步時腳部標記會翻轉，只取乾淨的部分
+def F(names, sets='F', **kw):
+    for n in names.split():
+        try: add(n, cmu(n), cal_of(n), *CUT.get(n, (0, None)), sets=sets, **kw)
+        except IndexError: print('missing', n)
+def D(n, a=0, b=None, sets='D'):
+    c = cmu(n); L = len(c.D); ev = parse(E102[n], L) if n in E102 else None
+    if ev is None: o = clean(c, cal_of(n), fps=60); ev = EVD[n](o) if callable(EVD[n]) else parse(EVD[n], L)
+    if n in CUT: a, b = CUT[n]
+    add(n, c, cal_of(n), a, b, sets=sets, ev=ev)
+EVD = {**{n: (lambda o: auto(o, 'R')) for n in ('06_02', '06_03', '06_05', '06_06', '06_07', '06_08', '06_09', '06_10', '06_11')}, '06_04': lambda o: auto(o, 'L'), '06_12': lambda o: [e for e in auto(o, 'R') if e[0] < 60 or e[0] > 150] + [(73, 'R', 92, 'L'), (123, 'L', 142, 'R')], '06_14': 'R14 L30 L50'}
+def main():
+    j = load_jl(); jc = subject_cal('jl', [j], 'jl'); add('jl', j, jc, 420, 18040, 'F', trim=0)
+    F('16_35 16_36 16_45 16_46 09_01 09_03 09_06 35_17 35_19 35_21 35_24 102_10 127_06 127_07 127_08 143_01 141_01 141_02 141_03')   # 直線跑
+    F('104_53 104_54 104_55 143_03 127_03 127_04 104_06 104_08 141_34 143_42')            # 起跑
+    F('104_56 104_57 104_09 104_10 16_08 16_57 127_05 143_02 127_17 127_18 127_19 127_20 128_05 128_06 128_07 128_08')   # 急停、停了再跑
+    F('16_37 16_38 16_39 16_40 16_41 16_42 16_43 16_44 16_48 16_49 16_50 16_51 16_52 16_53 16_54 16_55 16_56 127_09 127_10 127_11 127_12 127_13 127_14 127_15 127_16 128_02 128_03 38_03 143_04')   # 轉彎
+    F('143_39 143_40 141_31 141_32 141_33')   # 倒退、側移
+    for p in ('runOffBall_004', 'runOffBall_002'): add(p, sm(p), smcal(), sets='F')
+    F('102_22 102_23 102_24 102_25 102_26 102_27 102_28', 'G')   # 防守
+    for n in E102: D(n)
+    for n in ('06_02', '06_03', '06_04', '06_05', '06_06', '06_07', '06_08', '06_09', '06_10', '06_11', '06_12'): D(n)
+    c = cmu('06_13'); o = clean(c, cal_of('06_13'), fps=60); evs = []; t = 0
+    while t < len(o.D) - 120:   # 花式運球：分段推定
+        s = Clip('x', 60, o.D[t:], o.hips[t:]); q, ev = dp(s)
+        if not ev: break
+        evs += [(r + t, a, k + t, b) for r, a, k, b in ev]; t = q[-1][0] + t - 4 if len(q) > 1 else t + 120
+    evs.sort(); add('06_13', c, cal_of('06_13'), sets='D', ev=evs)
+    for p in ('013_018pickle_run_3', '013_018pickle_run2_3', 'pick2run_3', 'lrun_1', 'pick2rrun_2', '040_018pickle_rturnover_30', 'llegturn_35', '044_006pickle_lleg_2', '045_017pickle_lleg_008', 'pick2back_7'): c = sm(p); add(p, c, smcal(), sets='D', ev=[tuple(int(x) if not isinstance(x, str) else x for x in e) for e in sm_events(c)])
+    F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H')
+    import actions; actions.build(add, cmu, cal_of, sm, smcal)
+    import ambient; ambient.build(add, cmu, cal_of)
+    write()
+def ctype(e, r, a, k, h):   # 換手方式：x 體前、l 胯下、b 背後、s 轉身
+    if e['name'] in ('102_11', '102_12', '102_15'): return 's'
+    if 'pick2back' in e['name']: return 'b'
+    o = e['c']; n = len(o.D); r, k = int(round(r)), int(round(k))
+    if r < 0 or k >= n: return 'x'
+    P = fkD(o.D, o.hips); m = (r + k) // 2; hd = heading(o.D)[m]; mid = (palm(o, a, P)[r] + palm(o, h, P)[k]) / 2 - P[m, 0]; z = lambda v: np.sin(hd) * v[0] + np.cos(hd) * v[2]; zl, zr = z(P[m, BI['LToe']] - P[m, 0]), z(P[m, BI['RToe']] - P[m, 0])
+    return 'l' if abs(z(mid)) < .24 and max(zl, zr) > .33 and min(zl, zr) < -.1 else 'x'
+def write():
+    from qa import spikes
+    for e in ALL:
+        s = spikes(e['c'].D, 30, 1700); 
+        if s: print('  尖峰', e['name'], len(s), s[:3])
+    Q, HP, RT, KB, meta, BL, WB = [], [], [], [], [], [], []; s = 0
+    for e in ALL:
+        c = e['c']; n = len(c.D); h = c.hips; hd = np.unwrap(heading(c.D)); pad = lambda x, m=12: np.pad(x, [(m, m)] + [(0, 0)] * (x.ndim - 1), mode='reflect', reflect_type='odd'); cut = lambda x, m=12: x[m:-m]
+        if n > 13: rx = cut(gf(pad(h[:, [0, 2]]), 2.6, axis=0)); ry = cut(gf(pad(hd), 4.0))
+        else: rx, ry = h[:, [0, 2]].copy(), hd.copy()
+        rx0 = rx - (rx[0] + rx[-1]) / 2 if n < 3000 else rx - rx.mean(0); iy = qaxis([0, 1, 0], -ry); D_ = c.D.copy(); L_ = locals_(D_); L_[:, 0] = qmul(iy, D_[:, 0]); off = h - np.stack([rx[:, 0], 0 * ry, rx[:, 1]], 1); lo = qrot(iy, off)
+        L_ = np.where(L_[..., 3:4] < 0, -L_, L_); Q.append(np.round(L_[..., :3] * 8192).astype(np.int16)); HP.append(np.round(lo * 4000).astype(np.int16)); RT.append(np.column_stack([np.round(rx0 * 2000), np.round(np.arctan2(np.sin(ry), np.cos(ry)) * 10000)]).astype(np.int16)); KB.append((c.K[:, 0] * 1 + c.K[:, 1] * 2).astype(np.uint8))
+        m = dict(n=e['name'], s=s, l=n, t=e['sets']); 
+        if e['ev']: m['ev'] = [[round(float(a), 1), x, round(float(b), 1), y] + ([ctype(e, a, x, b, y)] if x != y else []) for a, x, b, y in e['ev']]
+        if e['info']: m['i'] = e['info']
+        if e.get('x'): m.update(e['x'])
+        if e.get('ball'):
+            bl, w = e['ball']; loc = qrot(iy, bl - np.stack([rx[:, 0], 0 * ry, rx[:, 1]], 1)); BL.append(np.round(loc * 4000).astype(np.int16)); WB.append((np.round(np.clip(w[:, 0], 0, 1) * 15) + 16 * np.round(np.clip(w[:, 1], 0, 1) * 15)).astype(np.uint8)); m['b'] = sum(len(x) for x in BL[:-1])
+        meta.append(m); s += n
+    Q = np.concatenate(Q).reshape(s, -1); HP = np.concatenate(HP); RT = np.concatenate(RT); KB = np.concatenate(KB); X = np.column_stack([Q, HP, RT]); d = np.diff(X, axis=0, prepend=np.zeros((1, X.shape[1]), np.int16)).astype(np.int16)
+    z = ((d.astype(np.int32) << 1) ^ (d.astype(np.int32) >> 15)).astype(np.uint16); lo, hi = (z & 255).astype(np.uint8).T.tobytes(), (z >> 8).astype(np.uint8).T.tobytes()   # 差分＋zigzag＋高低位元組分開，壓縮率好
+    bl = np.concatenate(BL) if BL else np.zeros((0, 3), np.int16); db = np.diff(bl, axis=0, prepend=np.zeros((1, 3), np.int16)).astype(np.int16); zb = ((db.astype(np.int32) << 1) ^ (db.astype(np.int32) >> 15)).astype(np.uint16); wb = np.concatenate(WB) if WB else np.zeros(0, np.uint8)
+    raw = lo + hi + KB.tobytes() + (zb & 255).astype(np.uint8).T.tobytes() + (zb >> 8).astype(np.uint8).T.tobytes() + wb.tobytes(); co = zlib.compressobj(9, zlib.DEFLATED, -15); comp = co.compress(raw) + co.flush(); js = json.dumps(dict(N=s, C=X.shape[1], M=len(bl), clips=meta), separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
+    open(OUT, 'wb').write(np.uint32(len(js)).tobytes() + js + comp); print('frames', s, f'{s/30:.0f}s', 'raw', len(raw) // 1024, 'KB → 檔案', os.path.getsize(OUT) // 1024, 'KB'); t = collections.Counter()
+    for m in meta: t[m['t']] += m['l'] / 30
+    print({k: round(v, 1) for k, v in t.items()})
+if __name__ == '__main__':
+    import build_db; build_db.main()

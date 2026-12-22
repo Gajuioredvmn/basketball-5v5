@@ -1,0 +1,5 @@
+from play import *
+async def main():
+    async with G(q='manual&fast&pr=.4&norender&botinput', size=(500, 240)) as g:
+        print(await g.ev('''()=>{const g=__g,S=g.S,I=g.inp;const out=[];g.S.mode='dunk';g.startDunk();const L=[];for(const st of ['two','one','reverse','360','windmill']){S.cd.style=st;let k=0,log=[];for(;k<700;k++){const p=g.ctrl,c=S.cd;const d=Math.hypot(p.pos.x-12.725,p.pos.z);if(c.state==='ready'){c.style=st;I.x=(12.725-p.pos.x)/d;I.z=-p.pos.z/d;I.mag=1;I.sprintHeld=true;if(d<4.4&&g.ball.holder===p&&!p.appr)I.b1Down=true;}else I.mag=0;const s0=c.state;g.tick(1);if(k%12===0&&c.state==='air')log.push([p.action,p.appr?'appr':'',+(p.A.an.act?p.A.an.f-p.A.an.act.c.s:0).toFixed(0),g.ball.state,+g.ball.pos.x.toFixed(2),+g.ball.pos.y.toFixed(2),+g.ball.pos.z.toFixed(2),p.released,c.made]);if(s0==='air'&&c.state==='judge'){L.push([st,c.results.at(-1),JSON.stringify(window.__shots.at(-1)),log]);}if(s0==='judge'&&c.state==='ready')break;if(S.phase!=='contestD'){g.startDunk();break;}}}return L.map(x=>JSON.stringify(x)).join('\\n')}'''))
+asyncio.run(main())
