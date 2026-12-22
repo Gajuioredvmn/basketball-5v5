@@ -46,6 +46,8 @@ export const sfx = {
 let squeakT = 0, crowdBase = 0.09;
 sfx.squeak = (v = 1) => { if (!ctx || now() - squeakT < 0.12) return; squeakT = now(); const f = 2600 + Math.random() * 1200; tone(f, 0.07, 'sine', 0.06 * v, 0, 1.25); noise(0.05, 'bandpass', f, 6, 0.08 * v); };
 sfx.chant = () => { if (!ctx) return; for (const [t0, f] of [[0, 330], [0.32, 262]]) { noise(0.24, 'bandpass', f * 2.2, 1.5, 0.22, t0); noise(0.22, 'bandpass', f * 4.1, 2, 0.1, t0); tone(f, 0.22, 'sawtooth', 0.025, t0); } noise(0.06, 'highpass', 1800, 1, 0.12, 0.62); noise(0.06, 'highpass', 1800, 1, 0.12, 0.82); };
+// 完美出手的提示音：短而亮的一聲
+sfx.perfect = () => { tone(1568, 0.16, 'sine', 0.13, 0); tone(2349, 0.22, 'sine', 0.1, 0.045); tone(3136, 0.12, 'triangle', 0.035, 0.045); };
 sfx.slam = () => { tone(60, 0.35, 'sine', 0.6, 0, 0.5); noise(0.18, 'lowpass', 300, 1, 0.5); };
 sfx.groan = () => { if (!ctx) return; noise(0.9, 'bandpass', 420, 0.8, 0.18); };
 sfx.whistle2 = () => { sfx.whistle(); setTimeout(() => sfx.whistle(), 260); };

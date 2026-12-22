@@ -134,7 +134,7 @@ function updateFT(dt) {
 const FTS = [['ss1', -15, 8], ['ss2', -21, 8], ['ss3', -27, 16], ['ss4', -27, 8]];
 function ftShoot(sh) { if (sh.A.bl.fly) return; if (sh.drib) pickUp(sh); const [clip, az, from] = FTS[sh.num % 4], yaw = dirTo(sh, basketX(sh.team), 0) - az * D2R; sh.shotKind = 'ft'; sh.released = false; const A = act(sh, 'ftshoot', clip, { from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1, on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); }, end: () => { sh.sh = null; } }); sh.sh = { t: 0, T: secTo(A, 'rel'), up: null, win: 0.075 }; if (isUser(sh)) setZone(sh.sh.win / sh.sh.T); }
 function releaseFT(sh) {
-  const ft = S.ft; sh.released = true; if (!ft) return; let prob = 0.77 * sh.ft * (0.92 + 0.08 * sh.sta); const q = sh.sh;
+  const ft = S.ft; sh.released = true; followThrough(sh); if (!ft) return; let prob = 0.77 * sh.ft * (0.92 + 0.08 * sh.sta); const q = sh.sh;
   if (isUser(sh) && q) { const e = Math.abs((q.up ?? q.t) - q.T); if (e <= q.win) { prob = 0.97; meterFlash('perfect'); } else if (e <= q.win * 2.3) meterFlash('good'); else { prob -= 0.3; meterFlash('bad'); } } else prob += (D().ai - 1) * 0.5;
   const make = Math.random() < clamp(prob, 0.05, 0.97), bx = basketX(sh.team), tgt = V3(bx, RIM_H, 0), toS = V3(sh.pos.x - bx, 0, sh.pos.z).normalize(); if (make) { tgt.x += rand(-0.02, 0.02); tgt.z += rand(-0.02, 0.02); } else tgt.addScaledVector(toS, (Math.random() < 0.5 ? 1 : -1) * rand(0.2, 0.28));
   releaseBall(sh, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: sh.team, shooter: sh, three: false, t: 0, tried: new Set(), kind: 'ft' }; ball.vel.copy(launch(ball.pos, tgt, 1.2)); S.stats[sh.team].fta++; sh.st.fta++;

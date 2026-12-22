@@ -1,0 +1,8 @@
+# 投籃時間：按下 → 理想點 → 球離手；輕點、太早、太晚、行進間各種情況
+from play import *
+async def main():
+    async with G(q='manual&fast&norender&botinput', size=(300, 200)) as g:
+        await g.ev('__g.startPractice(false)')
+        print(await g.ev('''()=>{const g=__g,p=g.ctrl,I=g.inp;const R=[];const one=(u,v,sp,hold,off)=>{p.sh=null;if(p.A.an.act)p.A.an.endAct();p.action=null;p.shotGrade=null;p.released=false;g.S.pr.ret=null;const a=Math.atan2(-v,u);g.setPos(p,12.725-u-Math.cos(a)*(sp?1+sp*2.4:0),v-Math.sin(a)*(sp?1+sp*2.4:0),Math.atan2(Math.cos(a),Math.sin(a)));g.ball.state='held';g.ball.holder=p;p.A.take(p.pos.x+.2,1.1,p.pos.z,'hold');p.drib=false;p.usedDrib=false;I.x=Math.cos(a);I.z=Math.sin(a);I.mag=0;for(let i=0;i<30;i++)g.tick(1);I.mag=sp;I.sprintHeld=sp>=1;if(sp)for(let i=0;i<80;i++){g.tick(1);if(Math.hypot(p.pos.x-(12.725-u),p.pos.z-v)<.4)break;}const v0=p.vel.length();I.b1=true;I.b1Down=true;let t=0,T=null,rel=null,start=null;for(let i=0;i<200;i++){if(t>=hold&&hold>0&&I.b1){I.b1=false;I.b1Up=true;}if(hold<=0&&p.sh&&p.sh.up==null&&p.sh.t>=p.sh.T+off&&I.b1){I.b1=false;I.b1Up=true;}g.tick(1);I.mag=0;t+=1/60;if(p.sh&&start==null){start=t;T=p.sh.T;}if(g.ball.state==='shot'){rel=t;break;}}I.b1=false;R.push([u,v,'v'+v0.toFixed(1),hold>0?'tap'+hold:'off'+off,'start '+(start||0).toFixed(2),'ideal '+((start||0)+(T||0)).toFixed(2),'ball '+(rel||0).toFixed(2),p.shotGrade,p.A.an.act&&p.A.an.act.name].join(' | '));for(let i=0;i<150;i++)g.tick(1);};
+          for(const sp of [0,.6,1]){one(7,1,sp,.08,0);one(7,1,sp,0,0);one(7,1,sp,0,-.2);one(7,1,sp,0,.15);one(4.6,2,sp,0,0);one(4.6,2,sp,.08,0);}return R.join('\\n')}'''))
+asyncio.run(main())

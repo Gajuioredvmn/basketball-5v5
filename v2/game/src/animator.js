@@ -87,7 +87,7 @@ export class Animator {
     this.jump(A.from, A.mir); this.act = A; this.poseQ = null; A.r = A.spd; return A;
   }
   actStep(dt) {
-    const A = this.act, f = this.f, e = A.ev, db = this.db; A.t += dt; A.r = A.spd; const air = e.off != null && e.land != null && f > e.off && f < e.land; A.air = air; if (air && A.hs !== 1) A.r = A.spd / Math.sqrt(A.hs); if (A.hold && f >= A.hold.f) A.r = A.spd * A.hold.r; if (A.fast && f < A.fast.to) A.r *= A.fast.r; if (this.fall) A.r = this.fall.r;
+    const A = this.act, f = this.f, e = A.ev, db = this.db; A.t += dt; A.r = A.spd; const air = e.off != null && e.land != null && f > e.off && f < e.land; A.air = air; if (air && A.hs !== 1) A.r = A.spd / Math.sqrt(A.hs); if (A.hold && f >= A.hold.f) A.r = A.spd * A.hold.r; if (A.fast && f < A.fast.to) A.r *= A.fast.r; if (A.rush && e.rel != null && f < e.rel) A.r *= A.rush; if (this.fall) A.r = this.fall.r;
     if (air) { const X = db.X, C = db.C, h = g => X[g*C+67] / 4000, u = (f - e.off) / (e.land - e.off), i = Math.floor(f), y = lerp(h(i), h(Math.min(i + 1, db.N - 1)), f - i), b0 = lerp(h(Math.round(e.off)), h(Math.round(e.land)), u); this.lift = Math.max(0, (y - b0) * (A.hs - 1)) * this.k; this.airH = Math.max(0, (y - b0) * A.hs) * this.k; } else { this.lift *= damp(.03, dt); this.airH = 0; }
     for (const k in e) if (!A.done.has(k) && f >= e[k]) { A.done.add(k); A.on && A.on(k, A); } if (f >= A.to - .01 || f >= A.c.e - 1.6) this.endAct();
   }
