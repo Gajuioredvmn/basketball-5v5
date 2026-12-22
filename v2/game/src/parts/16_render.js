@@ -55,6 +55,7 @@ function render(dt) {
   if (ph !== 'title') stage.setScore({ names: [TEAM_INFO[0].name, TEAM_INFO[1].name], score: S.score, q: S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT', clock: fmtClock(S.clock), colors: [PALETTE[S.colors[0]].ui, PALETTE[S.colors[1]].ui] });
   let look; if (ph === 'timeout' || ph === 'break') look = [0, 1.7, 7.5, 0, 1.2, 0]; else { const f = ball.holder ? ball.holder.pos : ball.pos; look = [clamp(f.x, -11, 11) * 0.85, 2.4, f.z + 6.5, f.x, 1.3, f.z]; } stage.feed(look); stage.render(camera);
 }
-function applyQuality() { renderer.setPixelRatio(params.has('pr') ? +params.get('pr') : PR()); renderer.shadowMap.enabled = SET.quality !== 'low'; if (stage) stage.quality(SET.quality); resize(); }
+let resK = 1; // 動態解析度倍率（主迴圈依流暢度調整）
+function applyQuality() { renderer.setPixelRatio(params.has('pr') ? +params.get('pr') : PR() * resK); renderer.shadowMap.enabled = SET.quality !== 'low'; if (stage) stage.quality(SET.quality); resize(); }
 function resize() { renderer.setSize(innerWidth, innerHeight); if (stage) stage.resize(); }
 addEventListener('resize', resize);

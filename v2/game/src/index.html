@@ -27,7 +27,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 body.ready #load{opacity:0;pointer-events:none}
 /* ---- 主畫面 ---- */
 #title{align-items:flex-start;justify-content:flex-start;background:linear-gradient(90deg,rgba(6,8,14,.93) 0,rgba(6,8,14,.84) 34%,rgba(6,8,14,.30) 56%,transparent 72%)}
-#tin{height:100%;width:min(56vw,520px);padding:max(12px,var(--st)) 0 max(10px,var(--sb)) calc(var(--sl) + 6px);overflow-y:auto;scrollbar-width:none;touch-action:pan-y;display:flex;flex-direction:column}
+#tin{height:100%;width:min(64vw,560px);padding:max(12px,var(--st)) 0 max(10px,var(--sb)) calc(var(--sl) + 6px);overflow-y:auto;scrollbar-width:none;touch-action:pan-y;display:flex;flex-direction:column}
 #tin::-webkit-scrollbar{display:none}
 #title h1{margin:0 0 2px;font:900 min(10.5vh,46px)/1 var(--cond);letter-spacing:.01em}#title h1 span{color:var(--hot)}
 #title .tag{margin:0 0 8px;font-size:12px;color:var(--dim)}
@@ -39,7 +39,7 @@ body.ready #load{opacity:0;pointer-events:none}
 .row{display:flex;gap:10px;align-items:center}
 .big{background:var(--hot);color:#160700;border-radius:9px;padding:11px 34px;font:900 20px/1.1 var(--cond);letter-spacing:.06em}.big:active{filter:brightness(.88)}
 .sm{background:rgba(244,241,234,.11);border-radius:8px;padding:9px 18px;font-size:14px;font-weight:600}.sm:active{background:rgba(244,241,234,.2)}
-#title .row{margin-top:8px}
+#tin>*{flex-shrink:0}#tin .opt{gap:5px}#tin .opt button:not(.sw){padding:6px 9px;font-size:12.5px;white-space:nowrap}.row button{white-space:nowrap}@media (max-width:760px){#tin .opt button:not(.sw){padding:6px 7px;font-size:11.5px}#tin .row{gap:7px}#tin .big{padding:10px 20px;font-size:18px}#tin .sm{padding:9px 11px;font-size:13px}}#title .row{margin-top:8px}
 #helpBox{display:none;font-size:12px;line-height:1.75;color:rgba(244,241,234,.82);margin-top:8px;max-width:500px}#helpBox.show{display:block}#helpBox b{color:var(--gold);font-weight:700}#helpBox small{color:var(--dim)}
 /* ---- 比分牌 ---- */
 #hud{position:fixed;inset:0;display:none;z-index:10;pointer-events:none}#hud.show{display:block}
@@ -97,7 +97,7 @@ table{border-collapse:collapse;font-size:14px;margin:5px 0;font-variant-numeric:
 .pl{display:flex;flex-wrap:wrap;align-items:center;column-gap:7px;width:310px;margin:3px 0;padding:4px 10px;border-radius:7px;background:rgba(244,241,234,.07);font-size:13px;text-align:left;box-shadow:inset 0 0 0 1px transparent}.pl b{width:30px;font:900 15px/1 var(--cond);color:var(--gold)}.pl .ps2{font-size:11px;color:var(--dim)}.pl small{color:var(--dim);margin-left:auto}.pl em.arch{font-style:normal;font-size:11px;color:#ffb98a}.pl i.rt{flex-basis:100%;font-style:normal;font-size:11px;color:var(--dim);padding-left:37px}.pl.sel{background:rgba(255,207,58,.16);box-shadow:inset 0 0 0 1px var(--gold)}.pl.q{box-shadow:inset 0 0 0 1px #5ec8ff}.pl.out{opacity:.35}
 .bar{width:52px;height:5px;background:rgba(244,241,234,.15);border-radius:3px;overflow:hidden;display:inline-block}.bar i{display:block;height:100%}
 .note{font-size:11px;color:var(--dim);margin:5px 0}
-#setp .opt{padding-left:84px;width:min(560px,86vw)}
+#setp{background:rgba(5,7,13,.97)}#setp .opt{padding-left:84px;width:min(560px,86vw)}
 #chud{position:absolute;top:var(--st);left:50%;transform:translateX(-50%);display:none;background:var(--panel);padding:7px 17px;border-radius:9px;font-size:14px;text-align:center;white-space:nowrap}#chud b{font:900 18px/1 var(--cond);color:var(--gold)}#chud b.warn{color:#ff4a34}#chud div{font-size:12px;margin-top:4px}
 .rk{display:inline-flex;gap:2px;margin:0 5px}.rk i{width:9px;height:9px;border-radius:50%;background:var(--hot);display:inline-block}.rk i.money{background:linear-gradient(90deg,#c62828,#fff,#1d3f91)}.rk i.used{opacity:.2}
 body.solo3 #b3,body.solo3 #b4,body.solo3 #pad{display:none!important}body.solo #board,body.solo #tbtn,body.solo #tac,body.solo #b2{display:none!important}
@@ -107,6 +107,8 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 #rot{position:fixed;inset:0;background:var(--bg);z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;font-size:18px;text-align:center}#rot .ph{width:46px;height:78px;border:4px solid var(--ink);border-radius:10px;margin-bottom:18px;animation:rr 1.8s infinite}@keyframes rr{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait) and (pointer:coarse){#rot{display:flex}}
 @media (prefers-reduced-motion:reduce){#rot .ph,body.tiphint #b1{animation:none}}
+@media (max-width:720px){#tin .opt{padding-left:54px}#tin .opt button:not(.sw){padding:6px 6px}}@media (max-height:350px){#tin .opt{min-height:28px;margin:1px 0}#title .tag{margin-bottom:4px}}
+@media (max-width:800px){#tbtn{font-size:0!important}#tbtn::before{content:"戰術";font-size:12px}}
 </style>
 </head>
 <body>

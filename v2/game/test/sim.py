@@ -18,4 +18,4 @@ async def main():
         print({k: r.get(k) for k in ('err', 't', 'ph', 'q', 'cl', 'sc', 'phs', 'fk', 'v3', 'd3')}); print('ACT', json.dumps(r['act'], ensure_ascii=False)); print('TELE', len(r['tele']), r['tele'][:14]); print('GAP', r['ballgap'][:10]); print('STATS', r['stats']); import collections; c = collections.defaultdict(lambda: [0, 0])
         for x in sh: c[x['k'] + ('3' if x['d'] > 7.2 and x['k'] == 'jump' else '')][0] += 1; c[x['k'] + ('3' if x['d'] > 7.2 and x['k'] == 'jump' else '')][1] += x['res'] == 'in'
         print('SHOTS', dict(c)); mm = [x for x in sh if x['make'] != (x['res'] == 'in')]; print('進球判定與實際不符', len(mm), '/', len(sh), mm[:12]); print('平均命中率', {k: round(sum(x['p'] for x in sh if x['k'] == k) / max(1, sum(x['k'] == k for x in sh)), 2) for k in set(x['k'] for x in sh)}, '防守距離', [x['cd'] for x in sh][:40]); print('\n'.join(L[:int(sys.argv[3]) if len(sys.argv) > 3 else 60]))
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

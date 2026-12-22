@@ -27,10 +27,19 @@ function update(dt) {
   if (S.keepAfterFT && S.phase === 'ft' && S.ft && S.ft.keep && S.ft.stage === 'between' && S.ft.t > 1.0 && S.ft.k >= S.ft.n - 1) { const k = S.keepAfterFT; S.keepAfterFT = null; S.ft = null; for (const p of players) p.ftSpot = null; startInbound({ team: k.team, kind: 'side', x: k.x, z: -(HZ + 0.45), keepClock: true }); } // 罰完技術犯規後由原進攻方邊線發球
   clearInp();
 }
+// 動態解析度：手機跑不動時逐步降低解析度維持流暢（省電模式鎖 30 fps 時降了沒用，就還原不再動）
+const DYN = { t: 0, n: 0, wait: 3, prev: 0, bad: 0, off: MANUAL || params.has('pr') };
+function dynRes(raw) {
+  if (DYN.off || S.phase === 'title' || S.paused || document.hidden || raw > 0.3) { DYN.t = DYN.n = 0; return; }
+  DYN.t += raw; DYN.n++; if (DYN.t < 1.5) return; const fps = DYN.n / DYN.t; DYN.t = DYN.n = 0; if (DYN.wait-- > 0) return;
+  if (fps >= 51) { DYN.prev = 0; DYN.bad = 0; return; }
+  if (DYN.prev && fps < DYN.prev * 1.05) { if (++DYN.bad >= 2) { DYN.off = true; if (Math.abs(fps - 30) < 1.6) { resK = 1; applyQuality(); } return; } } else DYN.bad = 0;
+  DYN.prev = fps; if (resK > 0.6) { resK = Math.max(0.6, resK - (fps < 38 ? 0.2 : 0.12)); applyQuality(); DYN.wait = 1; } else { DYN.off = true; stage.quality('mid'); }
+}
 let last = performance.now(), hudT = 0;
 function advance(dt) { const n = Math.max(1, Math.ceil(dt / 0.0225)); for (let i = 0; i < n; i++) update(dt / n); }
 function frame(now) {
-  requestAnimationFrame(frame); let dt = Math.min(0.066, (now - last) / 1000); last = now; const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
+  requestAnimationFrame(frame); const raw = (now - last) / 1000; let dt = Math.min(0.066, raw); last = now; dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
   if (!MANUAL) { for (let i = 0; i < steps; i++) advance(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
 }
 

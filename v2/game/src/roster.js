@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { clamp } from './skel.js';
 export const ATTR = [
-  { spd: 1.07, shoot: 1.04, three: 1.08, ft: 1.06, def: 1.0, blk: 0.6, reb: 0.75, handle: 1.2, dunk: false },
-  { spd: 1.05, shoot: 1.07, three: 1.1, ft: 1.08, def: 1.0, blk: 0.7, reb: 0.85, handle: 1.08, dunk: false },
-  { spd: 1.01, shoot: 1.0, three: 0.98, ft: 1.0, def: 1.05, blk: 0.9, reb: 0.95, handle: 1.0, dunk: true },
-  { spd: 0.96, shoot: 0.96, three: 0.84, ft: 0.92, def: 1.0, blk: 1.1, reb: 1.12, handle: 0.9, dunk: true },
-  { spd: 0.92, shoot: 0.9, three: 0.55, ft: 0.82, def: 1.05, blk: 1.35, reb: 1.25, handle: 0.82, dunk: true },
+  { spd: 1.07, shoot: 1.04, three: 1.08, ft: 1.06, def: 1.0, blk: 0.6, reb: 0.75, handle: 1.2, canDunk: false },
+  { spd: 1.05, shoot: 1.07, three: 1.1, ft: 1.08, def: 1.0, blk: 0.7, reb: 0.85, handle: 1.08, canDunk: false },
+  { spd: 1.01, shoot: 1.0, three: 0.98, ft: 1.0, def: 1.05, blk: 0.9, reb: 0.95, handle: 1.0, canDunk: true },
+  { spd: 0.96, shoot: 0.96, three: 0.84, ft: 0.92, def: 1.0, blk: 1.1, reb: 1.12, handle: 0.9, canDunk: true },
+  { spd: 0.92, shoot: 0.9, three: 0.55, ft: 0.82, def: 1.05, blk: 1.35, reb: 1.25, handle: 0.82, canDunk: true },
 ];
 export const ARCH = {
   handle: { name: '控球大師', m: { handle: 1.22, pass: 1.25, spd: 1.03, three: 0.96 } },
