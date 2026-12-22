@@ -5,7 +5,7 @@ const RIMV = s => V3(s * BASKET_X, RIM_H, 0);
 function runDunk(p) {
   const s = S.attack[p.team], rim = RIMV(s), style = p.forceStyle || (Math.random() < 0.55 ? 'one' : 'two'); p.forceStyle = null;
   const lat = p.pos.z * s, mir = style === 'two' || style === 'reverse' ? lat < 0 : (Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0), U = { from: [15, 33], along: -0.34, right: 0.14, yaw: 30, rate: 1.14 }; if (style === 'reverse') { U.along = 0.2; U.right = 0.3; }
-  const P = pathPlan(p, 'lu1', mir, rim, U); if (p.drib) pickUp(p); dunkGo(p, 'lu1', { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: style === '360' || style === 'reverse' ? null : P.yaw }, scale: clamp(P.sc, 0.7, 1.5), rate: 1.16 }, style, P);
+  const P = pathPlan(p, 'lu1', mir, rim, U); if (approach(p, P, () => { p.forceStyle = style; runDunk(p); })) return; if (p.drib) pickUp(p); dunkGo(p, 'lu1', { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: style === '360' || style === 'reverse' ? null : P.yaw }, scale: clamp(P.sc, 0.7, 1.5), rate: 1.16 }, style, P);
 }
 function standDunk(p) { const s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), T = V3(s * BASKET_X - Math.sin(yaw) * 0.44, 0, -Math.cos(yaw) * 0.44); p.forceStyle = null; if (p.drib) pickUp(p); dunkGo(p, 'jp1', { mir: false, from: 6, tgt: { x: T.x, z: T.z, yaw }, rate: 1.1 }, 'two', { T, ux: Math.sin(yaw), uz: Math.cos(yaw) }); }
 function dunkGo(p, clip, o, style, P) {
@@ -48,7 +48,7 @@ function doPass(p, to, speed = 12.5) {
   const rel = () => { if (ball.holder === p && p.passTo) throwPass(p); };
   const turn = Math.abs(wrap(yaw() - p.facing));
   if (speedOf(p) < 1.5 && turn < 2.0) { const A = act(p, 'pass', clip, { from, key: 'rel', tgt: { yaw: yaw() }, gain: 2.2, rate: 1.15, on: k => { if (k === 'rel') rel(); } }); A.az = yaw; A.to = A.ev.rel + 9; }
-  else { p.action = 'pass'; p.actT = 0; p.passYaw = yaw; const O = p.A.an.overlay(clip, { from, rate: 1.25, inT: 0.07, outT: 0.2, to: evFrame(clip, 'rel') + 8, on: k => { if (k === 'rel') rel(); }, end: () => { if (p.action === 'pass') p.action = null; } }); O.yaw = yaw(); p.A.bl.m = 'hold2'; p.holdPass = 1; }
+  else { p.action = 'pass'; p.actT = 0; p.passYaw = yaw; const O = p.A.an.overlay(clip, { from, rate: 1.25, inT: 0.07, outT: 0.2, to: evFrame(clip, 'rel') + 8, on: k => { if (k === 'rel') rel(); }, end: () => { if (p.action === 'pass') p.action = null; } }); O.yaw = yaw(); p.A.bl.m = 'ov'; }
 }
 function throwPass(p) {
   const to = p.passTo, speed = p.passSpd, kind = p.passKind; p.passTo = null; const scr = S.screen[to.team], rolling = to.cutting > 0 || (scr && scr.screener === to && scr.stage === 'roll');

@@ -267,7 +267,7 @@ function aiHandler(p, dt) {
   const bx = basketX(p.team), s = S.attack[p.team];
   const back = p.pos.x * s < 0.5;
   if (!p.drive) p.drive = { x: p.pos.x, z: p.pos.z };
-  if (S.phase !== 'live' || p.action || airborne(p) || p.moveOn > 0 || p.queue) return p.drive;
+  if (S.phase !== 'live' || p.action || airborne(p) || p.moveOn > 0 || p.queue || p.appr) return p.drive;
   if ((p.backT || 0) > 3.6) { p.post = null; startShot(p); return p.drive; } // 快到 5 秒背身運球就出手
   if ((p.keyT || 0) > 2.3) { p.post = null; startShot(p); return p.drive; } // 拿球在禁區快 3 秒：直接出手
   if (p.decT > 0) return p.drive;
