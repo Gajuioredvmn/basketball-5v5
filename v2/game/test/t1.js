@@ -1,0 +1,14 @@
+import * as THREE from 'three'; import { loadChar, charMaterial, Body } from '../src/chars.js'; import { NB, B } from '../src/skel.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); document.body.appendChild(r.domElement); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8d949c); scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .55;
+const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(2, 6, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: .5, far: 20 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; scene.add(sun);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb98a55, roughness: .6 })); fl.receiveShadow = true; scene.add(fl); const gr = new THREE.GridHelper(40, 40, 0x000000, 0x000000); gr.material.opacity = .15; gr.material.transparent = true; gr.position.y = .002; scene.add(gr);
+const cam = new THREE.PerspectiveCamera(30, 1, .05, 200); const get = async (u, img) => { const x = await fetch(u); return img ? createImageBitmap(await x.blob(), { colorSpaceConversion: 'none' }) : x.arrayBuffer(); };
+function numTex() { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d'); x.textAlign = 'center'; x.fillStyle = '#fff'; x.strokeStyle = '#d62f2f'; x.lineJoin = 'round';
+  x.font = '900 74px Arial'; x.fillText('TAIPEI', 256, 130); x.font = '900 230px Arial'; x.lineWidth = 14; x.strokeText('23', 256, 340); x.fillText('23', 256, 340); x.font = '900 60px Arial'; x.fillText('CHEN', 768, 90); x.font = '900 330px Arial'; x.strokeText('23', 768, 380); x.fillText('23', 768, 380); const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+const bodies = {}; const nt = numTex();
+window.T = { THREE, scene, cam, r, bodies, B, NB, size(w, h) { r.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); },
+  async add(id, n, pri, trim) { const c = await loadChar('/work/game/assets/', n, get), b = new Body(c, charMaterial(c, { pri, trim, num: nt })); scene.add(b.group); bodies[id] = b; return [c.k, c.H, c.hem]; },
+  pose(id, L, root) { const b = bodies[id]; b.L.set(L); b.root.set(root); b.fk(); b.skin(); },
+  shot(p, t, fov = 30, q = .88) { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(...p); cam.lookAt(...t); r.render(scene, cam); return r.domElement.toDataURL('image/jpeg', q); } };
