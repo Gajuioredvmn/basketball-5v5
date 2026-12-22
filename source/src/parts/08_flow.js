@@ -32,7 +32,7 @@ function outOfBounds(x, z, lastTeam) {
 }
 function deadBall(next, t) {
   S.runClock = false; S.phase = 'dead'; S.timer = t; S.next = next; if (!next.ft && next !== 'end') S.poss = next.team;
-  if (ball.holder) { const h = ball.holder; releaseBall(h, 'dead'); ball.vel.set(h.vel.x * 0.4, 0, h.vel.z * 0.4); if (h.A.an.act && h.jy < 0.05 && ['shoot', 'ftshoot', 'pass'].includes(h.action)) h.A.an.endAct(); } ball.vel.y = Math.min(0, ball.vel.y); ball.state = 'dead'; ball.holder = null; ball.shot = null; ball.pass = null; for (const p of players) { p.queue = null; p.appr = null; p.moveOn = 0; p.post = null; p.oop = null; }
+  if (ball.holder) { const h = ball.holder; releaseBall(h, 'dead'); ball.vel.set(h.vel.x * 0.4, 0, h.vel.z * 0.4); if (h.A.an.act && h.jy < 0.05 && ['shoot', 'ftshoot', 'pass', 'move'].includes(h.action)) h.A.an.endAct(); } ball.vel.y = Math.min(0, ball.vel.y); ball.state = 'dead'; ball.holder = null; ball.shot = null; ball.pass = null; for (const p of players) { p.queue = null; p.appr = null; p.moveOn = 0; p.mv = null; p.post = null; p.oop = null; p.biteT = p.breakT = 0; }
 }
 function startInbound(n) {
   S.phase = 'inbound'; const tm = teams[n.team]; let thrower; if (n.kind === 'baseline') thrower = tm.slice().sort((a, b) => (a.role >= 3 ? 0 : 3) + hyp(a.pos.x - ball.pos.x, a.pos.z - ball.pos.z) - ((b.role >= 3 ? 0 : 3) + hyp(b.pos.x - ball.pos.x, b.pos.z - ball.pos.z)))[0]; else { let bd = 1e9; for (const p of tm) { const d = hyp(p.pos.x - n.x, p.pos.z - n.z); if (d < bd && p.idx !== 0) { bd = d; thrower = p; } } }
@@ -50,7 +50,7 @@ function updateInbound(dt) {
     if (th.action) { ib.t = Math.min(ib.t, 0.1); return; } const at = hyp(th.pos.x - ib.spot.x, th.pos.z - ib.spot.z) < 0.55; if (!at && !ib.at && ib.t < 4) { ib.w = (ib.w || 0) + dt; if (ib.w < 4) ib.t = 0.05; return; } ib.at = true;
     if (ib.team === 0 && !AUTO) { if (!ib.hinted) { ib.hinted = true; msg('發界外球：按「傳球」傳給你控制的人，或直接點隊友（5 秒內）'); } if (ctrl === th) ctrl = ib.receiver; if (inp.b2Down || ib.tapTo) { const to = ib.tapTo || ctrl; ib.receiver = to; ibPass(th, to); ctrl = to; } }
     else if (ib.t > 0.7) { const rec = ib.receiver, open = nearestOpp(rec)[1]; if (open > 0.8 || ib.t > 2.2) ibPass(th, rec); }
-  } else if (ib.step === 'passed') { if ((ball.state === 'loose' && ib.t > 2.0) || (ball.state === 'held' && ball.holder !== th)) { S.phase = 'live'; S.ib = null; } }
+  } else if (ib.step === 'passed') { if (ball.state === 'held' && ball.holder === th && !th.action && !th.queue && ib.t > 0.5) { ib.step = 'wait'; ib.t = 0.4; ib.at = true; } else if ((ball.state === 'loose' && ib.t > 2.0) || (ball.state === 'held' && ball.holder !== th)) { S.phase = 'live'; S.ib = null; } }
 }
 function ibTake(th) { const ib = S.ib; ball.state = 'held'; ball.holder = th; ball.lastTeam = th.team; ball.shot = null; th.drib = false; th.usedDrib = true; th.A.take(ball.pos.x, ball.pos.y, ball.pos.z, th.act && th.act.c.b != null ? 'act' : 'hold'); ib.step = 'wait'; ib.t = 0; ib.w = 0; }
 function ibPass(th, to) { th.usedDrib = false; doPass(th, to, 10); S.ib.step = 'passed'; S.ib.t = 0; th.noGrabT = 0.8; }
@@ -96,7 +96,7 @@ $('autoSub').addEventListener('click', () => { S.autoSub = !S.autoSub; renderSub
 $('subGo').addEventListener('click', () => { if (S.phase === 'timeout') endTimeout(); else { $('subp').classList.remove('show'); if (S.paused) togglePause(); } });
 
 // ================= 節次 =================
-function placeTeams() { for (const p of players) { if (p.A && p.A.an.act) p.A.an.endAct(); if (p.A) { p.A.drop(); p.A.reach[0] = p.A.reach[1] = null; p.A.an.pin = null; p.A.an.ov = null; } p.vel.set(0, 0, 0); p.jy = 0; p.action = null; p.slowT = 0; p.ftSpot = null; p.drib = false; p.usedDrib = false; p.queue = null; p.appr = null; p.post = null; p.moveOn = 0; } }
+function placeTeams() { for (const p of players) { if (p.A && p.A.an.act) p.A.an.endAct(); if (p.A) { p.A.drop(); p.A.reach[0] = p.A.reach[1] = null; p.A.an.pin = null; p.A.an.ov = null; } p.vel.set(0, 0, 0); p.jy = 0; p.action = null; p.fallen = false; p.mv = null; p.biteT = p.breakT = 0; p.slowT = 0; p.ftSpot = null; p.drib = false; p.usedDrib = false; p.queue = null; p.appr = null; p.post = null; p.moveOn = 0; } }
 function startTipoff(ot) {
   S.phase = 'tipoff'; S.timer = 0; placeTeams(); const spots = [[0.62, 0], [2.5, 2.7], [2.5, -2.7], [5.0, 4.0], [5.0, -3.8]];
   for (const p of players) { const side = -S.attack[p.team], sp = p.idx === 4 ? spots[0] : spots[p.idx + 1]; setPos(p, side * sp[0], sp[1] * (p.team ? -1 : 1), 0); p.facing = Math.atan2(-p.pos.x, -p.pos.z); if (p.idx === 4) p.facing = Math.atan2(-side, 0); p.A.an.place(p.pos.x, p.pos.z, p.facing); }

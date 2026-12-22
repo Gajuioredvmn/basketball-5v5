@@ -38,6 +38,9 @@ def main():
     F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H')
     import actions; actions.build(add, cmu, cal_of, sm, smcal)
     import ambient; ambient.build(add, cmu, cal_of)
+    add('lg1', cmu('102_17'), cal_of('102_17'), sets='M', ev=[(32, 'L', 41, 'L'), (51, 'L', 60, 'R'), (73, 'R', 81, 'R')])   # 跑動胯下：同一段動作，球提早從兩腿張開時穿過
+    # 後撤步：真人往前跳步倒著放（騰空是拋物線，倒放一樣自然），落地就是蹲低準備投籃
+    c = cmu('16_06'); cr = Clip('16_06', 60, c.D[::-1].copy(), c.hips[::-1].copy()); cr.src = c.src; cr.J = {k: v[::-1].copy() for k, v in c.J.items()}; add('sb1', cr, cal_of('16_06'), 40, 112, sets='M', ev=[(47, 'R', 76, 'R')], info=dict(off=55, land=78), minc=6)
     write()
 def ctype(e, r, a, k, h):   # 換手方式：x 體前、l 胯下、b 背後、s 轉身
     if e['name'] in ('102_11', '102_12', '102_15'): return 's'

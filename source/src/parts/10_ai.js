@@ -109,7 +109,7 @@ function defenseSpot(p) {
     const help = Math.min(1.4, tb * 0.2);
     x += (bp.x - x) / tb * help; z += (bp.z - z) / tb * help;
     // 協防與包夾：持球者切入禁區，或在低位持球太久
-    if (h && h.team !== p.team && guardOf(h) !== p && p === helper(h) && (distB(h) < 4 || (distB(h) < 5 && h.holdT > 1.2))) {
+    if (h && h.team !== p.team && guardOf(h) !== p && p === helper(h) && (distB(h) < 4 || (distB(h) < 5 && h.holdT > 1.2) || (downed(guardOf(h)) && distB(h) < 8.6))) {
       x = h.pos.x + (bx - h.pos.x) * 0.3; z = h.pos.z * 0.75;
     }
     // 輪轉：有人去協防時，離得最近的隊友補到協防者原本盯的人和籃框之間
@@ -267,7 +267,7 @@ function aiHandler(p, dt) {
   const bx = basketX(p.team), s = S.attack[p.team];
   const back = p.pos.x * s < 0.5;
   if (!p.drive) p.drive = { x: p.pos.x, z: p.pos.z };
-  if (S.phase !== 'live' || p.action || airborne(p) || p.moveOn > 0 || p.queue || p.appr) return p.drive;
+  if (S.phase !== 'live' || p.action || airborne(p) || p.mv || p.moveOn > 0 || p.queue || p.appr) return p.drive;
   if ((p.backT || 0) > 3.6) { p.post = null; startShot(p); return p.drive; } // 快到 5 秒背身運球就出手
   if ((p.keyT || 0) > 2.3) { p.post = null; startShot(p); return p.drive; } // 拿球在禁區快 3 秒：直接出手
   if (p.decT > 0) return p.drive;
@@ -319,7 +319,7 @@ function aiHandler(p, dt) {
   if (d < 8.9 && p.holdT > 0.18 && cd > (three ? 1.15 : 1.0) && ev > thr + (p.openT > 0 ? -0.15 : 0) && Math.random() < (cd > 1.8 ? 0.62 : 0.4) * (three ? 1.3 : 0.9)) { startShot(p); return p.drive; }
   if (late && d < 7.8 && cd > 0.9 && Math.random() < 0.25) { startShot(p); return p.drive; }
   // 被貼身防守時用運球招式
-  if (cd < 1.35 && p.drib && p.moveCD <= 0 && Math.random() < 0.20 * p.handle) { doMove(p, pick(['xover', 'xover', 'xover', 'cross', 'behind', 'hesi', 'spin', 'stepback'])); if (p.lastMove !== 'stepback') p.plan = { k: 'drive', t: 1.3, sp: true }; return p.drive; }
+  if (cd < 1.75 && p.drib && p.moveCD <= 0 && !p.mv && Math.random() < 0.22 * p.handle) { doMove(p, pick(['xover', 'xover', 'xover', 'cross', 'behind', 'hesi', 'hesi', 'spin', 'stepback'])); if (p.lastMove !== 'stepback') p.plan = { k: 'drive', t: 1.3, sp: true }; return p.drive; }
   for (const t of teams[p.team]) { if (t === p || !t.canDunk) continue; const scr2 = S.screen[t.team], rolling = t.cutting > 0 || (scr2 && scr2.screener === t && scr2.stage === 'roll'); if (rolling && distB(t) < 4.4 && d > 3.5 && nearestOpp(t)[1] > 0.9 && Math.random() < 0.1) { doPass(p, t); return p.drive; } }
   // 低位戰術：把球餵給低位
   if (S.play[p.team] === 'post' && setT > 2) { const c = teams[p.team].find(t => t.role >= 3 && t !== p && distB(t) < 4.4); if (c && p.holdT > 0.7 && nearestOpp(c)[1] > 0.7 && laneClear(p, c) && Math.random() < 0.5) { doPass(p, c); return p.drive; } }

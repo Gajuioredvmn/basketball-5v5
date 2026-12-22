@@ -45,3 +45,6 @@ def build(add, cmu, cal_of, sm, smcal):
     for k, i in enumerate([22, 23, 28, 30, 31, 4, 17]):
         c = load_sm(fs[i]); r = [q for q in runs(c.contact > .5)]; gb = r[0][0]; act(f'pk{k+1}', c, S, max(2, gb - 44), min(len(c.D) - 2, gb + 44), grab=gb)
     act('pf1', cmu('102_20'), cal_of('102_20'), 84, 200, hold=[(84, 200, 'B')], top=133); act('pf2', cmu('102_21'), cal_of('102_21'), 26, 158, hold=[(26, 158, 'B')], top=80)
+    # 跌倒（被晃倒、被撞倒）與起身
+    act('fl1', cmu('90_18'), cal_of('90_18'), 30, 72, hit=58)
+    act('gu1', sm('pickle_getup_12'), S, 34, 158); act('gu2', sm('pickle_getup_1'), S, 50, 176); act('gu3', sm('pickle_getup_14'), S, 14, 132)
