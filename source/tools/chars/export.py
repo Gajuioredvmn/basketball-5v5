@@ -20,5 +20,5 @@ def export(n, out, uniform=True, l0=14000, l1=4500, S=1024, face=2.3, q=82, nofi
     print(n, 'verts', len(use), 'tris', len(I0) // 3, len(I1) // 3, 'KB', [os.path.getsize(out + s) // 1024 for s in ('.bin', '_b.webp', '_n.webp', '_m.webp')])
 if __name__ == '__main__':
     for n in sys.argv[1:]:
-        if n in ('rf', 'co1', 'co2', 'ch1', 'ch2', 'ms'): export(n, f'/home/claude/work/game/assets/{n}', uniform=False, l0=9000, l1=3000, S=768 if n != 'ms' else 512, face=1.9 if n != 'ms' else 1.0, nofing=True, q=80)
-        else: export(n, f'/home/claude/work/game/assets/{n}')
+        if n in ('rf', 'co1', 'co2', 'ch1', 'ch2', 'ms'): export(n, f'/home/claude/work/game/raw/{n}', uniform=False, l0=9000, l1=3000, S=768 if n != 'ms' else 512, face=1.9 if n != 'ms' else 1.0, nofing=True, q=80)
+        else: export(n, f'/home/claude/work/game/raw/{n}')

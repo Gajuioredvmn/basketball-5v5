@@ -4,7 +4,7 @@ import { MeshoptDecoder as MD } from './meshopt.js';
 import { NB, NX, XP, B, LEG, clamp, qmul, qmulinv, qinvmul, qrot, qnorm, qaxis, qlog, qexp } from './skel.js';
 const dv = (n, st, src) => { const t = new Uint8Array(n * st); MD.decodeVertexBuffer(t, n, st, src); return t.buffer; };
 export async function loadChar(base, n, get) {
-  const [bin, tb, tn, tm] = await Promise.all([get(`${base}${n}.bin`), get(`${base}${n}_b.webp`, 1), get(`${base}${n}_n.webp`, 1), get(`${base}${n}_m.webp`, 1)]);
+  const pk = await get(`${base}${n}.bin`), h = new Uint32Array(pk, 4, 4); let o = 20; const sl = [...h].map(l => { o += l; return pk.slice(o - l, o); }), bin = sl[0], [tb, tn, tm] = await Promise.all(sl.slice(1).map(b => get.bitmap(new Blob([b], { type: 'image/webp' }))));
   const hl = new DataView(bin).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, hl))), sec = k => new Uint8Array(bin, 4 + hl + m.secs[k][0], m.secs[k][1]);
   const at = { position: new THREE.BufferAttribute(new Int16Array(dv(m.n, 8, sec('pos'))), 4), normal: new THREE.BufferAttribute(new Int8Array(dv(m.n, 4, sec('nor'))), 4, true), uv: new THREE.BufferAttribute(new Uint16Array(dv(m.n, 4, sec('uv'))), 2, true), skinIndex: new THREE.BufferAttribute(new Uint8Array(dv(m.n, 4, sec('jnt'))), 4), skinWeight: new THREE.BufferAttribute(new Uint8Array(dv(m.n, 4, sec('wgt'))), 4, true) };
   const pf = new Float32Array(m.n * 3), ps = at.position.array; for (let i = 0; i < m.n; i++) { pf[i*3] = ps[i*4] / 14000; pf[i*3+1] = ps[i*4+1] / 14000; pf[i*3+2] = ps[i*4+2] / 14000; } at.position = new THREE.BufferAttribute(pf, 3);

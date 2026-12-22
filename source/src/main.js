@@ -25,10 +25,12 @@ const LOAD = { done: 0, total: 1, t0: performance.now() };
 async function get(url, img) {
   let r; for (let k = 0; k < 3; k++) { try { r = await fetch('assets/' + url + (__VER__[url] ? '?v=' + __VER__[url] : '')); if (r.ok) break; } catch (e) { r = null; } await new Promise(q => setTimeout(q, 400 * (k + 1))); }
   if (!r || !r.ok) throw new Error('讀取失敗：' + url);
-  const b = img ? await r.blob() : await r.arrayBuffer(); LOAD.done++; progress();
-  if (!img) return b; if (window.createImageBitmap) try { return await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch (e) { try { return await createImageBitmap(b); } catch (e2) { } }
-  return await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(b); });
+  const b = img ? await r.blob() : await r.arrayBuffer(); LOAD.done++; progress(); return img ? get.bitmap(b) : b;
 }
+get.bitmap = async b => {
+  if (window.createImageBitmap) try { return await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch (e) { try { return await createImageBitmap(b); } catch (e2) { } }
+  return await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(b); });
+};
 function progress() { const p = Math.min(100, Math.round(LOAD.done / LOAD.total * 100)), el = $('ldbar'); if (el) el.style.width = p + '%'; const t = $('ldtxt'); if (t) t.textContent = `載入中 ${p}%`; }
 
 // ================= 渲染 =================
@@ -37,7 +39,7 @@ const PR = () => Math.min(window.devicePixelRatio || 1, SET.quality === 'high' ?
 renderer.setPixelRatio(params.has('pr') ? +params.get('pr') : PR());
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = SET.quality !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;
-$('game').appendChild(renderer.domElement);
+$('game').appendChild(renderer.domElement); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload()); // 手機切到背景太久顯示卡會清空，回來就重新載入
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(26, 2, 0.1, 160);
 let stage = null, db = null, sets = null; const CH = {};
 const ball = { pos: V3(0, BALL_R, 0), vel: V3(), state: 'dead', holder: null, lastTeam: 0, shot: null, pass: null, prevY: 0, rimT: 0, boardT: 0, rimTouched: false, missed: false };
@@ -1696,7 +1698,7 @@ function frame(now) {
 
 // ================= 啟動：先載先發十人與場館，其餘在背景載入 =================
 async function boot() {
-  const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map(p => p.model).concat('rf'), rest = [...roster[0].slice(5), ...roster[1].slice(5)].map(p => p.model).concat('ch1', 'ch2', 'co1', 'co2', 'ms'); LOAD.total = 1 + first.length * 4 + STAGE_FILES.length;
+  const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map(p => p.model).concat('rf'), rest = [...roster[0].slice(5), ...roster[1].slice(5)].map(p => p.model).concat('ch1', 'ch2', 'co1', 'co2', 'ms'); LOAD.total = 1 + first.length + STAGE_FILES.length;
   try {
     const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(async n => { CH[n] = await loadChar('', n, get); }), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); })]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of players) attach(p); attachStaff(referee); const env = stage.env; scene.environment = env;
