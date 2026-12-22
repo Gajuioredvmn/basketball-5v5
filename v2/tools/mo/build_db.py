@@ -26,6 +26,10 @@ def main():
     F('143_39 143_40 141_31 141_32 141_33')   # 倒退、側移
     for p in ('runOffBall_004', 'runOffBall_002'): add(p, sm(p), smcal(), sets='F')
     F('102_22 102_23 102_24 102_25 102_26 102_27 102_28', 'G')   # 防守
+    from t2m import load_t2
+    for n, a, b in (('dStance', 0, None), ('dSlideL', 0, None), ('dSlideR', 0, None), ('dZig', 0, None), ('dBack', 0, None), ('dClose', 70, None)): c, cal = load_t2(n); add(n, c, cal, a, b, sets='G')
+    for n, a, b in (('iOff1', 0, None), ('iOff2', 250, None), ('sCatch', 0, 46), ('aCatch', 0, 40)): c, cal = load_t2(n); add('r_' + n, c, cal, a, b, sets='R')   # 沒球時的預備站姿
+    for n, a, b in (('iRest1', 0, None), ('iTalk', 380, None), ('eRef', 170, None)): c, cal = load_t2(n); add('w_' + n, c, cal, a, b, sets='W')   # 死球時的放鬆站姿
     for n in E102: D(n)
     for n in ('06_02', '06_03', '06_04', '06_05', '06_06', '06_07', '06_08', '06_09', '06_10', '06_11', '06_12'): D(n)
     c = cmu('06_13'); o = clean(c, cal_of('06_13'), fps=60); evs = []; t = 0

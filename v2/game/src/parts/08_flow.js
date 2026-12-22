@@ -12,7 +12,7 @@ function scored(s) {
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
 }
 function celebrate(team, shooter, big) {
-  if (shooter) { shooter.celebT = 1.8; if (big) emote(shooter, pick(['fist', 'point', 'three']), 0.9); } for (const q of teams[team]) if (q !== shooter && shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, 'clap', rand(0.4, 0.9)); for (const q of teams[1 - team]) if (shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3; if (big) for (const q of roster[team]) if (!q.onCourt) q.cheerT = 2.6; if (team === 0) extras.cheer(big);
+  if (shooter) { shooter.celebT = 1.8; if (big) emote(shooter, pick(['fist', 'point', 'three']), 0.9); } for (const q of teams[team]) if (q !== shooter && shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, 'clap', rand(0.4, 0.9)); for (const q of teams[1 - team]) if (shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3; benchReact(team, big); coachReact(team, big ? 'cFist' : 'cClap', big ? 0.9 : 0.35); coachReact(1 - team, big ? pick(['cHead', 'cYell']) : 'cYell', big ? 0.7 : 0.2); if (team === 0) extras.cheer(big);
 }
 function emote(p, kind, delay = 0) { p.emo = { kind, t: -delay }; }
 function creditBasket(team, shooter, pts, s) {
@@ -21,13 +21,13 @@ function creditBasket(team, shooter, pts, s) {
   S.assist = null; S.run[team] += pts; S.run[1 - team] = 0; if (team === 0) buzz(sh && sh.kind === 'dunk' ? 60 : 25); if (sh && sh.kind === 'dunk') sfx.slam(); sfx.swish(); sfx.cheer(team === 0 ? (pts === 3 ? 1 : 0.7) : 0.25); stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || (sh && sh.kind === 'dunk') || S.clutch ? 0.95 : 0.42));
   const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : 'jump', nm = shooter ? shooter.name : '';
   if (andOne) say(pick(['進算！還有加罰！', '打進還有一罰！']), 2); else if (pts === 3) say(pick(['三分球命中！', nm + '，三分球進了！', '漂亮的三分球！']), 2); else if (k === 'dunk') { } else if (k === 'layup') say(pick(['上籃得手', nm + '切入上籃，進了', '輕鬆放進']), 1); else if (k === 'hook') say(pick(['勾射得分', '低位勾射，進了']), 1); else say(pick(['跳投命中', nm + '中距離，進了', '兩分到手']), 0);
-  const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big); if (shooter && team === 0) milestone(shooter);
+  if (pts === 3) refSignal('goal3'); else if (andOne) refSignal('goal'); const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big); if (shooter && team === 0) milestone(shooter);
   if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) { S.highlight = { side: s, kind: sh.kind, who: shooter }; S.lastReplay = S.gameT; }
   ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.75; S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
   if (andOne) { S.next = { ft: true, shooter, n: 1 }; S.pendingFT = null; S.timer = 1.8; } else if (S.pendingEnd) { S.next = 'end'; S.timer = 1.8; } else S.next = { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true };
 }
 function outOfBounds(x, z, lastTeam) {
-  sfx.whistle(); msg('出界'); refSignal('out'); const team = 1 - lastTeam; if (ball.holder) { S.stats[lastTeam].tov++; ball.holder.st.tov++; } let ix, iz;
+  sfx.whistle(); msg('出界'); const team = 1 - lastTeam; refSignal('out', { dir: S.attack[team] }); if (ball.holder) { S.stats[lastTeam].tov++; ball.holder.st.tov++; } let ix, iz;
   if (Math.abs(x) > HX && Math.abs(z) < HZ) { ix = Math.sign(x) * (HX + 0.45); iz = Math.abs(z) < 1.4 ? 1.9 * (z < 0 ? -1 : 1) : clamp(z, -HZ + 0.5, HZ - 0.5); } else { iz = Math.sign(z) * (HZ + 0.45); ix = clamp(x, -12.5, 12.5); } deadBall({ team, kind: 'side', x: ix, z: iz, keepClock: team === S.poss }, 1.2);
 }
 function deadBall(next, t) {
@@ -100,16 +100,17 @@ function placeTeams() { for (const p of players) { if (p.A && p.A.an.act) p.A.an
 function startTipoff(ot) {
   S.phase = 'tipoff'; S.timer = 0; placeTeams(); const spots = [[0.62, 0], [2.5, 2.7], [2.5, -2.7], [5.0, 4.0], [5.0, -3.8]];
   for (const p of players) { const side = -S.attack[p.team], sp = p.idx === 4 ? spots[0] : spots[p.idx + 1]; setPos(p, side * sp[0], sp[1] * (p.team ? -1 : 1), 0); p.facing = Math.atan2(-p.pos.x, -p.pos.z); if (p.idx === 4) p.facing = Math.atan2(-side, 0); p.A.an.place(p.pos.x, p.pos.z, p.facing); }
-  ball.state = 'toss'; ball.holder = null; ball.pos.set(0, 1.35, -0.42); ball.vel.set(0, 0, 0); setPos(referee, 0, -0.95, 0); S.tip = { tossed: false, res: false, aiJump: [rand(1.02, 1.2), rand(0.98, 1.3)] }; ctrl = teams[0][4]; say((ot ? QNAME(S.quarter) + '，' : '') + '雙方準備跳球', 1); document.body.classList.add('tiphint');
+  ball.state = 'toss'; ball.holder = null; ball.pos.set(0, 1.35, -0.42); ball.vel.set(0, 0, 0); S.tip = { tossed: false, res: false, aiJump: [rand(2.36, 2.5), rand(2.34, 2.54)] }; if (referee.A) { amb(referee, null); setPos(referee, 0.32, -0.59, -0.279); seq(referee, 'rToss', { start: 8, sync: true, hold: { f: db.by.rToss.s + 9, r: 0.02 } }); } ctrl = teams[0][4]; say((ot ? QNAME(S.quarter) + '，' : '') + '雙方準備跳球', 1); document.body.classList.add('tiphint');
 }
 function updateTipoff(dt) {
-  S.timer += dt; const tip = S.tip; if (!tip.tossed) ball.pos.set(referee.pos.x + Math.sin(referee.facing) * 0.42, 1.28, referee.pos.z + Math.cos(referee.facing) * 0.42); if (!tip.tossed && S.timer > 0.9) { tip.tossed = true; ball.pos.set(0, 1.76, -0.1); ball.vel.set(0, 6.6, 0.07); }
+  S.timer += dt; const tip = S.tip; const RA = referee.A, tf = RA && RA.an.act && RA.an.act.name === 'rToss' ? RA.an.f - RA.an.act.c.s : -1; if (tf >= 0 && S.timer > 0.5 && RA.an.act.hold) RA.an.act.hold = null; if (!tip.tossed && RA) { RA.inHand(1, _ph); ball.pos.set(_ph[0], _ph[1], _ph[2]); } // 裁判蹲低、把球往上拋
+  if (!tip.tossed && (tf >= 50 || S.timer > 2.2)) { tip.tossed = true; const T = 1.05, y = ball.pos.y; ball.vel.set(-ball.pos.x / T, Math.sqrt(2 * G * Math.max(0.6, 3.95 - y)), -ball.pos.z / T); }
   for (let t = 0; t < 2; t++) { const c = teams[t][4]; if (isUser(c)) { if (inp.b1Down && tip.tossed && canAct(c)) tipJump(c); } else if (S.timer > tip.aiJump[t] && canAct(c) && !c.tipped) tipJump(c); }
   if (tip.tossed && !tip.res && ball.vel.y < 0 && ball.pos.y < 3.12) {
     tip.res = true; const h = t => { const c = teams[t][4]; return c.reach + c.jy + rand(0, 0.12); }, w = h(0) >= h(1) ? 0 : 1, mate = teams[w][1]; ball.state = 'loose'; ball.lastTeam = w; const T = 0.85; ball.vel.set((mate.pos.x - ball.pos.x) / T, (1.3 - ball.pos.y + 0.5 * G * T * T) / T, (mate.pos.z - ball.pos.z) / T); if (S.quarter === 1) S.arrow = 1 - w; S.phase = 'live'; S.poss = -1; S.shotClock = 24; document.body.classList.remove('tiphint'); sfx.cheer(0.4); for (const c of [teams[0][4], teams[1][4]]) c.tipped = false;
   }
 }
-function tipJump(c) { c.tipped = true; act(c, 'block', 'jp1', { from: 9, key: 'apex', tgt: { x: c.pos.x * 0.55, z: 0, yaw: c.facing }, gain: 1.6, hs: 1.05 * c.jmp, rate: 1.1, on: k => { if (k === 'land') c.landT = 0.2; } }); c.reachBall = c.num % 2; }
+function tipJump(c) { c.tipped = true; act(c, 'block', 'gtp', { from: 11, key: 'apex', tgt: { x: c.pos.x * 0.55, z: 0, yaw: c.facing }, gain: 1.6, hs: 1.05 * c.jmp, rate: 1.1, on: k => { if (k === 'land') c.landT = 0.2; } }); c.reachBall = c.num % 2; }
 function startQuarter() {
   placeTeams(); S.teamFouls = [0, 0]; S.pendingEnd = false; autoSubs(); if (S.quarter >= 5) { S.clock = Math.max(60, Math.round(S.qlen * 5 / 12)); msg(QNAME(S.quarter)); startTipoff(true); return; }
   const team = S.quarter === 4 ? 1 - S.arrow : S.arrow; for (const p of players) { const dir = S.attack[p.team], sp = SPOTS[p.idx], w = toWorld(p.team, sp[0], sp[1]); setPos(p, p.team === team ? w.x * 0.3 : -dir * (3 + p.idx * 1.2), p.team === team ? w.z : (p.idx - 2) * 2.3, p.team === team ? Math.atan2(dir, 0) : Math.atan2(-dir, 0)); }

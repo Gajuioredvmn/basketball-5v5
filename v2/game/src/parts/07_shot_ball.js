@@ -25,7 +25,7 @@ function releaseShot(p) {
   } else if (p.team === 1) prob += (D().ai - 1) * 0.4;
   let fouled = false; if (nd && !p.fade && cd < 0.85 && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (kind === 'jump' ? 0.2 : 0.26) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc) { fouled = true; prob -= 0.12; } }
   prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 0.97 : 0.95); let make = Math.random() < prob; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
-  (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2) }); ball.shotRec = window.__shots[window.__shots.length - 1];
+  (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2), c: p.act ? p.act.c.n : '' }); ball.shotRec = window.__shots[window.__shots.length - 1];
   const rimC = V3(bx, RIM_H, 0), tgt = rimC.clone(), toShooter = V3(from.x - bx, 0, from.z); if (toShooter.length() < 0.05) toShooter.set(-s, 0, 0); toShooter.normalize(); const perp = V3(-toShooter.z, 0, toShooter.x);
   if (kind === 'jump') aimShot(tgt, toShooter, perp, d, make, p.shotGrade === 'perfect', p.shotGrade && p.shotGrade !== 'perfect' ? p.timingErr : 0);
   else if (make) { tgt.x += rand(-0.03, 0.03); tgt.z += rand(-0.03, 0.03); }

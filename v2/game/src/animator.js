@@ -138,7 +138,8 @@ export class Animator {
 // 集合：依片段標籤挑可搜尋的幀
 export function buildSets(db) {
   const W = [1, 1.5, .75, 1, 1, 0, 0, 0], mk = (fn, w, end = 8) => { const l = []; for (const m of [false, true]) for (const c of db.clips) for (let i = c.s; i < c.e - end; i++) if (fn(c, i, m)) l.push([i, m]); return db.makeSet(l, w); };
-  const S = { free: mk(c => c.t === 'F', W), def: mk(c => c.t === 'G', W, 6), hold: mk(c => c.t === 'H', W) };
+  const mv = i => { const c = db.clips[db.cid[i]], a = Math.max(c.s, i - 3), b = Math.min(c.e - 1, i + 3); return Math.hypot(db.X[b*db.C+69] - db.X[a*db.C+69], db.X[b*db.C+70] - db.X[a*db.C+70]) / 2000 * 30 / Math.max(1, b - a); };   // 這一格的移動速度
+  const S = { ready: mk((c, i) => c.t === 'R' || (c.t === 'F' && mv(i) > .4), W, 5), rest: mk((c, i) => c.t === 'W' || (c.t === 'F' && mv(i) > .4), W, 5), free: mk(c => c.t === 'F', W), def: mk(c => c.t === 'G', W, 6), hold: mk(c => c.t === 'H', W) };
   const D = (hand, m) => (c, i, mir) => { if (c.t !== 'D' || !c.ev) return false; const h = db.bh[i]; if (!h || (mir ? 3 - h : h) !== hand) return false; if (db.xs[i]) return false; const v = c.ev, e = i - c.s; return e <= v[v.length-1][2] + 10; };
   const WD = [1, 1.5, .7, .9, 1, .8, .5, 1.1]; S.dribR = mk(D(2), WD, 5); S.dribL = mk(D(1), WD, 5);
   const WM = [.8, .8, .9, 1, 1.1, .8, .4, .8], M = { x: [[], []], l: [[], []], b: [[], []], s: [[], []] }; for (const c of db.clips) if (c.t === 'D' && c.ev) c.ev.forEach((v, k) => { if (v.length < 5) return; const h = v[1] === 'R' ? 1 : 0, a = Math.max(c.s, c.s + v[0] - 12, k ? c.s + c.ev[k-1][2] : 0); for (let i = Math.ceil(a); i < c.s + v[0] - 1; i++) { M[v[4]][h].push([i, false]); M[v[4]][1 - h].push([i, true]); } });

@@ -1,0 +1,7 @@
+# 上籃該進卻沒進的原因：大量模擬不同片段
+from play import *
+async def main():
+    async with G(q='manual&fast&norender&botinput', size=(300, 200)) as g:
+        await g.ev('__g.startPractice(false)')
+        print(await g.ev('''()=>{const g=__g,p=g.ctrl,I=g.inp,R={};window.__shots=[];for(let k=0;k<260;k++){p.sh=null;if(p.A.an.act)p.A.an.endAct();p.action=null;p.released=false;p.canDunk=false;p.sta=1;p.appr=null;p.forceStyle=null;p.lupick=null;g.S.pr.ret=null;g.S.pr.counted=null;const L=['gl1','gl2','gl3','gl5','gl6','gl7','lu1','lu2',null];p.forceLU=L[k%9];p.forceMake=true;const u=3.6+Math.random()*1.4,v=(Math.random()-.5)*6,a=Math.atan2(-v,u),sp=.6+Math.random()*.4;const cl=k%9===8;g.setPos(p,12.725-(cl?1.2:u)-Math.cos(a)*(cl?0:sp*1.6),(cl?v*.3:v)-Math.sin(a)*(cl?0:sp*1.6),Math.atan2(Math.cos(a),Math.sin(a)));g.ball.state='held';g.ball.holder=p;g.ball.missed=false;p.A.take(p.pos.x+.2,1.1,p.pos.z,'hold');p.drib=false;p.usedDrib=false;I.x=Math.cos(a);I.z=Math.sin(a);I.mag=cl?0:sp;for(let i=0;i<(cl?5:28);i++)g.tick(1);I.b1=true;I.b1Down=true;let go=0;for(let i=0;i<230;i++){g.tick(1);I.b1=false;if(p.action==='layup')I.mag=0;if(p.released)go++;if(go>75)break;}const s=__shots[__shots.length-1];if(!s||s.used)continue;s.used=1;s.res=g.S.pr.counted?'in':'out';const key=s.k+':'+s.c;const r=R[key]=R[key]||{n:0,in:0,bad:[]};r.n++;if(s.res==='in')r.in++;else r.bad.push([s.h,s.y]);}return Object.entries(R).map(([k,r])=>k+' '+r.in+'/'+r.n+' '+JSON.stringify(r.bad.slice(0,8))).join('\\n')}'''))
+asyncio.run(main())

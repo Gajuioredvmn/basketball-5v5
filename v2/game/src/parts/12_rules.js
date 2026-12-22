@@ -50,36 +50,3 @@ function checkViolations(dt) {
     } else p.dkeyT = 0;
   }
 }
-
-// ================= 裁判、板凳、場邊人物 =================
-// 非球員：同一套真人動作核心。走路用動作匹配，站著、坐著、拍手、手勢用真人片段循環
-const staff = [], referee = makeStaff('rf', 0, -HZ - 0.6, 0);
-function makeStaff(model, x, z, yaw, o = {}) { const p = { staff: true, model, team: o.team ?? -1, num: staff.length, A: null, pos: V3(x, 0, z), vel: V3(), facing: yaw, jy: 0, action: null, spd: 1, sta: 1, home: V3(x, 0, z), homeYaw: yaw, scale: 1, amb: null, ...o }; staff.push(p); return p; }
-function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff }); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); }
-// 播放循環片段（坐、站、鼓掌…）；name=null＝回到一般走動
-function amb(p, name, o = {}) {
-  const an = p.A.an; if (!name || !db.by[name]) { if (p.amb) { p.amb = null; if (an.act) an.endAct(); an.hipY = 0; } return; }
-  if (p.amb !== name || !an.act) { const first = p.amb !== name, c = db.by[name], r = first && !o.from0 ? Math.floor(rand(0, Math.max(1, c.l * 0.7))) : o.start || 0; p.amb = name; an.play(name, { from: r, rate: (o.rate || 1) * rand(0.95, 1.05), key: null }); an.act.amb = true; }
-  an.hipY = o.hipY || 0;
-}
-const SIG = { shoot: 'sgHand', reach: 'sgHand', loose: 'sgHand', block: 'sgBlock', charge: 'sgCharge', viol: 'sgTravel', out: 'sgNo', goal: 'sgThree' };
-function updateReferee(dt) {
-  const r = referee; if (!r.A) return; let tx, tz; const s = S.poss >= 0 ? S.attack[S.poss] : 1, bx = ball.pos.x;
-  if (S.phase === 'tipoff' && !(S.tip && S.tip.tossed && S.timer > 1.2)) { tx = 0; tz = -0.95; } else if (S.phase === 'ft' && S.ft) { tx = S.attack[S.ft.team] * (HX - 1.2); tz = -HZ + 0.4; } else { tx = clamp(bx - s * 3.2, -12, 12); tz = -HZ + 0.15; if (S.fc && Math.abs(bx) > 6) { tx = s * (HX - 5.5); } }
-  const sg = S.refSig; if (sg) { sg.t -= dt; if (sg.t <= 0) S.refSig = null; } const n = sg && SIG[sg.k]; if (n && db.by[n] && sg.t > 0.2) { if (!sg.done) { sg.done = true; amb(r, n, { from0: true }); } } else if (r.amb && !(r.A.an.act && sg)) amb(r, null);
-  if (!r.amb) { const d = hyp(tx - r.pos.x, tz - r.pos.z), v = d > 6 ? 5.6 : d > 2 ? 3.4 : 1.5; walkTo(r, tx, tz, d < 1.0 && !(r.going && d > 0.3) ? 0 : v, dirTo(r, ball.pos.x, ball.pos.z)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
-  r.A.look = ball.pos; stepActor(r, dt);
-}
-// 板凳球員：坐在椅子上看球；換人時走過去坐下；好球時站起來歡呼
-const SEAT_H = 0.46;
-function updateBench(dt) {
-  S.benchT = (S.benchT || 0) + 1; for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => {
-    if (p.onCourt || p.hidden || !p.A) return; p.cheerT = (p.cheerT || 0) - dt; if (p.chair < 0) { const c = benchSeat(p); if (!p.walkTo) setPos(p, c.x, c.z, 0); }
-    if (S.phase === 'timeout') { const c = (t === 0 ? -1 : 1) * 6.4, a = i / 5 * Math.PI * 2 + 0.6; amb(p, null); walkTo(p, c + Math.cos(a) * 1.75, -(HZ + 0.7) + Math.sin(a) * 1.05, 2.2, Math.atan2(c - p.pos.x, -(HZ + 0.7) - p.pos.z)); p.A.look = null; p.seated = 0; p.walkTo = CHAIRS(t)[p.chair]; stepActor(p, dt); return; }
-    if (p.walkTo) { const d = hyp(p.walkTo.x - p.pos.x, p.walkTo.z - p.pos.z); if (d > 0.3) { amb(p, null); walkTo(p, p.walkTo.x, p.walkTo.z, 1.9, 0, true); p.A.look = null; stepActor(p, dt); return; } p.walkTo = null; }
-    if (p.cheerT > 0 && p.cheerT < 2.3) { amb(p, CHEER[p.num % CHEER.length]); p.A.look = ball.pos; stepActor(p, dt); return; }
-    const c = CHAIRS(t)[p.chair], nm = SITS[(p.num + i) % SITS.length], q = db.by[nm]; if (!q) return; if (!String(p.amb).startsWith('sit')) { setPos(p, c.x, c.z + 0.05, 0); p.A.an.fresh = true; } amb(p, nm, { rate: 0.8, hipY: SEAT_H + 0.1 - q.sit * p.A.k }); p.A.look = ball.pos;
-    if ((S.benchT + i + t * 5) % 2 === 0) stepActor(p, dt * 2);
-  });
-}
-const SITS = ['sit1', 'sit2', 'sit1', 'sitClap'], CHEER = ['upCheer', 'upClap', 'sitFist'];
