@@ -29,6 +29,7 @@ def main():
     from t2m import load_t2
     for n, a, b in (('dStance', 0, None), ('dSlideL', 0, None), ('dSlideR', 0, None), ('dZig', 0, None), ('dBack', 0, None), ('dClose', 70, None)): c, cal = load_t2(n); add(n, c, cal, a, b, sets='G')
     for n, a, b in (('iOff1', 0, None), ('iOff2', 250, None), ('sCatch', 0, 46), ('aCatch', 0, 40)): c, cal = load_t2(n); add('r_' + n, c, cal, a, b, sets='R')   # 沒球時的預備站姿
+    for n, a, b, e in (('xBring', 162, 476, 'R188 R206 R246 R266 R297 R313 R344 R362 R395 R413 R456 R470'), ('xShield', 40, 192, 'R63 R88 R110 R121 R143 R153 R175 R188'), ('xSize', 190, 446, 'R207 R224 R248 R268 R291 L318 L347 R356 R379 R389 R417 R427')): c, cal = load_t2(n); add(n, c, cal, a, b, sets='D', ev=parse(e, len(c.D)))   # 慢慢運球過半場、護球、原地換手
     for n, a, b in (('iRest1', 0, None), ('iTalk', 380, None), ('eRef', 170, None)): c, cal = load_t2(n); add('w_' + n, c, cal, a, b, sets='W')   # 死球時的放鬆站姿
     for n in E102: D(n)
     for n in ('06_02', '06_03', '06_04', '06_05', '06_06', '06_07', '06_08', '06_09', '06_10', '06_11', '06_12'): D(n)

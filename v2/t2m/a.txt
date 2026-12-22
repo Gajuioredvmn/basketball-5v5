@@ -1,0 +1,4 @@
+tc1|8|swift|A basketball coach stands on the sideline, claps his hands three times, then cups both hands around his mouth and shouts instructions to his players, then points to the right
+tc1p|8|prime|A basketball coach stands on the sideline, claps his hands three times, then cups both hands around his mouth and shouts instructions to his players, then points to the right
+tl1|4|swift|A basketball player dribbles forward with the right hand at running speed, takes two steps and jumps off the left foot for a right-handed layup, lands on both feet
+tl1p|4|prime|A basketball player dribbles forward with the right hand at running speed, takes two steps and jumps off the left foot for a right-handed layup, lands on both feet

@@ -1,0 +1,19 @@
+bLean|10|prime|A basketball player sits on a chair on the bench, leaning forward with elbows on his knees and hands together, watching the game, turning his head left and right, stays seated the whole time
+bBack|10|prime|A basketball player sits on a chair on the bench, leaning back relaxed with arms folded across his chest, watching the game, looks left and right, taps his foot, stays seated the whole time
+bClap|7|prime|A basketball player sitting on a bench chair claps his hands to cheer his team, nodding, leaning forward, then rests his hands on his thighs, stays seated the whole time
+bTalk|10|prime|A basketball player sitting on a bench chair turns to the person on his left and talks, gesturing with his right hand toward the court, then looks back at the game, stays seated the whole time
+bTowel|8|prime|A basketball player sitting on a bench chair wipes the sweat off his face with a towel using both hands, then puts the towel over his shoulders and rests his hands on his knees, stays seated the whole time
+bDrink|7|prime|A basketball player sitting on a bench chair drinks water from a bottle held in his right hand, lowers it, breathes heavily, and looks at the court, stays seated the whole time
+bUp3|7|prime|A basketball player sitting on a bench chair suddenly stands up, raises his right arm high holding up three fingers, jumps with excitement, claps his hands, then sits back down on the chair
+bUpA|7|prime|A basketball player sitting on a bench chair jumps up to his feet, throws both arms up in the air celebrating a dunk, screams, pumps his fists, then sits back down on the chair
+bWave|6|prime|A basketball player standing in front of the bench swings a towel around in circles above his head with his right hand, bouncing up and down with excitement
+kIdle|10|prime|A female cheerleader stands holding pom-poms with hands on her hips, smiling, gently swaying her hips from side to side, sometimes bouncing her knees to the music
+kShake|10|prime|A female cheerleader shakes pom-poms in front of her chest, raises both arms up into a V shape, lowers them, then steps side to side while shaking the pom-poms, staying in place
+kJump|5|prime|A female cheerleader jumps up and down cheering, shaking pom-poms high above her head with both arms, celebrating a score
+kDef|8|prime|A female cheerleader does a cheer: punches the right arm up, then the left arm up, claps the pom-poms together in front of her twice, stomps her feet, repeating the pattern on the beat in place
+kRout1|10|prime|A female cheerleader performs an energetic pom-pom dance routine, sharp arm movements, high V, low V, T pose, spins around once, kicks her right leg high, ends with a pose, staying in place
+kRout2|10|prime|A female cheerleader performs a fast hip hop pom-pom dance, rolling hips, arm waves, step touch left and right, body roll, jumps with arms up, staying in place
+pKneel|10|prime|A photographer kneels on one knee holding a camera up to his eye with both hands, taking photos, slowly turning his upper body from left to right to follow the action
+pSit|10|prime|A photographer sits cross-legged on the floor holding a camera up to his eye with both hands, taking photos, then lowers the camera to look at the screen, then raises it to his eye again
+dType|10|prime|A man sits at a desk typing on a laptop with both hands, looks up at the game in front of him, turns his head left and right, then types again, stays seated the whole time
+dTalk|10|prime|A sports commentator sits at a desk talking excitedly, gesturing with both hands, pointing at the court in front of him, turning to his colleague on the right, stays seated the whole time

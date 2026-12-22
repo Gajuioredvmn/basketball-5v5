@@ -11,7 +11,10 @@ GEN = dict(cArms=('cArms', 0, None, 0), cHips=('cHips', 0, None, 0), cClap=('cCl
   eThree=('eThree', 0, None, 0), eChest=('eChest', 0, None, 0), eFive=('eFive', 0, None, 0), eMad=('eMad', 0, None, 0), eRef=('eRef', 0, None, 0), eRun3=('eRun3', 0, None, 0), iRest1=('iRest1', 0, None, 0), iRest2=('iRest2', 0, None, 0), iTalk=('iTalk', 0, None, 0), iPost=('iPost', 0, None, 0),
   kIdle=('kIdle', 0, None, 0), kShake=('kShake', 0, None, 0), kJump=('kJump', .3, None, 0), kDef=('kDef', 0, None, 0), kRout1=('kRout1', 0, None, 0), kRout2=('kRout2', 0, None, 0), pKneel=('pKneel', 0, None, 0), pSit=('pSit', 0, None, 0), dType=('dType', 0, None, 1), dTalk=('dTalk', 0, None, 1))
 REF = dict(sgTravel=(1.0, 5.4), sgHand=(9.4, 12.6), sgNo=(12.6, 15.3), sgThree=(16.2, 19.5), sgBlock=(19.4, 22.4), sgCharge=(22.4, 24.6))
+DROP = ['angry', 'bWave', 'breath', 'chat', 'cheer3', 'clapRun', 'dn4', 'dn5', 'dumb', 'headH', 'iPost', 'iRest1', 'iRest2', 'iTalk', 'id3', 'jazz', 'sgNo', 'sgThree', 'sgTravel', 'shrug', 'sit1', 'sit2_', 'sitFist', 'sitHand', 'sitYell', 'sway', 'talk1', 'talk2', 'talk3', 'upCheer', 'upClap']   # 已被新動作取代、遊戲裡用不到的
 def build(add, cmu, cal_of):
+    for D_ in (MY, MORE, REF, GEN):
+        for k in DROP: D_.pop(k, None)
     for n, (f, a, b, s) in {**MY, **MORE}.items():
         if not (os.path.exists(AN + f + '.glb') or os.path.exists(AN + f + '.npz')): print('缺', f); continue
         c, cal = load_my(f, 'ch1' if f[:2] == 'dn' or f in ('jazz', 'sway') else 'p3'); o = add(n, c, cal, int(a * 60), None if b is None else int(b * 60), sets='N', trim=1)

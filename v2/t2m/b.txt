@@ -1,0 +1,15 @@
+cArms|10|prime|A basketball coach in a suit stands on the sideline with arms folded across his chest, watching the game, slowly shifts his weight from one leg to the other, turns his head left and right, nods slightly
+cHips|8|prime|A basketball coach stands with both hands on his hips, watching the game, leans forward to look, then rubs his chin with one hand, then puts the hand back on his hip
+cClap|6|prime|A basketball coach on the sideline claps his hands loudly many times to encourage his team, leaning slightly forward, nodding, then waves his right arm forward telling them to go
+cYell|7|prime|A basketball coach shouts at his players from the sideline, points with his right index finger to the left, then points to the right, then waves both hands down telling them to get back on defense
+cCrouch|10|prime|A basketball coach squats down on the sideline with elbows resting on his knees and hands together, watching the game carefully, turning his head left and right, stays squatting
+cAngry|6|prime|A basketball coach protests a referee call, throws both arms up in the air in disbelief, spreads his open hands wide with palms up, shakes his head, then drops his arms
+cFist|4|prime|A basketball coach celebrates a big shot, pumps his right fist down hard twice in front of his body with bent elbow, then claps his hands
+cHead|5|prime|A basketball coach reacts to a missed shot, puts both hands on top of his head, bends backward in frustration, then lowers his hands to his hips
+cBoard|10|prime|A basketball coach holds a clipboard in his left hand at chest height and draws a play on it with his right hand, looks up at the players around him, points at the board, talks and gestures with his right hand
+rFoul|5|prime|A basketball referee standing upright blows a whistle, raises his right arm straight up above his head with a closed fist and holds it, then lowers it and points forward with his left arm
+rOut|4|prime|A basketball referee standing upright raises his right arm straight up with an open palm to stop the game, then extends his left arm sideways pointing to the left, holding it
+rTravel|4|prime|A basketball referee standing upright rolls both forearms around each other in front of his chest, signaling traveling, then extends his right arm pointing to the side
+rThree|5|prime|A basketball referee standing upright raises his right arm up high while watching a three point shot, then raises both arms straight up above his head to signal the three pointer is good, holds, then lowers them
+rTwo|3|prime|A basketball referee standing upright raises his right hand above his head and swings it down once from the wrist, counting a basket
+rToss|4|prime|A basketball referee holds a ball in his right hand at waist height, bends his knees slightly, then throws the ball straight up high with the right hand, and steps backward away

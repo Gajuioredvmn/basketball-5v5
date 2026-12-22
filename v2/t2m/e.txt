@@ -1,0 +1,28 @@
+iOff1|10|prime|A basketball player without the ball stands on the perimeter in a ready stance, knees slightly bent, both hands in front of his chest ready to catch a pass, shifting his weight from foot to foot, turning his head to follow the ball, stays in place
+iOff2|10|prime|A basketball player without the ball stands in place on offense with knees bent, raises one hand calling for the ball, shows his target hands, then lowers them and keeps bouncing lightly on his feet, looking around, ready to move
+iTrip|8|prime|A basketball player holds the ball in triple threat position with knees bent, protecting the ball near his right hip, jabs his left foot forward twice, fakes a shot by raising the ball, then returns to the triple threat stance, stays in place
+iRest1|10|prime|A tired basketball player stands during a break in play with both hands on his hips, breathing heavily, looks around, wipes his face with his jersey, then puts his hands back on his hips, stays in place
+iRest2|8|prime|A tired basketball player bends over with both hands on his knees, breathing heavily, looks up at the scoreboard, then stands up straight and shakes out his arms, stays in place
+iTalk|8|prime|A basketball player on the court talks to his teammates, points to the left with his arm, claps his hands twice, then points to the right, nodding, stays in place
+iLane|8|prime|A basketball player stands beside the free throw lane waiting for a rebound, knees bent, leaning forward with hands on his knees, then raises his arms halfway ready to jump, stays in place
+iPost|7|prime|A basketball player posts up with his back to the basket, wide low stance, pushing back against a defender with his left forearm, raising his right hand high to call for the ball, small steps, stays in place
+dStance|10|prime|A basketball defender stays in a low defensive stance, knees deeply bent, back straight, arms spread wide with active hands, moving his feet with quick small steps in place, following a dribbler with his eyes
+dSlideL|5|prime|A basketball defender in a low defensive stance slides quickly to his left with fast lateral shuffle steps, arms spread wide, never crossing his feet, then stops in the stance
+dSlideR|5|prime|A basketball defender in a low defensive stance slides quickly to his right with fast lateral shuffle steps, arms spread wide, never crossing his feet, then stops in the stance
+dZig|8|prime|A basketball defender in a low defensive stance slides to the left, then quickly changes direction and slides to the right, then drops back backwards with shuffle steps, arms spread wide with active hands
+dBack|5|prime|A basketball defender runs backwards quickly in a crouched stance with hands up, then stops in a low defensive stance with arms spread
+dClose|4|prime|A basketball defender sprints forward, then chops his feet with short quick steps to slow down, raising his right hand high to contest a shooter, ending in a low defensive stance
+dCont|3|prime|A basketball defender in a low stance jumps straight up with his right arm fully stretched high to contest a shot, lands on both feet and turns around
+dBlock|4|prime|A basketball player runs forward, leaps very high off one foot and swats the ball away hard with his right hand above his head, lands on both feet
+dBlk2|3|prime|A basketball center jumps straight up off both feet with both arms stretched high to block a shot, lands with bent knees and arms still up
+dSteal|3|prime|A basketball defender in a low stance lunges forward with a quick step and swipes down with his right hand to steal the ball from a dribbler, then recovers to his stance
+rReb1|3|prime|A basketball player jumps up high off both feet, grabs a rebound with both hands above his head, lands with bent knees and pulls the ball down to his chest with elbows out wide, turning his head
+rReb2|4|prime|A basketball player runs forward, jumps off one foot and grabs a rebound out of the air with both hands high above his head, lands, holds the ball strongly at his chest with elbows out
+rTip|3|prime|Basketball jump ball: a player crouches low, then jumps straight up as high as possible with his right arm fully extended to tap the ball, lands on both feet
+rBox|6|prime|A basketball player boxes out for a rebound: turns around, spreads his feet wide in a low stance, pushes his hips and back backwards against an opponent, arms out wide with bent elbows, looking up, small steps
+aChest|3|prime|A basketball player holding the ball at his chest steps forward with his left foot and throws a strong two-handed chest pass, extending both arms straight forward with thumbs down
+aBounce|3|prime|A basketball player holding the ball steps to the side with bent knees and throws a two-handed bounce pass low and forward around a defender
+aOver|3|prime|A basketball player raises the ball above his head with both hands and throws a two-handed overhead pass forward, stepping with the left foot
+aOne|3|prime|A basketball player dribbling with the right hand suddenly fires a one-handed push pass forward from his right side with the right arm
+aBase|4|prime|A basketball player steps back and throws a long one-handed baseball pass down the court with his right arm over the shoulder, following through
+aCatch|3|prime|A basketball player with hands ready steps forward and catches a pass with both hands at chest height, pulls the ball in and bends his knees into triple threat stance

@@ -1,0 +1,10 @@
+kTwoB|4|prime|A basketball player runs forward, jumps off both feet under the basket holding the ball with both hands, raises the ball high above his head with both arms straight and slams it down with both hands, lands on both feet
+kTwoC|3|prime|A basketball center stands under the basket holding the ball with both hands at his chest, bends his knees, jumps straight up off both feet and dunks the ball with both hands together above his head, lands on both feet
+yPut|3|prime|A basketball player stands close to the basket holding the ball with both hands, pump fakes once, then jumps up off both feet and lays the ball up softly with his right hand high above his head, lands on both feet
+yLeft|4|prime|A basketball player runs forward dribbling with the left hand, gathers the ball with both hands, takes two long steps, jumps high off the right foot with the left knee up and lays the ball up with the left hand, lands on both feet
+eThree|3|prime|A basketball player celebrates a three pointer while jogging backwards, holding up three fingers on his right hand near his head, nodding, then drops his hand
+eChest|3|prime|A basketball player celebrates a dunk, pounds his chest twice with his right fist, screams, flexes both arms down in front of him
+eFive|3|prime|A basketball player walks forward and gives a high five with his right hand raised high, then claps his hands
+eMad|3|prime|A frustrated basketball player after a turnover slaps his hands together, throws his arms down and shakes his head
+eRef|4|prime|A basketball player protests to the referee after a foul call, spreads both arms wide with palms up, points to himself, shakes his head
+eRun3|4|prime|A basketball player runs back on defense, jogging forward while looking back over his shoulder and pointing his right index finger at a teammate to thank him for the pass

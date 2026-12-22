@@ -48953,6 +48953,11 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     else if (fade) clip = "gs5";
     else if (v > 2) clip = Math.abs(m) < 0.85 ? p.drib ? p.style % 3 === 2 ? "gs2" : v > 3 || p.style % 2 ? "js4" : "js7" : "js7" : Math.abs(m) > 2.3 ? "js5" : m < 0 ? "js6" : "js5";
     else clip = STYLE[p.style][three ? 1 : 0];
+    if (p.sbShot) {
+      p.sbShot = false;
+      clip = "gs1";
+    }
+    if (p.forceJS) clip = p.forceJS;
     if (p.drib) pickUp(p);
     const J = JS[clip], az2 = () => dirTo(p, bx, 0) - J.az * D2R;
     p.shotKind = "jump";
@@ -49048,7 +49053,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       return jumpShot(p, true, true);
     }
     const wantBack = isUser(p) ? inp.mag > 0.5 && inp.x * B2.x + inp.z * B2.z < -0.5 : cd < 1.2 && v < 1.5 && Math.random() < 0.3;
-    if (d < 1.9 && toward < 2) return closeShot(p);
+    if (d < 1.9 && toward < 2 || d < 1.35) return closeShot(p);
     if (d < 5.7 && toward > 1.6 && toward > v * 0.62) return layup(p);
     jumpShot(p, wantBack && v < 2.4);
   }
@@ -49093,13 +49098,13 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const s = S.attack[p.team], bx = basketX(p.team), rim = V32(bx, RIM_H, 0), d = distB(p), cd = nearestOpp(p)[1], lat = p.pos.z * s, user = isUser(p);
     const reach = RIM_H + 0.17 - p.reach, can = p.canDunk && reach < 0.97 * p.jmp && p.sta > 0.28 && speedOf(p) > 2.6, dunk = p.forceStyle || can && (user ? inp.sprintHeld : d < 5 && cd > 0.8 && Math.random() < (p.slash ? 0.34 : 0.2));
     if (dunk) return runDunk(p);
-    let K = p.lupick;
-    p.reverse = false;
+    let K = p.appr ? p.lupick : null;
+    p.reverse = !!(K && K.rev);
     if (user && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 3.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(p.pos.z) > 0.8) {
       p.reverse = true;
       const n = "gl3", U2 = luOf(n), mir2 = lat < 0;
-      K = { n, mir: mir2, U: U2, P: pathPlan(p, n, mir2, rim, U2) };
-    } else if (!p.appr || !K) K = pickLayup(p, rim, lat, user, cd);
+      K = { n, mir: mir2, U: U2, rev: true, P: pathPlan(p, n, mir2, rim, U2) };
+    } else if (!K) K = pickLayup(p, rim, lat, user, cd);
     else K.P = pathPlan(p, K.n, K.mir, rim, K.U);
     const { n: name, mir, U, P } = K;
     p.lupick = K;
@@ -52014,7 +52019,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       }
     }
     if (user && ball.holder === p && (p.mv || p.sbk || p.pre)) {
-      if (inp.b1Down && p.action) p.buf = { k: 1, t: 0.6 };
+      if (inp.b1Down && p.action) p.buf = { k: 1, t: 0.6, sb: !!p.sbk };
       if (inp.b2Down && p.action) p.buf = { k: 2, t: 0.5, dir: inp.mag > 0.3 ? { x: inp.x, z: inp.z } : null };
     }
     if (p.buf) {
@@ -52025,7 +52030,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       else if (canAct(p) && !A.bl.fly) {
         p.buf = null;
         if (b.k === 1) {
+          p.sbShot = b.sb;
           startShot(p);
+          p.sbShot = false;
           if (b.up && p.sh) {
             p.sh.tap = true;
             p.sh.up = p.sh.T;
