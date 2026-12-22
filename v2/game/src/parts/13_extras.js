@@ -42,6 +42,9 @@ function skipCinematic() { if (S.phase === 'replay') finishReplay(); else if (S.
 function startIntro() {
   S.phase = 'intro'; S.introT = 0; S.introCard = false; ball.pos.set(0, -5, 0);
   const card = t => `<div class="lu c${t}"><h3>${TEAM_INFO[t].name}　先發</h3>` + teams[t].map(p => `<div><b>${p.num}</b><span>${p.name}</span><small>${POS_NAMES[p.role]}　${p.hcm} cm</small><em>${p.arch}</em></div>`).join('') + '</div>'; $('introCard').innerHTML = card(0) + '<div class="vs">VS</div>' + card(1);
-  for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? 1 : -1) * (1.3 + i * 0.95), 1.6 + Math.abs(i - 2) * 0.16, t ? -0.18 : 0.18); p.intro = ['id1', 'id2', 'id3', 'sit2x', 'hip'][i]; });
+  for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? 1 : -1) * (1.3 + i * 0.95), 1.6 + Math.abs(i - 2) * 0.16, t ? -0.18 : 0.18); p.intro = ['', 'hip', 'arms', '', 'arms'][(i + t * 2) % 5]; });
+  say('歡迎來到現場，台北對高雄，雙方先發球員就位', 2);
 }
-function updateIntro(dt) { S.introT += dt; for (const p of players) { amb(p, db.by[p.intro] ? p.intro : 'id1'); p.A.look = camera.position; stepActor(p, dt); } if (S.introT > 5.2 && !S.introCard) { S.introCard = true; $('intro').classList.add('show'); } if (S.introT > 9.5) { $('intro').classList.remove('show'); for (const p of players) amb(p, null); startTipoff(); CAM.cut = true; } }
+// 站定亮相：自然站姿、手插腰、雙手抱胸
+function posed(p, dt, yaw) { const an = p.A.an; if (p.intro === 'hip') amb(p, 'hip'); else { amb(p, null); steer(p, 0, 0, yaw); p.A.setMode('free'); if (p.intro === 'arms' && !an.ov) an.overlay('sit2', { from: 24, to: 70, loop: true, inT: 0.25, bones: 13, arms: true }); } p.A.look = camera.position; stepActor(p, dt); }
+function updateIntro(dt) { S.introT += dt; for (const p of players) posed(p, dt, p.team ? -0.18 : 0.18); if (S.introT > 5.2 && !S.introCard) { S.introCard = true; $('intro').classList.add('show'); } if (S.introT > 9.5) { $('intro').classList.remove('show'); for (const p of players) { amb(p, null); p.A.an.ov = null; } startTipoff(); CAM.cut = true; } }

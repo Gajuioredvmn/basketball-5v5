@@ -2,7 +2,7 @@
 // ================= 主迴圈 =================
 function update(dt) {
   readInput(dt); if (AUTO && S.phase === 'break') { S.timer -= dt; if (S.timer < -2) { S.timer = 0; continueBreak(); } } if (AUTO && S.phase === 'intro') S.introT = 99; const ph0 = S.phase;
-  if (ph0 === 'title') { for (const p of players) if (p.A) { amb(p, db.by[p.intro] ? p.intro : 'id1'); p.A.look = camera.position; stepActor(p, dt); } extras.update(dt, false); return clearInp(); }
+  if (ph0 === 'title') { for (const p of players) if (p.A) posed(p, dt, p.facing0 ?? 0); extras.update(dt, false); return clearInp(); }
   if (S.paused) return clearInp();
   if (ph0 === 'intro') { updateIntro(dt); updateBench(dt); extras.update(dt, false); return clearInp(); }
   if (ph0 === 'contest3') { updateContest3(dt); return clearInp(); } if (ph0 === 'practice') { updatePractice(dt); return clearInp(); } if (ph0 === 'contestD') { updateDunk(dt); return clearInp(); } if (ph0 === 'replay') { updateReplay(dt); return clearInp(); }

@@ -10,7 +10,7 @@ export async function loadChar(base, n, get) {
   const pf = new Float32Array(m.n * 3), ps = at.position.array; for (let i = 0; i < m.n; i++) { pf[i*3] = ps[i*4] / 14000; pf[i*3+1] = ps[i*4+1] / 14000; pf[i*3+2] = ps[i*4+2] / 14000; } at.position = new THREE.BufferAttribute(pf, 3);
   const nf = new Int8Array(at.normal.array); at.normal = new THREE.BufferAttribute(nf, 4, true);
   const geo = (k, c) => { const t = new Uint8Array(c * 4); MD.decodeIndexBuffer(t, c, 4, sec(k)); const g = new THREE.BufferGeometry(); for (const a in at) g.setAttribute(a, at[a]); const u = new Uint32Array(t.buffer); g.setIndex(new THREE.BufferAttribute(m.n < 65536 ? new Uint16Array(u) : u, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3); return g; };
-  const tex = (img, srgb) => { const t = new THREE.Texture(img); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t; };
+  const tex = (img, srgb) => { const t = new THREE.Texture(img); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; if (img.close) img.close(); }; return t; };   // 上傳到顯示卡後就把原圖釋放，省記憶體
   const off = new Float32Array(m.off.flat()), Ai = new Float32Array(NX * 4); m.bind.forEach((q, i) => { Ai[i*4] = -q[0]; Ai[i*4+1] = -q[1]; Ai[i*4+2] = -q[2]; Ai[i*4+3] = q[3]; });
   const leg = Math.hypot(off[B.LLeg*3], off[B.LLeg*3+1], off[B.LLeg*3+2]) + Math.hypot(off[B.LFoot*3], off[B.LFoot*3+1], off[B.LFoot*3+2]);
   // 鞋底高度：腳踝、腳尖關節離地

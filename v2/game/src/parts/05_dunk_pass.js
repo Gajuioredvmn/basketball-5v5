@@ -5,11 +5,11 @@ const RIMV = s => V3(s * BASKET_X, RIM_H, 0);
 function runDunk(p) {
   const s = S.attack[p.team], rim = RIMV(s), style = p.forceStyle || (Math.random() < 0.55 ? 'one' : 'two'); p.forceStyle = null;
   const lat = p.pos.z * s, mir = style === 'two' || style === 'reverse' ? lat < 0 : (Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0), U = { from: [15, 33], along: -0.34, right: 0.14, yaw: 30, rate: 1.14 }; if (style === 'reverse') { U.along = 0.2; U.right = 0.3; }
-  const P = pathPlan(p, 'lu1', mir, rim, U); if (approach(p, P, () => { p.forceStyle = style; runDunk(p); })) return; if (p.drib) pickUp(p); dunkGo(p, 'lu1', { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: style === '360' || style === 'reverse' ? null : P.yaw }, scale: clamp(P.sc, 0.7, 1.5), rate: 1.16 }, style, P);
+  const P = pathPlan(p, 'lu1', mir, rim, U); if (approach(p, P, () => { p.forceStyle = style; runDunk(p); })) return; if (p.drib) pickUp(p); dunkGo(p, 'lu1', { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: style === '360' || style === 'reverse' ? null : P.yaw }, scale: clamp(P.sc, 0.72, 1.24), rate: 1.16 }, style, P);
 }
 function standDunk(p) { const s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), T = V3(s * BASKET_X - Math.sin(yaw) * 0.44, 0, -Math.cos(yaw) * 0.44); p.forceStyle = null; if (p.drib) pickUp(p); dunkGo(p, 'jp1', { mir: false, from: 6, tgt: { x: T.x, z: T.z, yaw }, rate: 1.1 }, 'two', { T, ux: Math.sin(yaw), uz: Math.cos(yaw) }); }
 function dunkGo(p, clip, o, style, P) {
-  const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.26 - p.reach, peak = A0.airPeak(clip), hs = clamp(need / peak, 0.95, 2.3); p.shotKind = 'dunk'; p.released = false; p.sh = null;
+  const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.17 - p.reach, peak = A0.airPeak(clip), hs = clamp(need / peak, 0.95, 2.3); p.shotKind = 'dunk'; p.released = false; p.sh = null;
   const hand = o.mir ? 0 : 1, two = style === 'two', A = act(p, 'dunk', clip, { ...o, keepBall: true, key: 'apex', gain: 1.6, hs, on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; } }); A.maxWarp = 4;
   if (style === '360') A.spin = (o.mir ? -1 : 1) * Math.PI * 2; if (style === 'reverse') A.spin = (o.mir ? -1 : 1) * Math.PI;
   p.dunk = { style, hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim }; const c = V3(), e = A.ev; p.A.bl.m = 'path'; p.A.bl.src = '';
@@ -18,7 +18,7 @@ function dunkGo(p, clip, o, style, P) {
     let lx = B_[U] + sn * 0.3 * k, ly = B_[U + 1] - 0.3 * k, lz = B_[U + 2] + cs * 0.3 * k;
     if (style === 'windmill') { const w = smooth(e.off - 1, e.apex - 2.5, f), a = -0.6 - w * 5.0, r = L * 0.9; c.set(B_[sh] + sn * Math.cos(a) * r * 0.9 + cs * sd * 0.12, B_[sh + 1] + Math.sin(a) * r, B_[sh + 2] + cs * Math.cos(a) * r * 0.9 - sn * sd * 0.12); const m = smooth(0.02, 0.2, w); lx = lerp(lx, c.x, m); ly = lerp(ly, c.y, m); lz = lerp(lz, c.z, m); if (w >= 0.98) c.set(lx, ly, lz); q[0] = lx; q[1] = ly; q[2] = lz; }
     else { const mx = two ? (B_[BN.LArm * 3] + B_[BN.RArm * 3]) / 2 : B_[sh], mz = two ? (B_[BN.LArm * 3 + 2] + B_[BN.RArm * 3 + 2]) / 2 : B_[sh + 2]; c.set(mx - sn * 0.16 * k + (two ? 0 : cs * sd * 0.08), B_[sh + 1] + L * 0.86, mz - cs * 0.16 * k - (two ? 0 : sn * sd * 0.08)); q[0] = lerp(lx, c.x, up); q[1] = lerp(ly, c.y, up); q[2] = lerp(lz, c.z, up); }
-    const tx = rim.x + p.dunk.dir.x * 0.05, tz = p.dunk.dir.z * 0.05, ty = RIM_H + 0.27; q[0] = lerp(q[0], tx, go); q[1] = lerp(q[1], ty, go); q[2] = lerp(q[2], tz, go); q[1] -= dn * 0.42; const g2 = Math.max(go, 0);
+    const tx = rim.x + p.dunk.dir.x * 0.05, tz = p.dunk.dir.z * 0.05, ty = RIM_H + 0.21; q[0] = lerp(q[0], tx, go); q[1] = lerp(q[1], ty, go); q[2] = lerp(q[2], tz, go); q[1] -= dn * 0.36; const g2 = Math.max(go, 0);
     const d0 = p.dunk.dir, dir = [lerp(-sn * 0.45, d0.x * 0.75, g2), lerp(-0.7, 0.62, g2), lerp(-cs * 0.45, d0.z * 0.75, g2)]; if (f >= e.apex + 1.9 && !p.released && ball.holder === p) p.pathRel = true;
     return { l: two || hand === 0 ? 1 : 1 - smooth(e.off, e.off + 4, f), r: two || hand === 1 ? 1 : 1 - smooth(e.off, e.off + 4, f), up, dir: up > 0.3 ? dir : null }; };
   notifyShot(p);
