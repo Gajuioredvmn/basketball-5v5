@@ -1,0 +1,60 @@
+
+// ================= 鏡頭 =================
+// 電視轉播視角：場邊高處、長焦鏡頭，跟著球平移並小角度轉動
+const CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0 }, _cp = V3(), _cl = V3();
+function setFov(w, dist, minH) { const asp = innerWidth / Math.max(1, innerHeight), h = Math.max(w / asp, minH), v = clamp(2 * Math.atan(h / 2 / dist) / D2R, 8, 62); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } }
+function updateCamera(dt) {
+  const ph = S.phase, cut = CAM.cut; CAM.cut = false; const ease = r => cut ? 1 : 1 - Math.exp(-dt * r);
+  if (ph === 'title') { CAM.t = (CAM.t || 0) + dt; const a = Math.sin(CAM.t * 0.12) * 0.32; camera.position.set(Math.sin(a) * 13, 1.75 + Math.sin(CAM.t * 0.09) * 0.25, Math.cos(a) * 13 + 0.5); camera.lookAt(0, 1.35, 0.6); setFov(8.5, 12, 2.9); return; }
+  if (ph === 'intro') { const t = S.introT; if (t < 5) { const u = t / 5, a = lerp(-1.15, 0.12, u * u * (3 - 2 * u)), r = lerp(26, 15, u); camera.position.set(Math.sin(a) * r, lerp(9.5, 2.1, smooth(0, 1, u)), Math.cos(a) * r); camera.lookAt(0, lerp(2.5, 1.25, u), 0.5); setFov(lerp(24, 11.5, u), r, 3.4); } else { const u = (t - 5) / 5; camera.position.set(lerp(1.8, -1.8, u), 1.9, 15); camera.lookAt(lerp(0.7, -0.7, u), 1.35, 1); setFov(11.5, 14, 3.4); } CAM.yaw = 0; return; }
+  if ((ph === 'contest3' || (S.contestOver && S.mode === 'three')) && ctrl) { const aw = V3(ctrl.pos.x - BASKET_X, 0, ctrl.pos.z).normalize(), rt = V3(aw.z, 0, -aw.x); _cp.set(ctrl.pos.x + aw.x * 4.6 + rt.x * 1.5, 2.5, ctrl.pos.z + aw.z * 4.6 + rt.z * 1.5); camera.position.lerp(_cp, ease(3)); camLook.lerp(_cl.set(BASKET_X * 0.55 + ctrl.pos.x * 0.45, 2.0, ctrl.pos.z * 0.45), ease(4)); camera.lookAt(camLook); setFov(9, 9, 4.6); CAM.yaw = Math.atan2(camera.position.x - camLook.x, camera.position.z - camLook.z); return; }
+  if (ph === 'timeout') { const up = S.showT > 3.4; _cp.set(up ? 2 : 0, up ? 2.2 : 4.6, up ? 13.5 : 14.5); camera.position.lerp(_cp, ease(2.2)); camLook.lerp(up ? _cl.set(0, 10.6, 0) : _cl.set(0, 1.1, -1.5), ease(up ? 4 : 1.8)); camera.lookAt(camLook); setFov(up ? 14 : 15, up ? 15 : 16, up ? 6 : 6.2); CAM.yaw = 0; return; }
+  if (ph === 'replay' && S.replay) { const R = S.replay, s = R.side, b = ball.pos, w = R.who && R.who.A ? R.who.A.body.sk.data : null, near = R.kind !== 'jump'; if (near && R.cam) { _cp.set(s * (HX + 1.5), 1.5, 4.4); _cl.set(lerp(b.x, s * BASKET_X, 0.35), clamp(b.y * 0.7 + 0.3, 1.2, 2.6), b.z * 0.6); setFov(6.2, 6, 3.4); } else if (near) { _cp.set(s * (BASKET_X - 5.4), 1.3, 7.2); _cl.set(lerp(b.x, s * BASKET_X, 0.45), clamp(b.y * 0.62 + 0.4, 1.2, 2.5), b.z * 0.5); setFov(6.8, 8, 3.7); } else { _cp.set(s * 3.0, 2.1, 9.6); _cl.set(lerp(b.x, s * BASKET_X, 0.3), clamp(b.y * 0.6 + 0.3, 1.3, 3.0), b.z * 0.7); setFov(9.5, 11, 4.8); } const first = R.t < 0.02 || cut; camera.position.copy(_cp); if (first) camLook.copy(_cl); else camLook.lerp(_cl, 1 - Math.exp(-dt * 7)); camera.lookAt(camLook); return; }
+  const h = ball.holder, bx = h ? h.pos.x : ball.pos.x, bz = h ? h.pos.z : ball.pos.z, live = ['live', 'dead', 'inbound'].includes(ph); let tx = bx, tz = bz * 0.35, w = 17.2;
+  if (ph === 'ft' && S.ft) { tx = basketX(S.ft.team) * 0.74; tz = 0.2; w = 12.5; } else if (ph === 'tipoff') { tx = 0; tz = 0; w = 14; } else if (ph === 'contestD') { tx = lerp(bx, BASKET_X, 0.5); tz = 0; w = 12.5; } else if (ph === 'practice') { tx = lerp(bx, BASKET_X, 0.45); w = 14.5; }
+  else if (live) {
+    const at = S.poss >= 0 ? S.attack[S.poss] : 0, shot = ball.state === 'shot' || (ball.state === 'loose' && ball.missed), sc = ph === 'dead' && S.lastScoreSide && S.timer > 0.2 && S.next && S.next.live;
+    if (shot && ball.shot) { const b = basketX(ball.shot.team); tx = lerp(bx, b * 0.72, 0.6); w = 14.6; } else if (S.fc && at) { tx = lerp(bx, at * 7.9, 0.62); w = h && distB(h) < 5.4 ? 14.2 : 16.4; } else if (at) { CAM.lead = lerp(CAM.lead, clamp((h ? h.vel.x : 0) * 0.75, -4, 4), ease(1.6)); tx = bx + at * 1.6 + CAM.lead; w = 18.2; } else tx = bx;
+    const dk = players.find(p => p.action === 'dunk' || p.action === 'hang'); if (dk) { tx = basketX(dk.team) * 0.86; w = 10.6; tz = 0; }
+  }
+  const lim = HX - w * 0.40; tx = clamp(tx, -Math.max(2, lim), Math.max(2, lim)); const k1 = ease(w < 11 ? 4 : 2.5); CAM.x = lerp(CAM.x, tx, k1); CAM.z = lerp(CAM.z, clamp(tz, -2.4, 2.2), ease(2)); CAM.w = lerp(CAM.w, w, ease(w < 11 ? 3.4 : 1.5));
+  const Y = 6.6, Zc = 20.5, px = CAM.x * 0.74, zoomY = smooth(17, 10, CAM.w); _cp.set(px, Y - zoomY * 1.9, Zc - zoomY * 1.5); _cl.set(CAM.x, 1.05 + zoomY * 0.75, CAM.z - 0.35 + zoomY * 0.2); camera.position.copy(_cp); camLook.copy(_cl); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; } camera.lookAt(_cl); setFov(CAM.w, _cp.distanceTo(_cl), 6.9 * CAM.w / 17); CAM.yaw = Math.atan2(_cp.x - _cl.x, _cp.z - _cl.z);
+}
+const camLook = V3(0, 1, 0);
+
+// ================= 籃球、籃網、標記 =================
+function ballMaterial(cols) {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0 }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x > a.y && a.x > a.z ? p.yz / a.x : a.y > a.z ? p.xz / a.y : p.xy / a.z; q *= 26.; q.x += .5 * floor(q.y); vec2 f = fract(q) - .5; return smoothstep(.42, .12, length(f)); }`).replace('#include <map_fragment>', `
+      vec3 o = normalize(vO); float d = min(abs(o.y), abs(o.x)); d = min(d, abs(abs(o.z) - (.62 - .22 * o.y * o.y * 1.4))); float fw = fwidth(d) + .003; seam = 1. - smoothstep(.020 - fw, .020 + fw, d);
+      ${cols ? `float sg = floor(mod(atan(o.x, o.z) / 6.2832 * 6. + 6., 3.)); vec3 c0 = sg < .5 ? ${V(cols[0])} : sg < 1.5 ? ${V(cols[1])} : ${V(cols[2])};` : 'vec3 c0 = vec3(.52, .165, .045);'}
+      diffuseColor.rgb = mix(c0 * (.86 + .14 * dots(o)), vec3(.018, .014, .012), seam);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.6, .45, seam);'); }; m.customProgramCacheKey = () => 'ball' + (cols || ''); return m; }
+const V = c => { const k = new THREE.Color(c); return `vec3(${k.r.toFixed(4)},${k.g.toFixed(4)},${k.b.toFixed(4)})`; };
+const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 40, 28), ballMaterial()); ballMesh.castShadow = true; ballMesh.receiveShadow = true; ballMesh.layers.enable(1); scene.add(ballMesh); const _q = new THREE.Quaternion(), _ax = V3();
+function spinBall(dt) {
+  const b = ball; if (b.state === 'held') { const h = b.holder, A = h.A.bl; if (h._by != null) { _q.setFromAxisAngle(_ax.set(0, 1, 0), wrap(h.facing - h._by)); ballMesh.quaternion.premultiply(_q); } h._by = h.facing; if (A.m === 'drib') { const a = h.facing; _q.setFromAxisAngle(_ax.set(Math.cos(a), 0, -Math.sin(a)), dt * (A.fly ? 7 : 2)); ballMesh.quaternion.premultiply(_q); } return; } if (b.holder == null && ctrl) ctrl._by = null;
+  const v = hyp(b.vel.x, b.vel.z); if (b.state === 'shot' && !b.missed) { if (v > 0.1) { _q.setFromAxisAngle(_ax.set(-b.vel.z / v, 0, b.vel.x / v), dt * 13); ballMesh.quaternion.premultiply(_q); } } else if (v > 0.05) { _q.setFromAxisAngle(_ax.set(b.vel.z / v, 0, -b.vel.x / v), dt * Math.min(v / BALL_R, 22) * (b.pos.y < 0.2 ? 1 : 0.35)); ballMesh.quaternion.premultiply(_q); }
+}
+const ringTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.translate(128, 128); g.lineWidth = 12; g.strokeStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(0, 0, 92, 0, 7); g.stroke(); g.lineWidth = 26; g.strokeStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.arc(0, 0, 92, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, 126); g.lineTo(-17, 101); g.lineTo(17, 101); g.fill(); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t; })();
+const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, color: 0xffd23a, toneMapped: false })); ring.position.y = 0.012; ring.renderOrder = 3; scene.add(ring);
+
+// ================= 畫面 =================
+let realDt = 1 / 60, lodT = 0;
+function render(dt) {
+  const ph = S.phase, replay = ph === 'replay'; if (!replay && !S.paused) spinBall(dt); ballMesh.position.copy(ball.pos); ballMesh.visible = ball.pos.y > -1; if (['live', 'inbound', 'tipoff', 'dead'].includes(ph) && !S.paused) recordFrame(dt);
+  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && (ph !== 'title' || p.onCourt);
+  updateCamera(realDt); camera.updateMatrixWorld();
+  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) { const d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), px = 2 * p.A.body.c.H / (2 * Math.tan(camera.fov * D2R / 2) * d) * renderer.domElement.height * 0.5; p.A.body.lod(px > (p.staff || !p.onCourt ? 330 : 190) ? 0 : 1); }
+  ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); }
+  stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
+  stage.update(dt, { ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt);
+  $('letterbox').className = replay || ph === 'intro' ? 'on' : ''; document.body.classList.toggle('cine', replay || ph === 'intro');
+  const m = $('meter'); S.meterHold = (S.meterHold || 0) - realDt; const sh = ctrl && ctrl.sh; if (sh) ctrl._m = Math.min(100, sh.t / sh.T / METER * 100); const metering = ctrl && isUser(ctrl) && ((sh && !ctrl.released && ['shoot', 'ftshoot'].includes(ctrl.action)) || S.meterHold > 0);
+  if (metering) { const v = _cl.set(ctrl.pos.x, 1.75 * ctrl.scale + ctrl.jy, ctrl.pos.z).project(camera); m.style.transform = `translate(${((v.x + 1) / 2 * innerWidth + innerHeight * 0.085).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight - 40).toFixed(1)}px)`; m.style.display = 'block'; if (sh && !ctrl.released) $('mfill').style.height = (sh.up != null ? Math.min(100, sh.up / sh.T / METER * 100) : ctrl._m) + '%'; } else m.style.display = 'none';
+  if (ph !== 'title') stage.setScore({ names: [TEAM_INFO[0].name, TEAM_INFO[1].name], score: S.score, q: S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT', clock: fmtClock(S.clock), colors: [PALETTE[S.colors[0]].ui, PALETTE[S.colors[1]].ui] });
+  let look; if (ph === 'timeout' || ph === 'break') look = [0, 1.7, 7.5, 0, 1.2, 0]; else { const f = ball.holder ? ball.holder.pos : ball.pos; look = [clamp(f.x, -11, 11) * 0.85, 2.4, f.z + 6.5, f.x, 1.3, f.z]; } stage.feed(look); stage.render(camera);
+}
+function applyQuality() { renderer.setPixelRatio(params.has('pr') ? +params.get('pr') : PR()); renderer.shadowMap.enabled = SET.quality !== 'low'; if (stage) stage.quality(SET.quality); resize(); }
+function resize() { renderer.setSize(innerWidth, innerHeight); if (stage) stage.resize(); }
+addEventListener('resize', resize);

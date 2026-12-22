@@ -2,7 +2,7 @@
 from mo import *; from scipy.ndimage import gaussian_filter1d as gf, binary_closing, binary_opening, label
 OFF[BI['LToe']] = [0, -.106, .100]; OFF[BI['RToe']] = [0, -.106, .100]
 ANK, TOE_Y = .145, .039; HEEL = np.array([0, -.145, -.075]); TIPT = np.array([0, -.03, .11])
-SRC_FEET = dict(cmu=('LeftFoot', 'LeftToeBase', 'RightFoot', 'RightToeBase'), jl=('LeftAnkle', 'LeftToe', 'RightAnkle', 'RightToe'), sm=('L_Ankle', 'L_Toe', 'R_Ankle', 'R_Toe'))
+SRC_FEET = dict(cmu=('LeftFoot', 'LeftToeBase', 'RightFoot', 'RightToeBase'), jl=('LeftAnkle', 'LeftToe', 'RightAnkle', 'RightToe'), sm=('L_Ankle', 'L_Toe', 'R_Ankle', 'R_Toe'), my=('LeftFoot', 'LeftToeBase', 'RightFoot', 'RightToeBase'))
 def unit(v): return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 def leg_ik(D, hips, side, tgt):
     iu, il, ift = BI[side + 'UpLeg'], BI[side + 'Leg'], BI[side + 'Foot']; n = len(D); B = lambda v: np.broadcast_to(np.array(v, float), (n, 3))
@@ -23,7 +23,7 @@ def foot_cal(c, key):  # 同一位演員共用的腳底高度／腳掌角度校�
 def clean(c, cal=None, a=0, b=None, vthr=.45, hthr=.045, lock=True, dy=0, minc=4, fps=30, flat=True):
     b = len(c.D) if b is None else b; D = c.D.copy()
     for k in range(D.shape[1]): D[:, k] = qnorm(gf(qcont(D[:, k]), 2.0 if BONES[k].endswith('Toe') else .9, axis=0))   # 去除單格雜訊（腳尖標記最容易跳）
-    r = cal or foot_cal(c, c.name); A = SRC_FEET[c.src]; ank0 = np.mean([r['L'][0], r['R'][0]]); HJ = dict(cmu=('LeftUpLeg', 'RightUpLeg'), jl=('LeftHip', 'RightHip'), sm=('L_Hip', 'R_Hip'))[c.src]; hips = (c.J[HJ[0]] + c.J[HJ[1]]) / 2 + qrot(D[:, 0], np.broadcast_to(np.array([0, -OFF[BI['LUpLeg']][1], 0]), (len(D), 3))); hips[:, 1] += ANK - ank0 + dy   # 以髖關節中心對位（各資料的骨盆原點不同）
+    r = cal or foot_cal(c, c.name); A = SRC_FEET[c.src]; ank0 = np.mean([r['L'][0], r['R'][0]]); HJ = dict(cmu=('LeftUpLeg', 'RightUpLeg'), jl=('LeftHip', 'RightHip'), sm=('L_Hip', 'R_Hip'), my=('LeftUpLeg', 'RightUpLeg'))[c.src]; hips = (c.J[HJ[0]] + c.J[HJ[1]]) / 2 + qrot(D[:, 0], np.broadcast_to(np.array([0, -OFF[BI['LUpLeg']][1], 0]), (len(D), 3))); hips[:, 1] += ANK - ank0 + dy   # 以髖關節中心對位（各資料的骨盆原點不同）
     n = len(D); T, K = {}, {}; B = lambda v: np.broadcast_to(np.array(v, float), (n, 3))
     for s, ft in (('L', A[1]), ('R', A[3])):
         k = BI[s + 'Foot']

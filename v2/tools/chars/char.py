@@ -21,6 +21,11 @@ def build(n, verbose=True, nofing=False):
     jm.update({m['joints'].index('head_end'): BI['Head'], m['joints'].index('headfront'): BI['Head']})
     for k in range(4): np.add.at(W, (np.arange(N), [jm[x] for x in c['jnt'][:, k]]), c['wgt'][:, k])
     W /= W.sum(1, keepdims=True)
+    if n in ('ch1', 'ch2'):   # 兩腳併攏的模型：左右鞋子分開，剪掉黏在一起的三角形
+        H_ = P[:, 1].max(); low = P[:, 1] < .3 * H_
+        for b in ('UpLeg', 'Leg', 'Foot', 'Toe'):
+            l, r = BI['L' + b], BI['R' + b]; t = W[:, l] + W[:, r]; lf = P[:, 0] > 0; W[:, l] = np.where(low, np.where(lf, t, 0), W[:, l]); W[:, r] = np.where(low, np.where(lf, 0, t), W[:, r])
+        T_ = c['idx'].reshape(-1, 3); x = P[T_][:, :, 0]; y = P[T_][:, :, 1].max(1); keep = ~((x.max(1) > 0) & (x.min(1) <= 0) & (y < .3 * H_)); print(n, '剪掉', int((~keep).sum())); c['idx'] = T_[keep].ravel().copy()
     # ---- 網格連通圖（合併同位置頂點） ----
     key = np.round(P * 20000).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); M = inv.max() + 1; Q = np.zeros((M, 3)); Q[inv] = P; T = inv[c['idx']].reshape(-1, 3)
     E = np.unique(np.sort(np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); E = E[E[:, 0] != E[:, 1]]; E2 = np.vstack([E, E[:, ::-1]]); o = np.argsort(E2[:, 0], kind='stable'); E2 = E2[o]; st = np.zeros(M + 1, np.int32); np.add.at(st, E2[:, 0] + 1, 1); st = np.cumsum(st).astype(np.int32); adj = E2[:, 1].astype(np.int32).copy(); ln = np.linalg.norm(Q[E2[:, 0]] - Q[E2[:, 1]], axis=1).astype(np.float32)

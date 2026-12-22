@@ -6,7 +6,7 @@ import { buildSets } from './animator.js';
 import { Actor } from './actor.js';
 import { loadChar, charMaterial } from './chars.js';
 import { ATTR, ARCH, ROSTER, CITY, topRatings, numberTexture } from './roster.js';
-import { buildStage } from './stage.js';
+import { buildStage, STAGE_FILES } from './stage.js';
 import { initAudio, sfx, setMuted } from './audio.js';
 
 const params = new URLSearchParams(location.search);

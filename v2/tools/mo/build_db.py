@@ -3,9 +3,9 @@ import zlib, json; from events import *
 OUT = '/home/claude/work/game/assets/mo.bin'; ALL = []
 def sm(pat): return load_sm(sorted(glob.glob(f'{EXT}/sm*/**/*{pat}.pt', recursive=True))[0])
 def smcal(): return subject_cal('sm', [sm(x) for x in ('catch_012', 'catch_016', 'rebound_002', 'pass_001', 'shot_001', 'pick_40' if False else 'catch_020')], 'sm')
-def add(name, c, cal, a=0, b=None, sets='F', ev=None, trim=3, info=None, **kw):
+def add(name, c, cal, a=0, b=None, sets='F', ev=None, trim=3, info=None, x=None, **kw):
     n = len(c.D); a = max(a, trim); b = min(n if b is None else b, n - trim); o = clean(c, cal, a, b, **kw); f2 = lambda f: (f - a) / 2
-    ALL.append(dict(name=name, c=o, sets=sets, ev=[(f2(r), x, f2(k), y) for r, x, k, y in ev if k - a > 2 and r < b + 20] if ev else None, info={k: ([round(f2(x), 1) for x in v] if isinstance(v, (list, tuple)) else round(f2(v), 1)) for k, v in (info or {}).items()})); return o
+    ALL.append(dict(name=name, c=o, sets=sets, x=x, ev=[(f2(r), x, f2(k), y) for r, x, k, y in ev if k - a > 2 and r < b + 20] if ev else None, info={k: ([round(f2(x), 1) for x in v] if isinstance(v, (list, tuple)) else round(f2(v), 1)) for k, v in (info or {}).items()})); return o
 CUT = {'104_53': (0, 80), '104_54': (0, 69), '104_55': (0, 152), '104_06': (0, 64), '104_08': (0, 80), '104_56': (34, None), '104_57': (42, None), '104_09': (58, None), '104_10': (55, None), '102_15': (0, 73)}   # 這位演員跑步時腳部標記會翻轉，只取乾淨的部分
 def F(names, sets='F', **kw):
     for n in names.split():
@@ -37,6 +37,7 @@ def main():
     for p in ('013_018pickle_run_3', '013_018pickle_run2_3', 'pick2run_3', 'lrun_1', 'pick2rrun_2', '040_018pickle_rturnover_30', 'llegturn_35', '044_006pickle_lleg_2', '045_017pickle_lleg_008', 'pick2back_7'): c = sm(p); add(p, c, smcal(), sets='D', ev=[tuple(int(x) if not isinstance(x, str) else x for x in e) for e in sm_events(c)])
     F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H')
     import actions; actions.build(add, cmu, cal_of, sm, smcal)
+    import ambient; ambient.build(add, cmu, cal_of)
     write()
 def ctype(e, r, a, k, h):   # 換手方式：x 體前、l 胯下、b 背後、s 轉身
     if e['name'] in ('102_11', '102_12', '102_15'): return 's'
@@ -60,6 +61,7 @@ def write():
         m = dict(n=e['name'], s=s, l=n, t=e['sets']); 
         if e['ev']: m['ev'] = [[round(float(a), 1), x, round(float(b), 1), y] + ([ctype(e, a, x, b, y)] if x != y else []) for a, x, b, y in e['ev']]
         if e['info']: m['i'] = e['info']
+        if e.get('x'): m.update(e['x'])
         if e.get('ball'):
             bl, w = e['ball']; loc = qrot(iy, bl - np.stack([rx[:, 0], 0 * ry, rx[:, 1]], 1)); BL.append(np.round(loc * 4000).astype(np.int16)); WB.append((np.round(np.clip(w[:, 0], 0, 1) * 15) + 16 * np.round(np.clip(w[:, 1], 0, 1) * 15)).astype(np.uint8)); m['b'] = sum(len(x) for x in BL[:-1])
         meta.append(m); s += n
