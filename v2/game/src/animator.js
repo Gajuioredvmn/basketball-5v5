@@ -56,14 +56,14 @@ export class Animator {
     const c2 = db.clips[db.cid[this.f | 0]], f0 = this.f, fA = Math.min(f0 + 4, c2.e - 1), fB = Math.max(c2.s, fA - 6); const X = db.X, C = db.C, rx = f => X[f*C+69] / 2000, rz = f => X[f*C+70] / 2000, iA = Math.round(fA), iB = Math.round(fB); const cv = Math.hypot(rx(iA) - rx(iB), rz(iA) - rz(iB)) * 30 / Math.max(1, iA - iB) * k, tv = Math.hypot(s.vx, s.vz);
     if (!this.act) { const ratio = cv > .8 && tv > .8 ? clamp(tv / cv, .72, 1.4) : 1, wr = clamp(Math.sqrt(ratio), .88, 1.15); this.rate = lerp(wr, this.rate, damp(.08, dt)); this.stride = lerp(clamp(ratio / wr, .84, 1.22), this.stride, damp(.1, dt)); }
     if (this.act) { this.actStep(dt); if (this.act) this.rate = this.act.r; }
-    const f1 = Math.min(this.f + dt * 30 * this.rate, c2.e - 1.001); db.sample(f0, this.mir, this.p0); db.sample(f1, this.mir, a); this.f = f1; const st = this.act && this.act.scale ? this.act.scale : this.stride;
+    const f1 = Math.min(this.f + dt * 30 * this.rate, c2.e - 1.001); db.sample(f0, this.mir, this.p0); db.sample(f1, this.mir, a); this.f = f1; const AS = this.act, st = this.st = AS && AS.s0 ? 1 + (AS.s0 - 1) * Math.exp(-AS.t / .18) : AS && AS.scale ? AS.scale : this.stride;
     // 根的位移：片段本身的位移（不滑步的根本）
     const cy = Math.cos(this.p0.ry), sy = Math.sin(this.p0.ry), dx = a.rx - this.p0.rx, dz = a.rz - this.p0.rz, lx = cy * dx - sy * dz, lz = sy * dx + cy * dz, dy = wrap(a.ry - this.p0.ry); const c3 = Math.cos(r.yaw), s3 = Math.sin(r.yaw); let mx = (c3 * lx + s3 * lz) * k * st, mz = (-s3 * lx + c3 * lz) * k * st;
     r.yaw = wrap(r.yaw + dy); this.air = 0;
     if (!this.act) { // 跟模擬位置微調：移動時才調，站著不調
       const mv = Math.hypot(mx, mz) / Math.max(dt, 1e-4), ex = s.x - r.x - mx, ez = s.z - r.z - mz, q = 1 - damp(.16, dt); let ax = ex * q, az = ez * q; const lim = (.10 + mv * .30) * dt, l = Math.hypot(ax, az); if (l > lim) { ax *= lim / l; az *= lim / l; } mx += ax; mz += az;
       const ey = wrap(s.yaw - r.yaw), yl = (.35 + Math.min(mv, 5) * .55 + Math.abs(dy) / Math.max(dt, 1e-4) * .3) * dt; r.yaw = wrap(r.yaw + clamp(ey * (1 - damp(.14, dt)), -yl, yl)); }
-    else { const A = this.act; if (A.key != null && f1 < A.key + .01 && A.tgt) { // 朝關鍵時刻（出手、起跳、搶到球）的目標位置與方向修正
+    else { const A = this.act; if (A.key != null && f1 < A.key + .01 && A.tgt && f1 >= (A.ws ?? -1)) { // 朝關鍵時刻（出手、起跳、搶到球）的目標位置與方向修正
         const D = db.rootDelta(clamp(Math.round(f1), 0, db.N - 1), Math.min(Math.round(A.key), c2.e - 1), this.mir, this._d || (this._d = {})), rem = Math.max(1, A.key - f1), q = clamp((f1 - f0) / rem * A.gain, 0, 1), c = Math.cos(r.yaw), s2 = Math.sin(r.yaw);
         if (A.tgt.yaw != null) { const ey = wrap(A.tgt.yaw - r.yaw - D.yaw); r.yaw = wrap(r.yaw + ey * q); } if (A.tgt.x != null) { const px = r.x + mx + (c * D.x + s2 * D.z) * k * st, pz = r.z + mz + (-s2 * D.x + c * D.z) * k * st; let ex = (A.tgt.x - px) * q, ez = (A.tgt.z - pz) * q; const l = Math.hypot(ex, ez), lim = (A.maxWarp || 2.5) * dt; if (l > lim) { ex *= lim / l; ez *= lim / l; } mx += ex; mz += ez; } }
       if (A.push) { mx += A.push.x * dt; mz += A.push.z * dt; } if (A.spin && A.air) { const T_ = (A.ev.apex - A.ev.off) / 30 * Math.sqrt(A.hs) / A.spd, st2 = Math.min(Math.abs(A.spin) * dt / T_, Math.abs(A.spin) - (A.spun || 0)); A.spun = (A.spun || 0) + st2; r.yaw = wrap(r.yaw + Math.sign(A.spin) * st2); } }

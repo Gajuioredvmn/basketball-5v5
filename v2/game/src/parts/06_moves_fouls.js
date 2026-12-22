@@ -12,32 +12,97 @@ function doSteal(p) {
 }
 function enterPost(p) { if (!canAct(p) || ball.holder !== p) return; if (!p.drib) startDribble(p); p.post = { t: 0, dur: rand(1.0, 2.6), away: 0 }; }
 function dreamShake(p) { // 夢幻腳步：背打中突然轉身
-  if (!canAct(p)) return; const g = guardOf(p), sp = p.A.an.move('s', p.A.hand); p.post = null; p.moveOn = sp || 0.5; p.moveKind = 'spin'; const B = V3(basketX(p.team) - p.pos.x, 0, -p.pos.z).normalize(), sd = p.A.hand ? 1 : -1; p.moveDir = V3(B.x * 0.7 + B.z * sd * 0.6, 0, B.z * 0.7 - B.x * sd * 0.6).normalize(); p.moveSpd = 3.4;
+  if (!canAct(p)) return; const g = guardOf(p); p.post = null; p.moveCD = 0; const B = V3(basketX(p.team) - p.pos.x, 0, -p.pos.z).normalize(), sd = p.A.hand ? 1 : -1; doMove(p, 'spin', null, V3(B.x * 0.85 + B.z * sd * 0.5, 0, B.z * 0.85 - B.x * sd * 0.5).normalize());
   if (g && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 2 && Math.random() < 0.42 * p.handle * p.postA / g.def + 0.12) { g.slowT = 0.95; if (Math.random() < 0.3) { msg('夢幻腳步！', 'big'); sfx.oh(); } }
 }
 // 玩家的運球招式：按「招式」時看搖桿在螢幕上的方向
 //  不推＝換手運球　左／右＝換手運球往那邊切　左下／右下＝胯下運球　正下＝背後運球　正上＝猶豫步　左上／右上＝後撤步　連按兩下＝轉身
 function userMove(p, dt) {
-  if (p.pendXo != null) { p.pendXo -= dt; if (p.pendXo <= 0) { p.pendXo = null; doMove(p, 'xover'); } }
-  if (!inp.b4Down) return; if (p.pendXo != null) { p.pendXo = null; doMove(p, 'spin'); return; }
-  if (inp.mag < 0.3) { if (p.moveCD <= 0 && canAct(p)) p.pendXo = 0.2; return; }
+  p.tapT = (p.tapT || 0) - dt; if (!inp.b4Down) return; const M = p.mv;
+  if (p.tapT > 0 && M && p.action === 'move' && M.kind !== 'spin' && !p.A.bl.fly) { p.action = null; p.moveCD = 0; p.tapT = 0; doMove(p, 'spin', null, inp.mag > 0.3 ? { x: inp.x / inp.mag, z: inp.z / inp.mag } : null); return; } // 連按兩下＝轉身
+  p.tapT = 0.3; if (inp.mag < 0.3) { doMove(p, 'xover'); return; }
   const a = Math.atan2(-inp.z, inp.x) * 180 / Math.PI, dir = { x: inp.x / inp.mag, z: inp.z / inp.mag }; let kind;
   if (a > 60 && a < 120) kind = 'hesi'; else if (a < -60 && a > -120) kind = 'behind'; else if ((a >= 30 && a <= 60) || (a >= 120 && a <= 150)) kind = 'stepback'; else if ((a <= -30 && a >= -60) || (a <= -120 && a >= -150)) kind = 'cross'; else kind = 'xover';
   doMove(p, kind, null, dir);
 }
-const MV = { xover: 'x', cross: 'l', behind: 'b', spin: 's' };
-function doMove(p, kind, side, dir) {
-  if (p.moveCD > 0 || !canAct(p) || ball.holder !== p) return; if (!p.drib && !startDribble(p)) return; p.moveCD = 0.75;
-  const bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), h0 = p.A.hand, lf = V3(Math.cos(p.facing), 0, -Math.sin(p.facing)), toSide = h0 ? 1 : -1; // 換手後往另一隻手那一側
-  let Dv = dir ? V3(dir.x, 0, dir.z) : lf.clone().multiplyScalar(toSide * 0.75).addScaledVector(B, 0.65).normalize(); { const t = p.pos.clone().addScaledVector(Dv, 2.2); if (Math.abs(t.z) > HZ - 0.4) Dv.z = -Dv.z; if (Math.abs(t.x) > HX - 0.4) Dv.x = -Dv.x; }
-  p.lastMove = kind; p.lastMoveT = 1.2; p.moveKind = kind;
-  if (MV[kind]) { const T = p.A.an.move(MV[kind], h0); p.moveOn = (T || 0.4) + 0.12; p.moveDir = Dv; p.moveSpd = kind === 'cross' || kind === 'behind' ? 2.6 : kind === 'spin' ? 3.4 : 3.8; if (kind === 'spin') p.moveDir = B.clone().addScaledVector(lf, toSide * 0.5).normalize(); p.moveBurst = 0.5; }
-  else if (kind === 'hesi') { p.moveOn = 0.34; p.moveDir = B; p.moveSpd = 0.6; p.moveBurst = 0.6; }
-  else { p.moveOn = 0.42; p.moveDir = B.clone().negate(); p.moveSpd = S.fc && Math.abs(p.pos.x) < 2.2 ? 0.8 : 4.6; p.moveFace = Math.atan2(B.x, B.z); p.openT = 1.1; p.moveBurst = 0; }
-  if (isUser(p)) { tutEv('move'); if (kind === 'xover') tutEv('xover'); }
-  const g = guardOf(p);
-  if (g && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 1.9) { const ch = 0.34 * p.handle / g.def * (kind === 'stepback' ? 0.6 : (kind === 'hesi' ? 0.8 : 1)) * (isUser(g) ? 0.8 : 1); if (Math.random() < ch) { g.slowT = 0.75; if (Math.random() < 0.22) { g.slowT = 1.3; msg('晃倒了！', 'big'); sfx.oh(); } } else if (Math.random() < 0.06 && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 1.2) { S.stats[g.team].stl++; g.st.stl++; S.stats[p.team].tov++; p.st.tov++; msg('抄截！'); releaseBall(p, 'loose'); p.noGrabT = 0.6; ball.vel.set((g.pos.x - p.pos.x) * 1.5, 0.6, (g.pos.z - p.pos.z) * 1.5); } }
+// 招式＝整段真人動作（蓄勢踩步 → 換手 → 蹬地出去）。n 片段、h 原本運球的手（0 左 1 右）、f 切入點範圍、r 球離手、c 另一隻手接到、to 結束、v 適合的入速（公尺／秒）、sp 播放速度；數字是片段幀（30 fps）
+const MOVES = {
+  xover: [
+    { n: '102_16', h: 1, f: [5, 13], r: 17.5, c: 23.5, to: 31, v: [0, 3.2], sp: 1.22 }, // 往右晃、壓低、往左殺（站著、慢跑）
+    { n: '102_14', h: 1, f: [6, 11], r: 15, c: 21, to: 28, v: [0, 4.2], sp: 1.2 },
+    { n: '102_13', h: 0, f: [0, 1], r: 2, c: 7, to: 15, v: [1.2, 4.6], sp: 1.05 },
+    { n: '102_17', h: 0, f: [16, 22], r: 26.5, c: 30.5, to: 38, v: [3.0, 9], sp: 1.16 }], // 跑動中把球拉到身後再甩過來
+  hesi: [ // 往另一邊晃肩假動作，再從原本那側加速
+    { n: '102_18', h: 1, f: [9, 13], r: 21.5, c: 28, to: 32, v: [0, 9], sp: 1.25, same: true },
+    { n: '102_19', h: 0, f: [9, 13], r: 23, c: 29.5, to: 33, v: [0, 9], sp: 1.25, same: true }],
+  cross: [ // 跑動中的胯下：腿前後張開的那一步，球從兩腿中間穿過去
+    { n: '102_14', h: 1, f: [6, 11], r: 15, c: 21, to: 28, v: [1.8, 4.6], sp: 1.18, via: { r: [-0.25, 0.56, -0.10], c: [0.40, 0.64, -0.30] } },
+    { n: 'lg1', h: 0, f: [16, 19], r: 24, c: 28.5, to: 37, v: [2.8, 9], sp: 1.1, via: { r: [0.10, 0.58, -0.22], c: [-0.60, 0.66, -0.16] } },
+    { n: 'llegturn_35', h: 1, f: [12, 17], r: 22.5, c: 26.5, to: 33, v: [0.3, 1.9], sp: 1.22 },
+    { n: '044_006pickle_lleg_2', h: 1, f: [9, 13], r: 17.5, c: 21, to: 27, v: [0, 1.0], sp: 1.2 },
+    { n: '044_006pickle_lleg_2', h: 0, f: [29, 33], r: 38, c: 42, to: 48, v: [0, 1.0], sp: 1.2 }],
+  behind: [
+    { n: 'pick2back_7', h: 1, f: [54, 59], r: 63.5, c: 70.5, to: 77, v: [0, 1.4], sp: 1.3 },
+    { n: 'pick2back_7', h: 0, f: [77, 82], r: 86, c: 92, to: 98, v: [0, 1.4], sp: 1.3 }],
+  spin: [
+    { n: '102_11', h: 1, f: [0, 4], r: 9.5, c: 18.5, to: 27, v: [0, 9], sp: 1.25 },
+    { n: '102_12', h: 1, f: [5, 9], r: 14, c: 20.5, to: 29, v: [0, 9], sp: 1.2 },
+    { n: '102_15', h: 0, f: [12, 16], r: 20.5, c: 27, to: 34, v: [0, 9], sp: 1.2 }],
+};
+function clipSpeed(m, f) { const c = db.by[m.n], D_ = db.rootDelta(c.s + f, Math.min(c.s + f + 3, c.e - 1), false, {}); return hyp(D_.x, D_.z) * 10; }
+// 依入速、運球手、目前姿勢挑片段與切入幀（避免連續用同一段）
+function pickMove(p, kind, h0) {
+  const an = p.A.an, k = p.A.k, v = speedOf(p) / k, fly = p.A.bl.fly; let best = null;
+  for (const m of MOVES[kind]) {
+    const c = db.by[m.n], mir = m.h !== h0, out = Math.max(0, m.v[0] - v, v - m.v[1]) * 1.3 + (p.lastClip === m.n + m.h ? 0.45 : 0) + Math.random() * 0.3;
+    for (let f = m.f[0]; f <= m.f[1]; f++) { const i = c.s + f, cv = clipSpeed(m, f) * m.sp, inAir = db.bs[i] === 3, cost = out + an.poseCost(i, mir) * 0.045 + Math.abs(v - cv) * 0.22 + (inAir === fly ? 0 : fly ? 0.25 : 0.6); if (!best || cost < best.cost) best = { cost, m, f, mir, cv }; }
+  }
+  best.s0 = clamp(v / Math.max(0.6, best.cv), 0.7, 1.4); return best;
 }
+function doMove(p, kind, side, dir) {
+  if (p.moveCD > 0 || !canAct(p) || ball.holder !== p || p.post) return; if (!p.drib && !startDribble(p)) return;
+  const bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), h0 = p.A.hand, lf = V3(Math.cos(p.facing), 0, -Math.sin(p.facing)), fw = V3(Math.sin(p.facing), 0, Math.cos(p.facing)), v = speedOf(p); let toSide = h0 ? 1 : -1; // 換手後往另一隻手那一側（+1＝往左）
+  if (kind === 'xover' && dir && (dir.x * lf.x + dir.z * lf.z) * toSide < -0.45) kind = 'hesi'; // 想往運球手那一側切：用反方向的假動作，球留在原手
+  p.lastMove = kind; p.lastMoveT = 1.2; p.moveKind = kind; if (isUser(p)) { tutEv('move'); if (kind === 'xover' || kind === 'hesi') tutEv('xover'); }
+  if (kind === 'stepback') return stepBack(p, B);
+  const P = pickMove(p, kind, h0), m = P.m, c = db.by[m.n], an = p.A.an, same = !!m.same; if (same) toSide = -toSide; p.lastClip = m.n + m.h;
+  // 出去的方向：有推搖桿就照搖桿；沒推就往換手後那一側斜切
+  let Dv; const ahead = v > 1.2 ? fw : B; if (dir && !(v > 1.2 && dir.x * fw.x + dir.z * fw.z > 0.86)) Dv = V3(dir.x, 0, dir.z); else { const w = kind === 'behind' ? 0.35 : kind === 'hesi' ? 0.45 : kind === 'cross' ? 0.45 : 0.72; Dv = ahead.clone().addScaledVector(lf, toSide * w).normalize(); }
+  { const t = p.pos.clone().addScaledVector(Dv, 2.4); if (Math.abs(t.z) > HZ - 0.35) Dv.z = Math.abs(p.pos.z) > HZ - 1.2 ? 0 : -Dv.z * 0.6; if (Math.abs(t.x) > HX - 0.35) Dv.x = 0; if (S.fc && Math.abs(t.x) < 0.7 && Math.abs(p.pos.x) < 3) Dv.x = S.attack[p.team]; Dv.normalize(); }
+  const D1 = db.rootDelta(c.s + Math.round(m.c), Math.min(c.s + m.to, c.e - 1), P.mir, {}), yawOut = Math.atan2(Dv.x, Dv.z), turnAll = Math.abs(wrap(yawOut - p.facing));
+  if (v > m.v[1] + 0.5 && m.v[1] < 2 && !(p.pre && p.pre.done)) { p.pre = { t: 0, kind, dir, max: m.v[1] + 0.4 }; return; } // 原地招式：先急停一步
+  p.pre = null; const A = an.play(m.n, { from: P.f, to: m.to, mir: P.mir, key: c.s + Math.round(m.c), ws: c.s + Math.min(m.r - 3, P.f + 5), gain: 1.35, tgt: { yaw: yawOut - D1.yaw }, rate: m.sp, s0: P.s0 }); A.tgt.yaw = wrap(A.tgt.yaw); if (m.via) A.via = { ...m.via, fr: c.s + m.r, fc: c.s + m.c }; if (kind === 'spin' && turnAll < 1.4) A.gain = 1.1;
+  p.action = 'move'; p.actT = 0; p.act = A; p.A.bl.soft = 0.25; p.mv = { A, c: c.s + m.c + 1.5, kind, Dv, toSide, same, hit: false }; p.moveCD = 0.12; p.moveOn = 0; p.queue = null;
+  biteCheck(p, kind, lf.clone().multiplyScalar(-toSide));
+}
+// 招式進行中：接到球後就能接下一個動作（投籃、傳球、連續換手），結束後短暫爆發加速
+function updateMove(p, dt) {
+  const M = p.mv; if (!M) return; const an = p.A.an, on = an.act === M.A; if (on && p.action === 'move' && an.f >= M.c) { p.action = null; p.A.setMode('drib'); p.burstT = 0.55; }
+  if (!on || ball.holder !== p) { if (p.action === 'move') p.action = null; p.mv = null; p.burstT = ball.holder === p ? 0.55 : 0; if (ball.holder !== p && on) an.endAct(); }
+}
+// 後撤步：前腳急停頂住 → 往後跳開 → 落地就是蹲低準備投籃的姿勢
+function stepBack(p, B) {
+  p.moveOn = clamp(speedOf(p) * 0.045, 0.06, 0.2); p.moveDir = B.clone(); p.moveSpd = 0.3; p.moveFace = Math.atan2(B.x, B.z); p.moveBurst = 0; p.moveCD = 1; p.action = 'move'; p.actT = 0; p.sbk = { B: B.clone(), t: 0 }; biteCheck(p, 'stepback', B);
+}
+function updateStepBack(p, dt) {
+  const K = p.sbk; K.t += dt; if (ball.holder !== p) { p.sbk = null; if (p.action === 'move') p.action = null; return; } const an = p.A.an, back = S.fc && p.pos.x * S.attack[p.team] < 2.0 ? 0.35 : 1.25;
+  if (!K.A) { if (K.t < 0.06 || (p.moveOn > 0 && K.t < 0.22) || (p.A.bl.fly && K.t < 0.34)) return; p.moveOn = 0; const B = K.B, yaw = Math.atan2(B.x, B.z), c = db.by.sb1, mir = p.A.hand === 0; p.A.bl.soft = 0.2; K.A = an.play('sb1', { from: 1, to: 31, mir, key: 'land', tgt: { x: p.pos.x - B.x * back, z: p.pos.z - B.z * back, yaw }, gain: 1.3, rate: 1.25, scale: 1.1 }); K.A.maxWarp = 3; p.act = K.A; K.c = c.s + 17; K.end = c.s + 20; return; }
+  if (an.act !== K.A) { p.sbk = null; if (p.action === 'move') p.action = null; p.moveCD = 0.1; return; } if (an.f >= K.end && p.action === 'move') { p.action = null; p.openT = 1.0; p.moveCD = 0.1; p.A.setMode('drib'); }
+}
+// 防守者被晃到：輕則往假動作方向多滑一步、重則重心跑掉跌坐在地
+const BITE = { xover: 1, cross: 0.95, behind: 0.9, spin: 1, hesi: 0.85, stepback: 0.65 };
+function biteCheck(p, kind, fake) {
+  const g = guardOf(p); if (!g || !g.A) return; const d = hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z); if (d > 2.3 || g.action === 'fall' || g.action === 'getup') return;
+  const ch = 0.42 * p.handle / g.def * (BITE[kind] || 1) * (isUser(g) ? 0.7 : 1) * (p.lastMoveT > 0 && p.combo > 1 ? 1.2 : 1), r = Math.random();
+  if (r < ch * 0.05 && canAct(g) && speedOf(p) > 1.0) { g.biteT = 0.22; g.biteDir = fake; g.breakT = 0.24; }
+  else if (r < ch) { if (isUser(g)) g.slowT = Math.max(g.slowT, 0.6); else { g.biteT = rand(0.26, 0.4); g.biteDir = fake; } }
+  else if (r > 0.965 && d < 1.15) { S.stats[g.team].stl++; g.st.stl++; S.stats[p.team].tov++; p.st.tov++; msg('抄截！'); sfx.steal(); if (p.A.an.act) p.A.an.endAct(); p.action = null; p.mv = null; releaseBall(p, 'loose'); p.noGrabT = 0.6; ball.lastTeam = g.team; ball.vel.set((g.pos.x - p.pos.x) * 1.5, 0.6, (g.pos.z - p.pos.z) * 1.5); }
+}
+// 跌坐在地 → 停一下 → 撐地站起來
+function fallDown(g, yaw) {
+  if (!g.A || downed(g)) return; const A = act(g, 'fall', 'fl1', { from: 2, tgt: yaw == null ? null : { yaw }, key: 'hit', gain: 1.2, rate: 1.1, on: k => { if (k === 'hit') sfx.board(0.3); } }); g.fallen = true; return A;
+}
+function updateFallen(g) { if (!g.fallen || g.action) return; if (g.A.an.act) return; g.fallen = false; act(g, 'getup', pick(['gu1', 'gu2']), { from: 1, rate: 1.3, end: () => { g.slowT = 0.3; } }); }
 
 // ================= 犯規與罰球 =================
 function callFoul(def, off, kind, nShots) {
