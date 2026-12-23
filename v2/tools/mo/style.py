@@ -1,0 +1,231 @@
+# 個人風格動作：用「球的路徑＋兩手怎麼握」來編排投籃、上籃、拉桿、灌籃的手臂；腿和身體用真人動作，再依風格調整軀幹與騰空的腿
+# 座標（全部右手人）：原點＝兩肩中間、胸口朝向為前方；(往右, 往上, 往前) 公尺（骨架基準尺寸，肩寬 .38、臂長 .544、頭頂約 .34、額頭 .25）
+from author import *
+RB, HP, PT = .112, .088, .020   # 球半徑、手腕到掌心、手掌厚度
+def yawq(a): z = 0 * a; return np.stack([z, np.sin(a / 2), z, np.cos(a / 2)], -1)
+def axq(ax, a): return np.concatenate([ax * np.sin(a / 2)[:, None], np.cos(a / 2)[:, None]], 1)
+def pch(keys, n, i=1):   # 關鍵格內插（單調三次）
+    keys = order(keys); f = np.array([k[0] for k in keys], float); v = np.array([k[i] for k in keys], float); t = np.clip(np.arange(n), f[0], f[-1]); return PI(f, v)(t) if len(f) > 1 else np.repeat(v[None], n, 0)
+def axes(D): hd = heading_of(D); z = 0 * hd; return np.stack([-np.cos(hd), z, np.sin(hd)], 1), np.broadcast_to(np.array([0, 1.0, 0]), (len(hd), 3)), np.stack([np.sin(hd), z, np.cos(hd)], 1)   # 右、上、前
+def smooth(a, b, x): u = np.clip((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u)
+def trunk(o, pitch=None, twist=None, roll=None):   # 前傾＋、往左轉＋（右肩往前）、往左彎＋
+    if pitch or twist or roll: author(o, roll=roll, twist=twist, pitch=pitch)
+    return o
+def airlegs(o, off, land, L=None, R=None, pk=None, inn=.55, out=.62):   # 騰空時腿的姿勢：(大腿往前抬, 膝蓋彎, 往外張) 度；起跳前與落地時歸零
+    n = len(o.D); t = np.arange(n); D = o.D.copy(); hd = heading(D)[int(np.clip(off, 0, n - 1))]; lt = np.array([np.cos(hd), 0, -np.sin(hd)]); fw = np.array([np.sin(hd), 0, np.cos(hd)]); m = land - off; w = smooth(off - .5, off + m * inn, t) * (1 - smooth(land - m * (1 - out), land - .5, t)); B = lambda v: np.broadcast_to(v, (n, 3))
+    for sd, sg, S in (('L', 1, L), ('R', -1, R)):
+        if S is None: continue
+        hip, knee, abd = [np.radians(x) for x in S]; qh = qmul(axq(B(fw), sg * abd * w), axq(B(lt), -hip * w)); qk = axq(B(lt), knee * w)
+        D[:, BI[sd + 'UpLeg']] = qnorm(qmul(qh, D[:, BI[sd + 'UpLeg']]))
+        for b in ('Leg', 'Foot', 'Toe'): D[:, BI[sd + b]] = qnorm(qmul(qh, qmul(qk, D[:, BI[sd + b]])))
+        ft = axq(B(lt), np.radians(S[1] * .25) * w)   # 腳尖自然下垂
+        for b in ('Foot', 'Toe'): D[:, BI[sd + b]] = qnorm(qmul(ft, D[:, BI[sd + b]]))
+    o.D = D; return o
+def spin(o, keys):   # 騰空轉身：整個人（含路線）繞著骨盆轉；keys＝[(格, 度)]
+    n = len(o.D); a = np.radians(scal(keys, n)); q = yawq(a); D = o.D.copy()
+    for k in range(D.shape[1]): D[:, k] = qnorm(qmul(q, D[:, k]))
+    o.D = D; return o
+def join(a, ia, b, ib, w=4):   # 兩段動作接起來：a 的助跑接 b 的起跳；接點的位置與朝向對齊，踩地的腳固定不滑
+    ha, hb = np.unwrap(heading(a.D)), np.unwrap(heading(b.D)); dy = ha[ia] - hb[ib]; q = yawq(np.full(len(b.D), dy)); Db = b.D.copy()
+    for k in range(Db.shape[1]): Db[:, k] = qnorm(qmul(q, Db[:, k]))
+    hp = qrot(q, b.hips - b.hips[ib] * [1, 0, 1]) + a.hips[ia] * [1, 0, 1]; n0 = ia - w; n1 = ib - w; m = 2 * w + 1; u = smooth(0, 1, np.arange(m) / (m - 1)); D = np.concatenate([a.D[:n0], np.stack([qslerp(a.D[n0:n0 + m, k], Db[n1:n1 + m, k], u[:, None]) for k in range(Db.shape[1])], 1), Db[n1 + m:]]); H_ = np.concatenate([a.hips[:n0], a.hips[n0:n0 + m] * (1 - u[:, None]) + hp[n1:n1 + m] * u[:, None], hp[n1 + m:]]); K = np.concatenate([a.K[:ia], b.K[ib:]]); n = len(D); P = fkD(D, H_)
+    for j, sd in enumerate('LR'):
+        if not (K[ia - 1, j] and K[ia, j]): continue
+        s, e = ia - 1, ia
+        while s > 0 and K[s - 1, j]: s -= 1
+        while e < n and K[e, j]: e += 1
+        f = BI[sd + 'Foot']; d = np.zeros((n, 3)); t0 = max(s, n0); d[t0:e] = P[t0, f] - P[t0:e, f]; d[t0:e, 1] = 0
+        for i in range(e, min(n, e + 8)): d[i] = d[e - 1] * (1 - smooth(0, 1, (i - e + 1) / 9))
+        D = leg_ik(D, H_, sd, P[:, f] + d)
+    c = Clip(a.name + '+' + b.name, 30, D, H_); c.K = K; return c
+def arms(o, C, R, L, shR=None, shL=None, w=None, wL=None, sm=.6):
+    """C：球心關鍵格 [(格, (右,上,前))]，也可以是 (格, ('ext', 仰角, 往左偏角, 伸直比例))＝右手伸直出手的位置（'extL'＝左手）
+    R／L：('b', 格, 手掌在球的哪一側, 手指方向, 手肘方向)＝握著球；('w', 格, 手腕位置, 手指方向, 掌心方向, 手肘方向)＝空手，手腕座標以兩肩中間為原點；('s', …)＝手腕座標以自己的肩膀為原點、單位臂長
+    回傳球的世界座標與兩手權重"""
+    D = o.D.copy(); n = len(D); t = np.arange(n); rt, up, fw = axes(D); W3 = lambda v: rt * v[:, :1] + up * v[:, 1:2] + fw * v[:, 2:3]
+    for sd, sh, g in (('L', shL, 1), ('R', shR, -1)):
+        if sh is not None: q = axq(fw, np.radians(scal(sh, n)) * g); D[:, BI[sd + 'Shoulder']] = qnorm(qmul(q, D[:, BI[sd + 'Shoulder']]))
+    P = fkD(D, o.hips); uc = BI['UpperChest']; O = P[:, uc] + qrot(D[:, uc], np.broadcast_to(np.array([0, .037, -.01]), (n, 3))); loc = lambda v: np.stack([np.sum(v * rt, 1), np.sum(v * up, 1), np.sum(v * fw, 1)], 1); SH = {s: loc(P[:, BI[s + 'Arm']] - O) for s in 'LR'}
+    def edir(el, az, g): e, a = np.radians(el), np.radians(az); return np.array([-g * np.cos(e) * np.sin(a), np.sin(e), np.cos(e) * np.cos(a)])   # az＋＝往身體中間偏
+    def ck(k):
+        if isinstance(k[1][0], str):
+            s = 'L' if k[1][0].endswith('L') else 'R'; g = 1 if s == 'R' else -1; d = edir(k[1][1], k[1][2], g); f = int(np.clip(round(k[0]), 0, n - 1)); W = SH[s][f] + d * AL * k[1][3]; e2 = np.radians(k[1][1] - (k[1][4] if len(k[1]) > 4 else 8)); fd = np.array([-g * np.cos(e2) * np.sin(np.radians(k[1][2])), np.sin(e2), np.cos(e2)]); pn = np.array([0, -np.cos(e2), np.sin(e2)]); return (k[0], tuple(W + fd * HP + pn * (RB + PT)))
+        return k
+    CK = [ck(k) for k in C]; c = pch(CK, n)
+    wt = np.zeros((n, 2)); bw = np.ones(n) if w is None else scal(w, n); bl = bw if wL is None else scal(wL, n)
+    for sd, keys, j, g in (('L', L, 0, 1), ('R', R, 1, -1)):
+        if keys is None: continue
+        keys = sorted(keys, key=lambda k: k[1]); wk, fk_, pk, ek = [], [], [], []; bs = []
+        for k in keys:
+            f = k[1]; i = int(np.clip(round(f), 0, n - 1))
+            if k[0] == 'b':
+                gg = np.array(k[2], float); gg /= np.linalg.norm(gg); fd = np.array(k[3], float); fd = fd - gg * (fd @ gg); fd /= np.linalg.norm(fd); wk.append((f, c[i] + gg * (RB + PT) - fd * HP)); fk_.append((f, fd)); pk.append((f, -gg)); ek.append((f, k[4])); bs.append(f)
+            else:
+                p = np.array(k[2], float); p = SH[sd][i] + p * AL if k[0] == 's' else p; fd = np.array(k[3], float); fd /= np.linalg.norm(fd); pn = np.array(k[4], float); pn = pn - fd * (pn @ fd); pn /= np.linalg.norm(pn); wk.append((f, p)); fk_.append((f, fd)); pk.append((f, pn)); ek.append((f, k[5]))
+        W = pch(wk, n); fd = unit(pch(fk_, n)); pn = pch(pk, n); pn = unit(pn - fd * np.sum(pn * fd, 1, keepdims=True)); el = unit(pch(ek, n))
+        if len(bs) > 1:   # 握球的區段：手腕逐格由球心算，球與手不會分開
+            b0, b1 = min(bs), max(bs); m = smooth(b0 - 1.5, b0 + .5, t) * (1 - smooth(b1 - .2, b1 + 1.6, t)) if b0 > 1 else 1 - smooth(b1 - .2, b1 + 1.6, t); Wb = c - pn * (RB + PT) - fd * HP; W = W * (1 - m[:, None]) + Wb * m[:, None]; wt[:, j] = (t >= b0 - .5) * (t <= b1 + .5)
+        gx = -1 if sd == 'L' else 1; Sx = SH[sd]; d = W - Sx; dist = np.clip(np.linalg.norm(d, axis=1, keepdims=True), .15, AL * .992); d = unit(d); pole = el - d * np.sum(el * d, 1, keepdims=True); pole = unit(pole); x = (A1 * A1 - A2 * A2 + dist * dist) / (2 * dist); h = np.sqrt(np.maximum(0, A1 * A1 - x * x)); E = d * x + pole * h; Wp = d * dist
+        dw, pw, Ew, Ww = W3(d), W3(pole), W3(E), W3(Wp); nrm = np.cross(dw, pw) if sd == 'L' else np.cross(pw, dw); ua, fa = basis(Ew, nrm, g), basis(Ww - Ew, nrm, g); ha = basis(W3(fd), -W3(pn), g); ww = bl if sd == 'L' else bw
+        for b, q in ((sd + 'Arm', ua), (sd + 'ForeArm', fa), (sd + 'Hand', ha)): D[:, BI[b]] = qslerp(D[:, BI[b]], qcont(q), ww[:, None])
+    if sm:
+        for k in range(1, 14): D[:, k] = qnorm(gf(qcont(D[:, k]), sm, axis=0))
+    o.D = D; return O + W3(c), wt
+# ---------- 跳投 ----------
+# 右手握法：腰間（掌心在球的右後側）、舉球途中、額頭上方（掌心朝上往前、手腕後仰）、伸直出手
+RW = ((.72, -.30, -.62), (.20, .45, .87), (.55, -.25, -.80)); RM = ((.50, -.62, -.60), (.15, .55, -.35), (.45, -.85, .10)); RS = ((.10, -.88, -.46), (.10, .45, -.89))
+LW = ((-.95, -.10, .15), (.05, .30, .95), (-.60, -.35, -.70)); LM = ((-.94, .05, .20), (.10, .85, .45), (-.55, -.80, .10)); LS = ((-.90, .02, .34), (.10, .97, -.05), (-.55, -.70, .35))
+def el_set(fl): a = np.radians(fl); return (np.sin(a), -.62 * np.cos(a), .62 * np.cos(a))
+def jshot(o, e, S, start=0, end=None):
+    """S：dip 收球最低點、set 出手前球的位置、rel 出手相對最高點的格數（負＝往上跳的途中就出手）、hold 在 set 停留的格數、el／az 出手仰角與往左偏、flare 手肘外開、
+    follow 出手後手勢（goose 手腕下壓定住／wide 手指張開／drop 馬上放下／side 往左甩／two 兩手都留在上面）、guide 左手（stay 留在臉旁／off 往旁邊離開／thumb 跟著推）、lean 出手時後仰、turn 收球時右肩往前的角度、legs 騰空的腿"""
+    n = len(o.D); a, p, c, ld = e['off'], e['apex'], e['land'], e['load']; r = p + S.get('rel', 0); st = r - 4.2 - S.get('hold', 0); dip = S.get('dip', (.11, -.40, .25)); st_ = S.get('set', (.13, .36, .15)); el, az, fl = S.get('el', 68), S.get('az', -12), S.get('flare', 18); td = S.get('td', ld - 1); g0 = S.get('gather', (.12, -.34, .24)); mid = S.get('mid'); tm = td + (st - td) * .52
+    trunk(o, pitch=[(0, 0), (td, S.get('bend', 0)), (a, 0), (r - 2, -S.get('lean', 0)), (c, -S.get('lean', 0) * .5), (c + 8, 0)], twist=[(0, 0), (td, S.get('turn', 6)), (r, S.get('turn', 6) + S.get('tw', 4)), (c + 6, 0)], roll=[(0, 0), (st, 0), (r, S.get('roll', 4)), (c + 4, 0)])
+    if S.get('legs'): airlegs(o, a, c, *S['legs'])
+    if mid is None: mid = ((dip[0] + st_[0]) / 2 + .01, (dip[1] * .42 + st_[1] * .58) - .04, max(dip[2], st_[2]) + .05)
+    C = [(start, g0), (td, dip), (tm, mid), (st, st_)] + ([(r - 4.2, (st_[0], st_[1] + .008, st_[2] - .012))] if S.get('hold', 0) > 0 else []) + [(r - 1.6, (st_[0] * .75 + .04, st_[1] + .10, st_[2] + .05)), (r, ('ext', el, az, .985, S.get('wr', 4)))]
+    fw_ = {'goose': ((0, -.52, .85), (0, -.85, -.52)), 'wide': ((.20, .30, .93), (-.05, -.94, .30)), 'drop': ((0, -.30, .95), (0, -.95, -.30)), 'side': ((-.62, -.30, .72), (-.35, -.94, -.10)), 'two': ((0, -.20, .98), (0, -.98, -.20)), 'up': ((0, .80, .60), (0, -.60, .80))}[S.get('follow', 'goose')]
+    ra = np.radians(az); rz = lambda v: (v[0] * np.cos(ra) - v[2] * np.sin(ra), v[1], v[0] * np.sin(ra) + v[2] * np.cos(ra)); fw_ = [rz(v) for v in fw_]; RSz, LSz = [rz(v) for v in RS], [rz(v) for v in LS]; fh = S.get('fh', 6); es = el_set(fl); ex = lambda x, y: (np.cos(np.radians(y)) * -np.sin(np.radians(az)) * x, np.sin(np.radians(y)) * x, np.cos(np.radians(y)) * x); tf = max(r + 6, c - 2) + fh if S.get('follow') != 'drop' else r + 5
+    R = [('b', start, *RW), ('b', td, *RW), ('b', tm, *RM), ('b', st, *RSz, es)] + ([('b', r - 4.2, *RSz, es)] if S.get('hold', 0) > 0 else []) + [('b', r - 1.6, rz((.05, -.80, -.60)), rz((.05, .60, -.80)), es), ('b', r, rz((0, -np.cos(np.radians(el - 4)), -np.sin(np.radians(el - 4)))), rz((0, np.sin(np.radians(el - 4)), np.cos(np.radians(el - 4)))), es)]
+    R += [('s', r + 2.4, ex(.985, el - 1), fw_[0], fw_[1], es), ('s', tf, ex(.96, el - (8 if S.get('follow') != 'drop' else 20)), fw_[0], fw_[1], es), ('w', tf + 7, (.26, -.06, .36), (-.10, .10, .99), (-.15, -.98, .10), (.55, -.80, -.20)), ('w', tf + 15, (.29, -.34, .24), (-.15, -.30, .94), (-.80, -.50, -.10), (.55, -.40, -.75))]
+    LSz = LSz if S.get('az', -12) else LS; gd = S.get('guide', 'stay'); L = [('b', start, *LW), ('b', td, *LW), ('b', tm, *LM), ('b', st, *LS)] + ([('b', r - 4.2, *LS)] if S.get('hold', 0) > 0 else []); lo = r - (1.4 if gd != 'off' else 2.6)
+    if gd == 'two': L += [('b', r - 1.6, (-.86, -.30, -.10), (.05, .97, .10), (-.70, -.60, .30)), ('b', r, (-.92, -.20, -.15), (.05, .90, .40), (-.70, -.60, .30)), ('w', r + 3, (-.10, .50, .24), (.10, .55, .80), (.55, -.75, .35), (-.70, -.60, .30)), ('w', tf, (-.13, .42, .28), (.05, .40, .90), (.45, -.80, .30), (-.70, -.60, .30))]
+    else:
+        q = {'stay': ((-.05, .36, .26), (-.09, .33, .24), (.10, .97, -.05), (.95, -.08, .15)), 'off': ((-.20, .28, .30), (-.36, .12, .26), (-.10, .85, .50), (.75, -.25, .55)), 'thumb': ((-.02, .42, .27), (-.05, .38, .28), (.15, .90, .35), (.90, -.25, .25))}[gd]
+        L += [('b', lo, (-.93, .02, .22), (.10, .97, -.05), (-.60, -.68, .30)), ('w', r + 1.5, q[0], q[2], q[3], (-.65, -.70, .25)), ('w', tf - 1, q[1], q[2], q[3], (-.70, -.70, .10))]
+    L += [('w', tf + 6, (-.26, -.08, .34), (.10, .15, .98), (.20, -.95, .20), (-.55, -.80, -.20)), ('w', tf + 14, (-.29, -.34, .24), (.15, -.30, .94), (.80, -.50, -.10), (-.55, -.40, -.75))]
+    ws = S.get('w0', 0); return arms(o, C, R, L, shR=[(0, 0), (td, 0), (st, 12), (r, 22), (tf, 16), (tf + 8, 0)], shL=[(0, 0), (td, 0), (st, 12), (r, 8), (tf, 6), (tf + 8, 0)], w=[(ws, 0), (ws + 4, 1), (n + 1, 1)] if ws else None)
+def shot_az(o, r, az): f = int(np.clip(round(r), 0, len(o.D) - 1)); hc = heading_of(o.D)[f]; hr = gf(np.unwrap(heading(o.D)), 2)[f]; return round(float(np.degrees((hc - hr + np.pi) % (2 * np.pi) - np.pi)) + az, 1)   # 球飛出去的方向相對身體朝向（左為正）
+# ---------- 20 位球員的投籃姿勢 ----------
+# 背號（高雄隊＋100）→ 定點投籃的基底片段＋風格
+FORM = {
+ 3: ('js2', dict(dip=(.12, -.36, .22), set=(.14, .22, .24), rel=-3, el=62, flare=12, follow='wide', fh=1, guide='stay', turn=14, az=-20)),                                      # 陳冠廷：一段式快放，下巴右側出手
+ 11: ('js1', dict(dip=(.10, -.42, .24), set=(.11, .36, .15), rel=-1, el=70, flare=8, follow='goose', fh=13, guide='stay', legs=((10, 6, 2), (10, 6, 2)))),                      # 林子恆：教科書姿勢，手腕下壓定住很久
+ 7: ('js3', dict(dip=(.12, -.40, .22), set=(.12, .43, .10), rel=.5, hold=1.5, el=75, follow='goose', fh=3, legs=((0, 42, 4), (-6, 62, 5)))),                                     # 黃柏勳：跳很高、小腿往後收
+ 23: ('gs3', dict(gather=(.06, -.16, .30), dip=(.06, -.26, .30), set=(.10, .46, -.01), hold=3, el=72, flare=28, lean=3, follow='drop', guide='off')),                            # 張育誠：球拉到頭後面再彈出去
+ 34: ('ss4', dict(gather=(.14, -.14, .28), dip=(.17, -.18, .27), set=(.22, .24, .14), el=63, flare=30, follow='drop', guide='off', az=-6, turn=2)),                               # 吳承翰：幾乎不跳，從右肩推出去
+ 0: ('js2', dict(dip=(.18, -.40, .16), set=(.24, .28, .10), rel=-2, el=66, flare=26, follow='side', fh=3, guide='off', legs=((24, 22, 3), (-16, 34, 3)))),                       # 蔡宗佑（左投）：耳邊出手、剪刀腳
+ 8: ('js3', dict(gather=(.06, -.24, .28), dip=(.08, -.30, .27), set=(.10, .13, .27), rel=-2.5, el=55, flare=44, follow='drop', guide='thumb', az=-6, turn=0)),                    # 許家豪：胸口高度平推，手肘外開
+ 15: ('js1', dict(dip=(.17, -.55, .13), set=(.13, .38, .12), rel=0, el=72, lean=8, follow='side', fh=5, guide='stay', legs=((-4, 14, 2), (26, 36, 3)))),                         # 鄭凱文：球放很低再拉起來，微微後仰、右腳踢出
+ 20: ('js2', dict(gather=(.10, -.06, .30), dip=(.11, -.09, .30), set=(.12, .43, .13), rel=.5, hold=2, el=78, flare=14, follow='two', guide='two')),                              # 謝東霖：接到球就舉高，出手點超高
+ 42: ('js6', dict(gather=(.10, -.30, .24), set=(.15, .42, .05), rel=0, hold=2, el=74, lean=11, follow='goose', fh=5, guide='off', legs=((0, 10, 2), (62, 78, 6)))),              # 高士傑：單腳後仰，右膝抬高
+ 101: ('js1', dict(dip=(.10, -.42, .22), set=(.12, .33, .18), rel=1.5, hold=1, el=67, turn=20, tw=10, az=-24, follow='goose', fh=4, guide='thumb', legs=((20, 14, 3), (16, 12, 3)))), # 李俊逸：空中轉肩、腳往前擺、滯空才出手
+ 105: ('gs3', dict(dip=(.12, -.46, .22), set=(.12, .37, .15), rel=2.5, hold=5, el=70, follow='up', fh=4, guide='stay')),                                                         # 王浩宇：蹲很深、跳到最高往下掉才出手
+ 109: ('js3', dict(dip=(.13, -.40, .20), set=(.12, .36, .14), rel=-.5, el=70, follow='side', fh=6, guide='stay', legs=((-14, 30, 3), (32, 30, 4)))),                             # 劉志遠（左投）：前後腳剪開
+ 121: ('ss5', dict(gather=(.16, -.10, .24), dip=(.20, -.14, .20), set=(.25, .38, -.02), hold=1, el=76, flare=36, follow='goose', fh=5, guide='off')),                             # 楊振邦：耳後出手、小跳
+ 133: ('ss6', dict(gather=(.04, -.10, .30), dip=(.04, -.12, .30), set=(.04, .47, .08), hold=2, el=72, az=4, flare=24, follow='two', guide='two', turn=0, tw=0)),                 # 趙鎮雄：雙手舉過頭推出去
+ 102: ('js2', dict(gather=(-.12, -.36, .20), dip=(-.10, -.44, .20), mid=(.02, -.04, .30), set=(.14, .33, .17), rel=-1.5, el=68, follow='wide', fh=4, guide='stay', turn=12)),     # 周彥廷：球從左腰繞上來
+ 110: ('js2', dict(gather=(.10, .02, .30), dip=(.11, -.05, .30), set=(.12, .31, .18), rel=-3, el=66, flare=8, follow='goose', fh=18, guide='stay', legs=((8, 4, 1), (8, 4, 1)))), # 徐紹安：接球就投、出手後舉著手看球進
+ 114: ('js3', dict(dip=(.12, -.44, .22), set=(.13, .36, .15), rel=-.5, el=70, follow='wide', fh=5, guide='stay', legs=((4, 14, 10), (4, 14, 10)))),                              # 孫立群：騰空兩腳張開成 A 字
+ 125: ('js1', dict(dip=(.10, -.34, .26), set=(.14, .28, .21), rel=1, hold=5.5, el=65, flare=30, follow='drop', guide='thumb')),                                                   # 馬維中（左投）：舉到額頭停一下再推
+ 150: ('ss4', dict(gather=(.06, -.20, .28), dip=(.06, -.24, .28), set=(.07, .35, .14), el=66, flare=52, follow='drop', guide='off', az=0, turn=0)),                               # 胡天佑：手肘外開像罰球一樣點一下
+}
+LEFTY = {0, 109, 125}
+def ev_full(e):   # 沒有離地的定點投籃：補上假的起跳、落地時間
+    e = dict(e)
+    if 'off' not in e: e['off'] = e['rel'] - 3
+    if 'apex' not in e: e['apex'] = e['rel']
+    if 'land' not in e: e['land'] = e['rel'] + 7
+    return e
+# ---------- 上籃、拉桿 ----------
+RU = ((.14, -.95, -.28), (.02, .28, .96), (.45, -.85, -.10))      # 手掌托在球下面、手指朝前（挑籃）
+RB2 = ((.34, -.70, -.62), (.10, .62, -.35), (.35, -.80, .45))     # 手掌在球後下方（一般上籃舉球）
+OFFH = dict(bar=((-.21, .08, .36), (.75, .45, .48), (.10, -.75, .65), (-.75, -.45, .30)), down=((-.32, -.34, .16), (.10, -.55, .83), (.85, -.30, -.10), (-.45, -.30, -.85)), out=((-.50, -.02, .12), (-.75, .10, .65), (.10, -.99, .05), (-.35, -.75, -.55)), up=((-.20, .30, .27), (.15, .92, .30), (.85, -.10, .45), (-.65, -.70, .25)))
+def ext(sd, el, az, k=.97, palm='fwd', up=8):   # 手臂伸直時的球心、握法、手指：palm＝fwd 手掌朝前推、up 手掌朝上托、back 手掌朝後（反手）
+    return dict(sd=sd, el=el, az=az, k=k, palm=palm, up=up)
+def ekey(SH, x):   # → 球心座標、握法方向、手指方向（右手座標，左手自動左右對調）
+    g = 1 if x['sd'] == 'R' else -1; e, a = np.radians(x['el']), np.radians(x['az']); d = np.array([-g * np.cos(e) * np.sin(a), np.sin(e), np.cos(e) * np.cos(a)]); hz = np.array([-g * np.sin(a), 0, np.cos(a)]); W = SH + d * AL * x['k']
+    if x['palm'] == 'fwd': u = np.radians(x['el'] - x['up']); fd = hz * np.cos(u) + np.array([0, np.sin(u), 0]); pn = hz * np.sin(u) - np.array([0, np.cos(u), 0])
+    elif x['palm'] == 'up': u = np.radians(x['up']); fd = hz * np.cos(u) + np.array([0, np.sin(u), 0]); pn = np.array([0, np.cos(u), 0]) - hz * np.sin(u)
+    else: u = np.radians(x['up']); fd = -hz * np.sin(u) + np.array([0, np.cos(u), 0]); pn = -hz * np.cos(u) - np.array([0, np.sin(u), 0])
+    return W + fd * HP + pn * (RB + PT), -pn, fd
+CARRY = {  # (收球到起跳的比例, 球心)；'R' 結尾＝左手早早離開
+ 'tuck': [(.0, (.20, -.42, .20)), (.40, (.12, -.30, .25)), (.85, (.12, -.14, .26))], 'high': [(.0, (.20, -.40, .20)), (.32, (.23, -.12, .24)), (.66, (.27, .12, .14)), (.92, (.22, .25, .15))],
+ 'rip': [(.0, (.22, -.38, .18)), (.34, (.05, -.50, .27)), (.64, (-.20, -.28, .26)), (.93, (.02, -.02, .31))], 'swing': [(.0, (.22, -.36, .18)), (.24, (.31, -.22, .10)), (.52, (.04, -.56, .30)), (.78, (-.24, -.22, .22)), (1., (.0, .05, .32))],
+ 'side': [(.0, (.22, -.42, .16)), (.42, (.31, -.36, .06)), (.74, (.32, -.24, .08)), (1., (.24, .02, .22))], 'left': [(.0, (.18, -.42, .20)), (.36, (-.10, -.32, .26)), (.85, (-.15, -.10, .27))], 'chest': [(.0, (.18, -.36, .22)), (.30, (.08, -.16, .27)), (.88, (.09, -.04, .27))]}
+def lay(o, e, S, start=0, dunk=False):
+    """S：carry 收球後怎麼護球、cl 空中拉桿（pump 收回再放／switch 換左手／under 從下面繞到左邊／cradle 畫圈／hang 抱住滯空／wide 往外撐開）、
+    fin 出手（over 高手、high 高打板、roll 挑籃、scoop 低手挑、push 拋投、two 雙手、hook 側勾、rev 反手）、r 出手相對最高點格數、oh 另一隻手（bar 橫擋、down、out、up）、legs、lean、turn、roll、spin"""
+    n = len(o.D); g, a, p, c = e['gather'], e['off'], e['apex'], e['land']; r = p + S.get('r', 0); cl = S.get('cl'); fin = S.get('fin', 'over'); T = a - g; oh = OFFH[S.get('oh', 'bar')]; oh2 = OFFH[S.get('oh2', 'out')]
+    if S.get('spin'): spin(o, [(a + (c - a) * u, v) for u, v in S['spin']])
+    trunk(o, pitch=[(0, 0), (a - 2, S.get('bend', 0)), (r, -S.get('lean', 0)), (c + 4, 0)], twist=[(0, 0), (a - 2, S.get('turn0', 0)), (r, S.get('turn', 8)), (c + 6, 0)], roll=[(0, 0), (a, 0), (r, S.get('roll', 7)), (c + 3, 0)])
+    if S.get('legs'): airlegs(o, a, c, *S['legs'])
+    P = fkD(o.D, o.hips); rt, up, fw = axes(o.D); uc = BI['UpperChest']; O = P[:, uc] + qrot(o.D[:, uc], np.broadcast_to(np.array([0, .037, -.01]), (n, 3))); rf = int(np.clip(round(r), 0, n - 1)); sh = {}
+    for s, g_ in (('L', -1), ('R', 1)): d = P[rf, BI[s + 'Arm']] - O[rf]; sh[s] = np.array([d @ rt[rf] - g_ * .012, d[1] + .055, d @ fw[rf]])   # 舉手時肩膀跟著抬高
+    LH = cl in ('switch',) or S.get('lh'); X = {'over': ext('R', 79, -9, .975, 'fwd', 10), 'high': ext('R', 87, -4, .985, 'fwd', 4), 'roll': ext('R', 72, -8, .965, 'up', 22), 'scoop': ext('R', 47, -8, .95, 'up', 12), 'push': ext('R', 66, -8, .97, 'fwd', 6), 'two': None, 'hook': ext('R', 62, -66, .96, 'up', 35), 'rev': ext('R', 97, 12, .95, 'back', 16), 'across': ext('R', 80, 34, .95, 'up', 30)}[fin]
+    if X: X = {**X, **S.get('x', {})}
+    if LH and X: X = {**X, 'sd': 'L'}
+    C = [(g + T * u, v) for u, v in CARRY[S.get('carry', 'tuck')]]; f1 = C[-1][0]; one = S.get('carry') == 'side'; R = [('b', C[0][0], *RW)] + [('b', f, *(RW if v[1] < -.05 else RB2)) for f, v in C[1:]]; L = [('b', C[0][0], *LW)] + ([] if one else [('b', f, *(LW if v[1] < -.05 else LM)) for f, v in C[1:]])
+    if one: L += [('w', g + T * .42, *oh), ('w', a, *oh)]
+    if start < C[0][0] - 1: C.insert(0, (start, C[0][1])); R.insert(0, ('b', start, *RW)); L.insert(0, ('b', start, *LW))
+    f1 = max(f1, a - 1.5); seg = lambda u: a + (r - a) * u; mid = []   # 空中：拉桿的路徑
+    BH = 'B'
+    if cl == 'pump': mid = [(seg(.24), (.15, .40, .24), 'B'), (seg(.60), (.10, -.18, .27), 'B'), (seg(.84), (.15, .16, .28), 'B')]
+    elif cl == 'switch': mid = [(seg(.26), (.23, .40, .32), 'R'), (seg(.56), (.01, -.10, .31), 'B'), (seg(.80), (-.17, .12, .29), 'L')]
+    elif cl == 'under': mid = [(seg(.22), (.28, .28, .28), 'B'), (seg(.52), (.08, -.42, .33), 'B'), (seg(.78), (-.24, -.10, .30), 'B')]
+    elif cl == 'cradle': mid = [(seg(.18), (.20, .26, .22), 'B'), (seg(.40), (-.16, -.12, .30), 'B'), (seg(.60), (.04, -.50, .30), 'B'), (seg(.82), (.31, -.10, .16), 'R')]
+    elif cl == 'hang': mid = [(seg(.25), (.08, .06, .27), 'B'), (seg(.74), (.09, .02, .26), 'B')]
+    elif cl == 'wide': mid = [(seg(.25), (.18, .14, .30), 'B'), (seg(.62), (.45, -.02, .17), 'R')]
+    elif cl == 'duck': mid = [(seg(.24), (.12, .34, .26), 'B'), (seg(.62), (.20, -.30, .24), 'B'), (seg(.84), (.26, -.05, .30), 'R')]
+    else: mid = [(max(seg(.45), f1 + 1.5), {'over': (.17, .30, .24), 'high': (.16, .36, .18), 'roll': (.18, .16, .33), 'scoop': (.20, -.10, .38), 'push': (.13, .32, .17), 'two': (.03, .34, .24), 'hook': (.30, .24, .16), 'rev': (.15, .32, .20), 'across': (.04, .24, .30)}[fin], 'B' if fin in ('two', 'push', 'over', 'high') else 'R')]
+    C = [k for k in C if k[0] < mid[0][0] - 1.2]; R = [k for k in R if k[1] < mid[0][0] - 1.2]; L = [k for k in L if k[1] < mid[0][0] - 1.2]
+    lastL = lastR = None
+    for f, v, w in mid:
+        C.append((f, v)); lowv = v[1] < -.05
+        if w in 'BR': R.append(('b', f, *((RW if lowv else (RU if fin in ('roll', 'scoop', 'across') and f == mid[-1][0] else RB2)) if not (cl == 'wide' and w == 'R') else ((.10, -.85, .50), (.75, .05, .60), (.35, -.60, -.70))))); lastR = f
+        elif f > (lastR or 0): R.append(('w', f, (.24, -.12, .34), (-.10, .20, .97), (-.6, -.75, .2), (.55, -.75, -.30)))
+        if w in 'BL': L.append(('b', f, *((LW if lowv else LM) if w == 'B' else ((-.34, -.70, -.62), (-.10, .62, -.35), (-.35, -.80, .45))))); lastL = f
+        elif f > (lastL or 0): L.append(('w', f, *oh))
+    if fin == 'two':
+        c2 = S.get('c2', (.02, .60, .26)); C.append((r, c2)); R.append(('b', r, (.93, -.30, -.20), (-.05, .85, .50), (.75, -.55, .30))); L.append(('b', r, (-.93, -.30, -.20), (.05, .85, .50), (-.75, -.55, .30)))
+        R += [('w', r + 3, (.17, .50, .30), (-.05, .35, .93), (-.40, -.85, .30), (.75, -.55, .30)), ('w', c, (.24, .10, .38), (-.1, .2, .97), (-.3, -.93, .1), (.6, -.75, -.1))]; L += [('w', r + 3, (-.17, .50, .30), (.05, .35, .93), (.40, -.85, .30), (-.75, -.55, .30)), ('w', c, (-.24, .10, .38), (.1, .2, .97), (.3, -.93, .1), (-.6, -.75, -.1))]
+    else:
+        sd = X['sd']; cc, gg, fd = ekey(sh[sd], X); s1 = 1 if sd == 'R' else -1; C.append((r, tuple(cc))); po = {'over': (.40, -.55, .45), 'high': (.40, -.55, .45), 'roll': (.50, -.75, .10), 'scoop': (.45, -.85, -.10), 'push': (.30, -.60, .60), 'hook': (.30, -.80, -.45), 'rev': (.55, -.20, .70), 'across': (.55, -.65, .40)}[fin]; po = (po[0] * s1, po[1], po[2])
+        el, az = X['el'], X['az']; D2 = lambda e_, a_, k_: tuple((lambda e__, a__: np.array([-np.cos(e__) * np.sin(a__) * s1, np.sin(e__), np.cos(e__) * np.cos(a__)]) * k_)(np.radians(e_), np.radians(a_))); aft = {'over': ((0, .15, .99), (0, -.99, .15), el - 2), 'high': ((0, .55, .83), (0, -.83, .55), el - 2), 'roll': ((0, .97, .25), (0, .25, -.97), el + 9), 'scoop': ((0, .92, .40), (0, .40, -.92), el + 24), 'push': ((0, -.35, .94), (0, -.94, -.35), el), 'hook': ((-.85 * s1, .40, .30), (-.40 * s1, -.88, -.20), el + 14), 'rev': ((0, .35, -.94), (0, -.94, -.35), el + 2), 'across': ((-.30 * s1, .90, .10), (0, .10, -.99), el + 5)}[fin]
+        K = [('b', r, tuple(gg), tuple(fd), po), ('s', r + 2.6, D2(aft[2], az, .97), aft[0], aft[1], po), ('s', c - 1, D2(aft[2] - 14, az, .90), aft[0], aft[1], po), ('w', c + 6, (.27 * s1, .02, .37), (-.10 * s1, .15, .98), (-.20 * s1, -.97, .12), (.55 * s1, -.80, -.20)), ('w', c + 14, (.30 * s1, -.32, .24), (-.12 * s1, -.35, .92), (-.85 * s1, -.45, -.10), (.55 * s1, -.40, -.75))]
+        o1, o2 = oh, oh2; m = (lambda q: q) if sd == 'R' else (lambda q: tuple((-v[0], v[1], v[2]) for v in q)); J = [('w', r, *m(o1)), ('w', (r + c) / 2 + 1, *m(o2)), ('w', c + 7, *m(OFFH['down'])), ('w', c + 14, *m(OFFH['down']))]
+        if sd == 'R': R += K; L += J
+        else: L += K; R += J
+    B, w = arms(o, C, R, L, shR=[(0, 0), (g, 0), (r - 3, 10 if LH else 16), (r, 8 if LH else 24), (c, 6), (c + 6, 0)], shL=[(0, 0), (g, 0), (r - 3, 10), (r, 24 if LH or fin == 'two' else 6), (c, 4), (c + 6, 0)], w=[(start, 0), (start + 4, 1), (n + 1, 1)] if start > 0 else None); return B, w, r
+# ---------- 灌籃 ----------
+RC = ((.10, -.72, .62), (.30, .70, -.55), (.60, .15, .55))      # 手往後拉到頭後（戰斧）：手掌在球前下方、手指朝後上
+RK = ((-.35, -.86, .20), (.82, -.10, .45), (.45, -.60, -.55))    # 手腕扣住球、手臂往外或往下甩
+RT = ((.16, .55, -.78), (-.02, .80, .52), (.55, -.50, .55))      # 扣下去之前：手掌在球的後上方
+def m3(q): return tuple((-v[0], v[1], v[2]) for v in q)
+DUNK = {  # 起跳到出手的比例, 球心, 哪隻手拿, 右手握法
+ 'tom1': [(.02, (.15, .02, .27), 'B', None), (.24, (.20, .34, .20), 'B', RB2), (.50, (.23, .44, -.19), 'R', RC), (.72, (.22, .47, -.21), 'R', RC)],
+ 'tom2': [(.02, (.04, .02, .27), 'B', None), (.24, (.02, .36, .22), 'B', RB2), (.50, (.01, .47, -.14), 'B', RC), (.72, (.01, .49, -.16), 'B', RC)],
+ 'power2': [(.02, (.05, .00, .28), 'B', None), (.34, (.02, .40, .20), 'B', RB2), (.70, (.01, .55, .10), 'B', RB2)],
+ 'one': [(.02, (.15, .04, .27), 'B', None), (.30, (.20, .36, .22), 'R', RB2), (.66, (.21, .60, .06), 'R', RB2)],
+ 'side': [(.02, (.16, .00, .26), 'B', None), (.32, (.46, .16, .16), 'R', RK), (.56, (.60, .36, .02), 'R', RK), (.78, (.44, .62, .02), 'R', RB2)],
+ 'cradle': [(.0, (.10, .00, .28), 'B', None), (.20, (-.25, -.10, .27), 'B', None), (.40, (-.04, -.47, .30), 'B', None), (.60, (.38, -.26, .12), 'R', RK), (.80, (.38, .36, -.06), 'R', RC)],
+ 'wind': [(.0, (.14, .05, .28), 'B', None), (.18, (.08, .36, .30), 'R', RB2), (.34, (-.08, -.06, .38), 'R', RK), (.50, (.10, -.56, .20), 'R', RK), (.66, (.46, -.34, -.10), 'R', RK), (.82, (.38, .36, -.20), 'R', RC)],
+ 'pump2': [(.0, (.04, .06, .28), 'B', None), (.22, (.01, .42, .24), 'B', RB2), (.54, (.01, -.24, .27), 'B', None), (.80, (.01, .44, .12), 'B', RB2)],
+ 'pump1': [(.0, (.14, .06, .28), 'B', None), (.22, (.15, .44, .24), 'B', RB2), (.50, (.10, -.24, .26), 'B', None), (.78, (.24, .44, -.06), 'R', RC)],
+ 'low2': [(.0, (.10, .00, .28), 'B', None), (.26, (.30, -.10, .22), 'B', None), (.48, (.02, -.46, .30), 'B', None), (.68, (-.20, -.08, .30), 'B', None), (.86, (-.04, .44, .16), 'B', RB2)],
+ 'rev2': [(.0, (.04, .00, .28), 'B', None), (.45, (.01, .34, .24), 'B', RB2), (.80, (.01, .58, .02), 'B', RC)],
+ 'revpump': [(.0, (.04, .04, .28), 'B', None), (.22, (.01, .40, .24), 'B', RB2), (.54, (.01, -.26, .27), 'B', None), (.84, (.01, .52, .06), 'B', RC)]}
+def dnk(o, e, S, start=0):
+    """S：st 上面的手臂路徑、two 雙手、carry 助跑時怎麼抱球、rev 背對籃框往後扣、oh 另一隻手、legs、lean、turn、roll、spin"""
+    n = len(o.D); a, p, c = e['off'], e['apex'], e['land']; g = e.get('gather', a - 12); r = e['rel'] + S.get('r', 0); T = a - g; st = S['st']; two = S.get('two', st in ('tom2', 'power2', 'pump2', 'low2', 'rev2', 'revpump')); rev = st.startswith('rev'); oh = OFFH[S.get('oh', 'out')]
+    if S.get('spin'): spin(o, [(a + (c - a) * u, v) for u, v in S['spin']])
+    ln = S.get('lean', 8); trunk(o, pitch=[(0, 0), (a, 0), (a + (r - a) * .6, -ln), (r + 1, S.get('snap', 6)), (c + 4, 0)], twist=[(0, 0), (a, 0), (a + (r - a) * .6, -S.get('turn', 0 if two else 12)), (r + 1, 0 if two else 10), (c + 6, 0)], roll=[(0, 0), (a, 0), (r, S.get('roll', 0 if two else 8)), (c + 2, 0)])
+    if S.get('legs'): airlegs(o, a, c, *S['legs'], inn=.5, out=.7)
+    P = fkD(o.D, o.hips); rt, up, fw = axes(o.D); uc = BI['UpperChest']; O = P[:, uc] + qrot(o.D[:, uc], np.broadcast_to(np.array([0, .037, -.01]), (n, 3))); rf = int(np.clip(round(r), 0, n - 1)); d = P[rf, BI['RArm']] - O[rf]; sh = np.array([d @ rt[rf] - .012, d[1] + .055, d @ fw[rf]])
+    car = CARRY[S.get('carry', 'tuck')]; C = [(g + T * u, v) for u, v in car if u < .9]; R = [('b', f, *(RW if v[1] < -.05 else RB2)) for f, v in C]; L = [('b', f, *(LW if v[1] < -.05 else LM)) for f, v in C]
+    if start < C[0][0] - 1: C.insert(0, (start, C[0][1])); R.insert(0, ('b', start, *RW)); L.insert(0, ('b', start, *LW))
+    left2 = None; hand = 'B'
+    for u, v, w, gr in DUNK[st]:
+        f = a + (r - a) * u; C.append((f, v)); lo = v[1] < -.05; G = gr or (RW if lo else RB2); R.append(('b', f, *G))
+        if w == 'B': L.append(('b', f, *(m3(gr) if gr and gr is not RB2 else (LW if lo else (m3(RB2) if two else LM)))))
+        elif hand == 'B': L.append(('w', f, *OFFH['up'])); L.append(('w', f + (r - f) * .6, *oh))
+        hand = w
+    if two:
+        c2 = S.get('c2', (.0, .60, -.20) if rev else (.0, .60, .34)); C.append((r, c2)); q = ((.66, .30, -.68), (-.30, .62, .72), (.80, -.35, .35)) if not rev else ((.66, .30, .68), (-.30, .62, -.72), (.80, -.10, .45)); R.append(('b', r, *q)); L.append(('b', r, *m3(q)))
+        dz = -1 if rev else 1; K = [('w', r + 3, (.14, .34, .44 * dz), (-.05, .10, .99 * dz), (-.10, -.98, -.05), (.75, -.45, .30)), ('w', c, (.22, .10, .38), (-.10, .20, .97), (-.25, -.95, .10), (.65, -.70, -.10)), ('w', c + 7, (.28, -.26, .28), (-.12, -.25, .95), (-.80, -.50, -.10), (.55, -.45, -.70))]; R += K; L += [(k[0], k[1], *m3(k[2:])) for k in K]
+    else:
+        x = ext('R', S.get('el', 73), S.get('az', 2), .975, 'fwd', 22); cc, gg, fd = ekey(sh, x); C.append((r, tuple(cc))); R.append(('b', r, tuple(gg), tuple(fd), (.50, -.35, .60)))
+        R += [('w', r + 3, (.17, .30, .47), (-.05, -.20, .97), (-.10, -.97, -.20), (.70, -.45, .30)), ('w', c, (.24, .06, .40), (-.10, .10, .98), (-.25, -.95, .10), (.65, -.70, -.10)), ('w', c + 7, (.29, -.28, .26), (-.12, -.25, .95), (-.80, -.50, -.10), (.55, -.45, -.70))]
+        if hand == 'B': L.append(('w', r, *oh))
+        L += [('w', c, *OFFH['out']), ('w', c + 8, *OFFH['down'])]
+    B, w = arms(o, C, R, L, shR=[(0, 0), (a, 0), (a + (r - a) * .6, 20), (r, 22), (c, 6), (c + 6, 0)], shL=[(0, 0), (a, 0), (a + (r - a) * .6, 20 if two else 6), (r, 22 if two else 4), (c, 4), (c + 6, 0)], w=[(start, 0), (start + 4, 1), (n + 1, 1)] if start > 0 else None); return B, w, r

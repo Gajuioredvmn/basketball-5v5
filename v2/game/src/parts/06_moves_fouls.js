@@ -124,7 +124,7 @@ function startFT(shooter, n, keep) {
   const laneZ = KEY_HALF + 0.42, spot = (u, z) => V3(s * (HX - u), 0, z), off = teams[team].filter(p => p !== shooter).sort((a, b) => b.role - a.role), def = teams[1 - team].slice().sort((a, b) => b.role - a.role);
   if (!keep) { def[0].ftSpot = spot(2.75, laneZ); def[1].ftSpot = spot(2.75, -laneZ); def[2].ftSpot = spot(4.75, laneZ); off[0].ftSpot = spot(3.75, -laneZ); off[1].ftSpot = spot(3.75, laneZ); } else { def[0].ftSpot = spot(9.5, 4); def[1].ftSpot = spot(9.5, -4); def[2].ftSpot = spot(10, 1); off[0].ftSpot = spot(9.8, -2.5); off[1].ftSpot = spot(9.8, 2.5); }
   def[3].ftSpot = spot(10.2, -3.2); def[4].ftSpot = spot(11.5, 2.4); off[2].ftSpot = spot(10.0, 4.6); off[3].ftSpot = spot(11.2, -4.4); shooter.ftSpot = V3(s * (FT_X - 0.35), 0, 0);
-  if (team === 0) ctrl = shooter; else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0]; cast(['ft' + n], { pri: 4, ttl: 3, then: [[['ft:p'], { p: shooter, pri: 3, ttl: 1.5 }], SIDE(['kft'], 0.25, { ttl: 2.5, cd: 60 })] });
+  if (team === 0) ctrl = shooter; else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0]; cast(['ft' + n], { pri: 3, ttl: 3, then: [[['ft:p'], { p: shooter, pri: 3, ttl: 1.5 }], SIDE(['kft'], 0.25, { ttl: 2.5, cd: 60 })] });
 }
 // 罰球的球：先回到底線裁判手上，等大家站好，裁判彈地傳給罰球的人
 const ftRef = () => refs.find(r => r.role === 1 && r.A && !r.hidden);
@@ -148,7 +148,7 @@ function updateFT(dt) {
   else if (ft.stage === 'between') { if (ft.t > 0.7 && !ft.b && !ft.got) { ft.got = true; ftToRef(); } const st = ft.b ? ftBall(dt) : ft.got; if (st === 'ref' && ft.t > 1.7 && !sh.action) ftGive(); else if (st === true && ft.got && !sh.action) { ft.got = false; ft.k++; ft.made = false; if (hyp(ball.pos.x - sh.pos.x, ball.pos.z - sh.pos.z) > 0.9) ball.pos.copy(chest(sh)); ftHold(sh); ft.stage = 'aim'; ft.t = 0; ft.aiT = rand(1.7, 2.6); } }
 }
 const FTS = [['ss1', -15, 8], ['ss2', -21, 8], ['ss3', -27, 16], ['ss4', -27, 8]];
-function ftShoot(sh) { if (sh.A.bl.fly) return; if (sh.drib) pickUp(sh); const [clip, az, from] = FTS[sh.num % 4], yaw = dirTo(sh, basketX(sh.team), 0) - az * D2R; sh.shotKind = 'ft'; sh.released = false; const A = act(sh, 'ftshoot', clip, { from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1, on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); }, end: () => { sh.sh = null; } }); sh.sh = { t: 0, T: secTo(A, 'rel'), up: null, win: 0.075 }; if (isUser(sh)) setZone(sh.sh.win / sh.sh.T); }
+function ftShoot(sh) { if (sh.A.bl.fly) return; if (sh.drib) pickUp(sh); const own = sig(sh, 'h'), J = own && jsOf(own), [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4], mir = !!(own && sh.lefty), yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R; sh.shotKind = 'ft'; sh.released = false; const A = act(sh, 'ftshoot', clip, { mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1, on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); }, end: () => { sh.sh = null; } }); sh.sh = { t: 0, T: secTo(A, 'rel'), up: null, win: 0.075 }; if (isUser(sh)) setZone(sh.sh.win / sh.sh.T); }
 function releaseFT(sh) {
   const ft = S.ft; sh.released = true; followThrough(sh); if (!ft) return; let prob = 0.77 * sh.ft * (0.92 + 0.08 * sh.sta); const q = sh.sh;
   if (isUser(sh) && q) { const e = Math.abs((q.up ?? q.t) - q.T); if (e <= q.win) { prob = 0.97; meterFlash('perfect'); } else if (e <= q.win * 2.3) meterFlash('good'); else { prob -= 0.3; meterFlash('bad'); } } else prob += (D().ai - 1) * 0.5;

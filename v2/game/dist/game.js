@@ -48336,7 +48336,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   };
 
   // src/voice.json
-  var voice_default = { n: ["\u9673\u51A0\u5EF7", "\u6797\u5B50\u6046", "\u9EC3\u67CF\u52F3", "\u5F35\u80B2\u8AA0", "\u5433\u627F\u7FF0", "\u8521\u5B97\u4F51", "\u8A31\u5BB6\u8C6A", "\u912D\u51F1\u6587", "\u8B1D\u6771\u9716", "\u9AD8\u58EB\u5091", "\u674E\u4FCA\u9038", "\u738B\u6D69\u5B87", "\u5289\u5FD7\u9060", "\u694A\u632F\u90A6", "\u8D99\u93AE\u96C4", "\u5468\u5F65\u5EF7", "\u5F90\u7D39\u5B89", "\u5B6B\u7ACB\u7FA4", "\u99AC\u7DAD\u4E2D", "\u80E1\u5929\u4F51"], t: ["\u53F0\u5317\u968A", "\u9AD8\u96C4\u968A"], N: { bring: "{n}\u5E36\u7403\u63A8\u9032\u3002", half: "{n}\u904B\u7403\u904E\u534A\u5834\u3002", to: "\u4EA4\u7D66{n}\u3002", drive: "{n}\u5207\u5165\uFF01", up3: "{n}\uFF0C\u4E09\u5206\u51FA\u624B\uFF01", up2: "{n}\uFF0C\u6025\u505C\u8DF3\u6295\uFF01", in3: "\u9032\u5566\uFF01\uFF01{n}\uFF0C\u4E09\u5206\u7403\uFF01\uFF01", in3b: "{n}\uFF01\u4E09\u5206\u547D\u4E2D\uFF01\uFF01", in2: "{n}\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01", lay: "{n}\uFF0C\u4E0A\u7C43\u5F97\u624B\uFF01", dunk: "{n}\uFF01\uFF01\u704C\u7C43\u5566\uFF01\uFF01\uFF01", blk: "{n}\uFF01\u5927\u706B\u934B\uFF01\uFF01\uFF01", stl: "{n}\uFF0C\u6284\u5230\u7403\u4E86\uFF01", reb: "{n}\u6293\u4E0B\u7C43\u677F\u3002", oreb: "{n}\u6436\u5230\u9032\u653B\u7C43\u677F\uFF01", ft: "{n}\u7AD9\u4E0A\u7F70\u7403\u7DDA\u3002", foul: "{n}\u72AF\u898F\u3002", hot: "{n}\u4ECA\u5929\u624B\u611F\u592A\u71D9\u4E86\uFF01\uFF01" }, T: { lead: "{t}\u53D6\u5F97\u9818\u5148\uFF01", run: "{t}\u6253\u51FA\u4E00\u6CE2\u653B\u52E2\uFF01", ten: "{t}\u628A\u5DEE\u8DDD\u62C9\u958B\u5230\u5169\u4F4D\u6578\u4E86\uFF01", win: "\u6BD4\u8CFD\u7D50\u675F\uFF01\uFF01{t}\u8D0F\u4E86\uFF01\uFF01", grats: "\u606D\u559C{t}\uFF0C\u62FF\u4E0B\u4ECA\u665A\u7684\u52DD\u5229\uFF01", to: "{t}\u8ACB\u6C42\u66AB\u505C\u3002", ball: "{t}\u7403\u6B0A\u3002", sub: "{t}\u63DB\u4EBA\u3002", zone: "{t}\u6539\u6253\u5340\u57DF\u806F\u9632\u3002", man: "{t}\u6539\u6253\u4EBA\u76EF\u4EBA\u9632\u5B88\u3002", press: "{t}\u5168\u5834\u7DCA\u8FEB\u76EF\u4EBA\uFF01" }, G: { open: ["\u5404\u4F4D\u89C0\u773E\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u53F0\u5317\u968A\uFF0C\u8FCE\u6230\uFF0C\u9AD8\u96C4\u968A\uFF01", "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u7403\u5834\u5EA7\u7121\u865B\u5E2D\uFF0C\u53F0\u5317\u548C\u9AD8\u96C4\u7684\u5C0D\u6C7A\uFF0C\u99AC\u4E0A\u958B\u59CB\uFF01"], intro: ["\u96D9\u65B9\u5148\u767C\u7403\u54E1\uFF0C\u5DF2\u7D93\u5C31\u4F4D\u3002"], tip: ["\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\u3002"], tipgo: ["\u88C1\u5224\u628A\u7403\u62CB\u8D77\uFF0C\u6BD4\u8CFD\u958B\u59CB\uFF01"], q1: ["\u7B2C\u4E00\u7BC0\u3002"], q2: ["\u7B2C\u4E8C\u7BC0\u6BD4\u8CFD\u958B\u59CB\u3002"], q3: ["\u6613\u7C43\u518D\u6230\uFF0C\u7B2C\u4E09\u7BC0\u958B\u59CB\u3002"], q4: ["\u7B2C\u56DB\u7BC0\uFF0C\u6C7A\u52DD\u7BC0\u4F86\u4E86\uFF01"], ot: ["\u9032\u5165\u5EF6\u9577\u8CFD\uFF01\u6BD4\u8CFD\u9084\u6C92\u6709\u7D50\u675F\uFF01"], e1: ["\u7B2C\u4E00\u7BC0\u6BD4\u8CFD\u7D50\u675F\u3002"], e2: ["\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u96D9\u65B9\u5148\u56DE\u4F11\u606F\u5BA4\u3002"], e3: ["\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u52DD\u8CA0\u9084\u5F88\u96E3\u8AAA\u3002"], e4: ["\u56DB\u7BC0\u6253\u5B8C\uFF0C\u96D9\u65B9\u5E73\u624B\uFF01\uFF01\u8981\u6253\u5EF6\u9577\u8CFD\u5566\uFF01\uFF01"], clutch: ["\u6BD4\u8CFD\u9032\u5165\u95DC\u9375\u6642\u523B\uFF01", "\u6700\u5F8C\u95DC\u982D\uFF0C\u6BCF\u4E00\u7403\u90FD\u5F88\u91CD\u8981\uFF01"], last10: ["\u6642\u9593\u4E0D\u591A\u4E86\uFF0C\u53EA\u5269\u6700\u5F8C\u5341\u79D2\uFF01"], tie: ["\u8FFD\u5E73\u4E86\uFF01\u96D9\u65B9\u6253\u6210\u5E73\u624B\uFF01"], close: ["\u73FE\u5728\u53EA\u5DEE\u4E00\u7403\u4E86\uFF01"], back: ["\u6BD4\u5206\u8D8A\u8FFD\u8D8A\u8FD1\u4E86\uFF01"], in3: ["\u9032\u5566\uFF01\uFF01\uFF01\u4E09\u5206\u7403\uFF01\uFF01", "\u4E09\u5206\u547D\u4E2D\uFF01\uFF01\u592A\u6E96\u4E86\uFF01\uFF01", "\u7A7A\u5FC3\u5165\u7DB2\uFF01\uFF01\u6F02\u4EAE\u7684\u4E09\u5206\uFF01", "\u53C8\u662F\u4E00\u8A18\u4E09\u5206\u7403\uFF01\uFF01\u64CB\u4E0D\u4F4F\u554A\uFF01\uFF01"], deep: ["\u9019\u9EBC\u9060\u4E5F\u6562\u6295\uFF01\u9032\u5566\uFF01\uFF01\uFF01", "\u8D85\u9060\u8DDD\u96E2\u7684\u4E09\u5206\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01"], buzz: ["\u58D3\u54E8\u7403\uFF01\uFF01\uFF01\u9032\u5566\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], win3: ["\u9032\u5566\uFF01\uFF01\uFF01\u9006\u8F49\u5566\uFF01\uFF01\uFF01\u5168\u5834\u90FD\u760B\u4E86\uFF01\uFF01\uFF01"], in2: ["\u4E2D\u8DDD\u96E2\uFF0C\u9032\u4E86\uFF01", "\u9019\u7403\u7A69\u7A69\u547D\u4E2D\uFF01", "\u5169\u5206\u5230\u624B\uFF01"], fade: ["\u5F8C\u4EF0\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01"], step: ["\u5F8C\u64A4\u6B65\uFF0C\u62C9\u958B\u7A7A\u9593\uFF0C\u9032\u4E86\uFF01"], hook: ["\u5C0F\u52FE\u5C04\uFF0C\u5F97\u5206\uFF01"], float: ["\u62CB\u6295\uFF0C\u9032\u4E86\uFF01"], lay: ["\u8F15\u9B06\u653E\u9032\uFF0C\u5F97\u5206\uFF01", "\u5207\u9032\u53BB\u4E86\uFF0C\u5169\u5206\uFF01", "\u6F02\u4EAE\u7684\u4E0A\u7C43\uFF01"], rev: ["\u53CD\u624B\u4E0A\u7C43\uFF01\uFF01\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01"], euro: ["\u6B50\u6D32\u6B65\uFF01\u9583\u904E\u9632\u5B88\uFF01\u9032\u5566\uFF01\uFF01"], clu: ["\u7A7A\u4E2D\u62C9\u7AFF\uFF01\uFF01\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01"], tough: ["\u9802\u8457\u9632\u5B88\u786C\u662F\u628A\u7403\u653E\u9032\u4E86\uFF01\uFF01"], d_one: ["\u55AE\u624B\u7206\u6263\uFF01\uFF01\uFF01", "\u8D77\u98DB\uFF01\uFF01\uFF01\u55AE\u624B\u704C\u9032\u53BB\u4E86\uFF01\uFF01\uFF01"], d_two: ["\u96D9\u624B\u66B4\u6263\uFF01\uFF01\uFF01", "\u91CD\u91CD\u5730\u704C\u9032\u53BB\uFF01\uFF01\uFF01\u7C43\u6846\u90FD\u5728\u6643\uFF01\uFF01\uFF01"], d_windmill: ["\u5927\u98A8\u8ECA\u704C\u7C43\uFF01\uFF01\uFF01\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01"], d_360: ["\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], d_reverse: ["\u53CD\u624B\u704C\u7C43\uFF01\uFF01\uFF01\u592A\u5E25\u4E86\uFF01\uFF01\uFF01"], oop: ["\u7A7A\u4E2D\u63A5\u529B\uFF01\uFF01\uFF01\uFF01\u704C\u9032\u53BB\u5566\uFF01\uFF01\uFF01"], wow: ["\u54C7\uFF01\uFF01\uFF01\u9019\u7403\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01", "\u5168\u5834\u90FD\u7AD9\u8D77\u4F86\u4E86\uFF01\uFF01\uFF01"], and1: ["\u9032\u7B97\uFF01\uFF01\u9084\u8981\u52A0\u7F70\uFF01\uFF01", "\u6253\u9032\u5566\uFF01\uFF01\uFF01\u9084\u6709\u4E00\u7F70\uFF01\uFF01"], miss: ["\u6C92\u9032\uFF01", "\u5F48\u6846\u800C\u51FA\uFF01", "\u54CE\u5440\uFF0C\u5DEE\u4E00\u9EDE\uFF01", "\u6C92\u6709\u547D\u4E2D\u3002", "\u6253\u9435\u4E86\uFF01"], air: ["\u554A\uFF0C\u9EB5\u5305\u7403\uFF01\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"], dmiss: ["\u704C\u7C43\u5931\u624B\uFF01\u7403\u6C92\u9032\uFF01"], blk: ["\u5927\u706B\u934B\uFF01\uFF01\uFF01", "\u84CB\u6389\u4E86\uFF01\uFF01\uFF01", "\u60F3\u90FD\u5225\u60F3\uFF01\uFF01\uFF01"], stl: ["\u6284\u622A\uFF01\uFF01", "\u7403\u88AB\u6284\u8D70\u4E86\uFF01"], int: ["\u50B3\u7403\u88AB\u6514\u622A\u4E86\uFF01"], tov: ["\u5931\u8AA4\u4E86\uFF01"], fast: ["\u5FEB\u653B\u6A5F\u6703\uFF01", "\u6253\u5FEB\u653B\uFF0C\u524D\u9762\u6C92\u6709\u4EBA\uFF01"], reb: ["\u9632\u5B88\u7C43\u677F\u3002", "\u7C43\u677F\u88AB\u4FDD\u8B77\u4E0B\u4F86\u4E86\u3002"], oreb: ["\u9032\u653B\u7C43\u677F\uFF01\u9084\u6709\u6A5F\u6703\uFF01", "\u4E8C\u6CE2\u9032\u653B\uFF01"], ankle: ["\u6643\u5012\u4E86\uFF01\uFF01\uFF01\u9632\u5B88\u7684\u4EBA\u76F4\u63A5\u5750\u5728\u5730\u4E0A\uFF01\uFF01\uFF01"], shook: ["\u6F02\u4EAE\u7684\u8B8A\u5411\uFF0C\u628A\u4EBA\u6643\u958B\u4E86\uFF01"], cross: ["\u4E00\u500B\u8B8A\u5411\u63DB\u624B\uFF01"], legs: ["\u80EF\u4E0B\u904B\u7403\uFF01"], behind: ["\u80CC\u5F8C\u904B\u7403\uFF01"], spin: ["\u8F49\u8EAB\u904E\u4EBA\uFF01"], hesi: ["\u505C\u9813\u4E86\u4E00\u4E0B\uFF0C\u518D\u52A0\u901F\uFF01"], stepb: ["\u5F8C\u64A4\u6B65\uFF01"], dream: ["\u5922\u5E7B\u8173\u6B65\uFF01"], post: ["\u4F4E\u4F4D\u80CC\u6253\u3002"], pnr: ["\u64CB\u62C6\u914D\u5408\u3002"], swing: ["\u7403\u5728\u5916\u7DDA\u50B3\u5C0E\u3002", "\u5C0B\u627E\u6A5F\u6703\u3002", "\u518D\u50B3\u51FA\u4F86\u3002"], sc5: ["\u9032\u653B\u6642\u9593\u5269\u4E0B\u4E94\u79D2\uFF01", "\u6642\u9593\u5FEB\u5230\u4E86\uFF0C\u8981\u8D95\u5FEB\u51FA\u624B\uFF01"], tight: ["\u9632\u5B88\u8CBC\u5F97\u975E\u5E38\u7DCA\u3002"], pull: ["\u6025\u505C\uFF0C\u51FA\u624B\uFF01"], open3: ["\u5916\u7DDA\u6709\u7A7A\u6A94\uFF01"], fill: ["\u96D9\u65B9\u4F60\u4F86\u6211\u5F80\uFF0C\u6253\u5F97\u975E\u5E38\u6FC0\u70C8\u3002", "\u73FE\u5834\u7684\u6C23\u6C1B\u975E\u5E38\u71B1\u70C8\u3002", "\u9019\u5834\u6BD4\u8CFD\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], out: ["\u7403\u51FA\u754C\u4E86\u3002", "\u51FA\u754C\u3002"], v24: ["\u4E8C\u5341\u56DB\u79D2\u9055\u4F8B\uFF01"], v8: ["\u516B\u79D2\u9055\u4F8B\uFF0C\u6C92\u6709\u904E\u534A\u5834\u3002"], vback: ["\u56DE\u5834\u9055\u4F8B\u3002"], v3: ["\u4E09\u79D2\u9055\u4F8B\u3002"], v5: ["\u4E94\u79D2\u9055\u4F8B\u3002"], v5p: ["\u80CC\u8EAB\u904B\u7403\u4E94\u79D2\u9055\u4F8B\u3002"], vtrav: ["\u8D70\u6B65\u9055\u4F8B\u3002"], vft: ["\u7F70\u7403\u5341\u79D2\u9055\u4F8B\u3002"], goal: ["\u59A8\u7919\u4E2D\u7C43\uFF01\u9032\u7403\u7B97\uFF01"], fshot: ["\u6295\u7C43\u72AF\u898F\u3002", "\u51FA\u624B\u7684\u6642\u5019\u88AB\u6253\u5230\u4E86\u3002"], freach: ["\u6253\u624B\u72AF\u898F\u3002"], fblock: ["\u963B\u64CB\u72AF\u898F\u3002"], floose: ["\u6436\u7C43\u677F\u7684\u6642\u5019\u72AF\u898F\u4E86\u3002"], foff: ["\u9032\u653B\u72AF\u898F\uFF01"], fd3: ["\u9632\u5B88\u4E09\u79D2\uFF0C\u7F70\u6280\u8853\u72AF\u898F\u4E00\u7403\u3002"], f6: ["\u516D\u6B21\u72AF\u898F\uFF0C\u7562\u696D\u4E86\uFF0C\u5FC5\u9808\u96E2\u5834\u3002"], bonus: ["\u52A0\u7F70\u72C0\u614B\uFF0C\u8981\u7F70\u7403\u3002"], f5: ["\u5DF2\u7D93\u7B2C\u4E94\u6B21\u72AF\u898F\u4E86\uFF0C\u8981\u5C0F\u5FC3\u3002"], ft1: ["\u7F70\u7403\u4E00\u6B21\u3002"], ft2: ["\u7F70\u7403\u5169\u6B21\u3002"], ft3: ["\u7F70\u7403\u4E09\u6B21\u3002"], ftin: ["\u7F70\u9032\u4E86\u3002", "\u7F70\u7403\u547D\u4E2D\u3002"], ftout: ["\u7F70\u7403\u6C92\u9032\u3002", "\u9019\u4E00\u7F70\u5F48\u51FA\u4F86\u4E86\u3002"], to_end: ["\u66AB\u505C\u7D50\u675F\uFF0C\u6BD4\u8CFD\u7E7C\u7E8C\u3002"], resume: ["\u6BD4\u8CFD\u7E7C\u7E8C\u9032\u884C\u3002"], ib: ["\u6E96\u5099\u767C\u7403\u3002"], ibhint: ["\u7531\u4F60\u767C\u7403\uFF0C\u9EDE\u4E00\u4E0B\u968A\u53CB\u5C31\u80FD\u50B3\u7D66\u4ED6\u3002"], c3go: ["\u4E09\u5206\u5927\u8CFD\uFF0C\u8A08\u6642\u516D\u5341\u79D2\uFF0C\u958B\u59CB\uFF01"], c3ball: ["\u5F69\u7403\u547D\u4E2D\uFF01\uFF01\u52A0\u5169\u5206\uFF01"], c3end: ["\u6642\u9593\u5230\uFF01\u4E09\u5206\u5927\u8CFD\u7D50\u675F\u3002"], cdgo: ["\u704C\u7C43\u5927\u8CFD\uFF0C\u4E00\u5171\u6709\u4E09\u6B21\u6A5F\u6703\uFF01"], cdfar: ["\u592A\u9060\u4E86\uFF0C\u518D\u9760\u8FD1\u4E00\u9EDE\u3002"], go: ["\u958B\u59CB\uFF01"], sty: ["\u55AE\u624B\u704C\u7C43\u3002", "\u96D9\u624B\u66B4\u6263\u3002", "\u5927\u98A8\u8ECA\u704C\u7C43\u3002", "\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\u3002", "\u53CD\u624B\u704C\u7C43\u3002"], prac: ["\u81EA\u7531\u7DF4\u7FD2\uFF0C\u6295\u7C43\u3001\u904B\u7403\u3001\u704C\u7C43\u90FD\u53EF\u4EE5\uFF0C\u7403\u6703\u81EA\u52D5\u56DE\u5230\u4F60\u624B\u4E0A\u3002"], good: ["\u5F88\u597D\uFF01", "\u6F02\u4EAE\uFF01", "\u505A\u5F97\u597D\uFF01"], perfect: ["\u5B8C\u7F8E\u51FA\u624B\uFF01"], k3: ["\u9019\u500B\u624B\u611F\uFF0C\u771F\u7684\u662F\u64CB\u4E0D\u4F4F\uFF01", "\u9632\u5B88\u7684\u4EBA\u96E2\u592A\u9060\u4E86\uFF0C\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\u554A\uFF01", "\u51FA\u624B\u7684\u7BC0\u594F\u975E\u5E38\u6F02\u4EAE\uFF01"], kd: ["\u9019\u500B\u5F48\u8DF3\u529B\uFF0C\u592A\u9A5A\u4EBA\u4E86\uFF01\uFF01", "\u6574\u500B\u7C43\u6846\u90FD\u5728\u6416\u554A\uFF01\uFF01"], kb: ["\u6642\u9593\u9EDE\u6293\u5F97\u592A\u6E96\u4E86\uFF01\uFF01", "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u628A\u5C0D\u624B\u7684\u6C23\u52E2\u5168\u90E8\u6253\u6389\u4E86\uFF01\uFF01"], ks: ["\u9019\u500B\u50B3\u7403\u592A\u5927\u610F\u4E86\uFF01", "\u4ED6\u7684\u624B\u771F\u7684\u5F88\u5FEB\uFF01"], kl: ["\u7981\u5340\u6C92\u6709\u4EBA\u88DC\u9632\u554A\uFF01", "\u7B2C\u4E00\u6B65\u592A\u5FEB\u4E86\uFF0C\u5B8C\u5168\u8DDF\u4E0D\u4E0A\uFF01"], km: ["\u51FA\u624B\u6709\u9EDE\u6025\u4E86\u3002", "\u9019\u4E00\u7403\uFF0C\u5176\u5BE6\u53EF\u4EE5\u518D\u591A\u50B3\u4E00\u6B21\u3002"], kf: ["\u9019\u500B\u72AF\u898F\u4E0D\u592A\u8070\u660E\u3002", "\u624B\u771F\u7684\u6253\u5230\u4E86\uFF0C\u6C92\u8A71\u8AAA\u3002"], kt: ["\u9019\u7A2E\u6642\u5019\u5931\u8AA4\uFF0C\u771F\u7684\u5F88\u50B7\u554A\uFF01"], ko: ["\u62FC\u6436\u975E\u5E38\u7A4D\u6975\uFF01"], ka: ["\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01\u771F\u7684\u592A\u786C\u4E86\uFF01\uFF01"], kft: ["\u7F70\u7403\u7684\u6642\u5019\uFF0C\u4E00\u5B9A\u8981\u628A\u63E1\u4F4F\u3002"], kto: ["\u6559\u7DF4\u8981\u91CD\u65B0\u4F48\u7F6E\u4E00\u4E0B\u6230\u8853\u3002", "\u9019\u500B\u66AB\u505C\uFF0C\u53EB\u5F97\u6B63\u662F\u6642\u5019\u3002"], kq: ["\u5169\u968A\u7684\u5C0D\u6297\u975E\u5E38\u6FC0\u70C8\uFF0C\u4E0B\u4E00\u7BC0\u4E00\u5B9A\u66F4\u7CBE\u5F69\u3002"], kc: ["\u9019\u7A2E\u6642\u5019\uFF0C\u5C31\u770B\u8AB0\u6BD4\u8F03\u51B7\u975C\u4E86\uFF01"], kh: ["\u5927\u5BB6\u597D\uFF01\u4ECA\u5929\u9019\u5834\u6BD4\u8CFD\uFF0C\u6211\u771F\u7684\u975E\u5E38\u671F\u5F85\uFF01", "\u6C92\u932F\uFF01\u5169\u968A\u7684\u5BE6\u529B\u975E\u5E38\u63A5\u8FD1\uFF0C\u4E00\u5B9A\u5F88\u7CBE\u5F69\uFF01"], kr: ["\u6C92\u932F\u3002", "\u771F\u7684\u662F\u9019\u6A23\u3002", "\u5C0D\u554A\u3002"], kp: ["\u9019\u7403\u50B3\u5F97\u771F\u6F02\u4EAE\uFF01"], kx: ["\u54CE\u5537\uFF01\uFF01\u8173\u8E1D\u90FD\u88AB\u6643\u65B7\u4E86\uFF01\uFF01"], kw: ["\u7CBE\u5F69\u7684\u6BD4\u8CFD\uFF01\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF01"] }, v: [], sv: [] };
+  var voice_default = { n: ["\u9673\u51A0\u5EF7", "\u6797\u5B50\u6046", "\u9EC3\u67CF\u52F3", "\u5F35\u80B2\u8AA0", "\u5433\u627F\u7FF0", "\u8521\u5B97\u4F51", "\u8A31\u5BB6\u8C6A", "\u912D\u51F1\u6587", "\u8B1D\u6771\u9716", "\u9AD8\u58EB\u5091", "\u674E\u4FCA\u9038", "\u738B\u6D69\u5B87", "\u5289\u5FD7\u9060", "\u694A\u632F\u90A6", "\u8D99\u93AE\u96C4", "\u5468\u5F65\u5EF7", "\u5F90\u7D39\u5B89", "\u5B6B\u7ACB\u7FA4", "\u99AC\u7DAD\u4E2D", "\u80E1\u5929\u4F51"], t: ["\u53F0\u5317\u968A", "\u9AD8\u96C4\u968A"], N: { bring: "{n}\u5E36\u7403\u63A8\u9032\u3002", half: "{n}\u904B\u7403\u904E\u534A\u5834\u3002", to: "\u4EA4\u7D66{n}\u3002", drive: "{n}\u5207\u5165\uFF01", up3: "{n}\uFF0C\u4E09\u5206\u51FA\u624B\uFF01", up2: "{n}\uFF0C\u6025\u505C\u8DF3\u6295\uFF01", in3: "\u9032\u5566\uFF01\uFF01{n}\uFF0C\u4E09\u5206\u7403\uFF01\uFF01", in3b: "{n}\uFF01\u4E09\u5206\u547D\u4E2D\uFF01\uFF01", in2: "{n}\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01", lay: "{n}\uFF0C\u4E0A\u7C43\u5F97\u624B\uFF01", dunk: "{n}\uFF01\uFF01\u704C\u7C43\u5566\uFF01\uFF01\uFF01", blk: "{n}\uFF01\u5927\u706B\u934B\uFF01\uFF01\uFF01", stl: "{n}\uFF0C\u6284\u5230\u7403\u4E86\uFF01", reb: "{n}\u6293\u4E0B\u7C43\u677F\u3002", oreb: "{n}\u6436\u5230\u9032\u653B\u7C43\u677F\uFF01", ft: "{n}\u7AD9\u4E0A\u7F70\u7403\u7DDA\u3002", foul: "{n}\u72AF\u898F\u3002", hot: "{n}\u4ECA\u5929\u624B\u611F\u592A\u71D9\u4E86\uFF01\uFF01", pt10: "{n}\u4ECA\u5929\u5DF2\u7D93\u62FF\u4E0B\u5169\u4F4D\u6578\u5F97\u5206\uFF01" }, T: { lead: "{t}\u53D6\u5F97\u9818\u5148\uFF01", run: "{t}\u6253\u51FA\u4E00\u6CE2\u653B\u52E2\uFF01", ten: "{t}\u628A\u5DEE\u8DDD\u62C9\u958B\u5230\u5169\u4F4D\u6578\u4E86\uFF01", win: "\u6BD4\u8CFD\u7D50\u675F\uFF01\uFF01{t}\u8D0F\u4E86\uFF01\uFF01", grats: "\u606D\u559C{t}\uFF0C\u62FF\u4E0B\u4ECA\u665A\u7684\u52DD\u5229\uFF01", to: "{t}\u8ACB\u6C42\u66AB\u505C\u3002", ball: "{t}\u7403\u6B0A\u3002", sub: "{t}\u63DB\u4EBA\u3002", zone: "{t}\u6539\u6253\u5340\u57DF\u806F\u9632\u3002", man: "{t}\u6539\u6253\u4EBA\u76EF\u4EBA\u9632\u5B88\u3002", press: "{t}\u5168\u5834\u7DCA\u8FEB\u76EF\u4EBA\uFF01" }, G: { open: ["\u5404\u4F4D\u89C0\u773E\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u53F0\u5317\u968A\uFF0C\u8FCE\u6230\uFF0C\u9AD8\u96C4\u968A\uFF01", "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u7403\u5834\u5EA7\u7121\u865B\u5E2D\uFF0C\u53F0\u5317\u548C\u9AD8\u96C4\u7684\u5C0D\u6C7A\uFF0C\u99AC\u4E0A\u958B\u59CB\uFF01"], intro: ["\u96D9\u65B9\u5148\u767C\u7403\u54E1\uFF0C\u5DF2\u7D93\u5C31\u4F4D\u3002"], tip: ["\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\u3002"], tipgo: ["\u88C1\u5224\u628A\u7403\u62CB\u8D77\uFF0C\u6BD4\u8CFD\u958B\u59CB\uFF01"], q1: ["\u7B2C\u4E00\u7BC0\u3002"], q2: ["\u7B2C\u4E8C\u7BC0\u6BD4\u8CFD\u958B\u59CB\u3002"], q3: ["\u6613\u7C43\u518D\u6230\uFF0C\u7B2C\u4E09\u7BC0\u958B\u59CB\u3002"], q4: ["\u7B2C\u56DB\u7BC0\uFF0C\u6C7A\u52DD\u7BC0\u4F86\u4E86\uFF01"], ot: ["\u9032\u5165\u5EF6\u9577\u8CFD\uFF01\u6BD4\u8CFD\u9084\u6C92\u6709\u7D50\u675F\uFF01"], e1: ["\u7B2C\u4E00\u7BC0\u6BD4\u8CFD\u7D50\u675F\u3002"], e2: ["\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u96D9\u65B9\u5148\u56DE\u4F11\u606F\u5BA4\u3002"], e3: ["\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u52DD\u8CA0\u9084\u5F88\u96E3\u8AAA\u3002"], e4: ["\u56DB\u7BC0\u6253\u5B8C\uFF0C\u96D9\u65B9\u5E73\u624B\uFF01\uFF01\u8981\u6253\u5EF6\u9577\u8CFD\u5566\uFF01\uFF01"], clutch: ["\u6BD4\u8CFD\u9032\u5165\u95DC\u9375\u6642\u523B\uFF01", "\u6700\u5F8C\u95DC\u982D\uFF0C\u6BCF\u4E00\u7403\u90FD\u5F88\u91CD\u8981\uFF01"], last10: ["\u6642\u9593\u4E0D\u591A\u4E86\uFF0C\u53EA\u5269\u6700\u5F8C\u5341\u79D2\uFF01"], tie: ["\u8FFD\u5E73\u4E86\uFF01\u96D9\u65B9\u6253\u6210\u5E73\u624B\uFF01"], close: ["\u73FE\u5728\u53EA\u5DEE\u4E00\u7403\u4E86\uFF01"], back: ["\u6BD4\u5206\u8D8A\u8FFD\u8D8A\u8FD1\u4E86\uFF01"], in3: ["\u9032\u5566\uFF01\uFF01\uFF01\u4E09\u5206\u7403\uFF01\uFF01", "\u4E09\u5206\u547D\u4E2D\uFF01\uFF01\u592A\u6E96\u4E86\uFF01\uFF01", "\u7A7A\u5FC3\u5165\u7DB2\uFF01\uFF01\u6F02\u4EAE\u7684\u4E09\u5206\uFF01", "\u53C8\u662F\u4E00\u8A18\u4E09\u5206\u7403\uFF01\uFF01\u64CB\u4E0D\u4F4F\u554A\uFF01\uFF01"], deep: ["\u9019\u9EBC\u9060\u4E5F\u6562\u6295\uFF01\u9032\u5566\uFF01\uFF01\uFF01", "\u8D85\u9060\u8DDD\u96E2\u7684\u4E09\u5206\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01"], buzz: ["\u58D3\u54E8\u7403\uFF01\uFF01\uFF01\u9032\u5566\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], win3: ["\u9032\u5566\uFF01\uFF01\uFF01\u9006\u8F49\u5566\uFF01\uFF01\uFF01\u5168\u5834\u90FD\u760B\u4E86\uFF01\uFF01\uFF01"], in2: ["\u4E2D\u8DDD\u96E2\uFF0C\u9032\u4E86\uFF01", "\u9019\u7403\u7A69\u7A69\u547D\u4E2D\uFF01", "\u5169\u5206\u5230\u624B\uFF01"], fade: ["\u5F8C\u4EF0\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01"], step: ["\u5F8C\u64A4\u6B65\uFF0C\u62C9\u958B\u7A7A\u9593\uFF0C\u9032\u4E86\uFF01"], hook: ["\u5C0F\u52FE\u5C04\uFF0C\u5F97\u5206\uFF01"], float: ["\u62CB\u6295\uFF0C\u9032\u4E86\uFF01"], lay: ["\u8F15\u9B06\u653E\u9032\uFF0C\u5F97\u5206\uFF01", "\u5207\u9032\u53BB\u4E86\uFF0C\u5169\u5206\uFF01", "\u6F02\u4EAE\u7684\u4E0A\u7C43\uFF01"], rev: ["\u53CD\u624B\u4E0A\u7C43\uFF01\uFF01\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01"], euro: ["\u6B50\u6D32\u6B65\uFF01\u9583\u904E\u9632\u5B88\uFF01\u9032\u5566\uFF01\uFF01"], clu: ["\u7A7A\u4E2D\u62C9\u7AFF\uFF01\uFF01\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01"], tough: ["\u9802\u8457\u9632\u5B88\u786C\u662F\u628A\u7403\u653E\u9032\u4E86\uFF01\uFF01"], d_one: ["\u55AE\u624B\u7206\u6263\uFF01\uFF01\uFF01", "\u8D77\u98DB\uFF01\uFF01\uFF01\u55AE\u624B\u704C\u9032\u53BB\u4E86\uFF01\uFF01\uFF01"], d_two: ["\u96D9\u624B\u66B4\u6263\uFF01\uFF01\uFF01", "\u91CD\u91CD\u5730\u704C\u9032\u53BB\uFF01\uFF01\uFF01\u7C43\u6846\u90FD\u5728\u6643\uFF01\uFF01\uFF01"], d_windmill: ["\u5927\u98A8\u8ECA\u704C\u7C43\uFF01\uFF01\uFF01\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01"], d_360: ["\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], d_reverse: ["\u53CD\u624B\u704C\u7C43\uFF01\uFF01\uFF01\u592A\u5E25\u4E86\uFF01\uFF01\uFF01"], oop: ["\u7A7A\u4E2D\u63A5\u529B\uFF01\uFF01\uFF01\uFF01\u704C\u9032\u53BB\u5566\uFF01\uFF01\uFF01"], wow: ["\u54C7\uFF01\uFF01\uFF01\u9019\u7403\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01", "\u5168\u5834\u90FD\u7AD9\u8D77\u4F86\u4E86\uFF01\uFF01\uFF01"], and1: ["\u9032\u7B97\uFF01\uFF01\u9084\u8981\u52A0\u7F70\uFF01\uFF01", "\u6253\u9032\u5566\uFF01\uFF01\uFF01\u9084\u6709\u4E00\u7F70\uFF01\uFF01"], miss: ["\u6C92\u9032\uFF01", "\u5F48\u6846\u800C\u51FA\uFF01", "\u54CE\u5440\uFF0C\u5DEE\u4E00\u9EDE\uFF01", "\u6C92\u6709\u547D\u4E2D\u3002", "\u6253\u9435\u4E86\uFF01"], air: ["\u554A\uFF0C\u9EB5\u5305\u7403\uFF01\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"], dmiss: ["\u704C\u7C43\u5931\u624B\uFF01\u7403\u6C92\u9032\uFF01"], blk: ["\u5927\u706B\u934B\uFF01\uFF01\uFF01", "\u84CB\u6389\u4E86\uFF01\uFF01\uFF01", "\u60F3\u90FD\u5225\u60F3\uFF01\uFF01\uFF01"], stl: ["\u6284\u622A\uFF01\uFF01", "\u7403\u88AB\u6284\u8D70\u4E86\uFF01"], int: ["\u50B3\u7403\u88AB\u6514\u622A\u4E86\uFF01"], tov: ["\u5931\u8AA4\u4E86\uFF01"], fast: ["\u5FEB\u653B\u6A5F\u6703\uFF01", "\u6253\u5FEB\u653B\uFF0C\u524D\u9762\u6C92\u6709\u4EBA\uFF01"], reb: ["\u9632\u5B88\u7C43\u677F\u3002", "\u7C43\u677F\u88AB\u4FDD\u8B77\u4E0B\u4F86\u4E86\u3002"], oreb: ["\u9032\u653B\u7C43\u677F\uFF01\u9084\u6709\u6A5F\u6703\uFF01", "\u4E8C\u6CE2\u9032\u653B\uFF01"], ankle: ["\u6643\u5012\u4E86\uFF01\uFF01\uFF01\u9632\u5B88\u7684\u4EBA\u76F4\u63A5\u5750\u5728\u5730\u4E0A\uFF01\uFF01\uFF01"], shook: ["\u6F02\u4EAE\u7684\u8B8A\u5411\uFF0C\u628A\u4EBA\u6643\u958B\u4E86\uFF01"], cross: ["\u4E00\u500B\u8B8A\u5411\u63DB\u624B\uFF01"], legs: ["\u80EF\u4E0B\u904B\u7403\uFF01"], behind: ["\u80CC\u5F8C\u904B\u7403\uFF01"], spin: ["\u8F49\u8EAB\u904E\u4EBA\uFF01"], hesi: ["\u505C\u9813\u4E86\u4E00\u4E0B\uFF0C\u518D\u52A0\u901F\uFF01"], stepb: ["\u5F8C\u64A4\u6B65\uFF01"], dream: ["\u5922\u5E7B\u8173\u6B65\uFF01"], post: ["\u4F4E\u4F4D\u80CC\u6253\u3002"], pnr: ["\u64CB\u62C6\u914D\u5408\u3002"], swing: ["\u7403\u5728\u5916\u7DDA\u50B3\u5C0E\u3002", "\u5C0B\u627E\u6A5F\u6703\u3002", "\u518D\u50B3\u51FA\u4F86\u3002"], sc5: ["\u9032\u653B\u6642\u9593\u5269\u4E0B\u4E94\u79D2\uFF01", "\u6642\u9593\u5FEB\u5230\u4E86\uFF0C\u8981\u8D95\u5FEB\u51FA\u624B\uFF01"], tight: ["\u9632\u5B88\u8CBC\u5F97\u975E\u5E38\u7DCA\u3002"], pull: ["\u6025\u505C\uFF0C\u51FA\u624B\uFF01"], open3: ["\u5916\u7DDA\u6709\u7A7A\u6A94\uFF01"], look: ["\u6211\u5011\u4F86\u770B\u770B\uFF0C\u9019\u4E00\u6CE2\u8981\u600E\u9EBC\u6253\u3002", "\u7403\u56DE\u5230\u5F27\u9802\uFF0C\u91CD\u65B0\u7D44\u7E54\u3002", "\u9032\u653B\u65B9\u4E0D\u6025\uFF0C\u6162\u6162\u627E\u6A5F\u6703\u3002"], fill: ["\u96D9\u65B9\u4F60\u4F86\u6211\u5F80\uFF0C\u6253\u5F97\u975E\u5E38\u6FC0\u70C8\u3002", "\u73FE\u5834\u7684\u6C23\u6C1B\u975E\u5E38\u71B1\u70C8\u3002", "\u9019\u5834\u6BD4\u8CFD\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], out: ["\u7403\u51FA\u754C\u4E86\u3002", "\u51FA\u754C\u3002"], v24: ["\u4E8C\u5341\u56DB\u79D2\u9055\u4F8B\uFF01"], v8: ["\u516B\u79D2\u9055\u4F8B\uFF0C\u6C92\u6709\u904E\u534A\u5834\u3002"], vback: ["\u56DE\u5834\u9055\u4F8B\u3002"], v3: ["\u4E09\u79D2\u9055\u4F8B\u3002"], v5: ["\u4E94\u79D2\u9055\u4F8B\u3002"], v5p: ["\u80CC\u8EAB\u904B\u7403\u4E94\u79D2\u9055\u4F8B\u3002"], vtrav: ["\u8D70\u6B65\u9055\u4F8B\u3002"], vft: ["\u7F70\u7403\u5341\u79D2\u9055\u4F8B\u3002"], goal: ["\u59A8\u7919\u4E2D\u7C43\uFF01\u9032\u7403\u7B97\uFF01"], fshot: ["\u6295\u7C43\u72AF\u898F\u3002", "\u51FA\u624B\u7684\u6642\u5019\u88AB\u6253\u5230\u4E86\u3002"], freach: ["\u6253\u624B\u72AF\u898F\u3002"], fblock: ["\u963B\u64CB\u72AF\u898F\u3002"], floose: ["\u6436\u7C43\u677F\u7684\u6642\u5019\u72AF\u898F\u4E86\u3002"], foff: ["\u9032\u653B\u72AF\u898F\uFF01"], fd3: ["\u9632\u5B88\u4E09\u79D2\uFF0C\u7F70\u6280\u8853\u72AF\u898F\u4E00\u7403\u3002"], f6: ["\u516D\u6B21\u72AF\u898F\uFF0C\u7562\u696D\u4E86\uFF0C\u5FC5\u9808\u96E2\u5834\u3002"], bonus: ["\u52A0\u7F70\u72C0\u614B\uFF0C\u8981\u7F70\u7403\u3002"], f5: ["\u5DF2\u7D93\u7B2C\u4E94\u6B21\u72AF\u898F\u4E86\uFF0C\u8981\u5C0F\u5FC3\u3002"], ft1: ["\u7F70\u7403\u4E00\u6B21\u3002"], ft2: ["\u7F70\u7403\u5169\u6B21\u3002"], ft3: ["\u7F70\u7403\u4E09\u6B21\u3002"], ftin: ["\u7F70\u9032\u4E86\u3002", "\u7F70\u7403\u547D\u4E2D\u3002"], ftout: ["\u7F70\u7403\u6C92\u9032\u3002", "\u9019\u4E00\u7F70\u5F48\u51FA\u4F86\u4E86\u3002"], to_end: ["\u66AB\u505C\u7D50\u675F\uFF0C\u6BD4\u8CFD\u7E7C\u7E8C\u3002"], resume: ["\u6BD4\u8CFD\u7E7C\u7E8C\u9032\u884C\u3002"], ib: ["\u6E96\u5099\u767C\u7403\u3002"], ibhint: ["\u7531\u4F60\u767C\u7403\uFF0C\u9EDE\u4E00\u4E0B\u968A\u53CB\u5C31\u80FD\u50B3\u7D66\u4ED6\u3002"], c3go: ["\u4E09\u5206\u5927\u8CFD\uFF0C\u8A08\u6642\u516D\u5341\u79D2\uFF0C\u958B\u59CB\uFF01"], c3ball: ["\u5F69\u7403\u547D\u4E2D\uFF01\uFF01\u52A0\u5169\u5206\uFF01"], c3end: ["\u6642\u9593\u5230\uFF01\u4E09\u5206\u5927\u8CFD\u7D50\u675F\u3002"], cdgo: ["\u704C\u7C43\u5927\u8CFD\uFF0C\u4E00\u5171\u6709\u4E09\u6B21\u6A5F\u6703\uFF01"], cdfar: ["\u592A\u9060\u4E86\uFF0C\u518D\u9760\u8FD1\u4E00\u9EDE\u3002"], go: ["\u958B\u59CB\uFF01"], sty: ["\u55AE\u624B\u704C\u7C43\u3002", "\u96D9\u624B\u66B4\u6263\u3002", "\u5927\u98A8\u8ECA\u704C\u7C43\u3002", "\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\u3002", "\u53CD\u624B\u704C\u7C43\u3002"], prac: ["\u81EA\u7531\u7DF4\u7FD2\uFF0C\u6295\u7C43\u3001\u904B\u7403\u3001\u704C\u7C43\u90FD\u53EF\u4EE5\uFF0C\u7403\u6703\u81EA\u52D5\u56DE\u5230\u4F60\u624B\u4E0A\u3002"], good: ["\u5F88\u597D\uFF01", "\u6F02\u4EAE\uFF01", "\u505A\u5F97\u597D\uFF01"], perfect: ["\u5B8C\u7F8E\u51FA\u624B\uFF01"], k3: ["\u9019\u500B\u624B\u611F\uFF0C\u771F\u7684\u662F\u64CB\u4E0D\u4F4F\uFF01", "\u9632\u5B88\u7684\u4EBA\u96E2\u592A\u9060\u4E86\uFF0C\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\u554A\uFF01", "\u51FA\u624B\u7684\u7BC0\u594F\u975E\u5E38\u6F02\u4EAE\uFF01"], kd: ["\u9019\u500B\u5F48\u8DF3\u529B\uFF0C\u592A\u9A5A\u4EBA\u4E86\uFF01\uFF01", "\u6574\u500B\u7C43\u6846\u90FD\u5728\u6416\u554A\uFF01\uFF01"], kb: ["\u6642\u9593\u9EDE\u6293\u5F97\u592A\u6E96\u4E86\uFF01\uFF01", "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u628A\u5C0D\u624B\u7684\u6C23\u52E2\u5168\u90E8\u6253\u6389\u4E86\uFF01\uFF01"], ks: ["\u9019\u500B\u50B3\u7403\u592A\u5927\u610F\u4E86\uFF01", "\u4ED6\u7684\u624B\u771F\u7684\u5F88\u5FEB\uFF01"], kl: ["\u7981\u5340\u6C92\u6709\u4EBA\u88DC\u9632\u554A\uFF01", "\u7B2C\u4E00\u6B65\u592A\u5FEB\u4E86\uFF0C\u5B8C\u5168\u8DDF\u4E0D\u4E0A\uFF01"], km: ["\u51FA\u624B\u6709\u9EDE\u6025\u4E86\u3002", "\u9019\u4E00\u7403\uFF0C\u5176\u5BE6\u53EF\u4EE5\u518D\u591A\u50B3\u4E00\u6B21\u3002"], kf: ["\u9019\u500B\u72AF\u898F\u4E0D\u592A\u8070\u660E\u3002", "\u624B\u771F\u7684\u6253\u5230\u4E86\uFF0C\u6C92\u8A71\u8AAA\u3002"], kt: ["\u9019\u7A2E\u6642\u5019\u5931\u8AA4\uFF0C\u771F\u7684\u5F88\u50B7\u554A\uFF01"], ko: ["\u62FC\u6436\u975E\u5E38\u7A4D\u6975\uFF01"], ka: ["\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01\u771F\u7684\u592A\u786C\u4E86\uFF01\uFF01"], kft: ["\u7F70\u7403\u7684\u6642\u5019\uFF0C\u4E00\u5B9A\u8981\u628A\u63E1\u4F4F\u3002"], kto: ["\u6559\u7DF4\u8981\u91CD\u65B0\u4F48\u7F6E\u4E00\u4E0B\u6230\u8853\u3002", "\u9019\u500B\u66AB\u505C\uFF0C\u53EB\u5F97\u6B63\u662F\u6642\u5019\u3002"], kq: ["\u5169\u968A\u7684\u5C0D\u6297\u975E\u5E38\u6FC0\u70C8\uFF0C\u4E0B\u4E00\u7BC0\u4E00\u5B9A\u66F4\u7CBE\u5F69\u3002"], kc: ["\u9019\u7A2E\u6642\u5019\uFF0C\u5C31\u770B\u8AB0\u6BD4\u8F03\u51B7\u975C\u4E86\uFF01"], kh: ["\u5927\u5BB6\u597D\uFF01\u4ECA\u5929\u9019\u5834\u6BD4\u8CFD\uFF0C\u6211\u771F\u7684\u975E\u5E38\u671F\u5F85\uFF01", "\u6C92\u932F\uFF01\u5169\u968A\u7684\u5BE6\u529B\u975E\u5E38\u63A5\u8FD1\uFF0C\u4E00\u5B9A\u5F88\u7CBE\u5F69\uFF01"], kr: ["\u6C92\u932F\u3002", "\u771F\u7684\u662F\u9019\u6A23\u3002", "\u5C0D\u554A\u3002", "\u8AAA\u5F97\u6C92\u932F\u3002", "\u662F\u554A\uFF0C\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], kp: ["\u9019\u7403\u50B3\u5F97\u771F\u6F02\u4EAE\uFF01"], kx: ["\u54CE\u5537\uFF01\uFF01\u8173\u8E1D\u90FD\u88AB\u6643\u65B7\u4E86\uFF01\uFF01"], kz: ["\u9019\u4E00\u6CE2\u9032\u653B\uFF0C\u6253\u5F97\u975E\u5E38\u6709\u8010\u5FC3\u3002", "\u7A7A\u9593\u62C9\u958B\u4E86\uFF0C\u5916\u7DDA\u5C31\u6709\u6A5F\u6703\u3002", "\u7C43\u677F\u7403\uFF0C\u6703\u662F\u4ECA\u5929\u6BD4\u8CFD\u7684\u95DC\u9375\u3002", "\u9632\u5B88\u7684\u8F2A\u8F49\uFF0C\u9084\u53EF\u4EE5\u518D\u5FEB\u4E00\u9EDE\u3002", "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u4E00\u76F4\u5728\u558A\u9632\u5B88\u3002", "\u4F60\u770B\u4ED6\u5011\u7684\u8DD1\u4F4D\uFF0C\u975E\u5E38\u6709\u9ED8\u5951\u3002", "\u9019\u500B\u7BC0\u594F\uFF0C\u5C0D\u9032\u653B\u65B9\u5F88\u6709\u5229\u3002"], kg: ["\u6BD4\u5206\u54AC\u5F97\u975E\u5E38\u7DCA\uFF0C\u8AB0\u90FD\u4E0D\u6562\u5927\u610F\u3002", "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u7403\u8FF7\u770B\u5F97\u6700\u904E\u766E\u4E86\uFF01"], ku: ["\u843D\u5F8C\u7684\u4E00\u65B9\uFF0C\u8981\u8D95\u5FEB\u628A\u7BC0\u594F\u627E\u56DE\u4F86\u3002"], ke: ["\u6253\u5230\u9019\u500B\u6642\u5019\uFF0C\u62DA\u7684\u5C31\u662F\u9AD4\u80FD\uFF0C\u8DDF\u610F\u5FD7\u529B\u3002"], kn: ["\u9019\u4E00\u6CE2\u653B\u52E2\uFF0C\u628A\u6C23\u52E2\u6574\u500B\u5E36\u8D77\u4F86\u4E86\uFF01"], ky: ["\u9019\u4E00\u6B21\u9632\u5B88\uFF0C\u505A\u5F97\u975E\u5E38\u6210\u529F\uFF01"], kv: ["\u53CD\u64CA\u7684\u901F\u5EA6\uFF0C\u771F\u7684\u592A\u5FEB\u4E86\uFF01"], kw: ["\u7CBE\u5F69\u7684\u6BD4\u8CFD\uFF01\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF01"] }, v: ["A"], sv: ["A"] };
 
   // src/main.js
   var params = new URLSearchParams(location.search);
@@ -48479,7 +48479,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       onCourt: !bench,
       chair: -1,
       walkTo: null,
-      style: (num * 7 + t * 3) % 6
+      style: (num * 7 + t * 3) % 6,
+      lefty: [0, 109, 125].includes(num + t * 100)
     });
   }
   function rebuildLists() {
@@ -48506,6 +48507,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     p.A = new Actor(db, c, m, sets, p.num + p.team * 50);
     p.A.body.group.visible = false;
     scene.add(p.A.body.group);
+    if (p.lefty) p.A.hand = 0;
     p.A.ev = (k, a, b) => ballEvent(p, k, a, b);
     p.reach = c.jp[B.LArm * 3 + 1] + p.A.aA + p.A.aB + 0.1 * p.A.k + 0.06;
     p.A.an.place(p.pos.x, p.pos.z, p.facing);
@@ -49062,6 +49064,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     CA.t += S.slowmo > 0 && !MANUAL ? dt / 0.4 : dt;
     const Q2 = CA.q;
+    for (let i2 = Q2.length - 1; i2 >= 0; i2--) if (CA.t - Q2[i2].t0 > Q2[i2].ttl) Q2.splice(i2, 1);
     const c = CA.cur;
     let n = null;
     for (const L of Q2) if (!n || L.pri > n.pri) n = L;
@@ -49091,10 +49094,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     castStart(n);
   }
   var SIDE = (list, pr, o) => [list, { side: true, pr, pri: 3, ttl: 0.5, ...o }];
-  var PB = { hot: {}, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0 };
+  var PB = { hot: {}, p10: {}, fillT: 0, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0 };
   function pbpReset() {
     castReset();
     PB.hot = {};
+    PB.p10 = {};
+    PB.fillT = CA.t + 6;
     PB.last10 = false;
     PB.ten = PB.run = PB.close = -99;
     PB.shot = null;
@@ -49222,6 +49227,27 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (q.kind === "ft") cast(["ftout"], { pri: 5, ttl: 0.6, pr: 0.9 });
     else cast([q.kind === "jump" && !ball2.rimTouched && ball2.boardT < -0.8 ? "air" : "miss"], { pri: 5, ttl: 0.5, pr: 0.85, then: [SIDE(["km"], 0.12, { cd: 25 })] });
   }
+  function pbpFill(h, u) {
+    if ((PB.fillT || 0) > CA.t) return;
+    PB.fillT = CA.t + rand(3.4, 5.5);
+    const m = Math.abs(S.score[0] - S.score[1]), tot = S.score[0] + S.score[1], sd = VO.side.some((v) => VO.P[v + "_s"]) || !VO.P[VO.main + "_g"], k = [];
+    if (h.st.pts >= 10 && !PB.p10[h.name]) {
+      PB.p10[h.name] = 1;
+      cast(["pt10:p"], { p: h, pri: 1, ttl: 0.4, then: [SIDE(["k3", "kr"], 0.7, { pri: 2 })] });
+      return;
+    }
+    if (Math.random() < (sd ? 0.24 : 0.5)) {
+      cast(u > 5 ? ["look", "swing"] : ["fill"], { pri: 1, ttl: 0.4, cd: 9, cdk: "look" });
+      return;
+    }
+    if (tot >= 24 && m <= 4) k.push("kg");
+    if (m >= 12) k.push("ku");
+    if (S.quarter >= 3) k.push("ke");
+    if (Math.max(...S.run) >= 7) k.push("kn");
+    k.push("kz", "kz", "kz");
+    if (Math.random() < 0.3) k.push("fill");
+    cast(k, { pri: 1, ttl: 0.4, side: sd, then: sd ? [[["kr"], { pri: 2, ttl: 0.8, pr: 0.35 }]] : [] });
+  }
   function pbpTick(dt) {
     castTick(dt);
     const live = S.phase === "live";
@@ -49270,7 +49296,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       PB.tight = -6;
       cast(["tight"], { pri: 1, ttl: 0.5, pr: 0.6, cd: 25 });
     }
-    if (!CA.cur && !CA.q.length && CA.t - CA.free > 7) cast(["fill", "swing"], { pri: 1, ttl: 0.3, cd: 18, cdk: "fill", side: Math.random() < 0.5, then: [SIDE(["kr"], 0.6, { pri: 2 })] });
+    if (!CA.cur && !CA.q.length && CA.t - CA.free > 2.2 && ball2.state === "held" && S.shotClock > 7 && !S.clutch) pbpFill(h, u);
   }
   var downed = (p) => !!p && (p.action === "fall" || p.action === "getup" || p.fallen);
   var canAct = (p) => !!p && !p.action && !!p.A && !airborne(p);
@@ -49507,24 +49533,45 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   };
   var STYLE = [["js1", "js1"], ["js2", "gs3"], ["js3", "js3"], ["js1", "ss5"], ["js3", "gs1"], ["js2", "js1"]];
   var GATHER = { js4: 1.62, js5: 1.36, js6: 1.5, js7: 1.5, js1: 1.12, js3: 1.12, gs2: 1.5, gs4: 1.25, ss5: 1.15, ss6: 1.15 };
+  var sigId = (p) => p.sid ?? p.num + p.team * 100;
+  var sig = (p, tag2) => {
+    const n = tag2 + sigId(p);
+    return db.by[n] ? n : null;
+  };
+  var jsOf = (n) => {
+    const j = db.by[n] && db.by[n].j;
+    return j ? { from: j.fr, az: j.az, rate: j.rt, gr: j.gr, fh: j.fh } : { ...JS[n], gr: GATHER[n] };
+  };
   function jumpShot(p, fade, turn) {
-    const bx = basketX(p.team), d = distB(p), three = isThreeSpot(p.pos.x, p.pos.z, p.team), az = dirTo(p, bx, 0), v = speedOf(p), m = v > 0.4 ? wrap(Math.atan2(p.vel.x, p.vel.z) - az) : 0;
-    let clip;
-    if (turn) clip = "gs4";
-    else if (fade) clip = "gs5";
-    else if (v > 2) clip = Math.abs(m) < 0.85 ? p.drib ? p.style % 3 === 2 ? "gs2" : v > 3 || p.style % 2 ? "js4" : "js7" : "js7" : Math.abs(m) > 2.3 ? "js5" : m < 0 ? "js6" : "js5";
-    else clip = STYLE[p.style][three ? 1 : 0];
+    const bx = basketX(p.team), d = distB(p), three = isThreeSpot(p.pos.x, p.pos.z, p.team), az = dirTo(p, bx, 0), v = speedOf(p), m = v > 0.4 ? wrap(Math.atan2(p.vel.x, p.vel.z) - az) : 0, mir = !!p.lefty, sg = mir ? -1 : 1;
+    let clip, tag2;
+    if (turn) {
+      clip = "gs4";
+      tag2 = "t";
+    } else if (fade) {
+      clip = "gs5";
+      tag2 = "f";
+    } else if (v > 2) {
+      clip = Math.abs(m) < 0.85 ? p.drib ? p.style % 3 === 2 ? "gs2" : v > 3 || p.style % 2 ? "js4" : "js7" : "js7" : Math.abs(m) > 2.3 ? "js5" : m < 0 ? "js6" : "js5";
+      tag2 = Math.abs(m) < 0.85 ? "p" : Math.abs(m) > 2.3 ? "l" : m * sg < 0 ? "r" : "l";
+    } else {
+      clip = STYLE[p.style][three ? 1 : 0];
+      tag2 = "j";
+    }
     if (p.sbShot) {
       p.sbShot = false;
       clip = "gs1";
+      tag2 = "b";
     }
+    clip = sig(p, tag2) || clip;
     if (p.forceJS) clip = p.forceJS;
     if (p.drib) pickUp(p);
-    const J = JS[clip], az2 = () => dirTo(p, bx, 0) - J.az * D2R;
+    const J = jsOf(clip), az2 = () => dirTo(p, bx, 0) - J.az * sg * D2R;
     p.shotKind = "jump";
     p.fade = !!fade;
     p.released = false;
-    const A = act(p, "shoot", clip, { match: J.from, late: 0.02, key: "rel", tgt: { yaw: az2() }, gain: 1.9, rate: J.rate, on: (k) => {
+    const close = nearestOpp(p)[1];
+    const A = act(p, "shoot", clip, { mir, match: J.from, late: 0.02, key: "rel", tgt: { yaw: az2() }, gain: 1.9, rate: J.rate, on: (k) => {
       if (k === "rel" && !p.released && ball2.holder === p) releaseShot(p);
       if (k === "off" && p.fade) A.push = { x: -Math.sin(az) * 0.7, z: -Math.cos(az) * 0.7 };
       if (k === "land") {
@@ -49536,8 +49583,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     } });
     A.az = az2;
     if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9);
-    if (A.ev.load && GATHER[clip]) A.fast = { to: A.ev.load, r: GATHER[clip] };
-    p.sh = { t: 0, T: secTo(A, "rel"), up: null, win: shotWindow(p, d, nearestOpp(p)[1], three, v > 2) };
+    if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) };
+    p.sh = { t: 0, T: secTo(A, "rel"), up: null, win: shotWindow(p, d, close, three, v > 2) };
     if (isUser(p)) setZone(p.sh.win / p.sh.T);
     notifyShot(p);
     if (S.phase === "live") pbpShotUp(p, three);
@@ -49572,9 +49619,13 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     gd7: { from: [4, 5], rate: 1.15, ra: 0.02, rr: 0, two: true }
   };
   var _glp = {};
+  var glOf = (n) => {
+    const j = db.by[n] && db.by[n].j;
+    return j ? { from: j.fr, rate: j.rt, ra: j.ra, rr: j.rr, two: !!j.two, lh: !!j.lh } : GL[n];
+  };
   function glParam(name) {
     if (_glp[name]) return _glp[name];
-    const g = GL[name], c = db.by[name], f0 = c.s + (g.from[0] + g.from[1] >> 1), rel = Math.round(c.s + c.i.rel), D_ = db.rootDelta(f0, rel, false, {}), a = db.palmAt(rel, false, g.left ? 0 : 1, new Float32Array(3)), b = g.two ? db.palmAt(rel, false, 0, new Float32Array(3)) : a, px2 = (a[0] + b[0]) / 2, pz2 = (a[2] + b[2]) / 2, cs = Math.cos(D_.yaw), sn = Math.sin(D_.yaw), qx = cs * px2 + sn * pz2, qz = -sn * px2 + cs * pz2, l = hyp2(D_.x, D_.z), still = l < 0.35, ux = still ? sn : D_.x / l, uz = still ? cs : D_.z / l;
+    const g = glOf(name), c = db.by[name], f0 = c.s + (g.from[0] + g.from[1] >> 1), rel = Math.round(c.s + c.i.rel), D_ = db.rootDelta(f0, rel, false, {}), a = db.palmAt(rel, false, g.left || g.lh ? 0 : 1, new Float32Array(3)), b = g.two ? db.palmAt(rel, false, 0, new Float32Array(3)) : a, px2 = (a[0] + b[0]) / 2, pz2 = (a[2] + b[2]) / 2, cs = Math.cos(D_.yaw), sn = Math.sin(D_.yaw), qx = cs * px2 + sn * pz2, qz = -sn * px2 + cs * pz2, l = hyp2(D_.x, D_.z), still = l < 0.35, ux = still ? sn : D_.x / l, uz = still ? cs : D_.z / l;
     return _glp[name] = { ...g, still, along: -(qx * ux + qz * uz + g.ra), right: -(-qx * uz + qz * ux - g.rr), yaw: wrap(D_.yaw - Math.atan2(ux, uz)) / D2R };
   }
   var luOf = (n) => LU[n] || glParam(n);
@@ -49630,22 +49681,49 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     p.appr.z = P.uz;
     return true;
   }
+  function rimGuard(p) {
+    const bx = basketX(p.team), d = distB(p);
+    let best = null, bd = 9;
+    for (const q of opp(p)) {
+      if (downed(q)) continue;
+      const r = hyp2(q.pos.x - bx, q.pos.z), a = hyp2(q.pos.x - p.pos.x, q.pos.z - p.pos.z);
+      if (r < 2.4 && r < d + 0.3 && a < d + 1 && r < bd) {
+        bd = r;
+        best = q;
+      }
+    }
+    return best;
+  }
   function pickLayup(p, rim, lat, user, cd) {
     const v = speedOf(p), bx = rim.x, left = Math.abs(lat) < 0.7 ? p.A.hand === 0 : lat < 0, d = distB(p), g = nearestOpp(p)[0], ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, ahead = opp(p).some((q) => {
       const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, f = dx * ux + dz * uz;
       return f > 0.5 && f < 2.6 && Math.abs(dx * uz - dz * ux) < 0.8;
-    }), side = Math.abs(p.pos.z) > Math.abs(bx - p.pos.x) * 1.3, L = [];
-    const add = (n, w) => L.push([n, w]);
-    add("gl1", 0);
-    add("gl6", 0.25);
-    if (v > 3.6 && cd > 0.8) add("gl7", -0.35);
-    if (ahead && v > 2.6) add("gl2", -0.9);
-    if (v < 3.4 || p.role >= 3 || g && cd < 0.8) add("gl5", p.role >= 3 ? -0.5 : -0.1);
-    if (side && !user) add("gl3", 0.1);
-    if (Math.abs(lat) < 1.3 && Math.abs(bx - p.pos.x) > 1.5) add("lu2", 0.2);
+    }), side = Math.abs(p.pos.z) > Math.abs(bx - p.pos.x) * 1.3, L = [], add = (n, w) => {
+      if (n) L.push([n, w]);
+    };
+    const own = sig(p, "lA");
+    if (own) {
+      const rg = rimGuard(p), big = rg && (rg.role >= 3 || rg.blk > 1.1), B2 = sig(p, "lB"), bs = db.by[B2].j.bs, br = !rg && cd > 2.2;
+      add(own, 0);
+      if (bs === "gl2") add(B2, ahead && v > 2.6 ? -1 : 0.35);
+      else if (bs === "gl4r") add(B2, big && d > 2.8 ? -1.1 : 0.7);
+      else if (bs === "gl5") add(B2, v < 3.4 || cd < 0.8 ? -0.5 : 0.3);
+      else add(B2, 0.1);
+      if (!user) add(sig(p, "lC"), rg && hyp2(rg.pos.x - bx, rg.pos.z) < 1.9 ? -0.75 + (p.slash ? -0.25 : 0) - (p.handle - 1) * 0.4 : br ? 0.45 : 0.9);
+      if (side) add(sig(p, "lR"), user ? 0.4 : -0.35);
+      if (!ahead && Math.abs(lat) < 1.3 && v < 3) add("lu2", 0.6);
+    } else {
+      add("gl1", 0);
+      add("gl6", 0.25);
+      if (v > 3.6 && cd > 0.8) add("gl7", -0.35);
+      if (ahead && v > 2.6) add("gl2", -0.9);
+      if (v < 3.4 || p.role >= 3 || g && cd < 0.8) add("gl5", p.role >= 3 ? -0.5 : -0.1);
+      if (side && !user) add("gl3", 0.1);
+      if (Math.abs(lat) < 1.3 && Math.abs(bx - p.pos.x) > 1.5) add("lu2", 0.2);
+    }
     if (p.forceLU) {
       L.length = 0;
-      add(p.forceLU, 0);
+      add(sig(p, p.forceLU) || p.forceLU, 0);
     }
     let best = null;
     for (const [n, w] of L) {
@@ -49664,7 +49742,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     p.reverse = !!(K && K.rev);
     if (user && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 3.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(p.pos.z) > 0.8) {
       p.reverse = true;
-      const n = "gl3", U2 = luOf(n), mir2 = lat < 0;
+      const n = sig(p, "lR") || "gl3", U2 = luOf(n), mir2 = lat < 0;
       K = { n, mir: mir2, U: U2, rev: true, P: pathPlan(p, n, mir2, rim, U2) };
     } else if (!K) K = pickLayup(p, rim, lat, user, cd);
     else K.P = pathPlan(p, K.n, K.mir, rim, K.U);
@@ -49680,7 +49758,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     p.released = false;
     p.shotKind = "layup";
     p.sh = null;
-    const A = act(p, "layup", name, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.24), rate: U.rate, hs: p.jmp, on: (k) => {
+    const A = act(p, "layup", name, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.24), rate: U.rate * (0.96 + 0.04 * p.sta), hs: p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), on: (k) => {
       if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
       if (k === "land") p.landT = 0.2;
     } });
@@ -49701,8 +49779,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     let ox = p.pos.x - bx, oz = p.pos.z;
     if (ox * s > -0.12) ox = -s * 0.12;
     if (hyp2(ox, oz) < 0.35) ox = -s * 0.5;
-    const ol = hyp2(ox, oz), ux = -ox / ol, uz = -oz / ol, U = glParam("gl8"), sg = mir ? -1 : 1, yaw = Math.atan2(ux, uz), T5 = V32(bx + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale), fake = cd < 1.3 && !isUser(p) && Math.random() < 0.4;
-    const A = act(p, "layup", "gl8", { from: fake ? 6 : 21, mir, key: "rel", tgt: { x: T5.x, z: T5.z, yaw: yaw + U.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: 0.95 * p.jmp, on: (k) => {
+    const ol = hyp2(ox, oz), ux = -ox / ol, uz = -oz / ol, fake = cd < 1.3 && !isUser(p) && Math.random() < 0.4, pn = !fake && sig(p, "lP") || "gl8", U = glParam(pn), sg = mir ? -1 : 1, yaw = Math.atan2(ux, uz), T5 = V32(bx + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale);
+    const A = act(p, "layup", pn, { from: fake ? 6 : pn === "gl8" ? 21 : U.from[0] + 1, mir, key: "rel", tgt: { x: T5.x, z: T5.z, yaw: yaw + U.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: 0.95 * p.jmp, on: (k) => {
       if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
       if (k === "land") p.landT = 0.2;
     } });
@@ -49725,6 +49803,20 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     notifyShot(p);
   }
   function clutchLayup(p) {
+    const n0 = sig(p, "lC"), a0 = p.A.an.act;
+    if (n0 && a0 && a0.air && !p.clutched && !p.released && a0.ev.land && p.A.an.f < a0.ev.land - 6) {
+      const A2 = p.A, an2 = A2.an, i2 = db.by[n0].i, left2 = (a0.ev.land - an2.f) / 30 / a0.r * 1.07 - 0.07, from = i2.off + 1.5, rate = clamp3((i2.rel - from) / 30 / Math.max(0.12, left2), 0.9, 2.4);
+      p.clutched = true;
+      tutEv("clutch");
+      a0.hs *= 1.16;
+      a0.to = Math.max(a0.to, a0.ev.land + 11);
+      a0.name === n0 || (A2.bl.m = "ov");
+      if (a0.name !== n0) an2.overlay(n0, { from, to: i2.rel + 6, rate, mir: an2.mir, arms: true, inT: 0.05, outT: 0.2, on: (e2) => {
+        if (e2 === "rel" && !p.released && ball2.holder === p) releaseShot(p);
+      } });
+      else p.clutched = false;
+      return;
+    }
     const A = p.A, an = A.an, e = an.act && an.act.ev;
     if (p.clutched || p.released || !e || !an.act.air || an.f > e.land - 7) return;
     p.clutched = true;
@@ -49752,32 +49844,39 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   var RIMV = (s) => V32(s * BASKET_X, RIM_H, 0);
   var DCLIP = { one: ["gd1", "gd2"], two: ["gd6"], windmill: ["gd3"], "360": ["gd4"], reverse: ["gd5"] };
   function runDunk(p) {
-    const s = S.attack[p.team], rim = RIMV(s), style = p.forceStyle || (Math.random() < 0.6 ? "one" : "two"), lat = p.pos.z * s, left = Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0;
-    let K = p.appr && p.dkpick && p.dkpick.style === style ? p.dkpick : null;
+    const s = S.attack[p.team], rim = RIMV(s), lat = p.pos.z * s, left = Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0;
+    let style = p.forceStyle, K = p.appr && p.dkpick && (!style || p.dkpick.style === style) ? p.dkpick : null;
     p.forceStyle = null;
-    if (!K) for (const n2 of DCLIP[style]) {
-      const U2 = glParam(n2), mir2 = U2.two ? lat < 0 : left !== !!U2.left, P2 = pathPlan(p, n2, mir2, rim, U2), c = P2.cost + rand(0, 0.6);
-      if (!K || c < K.c) K = { n: n2, U: U2, mir: mir2, P: P2, c, style };
-    }
-    else K.P = pathPlan(p, K.n, K.mir, rim, K.U);
+    if (!K) {
+      let L;
+      const own = !style && sig(p, "dD");
+      if (own) {
+        const rg = rimGuard(p), cd = nearestOpp(p)[1], alone = !rg && cd > 2.6, base = Math.abs(p.pos.x - rim.x) < 1.6 && Math.abs(p.pos.z) > 1.6;
+        L = [[own, rg ? 0.5 : 0], [sig(p, "dE"), rg ? -0.5 : alone ? 0.1 : 0.55]];
+        if (alone && p.slash) L.push(["gd3", 0.25], ["gd4", 0.45]);
+        if (base || alone && Math.random() < 0.3) L.push(["gd5", base ? -0.3 : 0.3]);
+      } else L = DCLIP[style || (style = Math.random() < 0.6 ? "one" : "two")].map((n2) => [n2, 0]);
+      if (p.forceDK) L = [[sig(p, p.forceDK) || p.forceDK, 0]];
+      for (const [n2, w] of L) {
+        const U2 = glParam(n2), j = db.by[n2].j, mir2 = j ? !!p.lefty !== (Math.abs(lat) > 2.2 && lat < 0 !== !!p.lefty && !U2.two) : U2.two ? lat < 0 : left !== !!U2.left, P2 = pathPlan(p, n2, mir2, rim, U2), c = P2.cost + w + rand(0, 0.6);
+        if (!K || c < K.c) K = { n: n2, U: U2, mir: mir2, P: P2, c, style: style || (j ? j.lb : { gd3: "windmill", gd4: "360", gd5: "reverse" }[n2]) || "one" };
+      }
+    } else K.P = pathPlan(p, K.n, K.mir, rim, K.U);
     const { n, U, mir, P } = K;
     p.dkpick = K;
-    if (approach(p, P, () => {
-      p.forceStyle = style;
-      runDunk(p);
-    })) return;
+    if (approach(p, P, () => runDunk(p))) return;
     p.dkpick = null;
     if (p.drib) pickUp(p);
-    dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, scale: clamp3(P.sc, 0.72, 1.24), rate: U.rate }, style, P);
+    dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, scale: clamp3(P.sc, 0.72, 1.24), rate: U.rate }, K.style, P);
   }
   function standDunk(p) {
-    const s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam("gd7"), ux = Math.sin(yaw), uz = Math.cos(yaw), T5 = V32(s * BASKET_X + ux * U.along * p.scale - uz * U.right * p.scale, 0, uz * U.along * p.scale + ux * U.right * p.scale);
+    const own = sig(p, "dS"), n = own || "gd7", mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T5 = V32(s * BASKET_X + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale);
     p.forceStyle = null;
     if (p.drib) pickUp(p);
-    dunkGo(p, "gd7", { mir: false, from: 6, tgt: { x: T5.x, z: T5.z, yaw: yaw + U.yaw * D2R }, rate: U.rate }, "two", { T: T5, ux, uz });
+    dunkGo(p, n, { mir, from: own ? U.from[0] + 1 : 6, tgt: { x: T5.x, z: T5.z, yaw: yaw + U.yaw * D2R * sg }, rate: U.rate }, own ? db.by[n].j.lb : "two", { T: T5, ux, uz });
   }
   function dunkGo(p, clip, o, style, P) {
-    const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.2 - p.reach, peak = A0.airPeak(clip), hs = clamp3(need / peak, 0.92, 2.3), U = GL[clip];
+    const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.2 - p.reach, peak = A0.airPeak(clip), hs = clamp3(need / peak, 0.92, 2.3), U = glOf(clip);
     p.shotKind = "dunk";
     p.released = false;
     p.sh = null;
@@ -50386,7 +50485,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     shooter.ftSpot = V32(s * (FT_X - 0.35), 0, 0);
     if (team === 0) ctrl = shooter;
     else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0];
-    cast(["ft" + n], { pri: 4, ttl: 3, then: [[["ft:p"], { p: shooter, pri: 3, ttl: 1.5 }], SIDE(["kft"], 0.25, { ttl: 2.5, cd: 60 })] });
+    cast(["ft" + n], { pri: 3, ttl: 3, then: [[["ft:p"], { p: shooter, pri: 3, ttl: 1.5 }], SIDE(["kft"], 0.25, { ttl: 2.5, cd: 60 })] });
   }
   var ftRef = () => refs.find((r) => r.role === 1 && r.A && !r.hidden);
   function ftToRef() {
@@ -50518,10 +50617,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   function ftShoot(sh) {
     if (sh.A.bl.fly) return;
     if (sh.drib) pickUp(sh);
-    const [clip, az, from] = FTS[sh.num % 4], yaw = dirTo(sh, basketX(sh.team), 0) - az * D2R;
+    const own = sig(sh, "h"), J = own && jsOf(own), [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4], mir = !!(own && sh.lefty), yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R;
     sh.shotKind = "ft";
     sh.released = false;
-    const A = act(sh, "ftshoot", clip, { from, key: "rel", tgt: { yaw }, gain: 1.6, rate: 1.1, on: (k) => {
+    const A = act(sh, "ftshoot", clip, { mir, from, key: "rel", tgt: { yaw }, gain: 1.6, rate: 1.1, on: (k) => {
       if (k === "rel" && !sh.released) releaseFT(sh);
     }, end: () => {
       sh.sh = null;
@@ -50615,7 +50714,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   function followThrough(p) {
     const A = p.A.an.act;
     if (!A || A.ev.rel == null) return;
-    p.follow = { clip: A.name, mir: A.mir, at: A.ev.rel + 4, f: A.ev.rel - A.c.s + 4, t: 0, O: null };
+    p.follow = { clip: A.name, mir: A.mir, at: A.ev.rel + 4, f: A.ev.rel - A.c.s + 4, t: 0, O: null, max: A.c.j && A.c.j.fh || 1.25 };
   }
   function updateFollow(p, dt) {
     const F2 = p.follow, an = p.A.an;
@@ -50633,7 +50732,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       p.follow = null;
       return;
     }
-    if (ball2.state !== "shot" && F2.t > 0.3 || ball2.missed && F2.t > 0.45 || F2.t > 1.25 || speedOf(p) > 2.2 || p.action && !["shoot", "ftshoot"].includes(p.action)) {
+    if (ball2.state !== "shot" && F2.t > Math.min(0.3, F2.max) || ball2.missed && F2.t > 0.45 || F2.t > F2.max || speedOf(p) > 2.2 || p.action && !["shoot", "ftshoot"].includes(p.action)) {
       F2.O.out = true;
       p.follow = null;
     }

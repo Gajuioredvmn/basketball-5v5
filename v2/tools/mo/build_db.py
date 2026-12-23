@@ -32,7 +32,10 @@ def main():
     for n, a, b, e in (('xBring', 162, 476, 'R188 R206 R246 R266 R297 R313 R344 R362 R395 R413 R456 R470'), ('xShield', 40, 192, 'R63 R88 R110 R121 R143 R153 R175 R188'), ('xSize', 190, 446, 'R207 R224 R248 R268 R291 L318 L347 R356 R379 R389 R417 R427')): c, cal = load_t2(n); add(n, c, cal, a, b, sets='D', ev=parse(e, len(c.D)))   # 慢慢運球過半場、護球、原地換手
     for n, a, b in (('iRest1', 0, None), ('iTalk', 380, None), ('eRef', 170, None)): c, cal = load_t2(n); add('w_' + n, c, cal, a, b, sets='W')   # 死球時的放鬆站姿
     for n in E102: D(n)
-    for n in ('06_02', '06_03', '06_04', '06_05', '06_06', '06_07', '06_08', '06_09', '06_10', '06_11', '06_12'): D(n)
+    import author
+    def crouch(o, dy, tilt): author.hands(o, low=[(0, dy), (len(o.D), dy)], pitch=[(0, tilt), (len(o.D), tilt)])   # 這幾段的演員站得太直：骨盆壓低、膝蓋彎、上身微微前傾，腳步不變
+    crouch(next(e['c'] for e in ALL if e['name'] == 'xBring'), .075, 4)
+    for n in ('06_02', '06_03', '06_04', '06_05', '06_06', '06_07', '06_08', '06_09', '06_10', '06_11', '06_12'): D(n); crouch(ALL[-1]['c'], .072, 4)
     c = cmu('06_13'); o = clean(c, cal_of('06_13'), fps=60); evs = []; t = 0
     while t < len(o.D) - 120:   # 花式運球：分段推定
         s = Clip('x', 60, o.D[t:], o.hips[t:]); q, ev = dp(s)
@@ -40,12 +43,11 @@ def main():
         evs += [(r + t, a, k + t, b) for r, a, k, b in ev]; t = q[-1][0] + t - 4 if len(q) > 1 else t + 120
     evs.sort(); add('06_13', c, cal_of('06_13'), sets='D', ev=evs)
     for p in ('013_018pickle_run_3', '013_018pickle_run2_3', 'pick2run_3', 'lrun_1', 'pick2rrun_2', '040_018pickle_rturnover_30', 'llegturn_35', '044_006pickle_lleg_2', '045_017pickle_lleg_008', 'pick2back_7'): c = sm(p); add(p, c, smcal(), sets='D', ev=[tuple(int(x) if not isinstance(x, str) else x for x in e) for e in sm_events(c)])
-    F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H')
-    import actions; actions.build(add, cmu, cal_of, sm, smcal)
+    F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); crouch(ALL[-1]['c'], .06, 3); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H'); crouch(ALL[-1]['c'], .06, 3)
+    import actions; actions.build(add, cmu, cal_of, sm, smcal); import sig; sig.build(ALL)
     import ambient; ambient.build(add, cmu, cal_of)
     add('lg1', cmu('102_17'), cal_of('102_17'), sets='M', ev=[(32, 'L', 41, 'L'), (51, 'L', 60, 'R'), (73, 'R', 81, 'R')])   # 跑動胯下：同一段動作，球提早從兩腿張開時穿過
     # crossover：腳步取自真人側切／生成的低姿勢變向，手與球依照教學重編（先往持球手那側騙、壓低、球過膝蓋以下、外側腳蹬出去）
-    import author
     def mv(name, src, a, b, fn, ev, mir=False, **kw):
         c, cal = load_t2(src) if src[0] == 'x' else (cmu(src), cal_of(src)); add(name, c, cal, a, b, sets='M', ev=ev, trim=2); o = ALL[-1]['c']
         if mir: author.mirror(o)

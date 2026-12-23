@@ -4,13 +4,20 @@ const DUNKS = { one: ['單手灌籃', 7.0], two: ['雙手暴扣', 7.4], windmill
 const RIMV = s => V3(s * BASKET_X, RIM_H, 0);
 const DCLIP = { one: ['gd1', 'gd2'], two: ['gd6'], windmill: ['gd3'], '360': ['gd4'], reverse: ['gd5'] };
 function runDunk(p) {
-  const s = S.attack[p.team], rim = RIMV(s), style = p.forceStyle || (Math.random() < 0.6 ? 'one' : 'two'), lat = p.pos.z * s, left = Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0; let K = p.appr && p.dkpick && p.dkpick.style === style ? p.dkpick : null; p.forceStyle = null;
-  if (!K) for (const n of DCLIP[style]) { const U = glParam(n), mir = U.two ? lat < 0 : left !== !!U.left, P = pathPlan(p, n, mir, rim, U), c = P.cost + rand(0, 0.6); if (!K || c < K.c) K = { n, U, mir, P, c, style }; } else K.P = pathPlan(p, K.n, K.mir, rim, K.U);
-  const { n, U, mir, P } = K; p.dkpick = K; if (approach(p, P, () => { p.forceStyle = style; runDunk(p); })) return; p.dkpick = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, scale: clamp(P.sc, 0.72, 1.24), rate: U.rate }, style, P);
+  const s = S.attack[p.team], rim = RIMV(s), lat = p.pos.z * s, left = Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0; let style = p.forceStyle, K = p.appr && p.dkpick && (!style || p.dkpick.style === style) ? p.dkpick : null; p.forceStyle = null;
+  if (!K) {
+    let L; const own = !style && sig(p, 'dD');
+    if (own) { // 招牌灌籃；籃下有人就在空中拉桿再灌；沒人追的快攻偶爾秀大風車、背扣、轉身灌
+      const rg = rimGuard(p), cd = nearestOpp(p)[1], alone = !rg && cd > 2.6, base = Math.abs(p.pos.x - rim.x) < 1.6 && Math.abs(p.pos.z) > 1.6; L = [[own, rg ? 0.5 : 0], [sig(p, 'dE'), rg ? -0.5 : alone ? 0.1 : 0.55]]; if (alone && p.slash) L.push(['gd3', 0.25], ['gd4', 0.45]); if (base || (alone && Math.random() < 0.3)) L.push(['gd5', base ? -0.3 : 0.3]);
+    } else L = (DCLIP[style || (style = Math.random() < 0.6 ? 'one' : 'two')]).map(n => [n, 0]);
+    if (p.forceDK) L = [[sig(p, p.forceDK) || p.forceDK, 0]];
+    for (const [n, w] of L) { const U = glParam(n), j = db.by[n].j, mir = j ? (!!p.lefty) !== (Math.abs(lat) > 2.2 && (lat < 0) !== !!p.lefty && !U.two) : U.two ? lat < 0 : left !== !!U.left, P = pathPlan(p, n, mir, rim, U), c = P.cost + w + rand(0, 0.6); if (!K || c < K.c) K = { n, U, mir, P, c, style: style || (j ? j.lb : { gd3: 'windmill', gd4: '360', gd5: 'reverse' }[n]) || 'one' }; }
+  } else K.P = pathPlan(p, K.n, K.mir, rim, K.U);
+  const { n, U, mir, P } = K; p.dkpick = K; if (approach(p, P, () => runDunk(p))) return; p.dkpick = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, scale: clamp(P.sc, 0.72, 1.24), rate: U.rate }, K.style, P);
 }
-function standDunk(p) { const s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam('gd7'), ux = Math.sin(yaw), uz = Math.cos(yaw), T = V3(s * BASKET_X + ux * U.along * p.scale - uz * U.right * p.scale, 0, uz * U.along * p.scale + ux * U.right * p.scale); p.forceStyle = null; if (p.drib) pickUp(p); dunkGo(p, 'gd7', { mir: false, from: 6, tgt: { x: T.x, z: T.z, yaw: yaw + U.yaw * D2R }, rate: U.rate }, 'two', { T, ux, uz }); }
+function standDunk(p) { const own = sig(p, 'dS'), n = own || 'gd7', mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T = V3(s * BASKET_X + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale); p.forceStyle = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: own ? U.from[0] + 1 : 6, tgt: { x: T.x, z: T.z, yaw: yaw + U.yaw * D2R * sg }, rate: U.rate }, own ? db.by[n].j.lb : 'two', { T, ux, uz }); }
 function dunkGo(p, clip, o, style, P) {
-  const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.2 - p.reach, peak = A0.airPeak(clip), hs = clamp(need / peak, 0.92, 2.3), U = GL[clip]; p.shotKind = 'dunk'; p.released = false; p.sh = null;
+  const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.2 - p.reach, peak = A0.airPeak(clip), hs = clamp(need / peak, 0.92, 2.3), U = glOf(clip); p.shotKind = 'dunk'; p.released = false; p.sh = null;
   const hand = !!U.left !== !!o.mir ? 0 : 1, two = !!U.two, A = act(p, 'dunk', clip, { ...o, key: 'rel', gain: 1.6, hs, on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; p.A.fix = null; } }); A.maxWarp = 4;
   p.dunk = { style, hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim }; const e = A.ev;
   // 球跟著真人的手，快到籃框時修正到籃框正上方，再往下扣進去

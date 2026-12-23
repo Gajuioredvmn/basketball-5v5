@@ -55,7 +55,8 @@ function castStart(L) {
 }
 function castTick(dt) {
   if (S.paused) { if (CA.cur) { if (CA.cur.h) voice.stop(CA.cur.h); CA.cur = null; CA.q.length = 0; } return; }
-  CA.t += S.slowmo > 0 && !MANUAL ? dt / 0.4 : dt; const Q = CA.q; // 慢動作時語音照正常速度播 for (let i = Q.length - 1; i >= 0; i--) if (CA.t - Q[i].t0 > Q[i].ttl) Q.splice(i, 1);
+  CA.t += S.slowmo > 0 && !MANUAL ? dt / 0.4 : dt;   // 慢動作時語音照正常速度播
+  const Q = CA.q; for (let i = Q.length - 1; i >= 0; i--) if (CA.t - Q[i].t0 > Q[i].ttl) Q.splice(i, 1);
   const c = CA.cur; let n = null; for (const L of Q) if (!n || L.pri > n.pri) n = L;
   if (c) {
     const left = c.end - CA.t, done = left <= (c.L.o.then ? 0.1 : 0);
@@ -70,8 +71,8 @@ const SIDE = (list, pr, o) => [list, { side: true, pr, pri: 3, ttl: 0.5, ...o }]
 
 // ---------- 什麼時候講什麼 ----------
 // 重要程度：1 傳導球權、2 招式與比數、3 出手與接話、4 籃板犯規、5 沒進與抄截、6 得分與火鍋、7 節次與勝負
-const PB = { hot: {}, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0 };
-function pbpReset() { castReset(); PB.hot = {}; PB.last10 = false; PB.ten = PB.run = PB.close = -99; PB.shot = null; PB.ibn = 0; PB.sc = false; }
+const PB = { hot: {}, p10: {}, fillT: 0, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0 };
+function pbpReset() { castReset(); PB.hot = {}; PB.p10 = {}; PB.fillT = CA.t + 6; PB.last10 = false; PB.ten = PB.run = PB.close = -99; PB.shot = null; PB.ibn = 0; PB.sc = false; }
 function pbpShotUp(p, three) { // 起跳就先喊人，球進或沒進再接下一句
   cast(three ? ['up3:p'] : ['up2:p', 'pull'], { p, pri: 3, ttl: 0.22, pr: three ? 0.85 : 0.62 });
 }
@@ -119,6 +120,14 @@ function pbpMiss() { // 沒進（籃外空心另外喊）
   const q = PB.shot, p = q.shooter; q.said = true; PB.shot = null; PB.hot[p.name] = 0;
   if (q.kind === 'ft') cast(['ftout'], { pri: 5, ttl: 0.6, pr: 0.9 }); else cast([q.kind === 'jump' && !ball.rimTouched && ball.boardT < -0.8 ? 'air' : 'miss'], { pri: 5, ttl: 0.5, pr: 0.85, then: [SIDE(['km'], 0.12, { cd: 25 })] });
 }
+// 冷場：多半由旁邊的搭檔依照場上狀況分析一句，主播偶爾接話；有人得分破十也會提
+function pbpFill(h, u) {
+  if ((PB.fillT || 0) > CA.t) return; PB.fillT = CA.t + rand(3.4, 5.5); const m = Math.abs(S.score[0] - S.score[1]), tot = S.score[0] + S.score[1], sd = VO.side.some(v => VO.P[v + '_s']) || !VO.P[VO.main + '_g'], k = [];
+  if (h.st.pts >= 10 && !PB.p10[h.name]) { PB.p10[h.name] = 1; cast(['pt10:p'], { p: h, pri: 1, ttl: 0.4, then: [SIDE(['k3', 'kr'], 0.7, { pri: 2 })] }); return; }
+  if (Math.random() < (sd ? 0.24 : 0.5)) { cast(u > 5 ? ['look', 'swing'] : ['fill'], { pri: 1, ttl: 0.4, cd: 9, cdk: 'look' }); return; }
+  if (tot >= 24 && m <= 4) k.push('kg'); if (m >= 12) k.push('ku'); if (S.quarter >= 3) k.push('ke'); if (Math.max(...S.run) >= 7) k.push('kn'); k.push('kz', 'kz', 'kz'); if (Math.random() < 0.3) k.push('fill');
+  cast(k, { pri: 1, ttl: 0.4, side: sd, then: sd ? [[['kr'], { pri: 2, ttl: 0.8, pr: 0.35 }]] : [] });
+}
 // 每格檢查：過半場、切入、最後幾秒、貼身防守、冷場時補一句
 function pbpTick(dt) {
   castTick(dt); const live = S.phase === 'live'; if (S.paused || !(live || S.phase === 'ft')) { PB.tight = 0; PB.shot = null; return; }
@@ -134,5 +143,5 @@ function pbpTick(dt) {
   if (h.drib && !h.post && !h.action && u > 3 && d < 7.4 && d > 2.6 && v > 3.7 && ((basketX(h.team) - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / Math.max(0.1, d * v) > 0.8) cast(['drive:p'], { p: h, pri: 2, ttl: 0.3, pr: 0.5, cd: 7, cdk: 'dr' });
   if (h.post && !h._ps) { h._ps = 1; cast(['post'], { pri: 2, ttl: 0.8, pr: 0.6, cd: 14 }); } else if (!h.post) h._ps = 0;
   PB.tight = nearestOpp(h)[1] < 0.95 && S.fc ? PB.tight + dt : 0; if (PB.tight > 2) { PB.tight = -6; cast(['tight'], { pri: 1, ttl: 0.5, pr: 0.6, cd: 25 }); }
-  if (!CA.cur && !CA.q.length && CA.t - CA.free > 7) cast(['fill', 'swing'], { pri: 1, ttl: 0.3, cd: 18, cdk: 'fill', side: Math.random() < 0.5, then: [SIDE(['kr'], 0.6, { pri: 2 })] });
+  if (!CA.cur && !CA.q.length && CA.t - CA.free > 2.2 && ball.state === 'held' && S.shotClock > 7 && !S.clutch) pbpFill(h, u);
 }
