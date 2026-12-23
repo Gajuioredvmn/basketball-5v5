@@ -1817,19 +1817,21 @@ function updatePhoto(p, dt) {
 const desk = [['rf', -2.95, 0xffffff], ['co2', 2.95, 0xf2e8e0]].map(([m, x, tone]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'desk', tone }); p.dt = rand(0, 5); return p; });
 function updateDesk(p, dt) {
   if (!ambOn(p)) { const n = pickW([['dType', 3], ['dTalk', S.phase === 'live' ? 0.5 : 2]], null), first = !p.amb; seq(p, n, { hipY: 0.79 - (n === 'dType' ? 0.6 : 0.645) * p.A.k, tgt: { x: p.home.x, z: p.home.z, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 180)) : 0 }); if (first) p.A.an.fresh = true; }
-  p.dt -= dt; if (p.dt < 0) { p.eye = !p.eye; p.dt = p.eye ? rand(3, 7) : rand(0.8, 2.2); } p.A.look = p.eye ? ball.pos : null; stepActor(p, dt);
+  p.dt -= dt; if (p.dt < 0) { p.eye = !p.eye; p.dt = p.eye ? rand(3, 7) : rand(0.8, 2.2); } p.A.look = p.eye ? ball.pos : null; stepActor(p, dt); if (!p.fg) { p.fg = true; fgAdd(p); }
 }
 // ---- 轉播台：主播明峰（中）、來賓阿翔（左）、球評雅琪（右）；西裝外套、耳機麥克風。講話的人比手勢、點頭，其他人轉頭看他或看球，好球一起叫 ----
 const crew = [
-  ['q8', 'C', -1.12, { jacket: 0x59636f, shirt: 0x17191e, btn: 0x2a2d33, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 0xc08b69 }],
+  ['q8', 'C', -0.98, { jacket: 0x59636f, shirt: 0x17191e, btn: 0x2a2d33, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 0xc08b69 }],
   ['rf', 'A', 0, { jacket: 0x1a2747, shirt: 0xeef0f4, tie: 0x8c1522, cuffs: true, square: 0xf2f2f2, lapel: 1.16, skin: 0xd6a685 }],
-  ['ch2', 'D', 1.12, { jacket: 0xe4dac8, shirt: 0x16171c, btn: 0x8d7a5c, bust: 0.026, waist: 0.10, sleeve: 0.88, lw: 0.92, neckline: 0.060, high: 0.024, lapel: 0.97, skin: 0xe0b495, hair: true }],
+  ['ch2', 'D', 0.98, { jacket: 0xe4dac8, shirt: 0x16171c, btn: 0x8d7a5c, bust: 0.026, waist: 0.10, sleeve: 0.88, lw: 0.92, neckline: 0.060, high: 0.024, lapel: 0.97, skin: 0xe0b495, hair: true }],
 ].map(([m, v, x, wear]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'caster', v, wear, pri: 0x202228, trim: 0x202228 }); p.eye = V3(); p.gz = 0; p.ph = rand(0, 9); return p; });
 // 第一次坐定後照著坐姿裁衣服（只做一次）
 function dress(p) {
   const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m);
-  b.m0.geometry = trimBody(b.m0.geometry, s.hide); b.m1.geometry = trimBody(b.m1.geometry, s.hide); p.dressed = m; p.fit = s;
+  b.m0.geometry = trimBody(b.m0.geometry, s.hide); b.m1.geometry = trimBody(b.m1.geometry, s.hide); p.dressed = m; p.fit = s; fgAdd(p);
 }
+// 轉播台近景的前景：主播、記錄台人員、耳機
+function fgAdd(p) { for (const m of p.A.body.group.children) m.layers.enable(3); if (!stage.fg.includes(p.A.body.group)) stage.fg.push(p.A.body.group); if (!stage.fg.includes(PROPS.head)) { PROPS.head.layers.enable(3); stage.fg.push(PROPS.head); } }
 const headOf = (p, o) => { const P = p.A.body.P, k = BN.Head * 3; return o.set(P[k], P[k + 1] + 0.08, P[k + 2]); }, _hd = V3();
 const TKG = { A: ['tkA', 'tkC', 'tkB', 'tkD', 'tkF'], C: ['tkB', 'tkE', 'tkA', 'tkD', 'tkC'], D: ['tkG', 'tkA', 'tkC', 'tkF', 'tkB'] }, seatY = (p, n) => 0.835 - (0.127 + (db.by[n].sit || 0.6)) * p.A.k;   // 坐高：手腕剛好在桌面上
 function updateCaster(p, dt) {
@@ -1929,7 +1931,7 @@ function faceStaff(p, dt) {
 // 主播：講話時嘴型對著台詞，表情看內容；聽別人講時會笑、點頭、思考
 const TALKFACE = t => LAUGH.test(t) ? pick(['laugh', 'joy']) : /？/.test(t) ? pick(['huh', 'awe', 'think', 'soft']) : /漂亮|太強|厲害|精彩|好球|帥/.test(t) ? pick(['joy', 'wow', 'grin']) : /可惜|糟|麻煩|失誤|受傷|不妙/.test(t) ? pick(['worry', 'oops', 'disbelief', 'press']) : /！/.test(t) ? pick(['joy', 'awe', 'shout', 'grin']) : pick(['soft', 'smile', 'stern', 'think', 'calm', 'nod']);
 function faceCaster(p, dt) {
-  const F = p.face, s = speaking(p.v); if (s) { const t = VTXT[s.key] || (s.key.startsWith('Tb') ? (TD.B[p.v] || [])[+s.key.slice(3)] : '') || ''; if (s !== p.fsaid) { p.fsaid = s; p.lip = mouthOf(t); const y = s.key.startsWith('Ty'); F.ev = null; emo(p, y ? pick(['wow', 'scream', 'shock', 'joy', 'laugh']) : LAUGH.test(t) ? 'laugh' : TALKFACE(t), Math.max(0.7, s.dur), y ? 3 : 2); p.fmT = s.dur; } const E = s.h && s.h.env, tt = CA.t - s.t0 + 0.04, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round(tt * 40)))] : 0.45 + 0.4 * Math.sin(tt * 9); F.talk = { s: p.lip, t: tt, d: s.dur, a: clamp((q - 0.06) * 1.7) }; return; }
+  const F = p.face, s = speaking(p.v); if (s) { const t = VTXT[s.key] || (s.key.startsWith('Tb') ? (TD.B[p.v] || [])[+s.key.slice(3)] : '') || ''; if (s !== p.fsaid) { p.fsaid = s; p.lip = mouthOf(t); const y = s.key.startsWith('Ty'); F.ev = null; const lf = !y && LAUGH.test(t); emo(p, y ? pick(['wow', 'scream', 'shock', 'joy', 'laugh']) : lf ? 'laugh' : TALKFACE(t), lf ? Math.min(1.5, s.dur) : Math.max(0.7, s.dur), y ? 3 : 2); F.base = lf ? 'smile' : pick(['soft', 'calm', 'smile']); F.amt = 1; p.fmT = s.dur; } const E = s.h && s.h.env, tt = CA.t - s.t0 + 0.04, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round(tt * 40)))] : 0.45 + 0.4 * Math.sin(tt * 9); F.talk = { s: p.lip, t: tt, d: s.dur, a: clamp((q - 0.06) * 1.7, 0, 1) }; return; }
   F.talk = null; if (p.fmT > 0) return; p.fmT = rand(1.4, 3.4); const o = crew.find(q => q !== p && speaking(q.v)); F.base = o ? pick(['soft', 'nod', 'smile', 'think', 'awe', 'smirk']) : S.phase === 'live' && ball.state === 'shot' ? pick(['awe', 'aim']) : pick(['soft', 'calm', 'focus', 'smile', 'think']); F.amt = rand(0.8, 1);
 }
 const FACES_ = () => [...roster[0], ...roster[1], ...staff];
@@ -2217,8 +2219,8 @@ const BC = { k: 'all', t: 0, v: null };
 function boothCam(dt) {
   if (!S.boothOn) { BC.k = 'all'; BC.t = 0; BC.v = null; } BC.t += dt; const z0 = -(HZ + 2.42), s = crew.find(p => { const q = speaking(p.v); return q && q.dur > 1 && q.key[1] !== 'y' && q.key[1] !== 'b' && CA.t - q.t0 > 0.12; });
   if (s && s.v !== BC.v) { if (BC.t > (BC.k === 'all' ? 4.2 : 2.4)) { const r = Math.random(); BC.k = BC.k !== 'all' && r < 0.4 ? 'all' : r < 0.72 ? s.v : s.v === 'A' ? pick(['C2', 'D2']) : s.v + '2'; BC.t = 0; } BC.v = s.v; } else if (BC.t > 7 && BC.k !== 'all') { BC.k = 'all'; BC.t = 0; }
-  const k = BC.k, u = Math.min(1, BC.t / 7), X = v => crew.find(p => p.v === v).home.x, one = k.length === 1, x = k === 'all' ? 0 : one ? X(k) : X(k[0]) / 2, w = k === 'all' ? 4.5 : one ? 2.1 : 3.0, d = k === 'all' ? 4.6 : one ? 2.9 : 3.6;
-  camera.position.set(x * (one ? 0.62 : 0.8) + lerp(-0.12, 0.12, u) * (one ? 0.5 : 1.4), one ? 1.36 : 1.5, z0 + d); camLook.set(x, one ? headOf(crew.find(p => p.v === k), _hd).y - 0.2 : 1.1, z0); camera.lookAt(camLook); setFov(w * lerp(1, 0.965, u), d, one ? 1.0 : 1.35); stage.blur(one ? 2.6 : 1.7); CAM.x = 0; CAM.yaw = 0; CAM.cut = true;
+  const k = BC.k, u = Math.min(1, BC.t / 7), X = v => crew.find(p => p.v === v).home.x, one = k.length === 1, x = k === 'all' ? 0 : one ? X(k) : X(k[0]) / 2, w = k === 'all' ? 3.9 : one ? 2.0 : 2.8, d = k === 'all' ? 4.4 : one ? 2.9 : 3.5;
+  camera.position.set(x * (one ? 0.62 : 0.8) + lerp(-0.12, 0.12, u) * (one ? 0.5 : 1.4), one ? 1.36 : 1.5, z0 + d); camLook.set(x, one ? headOf(crew.find(p => p.v === k), _hd).y - 0.17 : 1.12, z0); camera.lookAt(camLook); setFov(w * lerp(1, 0.965, u), d, one ? 0.92 : 1.2); stage.blur(one ? 4.6 : k === 'all' ? 3.0 : 3.8); CAM.x = 0; CAM.yaw = 0; CAM.cut = true;
 }
 function updateCamera(dt) {
   if (boothTime()) { boothCam(dt); S.boothOn = true; return; } if (S.boothOn) { S.boothOn = false; stage.blur(0); }

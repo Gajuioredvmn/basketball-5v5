@@ -89,19 +89,21 @@ function updatePhoto(p, dt) {
 const desk = [['rf', -2.95, 0xffffff], ['co2', 2.95, 0xf2e8e0]].map(([m, x, tone]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'desk', tone }); p.dt = rand(0, 5); return p; });
 function updateDesk(p, dt) {
   if (!ambOn(p)) { const n = pickW([['dType', 3], ['dTalk', S.phase === 'live' ? 0.5 : 2]], null), first = !p.amb; seq(p, n, { hipY: 0.79 - (n === 'dType' ? 0.6 : 0.645) * p.A.k, tgt: { x: p.home.x, z: p.home.z, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 180)) : 0 }); if (first) p.A.an.fresh = true; }
-  p.dt -= dt; if (p.dt < 0) { p.eye = !p.eye; p.dt = p.eye ? rand(3, 7) : rand(0.8, 2.2); } p.A.look = p.eye ? ball.pos : null; stepActor(p, dt);
+  p.dt -= dt; if (p.dt < 0) { p.eye = !p.eye; p.dt = p.eye ? rand(3, 7) : rand(0.8, 2.2); } p.A.look = p.eye ? ball.pos : null; stepActor(p, dt); if (!p.fg) { p.fg = true; fgAdd(p); }
 }
 // ---- 轉播台：主播明峰（中）、來賓阿翔（左）、球評雅琪（右）；西裝外套、耳機麥克風。講話的人比手勢、點頭，其他人轉頭看他或看球，好球一起叫 ----
 const crew = [
-  ['q8', 'C', -1.12, { jacket: 0x59636f, shirt: 0x17191e, btn: 0x2a2d33, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 0xc08b69 }],
+  ['q8', 'C', -0.98, { jacket: 0x59636f, shirt: 0x17191e, btn: 0x2a2d33, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 0xc08b69 }],
   ['rf', 'A', 0, { jacket: 0x1a2747, shirt: 0xeef0f4, tie: 0x8c1522, cuffs: true, square: 0xf2f2f2, lapel: 1.16, skin: 0xd6a685 }],
-  ['ch2', 'D', 1.12, { jacket: 0xe4dac8, shirt: 0x16171c, btn: 0x8d7a5c, bust: 0.026, waist: 0.10, sleeve: 0.88, lw: 0.92, neckline: 0.060, high: 0.024, lapel: 0.97, skin: 0xe0b495, hair: true }],
+  ['ch2', 'D', 0.98, { jacket: 0xe4dac8, shirt: 0x16171c, btn: 0x8d7a5c, bust: 0.026, waist: 0.10, sleeve: 0.88, lw: 0.92, neckline: 0.060, high: 0.024, lapel: 0.97, skin: 0xe0b495, hair: true }],
 ].map(([m, v, x, wear]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'caster', v, wear, pri: 0x202228, trim: 0x202228 }); p.eye = V3(); p.gz = 0; p.ph = rand(0, 9); return p; });
 // 第一次坐定後照著坐姿裁衣服（只做一次）
 function dress(p) {
   const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m);
-  b.m0.geometry = trimBody(b.m0.geometry, s.hide); b.m1.geometry = trimBody(b.m1.geometry, s.hide); p.dressed = m; p.fit = s;
+  b.m0.geometry = trimBody(b.m0.geometry, s.hide); b.m1.geometry = trimBody(b.m1.geometry, s.hide); p.dressed = m; p.fit = s; fgAdd(p);
 }
+// 轉播台近景的前景：主播、記錄台人員、耳機
+function fgAdd(p) { for (const m of p.A.body.group.children) m.layers.enable(3); if (!stage.fg.includes(p.A.body.group)) stage.fg.push(p.A.body.group); if (!stage.fg.includes(PROPS.head)) { PROPS.head.layers.enable(3); stage.fg.push(PROPS.head); } }
 const headOf = (p, o) => { const P = p.A.body.P, k = BN.Head * 3; return o.set(P[k], P[k + 1] + 0.08, P[k + 2]); }, _hd = V3();
 const TKG = { A: ['tkA', 'tkC', 'tkB', 'tkD', 'tkF'], C: ['tkB', 'tkE', 'tkA', 'tkD', 'tkC'], D: ['tkG', 'tkA', 'tkC', 'tkF', 'tkB'] }, seatY = (p, n) => 0.835 - (0.127 + (db.by[n].sit || 0.6)) * p.A.k;   // 坐高：手腕剛好在桌面上
 function updateCaster(p, dt) {

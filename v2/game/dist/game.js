@@ -46280,6 +46280,13 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         ll *= ll > 0 ? 0.25 : 1;
       }
       const lid = clamp2(g("lid") + Math.max(0, -this.gy) * 0.22, 0, 1), cl = Math.max(lid, bl);
+      if (!(jw + ur + ll + co + bi + bo + cu + sm + pf + this.gx + this.gy + cl < 99)) {
+        v.fill(0);
+        this.gx = this.gy = 0;
+        this.talk = null;
+        for (const q2 of E) q2.set(0, 0, 0, 0);
+        return;
+      }
       E[0].set(cl, Math.max(cl, g("wk")), clamp2(g("sq") + nz(0.4, 0.9) * 0.04, 0, 1), clamp2(g("wd") - bl, 0, 1));
       E[1].set(bi, bo, clamp2(g("fu"), 0, 1.2), g("as"));
       E[2].set(clamp2(jw, 0, 1.1), 0, cu, co);
@@ -48207,7 +48214,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       U.leds.push(t);
       return o;
     };
-    const tz = -(HZ + 1.95);
+    const tz = -(HZ + 1.95), n0 = scene2.children.length;
     add2(new BoxGeometry(6.9, 0.76, 0.62), dark, 0, 0.38, tz);
     add2(new BoxGeometry(7, 0.04, 0.72), M({ color: 2764085, roughness: 0.4 }), 0, 0.78, tz);
     led(U.ads[0], 6.86, 0.66, 0, 0.39, tz + 0.315, 0, 0.84);
@@ -48216,7 +48223,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       sc.rotation.x = 0.25;
     }
     const paper = M({ color: 15855592, roughness: 0.9 }), cup = M({ color: 16185078, roughness: 0.5 }), red = M({ color: 11735595, roughness: 0.5 });
-    for (const [i2, x2] of [-1.12, 0, 1.12].entries()) {
+    for (const [i2, x2] of [-0.98, 0, 0.98].entries()) {
       for (let k = 0; k < 2; k++) {
         const q = add2(new BoxGeometry(0.21, 4e-3, 0.297), paper, x2 + (k ? 0.13 : -0.09), 0.803 + k * 3e-3, tz - 0.1 + k * 0.02);
         q.rotation.y = [0.12, -0.2, 0.06, -0.1, 0.22, -0.05][i2 * 2 + k];
@@ -48224,6 +48231,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       add2(new CylinderGeometry(0.036, 0.029, 0.1, 18), cup, x2 + (i2 === 1 ? 0.36 : -0.34), 0.85, tz + 0.06);
       add2(new CylinderGeometry(0.0365, 0.0345, 0.035, 18), red, x2 + (i2 === 1 ? 0.36 : -0.34), 0.85, tz + 0.06);
     }
+    U.fg = scene2.children.slice(n0);
+    for (const o of U.fg) o.layers.enable(3);
     for (const s of [-1, 1]) {
       for (const [z, w] of [[4.1, 4.4], [-4.1, 4.4]]) {
         const o = led(U.ads[1], w, 0.62, s * (HX + 2.52), 0.34, z, -s * Math.PI / 2, w / 8.2);
@@ -48437,7 +48446,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const rt = new WebGLRenderTarget(512, 256, { minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: 0, type: HalfFloatType }), mc = new PerspectiveCamera(), bias = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), v1 = new Vector3(), v2 = new Vector3(), up = new Vector3();
     FU.uRefl.value = rt.texture;
     mc.layers.set(1);
-    for (const l of [hemi, key, back, side]) l.layers.enable(1);
+    for (const l of [hemi, key, back, side]) {
+      l.layers.enable(1);
+      l.layers.enable(3);
+    }
     let q = quality;
     const lod = [];
     const sr = renderer2.shadowMap.render;
@@ -48498,8 +48510,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       setScore(d) {
         jumbo.score(d);
       },
+      fg: U.fg,
+      dof: 0,
       blur(v) {
-        U.uBlur.value = v;
+        S2.dof = v;
       },
       cheer(l) {
         cheerTo = Math.max(cheerTo, l);
@@ -48607,6 +48621,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         bg.attributes.aA.needsUpdate = true;
       },
       render(camera2) {
+        if (S2.dof > 0) {
+          renderDof(camera2);
+          return;
+        }
         U.near(camera2.position.z < 11.3);
         if (S2.look) jumbo.feed(renderer2, camera2, S2.look);
         if (FU.uReflK.value > 0) {
@@ -48643,6 +48661,45 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         renderer2.render(scene2, camera2);
       }
     };
+    let D2 = null;
+    function renderDof(camera2) {
+      const z = renderer2.getDrawingBufferSize(new Vector2()), w = Math.max(200, Math.round(z.x / 2.6)), h = Math.max(90, Math.round(z.y / 2.6));
+      if (!D2) {
+        const o2 = { type: HalfFloatType, samples: 0 }, V2 = "varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }", q2 = new Mesh(new PlaneGeometry(2, 2));
+        q2.frustumCulled = false;
+        const sc = new Scene();
+        sc.add(q2);
+        D2 = { a: new WebGLRenderTarget(w, h, o2), b: new WebGLRenderTarget(w, h, o2), q: q2, sc, cam: new Camera(), blur: new ShaderMaterial({ uniforms: { t: { value: null }, r: { value: new Vector2() } }, vertexShader: V2, depthTest: false, depthWrite: false, fragmentShader: "uniform sampler2D t; uniform vec2 r; varying vec2 v; void main(){ vec3 s = vec3(0.); float n = 0.; for (int i = 0; i < 34; i++) { float f = sqrt((float(i) + .5) / 34.), a = float(i) * 2.39996; vec3 c = min(texture2D(t, v + vec2(cos(a), sin(a)) * f * r).rgb, vec3(3.)); float k = 1. + dot(c, vec3(.35)); s += c * k; n += k; } gl_FragColor = vec4(s / n, 1.); }" }), comp: new ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: V2, depthTest: false, depthWrite: false, fragmentShader: "uniform sampler2D t; varying vec2 v; void main(){ vec2 q = v - .5; gl_FragColor = vec4(texture2D(t, v).rgb * .86 * (1. - dot(q, q) * .35), 1.); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }" }) };
+      }
+      if (D2.a.width !== w || D2.a.height !== h) {
+        D2.a.setSize(w, h);
+        D2.b.setSize(w, h);
+      }
+      const hid = S2.fg.filter((o2) => o2.visible), au = renderer2.shadowMap.autoUpdate, ac = renderer2.autoClear, bg2 = scene2.background, lm = camera2.layers.mask;
+      for (const o2 of hid) o2.visible = false;
+      renderer2.shadowMap.autoUpdate = false;
+      renderer2.setRenderTarget(D2.a);
+      renderer2.render(scene2, camera2);
+      for (const o2 of hid) o2.visible = true;
+      D2.q.material = D2.blur;
+      D2.blur.uniforms.t.value = D2.a.texture;
+      D2.blur.uniforms.r.value.set(S2.dof * 52e-4 * h / w, S2.dof * 52e-4);
+      renderer2.setRenderTarget(D2.b);
+      renderer2.render(D2.sc, D2.cam);
+      D2.q.material = D2.comp;
+      D2.comp.uniforms.t.value = D2.b.texture;
+      renderer2.setRenderTarget(null);
+      renderer2.render(D2.sc, D2.cam);
+      scene2.background = null;
+      renderer2.autoClear = false;
+      renderer2.clearDepth();
+      camera2.layers.set(3);
+      renderer2.shadowMap.autoUpdate = au;
+      renderer2.render(scene2, camera2);
+      camera2.layers.mask = lm;
+      scene2.background = bg2;
+      renderer2.autoClear = ac;
+    }
     function stepNet(n, dt, ball3) {
       const geo = n.net.geometry, pos = geo.attributes.position, base = n.net.userData.base, cy = RIM_H - 0.235, bx = ball3.pos.x - n.s * BASKET_X, by = ball3.pos.y - cy, bz = ball3.pos.z, ins = hyp(bx, bz) < RIM_R + 0.05 && by < 0.35 && by > -0.45;
       if (ins && ball3.vel.y < 0 && n.t < 0.6) n.t = 0.9;
@@ -55095,11 +55152,15 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     p.A.look = p.eye ? ball2.pos : null;
     stepActor(p, dt);
+    if (!p.fg) {
+      p.fg = true;
+      fgAdd(p);
+    }
   }
   var crew = [
-    ["q8", "C", -1.12, { jacket: 5858159, shirt: 1513758, btn: 2764083, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 12618601 }],
+    ["q8", "C", -0.98, { jacket: 5858159, shirt: 1513758, btn: 2764083, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 12618601 }],
     ["rf", "A", 0, { jacket: 1713991, shirt: 15659252, tie: 9180450, cuffs: true, square: 15921906, lapel: 1.16, skin: 14067333 }],
-    ["ch2", "D", 1.12, { jacket: 14998216, shirt: 1447708, btn: 9271900, bust: 0.026, waist: 0.1, sleeve: 0.88, lw: 0.92, neckline: 0.06, high: 0.024, lapel: 0.97, skin: 14726293, hair: true }]
+    ["ch2", "D", 0.98, { jacket: 14998216, shirt: 1447708, btn: 9271900, bust: 0.026, waist: 0.1, sleeve: 0.88, lw: 0.92, neckline: 0.06, high: 0.024, lapel: 0.97, skin: 14726293, hair: true }]
   ].map(([m, v, x2, wear]) => {
     const p = makeStaff(m, x2, -(HZ + 2.42), 0, { kind: "caster", v, wear, pri: 2105896, trim: 2105896 });
     p.eye = V32();
@@ -55121,6 +55182,15 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     b.m1.geometry = trimBody(b.m1.geometry, s.hide);
     p.dressed = m;
     p.fit = s;
+    fgAdd(p);
+  }
+  function fgAdd(p) {
+    for (const m of p.A.body.group.children) m.layers.enable(3);
+    if (!stage.fg.includes(p.A.body.group)) stage.fg.push(p.A.body.group);
+    if (!stage.fg.includes(PROPS.head)) {
+      PROPS.head.layers.enable(3);
+      stage.fg.push(PROPS.head);
+    }
   }
   var headOf = (p, o) => {
     const P = p.A.body.P, k = B.Head * 3;
@@ -55571,11 +55641,14 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         p.lip = mouthOf(t);
         const y = s.key.startsWith("Ty");
         F2.ev = null;
-        emo(p, y ? pick2(["wow", "scream", "shock", "joy", "laugh"]) : LAUGH.test(t) ? "laugh" : TALKFACE(t), Math.max(0.7, s.dur), y ? 3 : 2);
+        const lf = !y && LAUGH.test(t);
+        emo(p, y ? pick2(["wow", "scream", "shock", "joy", "laugh"]) : lf ? "laugh" : TALKFACE(t), lf ? Math.min(1.5, s.dur) : Math.max(0.7, s.dur), y ? 3 : 2);
+        F2.base = lf ? "smile" : pick2(["soft", "calm", "smile"]);
+        F2.amt = 1;
         p.fmT = s.dur;
       }
       const E = s.h && s.h.env, tt = CA.t - s.t0 + 0.04, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round(tt * 40)))] : 0.45 + 0.4 * Math.sin(tt * 9);
-      F2.talk = { s: p.lip, t: tt, d: s.dur, a: clamp3((q - 0.06) * 1.7) };
+      F2.talk = { s: p.lip, t: tt, d: s.dur, a: clamp3((q - 0.06) * 1.7, 0, 1) };
       return;
     }
     F2.talk = null;
@@ -56655,12 +56728,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       BC.k = "all";
       BC.t = 0;
     }
-    const k = BC.k, u = Math.min(1, BC.t / 7), X = (v) => crew.find((p) => p.v === v).home.x, one = k.length === 1, x2 = k === "all" ? 0 : one ? X(k) : X(k[0]) / 2, w = k === "all" ? 4.5 : one ? 2.1 : 3, d = k === "all" ? 4.6 : one ? 2.9 : 3.6;
+    const k = BC.k, u = Math.min(1, BC.t / 7), X = (v) => crew.find((p) => p.v === v).home.x, one = k.length === 1, x2 = k === "all" ? 0 : one ? X(k) : X(k[0]) / 2, w = k === "all" ? 3.9 : one ? 2 : 2.8, d = k === "all" ? 4.4 : one ? 2.9 : 3.5;
     camera.position.set(x2 * (one ? 0.62 : 0.8) + lerp2(-0.12, 0.12, u) * (one ? 0.5 : 1.4), one ? 1.36 : 1.5, z0 + d);
-    camLook.set(x2, one ? headOf(crew.find((p) => p.v === k), _hd).y - 0.2 : 1.1, z0);
+    camLook.set(x2, one ? headOf(crew.find((p) => p.v === k), _hd).y - 0.17 : 1.12, z0);
     camera.lookAt(camLook);
-    setFov(w * lerp2(1, 0.965, u), d, one ? 1 : 1.35);
-    stage.blur(one ? 2.6 : 1.7);
+    setFov(w * lerp2(1, 0.965, u), d, one ? 0.92 : 1.2);
+    stage.blur(one ? 4.6 : k === "all" ? 3 : 3.8);
     CAM.x = 0;
     CAM.yaw = 0;
     CAM.cut = true;
