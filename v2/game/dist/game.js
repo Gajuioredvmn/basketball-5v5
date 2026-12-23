@@ -46168,7 +46168,7 @@ void main() {
   var M3 = new Float32Array(3);
   function conform(S2, c, h, f, dist, o = {}) {
     const sg = h ? -1 : 1, H = S2.hand[h], off = c.off, lo = o.lo ?? -0.32, h1 = o.h1 ?? 1.25, h2 = o.h2 ?? 1.7;
-    const nom = o.nom ?? 0.22;
+    const nom = o.nom === void 0 ? 0.22 : o.nom;
     let ox, oy, oz;
     for (let i2 = 1; i2 < 5; i2++) {
       const F3 = H.fg[i2], k2 = F3.k * 3, ax = off[k2], ay = off[k2 + 1], az = off[k2 + 2], bx = off[k2 + 3], by = off[k2 + 4], bz = off[k2 + 5], sp = (1.5 - i2 + 0.7) * f[12] * sg * -1;
@@ -46225,8 +46225,9 @@ void main() {
         if (P2(m) < 0) bad = m;
         else good = m;
       }
-      f[3 + i2] = a;
-      f[7 + i2] = good;
+      const q = o.k ?? 1;
+      f[3 + i2] += (a - f[3 + i2]) * q;
+      f[7 + i2] += (good - f[7 + i2]) * q;
     }
     const F2 = H.fg[0], k = F2.k * 3;
     let best = 0, bd = -9;
@@ -47280,6 +47281,7 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
   }
   var BODY_ = [...LEGS_, ...TORSO_];
   var SELF_ = [0, 1, 2, 3, 6, 7, 10, 11];
+  var RC_ = [[0, 0, 0.012, 0.027], [0, 0, -0.012, 0.027], [0.04, -3e-3, 0.024, 0.022], [0.04, -3e-3, -0.02, 0.022], [0.08, -3e-3, 0.032, 0.019], [0.08, -3e-3, 4e-3, 0.019], [0.08, -3e-3, -0.026, 0.019], [0.115, 0, 0.028, 0.015], [0.12, 0, 0, 0.015], [0.11, 0, -0.03, 0.015], [0.155, 4e-3, 0.018, 0.012], [0.155, 4e-3, -0.012, 0.012]];
   var WL = [0.98, 0.87];
   var AM_ = { rest: 3.6, ready: 6, low: 7, drib: 7.5, recv: 7, hold: 5, tri: 5, free: 5.5 };
   var Actor = class {
@@ -47407,6 +47409,7 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
       this.avoidArms(dt);
       this.selfClear(dt);
       this.limitArms(dt, fresh);
+      if (this.rim) this.rimClear();
       for (let h = 0; h < 2; h++) {
         const W2 = this.wl;
         limitWrist(b.D, h, W2 ? W2[0] : WL[0], W2 ? W2[1] : WL[1]);
@@ -47428,7 +47431,7 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
           conform(S2, c, h, body.fp[h], (x3, y2, z2) => {
             qrot(L, 0, D2, o, x3, y2, z2);
             return G3(P[k * 3] + L[0], P[k * 3 + 1] + L[1], P[k * 3 + 2] + L[2]);
-          }, { lo: 0, h1: 1.35, h2: 1.95, scan: 14 });
+          }, { lo: -0.1, h1: 1.5, h2: 2, scan: 20, nom: null, k: 1 - damp2(0.022, dt) });
           continue;
         }
         const q = this._bc || (this._bc = new Float32Array(3)), ax = -D2[o], ay = -D2[o + 1], az = -D2[o + 2], aw = D2[o + 3], x2 = bl.x - P[k * 3], y = bl.y - P[k * 3 + 1], z = bl.z - P[k * 3 + 2], tx = 2 * (ay * z - az * y), ty = 2 * (az * x2 - ax * z), tz = 2 * (ax * y - ay * x2);
@@ -47451,6 +47454,29 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
       bl.x = p[0];
       bl.y = Math.max(BR, p[1]);
       bl.z = p[2];
+    }
+    // 灌籃：手和前臂從籃框上面越過去，不從鐵管裡面穿過去
+    rimClear() {
+      const R = this.rim, { body } = this, P = body.P, D2 = body.D, kk = this.k;
+      for (let h = 0; h < 2; h++) {
+        const w = h ? B.RHand : B.LHand, e = w - 1, sg = h ? -1 : 1;
+        if (R.w < 0.02 || P[w * 3 + 1] < R.y - 0.3 || Math.hypot(P[w * 3] - R.x, P[w * 3 + 2] - R.z) > 0.62) continue;
+        let up = 0, ox = 0, oz = 0;
+        const test = (x2, y, z, r) => {
+          const dx = x2 + ox - R.x, dz = z + oz - R.z, l = Math.hypot(dx, dz) || 1, a = l - R.R, b = y + up - R.y, d = Math.hypot(a, b), n = r + 95e-4 - d;
+          if (n <= 0) return;
+          const c = Math.sqrt(Math.max(0, (r + 95e-4) ** 2 - a * a));
+          up += (c - b) * R.w;
+        };
+        for (let it = 0; it < 2; it++) {
+          for (const t of [0.38, 0.5, 0.62, 0.74, 0.86, 0.95]) test(lerp2(P[e * 3], P[w * 3], t), lerp2(P[e * 3 + 1], P[w * 3 + 1], t), lerp2(P[e * 3 + 2], P[w * 3 + 2], t), lerp2(0.042, 0.029, t) * kk);
+          for (const [ex, ey, ez, r] of RC_) {
+            qrot(T6, 0, D2, w * 4, ex * sg * kk, ey * kk, ez * kk);
+            test(P[w * 3] + T6[0], P[w * 3 + 1] + T6[1], P[w * 3 + 2] + T6[2], r * kk);
+          }
+        }
+        if (up > 1e-3) this.armIK(h, P[w * 3], P[w * 3 + 1] + Math.min(up, 0.17), P[w * 3 + 2], 1);
+      }
     }
     // 空著的手：不插進自己的身體，也不插進正在飛的球
     selfClear(dt) {
@@ -47910,7 +47936,10 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
           const n = this.rn[h];
           const o = R && R.o || 0.8;
           this.pole = R && R.pole || null;
+          const po = this.po[h];
+          if (R && R.po) this.po[h] = R.po;
           this.palmTo(h, p[0], p[1], p[2], n ? n[0] : null, n && n[1], n && n[2], this.rw[h], o);
+          this.po[h] = po;
           this.pole = null;
         }
       }
@@ -52414,10 +52443,12 @@ void main(){
       p.dunk = null;
       p.A.an.pin = null;
       p.A.fix = null;
+      p.A.rim = null;
     } });
     A.maxWarp = 4;
     A.leap = 1.3;
     p.dunk = { style, hand, two, t: 0, slam: false, dir: V32(-P.ux, 0, -P.uz), rim };
+    p.A.rim = { x: rim.x, y: RIM_H, z: 0, R: RIM_R + 9e-3, w: 1 };
     dunkFix(p, rim);
     notifyShot(p);
     cineQueue(p);
@@ -52440,7 +52471,7 @@ void main(){
       q[1] = lerp2(q[1], RIM_H + 0.17, up) + 0.05 * Math.sin(Math.PI * u);
       if (f > e.rel) {
         q[1] = RIM_H + 0.17 - (f - e.rel) * 0.19;
-        if (q[1] < RIM_H + 0.05 && ball2.holder === p) p.pathRel = true;
+        if (q[1] < RIM_H + 0.115 && ball2.holder === p) p.pathRel = true;
       } else if (u > 0) out();
     };
   }
@@ -52597,6 +52628,7 @@ void main(){
       p.dunk = null;
       p.A.an.pin = null;
       p.A.fix = null;
+      p.A.rim = null;
     } });
     p.act.maxWarp = 4.5;
     p.act.leap = 1.6;
@@ -52713,6 +52745,7 @@ void main(){
       an.pin = null;
       if (an.over) an.over.out = true;
       A.hands = null;
+      A.hook = null;
       A.reach[0] = A.reach[1] = null;
     };
   }
@@ -52727,6 +52760,13 @@ void main(){
   }
   var _g0 = {};
   var _g1 = {};
+  function rimDist(d) {
+    const s = Math.sign(d.rim.x), hx = BOARD_X - 0.02, R = RIM_R + 9e-3;
+    return (x2, y, z) => {
+      const h = stage && stage.hoops[s > 0 ? 1 : 0], k = h && h.rk || 0, c = Math.cos(k), n = Math.sin(k), dx = hx - x2 * s, dy = y - RIM_H, D2 = dx * c - dy * n, N3 = dx * n + dy * c;
+      return Math.hypot(Math.hypot(hx - D2 - d.rim.x * s, z) - R, N3) - 95e-4;
+    };
+  }
   function hangPose(p, dt) {
     const d = p.dunk, H = d.H, an = p.A.an, L = an.over.L, u = d.t / d.T, sw = H.sw * d.amp, q = (T7) => kfv(T7, u);
     const tgt = { th: q([[0, 2], [0.15, sw * 0.18], [0.47, sw], [0.72, sw * 0.52], [1, -5]]), fl: q([[0, -12], [0.13, -14], [0.42, H.fl], [0.66, H.fl * 0.82], [1, 12]]), kn: q([[0, 56], [0.13, 64], [0.42, H.kn], [0.7, H.kn * 0.9], [1, 24]]), ab: q([[0, 4], [0.12, 5], [0.42, H.ab], [0.74, H.ab * 0.85], [1, 7]]), aa: q([[0, -26], [0.2, -12], [0.47, H.aa], [1, 0]]), ln: q([[0, 0.96], [0.2, 0.985], [0.44, H.pull], [0.74, H.pull * 0.45 + 0.54], [1, 0.99]]), sp: q([[0, -8], [0.16, -7], [0.45, H.sp], [1, -3]]), tw: q([[0, 0], [0.45, H.tw || 0], [1, (H.tw || 0) * 0.7]]), ro: q([[0, 0], [0.4, H.ro || 0], [1, (H.ro || 0) * 0.4]]) };
@@ -52794,21 +52834,49 @@ void main(){
         const a0 = d.two ? 0.66 : 0.14, a1 = rimPt(d, a0, _g1), sd = a1.ux * lx * g + a1.uz * lz * g;
         if (sd < d.g[0] * lx * g + d.g[1] * lz * g) rimPt(d, -a0, _g1);
         const G1 = _g1;
-        A.reach[h] = { x: G1.x + G1.ux * 0.0125, y: G1.y - 0.016, z: G1.z + G1.uz * 0.0125, w: 1, hl: 0.01, n: [-G1.ux, -0.06, -G1.uz], o: 1, pole: [lx * g * 0.8 + d.F[0] * 0.5, -0.2, lz * g * 0.8 + d.F[1] * 0.5] };
+        A.reach[h] = { x: G1.x + G1.ux * 0.01, y: G1.y - 2e-3, z: G1.z + G1.uz * 0.01, w: 1, hl: 0.01, n: [-G1.ux, -0.04, -G1.uz], o: 1, po: [0.114 * A.k * g, -0.0145 * A.k, 0.01 * A.k], pole: [lx * g * 0.8 + d.F[0] * 0.5, -0.2, lz * g * 0.8 + d.F[1] * 0.5] };
       } else {
         const P = A.body.P, i2 = (h ? B.RArm : B.LArm) * 3, r = (A.aA + A.aB) * 0.9;
         A.reach[h] = { x: P[i2] + (lx * g * 0.42 + d.F[0] * 0.14) * r, y: P[i2 + 1] - 0.86 * r, z: P[i2 + 2] + (lz * g * 0.42 + d.F[1] * 0.14) * r, w: 0.92 * smooth(0.05, 0.3, d.t), hl: 0.07, n: [-lx * g, 0.1, -lz * g], pole: [lx * g * 0.7 - d.F[0] * 0.7, -0.2, lz * g * 0.7 - d.F[1] * 0.7] };
       }
     }
-    A.hands = d.two ? ["grip", "grip"] : d.hand ? ["relax", "grip"] : ["grip", "relax"];
+    if (A.rim) {
+      A.rim.w = 1 - smooth(0.08, 0.14, d.t);
+      if (d.t > 0.15) A.rim = null;
+    }
+    if (!d.rd) d.rd = rimDist(d);
+    A.hook = [0, 1].map((h) => (d.two || h === d.hand) && d.t > 0.075 && d.t < d.T - 0.07 ? d.rd : null);
+    A.hands = d.two ? ["open", "open"] : d.hand ? ["relax", "open"] : ["open", "relax"];
     if (d.t > d.T) endHang(p);
+  }
+  function letGo(p, d) {
+    const A = p.A;
+    p.unhook = { t: 0, L: [0, 1].map((h) => d.two || h === d.hand ? { ...A.reach[h] } : null) };
+  }
+  function unhooking(p, dt) {
+    const q = p.unhook, A = p.A;
+    if (!q) return;
+    q.t += dt;
+    if (q.t > 0.2 || !A.an.act) {
+      p.unhook = null;
+      A.reach[0] = A.reach[1] = null;
+      A.hands = null;
+      return;
+    }
+    const o = smooth(0, 0.09, q.t) * 0.1, y = 0.02 - 4.9 * Math.max(0, q.t - 0.04) ** 2 * 1.4;
+    for (let h = 0; h < 2; h++) {
+      const L = q.L[h];
+      if (L) A.reach[h] = { ...L, x: L.x - L.n[0] * o, y: L.y + y, z: L.z - L.n[2] * o, w: 1 - smooth(0.13, 0.2, q.t), hl: 8e-3 };
+    }
+    A.hands = ["open", "open"];
   }
   function endHang(p) {
     const A = p.A, an = A.an;
+    if (p.dunk) letGo(p, p.dunk);
     A.reach[0] = A.reach[1] = null;
+    A.hook = null;
     an.pinFn = null;
     if (an.over) an.over.out = true;
-    A.hands = null;
     an.unpin();
     if (an.act) {
       an.act.hold = null;
@@ -55812,7 +55880,7 @@ void main(){
   }
   function arms(p, dt) {
     const A = p.A;
-    if (p.action === "hang") return;
+    if (p.action === "hang" || p.unhook) return;
     let L = null, R = null;
     const s = Math.sin(p.facing), c = Math.cos(p.facing), k = A.k, ps = ball2.pass;
     if (ball2.state === "pass" && ps && ps.to === p && !ps.lob) {
@@ -55959,6 +56027,7 @@ void main(){
     if (an.act && an.act.az) an.act.tgt.yaw = an.act.az();
     if (an.ov && p.passYaw && p.action === "pass") an.ov.yaw = p.passYaw();
     if (p.action === "hang") updateHang(p, dt);
+    else if (p.unhook) unhooking(p, dt);
     if (p.mv) updateMove(p, dt);
     if (p.sbk) updateStepBack(p, dt);
     if (p.post || an.act && an.act.post) updatePost(p, dt);
