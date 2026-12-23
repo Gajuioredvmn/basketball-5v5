@@ -23,6 +23,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #load{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .6s}
 #load b{font:900 34px/1 var(--cond);letter-spacing:.04em}#load b i{font-style:normal;color:var(--hot)}
 #ldwrap{width:min(46vw,320px);height:5px;border-radius:3px;background:rgba(244,241,234,.14);overflow:hidden}#ldbar{height:100%;width:0;background:var(--hot);transition:width .25s}
+#wait{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;gap:12px;background:rgba(6,8,14,.72);color:#fff;font-size:15px;letter-spacing:.06em}#wait.show{display:flex}#wait i{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffb066,#d9691e 60%,#8a3a0c);animation:wb .5s cubic-bezier(.3,0,.7,1) infinite alternate}@keyframes wb{from{transform:translateY(-14px)}to{transform:translateY(8px) scale(1.1,.88)}}
 #ldtxt{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;max-width:80vw;text-align:center}
 body.ready #load{opacity:0;pointer-events:none}
 /* ---- 主畫面 ---- */
@@ -176,6 +177,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 </div>
 <div id="fstip" class="ov"><h2>全螢幕</h2><div id="fsText" class="fstext"></div><button class="big" id="fsClose">知道了</button></div>
 <div id="rot"><div class="ph"></div>請把手機橫過來玩</div>
+<div id="wait"><i></i><span>球員進場中…</span></div>
 <div id="load"><b>全場 <i>5v5</i> 籃球</b><div id="ldwrap"><div id="ldbar"></div></div><div id="ldtxt">載入中 0%</div></div>
 <script src="game.js"></script>
 </body>

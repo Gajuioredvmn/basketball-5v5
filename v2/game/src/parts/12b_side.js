@@ -4,7 +4,7 @@
 const staff = [];
 function makeStaff(model, x, z, yaw, o = {}) { const p = { staff: true, model, team: o.team ?? -1, num: staff.length, A: null, pos: V3(x, 0, z), vel: V3(), facing: yaw, jy: 0, action: null, spd: 1, sta: 1, home: V3(x, 0, z), homeYaw: yaw, scale: 1, amb: null, ...o }; staff.push(p); return p; }
 const refs = [makeStaff('rf', 0, -HZ - 0.6, 0, { kind: 'ref', role: 0 }), makeStaff('rf', HX + 0.6, 3.2, -Math.PI / 2, { kind: 'ref', role: 1, tone: 0xeee2d8 }), makeStaff('rf', 5, HZ + 0.5, Math.PI, { kind: 'ref', role: 2, tone: 0xdccdc2 })], referee = refs[0];
-function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff, cut: p.kind === 'caster' ? c.jp[1] + 0.05 : 0, legs: p.kind === 'caster' ? [c.jp[1] + 0.05, 0x1b1d24] : null }); p.face = new Face(m, p.num * 3); if (p.tone) m.color.set(p.tone); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); if (p.kind === 'dancer') p.A.hands = ['fist', 'fist']; }
+function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff, cut: p.kind === 'caster' ? c.jp[1] + 0.05 : 0, nk: p.kind === 'caster' && p.v === 'A' ? 0xc99a78 : 0, legs: p.kind === 'caster' ? [c.jp[1] + 0.05, 0x1b1d24] : null }); p.face = new Face(m, p.num * 3); if (p.tone) m.color.set(p.tone); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); if (p.kind === 'dancer') p.A.hands = ['fist', 'fist']; }
 // 播放循環片段（坐、站、鼓掌…）；name=null＝回到一般走動
 const HANDS = { rFoul: [0, 'fist'], rThree: ['open', 'open'], rTwo: [0, 'point'], rOut: ['open', 'open'], cYell: [0, 'point'], cFist: [0, 'fist'], cShout: ['open', 'open'], cClap: ['open', 'open'], cAngry: ['open', 'open'], bUp3: ['open', 'three'], bUpA: ['fist', 'fist'], bWave: [0, 'fist'], bClap: ['open', 'open'], bDrink: [0, 'ball'], cBoard: ['ball', 'point'] };
 const FOLDS = { cArms: 1, bBack: 1, ui34: 1 };
@@ -109,7 +109,7 @@ function deskChairs() {
 // 第一次坐定後照著坐姿裁衣服（只做一次）
 function dress(p) {
   const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m);
-  b.m0.geometry = trimBody(b.m0.geometry, s.hide); b.m1.geometry = trimBody(b.m1.geometry, s.hide); p.dressed = m; p.fit = s; fgAdd(p);
+  b.m0.geometry = trimBody(b.m0.geometry, s.hide, s.over); b.m1.geometry = trimBody(b.m1.geometry, s.hide, s.over); p.dressed = m; p.fit = s; fgAdd(p);
 }
 // 轉播台近景的前景：主播、記錄台人員、耳機
 function fgAdd(p) { for (const m of p.A.body.group.children) m.layers.enable(3); if (!stage.fg.includes(p.A.body.group)) stage.fg.push(p.A.body.group); if (!stage.fg.includes(PROPS.head)) { PROPS.head.layers.enable(3); stage.fg.push(PROPS.head); } }
@@ -137,7 +137,7 @@ const extras = {
       if (far > (m.amb ? 1.6 : 0.3)) { amb(m, null); walkTo(m, tg.x, tg.z, far > 3 ? 3.2 : 1.5, show ? 0 : m.homeYaw, true); m.A.setMode('free'); m.big = null; } else if (m.big) { amb(m, m.big, { from0: true }); if (m.A.an.act && m.A.an.f > m.A.an.act.to - 2) m.big = null; } else { if (m.wT < 0) { m.wT = rand(5, 9); m.cur = show ? pick(['fun', 'cheer4', 'flip', 'flex']) : pick(['wave', 'id1', 'cheer5', 'id2', 'fun']); m.new = true; } amb(m, m.cur || 'wave', { from0: true }); }
       m.A.look = ball.pos; stepActor(m, dt); if (m.amb && far < 1.5) turnTo(m, show ? 0 : m.homeYaw, dt); }
     coaches.forEach((c, i) => { if (c.A && !c.hidden) updateCoach(c, i, dt); });
-    photogs.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 2 === 0) updatePhoto(p, dt * 2); }); desk.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 3 === 0) updateDesk(p, dt * 3); }); if (!deskChairs.done && this.n > 30) deskChairs(); crew.forEach((p, i) => { if (!p.A || p.hidden) return; const k = S.boothOn ? 1 : 2; if ((this.n + i) % k === 0) updateCaster(p, dt * k); });
+    photogs.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 2 === 0) updatePhoto(p, dt * 2); }); desk.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 3 === 0) updateDesk(p, dt * 3); }); if (!deskChairs.done && this.n > 1) deskChairs(); crew.forEach((p, i) => { if (!p.A || p.hidden) return; const k = S.boothOn ? 1 : 2; if ((this.n + i) % k === 0) updateCaster(p, dt * k); });
   } };
 
 // ---- 手上的道具：彩球（金屬光澤的細條紮成一團）、教練的戰術板 ----
