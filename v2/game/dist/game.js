@@ -45364,14 +45364,14 @@ void main() {
         this.pvx = this.pvz = 0;
         const A = this.act;
         if (A.key != null && f1 < A.key + 0.01 && A.tgt && f1 >= (A.ws ?? -1)) {
-          const D2 = db2.rootDelta(clamp2(Math.round(f1), 0, db2.N - 1), Math.min(Math.round(A.key), c2.e - 1), this.mir, this._d || (this._d = {})), rem = Math.max(1, A.key - f1), q = clamp2((f1 - f0) / rem * A.gain, 0, 1), c4 = Math.cos(r.yaw), s2 = Math.sin(r.yaw);
+          const go = A.tk && A.ev.off != null && f1 < A.ev.off - 0.01, kf = go ? A.ev.off : A.key, tg = go ? A.tk : A.tgt, D2 = db2.rootDelta(clamp2(Math.round(f1), 0, db2.N - 1), Math.min(Math.round(kf), c2.e - 1), this.mir, this._d || (this._d = {})), rem = Math.max(1, kf - f1), q = clamp2((f1 - f0) / rem * A.gain, 0, 1), c4 = Math.cos(r.yaw), s2 = Math.sin(r.yaw);
           if (A.tgt.yaw != null) {
-            const ey = wrap(A.tgt.yaw - r.yaw - D2.yaw);
-            r.yaw = wrap(r.yaw + ey * q);
+            const Y2 = go ? db2.rootDelta(clamp2(Math.round(f1), 0, db2.N - 1), Math.min(Math.round(A.key), c2.e - 1), this.mir, this._d2 || (this._d2 = {})) : D2, ey = wrap(A.tgt.yaw - r.yaw - Y2.yaw);
+            r.yaw = wrap(r.yaw + ey * (go ? clamp2((f1 - f0) / Math.max(1, A.key - f1) * A.gain, 0, 1) : q));
           }
           if (A.tgt.x != null) {
             const px2 = r.x + mx + (c4 * D2.x + s2 * D2.z) * k * st, pz2 = r.z + mz + (-s2 * D2.x + c4 * D2.z) * k * st;
-            let ex = (A.tgt.x - px2) * q, ez = (A.tgt.z - pz2) * q;
+            let ex = (tg.x - px2) * q, ez = (tg.z - pz2) * q;
             const l = Math.hypot(ex, ez), lim = (A.maxWarp || 2.5) * dt;
             if (l > lim) {
               ex *= lim / l;
@@ -52852,7 +52852,13 @@ void main(){
     return _glp[name] = { ...g, still, along: -(qx * ux + qz * uz + g.ra), right: -(-qx * uz + qz * ux - g.rr), yaw: wrap(D_.yaw - Math.atan2(ux, uz)) / D2R };
   }
   var luOf = (n) => LU[n] || glParam(n);
-  function pathPlan(p, name, mir, rim, U2) {
+  function flyPlan(p, name, hs, spd, dunk) {
+    const c = db.by[name], i2 = c.i;
+    if (i2.off == null || i2.rel == null) return null;
+    const off = Math.round(c.s + i2.off), D_ = db.rootDelta(Math.max(c.s, off - 3), Math.min(off + 1, c.e - 1), false, {}), vn = hyp2(D_.x, D_.z) / 4 * 30 * spd * p.A.k, v0 = speedOf(p);
+    return { T: Math.max(0.12, (i2.rel - i2.off) / 30 / spd * Math.sqrt(hs)), v: clamp3(v0 * 0.74 + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6, dunk ? 5 : 4.4))), v0, spd };
+  }
+  function pathPlan(p, name, mir, rim, U2, fly) {
     const sg = mir ? -1 : 1, jj = db.by[name].j;
     if (jj && jj.rvs) rim = V32(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.52);
     let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp2(ux, uz) || 1, T7;
@@ -52867,14 +52873,27 @@ void main(){
       ux /= l;
       uz /= l;
     }
-    const c = db.by[name], rel = Math.round(c.s + (c.i.rel ?? c.i.apex)), an = p.A.an, D_ = {};
+    const c = db.by[name], rel = Math.round(c.s + (c.i.rel ?? c.i.apex)), off = fly ? Math.round(c.s + c.i.off) : rel, F2 = fly ? Math.min(fly.v * fly.T, Math.max(l - 0.6, l * 0.6)) : 0, lg = l - F2, vd = fly ? Math.max(1.6, fly.v0 * 0.88) : 0, an = p.A.an, D_ = {};
     let best = null;
     for (let f = c.s + U2.from[0]; f <= c.s + U2.from[1]; f++) {
-      db.rootDelta(f, rel, mir, D_);
-      const n = hyp2(D_.x, D_.z) * p.A.k, sc = l / Math.max(0.2, n), e = Math.log(sc), cost = e * e * 9 + an.poseCost(f, mir) * 0.05 + (f - c.s - U2.from[0]) * 2e-3;
-      if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n };
+      db.rootDelta(f, off, mir, D_);
+      const n = hyp2(D_.x, D_.z) * p.A.k, sc = lg / Math.max(0.2, n), e = Math.log(sc);
+      let cost = e * e * 9 + an.poseCost(f, mir) * 0.05 + (f - c.s - U2.from[0]) * 2e-3, fast = 1;
+      if (fly) {
+        const vg = lg / Math.max(0.1, (off - f) / 30 / fly.spd);
+        fast = clamp3(vd / vg, 0.94, 1.3);
+        const q = Math.log(vg * fast / vd);
+        cost += q * q * 1.6;
+      }
+      if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n, fast };
     }
-    return { ...best, T: T7, yaw: Math.atan2(ux, uz) + U2.yaw * D2R * sg, dist: l, ux, uz };
+    return { ...best, T: T7, F: F2, tk: fly ? { x: T7.x - ux * F2, z: T7.z - uz * F2 } : null, yaw: Math.atan2(ux, uz) + U2.yaw * D2R * sg, dist: l, ux, uz };
+  }
+  function layPlan(p, n, mir, rim, U2, cd) {
+    const rate = U2.rate * (0.96 + 0.04 * p.sta), hs = U2.float ? 1.6 * p.jmp : layHop(p, n, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), U2.rate), P = pathPlan(p, n, mir, rim, U2, U2.float ? null : flyPlan(p, n, hs, rate, false));
+    P.hs = hs;
+    P.rate = rate;
+    return P;
   }
   function startShot(p) {
     if (!canAct(p) || ball2.holder !== p) return;
@@ -52975,7 +52994,7 @@ void main(){
     let best = null;
     for (const [n, w] of L) {
       if (!db.by[n]) continue;
-      const j = db.by[n].j, U2 = /^lF/.test(n) ? floatU(p, n, d) : luOf(n), mir = j && j.rvs ? lat > 0 : left !== !!U2.left, P = pathPlan(p, n, mir, rim, U2), c = P.cost + w + rand(0, 0.7);
+      const j = db.by[n].j, U2 = /^lF/.test(n) ? floatU(p, n, d) : luOf(n), mir = j && j.rvs ? lat > 0 : left !== !!U2.left, P = layPlan(p, n, mir, rim, U2, cd), c = P.cost + w + rand(0, 0.7) + (U2.float || d < 2.4 ? 0 : Math.max(0, clamp3(v * 0.36, 0.5, 1.7) - P.F) * 2.2);
       if (P.sc > 1.42 && p.drib ? c > 90 : false) continue;
       if (!best || c < best.c) best = { c, n, mir, U: U2, P };
     }
@@ -52990,7 +53009,7 @@ void main(){
     if (user && !p.forceLU && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 4.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(inp.z) > 0.35 && Math.abs(p.pos.z) > 0.8) {
       p.reverse = true;
       const n = sig(p, "lR") || "gl3", U3 = luOf(n), j = db.by[n].j, mir2 = j && j.rvs ? lat > 0 : lat < 0;
-      K2 = { n, mir: mir2, U: U3, rev: true, P: pathPlan(p, n, mir2, rim, U3) };
+      K2 = { n, mir: mir2, U: U3, rev: true, P: layPlan(p, n, mir2, rim, U3, cd) };
     } else if (!K2) {
       K2 = pickLayup(p, rim, lat, user, cd);
       if (K2.euro) cast(["eurom"], { pri: 3, ttl: 0.5, pr: 0.6, cd: 10 });
@@ -52998,7 +53017,7 @@ void main(){
       p.reverse = K2.rev;
     } else {
       if (K2.U.float) K2.U = floatU(p, K2.n, d);
-      K2.P = pathPlan(p, K2.n, K2.mir, rim, K2.U);
+      K2.P = layPlan(p, K2.n, K2.mir, rim, K2.U, cd);
     }
     const { n: name, mir, U: U2, P } = K2;
     p.lupick = K2;
@@ -53014,11 +53033,13 @@ void main(){
     p.floater = !!U2.float;
     if (p.floater) cast(["floatm"], { pri: 3, ttl: 0.4, pr: 0.5, cd: 12 });
     p.sh = null;
-    const A = act(p, "layup", name, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.24), rate: U2.rate * (0.96 + 0.04 * p.sta), hs: U2.float ? 1.6 * p.jmp : layHop(p, name, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), U2.rate), on: (k) => {
+    const A = act(p, "layup", name, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.3), rate: P.rate, hs: P.hs, on: (k) => {
       if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
       if (k === "land") p.landT = 0.2;
     } });
-    A.maxWarp = 3.2;
+    A.leap = 1.8;
+    if (P.tk) A.fast = { to: A.ev.off, r: P.fast };
+    A.maxWarp = 4;
     p.clutched = false;
     A.to = Math.min(A.to, A.ev.land + 11);
     p.euro = null;
@@ -53109,23 +53130,26 @@ void main(){
       const own = !style && sig(p, "dD");
       if (own) {
         const rg = rimGuard(p), cd = nearestOpp(p)[1], alone = !rg && cd > 2.6, base = Math.abs(p.pos.x - rim.x) < 1.6 && Math.abs(p.pos.z) > 1.6;
-        L = [[own, rg ? 0.5 : 0], [sig(p, "dE"), rg ? -0.5 : alone ? 0.1 : 0.55]];
+        L = [[own, rg ? 0.4 : 0], [sig(p, "dE"), rg ? -0.4 : alone ? 0.1 : 0.55]];
+        if (sig(p, "dP")) L.push([sig(p, "dP"), distB(p) < 2.7 || speedOf(p) < 3 ? -0.8 : 0.7]);
         if (alone && p.slash) L.push(["gd3", 0.25], ["gd4", 0.45]);
         if (base || alone && Math.random() < 0.3) L.push(["gd5", base ? -0.3 : 0.3]);
       } else L = DCLIP[style || (style = Math.random() < 0.6 ? "one" : "two")].map((n2) => [n2, 0]);
       if (p.forceDK) L = [[sig(p, p.forceDK) || p.forceDK, 0]];
       for (const [n2, w] of L) {
-        const U3 = glParam(n2), j = db.by[n2].j, mir2 = j ? !!p.lefty !== (Math.abs(lat) > 2.2 && lat < 0 !== !!p.lefty && !U3.two) : U3.two ? lat < 0 : left !== !!U3.left, P2 = pathPlan(p, n2, mir2, rim, U3), c = P2.cost + w + rand(0, 0.6);
+        const U3 = glParam(n2), j = db.by[n2].j, mir2 = j ? !!p.lefty !== (Math.abs(lat) > 2.2 && lat < 0 !== !!p.lefty && !U3.two) : U3.two ? lat < 0 : left !== !!U3.left, P2 = dunkPlan(p, n2, mir2, rim, U3), c = P2.cost + w + rand(0, 0.6) + (distB(p) < 2.6 ? 0 : Math.max(0, clamp3(speedOf(p) * 0.4, 0.6, 2.2) - P2.F) * 2.2);
         if (!K2 || c < K2.c) K2 = { n: n2, U: U3, mir: mir2, P: P2, c, style: style || (j ? j.lb : { gd3: "windmill", gd4: "360", gd5: "reverse" }[n2]) || "one" };
       }
-    } else K2.P = pathPlan(p, K2.n, K2.mir, rim, K2.U);
+    } else K2.P = dunkPlan(p, K2.n, K2.mir, rim, K2.U);
     const { n, U: U2, mir, P } = K2;
     p.dkpick = K2;
     if (approach(p, P, () => runDunk(p))) return;
     p.dkpick = null;
     if (p.drib) pickUp(p);
-    dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, scale: clamp3(P.sc, 0.72, 1.24), rate: U2.rate }, K2.style, P);
+    dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, scale: clamp3(P.sc, 0.72, 1.3), rate: U2.rate }, K2.style, P);
   }
+  var dunkHs = (p, n, rate) => clamp3(dunkHop(p, n, rate || 1), 0.85, 2.7);
+  var dunkPlan = (p, n, mir, rim, U2) => pathPlan(p, n, mir, rim, U2, flyPlan(p, n, dunkHs(p, n, U2.rate), U2.rate, true));
   function standDunk(p) {
     const own = sig(p, "dS"), n = own || "gd7", mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U2 = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T7 = V32(s * BASKET_X + ux * U2.along * p.scale - uz * sg * U2.right * p.scale, 0, uz * U2.along * p.scale + ux * sg * U2.right * p.scale);
     p.forceStyle = null;
@@ -53139,7 +53163,7 @@ void main(){
     return 1 + (y - o.y * p.A.k - a) / b;
   }
   function dunkGo(p, clip, o, style, P) {
-    const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), hs = clamp3(dunkHop(p, clip, o.rate || 1), 0.85, 2.7), U2 = glOf(clip);
+    const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), hs = dunkHs(p, clip, o.rate), U2 = glOf(clip);
     p.shotKind = "dunk";
     p.released = false;
     p.sh = null;
@@ -53152,7 +53176,8 @@ void main(){
       p.A.rim = null;
     } });
     A.maxWarp = 4;
-    A.leap = 1.3;
+    A.leap = 2;
+    if (P.tk) A.fast = { to: A.ev.off, r: P.fast };
     p.dunk = { style, hand, two, t: 0, slam: false, dir: V32(-P.ux, 0, -P.uz), rim };
     p.A.rim = { x: rim.x, y: RIM_H, z: 0, R: RIM_R + 9e-3, w: 1 };
     dunkFix(p, rim);

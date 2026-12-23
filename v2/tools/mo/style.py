@@ -1,6 +1,6 @@
 # 個人風格動作：用「球的路徑＋兩手怎麼握」來編排投籃、上籃、拉桿、灌籃的手臂；腿和身體用真人動作，再依風格調整軀幹與騰空的腿
 # 座標（全部右手人）：原點＝兩肩中間、胸口朝向為前方；(往右, 往上, 往前) 公尺（骨架基準尺寸，肩寬 .38、臂長 .544、頭頂約 .34、額頭 .25）
-from author import *
+from author import *; from fly import posture, yawfix, chest_yaw, LEG
 RB, HP, PT = .112, .088, .020   # 球半徑、手腕到掌心、手掌厚度
 def yawq(a): z = 0 * a; return np.stack([z, np.sin(a / 2), z, np.cos(a / 2)], -1)
 def axq(ax, a): return np.concatenate([ax * np.sin(a / 2)[:, None], np.cos(a / 2)[:, None]], 1)
@@ -172,16 +172,45 @@ ARC = {  # 起跳→出手的比例, 球心, 哪隻手, 握法
  # 拋投：球從胸前舉到頭側，手肘伸直把球往上送
  'float': [(.30, (.16, .04, .26), 'B', None), (.62, (.17, .32, .16), 'B', None)],
  'scoopf': [(.20, (.28, -.40, .20), 'R', GL), (.55, (.30, -.24, .44), 'R', GL), (.82, (.24, .12, .52), 'R', GL)]}
+GLU = ((.12, -.92, -.38), (.02, .30, .95), (.52, -.78, -.18))      # 手掌朝上托著球往前上方送
+RUN = {  # 助跑一步起跳的上籃：起跳→出手的比例, 球心（以胸口朝向為準）, 哪隻手, 握法
+ 'over': [(.20, (.16, .08, .30), 'B', None), (.52, (.19, .31, .27), 'B', None)],                                                                   # 高手：胸口→額頭→伸直
+ 'high': [(.18, (.17, .12, .28), 'B', None), (.46, (.20, .35, .22), 'B', None), (.76, (.22, .55, .17), 'R', GH)],                                    # 舉很高打板
+ 'finger': [(.16, (.17, .03, .33), 'B', None), (.42, (.25, .17, .43), 'R', GLU), (.74, (.24, .42, .41), 'R', GLU)],                                  # 指尖挑籃
+ 'iceman': [(.14, (.20, -.07, .36), 'B', None), (.36, (.29, .02, .50), 'R', GLU), (.66, (.28, .29, .51), 'R', GLU), (.86, (.24, .48, .41), 'R', GLU)],   # 手臂伸長長往前送的大弧
+ 'around': [(.15, (.25, .02, .34), 'B', None), (.40, (.47, .10, .28), 'R', GW), (.68, (.43, .37, .25), 'R', GW), (.87, (.31, .53, .25), 'R', GW)],     # 往外撐開繞過手
+ 'rake': [(.12, (.0, -.01, .33), 'B', None), (.38, (.17, .15, .37), 'B', None), (.72, (.25, .40, .38), 'R', GLU)],                                    # 從左邊掃到右邊往上
+ 'wing': [(.15, (.31, .10, .30), 'R', GW), (.42, (.55, .16, .13), 'R', GW), (.68, (.49, .39, .11), 'R', GW), (.87, (.34, .54, .17), 'R', GW)],         # 單手張開翅膀
+ 'scoop': [(.15, (.21, -.12, .37), 'B', None), (.42, (.29, -.04, .51), 'R', GLU), (.74, (.28, .19, .54), 'R', GLU)],                                  # 低手長長往前送
+ 'hang': [(.18, (.16, .30, .27), 'B', None), (.50, (.12, .02, .31), 'B', None), (.79, (.19, .25, .32), 'B', None)],                                   # 舉起來騙、收回來、再放
+ 'switch': [(.16, (.21, .25, .32), 'B', None), (.43, (.02, .09, .36), 'B', None), (.67, (-.19, .11, .37), 'L', None), (.86, (-.26, .36, .35), 'L', None)],   # 空中換左手
+ 'two': [(.20, (.06, .06, .31), 'B', None), (.55, (.03, .32, .28), 'B', None)],
+ 'push': [(.24, (.15, .06, .30), 'B', None), (.58, (.17, .30, .22), 'B', None)],                                                                    # 拋投
+ 'hookr': [(.18, (.22, .02, .30), 'B', None), (.50, (.42, .16, .18), 'R', GW), (.78, (.46, .42, .10), 'R', GW)],
+ # 反手：影片那種——兩手舉高騙人 → 收到肚子前從籃下鑽過去 → 往外畫大圈 → 從另一側往後上方挑進
+ 'swoop': [(.14, (.15, .27, .28), 'B', None), (.32, (.12, .12, .34), 'B', None), (.52, (.03, -.17, .35), 'B', None), (.70, (.28, -.12, .37), 'R', GO), (.86, (.50, .20, .22), 'R', GW)],
+ 'swoop2': [(.18, (.05, .16, .34), 'B', None), (.42, (-.12, -.05, .35), 'B', None), (.62, (.10, -.18, .37), 'B', None), (.79, (.42, .02, .29), 'R', GO), (.90, (.48, .32, .12), 'R', GW)],
+ 'wingr': [(.15, (.33, .12, .28), 'R', GW), (.40, (.57, .12, .11), 'R', GW), (.62, (.52, -.10, .18), 'R', GO), (.79, (.51, .14, .17), 'R', GW), (.90, (.44, .36, .07), 'R', GW)],
+ 'cradle': [(.14, (.17, .21, .29), 'B', None), (.34, (-.11, .03, .34), 'B', None), (.54, (.05, -.17, .36), 'B', None), (.74, (.32, .0, .38), 'R', GO), (.89, (.33, .35, .34), 'R', GLU)],   # 空中畫一圈
+ 'plainr': [(.24, (.14, .10, .32), 'B', None), (.54, (.16, .16, .34), 'B', None), (.80, (.32, .34, .25), 'R', None)]}
+RX = {'over': (72, 10), 'high': (80, 6), 'finger': (65, 32), 'iceman': (63, 34), 'around': (68, 30), 'rake': (64, 32), 'wing': (72, 30), 'scoop': (54, 28), 'hang': (72, 12), 'switch': (68, 30), 'two': (72, 8), 'push': (74, 14), 'hookr': (66, 34), 'cradle': (66, 32)}   # 出手仰角、手指上翹角度
 def lay(o, e, S, start=0, dunk=False):
     """S：carry 收球後怎麼護球、cl 空中拉桿（pump 收回再放／switch 換左手／under 從下面繞到左邊／cradle 畫圈／hang 抱住滯空／wide 往外撐開）、
     fin 出手（over 高手、high 高打板、roll 挑籃、scoop 低手挑、push 拋投、two 雙手、hook 側勾、rev 反手）、r 出手相對最高點格數、oh 另一隻手（bar 橫擋、down、out、up）、legs、lean、turn、roll、spin"""
     n = len(o.D); g, a, p, c = e['gather'], e['off'], e['apex'], e['land']; r = p + S.get('r', 0); cl = S.get('cl'); fin = S.get('fin', 'over'); T = a - g; oh = OFFH[S.get('oh', 'bar')]; oh2 = OFFH[S.get('oh2', 'out')]
     if S.get('spin'): spin(o, [(a + (c - a) * u, v) for u, v in S['spin']])
+    run = S.get('run'); th = 0
+    if run:
+        S = dict(S); y = S.get('y', (12, 36, 42)); yawfix(o, a, r, c, *y); posture(o, a, r, c, S.get('lg', 'drive'), 'R', S.get('tp', (-3, 2, 9, 5)), w=S.get('lw', .9), lz=S.get('lz', 0)); S['legs'] = None; S['turn'] = S.get('turn', 0); S['turn0'] = 0; S['lean'] = 0
     trunk(o, pitch=[(0, 0), (a - 2, S.get('bend', 0)), (r, -S.get('lean', 0)), (c + 4, 0)], twist=[(0, 0), (a - 2, S.get('turn0', 0)), (r, S.get('turn', 8)), (c + 6, 0)], roll=[(0, 0), (a, 0), (r, S.get('roll', 7)), (c + 3, 0)])
     if S.get('legs'): airlegs(o, a, c, *S['legs'])
     P = fkD(o.D, o.hips); rt, up, fw = axes(o.D); uc = BI['UpperChest']; O = P[:, uc] + qrot(o.D[:, uc], np.broadcast_to(np.array([0, .037, -.01]), (n, 3))); rf = int(np.clip(round(r), 0, n - 1)); sh = {}
     for s, g_ in (('L', -1), ('R', 1)): d = P[rf, BI[s + 'Arm']] - O[rf]; sh[s] = np.array([d @ rt[rf] - g_ * .012, d[1] + .055, d @ fw[rf]])   # 舉手時肩膀跟著抬高
     LH = cl in ('switch',) or S.get('lh'); X = {'over': ext('R', 79, -9, .975, 'fwd', 10), 'high': ext('R', 87, -4, .985, 'fwd', 4), 'roll': ext('R', 72, -8, .965, 'up', 22), 'scoop': ext('R', 47, -8, .95, 'up', 12), 'push': ext('R', 66, -8, .97, 'fwd', 6), 'two': None, 'hook': ext('R', 62, -66, .96, 'up', 35), 'rev': ext('R', 97, 12, .95, 'back', 16), 'across': ext('R', 80, 34, .95, 'up', 30), 'rev2': ext('R', 99, -34, .97, 'back', 26), 'revu': ext('R', 104, -46, .97, 'back', 40), 'finger': ext('R', 69, -7, .985, 'up', 34), 'float': ext('R', 76, -8, .985, 'fwd', 14), 'scoopf': ext('R', 58, -6, .98, 'up', 30)}[fin]
+    if run and X:   # 手往籃框的方向伸（不是往胸口的方向），仰角照手路決定
+        th = chest_yaw(o, r); g_ = -1 if LH else 1; el_, up_ = RX.get(S.get('arc'), (X['el'], X['up']))
+        if fin in ('rev2', 'revu', 'rev'): X = {**X, 'az': X['az'] - S.get('phi', 0) - th}
+        else: X = {**X, 'el': S.get('el', el_), 'up': up_, 'az': float(np.clip(-g_ * (S.get('phi', 10) + th), -62, 62)), 'palm': 'fwd' if S.get('arc') in ('over', 'high', 'hang', 'push', 'two') and fin not in ('finger', 'roll', 'scoop', 'scoopf') else 'up', 'k': .985}
     if X: X = {**X, **S.get('x', {})}
     if LH and X: X = {**X, 'sd': 'L'}
     C = [(g + T * u, v) for u, v in CARRY[S.get('carry', 'tuck')]]; f1 = C[-1][0]; one = S.get('carry') == 'side'; R = [('b', C[0][0], *RW)] + [('b', f, *(RW if v[1] < -.05 else RB2)) for f, v in C[1:]]; L = [('b', C[0][0], *LW)] + ([] if one else [('b', f, *(LW if v[1] < -.05 else LM)) for f, v in C[1:]])
@@ -196,7 +225,7 @@ def lay(o, e, S, start=0, dunk=False):
     elif cl == 'hang': mid = [(seg(.25), (.08, .06, .27), 'B'), (seg(.74), (.09, .02, .26), 'B')]
     elif cl == 'wide': mid = [(seg(.25), (.18, .14, .30), 'B'), (seg(.62), (.45, -.02, .17), 'R')]
     elif cl == 'duck': mid = [(seg(.24), (.12, .34, .26), 'B'), (seg(.62), (.20, -.30, .24), 'B'), (seg(.84), (.26, -.05, .30), 'R')]
-    arc = ARC.get(S.get('arc')); grip = {}
+    arc = (RUN if run and S.get('arc') in RUN else ARC).get(S.get('arc')); grip = {}
     if arc: mid = [(seg(u), v, w) for u, v, w, G in arc]; grip = {seg(u): G for u, v, w, G in arc if G}; f1 = min(f1, mid[0][0] - .8)
     elif cl: pass
     else: mid = [(max(seg(.45), f1 + 1.5), {'over': (.17, .30, .24), 'high': (.16, .36, .18), 'roll': (.18, .16, .33), 'scoop': (.20, -.10, .38), 'push': (.13, .32, .17), 'two': (.03, .34, .24), 'hook': (.30, .24, .16), 'rev': (.15, .32, .20), 'across': (.04, .24, .30), 'rev2': (.30, .20, .20), 'revu': (.40, .0, .20), 'finger': (.24, .05, .44), 'float': (.17, .30, .17), 'scoopf': (.28, -.1, .46)}[fin], 'B' if fin in ('two', 'push', 'over', 'high', 'float') else 'R')]
@@ -214,6 +243,8 @@ def lay(o, e, S, start=0, dunk=False):
     else:
         sd = X['sd']; cc, gg, fd = ekey(sh[sd], X); s1 = 1 if sd == 'R' else -1; C.append((r, tuple(cc))); po = {'over': (.40, -.55, .45), 'high': (.40, -.55, .45), 'roll': (.50, -.75, .10), 'scoop': (.45, -.85, -.10), 'push': (.30, -.60, .60), 'hook': (.30, -.80, -.45), 'rev': (.55, -.20, .70), 'across': (.55, -.65, .40), 'rev2': (.80, -.10, .55), 'revu': (.85, -.15, .45), 'finger': (.50, -.80, .05), 'float': (.35, -.60, .50), 'scoopf': (.48, -.85, -.05)}[fin]; po = (po[0] * s1, po[1], po[2])
         el, az = X['el'], X['az']; D2 = lambda e_, a_, k_: tuple((lambda e__, a__: np.array([-np.cos(e__) * np.sin(a__) * s1, np.sin(e__), np.cos(e__) * np.cos(a__)]) * k_)(np.radians(e_), np.radians(a_))); aft = {'over': ((0, .15, .99), (0, -.99, .15), el - 2), 'high': ((0, .55, .83), (0, -.83, .55), el - 2), 'roll': ((0, .97, .25), (0, .25, -.97), el + 9), 'scoop': ((0, .92, .40), (0, .40, -.92), el + 24), 'push': ((0, -.35, .94), (0, -.94, -.35), el), 'hook': ((-.85 * s1, .40, .30), (-.40 * s1, -.88, -.20), el + 14), 'rev': ((0, .35, -.94), (0, -.94, -.35), el + 2), 'across': ((-.30 * s1, .90, .10), (0, .10, -.99), el + 5), 'rev2': ((-.15 * s1, .45, -.88), (0, -.88, -.45), el - 4), 'revu': ((-.30 * s1, .60, -.74), (0, -.74, -.60), el - 8), 'finger': ((0, .80, .60), (0, .60, -.80), el + 12), 'float': ((0, .10, .99), (0, -.99, .10), el - 1), 'scoopf': ((0, .90, .44), (0, .44, -.90), el + 18)}[fin]
+        if run:
+            ar = np.radians(X['az']); rz_ = lambda v: (v[0] * np.cos(ar) - s1 * v[2] * np.sin(ar), v[1], s1 * v[0] * np.sin(ar) + v[2] * np.cos(ar)); aft = (rz_(aft[0]), rz_(aft[1]), aft[2]); po = rz_(po)
         K = [('b', r, tuple(gg), tuple(fd), po), ('s', r + 2.6, D2(aft[2], az, .97), aft[0], aft[1], po), ('s', c - 1, D2(aft[2] - 14, az, .90), aft[0], aft[1], po), ('w', c + 6, (.27 * s1, .02, .37), (-.10 * s1, .15, .98), (-.20 * s1, -.97, .12), (.55 * s1, -.80, -.20)), ('w', c + 14, (.30 * s1, -.32, .24), (-.12 * s1, -.35, .92), (-.85 * s1, -.45, -.10), (.55 * s1, -.40, -.75))]
         o1, o2 = oh, oh2; m = (lambda q: q) if sd == 'R' else (lambda q: tuple((-v[0], v[1], v[2]) for v in q)); J = [('w', r, *m(o1)), ('w', (r + c) / 2 + 1, *m(o2)), ('w', c + 7, *m(OFFH['down'])), ('w', c + 14, *m(OFFH['down']))]
         if sd == 'R': R += K; L += J
@@ -245,6 +276,8 @@ def dnk(o, e, S, start=0):
     """S：st 上面的手臂路徑、two 雙手、carry 助跑時怎麼抱球、rev 背對籃框往後扣、oh 另一隻手、legs、lean、turn、roll、spin"""
     n = len(o.D); a, p, c = e['off'], e['apex'], e['land']; g = e.get('gather', a - 12); r = e['rel'] + S.get('r', -2); T = a - g; st = S['st']; two = S.get('two', st in ('tom2', 'power2', 'pump2', 'low2', 'rev2', 'revpump')); rev = st.startswith('rev'); oh = OFFH[S.get('oh', 'out')]
     if S.get('spin'): spin(o, [(a + (c - a) * u, v) for u, v in S['spin']])
+    if S.get('run'):   # 助跑一步起飛：身體朝著籃框、前膝帶起來，不會在空中轉到側面
+        y = S.get('y', (6, 8, 10) if two else (10, 30, 36)); yawfix(o, a, r, c, *y); posture(o, a, r, c, S.get('lg', 'spread'), 'R', S.get('tp', (-3, 0, 1, 4)), w=.92, lz=S.get('lz', 0)); S = dict(S, legs=None)
     ln = S.get('lean', 8); ln = max(ln, 13) if two else max(ln, 10); sn = S.get('snap', 27 if two else 19); trunk(o, pitch=[(0, 0), (a, 0), (a + (r - a) * .66, -ln), (r - .5, sn * .82), (r + 2, sn), (c + 5, 0)], twist=[(0, 0), (a, 0), (a + (r - a) * .6, -S.get('turn', 0 if two else 12)), (r + 1, 0 if two else 10), (c + 6, 0)], roll=[(0, 0), (a, 0), (r, S.get('roll', 0 if two else 8)), (c + 2, 0)])
     if S.get('legs'): airlegs(o, a, c, *S['legs'], inn=.5, out=.7)
     P = fkD(o.D, o.hips); rt, up, fw = axes(o.D); uc = BI['UpperChest']; O = P[:, uc] + qrot(o.D[:, uc], np.broadcast_to(np.array([0, .037, -.01]), (n, 3))); rf = int(np.clip(round(r), 0, n - 1)); d = P[rf, BI['RArm']] - O[rf]; sh = np.array([d @ rt[rf] - .012, d[1] + .055, d @ fw[rf]])
@@ -260,7 +293,7 @@ def dnk(o, e, S, start=0):
         c2 = S.get('c2', (.0, .60, -.20) if rev else (.0, .54, .41)); C.append((r, c2)); q = ((.66, .30, -.68), (-.30, .62, .72), (.80, -.35, .35)) if not rev else ((.66, .30, .68), (-.30, .62, -.72), (.80, -.10, .45)); R.append(('b', r, *q)); L.append(('b', r, *m3(q)))
         dz = -1 if rev else 1; K = [('w', r + 3, (.14, .34, .44 * dz), (-.05, .10, .99 * dz), (-.10, -.98, -.05), (.75, -.45, .30)), ('w', c, (.22, .10, .38), (-.10, .20, .97), (-.25, -.95, .10), (.65, -.70, -.10)), ('w', c + 7, (.28, -.26, .28), (-.12, -.25, .95), (-.80, -.50, -.10), (.55, -.45, -.70))]; R += K; L += [(k[0], k[1], *m3(k[2:])) for k in K]
     else:
-        x = ext('R', S.get('el', 73), S.get('az', 2), .975, 'fwd', 22); cc, gg, fd = ekey(sh, x); C.append((r, tuple(cc))); R.append(('b', r, tuple(gg), tuple(fd), (.50, -.35, .60)))
+        x = ext('R', S.get('el', 73), -.8 * chest_yaw(o, r) if S.get('run') else S.get('az', 2), .975, 'fwd', 22); cc, gg, fd = ekey(sh, x); C.append((r, tuple(cc))); R.append(('b', r, tuple(gg), tuple(fd), (.50, -.35, .60)))
         R += [('w', r + 3, (.17, .30, .47), (-.05, -.20, .97), (-.10, -.97, -.20), (.70, -.45, .30)), ('w', c, (.24, .06, .40), (-.10, .10, .98), (-.25, -.95, .10), (.65, -.70, -.10)), ('w', c + 7, (.29, -.28, .26), (-.12, -.25, .95), (-.80, -.50, -.10), (.55, -.45, -.70))]
         if hand == 'B': L.append(('w', r, *oh))
         L += [('w', c, *OFFH['out']), ('w', c + 8, *OFFH['down'])]
