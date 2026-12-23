@@ -47,9 +47,18 @@ function dynRes(raw) {
 }
 let last = performance.now(), hudT = 0;
 function advance(dt) { const n = Math.max(1, Math.ceil(dt / 0.0225)); for (let i = 0; i < n; i++) update(dt / n); }
+// 萬一哪裡出了例外：記下來繼續跑；一直出錯就把球員放回正常狀態重新發球，比賽不會卡死
+let errN = 0;
+function safe(dt) { try { advance(dt); errN = 0; } catch (e) { if (!errN++) console.error(e); if (errN === 40 && S.mode === 'game') rescue(); } }
+function rescue() {
+  try {
+    castReset(); for (const p of players) { if (p.A) { if (p.A.an.act) p.A.an.endAct(); p.A.drop(); p.A.reach[0] = p.A.reach[1] = null; p.A.an.pin = null; p.A.an.ov = null; } p.vel.set(0, 0, 0); p.jy = 0; p.action = null; p.act = null; p.mv = p.sbk = p.queue = p.post = p.oop = p.dunk = p.ftSpot = null; }
+    S.replay = S.ft = S.next = S.pendingFT = S.keepAfterFT = null; S.screen = [null, null]; ball.pass = ball.shot = null; ball.holder = null; startInbound({ team: Math.max(0, S.poss || 0), kind: 'side', x: 0, z: -(HZ + 0.45), keepClock: true });
+  } catch (e) { console.error(e); }
+}
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; let dt = Math.min(0.066, raw); last = now; dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
-  if (!MANUAL) { for (let i = 0; i < steps; i++) advance(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
+  if (!MANUAL) { for (let i = 0; i < steps; i++) safe(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
 }
 
 // ================= 啟動：先載先發十人與場館，其餘在背景載入 =================

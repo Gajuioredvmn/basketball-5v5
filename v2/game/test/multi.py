@@ -18,7 +18,7 @@ async def main():
         for x in r['shots']:
             k = 'three' if x['three'] else x['k']; c[k][0] += 1; c[k][1] += x['res'] == 'in'; c[k][2] += x['p']
         for s in r['stats']: T.update({k: v for k, v in s.items() if isinstance(v, (int, float))})
-        fk.update(r['fk']); act.update(r['act']); ph.update(r['phs'])
+        fk.update(r.get('fk') or {}); act.update(r['act']); ph.update(r['phs'])
     tot = sum(v[0] for v in c.values()); ro = collections.defaultdict(collections.Counter); scl = collections.Counter()
     for r in R:
         for x in r['shots']: ro[x['role']][('three' if x['three'] else x['k'])] += 1; scl[int((24 - x['sc']) // 4) * 4] += 1
