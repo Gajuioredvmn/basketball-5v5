@@ -1,0 +1,5 @@
+// 把打包好的模型解開成 pos/nor/uv/idx（給貼圖處理用） node dump.mjs raw資料夾 輸出資料夾 名稱…
+import { MeshoptDecoder as D } from 'meshoptimizer'; import fs from 'fs'; await D.ready; const [, , R, O, ...names] = process.argv;
+for (const n of names) { const b = fs.readFileSync(`${R}/${n}.bin`), hl = b.readUInt32LE(0), m = JSON.parse(b.subarray(4, 4 + hl).toString()), sec = k => new Uint8Array(b.subarray(4 + hl + m.secs[k][0], 4 + hl + m.secs[k][0] + m.secs[k][1])), dv = (k, st) => { const t = new Uint8Array(m.n * st); D.decodeVertexBuffer(t, m.n, st, sec(k)); return t; };
+  const pos = new Int16Array(dv('pos', 8).buffer), nor = new Int8Array(dv('nor', 4).buffer), uv = new Uint16Array(dv('uv', 4).buffer), t = new Uint8Array(m.t0 * 4); D.decodeIndexBuffer(t, m.t0, 4, sec('i0')); const A = new Float32Array(m.n * 8); for (let i = 0; i < m.n; i++) { for (let j = 0; j < 3; j++) { A[i*8+j] = pos[i*4+j] / 14000; A[i*8+3+j] = nor[i*4+j] / 127; } A[i*8+6] = uv[i*2] / 65535; A[i*8+7] = uv[i*2+1] / 65535; }
+  fs.writeFileSync(`${O}/${n}.v`, Buffer.from(A.buffer)); fs.writeFileSync(`${O}/${n}.i`, Buffer.from(t.buffer)); }
