@@ -44729,6 +44729,14 @@ void main() {
       o[2] = s * dx + c * dz;
       return o;
     }
+    footAt(i2, mir, h, o) {
+      const { X, C, W: W2 } = this, sw = h ^ (mir ? 1 : 0), wa = i2 * 21 + (sw ? 6 : 3), wt = i2 * 21 + (sw ? 12 : 9), dx = (W2[wa] + W2[wt]) / 2 - X[i2 * C + 69] / 2e3, dz = (W2[wa + 2] + W2[wt + 2]) / 2 - X[i2 * C + 70] / 2e3, a = X[i2 * C + 71] / 1e4, c = Math.cos(a), s = Math.sin(a);
+      o[0] = (c * dx - s * dz) * (mir ? -1 : 1);
+      o[1] = 0;
+      o[2] = s * dx + c * dz;
+      return o;
+    }
+    // 腳掌中心（腳踝與腳尖中間），相對該格的根
     palmLerp(f, mir, h, o) {
       const c = this.clips[this.cid[clamp2(f | 0, 0, this.N - 1)]], i2 = clamp2(Math.floor(f), c.s, c.e - 1), j = Math.min(i2 + 1, c.e - 1), t = clamp2(f - i2);
       this.palmAt(i2, mir, h, o);
@@ -45142,31 +45150,23 @@ void main() {
         if (at == null) base += MM.op + (this.t - this.outT) * MM.or;
       }
       const g = this.goal, still = g.vx * g.vx + g.vz * g.vz < 0.02 && this.sim.vx * this.sim.vx + this.sim.vz * this.sim.vz < 0.2, cm = this.sets.calm;
-      const bq = this.bq && !this.fresh && (S2 === this.sets.dribL || S2 === this.sets.dribR) ? this.bq : null, clash = bq && ((m, f) => {
+      const bq = this.bq && !this.fresh && (S2 === this.sets.dribL || S2 === this.sets.dribR) ? this.bq : null, rt = clamp2(this.rate, 0.85, 1.3), clash = bq && ((m, f, lax) => {
         const b = db2.bs[f], c2 = db2.clips[db2.cid[f]];
         if (b < 3) {
           const h = (m ? 3 - b : b) - 1;
-          return bq.fly ? bq.T > 0.09 || h !== bq.to : bq.h >= 0 && h !== bq.h;
+          return bq.fly ? bq.T > (lax ? 0.16 : 0.09) || h !== bq.to : bq.h >= 0 && h !== bq.h;
         }
-        const v = c2.ev[db2.be[f]], rem = (c2.s + v[2] - f) / 30, to = (v[3] === "R" ? 1 : 0) ^ (m ? 1 : 0), fr = (v[1] === "R" ? 1 : 0) ^ (m ? 1 : 0);
-        return bq.fly ? to !== bq.to || Math.abs(rem - bq.T) > 0.07 : rem < 0.27 || bq.h >= 0 && fr !== bq.h;
+        const v = c2.ev[db2.be[f]], rem = (c2.s + v[2] - f) / 30 / rt, to = (v[3] === "R" ? 1 : 0) ^ (m ? 1 : 0), fr = (v[1] === "R" ? 1 : 0) ^ (m ? 1 : 0);
+        return bq.fly ? to !== bq.to || (lax ? rem < bq.T - 0.12 : Math.abs(rem - bq.T) > 0.07) : rem < (lax ? 0.16 : 0.22) || bq.h >= 0 && fr !== bq.h;
       });
       const calmSkip = (end || this.fresh) && !still ? null : (id2) => {
         const m = id2 >= N3, f = m ? id2 - N3 : id2;
         return still && !cm[f] || !end && !this.fresh && m === mm && Math.abs(f - me) < 9;
       };
       let [k, cost] = db2.search(S2, Q, base, !clash ? calmSkip : (id2) => clash(id2 >= N3, id2 % N3) || !!calmSkip && calmSkip(id2));
-      if (clash && k < 0 && end) [k, cost] = db2.search(S2, Q, base, calmSkip);
-      this.cost = cost;
-      if (k < 0 && still && end) {
-        this.f = Math.min(this.f, c.e - 2);
-        const r2 = db2.search(S2, Q, 1e9);
-        if (r2[0] >= 0) {
-          const d = S2.id[r2[0]];
-          this.swT = this.t;
-          this.jump(d % N3, d >= N3);
-        }
-        return;
+      if (clash && k < 0 && end) {
+        [k, cost] = db2.search(S2, Q, base, (id2) => clash(id2 >= N3, id2 % N3, true) || !!calmSkip && calmSkip(id2));
+        if (k < 0) [k, cost] = db2.search(S2, Q, base, calmSkip);
       }
       if (k >= 0) {
         const d = S2.id[k];
@@ -48212,7 +48212,8 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
           const h = s - 1;
           this.inHand(h, q);
           bl.to = h;
-          this.travel(dt, q[0], q[1], q[2], Math.max(bl.T - dt, this.needT(bl.y, q[1], bl.up), Math.hypot(q[0] - bl.x, q[2] - bl.z) / 9), h);
+          const T7 = Math.max(bl.T - dt, this.needT(bl.y, q[1], bl.up), Math.hypot(q[0] - bl.x, q[2] - bl.z) / 10);
+          this.travel(dt, q[0] + (an.vx || 0) * T7, q[1], q[2] + (an.vz || 0) * T7, T7, h);
         } else if (s < 3) this.dribHand(s - 1, dt, q);
         else this.fly(dt, i2, c, q);
       } else if (an.act && c.b != null && bl.m !== "hold2" || bl.m === "ov" && an.ov && an.ov.c.b != null) {
@@ -48383,33 +48384,93 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       this.fp[h] = "ball";
     }
     // 球從現在的高度用力拍到地上、再彈回手的高度，最快要幾秒
-    needT(y, y1, up) {
-      if (up) return Math.max(0.02, (y1 - y) / 5.6);
-      const v = 6.2, d = Math.max(0, y - BR), td2 = (Math.sqrt(v * v + 2 * G2 * d) - v) / G2, u = 0.84 * (v + G2 * td2), r = Math.max(0.05, y1 - BR);
+    needT(y, y1, up, v = 9.5) {
+      if (up) return Math.max(0.02, (y1 - y) / 6.5);
+      const d = Math.max(0, y - BR), td2 = (Math.sqrt(v * v + 2 * G2 * d) - v) / G2, u = 0.84 * (v + G2 * td2), r = Math.max(0.05, y1 - BR);
       return td2 + (u - Math.sqrt(Math.max(1, u * u - 2 * G2 * r))) / G2;
     }
     // 球離手 → 彈地 → 回到（同一隻或另一隻）手：依物理算彈跳，時間對準真人接球的那一刻。球有自己的時間表，來不及的時候晚一點到，不會一格就跳到地上
     fly(dt, i2, c, q) {
-      const { an, bl, db: db2, k } = this, v = c.ev[db2.be[i2]], cf = c.s + v[2], g = (v[3] === "R" ? 1 : 0) ^ (an.mir ? 1 : 0), r = an.root;
-      const j = Math.min(Math.round(cf), c.e - 1), D2 = db2.rootDelta(i2, j, an.mir, this._d || (this._d = {})), V5 = an.act && an.act.via, p = db2.palmAt(j, an.mir, g, this._pa || (this._pa = new Float32Array(3)));
+      const { an, bl, db: db2, k } = this, v = c.ev[db2.be[i2]], cf = c.s + v[2], g = (v[3] === "R" ? 1 : 0) ^ (an.mir ? 1 : 0), j = Math.min(Math.round(cf), c.e - 1), V5 = an.act && an.act.via, p = db2.palmAt(j, an.mir, g, this._pa || (this._pa = new Float32Array(3)));
       if (V5) {
         p[0] = V5.c[0] * (an.mir ? -1 : 1);
         p[1] = V5.c[1] + BR * 0.95 / k;
         p[2] = V5.c[2];
       }
-      const c1 = Math.cos(D2.yaw), s1 = Math.sin(D2.yaw), lx = D2.x * (an.st || an.stride) + c1 * p[0] + s1 * p[2], lz = D2.z * (an.st || an.stride) - s1 * p[0] + c1 * p[2], cs = Math.cos(r.yaw), sn = Math.sin(r.yaw), x1 = r.x + (cs * lx + sn * lz) * k, z1 = r.z + (-sn * lx + cs * lz) * k, y1 = Math.max(BR + 0.1, p[1] * k - BR * 0.95), Tm = Math.max(dt * 0.5, (cf - an.f) / 30 / Math.max(0.5, an.rate)), Tn = Math.max(this.needT(bl.y, y1, bl.fly && bl.up), Math.hypot(x1 - bl.x, z1 - bl.z) / 9);
+      const t = this.ahead(i2, j, p, this._t1 || (this._t1 = [0, 0, 0]));
+      let x1 = t[0], z1 = t[2], y1 = Math.max(BR + 0.1, t[1] - BR * 0.95);
+      const Tm0 = (cf - an.f) / 30 / Math.max(0.5, an.rate);
+      if (!V5 && Tm0 < 0.2) {
+        const w = smooth(0.2, 0.06, Tm0), c0 = this.ahead(i2, i2, db2.palmAt(i2, an.mir, g, this._pb || (this._pb = new Float32Array(3))), this._t0 || (this._t0 = [0, 0, 0])), h = this.inHand(g, this._ih || (this._ih = new Float32Array(3)));
+        x1 += (h[0] - c0[0]) * w;
+        y1 = Math.max(BR + 0.1, y1 + (h[1] - (c0[1] - BR * 0.95)) * w);
+        z1 += (h[2] - c0[2]) * w;
+      }
+      const Tm = Math.max(dt * 0.5, (cf - an.f) / 30 / Math.max(0.5, an.rate)), Tn = Math.max(this.needT(bl.y, y1, bl.fly && bl.up), Math.hypot(x1 - bl.x - (an.vx || 0) * Tm, z1 - bl.z - (an.vz || 0) * Tm) / 8);
       if (!bl.fly) {
-        if (Tm < Tn * 0.85 && (bl.h < 0 || bl.h === g || bl.src !== "d")) return this.dribHand(g, dt, q);
+        if (Tm < Tn * 0.62 && (bl.h < 0 || bl.h === g || bl.src !== "d")) return this.dribHand(g, dt, q);
         bl.fly = true;
         bl.up = false;
+        bl.bo = 0;
         bl.from = bl.h < 0 ? g : bl.h;
         this.ev && this.ev("push", bl.from);
       }
       bl.to = g;
       bl.src = "f";
-      this.travel(dt, x1, y1, z1, Math.max(Tm, Tn), g);
+      this.travel(dt, x1, y1, z1, Math.max(Tm, Tn), g, V5 ? null : { i: i2, c, cross: bl.from !== g });
     }
-    travel(dt, x1, y1, z1, T7, g) {
+    // 片段第 j 格的某個點（相對該格的根）換算成現在的世界位置：從目前這格 i 往後推
+    ahead(i2, j, p, o) {
+      const { an, db: db2, k } = this, r = an.root, D2 = db2.rootDelta(i2, j, an.mir, this._d || (this._d = {})), st = an.st || an.stride, c1 = Math.cos(D2.yaw), s1 = Math.sin(D2.yaw), lx = D2.x * st + c1 * p[0] + s1 * p[2], lz = D2.z * st - s1 * p[0] + c1 * p[2], cs = Math.cos(r.yaw), sn = Math.sin(r.yaw);
+      o[0] = r.x + (cs * lx + sn * lz) * k;
+      o[1] = p[1] * k;
+      o[2] = r.z + (-sn * lx + cs * lz) * k;
+      return o;
+    }
+    // 落地點離腳太近：往運球手的外側前方（換手時往正前方）挪開，球不會拍在腳上。腳＝現在踩的位置到落地那一刻會在的位置
+    clearFeet(x2, z, tb, g, o) {
+      const { an, db: db2, body, bl } = this, P = body.P, r = an.root, cs = Math.cos(r.yaw), sn = Math.sin(r.yaw), sg = g ? -1 : 1, j = Math.min(Math.round(o.i + tb * 30 * an.rate), o.c.e - 1), F2 = this._ff || (this._ff = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]), fa = this._fa2 || (this._fa2 = new Float32Array(3)), RAD = 0.245 * this.k;
+      for (let h = 0; h < 2; h++) {
+        const a = h ? B.RFoot : B.LFoot, e = h ? B.RToe : B.LToe;
+        F2[h][0] = (P[a * 3] + P[e * 3]) / 2;
+        F2[h][2] = (P[a * 3 + 2] + P[e * 3 + 2]) / 2;
+        this.ahead(o.i, j, db2.footAt(j, an.mir, h, fa), F2[2 + h]);
+      }
+      const gap = (X, Z) => {
+        let d = 9;
+        for (let h = 0; h < 2; h++) {
+          const ax = F2[h][0], az = F2[h][2], dx = F2[2 + h][0] - ax, dz = F2[2 + h][2] - az, l2 = dx * dx + dz * dz || 1e-9, u = clamp2(((X - ax) * dx + (Z - az) * dz) / l2, 0, 1);
+          d = Math.min(d, Math.hypot(X - ax - dx * u, Z - az - dz * u));
+        }
+        return d;
+      };
+      let best = 0, bu = 0, bw = 0;
+      if (gap(x2, z) < RAD) {
+        best = 9;
+        for (const [fx, fz, pen] of o.cross ? [[0, 1, 0], [sg * 0.8, 0.6, 0.05], [-sg * 0.8, 0.6, 0.05]] : [[sg * 0.85, 0.53, 0], [0, 1, 0.04], [sg, 0, 0.04]]) {
+          const ux = cs * fx + sn * fz, uz = -sn * fx + cs * fz;
+          let m = 0;
+          for (let n = 0; n < 12 && m < 0.6; n++) {
+            const d = gap(x2 + ux * m, z + uz * m);
+            if (d >= RAD) break;
+            m += Math.max(0.02, RAD - d);
+          }
+          if (m + pen < best) {
+            best = m + pen;
+            bu = ux * m;
+            bw = uz * m;
+          }
+        }
+      }
+      const dt = this.dt_ || 0.016, lim = 4 * dt, ox = bl.bx || 0, oz = bl.bz || 0, ex = bu - ox, ez = bw - oz, l = Math.hypot(ex, ez), q = bl.bo ? l > lim ? lim / l : 1 : 1;
+      bl.bx = ox + ex * q;
+      bl.bz = oz + ez * q;
+      bl.bo = 1;
+      o.x = x2 + bl.bx;
+      o.z = z + bl.bz;
+      return o;
+    }
+    travel(dt, x1, y1, z1, T7, g, plan) {
       const bl = this.bl;
       bl.T = T7;
       if (T7 <= dt) {
@@ -48419,8 +48480,6 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
         bl.T = 0;
         return;
       }
-      bl.x += (x1 - bl.x) * dt / T7;
-      bl.z += (z1 - bl.z) * dt / T7;
       if (!bl.up) {
         let a = 0.012, e = T7 * 0.85, tb;
         const R = BR, y = bl.y;
@@ -48430,15 +48489,27 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
           if (yT > y1) a = tb;
           else e = tb;
         }
+        let bx = bl.x + (x1 - bl.x) * tb / T7, bz = bl.z + (z1 - bl.z) * tb / T7;
+        if (plan) {
+          this.clearFeet(bx, bz, tb, g, plan);
+          bx = plan.x;
+          bz = plan.z;
+        }
         if (tb <= dt) {
           bl.up = true;
           bl.y = R;
+          bl.x = bx;
+          bl.z = bz;
           this.ev && this.ev("bounce", bl.x, bl.z);
         } else {
           const vd = (y - R) / tb - 0.5 * G2 * tb;
           bl.y = Math.max(R, y - vd * dt - 0.5 * G2 * dt * dt);
+          bl.x += (bx - bl.x) * dt / tb;
+          bl.z += (bz - bl.z) * dt / tb;
         }
       } else {
+        bl.x += (x1 - bl.x) * dt / T7;
+        bl.z += (z1 - bl.z) * dt / T7;
         const vu = (y1 - bl.y + 0.5 * G2 * T7 * T7) / T7;
         bl.y = Math.max(BR, bl.y + vu * dt - 0.5 * G2 * dt * dt);
       }
@@ -53987,14 +54058,20 @@ void main(){
     return hyp2(D_.x, D_.z) * 10;
   }
   function pickMove(p, kind, h0) {
-    const an = p.A.an, k = p.A.k, v = speedOf(p) / k, fly = p.A.bl.fly;
+    const an = p.A.an, k = p.A.k, v = speedOf(p) / k, bl = p.A.bl, fly = bl.fly;
     let best = null;
     for (const m of MOVES[kind]) {
       if (m.run && (isUser(p) || v < m.v[0])) continue;
       const c = db.by[m.n], mir = m.h !== h0, brk = m.v[1] < 2 && v > m.v[1], ve = brk ? m.v[1] : v, out = (brk ? 0.3 : Math.max(0, m.v[0] - v, v - m.v[1]) * 1.3) + (p.lastClip === m.n + m.h ? 0.45 : 0) + Math.random() * 0.3;
       for (let f = m.f[0]; f <= m.f[1]; f++) {
-        const i2 = c.s + f, cv = clipSpeed(m, f) * m.sp, inAir = db.bs[i2] === 3, cost = out + an.poseCost(i2, mir) * 0.045 + Math.abs(ve - cv) * 0.22 + (inAir === fly ? 0 : fly ? 0.25 : 0.6);
-        if (!best || cost < best.cost) best = { cost, m, f, mir, cv };
+        const i2 = c.s + f, cv = clipSpeed(m, f) * m.sp, inAir = db.bs[i2] === 3;
+        let sync = !fly;
+        if (inAir && fly) {
+          const e = c.ev[db.be[i2]], rem = (c.s + e[2] - i2) / 30 / m.sp, to = (e[3] === "R" ? 1 : 0) ^ (mir ? 1 : 0);
+          sync = to === bl.to && Math.abs(rem - bl.T) < 0.09;
+        }
+        const cost = out + an.poseCost(i2, mir) * 0.045 + Math.abs(ve - cv) * 0.22 + (inAir === fly ? sync ? 0 : 0.5 : fly ? 0.25 : 0.6);
+        if (!best || cost < best.cost) best = { cost, m, f, mir, cv, sync };
       }
     }
     best.s0 = clamp3(v / Math.max(0.6, best.cv), 0.7, 1.4);
@@ -54006,6 +54083,11 @@ void main(){
     const bx = basketX(p.team), B2 = V32(bx - p.pos.x, 0, -p.pos.z).normalize(), h0 = p.A.hand, lf = V32(Math.cos(p.facing), 0, -Math.sin(p.facing)), fw = V32(Math.sin(p.facing), 0, Math.cos(p.facing)), v = speedOf(p);
     let toSide = h0 ? 1 : -1;
     if (kind === "xover" && dir && (dir.x * lf.x + dir.z * lf.z) * toSide < -0.45) kind = "dbl";
+    const P = kind === "stepback" ? null : pickMove(p, kind, h0);
+    if (P && !P.sync && p.A.bl.T > 0.06) {
+      p.queue = { fn: () => doMove(p, kind, side, dir), t: Math.min(0.45, p.A.bl.T + 0.08) };
+      return;
+    }
     p.lastMove = kind;
     pbpMove(p, kind);
     p.lastMoveT = 1.2;
@@ -54015,7 +54097,7 @@ void main(){
       if (kind === "xover" || kind === "dbl") tutEv("xover");
     }
     if (kind === "stepback") return stepBack(p, B2);
-    const P = pickMove(p, kind, h0), m = P.m, c = db.by[m.n], an = p.A.an, same = !!m.same;
+    const m = P.m, c = db.by[m.n], an = p.A.an, same = !!m.same;
     if (same) toSide = -toSide;
     p.lastClip = m.n + m.h;
     let Dv;

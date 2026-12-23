@@ -58,11 +58,11 @@ const MOVES = {
 function clipSpeed(m, f) { const c = db.by[m.n], D_ = db.rootDelta(c.s + f, Math.min(c.s + f + 3, c.e - 1), false, {}); return hyp(D_.x, D_.z) * 10; }
 // 依入速、運球手、目前姿勢挑片段與切入幀（避免連續用同一段）
 function pickMove(p, kind, h0) {
-  const an = p.A.an, k = p.A.k, v = speedOf(p) / k, fly = p.A.bl.fly; let best = null;
+  const an = p.A.an, k = p.A.k, v = speedOf(p) / k, bl = p.A.bl, fly = bl.fly; let best = null;
   for (const m of MOVES[kind]) {
     if (m.run && (isUser(p) || v < m.v[0])) continue; // 跑動中順勢換手只給電腦快攻用；玩家按了就先急停、壓低，看得出來是 crossover
     const c = db.by[m.n], mir = m.h !== h0, brk = m.v[1] < 2 && v > m.v[1], ve = brk ? m.v[1] : v, out = (brk ? 0.3 : Math.max(0, m.v[0] - v, v - m.v[1]) * 1.3) + (p.lastClip === m.n + m.h ? 0.45 : 0) + Math.random() * 0.3;
-    for (let f = m.f[0]; f <= m.f[1]; f++) { const i = c.s + f, cv = clipSpeed(m, f) * m.sp, inAir = db.bs[i] === 3, cost = out + an.poseCost(i, mir) * 0.045 + Math.abs(ve - cv) * 0.22 + (inAir === fly ? 0 : fly ? 0.25 : 0.6); if (!best || cost < best.cost) best = { cost, m, f, mir, cv }; }
+    for (let f = m.f[0]; f <= m.f[1]; f++) { const i = c.s + f, cv = clipSpeed(m, f) * m.sp, inAir = db.bs[i] === 3; let sync = !fly; if (inAir && fly) { const e = c.ev[db.be[i]], rem = (c.s + e[2] - i) / 30 / m.sp, to = (e[3] === 'R' ? 1 : 0) ^ (mir ? 1 : 0); sync = to === bl.to && Math.abs(rem - bl.T) < 0.09; } const cost = out + an.poseCost(i, mir) * 0.045 + Math.abs(ve - cv) * 0.22 + (inAir === fly ? (sync ? 0 : 0.5) : fly ? 0.25 : 0.6); if (!best || cost < best.cost) best = { cost, m, f, mir, cv, sync }; }   // sync：球在半空中時，切進去的那一格球也剛好在半空中、差不多同時回到同一隻手
   }
   best.s0 = clamp(v / Math.max(0.6, best.cv), 0.7, 1.4); return best;
 }
@@ -70,9 +70,10 @@ function doMove(p, kind, side, dir) {
   if (p.moveCD > 0 || !canAct(p) || ball.holder !== p || p.post) return; if (!p.drib && !startDribble(p)) return;
   const bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), h0 = p.A.hand, lf = V3(Math.cos(p.facing), 0, -Math.sin(p.facing)), fw = V3(Math.sin(p.facing), 0, Math.cos(p.facing)), v = speedOf(p); let toSide = h0 ? 1 : -1; // 換手後往另一隻手那一側（+1＝往左）
   if (kind === 'xover' && dir && (dir.x * lf.x + dir.z * lf.z) * toSide < -0.45) kind = 'dbl'; // 想往運球手那一側切：連續換手兩次再過去
+  const P = kind === 'stepback' ? null : pickMove(p, kind, h0); if (P && !P.sync && p.A.bl.T > 0.06) { p.queue = { fn: () => doMove(p, kind, side, dir), t: Math.min(0.45, p.A.bl.T + 0.08) }; return; }   // 球還在半空中、這個招式又接不上：等球回到手上再做（球不會憑空換位置）
   p.lastMove = kind; pbpMove(p, kind); p.lastMoveT = 1.2; p.moveKind = kind; if (isUser(p)) { tutEv('move'); if (kind === 'xover' || kind === 'dbl') tutEv('xover'); }
   if (kind === 'stepback') return stepBack(p, B);
-  const P = pickMove(p, kind, h0), m = P.m, c = db.by[m.n], an = p.A.an, same = !!m.same; if (same) toSide = -toSide; p.lastClip = m.n + m.h;
+  const m = P.m, c = db.by[m.n], an = p.A.an, same = !!m.same; if (same) toSide = -toSide; p.lastClip = m.n + m.h;
   // 出去的方向：有推搖桿就照搖桿；沒推就往換手後那一側斜切
   let Dv; const ahead = v > 1.2 ? fw : B; if (dir && !(v > 1.2 && dir.x * fw.x + dir.z * fw.z > 0.86)) Dv = V3(dir.x, 0, dir.z); else { const w = kind === 'behind' ? 0.35 : kind === 'hesi' || kind === 'dbl' ? 0.45 : kind === 'cross' ? 0.45 : 0.72; Dv = ahead.clone().addScaledVector(lf, toSide * w).normalize(); }
   { const t = p.pos.clone().addScaledVector(Dv, 2.4); if (Math.abs(t.z) > HZ - 0.35) Dv.z = Math.abs(p.pos.z) > HZ - 1.2 ? 0 : -Dv.z * 0.6; if (Math.abs(t.x) > HX - 0.35) Dv.x = 0; if (S.fc && Math.abs(t.x) < 0.7 && Math.abs(p.pos.x) < 3) Dv.x = S.attack[p.team]; Dv.normalize(); }
