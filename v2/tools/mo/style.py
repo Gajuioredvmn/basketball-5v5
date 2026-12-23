@@ -304,7 +304,7 @@ def dnk(o, e, S, start=0):
 # ---------- 空中接力：助跑起跳時兩手空著往上伸，在最高點附近接到球，直接扣進去 ----------
 def oopd(o, e, S, start=0):
     """S：two 雙手扣、legs、lean、k 接球時間（起跳到扣下的比例）；事件 top＝接到球的那一格"""
-    n = len(o.D); a, p, c = e['off'], e['apex'], e['land']; r = e['rel'] + S.get('r', 1.0); k = a + (r - a) * S.get('k', .56); two = S.get('two', True)
+    n = len(o.D); a, p, c = e['off'], e['apex'], e['land']; r = min(e['rel'] + 1.0, a + (c - a) * S.get('ru', .64)); k = a + (r - a) * S.get('k', .60); two = S.get('two', True)   # 最高點附近接到、馬上扣（太晚扣就得跳超高、飄在空中）
     if S.get('lg'): yawfix(o, a, r, c, *S.get('y', (6, 8, 10) if two else (10, 26, 34))); posture(o, a, r, c, S['lg'], 'R', S.get('tp', (-3, -4, 4, 5)), w=.92, lz=S.get('lz', 1))
     trunk(o, pitch=[(0, 0), (a, 0), (k, -S.get('lean', 7)), (r + 1, S.get('snap', 8)), (c + 4, 0)], twist=[(0, 0), (a, 0), (k, 0), (r - 1, 0 if two else -10), (r + 2, 0 if two else 9), (c + 6, 0)], roll=[(0, 0), (k, 0), (r, 0 if two else 7), (c + 2, 0)])
     if S.get('legs'): airlegs(o, a, c, *S['legs'], inn=.5, out=.7)

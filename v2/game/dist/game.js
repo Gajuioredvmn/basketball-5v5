@@ -53511,17 +53511,18 @@ void main(){
     }
     p.noGrabT = 0.35;
   }
+  var oopHs = (p, n, rt) => clamp3(Math.max(p.A.an.hopFor(n, "top", RIM_H + 0.18 - p.reach, rt), dunkHop(p, n, rt)), 0.85, 2.3);
   function oopPlan(to) {
     const s = S.attack[to.team], rim = RIMV(s), dir = V32(to.pos.x + to.vel.x * 0.35 - rim.x, 0, to.pos.z + to.vel.z * 0.35);
     if (dir.x * s > -0.25) dir.x = -s * 0.25;
     dir.normalize();
     const n = sig(to, "dO"), ux = -dir.x, uz = -dir.z, k = to.scale;
     if (!n) return { dir, T: V32(rim.x + dir.x * 0.62, 0, dir.z * 0.62), at: V32(rim.x + dir.x * 0.5, RIM_H + 0.32, dir.z * 0.5) };
-    const c = db.by[n], U2 = glParam(n), mir = !!to.lefty && !U2.two, sg = mir ? -1 : 1, t0 = Math.round(c.s + c.i.top), t1 = Math.round(c.s + c.i.rel), D2 = db.rootDelta(t0, t1, false, {}), a = db.palmAt(t0, false, 0, new Float32Array(3)), b = db.palmAt(t0, false, 1, new Float32Array(3)), al = (a[2] + b[2]) / 2 * k, tr = hyp2(D2.x, D2.z) * k;
-    const T7 = V32(rim.x + ux * U2.along * k - uz * sg * U2.right * k, 0, uz * U2.along * k + ux * sg * U2.right * k);
+    const c = db.by[n], U2 = glParam(n), mir = !!to.lefty && !U2.two, sg = mir ? -1 : 1, t0 = Math.round(c.s + c.i.top), t1 = Math.round(c.s + c.i.rel), D2 = db.rootDelta(t0, t1, false, {}), a = db.palmAt(t0, false, 0, new Float32Array(3)), b = db.palmAt(t0, false, 1, new Float32Array(3)), al = (a[2] + b[2]) / 2 * k, tr = clamp3((c.i.rel - c.i.top) / 30 / c.j.rt * Math.sqrt(oopHs(to, n, c.j.rt)) * 2.3, hyp2(D2.x, D2.z) * k, 0.8);
+    const T7 = V32(rim.x + ux * U2.along * k - uz * sg * U2.right * k, 0, uz * U2.along * k + ux * sg * U2.right * k), R = T7.clone();
     T7.x -= ux * tr;
     T7.z -= uz * tr;
-    return { dir, n, U: U2, mir, T: T7, yaw: Math.atan2(ux, uz) + U2.yaw * D2R * sg, at: V32(T7.x + ux * al, RIM_H + 0.09, T7.z + uz * al) };
+    return { dir, n, U: U2, mir, T: T7, R, yaw: Math.atan2(ux, uz) + U2.yaw * D2R * sg, at: V32(T7.x + ux * al, RIM_H + 0.09, T7.z + uz * al) };
   }
   function lobPass(p, to) {
     const o = oopPlan(to), b = p.A.bl, from = V32(b.x, Math.max(b.y, 1.5 * p.scale), b.z), tgt = o.at, T7 = clamp3(Math.max(from.distanceTo(tgt) / 9, hyp2(o.T.x - to.pos.x, o.T.z - to.pos.z) / 4.9 + 0.08), 0.82, 1.4), v = tgt.clone().sub(from).divideScalar(T7);
@@ -53546,10 +53547,15 @@ void main(){
       p.reachBall = 2;
       return;
     }
-    const c = db.by[o.n], j = c.j, f = c.i.top - left * 30 * j.rt;
+    const c = db.by[o.n], j = c.j, hs = oopHs(p, o.n, j.rt), f = c.i.off - (left * 30 * j.rt - (c.i.top - c.i.off) * Math.sqrt(hs));
     if (f < j.fr[0]) return;
     const from = Math.min(f, j.fr[1]);
-    act(p, "dunkcatch", o.n, { mir: o.mir, from, rate: j.rt, key: "top", gain: 1.6, tgt: { x: o.T.x, z: o.T.z, yaw: o.yaw }, hs: clamp3(Math.max(p.A.an.hopFor(o.n, "top", RIM_H + 0.18 - p.reach, j.rt), dunkHop(p, o.n, j.rt)), 0.85, 2.7), on: (k) => {
+    act(p, "dunkcatch", o.n, { mir: o.mir, from, rate: j.rt, key: "top", gain: 1.6, tgt: { x: o.T.x, z: o.T.z, yaw: o.yaw }, hs, on: (k, a) => {
+      if (k === "top") {
+        a.key = a.ev.rel;
+        a.tgt = { x: o.R.x, z: o.R.z, yaw: o.yaw };
+        a.steer = 12;
+      }
       if (k === "land") p.landT = 0.25;
     }, end: () => {
       p.dunk = null;
@@ -57245,7 +57251,9 @@ void main(){
     let best = null;
     const yaw0 = dirTo(p, ball2.pos.x, ball2.pos.z), traj = [];
     for (let i2 = 0; i2 <= Math.ceil(maxT / 0.0334); i2++) traj.push(ballAt(i2 * 0.0334, V32()).clone());
+    const used = S.grabs || (S.grabs = []);
     for (const name of list) {
+      const again = used.lastIndexOf(name) < 0 ? 0 : 0.1 + 0.05 * Math.max(0, used.lastIndexOf(name) - used.length + 4), vary = again + rand(0, 0.08);
       const c = db.by[name], g = c.i.grab, off = c.i.off, an = p.A.an, jumpC = off != null, rate = 1.12, [l1, lb, hm] = jumpC ? p[_a2 = "pk_" + name] || (p[_a2] = (() => {
         const a = an.hopLift(name, "grab", 1, 1.12), b = an.hopLift(name, "grab", 2, 1.12) - a;
         return [a, Math.max(0.06, b), an.hopFor(name, "apex", 0.6 * p.jmp, 1.12)];
@@ -57267,7 +57275,7 @@ void main(){
           if (Math.abs(dy) > 0.24 * loose) continue;
           const yaw = Math.atan2(B2.x - p.pos.x, B2.z - p.pos.z), near = hyp2(B2.x - p.pos.x, B2.z - p.pos.z) < 0.35, dy0 = wrap(yaw - p.facing), yw = near ? p.facing : p.facing + clamp3(dy0, -6.5 * t, 6.5 * t), cs = Math.cos(yw), sn = Math.sin(yw), tx = B2.x - (cs * ox + sn * oz), tz = B2.z - (-sn * ox + cs * oz), dd = hyp2(tx - p.pos.x - p.vel.x * t * 0.35, tz - p.pos.z - p.vel.z * t * 0.35);
           if (dd > (0.5 + 1.9 * t) * loose) continue;
-          const sc = dd + Math.abs(dy) * 2 + Math.abs(hs - 1) * 0.3 + t * 0.15 + (near ? 0 : Math.max(0, Math.abs(dy0) - 6.5 * t) * 0.35);
+          const sc = dd + Math.abs(dy) * 2 + Math.abs(hs - 1) * 0.3 + t * 0.15 + (near ? 0 : Math.max(0, Math.abs(dy0) - 6.5 * t) * 0.35) + vary;
           if (!best || sc < best.sc) best = { sc, name, mir, from, t, tx, tz, yaw: yw, hs, rate };
         }
       }
@@ -57275,6 +57283,8 @@ void main(){
     return best;
   }
   function startGrab(p, P, kind) {
+    (S.grabs || (S.grabs = [])).push(P.name);
+    if (S.grabs.length > 5) S.grabs.shift();
     const A = act(p, kind, P.name, { mir: P.mir, from: P.from, key: "grab", tgt: { x: P.tx, z: P.tz, yaw: P.yaw }, gain: 1.7, rate: P.rate, hs: P.hs, keepBall: true, on: (k) => {
       if (k === "land") p.landT = 0.15;
     } });
