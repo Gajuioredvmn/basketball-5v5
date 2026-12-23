@@ -38,7 +38,7 @@ def join(a, ia, b, ib, w=4):   # 兩段動作接起來：a 的助跑接 b 的起
         for i in range(e, min(n, e + 8)): d[i] = d[e - 1] * (1 - smooth(0, 1, (i - e + 1) / 9))
         D = leg_ik(D, H_, sd, P[:, f] + d)
     c = Clip(a.name + '+' + b.name, 30, D, H_); c.K = K; return c
-def arms(o, C, R, L, shR=None, shL=None, w=None, wL=None, sm=.6):
+def arms(o, C, R, L, shR=None, shL=None, w=None, wL=None, sm=.6, two=True):
     """C：球心關鍵格 [(格, (右,上,前))]，也可以是 (格, ('ext', 仰角, 往左偏角, 伸直比例))＝右手伸直出手的位置（'extL'＝左手）
     R／L：('b', 格, 手掌在球的哪一側, 手指方向, 手肘方向)＝握著球；('w', 格, 手腕位置, 手指方向, 掌心方向, 手肘方向)＝空手，手腕座標以兩肩中間為原點；('s', …)＝手腕座標以自己的肩膀為原點、單位臂長
     回傳球的世界座標與兩手權重"""
@@ -65,7 +65,7 @@ def arms(o, C, R, L, shR=None, shL=None, w=None, wL=None, sm=.6):
         for k in keys:
             f = k[1]; i = int(np.clip(round(f), 0, n - 1))
             if k[0] == 'b':
-                gg = np.array(k[2], float); gg /= np.linalg.norm(gg); gg = two_side(sd, f, gg); fd = np.array(k[3], float); fd = fd - gg * (fd @ gg); fd /= np.linalg.norm(fd); wk.append((f, c[i] + gg * (RB + PT) - fd * HP)); fk_.append((f, fd)); pk.append((f, -gg)); ek.append((f, k[4])); bs.append(f)
+                gg = np.array(k[2], float); gg /= np.linalg.norm(gg); gg = two_side(sd, f, gg) if two else gg; fd = np.array(k[3], float); fd = fd - gg * (fd @ gg); fd /= np.linalg.norm(fd); wk.append((f, c[i] + gg * (RB + PT) - fd * HP)); fk_.append((f, fd)); pk.append((f, -gg)); ek.append((f, k[4])); bs.append(f)
             else:
                 p = np.array(k[2], float); p = SH[sd][i] + p * AL if k[0] == 's' else p; fd = np.array(k[3], float); fd /= np.linalg.norm(fd); pn = np.array(k[4], float); pn = pn - fd * (pn @ fd); pn /= np.linalg.norm(pn); wk.append((f, p)); fk_.append((f, fd)); pk.append((f, pn)); ek.append((f, k[5]))
         W = pch(wk, n); fd = unit(pch(fk_, n)); pn = pch(pk, n); pn = unit(pn - fd * np.sum(pn * fd, 1, keepdims=True)); el = unit(pch(ek, n))
@@ -95,13 +95,13 @@ def jshot(o, e, S, start=0, end=None):
     ra = np.radians(az); rz = lambda v: (v[0] * np.cos(ra) - v[2] * np.sin(ra), v[1], v[0] * np.sin(ra) + v[2] * np.cos(ra)); fw_ = [rz(v) for v in fw_]; RSz, LSz = [rz(v) for v in RS], [rz(v) for v in LS]; fh = S.get('fh', 6); es = el_set(fl); ex = lambda x, y: (np.cos(np.radians(y)) * -np.sin(np.radians(az)) * x, np.sin(np.radians(y)) * x, np.cos(np.radians(y)) * x); tf = max(r + 6, c - 2) + fh if S.get('follow') != 'drop' else r + 5
     R = [('b', start, *RW), ('b', td, *RW), ('b', tm, *RM), ('b', st, *RSz, es)] + ([('b', r - 4.2, *RSz, es)] if S.get('hold', 0) > 0 else []) + [('b', r - 1.6, rz((.05, -.80, -.60)), rz((.05, .60, -.80)), es), ('b', r, rz((0, -np.cos(np.radians(el - 4)), -np.sin(np.radians(el - 4)))), rz((0, np.sin(np.radians(el - 4)), np.cos(np.radians(el - 4)))), es)]
     R += [('s', r + 3.0, ex(.985, el - 1), fw_[0], fw_[1], es), ('s', tf, ex(.96, el - (8 if S.get('follow') != 'drop' else 20)), fw_[0], fw_[1], es), ('w', tf + 7, (.26, -.06, .36), (-.10, .10, .99), (-.15, -.98, .10), (.55, -.80, -.20)), ('w', tf + 15, (.29, -.34, .24), (-.15, -.30, .94), (-.80, -.50, -.10), (.55, -.40, -.75))]
-    LSz = LSz if S.get('az', -12) else LS; gd = S.get('guide', 'stay'); L = [('b', start, *LW), ('b', td, *LW), ('b', tm, *LM), ('b', st, *LS)] + ([('b', r - 4.2, *LS)] if S.get('hold', 0) > 0 else []); lo = r - (1.4 if gd != 'off' else 2.6)
+    LSz = LSz if S.get('az', -12) else LS; gd = S.get('guide', 'stay'); L = [('b', start, *LW), ('b', td, *LW), ('b', tm, *LM), ('b', st, *LS)] + ([('b', r - 4.2, *LS)] if S.get('hold', 0) > 0 else []); lo = r - {'off': 4.4, 'thumb': 2.4}.get(gd, 3.6)   # 扶球手在投籃手開始往上推的時候就離開（只扶不推）
     if gd == 'two': L += [('b', r - 1.6, (-.86, -.30, -.10), (.05, .97, .10), (-.70, -.60, .30)), ('b', r, (-.92, -.20, -.15), (.05, .90, .40), (-.70, -.60, .30)), ('w', r + 3, (-.10, .50, .24), (.10, .55, .80), (.55, -.75, .35), (-.70, -.60, .30)), ('w', tf, (-.13, .42, .28), (.05, .40, .90), (.45, -.80, .30), (-.70, -.60, .30))]
     else:
-        q = {'stay': ((-.05, .36, .26), (-.09, .33, .24), (.10, .97, -.05), (.95, -.08, .15)), 'off': ((-.20, .28, .30), (-.36, .12, .26), (-.10, .85, .50), (.75, -.25, .55)), 'thumb': ((-.02, .42, .27), (-.05, .38, .28), (.15, .90, .35), (.90, -.25, .25))}[gd]
-        L += [('b', lo, (-.93, .02, .22), (.10, .97, -.05), (-.60, -.68, .30)), ('w', r + 1.5, q[0], q[2], q[3], (-.65, -.70, .25)), ('w', tf - 1, q[1], q[2], q[3], (-.70, -.70, .10))]
+        sx, sy, sz = st_; gy = min(sy, .40); sz = min(sz, .19); q = {'stay': ((sx - .17, gy - .11, sz + .06), (sx - .19, gy - .17, sz + .06), (.10, .88, .46), (.95, -.08, .15)), 'off': ((sx - .27, gy - .16, sz + .07), (sx - .38, gy - .34, sz + .06), (-.10, .78, .62), (.75, -.25, .55)), 'thumb': ((sx - .13, gy - .05, sz + .09), (sx - .16, gy - .12, sz + .08), (.15, .86, .48), (.90, -.25, .25))}[gd]   # 扶球手離開後留在原地（出手前球的旁邊、大約額頭高），掌心朝球、手指朝上偏前；不跟著往上舉——只有投籃手伸直到頭頂上
+        L += [('b', lo, (-.93, .02, .22), (.10, .97, -.05), (-.60, -.68, .30)), ('w', lo + 3.2, q[0], q[2], q[3], (-.65, -.70, .25)), ('w', tf - 1, q[1], q[2], q[3], (-.70, -.70, .10))]
     L += [('w', tf + 6, (-.26, -.08, .34), (.10, .15, .98), (.20, -.95, .20), (-.55, -.80, -.20)), ('w', tf + 14, (-.29, -.34, .24), (.15, -.30, .94), (.80, -.50, -.10), (-.55, -.40, -.75))]
-    ws = S.get('w0', 0); return arms(o, C, R, L, shR=[(0, 0), (td, 0), (st, 12), (r, 22), (tf, 16), (tf + 8, 0)], shL=[(0, 0), (td, 0), (st, 12), (r, 8), (tf, 6), (tf + 8, 0)], w=[(ws, 0), (ws + 4, 1), (n + 1, 1)] if ws else None)
+    ws = S.get('w0', 0); return arms(o, C, R, L, shR=[(0, 0), (td, 0), (st, 12), (r, 22), (tf, 16), (tf + 8, 0)], shL=[(0, 0), (td, 0), (st, 12), (r, 8), (tf, 6), (tf + 8, 0)], w=[(ws, 0), (ws + 4, 1), (n + 1, 1)] if ws else None, two=gd == 'two')
 def shot_az(o, r, az): f = int(np.clip(round(r), 0, len(o.D) - 1)); hc = heading_of(o.D)[f]; hr = gf(np.unwrap(heading(o.D)), 2)[f]; return round(float(np.degrees((hc - hr + np.pi) % (2 * np.pi) - np.pi)) + az, 1)   # 球飛出去的方向相對身體朝向（左為正）
 # ---------- 20 位球員的投籃姿勢 ----------
 # 背號（高雄隊＋100）→ 定點投籃的基底片段＋風格
@@ -114,13 +114,13 @@ FORM = {
  0: ('js2', dict(dip=(.18, -.40, .16), set=(.24, .28, .10), rel=-2, el=66, flare=26, follow='side', fh=3, guide='off', legs=((24, 22, 3), (-16, 34, 3)))),                       # 蔡宗佑（左投）：耳邊出手、剪刀腳
  8: ('js3', dict(gather=(.06, -.24, .28), dip=(.08, -.30, .27), set=(.10, .13, .27), rel=-2.5, el=55, flare=44, follow='drop', guide='thumb', az=-6, turn=0)),                    # 許家豪：胸口高度平推，手肘外開
  15: ('js1', dict(dip=(.17, -.55, .13), set=(.13, .38, .12), rel=0, el=72, lean=8, follow='side', fh=5, guide='stay', legs=((-4, 14, 2), (26, 36, 3)))),                         # 鄭凱文：球放很低再拉起來，微微後仰、右腳踢出
- 20: ('js2', dict(gather=(.10, -.06, .30), dip=(.11, -.09, .30), set=(.12, .43, .13), rel=.5, hold=2, el=78, flare=14, follow='two', guide='two')),                              # 謝東霖：接到球就舉高，出手點超高
+ 20: ('js2', dict(gather=(.10, -.06, .30), dip=(.11, -.09, .30), set=(.13, .43, .13), rel=.5, hold=2, el=78, flare=14, follow='goose', fh=9, guide='stay')),                      # 謝東霖：接到球就舉高，出手點超高，出手後手舉著定住
  42: ('js6', dict(gather=(.10, -.30, .24), set=(.15, .42, .05), rel=0, hold=2, el=74, lean=11, follow='goose', fh=5, guide='off', legs=((0, 10, 2), (62, 78, 6)))),              # 高士傑：單腳後仰，右膝抬高
  101: ('js1', dict(dip=(.10, -.42, .22), set=(.12, .33, .18), rel=1.5, hold=1, el=67, turn=20, tw=10, az=-24, follow='goose', fh=4, guide='thumb', legs=((20, 14, 3), (16, 12, 3)))), # 李俊逸：空中轉肩、腳往前擺、滯空才出手
  105: ('gs3', dict(dip=(.12, -.46, .22), set=(.12, .37, .15), rel=2.5, hold=5, el=70, follow='up', fh=4, guide='stay')),                                                         # 王浩宇：蹲很深、跳到最高往下掉才出手
  109: ('js3', dict(dip=(.13, -.40, .20), set=(.12, .36, .14), rel=-.5, el=70, follow='side', fh=6, guide='stay', legs=((-14, 30, 3), (32, 30, 4)))),                             # 劉志遠（左投）：前後腳剪開
  121: ('ss5', dict(gather=(.16, -.10, .24), dip=(.20, -.14, .20), set=(.25, .38, -.02), hold=1, el=76, flare=36, follow='goose', fh=5, guide='off')),                             # 楊振邦：耳後出手、小跳
- 133: ('ss6', dict(gather=(.04, -.10, .30), dip=(.04, -.12, .30), set=(.04, .47, .08), hold=2, el=72, az=4, flare=24, follow='two', guide='two', turn=0, tw=0)),                 # 趙鎮雄：雙手舉過頭推出去
+ 133: ('ss6', dict(gather=(.06, -.10, .30), dip=(.07, -.12, .30), set=(.10, .44, .08), hold=2, el=72, az=-4, flare=24, follow='wide', fh=4, guide='thumb', turn=3, tw=2)),         # 趙鎮雄：舉到額頭正上方才出手，手指張開
  102: ('js2', dict(gather=(-.12, -.36, .20), dip=(-.10, -.44, .20), mid=(.02, -.04, .30), set=(.14, .33, .17), rel=-1.5, el=68, follow='wide', fh=4, guide='stay', turn=12)),     # 周彥廷：球從左腰繞上來
  110: ('js2', dict(gather=(.10, .02, .30), dip=(.11, -.05, .30), set=(.12, .31, .18), rel=-3, el=66, flare=8, follow='goose', fh=18, guide='stay', legs=((8, 4, 1), (8, 4, 1)))), # 徐紹安：接球就投、出手後舉著手看球進
  114: ('js3', dict(dip=(.12, -.44, .22), set=(.13, .36, .15), rel=-.5, el=70, follow='wide', fh=5, guide='stay', legs=((4, 14, 10), (4, 14, 10)))),                              # 孫立群：騰空兩腳張開成 A 字

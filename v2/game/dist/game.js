@@ -6216,24 +6216,24 @@
      * @return {Matrix4} A reference to this matrix.
      */
     invert() {
-      const te = this.elements, n11 = te[0], n21 = te[1], n31 = te[2], n41 = te[3], n12 = te[4], n22 = te[5], n32 = te[6], n42 = te[7], n13 = te[8], n23 = te[9], n33 = te[10], n43 = te[11], n14 = te[12], n24 = te[13], n34 = te[14], n44 = te[15], t12 = n11 * n22 - n21 * n12, t22 = n11 * n32 - n31 * n12, t32 = n11 * n42 - n41 * n12, t42 = n21 * n32 - n31 * n22, t52 = n21 * n42 - n41 * n22, t62 = n31 * n42 - n41 * n32, t7 = n13 * n24 - n23 * n14, t8 = n13 * n34 - n33 * n14, t9 = n13 * n44 - n43 * n14, t10 = n23 * n34 - n33 * n24, t11 = n23 * n44 - n43 * n24, t122 = n33 * n44 - n43 * n34;
-      const det = t12 * t122 - t22 * t11 + t32 * t10 + t42 * t9 - t52 * t8 + t62 * t7;
+      const te = this.elements, n11 = te[0], n21 = te[1], n31 = te[2], n41 = te[3], n12 = te[4], n22 = te[5], n32 = te[6], n42 = te[7], n13 = te[8], n23 = te[9], n33 = te[10], n43 = te[11], n14 = te[12], n24 = te[13], n34 = te[14], n44 = te[15], t12 = n11 * n22 - n21 * n12, t22 = n11 * n32 - n31 * n12, t32 = n11 * n42 - n41 * n12, t42 = n21 * n32 - n31 * n22, t52 = n21 * n42 - n41 * n22, t62 = n31 * n42 - n41 * n32, t72 = n13 * n24 - n23 * n14, t82 = n13 * n34 - n33 * n14, t9 = n13 * n44 - n43 * n14, t10 = n23 * n34 - n33 * n24, t11 = n23 * n44 - n43 * n24, t122 = n33 * n44 - n43 * n34;
+      const det = t12 * t122 - t22 * t11 + t32 * t10 + t42 * t9 - t52 * t82 + t62 * t72;
       if (det === 0) return this.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       const detInv = 1 / det;
       te[0] = (n22 * t122 - n32 * t11 + n42 * t10) * detInv;
       te[1] = (n31 * t11 - n21 * t122 - n41 * t10) * detInv;
       te[2] = (n24 * t62 - n34 * t52 + n44 * t42) * detInv;
       te[3] = (n33 * t52 - n23 * t62 - n43 * t42) * detInv;
-      te[4] = (n32 * t9 - n12 * t122 - n42 * t8) * detInv;
-      te[5] = (n11 * t122 - n31 * t9 + n41 * t8) * detInv;
+      te[4] = (n32 * t9 - n12 * t122 - n42 * t82) * detInv;
+      te[5] = (n11 * t122 - n31 * t9 + n41 * t82) * detInv;
       te[6] = (n34 * t32 - n14 * t62 - n44 * t22) * detInv;
       te[7] = (n13 * t62 - n33 * t32 + n43 * t22) * detInv;
-      te[8] = (n12 * t11 - n22 * t9 + n42 * t7) * detInv;
-      te[9] = (n21 * t9 - n11 * t11 - n41 * t7) * detInv;
+      te[8] = (n12 * t11 - n22 * t9 + n42 * t72) * detInv;
+      te[9] = (n21 * t9 - n11 * t11 - n41 * t72) * detInv;
       te[10] = (n14 * t52 - n24 * t32 + n44 * t12) * detInv;
       te[11] = (n23 * t32 - n13 * t52 - n43 * t12) * detInv;
-      te[12] = (n22 * t8 - n12 * t10 - n32 * t7) * detInv;
-      te[13] = (n11 * t10 - n21 * t8 + n31 * t7) * detInv;
+      te[12] = (n22 * t82 - n12 * t10 - n32 * t72) * detInv;
+      te[13] = (n11 * t10 - n21 * t82 + n31 * t72) * detInv;
       te[14] = (n24 * t22 - n14 * t42 - n34 * t12) * detInv;
       te[15] = (n13 * t42 - n23 * t22 + n33 * t12) * detInv;
       return this;
@@ -46916,7 +46916,7 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     if (!f) return null;
     const F2 = [];
     for (let i2 = 0; i2 < 11; i2++) F2.push(new Vector4(...f.f.slice(i2 * 4, i2 * 4 + 4)));
-    return { uF: { value: F2 }, uE: { value: Array.from({ length: 6 }, () => new Vector4()) }, uLid: { value: new Color("#" + f.lid) } };
+    return { uF: { value: F2 }, uE: { value: Array.from({ length: 6 }, () => new Vector4(0, 0, 0, 0)) }, uLid: { value: new Color("#" + f.lid) } };
   }
   var KEYS = ["bi", "bo", "fu", "as", "lid", "sq", "wd", "jw", "ur", "ll", "cu", "co", "sm", "ck", "pf", "nw", "gx", "gy", "wk", "br", "tk", "mx", "tg", "cr", "wl"];
   var EX = {
@@ -47252,7 +47252,7 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
   };
   var T5 = new Float32Array(16);
   var T8 = new Float32Array(16);
-  var SH = { T0: 0, T1: 1, OUT: 0.28, CL: 0.05, PS: 0.44, PA: 0.45, RING: 1, FN: 0, HG: 1, on: true };
+  var SH = { T0: 0, T1: 1, OUT: 0.28, CL: 0.05, PS: 0.44, PA: 0.45, RING: 1, FN: 0, HG: 1, FS: 0.7, on: true };
   var lerp3 = (a, b, t) => a + (b - a) * t;
   if (globalThis.__shp) Object.assign(SH, globalThis.__shp);
   var armChain = (s) => {
@@ -47595,9 +47595,9 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     return c;
   }
   var VP = `#include <common>
-attribute vec4 aCl; varying float vCl; varying float vPit; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? "\nattribute vec3 aDbg; varying vec3 vDbg;" : "");
+attribute vec4 aCl; varying float vCl; varying float vPit; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? "\nattribute vec3 aDbg; varying vec3 vDbg;" : "");
   var FP = `#include <common>
-varying float vCl; varying float vPit; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
+varying float vCl; varying float vPit; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u59CB\u59FF\u52E2\u7684\u4F4D\u7F6E\u6295\u5F71
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
@@ -47615,7 +47615,8 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
     }
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
-      s.vertexShader = s.vertexShader.replace("#include <common>", VP + (fu ? FACE_VERT : "")).replace("#include <begin_vertex>", `#include <begin_vertex>
+      const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = position - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, position.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, position.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${SH.FS.toFixed(2)})); }` : "vFw = 0.;";
+      s.vertexShader = s.vertexShader.replace("#include <common>", VP + (fu ? FACE_VERT : "")).replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n" + FSM).replace("#include <begin_vertex>", `#include <begin_vertex>
 vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;" : ""}` + (fu ? "transformed = faceMove(transformed);" : ""));
       s.fragmentShader = s.fragmentShader.replace("#include <common>", FP + (fu ? FACE_FRAG : "") + (o.cut ? "\nuniform float uCut;" : "") + (o.nk ? "\nuniform vec3 uNk;" : "") + (o.legs ? "\nuniform float uLegY; uniform vec3 uLegC;" : "")).replace("#include <map_fragment>", `${fu ? FACE_UV : "#include <map_fragment>"}
       vec4 mk = texture2D(uMask, vMapUv); float clo = smoothstep(.35, .65, mk.r), pr = 1. - smoothstep(.35, .65, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
@@ -47624,12 +47625,12 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
       #endif
       ${o.cut ? "if (clo > .5 && vBP.y > uCut) discard;" : ""}${o.nk && fu ? "if (vBP.y < uF[5].z - .006) diffuseColor.rgb = mix(uNk, diffuseColor.rgb, smoothstep(.05, .13, diffuseColor.r - diffuseColor.b) * smoothstep(.12, .24, diffuseColor.r) * .45);" : ""}
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo); if (vPit > .002) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, uSkin, 3.).rgb * .72, smoothstep(0., .22, vPit));   // \u814B\u4E0B\uFF1A\u62C9\u958B\u7684\u90A3\u5E7E\u7247\u4E00\u5F8B\u662F\u9670\u5F71\u88E1\u7684\u76AE\u819A\u8272\uFF0C\u4E0D\u6703\u628A\u7403\u8863\u6EFE\u908A\u7684\u767D\u8272\u62D6\u51FA\u4F86
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo); if (vPit > .002) { vec3 pSk = texture2D(map, uSkin, 3.).rgb; float pA = smoothstep(0., .22, vPit); if (vCl < .25) pA *= 1. - smoothstep(.10, .24, distance(diffuseColor.rgb, pSk)); diffuseColor.rgb = mix(diffuseColor.rgb, pSk * .72, pA); }   // \u814B\u4E0B\uFF1A\u9670\u5F71\u88E1\u7684\u819A\u8272\u3002\u6C92\u6709\u6A19\u5E03\u6599\u7684\u4EBA\u7269\uFF08\u5DE5\u4F5C\u4EBA\u54E1\u3001\u5566\u5566\u968A\uFF09\u53EA\u67D3\u672C\u4F86\u5C31\u662F\u819A\u8272\u7684\u5730\u65B9\uFF0C\u8863\u670D\u4FDD\u6301\u539F\u8272   // \u814B\u4E0B\uFF1A\u62C9\u958B\u7684\u90A3\u5E7E\u7247\u4E00\u5F8B\u662F\u9670\u5F71\u88E1\u7684\u76AE\u819A\u8272\uFF0C\u4E0D\u6703\u628A\u7403\u8863\u6EFE\u908A\u7684\u767D\u8272\u62D6\u51FA\u4F86
       #ifdef SCALP
       { vec3 sd = (vBP - uScC) / uScR; float sl = length(sd); if (sl > .55 && vBP.y > uScC.y - uScR.y * 1.35) { float sx = (atan(sd.x, sd.z) / 6.2831853 + .5) * 24. - .5, s0 = floor(sx); int sa = int(mod(s0 + 24., 24.)), sb = int(mod(s0 + 25., 24.)); float hl = mix(uScH[sa], uScH[sb], sx - s0); diffuseColor.rgb = mix(diffuseColor.rgb, uScCol, smoothstep(hl + .03, hl + .12, sd.y / sl)); } }   // \u982D\u9AEE\u5E95\u4E0B\u7684\u982D\u76AE\uFF1A\u9AEE\u8272\uFF08\u9AEE\u675F\u4E4B\u9593\u4E0D\u6703\u9732\u51FA\u5149\u982D\uFF09
       #endif
      ${o.legs ? "if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));" : ""}${fu ? FACE_PAINT : ""}`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
-      if (uInk > .5) gl_FragColor.a = uInk < 1.5 ? mix(1., .8, clo) : .35;${SH.dbg ? "gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);" : ""}`).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      if (uInk > .5) gl_FragColor.a = uInk < 1.5 ? mix(1., .8, clo) : .35;${SH.dbg ? "gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);" : ""}`).replace("#include <normal_fragment_maps>", ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1. - vFw);") + `
       if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`);
     };
     m.defines = { ...m.defines || {}, ...o.num ? { HASNUM: 1 } : {} };
@@ -49449,8 +49450,8 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
         cum.push(L);
         wm = Math.max(wm, W_[i2]);
       }
-      const at = (t7) => {
-        const x3 = cl(t7, 0, 1) * (NG - 1), i2 = Math.min(NG - 2, Math.floor(x3)), u = x3 - i2, p1 = K2[i2], p2 = K2[i2 + 1], p0 = K2[i2 - 1] || p1.map((v, k) => 2 * v - p2[k]), p3 = K2[i2 + 2] || p2.map((v, k) => 2 * v - p1[k]), o = [0, 0, 0], d = [0, 0, 0];
+      const at = (t9) => {
+        const x3 = cl(t9, 0, 1) * (NG - 1), i2 = Math.min(NG - 2, Math.floor(x3)), u = x3 - i2, p1 = K2[i2], p2 = K2[i2 + 1], p0 = K2[i2 - 1] || p1.map((v, k) => 2 * v - p2[k]), p3 = K2[i2 + 2] || p2.map((v, k) => 2 * v - p1[k]), o = [0, 0, 0], d = [0, 0, 0];
         for (let k = 0; k < 3; k++) {
           const b = p2[k] - p0[k], c2 = 2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k], e = -p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k];
           o[k] = 0.5 * (2 * p1[k] + b * u + c2 * u * u + e * u * u * u);
@@ -49459,7 +49460,7 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
         let l = Math.hypot(...d) || 1;
         for (let k = 0; k < 3; k++) {
           d[k] /= l;
-          if (t7 > 1) o[k] += d[k] * (t7 - 1) * L;
+          if (t9 > 1) o[k] += d[k] * (t9 - 1) * L;
         }
         const a = U2[i2], c = U2[i2 + 1];
         let ox = mix(a[0], c[0], u), oy = mix(a[1], c[1], u), oz = mix(a[2], c[2], u);
@@ -49486,8 +49487,8 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
       const main = (nr, sec, to) => {
         const rows = [];
         for (let i2 = 0; i2 <= nr; i2++) {
-          const t7 = i2 / nr, q = at(t7);
-          rows.push({ p: q.p, o: q.o, w: q.w, h: q.h, v: mix(va, vb, t7), m: bend(q.a) });
+          const t9 = i2 / nr, q = at(t9);
+          rows.push({ p: q.p, o: q.o, w: q.w, h: q.h, v: mix(va, vb, t9), m: bend(q.a) });
         }
         sweep(sec, rows, { shade, part, jit, st, ch, to, cap: true, grp });
       };
@@ -49496,8 +49497,8 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
       for (let j2 = 0; j2 < kids; j2++) {
         const sd = kids === 1 ? R() < 0.5 ? -1 : 1 : j2 % 2 ? 1 : -1, c0 = sd * (0.35 + 0.45 * R()), cw = wm * (0.16 + 0.2 * R()), t0 = 0.22 + 0.3 * R(), t12 = 0.84 + 0.26 * R(), out = sd * wm * (0.25 + 0.7 * R()), up = 12e-4 + 35e-4 * R(), nr = cl(Math.round(L * (t12 - t0) / 0.02), 5, 12), rows = [], ji = cl(jit * 0.5 + R() * 0.5, 0, 1);
         for (let i2 = 0; i2 <= nr - (cw < 22e-4 ? 1 : 0); i2++) {
-          const u = i2 / nr, t7 = mix(t0, t12, u), q = at(t7), f = u * u, lat = c0 * q.w + out * f, w = cw * (u < 0.4 ? 0.15 + 0.85 * sm(0, 0.4, u) : Math.pow(1 - Math.pow((u - 0.4) / 0.6, 1.4), 0.85)), lift = q.h * 0.55 + up * sm(0, 0.4, u);
-          rows.push({ p: q.p.map((v, e) => v + q.s[e] * lat + q.o[e] * lift), o: q.o, w: Math.max(w, 7e-4), h: Math.max(w, 7e-4) * 0.5, v: mix(va, vb, Math.min(1, t7)), m: bend(q.a) * (1 + 0.25 * R()) });
+          const u = i2 / nr, t9 = mix(t0, t12, u), q = at(t9), f = u * u, lat = c0 * q.w + out * f, w = cw * (u < 0.4 ? 0.15 + 0.85 * sm(0, 0.4, u) : Math.pow(1 - Math.pow((u - 0.4) / 0.6, 1.4), 0.85)), lift = q.h * 0.55 + up * sm(0, 0.4, u);
+          rows.push({ p: q.p.map((v, e) => v + q.s[e] * lat + q.o[e] * lift), o: q.o, w: Math.max(w, 7e-4), h: Math.max(w, 7e-4) * 0.5, v: mix(va, vb, Math.min(1, t9)), m: bend(q.a) * (1 + 0.25 * R()) });
         }
         sweep(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
       }
@@ -49559,6 +49560,11 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
   var t4 = V();
   var t5 = V();
   var t6 = V();
+  var t7 = V();
+  var t8 = V();
+  var t7m = V();
+  var tF = V();
+  var tF2 = V();
   var tG = V();
   var tX = V();
   var tY = V();
@@ -49578,6 +49584,11 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
     const m = R / d;
     p.set(cx + x2 * m, cy + y * m, cz + z * m);
     return true;
+  }
+  function keepOutO(p, a, b, R, X, flat, F2, oz) {
+    t7.set(a.x + F2.x * oz, a.y + F2.y * oz, a.z + F2.z * oz);
+    t8.set(b.x + F2.x * oz, b.y + F2.y * oz, b.z + F2.z * oz);
+    return keepOut(p, t7, t8, R, X, flat);
   }
   function fitHead(c, o = {}) {
     const P = c.geo0.attributes.position.array, J2 = c.J0, W2 = c.W0, n = P.length / 3, f = faces_default[c.name] && faces_default[c.name].f;
@@ -49614,9 +49625,9 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
       for (let b = a + 1; b < 5; b++) if (Math.abs(A[b * 5 + a]) > Math.abs(A[pv * 5 + a])) pv = b;
       if (pv !== a) {
         for (let q = 0; q < 5; q++) {
-          const t7 = A[a * 5 + q];
+          const t9 = A[a * 5 + q];
           A[a * 5 + q] = A[pv * 5 + q];
-          A[pv * 5 + q] = t7;
+          A[pv * 5 + q] = t9;
         }
         const t = g[a];
         g[a] = g[pv];
@@ -49643,6 +49654,55 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
     }
     const pad2 = o.pad ?? 4e-3, s = [(rx + pad2) / R0[0] * (o.sx || 1), (ry + pad2) / R0[1] * (o.sy || 1), (rz + pad2) / ((R0[3] + R0[4]) / 2) * (o.sz || 1)], C = [0, top + cy + (o.dy || 0), cz + (o.dz || 0)];
     return { s, t: [C[0] - s[0] * C0[0], C[1] - s[1] * C0[1], C[2] - s[2] * C0[2]], C, r: [rx, ry, rz], top, brow, k };
+  }
+  function fitBody(c) {
+    const P = c.geo0.attributes.position.array, J2 = c.J0, W2 = c.W0, n = P.length / 3, jp = c.jp, k = c.H / 1.75, at = (b) => [jp[b * 3], jp[b * 3 + 1], jp[b * 3 + 2]], Nk = at(B.Neck), Hd = at(B.Head), Sp = at(B.Spine), Hp = at(B.Hips), LA = at(B.LArm), RA = at(B.RArm);
+    const TOR = /* @__PURE__ */ new Set([B.Hips, B.Spine, B.Chest, B.UpperChest, B.Neck, B.LShoulder, B.RShoulder]), wOf = (i2, set) => {
+      let w = 0, t = 0;
+      for (let q2 = 0; q2 < 4; q2++) {
+        t += W2[i2 * 4 + q2];
+        if (set.has ? set.has(J2[i2 * 4 + q2]) : J2[i2 * 4 + q2] === set) w += W2[i2 * 4 + q2];
+      }
+      return t ? w / t : 0;
+    };
+    const seg = (a, b, i2) => {
+      const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], u = clamp2(((P[i2 * 3] - a[0]) * ax + (P[i2 * 3 + 1] - a[1]) * ay + (P[i2 * 3 + 2] - a[2]) * az) / (ax * ax + ay * ay + az * az), 0, 1);
+      return [u, P[i2 * 3] - a[0] - ax * u, P[i2 * 3 + 1] - a[1] - ay * u, P[i2 * 3 + 2] - a[2] - az * u];
+    };
+    const dn = [];
+    for (let i2 = 0; i2 < n; i2++) {
+      if (P[i2 * 3 + 1] < Nk[1] - 0.01 || P[i2 * 3 + 1] > Hd[1] + 0.01 || wOf(i2, B.Neck) < 0.4) continue;
+      const [u, x2, y, z] = seg(Hd, Nk, i2);
+      if (u > 0.15 && z < 0.012) dn.push(Math.hypot(x2, y, z));
+    }
+    dn.sort((a, b) => a - b);
+    const band = (u0, u1) => {
+      let zb = 0, zf = 0, xs = 0;
+      for (let i2 = 0; i2 < n; i2++) {
+        if (wOf(i2, TOR) < 0.6) continue;
+        const [u, x2, y, z] = seg(Nk, Sp, i2);
+        if (u < u0 || u > u1) continue;
+        if (Math.abs(x2) < 0.07 * k) {
+          if (-z > zb) zb = -z;
+          if (z > zf) zf = z;
+        }
+        if (Math.abs(x2) > xs) xs = Math.abs(x2);
+      }
+      return { zb, zf, xs };
+    }, up = band(0.12, 0.5), lo = band(0.5, 1);
+    const ds = [];
+    for (let i2 = 0; i2 < n; i2++) {
+      if (wOf(i2, TOR) < 0.5) continue;
+      for (const A of [LA, RA]) {
+        const [u, x2, y, z] = seg(Nk, A, i2), d = Math.hypot(x2, y, z);
+        if (u > 0.2 && u < 0.95 && y > -0.012 && d < 0.1 * k) ds.push(d);
+      }
+    }
+    ds.sort((a, b) => a - b);
+    const q = (a, f2, d) => a.length > 20 ? a[Math.floor(a.length * f2)] : d, rz = (v) => (v.zb + v.zf) / 2, f = { k, neck: clamp2(q(dn, 0.85, 0.052 * k), 0.04 * k, 0.07 * k), sh: clamp2(q(ds, 0.85, 0.055 * k), 0.035 * k, 0.075 * k), up: { r: rz(up) || 0.1 * k, rx: up.xs || 0.19 * k, oz: (up.zf - up.zb) / 2 }, lo: { r: rz(lo) || 0.11 * k, rx: lo.xs || 0.17 * k, oz: (lo.zf - lo.zb) / 2 } };
+    f.up.rx = Math.max(f.up.rx, f.up.r * 1.05);
+    f.lo.rx = Math.max(f.lo.rx, f.lo.r * 1.05);
+    return f;
   }
   var VP2 = `#include <common>
 attribute vec2 aSw; attribute vec3 aTan; attribute vec4 aHx; uniform vec3 uSw[12]; uniform vec3 uHc; uniform vec4 uHr; varying vec4 vHX; varying vec3 vHT; varying vec2 vHuv; varying vec3 vHP;
@@ -49770,12 +49830,56 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
           v: seg.map(() => V()),
           init: false,
           wq: ch.b.map(Q2),
-          // 每一節離身體中軸多遠（左右方向打七折來量，跟推開時的算法一致）：原本垂在哪裡就停在哪裡，身體動了才會被推開
-          R: seg.map((p) => {
-            const uu = clamp2(t2.copy(p).sub(JN).dot(ax) / ax.lengthSq(), 0, 1), q = t3.copy(JN).addScaledVector(ax, uu).sub(p);
-            q.x *= 0.7;
-            return clamp2(q.length() - 4e-3, 0.03, 0.148 * fit.k);
-          })
+          mg: seg.map(() => 0.012)
+        });
+      }
+      {
+        this.bd = fitBody(c);
+        const acc = this.chains.map((ch) => ch.b.map(() => [])), own = {};
+        this.chains.forEach((ch, ci) => ch.b.forEach((b, q) => {
+          own[b] = [ci, q];
+        }));
+        for (let i2 = 0; i2 < nv; i2++) {
+          let bb = -1, bw = 0;
+          for (let q2 = 0; q2 < 4; q2++) {
+            const b = m.j[i2 * 4 + q2] - 28, w = m.w[i2 * 4 + q2];
+            if (b >= 0 && w > bw) {
+              bw = w;
+              bb = b;
+            }
+          }
+          if (bb < 0 || bw < 100 || !own[bb]) continue;
+          const [ci, q] = own[bb], ch = this.chains[ci], a = q ? jb[ch.b[q]] : ch.base, e = q + 1 < ch.b.length ? jb[ch.b[q + 1]] : null;
+          if (!e && !ch.tipP) ch.tipP = tr(h.ch[ci].tip);
+          const en = e || ch.tipP;
+          const dx = en.x - a.x, dy = en.y - a.y, dz = en.z - a.z, u2 = clamp2(((pos[i2 * 3] - a.x) * dx + (pos[i2 * 3 + 1] - a.y) * dy + (pos[i2 * 3 + 2] - a.z) * dz) / (dx * dx + dy * dy + dz * dz + 1e-9), 0, 1);
+          acc[ci][q].push([pos[i2 * 3] - a.x - dx * u2, pos[i2 * 3 + 1] - a.y - dy * u2, pos[i2 * 3 + 2] - a.z - dz * u2]);
+        }
+        this.chains.forEach((ch, ci) => {
+          ch.mg = acc[ci].map((a) => {
+            if (a.length < 8) return 0.012;
+            let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+            for (const [x2, y, z] of a) {
+              xx += x2 * x2;
+              xy += x2 * y;
+              xz += x2 * z;
+              yy += y * y;
+              yz += y * z;
+              zz += z * z;
+            }
+            let vx = 1, vy = 0.3, vz = 0.5;
+            for (let it = 0; it < 12; it++) {
+              const nx = xx * vx + xy * vy + xz * vz, ny = xy * vx + yy * vy + yz * vz, nz = xz * vx + yz * vy + zz * vz, l = Math.hypot(nx, ny, nz) || 1;
+              vx = nx / l;
+              vy = ny / l;
+              vz = nz / l;
+            }
+            const r = a.map(([x2, y, z]) => {
+              const t = x2 * vx + y * vy + z * vz;
+              return Math.hypot(x2 - vx * t, y - vy * t, z - vz * t);
+            }).sort((p, q) => p - q);
+            return clamp2(r[Math.floor(r.length * 0.85)], 4e-3, 0.034) + 5e-3;
+          });
         });
       }
       const rr = [u.uHr.value.x ** 2, ((u.uHr.value.y + u.uHr.value.z) / 2) ** 2, u.uHr.value.w ** 2], W12 = [1, 1.09, 0.93, 1.05, 0.96, 1.11, 1, 1.07, 0.92, 1.1, 0.95, 1.04], L12 = [0.5, 0.58, 0.85, 1, 1, 1, 1, 1, 1, 1, 0.85, 0.58];
@@ -49788,7 +49892,7 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
       }).filter(Boolean);
       this.tfill = this.tufts.length ? (m.sway || []).map((g, i2) => g ? null : [i2, this.tufts.map((t) => t.i).sort((a, b) => Math.min(Math.abs(a - i2), 12 - Math.abs(a - i2)) - Math.min(Math.abs(b - i2), 12 - Math.abs(b - i2)))[0]]).filter(Boolean) : [];
       this.wp = {};
-      for (const b of [B.Hips, B.Spine, B.Neck, B.LArm, B.RArm, B.LUpLeg, B.LLeg, B.RUpLeg, B.RLeg]) this.wp[b] = V();
+      for (const b of [B.Hips, B.Spine, B.Neck, B.LArm, B.RArm, B.LForeArm, B.RForeArm, B.LHand, B.RHand, B.LUpLeg, B.LLeg, B.RUpLeg, B.RLeg]) this.wp[b] = V();
       this.hc = V();
       this.hr = Math.max(u.uHr.value.x, u.uHr.value.w) * 1;
       this.still();
@@ -49820,12 +49924,22 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
       this.head();
       const b = this.body, D2 = b.D, wp = this.wp, k = this.fit.k, st = Math.min(dt, 0.05), n = st > 1e-5 ? Math.ceil(st / 9e-3) : 0, h = st / Math.max(n, 1);
       const SX = tX.set(1, 0, 0).applyQuaternion(qa.set(D2[B.Chest * 4], D2[B.Chest * 4 + 1], D2[B.Chest * 4 + 2], D2[B.Chest * 4 + 3])), HX2 = tY.set(1, 0, 0).applyQuaternion(qa.set(D2[0], D2[1], D2[2], D2[3])), hc = this.toW(t3.set(this.fit.C[0], this.fit.C[1], this.fit.C[2]), this.hc), hx = hc.x, hy = hc.y, hz = hc.z, cr = this.hr;
-      const body = (p, R) => {
+      const bd = this.bd, FW = tF.set(0, 0, 1).applyQuaternion(qa.set(D2[B.Chest * 4], D2[B.Chest * 4 + 1], D2[B.Chest * 4 + 2], D2[B.Chest * 4 + 3])), FH = tF2.set(0, 0, 1).applyQuaternion(qa.set(D2[0], D2[1], D2[2], D2[3])), fU = 1 - bd.up.r / bd.up.rx, fL = 1 - bd.lo.r / bd.lo.rx;
+      const body = (p, m) => {
         if (DBG.noBody) return;
-        keepOut(p, wp[B.Neck], wp[B.Spine], R, SX, 0.3);
-        keepOut(p, wp[B.Spine], wp[B.Hips], R, HX2, 0.22);
-        keepOut(p, wp[B.LUpLeg], wp[B.LLeg], 0.105 * k, HX2, 0);
-        keepOut(p, wp[B.RUpLeg], wp[B.RLeg], 0.105 * k, HX2, 0);
+        keepOut(p, HP, wp[B.Neck], bd.neck + m, SX, 0);
+        keepOut(p, wp[B.Neck], wp[B.LArm], bd.sh + m, SX, 0);
+        keepOut(p, wp[B.Neck], wp[B.RArm], bd.sh + m, SX, 0);
+        keepOutO(p, wp[B.Neck], wp[B.Spine], bd.up.r + m, SX, fU, FW, bd.up.oz);
+        keepOutO(p, wp[B.Spine], wp[B.Hips], bd.lo.r + m, HX2, fL, FH, bd.lo.oz);
+        keepOut(p, wp[B.LUpLeg], wp[B.LLeg], 0.095 * k + m, HX2, 0);
+        keepOut(p, wp[B.RUpLeg], wp[B.RLeg], 0.095 * k + m, HX2, 0);
+        keepOut(p, wp[B.LArm], wp[B.LArm], 0.066 * k + m, HX2, 0);
+        keepOut(p, wp[B.RArm], wp[B.RArm], 0.066 * k + m, HX2, 0);
+        keepOut(p, wp[B.LArm], wp[B.LForeArm], 0.052 * k + m, HX2, 0);
+        keepOut(p, wp[B.RArm], wp[B.RForeArm], 0.052 * k + m, HX2, 0);
+        keepOut(p, wp[B.LForeArm], wp[B.LHand], 0.038 * k + m, HX2, 0);
+        keepOut(p, wp[B.RForeArm], wp[B.RHand], 0.038 * k + m, HX2, 0);
       };
       const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x, gy = gd.y - 9.8, gz = gd.z;
       for (const c of this.chains) {
@@ -49869,7 +49983,7 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
                 p.set(hx + dx2 * m, hy + dy2 * m, hz + dz2 * m);
               }
             }
-            body(p, c.R[q]);
+            body(p, c.mg[q]);
             let dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z;
             const d = Math.hypot(dx, dy, dz) || 1;
             dx /= d;
@@ -49884,7 +49998,13 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
               dz = r.z * cl2 + uz * sl;
             }
             p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L);
-            body(p, c.R[q]);
+            body(p, c.mg[q]);
+            t7m.set((a.x + p.x) / 2, (a.y + p.y) / 2, (a.z + p.z) / 2);
+            const mx = t7m.x, my = t7m.y, mz = t7m.z;
+            body(t7m, c.mg[q]);
+            p.x += (t7m.x - mx) * 2;
+            p.y += (t7m.y - my) * 2;
+            p.z += (t7m.z - mz) * 2;
             dx = p.x - a.x;
             dy = p.y - a.y;
             dz = p.z - a.z;
@@ -50525,20 +50645,20 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
     g.textAlign = "center";
     g.textBaseline = "alphabetic";
     g.lineJoin = "round";
-    const F2 = '"Avenir Next Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow","Helvetica Neue",Impact,"Arial Black",Arial,sans-serif', T7 = (t7, x2, y, size, maxW, lw, sp = 0) => {
+    const F2 = '"Avenir Next Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow","Helvetica Neue",Impact,"Arial Black",Arial,sans-serif', T7 = (t9, x2, y, size, maxW, lw, sp = 0) => {
       g.font = `900 ${size}px ${F2}`;
       if ("letterSpacing" in g) g.letterSpacing = sp + "px";
-      const w = g.measureText(t7).width, k = Math.min(1, maxW / w);
+      const w = g.measureText(t9).width, k = Math.min(1, maxW / w);
       g.save();
       g.translate(x2, y);
       g.scale(k, 1);
       if (lw) {
         g.strokeStyle = edge;
         g.lineWidth = lw;
-        g.strokeText(t7, 0, 0);
+        g.strokeText(t9, 0, 0);
       }
       g.fillStyle = colr;
-      g.fillText(t7, 0, 0);
+      g.fillText(t9, 0, 0);
       g.restore();
     };
     T7(city, 256, 150, 92, 330, 6, 4);
@@ -60080,7 +60200,10 @@ void main(){
   }
   var dancers = [];
   var mascot = null;
-  var DHAIR = [["queen", 1511694, 2891287, 15921906], ["twin", 2299408, 3810843, 2052048], ["ace", 1380365, 2759701, 2052048], ["samurai", 1839887, 3351322, 15921906], ["cloud", 2759186, 4862242, 15921906], ["halfup", 1380365, 2759701, 2052048]];
+  var DHAIR = [["queen", 1511694, 2891287, 15921906], ["shortpony", 2299408, 3810843, 2052048], ["ace", 1380365, 2759701, 2052048], ["samurai", 1839887, 3351322, 15921906], ["violet", 2759186, 4862242, 15921906], ["shadow", 1380365, 2759701, 2052048]];
+  if (params.get("dh")) params.get("dh").split(",").forEach((n, i2) => {
+    if (n && DHAIR[i2]) DHAIR[i2][0] = n;
+  });
   for (let i2 = 0; i2 < 6; i2++) {
     const s = i2 < 3 ? -1 : 1, k = i2 % 3, row = i2 % 2, col = Math.floor(i2 / 2);
     const d = makeStaff(i2 % 2 ? "ch4" : "ch3", s * (HX + 1.35 + (k === 1 ? 0.25 : 0)), -2.9 - k * 1.25, s > 0 ? -1.15 : 1.15, { team: 0, kind: "dancer", hairDo: { style: DHAIR[i2][0], base: DHAIR[i2][1], tip: DHAIR[i2][2], ribbon: DHAIR[i2][3] } });
@@ -60416,8 +60539,8 @@ void main(){
       v.set(rnd2() - 0.5, rnd2() - 0.5, rnd2() - 0.5).cross(u).normalize();
       w.crossVectors(u, v);
       const L = R * (0.72 + rnd2() * 0.4), wd = 0.011, b = rnd2() * 0.05 - 0.025, c = i2 % 3 === 0 ? 1 : 0, o = pos.length / 3;
-      for (const [t7, k] of [[0.08, 0.5], [0.6, 1], [1, 0.55]]) for (const s of [-1, 1]) {
-        pos.push(u.x * L * t7 + v.x * wd * k * s + w.x * b * t7 * t7, u.y * L * t7 + v.y * wd * k * s + w.y * b * t7 * t7 - 0.03 * t7 * t7, u.z * L * t7 + v.z * wd * k * s + w.z * b * t7 * t7);
+      for (const [t9, k] of [[0.08, 0.5], [0.6, 1], [1, 0.55]]) for (const s of [-1, 1]) {
+        pos.push(u.x * L * t9 + v.x * wd * k * s + w.x * b * t9 * t9, u.y * L * t9 + v.y * wd * k * s + w.y * b * t9 * t9 - 0.03 * t9 * t9, u.z * L * t9 + v.z * wd * k * s + w.z * b * t9 * t9);
         col.push(c, c, c);
       }
       idx2.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4, o + 3, o + 5, o + 4);
@@ -61078,7 +61201,7 @@ void main(){
     for (let i2 = n; i2 < UIB.length; i2++) UIB[i2].visible = false;
   }
   function boothTime() {
-    if (!VO.side.length || AUTO || crew.some((p2) => !p2.dressed)) return false;
+    if (!VO.side.length || AUTO || crew.some((p2) => !p2.dressed || !p2.deskFit)) return false;
     const p = S.phase, t = TK.d;
     if (p === "intro") return S.introB;
     if (p === "timeout") return S.showT > 2.4 && S.showT <= 2.4 + S.showB;

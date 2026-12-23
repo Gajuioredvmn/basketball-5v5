@@ -74,7 +74,8 @@ function updateCoach(c, i, dt) {
 // ---- 啦啦隊（拿彩球）、吉祥物 ----
 const dancers = []; let mascot = null;
 // 啦啦隊六個人各自的髮型（模型是光頭，頭髮另外長，跳舞時會甩）：髮型、髮根色、髮尾色、髮圈／緞帶色
-const DHAIR = [['queen', 0x17110e, 0x2c1e17, 0xf2f2f2], ['twin', 0x231610, 0x3a261b, 0x1f4fd0], ['ace', 0x15100d, 0x2a1c15, 0x1f4fd0], ['samurai', 0x1c130f, 0x33231a, 0xf2f2f2], ['cloud', 0x2a1a12, 0x4a3122, 0xf2f2f2], ['halfup', 0x15100d, 0x2a1c15, 0x1f4fd0]];
+const DHAIR = [['queen', 0x17110e, 0x2c1e17, 0xf2f2f2], ['shortpony', 0x231610, 0x3a261b, 0x1f4fd0], ['ace', 0x15100d, 0x2a1c15, 0x1f4fd0], ['samurai', 0x1c130f, 0x33231a, 0xf2f2f2], ['violet', 0x2a1a12, 0x4a3122, 0xf2f2f2], ['shadow', 0x15100d, 0x2a1c15, 0x1f4fd0]];   // 都是綁起來的髮型：舉手、跳起來時不會和手臂、肩膀打架
+if (params.get('dh')) params.get('dh').split(',').forEach((n, i) => { if (n && DHAIR[i]) DHAIR[i][0] = n; });   // 測試用：?dh=髮型,髮型…
 for (let i = 0; i < 6; i++) { const s = i < 3 ? -1 : 1, k = i % 3, row = i % 2, col = Math.floor(i / 2); const d = makeStaff(i % 2 ? 'ch4' : 'ch3', s * (HX + 1.35 + (k === 1 ? 0.25 : 0)), -2.9 - k * 1.25, s > 0 ? -1.15 : 1.15, { team: 0, kind: 'dancer', hairDo: { style: DHAIR[i][0], base: DHAIR[i][1], tip: DHAIR[i][2], ribbon: DHAIR[i][3] } }); d.spot = V3((col - 1) * 2.6 + (row ? 1.3 : 0) - 0.65, 0, row ? -1.1 : 1.0); dancers.push(d); }
 mascot = makeStaff('ms', HX + 1.7, 3.4, -1.9, { team: 0, kind: 'mascot' }); mascot.spot = V3(0, 0, 3.4);
 // ---- 底線攝影記者：跪著或坐著拍，鏡頭跟著球轉，沒球的時候放下來看照片；好球時閃光燈此起彼落 ----

@@ -63,7 +63,7 @@ export const FACE_PAINT = `
     if (up > .05) { float x = (P.x - uF[4].x) / (.040 * fs), y0 = uF[10].w + .0135 * fs; for (int k = 0; k < 3; k++) { float d = (P.y - y0 - float(k) * .0088 * fs + x * x * .0040 * fs) / (.0011 * fs); sh -= up * (uF[0].z > .0005 ? .07 : .20) * exp(-d * d) * smoothstep(1.15, .5, abs(x)); } }   // 抬頭紋
     diffuseColor.rgb *= clamp(sh, .45, 1.); }`;
 export function faceUniforms(name) {
-  const f = FACES[name]; if (!f) return null; const F = []; for (let i = 0; i < 11; i++) F.push(new THREE.Vector4(...f.f.slice(i * 4, i * 4 + 4))); return { uF: { value: F }, uE: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uLid: { value: new THREE.Color('#' + f.lid) } };
+  const f = FACES[name]; if (!f) return null; const F = []; for (let i = 0; i < 11; i++) F.push(new THREE.Vector4(...f.f.slice(i * 4, i * 4 + 4))); return { uF: { value: F }, uE: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uLid: { value: new THREE.Color('#' + f.lid) } };
 }
 // ---------- 表情庫 ----------
 // bi 眉頭、bo 眉尾（＋抬 −壓）、fu 皺眉、as 單邊挑眉、lid 眼皮半閉、sq 瞇、wd 瞪大、jw 張嘴、ur 上唇抬、ll 下唇拉、cu 嘴角上揚、co 嘴往外（−嘟）、sm 歪嘴、ck 臉頰抬、pf 鼓嘴、nw 皺鼻、gx gy 眼神、wk 單眼、br 喘氣幅度、tk 講話幅度
