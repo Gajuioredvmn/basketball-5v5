@@ -31,11 +31,19 @@ class Collar:
             a, v, dom = s.arm(P, sg); z = v - at_(s.A[sg][2], a); q = dom & (np.abs(z) < .05 * s.k); near |= q; keep &= ~q | (z > 0); zz = np.where(q, np.minimum(zz, z), zz); ring = np.maximum(ring, np.where(q, ed(z, -.01, w * 1.05), 0))
         # 只准在原本的布料邊緣附近改：離布料太遠的皮膚不會變成衣服，離皮膚太遠的衣服也不會變成皮膚
         q = np.where(near)[0]; dc, _ = s.T1.query(P[q], distance_upper_bound=.05); ds, _ = s.T0.query(P[q], distance_upper_bound=.05); ko = np.where(keep[q], cl[q] | (dc < .030 * s.k), cl[q] & ~(ds < .034 * s.k)); cl[q] = ko; tr[near] = ring[near]; e = near & (cl == (zz > 0)); sd = np.where(e, np.clip(zz / .010 + .5, 0, 1), cl * 1.); tr[~cl & ~(e & (zz > -.006))] = 0; return cl, tr, near, sd, np.where(e, zz, np.where(cl, 9., -9.))
+def hem(n, P, c, b):   # 褲管下緣翻起來的白邊（布料的背面與厚度）：算成滾邊，不要露出一條破破的白色
+    d = json.load(open(f'/tmp/dump/{n}.json')); J = np.array(d['jp']); k = d['H'] / 1.9; hi = b.max(1); sa = (hi - b.min(1)) / np.maximum(hi, 1); o = np.zeros(len(P), bool)
+    for up, ft in ((14, 16), (18, 20)):
+        A, B = J[up], J[ft]; t = np.clip((A[1] - P[:, 1]) / (A[1] - B[1]), 0, 1)[:, None]; ax = A + (B - A) * t; r = np.hypot(P[:, 0] - ax[:, 0], P[:, 2] - ax[:, 2]); s = (r < .17 * k) & (P[:, 0] * A[0] > 0) & (P[:, 1] < A[1] - .12 * k) & (P[:, 1] > B[1] + .15 * k)
+        if (s & c).sum() < 50: continue
+        y0 = np.percentile(P[s & c][:, 1], 3); o |= s & ~c & (np.abs(P[:, 1] - y0) < .06 * k) & (r > .074 * k) & (sa < .20) & (hi > 95)
+    if o.any() and c.any(): D, _ = cKDTree(P[c]).query(P[o], distance_upper_bound=.035); o[np.where(o)[0][~np.isfinite(D)]] = False
+    return o
 def run(n, src, out):
     V = np.fromfile(f'/tmp/dump/{n}.v', np.float32).reshape(-1, 8); I = np.fromfile(f'/tmp/dump/{n}.i', np.uint32); im = {k: cv2.imread(f'{src}/{n}_{k}.webp') for k in 'bnm'}; G = {}
     for k in 'bnm':
         if im[k].shape[0] not in G: G[im[k].shape[0]] = geom(V, I, im[k].shape[0])
-    m = im['m']; g = G[m.shape[0]]; Fi = g['F'][g['inn']]; mv = m[g['inn']].astype(np.float32); c0 = mv[:, 2] > 127; T = cKDTree(Fi); col = Collar(n, Fi[:, :3], c0)
+    m = im['m'].copy(); g = G[m.shape[0]]; Fi = g['F'][g['inn']]; mv = m[g['inn']].astype(np.float32); c0 = mv[:, 2] > 127; hm = hem(n, Fi[:, :3], c0, cv2.resize(im['b'], (m.shape[1], m.shape[0]), interpolation=cv2.INTER_AREA)[g['inn']].astype(np.float32)); mv[hm, 0] = mv[hm, 2] = 255; c0 |= hm; m[g['inn']] = mv.astype(np.uint8); T = cKDTree(Fi); col = Collar(n, Fi[:, :3], c0)
     def lab(F):   # 任何 3D 位置：是不是布料、滾邊多少（投票＋平滑領口）
         D, J = T.query(F, k=9, distance_upper_bound=.025); w = np.where(np.isfinite(D), 1 / (D + .002), 0); jj = np.minimum(J, len(c0)); c = np.append(c0, False)[jj]; s = np.maximum(w.sum(1), 1e-9); cl = (w * c).sum(1) / s > .5; ws = w * (c == cl[:, None]); tr = (ws * np.append(mv[:, 0], 0)[jj]).sum(1) / np.maximum(ws.sum(1), 1e-9) / 255; return cl, tr, w.sum(1) > 0
     q = g['any']; F = g['F'][q]; cl, tr, val = lab(F); inn = g['inn'][q]; cur = m[q].astype(np.float32); cl = np.where(inn, cur[:, 2] > 127, cl); tr = np.where(inn, cur[:, 0] / 255, tr); cl, tr, near, sd, zz = col.apply(F[:, :3], cl, tr); new = cur.copy(); new[:, 2] = sd * 255; new[:, 0] = tr * 255
@@ -54,5 +62,5 @@ def run(n, src, out):
             D, J = cKDTree(F[si]).query(F[sb], k=7, distance_upper_bound=.05); md = np.nanmedian(pick(cur[si], D, J, len(si)), 1); dev = np.abs(cur[sb] - md).max(1); th = dict(b=14 if not c else 20, n=22)[k]; ch = (cl0[sb] != cl[sb]) | (near[sb] & wh[sb] & (not c)); bad = ((dev > th) | ch) & ~np.isnan(md[:, 0]); w = np.where(ch, 1, np.clip((dev - th) / th, 0, 1) * .5 + .5)[:, None]; new[sb[bad]] = (cur[sb] * (1 - w) + md * w)[bad]; fx += int(bad.sum())
         x = a.copy(); x[q] = new.clip(0, 255).astype(np.uint8); im[k] = fillnear(x, q); r.append(f'{k} 修 {fx}/{len(cur)}')
     for k in 'bnm': cv2.imwrite(f'{out}/{n}_{k}.webp', im[k], [cv2.IMWRITE_WEBP_QUALITY, dict(b=88, n=78, m=90)[k]])
-    print(n, '領口', col.n is not None, '袖口', col.A[1][2] is not None, ' | '.join(r), 'KB', sum(os.path.getsize(f'{out}/{n}_{k}.webp') for k in 'bnm') // 1024, flush=True)
+    print(n, '褲管白邊', int(hm.sum()), '領口', col.n is not None, '袖口', col.A[1][2] is not None, ' | '.join(r), 'KB', sum(os.path.getsize(f'{out}/{n}_{k}.webp') for k in 'bnm') // 1024, flush=True)
 if __name__ == '__main__': os.makedirs(sys.argv[2], exist_ok=True); [run(n, sys.argv[1], sys.argv[2]) for n in sys.argv[3:]]

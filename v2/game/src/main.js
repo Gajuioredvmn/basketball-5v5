@@ -1790,7 +1790,7 @@ function emotes(p, dt) { const e = p.emo; if (!e) return; e.t += dt; if (e.t < 0
 // 手指：'fist>point@30>open@44'＝第 30 格換成食指、第 44 格張開；左右手各一串
 const handSeq = h => h.split('>').map((x, i) => { const [a, t] = x.split('@'); return [a, i ? +t : 0]; }), SK_ = { L: [6, 7, 8, 9], R: [10, 11, 12, 13] };
 function gesture(p, n, o = {}) {
-  const c = db.by[n]; if (!c || !p.A) return false; const J = c.j || {}, H = (J.h || ['relax', 'relax']).map(handSeq), mir = o.mir ?? !!p.lefty, sk = J.sk && SK_[mir ? (J.sk === 'L' ? 'R' : 'L') : J.sk], an = p.A.an, O = an.overlay(n, { from: 0, to: c.l - 1, mir, inT: o.inT || 0.2, outT: o.outT || 0.32, bones: 13, skip: sk, arms: o.arms, rate: o.rate || 1, max: o.max ?? 1, end: () => { p.A.hands = null; p.cel = null; p.A.hd = null; p.A.lkw = 1; o.end && o.end(); } });
+  const c = db.by[n]; if (!c || !p.A) return false; const J = c.j || {}, H = (J.h || ['relax', 'relax']).map(handSeq), mir = o.mir ?? !!p.lefty, sk = J.sk && SK_[mir ? (J.sk === 'L' ? 'R' : 'L') : J.sk], an = p.A.an, O = an.overlay(n, { gs: true, from: 0, to: c.l - 1, mir, inT: o.inT || 0.2, outT: o.outT || 0.32, bones: 13, skip: sk, arms: o.arms, rate: o.rate || 1, max: o.max ?? 1, end: () => { p.A.hands = null; p.cel = null; p.A.hd = null; p.A.lkw = 1; o.end && o.end(); } });
   if (J.lp) { O.lp = [c.s + J.lp[0], c.s + J.lp[1]]; O.hold = o.hold || 0; } p.cel = { O, H, mir, J, s: c.s }; return true;
 }
 function sigCeleb(p) { const n = sig(p, 'ce'); return n ? gesture(p, n) : false; }
@@ -1963,10 +1963,11 @@ const refs = [makeStaff('rf', 0, -HZ - 0.6, 0, { kind: 'ref', role: 0 }), makeSt
 function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff, cut: p.kind === 'caster' ? c.jp[1] + 0.05 : 0, legs: p.kind === 'caster' ? [c.jp[1] + 0.05, 0x1b1d24] : null }); p.face = new Face(m, p.num * 3); if (p.tone) m.color.set(p.tone); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); if (p.kind === 'dancer') p.A.hands = ['fist', 'fist']; }
 // 播放循環片段（坐、站、鼓掌…）；name=null＝回到一般走動
 const HANDS = { rFoul: [0, 'fist'], rThree: ['open', 'open'], rTwo: [0, 'point'], rOut: ['open', 'open'], cYell: [0, 'point'], cFist: [0, 'fist'], cShout: ['open', 'open'], cClap: ['open', 'open'], cAngry: ['open', 'open'], bUp3: ['open', 'three'], bUpA: ['fist', 'fist'], bWave: [0, 'fist'], bClap: ['open', 'open'], bDrink: [0, 'ball'], cBoard: ['ball', 'point'] };
+const FOLDS = { cArms: 1, bBack: 1, ui34: 1 };
 function amb(p, name, o = {}) {
-  const an = p.A.an; if (!name || !db.by[name]) { if (p.amb) { p.amb = null; if (an.act) an.endAct(); an.hipY = 0; an.hl = 0.1; if (p.kind !== 'dancer') p.A.hands = null; } return; }
-  if (p.amb !== name || !an.act) { const first = p.amb !== name, c = db.by[name], r = first && !o.from0 ? Math.floor(rand(0, Math.max(1, c.l * 0.7))) : o.start || 0; p.amb = name; an.hl = o.hl || 0.12; an.play(name, { from: r, to: o.to, rate: (o.rate || 1) * (o.sync ? 1 : rand(0.95, 1.05)), key: o.tgt ? c.l - 6 : null, tgt: o.tgt, gain: 1.2, mir: o.mir, hold: o.hold }); an.act.amb = true; if (o.tgt) an.act.key = c.s + c.l - 6; p.cel = c.j && (c.j.hd || c.j.lk != null) ? { O: an.act, H: (c.j.h || ['relax', 'relax']).map(handSeq), mir: !!o.mir, J: c.j, s: c.s, full: 1 } : null; if (c.j && c.j.fx && p.face) emo(p, pick(c.j.fx), Math.min(3, c.l / 30), 1, 0.1); if (p.kind !== 'dancer') { const h = HANDS[name] || (c.j && c.j.h); p.A.hands = h && !(p.model === 'co1' && h.some(x => x === 'fist' || x === 'point')) ? (o.mir ? [h[1], h[0]] : h) : null; } }
-  an.hipY = o.hipY || 0;
+  const an = p.A.an; if (!name) p.A.seat = null; if (!name || !db.by[name]) { p.A.fold = null; if (p.amb) { p.amb = null; if (an.act) an.endAct(); an.hipY = 0; an.hl = 0.1; if (p.kind !== 'dancer') p.A.hands = null; } return; }
+  if (p.amb !== name || !an.act) { const first = p.amb !== name, c = db.by[name], r = first && !o.from0 ? Math.floor(rand(0, Math.max(1, c.l * 0.7))) : o.start || 0; p.amb = name; an.hl = o.hl || 0.12; an.play(name, { from: r, to: o.to, rate: (o.rate || 1) * (o.sync ? 1 : rand(0.95, 1.05)), key: o.tgt ? c.l - 6 : null, tgt: o.tgt, gain: 1.2, mir: o.mir, hold: o.hold }); an.act.amb = true; if (name === 'bChin2' || name === 'bHide') an.act.flat = true; if (o.tgt) an.act.key = c.s + c.l - 6; p.cel = c.j && (c.j.hd || c.j.lk != null) ? { O: an.act, H: (c.j.h || ['relax', 'relax']).map(handSeq), mir: !!o.mir, J: c.j, s: c.s, full: 1 } : null; if (c.j && c.j.fx && p.face) emo(p, pick(c.j.fx), Math.min(3, c.l / 30), 1, 0.1); if (p.kind !== 'dancer') { const h = HANDS[name] || (c.j && c.j.h); p.A.hands = h && !(p.model === 'co1' && h.some(x => x === 'fist' || x === 'point')) ? (o.mir ? [h[1], h[0]] : h) : null; } }
+  p.A.fold = FOLDS[name] ? (p.foldS ||= { s: Math.random() < .5 }) : null; an.hipY = o.hipY || 0;
 }
 const ambOn = p => !!(p.amb && p.A.an.act && p.A.an.act.amb), seq = (p, name, o) => { p.amb = null; amb(p, name, { from0: true, hl: 0.2, ...o }); };
 function pickW(L, not) { let t = 0; const M = L.filter(x => x[0] !== not && db.by[x[0]] || x[0] === 'walk'); for (const x of M) t += x[1]; let r = Math.random() * t; for (const x of M) if ((r -= x[1]) <= 0) return x[0]; return M[0][0]; }
@@ -2000,7 +2001,7 @@ function updateReferee(dt) {
 
 // ---- 板凳球員：前傾看球、靠著椅背、拍手、聊天、擦汗、喝水；好球跳起來慶祝再坐下 ----
 const SEAT_H = 0.46, SITS = [['bLean', 5], ['bBack', 3], ['bTalk', 2], ['bClap', 1.2], ['bTowel', 0.7], ['bDrink', 0.7], ['bElbow', 3], ['bChinL', 1.2], ['bWideS', 2], ['bPropB', 1.5], ['bChin2', 1], ['bClaspK', 1.6], ['bFold', 1.2], ['bChinR', 1.4], ['bAnkle', 1.2], ['bChat', 1.6], ['bHide', 0.12]];
-const seatOpt = (p, n, c) => ({ hipY: SEAT_H + 0.1 - (db.by[n].sit || 0.56) * p.A.k, tgt: { x: c.x, z: c.z + 0.05, yaw: 0 }, hl: 0.24 });
+const seatOpt = (p, n, c) => ({ hipY: SEAT_H + 0.155 - (db.by[n].sit || 0.56) * p.A.k, tgt: { x: c.x, z: c.z + (n === 'bBack' || n === 'bDrink' ? 0.09 : 0.04), yaw: 0 }, hl: 0.24 });
 function updateBench(dt) {
   S.benchT = (S.benchT || 0) + 1; for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => {
     if (p.onCourt || p.hidden || !p.A) return; if (p.chair < 0) { const c = benchSeat(p); if (!p.walkTo) { setPos(p, c.x, c.z + 0.05, 0); p.A.an.fresh = true; } }
@@ -2008,7 +2009,7 @@ function updateBench(dt) {
     const c = CHAIRS(t)[p.chair]; if (p.walkTo) { const d = hyp(p.walkTo.x - p.pos.x, p.walkTo.z + 0.42 - p.pos.z); if (d > 0.3) { amb(p, null); walkTo(p, p.walkTo.x, p.walkTo.z + 0.42, 1.9, 0, true); p.A.look = null; stepActor(p, dt); return; } p.walkTo = null; seq(p, 'bUp3', { ...seatOpt(p, 'bUp3', c), start: 112 }); }
     if (p.react) { p.react.t -= dt; if (p.react.t <= 0) { const n = p.react.n; p.react = null; seq(p, n, { ...seatOpt(p, n, c), hl: 0.16 }); } }
     if (!ambOn(p)) { const n = pickW(SITS, p.amb), first = !p.amb; seq(p, n, { ...seatOpt(p, n, c), start: first ? Math.floor(rand(0, db.by[n].l * 0.7)) : 0 }); if (first) p.A.an.fresh = true; }
-    p.A.look = p.amb === 'bTalk' || p.amb === 'bTowel' ? null : ball.pos; const up = p.amb === 'bUpA' || p.amb === 'bUp3'; if (up || (S.benchT + i + t * 5) % 2 === 0) stepActor(p, up ? dt : dt * 2);
+    p.A.look = p.amb === 'bTalk' || p.amb === 'bTowel' ? null : ball.pos; const up = p.amb === 'bUpA' || p.amb === 'bUp3'; p.A.seat = up ? null : (p.sitP ||= { z: 0, y: 0.95 }); p.sitP && (p.sitP.z = c.z - 0.185); if (up || (S.benchT + i + t * 5) % 2 === 0) stepActor(p, up ? dt : dt * 2);
   });
 }
 function benchReact(team, big) { for (const q of roster[team]) if (!q.onCourt && q.chair >= 0 && !q.react && Math.random() < (big ? 0.85 : 0.3)) q.react = { n: big ? pick(['bUpA', 'bUp3']) : 'bClap', t: rand(0.05, big ? 0.5 : 0.8) }; }
