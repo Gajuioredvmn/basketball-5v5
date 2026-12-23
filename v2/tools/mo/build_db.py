@@ -44,6 +44,20 @@ def main():
     import actions; actions.build(add, cmu, cal_of, sm, smcal)
     import ambient; ambient.build(add, cmu, cal_of)
     add('lg1', cmu('102_17'), cal_of('102_17'), sets='M', ev=[(32, 'L', 41, 'L'), (51, 'L', 60, 'R'), (73, 'R', 81, 'R')])   # 跑動胯下：同一段動作，球提早從兩腿張開時穿過
+    # crossover：腳步取自真人側切／生成的低姿勢變向，手與球依照教學重編（先往持球手那側騙、壓低、球過膝蓋以下、外側腳蹬出去）
+    import author
+    def mv(name, src, a, b, fn, ev, mir=False, **kw):
+        c, cal = load_t2(src) if src[0] == 'x' else (cmu(src), cal_of(src)); add(name, c, cal, a, b, sets='M', ev=ev, trim=2); o = ALL[-1]['c']
+        if mir: author.mirror(o)
+        fn(o, a, **kw)
+    mv('cx1', 'xCro1', 84, 232, author.cx1, [(92, 'R', 106, 'R'), (122, 'R', 138, 'L'), (151, 'L', 170, 'L'), (186, 'L', 208, 'L')])
+    mv('cx2', '127_13', 3, 92, author.cx2, [(25, 'R', 41, 'L'), (54, 'L', 74, 'L')])
+    mv('cx3', '127_14', 3, 75, author.cx2, [(19, 'R', 35, 'L'), (48, 'L', 68, 'L')], mir=True, dt=-6)
+    mv('cdb', 'xDbl', 62, 234, author.cdb, [(88, 'R', 102, 'L'), (119, 'L', 134, 'R'), (152, 'R', 172, 'R'), (190, 'R', 212, 'R')])
+    def mv3(name, src, a, b, fn, ev, info=None):   # 先剪接／倒放，再編排手部；事件直接用 30fps 格數
+        c, cal = load_t2(src) if src[0] == 's' else (cmu(src), cal_of(src)); add(name, c, cal, a, b, sets='M', trim=2); e = ALL[-1]; e['c'] = fn(e['c']); e['ev'] = ev; e['info'] = info or {}
+    mv3('hs1', '127_17', 8, 212, lambda o: author.hs1(author.splice(o, 26, 62)), [(4, 'R', 14, 'R'), (34, 'R', 44, 'R'), (55, 'R', 65, 'R')])
+    mv3('sbk', 'sStep', 46, 99, lambda o: author.sbk(author.reverse(o)), [(3, 'R', 12, 'R')], dict(off=6, land=13, set=22))
     # 後撤步：真人往前跳步倒著放（騰空是拋物線，倒放一樣自然），落地就是蹲低準備投籃
     c = cmu('16_06'); cr = Clip('16_06', 60, c.D[::-1].copy(), c.hips[::-1].copy()); cr.src = c.src; cr.J = {k: v[::-1].copy() for k, v in c.J.items()}; add('sb1', cr, cal_of('16_06'), 40, 112, sets='M', ev=[(47, 'R', 76, 'R')], info=dict(off=55, land=78), minc=6)
     write()

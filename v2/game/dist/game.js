@@ -49523,22 +49523,23 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   var MOVES = {
     xover: [
-      { n: "102_16", h: 1, f: [5, 13], r: 17.5, c: 23.5, to: 31, v: [0, 3.2], sp: 1.22 },
-      // 往右晃、壓低、往左殺（站著、慢跑）
-      { n: "102_14", h: 1, f: [6, 11], r: 15, c: 21, to: 28, v: [0, 4.2], sp: 1.2 },
-      { n: "102_13", h: 0, f: [0, 1], r: 2, c: 7, to: 15, v: [1.2, 4.6], sp: 1.05 },
-      { n: "102_17", h: 0, f: [16, 22], r: 26.5, c: 30.5, to: 38, v: [3, 9], sp: 1.16 }
+      { n: "cx1", h: 1, f: [0, 9], r: 19, c: 27, to: 45, v: [0, 1.9], sp: 1.3, fast: 1.18 },
+      // 往持球手那側踏大步騙、壓低、球貼地換手、往另一邊炸出去（站著、慢跑）
+      { n: "cx2", h: 1, f: [0, 6], r: 11, c: 19, to: 35, v: [5.2, 9], sp: 1.15, run: true },
+      // 跑動中外側腳一踩、整個人往另一邊跨
+      { n: "cx3", h: 1, f: [0, 4], r: 8, c: 16, to: 32, v: [5.2, 9], sp: 1.12, run: true }
     ],
-    // 跑動中把球拉到身後再甩過來
+    dbl: [{ n: "cdb", h: 1, f: [0, 11], r: 13, c: 36, to: 56, v: [0, 1.9], sp: 1.45, same: true }],
+    // 連續兩次換手，球回到原本那隻手再切
     hesi: [
-      // 往另一邊晃肩假動作，再從原本那側加速
-      { n: "102_18", h: 1, f: [9, 13], r: 21.5, c: 28, to: 32, v: [0, 9], sp: 1.25, same: true },
-      { n: "102_19", h: 0, f: [9, 13], r: 23, c: 29.5, to: 33, v: [0, 9], sp: 1.25, same: true }
+      // 猶豫步：急停、身體挺起來像要投籃，停一拍再壓低加速過去（跑動中從急停開始，站著直接挺起來）
+      { n: "hs1", h: 1, f: [0, 5], r: 4, c: 14, to: 53, v: [1.6, 9], sp: 1.42, same: true },
+      { n: "hs1", h: 1, f: [13, 17], r: 34, c: 40, to: 53, v: [0, 1.6], sp: 1.42, same: true }
     ],
     cross: [
       // 跑動中的胯下：腿前後張開的那一步，球從兩腿中間穿過去
-      { n: "102_14", h: 1, f: [6, 11], r: 15, c: 21, to: 28, v: [1.8, 4.6], sp: 1.18, via: { r: [-0.25, 0.56, -0.1], c: [0.4, 0.64, -0.3] } },
-      { n: "lg1", h: 0, f: [16, 19], r: 24, c: 28.5, to: 37, v: [2.8, 9], sp: 1.1, via: { r: [0.1, 0.58, -0.22], c: [-0.6, 0.66, -0.16] } },
+      { n: "102_14", h: 1, f: [6, 11], r: 15, c: 21, to: 28, v: [1.8, 4.6], sp: 1.18, run: true, via: { r: [-0.25, 0.56, -0.1], c: [0.4, 0.64, -0.3] } },
+      { n: "lg1", h: 0, f: [16, 19], r: 24, c: 28.5, to: 37, v: [2.8, 9], sp: 1.1, run: true, via: { r: [0.1, 0.58, -0.22], c: [-0.6, 0.66, -0.16] } },
       { n: "llegturn_35", h: 1, f: [12, 17], r: 22.5, c: 26.5, to: 33, v: [0.3, 1.9], sp: 1.22 },
       { n: "044_006pickle_lleg_2", h: 1, f: [9, 13], r: 17.5, c: 21, to: 27, v: [0, 1], sp: 1.2 },
       { n: "044_006pickle_lleg_2", h: 0, f: [29, 33], r: 38, c: 42, to: 48, v: [0, 1], sp: 1.2 }
@@ -49549,8 +49550,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     ],
     spin: [
       { n: "102_11", h: 1, f: [0, 4], r: 9.5, c: 18.5, to: 27, v: [0, 9], sp: 1.25 },
-      { n: "102_12", h: 1, f: [5, 9], r: 14, c: 20.5, to: 29, v: [0, 9], sp: 1.2 },
-      { n: "102_15", h: 0, f: [12, 16], r: 20.5, c: 27, to: 34, v: [0, 9], sp: 1.2 }
+      { n: "102_12", h: 1, f: [1, 5], r: 14, c: 20.5, to: 29, v: [0, 9], sp: 1.25 }
     ]
   };
   function clipSpeed(m, f) {
@@ -49561,9 +49561,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const an = p.A.an, k = p.A.k, v = speedOf(p) / k, fly = p.A.bl.fly;
     let best = null;
     for (const m of MOVES[kind]) {
-      const c = db.by[m.n], mir = m.h !== h0, out = Math.max(0, m.v[0] - v, v - m.v[1]) * 1.3 + (p.lastClip === m.n + m.h ? 0.45 : 0) + Math.random() * 0.3;
+      if (m.run && (isUser(p) || v < m.v[0])) continue;
+      const c = db.by[m.n], mir = m.h !== h0, brk = m.v[1] < 2 && v > m.v[1], ve = brk ? m.v[1] : v, out = (brk ? 0.3 : Math.max(0, m.v[0] - v, v - m.v[1]) * 1.3) + (p.lastClip === m.n + m.h ? 0.45 : 0) + Math.random() * 0.3;
       for (let f = m.f[0]; f <= m.f[1]; f++) {
-        const i2 = c.s + f, cv = clipSpeed(m, f) * m.sp, inAir = db.bs[i2] === 3, cost = out + an.poseCost(i2, mir) * 0.045 + Math.abs(v - cv) * 0.22 + (inAir === fly ? 0 : fly ? 0.25 : 0.6);
+        const i2 = c.s + f, cv = clipSpeed(m, f) * m.sp, inAir = db.bs[i2] === 3, cost = out + an.poseCost(i2, mir) * 0.045 + Math.abs(ve - cv) * 0.22 + (inAir === fly ? 0 : fly ? 0.25 : 0.6);
         if (!best || cost < best.cost) best = { cost, m, f, mir, cv };
       }
     }
@@ -49575,13 +49576,13 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (!p.drib && !startDribble(p)) return;
     const bx = basketX(p.team), B2 = V32(bx - p.pos.x, 0, -p.pos.z).normalize(), h0 = p.A.hand, lf = V32(Math.cos(p.facing), 0, -Math.sin(p.facing)), fw = V32(Math.sin(p.facing), 0, Math.cos(p.facing)), v = speedOf(p);
     let toSide = h0 ? 1 : -1;
-    if (kind === "xover" && dir && (dir.x * lf.x + dir.z * lf.z) * toSide < -0.45) kind = "hesi";
+    if (kind === "xover" && dir && (dir.x * lf.x + dir.z * lf.z) * toSide < -0.45) kind = "dbl";
     p.lastMove = kind;
     p.lastMoveT = 1.2;
     p.moveKind = kind;
     if (isUser(p)) {
       tutEv("move");
-      if (kind === "xover" || kind === "hesi") tutEv("xover");
+      if (kind === "xover" || kind === "dbl") tutEv("xover");
     }
     if (kind === "stepback") return stepBack(p, B2);
     const P = pickMove(p, kind, h0), m = P.m, c = db.by[m.n], an = p.A.an, same = !!m.same;
@@ -49591,7 +49592,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const ahead = v > 1.2 ? fw : B2;
     if (dir && !(v > 1.2 && dir.x * fw.x + dir.z * fw.z > 0.86)) Dv = V32(dir.x, 0, dir.z);
     else {
-      const w = kind === "behind" ? 0.35 : kind === "hesi" ? 0.45 : kind === "cross" ? 0.45 : 0.72;
+      const w = kind === "behind" ? 0.35 : kind === "hesi" || kind === "dbl" ? 0.45 : kind === "cross" ? 0.45 : 0.72;
       Dv = ahead.clone().addScaledVector(lf, toSide * w).normalize();
     }
     {
@@ -49607,7 +49608,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       return;
     }
     p.pre = null;
-    const A = an.play(m.n, { from: P.f, to: m.to, mir: P.mir, key: c.s + Math.round(m.c), ws: c.s + Math.min(m.r - 3, P.f + 5), gain: 1.35, tgt: { yaw: yawOut - D1.yaw }, rate: m.sp, s0: P.s0 });
+    const A = an.play(m.n, { from: P.f, to: m.to, mir: P.mir, key: c.s + Math.round(m.c), ws: c.s + Math.min(m.r - 3, P.f + 5), gain: 1.35, tgt: { yaw: yawOut - D1.yaw }, rate: m.sp, s0: P.s0, fast: m.fast && { to: c.s + m.r - 1, r: m.fast } });
     A.tgt.yaw = wrap(A.tgt.yaw);
     if (m.via) A.via = { ...m.via, fr: c.s + m.r, fc: c.s + m.c };
     if (kind === "spin" && turnAll < 1.4) A.gain = 1.1;
@@ -49657,17 +49658,16 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (p.action === "move") p.action = null;
       return;
     }
-    const an = p.A.an, back = S.fc && p.pos.x * S.attack[p.team] < 2 ? 0.35 : 1.25;
+    const an = p.A.an, back = S.fc && p.pos.x * S.attack[p.team] < 2 ? 0.4 : 1.35;
     if (!K.A) {
       if (K.t < 0.06 || p.moveOn > 0 && K.t < 0.22 || p.A.bl.fly && K.t < 0.34) return;
       p.moveOn = 0;
-      const B2 = K.B, yaw = Math.atan2(B2.x, B2.z), c = db.by.sb1, mir = p.A.hand === 0;
+      const B2 = K.B, yaw = Math.atan2(B2.x, B2.z), c = db.by.sbk, mir = p.A.hand === 0;
       p.A.bl.soft = 0.2;
-      K.A = an.play("sb1", { from: 1, to: 31, mir, key: "land", tgt: { x: p.pos.x - B2.x * back, z: p.pos.z - B2.z * back, yaw }, gain: 1.3, rate: 1.25, scale: 1.1 });
+      K.A = an.play("sbk", { from: 0, to: 25, mir, key: "set", tgt: { x: p.pos.x - B2.x * back, z: p.pos.z - B2.z * back, yaw }, gain: 1.3, rate: 1.2 });
       K.A.maxWarp = 3;
       p.act = K.A;
-      K.c = c.s + 17;
-      K.end = c.s + 20;
+      K.end = c.s + 19;
       return;
     }
     if (an.act !== K.A) {
@@ -49683,7 +49683,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       p.A.setMode("drib");
     }
   }
-  var BITE = { xover: 1, cross: 0.95, behind: 0.9, spin: 1, hesi: 0.85, stepback: 0.65 };
+  var BITE = { xover: 1, dbl: 1.05, cross: 0.95, behind: 0.9, spin: 1, hesi: 0.85, stepback: 0.65 };
   function biteCheck(p, kind, fake) {
     const g = guardOf(p);
     if (!g || !g.A) return;
@@ -51666,7 +51666,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       return p.drive;
     }
     if (cd < 1.75 && p.drib && p.moveCD <= 0 && !p.mv && Math.random() < 0.22 * p.handle) {
-      doMove(p, pick(["xover", "xover", "xover", "cross", "behind", "hesi", "hesi", "spin", "stepback"]));
+      doMove(p, pick(["xover", "xover", "xover", "dbl", "cross", "behind", "hesi", "spin", "stepback"]));
       if (p.lastMove !== "stepback") p.plan = { k: "drive", t: 1.3, sp: true };
       return p.drive;
     }

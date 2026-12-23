@@ -12,9 +12,14 @@ def rotmat_q(X, Y, Z):
     return qnorm(q)
 def basis(d, n, sg):   # 骨頭方向 d（左手朝本地 +X、右手朝 −X）、本地 Y 軸朝 n
     X = unit(d * sg); Y = unit(n - X * np.sum(n * X, 1, keepdims=True)); return rotmat_q(X, Y, np.cross(X, Y))
+def order(keys):   # 依時間排好，時間重複的只留後面那個
+    K = {}
+    for k in keys: K[round(float(k[0]), 3)] = k
+    return [K[f] for f in sorted(K)]
 def curve(keys, i, n, dirn=False):   # 關鍵格 → 每格數值（單調三次，不會衝過頭）
+    keys = order(keys)
     f = np.array([k[0] for k in keys], float); v = np.array([k[i] for k in keys], float); t = np.arange(n); t = np.clip(t, f[0], f[-1]); r = PI(f, v)(t) if len(f) > 1 else np.repeat(v, n, 0); return unit(r) if dirn else r
-def scal(keys, n): f = np.array([k[0] for k in keys], float); v = np.array([k[1] for k in keys], float); return PI(f, v)(np.clip(np.arange(n), f[0], f[-1]))
+def scal(keys, n): keys = order(keys); f = np.array([k[0] for k in keys], float); v = np.array([k[1] for k in keys], float); return PI(f, v)(np.clip(np.arange(n), f[0], f[-1]))
 CHAIN = ['Spine', 'Chest', 'UpperChest']; UP = ['Neck', 'Head', 'LShoulder', 'LArm', 'LForeArm', 'LHand', 'RShoulder', 'RArm', 'RForeArm', 'RHand']
 def heading_of(D): v = qrot(D[:, BI['UpperChest']], np.broadcast_to(np.array([0, 0, 1.0]), (len(D), 3))); return gf(np.unwrap(np.arctan2(v[:, 0], v[:, 2])), 1.5)
 def author(o, R=None, L=None, roll=None, twist=None, pitch=None, shR=None, shL=None, w=None, drag=1.2):
@@ -69,6 +74,89 @@ def board(o, off, grab, land, end):   # 籃板：雙手張開往上、最高點�
     up = lambda f, x, y, z: (f, (x, y, z), (1, .05, -.15), (-.10, .97, .1), (-.80, .05, .45)); chin = CHIN
     K = [RD, (a - 5, (.14, -.14, .62), (.8, -.8, -.2), (0, .9, .4), (-.35, .1, .95)), (a, (.10, .52, .52), (.9, -.3, -.2), (0, .95, .2), (-.4, .1, .9)), up(g - 3, .02, .95, .22), up(g, -.10, .955, .22), up(g + 1, -.11, .93, .24), (g + 4, (-.12, .60, .46), (1, .1, 0), (-.12, .95, .2), (-.9, .05, .2)), chin(g + 8), chin(c + 4), chin(max(end, c + 6))]
     return author(o, K, K, pitch=[(0, 0), (g - 2, -6), (g + 4, 0), (g + 8, 6), (c + 8, 4)], shR=[(0, 0), (g - 3, 18), (g + 1, 18), (g + 7, 6), (c + 8, 0)], shL=[(0, 0), (g - 3, 18), (g + 1, 18), (g + 7, 6), (c + 8, 0)], w=[(0, .5), (4, 1), (o.D.shape[0], 1)])
+# ---------- 運球招式：腳步是真人／生成的變向，手依照教學重編（球貼著手、壓低、快速換手） ----------
+def hands(o, R=None, L=None, roll=None, twist=None, pitch=None, w=None, low=None, drag=.6):
+    """手腕目標：(往外側, 往前, 離地高度) 公尺，原點＝骨盆正下方、方向＝胸口朝向（平滑過）；手肘、手指、掌心方向同 author；low＝骨盆再壓低多少"""
+    D = o.D.copy(); n = len(D); up = np.array([0, 1.0, 0]); W = np.ones(n) if w is None else scal(w, n)
+    if low is not None:   # 再蹲低一點：骨盆下降、腳留在原地
+        P = fkD(D, o.hips); o.hips = o.hips.copy(); o.hips[:, 1] -= scal(low, n)
+        for s in 'LR': D = leg_ik(D, o.hips, s, P[:, BI[s + 'Foot']])
+    def frame(): h = gf(np.unwrap(np.arctan2(*(qrot(D[:, BI['UpperChest']], np.broadcast_to(np.array([0, 0, 1.0]), (n, 3)))[:, [0, 2]].T))), 3); return np.stack([np.sin(h), 0 * h, np.cos(h)], 1), np.stack([np.cos(h), 0 * h, -np.sin(h)], 1)
+    fw, lt = frame(); turn = lambda ax, ang: np.concatenate([ax * np.sin(ang / 2)[:, None], np.cos(ang / 2)[:, None]], 1)
+    for keys, ax in ((roll, fw), (twist, np.broadcast_to(up, (n, 3))), (pitch, lt)):
+        if keys is None: continue
+        a = np.radians(scal(keys, n)); cum = 0
+        for b, s in zip(CHAIN, (.3, .35, .35)): cum += s; D[:, BI[b]] = qnorm(qmul(turn(ax, a * cum), D[:, BI[b]]))
+        for b in UP: D[:, BI[b]] = qnorm(qmul(turn(ax, a), D[:, BI[b]]))
+    fw, lt = frame(); G = o.hips * [1, 0, 1]
+    for side, keys in (('L', L), ('R', R)):
+        if keys is None: continue
+        g = 1 if side == 'L' else -1; w3 = lambda v: lt * (v[:, :1] * g) + up * v[:, 1:2] + fw * v[:, 2:3]; P = fkD(D, o.hips); S = P[:, BI[side + 'Arm']]; v = curve(keys, 1, n); T = G + lt * (v[:, :1] * g) + fw * v[:, 1:2] + up * v[:, 2:3]; d = T - S; dist = np.clip(np.linalg.norm(d, axis=1, keepdims=True), .16, AL * .985); d = unit(d)
+        pole = w3(curve(keys, 2, n)); pole = unit(pole - d * np.sum(pole * d, 1, keepdims=True)); x = (A1 * A1 - A2 * A2 + dist * dist) / (2 * dist); h = np.sqrt(np.maximum(0, A1 * A1 - x * x)); E = d * x + pole * h; nrm = np.cross(d, pole) if side == 'L' else np.cross(pole, d); ua, fa = basis(E, nrm, g), basis(d * dist - E, nrm, g)
+        td = np.clip(np.arange(n) - drag, 0, n - 1); i0 = td.astype(int); i1 = np.minimum(i0 + 1, n - 1); u = (td - i0)[:, None]; fd, pn = curve(keys, 3, n), curve(keys, 4, n); fd, pn = unit(fd[i0] * (1 - u) + fd[i1] * u), unit(pn[i0] * (1 - u) + pn[i1] * u); ha = basis(w3(fd), -w3(pn), g)
+        kw = W if side not in getattr(o, 'hw', {}) else scal(o.hw[side], n)
+        for b, q in ((side + 'Arm', ua), (side + 'ForeArm', fa), (side + 'Hand', ha)): D[:, BI[b]] = qslerp(D[:, BI[b]], qcont(q), kw[:, None])
+    for k in range(1, 14): D[:, k] = qnorm(gf(qcont(D[:, k]), .6, axis=0))
+    o.D = D; return o
+EB = (.55, -.05, -.85)   # 手肘：往後、微微往外
+TOP, DNF = (0, -1, .08), (.05, -.30, .95)   # 手掌壓在球上、手指朝前
+H = lambda f, x, z, y, pn=TOP, fd=DNF, el=EB: (f, (x, z, y), el, fd, pn)
+def mirror(o):   # 左右對調
+    M = [BI[b] for b in BONES]; D = o.D[:, MIRROR] * np.array([1, -1, -1, 1.0]); o.D = D; o.hips = o.hips * [-1, 1, 1]; o.K = o.K[:, ::-1].copy(); return o
+def shift(o, keys):   # 騰空時把人往左多帶一點（腳離地才移，不會滑步）
+    n = len(o.D); hd = heading(o.D)[int(keys[0][0])]; lt = np.array([np.cos(hd), 0, -np.sin(hd)]); o.hips = o.hips + scal(keys, n)[:, None] * lt; return o
+def cx1(o, a0=84):   # 站著／慢速：往右踏一大步、肩膀沉下去騙人，球壓低快速換到左手，往左邊炸出去
+    a = lambda f: (f - a0) / 2
+    R = [H(a(84), .30, .32, .82), H(a(92), .40, .36, .60), H(a(99), .47, .33, .60), H(a(106), .52, .30, .60), H(a(113), .55, .24, .74, (-.45, -.9, 0)), H(a(118), .50, .26, .64, (-.8, -.6, 0)), H(a(122), .32, .34, .44, (-.85, -.5, 0), (0, -.55, .8)), H(a(128), .06, .40, .42, (-.6, -.75, .1), (-.5, -.4, .75)),
+         H(a(138), .10, .30, .86, (-.2, -.6, .8), (-.7, .35, .6), (.8, -.5, -.3)), H(a(150), .22, .22, .98, (-.4, -.6, .6), (-.4, .4, .8), (.8, -.5, -.5)), H(a(164), .26, .0, .92, (-.9, -.3, .1), (0, -.3, .95)), H(a(178), .24, -.2, .86, (-.9, -.3, .1), (0, -.7, .7))]
+    L = [H(a(84), .34, .26, 1.02, (-.4, -.7, .5), (0, .1, 1)), H(a(106), .36, .30, 1.0, (-.4, -.6, .6), (-.1, .2, 1)), H(a(116), .33, .36, .72, (-.8, -.3, .3), (0, -.4, .9)), H(a(126), .30, .40, .46, (-.95, .1, .1), (0, -.75, .65)), H(a(136), .40, .36, .44, (-.9, -.35, 0), (0, -.7, .7)), H(a(138), .43, .35, .47, (-.8, -.6, 0), (0, -.6, .8)), H(a(145), .50, .34, .70, (-.25, -.95, 0)), H(a(151), .48, .46, .60),
+         H(a(160), .44, .48, .66), H(a(170), .40, .46, .70), H(a(179), .38, .40, .92), H(a(186), .36, .46, .78), H(a(197), .36, .46, .80), H(a(208), .36, .44, .82), H(a(220), .36, .38, .98)]
+    n = len(o.D); o.hw = {'R': [(0, 1), (a(156), 1), (a(172), 0), (n, 0)], 'L': [(0, .3), (a(98), .7), (a(108), 1), (n, 1)]}
+    return hands(o, R, L, roll=[(0, 0), (a(98), -7), (a(114), -11), (a(128), 2), (a(146), 9), (a(172), 0)], twist=[(0, 0), (a(104), -8), (a(116), -10), (a(132), 10), (a(150), 6), (a(172), 0)], pitch=[(0, 4), (a(108), 10), (a(150), 8), (a(180), 0)])
+def cx2(o, a0=0, dt=0):   # 跑動中：右腳往外一踩、身體往右騙，換手的同時整個人往左跨出去
+    a = lambda f: (f + dt - a0) / 2
+    R = [H(a(0), .30, .34, .84), H(a(10), .40, .32, .80, (-.2, -.95, 0)), H(a(17), .50, .24, .74, (-.55, -.85, 0)), H(a(22), .48, .28, .60, (-.85, -.5, 0)), H(a(25), .32, .38, .46, (-.85, -.5, 0), (0, -.55, .8)), H(a(31), .06, .44, .44, (-.6, -.75, .1), (-.5, -.4, .75)), H(a(41), .10, .32, .90, (-.2, -.6, .8), (-.7, .35, .6), (.8, -.5, -.3)), H(a(54), .24, .16, .98, (-.4, -.6, .6), (-.3, .3, .9)), H(a(66), .24, -.1, .90, (-.9, -.3, .1), (0, -.5, .85))]
+    L = [H(a(0), .30, .10, 1.0, (-.9, -.3, .2), (0, .2, 1)), H(a(16), .32, .32, .92, (-.6, -.5, .5), (0, .0, 1)), H(a(28), .28, .42, .52, (-.95, .1, .1), (0, -.7, .7)), H(a(38), .40, .38, .46, (-.9, -.35, 0), (0, -.7, .7)), H(a(41), .44, .37, .50, (-.8, -.6, 0), (0, -.6, .8)), H(a(48), .50, .34, .76, (-.25, -.95, 0)), H(a(54), .46, .46, .66), H(a(64), .42, .50, .72), H(a(74), .40, .48, .76), H(a(84), .38, .42, .96), H(a(92), .36, .44, .84)]
+    n = len(o.D); o.hw = {'R': [(0, .6), (a(6), 1), (a(48), 1), (a(62), 0), (n, 0)], 'L': [(0, 0), (a(8), .4), (a(18), 1), (n, 1)]}
+    return hands(o, R, L, low=[(0, .0), (a(16), .07), (a(30), .07), (a(46), .04), (a(62), 0)], roll=[(0, 0), (a(12), -9), (a(23), -14), (a(34), 4), (a(46), 11), (a(62), 0)], twist=[(0, 0), (a(14), -10), (a(23), -12), (a(36), 12), (a(50), 6), (a(64), 0)], pitch=[(0, 0), (a(16), 8), (a(44), 8), (a(64), 0)])
+def cdb(o, a0=62):   # 連續兩次換手（右→左→右）再往右邊切
+    a = lambda f: (f - a0) / 2
+    R = [H(a(62), .44, .30, .82), H(a(74), .52, .26, .84, (-.3, -.95, 0)), H(a(84), .50, .28, .66, (-.8, -.6, 0)), H(a(88), .32, .38, .44, (-.85, -.5, 0), (0, -.55, .8)), H(a(95), .06, .42, .42, (-.6, -.75, .1), (-.5, -.4, .75)), H(a(106), .22, .34, .80, (-.6, -.5, .6), (-.3, .2, .9)), H(a(118), .28, .38, .56, (-.95, .1, .1), (0, -.7, .7)), H(a(130), .38, .36, .44, (-.9, -.35, 0), (0, -.7, .7)), H(a(134), .44, .34, .52, (-.8, -.6, 0), (0, -.6, .8)), H(a(144), .52, .30, .78, (-.2, -.97, 0)), H(a(152), .50, .40, .62), H(a(162), .46, .44, .68), H(a(172), .42, .44, .74), H(a(182), .40, .40, .94), H(a(190), .38, .46, .80), H(a(201), .36, .46, .82), H(a(212), .36, .42, .86), H(a(228), .36, .36, 1.0)]
+    L = [H(a(62), .34, .24, 1.0, (-.4, -.7, .5), (0, .1, 1)), H(a(78), .32, .36, .78, (-.8, -.3, .3), (0, -.3, .9)), H(a(92), .32, .40, .46, (-.95, .1, .1), (0, -.75, .65)), H(a(102), .42, .36, .46, (-.8, -.6, 0), (0, -.6, .8)), H(a(110), .48, .32, .66, (-.5, -.85, 0)), H(a(115), .46, .32, .60, (-.85, -.5, 0)), H(a(119), .30, .38, .44, (-.85, -.5, 0), (0, -.55, .8)), H(a(126), .06, .42, .42, (-.6, -.75, .1), (-.5, -.4, .75)), H(a(138), .14, .30, .88, (-.2, -.6, .8), (-.7, .35, .6), (.8, -.5, -.3)), H(a(156), .26, .16, .96, (-.4, -.6, .6), (-.3, .3, .9)), H(a(174), .24, -.1, .88, (-.9, -.3, .1), (0, -.5, .85))]
+    n = len(o.D); o.hw = {'L': [(0, .6), (a(76), 1), (a(152), 1), (a(170), 0), (n, 0)], 'R': [(0, 1), (n, 1)]}
+    return hands(o, R, L, roll=[(0, -4), (a(80), -10), (a(104), 9), (a(118), 8), (a(136), -10), (a(160), -6), (a(180), 0)], twist=[(0, 0), (a(82), -10), (a(104), 10), (a(118), 10), (a(136), -10), (a(166), 0)], pitch=[(0, 6), (a(150), 6), (a(176), 0)])
+def splice(o, i0, i1, w=5):   # 把中間站太久的一段剪掉：i0 之後直接接到 i1（前後 w 格疊化）
+    n = len(o.D); A, B = o.D[:i0 + w], o.D[i1 - w:]; k = 2 * w; u = (np.arange(k) + .5)[:, None] / k; u = u * u * (3 - 2 * u); a = np.arange(i0 - w, i0 + w); b = np.arange(i1 - w, i1 + w)
+    D = np.concatenate([o.D[:i0 - w], qslerp(o.D[a], o.D[b], u[:, None]), o.D[i1 + w:]]); H_ = np.concatenate([o.hips[:i0 - w], o.hips[a] * (1 - u) + o.hips[b] * u, o.hips[i1 + w:]]); K = np.concatenate([o.K[:i0 - w], o.K[a] & o.K[b], o.K[i1 + w:]]); o.D, o.hips, o.K = D, H_, K; return o
+def reverse(o): o.D, o.hips, o.K = o.D[::-1].copy(), o.hips[::-1].copy(), o.K[::-1].copy(); return o
+def hs1(o):   # 猶豫步：跑到一半急停、身體挺起來像要投籃，再壓低加速
+    R = [H(0, .32, .40, .92), H(4, .34, .44, .72), H(8, .36, .40, .76), H(13, .38, .34, .84), H(19, .38, .32, 1.06, (-.35, -.93, 0)), H(25, .36, .32, 1.10, (-.4, -.9, 0)), H(30, .34, .38, .96), H(34, .34, .46, .68), H(39, .34, .44, .72), H(44, .34, .44, .78), H(50, .34, .38, 1.0), H(55, .34, .46, .80), H(62, .34, .44, .86)]
+    L = [H(0, .28, .10, 1.0, (-.9, -.3, .2), (0, .2, 1)), H(12, .28, .26, 1.08, (-.7, -.2, .6), (0, .4, .9)), H(20, .14, .36, 1.22, (-.8, .1, .5), (-.2, .75, .6)), H(26, .12, .36, 1.24, (-.8, .1, .5), (-.2, .75, .6)), H(33, .28, .20, 1.0, (-.9, -.3, .2), (0, .2, 1)), H(42, .28, 0, .95, (-.9, -.3, .2), (0, -.2, 1))]
+    n = len(o.D); o.hw = {'R': [(0, .5), (3, 1), (n, 1)], 'L': [(0, 0), (6, .5), (12, 1), (32, 1), (42, 0), (n, 0)]}
+    return hands(o, R, L, low=[(0, 0), (8, .03), (16, .0), (26, 0), (33, .06), (42, .03), (54, 0)], pitch=[(0, 0), (14, -4), (25, -5), (34, 10), (46, 6), (56, 0)], twist=[(0, 0), (20, -8), (28, -6), (36, 0)])
+def leg_to(D, hips, side, tgt, pole, w):   # 腳踝放到 tgt、膝蓋朝 pole；w＝每格權重（0 照原動作）
+    iu, il, ift = BI[side + 'UpLeg'], BI[side + 'Leg'], BI[side + 'Foot']; n = len(D); B = lambda v: np.broadcast_to(np.array(v, float), (n, 3)); Ph = hips + qrot(D[:, 0], B(OFF[iu])); a, b = np.linalg.norm(OFF[il]), np.linalg.norm(OFF[ift]); d = tgt - Ph; ds = np.clip(np.linalg.norm(d, axis=1, keepdims=True), .15, (a + b) * .9985); dh = unit(d); x = (a * a - b * b + ds * ds) / (2 * ds); h = np.sqrt(np.maximum(a * a - x * x, 0))
+    Pk = Ph + qrot(D[:, iu], B(OFF[il])); off = Pk - Ph; off = unit(off - dh * np.sum(off * dh, 1, keepdims=True) + 1e-6); po = np.broadcast_to(pole, (n, 3)); po = unit(po - dh * np.sum(po * dh, 1, keepdims=True)); W = w[:, None]; po = unit(off * (1 - W) + po * W); K = Ph + dh * x + po * h; D = D.copy()
+    D[:, iu] = qnorm(qmul(qbetween(qrot(D[:, iu], B([0, -1, 0])), K - Ph), D[:, iu])); z = qrot(D[:, iu], B([0, 0, 1])); ax = unit(K - Ph); f = unit(po - ax * np.sum(po * ax, 1, keepdims=True)); z = unit(z - ax * np.sum(z * ax, 1, keepdims=True)); ang = np.arctan2(np.sum(np.cross(z, f) * ax, 1), np.sum(z * f, 1)) * w
+    D[:, iu] = qnorm(qmul(np.concatenate([ax * np.sin(ang / 2)[:, None], np.cos(ang / 2)[:, None]], 1), D[:, iu])); A = Ph + dh * ds; sh = unit(A - K); fz = unit(f - sh * np.sum(f * sh, 1, keepdims=True)); qs = rotmat_q(unit(np.cross(-sh, fz)), -sh, fz); D[:, il] = qslerp(qnorm(qmul(qbetween(qrot(D[:, il], B([0, -1, 0])), A - K), D[:, il])), qcont(qs), W); return D
+def sbk(o):   # 後撤步：左腳頂住往後跳開 → 右腳先落地、左腳跟上併成與肩同寬的蹲低姿勢，左手擋開防守者，球大力一拍拉回右側
+    n = len(o.D); hd0 = heading(o.D)[14]; hd1 = heading(o.D)[-1]; fw = np.array([np.sin(hd1), 0, np.cos(hd1)]); lt = np.array([np.cos(hd1), 0, -np.sin(hd1)]); P = fkD(o.D, o.hips); up = np.array([0, 1.0, 0])
+    ra = P[18, BI['RFoot']].copy(); ha = P[:, BI['LFoot']].copy(); land = ra + lt * .40 + fw * .10; land[1] = P[0, BI['LFoot'], 1]   # 左腳落點
+    a, b = 11, 18; tk = np.clip((np.arange(n) - a) / (b - a), 0, 1); u = tk * tk * (3 - 2 * tk); la = ha * (1 - u[:, None]) + land * u[:, None]; la[:, 1] = np.where(np.arange(n) < b, np.maximum(ha[:, 1] * (1 - u) + land[1] * u, land[1]), land[1])
+    c = 14; v0 = (o.hips[c] - o.hips[c - 2]) / 2; H1 = (ra + land) / 2 - fw * .10; T = 9.0; hp = o.hips.copy()   # 骨盆：順著往後的速度滑過腳上方後停住，膝蓋吸收
+    for k in range(c, n):
+        t = min(1, (k - c) / T); h00, h10, h01 = 2 * t ** 3 - 3 * t ** 2 + 1, t ** 3 - 2 * t ** 2 + t, -2 * t ** 3 + 3 * t ** 2; hp[k] = o.hips[c] * h00 + v0 * T * h10 + H1 * h01
+    hp[:, 1] = np.where(np.arange(n) < c, o.hips[:, 1], PI([c - 1, c, c + 3, c + 6, c + 10, n + 2], [o.hips[c - 1, 1], o.hips[c, 1], .775, .745, .77, .80])(np.clip(np.arange(n), c - 1, n)))
+    rt = P[:, BI['RFoot']].copy(); rt[c + 1:] = P[c + 1:19, BI['RFoot']].mean(0) if c + 1 < 19 else ra; sw = np.clip((np.arange(n) - 10) / 7, 0, 1); sw = sw * sw * (3 - 2 * sw); D = leg_to(o.D, hp, 'R', rt, fw - lt * .25, sw * .8); D = leg_to(D, hp, 'L', la, fw + lt * .25, sw)
+    # 左腳掌：落地後放平、腳尖微微朝外
+    f = hd1 + .22; q = np.array([0, np.sin(f / 2), 0, np.cos(f / 2)]); flat = qnorm(qmul(q, qmul(np.array([0, -np.sin(heading(o.D)[0] / 2), 0, np.cos(heading(o.D)[0] / 2)]), o.D[0, BI['LFoot']]))); w = np.clip((np.arange(n) - 12) / 6, 0, 1); w = w * w * (3 - 2 * w)
+    for b_ in ('LFoot', 'LToe'):
+        if b_ in BI and BI[b_] < 22: D[:, BI[b_]] = qslerp(D[:, BI[b_]], np.broadcast_to(flat, (n, 4)).copy(), w[:, None])
+    o.D, o.hips = D, hp; o.K = o.K.copy(); o.K[c:, 1] = True; o.K[b:, 0] = True; o.K[8:b, 0] = False
+    R = [H(0, .30, .36, .84), H(3, .34, .46, .66), H(7, .40, .36, .74), H(11, .44, .20, .80), H(15, .42, .10, .82, (-.4, -.9, 0)), H(20, .34, .20, .86, (-.45, -.88, 0)), H(25, .28, .30, .88)]
+    L = [H(0, .26, .28, 1.02, (-.5, -.3, .8), (-.3, .4, .9)), H(5, .20, .44, 1.12, (-.3, -.2, .9), (-.5, .5, .7)), H(10, .24, .42, 1.10, (-.4, -.3, .85), (-.4, .4, .8)), H(17, .28, .30, 1.0, (-.7, -.4, .5), (-.1, .2, .95)), H(24, .22, .30, .98, (-.9, -.2, .3), (0, .1, 1))]
+    return hands(o, R, L, pitch=[(0, 6), (5, 0), (11, -6), (18, 6), (24, 4)], twist=[(0, 0), (6, 10), (14, 6), (22, 0)])
+
 if __name__ == '__main__':
     import sys, cv2; from sheet import DB, rows; db = DB(); R = []
     J = dict(tip=('gb3', tip), swat=('gb3', swat), tip2=('grb2', tip), swat2=('grb2', swat), swat3=('jp1', swat), tip3=('jp1', tip), board=('grb2', board))

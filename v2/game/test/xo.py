@@ -1,5 +1,7 @@
 # 從轉播鏡頭看玩家做運球招式：站著、小跑、衝刺三種速度   python3 xo.py out.jpg 招式 [搖桿方向x,z] [格數] [間隔]
 from play import *
+import os
+NEAR = '''()=>{const g=__g,c=g.camera,q=P.A.body.P;if(!window.CC||Math.hypot(CC[0]-q[0],CC[1]-q[2])>3)window.CC=[q[0],q[2]];CC[0]+=(q[0]-CC[0])*.3;CC[1]+=(q[2]-CC[1])*.3;P.A.body.lod(0);c.position.set(CC[0]+3.6,1.25,CC[1]+1.0);c.fov=34;c.aspect=844/390;c.updateProjectionMatrix();c.lookAt(CC[0],.78,CC[1]);c.updateMatrixWorld();g.stage.render(c);}'''
 async def main():
     out, kind = sys.argv[1], sys.argv[2]; d = [float(v) for v in sys.argv[3].split(',')] if len(sys.argv) > 3 and sys.argv[3] != '-' else None; n = int(sys.argv[4]) if len(sys.argv) > 4 else 14; dt = int(sys.argv[5]) if len(sys.argv) > 5 else 4; ims = []
     sp = [float(x) for x in sys.argv[6].split(',')] if len(sys.argv) > 6 else [0, .75, 1]
@@ -10,7 +12,7 @@ async def main():
             print(await g.ev('[P.vel.length().toFixed(1),P.A.hand,P.A.bl.fly?1:0]'))
             await g.ev('([k,d])=>{const g=__g;g.doMove(P,k,null,d?{x:d[0],z:d[1]}:null);if(d&&g.inp.mag>0){g.inp.x=d[0];g.inp.z=d[1];}}', [kind, d]); L = []
             for i in range(n):
-                await g.ev(f'__g.tick({dt});__g.render({dt}/60)'); q = await g.ev('()=>{const v=new __g.THREE.Vector3(P.pos.x,.95,P.pos.z).project(__g.camera);const an=P.A.an;return [(v.x+1)/2*844,(1-v.y)/2*390,an.act?an.act.name:an.db.clips[an.db.cid[an.f|0]].n,+(an.f-an.db.clips[an.db.cid[an.f|0]].s).toFixed(0),P.A.hand,+P.vel.length().toFixed(1),+P.A.body.P[1].toFixed(2)]}'); im = await g.shot(q=92); x, y = q[0], q[1]; h = 62; ims.append(im.crop((int(x - h), int(y - h), int(x + h), int(y + h))).resize((250, 250), Image.LANCZOS)); L.append(q[2:])
+                await g.ev(f'__g.tick({dt});__g.render({dt}/60)'); await g.ev(NEAR) if os.environ.get('NEAR') else None; q = await g.ev('()=>{const v=new __g.THREE.Vector3(P.pos.x,.95,P.pos.z).project(__g.camera);const an=P.A.an;return [(v.x+1)/2*844,(1-v.y)/2*390,an.act?an.act.name:an.db.clips[an.db.cid[an.f|0]].n,+(an.f-an.db.clips[an.db.cid[an.f|0]].s).toFixed(0),P.A.hand,+P.vel.length().toFixed(1),+P.A.body.P[1].toFixed(2)]}'); im = await g.shot(q=92); x, y = q[0], q[1]; h = 70 if not os.environ.get('NEAR') else 178; ims.append(im.crop((int(x - h), int(y - h), int(x + h), int(y + h))).resize((330, 330), Image.LANCZOS)); L.append(q[2:])
             print(L)
         grid(ims, n, out, 88)
 asyncio.run(main())
