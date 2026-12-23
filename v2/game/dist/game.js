@@ -53027,11 +53027,11 @@ void main(){
     return _glp[name] = { ...g, still, along: -(qx * ux + qz * uz + g.ra), right: -(-qx * uz + qz * ux - g.rr), yaw: wrap(D_.yaw - Math.atan2(ux, uz)) / D2R };
   }
   var luOf = (n) => LU[n] || glParam(n);
-  function flyPlan(p, name, hs, spd, dunk) {
+  function flyPlan(p, name, hs, spd, dunk, b = 0) {
     const c = db.by[name], i2 = c.i;
     if (i2.off == null || i2.rel == null) return null;
     const off = Math.round(c.s + i2.off), D_ = db.rootDelta(Math.max(c.s, off - 3), Math.min(off + 1, c.e - 1), false, {}), vn = hyp2(D_.x, D_.z) / 4 * 30 * spd * p.A.k, v0 = speedOf(p);
-    return { T: Math.max(0.12, (i2.rel - i2.off) / 30 / spd * Math.sqrt(hs)), v: clamp3(v0 * 0.74 + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6, dunk ? 5 : 4.4))), v0, spd };
+    return { T: Math.max(0.12, (i2.rel - i2.off) / 30 / spd * Math.sqrt(hs)), v: clamp3(v0 * (0.74 + 0.14 * b) + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6 + 1.2 * b, dunk ? 5.3 : 4.4))), v0, spd };
   }
   function pathPlan(p, name, mir, rim, U2, fly) {
     const sg = mir ? -1 : 1, jj = db.by[name].j;
@@ -53329,7 +53329,12 @@ void main(){
     dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, scale: clamp3(P.sc, 0.72, 1.3), rate: U2.rate }, K2.style, P);
   }
   var dunkHs = (p, n, rate) => clamp3(dunkHop(p, n, rate || 1), 0.85, 2.7);
-  var dunkPlan = (p, n, mir, rim, U2) => pathPlan(p, n, mir, rim, U2, flyPlan(p, n, dunkHs(p, n, U2.rate), U2.rate, true));
+  var soar = (p) => smooth(4, 5.6, speedOf(p)) * smooth(2.9, 3.7, distB(p)) * clamp3((p.jmp - 0.93) / 0.14, 0.3, 1);
+  var dunkPlan = (p, n, mir, rim, U2) => {
+    const b = soar(p), hs = Math.min(2.7, dunkHs(p, n, U2.rate) + 0.2 * b), P = pathPlan(p, n, mir, rim, U2, flyPlan(p, n, hs, U2.rate, true, b));
+    P.hs = hs;
+    return P;
+  };
   function standDunk(p) {
     const own = sig(p, "dS"), n = own || "gd7", mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U2 = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T7 = V32(s * BASKET_X + ux * U2.along * p.scale - uz * sg * U2.right * p.scale, 0, uz * U2.along * p.scale + ux * sg * U2.right * p.scale);
     p.forceStyle = null;
@@ -53343,7 +53348,7 @@ void main(){
     return 1 + (y - o.y * p.A.k - a) / b;
   }
   function dunkGo(p, clip, o, style, P) {
-    const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), hs = dunkHs(p, clip, o.rate), U2 = glOf(clip);
+    const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), hs = P && P.hs || dunkHs(p, clip, o.rate), U2 = glOf(clip);
     p.shotKind = "dunk";
     p.released = false;
     p.sh = null;

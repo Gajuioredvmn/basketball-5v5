@@ -92,9 +92,9 @@ function glParam(name) {
 }
 const luOf = n => LU[n] || glParam(n);
 // 騰空往前飛多遠：助跑越快飛越遠。片段自己的位移只管助跑那兩步，起跳點＝出手點往回推這段距離（從罰球線起步就真的是跨兩大步、飛過去）
-function flyPlan(p, name, hs, spd, dunk) {
+function flyPlan(p, name, hs, spd, dunk, b = 0) {
   const c = db.by[name], i = c.i; if (i.off == null || i.rel == null) return null; const off = Math.round(c.s + i.off), D_ = db.rootDelta(Math.max(c.s, off - 3), Math.min(off + 1, c.e - 1), false, {}), vn = hyp(D_.x, D_.z) / 4 * 30 * spd * p.A.k, v0 = speedOf(p);
-  return { T: Math.max(0.12, (i.rel - i.off) / 30 / spd * Math.sqrt(hs)), v: clamp(v0 * 0.74 + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6, dunk ? 5 : 4.4))), v0, spd };
+  return { T: Math.max(0.12, (i.rel - i.off) / 30 / spd * Math.sqrt(hs)), v: clamp(v0 * (0.74 + 0.14 * b) + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6 + 1.2 * b, dunk ? 5.3 : 4.4))), v0, spd };
 }
 function pathPlan(p, name, mir, rim, U, fly) { // 算出從現在位置到起跳點、出手點的路線、最合適的切入幀與步幅
   const sg = mir ? -1 : 1, jj = db.by[name].j; if (jj && jj.rvs) rim = V3(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.57); // 反手：球要在籃框另一側半公尺、籃板前面放手
