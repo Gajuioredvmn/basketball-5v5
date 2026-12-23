@@ -11,9 +11,9 @@ function scored(s) {
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
 }
-function celebrate(team, shooter, big) {
-  faceEvent('score', shooter, { team, big });
-  if (shooter) { shooter.celebT = 1.8; if (big) emote(shooter, 'sig', 0.45); else if (Math.random() < 0.22) emote(shooter, 'fist', 0.5); } for (const q of teams[team]) if (q !== shooter && shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, 'clap', rand(0.4, 0.9)); for (const q of teams[1 - team]) if (shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3; benchReact(team, big); coachReact(team, big ? 'cFist' : 'cClap', big ? 0.9 : 0.35); coachReact(1 - team, big ? pick(['cHead', 'cYell']) : 'cYell', big ? 0.7 : 0.2); if (team === 0) extras.cheer(big); photoFlash(big);
+function celebrate(team, shooter, big, o = {}) {
+  faceEvent('score', shooter, { team, big, ...o });
+  if (shooter) { shooter.celebT = 1.8; if (big) emote(shooter, 'sig', 0.45); else if (Math.random() < 0.22) emote(shooter, 'fist', 0.5); } for (const q of teams[team]) if (q !== shooter && shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, 'clap', rand(0.4, 0.9)); for (const q of teams[1 - team]) if (shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3; benchReact(team, big); coachReact(team, big ? pick(['cFist', 'gPump', 'gPump2', 'gClap2']) : pick(['cClap', 'gClap', 'gThumb']), big ? 0.9 : 0.35); coachReact(1 - team, big ? pick(['cHead', 'cYell', 'gDrop', 'aThrow', 'gPalm']) : pick(['cYell', 'aChop', 'dThere']), big ? 0.7 : 0.25); if (team === 0) extras.cheer(big); photoFlash(big);
 }
 function emote(p, kind, delay = 0) { p.emo = { kind, t: -delay }; }
 function creditBasket(team, shooter, pts, s) {
@@ -22,7 +22,7 @@ function creditBasket(team, shooter, pts, s) {
   S.assist = null; S.run[team] += pts; S.run[1 - team] = 0; if (team === 0) buzz(sh && sh.kind === 'dunk' ? 60 : 25); if (sh && sh.kind === 'dunk') sfx.slam(); sfx.swish(); sfx.cheer(team === 0 ? (pts === 3 ? 1 : 0.7) : 0.25); stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || (sh && sh.kind === 'dunk') || S.clutch ? 0.95 : 0.42));
   const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : 'jump';
   pbpScore(team, shooter, pts, sh, andOne, asst);
-  if (pts === 3) refSignal('goal3'); else if (andOne) refSignal('goal'); const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big);
+  if (pts === 3) refSignal('goal3'); else if (andOne) refSignal('goal'); const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big, { three: pts === 3, asst });
   if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) { S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three }; S.lastReplay = S.gameT; }
   ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.75; S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
   if (andOne) { S.next = { ft: true, shooter, n: 1 }; S.pendingFT = null; S.timer = 1.8; } else if (S.pendingEnd) { S.next = 'end'; S.timer = 1.8; } else S.next = { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true };

@@ -71,7 +71,10 @@ def main():
     mv3('poI', 'iPost', 96, 188, lambda o: author.post(o, False), [(4, 'R', 14, 'R'), (25, 'R', 35, 'R')])
     # 後撤步：真人往前跳步倒著放（騰空是拋物線，倒放一樣自然），落地就是蹲低準備投籃
     c = cmu('16_06'); cr = Clip('16_06', 60, c.D[::-1].copy(), c.hips[::-1].copy()); cr.src = c.src; cr.J = {k: v[::-1].copy() for k, v in c.J.items()}; add('sb1', cr, cal_of('16_06'), 40, 112, sets='M', ev=[(47, 'R', 76, 'R')], info=dict(off=55, land=78), minc=6)
-    write()
+    import pickle; pickle.dump(ALL, open('/tmp/all.pkl', 'wb'))   # 以上是比賽動作；肢體語言常常要調，另外接著做（gestbuild.py 可以只重做後半段）
+    extra(); write()
+def extra():
+    import real; real.build(ALL, add); import gest; gest.build(ALL)
 def ctype(e, r, a, k, h):   # 換手方式：x 體前、l 胯下、b 背後、s 轉身
     if e['name'] in ('102_11', '102_12', '102_15'): return 's'
     if 'pick2back' in e['name']: return 'b'
@@ -106,4 +109,7 @@ def write():
     for m in meta: t[m['t']] += m['l'] / 30
     print({k: round(v, 1) for k, v in t.items()})
 if __name__ == '__main__':
-    import build_db; build_db.main()
+    import build_db
+    if '--gest' in sys.argv:
+        import pickle; build_db.ALL[:] = pickle.load(open('/tmp/all.pkl', 'rb')); build_db.extra(); build_db.write()
+    else: build_db.main()

@@ -45100,6 +45100,12 @@ void main() {
         O.done.add(k);
         O.on && O.on(k, O);
       }
+      if (O.lp) {
+        if (O.hold > 0) {
+          O.hold -= dt;
+          if (O.f >= O.lp[1]) O.f -= O.lp[1] - O.lp[0];
+        } else if (O.f >= O.lp[0] && O.f < O.lp[1]) O.f = O.lp[1];
+      }
       if (O.f >= O.to) {
         if (O.loop) O.f = O.c.s + (O.from || 1);
         else {
@@ -45327,7 +45333,14 @@ void main() {
       return A;
     }
     actStep(dt) {
-      const A = this.act, f = this.f, e = A.ev, db2 = this.db;
+      const A = this.act, e = A.ev, db2 = this.db;
+      if (A.lp) {
+        if (A.hold2 > 0) {
+          A.hold2 -= dt;
+          if (this.f >= A.lp[1]) this.f -= A.lp[1] - A.lp[0];
+        } else if (this.f >= A.lp[0] && this.f < A.lp[1]) this.f = A.lp[1];
+      }
+      const f = this.f;
       A.t += dt;
       A.r = A.spd;
       const air = e.off != null && e.land != null && f > e.off && f < e.land;
@@ -46048,6 +46061,9 @@ vec3 faceMove(vec3 p) {
   o.y -= th * max(0., p.z + .005) * lw; o.z -= th * max(0., uF[8].z - p.y) * lw * .55;                      // \u4E0B\u5DF4\u7E5E\u8457\u8033\u6735\u524D\u9762\u5F35\u958B
   if (gp > .0005) { float bd = gp * max(0., 1. - u * u), yU = uF[4].y + gp + (uF[4].w - gp) * u * u; o.y += uE[5].x * bd * clamp((yU - p.y) / (bd + 1e-5), 0., 1.) * mix(1., .30, smoothstep(0., .045, -ey)) * neck; }   // \u672C\u4F86\u9732\u9F52\u7B11\u7684\u81C9\uFF1A\u628A\u5634\u5408\u8D77\u4F86
   o.y += (uE[4].x * .0062 * (1. - S) * exp(-ey * ey / .000132) - uE[4].y * .0070 * S * exp(-ey * ey / .000156)) * pr * s;   // \u4E0A\u5507\u62AC\u3001\u4E0B\u5507\u62C9
+  o.x += uE[2].y * s * (.0100 * exp(-(u * u * .40 + ey * ey / .00060)) * ff + .0060 * lw * ff); o.y += abs(uE[2].y) * .0012 * s * exp(-(u * u * .5 + ey * ey / .0003)) * ff;   // \u5634\u6B6A\u4E00\u908A\u3001\u4E0B\u5DF4\u5DE6\u53F3\u52D5
+  { float tgx = dx / (uF[4].z * .56), tgy = (p.y - ym + .0090 * s) / (.0125 * s), tb = exp(-(tgx * tgx * tgx * tgx + tgy * tgy * 1.4)) * uE[5].y * ff; o.z += tb * .0120 * s; o.y -= tb * .0020 * s; }   // \u5410\u820C\u982D
+  { vec2 cd = vec2(dx / (.021 * s), (p.y - (uF[5].z + .020 * s)) / (.013 * s)); float cb = exp(-dot(cd, cd)) * uE[5].z * ff; o.y += cb * .0052 * s; o.z += cb * .0022 * s; o.y += uE[5].z * .0026 * s * S * exp(-(u * u + ey * ey / .00012)) * ff; }   // \u4E0B\u5DF4\u5F80\u4E0A\u63A8\uFF08\u561F\u5634\u3001\u4E0D\u670D\u6C23\uFF09
   float out_ = max(0., uE[2].w), pk = max(0., -uE[2].w), gm = exp(-(u * u * .55 + ey * ey / .000225)); o.x -= dx * .50 * pk * gm; o.z += pk * .0100 * s * gm; o.y += (p.y - ym) * .22 * pk * gm;   // \u561F\u5634
   for (int i = 0; i < 2; i++) { float g = i == 0 ? 1. : -1.; vec2 c = vec2(uF[4].x + g * uF[4].z, uF[4].y + uF[4].w + g * uF[5].w * uF[4].z); float w = fg(p.xy - c, .0175 * s) * ff, up = uE[2].z + g * uE[4].z; o.x += g * out_ * .0085 * s * w; o.y += up * .0105 * s * w; o.z -= (abs(up) + out_) * .0020 * s * w;
     float ck = uE[3].z + max(0., g * uE[4].z) * .5, wc = fg(p.xy - vec2(g * uF[9].x, uF[9].y), .024 * s) * ff; o += vec3(g * .0015, .0062, .0036) * ck * s * wc;
@@ -46079,6 +46095,8 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         vec3 tc = vec3(.72, .67, .60) * (1. - .45 * u * u) * (1. - .22 * smoothstep(.40, .50, abs(fract(dx / (.0083 * fs)) - .5))); float lt = (uE[4].y * .0070 + .0012) * fs; c = mix(c, tc * mix(.80, .50, smoothstep(.008, .020, H / fs)) * smoothstep(0., .0022 * fs, dB + .0006), (1. - smoothstep(lt * .86, lt, dB)) * tw * step(.12, uE[4].y));
         if (uF[0].z < .0005) c = mix(c, tc * (.50 + .50 * smoothstep(0., .0032 * fs, dT)), (1. - smoothstep(.0070 * fs, .0079 * fs, dT)) * tw * smoothstep(.0012 * fs, .0026 * fs, H));
         diffuseColor.rgb = mix(diffuseColor.rgb, c, smoothstep(.5, .45, abs(m)) * smoothstep(.0005, .0020, H) * smoothstep(1., .90, abs(u))); } }
+    if (uE[5].y > .04) { float ty = (P.y - ym) / ((.0060 + .0145 * uE[5].y) * fs), hw = uF[4].z * .56; float tx = dx / hw, e = pow(abs(tx), 2.8) + pow(max(0., -ty - .10) / .90, 2.4); float a = (1. - smoothstep(.86, 1., e)) * smoothstep(.22, .06, ty) * smoothstep(.04, .25, uE[5].y); vec3 tc2 = vec3(.66, .27, .26) * (1. - .16 * exp(-tx * tx * 34.) * smoothstep(-.95, -.2, ty)) * (1. - .30 * smoothstep(.5, 1., e)) * mix(1.12, .82, smoothstep(-.5, .1, ty)); diffuseColor.rgb = mix(diffuseColor.rgb, tc2, a); }   // \u820C\u982D
+    if (uE[5].z > .05) { vec2 q = vec2(dx / (.017 * fs), (P.y - (uF[5].z + .021 * fs)) / (.0085 * fs)); float w2 = exp(-dot(q, q)); sh -= uE[5].z * .07 * w2; sh -= uE[5].z * .22 * exp(-pow((P.y - ym + .0125 * fs) / (.0018 * fs), 2.) - u * u * 1.6); }   // \u4E0B\u5DF4\u7684\u76BA\u7D0B\u8207\u5507\u4E0B\u7684\u6E9D
     float fu = max(uE[1].z, 0.), up = max(max(uE[1].x, uE[1].y), 0.), sm = max(max(uE[2].z, uE[2].w * .8), max(uE[4].x, uE[4].w) * .9) + uE[2].x * .3;
     for (int i = 0; i < 2; i++) { float g = i == 0 ? 1. : -1.; vec4 b = i == 0 ? uF[6] : uF[7], e = i == 0 ? uF[1] : uF[2]; vec2 hh = i == 0 ? uF[3].xy : uF[3].zw;
       { float d = (P.x - (uF[8].x * 0. + (b.x * .42 + uF[4].x * .58)) - g * (P.y - b.y) * .12) / (.0013 * fs), y = (P.y - b.y) / (.0085 * fs); sh -= fu * .40 * exp(-d * d - y * y); }                      // \u7709\u9593\u76F4\u7D0B
@@ -46093,7 +46111,7 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     for (let i2 = 0; i2 < 11; i2++) F2.push(new Vector4(...f.f.slice(i2 * 4, i2 * 4 + 4)));
     return { uF: { value: F2 }, uE: { value: Array.from({ length: 6 }, () => new Vector4()) }, uLid: { value: new Color("#" + f.lid) } };
   }
-  var KEYS = ["bi", "bo", "fu", "as", "lid", "sq", "wd", "jw", "ur", "ll", "cu", "co", "sm", "ck", "pf", "nw", "gx", "gy", "wk", "br", "tk"];
+  var KEYS = ["bi", "bo", "fu", "as", "lid", "sq", "wd", "jw", "ur", "ll", "cu", "co", "sm", "ck", "pf", "nw", "gx", "gy", "wk", "br", "tk", "mx", "tg", "cr", "wl"];
   var EX = {
     calm: {},
     focus: { bi: -0.35, bo: -0.1, fu: 0.35, sq: 0.35 },
@@ -46148,7 +46166,124 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     nod: { cu: 0.25, bo: 0.2, lid: 0.15, ll: -0.3 },
     bored: { lid: 0.5, cu: -0.15, bo: 0.1, sm: 0.2 },
     awe: { bi: 0.6, bo: 0.7, wd: 0.6, jw: 0.25 },
-    cry: { lid: 0.8, bi: 1, bo: -0.3, fu: 0.6, cu: -0.4, co: 0.5, ur: 0.5, ll: 0.6, jw: 0.25 }
+    cry: { lid: 0.8, bi: 1, bo: -0.3, fu: 0.6, cu: -0.4, co: 0.5, ur: 0.5, ll: 0.6, jw: 0.25 },
+    // ---- 第二批：左右不對稱、吐舌、下巴、眼神 ----
+    resolve: { bi: -0.45, bo: -0.1, fu: 0.4, sq: 0.3, ll: -0.5, ur: -0.45, cr: 0.8 },
+    pout: { cr: 1, co: -0.4, cu: -0.45, bi: 0.35 },
+    meh: { cu: -0.55, cr: 0.85, lid: 0.35, bo: 0.5, bi: 0.15 },
+    doubt: { as: 1, mx: 0.7, co: -0.2, sq: 0.3, cu: -0.1 },
+    sideL: { mx: 1, co: -0.2, sq: 0.15, sm: 0.2 },
+    sideR: { mx: -1, co: -0.2, as: -0.5, sm: -0.2 },
+    sneer: { nw: 0.75, sm: 0.55, ur: 0.35, bi: -0.45, fu: 0.5, sq: 0.35, as: 0.35 },
+    disgust: { nw: 1.1, ur: 0.5, cu: -0.5, sq: 0.6, fu: 0.35, bi: -0.3, cr: 0.35 },
+    snarl: { nw: 1, ur: 0.95, ll: 0.2, bi: -0.85, fu: 0.95, sq: 0.5, co: 0.2 },
+    rage: { bi: -1, bo: 0.5, fu: 1.1, nw: 1, jw: 0.6, ur: 0.9, ll: 0.9, co: 0.55, wd: 0.35, ck: 0.5 },
+    stare: { wd: 0.32, bi: -0.35, bo: -0.2, fu: 0.3, ll: -0.25, ur: -0.2 },
+    tongueOut: { tg: 1, jw: 0.34, sq: 0.25, cu: 0.35, bo: 0.3 },
+    tongueBite: { tg: 0.55, jw: 0.14, mx: 0.45, fu: 0.4, sq: 0.45, bi: -0.25 },
+    tongueWink: { tg: 0.9, jw: 0.3, wk: 1, cu: 0.5, ck: 0.4 },
+    winkL: { wl: 1, cu: 0.65, sm: -0.45, ck: 0.45, co: 0.3 },
+    squint: { sq: 1, fu: 0.4, bi: -0.3, ur: 0.25, cu: 0.1 },
+    beam: { lid: 1, cu: 1, co: 0.8, ck: 1, ur: 0.5, bo: 0.3 },
+    halfL: { sm: -0.9, cu: 0.2, as: -0.3, ck: 0.2 },
+    shy: { gy: -0.6, gx: 0.55, cu: 0.6, co: 0.1, lid: 0.25, bi: 0.3 },
+    smug: { lid: 0.48, cu: 0.45, sm: 0.4, bo: 0.4, cr: 0.3 },
+    evil: { bi: -0.65, bo: 0.35, fu: 0.55, cu: 0.85, co: 0.5, sq: 0.4, ur: 0.3 },
+    gasp: { jw: 0.72, co: -0.25, bi: 0.6, bo: 0.85, wd: 0.9 },
+    panic: { bi: 1, bo: 0.6, wd: 1, co: 0.6, jw: 0.3, ll: 0.55, fu: 0.3 },
+    awkward: { bi: 0.55, bo: 0.25, co: 0.95, cu: 0.22, ll: 0.45, ur: 0.35, sq: 0.3 },
+    relief: { lid: 0.65, cu: 0.45, co: -0.35, jw: 0.15, pf: 0.3, bi: 0.35 },
+    moved: { bi: 0.8, cu: 0.6, lid: 0.35, cr: 0.5, ck: 0.4 },
+    content: { cu: 0.62, ck: 0.35, lid: 0.22, ll: -0.3 },
+    cackle: { jw: 0.85, cu: 0.9, co: 0.4, ck: 1, lid: 0.55, bi: 0.45, ur: 0.5, br: 0.6 },
+    grimace: { co: 1, ur: 0.6, ll: 0.95, sq: 0.5, bi: 0.35, fu: 0.4, ck: 0.3 },
+    wince: { wk: 0.95, sq: 0.5, fu: 0.6, co: 0.5, ur: 0.4, nw: 0.5, bi: -0.1, sm: 0.4 },
+    winceL: { wl: 0.95, sq: 0.5, fu: 0.6, co: 0.5, ur: 0.4, nw: 0.5, bi: -0.1, sm: -0.4 },
+    holdIn: { lid: 0.8, ll: -0.9, ur: 0.35, fu: 0.7, bi: 0.45 },
+    plead: { bi: 1, bo: -0.2, wd: 0.4, cr: 0.5, cu: -0.3, jw: 0.1 },
+    chinUp: { bo: 0.5, lid: 0.35, jw: 0.1, sm: 0.35, cr: 0.6 },
+    hush: { co: -0.55, jw: 0.1, bi: -0.1, gx: 0.6 },
+    heaven: { gy: 1, bi: 0.75, bo: 0.6, jw: 0.24 },
+    humble: { gy: -0.95, lid: 0.32, cu: 0.25 },
+    sideEye: { gx: 1, lid: 0.22, as: 0.4, mx: 0.3, cu: -0.1 },
+    suspect: { gx: -1, sq: 0.55, bi: -0.4, fu: 0.35, mx: -0.3 },
+    holler: { jw: 0.9, mx: 0.45, sm: 0.35, bi: 0.25, bo: 0.35, ur: 0.45, ll: 0.3, tk: 0.4 },
+    ooh: { co: -0.9, jw: 0.3, bo: 0.95, bi: 0.6, wd: 0.5 },
+    hmm: { co: -0.55, cr: 0.5, bi: -0.25, fu: 0.3, gy: 0.35 },
+    seal: { ll: -0.85, ur: -0.85, co: 0.35, wd: 0.2, bo: 0.45 },
+    doze: { lid: 1, jw: 0.08, br: 0.12, cu: 0.05 },
+    // ---- 會動的（DYN 再加上時間變化） ----
+    chew: { jw: 0.08, lid: 0.1 },
+    lick: { jw: 0.08, cu: 0.1 },
+    exhale: { bi: 0.15 },
+    inhale: { bo: 0.25, bi: 0.1 },
+    yawn: { bi: 0.3 },
+    sniff: { bi: -0.1 },
+    mutter: { bi: -0.2, fu: 0.25, gy: -0.35, lid: 0.15 },
+    eyeRoll: { cu: -0.2, lid: 0.1, bo: 0.4 },
+    quiver: { bi: 1, bo: -0.3, fu: 0.4, cr: 0.9, cu: -0.5, lid: 0.3 },
+    giggle: { cu: 0.85, ck: 0.8, lid: 0.45, co: 0.35 },
+    blink2: { bo: 0.55, bi: 0.4, wd: 0.3, jw: 0.08 },
+    browUp: { cu: 0.45, sm: 0.3 },
+    gulp: { bi: 0.4, wd: 0.2, ll: -0.25 },
+    chant: { bi: -0.1, bo: 0.3, ur: 0.35, ll: 0.3 },
+    dizzy: { lid: 0.5, jw: 0.2, bi: 0.4 },
+    cold: { co: 0.5, ll: 0.4, ur: 0.35, bi: 0.55, fu: 0.3, sq: 0.2 },
+    tsk: { sm: 0.45, bi: -0.2, lid: 0.3 }
+  };
+  var pulse = (t, a, b, c = 0.08) => clamp2((t - a) / c) * (1 - clamp2((t - b) / c));
+  var cyc = (t, f) => Math.sin(t * f * 6.2832);
+  var DYN = {
+    chew: (t) => ({ jw: 0.1 + 0.1 * cyc(t, 1.35), mx: 0.42 * cyc(t + 0.15, 1.35), pf: 0.1 * Math.max(0, cyc(t, 0.67)), cr: 0.2 * Math.max(0, -cyc(t, 1.35)) }),
+    lick: (t) => {
+      const u = t % 2.6;
+      return { tg: 0.55 * pulse(u, 0.15, 0.55, 0.12), mx: 0.7 * (u < 0.7 ? u / 0.35 - 1 : 0) * pulse(u, 0.1, 0.6), jw: 0.1 * pulse(u, 0.1, 0.6) };
+    },
+    exhale: (t) => {
+      const u = t % 2.4, a = pulse(u, 0, 0.8, 0.3), b = pulse(u, 0.95, 1.9, 0.2);
+      return { nw: 0.25 * a, bo: 0.3 * a, co: -0.85 * b, pf: 0.45 * b, jw: 0.12 * b, lid: 0.45 * b };
+    },
+    inhale: (t) => {
+      const u = t % 3, a = pulse(u, 0, 1.3, 0.5);
+      return { nw: 0.3 * a, lid: 0.85 * a, bo: 0.35 * a, jw: 0.05, co: -0.3 * pulse(u, 1.6, 2.6, 0.3) };
+    },
+    yawn: (t) => {
+      const a = pulse(t, 0.15, 2.3, 0.8);
+      return { jw: 1 * a, lid: 0.95 * a, bi: 0.5 * a, bo: 0.35 * a, co: -0.15 * a, nw: 0.3 * a, fu: 0.3 * a };
+    },
+    sniff: (t) => {
+      const u = t % 1.6, a = pulse(u, 0.1, 0.25, 0.07) + pulse(u, 0.45, 0.6, 0.07);
+      return { nw: 0.9 * a, ur: 0.25 * a, mx: 0.35 * a };
+    },
+    mutter: (t) => ({ jw: 0.1 + 0.1 * Math.abs(cyc(t, 2.3) * cyc(t, 0.71)), co: 0.3 * cyc(t, 1.7), ll: 0.2 * Math.max(0, cyc(t, 2.9)), mx: 0.2 * cyc(t, 0.5) }),
+    eyeRoll: (t) => {
+      const u = clamp2(t / 1.15), a = pulse(t, 0.1, 1.3, 0.12), th = -0.5 + u * 4.1;
+      return { gx: Math.cos(th) * a, gy: (Math.sin(th) * 0.6 + 0.75) * a, lid: 0.12 * a, mx: 0.25 * a };
+    },
+    quiver: (t) => ({ ll: 0.22 * cyc(t, 6.3), cr: 0.25 * cyc(t, 7.1), jw: 0.05 + 0.04 * cyc(t, 5) }),
+    giggle: (t) => ({ jw: 0.14 + 0.13 * Math.max(0, cyc(t, 4.6)), ur: 0.4, pf: 0.12 * Math.max(0, -cyc(t, 4.6)), bo: 0.12 * cyc(t, 2.3) }),
+    blink2: (t) => {
+      const u = t % 1.7;
+      return { lid: pulse(u, 0.12, 0.2, 0.06) + pulse(u, 0.38, 0.46, 0.06) };
+    },
+    browUp: (t) => {
+      const u = t % 1.5, a = pulse(u, 0.1, 0.28) + pulse(u, 0.46, 0.64);
+      return { bo: 1.1 * a, bi: 0.9 * a, wd: 0.3 * a };
+    },
+    gulp: (t) => {
+      const u = t % 2, a = pulse(u, 0.3, 0.55, 0.12);
+      return { cr: 0.9 * a, ur: -0.4 * a, jw: -0.05 };
+    },
+    chant: (t) => {
+      const u = t % 1.2, a = pulse(u, 0, 0.22, 0.1) + pulse(u, 0.42, 0.85, 0.1);
+      return { jw: 0.62 * a, co: -0.25 * a, bo: 0.3 * a };
+    },
+    dizzy: (t) => ({ gx: 0.7 * cyc(t, 0.8), gy: 0.5 * cyc(t + 0.3, 0.8), mx: 0.3 * cyc(t, 0.4) }),
+    cold: (t) => ({ jw: 0.05 + 0.05 * cyc(t, 11), ll: 0.1 * cyc(t, 11), mx: 0.08 * cyc(t, 9) }),
+    tsk: (t) => {
+      const u = t % 1.1;
+      return { ur: 0.5 * pulse(u, 0.1, 0.2, 0.05), mx: 0.5 * pulse(u, 0.1, 0.3, 0.08), jw: 0.1 * pulse(u, 0.12, 0.22, 0.05) };
+    }
   };
   var VIS = { a: { jw: 0.52, ur: 0.18, ll: 0.22, co: 0.05 }, o: { jw: 0.34, co: -0.55, ur: 0.1 }, e: { jw: 0.24, co: 0.3, ur: 0.2, ll: 0.25 }, i: { jw: 0.1, co: 0.5, ur: 0.25, ll: 0.38 }, u: { jw: 0.14, co: -0.9 }, v: { jw: 0.1, co: -1 }, m: { jw: 0, ll: -0.35, ur: -0.35 } };
   var T3 = new Float32Array(4);
@@ -46211,7 +46346,15 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       }
       const k = first ? 1 : 1 - damp2(hl, dt);
       for (let i2 = 0; i2 < N; i2++) v[i2] += (tg[i2] * amt * this.ex - v[i2]) * k;
-      const g = (i2) => v[IXK[i2]], nz = (a, b) => Math.sin(t * a + q) * 0.5 + Math.sin(t * b + q * 2.3) * 0.5;
+      const cn = ev ? ev.name : this.base;
+      if (cn !== this.cn) {
+        this.cn = cn;
+        this.dt0 = t;
+      }
+      const dy = DYN[cn];
+      this.dw = lerp2(dy ? 1 : 0, this.dw || 0, damp2(0.05, dt));
+      const dv2 = dy ? this.dv = dy(t - this.dt0) : this.dw > 0.02 ? this.dv : null, dw = this.dw * (ev ? 1 : amt);
+      const g = (i2) => v[IXK[i2]] + (dv2 && dv2[i2] ? dv2[i2] * dw : 0), nz = (a, b) => Math.sin(t * a + q) * 0.5 + Math.sin(t * b + q * 2.3) * 0.5;
       let jw = g("jw"), ur = g("ur"), ll = g("ll"), co = g("co"), bi = g("bi") + nz(0.9, 0.37) * 0.07, bo = g("bo") + nz(0.7, 0.43) * 0.06, cu = g("cu") + nz(0.31, 0.83) * 0.04, sm = g("sm") + nz(0.23, 0.61) * 0.05, pf = g("pf");
       const br = g("br");
       if (br > 0.02) {
@@ -46284,9 +46427,11 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         for (const q2 of E) q2.set(0, 0, 0, 0);
         return;
       }
-      E[0].set(cl, Math.max(cl, g("wk")), clamp2(g("sq") + nz(0.4, 0.9) * 0.04, 0, 1), clamp2(g("wd") - bl, 0, 1));
+      E[0].set(Math.max(cl, g("wl")), Math.max(cl, g("wk")), clamp2(g("sq") + nz(0.4, 0.9) * 0.04, 0, 1), clamp2(g("wd") - bl, 0, 1));
       E[1].set(bi, bo, clamp2(g("fu"), 0, 1.2), g("as"));
-      E[2].set(clamp2(jw, 0, 1.1), 0, cu, co);
+      E[2].set(clamp2(jw, 0, 1.1), clamp2(g("mx"), -1.1, 1.1), cu, co);
+      E[5].y = clamp2(g("tg"), 0, 1);
+      E[5].z = clamp2(g("cr") + nz(0.27, 0.51) * 0.03, 0, 1.1);
       E[3].set(this.gx, this.gy, clamp2(g("ck"), 0, 1.1), clamp2(pf, 0, 1.1));
       E[4].set(ur, ll, sm, g("nw"));
     }
@@ -46411,7 +46556,15 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
     three: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [1.2, 0.02, 0, 0.02], c2: [1.4, 0.06, 0.05, 0.08], sp: 0.1 },
     ok: { th: [0.55, 0.3, 0.35], t2: 0.35, c1: [0.7, 0.06, 0.02, 0.04], c2: [0.95, 0.1, 0.08, 0.1], sp: 0.12 },
     thumb: { th: [-0.55, -0.55, -0.35], t2: -0.1, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 },
-    flick: { th: [0.1, 0.1, 0.1], t2: 0.2, c1: [0.55, 0.5, 0.55, 0.6], c2: [0.35, 0.35, 0.4, 0.45], sp: 0.05 }
+    flick: { th: [0.1, 0.1, 0.1], t2: 0.2, c1: [0.55, 0.5, 0.55, 0.6], c2: [0.35, 0.35, 0.4, 0.45], sp: 0.05 },
+    two: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [0, 0, 1.35, 1.4], c2: [0.04, 0.04, 1.6, 1.6], sp: 0.13 },
+    four: { th: [0.5, 0.55, 0.5], t2: 0.8, c1: [0, 0, 0, 0.02], c2: [0.05, 0.05, 0.05, 0.08], sp: 0.09 },
+    horns: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [0, 1.35, 1.35, 0.02], c2: [0.05, 1.55, 1.6, 0.06], sp: 0.06 },
+    phone: { th: [-0.45, -0.55, -0.3], t2: -0.05, c1: [1.25, 1.3, 1.35, 0.05], c2: [1.5, 1.55, 1.6, 0.08], sp: 0.1 },
+    pinch: { th: [0.42, 0.3, 0.25], t2: 0.35, c1: [0.72, 0.62, 0.68, 0.75], c2: [0.62, 0.55, 0.6, 0.65], sp: 0.02 },
+    hook: { th: [0.15, 0.12, 0.15], t2: 0.3, c1: [0.62, 0.66, 0.7, 0.74], c2: [0.95, 1, 1, 1], sp: 0.02 },
+    beak: { th: [0.35, 0.55, 0.25], t2: 0.25, c1: [0.55, 0.55, 0.58, 0.62], c2: [0.18, 0.18, 0.2, 0.22], sp: 0 },
+    clasp: { th: [0.1, 0.2, 0.1], t2: 0.3, c1: [0.75, 0.8, 0.85, 0.9], c2: [0.55, 0.6, 0.6, 0.65], sp: 0.08 }
   };
   var Body = class {
     constructor(c, mat) {
@@ -47175,15 +47328,22 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
         const by = Math.atan2(f[0], f[2]);
         let wy = Math.atan2(dx, dz);
         const rel = clamp2(wrap(wy - by), -1.15, 1.15);
-        ty = wrap(by + rel - cy) * (L.w ?? 0.9);
-        tp = clamp2(Math.atan2(dy, Math.hypot(dx, dz)) - cp, -0.5, 0.55) * (L.w ?? 0.9);
+        const lw = (L.w ?? 0.9) * (this.lkw ?? 1);
+        ty = wrap(by + rel - cy) * lw;
+        tp = clamp2(Math.atan2(dy, Math.hypot(dx, dz)) - cp, -0.5, 0.55) * lw;
       }
       const e = damp2(0.09, dt);
       this.ly = lerp2(clamp2(ty, -1.3, 1.3), this.ly, e);
       this.lp = lerp2(tp, this.lp, e);
-      if (Math.abs(this.ly) + Math.abs(this.lp) < 0.01) return;
+      let H = this.hd;
+      {
+        const h = this.hs || (this.hs = [0, 0, 0]), q = damp2(0.055, dt);
+        for (let i2 = 0; i2 < 3; i2++) h[i2] = lerp2(H ? H[i2] : 0, h[i2], q);
+        H = Math.abs(h[0]) + Math.abs(h[1]) + Math.abs(h[2]) > 4e-3 ? h : null;
+      }
+      if (Math.abs(this.ly) + Math.abs(this.lp) < 0.01 && !H) return;
       for (const [j, w] of [[nk, 0.42], [hd, 0.58]]) {
-        const a = this.ly * (j === hd ? 1 : w), pch = -this.lp * (j === hd ? 1 : w);
+        const v_ = j === hd ? 1 : w, a = (this.ly + (H ? H[1] : 0)) * v_, pch = (-this.lp + (H ? H[0] : 0)) * v_;
         qrot(T5, 0, D2, hd * 4, 1, 0, 0);
         const ax = T5[0], az = T5[2], l = Math.hypot(ax, az) || 1;
         T5[0] = 0;
@@ -47196,6 +47356,19 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
         T5[6] = az / l * s;
         T5[7] = Math.cos(pch / 2);
         qmul(T5, 8, T5, 0, T5, 4);
+        if (H && H[2]) {
+          qrot(T5, 0, D2, hd * 4, 0, 0, 1);
+          const s2 = Math.sin(-H[2] * v_ / 2);
+          T5[4] = T5[0] * s2;
+          T5[5] = T5[1] * s2;
+          T5[6] = T5[2] * s2;
+          T5[7] = Math.cos(H[2] * v_ / 2);
+          qmul(T5, 0, T5, 4, T5, 8);
+          T5[8] = T5[0];
+          T5[9] = T5[1];
+          T5[10] = T5[2];
+          T5[11] = T5[3];
+        }
         T5[12] = D2[j * 4];
         T5[13] = D2[j * 4 + 1];
         T5[14] = D2[j * 4 + 2];
@@ -49017,6 +49190,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const f = 2600 + RD() * 1200;
     tone(f, 0.07, "sine", 0.06 * v, 0, 1.25);
     noise(0.05, "bandpass", f, 6, 0.08 * v);
+  };
+  sfx.slap = () => {
+    if (!ctx) return;
+    for (let i2 = 0; i2 < 2; i2++) noise(0.035, "bandpass", 1700 + i2 * 700, 0.9, 0.16, ctx.currentTime + i2 * 9e-3);
   };
   sfx.chant = () => {
     if (!ctx) return;
@@ -51508,7 +51685,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     def.dejT = 1.6;
     faceEvent("foul", def, { on: off, ft: kind === "shoot" || kind !== "charge" && S.teamFouls[def.team] >= 4 });
     refSignal(kind);
-    coachReact(def.team, "cAngry", 0.45);
+    coachReact(def.team, pick2(["cAngry", "aWide", "aBig", "gReplay", "gMadClap", "aSky", "dStop", "gDrop"]), 0.65);
     const offensive = kind === "charge";
     if (!offensive) S.teamFouls[def.team]++;
     pbpFoul(def, kind, S.teamFouls[def.team] >= 5);
@@ -51538,7 +51715,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     pbpViolation(text);
     const t = S.poss;
     refSignal(/走步|兩次運球/.test(text) ? "travel" : "viol", { dir: S.attack[1 - t] });
-    coachReact(t, "cHead", 0.6);
+    coachReact(t, pick2(["cHead", "gPalm", "gDrop", "wFace", "aTurn", "gHead"]), 0.7);
     if (t >= 0) S.stats[t].tov++;
     const bp = ball2.holder ? ball2.holder.pos : ball2.pos;
     if (ball2.holder) ball2.holder.st.tov++;
@@ -52279,8 +52456,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
   }
-  function celebrate(team, shooter, big) {
-    faceEvent("score", shooter, { team, big });
+  function celebrate(team, shooter, big, o = {}) {
+    faceEvent("score", shooter, { team, big, ...o });
     if (shooter) {
       shooter.celebT = 1.8;
       if (big) emote(shooter, "sig", 0.45);
@@ -52289,8 +52466,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     for (const q of teams[team]) if (q !== shooter && shooter && hyp2(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, "clap", rand(0.4, 0.9));
     for (const q of teams[1 - team]) if (shooter && hyp2(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3;
     benchReact(team, big);
-    coachReact(team, big ? "cFist" : "cClap", big ? 0.9 : 0.35);
-    coachReact(1 - team, big ? pick2(["cHead", "cYell"]) : "cYell", big ? 0.7 : 0.2);
+    coachReact(team, big ? pick2(["cFist", "gPump", "gPump2", "gClap2"]) : pick2(["cClap", "gClap", "gThumb"]), big ? 0.9 : 0.35);
+    coachReact(1 - team, big ? pick2(["cHead", "cYell", "gDrop", "aThrow", "gPalm"]) : pick2(["cYell", "aChop", "dThere"]), big ? 0.7 : 0.25);
     if (team === 0) extras.cheer(big);
     photoFlash(big);
   }
@@ -52330,7 +52507,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (pts === 3) refSignal("goal3");
     else if (andOne) refSignal("goal");
     const big = pts === 3 || andOne || k === "dunk" || sh && sh.buzzer;
-    celebrate(team, shooter, big);
+    celebrate(team, shooter, big, { three: pts === 3, asst });
     if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) {
       S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three };
       S.lastReplay = S.gameT;
@@ -53575,8 +53752,27 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     return true;
   }
   function pumpFake(p) {
-    const A = act(p, "fake", p.num % 2 ? "pf1" : "pf2", { from: p.num % 2 ? 10 : 8, rate: 2.1, tgt: { yaw: dirTo(p, basketX(p.team), 0) }, key: "top", gain: 1.6 });
+    if (p.drib) pickUp(p);
+    const one = p.num % 2, n = one ? "pf1" : "pf2", A = act(p, "fake", n, { match: one ? [6, 14] : [5, 13], late: 0.05, rate: 1.75, tgt: { yaw: dirTo(p, basketX(p.team), 0) }, key: "top", gain: 1.6 });
     A.to = A.ev.top + 14;
+    p.shotKind = null;
+    p.fakes = S.gameT - (p.fakeT || -9) < 6 ? (p.fakes || 0) + 1 : 1;
+    p.fakeT = S.gameT;
+    if (!isUser(p)) return A;
+    tutEv("fake");
+    for (const q of opp(p)) {
+      if (isUser(q) || !canAct(q) || q.contestT > 0) continue;
+      const d = hyp2(q.pos.x - p.pos.x, q.pos.z - p.pos.z), three = isThreeSpot(p.pos.x, p.pos.z, p.team);
+      if (d > 2.7) continue;
+      const rush = hyp2(q.vel.x, q.vel.z) > 2 ? 0.22 : 0, ch = (0.22 + 0.17 * (three ? p.three : p.shoot) + rush + (S.shotClock < 4 ? 0.15 : 0)) * [1.2, 1, 0.8][S.diff] / clamp3(q.def, 0.8, 1.4) * Math.pow(0.5, p.fakes - 1) * (d > 1.9 ? 0.55 : 1);
+      if (Math.random() < ch) {
+        q.bitFake = 1;
+        q.contestT = rand(0.13, 0.24);
+        q.contestOf = p;
+        if (d < 1.8) cast(["shook"], { pri: 3, ttl: 0.7, pr: 0.5, cd: 9 });
+      } else q.handsUp = 0.55;
+    }
+    return A;
   }
   var TORSO = 0.152;
   var _sg = { d: 0, x: 0, y: 0, z: 0 };
@@ -53984,6 +54180,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   function stepActor(p, dt) {
     const A = p.A;
+    if (p.cel) celebHands(p);
     A.update(dt);
     p.pos.set(A.an.root.x, 0, A.an.root.z);
     p.facing = A.an.root.yaw;
@@ -54202,7 +54399,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       }
     }
     A.reach[0] = L;
-    A.reach[1] = R;
+    A.reach[1] = p.pairR || R;
   }
   var ctrlShooter = () => ball2.shot && ball2.state === "shot" && !ball2.missed ? ball2.shot.shooter : null;
   function think(p, dt, ch) {
@@ -54262,8 +54459,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (inp.b1Up && p.sh.up == null) {
         h.hold = null;
         if (p.sh.t < 0.17 && p.action === "shoot") {
-          p.sh.tap = true;
-          p.sh.up = p.sh.T;
+          if (S.phase === "contest3" || p.fade && p.shotKind !== "jump") {
+            p.sh.tap = true;
+            p.sh.up = p.sh.T;
+          } else pumpFake(p);
         } else {
           p.sh.up = p.sh.t;
           const left = p.sh.T - p.sh.t;
@@ -54347,7 +54546,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         const sh = p.contestOf;
         if (sh && (ball2.holder === sh || ball2.shot && ball2.shot.shooter === sh)) {
           const d = hyp2(sh.pos.x - p.pos.x, sh.pos.z - p.pos.z);
-          if (d < 1.7 && canAct(p) && Math.random() < (p === nearestOpp(sh)[0] ? 0.42 + 0.26 * p.blk : 0.1 + 0.14 * p.blk)) contestJump(p, sh);
+          if (p.bitFake && d < 2.6 && canAct(p)) {
+            p.bitFake = 0;
+            contestJump(p, sh);
+          } else if (d < 1.7 && canAct(p) && Math.random() < (p === nearestOpp(sh)[0] ? 0.42 + 0.26 * p.blk : 0.1 + 0.14 * p.blk)) contestJump(p, sh);
           else p.handsUp = 0.65;
         }
       }
@@ -54368,7 +54570,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         startPickup(p);
       }
     }
-    if (user && ball2.holder === p && (p.mv || p.sbk || p.pre)) {
+    if (p.action === "fake" && an.act && user && an.f > an.act.ev.top + (p.buf ? 3 : 5) && (p.buf || inp.mag > 0.4 && !p.usedDrib)) an.endAct();
+    if (user && ball2.holder === p && (p.mv || p.sbk || p.pre || p.action === "fake")) {
       if (inp.b1Down && p.action) p.buf = { k: 1, t: 0.6, sb: !!p.sbk };
       if (inp.b2Down && p.action) p.buf = { k: 2, t: 0.5, dir: inp.mag > 0.3 ? { x: inp.x, z: inp.z } : null };
     }
@@ -54472,6 +54675,14 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       A.setMode("drib");
       return;
     }
+    if (p.pairing && !p.action) {
+      const g = p.pairing, o = g.p === p ? g.q : g.p, me = g.q === p && g.st === 1 && g.go;
+      const yaw = dirTo(p, o.pos.x, o.pos.z);
+      if (me && hyp2(g.go.x - p.pos.x, g.go.z - p.pos.z) > 0.16) walkTo(p, g.go.x, g.go.z, 1.9, yaw, true, true);
+      else steer(p, 0, 0, yaw);
+      A.setMode("rest");
+      return;
+    }
     const ftStill = S.phase === "ft" && S.ft && S.ft.shooter === p && S.ft.stage !== "setup";
     if (ftStill) {
       steer(p, 0, 0, dirTo(p, basketX(p.team), 0));
@@ -54558,6 +54769,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
           if (!onBall && !p.guard) v = Math.min(v, 2.4);
         }
       } else face = S.phase === "tipoff" && p.tipYaw != null ? p.tipYaw : by;
+      if (!live && !mine) {
+        const lq = p.lookQ ? p.lookQ.q : p.chat ? p.chat.q : null;
+        if (lq && lq.A) face = dirTo(p, lq.pos.x, lq.pos.z) + (p.chat ? p.num % 2 ? 0.35 : -0.35 : 0);
+      }
       if (isScreening(p)) {
         p.screening = true;
         p.guard = true;
@@ -54607,6 +54822,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         if (man && rot) S.helpRot[dt2] = { helper: hp, man, rot };
       }
     }
+    bodyLang(dt);
     for (const p of players) think(p, dt, ch);
     for (const p of players) {
       arms(p, dt);
@@ -54652,6 +54868,11 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   function lookAt(p) {
     const A = p.A;
+    const lq = p.pairing ? p.pairing.p === p ? p.pairing.q : p.pairing.p : p.lookQ ? p.lookQ.q : p.chat && ball2.holder !== p ? p.chat.q : null;
+    if (lq && lq.A && S.phase !== "live") {
+      A.look = headOf(lq, p.lookP || (p.lookP = V32()));
+      return;
+    }
     let t = ball2.pos;
     if (ball2.holder === p) {
       if (p.passTo) t = V32(p.passTo.pos.x, 1.5, p.passTo.pos.z);
@@ -54661,7 +54882,6 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     A.look = t;
   }
   function emotes(p, dt) {
-    if (p.cel) celebHands(p);
     const e = p.emo;
     if (!e) return;
     e.t += dt;
@@ -54671,16 +54891,26 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const n = EMO[e.kind === "sig" ? "fist" : e.kind] && pick2(EMO[e.kind === "sig" ? "fist" : e.kind]);
     if (n && db.by[n[0]]) p.A.an.overlay(n[0], { from: n[1] || 0, to: n[2], rate: n[3] || 1, inT: 0.18, outT: 0.3, bones: 13 });
   }
-  function gesture(p, n) {
-    const c = db.by[n], H = c.j.h.map((h) => {
-      const m = /^(\w+)(?:>(\w+)@(\d+))?$/.exec(h);
-      return [m[1], m[2], +m[3]];
-    }), mir = !!p.lefty;
-    p.A.an.overlay(n, { from: 0, to: c.l - 1, mir, inT: 0.2, outT: 0.32, bones: 13, end: () => {
+  var handSeq = (h) => h.split(">").map((x2, i2) => {
+    const [a, t] = x2.split("@");
+    return [a, i2 ? +t : 0];
+  });
+  var SK_ = { L: [6, 7, 8, 9], R: [10, 11, 12, 13] };
+  function gesture(p, n, o = {}) {
+    const c = db.by[n];
+    if (!c || !p.A) return false;
+    const J = c.j || {}, H = (J.h || ["relax", "relax"]).map(handSeq), mir = o.mir ?? !!p.lefty, sk = J.sk && SK_[mir ? J.sk === "L" ? "R" : "L" : J.sk], an = p.A.an, O = an.overlay(n, { from: 0, to: c.l - 1, mir, inT: o.inT || 0.2, outT: o.outT || 0.32, bones: 13, skip: sk, arms: o.arms, rate: o.rate || 1, max: o.max ?? 1, end: () => {
       p.A.hands = null;
       p.cel = null;
+      p.A.hd = null;
+      p.A.lkw = 1;
+      o.end && o.end();
     } });
-    p.cel = { O: p.A.an.ov, H, mir };
+    if (J.lp) {
+      O.lp = [c.s + J.lp[0], c.s + J.lp[1]];
+      O.hold = o.hold || 0;
+    }
+    p.cel = { O, H, mir, J, s: c.s };
     return true;
   }
   function sigCeleb(p) {
@@ -54688,19 +54918,368 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     return n ? gesture(p, n) : false;
   }
   function celebHands(p) {
-    const C = p.cel, O = p.A.an.ov;
+    const C = p.cel, an = p.A.an, O = C.full ? an.act : an.ov;
     if (O !== C.O) {
       p.cel = null;
       p.A.hands = null;
+      p.A.hd = null;
+      p.A.lkw = 1;
       return;
     }
-    const f = O.f - O.c.s, q = (i2) => {
-      const [a, b, t] = C.H[i2], v = b && f >= t ? b : a;
+    const f = (C.full ? an.f : O.f) - C.s, q = (i3) => {
+      let v = "relax";
+      for (const [a2, t] of C.H[i3]) if (f >= t) v = a2;
       return v === "relax" ? null : v;
-    }, l = q(0), r = q(1);
+    }, l = q(0), r = q(1), J = C.J || {};
     p.A.hands = C.mir ? [r, l] : [l, r];
+    const w = C.full ? 1 : O.w;
+    p.A.lkw = J.lk == null ? 1 : lerp2(1, J.lk, w);
+    const K = J.hd;
+    if (!K) {
+      p.A.hd = null;
+      return;
+    }
+    let i2 = 0;
+    while (i2 < K.length - 2 && K[i2 + 1][0] <= f) i2++;
+    const a = K[i2], b = K[i2 + 1], u = clamp3((f - a[0]) / Math.max(1, b[0] - a[0]), 0, 1), e = u * u * (3 - 2 * u) * D2R, g = (1 - u * u * (3 - 2 * u)) * D2R, m = C.mir ? -1 : 1;
+    p.A.hd = [(a[1] * g + b[1] * e) * w, (a[2] * g + b[2] * e) * w * m, (a[3] * g + b[3] * e) * w * m];
   }
   var EMO = { fist: [["eChest", 14, 76, 1.05], ["cFist", 12, 74, 1.1]], clap: [["sitClap", 0, 74, 1.1], ["eFive", 6, 60, 1.05]], point: [["eRun3", 58, 112, 1]], three: [["eThree", 2, 64, 1]], arms: [["cheer1", 12, 46, 1], ["cheer2", 0, 62, 1.1]], shrug: [["eRef", 22, 86, 1.05]], head: [["eMad", 5, 60, 1.05]] };
+  var BLQ = { hist: [], pairs: [], ph: "" };
+  var WL = (s) => s.trim().split(/\s+/).map((x2) => {
+    const [n, w] = x2.split(":");
+    return [n, +(w || 1)];
+  });
+  var BLG = {
+    foulBy: WL("aWide:2 aPoint aSelf:2 aOpen:2 aOpen2 aSky aThrow aBig aFinger aHands:2 aInsist aBoth aEars gMe:2 gClean:3 gNo:2 gReplay gBeg gMadClap gDrop:2 gHead gPalm gRaise:2 gMyBad:2 eShrug:2 eShrug2:2"),
+    // 被吹犯規
+    foulOn: WL("gAnd1:2 gPump:2 gClap gPump2 gClap2 gThumb hWipe hShorts gKong hHips aOpen"),
+    // 被犯規的人
+    viol: WL("gHead:2 gPalm:2 gDang:2 gDrop:2 eUpset wFace:2 eShrug gMyBad:2 fStomp wHead gMadClap wDrop gRaise"),
+    // 自己失誤
+    cheer: WL("gClap:3 gClap2:2 gThumb gFistB gPass dUp gPump gCalm"),
+    // 幫隊友打氣
+    big: WL("gThree2 gSleep gSmall gYap gBrush gMoney gBye gHouse gKong gAnd1 gPump gPump2 dRaise"),
+    // 得意
+    beat: WL("gDrop:2 gMadClap wDrop:2 gPalm aChop gTellD:2 gClap:2 wShrug aThrow wFace gCalm wOut aOut"),
+    // 被對手得分
+    idle: WL("iLook iFar iHipOne iWatch iShift iHipB iHips iWrist iSway iTeen iKnee iRestless iStill iClasp iTall hSweat hBrow hShorts hHem hAir hTuck hWrist hSleeve:.4 hHair:.6 hNose hChin hNape hShoulder hShake hWipe hHips hHip1 hBack hCollar hWaist hFront hBoard hScratch oHair:.4 oBand:.4 oFace fSole:.8 fAnkle"),
+    warm: WL("sSwing sLean sKick sLegOut sArms sTwist sCirc sNeck sSide sHipT hCross hShoulder hShake fQuad fLunge fHug fFeet fSole:2 fLace fAnkle sElbow"),
+    // 熱身
+    tired: WL("fKnees:3 fKnee1:2 fBend:2 hBehind:2 hHips:2 hBrow fSquat hAir hSweat oFace"),
+    walk: WL("hHips:2 hHip1 hBack:.7 hCollar hFront hNape hScratch hSleeve:.4 hHem gCalm gThumb hSweat hBrow hShorts hAir hTuck hWrist hHair:.6 hNose hWipe hShake hBehind hWaist hNape wHead wFace wChest wClasp gClap"),
+    talk: WL("tTell:2 tSpread tFlow tHigh tSide tSmall tLeft aOpen aOpen2 aChop aChop2 aOut aHands aClap1 wPalm wUp wOut wLeft wTwo wTalk wBack gSpot gRotate gWhisper"),
+    hear: WL("hHips hHip1 hChin:2 hFront hBack hWaist iStill iSway iClasp eShrug2 hNape"),
+    play: WL("kOne kTwo kFive kFist kMotion:2 kIso kDown gTapHead gSpot"),
+    // 控球的人用空著的那隻手叫戰術
+    defend: WL("gTellD:2 kHelp:2 gBack gRotate gSpot dCome"),
+    win: WL("eJoy:2 eJoy2:2 eHappy gPump2 dUp eFlexR eFlexL eCrab gThree2 eLaugh eBelly2 dRaise gKong dWide gClap2"),
+    lose: WL("eSad eWeep eCry eUpset fSquat:2 fKnees:2 gHead:2 hBehind:2 hHips wFace fKnee1 hCollar iClasp"),
+    ftDone: WL("gPump hWipe hShoulder hShake hBrow gRaise hSweat"),
+    ftMiss: WL("gPalm gDang wFace hHips gDrop eShrug2 hNape")
+  };
+  var TB = { hot: /^(aWide|aPoint|aBig|aSky|aThrow|aFinger|gMadClap|gClean|gDang|gKong|gAnd1|eFlex|eCrab|fStomp|gHouse|iHipB|gBack)/, joker: /^(eShrug|gMe|eLaugh|eBelly|gYap|gSmall|gSleep|gBeg|gBye|gMoney|gWhisper|tFlow|hScratch|iKnee)/, cool: /^(gRaise|eShrug2|gDrop|oHair|hHair|hWaist|hHip1|gBrush|hBack|iHipOne|hChin)/, heart: /^(gMyBad|gClap|gPalm|aHands|eHappy|eCry|dUp|hCollar|iClasp|gFistB|gThumb)/, iron: /^(gRaise|gMyBad|gNo|iStill|iTall|hBack|hHips|gPump|hChin|gCalm|aChop|fKnee1)/, young: /^(gHead|aSelf|iRestless|iTeen|hNose|hScratch|gThumb|eJoy|sTwist|fFeet|wHead|hHem)/ };
+  var HAB = { 3: "hWaist hHip1 hNose iHipOne", 11: "hBehind hAir gWhisper hScratch", 7: "oBand hShake fFeet hBehind", 23: "hWrist hBrow iHipB hTuck", 34: "iShift hHips hWipe fKnee1", 0: "hHem hShoulder iRestless fSole", 8: "oHair hChin hBack iTall", 15: "hCollar hHair iClasp hFront", 20: "hShorts hNape iStill hCross", 42: "hHair hSweat iTeen hAir", 101: "hHip1 oHair hNose iKnee", 105: "hSleeve hBack iTall hWipe", 109: "hShake hBrow fFeet hShorts", 121: "hBack hChin iStill hFront", 133: "oBand2 hHips fSquat hTuck", 102: "oHair iRestless hScratch sTwist", 110: "hSleeve hWaist iTeen hAir", 114: "hHair hCollar iSway hShoulder", 125: "hHem fQuad iRestless hCross", 150: "hNape hBrow fKnees iShift" };
+  for (const k in HAB) HAB[k] = HAB[k].split(" ");
+  var LEGS = /^[sf]/;
+  function playFull(p, n, o = {}) {
+    const c = db.by[n];
+    if (!c || !p.A || p.team >= 0 && p.onCourt && !canAct(p)) return false;
+    const J = c.j || {}, A = p.A, mir = o.mir ?? !!p.lefty, H = (J.h || ["relax", "relax"]).map(handSeq), T6 = act(p, "gest", n, { from: 1, rate: o.rate || 1, mir, gain: 1.2, tgt: o.yaw == null ? null : { yaw: o.yaw }, key: o.yaw == null ? null : c.s + Math.min(c.l - 5, 26), end: () => {
+      A.hands = null;
+      A.hd = null;
+      A.lkw = 1;
+      p.cel = null;
+    } });
+    A.an.hl = 0.16;
+    if (J.lp) {
+      T6.lp = [c.s + J.lp[0], c.s + J.lp[1]];
+      T6.hold2 = o.hold || 0;
+    }
+    p.cel = { O: T6, H, mir, J, s: c.s, full: 1 };
+    return true;
+  }
+  var blLen = (c) => {
+    const L = c.j && c.j.lp;
+    return (L ? c.l - (L[1] - L[0]) : c.l) / 30;
+  };
+  var blBusy = (p) => !p.A || !!p.action || !!p.A.an.ov || p.fallen || p.pairing;
+  function blPick(p, L, o = {}) {
+    const me = p.blh || (p.blh = []), T6 = TB[p.fc ? p.fc[0] : "cool"], H = HAB[sigId(p)] || [], C = [];
+    let tot = 0;
+    for (const [n, w0] of L) {
+      const c = db.by[n];
+      if (!c || me.includes(n) || o.move && LEGS.test(n)) continue;
+      const J = c.j || {};
+      if (o.T && blLen(c) > o.T + 0.6 && !(J.full && o.T > 1.6)) continue;
+      let w = w0;
+      if (BLQ.hist.includes(n)) w *= 0.05;
+      if (T6 && T6.test(n)) w *= 2.4;
+      if (H.includes(n)) w *= 3.2;
+      C.push([n, w]);
+      tot += w;
+    }
+    let r = Math.random() * tot;
+    for (const [n, w] of C) if ((r -= w) <= 0) return n;
+    return C.length ? C[0][0] : null;
+  }
+  function blDo(p, n, o = {}) {
+    const c = db.by[n];
+    if (!c || blBusy(p)) return false;
+    const J = c.j || {}, full = !!J.full && !o.move && speedOf(p) < 0.6 && !(isUser(p) && inp.mag > 0.12), mir = o.mir ?? (/^[gk]/.test(n) ? !!p.lefty : Math.random() < 0.5);
+    if (!full && LEGS.test(n)) return false;
+    const ok = full ? playFull(p, n, { mir, yaw: o.yaw, hold: J.lp ? o.hold ?? rand(0.6, 2.8) : 0, rate: rand(0.95, 1.06) }) : gesture(p, n, { mir, hold: J.lp ? o.hold ?? rand(0.3, 1.8) : 0, rate: rand(0.95, 1.08), arms: o.arms });
+    if (!ok) return false;
+    BLQ.hist.push(n);
+    if (BLQ.hist.length > 22) BLQ.hist.shift();
+    p.blh.push(n);
+    if (p.blh.length > 7) p.blh.shift();
+    p.blOn = { n, full, O: full ? p.A.an.act : p.A.an.ov, k: o.k, keep: o.keep };
+    if (J.fx && !o.nof) emo(p, pick2(J.fx), Math.min(2.8, c.l / 30), 2, 0.05);
+    return true;
+  }
+  var blSoon = (p, L, wait, o = {}) => {
+    if (p && p.A) (p.blq = p.blq || []).push({ L, wait, o, ph: S.phase });
+  };
+  function blFree(p) {
+    const ph = S.phase;
+    if (ph === "over") return 9;
+    if (ph === "tipoff") return p.idx === 4 || S.tip && S.tip.tossed ? 0 : 1.7 - S.timer;
+    if (ph === "dead") return S.runClock || S.next && S.next.live ? 0 : S.timer + (S.next && S.next.ft ? 1.6 : 0.8);
+    if (ph === "ft" && S.ft) {
+      const f = S.ft;
+      if (f.shooter === p) return f.stage === "between" && f.t < 0.6 ? 1.6 : 0;
+      if (f.stage === "flight") return 0;
+      if (p.ftSpot && hyp2(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) > 0.6) return 0;
+      return f.stage === "aim" && Math.abs(p.ftSpot ? p.ftSpot.z : 0) < 3.4 && f.k >= f.n - 1 && !f.keep ? f.t < 0.8 ? 1.4 : 0 : 3.2;
+    }
+    if (ph === "inbound" && S.ib && p !== S.ib.thrower && p !== S.ib.receiver) return S.ib.step === "passed" ? 0 : S.runClock ? 0 : 1.3;
+    return 0;
+  }
+  function langEvent(k, p, o = {}) {
+    if (S.mode === "practice" || S.mode === "tutorial" || !players.length) return;
+    const near = (q, L, d) => L.filter((r) => r !== q && r.A && hyp2(r.pos.x - q.pos.x, r.pos.z - q.pos.z) < d).sort((a, b) => hyp2(a.pos.x - q.pos.x, a.pos.z - q.pos.z) - hyp2(b.pos.x - q.pos.x, b.pos.z - q.pos.z));
+    if (k === "foul") {
+      blSoon(p, BLG.foulBy, rand(0.25, 0.5), { ref: 1 });
+      if (o.on) {
+        blSoon(o.on, BLG.foulOn, rand(0.8, 1.2));
+        const m = near(o.on, teams[o.on.team], 6);
+        if (o.ft && m[0] && Math.random() < 0.8) blPair(o.on, m[0], pick2(["pFive", "pFive2", "pSlap", "pPat", "pShake"]), 0.9);
+        if (m[1]) blSoon(m[1], BLG.cheer, rand(0.5, 1));
+      }
+      const d = near(p, teams[p.team], 7);
+      if (d[0]) blSoon(d[0], Math.random() < 0.5 ? BLG.beat : BLG.cheer, rand(0.7, 1.4));
+    } else if (k === "viol" && p) {
+      blSoon(p, BLG.viol, rand(0.25, 0.45));
+      const m = near(p, teams[p.team], 9);
+      if (m[0]) blSoon(m[0], BLG.cheer, rand(0.6, 1.2));
+      const q = near(p, teams[1 - p.team], 9);
+      if (q[0]) blSoon(q[0], BLG.cheer, rand(0.3, 0.8));
+      if (q[1] && Math.random() < 0.5) blSoon(q[1], BLG.big, rand(0.5, 1));
+    } else if (k === "score") {
+      const T6 = o.team;
+      if (p && !o.big && Math.random() < 0.55) blSoon(p, o.three ? WL("gThree2:3 gPump gSleep gBrush") : o.asst ? WL("gPass:5 gThumb gPump") : BLG.big, 0.6, { move: 1, any: 1 });
+      const m = p ? near(p, teams[T6], 8) : [];
+      if (m[0]) blSoon(m[0], BLG.cheer, rand(0.4, 0.9), { move: 1, any: 1 });
+      if (m[1] && Math.random() < 0.5) blSoon(m[1], BLG.cheer, rand(0.6, 1.2), { move: 1, any: 1 });
+      const g = p ? near(p, teams[1 - T6], 5) : [];
+      if (g[0] && Math.random() < 0.75) blSoon(g[0], BLG.beat, rand(0.3, 0.7), { move: 1, any: 1 });
+      if (g[1] && Math.random() < 0.3) blSoon(g[1], BLG.beat, rand(0.6, 1.1), { move: 1, any: 1 });
+    } else if (k === "miss") {
+      if (p && nearestOpp(p)[1] > 1.6 && Math.random() < 0.3) blSoon(p, WL("gPalm gDang gHead wDrop gMadClap"), 0.35, { move: 1, any: 1, far: 1 });
+    } else if (k === "block") {
+      if (Math.random() < 0.6) blSoon(p, WL("gKong gPump gHouse gNo gSmall gYap"), 0.95, { move: 1, any: 1, far: 1 });
+    } else if (k === "ft") {
+      const f = S.ft;
+      if (f && f.k < f.n - 1 || f && f.keep) {
+        const m = near(p, teams[p.team].filter((q) => q.ftSpot), 7);
+        if (m[0] && Math.random() < 0.75) blPair(p, m[0], pick2(["pFive", "pSlap", "pFive2"]), 0.35);
+        else blSoon(p, o.made ? BLG.ftDone : BLG.ftMiss, 0.35);
+      }
+    } else if (k === "end") for (const t of [0, 1]) for (const q of teams[t]) blSoon(q, t === o.win ? BLG.win : BLG.lose, rand(0.1, 1.6));
+  }
+  function blPair(p, q, clip, wait = 0) {
+    if (!p.A || !q.A || p.pairing || q.pairing || !db.by[clip] || isUser(q) && inp.mag > 0.2 || BLQ.pairs.length > 2) return;
+    BLQ.pairs.push({ p, q, clip, wait, t: 0, st: 0 });
+  }
+  var pairEnd = (g) => {
+    for (const a of [g.p, g.q]) {
+      if (a.pairing === g) a.pairing = null;
+      a.pairR = null;
+    }
+    g.done = true;
+  };
+  function updatePairs(dt) {
+    for (const g of BLQ.pairs) {
+      const { p, q } = g;
+      if (g.wait > 0) {
+        g.wait -= dt;
+        if (g.wait > 0) continue;
+      }
+      if (g.st === 0) {
+        if (blFree(p) <= 0.3 && !(S.phase === "ft" && S.ft.shooter === p) || p.action && p.action !== "gest" || q.action && q.action !== "gest" || p.fallen || q.fallen) {
+          g.done = true;
+          continue;
+        }
+        g.st = 1;
+        p.pairing = q.pairing = g;
+        for (const a of [p, q]) {
+          if (a.action === "gest") a.A.an.endAct();
+          if (a.A.an.ov) a.A.an.ov.out = true;
+        }
+      }
+      g.t += dt;
+      const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = hyp2(dx, dz) || 1, D2 = g.clip === "pPat" ? 0.78 : 1.02, stop = S.phase === "live" || S.phase === "inbound" || S.phase === "replay" || S.phase === "timeout" || S.phase === "break" || S.phase === "ft" && (S.ft.stage === "aim" && S.ft.shooter === p && S.ft.t > 0.5 || S.ft.stage === "flight");
+      if (stop || g.t > 4 || g.st === 1 && g.t > 2.4) {
+        pairEnd(g);
+        continue;
+      }
+      if (g.st === 1) {
+        g.go = { x: p.pos.x + dx / d * D2, z: p.pos.z + dz / d * D2 };
+        if (d < D2 + 0.22 && Math.abs(wrap(dirTo(p, q.pos.x, q.pos.z) - p.facing)) < 0.7 && Math.abs(wrap(dirTo(q, p.pos.x, p.pos.z) - q.facing)) < 0.7) {
+          g.st = 2;
+          g.t2 = 0;
+          const c = db.by[g.clip], hit = c.i.hit, one = g.clip === "pPat", f0 = Math.max(0, hit - 13);
+          for (const a of one ? [q] : [p, q]) {
+            if (a.A.an.ov) a.A.an.ov = null;
+            gesture(a, g.clip, { mir: false, inT: 0.16 });
+            a.A.an.ov.f = c.s + f0;
+            if (c.j.fx) emo(a, pick2(c.j.fx), 1.6, 3);
+          }
+          g.hit = (hit - f0) / 30;
+          if (one) {
+            blh0(p);
+            gesture(p, "hFront", { hold: 0.6 });
+            emo(p, pick2(["soft", "nod", "smile"]), 1.6, 3);
+          }
+        }
+      } else {
+        g.t2 += dt;
+        const e = g.t2 - g.hit, w = smooth(-0.24, -0.03, e) * (1 - smooth(g.clip === "pPat" ? 0.9 : g.clip.startsWith("pShake") ? 0.8 : 0.05, g.clip === "pPat" ? 1.2 : g.clip.startsWith("pShake") ? 1.05 : 0.24, e)), ux = dx / d, uz = dz / d, PU = B.UpperChest * 3, hy = (p.A.body.P[PU + 1] + q.A.body.P[PU + 1]) / 2 + (g.clip === "pFive" || g.clip === "pFive2" ? 0.24 : -0.24), mx = (p.pos.x + q.pos.x) / 2, mz = (p.pos.z + q.pos.z) / 2;
+        if (g.clip === "pPat") {
+          const P = p.A.body.P, s = B.LArm * 3, b = Math.max(0, Math.sin(e * 15)) * 0.045;
+          q.pairR = { x: P[s], y: P[s + 1] + 0.075 + b, z: P[s + 2], w, hl: 0.03, n: [0, -1, 0] };
+        } else {
+          p.pairR = { x: mx - ux * 0.012, y: hy, z: mz - uz * 0.012, w, hl: 0.015, n: [ux, 0, uz] };
+          q.pairR = { x: mx + ux * 0.012, y: hy, z: mz + uz * 0.012, w, hl: 0.015, n: [-ux, 0, -uz] };
+        }
+        if (e > 0 && !g.snd) {
+          g.snd = true;
+          sfx.slap && sfx.slap();
+        }
+        if (e > (g.clip === "pPat" ? 1.5 : g.clip.startsWith("pShake") ? 1.3 : 0.6)) pairEnd(g);
+      }
+    }
+    BLQ.pairs = BLQ.pairs.filter((g) => !g.done);
+  }
+  var blh0 = (p) => p.blh || (p.blh = []);
+  function blTalk(p, dt) {
+    const q = teams[p.team].filter((r2) => r2 !== p && !blBusy(r2) && !r2.chat && blFree(r2) > 1.2 && speedOf(r2) < 0.5).map((r2) => [hyp2(r2.pos.x - p.pos.x, r2.pos.z - p.pos.z), r2]).filter((x2) => x2[0] < 3.6).sort((a, b) => a[0] - b[0])[0];
+    if (!q) return false;
+    const r = q[1];
+    p.chat = { q: r, t: rand(2.6, 5) };
+    r.chat = { q: p, t: p.chat.t };
+    if (!blDo(p, blPick(p, BLG.talk, { T: 3.5 }))) {
+      p.chat = r.chat = null;
+      return false;
+    }
+    blDo(r, blPick(r, BLG.hear, { T: 4 }), { nof: 1 });
+    r.blT = rand(1.8, 2.6);
+    return true;
+  }
+  function bodyLang(dt) {
+    const ph = S.phase;
+    updatePairs(dt);
+    if (ph !== BLQ.ph) {
+      BLQ.ph = ph;
+      for (const p of players) {
+        p.blT = ph === "inbound" ? Math.max(p.blT || 0, rand(0.4, 6)) : ph === "dead" ? rand(0.3, 3.2) : rand(0.2, 2);
+        if (ph === "live") p.chat = null;
+      }
+    }
+    for (const p of players) {
+      if (!p.A) continue;
+      const an = p.A.an, on = p.blOn, u = isUser(p), free = blFree(p);
+      if (on) {
+        const cur = on.full ? an.act : an.ov;
+        if (cur !== on.O) p.blOn = null;
+        else if (on.full) {
+          const go = ph === "live" || ph === "inbound" && (S.ib && (p === S.ib.thrower || p === S.ib.receiver) || S.ib && S.ib.step === "passed") || free <= 0 || u && inp.mag > 0.12 || p.pairing || p.ftSpot && hyp2(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) > 1.1;
+          if (go) {
+            an.hl = 0.12;
+            an.endAct();
+            p.blOn = null;
+          }
+        } else if (!on.k && (ball2.holder === p || ball2.state === "pass" && ball2.pass && ball2.pass.to === p || p.guard && ph === "live" && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 4 || ball2.state === "loose" && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 3.5 || p.boxing || p.screening)) an.ov.out = true;
+        else if (on.k && (ball2.holder !== p || !p.drib || p.action || p.mv || nearestOpp(p)[1] < 1.5)) an.ov.out = true;
+      }
+      if (p.chat) {
+        p.chat.t -= dt;
+        if (p.chat.t <= 0 || free <= 0 || p.chat.q.chat === null) p.chat = null;
+      }
+      if (p.blq && p.blq.length) {
+        for (let i2 = p.blq.length - 1; i2 >= 0; i2--) {
+          const e = p.blq[i2];
+          if ((e.wait -= dt) > 0) continue;
+          if (p.action === "gest" && !p.pairing) an.endAct();
+          if (blBusy(p) && e.wait > -0.9) continue;
+          p.blq.splice(i2, 1);
+          if (blBusy(p) || ball2.holder === p && ph === "live") continue;
+          if (e.o.far && ph === "live" && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 3.5) continue;
+          const T6 = e.o.any ? 3 : Math.max(0, free);
+          if (T6 <= 0.4) continue;
+          const n2 = blPick(p, e.L, { T: Math.max(1.8, T6), move: e.o.move || speedOf(p) > 0.7 });
+          let rf = null;
+          if (e.o.ref) {
+            for (const q of refs) if (q.A && !q.hidden && (!rf || hyp2(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < hyp2(rf.pos.x - p.pos.x, rf.pos.z - p.pos.z))) rf = q;
+          }
+          if (n2 && blDo(p, n2, { move: e.o.move, yaw: rf ? dirTo(p, rf.pos.x, rf.pos.z) : null })) {
+            if (rf) {
+              p.lookQ = { q: rf, t: 2.4 };
+              rf.argue = { q: p, t: 3, w: rand(0.5, 1) };
+            }
+            p.blT = rand(1.4, 3);
+          }
+        }
+      }
+      if (p.lookQ && ((p.lookQ.t -= dt) <= 0 || ph === "live")) p.lookQ = null;
+      if (ph === "live") {
+        livePlayer(p, dt);
+        continue;
+      }
+      p.blT = (p.blT ?? rand(0.3, 2)) - dt;
+      if (p.blT > 0 || free <= 0.5 || blBusy(p) || p.blq && p.blq.length || u && inp.mag > 0.12) continue;
+      if (ball2.holder === p) {
+        p.blT = 1;
+        continue;
+      }
+      const mv_ = speedOf(p) > 0.7;
+      p.blT = rand(0.8, 3.6);
+      if (Math.random() < (ph === "inbound" ? 0.6 : 0.22)) continue;
+      const tired = p.sta < 0.5 && Math.random() < 0.75 - p.sta * 0.8, q1 = S.quarter === 1 && ph === "tipoff";
+      if (!mv_ && !tired && ph !== "inbound" && free > 1.8 && Math.random() < 0.34 && blTalk(p, dt)) continue;
+      const L = mv_ ? BLG.walk : tired ? BLG.tired : ph === "tipoff" || Math.random() < 0.16 ? BLG.warm : p.chat ? BLG.talk : BLG.idle, n = blPick(p, L, { T: ph === "ft" ? 5 : Math.max(1.6, free), move: mv_ || ph === "inbound" });
+      if (n) blDo(p, n, { move: mv_ || ph === "inbound" });
+    }
+  }
+  function livePlayer(p, dt) {
+    p.blT = (p.blT ?? 2) - dt;
+    if (p.blT > 0 || blBusy(p)) return;
+    p.blT = rand(2.2, 6);
+    if (ball2.holder === p) {
+      if (p.drib && !isUser(p) && !p.mv && !p.post && distB(p) > 7.6 && nearestOpp(p)[1] > 1.9 && speedOf(p) < 4 && Math.random() < 0.75) {
+        const n = blPick(p, BLG.play);
+        if (n) blDo(p, n, { arms: true, mir: p.A.hand === 1, k: 1, move: 1 });
+      }
+      return;
+    }
+    if (isUser(p)) return;
+    const B2 = hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z);
+    if (ball2.state !== "held" && ball2.state !== "pass" || B2 < 4.5) return;
+    if (S.poss === p.team) {
+      if (S.fc && speedOf(p) < 2 && nearestOpp(p)[1] > 1.7 && Math.random() < 0.5) blDo(p, blPick(p, WL("kOpen:2 gAsk:2 kRim gRotate dHail")), { move: 1 });
+    } else if (Math.random() < 0.55) blDo(p, blPick(p, BLG.defend), { move: 1 });
+  }
   var resetKeyT = () => {
     for (const p of players) {
       p.keyT = 0;
@@ -54837,6 +55416,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       an.play(name, { from: r, to: o.to, rate: (o.rate || 1) * (o.sync ? 1 : rand(0.95, 1.05)), key: o.tgt ? c.l - 6 : null, tgt: o.tgt, gain: 1.2, mir: o.mir, hold: o.hold });
       an.act.amb = true;
       if (o.tgt) an.act.key = c.s + c.l - 6;
+      p.cel = c.j && (c.j.hd || c.j.lk != null) ? { O: an.act, H: (c.j.h || ["relax", "relax"]).map(handSeq), mir: !!o.mir, J: c.j, s: c.s, full: 1 } : null;
+      if (c.j && c.j.fx && p.face) emo(p, pick2(c.j.fx), Math.min(3, c.l / 30), 1, 0.1);
       if (p.kind !== "dancer") {
         const h = HANDS[name] || c.j && c.j.h;
         p.A.hands = h && !(p.model === "co1" && h.some((x2) => x2 === "fist" || x2 === "point")) ? o.mir ? [h[1], h[0]] : h : null;
@@ -54953,6 +55534,24 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         }
         w = w || "arm";
       }
+      if (r.argue && !w && !g) {
+        const q = r.argue;
+        q.t -= dt;
+        q.w -= dt;
+        if (q.t <= 0 || S.phase === "live" || S.phase === "inbound") {
+          r.argue = null;
+          if (r.amb) amb(r, null);
+        } else if (q.w <= 0) {
+          w = "talk";
+          if (!q.on) {
+            q.on = true;
+            seq(r, pick2(["gCalm", "gNo", "aOpen", "eShrug2", "aHands", "hBack", "aSelf", "gEyes", "tSmall"].filter((n) => db.by[n])), { hl: 0.2, tgt: null });
+          } else if (!ambOn(r)) {
+            r.argue = null;
+            amb(r, null);
+          }
+        }
+      }
       if (r.amb === "rThree" && ambOn(r)) w = w || "arm";
       if (r.amb && !ambOn(r) && !r.sig) amb(r, null);
       if (r.A.bl.on && !(ft && S.ft.b && S.ft.b.has && r.role === 1)) r.A.drop();
@@ -54967,13 +55566,14 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         r.going = d > 0.35 && (r.going || d > 1);
         r.A.setMode("free");
       }
-      r.A.look = w === "sig" || S.phase === "timeout" ? null : ball2.pos;
+      r.A.look = w === "talk" && r.argue ? headOf(r.argue.q, _hd).clone() : w === "sig" || S.phase === "timeout" ? null : ball2.pos;
       stepActor(r, dt);
-      if (w === "sig" || w === "arm") turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5);
+      if (w === "talk" && r.argue) turnTo(r, dirTo(r, r.argue.q.pos.x, r.argue.q.pos.z), dt * 2);
+      else if (w === "sig" || w === "arm") turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5);
     });
   }
   var SEAT_H = 0.46;
-  var SITS = [["bLean", 5], ["bBack", 3], ["bTalk", 2], ["bClap", 1.2], ["bTowel", 0.7], ["bDrink", 0.7]];
+  var SITS = [["bLean", 5], ["bBack", 3], ["bTalk", 2], ["bClap", 1.2], ["bTowel", 0.7], ["bDrink", 0.7], ["bElbow", 3], ["bChinL", 1.2], ["bWideS", 2], ["bPropB", 1.5], ["bChin2", 1], ["bClaspK", 1.6], ["bFold", 1.2], ["bChinR", 1.4], ["bAnkle", 1.2], ["bChat", 1.6], ["bHide", 0.12]];
   var seatOpt = (p, n, c) => ({ hipY: SEAT_H + 0.1 - (db.by[n].sit || 0.56) * p.A.k, tgt: { x: c.x, z: c.z + 0.05, yaw: 0 }, hl: 0.24 });
   function updateBench(dt) {
     S.benchT = (S.benchT || 0) + 1;
@@ -55033,8 +55633,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   var coaches = [];
   for (const t of [0, 1]) coaches.push(makeStaff(t ? "co2" : "co1", (t ? 1 : -1) * 3.3, -(HZ + 1.15), 0, { kind: "coach", side: t }));
-  var C_DEF = [["cArms", 3], ["cYell", 2], ["cClap", 2], ["cCrouch", 1.2], ["cHips", 1.2], ["cShout", 1.6], ["walk", 2.5]];
-  var C_OFF = [["cArms", 3], ["cHips", 2], ["cYell", 1.4], ["cShout", 1.4], ["cCrouch", 1.2], ["walk", 2.5]];
+  var C_TALK = [["dGo", 1], ["dStop", 1], ["dSweep", 1], ["dHail", 0.7], ["dWaveL", 0.7], ["dSignal", 0.8], ["dThere", 1.2], ["dCome", 1.2], ["dSideL", 0.8], ["aChop", 1], ["aBig", 0.7], ["aOut", 0.8], ["tTell", 0.8], ["tSide", 0.8], ["cTeach2", 1], ["gCalm", 1.2], ["gRotate", 1], ["gSpot", 1], ["gTellD", 1], ["gBack", 0.8], ["hChin", 1.3], ["iHips", 1], ["iWatch", 0.8], ["iStill", 0.8], ["iHipB", 1], ["hHips", 1], ["hBack", 0.8]];
+  var C_DEF = [...C_TALK, ["cArms", 3], ["cYell", 2], ["cClap", 2], ["cCrouch", 1.2], ["cHips", 1.2], ["cShout", 1.6], ["walk", 2.5]];
+  var C_OFF = [...C_TALK, ["kOne", 0.8], ["kTwo", 0.8], ["kMotion", 0.9], ["kFist", 0.8], ["cArms", 3], ["cHips", 2], ["cYell", 1.4], ["cShout", 1.4], ["cCrouch", 1.2], ["walk", 2.5]];
   function coachReact(t, n, p = 1) {
     const c = coaches[t];
     if (c && c.A && Math.random() < p) c.react = { n, t: rand(0.1, 0.45) };
@@ -55205,7 +55806,6 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       seq(p, "dSit", { hipY: seatY(p, "dSit"), tgt: { x: p.home.x, z: p.home.z - 0.1, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 150)) : 0 });
       if (first) an.fresh = true;
     }
-    if (p.cel) celebHands(p);
     if (s && s !== p.said) {
       p.said = s;
       p.gt = kind === "talk" ? rand(0.05, 0.4) : 0;
@@ -55526,12 +56126,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     return s || "e";
   };
   var TEMPER = {
-    hot: { score: ["roar", "yell", "scream"], miss: ["angry", "frust", "yell"], def: ["fierce", "grit", "glare"], idle: ["fierce", "stern", "press"], foul: ["yell", "protest", "angry"] },
-    joker: { score: ["laugh", "tease", "wink", "grin"], miss: ["oops", "laugh", "huh"], def: ["smirk", "tease", "focus"], idle: ["smile", "smirk", "tongue"], foul: ["laugh", "huh", "oops"] },
-    cool: { score: ["cool", "smirk", "proud", "nod"], miss: ["cool", "think", "press"], def: ["cool", "focus", "glare"], idle: ["cool", "calm", "bored"], foul: ["huh", "cool", "think"] },
-    heart: { score: ["joy", "scream", "laugh", "cry"], miss: ["regret", "sad", "disbelief"], def: ["shout", "focus", "worry"], idle: ["soft", "awe", "smile"], foul: ["disbelief", "worry", "protest"] },
-    iron: { score: ["nod", "proud", "fierce"], miss: ["press", "stern", "sigh"], def: ["stern", "glare", "grit"], idle: ["stern", "calm", "focus"], foul: ["stern", "glare", "sigh"] },
-    young: { score: ["wow", "joy", "grin", "scream"], miss: ["oops", "worry", "bite"], def: ["awe", "worry", "focus"], idle: ["awe", "calm", "bite"], foul: ["shock", "disbelief", "oops"] }
+    hot: { score: ["roar", "yell", "scream", "rage", "holler", "evil"], miss: ["angry", "frust", "yell", "rage", "holdIn", "snarl"], def: ["fierce", "grit", "glare", "snarl", "stare", "resolve"], idle: ["fierce", "stern", "press", "chinUp", "stare", "resolve", "exhale", "sneer"], foul: ["yell", "protest", "angry", "rage", "disgust", "eyeRoll", "sneer"] },
+    joker: { score: ["laugh", "tease", "wink", "grin", "tongueOut", "tongueWink", "cackle", "winkL", "browUp"], miss: ["oops", "laugh", "huh", "awkward", "tongueBite", "giggle"], def: ["smirk", "tease", "focus", "evil", "tongueBite", "chew"], idle: ["smile", "smirk", "tongue", "chew", "halfL", "sideL", "lick", "browUp", "giggle"], foul: ["laugh", "huh", "oops", "doubt", "awkward", "blink2", "ooh"] },
+    cool: { score: ["cool", "smirk", "proud", "nod", "smug", "halfL", "chinUp"], miss: ["cool", "think", "press", "meh", "exhale", "tsk"], def: ["cool", "focus", "glare", "stare", "squint", "chew"], idle: ["cool", "calm", "bored", "chew", "smug", "sideEye", "squint", "hmm", "lick"], foul: ["huh", "cool", "think", "doubt", "eyeRoll", "meh", "sideEye"] },
+    heart: { score: ["joy", "scream", "laugh", "cry", "beam", "moved", "heaven"], miss: ["regret", "sad", "disbelief", "holdIn", "quiver", "heaven"], def: ["shout", "focus", "worry", "resolve", "holler", "chant"], idle: ["soft", "awe", "smile", "content", "exhale", "humble", "moved", "mutter"], foul: ["disbelief", "worry", "protest", "plead", "panic", "gasp", "blink2"] },
+    iron: { score: ["nod", "proud", "fierce", "resolve", "chinUp", "snarl"], miss: ["press", "stern", "sigh", "resolve", "exhale", "grimace"], def: ["stern", "glare", "grit", "stare", "resolve", "grimace"], idle: ["stern", "calm", "focus", "resolve", "hmm", "exhale", "squint", "seal"], foul: ["stern", "glare", "sigh", "meh", "doubt", "suspect", "tsk"] },
+    young: { score: ["wow", "joy", "grin", "scream", "beam", "gasp", "tongueOut"], miss: ["oops", "worry", "bite", "pout", "grimace", "awkward", "gulp"], def: ["awe", "worry", "focus", "grit", "gulp", "tongueBite"], idle: ["awe", "calm", "bite", "shy", "gulp", "lick", "pout", "sniff", "sideR"], foul: ["shock", "disbelief", "oops", "panic", "gasp", "plead", "pout"] }
   };
   var FACEOF = [
     { 3: ["cool", "cool", "aim"], 11: ["joker", "smirk", "tongue"], 7: ["hot", "roar", "grit"], 23: ["hot", "fierce", "aim2"], 34: ["iron", "glare", "press"], 0: ["joker", "tongue", "aim"], 8: ["iron", "stern", "aim2"], 15: ["heart", "joy", "aim"], 20: ["cool", "proud", "press"], 42: ["heart", "laugh", "bite"] },
@@ -55546,6 +56146,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   var benchOf = (t) => roster[t].filter((p) => !p.onCourt && p.face);
   function faceEvent(k, p, o = {}) {
+    langEvent(k, p, o);
     if (k === "score") {
       const T6 = o.team;
       if (p) {
@@ -55563,7 +56164,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       emo(p, temper(p).miss, rand(1, 1.7), 2, 0.05);
     } else if (k === "block") {
       emo(p, pick2(["roar", "yell", "glare", "tease", "fierce"]), rand(1.4, 2.2), 3, 0.08);
-      emo(o.on, pick2(["shock", "disbelief", "frust"]), 1.3, 3);
+      emo(o.on, pick2(["shock", "disbelief", "frust", "gasp", "blink2", "grimace"]), 1.3, 3);
       for (const q of benchOf(p.team)) emo(q, pick2(["wow", "scream", "laugh", "roar"]), rand(1.4, 2.4), 2, rand(0, 0.3));
     } else if (k === "steal") {
       emo(p, pick2(["grin", "fierce", "smirk"]), 1.3, 2);
@@ -55571,7 +56172,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     } else if (k === "foul") {
       emo(p, temper(p).foul, rand(1.6, 2.6), 3, 0.15);
       if (o.on) {
-        emo(o.on, pick2(["pain", "ouch", "strain"]), 0.7, 3);
+        emo(o.on, pick2(["pain", "ouch", "strain", "wince", "winceL", "holdIn", "grimace"]), 0.8, 3);
         emo(o.on, pick2(["grit", "glare", "smirk", "protest"]), 1.4, 2, 0.72);
       }
       emo(coaches[p.team], pick2(["protest", "yell", "disbelief", "angry"]), 2.2, 2, 0.4);
@@ -55592,7 +56193,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         closeup(p, 1.25, 0.2);
       }
     } else if (k === "end") {
-      for (const t of [0, 1]) for (const q of roster[t]) emo(q, t === o.win ? pick2(["joy", "laugh", "scream", "roar", "cry", "grin"]) : pick2(["sad", "regret", "sigh", "press", "cry", "disbelief"]), 9, 4, rand(0, 0.8));
+      for (const t of [0, 1]) for (const q of roster[t]) emo(q, t === o.win ? pick2(["joy", "laugh", "scream", "roar", "moved", "grin", "beam", "cackle", "heaven", "tongueOut"]) : pick2(["sad", "regret", "sigh", "quiver", "cry", "disbelief", "holdIn", "humble", "heaven"]), 9, 4, rand(0, 0.8));
     }
   }
   function faceMood(p, dt) {
@@ -55624,12 +56225,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (p.fmT > 0) return;
     p.fmT = rand(1.6, 4.2);
     F2.amt = rand(0.75, 1);
-    if (!p.onCourt) F2.base = S.phase === "timeout" ? pick2(["focus", "nod", "stern", "calm"]) : pick2(["calm", "soft", "smile", "focus", "think", "awe", "laugh", "worry", "nod"]);
+    if (!p.onCourt) F2.base = S.phase === "timeout" ? pick2(["focus", "nod", "stern", "calm"]) : pick2(["calm", "soft", "smile", "focus", "think", "awe", "laugh", "worry", "nod", "chew", "mutter", "yawn", "hmm", "giggle", "sideEye", "lick", "content", "chant", "bite", "eyeRoll"]);
     else if (live && ball2.holder === p) F2.base = p.drib ? pick2(sp > 3.4 ? ["focus", "run", "fierce"] : ["focus", "call", "calm", "think", "press", "shout"]) : pick2(["focus", "glare", "think"]);
     else if (live && p.guard) F2.base = pick2(T6.def);
-    else if (live && sp > 3.2) F2.base = pick2(["run", "run", "focus", "shout", "grit"]);
-    else if (live) F2.base = pick2(["focus", "call", "run"].concat(T6.idle));
-    else F2.base = pick2(T6.idle.concat("calm", "sigh", "blow", "press"));
+    else if (live && sp > 3.2) F2.base = pick2(["run", "run", "focus", "shout", "grit", "resolve", "pant", "holler"]);
+    else if (live) F2.base = pick2(["focus", "call", "run", "mutter"].concat(T6.idle));
+    else F2.base = pick2(T6.idle.concat(p.sta < 0.45 ? ["pant", "tired", "exhale", "blow", "relief", "doze"] : ["calm", "sigh", "exhale", "press", "chew", "sniff", "yawn", "sideEye", "mutter"]));
   }
   function faceStaff(p, dt) {
     const F2 = p.face, live = S.phase === "live";
@@ -55639,10 +56240,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     p.fmT = rand(1.6, 4.5);
     F2.amt = rand(0.75, 1);
     if (p.kind === "dancer") F2.base = pick2(["smile", "grin", "joy", "laugh", "smile", "wink"]);
-    else if (p.kind === "coach") F2.base = S.phase === "timeout" ? pick2(["shout", "yell", "shout", "stern", "focus"]) : live ? pick2(["stern", "focus", "shout", "worry", "glare", "think", "yell", "press"]) : pick2(["stern", "think", "nod", "sigh", "protest"]);
+    else if (p.kind === "coach") F2.base = S.phase === "timeout" ? pick2(["shout", "yell", "shout", "stern", "focus"]) : live ? pick2(["stern", "focus", "shout", "worry", "glare", "think", "yell", "press", "holler", "squint", "resolve", "mutter", "chew", "hmm", "grimace"]) : pick2(["stern", "think", "nod", "sigh", "protest", "exhale", "disgust", "eyeRoll", "mutter", "suspect", "relief", "tsk"]);
     else if (p.kind === "photo") F2.base = "aim2";
     else if (p.kind === "desk") F2.base = pick2(["calm", "focus", "think", "soft"]);
-    else F2.base = pick2(["stern", "calm", "focus", "stern"]);
+    else F2.base = pick2(["stern", "calm", "focus", "stern", "squint", "hmm", "suspect", "seal"]);
   }
   var TALKFACE = (t) => LAUGH.test(t) ? pick2(["laugh", "joy"]) : /？/.test(t) ? pick2(["huh", "awe", "think", "soft"]) : /漂亮|太強|厲害|精彩|好球|帥/.test(t) ? pick2(["joy", "wow", "grin"]) : /可惜|糟|麻煩|失誤|受傷|不妙/.test(t) ? pick2(["worry", "oops", "disbelief", "press"]) : /！/.test(t) ? pick2(["joy", "awe", "shout", "grin"]) : pick2(["soft", "smile", "stern", "think", "calm", "nod"]);
   function faceCaster(p, dt) {
@@ -55668,7 +56269,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (p.fmT > 0) return;
     p.fmT = rand(1.4, 3.4);
     const o = crew.find((q) => q !== p && speaking(q.v));
-    F2.base = o ? pick2(["soft", "nod", "smile", "think", "awe", "smirk"]) : S.phase === "live" && ball2.state === "shot" ? pick2(["awe", "aim"]) : pick2(["soft", "calm", "focus", "smile", "think"]);
+    F2.base = o ? pick2(["soft", "nod", "smile", "think", "awe", "smirk", "content", "hmm", "doubt", "giggle", "ooh", "browUp", "sideEye"]) : S.phase === "live" && ball2.state === "shot" ? pick2(["awe", "aim"]) : pick2(["soft", "calm", "focus", "smile", "think"]);
     F2.amt = rand(0.8, 1);
   }
   var FACES_ = () => [...roster[0], ...roster[1], ...staff];
@@ -55731,6 +56332,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       CU.p = p2;
       CU.t = 0;
       CU.T = T6;
+      CU.w = p2.A.an.act || p2.A.an.ov ? 1 : 0;
       CU.a = ba;
       CU.yaw = p2.facing + ba;
       CU.h = null;
@@ -55750,8 +56352,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     CU.yaw += wrap(p.facing + CU.a - CU.yaw) * (1 - Math.exp(-dt * 1.6));
     const u = CU.t / CU.T, d = lerp2(2.5, 2.3, u);
     camera.position.set(CU.h.x + Math.sin(CU.yaw) * d, CU.h.y + 0.02, CU.h.z + Math.cos(CU.yaw) * d);
-    camera.lookAt(_cu.set(CU.h.x, CU.h.y - 0.1, CU.h.z));
-    setFov(0.9, d, lerp2(0.8, 0.74, u));
+    camera.lookAt(_cu.set(CU.h.x, CU.h.y - 0.075 - CU.w * 0.1, CU.h.z));
+    CU.w = lerp2(CU.w ?? 0, p.A.an.act || p.A.an.ov ? 1 : 0, 1 - Math.exp(-dt * 6));
+    setFov(0.9, d, lerp2(0.86, 0.8, u) + CU.w * 0.24);
     stage.blur(5.5);
     CAM.cut = true;
     return true;
@@ -56066,17 +56669,18 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   tutRing.visible = false;
   scene.add(tutRing);
   var TUT = [
-    { text: "\u6B61\u8FCE\u4F86\u5230\u6559\u5B78\u3002\u7528\u5DE6\u4E0B\u89D2\u7684\u6416\u687F\u79FB\u52D5\uFF0C\u8D70\u5230\u5730\u4E0A\u7684\u7DA0\u8272\u5708\u5708\u3002", ring: [6, 3.5], done: (p, t) => t.atRing },
-    { text: "\u5F88\u597D\uFF01\u6309\u4F4F\u53F3\u908A\u7684\u300C\u52A0\u901F\u300D\u518D\u63A8\u6416\u687F\uFF0C\u53EF\u4EE5\u8DD1\u5F97\u66F4\u5FEB\u3002\u52A0\u901F\u8DD1\u5230\u4E0B\u4E00\u500B\u5708\u5708\u3002", ring: [9.5, -4], done: (p, t) => t.atRing && t.sprinted },
-    { text: "\u6301\u7403\u6642\u6416\u687F\u4E0D\u63A8\u3001\u6309\u4E00\u4E0B\u300C\u62DB\u5F0F\u300D\uFF1D\u63DB\u624B\u904B\u7403\uFF08Crossover\uFF09\u3002\u505A\u4E00\u6B21\u63DB\u624B\u904B\u7403\u3002", done: (p, t) => t.ev.xover },
-    { text: "\u6309\u300C\u62DB\u5F0F\u300D\u6642\u6416\u687F\u65B9\u5411\uFF08\u7167\u87A2\u5E55\uFF09\uFF1A\u5DE6\u53F3\uFF1D\u63DB\u624B\u5F80\u90A3\u908A\u5207\u3001\u5DE6\u4E0B\u53F3\u4E0B\uFF1D\u80EF\u4E0B\u3001\u6B63\u4E0B\uFF1D\u80CC\u5F8C\u3001\u6B63\u4E0A\uFF1D\u7336\u8C6B\u6B65\u3001\u5DE6\u4E0A\u53F3\u4E0A\uFF1D\u5F8C\u64A4\u6B65\uFF1B\u9023\u6309\u5169\u4E0B\uFF1D\u8F49\u8EAB\u3002\u505A\u4E00\u6B21\u4EFB\u4F55\u62DB\u5F0F\u3002", done: (p, t) => t.ev.move },
-    { text: "\u7DF4\u8DF3\u6295\uFF1A\u6309\u4F4F\u300C\u6295\u7C43\u300D\uFF0C\u529B\u9053\u689D\u6703\u5F80\u4E0A\u8DD1\uFF0C\u5728\u7DA0\u8272\u5340\u653E\u958B\u5C31\u662F\u5B8C\u7F8E\u51FA\u624B\u3002\u6295\u4E00\u6B21\u5B8C\u7F8E\u51FA\u624B\u3002", ring: [4.6, 0], done: (p, t) => t.ev.perfect },
-    { text: "\u7DA0\u8272\u5340\u6703\u8B8A\u5BEC\u8B8A\u7A84\uFF1A\u96E2\u7C43\u6846\u8D8A\u9060\u3001\u88AB\u9632\u5B88\u8D8A\u7DCA\u5C31\u8D8A\u7A84\u3002\u5230\u4E09\u5206\u7DDA\u5916\u6295\u9032\u4E00\u7403\u3002", ring: [8, 0], done: (p, t) => t.ev.three },
-    { text: "\u5F80\u7C43\u6846\u8DD1\uFF0C\u9760\u8FD1\u6642\u6309\u300C\u6295\u7C43\u300D\u5C31\u662F\u4E0A\u7C43\u3002\u4E0A\u7C43\u9032\u4E00\u7403\u3002", ring: [7, -3], done: (p, t) => t.ev.layup },
-    { text: "\u6309\u4F4F\u300C\u52A0\u901F\u300D\u5F80\u7C43\u6846\u885D\uFF0C\u9760\u8FD1\u6642\u6309\u300C\u6295\u7C43\u300D\u5C31\u662F\u704C\u7C43\u3002\u704C\u9032\u4E00\u7403\u3002", ring: [8, 2.5], done: (p, t) => t.ev.dunk },
-    { text: "\u4E0A\u7C43\u8DF3\u8D77\u4F86\u4E4B\u5F8C\uFF0C\u5728\u7A7A\u4E2D\u6309\u300C\u62DB\u5F0F\u300D\u5C31\u662F\u62C9\u687F\uFF0C\u53EF\u4EE5\u8EB2\u904E\u5C01\u963B\u3002\u505A\u4E00\u6B21\u7A7A\u4E2D\u62C9\u687F\u3002", done: (p, t) => t.ev.clutch },
-    { text: "\u6CBF\u8457\u5E95\u7DDA\u5207\u5165\uFF0C\u9760\u8FD1\u7C43\u6846\u6642\u628A\u6416\u687F\u5F80\u7C43\u6846\u53E6\u4E00\u908A\u63A8\u518D\u6309\u300C\u6295\u7C43\u300D\uFF0C\u5C31\u662F\u53CD\u624B\u4E0A\u7C43\u3002\u505A\u4E00\u6B21\u53CD\u624B\u4E0A\u7C43\u3002", ring: [1.2, 4], done: (p, t) => t.ev.reverse },
-    { text: "\u6559\u5B78\u5B8C\u6210\uFF01\u4E4B\u5F8C\u53EF\u4EE5\u5728\u4E3B\u756B\u9762\u9078\u300C\u7DF4\u7FD2\u300D\u81EA\u7531\u7DF4\u7FD2\u3002", done: (p, t) => t.t > 5 }
+    { v: 0, text: "\u6B61\u8FCE\u4F86\u5230\u6559\u5B78\u3002\u7528\u5DE6\u4E0B\u89D2\u7684\u6416\u687F\u79FB\u52D5\uFF0C\u8D70\u5230\u5730\u4E0A\u7684\u7DA0\u8272\u5708\u5708\u3002", ring: [6, 3.5], done: (p, t) => t.atRing },
+    { v: 1, text: "\u5F88\u597D\uFF01\u6309\u4F4F\u53F3\u908A\u7684\u300C\u52A0\u901F\u300D\u518D\u63A8\u6416\u687F\uFF0C\u53EF\u4EE5\u8DD1\u5F97\u66F4\u5FEB\u3002\u52A0\u901F\u8DD1\u5230\u4E0B\u4E00\u500B\u5708\u5708\u3002", ring: [9.5, -4], done: (p, t) => t.atRing && t.sprinted },
+    { v: 2, text: "\u6301\u7403\u6642\u6416\u687F\u4E0D\u63A8\u3001\u6309\u4E00\u4E0B\u300C\u62DB\u5F0F\u300D\uFF1D\u63DB\u624B\u904B\u7403\uFF08Crossover\uFF09\u3002\u505A\u4E00\u6B21\u63DB\u624B\u904B\u7403\u3002", done: (p, t) => t.ev.xover },
+    { v: 3, text: "\u6309\u300C\u62DB\u5F0F\u300D\u6642\u6416\u687F\u65B9\u5411\uFF08\u7167\u87A2\u5E55\uFF09\uFF1A\u5DE6\u53F3\uFF1D\u63DB\u624B\u5F80\u90A3\u908A\u5207\u3001\u5DE6\u4E0B\u53F3\u4E0B\uFF1D\u80EF\u4E0B\u3001\u6B63\u4E0B\uFF1D\u80CC\u5F8C\u3001\u6B63\u4E0A\uFF1D\u7336\u8C6B\u6B65\u3001\u5DE6\u4E0A\u53F3\u4E0A\uFF1D\u5F8C\u64A4\u6B65\uFF1B\u9023\u6309\u5169\u4E0B\uFF1D\u8F49\u8EAB\u3002\u505A\u4E00\u6B21\u4EFB\u4F55\u62DB\u5F0F\u3002", done: (p, t) => t.ev.move },
+    { v: 4, text: "\u7DF4\u8DF3\u6295\uFF1A\u6309\u4F4F\u300C\u6295\u7C43\u300D\uFF0C\u529B\u9053\u689D\u6703\u5F80\u4E0A\u8DD1\uFF0C\u5728\u7DA0\u8272\u5340\u653E\u958B\u5C31\u662F\u5B8C\u7F8E\u51FA\u624B\u3002\u6295\u4E00\u6B21\u5B8C\u7F8E\u51FA\u624B\u3002", ring: [4.6, 0], done: (p, t) => t.ev.perfect },
+    { v: 5, text: "\u7DA0\u8272\u5340\u6703\u8B8A\u5BEC\u8B8A\u7A84\uFF1A\u96E2\u7C43\u6846\u8D8A\u9060\u3001\u88AB\u9632\u5B88\u8D8A\u7DCA\u5C31\u8D8A\u7A84\u3002\u5230\u4E09\u5206\u7DDA\u5916\u6295\u9032\u4E00\u7403\u3002", ring: [8, 0], done: (p, t) => t.ev.three },
+    { v: "fake", text: "\u6295\u7C43\u9375\u9EDE\u4E00\u4E0B\u5C31\u653E\u958B\uFF0C\u662F\u6295\u7C43\u5047\u52D5\u4F5C\uFF1A\u628A\u7403\u8209\u8D77\u4F86\u518D\u6536\u56DE\uFF0C\u9632\u5B88\u7684\u4EBA\u53EF\u80FD\u6703\u88AB\u9A19\u8DF3\u8D77\u4F86\u3002\u505A\u4E00\u6B21\u5047\u52D5\u4F5C\u3002", ring: [6.6, 0], done: (p, t) => t.ev.fake },
+    { v: 6, text: "\u5F80\u7C43\u6846\u8DD1\uFF0C\u9760\u8FD1\u6642\u6309\u300C\u6295\u7C43\u300D\u5C31\u662F\u4E0A\u7C43\u3002\u4E0A\u7C43\u9032\u4E00\u7403\u3002", ring: [7, -3], done: (p, t) => t.ev.layup },
+    { v: 7, text: "\u6309\u4F4F\u300C\u52A0\u901F\u300D\u5F80\u7C43\u6846\u885D\uFF0C\u9760\u8FD1\u6642\u6309\u300C\u6295\u7C43\u300D\u5C31\u662F\u704C\u7C43\u3002\u704C\u9032\u4E00\u7403\u3002", ring: [8, 2.5], done: (p, t) => t.ev.dunk },
+    { v: 8, text: "\u4E0A\u7C43\u8DF3\u8D77\u4F86\u4E4B\u5F8C\uFF0C\u5728\u7A7A\u4E2D\u6309\u300C\u62DB\u5F0F\u300D\u5C31\u662F\u62C9\u687F\uFF0C\u53EF\u4EE5\u8EB2\u904E\u5C01\u963B\u3002\u505A\u4E00\u6B21\u7A7A\u4E2D\u62C9\u687F\u3002", done: (p, t) => t.ev.clutch },
+    { v: 9, text: "\u6CBF\u8457\u5E95\u7DDA\u5207\u5165\uFF0C\u9760\u8FD1\u7C43\u6846\u6642\u628A\u6416\u687F\u5F80\u7C43\u6846\u53E6\u4E00\u908A\u63A8\u518D\u6309\u300C\u6295\u7C43\u300D\uFF0C\u5C31\u662F\u53CD\u624B\u4E0A\u7C43\u3002\u505A\u4E00\u6B21\u53CD\u624B\u4E0A\u7C43\u3002", ring: [1.2, 4], done: (p, t) => t.ev.reverse },
+    { v: 10, text: "\u6559\u5B78\u5B8C\u6210\uFF01\u4E4B\u5F8C\u53EF\u4EE5\u5728\u4E3B\u756B\u9762\u9078\u300C\u7DF4\u7FD2\u300D\u81EA\u7531\u7DF4\u7FD2\u3002", done: (p, t) => t.t > 5 }
   ];
   function tutEv(k) {
     if (S.tut) S.tut.ev[k] = true;
@@ -56090,7 +56694,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     t.sprinted = false;
     const st = TUT[i2];
     t.text = st.text;
-    cast(["tut." + i2], { pri: 6.5, ttl: 3, v: "A", txt: st.text });
+    cast(["tut." + (st.v ?? i2)], { pri: 6.5, ttl: 3, v: "A", txt: st.text });
     if (st.ring) {
       const w = toWorld(0, st.ring[0], st.ring[1]);
       tutRing.position.set(w.x, 0.02, w.z);
@@ -56472,9 +57076,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (k === "caster") booth(["three", "dunk", "practice", "tutorial"].includes(S.mode));
     if (k === "quality") {
       resK = 1;
-      DYN.off = MANUAL;
-      DYN.wait = 2;
-      DYN.prev = DYN.bad = 0;
+      DYN2.off = MANUAL;
+      DYN2.wait = 2;
+      DYN2.prev = DYN2.bad = 0;
       applyQuality();
     }
   }));
@@ -57417,40 +58021,40 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
     }
     clearInp();
   }
-  var DYN = { t: 0, n: 0, wait: 3, prev: 0, bad: 0, off: MANUAL || params.has("pr") };
+  var DYN2 = { t: 0, n: 0, wait: 3, prev: 0, bad: 0, off: MANUAL || params.has("pr") };
   function dynRes(raw2) {
-    if (DYN.off || S.phase === "title" || S.paused || document.hidden || raw2 > 0.3) {
-      DYN.t = DYN.n = 0;
+    if (DYN2.off || S.phase === "title" || S.paused || document.hidden || raw2 > 0.3) {
+      DYN2.t = DYN2.n = 0;
       return;
     }
-    DYN.t += raw2;
-    DYN.n++;
-    if (DYN.t < 1.5) return;
-    const fps = DYN.n / DYN.t;
-    DYN.t = DYN.n = 0;
-    if (DYN.wait-- > 0) return;
+    DYN2.t += raw2;
+    DYN2.n++;
+    if (DYN2.t < 1.5) return;
+    const fps = DYN2.n / DYN2.t;
+    DYN2.t = DYN2.n = 0;
+    if (DYN2.wait-- > 0) return;
     if (fps >= 51) {
-      DYN.prev = 0;
-      DYN.bad = 0;
+      DYN2.prev = 0;
+      DYN2.bad = 0;
       return;
     }
-    if (DYN.prev && fps < DYN.prev * 1.05) {
-      if (++DYN.bad >= 2) {
-        DYN.off = true;
+    if (DYN2.prev && fps < DYN2.prev * 1.05) {
+      if (++DYN2.bad >= 2) {
+        DYN2.off = true;
         if (Math.abs(fps - 30) < 1.6) {
           resK = 1;
           applyQuality();
         }
         return;
       }
-    } else DYN.bad = 0;
-    DYN.prev = fps;
+    } else DYN2.bad = 0;
+    DYN2.prev = fps;
     if (resK > 0.6) {
       resK = Math.max(0.6, resK - (fps < 38 ? 0.2 : 0.12));
       applyQuality();
-      DYN.wait = 1;
+      DYN2.wait = 1;
     } else {
-      DYN.off = true;
+      DYN2.off = true;
       stage.quality("mid");
     }
   }
@@ -57571,7 +58175,7 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
       $("ldtxt").textContent = "\u8F09\u5165\u5931\u6557\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u91CD\u65B0\u6574\u7406\uFF08" + (e.message || e) + "\uFF09";
     }
   }
-  window.__g = { CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE: three_module_exports, ballMesh, scene, camera, renderer, S, ball: ball2, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() {
+  window.__g = { BLQ, BLG, blPair, blDo, bodyLang, langEvent, stepActor, gesture, playFull, CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE: three_module_exports, ballMesh, scene, camera, renderer, S, ball: ball2, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() {
     return stage;
   }, get db() {
     return db;

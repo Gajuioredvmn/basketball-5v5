@@ -61,6 +61,7 @@ export const sfx = {
 let squeakT = 0;
 sfx.squeak = (v = 1) => { if (!ctx || now() - squeakT < 0.12) return; squeakT = now(); if (SB.q1) { play('q' + (1 + (RD() * 7 | 0)), 0.2 * v, rnd(0.9, 1.18), master, true); return; } const f = 2600 + RD() * 1200; tone(f, 0.07, 'sine', 0.06 * v, 0, 1.25); noise(0.05, 'bandpass', f, 6, 0.08 * v); };
 // 主場觀眾齊喊「防守！」＋兩下拍手；喊加油
+sfx.slap = () => { if (!ctx) return; for (let i = 0; i < 2; i++) noise(0.035, 'bandpass', 1700 + i * 700, 0.9, 0.16, ctx.currentTime + i * 0.009); };
 sfx.chant = () => { if (!ctx) return; const clap = t0 => { for (let i = 0; i < 3; i++) noise(0.05, 'bandpass', 1500 + i * 500, 0.9, 0.09, t0 + i * 0.012); }; if (SB.def) { play('def', 0.5, rnd(0.98, 1.02), crowdBus); clap(0.86); clap(1.1); return; } for (const [t0, f] of [[0, 330], [0.32, 262]]) { noise(0.24, 'bandpass', f * 2.2, 1.5, 0.22, t0); noise(0.22, 'bandpass', f * 4.1, 2, 0.1, t0); tone(f, 0.22, 'sawtooth', 0.025, t0); } clap(0.62); clap(0.82); };
 sfx.goTeam = () => { if (ctx) crowd(['go', 'tpe'], 0.5); };
 // 完美出手的提示音：短而亮的一聲
