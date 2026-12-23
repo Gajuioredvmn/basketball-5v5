@@ -44712,11 +44712,11 @@ void main() {
         o.wl = o.wr = 0;
         return o;
       }
-      const i2 = clamp2(Math.floor(f) - c.s, 0, c.l - 1), j = Math.min(i2 + 1, c.l - 1), t = clamp2(f - c.s - i2), a = (c.b + i2) * 3, b = (c.b + j) * 3, B_ = this.BL, sg = mir ? -1 : 1;
+      const i2 = clamp2(Math.floor(f) - c.s, 0, c.l - 1), j = Math.min(i2 + 1, c.l - 1), wi = this.WB[c.b + i2], wj = this.WB[c.b + j], t0 = clamp2(f - c.s - i2), t = wi && !wj ? 0 : wj && !wi ? 1 : t0, a = (c.b + i2) * 3, b = (c.b + j) * 3, B_ = this.BL, sg = mir ? -1 : 1;
       o.x = (B_[a] * (1 - t) + B_[b] * t) / 4e3 * sg;
       o.y = (B_[a + 1] * (1 - t) + B_[b + 1] * t) / 4e3;
       o.z = (B_[a + 2] * (1 - t) + B_[b + 2] * t) / 4e3;
-      const w = this.WB[c.b + (t < 0.5 ? i2 : j)], l = (w & 15) / 15, r = (w >> 4) / 15;
+      const w = t0 < 0.5 ? wi : wj, l = (w & 15) / 15, r = (w >> 4) / 15;
       o.wl = mir ? r : l;
       o.wr = mir ? l : r;
       return o;
@@ -47496,6 +47496,8 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       b.z = z;
       b.fly = false;
       b.fresh = 1e-3;
+      this.hq = 0;
+      if (this.bsh) this.bsh.fill(0);
       this.rw[0] = this.rw[1] = 0;
     }
     // 接到球：手改成跟著球走，不再停在剛剛伸手的位置
@@ -47563,6 +47565,12 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       for (let h = 0; h < 2; h++) {
         const W2 = this.wl;
         limitWrist(b.D, h, W2 ? W2[0] : WL[0], W2 ? W2[1] : WL[1]);
+      }
+      if (bl.on && !window.NOBC) {
+        this.ballFollow(dt);
+        this.ballClear();
+      }
+      for (let h = 0; h < 2; h++) {
         b.setFingers(h, this.fp[h] || this.hands && this.hands[h] || (this.rw[h] > 0.4 ? "open" : "relax"), 1 - damp2(0.045, dt));
       }
       this.fingers(dt);
@@ -47626,6 +47634,63 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
           }
         }
         if (up > 1e-3) this.armIK(h, P[w * 3], P[w * 3 + 1] + Math.min(up, 0.17), P[w * 3 + 2], 1);
+      }
+    }
+    // 手臂有重量、一時跟不上的時候，球跟著真正的手走，不會手在這裡、球在那裡
+    ballFollow(dt) {
+      const bl = this.bl, L = this.last, p = this._bf || (this._bf = new Float32Array(3));
+      const fu = this.fix ? 1 - smooth(0, 0.4, this.fixU || 0) : 1;
+      if (bl.fly || bl.m === "path" || fu <= 0) {
+        this.hq = 0;
+        return;
+      }
+      this.hq = Math.min(1, (this.hq || 0) + dt);
+      const sh = this.bsh || (this.bsh = [0, 0, 0]);
+      let X = 0, Y2 = 0, Z = 0, W2 = 0;
+      for (let h = 0; h < 2; h++) {
+        const v = L[h][6];
+        if (v < 0.3) continue;
+        this.palm(h, p);
+        const x2 = p[0] - L[h][0], y = p[1] - L[h][1], z = p[2] - L[h][2], w = v * v / (0.015 + Math.hypot(x2, y, z));
+        X += w * x2;
+        Y2 += w * y;
+        Z += w * z;
+        W2 += w;
+      }
+      if (!W2) return;
+      const l = Math.hypot(X, Y2, Z) / W2, g = fu * smooth(0.02, 0.15, this.hq) * Math.min(1, 0.15 / (l || 1)) / W2;
+      sh[0] = X * g;
+      sh[1] = Math.max(BR, bl.y + Y2 * g) - bl.y;
+      sh[2] = Z * g;
+      bl.x += sh[0];
+      bl.y += sh[1];
+      bl.z += sh[2];
+    }
+    // 收球、換手、接球的瞬間手還沒到位時：手掌、手背、手腕貼著球面滑過去，不從球裡面穿過去
+    ballClear() {
+      const { body, bl } = this, P = body.P, D2 = body.D, kk = this.k;
+      for (let h = 0; h < 2; h++) {
+        const w = h ? B.RHand : B.LHand, w32 = w * 3, sg = h ? -1 : 1;
+        let sx = 0, sy = 0, sz = 0;
+        if (Math.hypot(P[w32] - bl.x, P[w32 + 1] - bl.y, P[w32 + 2] - bl.z) > 0.36) continue;
+        for (let it = 0; it < 3; it++) {
+          let m = 3e-3, nx = 0, ny = 0, nz = 0;
+          for (const [ex, ey, ez, r] of RC_) {
+            qrot(T6, 0, D2, w * 4, ex * sg * kk, ey * kk, ez * kk);
+            const x2 = P[w32] + T6[0] + sx - bl.x, y = P[w32 + 1] + T6[1] + sy - bl.y, z = P[w32 + 2] + T6[2] + sz - bl.z, d = Math.hypot(x2, y, z) || 1e-4, q = BR + r * kk * 0.92 - d;
+            if (q > m) {
+              m = q;
+              nx = x2 / d;
+              ny = y / d;
+              nz = z / d;
+            }
+          }
+          if (m <= 3e-3) break;
+          sx += nx * m;
+          sy += ny * m;
+          sz += nz * m;
+        }
+        if (Math.abs(sx) + Math.abs(sy) + Math.abs(sz) > 1e-3) this.armIK(h, P[w32] + sx, P[w32 + 1] + sy, P[w32 + 2] + sz, 1);
       }
     }
     // 空著的手：不插進自己的身體，也不插進正在飛的球
@@ -47945,6 +48010,17 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       }
       const { an, bl, db: db2, k } = this, i2 = clamp2(Math.round(an.f), 0, db2.N - 1), c = db2.clips[db2.cid[i2]], q = this._q || (this._q = new Float32Array(3)), px2 = bl.x, py2 = bl.y, pz2 = bl.z;
       let s = db2.bs[i2];
+      {
+        const h = this.bsh;
+        if (h && (h[0] || h[1] || h[2])) {
+          if (!(bl.m === "drib" && s === 3)) {
+            bl.x -= h[0];
+            bl.y -= h[1];
+            bl.z -= h[2];
+          }
+          h[0] = h[1] = h[2] = 0;
+        }
+      }
       if (bl.m === "path" && this.path) {
         const w = this.path(dt, q);
         if (bl.src !== "p") {
@@ -48079,7 +48155,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       bl.fly = false;
     }
     settle(q, dt, hl) {
-      const bl = this.bl, e = damp2(hl, dt);
+      const bl = this.bl, e = damp2(Math.max(hl, Math.min(0.12, Math.hypot(bl.ox, bl.oy, bl.oz) * 0.15)), dt);
       bl.ox *= e;
       bl.oy *= e;
       bl.oz *= e;
@@ -52920,8 +52996,14 @@ void main(){
     if (p.drib) pickUp(p);
     dunkGo(p, n, { mir, from: own ? U2.from[0] + 1 : 6, tgt: { x: T7.x, z: T7.z, yaw: yaw + U2.yaw * D2R * sg }, rate: U2.rate }, own ? db.by[n].j.lb : "two", { T: T7, ux, uz });
   }
+  function dunkHop(p, name, spd, y = RIM_H + 0.18) {
+    const c = db.by[name], an = p.A.an, o = db.ball(Math.round(c.s + c.i.rel), false, {});
+    if (!(o.y > 0.5)) return an.hopFor(name, "rel", y - p.reach, spd);
+    const a = an.hopLift(name, "rel", 1, spd), b = Math.max(0.05, an.hopLift(name, "rel", 2, spd) - a);
+    return 1 + (y - o.y * p.A.k - a) / b;
+  }
   function dunkGo(p, clip, o, style, P) {
-    const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.17 - p.reach, hs = clamp3(A0.hopFor(clip, "rel", need, o.rate || 1), 0.85, 2.6), U2 = glOf(clip);
+    const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), hs = clamp3(dunkHop(p, clip, o.rate || 1), 0.85, 2.7), U2 = glOf(clip);
     p.shotKind = "dunk";
     p.released = false;
     p.sh = null;
@@ -52943,9 +53025,10 @@ void main(){
   }
   function dunkFix(p, rim) {
     const e = p.A.an.act.ev;
+    const W2 = p.dunk && p.dunk.two ? 4.4 : 5;
     p.A.fix = (q) => {
       if (p.released) return;
-      const f = p.A.an.f, u = clamp3((f - (e.rel - 5.5)) / 5.5, 0, 1), go = u * u * (1.6 - 0.6 * u), up = smooth(0, 0.6, u), d0 = p.dunk ? p.dunk.dir : V32(), R = 0.385;
+      const f = p.A.an.f, u = p.A.fixU = clamp3((f - (e.rel - W2)) / W2, 0, 1), go = u * u * (1.6 - 0.6 * u), up = smooth(0, 0.62, u), d0 = p.dunk ? p.dunk.dir : V32(), R = 0.385;
       const out = () => {
         const x2 = q[0] - rim.x, z = q[2] - rim.z;
         if (q[1] > RIM_H + 0.145 || q[1] < RIM_H - 0.72 || hyp2(x2, z) >= R) return;
@@ -52956,7 +53039,7 @@ void main(){
       out();
       q[0] = lerp2(q[0], rim.x + d0.x * 0.03, go);
       q[2] = lerp2(q[2], d0.z * 0.03, go);
-      q[1] = lerp2(q[1], RIM_H + 0.17, up) + 0.05 * Math.sin(Math.PI * u);
+      q[1] = lerp2(q[1], RIM_H + 0.17, up) + 0.09 * Math.sin(Math.PI * u);
       if (f > e.rel) {
         q[1] = RIM_H + 0.17 - (f - e.rel) * 0.19;
         if (q[1] < RIM_H + 0.115 && ball2.holder === p) p.pathRel = true;
@@ -53110,7 +53193,7 @@ void main(){
     const c = db.by[o.n], j = c.j, f = c.i.top - left * 30 * j.rt;
     if (f < j.fr[0]) return;
     const from = Math.min(f, j.fr[1]);
-    act(p, "dunkcatch", o.n, { mir: o.mir, from, rate: j.rt, key: "top", gain: 1.6, tgt: { x: o.T.x, z: o.T.z, yaw: o.yaw }, hs: clamp3(p.A.an.hopFor(o.n, "top", RIM_H + 0.18 - p.reach, j.rt), 0.85, 2.6), on: (k) => {
+    act(p, "dunkcatch", o.n, { mir: o.mir, from, rate: j.rt, key: "top", gain: 1.6, tgt: { x: o.T.x, z: o.T.z, yaw: o.yaw }, hs: clamp3(Math.max(p.A.an.hopFor(o.n, "top", RIM_H + 0.18 - p.reach, j.rt), dunkHop(p, o.n, j.rt)), 0.85, 2.7), on: (k) => {
       if (k === "land") p.landT = 0.25;
     }, end: () => {
       p.dunk = null;
@@ -54426,9 +54509,9 @@ void main(){
       if (p.noGrabT > 0 || !p.A || ["shoot", "layup", "dunk", "hang", "pass", "fall"].includes(p.action)) continue;
       const d = hyp2(p.pos.x - ball2.pos.x, p.pos.z - ball2.pos.z);
       if (d > 1.25) continue;
-      const grab = p.action === "rebound" || p.action === "pickup", A = p.act, hot = grab && A && Math.abs(A.ev.grab - p.A.an.f) < 1.6, h = topHand(p), dh = Math.min(h.distanceTo(ball2.pos), chest(p).distanceTo(ball2.pos));
+      const grab = p.action === "rebound" || p.action === "pickup", A = p.act, hot = grab && A && Math.abs(A.ev.grab - p.A.an.f) < 1.6, h = topHand(p), dh = Math.min(h.distanceTo(ball2.pos), palmGap(p) + BALL_R + 0.03, grab && A && A.c.i.off != null ? 9 : chest(p).distanceTo(ball2.pos));
       let ok;
-      if (grab) ok = hot && dh < 0.46;
+      if (grab) ok = hot && dh < 0.42;
       else if (airborne(p)) ok = dh < 0.3;
       else ok = ball2.pos.y > 0.55 && ball2.pos.y < p.reach + 0.05 && d < 0.8 && (palmGap(p) < 0.1 || d < 0.38) && hyp2(ball2.vel.x, ball2.vel.z) < 9;
       if (!ok) continue;

@@ -230,9 +230,9 @@ def hold_on(o, B, w, r, m=3):   # 扣下去之後手再帶著球往下兩三格�
 def m3(q): return tuple((-v[0], v[1], v[2]) for v in q)
 DUNK = {  # 起跳到出手的比例, 球心, 哪隻手拿, 右手握法
  'tom1': [(.02, (.15, .02, .27), 'B', None), (.24, (.20, .34, .20), 'B', RB2), (.50, (.27, .40, -.27), 'R', RC), (.74, (.25, .46, -.30), 'R', RC)],
- 'tom2': [(.02, (.04, .02, .27), 'B', None), (.24, (.02, .36, .22), 'B', RB2), (.50, (.0, .40, -.22), 'B', RC), (.74, (.0, .43, -.25), 'B', RC)],
- 'power2': [(.02, (.05, .00, .28), 'B', None), (.34, (.02, .40, .20), 'B', RB2), (.70, (.01, .55, .10), 'B', RB2)],
- 'one': [(.02, (.15, .04, .27), 'B', None), (.30, (.20, .36, .22), 'R', RB2), (.66, (.21, .60, .06), 'R', RB2)],
+ 'tom2': [(.02, (.04, -.04, .28), 'B', None), (.22, (.02, .30, .25), 'B', RB2), (.44, (.0, .40, -.18), 'B', RC), (.80, (.0, .33, -.30), 'B', RC)],
+ 'power2': [(.02, (.05, -.08, .29), 'B', None), (.24, (.02, .24, .28), 'B', RB2), (.48, (.0, .44, -.08), 'B', RC), (.80, (.0, .40, -.23), 'B', RC)],
+ 'one': [(.02, (.15, .02, .27), 'B', None), (.28, (.21, .34, .24), 'R', RB2), (.56, (.27, .50, -.10), 'R', RC), (.76, (.25, .52, -.17), 'R', RC)],
  'side': [(.02, (.16, .00, .26), 'B', None), (.32, (.46, .16, .16), 'R', RK), (.56, (.60, .36, .02), 'R', RK), (.78, (.44, .62, .02), 'R', RB2)],
  'cradle': [(.0, (.10, .00, .28), 'B', None), (.20, (-.25, -.10, .27), 'B', None), (.40, (-.04, -.47, .30), 'B', None), (.60, (.38, -.26, .12), 'R', RK), (.80, (.38, .36, -.06), 'R', RC)],
  'wind': [(.0, (.14, .05, .28), 'B', None), (.18, (.08, .36, .30), 'R', RB2), (.34, (-.08, -.06, .38), 'R', RK), (.50, (.10, -.56, .20), 'R', RK), (.66, (.46, -.34, -.10), 'R', RK), (.82, (.38, .36, -.20), 'R', RC)],
@@ -245,7 +245,7 @@ def dnk(o, e, S, start=0):
     """S：st 上面的手臂路徑、two 雙手、carry 助跑時怎麼抱球、rev 背對籃框往後扣、oh 另一隻手、legs、lean、turn、roll、spin"""
     n = len(o.D); a, p, c = e['off'], e['apex'], e['land']; g = e.get('gather', a - 12); r = e['rel'] + S.get('r', -2); T = a - g; st = S['st']; two = S.get('two', st in ('tom2', 'power2', 'pump2', 'low2', 'rev2', 'revpump')); rev = st.startswith('rev'); oh = OFFH[S.get('oh', 'out')]
     if S.get('spin'): spin(o, [(a + (c - a) * u, v) for u, v in S['spin']])
-    ln = S.get('lean', 8); trunk(o, pitch=[(0, 0), (a, 0), (a + (r - a) * .6, -ln), (r + 1, S.get('snap', 11)), (c + 4, 0)], twist=[(0, 0), (a, 0), (a + (r - a) * .6, -S.get('turn', 0 if two else 12)), (r + 1, 0 if two else 10), (c + 6, 0)], roll=[(0, 0), (a, 0), (r, S.get('roll', 0 if two else 8)), (c + 2, 0)])
+    ln = S.get('lean', 8); ln = max(ln, 13) if two else max(ln, 10); sn = S.get('snap', 27 if two else 19); trunk(o, pitch=[(0, 0), (a, 0), (a + (r - a) * .66, -ln), (r - .5, sn * .82), (r + 2, sn), (c + 5, 0)], twist=[(0, 0), (a, 0), (a + (r - a) * .6, -S.get('turn', 0 if two else 12)), (r + 1, 0 if two else 10), (c + 6, 0)], roll=[(0, 0), (a, 0), (r, S.get('roll', 0 if two else 8)), (c + 2, 0)])
     if S.get('legs'): airlegs(o, a, c, *S['legs'], inn=.5, out=.7)
     P = fkD(o.D, o.hips); rt, up, fw = axes(o.D); uc = BI['UpperChest']; O = P[:, uc] + qrot(o.D[:, uc], np.broadcast_to(np.array([0, .037, -.01]), (n, 3))); rf = int(np.clip(round(r), 0, n - 1)); d = P[rf, BI['RArm']] - O[rf]; sh = np.array([d @ rt[rf] - .012, d[1] + .055, d @ fw[rf]])
     car = CARRY[S.get('carry', 'tuck')]; C = [(g + T * u, v) for u, v in car if u < .9]; R = [('b', f, *(RW if v[1] < -.05 else RB2)) for f, v in C]; L = [('b', f, *(LW if v[1] < -.05 else LM)) for f, v in C]
@@ -257,7 +257,7 @@ def dnk(o, e, S, start=0):
         elif hand == 'B': L.append(('w', f, *OFFH['up'])); L.append(('w', f + (r - f) * .6, *oh))
         hand = w
     if two:
-        c2 = S.get('c2', (.0, .60, -.20) if rev else (.0, .60, .34)); C.append((r, c2)); q = ((.66, .30, -.68), (-.30, .62, .72), (.80, -.35, .35)) if not rev else ((.66, .30, .68), (-.30, .62, -.72), (.80, -.10, .45)); R.append(('b', r, *q)); L.append(('b', r, *m3(q)))
+        c2 = S.get('c2', (.0, .60, -.20) if rev else (.0, .54, .41)); C.append((r, c2)); q = ((.66, .30, -.68), (-.30, .62, .72), (.80, -.35, .35)) if not rev else ((.66, .30, .68), (-.30, .62, -.72), (.80, -.10, .45)); R.append(('b', r, *q)); L.append(('b', r, *m3(q)))
         dz = -1 if rev else 1; K = [('w', r + 3, (.14, .34, .44 * dz), (-.05, .10, .99 * dz), (-.10, -.98, -.05), (.75, -.45, .30)), ('w', c, (.22, .10, .38), (-.10, .20, .97), (-.25, -.95, .10), (.65, -.70, -.10)), ('w', c + 7, (.28, -.26, .28), (-.12, -.25, .95), (-.80, -.50, -.10), (.55, -.45, -.70))]; R += K; L += [(k[0], k[1], *m3(k[2:])) for k in K]
     else:
         x = ext('R', S.get('el', 73), S.get('az', 2), .975, 'fwd', 22); cc, gg, fd = ekey(sh, x); C.append((r, tuple(cc))); R.append(('b', r, tuple(gg), tuple(fd), (.50, -.35, .60)))
