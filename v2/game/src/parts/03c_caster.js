@@ -3,11 +3,11 @@
 // cast(['in3:p', 'in3b:p', 'in3'], { p, pri, ttl, then }) 從幾種說法裡挑一句：「:p」＝喊球員名字、「_t」＝喊隊名、其餘＝一般台詞（挑最近沒講過的）
 import VT from './voice.json';
 import { voice } from './audio.js';
-const BOOTH = ['A', 'C', 'D'], VTXT = {}, VVAR = {}, PID = {};
+const BOOTH = VT.v.length ? VT.v : ['A'], VTXT = {}, VVAR = {}, PID = {};
 VT.n.forEach((x, i) => { PID[x] = i; for (const k in VT.N) VTXT[k + ':' + i] = VT.N[k].replace('{n}', x); });
 for (const k in VT.T) VT.t.forEach((x, i) => { VTXT[k + '_t' + i] = VT.T[k].replace('{t}', x); });
 for (const k in VT.G) VVAR[k] = VT.G[k].map((x, i) => { VTXT[k + '.' + i] = x; return k + '.' + i; });
-const VO = { main: 'A', side: ['C', 'D'], P: {}, want: [], busy: false, fail: 0 };
+const VO = { main: BOOTH[0], side: [], P: {}, want: [], busy: false, fail: 0 };
 // 語音包：X_s＝接話與比數、X_g＝一般台詞、X_n＝喊名字；A_t＝教學
 async function voLoad(...fs) {
   for (const f of fs) if (!VO.P[f] && !VO.want.includes(f)) VO.want.push(f);
@@ -26,10 +26,10 @@ async function sndLoad() { // 現場音效（真人觀眾、拍球、球鞋、�
 }
 // 排班：設定裡固定誰播就誰播，不然每場輪流
 function booth(next) {
-  let i = BOOTH.indexOf(SET.caster); if (i < 0) { i = store.get('booth', 0) % 3; if (next) store.set('booth', i + 1); }
-  VO.main = BOOTH[i]; VO.side = [BOOTH[(i + 1) % 3], BOOTH[(i + 2) % 3]]; voLoad(VO.main + '_g', VO.main + '_s', VO.side[0] + '_s', VO.side[1] + '_s', VO.main + '_n');
+  let i = BOOTH.indexOf(SET.caster); if (i < 0) { i = store.get('booth', 0) % BOOTH.length; if (next) store.set('booth', i + 1); }
+  VO.main = BOOTH[i]; VO.side = VT.sv.filter(v => v !== VO.main); voLoad(VO.main + '_g', VO.main + '_s', ...VO.side.map(v => v + '_s'), VO.main + '_n');
 }
-function boothAhead() { if (BOOTH.includes(SET.caster)) return; const v = BOOTH[store.get('booth', 0) % 3]; voLoad(v + '_g', v + '_n'); } // 先把下一場的主播載好
+function boothAhead() { if (BOOTH.includes(SET.caster)) return; const v = BOOTH[store.get('booth', 0) % BOOTH.length]; voLoad(v + '_g', v + '_n'); } // 先把下一場的主播載好
 
 const CA = { t: 0, cur: null, q: [], free: 0, hist: [], who: 0, cd: {}, duck: 0 };
 function castReset() { if (CA.cur && CA.cur.h) voice.stop(CA.cur.h); CA.cur = null; CA.q.length = 0; CA.cd = {}; CA.free = CA.t; voice.duck(false); }
@@ -48,10 +48,10 @@ function subtitle(t, sec) { const el = $('sub'); el.textContent = t; el.classNam
 function castStart(L) {
   let v = L.o.v || VO.main; if (L.o.side) { const s = VO.side.filter(x => VO.P[x + '_s']); if (s.length) v = s[L.o.who != null ? L.o.who % s.length : CA.who++ % s.length]; else if (VO.P[VO.main + '_g']) return false; }
   const key = castPick(L, v); if (!key) return false; const c = voFind(v, key), txt = L.o.txt || VTXT[key], dur = c ? c.c[2] / 1000 : 0.45 + txt.length * 0.17;
-  let h = null; if (c && SET.voice && !muted && !MANUAL) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]));
+  let h = null; if (c && SET.voice && !muted && (!MANUAL || params.has('vo'))) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]));
   CA.cur = { L, key, v, t0: CA.t, end: CA.t + dur, h, pri: L.pri }; CA.hist.push(key); if (CA.hist.length > 60) CA.hist.shift(); if (!CA.duck) { CA.duck = 1; voice.duck(true); }
   subtitle(txt, dur + 0.5); (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} [${v}] ${txt}`); if (window.__cast) window.__cast.push([CA.t, v, key, dur]);
-  if (!c && VO.fail > 8) robot(txt); return true;
+  if (!c && VO.fail > 8 && !VO.P[VO.main + '_g']) robot(txt); return true;
 }
 function castTick(dt) {
   if (S.paused) { if (CA.cur) { if (CA.cur.h) voice.stop(CA.cur.h); CA.cur = null; CA.q.length = 0; } return; }

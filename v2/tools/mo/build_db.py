@@ -55,9 +55,18 @@ def main():
     mv('cx3', '127_14', 3, 75, author.cx2, [(19, 'R', 35, 'L'), (48, 'L', 68, 'L')], mir=True, dt=-6)
     mv('cdb', 'xDbl', 62, 234, author.cdb, [(88, 'R', 102, 'L'), (119, 'L', 134, 'R'), (152, 'R', 172, 'R'), (190, 'R', 212, 'R')])
     def mv3(name, src, a, b, fn, ev, info=None):   # 先剪接／倒放，再編排手部；事件直接用 30fps 格數
-        c, cal = load_t2(src) if src[0] == 's' else (cmu(src), cal_of(src)); add(name, c, cal, a, b, sets='M', trim=2); e = ALL[-1]; e['c'] = fn(e['c']); e['ev'] = ev; e['info'] = info or {}
+        c, cal = load_t2(src) if src[0] in 'si' else (cmu(src), cal_of(src)); add(name, c, cal, a, b, sets='M', trim=2); e = ALL[-1]; e['c'] = fn(e['c']); e['ev'] = ev; e['info'] = info or {}
     mv3('hs1', '127_17', 8, 212, lambda o: author.hs1(author.splice(o, 26, 62)), [(4, 'R', 14, 'R'), (34, 'R', 44, 'R'), (55, 'R', 65, 'R')])
     mv3('sbk', 'sStep', 46, 99, lambda o: author.sbk(author.reverse(o)), [(3, 'R', 12, 'R')], dict(off=6, land=13, set=22))
+    EVI = []; r = 4; per = [20, 21, 19, 20, 22, 20, 19, 21, 20, 21]
+    for q in per: EVI.append((r, r + 10)); r += q
+    mv3('dIdle', 'iPost', 0, 418, lambda o: author.didle(o, EVI), [(r, 'R', c, 'R') for r, c in EVI if c < 204]); ALL[-1]['sets'] = 'D'
+    mv3('hTri', 'iPost', 0, 418, author.triple, []); ALL[-1]['ev'] = None; ALL[-1]['sets'] = 'T'
+    for i_, (src, a_, b_) in enumerate((('127_17', 4, 116), ('127_18', 6, 124), ('104_56', 6, 140), ('16_08', 6, 116), ('128_07', 4, 104))):   # 運球急停：每段兩種拍球時機，方便接上任何一刻
+        for h_ in (0, 1):
+            n_ = (b_ - a_) // 2; EVS = [(r, r + 10 + (r < 14)) for r in range(3 + 10 * h_, n_ + 18, 20)]; mv3(f'dStop{i_ + 1}{"ab"[h_]}', src, a_, b_, lambda o, E=EVS: author.dstop(o, E), [(r, 'R', c, 'R') for r, c in EVS if c < n_ - 1]); ALL[-1]['sets'] = 'D'
+    mv3('poB', 'iPost', 96, 170, lambda o: author.post(o, True), [(2, 'R', 12, 'R'), (20, 'R', 30, 'R')])
+    mv3('poI', 'iPost', 96, 188, lambda o: author.post(o, False), [(4, 'R', 14, 'R'), (25, 'R', 35, 'R')])
     # 後撤步：真人往前跳步倒著放（騰空是拋物線，倒放一樣自然），落地就是蹲低準備投籃
     c = cmu('16_06'); cr = Clip('16_06', 60, c.D[::-1].copy(), c.hips[::-1].copy()); cr.src = c.src; cr.J = {k: v[::-1].copy() for k, v in c.J.items()}; add('sb1', cr, cal_of('16_06'), 40, 112, sets='M', ev=[(47, 'R', 76, 'R')], info=dict(off=55, land=78), minc=6)
     write()
