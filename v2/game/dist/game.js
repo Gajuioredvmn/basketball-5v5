@@ -45646,7 +45646,7 @@ void main() {
       const c = db2.clips[db2.cid[i2]], a = Math.max(c.s, i2 - 3), b = Math.min(c.e - 1, i2 + 3);
       return Math.hypot(db2.X[b * db2.C + 69] - db2.X[a * db2.C + 69], db2.X[b * db2.C + 70] - db2.X[a * db2.C + 70]) / 2e3 * 30 / Math.max(1, b - a);
     };
-    const S2 = { ready: mk((c, i2) => c.t === "R" || c.t === "F" && mv(i2) > 0.4, W, 5), rest: mk((c, i2) => c.t === "W" || c.t === "F" && mv(i2) > 0.4, W, 5), free: mk((c) => c.t === "F", W), def: mk((c) => c.t === "G", W, 6), hold: mk((c) => c.t === "H", W) };
+    const S2 = { ready: mk((c, i2) => c.t === "R" || c.t === "F" && mv(i2) > 0.4, W, 5), recv: mk((c, i2) => c.t === "R" || c.t === "F" && mv(i2) > 1.2, W, 5), rest: mk((c, i2) => c.t === "W" || c.t === "F" && mv(i2) > 0.4, W, 5), free: mk((c) => c.t === "F", W), def: mk((c) => c.t === "G", W, 6), hold: mk((c) => c.t === "H", W) };
     const D2 = (hand, m) => (c, i2, mir) => {
       if (c.t !== "D" || !c.ev) return false;
       const h = db2.bh[i2];
@@ -48720,6 +48720,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   var canAct = (p) => !!p && !p.action && !!p.A && !airborne(p);
   function act(p, name, clip, o = {}) {
     p.A.fix = null;
+    p.tipped = false;
     p.action = name;
     p.actT = 0;
     p.evs = {};
@@ -49788,7 +49789,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     ball.state = "dead";
     ball.shot = null;
     ball.vel.set(0, 0, 0);
-    ball.pos.set(s * (FT_X - 0.6), BALL_R, 0.4);
+    ftToRef();
     const laneZ = KEY_HALF + 0.42, spot = (u, z) => V32(s * (HX - u), 0, z), off = teams[team].filter((p) => p !== shooter).sort((a, b) => b.role - a.role), def = teams[1 - team].slice().sort((a, b) => b.role - a.role);
     if (!keep) {
       def[0].ftSpot = spot(2.75, laneZ);
@@ -49812,6 +49813,60 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0];
     msg(`${tag(shooter)} \u7F70\u7403 ${n} \u6B21`);
   }
+  var ftRef = () => refs.find((r) => r.role === 1 && r.A && !r.hidden);
+  function ftToRef() {
+    S.ft.b = { from: ball.pos.clone(), t: 0, T: 0.75, has: false };
+    ball.state = "dead";
+    ball.vel.set(0, 0, 0);
+  }
+  function ftBall(dt) {
+    const b = S.ft.b, r = ftRef();
+    if (!b) return true;
+    if (!r) {
+      S.ft.b = null;
+      return true;
+    }
+    ball.vel.set(0, 0, 0);
+    if (b.to) {
+      b.t += dt;
+      const u = Math.min(1, b.t / b.T), sh = S.ft.shooter, c = chest(sh), k = 0.56;
+      ball.pos.set(lerp2(b.from.x, c.x, u), u < k ? lerp2(b.from.y, BALL_R, u / k) + Math.sin(u / k * Math.PI) * 0.12 : BALL_R + (c.y - BALL_R) * Math.sin((u - k) / (1 - k) * Math.PI / 2), lerp2(b.from.z, c.z, u));
+      if (!b.bn && u >= k) {
+        b.bn = true;
+        sfx.bounce(0.5);
+      }
+      if (u < 1) return false;
+      S.ft.b = null;
+      return true;
+    }
+    if (!b.has) {
+      b.t += dt;
+      const u = Math.min(1, b.t / b.T), c = chest(r);
+      ball.pos.set(lerp2(b.from.x, c.x, u), lerp2(b.from.y, c.y, u) + Math.sin(u * Math.PI) * 0.9, lerp2(b.from.z, c.z, u));
+      if (u >= 1) {
+        b.has = true;
+        r.A.take(ball.pos.x, ball.pos.y, ball.pos.z, "hold");
+      }
+      return false;
+    }
+    const q = r.A.bl;
+    ball.pos.set(q.x, q.y, q.z);
+    return "ref";
+  }
+  function ftGive() {
+    const r = ftRef(), b = S.ft.b;
+    if (!r || !b || !b.has) return;
+    const q = r.A.bl;
+    b.from.set(q.x, q.y, q.z);
+    r.A.drop();
+    b.has = false;
+    b.to = true;
+    b.bn = false;
+    b.t = 0;
+    b.T = 0.78;
+    const O = r.A.an.overlay("gps1", { from: 24, to: 40, rate: 1.4, arms: true, inT: 0.06, outT: 0.25 });
+    if (O) O.max = 0.6;
+  }
   function ftHold(sh) {
     ball.state = "held";
     ball.holder = sh;
@@ -49824,9 +49879,11 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     ft.t += dt;
     const sh = ft.shooter;
     if (ft.stage === "setup") {
-      const ready = players.every((p) => !p.ftSpot || hyp2(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) < 0.4);
-      if (ready && ft.t > 1.2 || ft.t > 4.5) {
-        ball.pos.set(sh.pos.x + Math.sin(sh.facing) * 0.3, 1.1, sh.pos.z + Math.cos(sh.facing) * 0.3);
+      const ready = players.every((p) => !p.ftSpot || hyp2(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) < (p === sh || Math.abs(p.ftSpot.z) < 3.4 && Math.abs(p.ftSpot.x) > FT_X ? 0.4 : 9));
+      const st = ftBall(dt), r = ftRef();
+      if (st === "ref" && (ready && ft.t > 1.2 && hyp2(r.pos.x - S.attack[ft.team] * (HX - 0.75), r.pos.z - 0.7) < 0.7 || ft.t > 4.5)) ftGive();
+      else if (st === true) {
+        if (hyp2(ball.pos.x - sh.pos.x, ball.pos.z - sh.pos.z) > 0.9) ball.pos.copy(chest(sh));
         ftHold(sh);
         ft.stage = "aim";
         ft.t = 0;
@@ -49864,10 +49921,17 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         ft.t = 0;
       }
     } else if (ft.stage === "between") {
-      if (ft.t > 1.4 && !sh.action) {
+      if (ft.t > 0.7 && !ft.b && !ft.got) {
+        ft.got = true;
+        ftToRef();
+      }
+      const st = ft.b ? ftBall(dt) : ft.got;
+      if (st === "ref" && ft.t > 1.7 && !sh.action) ftGive();
+      else if (st === true && ft.got && !sh.action) {
+        ft.got = false;
         ft.k++;
         ft.made = false;
-        ball.pos.set(sh.pos.x + Math.sin(sh.facing) * 0.35, 1.1, sh.pos.z + Math.cos(sh.facing) * 0.35);
+        if (hyp2(ball.pos.x - sh.pos.x, ball.pos.z - sh.pos.z) > 0.9) ball.pos.copy(chest(sh));
         ftHold(sh);
         ft.stage = "aim";
         ft.t = 0;
@@ -50717,7 +50781,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       const c = (p.team === 0 ? -1 : 1) * 6.4;
       walkTo(p, p.huddle.x, p.huddle.z, 2.6, Math.atan2(c - p.pos.x, -(HZ + 0.6) - p.pos.z));
       p.A.look = null;
-      p.A.setMode("free");
+      p.A.setMode("rest");
       stepActor(p, dt);
     }
   }
@@ -50816,14 +50880,18 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       const side = -S.attack[p.team], sp = p.idx === 4 ? spots[0] : spots[p.idx + 1];
       setPos(p, side * sp[0], sp[1] * (p.team ? -1 : 1), 0);
       p.facing = Math.atan2(-p.pos.x, -p.pos.z);
-      if (p.idx === 4) p.facing = Math.atan2(-side, 0);
+      p.tipYaw = null;
+      if (p.idx === 4) {
+        p.tipYaw = Math.atan2(-side, 0) - 1;
+        p.facing = p.tipYaw;
+      }
       p.A.an.place(p.pos.x, p.pos.z, p.facing);
     }
     ball.state = "toss";
     ball.holder = null;
     ball.pos.set(0, 1.35, -0.42);
     ball.vel.set(0, 0, 0);
-    S.tip = { tossed: false, res: false, aiJump: [rand(2.36, 2.5), rand(2.34, 2.54)] };
+    S.tip = { tossed: false, res: false, aiJump: [rand(2.28, 2.4), rand(2.26, 2.42)] };
     if (referee.A) {
       amb(referee, null);
       setPos(referee, 0.32, -0.59, -0.279);
@@ -50851,14 +50919,18 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       const c = teams[t][4];
       if (isUser(c)) {
         if (inp.b1Down && tip.tossed && canAct(c)) tipJump(c);
-      } else if (S.timer > tip.aiJump[t] && canAct(c) && !c.tipped) tipJump(c);
+      } else if (S.timer > tip.aiJump[t] && canAct(c) && !tip["j" + t]) {
+        tip["j" + t] = 1;
+        tipJump(c);
+      }
     }
-    if (tip.tossed && !tip.res && ball.vel.y < 0 && ball.pos.y < 3.12) {
+    const td2 = [0, 1].map((t) => {
+      const c = teams[t][4];
+      return tip.tossed && c.tipped && airborne(c) ? topHand(c).distanceTo(ball.pos) + rand(0, 0.05) : 9;
+    });
+    if (tip.tossed && !tip.res && ball.vel.y < 0 && (Math.min(td2[0], td2[1]) < 0.21 || ball.pos.y < 2.72)) {
       tip.res = true;
-      const h = (t) => {
-        const c = teams[t][4];
-        return c.reach + c.jy + rand(0, 0.12);
-      }, w = h(0) >= h(1) ? 0 : 1, mate = teams[w][1];
+      const h = (t) => td2[t] < 9 ? 9 - td2[t] : teams[t][4].reach + rand(0, 0.12), w = h(0) >= h(1) ? 0 : 1, mate = teams[w][1];
       ball.state = "loose";
       ball.lastTeam = w;
       const T5 = 0.85;
@@ -50869,15 +50941,17 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       S.shotClock = 24;
       document.body.classList.remove("tiphint");
       sfx.cheer(0.4);
-      for (const c of [teams[0][4], teams[1][4]]) c.tipped = false;
+      for (const q of [teams[0][4], teams[1][4]]) q.noGrabT = 1.6;
     }
   }
   function tipJump(c) {
-    c.tipped = true;
-    act(c, "block", "gtp", { from: 11, key: "apex", tgt: { x: c.pos.x * 0.55, z: 0, yaw: c.facing }, gain: 1.6, hs: 1.05 * c.jmp, rate: 1.1, on: (k) => {
+    const n = c.team ? "gt2" : "gt1", off = db.by[n].i.off;
+    act(c, "block", n, { from: isUser(c) ? off - 9 : off - 12, key: "apex", tgt: { x: Math.sign(c.pos.x) * 0.37, z: 0, yaw: Math.atan2(-c.pos.x, 0) }, gain: 1.6, hs: clamp3((3.2 - c.reach) / c.A.an.airPeak(n), 0.9, 1.5), rate: 1.1, on: (k) => {
       if (k === "land") c.landT = 0.2;
     } });
-    c.reachBall = c.num % 2;
+    c.act.ws = c.act.ev.off - 2;
+    c.tipped = true;
+    c.reachBall = 1;
   }
   function startQuarter() {
     placeTeams();
@@ -51732,7 +51806,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (Math.random() < 0.55) sfx.squeak(clamp3(1.1 - d * 0.09, 0.25, 1));
     }
   }
-  var RB = [["rb1"], ["rb2"], ["rb3"], ["rb4"], ["rb5"], ["rb6"], ["rb7"], ["rb8"], ["rb9"], ["grb1"], ["grb2"]].map((x2) => x2[0]);
+  var RB = [["rb1"], ["rb2"], ["rb3"], ["rb4"], ["rb5"], ["rb6"], ["rb7"], ["rb8"], ["rb9"], ["gr1"], ["gr2"]].map((x2) => x2[0]);
   var PK = ["pk1", "pk2", "pk3", "pk4", "pk5", "pk6", "pk7"];
   var _B = V32();
   var _o = {};
@@ -51783,7 +51857,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       return true;
     }
     if (force) {
-      const A = act(p, "rebound", "jp3", { from: 10, key: "apex", gain: 1.4, hs: 1.05 * p.jmp, rate: 1.1, tgt: { yaw: dirTo(p, ball.pos.x, ball.pos.z) }, on: (k) => {
+      const A = act(p, "rebound", "gr1", { from: 8, key: "apex", gain: 1.4, hs: 1.05 * p.jmp, rate: 1.1, tgt: { yaw: dirTo(p, ball.pos.x, ball.pos.z) }, on: (k) => {
         if (k === "land") p.landT = 0.18;
       } });
       A.ev.grab = A.ev.apex;
@@ -51803,12 +51877,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   function contestJump(p, sh) {
     const d = hyp2(sh.pos.x - p.pos.x, sh.pos.z - p.pos.z), yaw = dirTo(p, sh.pos.x, sh.pos.z), go = clamp3(d - 0.72, 0, 0.65);
-    const run = speedOf(p) > 2.6 && go > 0.2, two = !run && p.num % 3 === 1;
-    act(p, "block", run ? "gb1" : two ? "gb2" : "gb3", { from: run ? 17 : 5, mir: p.num % 3 === 0, key: "apex", gain: 1.5, hs: (0.85 + 0.12 * p.blk) * p.jmp, rate: 1.14, tgt: { x: p.pos.x + Math.sin(yaw) * go, z: p.pos.z + Math.cos(yaw) * go, yaw }, on: (k) => {
+    const run = speedOf(p) > 2.6 && go > 0.2, v = p.num % 3, clip = run ? "gb1" : ["gb4", "gb5", "gb3"][v], bs = ball.holder === sh ? ball.pos : sh.pos, side = (bs.x - p.pos.x) * Math.cos(yaw) - (bs.z - p.pos.z) * Math.sin(yaw), left = Math.abs(side) > 0.07 ? side > 0 : p.num % 2 === 0;
+    act(p, "block", clip, { from: run ? 17 : [6, 4, 5][v], mir: left, key: "apex", gain: 1.5, hs: (0.85 + 0.12 * p.blk) * p.jmp, rate: 1.14, tgt: { x: p.pos.x + Math.sin(yaw) * go, z: p.pos.z + Math.cos(yaw) * go, yaw }, on: (k) => {
       if (k === "land") p.landT = 0.2;
     } });
     p.act.to = Math.min(p.act.to, p.act.ev.land + 9);
-    p.reachBall = two ? 2 : p.num % 3 === 0 ? 0 : 1;
+    p.reachBall = left ? 0 : 1;
   }
   function arms(p, dt) {
     const A = p.A;
@@ -51817,7 +51891,14 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const s = Math.sin(p.facing), c = Math.cos(p.facing), k = A.k, ps = ball.pass;
     if (ball.state === "pass" && ps && ps.to === p && !ps.lob) {
       const left = ps.T - ps.t;
-      if (left < 0.42) {
+      if (left >= 0.42) {
+        const P = A.body.P, u = B.UpperChest * 3, w = 0.8 * smooth(0, 0.18, ps.t);
+        for (const g of [1, -1]) {
+          const T5 = { x: P[u] + (s * 0.33 + c * 0.13 * g) * k, y: P[u + 1] - 0.13 * k, z: P[u + 2] + (c * 0.33 - s * 0.13 * g) * k, w, hl: 0.07, n: [s * 0.75 - c * 0.55 * g, 0.2, c * 0.75 + s * 0.55 * g] };
+          if (g > 0) L = T5;
+          else R = T5;
+        }
+      } else {
         const B2 = ballAt(Math.max(0, left - 0.01), _B), w = smooth(0.42, 0.14, left), vx = -ball.vel.x, vz = -ball.vel.z, l = hyp2(vx, vz) || 1, sx = vz / l, sz = -vx / l, ch = chest(p), dx = clamp3(B2.x - ch.x, -0.45, 0.45), dz = clamp3(B2.z - ch.z, -0.45, 0.45), px2 = ch.x + dx + vx / l * -0.05, pz2 = ch.z + dz + vz / l * -0.05, py2 = clamp3(B2.y, 0.7 * k, 2.2 * k), left1 = sx * c - sz * s > 0 ? 1 : -1;
         L = { x: px2 + sx * left1 * BALL_R, y: py2, z: pz2 + sz * left1 * BALL_R, w, n: [-sx * left1, 0.1, -sz * left1] };
         R = { x: px2 - sx * left1 * BALL_R, y: py2, z: pz2 - sz * left1 * BALL_R, w, n: [sx * left1, 0.1, sz * left1] };
@@ -51827,8 +51908,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (p.stealHand) R = T5;
       else L = T5;
     } else if ((p.action === "block" || p.reachBall === 2 && (p.action === "rebound" || p.action === "dunkcatch")) && p.act) {
-      const f = A.an.f, e = p.act.ev, w = smooth(e.off - 3, e.off + 4, f) * (1 - smooth(e.land - 4, e.land + 1, f)), sh = (h) => {
-        const i2 = (h ? B.RArm : B.LArm) * 3, P = A.body.P, bx = ball.pos.x - P[i2], by = Math.max(0.35, ball.pos.y - P[i2 + 1]), bz = ball.pos.z - P[i2 + 2], l = hyp2(bx, by, bz) || 1, r = (A.aA + A.aB) * 0.97, m = Math.min(1, 0.75 / Math.max(0.01, hyp2(bx, bz))), ux = bx * m, uz = bz * m, uy = Math.max(by, 0.5), q = hyp2(ux, uy, uz);
+      const f = A.an.f, e = p.act.ev, w0 = smooth(e.off - 1, e.off + 4, f) * (1 - smooth(e.apex + (p.reachBall === 2 ? 5 : 2), e.apex + (p.reachBall === 2 ? 9 : 6), f)), sh = (h) => {
+        const i2 = (h ? B.RArm : B.LArm) * 3, P = A.body.P, bx = ball.pos.x - P[i2], by = Math.max(0.35, ball.pos.y - P[i2 + 1]), bz = ball.pos.z - P[i2 + 2], l = hyp2(bx, by, bz) || 1, r = (A.aA + A.aB) * 0.97, m = Math.min(1, 0.75 / Math.max(0.01, hyp2(bx, bz))), ux = bx * m, uz = bz * m, uy = Math.max(by, 0.5), q = hyp2(ux, uy, uz), gap = Math.max(0, l - r), w = w0 * (p.tipped ? 1 : smooth(0.7, 0.15, gap));
         return { x: P[i2] + ux / q * r, y: P[i2 + 1] + uy / q * r, z: P[i2 + 2] + uz / q * r, w, hl: 0.02 };
       };
       if (p.reachBall === 2) {
@@ -51836,6 +51917,13 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         R = sh(1);
       } else if (p.reachBall) R = sh(1);
       else L = sh(0);
+    } else if (p.action === "rebound" && p.act && ball.holder !== p && A.an.f > p.act.ev.grab + 1.5) {
+      const P = A.body.P, w = 0.94 * smooth(p.act.ev.grab + 1.5, p.act.ev.grab + 6, A.an.f);
+      for (const h of [0, 1]) {
+        const g = h ? -1 : 1, i2 = (h ? B.RArm : B.LArm) * 3, T5 = { x: P[i2] + (c * g * 0.12 + s * 0.24) * k, y: P[i2 + 1] - 0.36 * k, z: P[i2 + 2] + (-s * g * 0.12 + c * 0.24) * k, w, hl: 0.07, n: [-c * g * 0.9, -0.3, s * g * 0.9] };
+        if (h) R = T5;
+        else L = T5;
+      }
     } else if (p.handsUp > 0) {
       p.handsUp -= dt;
       const P = A.body.P, h = p.num % 2, i2 = (h ? B.RArm : B.LArm) * 3, r = (A.aA + A.aB) * 0.95, T5 = { x: P[i2] + s * r * 0.38, y: P[i2 + 1] + r * 0.9, z: P[i2 + 2] + c * r * 0.38, w: smooth(0, 0.15, p.handsUp), hl: 0.04, n: [s, -0.1, c] };
@@ -51845,10 +51933,18 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       const P = A.body.P, u = B.Hips * 3, f = 0.2 * k;
       L = { x: P[u] + s * f + c * 0.05, y: P[u + 1] + 0.12 * k, z: P[u + 2] + c * f - s * 0.05, w: 1, hl: 0.06, n: [-s, 0, -c] };
       R = { x: P[u] + s * (f + 0.04) - c * 0.05, y: P[u + 1] + 0.2 * k, z: P[u + 2] + c * (f + 0.04) + s * 0.05, w: 1, hl: 0.06, n: [-s, 0, -c] };
+    } else if (S.phase === "live" && !p.action && p !== ctrlShooter() && (ball.state === "shot" || ball.state === "loose" && ball.pos.y > 1.5) && ball.shot && distB(p, ball.shot.team) < 3.8) {
+      const P = A.body.P, w = 0.8;
+      for (const h of [0, 1]) {
+        const g = h ? -1 : 1, i2 = (h ? B.RArm : B.LArm) * 3, T5 = { x: P[i2] + (c * g * 0.13 + s * 0.3) * k, y: P[i2 + 1] + 0.16 * k, z: P[i2 + 2] + (-s * g * 0.13 + c * 0.3) * k, w, hl: 0.09, n: [s * 0.9 - c * g * 0.35, 0.25, c * 0.9 + s * g * 0.35] };
+        if (h) R = T5;
+        else L = T5;
+      }
     }
     A.reach[0] = L;
     A.reach[1] = R;
   }
+  var ctrlShooter = () => ball.shot && ball.state === "shot" && !ball.missed ? ball.shot.shooter : null;
   function think(p, dt, ch) {
     const user = isUser(p), live = S.phase === "live", A = p.A, an = A.an;
     p.slowT -= dt;
@@ -52137,7 +52233,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (mine) v *= 0.94;
       v *= slow;
       let yaw = null;
-      if (S.phase === "tipoff") v = 0;
+      if (S.phase === "tipoff") {
+        v = 0;
+        yaw = p.tipYaw ?? by;
+      }
       if (p.post) {
         v = Math.min(v, 1.35);
         yaw = dirTo(p, basketX(p.team), 0) + Math.PI;
@@ -52155,7 +52254,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
           v = Math.min(v, 3.5);
           yaw = dirTo(p, h.pos.x, h.pos.z);
         } else if (m === 0) yaw = by;
-      } else if (m === 0) yaw = by;
+      } else if (m === 0 && S.phase !== "tipoff") yaw = by;
       steer(p, inp.x / (inp.mag || 1) * v, inp.z / (inp.mag || 1) * v, yaw, 0.17);
     } else {
       tgt = tgt || aiTarget(p, ch);
@@ -52191,7 +52290,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
           v = Math.min(Math.max(v, 1.5), onBall ? 3.6 : 3);
           if (!onBall && !p.guard) v = Math.min(v, 2.4);
         }
-      } else face = by;
+      } else face = S.phase === "tipoff" && p.tipYaw != null ? p.tipYaw : by;
       const scr = S.screen[p.team];
       if (scr && scr.screener === p && scr.stage === "hold") {
         p.screening = true;
@@ -52209,8 +52308,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     const gs = hyp2(an.goal.vx, an.goal.vz);
     if (mine) mode = p.drib ? "drib" : gs > 0.3 ? "free" : "hold";
-    else if (p.guard || S.phase === "tipoff") mode = "low";
-    else if (mode === "free" && !p.scripted) mode = live || S.phase === "inbound" || S.phase === "ft" && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6 ? "ready" : "rest";
+    else if (ball.state === "pass" && ball.pass && ball.pass.to === p) mode = "recv";
+    else if (p.guard) mode = "low";
+    else if (mode === "free" && !p.scripted) mode = live || S.phase === "inbound" || S.phase === "tipoff" || S.phase === "ft" && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6 ? "ready" : "rest";
     A.setMode(mode);
   }
   function updatePlayers(dt) {
@@ -52537,8 +52637,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
           tz = i2 === 1 ? -HZ - 0.3 : HZ + 0.4;
         }
       } else if (r.role === 1) {
-        tx = fs * (HX + 0.62);
-        tz = ft ? 3.4 : clamp3(bz * 0.5 + 2.6, -1.4, 5.2);
+        const adm = ft && S.ft.stage !== "aim" && S.ft.stage !== "flight";
+        tx = adm ? fs * (HX - 0.75) : fs * (HX + 0.62);
+        tz = adm ? 0.7 : ft ? 3.2 : clamp3(bz * 0.5 + 2.6, -1.4, 5.2);
         if (S.phase === "inbound" && S.ib && Math.abs(S.ib.spot.x - tx) < 1.5 && Math.abs(S.ib.spot.z - tz) < 1.8) tz = S.ib.spot.z + 2.2;
       } else if (r.role === 0) {
         tx = ft ? fs * (HX - 8.6) : S.fc ? fs * (HX - 9.4) + clamp3((bx - fs * 7) * 0.3, -1.4, 1.4) : clamp3(bx - s * 3.2, -12.6, 12.6);
@@ -52579,6 +52680,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       }
       if (r.amb === "rThree" && ambOn(r)) w = w || "arm";
       if (r.amb && !ambOn(r) && !r.sig) amb(r, null);
+      if (r.A.bl.on && !(ft && S.ft.b && S.ft.b.has && r.role === 1)) r.A.drop();
       if (!w) {
         for (const p of players) {
           const dx = tx - p.pos.x, dz = tz - p.pos.z;
@@ -52616,6 +52718,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         p.A.look = null;
         p.react = null;
         p.walkTo = CHAIRS(t)[p.chair];
+        p.A.setMode("rest");
         stepActor(p, dt);
         return;
       }
@@ -54510,7 +54613,7 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
       $("ldtxt").textContent = "\u8F09\u5165\u5931\u6557\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u91CD\u65B0\u6574\u7406\uFF08" + (e.message || e) + "\uFF09";
     }
   }
-  window.__g = { THREE: three_module_exports, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() {
+  window.__g = { THREE: three_module_exports, ballMesh, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() {
     return stage;
   }, get db() {
     return db;
