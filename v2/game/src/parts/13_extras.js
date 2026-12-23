@@ -20,7 +20,7 @@ function startIntro() {
   S.phase = 'intro'; S.introT = 0; S.introCard = false; ball.pos.set(0, -5, 0);
   const card = t => `<div class="lu c${t}"><h3>${TEAM_INFO[t].name}　先發</h3>` + teams[t].map(p => `<div><b>${p.num}</b><span>${p.name}</span><small>${POS_NAMES[p.role]}　${p.hcm} cm</small><em>${p.arch}</em></div>`).join('') + '</div>'; $('introCard').innerHTML = card(0) + '<div class="vs">VS</div>' + card(1);
   for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? 1 : -1) * (1.3 + i * 0.95), 1.6 + Math.abs(i - 2) * 0.16, t ? -0.18 : 0.18); p.intro = ['', 'hip', 'arms', '', 'arms'][(i + t * 2) % 5]; });
-  say('歡迎來到現場，台北對高雄，雙方先發球員就位', 2);
+  pbpReset(); booth(true); cast(['open'], { pri: 6, ttl: 3, then: [SIDE(['kh.0'], 1, { who: 0, pri: 6, ttl: 2, then: [SIDE(['kh.1'], 1, { who: 1, pri: 6, ttl: 2, then: [[['intro'], { pri: 5, ttl: 2 }]] })] })] });
 }
 // 站定亮相：自然站姿、手插腰、雙手抱胸
 function posed(p, dt, yaw) { const an = p.A.an; if (p.intro === 'hip') amb(p, 'hip'); else { amb(p, null); steer(p, 0, 0, yaw); p.A.setMode('free'); if (p.intro === 'arms' && !an.ov) an.overlay('sit2', { from: 24, to: 70, loop: true, inT: 0.25, bones: 13, arms: true }); } p.A.look = camera.position; stepActor(p, dt); }

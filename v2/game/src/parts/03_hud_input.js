@@ -1,21 +1,19 @@
 
 // ================= HUD / 播報 =================
 // 只有「說出來的話」才有字幕，顯示在畫面最下方；其他文字一律不出現在比賽畫面上
-const VOICE = { v: null, busy: false, pri: 0 };
+const VOICE = { v: null, busy: false };
 function pickVoice() { try { const vs = speechSynthesis.getVoices(); VOICE.v = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /zh[-_](HK|Hant)/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; } catch (e) { } }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function speakText(t) { return t.replace(/#(\d+)\s*(PG|SG|SF|PF|C)?/g, '$1號').replace(/（第 (\d+) 犯）/g, '，第 $1 次犯規').replace(/2\+1/g, '二加一').replace(/24 秒/g, '二十四秒').replace(/[　]+/g, '，'); }
 let muted = false;
-function say(text, pri = 1) {
-  (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} ${text}`);
-  if ($('title').classList.contains('show')) return;
-  if (VOICE.busy && pri < VOICE.pri) return;
-  const t = speakText(text), el = $('sub'); el.textContent = t; el.className = 'show'; clearTimeout(say.t); say.t = setTimeout(() => { if (S.tut && S.tut.text) el.textContent = S.tut.text; else el.className = ''; }, Math.max(1800, t.length * 230));
-  if (!SET.voice || muted || !('speechSynthesis' in window)) return;
-  try { if (VOICE.busy) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'zh-TW'; if (VOICE.v) u.voice = VOICE.v; u.rate = 1.12; u.pitch = 1.05; u.volume = 1; u.onend = u.onerror = () => { VOICE.busy = false; VOICE.pri = 0; }; VOICE.busy = true; VOICE.pri = pri; speechSynthesis.speak(u); } catch (e) { }
+function say(text) { // 介面類的提示：只出字幕
+  (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} ${text}`); if ($('title').classList.contains('show')) return; const t = speakText(text); subtitle(t, Math.max(1.8, t.length * 0.23));
 }
-const msg = (text, cls = '') => say(text, cls === 'big' ? 2 : 1);
-function milestone(p) { if (p.st.pts >= 20 && p.st.pts % 10 < 3 && !p['said' + Math.floor(p.st.pts / 10)]) { p['said' + Math.floor(p.st.pts / 10)] = 1; setTimeout(() => say(`${p.name}本場已經拿下 ${p.st.pts} 分`, 0), 1800); } }
+function robot(t) { // 語音檔完全載不到時的備用：手機內建語音
+  if (!SET.voice || muted || !('speechSynthesis' in window)) return;
+  try { if (VOICE.busy) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'zh-TW'; if (VOICE.v) u.voice = VOICE.v; u.rate = 1.12; u.pitch = 1.05; u.volume = 1; u.onend = u.onerror = () => { VOICE.busy = false; }; VOICE.busy = true; speechSynthesis.speak(u); } catch (e) { }
+}
+const msg = text => say(text);
 function fmtClock(t) { t = Math.max(0, t); if (t < 60) return t.toFixed(1); const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); }
 const QNAME = q => q <= 4 ? ['第一節', '第二節', '第三節', '第四節'][q - 1] : (q === 5 ? '延長賽' : '延長賽 ' + (q - 4));
 const setTxt = (id, v) => { const e = $(id); if (e._v !== v) { e._v = v; e.textContent = v; } };
@@ -35,7 +33,7 @@ function updateHUD() {
   const solo = ['three', 'dunk', 'practice', 'tutorial'].includes(S.mode) && S.phase !== 'title'; if (solo) { setTxt('b1t', '投籃'); setTxt('b1s', '按住·最高點放開'); } setTxt('b2', offense ? '傳球' : '抄截'); setTxt('b4', offense ? (ctrl && ctrl.post ? '腳步' : (ctrl && distB(ctrl) < 4.6 && S.fc ? '背打' : '招式')) : solo ? '招式' : '換人');
   $('replayTag').style.display = S.phase === 'replay' ? 'block' : 'none';
   const clutch = S.mode !== 'three' && S.mode !== 'dunk' && S.quarter >= 4 && S.clock <= S.qlen / 4 && Math.abs(S.score[0] - S.score[1]) <= 5 && ['live', 'dead', 'inbound', 'ft'].includes(S.phase);
-  if (clutch !== S.clutch) { S.clutch = clutch; sfx.setCrowd(clutch ? 0.17 : 0.09); if (clutch) say('比賽進入關鍵時刻！', 2); }
+  if (clutch !== S.clutch) { S.clutch = clutch; sfx.setCrowd(clutch ? 0.17 : 0.09); if (clutch) cast(['clutch'], { pri: 3, ttl: 4, then: [SIDE(['kc'], 0.6)] }); }
   if (S.mode === 'three' || S.mode === 'dunk') updateContestHUD();
 }
 

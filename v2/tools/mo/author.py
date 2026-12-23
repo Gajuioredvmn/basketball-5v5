@@ -141,17 +141,18 @@ def leg_to(D, hips, side, tgt, pole, w):   # 腳踝放到 tgt、膝蓋朝 pole�
     D[:, iu] = qnorm(qmul(np.concatenate([ax * np.sin(ang / 2)[:, None], np.cos(ang / 2)[:, None]], 1), D[:, iu])); A = Ph + dh * ds; sh = unit(A - K); fz = unit(f - sh * np.sum(f * sh, 1, keepdims=True)); qs = rotmat_q(unit(np.cross(-sh, fz)), -sh, fz); D[:, il] = qslerp(qnorm(qmul(qbetween(qrot(D[:, il], B([0, -1, 0])), A - K), D[:, il])), qcont(qs), W); return D
 def sbk(o):   # 後撤步：左腳頂住往後跳開 → 右腳先落地、左腳跟上併成與肩同寬的蹲低姿勢，左手擋開防守者，球大力一拍拉回右側
     n = len(o.D); hd0 = heading(o.D)[14]; hd1 = heading(o.D)[-1]; fw = np.array([np.sin(hd1), 0, np.cos(hd1)]); lt = np.array([np.cos(hd1), 0, -np.sin(hd1)]); P = fkD(o.D, o.hips); up = np.array([0, 1.0, 0])
-    ra = P[18, BI['RFoot']].copy(); ha = P[:, BI['LFoot']].copy(); land = ra + lt * .40 + fw * .10; land[1] = P[0, BI['LFoot'], 1]   # 左腳落點
+    ra = P[18, BI['RFoot']].copy(); ha = P[:, BI['LFoot']].copy(); land = ra + lt * .40 + fw * .10; land[1] = .145; dl = P[3, BI['LFoot'], 1] - .145; ha[:, 1] -= dl   # 左腳落點（這段生成動作的左腳整體偏高，一起放低）
     a, b = 11, 18; tk = np.clip((np.arange(n) - a) / (b - a), 0, 1); u = tk * tk * (3 - 2 * tk); la = ha * (1 - u[:, None]) + land * u[:, None]; la[:, 1] = np.where(np.arange(n) < b, np.maximum(ha[:, 1] * (1 - u) + land[1] * u, land[1]), land[1])
     c = 14; v0 = (o.hips[c] - o.hips[c - 2]) / 2; H1 = (ra + land) / 2 - fw * .10; T = 9.0; hp = o.hips.copy()   # 骨盆：順著往後的速度滑過腳上方後停住，膝蓋吸收
     for k in range(c, n):
         t = min(1, (k - c) / T); h00, h10, h01 = 2 * t ** 3 - 3 * t ** 2 + 1, t ** 3 - 2 * t ** 2 + t, -2 * t ** 3 + 3 * t ** 2; hp[k] = o.hips[c] * h00 + v0 * T * h10 + H1 * h01
     hp[:, 1] = np.where(np.arange(n) < c, o.hips[:, 1], PI([c - 1, c, c + 3, c + 6, c + 10, n + 2], [o.hips[c - 1, 1], o.hips[c, 1], .775, .745, .77, .80])(np.clip(np.arange(n), c - 1, n)))
-    rt = P[:, BI['RFoot']].copy(); rt[c + 1:] = P[c + 1:19, BI['RFoot']].mean(0) if c + 1 < 19 else ra; sw = np.clip((np.arange(n) - 10) / 7, 0, 1); sw = sw * sw * (3 - 2 * sw); D = leg_to(o.D, hp, 'R', rt, fw - lt * .25, sw * .8); D = leg_to(D, hp, 'L', la, fw + lt * .25, sw)
-    # 左腳掌：落地後放平、腳尖微微朝外
-    f = hd1 + .22; q = np.array([0, np.sin(f / 2), 0, np.cos(f / 2)]); flat = qnorm(qmul(q, qmul(np.array([0, -np.sin(heading(o.D)[0] / 2), 0, np.cos(heading(o.D)[0] / 2)]), o.D[0, BI['LFoot']]))); w = np.clip((np.arange(n) - 12) / 6, 0, 1); w = w * w * (3 - 2 * w)
-    for b_ in ('LFoot', 'LToe'):
-        if b_ in BI and BI[b_] < 22: D[:, BI[b_]] = qslerp(D[:, BI[b_]], np.broadcast_to(flat, (n, 4)).copy(), w[:, None])
+    rt = P[:, BI['RFoot']].copy(); tq = np.clip((np.arange(n) - 13) / 4, 0, 1)[:, None]; tq = tq * tq * (3 - 2 * tq); fr = P[16, BI['RToe']] - np.array([np.sin(hd1 - .20), 0, np.cos(hd1 - .20)]) * float(np.hypot(OFF[BI['RToe']][0], OFF[BI['RToe']][2])); fr[1] = .145; rt = rt * (1 - tq) + fr * tq; rt[18:] = fr; sw = np.clip((np.arange(n) - 10) / 7, 0, 1); sw = sw * sw * (3 - 2 * sw); D = leg_to(o.D, hp, 'R', rt, fw - lt * .25, sw * .8); D = leg_to(D, hp, 'L', la, fw + lt * .25, sw)
+    # 腳掌：落地後放平（右腳先、左腳後），腳尖微微朝外；踩著時腳踝固定在 14.5 公分高
+    for sd, a0, a1, ya in (('R', 13, 17, hd1 - .20), ('L', 12, 18, hd1 + .22)):
+        w = np.clip((np.arange(n) - a0) / (a1 - a0), 0, 1); w = w * w * (3 - 2 * w); fl = np.broadcast_to(np.array([0, np.sin(ya / 2), 0, np.cos(ya / 2)]), (n, 4)).copy()
+        for b_ in (sd + 'Foot', sd + 'Toe'):
+            if b_ in BI and BI[b_] < D.shape[1]: D[:, BI[b_]] = qslerp(D[:, BI[b_]], qcont(fl), w[:, None])
     o.D, o.hips = D, hp; o.K = o.K.copy(); o.K[c:, 1] = True; o.K[b:, 0] = True; o.K[8:b, 0] = False
     R = [H(0, .30, .36, .84), H(3, .34, .46, .66), H(7, .40, .36, .74), H(11, .44, .20, .80), H(15, .42, .10, .82, (-.4, -.9, 0)), H(20, .34, .20, .86, (-.45, -.88, 0)), H(25, .28, .30, .88)]
     L = [H(0, .26, .28, 1.02, (-.5, -.3, .8), (-.3, .4, .9)), H(5, .20, .44, 1.12, (-.3, -.2, .9), (-.5, .5, .7)), H(10, .24, .42, 1.10, (-.4, -.3, .85), (-.4, .4, .8)), H(17, .28, .30, 1.0, (-.7, -.4, .5), (-.1, .2, .95)), H(24, .22, .30, .98, (-.9, -.2, .3), (0, .1, 1))]

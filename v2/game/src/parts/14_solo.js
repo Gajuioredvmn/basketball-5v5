@@ -28,10 +28,11 @@ const TUT = [
   { text: '教學完成！之後可以在主畫面選「練習」自由練習。', done: (p, t) => t.t > 5 },
 ];
 function tutEv(k) { if (S.tut) S.tut.ev[k] = true; }
-function tutStep(i) { const t = S.tut; t.i = i; t.t = 0; t.ev = {}; t.atRing = false; t.sprinted = false; const st = TUT[i]; t.text = st.text; say(st.text, 3); if (st.ring) { const w = toWorld(0, st.ring[0], st.ring[1]); tutRing.position.set(w.x, 0.02, w.z); tutRing.visible = true; } else tutRing.visible = false; }
+function tutStep(i) { const t = S.tut; t.i = i; t.t = 0; t.ev = {}; t.atRing = false; t.sprinted = false; const st = TUT[i]; t.text = st.text; cast(['tut.' + i], { pri: 6.5, ttl: 3, v: 'A', txt: st.text }); if (st.ring) { const w = toWorld(0, st.ring[0], st.ring[1]); tutRing.position.set(w.x, 0.02, w.z); tutRing.visible = true; } else tutRing.visible = false; }
 function startPractice(tutorial) {
+  pbpReset(); booth(false); if (tutorial) voLoad('A_t');
   S.mode = tutorial ? 'tutorial' : 'practice'; const p = roster[0][2]; soloSetup(p); $('chud').style.display = 'none'; const w = toWorld(0, 8.0, 0); setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.phase = 'practice'; S.pr = { idle: 0, ret: null, makes: 0 }; S.tut = null;
-  if (tutorial) { S.tut = { i: 0, t: 0, ev: {} }; tutStep(0); } else say('自由練習：投籃、運球、灌籃都可以，球會自動回到你手上。', 2);
+  if (tutorial) { S.tut = { i: 0, t: 0, ev: {} }; tutStep(0); } else cast(['prac'], { pri: 6, ttl: 3 });
 }
 function practiceScored() { const sh = ball.shot; if (!sh || S.pr.counted === sh) return; S.pr.counted = sh; sfx.swish(); if (ball.hRec) ball.hRec.made = true; if (sh.kind === 'dunk') { sfx.slam(); buzz(60); } if (sh.three) tutEv('three'); if (sh.kind === 'layup') tutEv('layup'); if (sh.kind === 'dunk') tutEv('dunk'); }
 function updatePractice(dt) {
@@ -39,30 +40,30 @@ function updatePractice(dt) {
   if (pr.ret) { const R = pr.ret; R.t += dt; const u = Math.min(1, R.t / R.T), to = chest(p); ball.pos.lerpVectors(R.from, to, u); ball.pos.y += Math.sin(u * Math.PI) * 1.2; if (u >= 1) { pr.ret = null; giveSoloBall(p); } }
   else { stepBall(dt); if (ball.holder !== p && ball.state !== 'pass' && !p.action) { const grab = ball.state !== 'shot' && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 0.6 && ball.pos.y < 2.3; if (grab) giveSoloBall(p); else { const settled = ball.pos.y < 0.5 || Math.abs(ball.pos.x) > HX || Math.abs(ball.pos.z) > HZ; pr.idle = settled ? pr.idle + dt : 0; if (pr.idle > 0.9) { pr.idle = 0; ball.state = 'dead'; ball.vel.set(0, 0, 0); pr.ret = { from: ball.pos.clone(), t: 0, T: 0.75 }; } } } }
   const t = S.tut; if (!t) return; t.t += dt; if (tutRing.visible) { tutRing.material.opacity = 0.55 + Math.sin(t.t * 5) * 0.25; if (hyp(p.pos.x - tutRing.position.x, p.pos.z - tutRing.position.z) < 0.8) t.atRing = true; } if (p.sprint) t.sprinted = true; if (t.i === 1 && !t.sprinted) t.atRing = false;
-  if (t.wait > 0) { t.wait -= dt; if (t.wait <= 0) { if (t.i + 1 < TUT.length) tutStep(t.i + 1); else tutDone(); } return; } if (TUT[t.i].done(p, t)) { sfx.cheer(0.4); if (t.i + 1 < TUT.length) say(pick(['很好！', '漂亮！', '做得好！']), 3); t.wait = 1.6; tutRing.visible = false; }
+  if (t.wait > 0) { t.wait -= dt; if (t.wait <= 0) { if (t.i + 1 < TUT.length) tutStep(t.i + 1); else tutDone(); } return; } if (TUT[t.i].done(p, t)) { sfx.cheer(0.4); if (t.i + 1 < TUT.length) cast(['good'], { pri: 7, ttl: 1 }); t.wait = 1.6; tutRing.visible = false; }
 }
 function tutDone() { S.tut = null; $('sub').className = ''; S.mode = 'practice'; $('brkTitle').textContent = '教學完成'; $('brkSub').textContent = '接下來可以自由練習，或回主畫面開始比賽'; $('brkStats').innerHTML = ''; $('brkBtn').textContent = '自由練習'; $('brkBtn2').style.display = ''; S.practiceDone = true; $('brk').classList.add('show'); }
 function startThree() {
-  S.mode = 'three'; buildRacks(); const p = roster[0][1]; soloSetup(p); S.c3 = { rack: 0, k: 0, t: 60, score: 0, wait: 0, moving: false, intro: 2.2 };
+  S.mode = 'three'; pbpReset(); booth(false); buildRacks(); const p = roster[0][1]; soloSetup(p); S.c3 = { rack: 0, k: 0, t: 60, score: 0, wait: 0, moving: false, intro: 2.2 };
   RACK_UV.forEach(([u, v], i) => { const w = toWorld(0, u + 0.35, v), a = Math.atan2(w.x - BASKET_X, w.z), r = racks[i], sd = 1; r.visible = true; r.position.set(w.x + Math.cos(a) * 1.05 * sd, 0, w.z - Math.sin(a) * 1.05 * sd); r.rotation.y = a + Math.PI / 2; r.userData.balls.forEach(b => b.visible = true); });
-  const w = toWorld(0, ...RACK_UV[0]); setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); racks[0].userData.balls[0].visible = false; S.phase = 'contest3'; msg('三分大賽　60 秒', 'big');
+  const w = toWorld(0, ...RACK_UV[0]); setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); racks[0].userData.balls[0].visible = false; S.phase = 'contest3'; cast(['c3go'], { pri: 6, ttl: 3 });
 }
 function contest3Next() { const c = S.c3, p = ctrl; c.k++; if (c.k >= 5) { c.k = 0; c.rack++; if (c.rack >= 5) return endContest(); c.moving = true; p.scripted = toWorld(0, ...RACK_UV[c.rack]); ball.state = 'dead'; ball.holder = null; ball.pos.set(0, -5, 0); return; } rackBall(p); }
 function rackBall(p) { const c = S.c3, b = racks[c.rack].userData.balls[c.k], v = V3(); b.getWorldPosition(v); b.visible = false; const f = chest(p); ball.pos.copy(v.lerp(f, 0.55)); giveSoloBall(p); }
 function updateContest3(dt) {
-  const c = S.c3, p = ctrl; if (c.intro > 0) { c.intro -= dt; if (c.intro <= 0) msg('開始！'); updatePlayers(dt); stepBall(dt); return; } c.t -= dt; if (c.t <= 0) { c.t = 0; return endContest(); }
+  const c = S.c3, p = ctrl; if (c.intro > 0) { c.intro -= dt;  updatePlayers(dt); stepBall(dt); return; } c.t -= dt; if (c.t <= 0) { c.t = 0; return endContest(); }
   if (c.moving) { const tg = p.scripted; if (hyp(tg.x - p.pos.x, tg.z - p.pos.z) < 0.35 && speedOf(p) < 0.9) { c.moving = false; p.scripted = null; rackBall(p); } }
   else if (ball.holder === p && !p.action) { const face = Math.abs(wrap(p.facing - dirTo(p, BASKET_X, 0))) < 0.5; if ((inp.b1Down || (AUTO && p.holdT > 0.4)) && face) startShot(p); }
   else if (ball.state === 'shot' || ball.state === 'loose') { c.wait += dt; if ((c.scoredThis || c.wait > 1.5 || (ball.missed && ball.pos.y < 2.4)) && !p.action) { c.wait = 0; c.scoredThis = false; contest3Next(); } }
   updatePlayers(dt); stepBall(dt);
 }
-function contest3Scored() { const c = S.c3; if (c.scoredThis) return; const pts = c.k === 4 ? 2 : 1; c.score += pts; c.scoredThis = true; sfx.swish(); sfx.cheer(pts === 2 ? 0.8 : 0.4); buzz(20); if (pts === 2) say('彩球命中，加兩分', 1); }
-function startDunk() { S.mode = 'dunk'; const p = roster[0][2]; soloSetup(p); S.cd = { n: 0, total: 0, style: 'two', state: 'ready', t: 0, results: [] }; resetDunker(p); S.phase = 'contestD'; msg('灌籃大賽　共 3 次', 'big'); }
+function contest3Scored() { const c = S.c3; if (c.scoredThis) return; const pts = c.k === 4 ? 2 : 1; c.score += pts; c.scoredThis = true; sfx.swish(); sfx.cheer(pts === 2 ? 0.8 : 0.4); buzz(20); if (pts === 2) cast(['c3ball'], { pri: 6, ttl: 0.6 }); else cast(['in3', 'good'], { pri: 5, ttl: 0.2, pr: 0.35, cd: 4 }); }
+function startDunk() { S.mode = 'dunk'; pbpReset(); booth(false); const p = roster[0][2]; soloSetup(p); S.cd = { n: 0, total: 0, style: 'two', state: 'ready', t: 0, results: [] }; resetDunker(p); S.phase = 'contestD'; cast(['cdgo'], { pri: 6, ttl: 3 }); }
 function resetDunker(p) { const w = toWorld(0, 9.2, rand(-2.5, 2.5)); if (p.A.an.act) p.A.an.endAct(); p.A.an.pin = null; p.A.reach[0] = p.A.reach[1] = null; p.action = null; p.dunk = null; p.released = false; setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.cd.state = 'ready'; S.cd.t = 0; CAM.cut = true; }
 function updateDunk(dt) {
   const c = S.cd, p = ctrl; c.t += dt;
-  if (c.state === 'ready') { if (inp.b4Down) { const ks = Object.keys(DUNKS); c.style = ks[(ks.indexOf(c.style) + 1) % ks.length]; say(DUNKS[c.style][0], 1); }
-    if (inp.b1Down && ball.holder === p && !p.action) { const d = distB(p), sp = speedOf(p); if (d > 5.2) say('太遠了，再靠近一點', 1); else { c.quality = (d >= 2.6 && d <= 4.6 ? 0.4 : d < 1.8 ? -0.8 : -0.1) + clamp((sp - 4.0) * 0.2, -0.6, 0.4); p.forceStyle = c.style; p.forceMake = d >= 1.4 && Math.random() < (c.style === '360' ? 0.82 : c.style === 'windmill' ? 0.88 : 0.95); if (d < 1.9) standDunk(p); else runDunk(p); c.state = 'air'; c.t = 0; } } }
+  if (c.state === 'ready') { if (inp.b4Down) { const ks = Object.keys(DUNKS); c.style = ks[(ks.indexOf(c.style) + 1) % ks.length]; cast(['sty.' + ks.indexOf(c.style)], { pri: 5, ttl: 0.4, txt: DUNKS[c.style][0] }); }
+    if (inp.b1Down && ball.holder === p && !p.action) { const d = distB(p), sp = speedOf(p); if (d > 5.2) cast(['cdfar'], { pri: 5, ttl: 0.5, cd: 2 }); else { c.quality = (d >= 2.6 && d <= 4.6 ? 0.4 : d < 1.8 ? -0.8 : -0.1) + clamp((sp - 4.0) * 0.2, -0.6, 0.4); p.forceStyle = c.style; p.forceMake = d >= 1.4 && Math.random() < (c.style === '360' ? 0.82 : c.style === 'windmill' ? 0.88 : 0.95); if (d < 1.9) standDunk(p); else runDunk(p); c.state = 'air'; c.t = 0; } } }
   else if (c.state === 'air') { if (c.t > 1.8 && !p.action && (ball.state !== 'shot' || ball.pos.y < 1.5)) judgeDunk(c.made); } else if (c.state === 'judge' && c.t > 3.2) { $('judges').classList.remove('show'); if (c.n >= 3) return endContest(); resetDunker(p); }
   updatePlayers(dt); stepBall(dt);
 }
@@ -72,7 +73,7 @@ function judgeDunk(made) {
   $('judges').innerHTML = `<div class="jt">${made ? DUNKS[c.style][0] : '沒灌進'}</div><div class="jc">${scores.map(v => `<b class="${v === 10 ? 'ten' : ''}">${v}</b>`).join('')}</div><div class="js">${sum} 分</div>`; $('judges').classList.add('show'); if (made) { sfx.cheer(sum >= 45 ? 1 : 0.6); stage.cheer(sum >= 45 ? 1 : 0.5); } else sfx.groan();
 }
 function endContest() {
-  const three = S.mode === 'three', score = three ? S.c3.score : S.cd.total, key = three ? 'best3' : 'bestD', best = Math.max(store.get(key, 0), score); store.set(key, best); const lv = [0.85, 1, 1.12][S.diff], rivals = three ? [0, 1, 2].map(() => Math.round(rand(13, 22) * lv)) : [0, 1, 2].map(() => Math.round(rand(110, 135) * lv)), all = [{ n: `你（${ctrl.name}）`, s: score, me: true }, ...rivals.map((s, i) => ({ n: `對手 ${i + 1}`, s }))].sort((a, b) => b.s - a.s), rank = all.findIndex(x => x.me) + 1;
+  const three = S.mode === 'three'; if (three) cast(['c3end'], { pri: 7, ttl: 2 }); const score = three ? S.c3.score : S.cd.total, key = three ? 'best3' : 'bestD', best = Math.max(store.get(key, 0), score); store.set(key, best); const lv = [0.85, 1, 1.12][S.diff], rivals = three ? [0, 1, 2].map(() => Math.round(rand(13, 22) * lv)) : [0, 1, 2].map(() => Math.round(rand(110, 135) * lv)), all = [{ n: `你（${ctrl.name}）`, s: score, me: true }, ...rivals.map((s, i) => ({ n: `對手 ${i + 1}`, s }))].sort((a, b) => b.s - a.s), rank = all.findIndex(x => x.me) + 1;
   S.phase = 'over'; S.contestOver = true; racks.forEach(r => r.visible = false); $('brkTitle').textContent = rank === 1 ? `🏆 ${three ? '三分大賽' : '灌籃大賽'}冠軍！` : `${three ? '三分大賽' : '灌籃大賽'}　第 ${rank} 名`; $('brkSub').textContent = `你的分數 ${score}　個人最佳 ${best}`;
   $('brkStats').innerHTML = '<table class="tm">' + all.map((x, i) => `<tr><th>${i + 1}</th><td style="text-align:left${x.me ? ';color:#ffd34d;font-weight:800' : ''}">${x.n}</td><td>${x.s}</td></tr>`).join('') + '</table>'; $('brkBtn').textContent = '再來一次'; $('brkBtn2').style.display = 'inline-block'; $('brk').classList.add('show'); sfx.buzzer(); if (rank === 1) sfx.cheer(1);
 }

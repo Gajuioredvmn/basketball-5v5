@@ -1,7 +1,7 @@
 
 // ================= 出手與球物理 =================
 function notifyShot(shooter) { for (const q of opp(shooter)) { if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = A ? secTo(A, A.ev.rel ? 'rel' : 'apex') : 0.5; q.contestT = Math.max(0.03, rel - 0.42 + rand(0.0, 0.16) * D().react); q.contestOf = shooter; } } }
-function meterFlash(kind) { S.meterHold = 0.55; if (kind === 'perfect') { sfx.perfect(); buzz(35); } else buzz(12); const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
+function meterFlash(kind) { S.meterHold = 0.55; if (kind === 'perfect') { sfx.perfect(); buzz(35); if (S.phase !== 'live' && S.phase !== 'ft') cast(['perfect'], { pri: 4, ttl: 0.2, pr: 0.45, cd: 6 }); } else buzz(12); const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
 // 出手落點（相對籃框中心，單位公尺；數值用彈跳模擬挑過）：進球＝空心或打後框滾進；沒進＝短打前框、長打後框、偏左右
 function aimShot(tgt, toS, perp, d, make, perfect, err) {
   const go = (along, side) => tgt.addScaledVector(toS, -along).addScaledVector(perp, side), sg = Math.random() < 0.5 ? 1 : -1; // along>0＝長
@@ -31,10 +31,10 @@ function releaseShot(p) {
   else if (make) { tgt.x += rand(-0.03, 0.03); tgt.z += rand(-0.03, 0.03); }
   else { const r = Math.random(), m = kind === 'layup' ? rand(0.26, 0.34) : rand(0.335, 0.385); if (r < 0.45) tgt.addScaledVector(toShooter, kind === 'layup' ? m : rand(0.24, 0.3)); else if (r < 0.8) tgt.addScaledVector(toShooter, -m); else tgt.addScaledVector(perp, (kind === 'layup' ? m : rand(0.2, 0.25)) * (Math.random() < 0.5 ? 1 : -1)); }
   S.stats[p.team].fga++; p.st.fga++; if (three) { S.stats[p.team].tpa++; p.st.tpa++; } ball.hRec = { team: p.team, num: p.num, dep: HX - p.pos.x * s, v: p.pos.z * s, three, made: false }; (S.shots = S.shots || []).push(ball.hRec);
-  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, make, buzzer: S.clock < 1.2, glow: user && p.shotGrade === 'perfect' }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5;
+  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, make, cd, buzzer: S.clock < 1.2, glow: user && p.shotGrade === 'perfect' }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5;
   if (kind === 'dunk') {
     ball.pos.set(bx + clamp(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + 0.06), clamp(from.z, -0.1, 0.1)); ball.vel.set((bx - ball.pos.x) * 3, make ? -7 : 2.4, -ball.pos.z * 3); if (!make) ball.vel.addScaledVector(toShooter, 2.6); ball.prevY = ball.pos.y;
-    if (make) say(p.dunk ? pick([DUNKS[p.dunk.style][0] + '！', '一記' + DUNKS[p.dunk.style][0] + '！']) : '灌籃！', 2); sfx.rim(1); sfx.board(1); if (make) sfx.cheer(1); stage.cheer(1); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p);
+    pbpDunk(p, make, p.oopGo); p.oopGo = false; sfx.rim(1); sfx.board(1); if (make) sfx.cheer(1); stage.cheer(1); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p);
   } else if (kind === 'layup') { const hl = hyp(from.x - bx, from.z); ball.vel.copy(launch(from, tgt, hl < 0.5 ? 0.22 : 0.34)); if (hl > 0.55 && Math.abs(from.z) > 0.25 && Math.abs(from.x) < BOARD_X - 0.1 && make && Math.random() < 0.6) bankShot(from, s); }
   else if (kind === 'hook') ball.vel.copy(launch(from, tgt, 0.75)); else ball.vel.copy(launch(from, tgt, 0.95 + 0.115 * d));
   if (fouled) callFoul(nd, p, 'shoot', three ? 3 : 2);
@@ -72,11 +72,11 @@ function stepBall(dt) {
     const sh = ball.shot; sh.t += dt;
     for (const q of opp(sh.shooter)) { if (!airborne(q) || sh.tried.has(q)) continue; const hd = topHand(q), dH = hd.distanceTo(ball.pos);
       if (sh.t > 0.3 && ball.vel.y < 0 && !ball.missed && ball.pos.y > RIM_H + 0.08 && dH < 0.3 && hyp(ball.pos.x - basketX(sh.team), ball.pos.z) < 1.6) { sh.tried.add(q); goaltend(sh, q); return; }
-      if (sh.t < 0.4 && dH < 0.36) { sh.tried.add(q); if (Math.random() < 0.5 * q.blk * (sh.kind === 'dunk' ? 0.35 : sh.kind === 'layup' ? 0.7 : 1)) { const bx = basketX(sh.team), away = V3(ball.pos.x - bx, 0, ball.pos.z).normalize(); ball.vel.set(away.x * rand(3, 5) + rand(-2, 2), rand(0, 2.2), away.z * rand(3, 5) + rand(-2, 2)); ball.state = 'loose'; ball.missed = true; ball.lastTeam = q.team; S.stats[q.team].blk++; q.st.blk++; msg('火鍋！', 'big'); sfx.board(0.8); sfx.oh(); if (q.team === 0) buzz(40); break; } } }
+      if (sh.t < 0.4 && dH < 0.36) { sh.tried.add(q); if (Math.random() < 0.5 * q.blk * (sh.kind === 'dunk' ? 0.35 : sh.kind === 'layup' ? 0.7 : 1)) { const bx = basketX(sh.team), away = V3(ball.pos.x - bx, 0, ball.pos.z).normalize(); ball.vel.set(away.x * rand(3, 5) + rand(-2, 2), rand(0, 2.2), away.z * rand(3, 5) + rand(-2, 2)); ball.state = 'loose'; ball.missed = true; ball.lastTeam = q.team; S.stats[q.team].blk++; q.st.blk++; pbpBlock(q); sfx.board(0.8); sfx.oh(); if (q.team === 0) buzz(40); break; } } }
   }
   if (ball.state === 'pass') {
     const ps = ball.pass; ps.t += dt;
-    for (const q of opp(ps.from)) { if (ps.tried.has(q)) continue; if (hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < 0.6 && ball.pos.y < q.reach + 0.1 + q.jy) { ps.tried.add(q); if (Math.random() < 0.12 * q.def / (ps.from.pass || 1) * (q.team === 1 ? D().steal : 1)) { S.stats[q.team].stl++; q.st.stl++; S.stats[ps.from.team].tov++; ps.from.st.tov++; msg('抄截！'); sfx.steal(); sfx.oh(); giveBall(q, 'steal'); return; } } }
+    for (const q of opp(ps.from)) { if (ps.tried.has(q)) continue; if (hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < 0.6 && ball.pos.y < q.reach + 0.1 + q.jy) { ps.tried.add(q); if (Math.random() < 0.12 * q.def / (ps.from.pass || 1) * (q.team === 1 ? D().steal : 1)) { S.stats[q.team].stl++; q.st.stl++; S.stats[ps.from.team].tov++; ps.from.st.tov++; pbpSteal(q, true); sfx.steal(); sfx.oh(); giveBall(q, 'steal'); return; } } }
     const t = ps.to; if (ps.lob) { if (airborne(t) && topHand(t).distanceTo(ball.pos) < 0.42) { oopCatch(t); return; } } else { const near = chest(t).distanceTo(ball.pos), left = ps.T - ps.t; if (near < 0.62 || (left < 0.02 && near < 0.95)) { giveBall(t, 'pass'); return; } for (const o of teams[ps.from.team]) if (o !== t && o !== ps.from && ps.t > ps.T && chest(o).distanceTo(ball.pos) < 0.6) { giveBall(o, 'pass'); return; } }
     if (ps.t > ps.T + 0.45) ball.state = 'loose';
   }
@@ -85,7 +85,7 @@ function stepBall(dt) {
 const chest = p => p.A ? V3(p.A.body.P[BN.UpperChest * 3] + Math.sin(p.facing) * 0.28, p.A.body.P[BN.UpperChest * 3 + 1] - 0.12, p.A.body.P[BN.UpperChest * 3 + 2] + Math.cos(p.facing) * 0.28) : V3(p.pos.x, 1.3 * p.scale, p.pos.z);
 const _th = [new Float32Array(3), new Float32Array(3)];
 function topHand(p) { p.A.palm(0, _th[0]); p.A.palm(1, _th[1]); const h = _th[0][1] > _th[1][1] ? _th[0] : _th[1]; return V3(h[0], h[1] + 0.06, h[2]); }
-function oopCatch(t) { const o = t.oop; t.oop = null; giveBall(t, 'pass'); msg('空中接力！', 'big'); t.oopGo = true; const e = t.act; if (e) { dunkFromAir(t, o); } }
+function oopCatch(t) { const o = t.oop; t.oop = null; giveBall(t, 'pass'); t.oopGo = true; const e = t.act; if (e) { dunkFromAir(t, o); } }
 // 抓球：搶籃板動作在「抓到」那一格由動作決定；其餘情況手搆得到就抓
 function tryGrab() {
   if (S.phase === 'ft' || S.pendingFT) return; if (ball.state === 'shot' && !(ball.missed && ball.vel.y < 0) && ball.pos.y > 2.0) return; if (S.phase !== 'live' && S.phase !== 'tipoff') return;

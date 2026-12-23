@@ -236,7 +236,7 @@ function updateScreens(dt) {
         const screener = cands.sort((a, b) => hyp(a.pos.x - h.pos.x, a.pos.z - h.pos.z) - hyp(b.pos.x - h.pos.x, b.pos.z - h.pos.z))[0];
         const side = h.pos.z > 0 ? -1 : 1; // 往球場中間擋
         sc = S.screen[t] = { screener, handler: h, stage: 'set', t: 0, spot: new THREE.Vector3(g.pos.x, 0, g.pos.z + side * 0.7) };
-        S.screenCD[t] = rand(7, 11);
+        S.screenCD[t] = rand(7, 11); cast(['pnr'], { pri: 2, ttl: 0.8, pr: 0.5, cd: 16 });
         if (t === 0 && isUser(h)) showShotLabel('隊友上來擋拆', true);
       }
     }

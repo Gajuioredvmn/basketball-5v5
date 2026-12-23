@@ -129,9 +129,6 @@ function buildSides(scene, U, crowdTex) {
   U.chairs = [0, 1].map(t => { const m = new THREE.InstancedMesh(bg, M({ color: 0x333333, roughness: .7 }), 8), o = new THREE.Object3D(); for (let i = 0; i < 8; i++) { o.position.set((t ? 1 : -1) * (4.2 + i * .78), 0, -(HZ + 2.25)); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.layers.enable(1); scene.add(m); return m; });
   // 飲料桶、毛巾
   for (const s of [-1, 1]) { const c = add(new THREE.CylinderGeometry(.2, .18, .52, 20), M({ color: 0xe8641b, roughness: .5 }), s * 10.55, .72, -(HZ + 2.3)); c.receiveShadow = true; add(new THREE.CylinderGeometry(.21, .21, .06, 20), M({ color: 0xf5f5f5, roughness: .5 }), s * 10.55, 1.0, -(HZ + 2.3)); add(new THREE.BoxGeometry(.6, .46, .5), dark, s * 10.55, .23, -(HZ + 2.3)); }
-  // 記錄台人員、底線攝影記者（去背照片）
-  const t = new THREE.Texture(crowdTex); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; t.needsUpdate = true; const bill = (k, x, y, z, ry, fl = 1) => { const [u, v, w, h] = k, W = w / 158, H = h / 158, g = new THREE.PlaneGeometry(W, H).translate(0, H / 2, 0), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (u + (fl > 0 ? uv.getX(i) : 1 - uv.getX(i)) * w) / 2048, (v + (1 - uv.getY(i)) * h) / 1024); const o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: .45, side: THREE.DoubleSide })); o.position.set(x, y, z); o.rotation.y = ry; o.layers.enable(1); scene.add(o); };
-  [0, 1, 2, 3, 1].forEach((k, i) => bill(CROWD.off[k], -2.6 + i * 1.3, .62, tz - .42, 0, i % 2 ? -1 : 1)); for (const s of [-1, 1]) [[1.75, 0, 1], [2.75, 1, -1], [6.2, 0, -1], [-6.6, 1, 1]].forEach(([z, k, f]) => bill(CROWD.cam[k], s * (HX + 2.05), 0, z, -s * Math.PI / 2 + s * (z > 0 ? .3 : -.3), f));
 }
 
 // ---------- 天花板燈具 ----------
