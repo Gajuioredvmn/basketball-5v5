@@ -121,7 +121,7 @@ function callFoul(def, off, kind, nShots) {
 }
 function violation(text) { sfx.whistle(); faceEvent('viol', ball.holder); pbpViolation(text); const t = S.poss; refSignal(/走步|兩次運球/.test(text) ? 'travel' : 'viol', { dir: S.attack[1 - t] }); coachReact(t, pick(['cHead', 'gPalm', 'gDrop', 'wFace', 'aTurn', 'gHead']), 0.7); if (t >= 0) S.stats[t].tov++; const bp = ball.holder ? ball.holder.pos : ball.pos; if (ball.holder) ball.holder.st.tov++; deadBall({ team: 1 - t, kind: 'side', x: clamp(bp.x, -12, 12), z: (bp.z < 0 ? -1 : 1) * (HZ + 0.45) }, 1.3); }
 function startFT(shooter, n, keep) {
-  S.phase = 'ft'; S.pendingFT = null; const team = shooter.team, s = S.attack[team]; S.ft = { shooter, n, k: 0, t: 0, stage: 'setup', team, keep: !!keep }; S.poss = team; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.shot = null; ball.vel.set(0, 0, 0); ftToRef();
+  S.phase = 'ft'; S.pendingFT = null; const team = shooter.team, s = S.attack[team]; S.ft = { shooter, n, k: 0, t: 0, stage: 'setup', team, keep: !!keep }; S.poss = team; if (!S.rb) { if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.vel.set(0, 0, 0); } ball.shot = null; ftToRef();
   const laneZ = KEY_HALF + 0.42, spot = (u, z) => V3(s * (HX - u), 0, z), off = teams[team].filter(p => p !== shooter).sort((a, b) => b.role - a.role), def = teams[1 - team].slice().sort((a, b) => b.role - a.role);
   if (!keep) { def[0].ftSpot = spot(2.75, laneZ); def[1].ftSpot = spot(2.75, -laneZ); def[2].ftSpot = spot(4.75, laneZ); off[0].ftSpot = spot(3.75, -laneZ); off[1].ftSpot = spot(3.75, laneZ); } else { def[0].ftSpot = spot(9.5, 4); def[1].ftSpot = spot(9.5, -4); def[2].ftSpot = spot(10, 1); off[0].ftSpot = spot(9.8, -2.5); off[1].ftSpot = spot(9.8, 2.5); }
   def[3].ftSpot = spot(10.2, -3.2); def[4].ftSpot = spot(11.5, 2.4); off[2].ftSpot = spot(10.0, 4.6); off[3].ftSpot = spot(11.2, -4.4); shooter.ftSpot = V3(s * (FT_X - 0.35), 0, 0);
@@ -129,9 +129,9 @@ function startFT(shooter, n, keep) {
 }
 // 罰球的球：先回到底線裁判手上，等大家站好，裁判彈地傳給罰球的人
 const ftRef = () => refs.find(r => r.role === 1 && r.A && !r.hidden);
-function ftToRef() { S.ft.b = { from: ball.pos.clone(), t: 0, T: 0.75, has: false }; ball.state = 'dead'; ball.vel.set(0, 0, 0); }
+function ftToRef() { if (!S.rb) rbStart({ ft: true }); if (S.rb) { S.ft.b = { rb: true, from: ball.pos.clone(), t: 0, T: 0.75, has: false }; if (!ball.holder) ball.state = 'dead'; return; } S.ft.b = { from: ball.pos.clone(), t: 0, T: 0.75, has: false }; ball.state = 'dead'; ball.vel.set(0, 0, 0); }
 function ftBall(dt) {
-  const b = S.ft.b, r = ftRef(); if (!b) return true; if (!r) { S.ft.b = null; return true; } ball.vel.set(0, 0, 0);
+  const b = S.ft.b, r = ftRef(); if (!b) return true; if (!r) { S.ft.b = null; return true; } if (b.rb) { if (S.rb && !rbTick(dt)) return false; b.rb = false; b.from.copy(ball.pos); if (S.rb) { b.has = true; b.r = S.rb.r; S.rb = null; } } ball.vel.set(0, 0, 0);
   if (b.to) { b.t += dt; const u = Math.min(1, b.t / b.T), sh = S.ft.shooter, c = chest(sh), k = 0.56; ball.pos.set(lerp(b.from.x, c.x, u), u < k ? lerp(b.from.y, BALL_R, u / k) + Math.sin(u / k * Math.PI) * 0.12 : BALL_R + (c.y - BALL_R) * Math.sin((u - k) / (1 - k) * Math.PI / 2), lerp(b.from.z, c.z, u)); if (!b.bn && u >= k) { b.bn = true; sfx.bounce(0.5); } if (u < 1) return false; S.ft.b = null; return true; }
   if (!b.has) { b.t += dt; const u = Math.min(1, b.t / b.T), c = chest(r); ball.pos.set(lerp(b.from.x, c.x, u), lerp(b.from.y, c.y, u) + Math.sin(u * Math.PI) * 0.9, lerp(b.from.z, c.z, u)); if (u >= 1) { b.has = true; r.A.take(ball.pos.x, ball.pos.y, ball.pos.z, 'hold'); } return false; }
   const q = r.A.bl; ball.pos.set(q.x, q.y, q.z); return 'ref';
