@@ -8,19 +8,20 @@ function runDunk(p) {
   if (!K) {
     let L; const own = !style && sig(p, 'dD');
     if (own) { // 招牌灌籃；籃下有人就在空中拉桿再灌；沒人追的快攻偶爾秀大風車、背扣、轉身灌
-      const rg = rimGuard(p), cd = nearestOpp(p)[1], alone = !rg && cd > 2.6, base = Math.abs(p.pos.x - rim.x) < 1.6 && Math.abs(p.pos.z) > 1.6; L = [[own, rg ? 0.5 : 0], [sig(p, 'dE'), rg ? -0.5 : alone ? 0.1 : 0.55]]; if (alone && p.slash) L.push(['gd3', 0.25], ['gd4', 0.45]); if (base || (alone && Math.random() < 0.3)) L.push(['gd5', base ? -0.3 : 0.3]);
+      const rg = rimGuard(p), cd = nearestOpp(p)[1], alone = !rg && cd > 2.6, base = Math.abs(p.pos.x - rim.x) < 1.6 && Math.abs(p.pos.z) > 1.6; L = [[own, rg ? 0.4 : 0], [sig(p, 'dE'), rg ? -0.4 : alone ? 0.1 : 0.55]]; if (sig(p, 'dP')) L.push([sig(p, 'dP'), distB(p) < 2.7 || speedOf(p) < 3 ? -0.8 : 0.7]); if (alone && p.slash) L.push(['gd3', 0.25], ['gd4', 0.45]); if (base || (alone && Math.random() < 0.3)) L.push(['gd5', base ? -0.3 : 0.3]);
     } else L = (DCLIP[style || (style = Math.random() < 0.6 ? 'one' : 'two')]).map(n => [n, 0]);
     if (p.forceDK) L = [[sig(p, p.forceDK) || p.forceDK, 0]];
-    for (const [n, w] of L) { const U = glParam(n), j = db.by[n].j, mir = j ? (!!p.lefty) !== (Math.abs(lat) > 2.2 && (lat < 0) !== !!p.lefty && !U.two) : U.two ? lat < 0 : left !== !!U.left, P = pathPlan(p, n, mir, rim, U), c = P.cost + w + rand(0, 0.6); if (!K || c < K.c) K = { n, U, mir, P, c, style: style || (j ? j.lb : { gd3: 'windmill', gd4: '360', gd5: 'reverse' }[n]) || 'one' }; }
-  } else K.P = pathPlan(p, K.n, K.mir, rim, K.U);
-  const { n, U, mir, P } = K; p.dkpick = K; if (approach(p, P, () => runDunk(p))) return; p.dkpick = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, scale: clamp(P.sc, 0.72, 1.24), rate: U.rate }, K.style, P);
+    for (const [n, w] of L) { const U = glParam(n), j = db.by[n].j, mir = j ? (!!p.lefty) !== (Math.abs(lat) > 2.2 && (lat < 0) !== !!p.lefty && !U.two) : U.two ? lat < 0 : left !== !!U.left, P = dunkPlan(p, n, mir, rim, U), c = P.cost + w + rand(0, 0.6) + (distB(p) < 2.6 ? 0 : Math.max(0, clamp(speedOf(p) * 0.4, 0.6, 2.2) - P.F) * 2.2); if (!K || c < K.c) K = { n, U, mir, P, c, style: style || (j ? j.lb : { gd3: 'windmill', gd4: '360', gd5: 'reverse' }[n]) || 'one' }; }
+  } else K.P = dunkPlan(p, K.n, K.mir, rim, K.U);
+  const { n, U, mir, P } = K; p.dkpick = K; if (approach(p, P, () => runDunk(p))) return; p.dkpick = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, scale: clamp(P.sc, 0.72, 1.3), rate: U.rate }, K.style, P);
 }
+const dunkHs = (p, n, rate) => clamp(dunkHop(p, n, rate || 1), 0.85, 2.7), dunkPlan = (p, n, mir, rim, U) => pathPlan(p, n, mir, rim, U, flyPlan(p, n, dunkHs(p, n, U.rate), U.rate, true));
 function standDunk(p) { const own = sig(p, 'dS'), n = own || 'gd7', mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T = V3(s * BASKET_X + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale); p.forceStyle = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: own ? U.from[0] + 1 : 6, tgt: { x: T.x, z: T.z, yaw: yaw + U.yaw * D2R * sg }, rate: U.rate }, own ? db.by[n].j.lb : 'two', { T, ux, uz }); }
 // 要跳多高：讓扣下去那一格球真的在籃框上方（照這一段動作手的位置算，手往前伸、身體往前折就要跳更高）
 function dunkHop(p, name, spd, y = RIM_H + 0.18) { const c = db.by[name], an = p.A.an, o = db.ball(Math.round(c.s + c.i.rel), false, {}); if (!(o.y > 0.5)) return an.hopFor(name, 'rel', y - p.reach, spd); const a = an.hopLift(name, 'rel', 1, spd), b = Math.max(0.05, an.hopLift(name, 'rel', 2, spd) - a); return 1 + (y - o.y * p.A.k - a) / b; }
 function dunkGo(p, clip, o, style, P) {
-  const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), hs = clamp(dunkHop(p, clip, o.rate || 1), 0.85, 2.7), U = glOf(clip); p.shotKind = 'dunk'; p.released = false; p.sh = null;
-  const hand = !!U.left !== !!o.mir ? 0 : 1, two = !!U.two, A = act(p, 'dunk', clip, { ...o, key: 'rel', gain: 1.6, hs, on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; p.A.fix = null; p.A.rim = null; } }); A.maxWarp = 4; A.leap = 1.3;
+  const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), hs = dunkHs(p, clip, o.rate), U = glOf(clip); p.shotKind = 'dunk'; p.released = false; p.sh = null;
+  const hand = !!U.left !== !!o.mir ? 0 : 1, two = !!U.two, A = act(p, 'dunk', clip, { ...o, key: 'rel', gain: 1.6, hs, on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; p.A.fix = null; p.A.rim = null; } }); A.maxWarp = 4; A.leap = 2; if (P.tk) { A.fast = { to: A.ev.off, r: P.fast }; A.steer = 4; }
   p.dunk = { style, hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim };
   // 球跟著真人的手，快到籃框時修正到籃框正上方，再往下扣進去
   p.A.rim = { x: rim.x, y: RIM_H, z: 0, R: RIM_R + 0.009, w: 1 }; dunkFix(p, rim);
@@ -33,22 +34,23 @@ function dunkFix(p, rim) { const e = p.A.an.act.ev;   // 揮臂越來越快，�
 // ================= 傳球 =================
 function passTarget(p, dir) { let best = null, bs = 1e9; for (const t of teams[p.team]) { if (t === p) continue; const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = hyp(dx, dz); let s = d * 0.05; if (dir) { const a = Math.acos(clamp((dx * dir.x + dz * dir.z) / (d || 1), -1, 1)); s += a * 2.2; } if (s < bs) { bs = s; best = t; } } return best; }
 function passKind(p, to) {
-  const d = hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z); if (p.post || d > 10.5) return 'passO';
+  const d = hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z); if (handOff(p, to)) return 'passH'; if (p.post || d > 10.5) return 'passO';
   for (const q of opp(p)) { const ax = to.pos.x - p.pos.x, az = to.pos.z - p.pos.z, t = ((q.pos.x - p.pos.x) * ax + (q.pos.z - p.pos.z) * az) / (d * d); if (t > 0.2 && t < 0.8 && hyp(p.pos.x + ax * t - q.pos.x, p.pos.z + az * t - q.pos.z) < 1.1 && d < 8.5) return 'passB'; }
   return 'passC';
 }
-const PS = [['ps1', 2.5, -4], ['ps2', 10, 10], ['ps3', 10, -13]], PSO = ['gps1', 17, 18], PSL = ['gps3', 13, 22];
+const PS = [['ps1', 0.5, -4, 0.95], ['ps2', 7.5, 10, 1.05], ['ps3', 7.5, -13, 1.05]], PSO = ['gps1', 14, 18, 1.4], PSD = ['gps1', 8, 18, 1.6], PSL = ['gps3', 13, 22, 1.25];   // 片段、從第幾格切入、方向、速度：收球→推出去大約 0.27 秒
 function doPass(p, to, speed = 12.5) {
   if (!to || ball.holder !== p || p.action || !p.A) return; if (p.A.bl.fly) { p.queue = { fn: () => doPass(p, to, speed), t: 0.3 }; return; }
-  const kind = passKind(p, to), [clip, from, az] = kind !== 'passO' ? PS[(p.num + (kind === 'passB' ? 1 : 0)) % 3] : hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R; p.passTo = to; p.passSpd = speed; p.passKind = kind; if (p.drib) pickUp(p); p.post = null;
+  const kind = passKind(p, to), [clip, from, az, prt] = kind === 'passH' ? PS[0] : kind !== 'passO' ? PS[(p.num + (kind === 'passB' ? 1 : 0)) % 3] : hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : p.A.bl.y < 1.25 * p.scale ? PSD : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R; p.passTo = to; p.passSpd = speed; p.passKind = kind; if (p.drib) pickUp(p); p.post = null;
   const rel = () => { if (ball.holder === p && p.passTo) throwPass(p); };
   const turn = Math.abs(wrap(yaw() - p.facing));
-  if (speedOf(p) < 1.5 && turn < 2.0) { const A = act(p, 'pass', clip, { from, key: 'rel', tgt: { yaw: yaw() }, gain: 2.2, rate: 1.15, on: k => { if (k === 'rel') rel(); } }); A.az = yaw; A.to = A.ev.rel + 9; }
-  else { p.action = 'pass'; p.actT = 0; p.passYaw = yaw; const O = p.A.an.overlay(clip, { from, rate: 1.25, inT: 0.07, outT: 0.2, to: evFrame(clip, 'rel') + 8, on: k => { if (k === 'rel') rel(); }, end: () => { if (p.action === 'pass') p.action = null; } }); O.yaw = yaw(); p.A.bl.m = 'ov'; }
+  if (speedOf(p) < 1.5 && turn < 2.0) { const A = act(p, 'pass', clip, { from, key: 'rel', tgt: { yaw: yaw() }, gain: 2.2, rate: Math.min(1.15, prt), on: k => { if (k === 'rel') rel(); } }); A.az = yaw; A.to = A.ev.rel + 9; }
+  else { p.action = 'pass'; p.actT = 0; p.passYaw = yaw; const O = p.A.an.overlay(clip, { from, rate: prt, inT: 0.17, outT: 0.24, to: evFrame(clip, 'rel') + 8, on: k => { if (k === 'rel') rel(); }, end: () => { if (p.action === 'pass') p.action = null; } }); O.yaw = yaw(); p.A.bl.m = 'ov'; }
 }
 function throwPass(p) {
   const to = p.passTo, speed = p.passSpd, kind = p.passKind, wl = p.wantLob; p.passTo = null; p.wantLob = false;
   if (S.phase === 'live' && lobOK(p, to) && (isUser(p) ? inp.sprintHeld || distB(to) < 3.4 && Math.random() < 0.6 : wl)) return lobPass(p, to);
+  if (kind === 'passH') { const b = p.A.bl, from = V3(b.x, b.y, b.z), c = chest(to), tgt = V3(c.x + to.vel.x * 0.16, 1.08 * to.scale, c.z + to.vel.z * 0.16), T = clamp(from.distanceTo(tgt) / 4.2, 0.12, 0.3), v = tgt.clone().sub(from).divideScalar(T); v.y += 0.5 * G * T; releaseBall(p, 'pass'); ball.pos.copy(from); ball.vel.copy(v); ball.pass = { from: p, to, t: 0, T, tried: new Set(), tgt: tgt.clone(), hand: true }; p.noGrabT = 0.35; return; }
   const b = p.A.bl, from = V3(b.x, Math.max(b.y, (kind === 'passB' ? 0.95 : 1.1) * p.scale), b.z); let tgt = V3(to.pos.x, 0, to.pos.z); const d = hyp(tgt.x - from.x, tgt.z - from.z);
   let T = clamp(d / (speed * (0.9 + 0.1 * p.pass) * (kind === 'passB' ? 0.85 : 1)), 0.18, 1.35); tgt.addScaledVector(to.vel, T * 0.92); tgt.x += Math.sin(to.facing) * 0.3; tgt.z += Math.cos(to.facing) * 0.3; tgt.y = 1.22 * to.scale; tgt.x = clamp(tgt.x, -HX + 0.6, HX - 0.6); tgt.z = clamp(tgt.z, -HZ + 0.6, HZ - 0.6);
   let v = tgt.clone().sub(from).divideScalar(T); v.y += 0.5 * G * T; let bounce = false;

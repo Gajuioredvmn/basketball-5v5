@@ -23,6 +23,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0}
 #load{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .6s}
 #load b{font:900 34px/1 var(--cond);letter-spacing:.04em}#load b i{font-style:normal;color:var(--hot)}
 #ldwrap{width:min(46vw,320px);height:5px;border-radius:3px;background:rgba(244,241,234,.14);overflow:hidden}#ldbar{height:100%;width:0;background:var(--hot);transition:width .25s}
+#wait{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;gap:12px;background:rgba(6,8,14,.72);color:#fff;font-size:15px;letter-spacing:.06em}#wait.show{display:flex}#wait i{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffb066,#d9691e 60%,#8a3a0c);animation:wb .5s cubic-bezier(.3,0,.7,1) infinite alternate}@keyframes wb{from{transform:translateY(-14px)}to{transform:translateY(8px) scale(1.1,.88)}}
 #ldtxt{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;max-width:80vw;text-align:center}
 body.ready #load{opacity:0;pointer-events:none}
 /* ---- 主畫面 ---- */
@@ -158,7 +159,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <div class="hk"><i class="k1"></i><p><b>籃球＝跳</b>　進攻：按住投籃，力道條到綠色區放開；點一下就放開是假動作；往籃框跑時按是上籃，衝刺中按是灌籃；搖桿往後拉是後仰。防守：蓋火鍋、搶籃板。</p></div>
   <div class="hk"><i class="k2"></i><p><b>手掌＝手</b>　進攻：傳球（搖桿指向隊友，或直接點場上的隊友）；防守：抄球。</p></div>
   <div class="hk"><i class="k3"></i><p><b>球鞋＝腳</b>　進攻：按住衝刺，快點一下做運球招式；防守：按住貼著對手滑步，快點一下換到離球最近的人（也可以直接點隊友）。</p></div>
-  <b>運球招式</b>（快點球鞋，方向照螢幕）：不推搖桿＝換手運球 Crossover・左／右＝換手往那邊切・左下／右下＝胯下運球・正下＝背後運球・正上＝猶豫步・左上／右上＝後撤步・連點兩下＝轉身。上籃跳起來後按球鞋＝空中拉桿。離籃框 4.5 公尺內、不推搖桿點球鞋＝背打，再點一下＝夢幻腳步；背打時投籃＝勾射（搖桿往側邊）或轉身後仰。<br><b>發界外球</b>：按手掌，或直接點要傳的隊友（5 秒內）。<br><b>時間規則</b>：進攻 3 秒・防守 3 秒（技術犯規罰 1 球）・背身運球 5 秒・發球 5 秒・過半場 8 秒・進攻 24 秒・罰球 10 秒。左上「戰術」可換打法；右上 ❚❚ 可叫暫停、換人、看數據。<br><small>真人動作：CMU Graphics Lab Motion Capture Database、SkillMimic BallPlay-M（Apache 2.0）、JLPM22/MotionMatching（MIT）、Meshy 動作庫。球員模型：Meshy。木紋：Poly Haven（CC0）。</small></div>
+  <b>運球招式</b>（快點球鞋，方向照螢幕）：不推搖桿＝換手運球 Crossover・左／右＝換手往那邊切・左下／右下＝胯下運球・正下＝背後運球・正上＝猶豫步・左上／右上＝後撤步・連點兩下＝轉身。上籃跳起來後按球鞋＝空中拉桿。離籃框 4.5 公尺內、不推搖桿點球鞋＝背打，再點一下＝夢幻腳步；背打時投籃＝勾射（搖桿往側邊）或轉身後仰。<br><b>進階腳步</b>：投籃假動作之後馬上往籃框推＋籃球＝跨一步上籃・接到球還沒運球時點一下球鞋＝試探步・上籃時搖桿往旁邊推＝歐洲步・背打時往籃框推＋籃球＝轉身切入・搶進攻籃板跳起來後再按一次籃球＝補籃。<br><b>發界外球</b>：按手掌，或直接點要傳的隊友（5 秒內）。<br><b>時間規則</b>：進攻 3 秒・防守 3 秒（技術犯規罰 1 球）・背身運球 5 秒・發球 5 秒・過半場 8 秒・進攻 24 秒・罰球 10 秒。左上「戰術」可換打法；右上 ❚❚ 可叫暫停、換人、看數據。<br><small>真人動作：CMU Graphics Lab Motion Capture Database、SkillMimic BallPlay-M（Apache 2.0）、JLPM22/MotionMatching（MIT）、Meshy 動作庫。球員模型：Meshy。木紋：Poly Haven（CC0）。</small></div>
 </div></div>
 <div id="brk" class="ov"><h2 id="brkTitle"></h2><div id="brkSub"></div><div id="brkStats" class="scrollable"></div><div class="row"><button class="big" id="brkBtn">繼續</button><button class="sm" id="brkBtn2" style="display:none">回主畫面</button></div></div>
 <div id="pause" class="ov"><h2>暫停</h2><button class="big" id="resume">繼續比賽</button><div class="g"><button class="sm" id="callTO">叫暫停</button><button class="sm" id="lineup">陣容與換人</button><button class="sm" id="boxBtn">比賽數據</button><button class="sm" id="mute">音效：開</button><button class="sm" id="setBtn2">設定</button><button class="sm" id="restart">重新開始</button><button class="sm" id="quit">回主畫面</button></div></div>
@@ -171,11 +172,12 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <div class="opt" data-s="vib"><label>震動</label><button data-v="1">開</button><button data-v="0">關</button></div>
   <div class="opt" data-s="quality"><label>畫質</label><button data-v="high">高</button><button data-v="mid">中</button><button data-v="low">省電</button></div>
   <div class="note">震動只有 Android 支援。省電會關掉地板倒影和陰影，並降低解析度。</div>
-  <div class="note credit">現場音效取自 FSD50K（Freesound）：Quistard、YleArkisto（CC BY 3.0）等人；播報語音以 Qwen3-TTS 產生；部分動作資料來自 CMU Mocap（mocap.cs.cmu.edu）與 SkillMimic。</div>
+  <div class="note credit">現場音效取自 FSD50K（Freesound）：Quistard、YleArkisto、guillem_abello（CC BY 3.0）等人；播報語音以 Qwen3-TTS 產生；部分動作資料來自 CMU Mocap（mocap.cs.cmu.edu）與 SkillMimic。</div>
   <div class="row"><button class="sm" id="editBtn">拖曳調整按鈕位置</button><button class="sm" id="resetPos">按鈕位置還原</button><button class="big" id="setClose">完成</button></div>
 </div>
 <div id="fstip" class="ov"><h2>全螢幕</h2><div id="fsText" class="fstext"></div><button class="big" id="fsClose">知道了</button></div>
 <div id="rot"><div class="ph"></div>請把手機橫過來玩</div>
+<div id="wait"><i></i><span>球員進場中…</span></div>
 <div id="load"><b>全場 <i>5v5</i> 籃球</b><div id="ldwrap"><div id="ldbar"></div></div><div id="ldtxt">載入中 0%</div></div>
 <script src="game.js"></script>
 </body>

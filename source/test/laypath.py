@@ -1,18 +1,15 @@
-# 上籃的球路：有沒有從下面穿過籃網或籃框   laypath.py [tags]
-from play import *
-JS = '''([n,tag,LAT])=>{const g=__g,I=g.inp;g.startPractice(false);const p=window.P=g.ctrl;p.sid=n;p.lefty=[0,109,125].includes(n);p.A.hand=p.lefty?0:1;const s=g.S.attack[0],lt=LAT;const st=tag==='lP';g.setPos(p,s*(12.6-(st?1.5:6.2)),lt*(st?.45:1),s*1.57);p.forceLay=null;
- I.mag=st?0:.85;const go=()=>{const dx=s*12.6-p.pos.x,dz=(tag==='lR'?-Math.sign(lt)*.6:0)-p.pos.z,l=Math.hypot(dx,dz);I.x=dx/l;I.z=dz/l;};go();I.sprintHeld=false;I.b1=I.b1Down=I.b1Up=false;let i=0;const D=()=>Math.hypot(s*12.6-p.pos.x,p.pos.z);
- if(!st)for(;i<200&&D()>4.2;i++){go();g.tick(1);}else for(;i<20;i++)g.tick(1);
- I.b1=true;I.b1Down=true;for(let k=0;k<90&&!p.action;k++){go();g.tick(1);if(p.queue||p.appr||p.action)I.b1Down=false;}I.b1Down=false;I.b1=false;const A=p.A.an.act,nm=A&&A.name;let prev=null,cross=null,net=0,rel=null;
- for(let k=0;k<200;k++){g.tick(1);const b=g.ball;if(b.state==='shot'){const r=Math.hypot(b.pos.x-s*12.725,b.pos.z);if(!rel)rel=[+(s*b.pos.x-12.725).toFixed(2),+b.pos.y.toFixed(2),+b.pos.z.toFixed(2)];if(b.vel.y>0&&b.pos.y>2.62&&b.pos.y<3.0&&r<.24)net++;if(prev&&prev.y<3.05&&b.pos.y>=3.05&&b.vel.y>0)cross=+r.toFixed(2);prev={y:b.pos.y};}else if(prev)break;}
- return [nm,rel,cross,net,p.action];}'''
+# 上籃出手點與球路：有沒有「從籃框正下方往上丟、被籃框擋住」   laypath.py [秒數=600] [種子=1]
+from play import *; import collections
 async def main():
-    tags = sys.argv[1].split(',') if len(sys.argv) > 1 else ['lA', 'lP', 'lR']; bad = 0; N = 0
-    async with G(q='manual&fast&pr=.5&botinput&norender', size=(300, 200)) as g:
-        for tag in tags:
-            for n in [3, 11, 7, 23, 34, 0, 8, 15, 20, 42, 101, 105, 109, 121, 133, 102, 110, 114, 125, 150]:
-                for lat in (2.4, .6, -.6, -2.4):
-                    r = await g.ev(JS, [n, tag, lat]); N += 1
-                    if r[3] or (r[2] is not None and r[2] < .33): bad += 1; print(tag, n, lat, r)
-    print('總共', N, '有問題', bad)
+    a = sys.argv; sec = int(a[1]) if len(a) > 1 else 600; sd = int(a[2]) if len(a) > 2 else 1
+    async with G(q='auto&manual&fast&pr=.3&norender&q=600', size=(300, 200)) as g:
+        await g.ev('(seed)=>{let s=seed*7919+1;Math.random=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};window.__lay=[];window.__shots=[];window.__lp=[];}', sd)
+        for i in range(sec // 20):
+            await g.ev('''()=>{const g=__g,S=g.S,B=g.ball;for(let i=0;i<1200;i++){if(S.phase==="intro")S.introT=99;if(S.phase==="replay")S.replay.t=99;if(S.phase==="timeout")S.showT=0;if(S.phase==="over")g.newGame();if(S.phase==="break")document.getElementById("brkBtn").click();const n=__shots.length,m=__lay.length;g.tick(1);
+ if(__lay.length>m&&__shots.length>n){const x=__shots[__shots.length-1];x.lay=__lay[__lay.length-1];x.hit=0;x.up=0;window.CUR=x;}const x=window.CUR;if(x&&B.shotRec===x&&!x.done){if(B.rimTouched&&!x.hit){x.hit=1;x.up=+(B.vel.y>0||B.pos.y<3.05?1:0);x.hy=+B.pos.y.toFixed(2);}if(x.res==='in'||B.state!=='shot'){x.done=1;x.end=B.state;x.bl=!!(B.shot==null);}}}}''')
+        L = [x for x in await g.ev('window.__shots') if x['k'] == 'layup' and x.get('lay')]; n = len(L); print('上籃', n, '沒有乾淨球路', sum(not x['lay'][0] for x in L), '出手時球在籃框正下方(<36cm)', sum(x['h'] < .36 for x in L), '低於 2.8 公尺', sum(x['y'] < 2.8 for x in L))
+        print('出手離籃框中心 分布', {k: sum(k <= x['h'] < k + .1 for x in L) for k in (0, .1, .2, .3, .4, .5, .6, .7, .8, 1, 1.5, 2)}); M = [x for x in L if x['make'] and x['res'] != 'in']; print('判定進卻沒進', len(M), [(x['c'], x['h'], x['y'], x['lay'], x.get('hit'), x.get('hy'), x.get('end')) for x in M][:20]); print('沒路的', [(x['c'], x['h'], x['y'], x['lay'], x['make'], x['res']) for x in L if not x['lay'][0]][:20]); print(g.err[:2])
+        c = collections.Counter(); m = collections.Counter()
+        for x in L: k = x['c'][:2]; c[k] += 1; m[k] += x['res'] == 'in'
+        print({k: f'{m[k]}/{c[k]}' for k in c})
 asyncio.run(main())
