@@ -5,7 +5,7 @@ const WD = { k: '', t: 0 };
 function watchdog(dt) {
   const k = S.phase + (S.ib ? S.ib.step : '') + (S.ft ? S.ft.stage + S.ft.k : '') + ball.state; if (k !== WD.k) { WD.k = k; WD.t = 0; return; }
   if (!['dead', 'inbound', 'ft', 'tipoff'].includes(S.phase)) return; WD.t += dt; if (WD.t < 13) return;
-  (window.__wd = window.__wd || []).push({ k, ib: S.ib && [S.ib.step, S.ib.t, S.ib.thrower.name, S.ib.thrower.action], pl: players.filter(p => p.action).map(p => [p.name, p.action, p.A.an.act && p.A.an.act.name]) }); console.warn('比賽停住，重新發球', JSON.stringify(window.__wd[window.__wd.length - 1])); WD.t = 0; S.highlight = null; S.afterReplay = false; S.ft = null; S.ib = null; S.pendingFT = null;
+  (window.__wd = window.__wd || []).push({ k, ib: S.ib && [S.ib.step, S.ib.t, S.ib.thrower.name, S.ib.thrower.action], pl: players.filter(p => p.action).map(p => [p.name, p.action, p.A.an.act && p.A.an.act.name]) }); console.warn('比賽停住，重新發球', JSON.stringify(window.__wd[window.__wd.length - 1])); WD.t = 0; S.highlight = null; S.afterReplay = false; S.ft = null; S.ib = null; S.rb = null; S.pendingFT = null;
   if (ball.holder) releaseBall(ball.holder, 'dead'); for (const p of players) { if (p.A.an.act) p.A.an.endAct(); p.A.an.pin = null; p.A.an.fall = null; p.A.reach[0] = p.A.reach[1] = null; p.action = null; p.dunk = null; p.queue = null; p.appr = null; p.passTo = null; p.ftSpot = null; p.scripted = null; }
   if (S.next === 'end') return endQuarter(); const team = S.next && S.next.team != null ? S.next.team : S.poss >= 0 ? S.poss : 0; startInbound({ team, kind: 'side', x: clamp(ball.pos.x, -12, 12), z: -(HZ + 0.45) });
 }
@@ -18,7 +18,7 @@ function update(dt) {
   if (ph0 === 'timeout') { updateBench(dt); updateHuddle(dt); updateReferee(dt); extras.update(dt, true); return clearInp(); }
   S.gameT += dt;
   if (inp.b4Down && ball.holder?.team !== 0 && S.phase !== 'ft') { const q = swapTo(); if (q) { ctrl = q; buzz(10); } }
-  watchdog(dt); if (S.phase === 'tipoff') updateTipoff(dt); if (S.phase === 'inbound') updateInbound(dt); if (S.phase === 'ft') updateFT(dt);
+  watchdog(dt); if (S.rb && (S.phase === 'dead' || S.phase === 'inbound')) rbTick(dt); else if (S.rb && S.phase !== 'ft') S.rb = null; if (S.phase === 'tipoff') updateTipoff(dt); if (S.phase === 'inbound') updateInbound(dt); if (S.phase === 'ft') updateFT(dt);
   if (S.phase === 'dead') { S.timer -= dt; if (S.timer <= 0 && !players.some(p => p.action === 'hang')) {
     if (S.highlight && !S.afterReplay && startReplay()) { /* 重播中 */ } else { S.afterReplay = false; S.highlight = null;
       if (!AUTO && !S.aiTOused && S.run[0] >= 8 && S.timeouts[1] > 0 && S.next && S.next.team === 1 && !S.next.ft) { S.aiTOused = true; S.run[0] = 0; callTimeout(1); } // 電腦被打出一波攻勢時叫暫停

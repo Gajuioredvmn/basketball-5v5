@@ -53,13 +53,19 @@ def arms(o, C, R, L, shR=None, shL=None, w=None, wL=None, sm=.6):
         return k
     CK = [ck(k) for k in C]; c = pch(CK, n)
     wt = np.zeros((n, 2)); bw = np.ones(n) if w is None else scal(w, n); bl = bw if wL is None else scal(wL, n)
+    def _u(v): v = np.array(v, float); return v / np.linalg.norm(v)
+    GG = {sd: {round(float(k[1]), 2): _u(k[2]) for k in (keys or []) if k[0] == 'b'} for sd, keys in (('L', L), ('R', R))}   # 兩隻手同時握球時，兩個手掌要在球的兩側（不能擠在同一邊變成合掌）
+    def two_side(sd, f, gg):
+        o2 = GG['R' if sd == 'L' else 'L'].get(round(float(f), 2)); sx = 1 if sd == 'R' else -1
+        if o2 is None or GG[sd][round(float(f), 2)] @ o2 < -.34 or gg[0] * sx >= .8: return gg
+        yz = np.hypot(gg[1], gg[2]) or 1; return np.array([sx * .8, gg[1] / yz * .6, gg[2] / yz * .6])
     for sd, keys, j, g in (('L', L, 0, 1), ('R', R, 1, -1)):
         if keys is None: continue
         keys = sorted(keys, key=lambda k: k[1]); wk, fk_, pk, ek = [], [], [], []; bs = []
         for k in keys:
             f = k[1]; i = int(np.clip(round(f), 0, n - 1))
             if k[0] == 'b':
-                gg = np.array(k[2], float); gg /= np.linalg.norm(gg); fd = np.array(k[3], float); fd = fd - gg * (fd @ gg); fd /= np.linalg.norm(fd); wk.append((f, c[i] + gg * (RB + PT) - fd * HP)); fk_.append((f, fd)); pk.append((f, -gg)); ek.append((f, k[4])); bs.append(f)
+                gg = np.array(k[2], float); gg /= np.linalg.norm(gg); gg = two_side(sd, f, gg); fd = np.array(k[3], float); fd = fd - gg * (fd @ gg); fd /= np.linalg.norm(fd); wk.append((f, c[i] + gg * (RB + PT) - fd * HP)); fk_.append((f, fd)); pk.append((f, -gg)); ek.append((f, k[4])); bs.append(f)
             else:
                 p = np.array(k[2], float); p = SH[sd][i] + p * AL if k[0] == 's' else p; fd = np.array(k[3], float); fd /= np.linalg.norm(fd); pn = np.array(k[4], float); pn = pn - fd * (pn @ fd); pn /= np.linalg.norm(pn); wk.append((f, p)); fk_.append((f, fd)); pk.append((f, pn)); ek.append((f, k[5]))
         W = pch(wk, n); fd = unit(pch(fk_, n)); pn = pch(pk, n); pn = unit(pn - fd * np.sum(pn * fd, 1, keepdims=True)); el = unit(pch(ek, n))
@@ -304,7 +310,7 @@ def dnk(o, e, S, start=0):
 # ---------- 空中接力：助跑起跳時兩手空著往上伸，在最高點附近接到球，直接扣進去 ----------
 def oopd(o, e, S, start=0):
     """S：two 雙手扣、legs、lean、k 接球時間（起跳到扣下的比例）；事件 top＝接到球的那一格"""
-    n = len(o.D); a, p, c = e['off'], e['apex'], e['land']; r = e['rel'] + S.get('r', 1.0); k = a + (r - a) * S.get('k', .56); two = S.get('two', True)
+    n = len(o.D); a, p, c = e['off'], e['apex'], e['land']; r = min(e['rel'] + 1.0, a + (c - a) * S.get('ru', .64)); k = a + (r - a) * S.get('k', .60); two = S.get('two', True)   # 最高點附近接到、馬上扣（太晚扣就得跳超高、飄在空中）
     if S.get('lg'): yawfix(o, a, r, c, *S.get('y', (6, 8, 10) if two else (10, 26, 34))); posture(o, a, r, c, S['lg'], 'R', S.get('tp', (-3, -4, 4, 5)), w=.92, lz=S.get('lz', 1))
     trunk(o, pitch=[(0, 0), (a, 0), (k, -S.get('lean', 7)), (r + 1, S.get('snap', 8)), (c + 4, 0)], twist=[(0, 0), (a, 0), (k, 0), (r - 1, 0 if two else -10), (r + 2, 0 if two else 9), (c + 6, 0)], roll=[(0, 0), (k, 0), (r, 0 if two else 7), (c + 2, 0)])
     if S.get('legs'): airlegs(o, a, c, *S['legs'], inn=.5, out=.7)

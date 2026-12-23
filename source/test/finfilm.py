@@ -23,6 +23,6 @@ async def main():
                 for i in range(N):
                     q = await g.ev(CAMJ, [DT, CAM, R, FOV, i == 0]); im = await g.shot(q=92)
                     if tv: h = 130; im = im.crop((int(q[4] - h), int(q[5] - h * 1.15), int(q[4] + h), int(q[5] + h * .85))).resize((330, 330), Image.LANCZOS)
-                    ImageDraw.Draw(im).text((5, 5), f'{tag}{n if i == 0 else ""} f{q[1]} {"空" if 0 else ("air" if q[2] else "gnd")} d{q[3]}{" REL" if q[6] else ""}', fill=(255, 255, 0)); ims.append(im)
+                    os.environ.get('NOTEXT') or ImageDraw.Draw(im).text((5, 5), f'{tag}{n if i == 0 else ""} f{q[1]} {"空" if 0 else ("air" if q[2] else "gnd")} d{q[3]}{" REL" if q[6] else ""}', fill=(255, 255, 0)); ims.append(im)
         print(g.err[:3]); grid(ims, N, out, 86)
 asyncio.run(main())
