@@ -24,9 +24,9 @@ function faceEvent(k, p, o = {}) {
   else if (k === 'miss') { emo(p, temper(p).miss, rand(1, 1.7), 2, 0.05); }
   else if (k === 'block') { emo(p, pick(['roar', 'yell', 'glare', 'tease', 'fierce']), rand(1.4, 2.2), 3, 0.08); emo(o.on, pick(['shock', 'disbelief', 'frust']), 1.3, 3); for (const q of benchOf(p.team)) emo(q, pick(['wow', 'scream', 'laugh', 'roar']), rand(1.4, 2.4), 2, rand(0, 0.3)); }
   else if (k === 'steal') { emo(p, pick(['grin', 'fierce', 'smirk']), 1.3, 2); emo(o.on, pick(['oops', 'shock', 'frust']), 1.3, 2); }
-  else if (k === 'foul') { emo(p, temper(p).foul, rand(1.6, 2.6), 3, 0.15); if (o.on) { emo(o.on, pick(['pain', 'ouch', 'strain']), 0.7, 3); emo(o.on, pick(['grit', 'glare', 'smirk', 'protest']), 1.4, 2, 0.72); } emo(coaches[p.team], pick(['protest', 'yell', 'disbelief', 'angry']), 2.2, 2, 0.4); }
-  else if (k === 'viol') emo(p, pick(['disbelief', 'oops', 'huh', 'frust']), 1.8, 3, 0.1);
-  else if (k === 'ft') emo(p, o.made ? pick(['nod', 'cool', 'blow', 'proud']) : pick(temper(p).miss.concat('blow')), 1.3, 2, 0.05);
+  else if (k === 'foul') { emo(p, temper(p).foul, rand(1.6, 2.6), 3, 0.15); if (o.on) { emo(o.on, pick(['pain', 'ouch', 'strain']), 0.7, 3); emo(o.on, pick(['grit', 'glare', 'smirk', 'protest']), 1.4, 2, 0.72); } emo(coaches[p.team], pick(['protest', 'yell', 'disbelief', 'angry']), 2.2, 2, 0.4); CU.q.length = 0; if (o.ft) { const r = Math.random(); closeup(r < 0.55 ? o.on : p, 1.9, 0.55); closeup(r < 0.55 ? (Math.random() < 0.6 ? p : coaches[p.team]) : o.on, 1.7, 0.02); } else if (Math.random() < 0.4 && !S.clutch) closeup(Math.random() < 0.6 ? p : o.on, 0.95, 0.35); }
+  else if (k === 'viol') { emo(p, pick(['disbelief', 'oops', 'huh', 'frust']), 1.8, 3, 0.1); CU.q.length = 0; if (Math.random() < 0.45 && !S.clutch) closeup(p, 0.95, 0.35); }
+  else if (k === 'ft') { emo(p, o.made ? pick(['nod', 'cool', 'blow', 'proud']) : pick(temper(p).miss.concat('blow')), 1.3, 2, 0.05); if (S.phase === 'ft' && Math.random() < 0.6) { CU.q.length = 0; closeup(p, 1.25, 0.2); } }
   else if (k === 'end') { for (const t of [0, 1]) for (const q of roster[t]) emo(q, t === o.win ? pick(['joy', 'laugh', 'scream', 'roar', 'cry', 'grin']) : pick(['sad', 'regret', 'sigh', 'press', 'cry', 'disbelief']), 9, 4, rand(0, 0.8)); }
 }
 // 平常的表情：看他正在做什麼
@@ -49,5 +49,16 @@ function faceCaster(p, dt) {
 }
 const FACES_ = () => [...roster[0], ...roster[1], ...staff];
 function updateFaces(dt) {
-  const ppm = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position; for (const p of FACES_()) { const F = p.face; if (!F) continue; const b = p.A.body, P = b.P, h = BN.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15; if (p.emq) { for (let i = p.emq.length - 1; i >= 0; i--) if ((p.emq[i][0] -= dt) <= 0) { const [, n, s, q] = p.emq.splice(i, 1)[0]; emo(p, n, s, q); } } if (on) { if (p.kind) faceStaff(p, dt); else faceMood(p, dt); } F.update(dt, b, p.A.look, on); }
+  const ppm = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position; for (const p of FACES_()) { const F = p.face; if (!F) continue; const b = p.A.body, P = b.P, h = BN.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15; if (p.emq) { for (let i = p.emq.length - 1; i >= 0; i--) if ((p.emq[i][0] -= dt) <= 0) { const [, n, s, q] = p.emq.splice(i, 1)[0]; emo(p, n, s, q); } } if (S.phase === 'replay' && (!p.kind && p.onCourt || p.kind === 'ref')) continue; const calc = on || !p.kind && p.onCourt && vis; if (calc) { if (p.kind) faceStaff(p, dt); else faceMood(p, dt); } F.update(dt, b, p.A.look, on, calc); }
+}
+
+// ================= 特寫鏡頭 =================
+// 死球、走去罰球、兩罰之間：像電視轉播那樣切到球員或教練的臉，一兩秒就切回來；背景做散景
+const CU = { p: null, t: 0, T: 0, q: [], a: 0.5 }, _cu = V3();
+const cuOK = () => S.phase === 'dead' && !(S.next && S.next.live) && !S.runClock || S.phase === 'ft' && S.ft && (S.ft.stage === 'setup' || S.ft.stage === 'between');
+function closeup(p, T = 1.9, wait = 0.4) { if (p && p.A && !p.hidden && S.mode !== 'practice' && S.mode !== 'tutorial') CU.q.push([p, T, wait]); }
+function cuEnd() { if (!CU.p) return; for (const m of CU.p.A.body.group.children) m.layers.disable(4); CU.p = null; stage.fgNow = null; stage.blur(0); CAM.cut = true; }
+function cuCam(dt) {
+  if (!cuOK()) { if (!S.pendingFT) CU.q.length = 0; if (CU.p) cuEnd(); return false; } if (!CU.p && CU.q.length && (CU.q[0][2] -= dt) <= 0) { const [p, T] = CU.q.shift(); let ba = 0.5, bs = 1e9; for (const a of [0.45, -0.45, 0.8, -0.8, 0.1]) { const yaw = p.facing + a, x = p.pos.x + Math.sin(yaw), z = p.pos.z + Math.cos(yaw); let s = Math.abs(a) * 0.3 - Math.cos(yaw) * 0.5; for (const q of [...players, ...refs]) if (q !== p) { const dx = q.pos.x - x, dz = q.pos.z - z; s += Math.max(0, 1.1 - hyp(dx, dz)) * 2; } if (s < bs) { bs = s; ba = a; } } CU.p = p; CU.t = 0; CU.T = T; CU.a = ba; CU.yaw = p.facing + ba; CU.h = null; for (const m of p.A.body.group.children) m.layers.enable(4); stage.fgNow = [p.A.body.group]; }
+  if (!CU.p) return false; CU.t += dt; if (CU.t > CU.T) { cuEnd(); return false; } const p = CU.p; headOf(p, _hd); if (!CU.h) CU.h = _hd.clone(); else CU.h.lerp(_hd, 1 - Math.exp(-dt * 9)); CU.yaw += wrap(p.facing + CU.a - CU.yaw) * (1 - Math.exp(-dt * 1.6)); const u = CU.t / CU.T, d = lerp(2.5, 2.3, u); camera.position.set(CU.h.x + Math.sin(CU.yaw) * d, CU.h.y + 0.02, CU.h.z + Math.cos(CU.yaw) * d); camera.lookAt(_cu.set(CU.h.x, CU.h.y - 0.10, CU.h.z)); setFov(0.9, d, lerp(0.80, 0.74, u)); stage.blur(5.5); CAM.cut = true; return true;
 }

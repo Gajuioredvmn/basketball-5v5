@@ -80,8 +80,8 @@ export class Face {
   // 事件表情：維持 sec 秒，之後回到平常；pri 高的蓋掉低的
   play(name, sec = 1, pri = 1, hl = .055) { if (!VEC[name]) return; const e = this.ev; if (e && e.pri > pri && e.t < e.sec) return; this.ev = { name, sec, pri, t: 0, hl }; }
   // talk：{ s 嘴型字串, t 已講幾秒, d 總長, a 音量 0–1 }
-  update(dt, body, look, on) {
-    const E = this.E; if (!E) return; if (!on) { if (this.on) { E[5].w = 0; this.on = false; } return; } const first = !this.on; this.on = true; E[5].w = 1; this.t += dt; const v = this.v, t = this.t, q = this.seed; let ev = this.ev, tg = VEC[this.base] || VEC.calm, amt = this.amt, hl = .16;
+  update(dt, body, look, on, calc = on) {
+    const E = this.E; if (!E) return; E[5].w = on ? 1 : 0; if (!calc) { this.on = false; return; } const first = !this.on; this.on = true; this.t += dt; const v = this.v, t = this.t, q = this.seed; let ev = this.ev, tg = VEC[this.base] || VEC.calm, amt = this.amt, hl = .16;
     if (ev) { ev.t += dt; if (ev.t > ev.sec) this.ev = ev = null; else { tg = VEC[ev.name]; amt = 1; hl = ev.hl; } } const k = first ? 1 : 1 - damp(hl, dt); for (let i = 0; i < N; i++) v[i] += (tg[i] * amt * this.ex - v[i]) * k;
     const g = i => v[IXK[i]], nz = (a, b) => Math.sin(t * a + q) * .5 + Math.sin(t * b + q * 2.3) * .5; let jw = g('jw'), ur = g('ur'), ll = g('ll'), co = g('co'), bi = g('bi') + nz(.9, .37) * .07, bo = g('bo') + nz(.7, .43) * .06, cu = g('cu') + nz(.31, .83) * .04, sm = g('sm') + nz(.23, .61) * .05, pf = g('pf');
     const br = g('br'); if (br > .02) { this.br += dt * (4.2 + br * 3.4); const s = Math.sin(this.br); jw += br * (s * .13 + .04); pf += br * Math.max(0, -s) * .10; bi += br * s * .05; }

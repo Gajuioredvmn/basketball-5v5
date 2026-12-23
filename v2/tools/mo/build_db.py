@@ -45,7 +45,7 @@ def main():
     for p in ('013_018pickle_run_3', '013_018pickle_run2_3', 'pick2run_3', 'lrun_1', 'pick2rrun_2', '040_018pickle_rturnover_30', 'llegturn_35', '044_006pickle_lleg_2', '045_017pickle_lleg_008', 'pick2back_7'): c = sm(p); add(p, c, smcal(), sets='D', ev=[tuple(int(x) if not isinstance(x, str) else x for x in e) for e in sm_events(c)])
     F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); crouch(ALL[-1]['c'], .06, 3); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H'); crouch(ALL[-1]['c'], .06, 3)
     import actions; actions.build(add, cmu, cal_of, sm, smcal); import sig; sig.build(ALL)
-    import ambient; ambient.build(add, cmu, cal_of); sig.desk(ALL)
+    import ambient; ambient.build(add, cmu, cal_of); sig.desk(ALL); import ui; ui.build(ALL)
     add('lg1', cmu('102_17'), cal_of('102_17'), sets='M', ev=[(32, 'L', 41, 'L'), (51, 'L', 60, 'R'), (73, 'R', 81, 'R')])   # 跑動胯下：同一段動作，球提早從兩腿張開時穿過
     # crossover：腳步取自真人側切／生成的低姿勢變向，手與球依照教學重編（先往持球手那側騙、壓低、球過膝蓋以下、外側腳蹬出去）
     def mv(name, src, a, b, fn, ev, mir=False, **kw):

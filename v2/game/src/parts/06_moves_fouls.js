@@ -112,7 +112,7 @@ function updateFallen(g) { if (!g.fallen || g.action) return; if (g.A.an.act) re
 
 // ================= 犯規與罰球 =================
 function callFoul(def, off, kind, nShots) {
-  if (S.phase !== 'live') return; sfx.whistle(); (S.fk = S.fk || {})[kind] = (S.fk[kind] || 0) + 1; def.st.pf++; S.stats[def.team].pf++; def.dejT = 1.6; faceEvent('foul', def, { on: off }); refSignal(kind); coachReact(def.team, 'cAngry', 0.45);
+  if (S.phase !== 'live') return; sfx.whistle(); (S.fk = S.fk || {})[kind] = (S.fk[kind] || 0) + 1; def.st.pf++; S.stats[def.team].pf++; def.dejT = 1.6; faceEvent('foul', def, { on: off, ft: kind === 'shoot' || kind !== 'charge' && S.teamFouls[def.team] >= 4 }); refSignal(kind); coachReact(def.team, 'cAngry', 0.45);
   const offensive = kind === 'charge'; if (!offensive) S.teamFouls[def.team]++; pbpFoul(def, kind, S.teamFouls[def.team] >= 5); if (def.team === 0) buzz(20);
   if (kind === 'shoot') { if (ball.state === 'shot') S.pendingFT = { shooter: off, n: nShots }; else { S.pendingFT = null; deadBall({ ft: true, shooter: off, n: nShots }, 1.3); } }
   else if (kind === 'charge') { S.stats[def.team].tov++; def.st.tov++; deadBall({ team: 1 - def.team, kind: 'side', x: clamp(def.pos.x, -12, 12), z: (def.pos.z < 0 ? -1 : 1) * (HZ + 0.45) }, 1.4); }

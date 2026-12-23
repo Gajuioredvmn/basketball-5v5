@@ -5,9 +5,11 @@ ANK, TOE_Y = .145, .039; HEEL = np.array([0, -.145, -.075]); TIPT = np.array([0,
 SRC_FEET = dict(cmu=('LeftFoot', 'LeftToeBase', 'RightFoot', 'RightToeBase'), jl=('LeftAnkle', 'LeftToe', 'RightAnkle', 'RightToe'), sm=('L_Ankle', 'L_Toe', 'R_Ankle', 'R_Toe'), my=('LeftFoot', 'LeftToeBase', 'RightFoot', 'RightToeBase'))
 def unit(v): return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 def leg_ik(D, hips, side, tgt):
+    """腳踝移到 tgt；膝蓋朝向以原本姿勢「髖→踝」那條線為準再跟著轉（目標偏很多時膝蓋不會翻面），腿快打直時用大腿正前方"""
     iu, il, ift = BI[side + 'UpLeg'], BI[side + 'Leg'], BI[side + 'Foot']; n = len(D); B = lambda v: np.broadcast_to(np.array(v, float), (n, 3))
-    Ph = hips + qrot(D[:, 0], B(OFF[iu])); a, b = np.linalg.norm(OFF[il]), np.linalg.norm(OFF[ift]); Pk = Ph + qrot(D[:, iu], B(OFF[il])); d = tgt - Ph; ds = np.clip(np.linalg.norm(d, axis=1, keepdims=True), .15, (a + b) * .9985); dh = unit(d)
-    x = (a * a - b * b + ds * ds) / (2 * ds); h = np.sqrt(np.maximum(a * a - x * x, 0)); off = Pk - Ph; off = off - dh * np.sum(off * dh, 1, keepdims=True); z = qrot(D[:, iu], B([0, 0, 1])); z = z - dh * np.sum(z * dh, 1, keepdims=True); pole = unit(off * 4 + unit(z) * .06)
+    Ph = hips + qrot(D[:, 0], B(OFF[iu])); a, b = np.linalg.norm(OFF[il]), np.linalg.norm(OFF[ift]); Pk = Ph + qrot(D[:, iu], B(OFF[il])); Pa = Pk + qrot(D[:, il], B(OFF[ift])); d = tgt - Ph; ds = np.clip(np.linalg.norm(d, axis=1, keepdims=True), .15, (a + b) * .9985); dh = unit(d)
+    u0 = unit(Pa - Ph); off = Pk - Ph; off = off - u0 * np.sum(off * u0, 1, keepdims=True); m0 = np.linalg.norm(off, axis=1, keepdims=True); w = np.clip((m0 / a - .03) / .10, 0, 1); w = w * w * (3 - 2 * w); z = qrot(D[:, iu], B([0, 0, 1])); z = unit(z - u0 * np.sum(z * u0, 1, keepdims=True)); pole = qrot(qbetween(u0, dh), unit(off) * w + z * (1 - w)); pole = unit(pole - dh * np.sum(pole * dh, 1, keepdims=True))
+    x = (a * a - b * b + ds * ds) / (2 * ds); h = np.sqrt(np.maximum(a * a - x * x, 0))
     K = Ph + dh * x + pole * h; D = D.copy(); D[:, iu] = qnorm(qmul(qbetween(qrot(D[:, iu], B([0, -1, 0])), K - Ph), D[:, iu])); A = Ph + dh * ds; D[:, il] = qnorm(qmul(qbetween(qrot(D[:, il], B([0, -1, 0])), A - K), D[:, il])); return D
 def runs(m):
     lb, n = label(m); return [(np.where(lb == i + 1)[0][0], np.where(lb == i + 1)[0][-1] + 1) for i in range(n)]
