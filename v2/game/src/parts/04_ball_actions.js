@@ -30,6 +30,7 @@ function giveBall(p, how) {
   p.holdT = 0; p.decT = rand(0.15, 0.35); p.drib = false; p.usedDrib = false; p.catchT = S.gameT; p.moveOn = 0; p.closeT = 0;
   p.A.take(ball.pos.x, ball.pos.y, ball.pos.z, p.act && p.act.c.b != null ? 'act' : 'hold'); p.A.reach[0] = p.A.reach[1] = null;
   if (how === 'rebound' || (wasShot && how !== 'pass')) { S.stats[p.team].reb++; p.st.reb++; if (p.team === S.poss && ball.rimTouched) { if (S.shotClock < 14) S.shotClock = 14; } else setPoss(p.team); S.fc = inFront(p.team, p.pos.x); } else setPoss(p.team);
+  if (how === 'pass' && S.phase === 'live') triCatch(p);
   if (how === 'loose' || how === 'steal') S.fc = inFront(p.team, p.pos.x);
   if (S.phase === 'live' && changed && (how === 'steal' || how === 'loose' || (how === 'rebound' && wasShot))) S.trans = { team: p.team, t: 4.5 };
   if (how === 'pass' && S.phase === 'live') { const g = guardOf(p); if (g && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) > 1.8) g.closeT = 1.1; }

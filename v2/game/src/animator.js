@@ -158,7 +158,18 @@ export class Animator {
       const hk = (h ? B.RUpLeg : B.LUpLeg) * 3, dx = t[0] - P[hk], dz = t[2] - P[hk+2], dy = P[hk+1] - t[1], mx = (this.lenA + this.lenB) * .986, hd2 = dx*dx + dz*dz, reach = Math.sqrt(Math.max(.01, mx*mx - hd2)), nd_ = dy - reach; if (con) { if (nd_ > .055 * k && F.lock) { F.lock = false; F.held = 0; } need = Math.max(need, nd_); } }
     // 腿不夠長就把骨盆放低一點（平順）
     let nd = clamp(need, 0, .07 * k); nd = Math.min(nd, Math.max(0, .075 * k - this.drop), .9 * k * dt + nd * .25); this.drop += nd; if (nd <= 0) this.drop *= damp(.10, dt); if (nd > 0) { b.root[1] -= nd; for (let i = 0; i < NB; i++) P[i*3+1] -= nd; }
-    for (let h = 0; h < 2; h++) this.legIK(h, tg[h]); this.knees(dt);
+    for (let h = 0; h < 2; h++) this.legIK(h, tg[h]); this.knees(dt); if (!window.NOJT) for (let h = 0; h < 2; h++) this.joints(h);
+  }
+  // 腳踝、膝蓋不超過真人的活動範圍：勾腳背太多就把腳跟踮起來、側翻太多就讓腳跟著小腿斜；膝蓋骨永遠朝著彎的方向
+  joints(h) {
+    const { b, k } = this, P = b.P, D = b.D, off = b.c.off, iu = h ? B.RUpLeg : B.LUpLeg, il = iu + 1, ift = iu + 2, kt = ift + 1, s4 = il * 4, f4 = ift * 4, Q = this._jq || (this._jq = new Float32Array(12)), t = this._jt || (this._jt = new Float32Array(3));
+    for (let it = 0; it < 3; it++) {
+      Q[0] = -D[s4]; Q[1] = -D[s4+1]; Q[2] = -D[s4+2]; Q[3] = D[s4+3]; qmul(Q, 4, Q, 0, D, f4); qrot(T, 0, Q, 4, 0, 1, 0); const uy = Math.max(.05, T[1]), p = Math.atan2(T[2], uy), r = Math.atan2(T[0], uy); qrot(T, 0, Q, 4, 0, 0, 1); const y = Math.atan2(T[0], T[2]);
+      const ep = p < -.70 ? -.70 - p : p > 1.08 ? 1.08 - p : 0, er = r < -.56 ? -.56 - r : r > .56 ? .56 - r : 0, ey = Math.abs(y) < 2 ? (y < -.62 ? -.62 - y : y > .62 ? .62 - y : 0) : 0; if (Math.abs(ep) + Math.abs(er) + Math.abs(ey) < .01) break;
+      const ax = ep * .8, ay = ey * .9, az = -er * .8, a = Math.hypot(ax, ay, az) || 1e-6, sn = Math.sin(a / 2) / a; Q[8] = ax * sn; Q[9] = ay * sn; Q[10] = az * sn; Q[11] = Math.cos(a / 2); Q[4] = D[f4]; Q[5] = D[f4+1]; Q[6] = D[f4+2]; Q[7] = D[f4+3]; const tx = P[kt*3], ty = P[kt*3+1], tz = P[kt*3+2]; qmul(D, f4, Q, 4, Q, 8); qnorm(D, f4); qrot(T, 0, D, f4, off[kt*3], off[kt*3+1], off[kt*3+2]); t[0] = tx - T[0]; t[1] = ty - T[1]; t[2] = tz - T[2]; this.legIK(h, t); }
+    // 膝蓋的彎曲軸
+    const ux = P[il*3] - P[iu*3], uy = P[il*3+1] - P[iu*3+1], uz = P[il*3+2] - P[iu*3+2], vx = P[ift*3] - P[il*3], vy = P[ift*3+1] - P[il*3+1], vz = P[ift*3+2] - P[il*3+2]; let cx = uy*vz - uz*vy, cy = uz*vx - ux*vz, cz = ux*vy - uy*vx; const cl = Math.hypot(cx, cy, cz), sf = cl / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1), w = smooth(.14, .42, sf); if (w < .02) return; cx /= cl; cy /= cl; cz /= cl;
+    for (const [i, dx, dy, dz, g] of [[iu, ux, uy, uz, 1], [il, vx, vy, vz, .85]]) { const l = Math.hypot(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l; qrot(T, 0, D, i*4, 1, 0, 0); let ax = T[0], ay = T[1], az = T[2]; const q = ax*nx + ay*ny + az*nz; ax -= nx*q; ay -= ny*q; az -= nz*q; const sn = (ay*cz - az*cy) * nx + (az*cx - ax*cz) * ny + (ax*cy - ay*cx) * nz, cs = ax*cx + ay*cy + az*cz; let a = Math.atan2(sn, cs); if (Math.abs(a) > 1.4) continue; a *= w * g; if (Math.abs(a) < .01) continue; const s = Math.sin(a / 2); T[0] = nx * s; T[1] = ny * s; T[2] = nz * s; T[3] = Math.cos(a / 2); T[4] = D[i*4]; T[5] = D[i*4+1]; T[6] = D[i*4+2]; T[7] = D[i*4+3]; qmul(D, i*4, T, 0, T, 4); qnorm(D, i*4); }
   }
   // 這隻腳要放在 (x, z)：跟另一隻腳左右至少隔一個鞋寬。回傳 [x, z, 原本重疊多少]
   apart(h, x, z) {

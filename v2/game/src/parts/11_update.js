@@ -61,7 +61,7 @@ function arms(p, dt) {
 const ctrlShooter = () => ball.shot && ball.state === 'shot' && !ball.missed ? ball.shot.shooter : null;
 function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   const user = isUser(p), live = S.phase === 'live', A = p.A, an = A.an;
-  p.slowT -= dt; p.stealCD -= dt; p.noGrabT -= dt; p.landT -= dt; p.moveCD -= dt; p.openT -= dt; p.boxedT = (p.boxedT || 0) - dt; p.beatBoxT = (p.beatBoxT || 0) - dt; p.closeT = (p.closeT || 0) - dt; p.vcutT = (p.vcutT || 0) - dt; p.relocT = (p.relocT || 0) - dt; p.pumpT = (p.pumpT || 0) - dt; p.pumpCD = (p.pumpCD || 0) - dt; p.celebT = (p.celebT || 0) - dt; p.dejT = (p.dejT || 0) - dt; if (p.lastMoveT > 0) { p.lastMoveT -= dt; if (p.lastMoveT <= 0) p.lastMove = null; }
+  p.slowT -= dt; p.stealCD -= dt; p.noGrabT -= dt; p.landT -= dt; p.moveCD -= dt; p.openT -= dt; p.boxedT = (p.boxedT || 0) - dt; p.beatBoxT = (p.beatBoxT || 0) - dt; p.closeT = (p.closeT || 0) - dt; p.vcutT = (p.vcutT || 0) - dt; p.relocT = (p.relocT || 0) - dt; p.pumpT = (p.pumpT || 0) - dt; p.triT = (p.triT || 0) - dt; p.pumpCD = (p.pumpCD || 0) - dt; p.celebT = (p.celebT || 0) - dt; p.dejT = (p.dejT || 0) - dt; if (p.lastMoveT > 0) { p.lastMoveT -= dt; if (p.lastMoveT <= 0) p.lastMove = null; }
   if (ball.holder === p) p.holdT += dt; if (!reboundPhase() || p.action) p.boxing = null; if (p.action) p.actT += dt; if (p.sh) p.sh.t += dt;
   const F = 720 / S.qlen; if (live) { p.st.sec += dt; p.sta = Math.max(0.05, p.sta - dt * F * (0.0007 + (p.sprint ? 0.0009 : 0))); }
   if (p.action === 'steal' && p.actT > 0.36) p.action = null; if (p.queue) { p.queue.t -= dt; if (p.queue.shot && user && inp.b1Up) p.queue.up = true; if (ball.holder !== p || p.action) p.queue = null; else if (!A.bl.fly || p.queue.t <= 0) { const q = p.queue; p.queue = null; if (A.bl.fly) A.bl.fly = false; q.fn(); if (q.up && p.sh && p.sh.up == null) { p.sh.tap = true; p.sh.up = p.sh.T; } } }
@@ -139,7 +139,7 @@ function move(p, dt, tgt, ch, user) {
     if (!live && !mine) { const lq = p.lookQ ? p.lookQ.q : p.chat ? p.chat.q : null; if (lq && lq.A) face = dirTo(p, lq.pos.x, lq.pos.z) + (p.chat ? (p.num % 2 ? 0.35 : -0.35) : 0); }
     if (isScreening(p)) { p.screening = true; p.guard = true; const sc = S.screen[p.team], o = S.off && S.off[p.team], g = guardOf(sc && sc.screener === p ? sc.handler : o.run); if (g) { face = dirTo(p, g.pos.x, g.pos.z); keep = true; } }
     if (ball.state === 'pass' && ball.pass && ball.pass.to === p) { face = by; keep = d < 1.1; }
-    if (mine && live && !p.drib && !p.usedDrib && !p.action && d > 0.5 && p.holdT > 0.12 && !(p.pumpT > 0)) startDribble(p);
+    if (mine && live && !p.drib && !p.usedDrib && !p.action && d > 0.5 && p.holdT > 0.12 && !(p.pumpT > 0) && !(p.triT > 0)) startDribble(p);
     if (mine && live && !p.drib && p.usedDrib) v = 0; walkTo(p, tgt.x, tgt.z, v, face, tight, keep);
   }
   const gs = hyp(an.goal.vx, an.goal.vz); if (mine) mode = p.drib ? 'drib' : gs > 0.3 ? 'free' : (live || S.phase === 'practice' || S.phase === 'contest3' || S.phase === 'contestD') && speedOf(p) < 1.2 ? 'tri' : 'hold'; /* 比賽中拿著球站定＝三威脅姿勢 */ else if (ball.state === 'pass' && ball.pass && ball.pass.to === p) mode = 'recv'; else if (p.guard) mode = 'low'; else if (mode === 'free' && !p.scripted) mode = S.phase === 'tipoff' ? 'low' : live || S.phase === 'inbound' || (S.phase === 'ft' && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6) ? 'ready' : 'rest'; A.setMode(mode); if (user && live) an.goal.am = 9; // 沒球時：比賽中屈膝準備，死球時放鬆站

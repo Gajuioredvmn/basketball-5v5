@@ -45925,6 +45925,73 @@ void main() {
       }
       for (let h = 0; h < 2; h++) this.legIK(h, tg[h]);
       this.knees(dt);
+      if (!window.NOJT) for (let h = 0; h < 2; h++) this.joints(h);
+    }
+    // 腳踝、膝蓋不超過真人的活動範圍：勾腳背太多就把腳跟踮起來、側翻太多就讓腳跟著小腿斜；膝蓋骨永遠朝著彎的方向
+    joints(h) {
+      const { b, k } = this, P = b.P, D2 = b.D, off = b.c.off, iu = h ? B.RUpLeg : B.LUpLeg, il = iu + 1, ift = iu + 2, kt = ift + 1, s4 = il * 4, f4 = ift * 4, Q2 = this._jq || (this._jq = new Float32Array(12)), t = this._jt || (this._jt = new Float32Array(3));
+      for (let it = 0; it < 3; it++) {
+        Q2[0] = -D2[s4];
+        Q2[1] = -D2[s4 + 1];
+        Q2[2] = -D2[s4 + 2];
+        Q2[3] = D2[s4 + 3];
+        qmul(Q2, 4, Q2, 0, D2, f4);
+        qrot(T2, 0, Q2, 4, 0, 1, 0);
+        const uy2 = Math.max(0.05, T2[1]), p = Math.atan2(T2[2], uy2), r = Math.atan2(T2[0], uy2);
+        qrot(T2, 0, Q2, 4, 0, 0, 1);
+        const y = Math.atan2(T2[0], T2[2]);
+        const ep = p < -0.7 ? -0.7 - p : p > 1.08 ? 1.08 - p : 0, er = r < -0.56 ? -0.56 - r : r > 0.56 ? 0.56 - r : 0, ey = Math.abs(y) < 2 ? y < -0.62 ? -0.62 - y : y > 0.62 ? 0.62 - y : 0 : 0;
+        if (Math.abs(ep) + Math.abs(er) + Math.abs(ey) < 0.01) break;
+        const ax = ep * 0.8, ay = ey * 0.9, az = -er * 0.8, a = Math.hypot(ax, ay, az) || 1e-6, sn = Math.sin(a / 2) / a;
+        Q2[8] = ax * sn;
+        Q2[9] = ay * sn;
+        Q2[10] = az * sn;
+        Q2[11] = Math.cos(a / 2);
+        Q2[4] = D2[f4];
+        Q2[5] = D2[f4 + 1];
+        Q2[6] = D2[f4 + 2];
+        Q2[7] = D2[f4 + 3];
+        const tx = P[kt * 3], ty = P[kt * 3 + 1], tz = P[kt * 3 + 2];
+        qmul(D2, f4, Q2, 4, Q2, 8);
+        qnorm(D2, f4);
+        qrot(T2, 0, D2, f4, off[kt * 3], off[kt * 3 + 1], off[kt * 3 + 2]);
+        t[0] = tx - T2[0];
+        t[1] = ty - T2[1];
+        t[2] = tz - T2[2];
+        this.legIK(h, t);
+      }
+      const ux = P[il * 3] - P[iu * 3], uy = P[il * 3 + 1] - P[iu * 3 + 1], uz = P[il * 3 + 2] - P[iu * 3 + 2], vx = P[ift * 3] - P[il * 3], vy = P[ift * 3 + 1] - P[il * 3 + 1], vz = P[ift * 3 + 2] - P[il * 3 + 2];
+      let cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+      const cl = Math.hypot(cx, cy, cz), sf = cl / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1), w = smooth(0.14, 0.42, sf);
+      if (w < 0.02) return;
+      cx /= cl;
+      cy /= cl;
+      cz /= cl;
+      for (const [i2, dx, dy, dz, g] of [[iu, ux, uy, uz, 1], [il, vx, vy, vz, 0.85]]) {
+        const l = Math.hypot(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l;
+        qrot(T2, 0, D2, i2 * 4, 1, 0, 0);
+        let ax = T2[0], ay = T2[1], az = T2[2];
+        const q = ax * nx + ay * ny + az * nz;
+        ax -= nx * q;
+        ay -= ny * q;
+        az -= nz * q;
+        const sn = (ay * cz - az * cy) * nx + (az * cx - ax * cz) * ny + (ax * cy - ay * cx) * nz, cs = ax * cx + ay * cy + az * cz;
+        let a = Math.atan2(sn, cs);
+        if (Math.abs(a) > 1.4) continue;
+        a *= w * g;
+        if (Math.abs(a) < 0.01) continue;
+        const s = Math.sin(a / 2);
+        T2[0] = nx * s;
+        T2[1] = ny * s;
+        T2[2] = nz * s;
+        T2[3] = Math.cos(a / 2);
+        T2[4] = D2[i2 * 4];
+        T2[5] = D2[i2 * 4 + 1];
+        T2[6] = D2[i2 * 4 + 2];
+        T2[7] = D2[i2 * 4 + 3];
+        qmul(D2, i2 * 4, T2, 0, T2, 4);
+        qnorm(D2, i2 * 4);
+      }
     }
     // 這隻腳要放在 (x, z)：跟另一隻腳左右至少隔一個鞋寬。回傳 [x, z, 原本重疊多少]
     apart(h, x2, z) {
@@ -47547,6 +47614,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       }
       if (this.seat || this.sl > 2e-3) this.leanOn(dt);
       this.headLook(dt);
+      if (!window.NOJT) this.neckLimit();
       this.fp[0] = this.fp[1] = null;
       this.gr = [0, 0];
       this.last[0][6] = this.last[1][6] = 0;
@@ -47560,6 +47628,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       this.avoidArms(dt);
       this.selfClear(dt);
       this.armClear(dt);
+      if (!window.NOJT) this.armBack();
       this.limitArms(dt, fresh);
       if (this.rim) this.rimClear();
       for (let h = 0; h < 2; h++) {
@@ -47761,6 +47830,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
         }
       };
       const c = Math.cos(this.sl), s = Math.sin(this.sl);
+      rot(this.sl * 0.5, 0, true);
       for (let i2 = 1; i2 < 14; i2++) {
         if (i2 > 1) {
           const y = P[i2 * 3 + 1] - py2, z = P[i2 * 3 + 2] - pz2;
@@ -48541,6 +48611,56 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
         }
       }
       this.arOK = true;
+    }
+    // 頭相對身體：左右轉、低頭仰頭、歪頭都不超過真人的範圍
+    neckLimit() {
+      const D2 = this.body.D, P = this.body.P, u = B.UpperChest * 4, h = B.Head * 4, n = B.Neck * 4;
+      qinvmul(T6, 0, D2, u, D2, h);
+      qrot(T6, 4, T6, 0, 0, 0, 1);
+      const fx = T6[4], fy = T6[5], fz = T6[6], y = Math.atan2(fx, fz), p = Math.asin(clamp2(fy, -1, 1));
+      qrot(T6, 4, T6, 0, 0, 1, 0);
+      const cy = Math.cos(y), sy = Math.sin(y), ux = cy * T6[4] - sy * T6[6], cp = Math.cos(p), uy = T6[5] * cp - (sy * T6[4] + cy * T6[6]) * Math.sin(p), r = Math.atan2(ux, uy);
+      const y2 = clamp2(y, -1.32, 1.32), p2 = clamp2(p, -1, 0.95), r2 = clamp2(r, -0.62, 0.62);
+      if (Math.abs(y - y2) + Math.abs(p - p2) + Math.abs(r - r2) < 4e-3) return;
+      const q = this._nq || (this._nq = new Float32Array(16)), set = (o2, x2, yy, z, a) => {
+        const s = Math.sin(a / 2);
+        q[o2] = x2 * s;
+        q[o2 + 1] = yy * s;
+        q[o2 + 2] = z * s;
+        q[o2 + 3] = Math.cos(a / 2);
+      };
+      set(0, 0, 1, 0, y2);
+      set(4, 1, 0, 0, -p2);
+      qmul(q, 8, q, 0, q, 4);
+      set(4, 0, 0, 1, -r2);
+      qmul(q, 12, q, 8, q, 4);
+      qmul(T6, 0, D2, u, q, 12);
+      D2[h] = T6[0];
+      D2[h + 1] = T6[1];
+      D2[h + 2] = T6[2];
+      D2[h + 3] = T6[3];
+      qnorm(D2, h);
+      qnlerp(D2, n, D2, u, D2, h, 0.5);
+      qnorm(D2, n);
+      const o = this.body.c.off, k = B.Head * 3, m = B.Neck * 3;
+      qrot(T6, 0, D2, n, o[k], o[k + 1], o[k + 2]);
+      P[k] = P[m] + T6[0];
+      P[k + 1] = P[m + 1] + T6[1];
+      P[k + 2] = P[m + 2] + T6[2];
+    }
+    // 上臂往後擺最多到真人的極限（大約 55 度）
+    armBack() {
+      const { P, D: D2 } = this.body, u = B.UpperChest * 4;
+      for (let h = 0; h < 2; h++) {
+        if (this.last[h][6] > 0.3) continue;
+        const s = (h ? B.RArm : B.LArm) * 3, e = s + 3, x2 = P[e] - P[s], y = P[e + 1] - P[s + 1], z = P[e + 2] - P[s + 2], l = Math.hypot(x2, y, z) || 1;
+        qrot(T6, 0, D2, u, 0, 0, 1);
+        const fx = T6[0], fy = T6[1], fz = T6[2], q = (x2 * fx + y * fy + z * fz) / l;
+        if (q > -0.8) continue;
+        const a = Math.asin(-q) - Math.asin(0.8), cx = y * fz - z * fy, cy = z * fx - x2 * fz, cz = x2 * fy - y * fx, c = Math.hypot(cx, cy, cz);
+        if (c < 1e-4) continue;
+        this.turnArm(h, cx / c * a, cy / c * a, cz / c * a);
+      }
     }
     headLook(dt) {
       const b = this.body, D2 = b.D, P = b.P, L = this.look, u = B.UpperChest, hd = B.Head, nk = B.Neck;
@@ -52514,6 +52634,7 @@ void main(){
       } else setPoss(p.team);
       S.fc = inFront(p.team, p.pos.x);
     } else setPoss(p.team);
+    if (how === "pass" && S.phase === "live") triCatch(p);
     if (how === "loose" || how === "steal") S.fc = inFront(p.team, p.pos.x);
     if (S.phase === "live" && changed && (how === "steal" || how === "loose" || how === "rebound" && wasShot)) S.trans = { team: p.team, t: 4.5 };
     if (how === "pass" && S.phase === "live") {
@@ -54210,6 +54331,13 @@ void main(){
     return true;
   }
   var handOff = (p, to) => hyp2(to.pos.x - p.pos.x, to.pos.z - p.pos.z) < 1.55 && !p.post && Math.abs(wrap(dirTo(p, to.pos.x, to.pos.z) - p.facing)) < 1.9;
+  function triCatch(p) {
+    p.jabs = 0;
+    p.triT = 0;
+    if (isUser(p) || !S.fc || p.pos.x * S.attack[p.team] < 0.5) return;
+    const d = distB(p), cd = nearestOpp(p)[1];
+    if (d > 4.8 && d < 9.2 && cd < 2.8 && S.shotClock > 7 && !(S.trans && S.trans.team === p.team) && Math.random() < 0.42) p.triT = rand(0.7, 1.4);
+  }
   function notifyShot(shooter) {
     const near = nearestOpp(shooter)[0];
     for (const q of opp(shooter)) {
@@ -55890,8 +56018,17 @@ void main(){
       return p.drive;
     }
     if (p.pumpT > 0) return p.drive;
-    if (!back && !p.post && !p.drib && !p.usedDrib && p.holdT < 1.4 && p.holdT > 0.3 && cd < 1.7 && cd > 0.5 && d < 8.6 && S.shotClock > 6 && Math.random() < 0.13 && jabStep(p)) return p.drive;
-    if (!back && !p.post && nd && cd < 1.7 && cd > 0.6 && (hyp2(nd.vel.x, nd.vel.z) > 2.2 && (three || d < 6.5) || d < 3.3) && (p.pumpCD || 0) <= 0 && !p.drib && S.shotClock > 4 && Math.random() < 0.3) {
+    if (p.triT > 0) {
+      p.drive = { x: p.pos.x, z: p.pos.z };
+      if (!p.drib && cd < 1.9 && p.holdT > 0.25 && Math.random() < 0.45 && jabStep(p)) {
+        if (nd.biteT > 0) {
+          p.triT = 0.3;
+          p.plan = { k: "drive", t: 1.3, sp: true };
+        }
+        return p.drive;
+      }
+    }
+    if (!back && !p.post && nd && !airborne(nd) && cd < 1.7 && cd > (d < 3.3 ? 0.4 : 0.6) && ((hyp2(nd.vel.x, nd.vel.z) > 2.2 && (three || d < 6.5) || d < 3.3) && !p.drib || d < 3.1 && p.role >= 1 && cd < 1.2 && p.holdT > 0.35) && (p.pumpCD || 0) <= 0 && S.shotClock > 4 && Math.random() < 0.3) {
       p.pumpT = 0.6;
       p.pumpCD = 5;
       p.drive = { x: p.pos.x, z: p.pos.z };
@@ -56050,6 +56187,7 @@ void main(){
       doPass(p, best);
       return p.drive;
     }
+    if (p.triT > 0) return p.drive;
     const toB = new Vector3(bx - p.pos.x, 0, -p.pos.z).normalize(), dirNd = new Vector3(nd.pos.x - p.pos.x, 0, nd.pos.z - p.pos.z), ndd = dirNd.length();
     dirNd.normalize();
     const scr2 = S.screen[p.team];
@@ -56760,6 +56898,7 @@ void main(){
     p.vcutT = (p.vcutT || 0) - dt;
     p.relocT = (p.relocT || 0) - dt;
     p.pumpT = (p.pumpT || 0) - dt;
+    p.triT = (p.triT || 0) - dt;
     p.pumpCD = (p.pumpCD || 0) - dt;
     p.celebT = (p.celebT || 0) - dt;
     p.dejT = (p.dejT || 0) - dt;
@@ -57165,7 +57304,7 @@ void main(){
         face = by;
         keep = d < 1.1;
       }
-      if (mine && live && !p.drib && !p.usedDrib && !p.action && d > 0.5 && p.holdT > 0.12 && !(p.pumpT > 0)) startDribble(p);
+      if (mine && live && !p.drib && !p.usedDrib && !p.action && d > 0.5 && p.holdT > 0.12 && !(p.pumpT > 0) && !(p.triT > 0)) startDribble(p);
       if (mine && live && !p.drib && p.usedDrib) v = 0;
       walkTo(p, tgt.x, tgt.z, v, face, tight, keep);
     }

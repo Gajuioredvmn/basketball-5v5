@@ -37,3 +37,5 @@ function tipIn(p) {
 }
 // 兩個隊友靠在一起：直接把球交到他手上，不用丟
 const handOff = (p, to) => hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) < 1.55 && !p.post && Math.abs(wrap(dirTo(p, to.pos.x, to.pos.z) - p.facing)) < 1.9;
+// 電腦在外圍接到球、有人貼著：四成機會不急著下球，先三威脅站好
+function triCatch(p) { p.jabs = 0; p.triT = 0; if (isUser(p) || !S.fc || p.pos.x * S.attack[p.team] < 0.5) return; const d = distB(p), cd = nearestOpp(p)[1]; if (d > 4.8 && d < 9.2 && cd < 2.8 && S.shotClock > 7 && !(S.trans && S.trans.team === p.team) && Math.random() < 0.42) p.triT = rand(0.7, 1.4); }
