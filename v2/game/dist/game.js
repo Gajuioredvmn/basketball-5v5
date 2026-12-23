@@ -47185,22 +47185,26 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
     const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, c.jp[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 } }, fu = faceUniforms(c.name);
     if (fu) Object.assign(u, fu);
     if (o.cut) u.uCut = { value: o.cut };
+    if (o.legs) {
+      u.uLegY = { value: o.legs[0] };
+      u.uLegC = { value: new Color(o.legs[1]) };
+    }
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace("#include <common>", VP + (fu ? FACE_VERT : "")).replace("#include <begin_vertex>", `#include <begin_vertex>
 vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(transformed);" : ""));
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", FP + (fu ? FACE_FRAG : "") + (o.cut ? "\nuniform float uCut;" : "")).replace("#include <map_fragment>", `${fu ? FACE_UV : "#include <map_fragment>"}
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", FP + (fu ? FACE_FRAG : "") + (o.cut ? "\nuniform float uCut;" : "") + (o.legs ? "\nuniform float uLegY; uniform vec3 uLegC;" : "")).replace("#include <map_fragment>", `${fu ? FACE_UV : "#include <map_fragment>"}
       vec4 mk = texture2D(uMask, vMapUv); float clo = smoothstep(.35, .65, mk.r), pr = 1. - smoothstep(.35, .65, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
       vec3 cc = mix(uTrim, uPri, pr); 
       #ifdef HASNUM
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
       #endif
       ${o.cut ? "if (clo > .5 && vBP.y > uCut) discard;" : ""}
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);${fu ? FACE_PAINT : ""}`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);${o.legs ? "if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));" : ""}${fu ? FACE_PAINT : ""}`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 ? mix(1., .8, clo) : .35;`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`);
     };
     m.defines = { ...m.defines || {}, ...o.num ? { HASNUM: 1 } : {} };
-    m.customProgramCacheKey = () => "char" + (o.num ? 1 : 0) + (fu ? "f" : "") + (o.cut ? "c" : "");
+    m.customProgramCacheKey = () => "char" + (o.num ? 1 : 0) + (fu ? "f" : "") + (o.cut ? "c" : "") + (o.legs ? "l" : "");
     return m;
   }
   var Skel = class {
@@ -49647,12 +49651,50 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       return o;
     };
     const tz = -(HZ + 1.95), n0 = scene2.children.length;
-    add2(new BoxGeometry(6.9, 0.76, 0.62), dark, 0, 0.38, tz);
+    add2(new BoxGeometry(6.9, 0.76, 0.04), dark, 0, 0.38, tz + 0.29);
+    for (const x2 of [-3.43, -1.72, 1.72, 3.43]) add2(new BoxGeometry(0.04, 0.76, 0.58), dark, x2, 0.38, tz);
     add2(new BoxGeometry(7, 0.04, 0.72), M2({ color: 2764085, roughness: 0.4 }), 0, 0.78, tz);
     led(U2.ads[0], 6.86, 0.66, 0, 0.39, tz + 0.315, 0, 0.84);
-    for (const x2 of [-2.95, 2.95]) {
-      const sc = add2(new BoxGeometry(0.34, 0.22, 0.02), dark, x2, 0.91, tz + 0.02);
-      sc.rotation.x = 0.25;
+    {
+      const scr2 = canvasTex(256, 160, (g) => {
+        g.fillStyle = "#0e1626";
+        g.fillRect(0, 0, 256, 160);
+        g.fillStyle = "#c23a3a";
+        g.fillRect(10, 10, 112, 30);
+        g.fillStyle = "#2f5fc0";
+        g.fillRect(134, 10, 112, 30);
+        g.fillStyle = "#fff";
+        g.font = `700 20px ${FONT}`;
+        g.textAlign = "center";
+        g.fillText("\u53F0\u5317", 66, 32);
+        g.fillText("\u9AD8\u96C4", 190, 32);
+        for (let r = 0; r < 7; r++) for (let c = 0; c < 2; c++) {
+          g.fillStyle = `rgba(255,255,255,${r % 2 ? 0.16 : 0.26})`;
+          g.fillRect(10 + c * 124, 48 + r * 15, 112, 11);
+        }
+      });
+      const key = canvasTex(256, 170, (g) => {
+        g.fillStyle = "#23262e";
+        g.fillRect(0, 0, 256, 170);
+        g.fillStyle = "#0c0e13";
+        for (let r = 0; r < 5; r++) for (let c = 0; c < 13; c++) g.fillRect(12 + c * 18, 12 + r * 18, 14, 14);
+        g.fillStyle = "#343843";
+        g.fillRect(86, 112, 84, 48);
+      });
+      for (const x2 of [-2.95, 2.95]) {
+        const z0 = tz + 0.06, a = 0.32;
+        add2(new BoxGeometry(0.33, 0.016, 0.23), dark, x2, 0.808, z0 - 0.115);
+        const kb = add2(new PlaneGeometry(0.32, 0.22), M2({ map: key, roughness: 0.6 }), x2, 0.8165, z0 - 0.115);
+        kb.rotation.set(-Math.PI / 2, 0, Math.PI);
+        kb.castShadow = false;
+        const sc = add2(new BoxGeometry(0.33, 0.215, 0.01), dark, x2, 0.816 + 0.1075 * Math.cos(a), z0 + 0.1075 * Math.sin(a));
+        sc.rotation.x = a;
+        const sp = new Mesh(new PlaneGeometry(0.312, 0.196), new MeshBasicMaterial({ map: scr2 }));
+        sp.position.z = -56e-4;
+        sp.rotation.y = Math.PI;
+        sp.layers.enable(1);
+        sc.add(sp);
+      }
     }
     const paper = M2({ color: 15855592, roughness: 0.9 }), cup = M2({ color: 16185078, roughness: 0.5 }), red = M2({ color: 11735595, roughness: 0.5 });
     for (const [i2, x2] of [-0.98, 0, 0.98].entries()) {
@@ -57295,7 +57337,7 @@ void main(){
   function attachStaff(p) {
     const c = CH[p.model];
     if (!c || p.A) return;
-    const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 16777215, trim: t ? t.trim : p.trim || 16777215, cut: p.kind === "caster" ? c.jp[1] + 0.05 : 0 });
+    const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 16777215, trim: t ? t.trim : p.trim || 16777215, cut: p.kind === "caster" ? c.jp[1] + 0.05 : 0, legs: p.kind === "caster" ? [c.jp[1] + 0.05, 1776932] : null });
     p.face = new Face(m, p.num * 3);
     if (p.tone) m.color.set(p.tone);
     p.A = new Actor(db, c, m, sets, 200 + p.num * 7);
@@ -57676,6 +57718,43 @@ void main(){
     p.ph = rand(0, 9);
     return p;
   });
+  function mergeGeo(L) {
+    const pos = [], nor = [], ix = [];
+    let b = 0;
+    for (const g of L) {
+      pos.push(...g.attributes.position.array);
+      nor.push(...g.attributes.normal.array);
+      ix.push(...[...g.index.array].map((i2) => i2 + b));
+      b += g.attributes.position.count;
+    }
+    const r = new BufferGeometry();
+    r.setAttribute("position", new Float32BufferAttribute(pos, 3));
+    r.setAttribute("normal", new Float32BufferAttribute(nor, 3));
+    r.setIndex(ix);
+    return r;
+  }
+  function deskChairs() {
+    const L = [...crew, ...desk];
+    if (deskChairs.done || L.some((p) => !p.A || !p.amb)) return;
+    deskChairs.done = true;
+    const seat = mergeGeo([new BoxGeometry(0.46, 0.07, 0.48).translate(0, 0, -0.05), new BoxGeometry(0.44, 0.36, 0.04).translate(0, 0.32, -0.315), new BoxGeometry(0.06, 0.2, 0.03).translate(0, 0.06, -0.3)]), post = mergeGeo([new CylinderGeometry(0.028, 0.028, 1, 12).translate(0, 0.5, 0)]), base = mergeGeo([new CylinderGeometry(0.2, 0.23, 0.035, 20).translate(0, 0.018, 0)]), mt = new MeshStandardMaterial({ color: 1842725, roughness: 0.75 }), o = new Object3D();
+    for (const [g, k] of [[seat, 0], [post, 1], [base, 2]]) {
+      const m = new InstancedMesh(g, mt, L.length);
+      L.forEach((p, i2) => {
+        const P = p.A.body.P, top = P[1] - 0.125 * p.A.k;
+        o.position.set(P[0], k ? 0 : top - 0.035, P[2] - 0.02);
+        o.scale.set(1, k === 1 ? top - 0.05 : 1, 1);
+        o.updateMatrix();
+        m.setMatrixAt(i2, o.matrix);
+      });
+      m.castShadow = m.receiveShadow = true;
+      m.frustumCulled = false;
+      m.layers.enable(1);
+      m.layers.enable(3);
+      scene.add(m);
+      stage.fg.push(m);
+    }
+  }
   function dress(p) {
     const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new SkinnedMesh(s.geo, s.mat);
     m.bind(b.sk, new Matrix4());
@@ -57826,6 +57905,7 @@ void main(){
       desk.forEach((p, i2) => {
         if (p.A && !p.hidden && (this.n + i2) % 3 === 0) updateDesk(p, dt * 3);
       });
+      if (!deskChairs.done && this.n > 30) deskChairs();
       crew.forEach((p, i2) => {
         if (!p.A || p.hidden) return;
         const k = S.boothOn ? 1 : 2;
@@ -60549,7 +60629,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       $("ldtxt").textContent = "\u8F09\u5165\u5931\u6557\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u91CD\u65B0\u6574\u7406\uFF08" + (e.message || e) + "\uFF09";
     }
   }
-  window.__g = { pushOut, depth, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() {
+  window.__g = { pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() {
     return INKER;
   }, cineFrame(dt = 1 / 60) {
     realDt = dt;
