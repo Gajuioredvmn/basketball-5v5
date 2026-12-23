@@ -84,7 +84,7 @@ function setMeter(u) { u = clamp(u, 0, 1); $('mf').setAttribute('stroke-dasharra
 // 上籃片段：along／right＝出手時身體相對籃框的位置（沿路線方向／路線右側）、yaw＝出手時身體朝向相對路線
 const LU = { lu1: { from: [15, 32], along: -0.10, right: 0.58, yaw: 91, rate: 1.14, smax: 1.4 }, lu2: { from: [12, 34], along: -0.74, right: 0.10, yaw: 44, rate: 1.32, smax: 1.45 }, lu3: { from: [13, 40], along: 0.42, right: 0.30, yaw: -51, rate: 1.2, smax: 1.35 } };
 // 整段動作（收球、兩步、起跳、出手、落地）的上籃與灌籃：站位與朝向直接從動作本身算；ra／rr＝出手點離籃框（沿路線、往路線左邊）
-const GL = { gl1: { from: [6, 22], rate: 1.2, ra: 0.2, rr: 0.26 }, gl2: { from: [4, 16], rate: 1.24, ra: 0.2, rr: 0.2 }, gl3: { from: [8, 19], rate: 1.14, ra: 0.3, rr: 0 }, gl5: { from: [5, 17], rate: 1.14, ra: 0.2, rr: 0.26 }, gl6: { from: [6, 19], rate: 1.2, ra: 0.24, rr: 0.18 }, gl7: { from: [6, 22], rate: 1.12, ra: 0.2, rr: -0.26, left: true }, gl8: { from: [20, 22], rate: 1.2, ra: 0.34, rr: 0 },
+const GL = { gl1: { from: [6, 22], rate: 1.2, ra: 0.44, rr: 0.3 }, gl2: { from: [4, 16], rate: 1.24, ra: 0.46, rr: 0.26 }, gl3: { from: [8, 19], rate: 1.14, ra: 0.5, rr: 0.16 }, gl5: { from: [5, 17], rate: 1.14, ra: 0.44, rr: 0.3 }, gl6: { from: [6, 19], rate: 1.2, ra: 0.46, rr: 0.26 }, gl7: { from: [6, 22], rate: 1.12, ra: 0.44, rr: -0.3, left: true }, gl8: { from: [20, 22], rate: 1.2, ra: 0.52, rr: 0 },
   gd1: { from: [6, 17], rate: 1.12, ra: 0.02, rr: 0 }, gd2: { from: [6, 15], rate: 1.12, ra: 0.02, rr: 0, left: true }, gd3: { from: [6, 16], rate: 1.12, ra: 0.02, rr: 0 }, gd4: { from: [5, 16], rate: 1.12, ra: 0.02, rr: 0 }, gd5: { from: [6, 16], rate: 1.12, ra: 0.02, rr: 0, two: true }, gd6: { from: [6, 20], rate: 1.14, ra: 0.02, rr: 0, two: true }, gd7: { from: [4, 5], rate: 1.15, ra: 0.02, rr: 0, two: true } }, _glp = {};
 const glOf = n => { const j = db.by[n] && db.by[n].j; return j ? { from: j.fr, rate: j.rt, ra: j.ra, rr: j.rr, two: !!j.two, lh: !!j.lh } : GL[n]; };
 function glParam(name) {
@@ -109,6 +109,8 @@ function startShot(p) {
   jumpShot(p, wantBack && v < 2.4);
 }
 // 離籃框還太遠、收球兩步搆不到：先照原本速度再運一兩步，距離剛好才收球起跳（不會劈腿跨大步）
+// 上籃要跳多高：讓出手那一刻球到得了籃框旁邊（不會從籃框下面往上丟）
+function layHop(p, name, base) { const c = db.by[name], ht = c.j ? c.j.ht : 2.9; if (!ht || !c.i || c.i.rel == null) return base; const o = db.ball(Math.round(c.s + c.i.rel) - 1, false, {}), pk = p.A.an.airPeak(name); if (!(pk > 0.1) || !(o.y > 0.5)) return base; const y = o.y * p.A.k + (base - 1) * pk, want = ht + (p.jmp - 1) * 0.35 - (1 - p.sta) * 0.06; return clamp(base + Math.max(0, want - y) / pk, base, 1.7); }
 function approach(p, P, fn) { if (P.sc <= 1.42 || !p.drib || (p.appr && p.appr.t > 0.75)) { p.appr = null; return false; } if (!p.appr) p.appr = { t: 0 }; p.appr.fn = fn; p.appr.x = P.ux; p.appr.z = P.uz; return true; }
 // 籃下有沒有人守：離籃框最近、站在我和籃框之間（或正要跳起來封）的防守者
 function rimGuard(p) { const bx = basketX(p.team), d = distB(p); let best = null, bd = 9; for (const q of opp(p)) { if (downed(q)) continue; const r = hyp(q.pos.x - bx, q.pos.z), a = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z); if (r < 2.4 && r < d + 0.3 && a < d + 1 && r < bd) { bd = r; best = q; } } return best; }
@@ -133,14 +135,14 @@ function layup(p) {
   if (user && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 3.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(p.pos.z) > 0.8) { p.reverse = true; const n = sig(p, 'lR') || 'gl3', U = luOf(n), mir = lat < 0; K = { n, mir, U, rev: true, P: pathPlan(p, n, mir, rim, U) }; }
   else if (!K) K = pickLayup(p, rim, lat, user, cd); else K.P = pathPlan(p, K.n, K.mir, rim, K.U); // 還在靠近：沿用一開始選的方式
   const { n: name, mir, U, P } = K; p.lupick = K; if (approach(p, P, () => layup(p))) return; p.lupick = null; if (P.sc > 1.9) return jumpShot(p, false); if (p.reverse) { tutEv('reverse');  } if (p.drib) pickUp(p); p.released = false; p.shotKind = 'layup'; p.sh = null;
-  const A = act(p, 'layup', name, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp(P.sc, 0.74, 1.24), rate: U.rate * (0.96 + 0.04 * p.sta), hs: p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
+  const A = act(p, 'layup', name, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp(P.sc, 0.74, 1.24), rate: U.rate * (0.96 + 0.04 * p.sta), hs: layHop(p, name, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta)), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
   A.maxWarp = 3.2; p.clutched = false; A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; notifyShot(p);
 }
 // 籃下：不跑動，雙腳起跳直接放進（或雙手灌籃）
 function closeShot(p) {
   const bx = basketX(p.team), s = S.attack[p.team], cd = nearestOpp(p)[1], reach = RIM_H + 0.17 - p.reach, dk = p.forceStyle || (p.canDunk && reach < 0.86 * p.jmp && p.sta > 0.3 && (isUser(p) ? inp.sprintHeld || p.role >= 3 : cd > 0.7 && Math.random() < (cd > 1.2 ? 0.26 : 0.08))); if (dk) return standDunk(p);
   if (p.drib) pickUp(p); p.shotKind = 'layup'; p.released = false; p.sh = null; const mir = p.pos.z * s < -0.25; let ox = p.pos.x - bx, oz = p.pos.z; if (ox * s > -0.12) ox = -s * 0.12; if (hyp(ox, oz) < 0.35) ox = -s * 0.5; const ol = hyp(ox, oz), ux = -ox / ol, uz = -oz / ol, fake = cd < 1.3 && !isUser(p) && Math.random() < 0.4, pn = !fake && sig(p, 'lP') || 'gl8', U = glParam(pn), sg = mir ? -1 : 1, yaw = Math.atan2(ux, uz), T = V3(bx + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale);
-  const A = act(p, 'layup', pn, { from: fake ? 6 : pn === 'gl8' ? 21 : U.from[0] + 1, mir, key: 'rel', tgt: { x: T.x, z: T.z, yaw: yaw + U.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: 0.95 * p.jmp, on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } }); A.maxWarp = 3.4; p.clutched = false; A.to = Math.min(A.to, A.ev.land + 10); notifyShot(p);
+  const A = act(p, 'layup', pn, { from: fake ? 6 : pn === 'gl8' ? 21 : U.from[0] + 1, mir, key: 'rel', tgt: { x: T.x, z: T.z, yaw: yaw + U.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: layHop(p, pn, 0.95 * p.jmp), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } }); A.maxWarp = 3.4; p.clutched = false; A.to = Math.min(A.to, A.ev.land + 10); notifyShot(p);
 }
 function hookShot(p, side) { // side：沿著籃框方向的左(+)右(-)側出手
   const bx = basketX(p.team), yaw = dirTo(p, bx, 0), mir = side < 0; if (p.drib) pickUp(p); p.shotKind = 'hook'; p.released = false; p.sh = null; p.fade = false; act(p, 'shoot', 'lu4', { mir, from: 30, key: 'rel', tgt: { yaw: yaw + (mir ? -1 : 1) * 52 * D2R }, gain: 1.7, rate: 1.35, scale: 0.55, on: k => { if (k === 'rel' && !p.released && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } }); notifyShot(p);

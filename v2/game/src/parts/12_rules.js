@@ -39,7 +39,7 @@ function checkViolations(dt) {
     let guarding = false; for (const q of teams[t]) if (hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.7) { guarding = true; break; }
     if (inKey(p.pos.x, p.pos.z, s) && !guarding) {
       p.dkeyT += dt;
-      if (p.dkeyT > 3) {
+      if (p.dkeyT > 3 && !(p.dkeyT < 4.2 && !isUser(p) && Math.abs(p.vel.z) > 0.6 && p.vel.z * p.pos.z > 0)) { // 已經在往外走就先不吹
         S.d3 = (S.d3 || 0) + 1; sfx.whistle(); cast(['fd3'], { pri: 5, ttl: 1.5 });
         S.stats[p.team].pf++; p.dkeyT = 0;
         const shooter = teams[t].slice().sort((a, b) => b.ft - a.ft)[0];

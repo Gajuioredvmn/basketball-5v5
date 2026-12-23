@@ -35,15 +35,21 @@ function releaseShot(p) {
   if (kind === 'dunk') {
     ball.pos.set(bx + clamp(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + 0.06), clamp(from.z, -0.1, 0.1)); ball.vel.set((bx - ball.pos.x) * 3, make ? -7 : 2.4, -ball.pos.z * 3); if (!make) ball.vel.addScaledVector(toShooter, 2.6); ball.prevY = ball.pos.y;
     pbpDunk(p, make, p.oopGo); p.oopGo = false; sfx.rim(1); sfx.board(1); if (make) sfx.cheer(1); stage.cheer(1); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p);
-  } else if (kind === 'layup') { const hl = hyp(from.x - bx, from.z); ball.vel.copy(launch(from, tgt, hl < 0.5 ? 0.22 : 0.34)); if (hl > 0.55 && Math.abs(from.z) > 0.25 && Math.abs(from.x) < BOARD_X - 0.1 && make && Math.random() < 0.6) bankShot(from, s); }
+  } else if (kind === 'layup') ball.vel.copy(layArc(from, tgt, s, make));
   else if (kind === 'hook') ball.vel.copy(launch(from, tgt, 0.75)); else ball.vel.copy(launch(from, tgt, 0.95 + 0.115 * d));
   if (fouled) callFoul(nd, p, 'shoot', three ? 3 : 2);
 }
-// 擦板：算出打板點，讓球經籃板反彈後剛好落進籃框
-function bankShot(from, s) {
-  const plane = BOARD_X - BALL_R, bx = s * BASKET_X; let best = null;
-  for (let ty = RIM_H + 0.32; ty <= RIM_H + 0.62; ty += 0.05) for (let t1 = 0.18; t1 < 0.6; t1 += 0.03) { const dx = plane - from.x * s; if (dx <= 0.05) return; const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1; const rx = -vx * 0.6 * 0.92, vy2 = vyi * 0.92, dist = plane - BASKET_X, t2 = dist / -rx, y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2, err = Math.abs(y2 - (RIM_H + 0.05)); if (vy2 - G * t2 > -0.8) continue; if (!best || err < best.err) best = { err, t1, t2, vx, vy, ty }; }
-  if (!best || best.err > 0.07) return; const T_ = best.t1 + best.t2 / 0.92; ball.vel.set(best.vx * s, best.vy, -from.z / T_);
+// 上籃的球路：試幾種弧度和擦板點，挑一條從籃框旁邊繞上去、不會從下面穿過籃框的
+const _lp = V3(), _lv = V3();
+function pathClear(from, v, s, make) { // 沿路離鐵框最近多少；進不了籃框回傳 -1
+  const cx = s * BASKET_X, dt = 1 / 120; _lp.copy(from); _lv.copy(v); let min = 9, hit = false; for (let i = 0; i < 240; i++) {
+    _lv.y -= G * dt; _lp.addScaledVector(_lv, dt); if (!hit && _lp.x * s > BOARD_X - BALL_R && _lv.x * s > 0) { if (_lp.y < BOARD_BOTTOM - 0.05) return -1; _lv.x *= -0.6; _lv.multiplyScalar(0.92); hit = true; }
+    const hd = hyp(_lp.x - cx, _lp.z), r = hyp(hd - RIM_R, _lp.y - RIM_H); if (_lv.y < 0 && _lp.y < RIM_H + (make ? 0.17 : 0.3)) return !make || hd < RIM_R * 0.8 ? min : -1; min = Math.min(min, r); } return -1; }
+function layArc(from, tgt, s, make) {
+  const need = BALL_R + 0.016, side = Math.abs(from.z), front = BASKET_X - from.x * s; let best = null, bw = 1e9, alt = null, am = -9; const tryIt = (v, w) => { const c = pathClear(from, v, s, make); if (c >= need) { if (w < bw) { bw = w; best = v; } } else if (c > am) { am = c; alt = v; } };
+  for (const ax of [0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.95, 1.2]) tryIt(launch(from, tgt, ax), ax);
+  if (make && side > 0.16) { const plane = BOARD_X - BALL_R, dx = plane - from.x * s, dist = plane - BASKET_X, ang = side / Math.max(0.2, front + 0.3), pref = ang > 0.35 && ang < 2.4 ? -0.35 : 0.1; if (dx > 0.05) for (let ty = RIM_H + 0.22; ty <= RIM_H + 0.7; ty += 0.06) for (let t1 = 0.16; t1 < 0.62; t1 += 0.04) { const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1, vy2 = vyi * 0.92, t2 = dist / (vx * 0.6 * 0.92), y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2; if (vy2 - G * t2 > -0.8 || Math.abs(y2 - (RIM_H + 0.05)) > 0.07) continue; tryIt(V3(vx * s, vy, -from.z / (t1 + t2 / 0.92)), t1 + t2 + pref); } }
+  if (window.__lay) window.__lay.push([!!best, +am.toFixed(2)]); return best || alt || launch(from, tgt, 0.34);
 }
 const tmp = V3(), tmp2 = V3(), rimFlex = [0, 0];
 function collideRims() {

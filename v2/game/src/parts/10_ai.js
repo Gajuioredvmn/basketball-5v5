@@ -116,7 +116,7 @@ function defenseSpot(p) {
     if (hs && hs.rot === p) { const m = hs.man; x = m.pos.x + (bx - m.pos.x) * 0.4; z = m.pos.z * 0.6; }
   }
   // 防守 3 秒：沒貼人就別一直待在禁區
-  if (p.dkeyT > 2.0 && inKey(x, z, S.attack[1 - p.team])) z = (z < 0 ? -1 : 1) * (KEY_HALF + 0.5);
+  if (p.dkeyT > 1.7 && (inKey(x, z, S.attack[1 - p.team]) || inKey(p.pos.x, p.pos.z, S.attack[1 - p.team]))) { z = (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.6); x = p.pos.x; return { x, z, face: h || null, run: p.dkeyT > 2.2 }; }
   if ((x - bx) * -s > 15) x = bx - s * 15;
   return { x, z, face: h || null };
 }

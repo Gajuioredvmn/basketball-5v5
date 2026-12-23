@@ -49388,6 +49388,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     for (const c of [].concat(ctx2)) for (const d2 of TALKS[c] || []) if (CA.t - (TK.last[d2.id] ?? -1e9) > (o.gap ?? 200) && talkable(d2) && !(o.max && talkDur(d2) > o.max) && !(o.id && d2.id !== o.id)) L.push(d2);
     if (!L.length) return false;
     const nw = L.filter((d2) => !TK.seen.includes(d2.id)), d = nw.length ? pick2(nw) : L.sort((a, b) => TK.seen.lastIndexOf(a.id) - TK.seen.lastIndexOf(b.id))[0];
+    if (TK.d) for (const v in SP) {
+      const q = speaking(v);
+      if (q && q.key.startsWith("T" + TK.d.id + ".")) hush(v, 0.18);
+    }
     TK.seen.push(d.id);
     if (TK.seen.length > 100) TK.seen.shift();
     store.set("tkseen", TK.seen);
@@ -49415,9 +49419,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       }
       hush(v, v === "A" ? 0.06 : 0.26);
     }
+    const nx = T5.d.t[T5.i];
     T5.v = null;
     T5.until = CA.t + 8.5;
-    if (++T5.cut > 2 || T5.i >= T5.d.t.length) endTalk();
+    if (++T5.cut > 2 || !nx || nx[1] || VTXT[nx[2]].length < 8 || LAUGH.test(VTXT[nx[2]])) endTalk();
   }
   function talkTick() {
     const T5 = TK;
@@ -50075,13 +50080,13 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   var LU = { lu1: { from: [15, 32], along: -0.1, right: 0.58, yaw: 91, rate: 1.14, smax: 1.4 }, lu2: { from: [12, 34], along: -0.74, right: 0.1, yaw: 44, rate: 1.32, smax: 1.45 }, lu3: { from: [13, 40], along: 0.42, right: 0.3, yaw: -51, rate: 1.2, smax: 1.35 } };
   var GL = {
-    gl1: { from: [6, 22], rate: 1.2, ra: 0.2, rr: 0.26 },
-    gl2: { from: [4, 16], rate: 1.24, ra: 0.2, rr: 0.2 },
-    gl3: { from: [8, 19], rate: 1.14, ra: 0.3, rr: 0 },
-    gl5: { from: [5, 17], rate: 1.14, ra: 0.2, rr: 0.26 },
-    gl6: { from: [6, 19], rate: 1.2, ra: 0.24, rr: 0.18 },
-    gl7: { from: [6, 22], rate: 1.12, ra: 0.2, rr: -0.26, left: true },
-    gl8: { from: [20, 22], rate: 1.2, ra: 0.34, rr: 0 },
+    gl1: { from: [6, 22], rate: 1.2, ra: 0.44, rr: 0.3 },
+    gl2: { from: [4, 16], rate: 1.24, ra: 0.46, rr: 0.26 },
+    gl3: { from: [8, 19], rate: 1.14, ra: 0.5, rr: 0.16 },
+    gl5: { from: [5, 17], rate: 1.14, ra: 0.44, rr: 0.3 },
+    gl6: { from: [6, 19], rate: 1.2, ra: 0.46, rr: 0.26 },
+    gl7: { from: [6, 22], rate: 1.12, ra: 0.44, rr: -0.3, left: true },
+    gl8: { from: [20, 22], rate: 1.2, ra: 0.52, rr: 0 },
     gd1: { from: [6, 17], rate: 1.12, ra: 0.02, rr: 0 },
     gd2: { from: [6, 15], rate: 1.12, ra: 0.02, rr: 0, left: true },
     gd3: { from: [6, 16], rate: 1.12, ra: 0.02, rr: 0 },
@@ -50141,6 +50146,14 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (d < 1.9 && toward < 2 || d < 1.35) return closeShot(p);
     if (d < 5.7 && toward > 1.6 && toward > v * 0.62) return layup(p);
     jumpShot(p, wantBack && v < 2.4);
+  }
+  function layHop(p, name, base) {
+    const c = db.by[name], ht = c.j ? c.j.ht : 2.9;
+    if (!ht || !c.i || c.i.rel == null) return base;
+    const o = db.ball(Math.round(c.s + c.i.rel) - 1, false, {}), pk = p.A.an.airPeak(name);
+    if (!(pk > 0.1) || !(o.y > 0.5)) return base;
+    const y = o.y * p.A.k + (base - 1) * pk, want = ht + (p.jmp - 1) * 0.35 - (1 - p.sta) * 0.06;
+    return clamp3(base + Math.max(0, want - y) / pk, base, 1.7);
   }
   function approach(p, P, fn) {
     if (P.sc <= 1.42 || !p.drib || p.appr && p.appr.t > 0.75) {
@@ -50230,7 +50243,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     p.released = false;
     p.shotKind = "layup";
     p.sh = null;
-    const A = act(p, "layup", name, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.24), rate: U.rate * (0.96 + 0.04 * p.sta), hs: p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), on: (k) => {
+    const A = act(p, "layup", name, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.24), rate: U.rate * (0.96 + 0.04 * p.sta), hs: layHop(p, name, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta)), on: (k) => {
       if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
       if (k === "land") p.landT = 0.2;
     } });
@@ -50252,7 +50265,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (ox * s > -0.12) ox = -s * 0.12;
     if (hyp2(ox, oz) < 0.35) ox = -s * 0.5;
     const ol = hyp2(ox, oz), ux = -ox / ol, uz = -oz / ol, fake = cd < 1.3 && !isUser(p) && Math.random() < 0.4, pn = !fake && sig(p, "lP") || "gl8", U = glParam(pn), sg = mir ? -1 : 1, yaw = Math.atan2(ux, uz), T5 = V32(bx + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale);
-    const A = act(p, "layup", pn, { from: fake ? 6 : pn === "gl8" ? 21 : U.from[0] + 1, mir, key: "rel", tgt: { x: T5.x, z: T5.z, yaw: yaw + U.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: 0.95 * p.jmp, on: (k) => {
+    const A = act(p, "layup", pn, { from: fake ? 6 : pn === "gl8" ? 21 : U.from[0] + 1, mir, key: "rel", tgt: { x: T5.x, z: T5.z, yaw: yaw + U.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: layHop(p, pn, 0.95 * p.jmp), on: (k) => {
       if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
       if (k === "land") p.landT = 0.2;
     } });
@@ -51092,7 +51105,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         ft.t = ft.rt = 0;
       }
     } else if (ft.stage === "aim") {
-      const R = FTR[sigId(sh)] || [0.9, null, 0.4], own = sh.A.an;
+      const R0 = FTR[sigId(sh)] || [0.9, null, 0.4], R = ft.k > 0 ? [Math.min(R0[0], 1), ft.k > 1 ? null : R0[1], R0[2] * 0.6] : R0, own = sh.A.an;
       if (R[0] > 0 && ft.t > 0.35 && ft.t < 1.2 && !sh.drib && !sh.usedDrib && !sh.action) startDribble(sh, 1);
       if (sh.drib && ft.t > 0.35 + R[0] && !sh.A.bl.fly) {
         pickUp(sh);
@@ -51365,28 +51378,59 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       S.slowmo = AUTO ? 0 : 0.35;
       S.shake = 0.35;
       if (make) startHang(p);
-    } else if (kind === "layup") {
-      const hl = hyp2(from.x - bx, from.z);
-      ball2.vel.copy(launch(from, tgt, hl < 0.5 ? 0.22 : 0.34));
-      if (hl > 0.55 && Math.abs(from.z) > 0.25 && Math.abs(from.x) < BOARD_X - 0.1 && make && Math.random() < 0.6) bankShot(from, s);
-    } else if (kind === "hook") ball2.vel.copy(launch(from, tgt, 0.75));
+    } else if (kind === "layup") ball2.vel.copy(layArc(from, tgt, s, make));
+    else if (kind === "hook") ball2.vel.copy(launch(from, tgt, 0.75));
     else ball2.vel.copy(launch(from, tgt, 0.95 + 0.115 * d));
     if (fouled) callFoul(nd, p, "shoot", three ? 3 : 2);
   }
-  function bankShot(from, s) {
-    const plane = BOARD_X - BALL_R, bx = s * BASKET_X;
-    let best = null;
-    for (let ty = RIM_H + 0.32; ty <= RIM_H + 0.62; ty += 0.05) for (let t1 = 0.18; t1 < 0.6; t1 += 0.03) {
-      const dx = plane - from.x * s;
-      if (dx <= 0.05) return;
-      const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1;
-      const rx = -vx * 0.6 * 0.92, vy2 = vyi * 0.92, dist = plane - BASKET_X, t2 = dist / -rx, y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2, err2 = Math.abs(y2 - (RIM_H + 0.05));
-      if (vy2 - G * t2 > -0.8) continue;
-      if (!best || err2 < best.err) best = { err: err2, t1, t2, vx, vy, ty };
+  var _lp = V32();
+  var _lv = V32();
+  function pathClear(from, v, s, make) {
+    const cx = s * BASKET_X, dt = 1 / 120;
+    _lp.copy(from);
+    _lv.copy(v);
+    let min = 9, hit = false;
+    for (let i2 = 0; i2 < 240; i2++) {
+      _lv.y -= G * dt;
+      _lp.addScaledVector(_lv, dt);
+      if (!hit && _lp.x * s > BOARD_X - BALL_R && _lv.x * s > 0) {
+        if (_lp.y < BOARD_BOTTOM - 0.05) return -1;
+        _lv.x *= -0.6;
+        _lv.multiplyScalar(0.92);
+        hit = true;
+      }
+      const hd = hyp2(_lp.x - cx, _lp.z), r = hyp2(hd - RIM_R, _lp.y - RIM_H);
+      if (_lv.y < 0 && _lp.y < RIM_H + (make ? 0.17 : 0.3)) return !make || hd < RIM_R * 0.8 ? min : -1;
+      min = Math.min(min, r);
     }
-    if (!best || best.err > 0.07) return;
-    const T_ = best.t1 + best.t2 / 0.92;
-    ball2.vel.set(best.vx * s, best.vy, -from.z / T_);
+    return -1;
+  }
+  function layArc(from, tgt, s, make) {
+    const need = BALL_R + 0.016, side = Math.abs(from.z), front = BASKET_X - from.x * s;
+    let best = null, bw = 1e9, alt = null, am = -9;
+    const tryIt = (v, w) => {
+      const c = pathClear(from, v, s, make);
+      if (c >= need) {
+        if (w < bw) {
+          bw = w;
+          best = v;
+        }
+      } else if (c > am) {
+        am = c;
+        alt = v;
+      }
+    };
+    for (const ax of [0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.95, 1.2]) tryIt(launch(from, tgt, ax), ax);
+    if (make && side > 0.16) {
+      const plane = BOARD_X - BALL_R, dx = plane - from.x * s, dist = plane - BASKET_X, ang = side / Math.max(0.2, front + 0.3), pref = ang > 0.35 && ang < 2.4 ? -0.35 : 0.1;
+      if (dx > 0.05) for (let ty = RIM_H + 0.22; ty <= RIM_H + 0.7; ty += 0.06) for (let t1 = 0.16; t1 < 0.62; t1 += 0.04) {
+        const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1, vy2 = vyi * 0.92, t2 = dist / (vx * 0.6 * 0.92), y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2;
+        if (vy2 - G * t2 > -0.8 || Math.abs(y2 - (RIM_H + 0.05)) > 0.07) continue;
+        tryIt(V32(vx * s, vy, -from.z / (t1 + t2 / 0.92)), t1 + t2 + pref);
+      }
+    }
+    if (window.__lay) window.__lay.push([!!best, +am.toFixed(2)]);
+    return best || alt || launch(from, tgt, 0.34);
   }
   var tmp3 = V32();
   var tmp22 = V32();
@@ -51717,7 +51761,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const big = pts === 3 || andOne || k === "dunk" || sh && sh.buzzer;
     celebrate(team, shooter, big);
     if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) {
-      S.highlight = { side: s, kind: sh.kind, who: shooter };
+      S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three };
       S.lastReplay = S.gameT;
     }
     ball2.state = "dead";
@@ -52602,7 +52646,11 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         z = m.pos.z * 0.6;
       }
     }
-    if (p.dkeyT > 2 && inKey(x2, z, S.attack[1 - p.team])) z = (z < 0 ? -1 : 1) * (KEY_HALF + 0.5);
+    if (p.dkeyT > 1.7 && (inKey(x2, z, S.attack[1 - p.team]) || inKey(p.pos.x, p.pos.z, S.attack[1 - p.team]))) {
+      z = (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.6);
+      x2 = p.pos.x;
+      return { x: x2, z, face: h || null, run: p.dkeyT > 2.2 };
+    }
     if ((x2 - bx) * -s > 15) x2 = bx - s * 15;
     return { x: x2, z, face: h || null };
   }
@@ -54123,7 +54171,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       }
       if (inKey(p.pos.x, p.pos.z, s) && !guarding) {
         p.dkeyT += dt;
-        if (p.dkeyT > 3) {
+        if (p.dkeyT > 3 && !(p.dkeyT < 4.2 && !isUser(p) && Math.abs(p.vel.z) > 0.6 && p.vel.z * p.pos.z > 0)) {
           S.d3 = (S.d3 || 0) + 1;
           sfx.whistle();
           cast(["fd3"], { pri: 5, ttl: 1.5 });
@@ -54873,6 +54921,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     S.replay = { F: F2, T: T5, t: 0, side: hl.side, kind: hl.kind, who: hl.who, saved: ball2.pos.clone(), cut: 0, cam: Math.random() < 0.5 ? 0 : 1 };
     S.phase = "replay";
+    {
+      const k = hl.kind === "dunk" ? "rdunk" : hl.kind === "layup" ? "rlay" : hl.three ? "r3" : null;
+      if (k) talk(k, { pri: 5, ok: () => S.phase === "replay", wait: 0.12, gap: 60 });
+    }
     for (const p of players) p.A.body._keep = p.A.body.sk.data.slice(0, RBN);
     for (const r of refs) if (r.A) r.A.body._keep = r.A.body.sk.data.slice(0, RBN);
     applyFrame(0);

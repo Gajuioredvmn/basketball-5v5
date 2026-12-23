@@ -24,7 +24,8 @@ def jump(ALL, num, base, name, S, moving=False):
     E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(fr=[a - st, b - st], rt=rate, gr=gr, fh=FH[S.get('follow', 'goose')] + S.get('fh', 6) * .03)); E['x']['j']['az'] = shot_az(E['c'], E['info']['rel'], az); return E
 # ---------- 上籃：A 招牌、B 第二種、C 空中拉桿、R 底線反手、P 籃下 ----------
 # 基底腳步：(切入範圍, 播放速度, 出手點離籃框沿路線, 往路線左邊)
-GB = {'gl1': ((6, 22), 1.2, .2, .26), 'gl2': ((4, 16), 1.24, .2, .2), 'gl3': ((8, 19), 1.14, .3, 0), 'gl4': ((3, 12), 1.16, 1.3, .1), 'gl5': ((5, 17), 1.14, .2, .26), 'gl6': ((6, 19), 1.2, .24, .18), 'gl7': ((6, 22), 1.12, .2, .26), 'gl8': ((20, 22), 1.2, .34, 0), 'lu1': ((10, 26), 1.16, .22, .26), 'lu2': ((10, 30), 1.32, .24, .22), 'lu3': ((12, 36), 1.22, .2, -.2), 'gl6r': ((6, 20), 1.22, .24, .18), 'gl6u': ((10, 28), 1.3, .24, .18), 'gl4r': ((4, 14), 1.16, 1.2, .1)}
+GB = {'gl1': ((6, 22), 1.2, .42, .30), 'gl2': ((4, 16), 1.24, .42, .26), 'gl3': ((8, 19), 1.14, .44, .16), 'gl4': ((3, 12), 1.16, 1.3, .1), 'gl5': ((5, 17), 1.14, .42, .30), 'gl6': ((6, 19), 1.2, .42, .26), 'gl7': ((6, 22), 1.12, .42, .30), 'gl8': ((20, 22), 1.2, .52, 0), 'lu1': ((10, 26), 1.16, .42, .30), 'lu2': ((10, 30), 1.32, .42, .26), 'lu3': ((12, 36), 1.22, .42, -.26), 'gl6r': ((6, 20), 1.22, .42, .26), 'gl6u': ((10, 28), 1.3, .42, .26), 'gl4r': ((4, 14), 1.16, 1.2, .1)}   # 出手點離籃框中心至少半公尺：球從籃框旁邊上去，不會從下面穿過籃網
+HT = dict(over=2.96, high=3.02, roll=2.92, scoop=2.74, two=2.92, hook=2.92, rev=2.92, across=2.88)   # 出手時球的高度（公尺），不夠高就跳高一點
 G2 = ((6, 14, 2), (-10, 26, 2)); TK = ((38, 82, 4), (42, 88, 4)); SP = ((10, 26, 9), (10, 26, 9)); KB_ = ((-18, 62, 2), (6, 10, 2)); KN = ((4, 12, 2), (14, 22, 3)); ST = ((2, 4, 2), (2, 4, 2))
 LAYS = {
  3: dict(A=('gl6r', dict(carry='rip', fin='high', r=-1, oh='bar', lean=5)), B=('gl2', dict(carry='tuck', fin='roll', oh='out')), C=('gl1', dict(carry='tuck', cl='switch', fin='roll', r=3.5, oh='bar')), P=dict(fin='high', oh='bar')),
@@ -60,11 +61,12 @@ def layup(ALL, base, name, S, extra={}):
         B, w, r = lay(c, ev, S, start=st); keep['r'] = r; return B, w, dict(rel=r)
     if LH or S.get('fin') in ('rev', 'across'): rr = -.16 if LH else 0
     if S.get('fin') == 'scoop': ra += .22
-    if S.get('fin') == 'hook': ra, rr = .15, .34
+    if S.get('fin') == 'hook': ra, rr = .28, .46
     if S.get('fin') == 'two': rr = 0
+    ra = max(ra, np.sqrt(max(0, .54 ** 2 - rr * rr)))
     T_ = [dict(name=base, c=src['c'], info=src['info'], sets='A')] if base == 'gl7m' else ALL; E = None
     if base == 'gl7m': ALL.append(dict(name='gl7m', c=src['c'], sets='A', x=None, ev=None, info=src['info'], ball=None))
-    E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(bs=base, fr=[x - st, y - st], rt=rate, ra=ra, rr=rr, **({'lh': 1} if LH else {}), **({'two': 1} if S.get('fin') == 'two' else {}), **extra))
+    E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(bs=base, fr=[x - st, y - st], rt=rate, ra=round(float(ra), 3), rr=rr, **({'ht': HT[S['fin']]} if S.get('fin') in HT and base[:3] != 'gl4' else {}), **({'lh': 1} if LH else {}), **({'two': 1} if S.get('fin') == 'two' else {}), **extra))
     if base == 'gl7m': ALL.remove(next(q for q in ALL if q['name'] == 'gl7m'))
     return E
 # ---------- 灌籃：D 招牌、E 空中拉桿再灌、S 籃下站著灌 ----------

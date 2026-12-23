@@ -70,12 +70,13 @@ function talk(ctx, o = {}) {
   if (!VO.side.length || (TK.d && (o.pri || 0) <= TK.pri && !TK.until) || (o.pr != null && Math.random() > o.pr) || $('title').classList.contains('show')) return false;
   const L = []; for (const c of [].concat(ctx)) for (const d of TALKS[c] || []) if (CA.t - (TK.last[d.id] ?? -1e9) > (o.gap ?? 200) && talkable(d) && !(o.max && talkDur(d) > o.max) && !(o.id && d.id !== o.id)) L.push(d);
   if (!L.length) return false; const nw = L.filter(d => !TK.seen.includes(d.id)), d = nw.length ? pick(nw) : L.sort((a, b) => TK.seen.lastIndexOf(a.id) - TK.seen.lastIndexOf(b.id))[0];
+  if (TK.d) for (const v in SP) { const q = speaking(v); if (q && q.key.startsWith('T' + TK.d.id + '.')) hush(v, 0.18); }
   TK.seen.push(d.id); if (TK.seen.length > 100) TK.seen.shift(); store.set('tkseen', TK.seen); TK.last[d.id] = CA.t; Object.assign(TK, { d, i: 0, at: CA.t + (o.wait ?? 0.12), end: 0, v: null, cut: 0, until: 0, rep: -1, pri: o.pri || 0, ok: o.ok || null, then: o.then || null }); return true;
 }
 function endTalk() { const f = TK.then, done = TK.d && TK.i >= TK.d.t.length; TK.d = null; TK.v = null; TK.until = 0; TK.then = null; CA.free = CA.t; if (f && done) f(); }
 function cutTalk() { // 主播插進來：正在講的人收聲；沒講到一半的那句等一下重講，否則接下一句
   const T = TK; for (const v of VO.side.concat('A')) { const s = speaking(v); if (!s || !s.key.startsWith('T' + T.d.id + '.')) continue; if (v === T.v && (CA.t - s.t0) / s.dur < 0.55 && T.rep !== T.i) { T.rep = T.i; T.i--; } hush(v, v === 'A' ? 0.06 : 0.26); }
-  T.v = null; T.until = CA.t + 8.5; if (++T.cut > 2 || T.i >= T.d.t.length) endTalk();
+  const nx = T.d.t[T.i]; T.v = null; T.until = CA.t + 8.5; if (++T.cut > 2 || !nx || nx[1] || VTXT[nx[2]].length < 8 || LAUGH.test(VTXT[nx[2]])) endTalk();
 }
 function talkTick() {
   const T = TK; if (!T.d) return; if (T.ok && !T.ok()) { if (!speaking(T.v || 'A') || CA.t > T.end) endTalk(); return; }

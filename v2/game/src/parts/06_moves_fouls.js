@@ -141,7 +141,7 @@ function updateFT(dt) {
   const ft = S.ft; ft.t += dt; const sh = ft.shooter;
   if (ft.stage === 'setup') { const ready = players.every(p => !p.ftSpot || hyp(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) < (p === sh || Math.abs(p.ftSpot.z) < 3.4 && Math.abs(p.ftSpot.x) > FT_X ? 0.4 : 9)); const st = ftBall(dt), r = ftRef(); if (st === 'ref' && ((ready && ft.t > 1.2 && hyp(r.pos.x - S.attack[ft.team] * (HX - 0.75), r.pos.z - 0.7) < 0.7) || ft.t > 4.5)) ftGive(); else if (st === true) { if (hyp(ball.pos.x - sh.pos.x, ball.pos.z - sh.pos.z) > 0.9) ball.pos.copy(chest(sh)); ftHold(sh); ft.stage = 'aim'; ft.t = ft.rt = 0; } }
   else if (ft.stage === 'aim') {
-    const R = FTR[sigId(sh)] || [0.9, null, 0.4], own = sh.A.an; // 每個人罰球前的習慣：拍幾下、做什麼小動作、停多久
+    const R0 = FTR[sigId(sh)] || [0.9, null, 0.4], R = ft.k > 0 ? [Math.min(R0[0], 1.0), ft.k > 1 ? null : R0[1], R0[2] * 0.6] : R0, own = sh.A.an; // 每個人罰球前的習慣：拍幾下、做什麼小動作、停多久
     if (R[0] > 0 && ft.t > 0.35 && ft.t < 1.2 && !sh.drib && !sh.usedDrib && !sh.action) startDribble(sh, 1); if (sh.drib && ft.t > 0.35 + R[0] && !sh.A.bl.fly) { pickUp(sh); sh.usedDrib = true; }
     if (!ft.rt && !sh.drib && !sh.action && !sh.A.bl.fly && ft.t > 0.65 + R[0]) { ft.rt = ft.t; if (R[1] && db.by[R[1]]) { own.overlay(R[1], { from: 0, to: db.by[R[1]].l - 1, inT: 0.14, outT: 0.16, mir: !!sh.lefty, bones: 13 }); sh.A.bl.m = 'ov'; ft.rt += (db.by[R[1]].l - 4) / 30; } }
     if (ft.t > 10 && !sh.action) { sfx.whistle(); pbpViolation('罰球'); S.stats[sh.team].fta++; sh.st.fta++; if (ft.k < ft.n - 1 || ft.keep) { releaseBall(sh, 'dead'); ft.stage = 'between'; ft.t = 0; } else { const s2 = S.attack[sh.team]; S.ft = null; deadBall({ team: 1 - sh.team, kind: 'side', x: s2 * FT_X, z: HZ + 0.45 }, 1.4); } return; }
