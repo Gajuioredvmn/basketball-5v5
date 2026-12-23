@@ -44166,6 +44166,7 @@ void main() {
   var PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 16, 0, 18, 19, 20];
   var NB = 22;
   var NX = 44;
+  var NS = 56;
   var B = Object.fromEntries(BONES.map((b, i2) => [b, i2]));
   var FING = ["Thumb", "Index", "Middle", "Ring", "Pinky"];
   var XP = PARENT.concat([B.LForeArm, B.RForeArm]);
@@ -46253,7 +46254,7 @@ void main() {
     return o;
   };
   function buildShape(c, geo) {
-    const pos = geo.attributes.position.array, ji = geo.attributes.skinIndex.array, wt = geo.attributes.skinWeight.array, n = geo.attributes.position.count, by = Array.from({ length: 44 }, () => []);
+    const pos = geo.attributes.position.array, ji = c.J0 || geo.attributes.skinIndex.array, wt = c.W0 || geo.attributes.skinWeight.array, n = geo.attributes.position.count, by = Array.from({ length: 44 }, () => []);
     for (let i2 = 0; i2 < n; i2++) {
       let m = 0, b = 0;
       for (let j = 0; j < 4; j++) if (wt[i2 * 4 + j] > m) {
@@ -47249,6 +47250,278 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     MeshoptDecoder.decodeVertexBuffer(t, n, st, src);
     return t.buffer;
   };
+  var T5 = new Float32Array(16);
+  var T8 = new Float32Array(16);
+  var SH = { T0: 0, T1: 1, OUT: 0.28, CL: 0.05, PS: 0.44, PA: 0.45, RING: 1, FN: 0, HG: 1, on: true };
+  var lerp3 = (a, b, t) => a + (b - a) * t;
+  if (globalThis.__shp) Object.assign(SH, globalThis.__shp);
+  var armChain = (s) => {
+    const a = new Uint8Array(NS), o = s ? 4 : 0;
+    for (const k of [B.LArm + o, B.LForeArm + o, B.LHand + o, 22 + s]) a[k] = 1;
+    for (let k = 24 + s * 10; k < 34 + s * 10; k++) a[k] = 1;
+    return a;
+  };
+  var CHN = [armChain(0), armChain(1)];
+  var HINGE = [[B.LArm, B.LForeArm, NX + 8, B.LHand, 22], [B.RArm, B.RForeArm, NX + 9, B.RHand, 23], [B.LUpLeg, B.LLeg, NX + 10, B.LFoot, B.LToe], [B.RUpLeg, B.RLeg, NX + 11, B.RFoot, B.RToe]];
+  function swingTwist(q, i2, o) {
+    let x2 = q[i2], w = q[i2 + 3];
+    const l = Math.hypot(x2, w);
+    if (l < 1e-6) {
+      x2 = 0;
+      w = 1;
+    } else {
+      x2 /= l;
+      w /= l;
+    }
+    T5[12] = -x2;
+    T5[13] = 0;
+    T5[14] = 0;
+    T5[15] = w;
+    qmul(o, 0, q, i2, T5, 12);
+    return 2 * Math.atan2(x2, w);
+  }
+  function reskin(J2, W2, P, jp, n, idx2, k, cloth, dbg, pit8) {
+    const key = /* @__PURE__ */ new Map(), g = new Int32Array(n);
+    let ng = 0;
+    for (let i2 = 0; i2 < n; i2++) {
+      const q2 = Math.round(P[i2 * 3] * 14e3) + 4e4 + (Math.round(P[i2 * 3 + 1] * 14e3) + 4e4) * 8e4 + (Math.round(P[i2 * 3 + 2] * 14e3) + 4e4) * 64e8;
+      let v = key.get(q2);
+      if (v === void 0) {
+        v = ng++;
+        key.set(q2, v);
+      }
+      g[i2] = v;
+    }
+    const rep = new Int32Array(ng).fill(-1);
+    for (let i2 = 0; i2 < n; i2++) if (rep[g[i2]] < 0) rep[g[i2]] = i2;
+    const st = new Int32Array(ng + 1), nt = idx2.length / 3;
+    for (let t = 0; t < nt; t++) {
+      const a = g[idx2[t * 3]], b = g[idx2[t * 3 + 1]], c = g[idx2[t * 3 + 2]];
+      if (a === b || b === c || a === c) continue;
+      st[a] += 2;
+      st[b] += 2;
+      st[c] += 2;
+    }
+    let tot = 0;
+    for (let v = 0; v <= ng; v++) {
+      const d = st[v];
+      st[v] = tot;
+      tot += d;
+    }
+    const adj = new Int32Array(tot), ew = new Float32Array(tot), fill2 = st.slice(0, ng), link = (a, b) => {
+      const ra = rep[a] * 3, rb = rep[b] * 3, w2 = 1 / (Math.hypot(P[ra] - P[rb], P[ra + 1] - P[rb + 1], P[ra + 2] - P[rb + 2]) + 2e-3);
+      adj[fill2[a]] = b;
+      ew[fill2[a]++] = w2;
+      adj[fill2[b]] = a;
+      ew[fill2[b]++] = w2;
+    };
+    for (let t = 0; t < nt; t++) {
+      const a = g[idx2[t * 3]], b = g[idx2[t * 3 + 1]], c = g[idx2[t * 3 + 2]];
+      if (a === b || b === c || a === c) continue;
+      link(a, b);
+      link(b, c);
+      link(c, a);
+    }
+    let skinV = -1;
+    const F2 = [new Float32Array(ng), new Float32Array(ng)], Tt = [new Float32Array(ng), new Float32Array(ng)], UU = [new Float32Array(ng), new Float32Array(ng)], PZ = [new Uint8Array(ng), new Uint8Array(ng)], touched = new Uint8Array(ng), q = new Int32Array(ng), mark = new Uint8Array(ng);
+    for (let s = 0; s < 2; s++) {
+      const ia = s ? B.RArm : B.LArm, ie = s ? B.RForeArm : B.LForeArm, C = CHN[s], jx = jp[ia * 3], jy = jp[ia * 3 + 1], jz = jp[ia * 3 + 2], dx = jp[ie * 3] - jx, dy = jp[ie * 3 + 1] - jy, dz = jp[ie * 3 + 2] - jz, L2 = dx * dx + dy * dy + dz * dz, A = new Float32Array(ng), far = new Float32Array(ng), tor = new Float32Array(ng), uu = UU[s], f = F2[s], tt = Tt[s], L = Math.sqrt(L2), sx = s ? -1 : 1, ed = sx * dx / L, ex0 = sx - ed * dx / L, ey0 = -ed * dy / L, ez0 = -ed * dz / L, el = Math.hypot(ex0, ey0, ez0), ex = ex0 / el, ey = ey0 / el, ez = ez0 / el;
+      for (let v = 0; v < ng; v++) {
+        const i2 = rep[v], i4 = i2 * 4;
+        for (let j = 0; j < 4; j++) {
+          const b = J2[i4 + j], w2 = W2[i4 + j] / 255;
+          if (C[b]) {
+            A[v] += w2;
+            if (b !== ia) far[v] += w2;
+          } else if (b !== ia - 1) tor[v] += w2;
+        }
+        tt[v] = ((P[i2 * 3] - jx) * dx + (P[i2 * 3 + 1] - jy) * dy + (P[i2 * 3 + 2] - jz) * dz) / L2;
+        uu[v] = (P[i2 * 3] - jx) * ex + (P[i2 * 3 + 1] - jy) * ey + (P[i2 * 3 + 2] - jz) * ez;
+      }
+      let R = 0, rn = 0;
+      for (let v = 0; v < ng; v++) if (A[v] > 0.9 && tt[v] > 0.7 && tt[v] < 0.95) {
+        const i2 = rep[v], x2 = P[i2 * 3] - jx - dx * tt[v], y = P[i2 * 3 + 1] - jy - dy * tt[v], z = P[i2 * 3 + 2] - jz - dz * tt[v];
+        R += Math.hypot(x2, y, z);
+        rn++;
+      }
+      R = rn > 8 ? R / rn : 0.05 * k;
+      for (let v = 0; v < ng; v++) uu[v] /= R;
+      const flood = (t12, t2 = t12) => {
+        let h = 0, e = 0, bad = false;
+        mark.fill(0);
+        for (let v = 0; v < ng; v++) if (far[v] > 0.6) {
+          mark[v] = 1;
+          q[e++] = v;
+        }
+        while (h < e) {
+          const v = q[h++];
+          if (tor[v] > 0.5) bad = true;
+          for (let o = st[v]; o < st[v + 1]; o++) {
+            const u = adj[o];
+            if (!mark[u] && tt[u] > lerp3(t12, t2, smooth(-0.7, 0.7, uu[u]))) {
+              mark[u] = 1;
+              q[e++] = u;
+            }
+          }
+        }
+        return bad;
+      };
+      let pit = -1;
+      for (let t12 = 0.94; t12 >= 0.299; t12 -= 0.02) {
+        if (flood(t12)) break;
+        pit = t12;
+      }
+      const t1 = pit < 0 ? 0.62 : pit + 0.04, soft = pit < 0;
+      if (!soft && flood(t1, Math.min(t1, SH.OUT))) flood(t1);
+      const py2 = jy + dy * (pit < 0 ? 0.6 : pit) - 0.035 * k;
+      const cls = new Uint8Array(ng), free = [];
+      for (let v = 0; v < ng; v++) {
+        const i2 = rep[v];
+        cls[v] = (soft ? A[v] > 0.95 && tt[v] > t1 : mark[v] === 1) ? 1 : A[v] < 0.02 || P[i2 * 3 + 1] < py2 && tt[v] > 0.1 || cloth && cloth[i2 * 4 + 3] > 60 && P[i2 * 3 + 1] < jy - SH.CL * k ? 0 : 2;
+      }
+      for (let r = 0; r < SH.RING; r++) {
+        mark.fill(0);
+        for (let v = 0; v < ng; v++) if (cls[v] === 1) {
+          for (let o = st[v]; o < st[v + 1]; o++) if (cls[adj[o]] === (r ? 3 : 0)) {
+            mark[v] = 1;
+            break;
+          }
+        }
+        for (let v = 0; v < ng; v++) if (mark[v]) cls[v] = 3;
+      }
+      for (let v = 0; v < ng; v++) {
+        if (cls[v] === 1) {
+          f[v] = 1;
+          touched[v] |= 1 << s;
+        } else if (cls[v] === 0) {
+          f[v] = 0;
+          if (A[v] > 0) touched[v] |= 1 << s;
+        } else if (cls[v] === 3) {
+          f[v] = 0.5;
+          PZ[s][v] = 1;
+          touched[v] |= 1 << s;
+        } else {
+          f[v] = clamp2(A[v], 0.2, 0.8);
+          free.push(v);
+          touched[v] |= 1 << s;
+        }
+      }
+      for (let it = 0; it < 160; it++) for (let a = 0; a < free.length; a++) {
+        const v = it & 1 ? free[free.length - 1 - a] : free[a];
+        let sw = 0, sf = 0;
+        for (let o = st[v]; o < st[v + 1]; o++) {
+          sw += ew[o];
+          sf += ew[o] * f[adj[o]];
+        }
+        if (sw > 0) f[v] += 1.6 * (sf / sw - f[v]);
+      }
+      if (!s) {
+        let bd = 9;
+        for (let v = 0; v < ng; v++) if (cls[v] === 1 && A[v] > 0.9) {
+          const i2 = rep[v];
+          if (cloth && cloth[i2 * 4 + 3] > 60) continue;
+          const d = Math.abs(tt[v] - 0.8) + Math.abs(uu[v] - 0.9) * 0.5;
+          if (d < bd) {
+            bd = d;
+            skinV = i2;
+          }
+        }
+      }
+      for (const v of free) f[v] = clamp2(f[v]);
+      if (globalThis.__shlog) globalThis.__shlog.push([s, +pit.toFixed(2), +R.toFixed(3), free.length, ng]);
+    }
+    const w = new Float32Array(NS), o4 = new Float32Array(NS), ord = [];
+    for (let i2 = 0; i2 < n; i2++) {
+      const v = g[i2], tc = touched[v], i4 = i2 * 4;
+      let ch = false, s = 0, H = NX;
+      w.fill(0);
+      for (let j = 0; j < 4; j++) w[J2[i4 + j]] += W2[i4 + j] / 255;
+      if (tc) {
+        s = tc & 1 ? 0 : 1;
+        H = NX + s * 3;
+        const ia = s ? B.RArm : B.LArm, C = CHN[s], f = F2[s][v];
+        o4.set(w);
+        w.fill(0);
+        let a = 0, p = 0;
+        for (let b = 0; b < NX; b++) if (C[b]) a += o4[b];
+        else p += o4[b];
+        ch = true;
+        const wp = Math.max(0, 1 - 2 * f), wh = f < 0.5 ? 2 * f : 2 - 2 * f, wa = Math.max(0, 2 * f - 1);
+        if (p > 0.03) {
+          for (let b = 0; b < NX; b++) if (!C[b] && o4[b] > 0) w[b] = o4[b] / p * wp;
+        } else w[ia - 1] = wp;
+        if (a > 0.03) {
+          for (let b = 0; b < NX; b++) if (C[b] && o4[b] > 0) w[b] = o4[b] / a * wa;
+        } else w[ia] = wa;
+        {
+          const pz2 = (PZ[s][v] ? 1 : smooth(0.15, -0.55, UU[s][v])) * smooth(0.2, 0.38, Tt[s][v]);
+          w[H] = wh * (1 - pz2);
+          w[NX + 6 + s] = wh * pz2;
+        }
+        const tau = smooth(SH.T0, SH.T1, Tt[s][v]), x2 = w[ia];
+        if (tau < 0.5) {
+          w[H + 1] = x2 * (1 - 2 * tau);
+          w[H + 2] = x2 * 2 * tau;
+          w[ia] = 0;
+        } else {
+          w[H + 2] = x2 * (2 - 2 * tau);
+          w[ia] = x2 * (2 * tau - 1);
+        }
+      }
+      if (SH.HG) for (let h = 0; h < 4; h++) {
+        const hg = HINGE[h], up = hg[0], arm = h < 2;
+        let au = w[up], al = w[hg[1]] + w[hg[3]] + w[hg[4]];
+        if (arm) {
+          const q2 = NX + h * 3;
+          au += w[q2 + 1] + w[q2 + 2];
+          for (let b = 24 + h * 10; b < 34 + h * 10; b++) al += w[b];
+        }
+        if (au < 4e-3 || al < 4e-3) continue;
+        const fe = al / (au + al), gu = Math.max(0, 1 - 2 * fe) / (1 - fe), gl = Math.max(0, 2 * fe - 1) / fe;
+        w[up] *= gu;
+        if (arm) {
+          const q2 = NX + h * 3;
+          w[q2 + 1] *= gu;
+          w[q2 + 2] *= gu;
+          for (let b = 24 + h * 10; b < 34 + h * 10; b++) w[b] *= gl;
+        }
+        w[hg[1]] *= gl;
+        w[hg[3]] *= gl;
+        w[hg[4]] *= gl;
+        w[hg[2]] = (au + al) * (fe < 0.5 ? 2 * fe : 2 - 2 * fe);
+        ch = true;
+      }
+      if (!ch) continue;
+      ord.length = 0;
+      for (let b = 0; b < NS; b++) if (w[b] > 0) ord.push(b);
+      ord.sort((x2, y) => w[y] - w[x2]);
+      ord.length = Math.min(4, ord.length);
+      let sum = 0;
+      for (const b of ord) sum += w[b];
+      let left = 255;
+      for (let j = 0; j < 4; j++) {
+        const b = ord[j];
+        if (b == null) {
+          J2[i4 + j] = 0;
+          W2[i4 + j] = 0;
+          continue;
+        }
+        const x2 = j === ord.length - 1 ? left : Math.min(left, Math.round(w[b] / sum * 255));
+        J2[i4 + j] = b;
+        W2[i4 + j] = x2;
+        left -= x2;
+      }
+      if (pit8) pit8[i4 + 1] = Math.round(255 * clamp2(w[NX + 6 + s] / Math.max(1e-4, sum)));
+      if (dbg) {
+        dbg[i2 * 3] = w[NX + 6 + s] + w[NX + 8] + w[NX + 9] + w[NX + 10] + w[NX + 11];
+        dbg[i2 * 3 + 1] = w[H];
+        let a2 = 0;
+        for (let b = 0; b < NX; b++) if (CHN[s][b]) a2 += w[b];
+        dbg[i2 * 3 + 2] = a2 + w[H + 1] + w[H + 2];
+      }
+    }
+    return skinV;
+  }
   async function loadChar(base, n, get2) {
     const pk = await get2(`${base}${n}.bin`), h = new Uint32Array(pk, 4, 4);
     let o = 20;
@@ -47265,12 +47538,18 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       pf[i2 * 3 + 2] = ps[i2 * 4 + 2] / 14e3;
     }
     at.position = new BufferAttribute(pf, 3);
-    const nf = new Int8Array(at.normal.array);
+    const nf = new Int8Array(at.normal.array), q8 = new Uint8Array(m.n * 4);
     at.normal = new BufferAttribute(nf, 4, true);
-    if (m.cl) {
-      const q = new Uint8Array(m.n * 4);
-      for (let i2 = 0; i2 < m.n; i2++) q[i2 * 4] = nf[i2 * 4 + 3] > 60 ? 255 : 128;
-      at.aCl = new BufferAttribute(q, 4, true);
+    if (m.cl) for (let i2 = 0; i2 < m.n; i2++) q8[i2 * 4] = nf[i2 * 4 + 3] > 60 ? 255 : 128;
+    at.aCl = new BufferAttribute(q8, 4, true);
+    const J0 = at.skinIndex.array.slice(), W0 = at.skinWeight.array.slice(), jp0 = new Float32Array(m.jp.flat());
+    let skinV = -1;
+    const t0_ = performance.now();
+    if (SH.on) {
+      const t = new Uint8Array(m.t0 * 4);
+      MeshoptDecoder.decodeIndexBuffer(t, m.t0, 4, sec("i0"));
+      skinV = reskin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, new Uint32Array(t.buffer), m.H / 1.9, m.cl ? nf : null, SH.dbg ? (at.aDbg = new BufferAttribute(new Float32Array(m.n * 3), 3)).array : null, q8);
+      if (globalThis.__shlog) globalThis.__shlog.push(n + " " + (performance.now() - t0_).toFixed(1) + "ms");
     }
     const geo = (k, c2) => {
       const t = new Uint8Array(c2 * 4);
@@ -47304,15 +47583,21 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       Ai[i2 * 4 + 3] = q[3];
     });
     const leg = Math.hypot(off[B.LLeg * 3], off[B.LLeg * 3 + 1], off[B.LLeg * 3 + 2]) + Math.hypot(off[B.LFoot * 3], off[B.LFoot * 3 + 1], off[B.LFoot * 3 + 2]);
-    const c = { name: n, H: m.H, off, Ai, jp: new Float32Array(m.jp.flat()), geo0: geo("i0", m.t0), geo1: geo("i1", m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY, tris: [m.t0 / 3, m.t1 / 3] };
+    const uvA = at.uv.array, c = { name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV * 2] / 65535, uvA[skinV * 2 + 1] / 65535], jp: jp0, geo0: geo("i0", m.t0), geo1: geo("i1", m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY, tris: [m.t0 / 3, m.t1 / 3] };
     c.ankleY = c.jp[B.LFoot * 3 + 1];
     c.toeY = c.jp[B.LToe * 3 + 1];
+    c.sh = new Float32Array(10);
+    for (let s = 0; s < 2; s++) {
+      qmulinv(T5, 0, Ai, (s ? B.RShoulder : B.LShoulder) * 4, Ai, (s ? B.RArm : B.LArm) * 4);
+      c.sh[s * 5 + 4] = swingTwist(T5, 0, T8);
+      c.sh.set(T8.subarray(0, 4), s * 5);
+    }
     return c;
   }
   var VP = `#include <common>
-attribute vec4 aCl; varying float vCl; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;`;
+attribute vec4 aCl; varying float vCl; varying float vPit; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? "\nattribute vec3 aDbg; varying vec3 vDbg;" : "");
   var FP = `#include <common>
-varying float vCl; varying vec3 vBP; varying vec3 vBN; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
+varying float vCl; varying float vPit; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u59CB\u59FF\u52E2\u7684\u4F4D\u7F6E\u6295\u5F71
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
@@ -47320,7 +47605,7 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
   function charMaterial(c, o = {}) {
     const m = new MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 });
     m.normalScale.set(0.9, 0.9);
-    const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, c.jp[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 } }, fu = faceUniforms(c.name);
+    const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, c.jp[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 }, uSkin: { value: new Vector2(...c.skinUV || [0.5, 0.5]) } }, fu = faceUniforms(c.name);
     if (fu) Object.assign(u, fu);
     if (o.cut) u.uCut = { value: o.cut };
     if (o.nk) u.uNk = { value: new Color(o.nk) };
@@ -47331,7 +47616,7 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace("#include <common>", VP + (fu ? FACE_VERT : "")).replace("#include <begin_vertex>", `#include <begin_vertex>
-vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(transformed);" : ""));
+vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;" : ""}` + (fu ? "transformed = faceMove(transformed);" : ""));
       s.fragmentShader = s.fragmentShader.replace("#include <common>", FP + (fu ? FACE_FRAG : "") + (o.cut ? "\nuniform float uCut;" : "") + (o.nk ? "\nuniform vec3 uNk;" : "") + (o.legs ? "\nuniform float uLegY; uniform vec3 uLegC;" : "")).replace("#include <map_fragment>", `${fu ? FACE_UV : "#include <map_fragment>"}
       vec4 mk = texture2D(uMask, vMapUv); float clo = smoothstep(.35, .65, mk.r), pr = 1. - smoothstep(.35, .65, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(.6, dot(diffuseColor.rgb, vec3(.333)))), step(.02, mk.r) * smoothstep(1., .85, mk.r) * clo); vec3 cc = mix(uTrim, uPri, pr); 
@@ -47339,8 +47624,10 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
       #endif
       ${o.cut ? "if (clo > .5 && vBP.y > uCut) discard;" : ""}${o.nk && fu ? "if (vBP.y < uF[5].z - .006) diffuseColor.rgb = mix(uNk, diffuseColor.rgb, smoothstep(.05, .13, diffuseColor.r - diffuseColor.b) * smoothstep(.12, .24, diffuseColor.r) * .45);" : ""}
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);${o.legs ? "if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));" : ""}${fu ? FACE_PAINT : ""}`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
-      if (uInk > .5) gl_FragColor.a = uInk < 1.5 ? mix(1., .8, clo) : .35;`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo); if (vPit > .002) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, uSkin, 3.).rgb * .72, smoothstep(0., .22, vPit));   // \u814B\u4E0B\uFF1A\u62C9\u958B\u7684\u90A3\u5E7E\u7247\u4E00\u5F8B\u662F\u9670\u5F71\u88E1\u7684\u76AE\u819A\u8272\uFF0C\u4E0D\u6703\u628A\u7403\u8863\u6EFE\u908A\u7684\u767D\u8272\u62D6\u51FA\u4F86
+     ${o.legs ? "if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));" : ""}${fu ? FACE_PAINT : ""}`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
+      if (uInk > .5) gl_FragColor.a = uInk < 1.5 ? mix(1., .8, clo) : .35;${SH.dbg ? "gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);" : ""}`).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`);
     };
     m.defines = { ...m.defines || {}, ...o.num ? { HASNUM: 1 } : {} };
     m.customProgramCacheKey = () => "char" + (o.num ? 1 : 0) + (fu ? "f" : "") + (o.cut ? "c" : "") + (o.nk ? "n" : "") + (o.legs ? "l" : "");
@@ -47361,7 +47648,6 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
     dispose() {
     }
   };
-  var T5 = new Float32Array(16);
   var I4 = new Matrix4();
   var FPOSE = {
     // 手指姿勢：[拇指1xyz, 拇指2z, 四指根節彎, 四指中節彎, 張開]
@@ -47393,6 +47679,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       this.D = new Float32Array(NX * 4);
       this.P = new Float32Array(NX * 3);
       this.sk = new Skel();
+      this.tw = [0, 0];
       this.fp = [new Float32Array(16), new Float32Array(16)];
       this.setFingers(0, "relax", 1);
       this.setFingers(1, "relax", 1);
@@ -47448,17 +47735,17 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
     skin() {
       const { D: D2, P } = this, off = this.c.off, jp = this.c.jp, Ai = this.c.Ai, M2 = this.sk.data;
       for (let h = 0; h < 2; h++) {
-        const fo = h ? B.RForeArm : B.LForeArm, ha = h ? B.RHand : B.LHand, tw = 22 + h, sg = h ? -1 : 1, f = this.fp[h];
+        const fo = h ? B.RForeArm : B.LForeArm, ha = h ? B.RHand : B.LHand, tw2 = 22 + h, sg = h ? -1 : 1, f = this.fp[h];
         qinvmul(T5, 0, D2, fo * 4, D2, ha * 4);
         let a = 2 * Math.atan2(T5[0], T5[3]);
         if (a > Math.PI) a -= 2 * Math.PI;
         if (a < -Math.PI) a += 2 * Math.PI;
         qaxis(T5, 4, 1, 0, 0, a * 0.55);
-        qmul(D2, tw * 4, D2, fo * 4, T5, 4);
-        qrot(T5, 0, D2, fo * 4, off[tw * 3], off[tw * 3 + 1], off[tw * 3 + 2]);
-        P[tw * 3] = P[fo * 3] + T5[0];
-        P[tw * 3 + 1] = P[fo * 3 + 1] + T5[1];
-        P[tw * 3 + 2] = P[fo * 3 + 2] + T5[2];
+        qmul(D2, tw2 * 4, D2, fo * 4, T5, 4);
+        qrot(T5, 0, D2, fo * 4, off[tw2 * 3], off[tw2 * 3 + 1], off[tw2 * 3 + 2]);
+        P[tw2 * 3] = P[fo * 3] + T5[0];
+        P[tw2 * 3 + 1] = P[fo * 3 + 1] + T5[1];
+        P[tw2 * 3 + 2] = P[fo * 3 + 2] + T5[2];
         for (let i2 = 0; i2 < 5; i2++) for (let j = 0; j < 2; j++) {
           const k = 24 + h * 10 + i2 * 2 + j, p = j ? k - 1 : ha;
           if (i2 === 0) {
@@ -47489,6 +47776,81 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
         M2[o + 12] = P[k * 3] - (a * jx + d * jy + g * jz);
         M2[o + 13] = P[k * 3 + 1] - (b * jx + e * jy + h * jz);
         M2[o + 14] = P[k * 3 + 2] - (c * jx + f * jy + i2 * jz);
+        M2[o + 15] = 1;
+      }
+      const sh = this.c.sh, tw = this.tw;
+      for (let s = 0; s < 2; s++) {
+        const par = s ? B.RShoulder : B.LShoulder, arm = s ? B.RArm : B.LArm, H = NX + s * 3, jx = jp[arm * 3], jy = jp[arm * 3 + 1], jz = jp[arm * 3 + 2];
+        qinvmul(T5, 0, D2, par * 4, D2, arm * 4);
+        let th = swingTwist(T5, 0, T8);
+        const pv = tw[s];
+        while (th - pv > Math.PI) th -= 2 * Math.PI;
+        while (th - pv < -Math.PI) th += 2 * Math.PI;
+        if (th > 4.4 || th < -4.4) th -= Math.sign(th) * 2 * Math.PI;
+        tw[s] = th;
+        const thb = sh[s * 5 + 4];
+        for (let q = 0; q < 3; q++) {
+          if (q === 0) {
+            qnlerp(T8, 4, sh, s * 5, T8, 0, 0.5);
+            qaxis(T8, 8, 1, 0, 0, thb);
+            qmul(T8, 12, T8, 4, T8, 8);
+          } else {
+            qaxis(T8, 8, 1, 0, 0, q === 1 ? thb : (thb + th) / 2);
+            qmul(T8, 12, T8, 0, T8, 8);
+          }
+          qmul(T5, 4, D2, par * 4, T8, 12);
+          qmul(T5, 0, T5, 4, Ai, arm * 4);
+          const x2 = T5[0], y = T5[1], z = T5[2], w = T5[3], x22 = x2 + x2, y2 = y + y, z2 = z + z, xx = x2 * x22, xy = x2 * y2, xz = x2 * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x22, wy = w * y2, wz = w * z2, o = (H + q) * 16;
+          const a = 1 - (yy + zz), b = xy + wz, c = xz - wy, d = xy - wz, e = 1 - (xx + zz), f = yz + wx, g = xz + wy, h = yz - wx, i2 = 1 - (xx + yy);
+          M2[o] = a;
+          M2[o + 1] = b;
+          M2[o + 2] = c;
+          M2[o + 4] = d;
+          M2[o + 5] = e;
+          M2[o + 6] = f;
+          M2[o + 8] = g;
+          M2[o + 9] = h;
+          M2[o + 10] = i2;
+          M2[o + 12] = P[arm * 3] - (a * jx + d * jy + g * jz);
+          M2[o + 13] = P[arm * 3 + 1] - (b * jx + e * jy + h * jz);
+          M2[o + 14] = P[arm * 3 + 2] - (c * jx + f * jy + i2 * jz);
+          M2[o + 15] = 1;
+          if (q === 0) {
+            const dt = Math.abs(sh[s * 5] * T8[0] + sh[s * 5 + 1] * T8[1] + sh[s * 5 + 2] * T8[2] + sh[s * 5 + 3] * T8[3]), k = 1 + (SH.PS - 1) * smooth(0, SH.PA, 2 * Math.acos(Math.min(1, dt))), u = (NX + 6 + s) * 16;
+            M2[u] = a * k;
+            M2[u + 1] = b * k;
+            M2[u + 2] = c * k;
+            M2[u + 4] = d * k;
+            M2[u + 5] = e * k;
+            M2[u + 6] = f * k;
+            M2[u + 8] = g * k;
+            M2[u + 9] = h * k;
+            M2[u + 10] = i2 * k;
+            M2[u + 12] = P[arm * 3] - k * (a * jx + d * jy + g * jz);
+            M2[u + 13] = P[arm * 3 + 1] - k * (b * jx + e * jy + h * jz);
+            M2[u + 14] = P[arm * 3 + 2] - k * (c * jx + f * jy + i2 * jz);
+            M2[u + 15] = 1;
+          }
+        }
+      }
+      for (let h = 0; h < 4; h++) {
+        const hg = HINGE[h], up = hg[0], lo = hg[1], o = hg[2] * 16, jx = jp[lo * 3], jy = jp[lo * 3 + 1], jz = jp[lo * 3 + 2];
+        qmul(T8, 0, D2, up * 4, Ai, up * 4);
+        qmul(T8, 4, D2, lo * 4, Ai, lo * 4);
+        qnlerp(T5, 0, T8, 0, T8, 4, 0.5);
+        const x2 = T5[0], y = T5[1], z = T5[2], w = T5[3], x22 = x2 + x2, y2 = y + y, z2 = z + z, xx = x2 * x22, xy = x2 * y2, xz = x2 * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x22, wy = w * y2, wz = w * z2, a = 1 - (yy + zz), b = xy + wz, c = xz - wy, d = xy - wz, e = 1 - (xx + zz), f = yz + wx, g = xz + wy, hh = yz - wx, i2 = 1 - (xx + yy);
+        M2[o] = a;
+        M2[o + 1] = b;
+        M2[o + 2] = c;
+        M2[o + 4] = d;
+        M2[o + 5] = e;
+        M2[o + 6] = f;
+        M2[o + 8] = g;
+        M2[o + 9] = hh;
+        M2[o + 10] = i2;
+        M2[o + 12] = P[lo * 3] - (a * jx + d * jy + g * jz);
+        M2[o + 13] = P[lo * 3 + 1] - (b * jx + e * jy + hh * jz);
+        M2[o + 14] = P[lo * 3 + 2] - (c * jx + f * jy + i2 * jz);
         M2[o + 15] = 1;
       }
       this.sk.boneTexture.needsUpdate = true;
@@ -48979,7 +49341,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
   }
   var RING = [[-0.46, 0.186, 0.124, 0.118, 2.5], [-0.37, 0.172, 0.122, 0.106, 2.4], [-0.29, 0.164, 0.122, 0.102, 2.35], [-0.21, 0.17, 0.127, 0.11, 2.4], [-0.15, 0.18, 0.132, 0.118, 2.5], [-0.09, 0.19, 0.131, 0.124, 2.6], [-0.04, 0.198, 0.122, 0.124, 2.6], [0, 0.205, 0.108, 0.118, 2.5], [0.025, 0.208, 0.096, 0.108, 2.35], [0.042, 0.206, 0.084, 0.098, 2.2], [0.054, 0.195, 0.076, 0.092, 2.1], [0.063, 0.168, 0.072, 0.09, 2.05], [0.072, 0.132, 0.068, 0.088, 2], [0.083, 0.098, 0.064, 0.084, 2], [0.094, 0.078, 0.061, 0.08, 2]];
   function tailor(c, o, body, home) {
-    const g0 = c.geo0, P0 = g0.attributes.position.array, J0 = g0.attributes.skinIndex.array, W0 = g0.attributes.skinWeight.array, n0 = P0.length / 3, BM = body.sk.data, jt = (i2) => [body.P[i2 * 3] - home.x, body.P[i2 * 3 + 1], body.P[i2 * 3 + 2] - home.z];
+    const g0 = c.geo0, P0 = g0.attributes.position.array, J0 = c.J0 || g0.attributes.skinIndex.array, W0 = c.W0 || g0.attributes.skinWeight.array, n0 = P0.length / 3, BM = body.sk.data, jt = (i2) => [body.P[i2 * 3] - home.x, body.P[i2 * 3 + 1], body.P[i2 * 3 + 2] - home.z];
     const SL = jt(B.LArm), SR = jt(B.RArm), UC = jt(B.UpperChest), CH2 = jt(B.Chest), SP2 = jt(B.Spine), HP = jt(B.Hips), NK = jt(B.Neck), X = unit(sub(SL, SR)), U2 = (() => {
       const u = sub(NK, CH2);
       return unit(add(u, X, -dot(u, X)));
@@ -49109,7 +49471,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
     const C3 = (h) => {
       const q = new Color(h);
       return [q.r, q.g, q.b];
-    }, dim = (q, k) => q.map((x2) => x2 * k), JK = C3(o.jacket), SH = C3(o.shirt), TI = o.tie == null ? null : C3(o.tie), LP = dim(JK, o.lapel || 1.12);
+    }, dim = (q, k) => q.map((x2) => x2 * k), JK = C3(o.jacket), SH2 = C3(o.shirt), TI = o.tie == null ? null : C3(o.tie), LP = dim(JK, o.lapel || 1.12);
     const vb = o.button ?? -0.235, vg = 0.045, vEdge = (v) => (0.012 + 0.056 * Math.pow(clamp2((v - vb) / (vg - vb), 0, 1.35), 0.82)) * kw * (o.open || 1);
     const fold = (x2, v, th) => (3e-3 * Math.sin(v * 34 + th * 3.1) + 22e-4 * Math.sin(th * 6 - v * 23 + 1) + 42e-4 * Math.exp(-(((v - vb + 0.01) / 0.05) ** 2)) * Math.sin((Math.abs(x2) - 0.02) * 95) * Math.exp(-Math.abs(x2) * 9)) * kd * smooth(-0.1, -0.3, v);
     for (const g of [1, -1]) sheet(40, 26, (u, q) => {
@@ -49154,16 +49516,16 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       let p = front(x2, v, -6e-3);
       const nearN = smooth(inTop - 0.05, inTop, v);
       if (nearN > 0) p = mix3(p, neckAt(Math.atan2(x2, 0.05 * kd), v, -2e-3), nearN * nearN);
-      return { p, c: dim(SH, sh), w: torsoW(x2, v), t: [x2, v, TI ? 3 : 4] };
+      return { p, c: dim(SH2, sh), w: torsoW(x2, v), t: [x2, v, TI ? 3 : 4] };
     });
     if (TI) {
       sheet(3, 40, (u, q) => {
         const al = q * TAU, v = lerp2(0.045, 0.5 + 0.5 * Math.cos(al) > 0.5 ? 0.078 : 0.094, 1);
-        return { p: neckAt(al, lerp2(0.045, lerp2(0.116, 0.078, 0.5 + 0.5 * Math.cos(al)), u), -45e-4 - 3e-3 * u), c: dim(SH, 0.9 + 0.08 * u), w: { [B.UpperChest]: 0.78, [B.Neck]: 0.22 }, t: [q, v, 3] };
+        return { p: neckAt(al, lerp2(0.045, lerp2(0.116, 0.078, 0.5 + 0.5 * Math.cos(al)), u), -45e-4 - 3e-3 * u), c: dim(SH2, 0.9 + 0.08 * u), w: { [B.UpperChest]: 0.78, [B.Neck]: 0.22 }, t: [q, v, 3] };
       }, { wrap: true });
       for (const g of [1, -1]) sheet(22, 5, (u, q) => {
         const al = lerp2(0.16, Math.PI, Math.pow(u, 1.15)), vt = lerp2(0.0785, 0.118, smooth(0, 0.75, u)), I2 = neckAt(g * al, vt, -4e-3), s = Math.min(1, q * 5 / 4), side = q > 0.9, pt = front(g * 0.049 * kw, 8e-3, 35e-4), O = u < 0.22 ? mix3(pt, front(g * 0.078 * kw, 0.046, -4e-3), u / 0.22) : neckAt(g * lerp2(1.15, Math.PI, (u - 0.22) / 0.78), lerp2(0.05, 0.066, (u - 0.22) / 0.78), 8e-3), M2 = add(mix3(I2, O, 0.35), U2, 0.01 * kh), p = mix3(mix3(I2, M2, s), mix3(M2, O, s), s);
-        return { p: side ? add(p, F2, -4e-3) : p, c: dim(SH, side ? 0.55 : 1 - 0.05 * s), w: { [B.UpperChest]: 0.84, [B.Neck]: 0.16 }, t: [u, s, 3] };
+        return { p: side ? add(p, F2, -4e-3) : p, c: dim(SH2, side ? 0.55 : 1 - 0.05 * s), w: { [B.UpperChest]: 0.84, [B.Neck]: 0.16 }, t: [u, s, 3] };
       }, { flip: g < 0 });
       sheet(7, 12, (u, q) => {
         const a = q * TAU, v = lerp2(0.016, 0.062, u), hw = lerp2(0.0135, 0.021, Math.pow(u, 0.8)) * kd * (u > 0.93 ? 0.82 : 1) * (u < 0.06 ? 0.85 : 1), p0 = front(0, v, 4e-3), z = 0.0125 * kd * (0.75 + 0.25 * Math.sin(Math.PI * u));
@@ -49177,7 +49539,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       const hi = o.high || 0;
       sheet(6, 44, (u, q) => {
         const al = q * TAU, c0 = 0.5 + 0.5 * Math.cos(al), vt = lerp2(0.094, inTop, c0) + hi, vl = lerp2(0.058, inTop - 0.03, c0), v = lerp2(vl, vt, Math.min(1, u * 1.2)), r = u > 0.82 ? -7e-3 : -35e-4 + 22e-4 * Math.sin(Math.PI * clamp2((u - 0.45) / 0.4, 0, 1));
-        return { p: neckAt(al, u > 0.82 ? vt - 3e-3 : v, r - (hi ? 4e-3 * u : 0)), c: dim(SH, u > 0.82 ? 0.55 : 0.85 + 0.25 * u), w: { [B.UpperChest]: 0.74, [B.Neck]: 0.26 }, t: [al * 0.06, v, 4] };
+        return { p: neckAt(al, u > 0.82 ? vt - 3e-3 : v, r - (hi ? 4e-3 * u : 0)), c: dim(SH2, u > 0.82 ? 0.55 : 0.85 + 0.25 * u), w: { [B.UpperChest]: 0.74, [B.Neck]: 0.26 }, t: [al * 0.06, v, 4] };
       }, { wrap: true });
     }
     {
@@ -49221,7 +49583,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       }, { wrap: true, flip: false });
       if (o.cuffs) sheet(3, CN, (u, q) => {
         const al = q * TAU, [, , dir, a, b] = fm[RN], n = add(a.map((x2) => x2 * Math.cos(al)), b, Math.sin(al)), z = lerp2(-0.02, 0.013, Math.min(1, u * 1.5)), r = (u > 0.9 ? 0.0315 : 0.0375) * sr;
-        return { p: add(add(fm[RN][1], dir, z * sr), n, r), c: dim(SH, u > 0.9 ? 0.5 : 0.97), w: { [IB[1]]: 1 }, t: [q, u, 3] };
+        return { p: add(add(fm[RN][1], dir, z * sr), n, r), c: dim(SH2, u > 0.9 ? 0.5 : 0.97), w: { [IB[1]]: 1 }, t: [q, u, 3] };
       }, { wrap: true });
     }
     const disc = (x2, v, r, c2, h = 3e-3) => sheet(3, 14, (u, q) => {
@@ -53538,12 +53900,12 @@ void main(){
     p.wantLob = false;
     if (S.phase === "live" && lobOK(p, to) && (isUser(p) ? inp.sprintHeld || distB(to) < 3.4 && Math.random() < 0.6 : wl)) return lobPass(p, to);
     if (kind === "passH") {
-      const b2 = p.A.bl, from2 = V32(b2.x, b2.y, b2.z), c = chest(to), tgt2 = V32(c.x + to.vel.x * 0.16, 1.08 * to.scale, c.z + to.vel.z * 0.16), T8 = clamp3(from2.distanceTo(tgt2) / 4.2, 0.12, 0.3), v2 = tgt2.clone().sub(from2).divideScalar(T8);
-      v2.y += 0.5 * G * T8;
+      const b2 = p.A.bl, from2 = V32(b2.x, b2.y, b2.z), c = chest(to), tgt2 = V32(c.x + to.vel.x * 0.16, 1.08 * to.scale, c.z + to.vel.z * 0.16), T9 = clamp3(from2.distanceTo(tgt2) / 4.2, 0.12, 0.3), v2 = tgt2.clone().sub(from2).divideScalar(T9);
+      v2.y += 0.5 * G * T9;
       releaseBall(p, "pass");
       ball2.pos.copy(from2);
       ball2.vel.copy(v2);
-      ball2.pass = { from: p, to, t: 0, T: T8, tried: /* @__PURE__ */ new Set(), tgt: tgt2.clone(), hand: true };
+      ball2.pass = { from: p, to, t: 0, T: T9, tried: /* @__PURE__ */ new Set(), tgt: tgt2.clone(), hand: true };
       p.noGrabT = 0.35;
       return;
     }
@@ -59662,7 +60024,7 @@ void main(){
     return true;
   }
   var REC = { f: [], max: 170, acc: 0, who: "" };
-  var RBN = 44 * 16;
+  var RBN = 56 * 16;
   function recordFrame(dt) {
     if (!(dt > 0)) return;
     REC.acc += dt;
