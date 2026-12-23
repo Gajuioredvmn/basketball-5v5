@@ -3,6 +3,7 @@ import { HX, HZ, RIM_H, RIM_R, BALL_R, BASKET_X, BOARD_X, BOARD_BOTTOM, BOARD_W,
 import { lerp, smooth, wrap, damp, B as BN, qmul, qaxis } from './skel.js';
 import { MoDB } from './mocap.js';
 import { buildSets } from './animator.js';
+import { pushOut, depth, TORSO_, LEGS_ } from './shape.js';
 import { Actor } from './actor.js';
 import { loadChar, charMaterial } from './chars.js';
 import { makeHeadset } from './suit.js';

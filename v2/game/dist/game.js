@@ -5403,15 +5403,15 @@
      * @param {number} height - The height.
      * @param {number} [depth=1] - The depth.
      */
-    setSize(width, height, depth = 1) {
-      if (this.width !== width || this.height !== height || this.depth !== depth) {
+    setSize(width, height, depth2 = 1) {
+      if (this.width !== width || this.height !== height || this.depth !== depth2) {
         this.width = width;
         this.height = height;
-        this.depth = depth;
+        this.depth = depth2;
         for (let i2 = 0, il = this.textures.length; i2 < il; i2++) {
           this.textures[i2].image.width = width;
           this.textures[i2].image.height = height;
-          this.textures[i2].image.depth = depth;
+          this.textures[i2].image.depth = depth2;
           if (this.textures[i2].isData3DTexture !== true) {
             this.textures[i2].isArrayTexture = this.textures[i2].image.depth > 1;
           }
@@ -5511,10 +5511,10 @@
      * @param {number} [height=1] - The height of the texture.
      * @param {number} [depth=1] - The depth of the texture.
      */
-    constructor(data = null, width = 1, height = 1, depth = 1) {
+    constructor(data = null, width = 1, height = 1, depth2 = 1) {
       super(null);
       this.isDataArrayTexture = true;
-      this.image = { data, width, height, depth };
+      this.image = { data, width, height, depth: depth2 };
       this.magFilter = NearestFilter;
       this.minFilter = NearestFilter;
       this.wrapR = ClampToEdgeWrapping;
@@ -5562,11 +5562,11 @@
      * @param {number} [depth=1] - The height of the render target.
      * @param {RenderTarget~Options} [options] - The configuration object.
      */
-    constructor(width = 1, height = 1, depth = 1, options = {}) {
+    constructor(width = 1, height = 1, depth2 = 1, options = {}) {
       super(width, height, options);
       this.isWebGLArrayRenderTarget = true;
-      this.depth = depth;
-      this.texture = new DataArrayTexture(null, width, height, depth);
+      this.depth = depth2;
+      this.texture = new DataArrayTexture(null, width, height, depth2);
       this._setTextureOptions(options);
       this.texture.isRenderTargetTexture = true;
     }
@@ -5580,10 +5580,10 @@
      * @param {number} [height=1] - The height of the texture.
      * @param {number} [depth=1] - The depth of the texture.
      */
-    constructor(data = null, width = 1, height = 1, depth = 1) {
+    constructor(data = null, width = 1, height = 1, depth2 = 1) {
       super(null);
       this.isData3DTexture = true;
-      this.image = { data, width, height, depth };
+      this.image = { data, width, height, depth: depth2 };
       this.magFilter = NearestFilter;
       this.minFilter = NearestFilter;
       this.wrapR = ClampToEdgeWrapping;
@@ -5612,11 +5612,11 @@
      * @param {number} [depth=1] - The height of the render target.
      * @param {RenderTarget~Options} [options] - The configuration object.
      */
-    constructor(width = 1, height = 1, depth = 1, options = {}) {
+    constructor(width = 1, height = 1, depth2 = 1, options = {}) {
       super(width, height, options);
       this.isWebGL3DRenderTarget = true;
-      this.depth = depth;
-      this.texture = new Data3DTexture(null, width, height, depth);
+      this.depth = depth2;
+      this.texture = new Data3DTexture(null, width, height, depth2);
       this._setTextureOptions(options);
       this.texture.isRenderTargetTexture = true;
     }
@@ -17024,10 +17024,10 @@
      * @param {number} [format=RGBAFormat] - The min filter value.
      * @param {number} [type=UnsignedByteType] - The min filter value.
      */
-    constructor(mipmaps, width, height, depth, format, type) {
+    constructor(mipmaps, width, height, depth2, format, type) {
       super(mipmaps, width, height, format, type);
       this.isCompressedArrayTexture = true;
-      this.image.depth = depth;
+      this.image.depth = depth2;
       this.wrapR = ClampToEdgeWrapping;
       this.layerUpdates = /* @__PURE__ */ new Set();
     }
@@ -17179,11 +17179,11 @@
      * @param {number} [format=DepthFormat] - The texture format.
      * @param {number} [depth=1] - The depth of the texture.
      */
-    constructor(width, height, type = UnsignedIntType, mapping, wrapS, wrapT, magFilter = NearestFilter, minFilter = NearestFilter, anisotropy, format = DepthFormat, depth = 1) {
+    constructor(width, height, type = UnsignedIntType, mapping, wrapS, wrapT, magFilter = NearestFilter, minFilter = NearestFilter, anisotropy, format = DepthFormat, depth2 = 1) {
       if (format !== DepthFormat && format !== DepthStencilFormat) {
         throw new Error("THREE.DepthTexture: format must be either THREE.DepthFormat or THREE.DepthStencilFormat");
       }
-      const image = { width, height, depth };
+      const image = { width, height, depth: depth2 };
       super(image, mapping, wrapS, wrapT, magFilter, minFilter, format, type, anisotropy);
       this.isDepthTexture = true;
       this.flipY = false;
@@ -17264,13 +17264,13 @@
      * @param {number} [heightSegments=1] - Number of segmented rectangular faces along the height of the sides.
      * @param {number} [depthSegments=1] - Number of segmented rectangular faces along the depth of the sides.
      */
-    constructor(width = 1, height = 1, depth = 1, widthSegments = 1, heightSegments = 1, depthSegments = 1) {
+    constructor(width = 1, height = 1, depth2 = 1, widthSegments = 1, heightSegments = 1, depthSegments = 1) {
       super();
       this.type = "BoxGeometry";
       this.parameters = {
         width,
         height,
-        depth,
+        depth: depth2,
         widthSegments,
         heightSegments,
         depthSegments
@@ -17285,22 +17285,22 @@
       const uvs = [];
       let numberOfVertices = 0;
       let groupStart = 0;
-      buildPlane("z", "y", "x", -1, -1, depth, height, width, depthSegments, heightSegments, 0);
-      buildPlane("z", "y", "x", 1, -1, depth, height, -width, depthSegments, heightSegments, 1);
-      buildPlane("x", "z", "y", 1, 1, width, depth, height, widthSegments, depthSegments, 2);
-      buildPlane("x", "z", "y", 1, -1, width, depth, -height, widthSegments, depthSegments, 3);
-      buildPlane("x", "y", "z", 1, -1, width, height, depth, widthSegments, heightSegments, 4);
-      buildPlane("x", "y", "z", -1, -1, width, height, -depth, widthSegments, heightSegments, 5);
+      buildPlane("z", "y", "x", -1, -1, depth2, height, width, depthSegments, heightSegments, 0);
+      buildPlane("z", "y", "x", 1, -1, depth2, height, -width, depthSegments, heightSegments, 1);
+      buildPlane("x", "z", "y", 1, 1, width, depth2, height, widthSegments, depthSegments, 2);
+      buildPlane("x", "z", "y", 1, -1, width, depth2, -height, widthSegments, depthSegments, 3);
+      buildPlane("x", "y", "z", 1, -1, width, height, depth2, widthSegments, heightSegments, 4);
+      buildPlane("x", "y", "z", -1, -1, width, height, -depth2, widthSegments, heightSegments, 5);
       this.setIndex(indices);
       this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
       this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
       this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-      function buildPlane(u, v, w, udir, vdir, width2, height2, depth2, gridX, gridY, materialIndex) {
+      function buildPlane(u, v, w, udir, vdir, width2, height2, depth3, gridX, gridY, materialIndex) {
         const segmentWidth = width2 / gridX;
         const segmentHeight = height2 / gridY;
         const widthHalf = width2 / 2;
         const heightHalf = height2 / 2;
-        const depthHalf = depth2 / 2;
+        const depthHalf = depth3 / 2;
         const gridX1 = gridX + 1;
         const gridY1 = gridY + 1;
         let vertexCounter = 0;
@@ -17316,7 +17316,7 @@
             vertices.push(vector.x, vector.y, vector.z);
             vector[u] = 0;
             vector[v] = 0;
-            vector[w] = depth2 > 0 ? 1 : -1;
+            vector[w] = depth3 > 0 ? 1 : -1;
             normals.push(vector.x, vector.y, vector.z);
             uvs.push(ix / gridX);
             uvs.push(1 - iy / gridY);
@@ -20177,7 +20177,7 @@
         const placeholder = [];
         const curveSegments = options.curveSegments !== void 0 ? options.curveSegments : 12;
         const steps = options.steps !== void 0 ? options.steps : 1;
-        const depth = options.depth !== void 0 ? options.depth : 1;
+        const depth2 = options.depth !== void 0 ? options.depth : 1;
         let bevelEnabled = options.bevelEnabled !== void 0 ? options.bevelEnabled : true;
         let bevelThickness = options.bevelThickness !== void 0 ? options.bevelThickness : 0.2;
         let bevelSize = options.bevelSize !== void 0 ? options.bevelSize : bevelThickness - 0.1;
@@ -20370,7 +20370,7 @@
           for (let i2 = 0; i2 < vlen; i2++) {
             const vert = bevelEnabled ? scalePt2(vertices[i2], verticesMovements[i2], bs) : vertices[i2];
             if (!extrudeByPath) {
-              v(vert.x, vert.y, depth / steps * s);
+              v(vert.x, vert.y, depth2 / steps * s);
             } else {
               normal.copy(splineTube.normals[s]).multiplyScalar(vert.x);
               binormal.copy(splineTube.binormals[s]).multiplyScalar(vert.y);
@@ -20385,7 +20385,7 @@
           const bs2 = bevelSize * Math.sin(t * Math.PI / 2) + bevelOffset;
           for (let i2 = 0, il = contour.length; i2 < il; i2++) {
             const vert = scalePt2(contour[i2], contourMovements[i2], bs2);
-            v(vert.x, vert.y, depth + z);
+            v(vert.x, vert.y, depth2 + z);
           }
           for (let h = 0, hl = holes.length; h < hl; h++) {
             const ahole = holes[h];
@@ -20393,7 +20393,7 @@
             for (let i2 = 0, il = ahole.length; i2 < il; i2++) {
               const vert = scalePt2(ahole[i2], oneHoleMovements[i2], bs2);
               if (!extrudeByPath) {
-                v(vert.x, vert.y, depth + z);
+                v(vert.x, vert.y, depth2 + z);
               } else {
                 v(vert.x, vert.y + extrudePts[steps - 1].y, extrudePts[steps - 1].x + z);
               }
@@ -30141,12 +30141,12 @@
      * @param {number} [depth=1] - The height of the render target.
      * @param {RenderTarget~Options} [options] - The configuration object.
      */
-    constructor(width = 1, height = 1, depth = 1, options = {}) {
+    constructor(width = 1, height = 1, depth2 = 1, options = {}) {
       super(width, height, options);
       this.isRenderTarget3D = true;
-      this.depth = depth;
+      this.depth = depth2;
       for (let i2 = 0; i2 < this.textures.length; i2++) {
-        const texture = new Data3DTexture(null, width, height, depth);
+        const texture = new Data3DTexture(null, width, height, depth2);
         texture.isRenderTargetTexture = true;
         texture.renderTarget = this;
         this.textures[i2] = texture;
@@ -34465,11 +34465,11 @@
      * @param {boolean} [depth=true] - Whether the depth buffer should be cleared or not.
      * @param {boolean} [stencil=true] - Whether the stencil buffer should be cleared or not.
      */
-    clear(renderer2, color = true, depth = true, stencil = true) {
+    clear(renderer2, color = true, depth2 = true, stencil = true) {
       const currentRenderTarget = renderer2.getRenderTarget();
       for (let i2 = 0; i2 < 6; i2++) {
         renderer2.setRenderTarget(this, i2);
-        renderer2.clear(color, depth, stencil);
+        renderer2.clear(color, depth2, stencil);
       }
       renderer2.setRenderTarget(currentRenderTarget);
     }
@@ -35538,10 +35538,10 @@
     [NeutralToneMapping]: "NEUTRAL_TONE_MAPPING",
     [CustomToneMapping]: "CUSTOM_TONE_MAPPING"
   };
-  function WebGLOutput(type, width, height, antialias, depth, stencil) {
+  function WebGLOutput(type, width, height, antialias, depth2, stencil) {
     const targetScene = new WebGLRenderTarget(width, height, {
       type,
-      depthBuffer: depth,
+      depthBuffer: depth2,
       stencilBuffer: stencil,
       samples: antialias ? 4 : 0,
       storeMultisampledDepthBuffer: false,
@@ -35643,7 +35643,7 @@
         targetA = new WebGLRenderTarget(width2, height2, { type: HalfFloatType, depthBuffer: false, stencilBuffer: false });
         targetB = new WebGLRenderTarget(width2, height2, { type: HalfFloatType, depthBuffer: false, stencilBuffer: false });
       }
-      const needsDepthTexture = depth === true && _effects.some((effect) => effect.needsDepthTexture === true);
+      const needsDepthTexture = depth2 === true && _effects.some((effect) => effect.needsDepthTexture === true);
       if (needsDepthTexture !== (targetScene.depthTexture !== null)) {
         if (needsDepthTexture === true && depthTexture === null) {
           depthTexture = new DepthTexture(width2, height2);
@@ -38677,13 +38677,13 @@
         setLocked: function(lock) {
           locked = lock;
         },
-        setClear: function(depth) {
-          if (currentDepthClear !== depth) {
-            currentDepthClear = depth;
+        setClear: function(depth2) {
+          if (currentDepthClear !== depth2) {
+            currentDepthClear = depth2;
             if (currentReversed) {
-              depth = 1 - depth;
+              depth2 = 1 - depth2;
             }
-            gl.clearDepth(depth);
+            gl.clearDepth(depth2);
           }
         },
         reset: function() {
@@ -42448,7 +42448,7 @@ void main() {
       const {
         canvas = createCanvasElement(),
         context = null,
-        depth = true,
+        depth: depth2 = true,
         stencil = false,
         alpha = false,
         antialias = false,
@@ -42571,7 +42571,7 @@ void main() {
       try {
         const contextAttributes = {
           alpha: true,
-          depth,
+          depth: depth2,
           stencil,
           antialias,
           premultipliedAlpha,
@@ -42643,7 +42643,7 @@ void main() {
         _this.info = info;
       }
       if (_outputBufferType !== UnsignedByteType) {
-        output = new WebGLOutput(_outputBufferType, canvas.width, canvas.height, antialias, depth, stencil);
+        output = new WebGLOutput(_outputBufferType, canvas.width, canvas.height, antialias, depth2, stencil);
       }
       const xr = new WebXRManager(_this, _gl);
       this.xr = xr;
@@ -42765,7 +42765,7 @@ void main() {
       this.setClearAlpha = function() {
         background.setClearAlpha(...arguments);
       };
-      this.clear = function(color = true, depth2 = true, stencil2 = true) {
+      this.clear = function(color = true, depth3 = true, stencil2 = true) {
         let bits2 = 0;
         if (color) {
           let isIntegerFormat = false;
@@ -42798,7 +42798,7 @@ void main() {
             bits2 |= _gl.COLOR_BUFFER_BIT;
           }
         }
-        if (depth2) {
+        if (depth3) {
           bits2 |= _gl.DEPTH_BUFFER_BIT;
           this.state.buffers.depth.setMask(true);
         }
@@ -43934,13 +43934,13 @@ void main() {
         state.unbindTexture();
       };
       this.copyTextureToTexture = function(srcTexture, dstTexture, srcRegion = null, dstPosition = null, srcLevel = 0, dstLevel = 0) {
-        let width, height, depth2, minX, minY, minZ;
+        let width, height, depth3, minX, minY, minZ;
         let dstX, dstY, dstZ;
         const image = srcTexture.isCompressedTexture ? srcTexture.mipmaps[dstLevel] : srcTexture.image;
         if (srcRegion !== null) {
           width = srcRegion.max.x - srcRegion.min.x;
           height = srcRegion.max.y - srcRegion.min.y;
-          depth2 = srcRegion.isBox3 ? srcRegion.max.z - srcRegion.min.z : 1;
+          depth3 = srcRegion.isBox3 ? srcRegion.max.z - srcRegion.min.z : 1;
           minX = srcRegion.min.x;
           minY = srcRegion.min.y;
           minZ = srcRegion.isBox3 ? srcRegion.min.z : 0;
@@ -43949,11 +43949,11 @@ void main() {
           width = Math.floor(image.width * levelScale);
           height = Math.floor(image.height * levelScale);
           if (srcTexture.isDataArrayTexture) {
-            depth2 = image.depth;
+            depth3 = image.depth;
           } else if (srcTexture.isData3DTexture) {
-            depth2 = Math.floor(image.depth * levelScale);
+            depth3 = Math.floor(image.depth * levelScale);
           } else {
-            depth2 = 1;
+            depth3 = 1;
           }
           minX = 0;
           minY = 0;
@@ -44004,7 +44004,7 @@ void main() {
           const dstRenderTargetProperties = properties.get(dstTextureProperties.__renderTarget);
           state.bindFramebuffer(_gl.READ_FRAMEBUFFER, srcRenderTargetProperties.__webglFramebuffer);
           state.bindFramebuffer(_gl.DRAW_FRAMEBUFFER, dstRenderTargetProperties.__webglFramebuffer);
-          for (let i2 = 0; i2 < depth2; i2++) {
+          for (let i2 = 0; i2 < depth3; i2++) {
             if (isSrc3D) {
               _gl.framebufferTextureLayer(_gl.READ_FRAMEBUFFER, _gl.COLOR_ATTACHMENT0, properties.get(srcTexture).__webglTexture, srcLevel, minZ + i2);
               _gl.framebufferTextureLayer(_gl.DRAW_FRAMEBUFFER, _gl.COLOR_ATTACHMENT0, properties.get(dstTexture).__webglTexture, dstLevel, dstZ + i2);
@@ -44018,7 +44018,7 @@ void main() {
           const dstTextureProperties = properties.get(dstTexture);
           state.bindFramebuffer(_gl.READ_FRAMEBUFFER, _srcFramebuffer);
           state.bindFramebuffer(_gl.DRAW_FRAMEBUFFER, _dstFramebuffer);
-          for (let i2 = 0; i2 < depth2; i2++) {
+          for (let i2 = 0; i2 < depth3; i2++) {
             if (isSrc3D) {
               _gl.framebufferTextureLayer(_gl.READ_FRAMEBUFFER, _gl.COLOR_ATTACHMENT0, srcTextureProperties.__webglTexture, srcLevel, minZ + i2);
             } else {
@@ -44042,11 +44042,11 @@ void main() {
         } else {
           if (isDst3D) {
             if (srcTexture.isDataTexture || srcTexture.isData3DTexture) {
-              _gl.texSubImage3D(glTarget, dstLevel, dstX, dstY, dstZ, width, height, depth2, glFormat, glType, image.data);
+              _gl.texSubImage3D(glTarget, dstLevel, dstX, dstY, dstZ, width, height, depth3, glFormat, glType, image.data);
             } else if (dstTexture.isCompressedArrayTexture) {
-              _gl.compressedTexSubImage3D(glTarget, dstLevel, dstX, dstY, dstZ, width, height, depth2, glFormat, image.data);
+              _gl.compressedTexSubImage3D(glTarget, dstLevel, dstX, dstY, dstZ, width, height, depth3, glFormat, image.data);
             } else {
-              _gl.texSubImage3D(glTarget, dstLevel, dstX, dstY, dstZ, width, height, depth2, glFormat, glType, image);
+              _gl.texSubImage3D(glTarget, dstLevel, dstX, dstY, dstZ, width, height, depth3, glFormat, glType, image);
             }
           } else {
             if (srcTexture.isDataTexture) {
@@ -46063,7 +46063,7 @@ void main() {
       }
       let mx = 0;
       for (const q of r) mx = Math.max(mx, q);
-      return { b, u, e1, e2, L, t0, t1, r, mx };
+      return { b, u, e1, e2, L, t0, t1, r, mx, rr: mx + Math.max(Math.abs(t0), Math.abs(t1)) * L };
     });
     const hand = [0, 1].map((h) => {
       const hb = h ? B.RHand : B.LHand, sg = h ? -1 : 1, k = c.k, vs = [];
@@ -46144,6 +46144,22 @@ void main() {
       if (!any) break;
     }
     return tot;
+  }
+  function depth(S2, body, px2, py2, pz2, R, idx2) {
+    const { P, D: D2 } = body;
+    let m = 0;
+    for (const s of idx2) {
+      const G3 = S2.segs[s];
+      if (!G3) continue;
+      const b = G3.b, dx = px2 - P[b * 3], dy = py2 - P[b * 3 + 1], dz = pz2 - P[b * 3 + 2], rr = G3.rr + R;
+      if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+      irot(q3, D2, b * 4, dx, dy, dz);
+      const t = (q3[0] * G3.u[0] + q3[1] * G3.u[1] + q3[2] * G3.u[2]) / G3.L, tc = clamp2(t, G3.t0, G3.t1), ax = q3[0] - G3.u[0] * tc * G3.L, ay = q3[1] - G3.u[1] * tc * G3.L, az = q3[2] - G3.u[2] * tc * G3.L, d = Math.hypot(ax, ay, az);
+      if (d > G3.mx + R) continue;
+      const x2 = ax * G3.e1[0] + ay * G3.e1[1] + az * G3.e1[2], y = ax * G3.e2[0] + ay * G3.e2[1] + az * G3.e2[2], u = clamp2((tc - G3.t0) / (G3.t1 - G3.t0 || 1)) * (NT - 1), v = (Math.atan2(y, x2) / 6.2832 + 1) % 1 * NP, i2 = Math.min(NT - 2, Math.floor(u)), j = Math.floor(v) % NP, j2 = (j + 1) % NP, f = u - i2, g = v - Math.floor(v), r = (G3.r[i2 * NP + j] * (1 - g) + G3.r[i2 * NP + j2] * g) * (1 - f) + (G3.r[(i2 + 1) * NP + j] * (1 - g) + G3.r[(i2 + 1) * NP + j2] * g) * f, pen = r + R - d;
+      if (pen > m) m = pen;
+    }
+    return m;
   }
   function limitWrist(D2, h, ext, flex, dev = 0.38) {
     const fo = (h ? B.RForeArm : B.LForeArm) * 4, ha = (h ? B.RHand : B.LHand) * 4, sg = h ? -1 : 1;
@@ -47281,6 +47297,11 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
   }
   var BODY_ = [...LEGS_, ...TORSO_];
   var SELF_ = [0, 1, 2, 3, 6, 7, 10, 11];
+  var ARM_ = [0, 1, 2, 3, 4, 5, 6, 10];
+  var UPA_ = [0, 1, 2];
+  var FT_ = [0.3, 0.58, 0.86];
+  var FR_ = [0.039, 0.035, 0.029];
+  var SW_ = [0.2, -0.2, 0.4, -0.4, 0.65, -0.65, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8];
   var RC_ = [[0, 0, 0.012, 0.027], [0, 0, -0.012, 0.027], [0.04, -3e-3, 0.024, 0.022], [0.04, -3e-3, -0.02, 0.022], [0.08, -3e-3, 0.032, 0.019], [0.08, -3e-3, 4e-3, 0.019], [0.08, -3e-3, -0.026, 0.019], [0.115, 0, 0.028, 0.015], [0.12, 0, 0, 0.015], [0.11, 0, -0.03, 0.015], [0.155, 4e-3, 0.018, 0.012], [0.155, 4e-3, -0.012, 0.012]];
   var WL = [0.98, 0.87];
   var AM_ = { rest: 3.6, ready: 6, low: 7, drib: 7.5, recv: 7, hold: 5, tri: 5, free: 5.5 };
@@ -47408,6 +47429,7 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
       this.reachArms(dt);
       this.avoidArms(dt);
       this.selfClear(dt);
+      this.armClear(dt);
       this.limitArms(dt, fresh);
       if (this.rim) this.rimClear();
       for (let h = 0; h < 2; h++) {
@@ -47448,7 +47470,7 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
       p[0] = x2 + o[0] * e;
       p[1] = Math.max(BR, y);
       p[2] = z + o[2] * e;
-      pushOut(this.S, this.body, p, BR + 0.014, BODY_, true, 3);
+      pushOut(this.S, this.body, p, BR + 0.014 + this.bm, BODY_, true, 3);
       o[0] = p[0] - x2;
       o[2] = p[2] - z;
       bl.x = p[0];
@@ -47518,7 +47540,135 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
         if (!hold && Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 3e-3) this.armIK(h, P[w * 3] + v[0], P[w * 3 + 1] + v[1], P[w * 3 + 2] + v[2], 1);
       }
     }
+    // 手肘、前臂、上臂不插進自己的身體和大腿：先把手肘繞著「肩膀到手腕」這條軸轉開（手的位置不動）；空著的手還不夠就整隻手臂往外張一點
+    armClear(dt) {
+      if (window.NOAC) return;
+      const { body, S: S2 } = this, P = body.P, D2 = body.D, kk = this.k, st = this.ac || (this.ac = [{ a: 0, w: [0, 0, 0] }, { a: 0, w: [0, 0, 0] }]);
+      qrot(T6, 0, D2, B.UpperChest * 4, 1, 0, 0);
+      const LX = T6[0], LY = T6[1], LZ = T6[2];
+      for (let h = 0; h < 2; h++) {
+        const g = h ? -1 : 1, s = (h ? B.RArm : B.LArm) * 3, e = s + 3, w = s + 6, Q2 = st[h], sx = P[s], sy = P[s + 1], sz = P[s + 2];
+        let ux = P[w] - sx, uy = P[w + 1] - sy, uz = P[w + 2] - sz;
+        const l = Math.hypot(ux, uy, uz) || 1;
+        ux /= l;
+        uy /= l;
+        uz /= l;
+        const ex = P[e] - sx, ey = P[e + 1] - sy, ez = P[e + 2] - sz, q = ex * ux + ey * uy + ez * uz, bx = ux * q, by = uy * q, bz = uz * q, vx = ex - bx, vy = ey - by, vz = ez - bz, cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, WX = P[w], WY = P[w + 1], WZ = P[w + 2];
+        const pen = (a) => {
+          const c = Math.cos(a), n = Math.sin(a), X = sx + bx + vx * c + cx * n, Y2 = sy + by + vy * c + cy * n, Z = sz + bz + vz * c + cz * n;
+          let m = depth(S2, body, X, Y2, Z, 0.041 * kk, ARM_);
+          for (let i2 = 0; i2 < 3; i2++) {
+            const t = FT_[i2];
+            m = Math.max(m, depth(S2, body, X + (WX - X) * t, Y2 + (WY - Y2) * t, Z + (WZ - Z) * t, FR_[i2] * kk, ARM_));
+          }
+          return Math.max(m, depth(S2, body, sx + (X - sx) * 0.78, sy + (Y2 - sy) * 0.78, sz + (Z - sz) * 0.78, 0.045 * kk, UPA_));
+        };
+        const low = smooth(0.02, 0.16, sy - WY), odd = (a) => {
+          const c = Math.cos(a), n = Math.sin(a), X = bx + vx * c + cx * n, Y2 = by + vy * c + cy * n, Z = bz + vz * c + cz * n, out = (X * LX + Y2 * LY + Z * LZ) * g;
+          return Math.max(0, 0.03 - out) * 2.2 + Math.max(0, Y2 + 0.13 * kk) * 2.6 * low;
+        };
+        let tgt = 0, m0 = pen(0);
+        if (m0 > 7e-3) {
+          const cur = Q2.a, o0 = odd(0);
+          let best = m0 * 14, tb = 0;
+          for (const a of cur ? [cur, cur + 0.16, cur - 0.16, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8] : SW_) {
+            const m = pen(a), c = Math.max(0, m - 5e-3) * 14 + Math.max(0, odd(a) - o0) + Math.abs(a) * 0.1 + Math.abs(a - cur) * 0.05;
+            if (c < best) {
+              best = c;
+              tb = a;
+            }
+          }
+          tgt = tb;
+        }
+        const lim = dt * 11;
+        Q2.a += clamp2((tgt - Q2.a) * (1 - damp2(0.03, dt)), -lim, lim);
+        if (Math.abs(Q2.a) > 4e-3) this.swivel(h, Q2.a, ux, uy, uz);
+        const hold = this.last[h][6] > 0.3 || this.rw[h] > 0.4;
+        let ax = 0, ay = 0, az = 0;
+        if (!hold) for (let it = 0; it < 2; it++) {
+          let bd = 6e-3, rx = 0, ry = 0, rz = 0;
+          for (let i2 = 0; i2 < 5; i2++) {
+            const up = i2 === 4, t = i2 === 0 ? 0 : up ? 0.78 : FT_[i2 - 1], a = up ? s : e, b = up ? e : w, r = (i2 === 0 ? 0.041 : up ? 0.045 : FR_[i2 - 1]) * kk;
+            let x2 = P[a] + (P[b] - P[a]) * t - sx, y = P[a + 1] + (P[b + 1] - P[a + 1]) * t - sy, z = P[a + 2] + (P[b + 2] - P[a + 2]) * t - sz;
+            if (it) {
+              x2 += ay * z - az * y;
+              y += az * x2 - ax * z;
+              z += ax * y - ay * x2;
+            }
+            const p = this._ap || (this._ap = [0, 0, 0]);
+            p[0] = sx + x2;
+            p[1] = sy + y;
+            p[2] = sz + z;
+            if (depth(S2, body, p[0], p[1], p[2], r, up ? UPA_ : ARM_) < 6e-3) continue;
+            pushOut(S2, body, p, r, up ? UPA_ : ARM_, false, 1);
+            const dx = p[0] - sx - x2, dy = p[1] - sy - y, dz = p[2] - sz - z, d = Math.hypot(dx, dy, dz), r2 = x2 * x2 + y * y + z * z || 1;
+            if (d > bd) {
+              bd = d;
+              rx = (y * dz - z * dy) / r2;
+              ry = (z * dx - x2 * dz) / r2;
+              rz = (x2 * dy - y * dx) / r2;
+            }
+          }
+          ax += rx;
+          ay += ry;
+          az += rz;
+          if (!rx && !ry && !rz) break;
+        }
+        {
+          const m = Math.hypot(ax, ay, az), g2 = m > 0.5 ? 0.5 / m : 1, e2 = 1 - damp2(m > 0.01 ? 0.025 : 0.08, dt), v = Q2.w;
+          v[0] += (ax * g2 - v[0]) * e2;
+          v[1] += (ay * g2 - v[1]) * e2;
+          v[2] += (az * g2 - v[2]) * e2;
+          if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 4e-3) this.turnArm(h, v[0], v[1], v[2]);
+        }
+      }
+    }
+    swivel(h, a, ux, uy, uz) {
+      const { P, D: D2 } = this.body, s = h ? B.RArm : B.LArm, e = s + 1, sn = Math.sin(a / 2);
+      T6[0] = ux * sn;
+      T6[1] = uy * sn;
+      T6[2] = uz * sn;
+      T6[3] = Math.cos(a / 2);
+      for (const b of [s, e]) {
+        T6[4] = D2[b * 4];
+        T6[5] = D2[b * 4 + 1];
+        T6[6] = D2[b * 4 + 2];
+        T6[7] = D2[b * 4 + 3];
+        qmul(D2, b * 4, T6, 0, T6, 4);
+        qnorm(D2, b * 4);
+      }
+      qrot(T6, 8, T6, 0, P[e * 3] - P[s * 3], P[e * 3 + 1] - P[s * 3 + 1], P[e * 3 + 2] - P[s * 3 + 2]);
+      P[e * 3] = P[s * 3] + T6[8];
+      P[e * 3 + 1] = P[s * 3 + 1] + T6[9];
+      P[e * 3 + 2] = P[s * 3 + 2] + T6[10];
+    }
+    turnArm(h, x2, y, z) {
+      const { P, D: D2 } = this.body, s = h ? B.RArm : B.LArm, a = Math.hypot(x2, y, z) || 1e-6, sn = Math.sin(a / 2) / a;
+      T6[0] = x2 * sn;
+      T6[1] = y * sn;
+      T6[2] = z * sn;
+      T6[3] = Math.cos(a / 2);
+      for (let i2 = 0; i2 < 3; i2++) {
+        const b = s + i2;
+        if (i2) {
+          qrot(T6, 8, T6, 0, P[b * 3] - P[s * 3], P[b * 3 + 1] - P[s * 3 + 1], P[b * 3 + 2] - P[s * 3 + 2]);
+          P[b * 3] = P[s * 3] + T6[8];
+          P[b * 3 + 1] = P[s * 3 + 1] + T6[9];
+          P[b * 3 + 2] = P[s * 3 + 2] + T6[10];
+        }
+        T6[4] = D2[b * 4];
+        T6[5] = D2[b * 4 + 1];
+        T6[6] = D2[b * 4 + 2];
+        T6[7] = D2[b * 4 + 3];
+        qmul(D2, b * 4, T6, 0, T6, 4);
+        qnorm(D2, b * 4);
+      }
+    }
     carry(dt) {
+      {
+        const m = this.bl.m, t = m === "path" || m === "drib" ? 0 : this.an.act && m !== "ov" ? this.an.act.ev.rel != null || this.an.act.ev.off != null ? 0 : 0.03 : 0.07;
+        this.bm = lerp2(t, this.bm || 0, damp2(0.07, dt));
+      }
       const { an, bl, db: db2, k } = this, i2 = clamp2(Math.round(an.f), 0, db2.N - 1), c = db2.clips[db2.cid[i2]], q = this._q || (this._q = new Float32Array(3)), px2 = bl.x, py2 = bl.y, pz2 = bl.z;
       let s = db2.bs[i2];
       if (bl.m === "path" && this.path) {
@@ -47663,12 +47813,12 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
     }
     // 雙手持球（沒運球）：停步時用真人持球姿勢，移動時收在胸腹前
     holdBall(dt, q) {
-      const { an, bl, k, body } = this, set = (an.set === this.sets.hold || an.set === this.sets.tri) && !an.act, a = this._a || (this._a = new Float32Array(3)), c = this._c || (this._c = new Float32Array(3));
+      const { an, bl, k, body } = this, set = an.set === this.sets.tri && !an.act, a = this._a || (this._a = new Float32Array(3)), c = this._c || (this._c = new Float32Array(3));
       this.palm(0, a);
       this.palm(1, c);
       const y = an.root.yaw, sn = Math.sin(y), cs = Math.cos(y), P = body.P, u = B.UpperChest * 3;
       this.holdW = lerp2(set ? 0 : 1, this.holdW, damp2(0.08, dt));
-      const hx = P[u] + sn * 0.34 * k - cs * 0.02, hy = P[u + 1] - 0.22 * k + (this.holdY || 0) * k, hz = P[u + 2] + cs * 0.34 * k + sn * 0.02, w = this.holdW;
+      const hx = P[u] + sn * 0.34 * k - cs * 0.02, hy = P[u + 1] - (an.set === this.sets.hold && !an.act ? 0.3 : 0.22) * k + (this.holdY || 0) * k, hz = P[u + 2] + cs * 0.34 * k + sn * 0.02, w = this.holdW;
       q[0] = lerp2((a[0] + c[0]) / 2, hx, w);
       q[1] = lerp2((a[1] + c[1]) / 2, hy, w);
       q[2] = lerp2((a[2] + c[2]) / 2, hz, w);
@@ -47684,14 +47834,23 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
       for (let h = 0; h < 2; h++) {
         const g = h ? -1 : 1, p = h ? c : a;
         let dx = lerp2(p[0] - bl.x, sx * g, w), dy = lerp2(p[1] - bl.y, h ? 0.15 : -0.1, w), dz = lerp2(p[2] - bl.z, sz * g, w);
+        {
+          const o = w * 0.16;
+          dx -= sn * o;
+          dy -= 0.1 * w;
+          dz -= cs * o;
+        }
         const l = Math.hypot(dx, dy, dz) || 1;
         dx /= l;
         dy /= l;
         dz /= l;
+        if (w > 0.5) this.pole = [sx * g * 0.62 - sn * 0.34, -0.72, sz * g * 0.62 - cs * 0.34];
         this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, 1);
+        this.pole = null;
         this.fp[h] = "ball";
       }
     }
+    // 兩手在球的左右偏後下方，手肘自然垂在身體兩側
     // 手掌貼到球面
     grip(h, w) {
       if (w < 0.05) return;
@@ -55053,7 +55212,29 @@ void main(){
     }
     return null;
   }
+  function keyExit(p) {
+    const s = S.attack[1 - p.team], out = p.d3o;
+    if (S.phase !== "live" || S.poss !== 1 - p.team || ball2.state === "shot" || ball2.state === "loose") {
+      p.d3o = null;
+      return null;
+    }
+    if (out && (S.gameT > out.until || !inKey(p.pos.x, p.pos.z, s) && hyp2(out.x - p.pos.x, out.z - p.pos.z) < 0.3)) p.d3o = null;
+    if (!(p.dkeyT > 1.45) && !p.d3o) return null;
+    if (!p.d3o || p.dkeyT > 1.45 && S.gameT > (p.d3o.chk || 0)) {
+      const outX = s * (FT_X - 0.5), side = p.pos.z < 0 ? -1 : 1, C = [{ x: p.pos.x, z: side * (KEY_HALF + 0.42), d: KEY_HALF + 0.42 - Math.abs(p.pos.z) }, { x: outX, z: p.pos.z, d: Math.abs(outX - p.pos.x) + 0.3 }];
+      for (const q of teams[1 - p.team]) {
+        const dx = p.pos.x - q.pos.x - q.vel.x * 0.4, dz = p.pos.z - q.pos.z - q.vel.z * 0.4, d2 = hyp2(dx, dz) || 1;
+        if (d2 < 3.4 && !airborne(q)) C.push({ x: q.pos.x + q.vel.x * 0.4 + dx / d2 * 1.25, z: q.pos.z + q.vel.z * 0.4 + dz / d2 * 1.25, d: Math.max(0.1, d2 - 1.25), q });
+      }
+      C.sort((a, b) => a.d - b.d);
+      p.d3o = { ...C[0], until: S.gameT + 1.7, chk: S.gameT + 0.2 };
+    }
+    const o = p.d3o, d = hyp2(o.x - p.pos.x, o.z - p.pos.z);
+    return { x: o.x, z: o.z, spd: 1, face: ball2.holder || null, out: clamp3(d / Math.max(0.25, 2.5 - p.dkeyT) + 0.4, 1.7, 5.2) };
+  }
   function aiTarget(p, ch) {
+    const ke = S.poss === 1 - p.team && !(ball2.holder && guardOf(ball2.holder) === p && hyp2(ball2.holder.pos.x - p.pos.x, ball2.holder.pos.z - p.pos.z) < 2.2) ? keyExit(p) : p.d3o = null;
+    if (ke) return ke;
     const t = aiTarget0(p, ch);
     if (S.phase === "live" && S.poss === p.team && ball2.holder !== p && (p.keyT || 0) > 1.4 && !(ball2.state === "pass" && ball2.pass && ball2.pass.to === p)) {
       const s = S.attack[p.team];
@@ -56382,6 +56563,11 @@ void main(){
           keep = true;
           v = Math.min(Math.max(v, 1.5), onBall ? 3.6 : 3);
           if (!onBall && !p.guard) v = Math.min(v, 2.4);
+        }
+        if (tgt.out) {
+          keep = tgt.out < 3.2;
+          p.guard = false;
+          v = tgt.out * slow;
         }
       } else face = S.phase === "tipoff" && p.tipYaw != null ? p.tipYaw : by;
       if (!live && !mine) {
@@ -60257,7 +60443,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       $("ldtxt").textContent = "\u8F09\u5165\u5931\u6557\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u91CD\u65B0\u6574\u7406\uFF08" + (e.message || e) + "\uFF09";
     }
   }
-  window.__g = { CIN, cineStep, cineQueue, cineShot, get INKER() {
+  window.__g = { pushOut, depth, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() {
     return INKER;
   }, cineFrame(dt = 1 / 60) {
     realDt = dt;

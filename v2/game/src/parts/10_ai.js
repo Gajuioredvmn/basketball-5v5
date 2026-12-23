@@ -167,7 +167,20 @@ function reboundTarget(p, ch) {
   return null;
 }
 // 電腦球員避免 3 秒：進攻時在禁區待超過 1.4 秒，不管原本要去哪裡，都先走到禁區外最近的地方
+// 防守 3 秒：附近沒有人可以貼的時候，提早從最近的邊跨出禁區再回來，或是去貼住旁邊的進攻球員（貼著人就不算）
+function keyExit(p) {
+  const s = S.attack[1 - p.team], out = p.d3o; if (S.phase !== 'live' || S.poss !== 1 - p.team || ball.state === 'shot' || ball.state === 'loose') { p.d3o = null; return null; }
+  if (out && (S.gameT > out.until || !inKey(p.pos.x, p.pos.z, s) && hyp(out.x - p.pos.x, out.z - p.pos.z) < 0.3)) p.d3o = null;
+  if (!(p.dkeyT > 1.45) && !p.d3o) return null;
+  if (!p.d3o || p.dkeyT > 1.45 && S.gameT > (p.d3o.chk || 0)) {
+    const outX = s * (FT_X - 0.5), side = p.pos.z < 0 ? -1 : 1, C = [{ x: p.pos.x, z: side * (KEY_HALF + 0.42), d: KEY_HALF + 0.42 - Math.abs(p.pos.z) }, { x: outX, z: p.pos.z, d: Math.abs(outX - p.pos.x) + 0.3 }];
+    for (const q of teams[1 - p.team]) { const dx = p.pos.x - q.pos.x - q.vel.x * 0.4, dz = p.pos.z - q.pos.z - q.vel.z * 0.4, d = hyp(dx, dz) || 1; if (d < 3.4 && !airborne(q)) C.push({ x: q.pos.x + q.vel.x * 0.4 + dx / d * 1.25, z: q.pos.z + q.vel.z * 0.4 + dz / d * 1.25, d: Math.max(0.1, d - 1.25), q }); }
+    C.sort((a, b) => a.d - b.d); p.d3o = { ...C[0], until: S.gameT + 1.7, chk: S.gameT + 0.2 };
+  }
+  const o = p.d3o, d = hyp(o.x - p.pos.x, o.z - p.pos.z); return { x: o.x, z: o.z, spd: 1, face: ball.holder || null, out: clamp(d / Math.max(0.25, 2.5 - p.dkeyT) + 0.4, 1.7, 5.2) };
+}
 function aiTarget(p, ch) {
+  const ke = S.poss === 1 - p.team && !(ball.holder && guardOf(ball.holder) === p && hyp(ball.holder.pos.x - p.pos.x, ball.holder.pos.z - p.pos.z) < 2.2) ? keyExit(p) : (p.d3o = null); if (ke) return ke;
   const t = aiTarget0(p, ch);
   if (S.phase === 'live' && S.poss === p.team && ball.holder !== p && (p.keyT || 0) > 1.4 && !(ball.state === 'pass' && ball.pass && ball.pass.to === p)) {
     const s = S.attack[p.team];
