@@ -54439,27 +54439,36 @@ void main(){
     S.phase = "tipoff";
     S.timer = 0;
     placeTeams();
-    const spots = [[0.62, 0], [2.5, 2.7], [2.5, -2.7], [5, 4], [5, -3.8]];
+    const ring2 = [[2.16, 0.14], [2.14, 0.74], [2.16, -2.05], [2.7, -0.84]];
     for (const p of players) {
-      const side = -S.attack[p.team], sp = p.idx === 4 ? spots[0] : spots[p.idx + 1];
-      setPos(p, side * sp[0], sp[1] * (p.team ? -1 : 1), 0);
-      p.facing = Math.atan2(-p.pos.x, -p.pos.z);
+      const side = -S.attack[p.team];
       p.tipYaw = null;
       if (p.idx === 4) {
-        p.tipYaw = Math.atan2(-side, 0) - 1;
-        p.facing = p.tipYaw;
+        setPos(p, side * 0.52, 0, 0);
+        p.facing = p.tipYaw = Math.atan2(-side, 0) + 1.1;
+      } else {
+        const [r, a] = ring2[p.idx], th = a + (side < 0 ? Math.PI : 0);
+        setPos(p, Math.cos(th) * r, Math.sin(th) * r, 0);
+        p.facing = Math.atan2(-p.pos.x, -p.pos.z);
       }
       p.A.an.place(p.pos.x, p.pos.z, p.facing);
     }
-    settle("ready");
+    settle("low");
+    for (const t of teams) {
+      const c = t[4], q = act(c, "tipset", "fTip", { from: 6 + Math.random() * 60 | 0, rate: 0.9 });
+      q.lp = [q.c.s + 6, q.c.s + 90];
+      q.hold2 = 99;
+      c.A.an.root.x = c.pos.x;
+      c.A.an.root.z = c.pos.z;
+    }
     ball2.state = "toss";
     ball2.holder = null;
-    ball2.pos.set(0, 1.35, -0.42);
+    ball2.pos.set(0, 1.35, -0.62);
     ball2.vel.set(0, 0, 0);
-    S.tip = { tossed: false, res: false, aiJump: [rand(2.28, 2.4), rand(2.26, 2.42)] };
+    S.tip = { tossed: false, res: false, aiJump: [rand(2.18, 2.3), rand(2.16, 2.33)] };
     if (referee.A) {
       amb(referee, null);
-      setPos(referee, 0.32, -0.59, -0.279);
+      setPos(referee, 0.3, -0.82, -0.279);
       seq(referee, "rToss", { start: 8, sync: true, hold: { f: db.by.rToss.s + 9, r: 0.02 } });
     }
     ctrl = teams[0][4];
@@ -54484,8 +54493,8 @@ void main(){
     for (let t = 0; t < 2; t++) {
       const c = teams[t][4];
       if (isUser(c)) {
-        if (inp.b1Down && tip.tossed && canAct(c)) tipJump(c);
-      } else if (S.timer > tip.aiJump[t] && canAct(c) && !tip["j" + t]) {
+        if (inp.b1Down && tip.tossed && tipOk(c)) tipJump(c);
+      } else if (S.timer > tip.aiJump[t] && tipOk(c) && !tip["j" + t]) {
         tip["j" + t] = 1;
         tipJump(c);
       }
@@ -54507,17 +54516,25 @@ void main(){
       S.shotClock = 24;
       document.body.classList.remove("tiphint");
       sfx.cheer(0.4);
-      for (const q of [teams[0][4], teams[1][4]]) q.noGrabT = 1.6;
+      for (const q of [teams[0][4], teams[1][4]]) {
+        q.noGrabT = 1.6;
+        if (q.action === "tipset") q.A.an.endAct();
+      }
     }
   }
+  var tipOk = (c) => !!c.A && !airborne(c) && (!c.action || c.action === "tipset");
   function tipJump(c) {
     const n = c.team ? "gt2" : "gt1", off = db.by[n].i.off;
-    act(c, "block", n, { from: isUser(c) ? off - 9 : off - 12, key: "apex", tgt: { x: Math.sign(c.pos.x) * 0.37, z: 0, yaw: Math.atan2(-c.pos.x, 0) }, gain: 1.6, hs: clamp3(c.A.an.hopFor(n, "apex", 3.2 - c.reach, 1.1), 0.9, 2), rate: 1.1, on: (k) => {
-      if (k === "land") c.landT = 0.2;
+    act(c, "block", n, { from: isUser(c) ? off - 9 : off - 12, key: "apex", tgt: { x: Math.sign(c.pos.x) * 0.47, z: 0, yaw: Math.atan2(-c.pos.x, 0) + 1.12 }, gain: 1.6, hs: clamp3(c.A.an.hopFor(n, "apex", 3.2 - c.reach, 1.1), 0.9, 2), rate: 1.1, on: (k) => {
+      if (k === "land") {
+        c.landT = 0.2;
+        c.A.hands = null;
+      }
     } });
     c.act.ws = c.act.ev.off - 2;
     c.tipped = true;
     c.reachBall = 1;
+    c.A.hands = ["relax", "open"];
   }
   function startQuarter() {
     placeTeams();
@@ -55902,7 +55919,7 @@ void main(){
       if (p.stealHand) R = T7;
       else L = T7;
     } else if ((p.action === "block" || p.reachBall === 2 && (p.action === "rebound" || p.action === "dunkcatch")) && p.act) {
-      const f = A.an.f, e = p.act.ev, w0 = smooth(e.off - 1, e.off + 4, f) * (1 - smooth(e.apex + (p.reachBall === 2 ? 5 : 2), e.apex + (p.reachBall === 2 ? 9 : 6), f)), sh = (h) => {
+      const f = A.an.f, e = p.act.ev, w0 = (p.tipped ? smooth(e.off + 2, e.apex - 1.5, f) : smooth(e.off - 1, e.off + 4, f)) * (1 - smooth(e.apex + (p.reachBall === 2 ? 5 : 2), e.apex + (p.reachBall === 2 ? 9 : 6), f)), sh = (h) => {
         const i2 = (h ? B.RArm : B.LArm) * 3, P = A.body.P, bx = ball2.pos.x - P[i2], by = Math.max(0.35, ball2.pos.y - P[i2 + 1]), bz = ball2.pos.z - P[i2 + 2], l = hyp2(bx, by, bz) || 1, r = (A.aA + A.aB) * 0.97, m = Math.min(1, 0.75 / Math.max(0.01, hyp2(bx, bz))), ux = bx * m, uz = bz * m, uy = Math.max(by, 0.5), q = hyp2(ux, uy, uz), gap = Math.max(0, l - r), w = w0 * (p.tipped ? 1 : smooth(0.7, 0.15, gap));
         return { x: P[i2] + ux / q * r, y: P[i2 + 1] + uy / q * r, z: P[i2 + 2] + uz / q * r, w, hl: 0.02 };
       };
@@ -56346,7 +56363,7 @@ void main(){
     if (mine) mode = p.drib ? "drib" : gs > 0.3 ? "free" : (live || S.phase === "practice" || S.phase === "contest3" || S.phase === "contestD") && speedOf(p) < 1.2 ? "tri" : "hold";
     else if (ball2.state === "pass" && ball2.pass && ball2.pass.to === p) mode = "recv";
     else if (p.guard) mode = "low";
-    else if (mode === "free" && !p.scripted) mode = live || S.phase === "inbound" || S.phase === "tipoff" || S.phase === "ft" && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6 ? "ready" : "rest";
+    else if (mode === "free" && !p.scripted) mode = S.phase === "tipoff" ? "low" : live || S.phase === "inbound" || S.phase === "ft" && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6 ? "ready" : "rest";
     A.setMode(mode);
     if (user && live) an.goal.am = 9;
   }
@@ -59594,7 +59611,7 @@ void main(){
     } else if (ph === "tipoff") {
       tx = 0;
       tz = 0;
-      w = 14;
+      w = 10.2;
     } else if (ph === "contestD") {
       tx = lerp2(bx, BASKET_X, 0.5);
       tz = 0;

@@ -1,11 +1,12 @@
 # 動作片段（投籃、上籃、灌籃、籃板、傳球、接球、撿球…）：裁切、關鍵時間、球的位置、哪隻手拿球
 from events import *; import author
-R_ = .12
+R_ = .12; ONLY = None   # ONLY：只重做這幾段（redo.py）
 def g(p, sub='sm*'): return sorted(glob.glob(f'{EXT}/{sub}/**/*{p}.pt', recursive=True))[0]
 def build(add, cmu, cal_of, sm, smcal):
     from build_db import ALL
     def act(name, c, cal, a, b, hold=None, fix=None, **ev):
         # hold：CMU 沒有球資料時，指定哪段由哪隻手拿球 [(起, 迄, 'B'/'R'/'L')]
+        if ONLY and name not in ONLY: return
         n = len(c.D); a, b = max(a, 2), min(b, n - 2); info = {k: v for k, v in ev.items() if v is not None}; o = add(name, c, cal, a, b, sets='A', trim=2, info=info, minc=6); e = ALL[-1]; m = len(o.D)
         if fix: fix(o, {k: (v - a) / 2 for k, v in ev.items() if v is not None}, m)   # 重新編排手臂
         P = fkD(o.D, o.hips); pl, pr = palm(o, 'L', P), palm(o, 'R', P); ball = np.zeros((m, 3)); w = np.zeros((m, 2))
@@ -60,6 +61,7 @@ def build(add, cmu, cal_of, sm, smcal):
     from t2m import load_t2
     def gen(name, f, a, b, hold=None, fix=None, **ev):
         if hold and ev.get('rel') and hold[-1][1] < ev['rel'] + 7: hold = hold[:-1] + [(hold[-1][0], ev['rel'] + 7, hold[-1][2])]   # 出手後多留幾格，插值不會跑掉
+        if ONLY and name not in ONLY: return
         c, cal = load_t2(f); return act(name, c, cal, a, b, hold=hold, fix=fix, **ev)
     gen('gl1', 'tl1p', 72, 200, [(72, 141, 'B'), (141, 150, 'R')], gather=100, off=134, apex=146, rel=148, land=159)
     gen('gl2', 'yEuro', 70, 232, [(70, 176, 'B'), (176, 187, 'R')], gather=98, off=174, apex=182, rel=185, land=200)
@@ -85,7 +87,7 @@ def build(add, cmu, cal_of, sm, smcal):
     gen('gb1', 'dBlock', 20, 170, off=76, apex=100, land=120); gen('gb3', 'dCont', 4, 110, off=29, apex=50, land=68)
     # 跳球、火鍋、籃板：腿和身體是真人跳躍，手臂依籃球教學重新編排（author.py）
     F = lambda fn: lambda o, e, m: fn(o, e['off'], e['apex'], e['land']); FR = lambda o, e, m: author.board(o, e['off'], e['grab'], e['land'], m); J3 = (cmu('16_03'), cal_of('16_03'), 58, 170); J4 = (cmu('16_04'), cal_of('16_04'), 48, 160)
-    act('gt1', *J3, fix=F(author.tip), off=89, apex=107, land=128); gen('gt2', 'rReb2', 112, 236, fix=F(author.tip), off=135, apex=150, land=170)
+    act('gt1', *J3, fix=F(author.tip), off=89, apex=107, land=128); act('gt2', *J4, fix=F(lambda o, a, b, c: author.tip(o, a, b, c, 1)), off=79, apex=97, land=118)
     act('gb4', *J4, fix=F(author.swat), off=79, apex=97, land=118); gen('gb5', 'rReb2', 112, 236, fix=F(author.swat), off=135, apex=150, land=170)
     act('gr1', *J3, hold=[(105, 170, 'B')], fix=FR, grab=105, off=89, apex=107, land=128); gen('gr2', 'rReb2', 112, 236, [(148, 236, 'B')], fix=FR, grab=148, off=135, apex=150, land=170)
     gen('gst', 'dSteal', 30, 150, hit=74)
