@@ -55525,24 +55525,35 @@ void main(){
     return null;
   }
   function keyExit(p) {
-    const s = S.attack[1 - p.team], out = p.d3o;
+    const s = S.attack[1 - p.team];
     if (S.phase !== "live" || S.poss !== 1 - p.team || ball2.state === "shot" || ball2.state === "loose") {
       p.d3o = null;
       return null;
     }
-    if (out && (S.gameT > out.until || !inKey(p.pos.x, p.pos.z, s) && hyp2(out.x - p.pos.x, out.z - p.pos.z) < 0.3)) p.d3o = null;
-    if (!(p.dkeyT > 1.45) && !p.d3o) return null;
-    if (!p.d3o || p.dkeyT > 1.45 && S.gameT > (p.d3o.chk || 0)) {
-      const outX = s * (FT_X - 0.5), side = p.pos.z < 0 ? -1 : 1, C = [{ x: p.pos.x, z: side * (KEY_HALF + 0.42), d: KEY_HALF + 0.42 - Math.abs(p.pos.z) }, { x: outX, z: p.pos.z, d: Math.abs(outX - p.pos.x) + 0.3 }];
+    const x2 = p.pos.x, z = p.pos.z, inn = inKey(x2, z, s), outX = s * (FT_X - 0.5), eZ = KEY_HALF + 0.45 - Math.abs(z), eX = Math.abs(outX - x2) + 0.3;
+    let o = p.d3o;
+    if (o && (S.gameT > o.until || (o.q ? !(p.dkeyT > 0) && S.gameT > o.t0 + 0.5 : !inn && hyp2(o.x - x2, o.z - z) < 0.35))) o = p.d3o = null;
+    if (o && o.q) {
+      const q = o.q, dx = x2 - q.pos.x, dz = z - q.pos.z, d2 = hyp2(dx, dz) || 1;
+      if (d2 > 3.8 || airborne(q)) o = p.d3o = null;
+      else {
+        o.x = q.pos.x + q.vel.x * 0.3 + dx / d2 * 1.15;
+        o.z = q.pos.z + q.vel.z * 0.3 + dz / d2 * 1.15;
+      }
+    }
+    if (!o) {
+      if (!(p.dkeyT > clamp3(2.5 - Math.min(eZ, eX) / 2.3, 0.8, 1.7))) return null;
+      const side = z < 0 ? -1 : 1, C = [{ x: x2, z: side * (KEY_HALF + 0.45), d: eZ }, { x: outX, z, d: eX }];
       for (const q of teams[1 - p.team]) {
-        const dx = p.pos.x - q.pos.x - q.vel.x * 0.4, dz = p.pos.z - q.pos.z - q.vel.z * 0.4, d2 = hyp2(dx, dz) || 1;
-        if (d2 < 3.4 && !airborne(q)) C.push({ x: q.pos.x + q.vel.x * 0.4 + dx / d2 * 1.25, z: q.pos.z + q.vel.z * 0.4 + dz / d2 * 1.25, d: Math.max(0.1, d2 - 1.25), q });
+        const dx = x2 - q.pos.x - q.vel.x * 0.4, dz = z - q.pos.z - q.vel.z * 0.4, d2 = hyp2(dx, dz) || 1;
+        if (d2 < 3.4 && !airborne(q)) C.push({ x: q.pos.x + dx / d2 * 1.15, z: q.pos.z + dz / d2 * 1.15, d: Math.max(0.1, d2 - 1.35) + speedOf(q) * 0.25, q });
       }
       C.sort((a, b) => a.d - b.d);
-      p.d3o = { ...C[0], until: S.gameT + 1.7, chk: S.gameT + 0.2 };
+      o = p.d3o = { ...C[0], t0: S.gameT, until: S.gameT + 2.4 };
     }
-    const o = p.d3o, d = hyp2(o.x - p.pos.x, o.z - p.pos.z);
-    return { x: o.x, z: o.z, spd: 1, face: ball2.holder || null, out: clamp3(d / Math.max(0.25, 2.5 - p.dkeyT) + 0.4, 1.7, 5.2) };
+    const d = hyp2(o.x - x2, o.z - z);
+    if (d > 0.2) p._arr = false;
+    return { x: o.x, z: o.z, spd: 1, face: ball2.holder || null, out: clamp3(d / Math.max(0.3, 2.65 - p.dkeyT) + 0.6, 2, 5.2) };
   }
   function aiTarget(p, ch) {
     const ke = S.poss === 1 - p.team && !(ball2.holder && guardOf(ball2.holder) === p && hyp2(ball2.holder.pos.x - p.pos.x, ball2.holder.pos.z - p.pos.z) < 2.2) ? keyExit(p) : p.d3o = null;
@@ -57476,7 +57487,7 @@ void main(){
       }
       if (inKey(p.pos.x, p.pos.z, s) && !guarding) {
         p.dkeyT += dt;
-        if (p.dkeyT > 3 && !(p.dkeyT < 4.2 && !isUser(p) && Math.abs(p.vel.z) > 0.6 && p.vel.z * p.pos.z > 0)) {
+        if (p.dkeyT > 3 && !(p.dkeyT < 4.2 && !isUser(p) && (Math.abs(p.vel.z) > 0.6 && p.vel.z * p.pos.z > 0 || p.vel.x * s < -0.8))) {
           S.d3 = (S.d3 || 0) + 1;
           sfx.whistle();
           cast(["fd3"], { pri: 5, ttl: 1.5 });
