@@ -619,10 +619,10 @@ function passKind(p, to) {
   for (const q of opp(p)) { const ax = to.pos.x - p.pos.x, az = to.pos.z - p.pos.z, t = ((q.pos.x - p.pos.x) * ax + (q.pos.z - p.pos.z) * az) / (d * d); if (t > 0.2 && t < 0.8 && hyp(p.pos.x + ax * t - q.pos.x, p.pos.z + az * t - q.pos.z) < 1.1 && d < 8.5) return 'passB'; }
   return 'passC';
 }
-const PS = [['ps1', 0.5, -4, 0.95], ['ps2', 7.5, 10, 1.05], ['ps3', 7.5, -13, 1.05]], PSO = ['gps1', 17, 18, 1.25], PSL = ['gps3', 13, 22, 1.25];   // 片段、從第幾格切入、方向、速度：收球→推出去大約 0.27 秒
+const PS = [['ps1', 0.5, -4, 0.95], ['ps2', 7.5, 10, 1.05], ['ps3', 7.5, -13, 1.05]], PSO = ['gps1', 14, 18, 1.4], PSD = ['gps1', 8, 18, 1.6], PSL = ['gps3', 13, 22, 1.25];   // 片段、從第幾格切入、方向、速度：收球→推出去大約 0.27 秒
 function doPass(p, to, speed = 12.5) {
   if (!to || ball.holder !== p || p.action || !p.A) return; if (p.A.bl.fly) { p.queue = { fn: () => doPass(p, to, speed), t: 0.3 }; return; }
-  const kind = passKind(p, to), [clip, from, az, prt] = kind === 'passH' ? PS[0] : kind !== 'passO' ? PS[(p.num + (kind === 'passB' ? 1 : 0)) % 3] : hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R; p.passTo = to; p.passSpd = speed; p.passKind = kind; if (p.drib) pickUp(p); p.post = null;
+  const kind = passKind(p, to), [clip, from, az, prt] = kind === 'passH' ? PS[0] : kind !== 'passO' ? PS[(p.num + (kind === 'passB' ? 1 : 0)) % 3] : hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : p.A.bl.y < 1.25 * p.scale ? PSD : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R; p.passTo = to; p.passSpd = speed; p.passKind = kind; if (p.drib) pickUp(p); p.post = null;
   const rel = () => { if (ball.holder === p && p.passTo) throwPass(p); };
   const turn = Math.abs(wrap(yaw() - p.facing));
   if (speedOf(p) < 1.5 && turn < 2.0) { const A = act(p, 'pass', clip, { from, key: 'rel', tgt: { yaw: yaw() }, gain: 2.2, rate: Math.min(1.15, prt), on: k => { if (k === 'rel') rel(); } }); A.az = yaw; A.to = A.ev.rel + 9; }
@@ -1032,7 +1032,7 @@ function tryGrab() {
   for (const p of players) {
     if (p.noGrabT > 0 || !p.A || ['shoot', 'layup', 'dunk', 'hang', 'pass', 'fall'].includes(p.action)) continue; const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (d > 1.25) continue;
     const grab = p.action === 'rebound' || p.action === 'pickup', A = p.act, hot = grab && A && Math.abs(A.ev.grab - p.A.an.f) < 1.6, h = topHand(p), dh = Math.min(h.distanceTo(ball.pos), palmGap(p) + BALL_R + 0.03, grab && A && A.c.i.off != null ? 9 : chest(p).distanceTo(ball.pos)); let ok;
-    if (grab) ok = hot && dh < 0.42; else if (airborne(p)) ok = dh < 0.3; else ok = ball.pos.y > 0.55 && ball.pos.y < p.reach + 0.05 && d < 0.8 && (palmGap(p) < 0.1 || d < 0.38) && hyp(ball.vel.x, ball.vel.z) < 9; if (!ok) continue;
+    if (grab) ok = hot && dh < 0.42; else if (airborne(p)) ok = dh < 0.3; else { if (d < 0.38) { if (S.gameT - (p.nearBT ?? -9) > 0.3) p.nearB0 = S.gameT; p.nearBT = S.gameT; } ok = ball.pos.y > 0.55 && ball.pos.y < p.reach + 0.05 && d < 0.8 && (palmGap(p) < 0.1 || d < 0.38 && S.gameT - p.nearB0 > 0.12) && hyp(ball.vel.x, ball.vel.z) < 9; } if (!ok) continue;   // 球就在身邊：手先伸過去，碰到才算拿到
     const sc = dh - p.reb * 0.15 + rand(0, 0.1) - (p.boxing ? 0.08 : 0) + (p.boxedT > 0 ? 0.1 : 0) - (grab ? 0.25 : 0) + ((ball.state === 'shot' || ball.missed) && p.team === ball.lastTeam ? 0.14 : 0); if (sc < bd) { bd = sc; best = p; }
   }
   if (!best) return;
@@ -1745,7 +1745,7 @@ function arms(p, dt) {
     const left = Math.max(0, (p.act.ev.grab - A.an.f) / 30 / Math.max(0.5, p.act.r || 1)); if (left < 0.26) { const B = ballAt(left, _B), w = smooth(0.26, 0.05, left); L = { x: B.x + c * BALL_R, y: B.y - 0.02, z: B.z - s * BALL_R, w: w * p.act.gw[0], hl: 0.012, n: [-c, 0.12, s] }; R = { x: B.x - c * BALL_R, y: B.y - 0.02, z: B.z + s * BALL_R, w: w * p.act.gw[1], hl: 0.012, n: [c, 0.12, -s] }; } }
   else if (p.lane && p.lane.ps === ball.pass && !p.action && p.lane.tc > -0.1) { // 撈傳球：離球近的那隻手伸出去；沒撈到的話差一點點
     const q = p.lane, B = ballAt(Math.max(0, q.tc), _B), P = A.body.P, dx = B.x - p.pos.x, dz = B.z - p.pos.z, h = dx * c - dz * s > 0 ? 0 : 1, i = (h ? BN.RArm : BN.LArm) * 3, l = hyp(B.x - P[i], B.y - P[i + 1], B.z - P[i + 2]) || 1, r = q.ok ? l : Math.min(l - 0.3, (A.aA + A.aB) * 0.96), T = { x: P[i] + (B.x - P[i]) / l * r, y: P[i + 1] + (B.y - P[i + 1]) / l * r - (q.ok ? 0 : 0.1), z: P[i + 2] + (B.z - P[i + 2]) / l * r, w: smooth(0.27, 0.07, q.tc), hl: 0.02, n: [-ball.vel.x / 12, 0.1, -ball.vel.z / 12] }; if (h) R = T; else L = T; }
-  else if (S.phase === 'live' && !p.action && p.noGrabT <= 0 && !ball.holder && (ball.state === 'loose' || ball.state === 'shot' && ball.missed) && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 2.6 && looseReach(p, c, s)) { L = _lr[0]; R = _lr[1]; } // 沒人的球飛到身邊：雙手迎上去
+  else if (S.phase === 'live' && (!p.action || p.action === 'steal') && p.noGrabT <= 0 && !ball.holder && (ball.state === 'loose' || ball.state === 'shot' && ball.missed) && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 2.6 && looseReach(p, c, s)) { L = _lr[0]; R = _lr[1]; } // 沒人的球飛到身邊：雙手迎上去
   else if (p.action === 'rebound' && p.act && ball.holder !== p && A.an.f > p.act.ev.grab + 1.5) { // 沒搶到：手自然放下來
     const P = A.body.P, w = 0.94 * smooth(p.act.ev.grab + 1.5, p.act.ev.grab + 6, A.an.f); for (const h of [0, 1]) { const g = h ? -1 : 1, i = (h ? BN.RArm : BN.LArm) * 3, T = { x: P[i] + (c * g * 0.12 + s * 0.24) * k, y: P[i + 1] - 0.36 * k, z: P[i + 2] + (-s * g * 0.12 + c * 0.24) * k, w, hl: 0.07, n: [-c * g * 0.9, -0.3, s * g * 0.9] }; if (h) R = T; else L = T; } }
   else if (p.handsUp > 0) { p.handsUp -= dt; const P = A.body.P, h = p.num % 2, i = (h ? BN.RArm : BN.LArm) * 3, r = (A.aA + A.aB) * 0.95, T = { x: P[i] + s * r * 0.38, y: P[i + 1] + r * 0.9, z: P[i + 2] + c * r * 0.38, w: smooth(0, 0.15, p.handsUp), hl: 0.04, n: [s, -0.1, c] }; if (h) R = T; else L = T; }
