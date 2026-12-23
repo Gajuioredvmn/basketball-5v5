@@ -46135,6 +46135,7 @@ vBP = position; vBN = normal;`);
     fist: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 },
     point: { th: [0.45, 0.4, 0.5], t2: 0.6, c1: [0.02, 1.3, 1.35, 1.4], c2: [0.06, 1.55, 1.6, 1.6], sp: 0 },
     three: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [1.2, 0.02, 0, 0.02], c2: [1.4, 0.06, 0.05, 0.08], sp: 0.1 },
+    ok: { th: [0.55, 0.3, 0.35], t2: 0.35, c1: [0.7, 0.06, 0.02, 0.04], c2: [0.95, 0.1, 0.08, 0.1], sp: 0.12 },
     flick: { th: [0.1, 0.1, 0.1], t2: 0.2, c1: [0.55, 0.5, 0.55, 0.6], c2: [0.35, 0.35, 0.4, 0.45], sp: 0.05 }
   };
   var Body = class {
@@ -46411,6 +46412,7 @@ vBP = position; vBN = normal;`);
         this.inCarry = false;
       }
       this.reachArms(dt);
+      this.avoidArms(dt);
       this.limitArms(dt, fresh);
       for (let h = 0; h < 2; h++) b.setFingers(h, this.fp[h] || this.hands && this.hands[h] || (this.rw[h] > 0.4 ? "open" : "relax"), 1 - damp2(0.045, dt));
       b.skin();
@@ -46794,6 +46796,51 @@ vBP = position; vBN = normal;`);
           const n = this.rn[h];
           this.palmTo(h, p[0], p[1], p[2], n ? n[0] : null, n && n[1], n && n[2], this.rw[h], 0.8);
         }
+      }
+    }
+    // 旁邊有人時，前臂不要插進對方身體：沿著對方軀幹表面推開（拿著球的那隻手不動）
+    avoidArms(dt) {
+      const N = this.near, V2 = this.av || (this.av = [new Float32Array(3), new Float32Array(3)]), P = this.body.P;
+      for (let h = 0; h < 2; h++) {
+        const v = V2[h], w = h ? B.RHand : B.LHand, e = w - 1;
+        let sx = 0, sy = 0, sz = 0;
+        if (N && N.length && !(this.last[h][6] > 0.3)) for (const q of N) {
+          const M = q.body.P, u = P[w * 3] - P[e * 3], uy = P[w * 3 + 1] - P[e * 3 + 1], uz = P[w * 3 + 2] - P[e * 3 + 2];
+          let bd = 9, bx = 0, by = 0, bz = 0;
+          for (const t of [0.35, 0.7, 1, 1.35]) {
+            const x2 = P[e * 3] + u * t, y = P[e * 3 + 1] + uy * t, z = P[e * 3 + 2] + uz * t, ax = M[3], ay = M[4], az = M[5], cx = M[12] - ax, cy = M[13] - ay, cz = M[14] - az, f = clamp2(((x2 - ax) * cx + (y - ay) * cy + (z - az) * cz) / (cx * cx + cy * cy + cz * cz), 0, 1.15), dx = x2 - ax - cx * f, dy = y - ay - cy * f, dz = z - az - cz * f, d = Math.hypot(dx, dy, dz);
+            if (d < bd) {
+              bd = d;
+              bx = dx;
+              by = dy;
+              bz = dz;
+            }
+          }
+          const pen = 0.145 * q.k + 0.05 * this.k - bd;
+          if (pen > 0) {
+            if (bd < 0.02) {
+              bx = P[0] - M[0];
+              by = 0.1;
+              bz = P[2] - M[2];
+              bd = Math.hypot(bx, by, bz) || 1;
+            }
+            const g = pen * 1.35 / bd;
+            sx += bx * g;
+            sy += by * g;
+            sz += bz * g;
+          }
+        }
+        const l = Math.hypot(sx, sy, sz);
+        if (l > 0.34) {
+          sx *= 0.34 / l;
+          sy *= 0.34 / l;
+          sz *= 0.34 / l;
+        }
+        const k = 1 - damp2(l > 0.01 ? 0.035 : 0.09, dt);
+        v[0] += (sx - v[0]) * k;
+        v[1] += (sy - v[1]) * k;
+        v[2] += (sz - v[2]) * k;
+        if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 0.012) this.armIK(h, P[w * 3] + v[0], P[w * 3 + 1] + v[1], P[w * 3 + 2] + v[2], 1);
       }
     }
     // 手臂角速度上限：換動作、放球時不會一格就跳過去
@@ -49736,7 +49783,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   function layup(p) {
     const s = S.attack[p.team], bx = basketX(p.team), rim = V32(bx, RIM_H, 0), d = distB(p), cd = nearestOpp(p)[1], lat = p.pos.z * s, user = isUser(p);
-    const reach = RIM_H + 0.17 - p.reach, can = p.canDunk && reach < 0.97 * p.jmp && p.sta > 0.28 && speedOf(p) > 2.6, dunk = p.forceStyle || can && (user ? inp.sprintHeld : d < 5 && cd > 0.8 && Math.random() < (p.slash ? 0.34 : 0.2));
+    const reach = RIM_H + 0.17 - p.reach, can = p.canDunk && reach < 0.97 * p.jmp && p.sta > 0.28 && speedOf(p) > 2.6, rg = rimGuard(p), wideOpen = !rg && cd > 2, dunk = p.forceStyle || p.forceDK || can && (user ? inp.sprintHeld : d < 5 && cd > (p.slash ? 0.55 : 0.75) && Math.random() < (wideOpen ? 0.72 : (p.slash ? 0.42 : 0.24) * (rg && rg.role >= 3 ? 0.75 : 1)));
     if (dunk) return runDunk(p);
     let K = p.appr ? p.lupick : null;
     p.reverse = !!(K && K.rev);
@@ -50005,10 +50052,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
   }
   function throwPass(p) {
-    const to = p.passTo, speed = p.passSpd, kind = p.passKind;
+    const to = p.passTo, speed = p.passSpd, kind = p.passKind, wl = p.wantLob;
     p.passTo = null;
-    const scr = S.screen[to.team], rolling = to.cutting > 0 || scr && scr.screener === to && scr.stage === "roll";
-    if (S.phase === "live" && to.canDunk && to.sta > 0.3 && rolling && canAct(to) && distB(to) < 4.4 && distB(p) > 3.5 && nearestOpp(to)[1] > 1.2 && (isUser(p) ? inp.sprintHeld : Math.random() < 0.12)) return lobPass(p, to);
+    p.wantLob = false;
+    if (S.phase === "live" && lobOK(p, to) && (isUser(p) ? inp.sprintHeld || distB(to) < 3.4 && Math.random() < 0.6 : wl)) return lobPass(p, to);
     const b = p.A.bl, from = V32(b.x, Math.max(b.y, (kind === "passB" ? 0.95 : 1.1) * p.scale), b.z);
     let tgt = V32(to.pos.x, 0, to.pos.z);
     const d = hyp2(tgt.x - from.x, tgt.z - from.z);
@@ -51136,7 +51183,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   function celebrate(team, shooter, big) {
     if (shooter) {
       shooter.celebT = 1.8;
-      if (big) emote(shooter, pick2(["fist", "point", "three"]), 0.9);
+      if (big) emote(shooter, "sig", 0.45);
+      else if (Math.random() < 0.22) emote(shooter, "fist", 0.5);
     }
     for (const q of teams[team]) if (q !== shooter && shooter && hyp2(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, "clap", rand(0.4, 0.9));
     for (const q of teams[1 - team]) if (shooter && hyp2(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3;
@@ -51901,10 +51949,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       return p.vcutT > 0.6 ? toWorld(p.team, Math.max(1.2, base2[0] - 2.4), base2[1] * 0.75) : toWorld(p.team, base2[0] + 0.4, base2[1] * 1.05);
     }
     const scr = S.screen[p.team];
-    if (scr && scr.screener === p) {
-      if (scr.stage === "roll") return toWorld(p.team, 1.4, clamp3(p.pos.z * 0.3, -1.2, 1.2));
-      return { x: scr.spot.x, z: scr.spot.z };
-    }
+    if (scr && scr.screener === p) return screenSpot(p, scr);
+    const ob = offSpot(p);
+    if (ob) return ob;
     let [u, v] = SPOTS[p.idx];
     const h = ball2.holder;
     const play2 = S.play[p.team];
@@ -52173,7 +52220,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (S.poss === p.team) {
       const w = offenseSpot(p);
       const back = p.pos.x * S.attack[p.team] < 0, fb = S.trans && S.trans.team === p.team;
-      return { x: w.x, z: w.z, spd: back || fb || p.cutting > 0 || p.vcutT > 0 ? 1 : 0.8, sprint: back || fb || p.cutting > 0 };
+      return { x: w.x, z: w.z, spd: back || fb || p.cutting > 0 || p.vcutT > 0 || w.run ? 1 : 0.8, sprint: back || fb || p.cutting > 0 || !!w.run };
     }
     if (S.poss < 0) {
       const d2 = defenseSpot(p);
@@ -52196,57 +52243,6 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const fbk = S.trans && S.trans.team !== p.team;
     const far = hyp2(d.x - p.pos.x, d.z - p.pos.z) > (ball2.holder && guardOf(ball2.holder) === p ? 1.8 : fbk ? 1.5 : 4);
     return { x: d.x, z: d.z, spd: 1, sprint: far, face: d.face };
-  }
-  function updateScreens(dt) {
-    for (let t = 0; t < 2; t++) {
-      S.screenCD[t] -= dt;
-      let sc = S.screen[t];
-      const h = ball2.holder;
-      if (!sc && S.phase === "live" && h && h.team === t && S.poss === t && S.fc && !h.post && (S.screenCD[t] < 0 || S.play[t] === "pnr" && S.screenCD[t] < 5) && h.holdT > (S.play[t] === "pnr" ? 0.4 : 1) && distB(h) > 6.2 && distB(h) < 9.5) {
-        const g2 = guardOf(h);
-        const cands = teams[t].filter((p) => p !== h && p.role >= 3 && !p.cutting);
-        if (g2 && cands.length) {
-          const screener = cands.sort((a, b) => hyp2(a.pos.x - h.pos.x, a.pos.z - h.pos.z) - hyp2(b.pos.x - h.pos.x, b.pos.z - h.pos.z))[0];
-          const side = h.pos.z > 0 ? -1 : 1;
-          sc = S.screen[t] = { screener, handler: h, stage: "set", t: 0, spot: new Vector3(g2.pos.x, 0, g2.pos.z + side * 0.7) };
-          S.screenCD[t] = rand(7, 11);
-          cast(["pnr"], { pri: 2, ttl: 0.8, pr: 0.5, cd: 16 });
-          if (t === 0 && isUser(h)) showShotLabel("\u968A\u53CB\u4E0A\u4F86\u64CB\u62C6", true);
-        }
-      }
-      if (!sc) continue;
-      sc.t += dt;
-      if (!sc.screener.onCourt || ball2.holder !== sc.handler || S.phase !== "live") {
-        S.screen[t] = null;
-        continue;
-      }
-      const g = guardOf(sc.handler);
-      if (sc.stage === "set") {
-        if (g) sc.spot.lerp(new Vector3(g.pos.x, 0, g.pos.z + (sc.handler.pos.z > 0 ? -0.7 : 0.7)), Math.min(1, dt * 2));
-        if (hyp2(sc.screener.pos.x - sc.spot.x, sc.screener.pos.z - sc.spot.z) < 0.45 || sc.t > 2.8) {
-          sc.stage = "hold";
-          sc.t = 0;
-          sc.spot.copy(sc.screener.pos);
-        }
-      } else if (sc.stage === "hold") {
-        if (g && g.slowT <= 0 && hyp2(g.pos.x - sc.screener.pos.x, g.pos.z - sc.screener.pos.z) < 0.75) {
-          g.slowT = 0.7;
-          const sd = guardOf(sc.screener);
-          if (sd && !sc.switched && hyp2(sd.pos.x - sc.handler.pos.x, sd.pos.z - sc.handler.pos.z) < 2.8 && Math.random() < 0.7) {
-            const i1 = g.idx;
-            g.idx = sd.idx;
-            sd.idx = i1;
-            sc.switched = true;
-            rebuildLists();
-            if (sc.handler.team === 0 && isUser(sc.handler)) showShotLabel("\u5C0D\u624B\u63DB\u9632", false);
-          }
-        }
-        if (sc.t > 1.6) {
-          sc.stage = "roll";
-          sc.t = 0;
-        }
-      } else if (sc.t > 2.2) S.screen[t] = null;
-    }
   }
   function aiHandler(p, dt) {
     p.decT -= dt;
@@ -52284,6 +52280,31 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (!back && S.shotClock < 2.2) {
       startShot(p);
       return p.drive;
+    }
+    {
+      const o = S.off && S.off[p.team];
+      if (o && !back && !p.post && d > 6 && S.shotClock > 7 && cd > 0.75 && (o.stage === "set" || o.stage === "run" && o.t < 0.8)) {
+        p.drive = { x: p.pos.x + Math.sin(S.gameT * 1.7) * 0.3, z: p.pos.z + Math.sin(S.gameT * 2.3 + p.num) * 0.5, spd: 0.3 };
+        return p.drive;
+      }
+    }
+    {
+      const c = S.screen[p.team];
+      if (c && c.handler === p && !back && S.shotClock > 6 && !p.post) {
+        if (c.stage === "set" && c.t < 2.4 && !(cd > 2.6 && three)) {
+          const w = 0.5 * Math.sin(S.gameT * 2.1 + p.num);
+          p.drive = { x: p.pos.x + (c.ox || 0) * -0.7 + w * 0.3, z: p.pos.z + (c.oz || 0) * -0.7 + w, spd: 0.32 };
+          return p.drive;
+        }
+        if (c.stage === "hold" && c.t > 0.12) {
+          const q2 = c.screener, past = (q2.pos.x - p.pos.x) * (c.ox || 0) + (q2.pos.z - p.pos.z) * (c.oz || 0) < -0.35;
+          c.used = true;
+          p.plan = { k: "drive", t: 1.6, sp: true };
+          p.burstT = Math.max(p.burstT || 0, 0.3);
+          p.drive = past ? { x: bx - s * 1, z: p.pos.z * 0.25, sprint: true, spd: 1 } : { x: q2.pos.x + (c.ox || 0) * 1 + (bx - q2.pos.x) * 0.06, z: q2.pos.z + (c.oz || 0) * 1, sprint: true, spd: 1 };
+          if (!past) return p.drive;
+        }
+      }
     }
     if (!back && d < 2.5 && p.holdT > 0.3) {
       startShot(p);
@@ -52367,12 +52388,21 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (p.lastMove !== "stepback") p.plan = { k: "drive", t: 1.3, sp: true };
       return p.drive;
     }
-    for (const t of teams[p.team]) {
-      if (t === p || !t.canDunk) continue;
-      const scr2 = S.screen[t.team], rolling = t.cutting > 0 || scr2 && scr2.screener === t && scr2.stage === "roll";
-      if (rolling && distB(t) < 4.4 && d > 3.5 && nearestOpp(t)[1] > 0.9 && Math.random() < 0.1) {
-        doPass(p, t);
-        return p.drive;
+    for (const t of teams[p.team]) if (t !== p && lobOK(p, t) && Math.random() < (p.pass > 1.15 ? 0.2 : 0.13)) {
+      p.wantLob = true;
+      doPass(p, t);
+      return p.drive;
+    }
+    {
+      const c = S.screen[p.team], o = S.off && S.off[p.team], q2 = c && (c.stage === "roll" || c.stage === "pop") ? c.screener : o && (o.stage === "show" || o.stage === "run" && o.t > 0.8) ? o.run : null;
+      if (q2 && q2 !== p && laneClear(p, q2)) {
+        const od = nearestOpp(q2)[1], dq = distB(q2), t3 = isThreeSpot(q2.pos.x, q2.pos.z, q2.team);
+        if (dq < 3.2 && od > 1 || t3 && od > 1.7 && q2.three > 0.95 || dq < 5 && od > 1.8) {
+          if (Math.random() < 0.4) {
+            doPass(p, q2);
+            return p.drive;
+          }
+        }
       }
     }
     if (S.play[p.team] === "post" && setT > 2) {
@@ -52404,11 +52434,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     p.plan.t -= 0.25;
     let tx = bx - s * 1, tz = 0, spd = 1, sprint = p.plan.sp;
-    if (scr && scr.handler === p && scr.stage === "hold") {
-      tx = scr.screener.pos.x - s * 1.2;
-      tz = scr.screener.pos.z + (scr.screener.pos.z - p.pos.z) * 1.5;
-      sprint = true;
-    } else if (p.plan.k === "probe" && d > 5.5) {
+    if (p.plan.k === "probe" && d > 5.5) {
       const w = toWorld(p.team, Math.sqrt(Math.max(4, p.plan.u ** 2 - p.plan.v ** 2)), p.plan.v);
       tx = w.x;
       tz = w.z;
@@ -52435,6 +52461,359 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const A = act(p, "fake", p.num % 2 ? "pf1" : "pf2", { from: p.num % 2 ? 10 : 8, rate: 2.1, tgt: { yaw: dirTo(p, basketX(p.team), 0) }, key: "top", gain: 1.6 });
     A.to = A.ev.top + 14;
   }
+  var TORSO = 0.152;
+  var _sg = { d: 0, x: 0, y: 0, z: 0 };
+  function segGap(P, a, b, M, c, d) {
+    a *= 3;
+    b *= 3;
+    c *= 3;
+    d *= 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = M[d] - M[c], vy = M[d + 1] - M[c + 1], vz = M[d + 2] - M[c + 2], rx = P[a] - M[c], ry = P[a + 1] - M[c + 1], rz = P[a + 2] - M[c + 2];
+    const A = ux * ux + uy * uy + uz * uz, E = vx * vx + vy * vy + vz * vz, F2 = vx * rx + vy * ry + vz * rz, C = ux * rx + uy * ry + uz * rz, B2 = ux * vx + uy * vy + uz * vz, D2 = A * E - B2 * B2;
+    let s = D2 > 1e-9 ? clamp3((B2 * F2 - C * E) / D2, 0, 1) : 0, t = (B2 * s + F2) / E;
+    if (t < 0) {
+      t = 0;
+      s = clamp3(-C / A, 0, 1);
+    } else if (t > 1) {
+      t = 1;
+      s = clamp3((B2 - C) / A, 0, 1);
+    }
+    _sg.x = rx + ux * s - vx * t;
+    _sg.y = ry + uy * s - vy * t;
+    _sg.z = rz + uz * s - vz * t;
+    return _sg.d = Math.hypot(_sg.x, _sg.y, _sg.z);
+  }
+  var solid = (q) => q.A && !q.hidden && !downed(q);
+  function avoid(p, g) {
+    const sp = hyp2(g.vx, g.vz);
+    if (sp < 0.5 || p.action || p.scripted) return;
+    const nx = -g.vz / sp, nz = g.vx / sp, user = isUser(p), sc0 = S.screen[p.team], scr = sc0 && sc0.screener === p && sc0.stage === "set" ? sc0 : null;
+    let side = 0, brake = 1;
+    p.avT = (p.avT || 0) - S.dt;
+    for (const q of players) {
+      if (q === p || !solid(q) || q.boxing === p || p.boxing === q || q.action === "hang" || scr && (q === scr.handler || q === guardOf(scr.handler))) continue;
+      const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, D2 = hyp2(dx, dz);
+      if (D2 > 3.4 || D2 < 1e-3) continue;
+      const rx = g.vx - q.vel.x, rz = g.vz - q.vel.z, a = rx * rx + rz * rz;
+      if (a < 0.2) continue;
+      const t = clamp3((dx * rx + dz * rz) / a, 0, 0.85);
+      if (t <= 0) continue;
+      const cx = dx - rx * t, cz = dz - rz * t, m = hyp2(cx, cz), R = 0.37 * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0);
+      if (m >= R) continue;
+      const lat = cx * nx + cz * nz;
+      let sd = lat > 0 ? -1 : 1;
+      if (Math.abs(lat) < 0.16 && p.avT > 0) sd = p.avS;
+      p.avS = sd;
+      p.avT = 0.45;
+      const mine = guardOf(q) === p && ball2.holder === q, k = (1 - m / R) * (1 - t / 0.9) * (user ? 0.45 : mine ? 0.35 : ball2.holder === p ? 0.85 : 1.15);
+      side += sd * k;
+      if (D2 < R * 1.25 && (dx * g.vx + dz * g.vz) / (D2 * sp) > 0.75) brake = Math.min(brake, user ? 0.8 : 0.55);
+    }
+    if (!side && brake === 1) return;
+    side = clamp3(side, -1.1, 1.1);
+    const f = Math.max(0.15, 1 - Math.abs(side) * 0.55) * brake;
+    g.vx = g.vx * f + nx * side * sp * 0.85;
+    g.vz = g.vz * f + nz * side * sp * 0.85;
+    const l = hyp2(g.vx, g.vz);
+    if (l > sp) {
+      g.vx *= sp / l;
+      g.vz *= sp / l;
+    }
+    g.tx = g.tz = null;
+  }
+  function shoved(p, x2, z, v) {
+    if (p.action || airborne(p) || p === ball2.holder) return;
+    p.shoveT = 0.24;
+    p.shoveX = x2 * v;
+    p.shoveZ = z * v;
+  }
+  function bodies(dt) {
+    S.chargeCD -= dt;
+    const n = players.length;
+    for (let i2 = 0; i2 < n; i2++) for (let j = i2 + 1; j < n; j++) {
+      const a = players[i2], b = players[j];
+      if (!solid(a) || !solid(b)) continue;
+      let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = hyp2(dx, dz);
+      if (d > 1.7) continue;
+      const pa = a.A.an.pin, pb = b.A.an.pin, ka = a.A.k, kb = b.A.k, gap = segGap(b.A.body.P, 0, 4, a.A.body.P, 0, 4), deep = TORSO * (ka + kb) - gap, up = Math.abs(a.A.body.P[1] - b.A.body.P[1]), circ = up < 0.55 && !pa && !pb ? 0.33 * (a.scale + b.scale) - d : 0;
+      let pen = Math.max(deep, circ);
+      if (pen <= 0) continue;
+      let nx = dx / (d || 1), nz = dz / (d || 1);
+      if (deep > 0 && deep >= circ) {
+        const h = hyp2(_sg.x, _sg.z);
+        if (h > 0.035) {
+          nx = _sg.x / h;
+          nz = _sg.z / h;
+        }
+      }
+      if (d < 1e-3) {
+        nx = 1;
+        nz = 0;
+      }
+      if (circ > 0 && S.phase === "live" && S.chargeCD < 0 && a.team !== b.team && contactFoul(a, b, nx, nz)) continue;
+      const fa = !!(a.A.an.act && a.action !== "pickup"), fb = !!(b.A.an.act && b.action !== "pickup");
+      let wa = pa ? 0 : pb ? 1 : a.post && a.team !== b.team ? 0.2 : b.post && a.team !== b.team ? 0.8 : fa && !fb ? 0.24 : fb && !fa ? 0.76 : 0.5;
+      if (a.screening && !b.screening) wa = 0.12;
+      else if (b.screening && !a.screening) wa = 0.88;
+      const va = a.vel.x * nx + a.vel.z * nz, vb = -(b.vel.x * nx + b.vel.z * nz), cl = Math.max(0, va) + Math.max(0, vb), ov = Math.min(pen, (2.2 + Math.min(5, pen * 24) + cl * 0.35) * dt);
+      shift(a, -nx * ov * wa, -nz * ov * wa);
+      shift(b, nx * ov * (1 - wa), nz * ov * (1 - wa));
+      for (const [p, v, s] of [[a, va, 1], [b, vb, -1]]) if (v > 0 && !p.A.an.act) {
+        const m = p.A.an.sim, c = v * (p.screening ? 0.2 : 0.55) * Math.min(1, dt * 20);
+        m.vx -= nx * s * c;
+        m.vz -= nz * s * c;
+      }
+      for (const [p, v, s] of [[a, va, 1], [b, vb, -1]]) {
+        const A = p.A.an.act;
+        if (A && A.tgt && A.tgt.x != null && p.action !== "dunk" && p.action !== "pickup") {
+          A.tgt.x -= nx * s * ov * 0.6;
+          A.tgt.z -= nz * s * ov * 0.6;
+        }
+      }
+      if (S.phase === "live" && pen > 0.03 && cl > 1.2) {
+        if (fa && !fb) shoved(b, nx, nz, 1.3 + cl * 0.3);
+        else if (fb && !fa) shoved(a, -nx, -nz, 1.3 + cl * 0.3);
+        if (cl > 3 && (a.bumpS || 0) < S.gameT) {
+          a.bumpS = b.bumpS = S.gameT + 0.7;
+          sfx.bump && sfx.bump(clamp3(cl / 7, 0.2, 0.7));
+        }
+      }
+    }
+    for (const p of players) {
+      if (!p.A) continue;
+      const N = p.A.near || (p.A.near = []);
+      N.length = 0;
+      if (!solid(p)) continue;
+      for (const q of players) if (q !== p && solid(q) && hyp2(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.3) N.push(q.A);
+    }
+  }
+  function contactFoul(a, b, nx, nz) {
+    const [h, df, sgn] = ball2.holder === a ? [a, b, 1] : ball2.holder === b ? [b, a, -1] : [null];
+    if (!h || airborne(h) || (h.vel.x * nx + h.vel.z * nz) * sgn <= 3.6) return false;
+    S.chargeCD = 2.5;
+    const dsp = speedOf(df), faceDot = Math.sin(df.facing) * (h.pos.x - df.pos.x) + Math.cos(df.facing) * (h.pos.z - df.pos.z), inRA = hyp2(df.pos.x - basketX(h.team), df.pos.z) < RA_R + 0.1, set = dsp < 0.6 && faceDot > 0.15 && df.guard;
+    if (set && !inRA) {
+      if (Math.random() < 0.15) {
+        callFoul(h, df, "charge");
+        fallDown(df, dirTo(df, h.pos.x, h.pos.z));
+        return true;
+      }
+    } else if (Math.random() < (inRA ? 0.15 : 0.07)) {
+      callFoul(df, h, "block");
+      if (Math.random() < 0.3 && !(h.A.an.act && h.A.an.act.air)) {
+        h.mv = null;
+        fallDown(h, null);
+      }
+      return true;
+    }
+    return false;
+  }
+  var SIGNAL = { call: "sgF", lob: "sgL", want: "sgC" };
+  var signal = (p, k) => {
+    if (!p.action && p.A && !p.A.an.ov && !isUser(p) && db.by[SIGNAL[k]]) gesture(p, SIGNAL[k]);
+  };
+  function openSide(h) {
+    const s = S.attack[h.team], bx = basketX(h.team);
+    let w = 0;
+    for (const q of players) {
+      if (q === h || q === guardOf(h)) continue;
+      const u = (bx - q.pos.x) * s;
+      if (u < -1 || u > 9) continue;
+      const dz = q.pos.z - h.pos.z;
+      if (Math.abs(dz) < 0.4) continue;
+      w += Math.sign(dz) * (q.team === h.team ? 0.7 : 1) / (1 + Math.abs(dz) * 0.35);
+    }
+    if (h.pos.z > 3.4) w += 1.5;
+    if (h.pos.z < -3.4) w -= 1.5;
+    return w > 0 ? -1 : 1;
+  }
+  function endScreen(t, cd) {
+    const c = S.screen[t];
+    if (c && c.screener) c.screener.screening = false;
+    S.screen[t] = null;
+    if (cd != null) S.screenCD[t] = cd;
+  }
+  function updateScreens(dt) {
+    if (S.fc !== S.fcP) {
+      S.fcP = S.fc;
+      const t = S.poss;
+      if (S.fc && t >= 0 && S.phase === "live") {
+        const O = S.offCD || (S.offCD = [3, 3]), r = Math.random(), pl = S.play[t];
+        if (pl === "pnr" || pl !== "three" && r < 0.4) {
+          S.screenCD[t] = Math.min(S.screenCD[t], rand(0, 0.8));
+          O[t] = 5;
+        } else {
+          O[t] = rand(0, 0.6);
+          S.screenCD[t] = Math.max(S.screenCD[t], 4.5);
+        }
+      }
+    }
+    for (let t = 0; t < 2; t++) {
+      S.screenCD[t] -= dt;
+      const h = ball2.holder, mine = h && h.team === t, live = S.phase === "live", user = mine && isUser(h);
+      let sc = S.screen[t];
+      if (!sc && live && mine && S.poss === t && S.fc && !h.post && !h.action && S.shotClock > 5) {
+        const pnr = S.play[t] === "pnr", d = distB(h), g2 = guardOf(h), gd = g2 ? hyp2(g2.pos.x - h.pos.x, g2.pos.z - h.pos.z) : 9, wait = user ? inp.mag < 0.55 ? 0.55 : 1.5 : pnr ? 0.4 : 1;
+        if (g2 && !downed(g2) && gd < 2.6 && d > 5.8 && d < 10 && h.holdT > wait && (S.screenCD[t] < 0 || pnr && S.screenCD[t] < 4)) {
+          const far = (q) => hyp2(q.pos.x - h.pos.x, q.pos.z - h.pos.z), C = teams[t].filter((p2) => p2 !== h && !p2.post && !downed(p2) && !p2.action && far(p2) < 9.5 && (p2.role >= 3 || p2.role === 2 && p2.H > 1.95)).sort((a, b) => far(a) - (a.role >= 3 ? 1.5 : 0) - far(b) + (b.role >= 3 ? 1.5 : 0));
+          if (C.length) {
+            const p2 = C[0], side = openSide(h);
+            p2.cutting = 0;
+            p2.relocT = 0;
+            p2.vcutT = 0;
+            S.screen[t] = sc = { screener: p2, handler: h, stage: "set", t: 0, side, spot: V32(p2.pos.x, 0, p2.pos.z), pop: p2.three > 1.05 && Math.random() < 0.65, used: false };
+            S.screenCD[t] = user ? rand(5, 8) : pnr ? rand(5, 8) : rand(8, 13);
+            cast(["pnr"], { pri: 2, ttl: 0.8, pr: 0.5, cd: 16 });
+          }
+        }
+      }
+      if (!sc) {
+        offBall(t, dt, h, live && S.poss === t && (mine || ball2.state === "pass"), mine);
+        continue;
+      }
+      if (S.off && S.off[t]) S.off[t] = null;
+      sc.t += dt;
+      const p = sc.screener, H = sc.handler;
+      if (!p.onCourt || !live || downed(p) || ball2.holder !== H && sc.stage !== "roll" && sc.stage !== "pop") {
+        endScreen(t);
+        continue;
+      }
+      if ((sc.stage === "roll" || sc.stage === "pop") && (ball2.holder && ball2.holder.team !== t || S.poss !== t)) {
+        endScreen(t);
+        continue;
+      }
+      const g = guardOf(H), s = S.attack[t], bx = basketX(t);
+      if (sc.stage === "set" || sc.stage === "hold") {
+        const ux = bx - H.pos.x, uz = -H.pos.z, l = hyp2(ux, uz) || 1, lx = -uz / l, lz = ux / l, sd = sc.side * (lz >= 0 ? 1 : -1), ox = sc.ox = lx * sd, oz = sc.oz = lz * sd, tx = g.pos.x + lx * sd * 0.72 - ux / l * 0.12, tz = g.pos.z + lz * sd * 0.72 - uz / l * 0.12;
+        if (sc.stage === "set") {
+          sc.spot.x = lerp2(tx, sc.spot.x, Math.exp(-dt * 6));
+          sc.spot.z = lerp2(tz, sc.spot.z, Math.exp(-dt * 6));
+          const dd = hyp2(p.pos.x - tx, p.pos.z - tz);
+          if (!sc.sg && dd < 5) {
+            sc.sg = 1;
+            signal(p, "call");
+          }
+          if (dd < 0.42 || sc.t > 2.2 && dd < 1) {
+            sc.stage = "hold";
+            sc.t = 0;
+            sc.spot.set(p.pos.x, 0, p.pos.z);
+          } else if (sc.t > 3.4) {
+            endScreen(t, 2.5);
+            continue;
+          }
+        } else {
+          const pass = distB(H) < distB(p) - 0.15 || Math.sign((H.pos.x - p.pos.x) * lx + (H.pos.z - p.pos.z) * lz) === sd && hyp2(H.pos.x - p.pos.x, H.pos.z - p.pos.z) < 1.9;
+          if (pass) sc.used = true;
+          if (g && g.slowT <= 0 && hyp2(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 0.8 && speedOf(g) > 0.8) {
+            g.slowT = 0.75;
+            g.screenHitT = 1.5;
+            sfx.bump && sfx.bump(0.35);
+            const sd2 = guardOf(p);
+            if (sd2 && !sc.switched && hyp2(sd2.pos.x - H.pos.x, sd2.pos.z - H.pos.z) < 2.8 && Math.random() < 0.6) {
+              const i1 = g.idx;
+              g.idx = sd2.idx;
+              sd2.idx = i1;
+              sc.switched = true;
+              rebuildLists();
+            }
+          }
+          if (sc.used && sc.t > 0.45 || sc.t > (user ? 2.6 : 1.7)) {
+            sc.stage = sc.pop ? "pop" : "roll";
+            sc.t = 0;
+            sc.rs = sc.side;
+          }
+        }
+      } else if (sc.stage === "roll") {
+        if (!sc.lb && distB(p) < 4.6 && ball2.holder === H && nearestOpp(p)[1] > 0.9) {
+          sc.lb = 1;
+          signal(p, p.canDunk ? "lob" : "want");
+        }
+        if (sc.t > 2.4) {
+          endScreen(t);
+          continue;
+        }
+      } else if (sc.stage === "pop") {
+        if (!sc.lb && sc.t > 0.7) {
+          sc.lb = 1;
+          signal(p, "want");
+        }
+        if (sc.t > 2.2) {
+          endScreen(t);
+          continue;
+        }
+      }
+    }
+  }
+  function screenSpot(p, sc) {
+    const s = S.attack[p.team];
+    if (sc.stage === "roll") return { ...toWorld(p.team, 1.25, clamp3(p.pos.z * 0.3, -1.1, 1.1)), run: true };
+    if (sc.stage === "pop") {
+      const sd = sc.handler.pos.z - p.pos.z > 0 ? -1 : 1, w = toWorld(p.team, 5.9, sd * 5);
+      return { ...w, run: true };
+    }
+    return { x: sc.spot.x, z: sc.spot.z, run: hyp2(sc.spot.x - p.pos.x, sc.spot.z - p.pos.z) > 1.4 };
+  }
+  function offBall(t, dt, h, ok, mine) {
+    const O = S.off || (S.off = [null, null]), CD = S.offCD || (S.offCD = [3, 3]);
+    CD[t] -= dt;
+    let o = O[t];
+    if (!o) {
+      if (!ok || !mine || !S.fc || h.post || h.action || CD[t] > 0 || S.shotClock < 7 || S.play[t] === "post" || distB(h) < 6 || h.holdT < 0.15 || S.trans && S.trans.team === t && S.trans.t > 2) return;
+      const R2 = teams[t].filter((p) => p !== h && p.role >= 1 && p.role <= 2 && !p.cutting && !p.action && !downed(p) && !isUser(p) && hyp2(p.pos.x - h.pos.x, p.pos.z - h.pos.z) > 4).sort((a, b) => b.three - a.three)[0], B3 = R2 && teams[t].filter((p) => p !== h && p !== R2 && p.role >= 3 && !p.cutting && !p.action && !p.post && !downed(p) && !isUser(p)).sort((a, b) => Math.abs(a.pos.z - R2.pos.z) - Math.abs(b.pos.z - R2.pos.z))[0];
+      CD[t] = R2 && B3 ? rand(4, 7) : 1;
+      if (!R2 || !B3) return;
+      const sd = R2.pos.z >= 0 ? 1 : -1;
+      O[t] = o = { run: R2, big: B3, sd, t: 0, stage: "set", a: toWorld(t, 1.7, sd * 2.9), b: toWorld(t, 3.3, sd * 3.7), c: toWorld(t, 6.3, sd * 5) };
+      return;
+    }
+    o.t += dt;
+    const { run: R, big: B2 } = o;
+    if (!ok || h === R || h === B2 || !R.onCourt || !B2.onCourt || downed(R) || downed(B2) || R.action || h && ["shoot", "layup", "dunk"].includes(h.action)) {
+      if (B2) B2.screening = false;
+      O[t] = null;
+      CD[t] = rand(4, 7);
+      return;
+    }
+    const near = (p, q, r) => hyp2(p.pos.x - q.x, p.pos.z - q.z) < r;
+    if (o.stage === "set") {
+      if (near(R, o.a, 0.9) && near(B2, o.b, 0.6) || o.t > 2.4) {
+        o.stage = "run";
+        o.t = 0;
+      }
+    } else if (o.stage === "run") {
+      if (near(R, o.c, 0.8) || o.t > 1.9) {
+        o.stage = "show";
+        o.t = 0;
+        if (nearestOpp(R)[1] > 1.4) signal(R, "want");
+      }
+    } else if (o.t > 1.1) {
+      B2.screening = false;
+      O[t] = null;
+      CD[t] = rand(3, 6);
+    }
+  }
+  function offSpot(p) {
+    const o = S.off && S.off[p.team];
+    if (!o) return null;
+    if (p === o.big) return { x: o.b.x, z: o.b.z, run: hyp2(o.b.x - p.pos.x, o.b.z - p.pos.z) > 2 };
+    if (p === o.run) {
+      if (o.stage === "set") return { x: o.a.x, z: o.a.z, run: false };
+      const past = (basketX(p.team) - p.pos.x) * S.attack[p.team] > 3.1;
+      return past ? { x: o.c.x, z: o.c.z, run: true } : { x: o.b.x, z: o.b.z + o.sd * 0.85, run: true };
+    }
+    return null;
+  }
+  var isScreening = (p) => {
+    const c = S.screen[p.team], o = S.off && S.off[p.team];
+    return c && c.screener === p && c.stage === "hold" || o && o.big === p && o.stage === "run";
+  };
+  function lobOK(p, to) {
+    if (!to.canDunk || to.sta < 0.3 || !canAct(to) || distB(p) < 3.4 || distB(p) > 11) return false;
+    const c = S.screen[to.team], roll = to.cutting > 0 || c && c.screener === to && c.stage === "roll" || S.trans && S.trans.team === to.team && speedOf(to) > 4, d = distB(to), bx = basketX(to.team), v = (to.vel.x * (bx - to.pos.x) - to.vel.z * to.pos.z) / Math.max(0.3, d);
+    if (!roll || d > 4.8 || d < 0.9 || v < 1.2) return false;
+    const g = rimGuard(to);
+    return nearestOpp(to)[1] > 0.75 && !(g && g.role >= 3 && hyp2(g.pos.x - bx, g.pos.z) < 1.2 && g !== guardOf(to));
+  }
   var RUN = 4.5;
   var SPRINT = 1.36;
   function steer(p, vx, vz, yaw = null, hl) {
@@ -52445,6 +52824,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     g.yaw = yaw;
     g.hl = hl || 0.2;
     aroundDown(p, g);
+    avoid(p, g);
   }
   function aroundDown(p, g) {
     if (S.phase !== "live") return;
@@ -52481,6 +52861,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       g.tz = z;
       g.yaw = keepFace || d < 0.9 && spd < 2.4 ? face : null;
       aroundDown(p, g);
+      if (p.team >= 0 && p.onCourt) avoid(p, g);
     }
     return d;
   }
@@ -52912,6 +53293,19 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       A.setMode("drib");
       return;
     }
+    if (p.shoveT > 0) {
+      p.shoveT -= dt;
+      if (!p.action && !isUser(p) && ball2.holder !== p) {
+        const g = an.goal;
+        g.vx = p.shoveX;
+        g.vz = p.shoveZ;
+        g.tx = g.tz = null;
+        g.yaw = h ? dirTo(p, h.pos.x, h.pos.z) : by;
+        g.hl = 0.08;
+        A.setMode(p.guard || S.poss !== p.team ? "low" : "ready");
+        return;
+      }
+    }
     if (p.biteT > 0) {
       p.biteT -= dt;
       const g = ball2.holder;
@@ -53014,12 +53408,14 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
           if (!onBall && !p.guard) v = Math.min(v, 2.4);
         }
       } else face = S.phase === "tipoff" && p.tipYaw != null ? p.tipYaw : by;
-      const scr = S.screen[p.team];
-      if (scr && scr.screener === p && scr.stage === "hold") {
+      if (isScreening(p)) {
         p.screening = true;
         p.guard = true;
-        const g = guardOf(scr.handler);
-        if (g) face = dirTo(p, g.pos.x, g.pos.z);
+        const sc = S.screen[p.team], o = S.off && S.off[p.team], g = guardOf(sc && sc.screener === p ? sc.handler : o.run);
+        if (g) {
+          face = dirTo(p, g.pos.x, g.pos.z);
+          keep = true;
+        }
       }
       if (ball2.state === "pass" && ball2.pass && ball2.pass.to === p) {
         face = by;
@@ -53079,36 +53475,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         if (Math.random() < dt * 0.9 * o.reb / Math.max(0.5, p.reb) * (o.role >= 3 ? 1.2 : 0.8)) o.beatBoxT = 0.7;
       }
     }
-    S.chargeCD -= dt;
-    for (let i2 = 0; i2 < players.length; i2++) for (let j = i2 + 1; j < players.length; j++) {
-      const a = players[i2], b = players[j], dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = hyp2(dx, dz), min = 0.33 * (a.scale + b.scale);
-      if (d >= min || d < 1e-4 || a.action === "hang" || b.action === "hang" || downed(a) || downed(b)) continue;
-      const nx = dx / d, nz = dz / d;
-      if (S.phase === "live" && S.chargeCD < 0 && a.team !== b.team) {
-        const [h2, df, sgn] = ball2.holder === a ? [a, b, 1] : ball2.holder === b ? [b, a, -1] : [null];
-        if (h2 && !airborne(h2) && (h2.vel.x * nx + h2.vel.z * nz) * sgn > 3.6) {
-          S.chargeCD = 2.5;
-          const dsp = speedOf(df), faceDot = Math.sin(df.facing) * (h2.pos.x - df.pos.x) + Math.cos(df.facing) * (h2.pos.z - df.pos.z), inRA = hyp2(df.pos.x - basketX(h2.team), df.pos.z) < RA_R + 0.1, set = dsp < 0.6 && faceDot > 0.15 && df.guard;
-          if (set && !inRA) {
-            if (Math.random() < 0.15) {
-              callFoul(h2, df, "charge");
-              fallDown(df, dirTo(df, h2.pos.x, h2.pos.z));
-              continue;
-            }
-          } else if (Math.random() < (inRA ? 0.15 : 0.07)) {
-            callFoul(df, h2, "block");
-            if (Math.random() < 0.3 && !(h2.A.an.act && h2.A.an.act.air)) {
-              h2.mv = null;
-              fallDown(h2, null);
-            }
-            continue;
-          }
-        }
-      }
-      const fa = !!(a.A.an.act && a.action !== "pickup"), fb = !!(b.A.an.act && b.action !== "pickup"), wa = a.post && a.team !== b.team ? 0.2 : b.post && a.team !== b.team ? 0.8 : fa && !fb ? 0.2 : fb && !fa ? 0.8 : 0.5, ov = Math.min(min - d, 2.2 * dt);
-      shift(a, -nx * ov * wa, -nz * ov * wa);
-      shift(b, nx * ov * (1 - wa), nz * ov * (1 - wa));
-    }
+    bodies(dt);
     for (const p of players) {
       p.screenHitT = (p.screenHitT || 0) - dt;
       if (!p.screening || S.phase !== "live") continue;
@@ -53144,13 +53511,44 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     A.look = t;
   }
   function emotes(p, dt) {
+    if (p.cel) celebHands(p);
     const e = p.emo;
     if (!e) return;
     e.t += dt;
     if (e.t < 0 || p.A.an.ov || p.action || !p.A) return;
     p.emo = null;
-    const n = EMO[e.kind] && pick2(EMO[e.kind]);
+    if (e.kind === "sig" && sigCeleb(p)) return;
+    const n = EMO[e.kind === "sig" ? "fist" : e.kind] && pick2(EMO[e.kind === "sig" ? "fist" : e.kind]);
     if (n && db.by[n[0]]) p.A.an.overlay(n[0], { from: n[1] || 0, to: n[2], rate: n[3] || 1, inT: 0.18, outT: 0.3, bones: 13 });
+  }
+  function gesture(p, n) {
+    const c = db.by[n], H = c.j.h.map((h) => {
+      const m = /^(\w+)(?:>(\w+)@(\d+))?$/.exec(h);
+      return [m[1], m[2], +m[3]];
+    }), mir = !!p.lefty;
+    p.A.an.overlay(n, { from: 0, to: c.l - 1, mir, inT: 0.2, outT: 0.32, bones: 13, end: () => {
+      p.A.hands = null;
+      p.cel = null;
+    } });
+    p.cel = { O: p.A.an.ov, H, mir };
+    return true;
+  }
+  function sigCeleb(p) {
+    const n = sig(p, "ce");
+    return n ? gesture(p, n) : false;
+  }
+  function celebHands(p) {
+    const C = p.cel, O = p.A.an.ov;
+    if (O !== C.O) {
+      p.cel = null;
+      p.A.hands = null;
+      return;
+    }
+    const f = O.f - O.c.s, q = (i2) => {
+      const [a, b, t] = C.H[i2], v = b && f >= t ? b : a;
+      return v === "relax" ? null : v;
+    }, l = q(0), r = q(1);
+    p.A.hands = C.mir ? [r, l] : [l, r];
   }
   var EMO = { fist: [["eChest", 14, 76, 1.05], ["cFist", 12, 74, 1.1]], clap: [["sitClap", 0, 74, 1.1], ["eFive", 6, 60, 1.05]], point: [["eRun3", 58, 112, 1]], three: [["eThree", 2, 64, 1]], arms: [["cheer1", 12, 46, 1], ["cheer2", 0, 62, 1.1]], shrug: [["eRef", 22, 86, 1.05]], head: [["eMad", 5, 60, 1.05]] };
   var resetKeyT = () => {
@@ -53977,9 +54375,6 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   var RACK_UV = [[1, 7.05], [5.3, 5.3], [7.6, 0], [5.3, -5.3], [1, -7.05]];
   var racks = [];
-  var showShotLabel = (t, good) => {
-    if (["three", "dunk", "practice", "tutorial"].includes(S.mode)) say(t, 1);
-  };
   function buildRacks() {
     if (racks.length) return;
     const metal = new MeshStandardMaterial({ color: 11186875, metalness: 0.85, roughness: 0.3 }), money = ballMaterial([12986408, 16053492, 1916817]);
@@ -55498,7 +55893,7 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
       $("ldtxt").textContent = "\u8F09\u5165\u5931\u6557\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u91CD\u65B0\u6574\u7406\uFF08" + (e.message || e) + "\uFF09";
     }
   }
-  window.__g = { VO, CA, initAudio, THREE: three_module_exports, ballMesh, scene, camera, renderer, S, ball: ball2, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() {
+  window.__g = { VO, CA, sigCeleb, celebHands, initAudio, THREE: three_module_exports, ballMesh, scene, camera, renderer, S, ball: ball2, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() {
     return stage;
   }, get db() {
     return db;

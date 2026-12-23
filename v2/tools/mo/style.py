@@ -5,7 +5,7 @@ RB, HP, PT = .112, .088, .020   # 球半徑、手腕到掌心、手掌厚度
 def yawq(a): z = 0 * a; return np.stack([z, np.sin(a / 2), z, np.cos(a / 2)], -1)
 def axq(ax, a): return np.concatenate([ax * np.sin(a / 2)[:, None], np.cos(a / 2)[:, None]], 1)
 def pch(keys, n, i=1):   # 關鍵格內插（單調三次）
-    keys = order(keys); f = np.array([k[0] for k in keys], float); v = np.array([k[i] for k in keys], float); t = np.clip(np.arange(n), f[0], f[-1]); return PI(f, v)(t) if len(f) > 1 else np.repeat(v[None], n, 0)
+    keys = order(keys); f = np.array([k[0] for k in keys], float); v = np.array([k[i] for k in keys], float); t = np.clip(np.arange(n), f[0], f[-1]); return PI(f, v)(t) if len(f) > 1 else np.repeat(v, n, 0)
 def axes(D): hd = heading_of(D); z = 0 * hd; return np.stack([-np.cos(hd), z, np.sin(hd)], 1), np.broadcast_to(np.array([0, 1.0, 0]), (len(hd), 3)), np.stack([np.sin(hd), z, np.cos(hd)], 1)   # 右、上、前
 def smooth(a, b, x): u = np.clip((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u)
 def trunk(o, pitch=None, twist=None, roll=None):   # 前傾＋、往左轉＋（右肩往前）、往左彎＋
