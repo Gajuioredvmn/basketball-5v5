@@ -16,6 +16,7 @@ JS = r'''([kind,skip,count,pre,post,maxT])=>{
   else if(kind==='out3'&&ball.state==='held'&&prevSt==='pass'&&h&&S.phase==='live'&&S.fc){const d=near(h,q=>q.team!==h.team);const D=Math.hypot(d.pos.x-h.pos.x,d.pos.z-h.pos.z);if(D>2.6&&D<6)hit=[[h,d],h.name+' closeout '+D.toFixed(1)];}
   else if(kind==='guard'&&S.phase==='live'&&S.fc&&h&&h.drib&&t%90===0){const d=near(h,q=>q.team!==h.team);if(Math.hypot(d.pos.x-h.pos.x,d.pos.z-h.pos.z)<1.8&&Math.hypot(h.vel.x,h.vel.z)>1.2)hit=[[h,d],h.name+' v '+d.name];}
   else if(kind==='inbound'&&S.phase==='inbound'&&ph0!=='inbound'&&S.ib)hit=[[S.ib.thrower],S.ib.thrower.name];
+  else if(kind.startsWith('follow:')&&S.phase==='live'&&(kind.endsWith('x')||S.fc)&&t%60===0&&!g.ball.shot){const [,a,b]=kind.match(/follow:(\d)(\d)/);const p=g.teams[+a][+b];hit=[[p],p.name];}
   else if(kind==='tip'&&S.phase==='live'&&ph0==='tipoff')hit=[[near({pos:{x:0,z:0}},q=>q.team===0),near({pos:{x:0,z:0}},q=>q.team===1)],'tip'];
   else if(kind==='post'){const p=g.players.find(p=>p.post&&acts.get(p)!=='post!');if(p)hit=[[p],p.name+' post'];}
   else if(kind==='screen'){const p=g.players.find(p=>p.screen&&p.screen.set);if(p&&t%60===0)hit=[[p],p.name+' screen'];}
@@ -29,7 +30,7 @@ JS = r'''([kind,skip,count,pre,post,maxT])=>{
 SHOW = r'''([e,i,dist,ang,h])=>{const g=__g,E=EV[e],f=E.fr[Math.min(i,E.fr.length-1)],N=44*16;f.L.forEach((p,k)=>{p.A.body.sk.data.set(f.m.subarray(k*N,(k+1)*N));p.A.body.sk.boneTexture.needsUpdate=true;p.A.body.lod(0);p.A.body.group.visible=true;});for(const p of [...g.players,...g.refs])if(!f.L.includes(p))p.A.body.group.visible=false;
  g.ball.pos.set(...f.b);g.ballMesh.position.set(...f.b);
  const c=g.camera;let x=0,z=0;for(const p of E.sub){const k=f.L.indexOf(p),j=Math.max(0,Math.min(i,E.fr.length-1)),A=E.fr[Math.max(0,j-12)],B=E.fr[Math.min(E.fr.length-1,j+12)],ka=A.L.indexOf(p),kb=B.L.indexOf(p);const P=[A,f,B].map((F,q)=>F.p[[ka,k,kb][q]]||f.p[k]);x+=(P[0][0]+P[1][0]+P[2][0])/3;z+=(P[0][2]+P[1][2]+P[2][2])/3;}x/=E.sub.length;z/=E.sub.length;
- const s=Math.sign(x)||1,a=ang*Math.PI/180;const cx=x+Math.sin(a)*dist*-s,cz=z+Math.cos(a)*dist;c.position.set(cx,h,cz);c.fov=36;c.aspect=innerWidth/innerHeight;c.lookAt(x,LY,z);c.updateProjectionMatrix();c.updateMatrixWorld();g.stage.render(c);return 1;}'''
+ const s=Math.sign(x)||1,a=ang*Math.PI/180;const cx=x+Math.sin(a)*dist*-s,cz=z+Math.cos(a)*dist;c.position.set(cx,h,cz);c.fov=FOV;c.aspect=innerWidth/innerHeight;c.lookAt(x,LY,z);c.updateProjectionMatrix();c.updateMatrixWorld();g.stage.render(c);return 1;}'''
 async def main():
     a = sys.argv; kind, out = a[1], a[2]; G_ = lambda i, d, f=float: f(a[i]) if len(a) > i else d
     skip, count, pre, post, n, dist, seed, ang = G_(3, 0, int), G_(4, 3, int), G_(5, 36, int), G_(6, 42, int), G_(7, 8, int), G_(8, 5.2), G_(9, 1, int), G_(10, 28)
@@ -37,7 +38,7 @@ async def main():
         await g.ev('document.querySelectorAll(".btns,#joy,#tbtn,.ib,#pad,#hud,#msg,#sub,#score,#meter,#brk,#subp,#intro,#letterbox").forEach(e=>e.style.visibility="hidden")')
         await g.ev(f'()=>{{let s={seed}*7919;Math.random=()=>{{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}};}}')
         L = await g.ev(JS, [kind, skip, count, pre, post, 90000]); print(L); ims = []
-        await g.ev('()=>{window.LY='+os.environ.get('LY','1.12')+';__g.S.paused=true;__g.render(1/60);}')
+        await g.ev('()=>{window.LY='+os.environ.get('LY','1.12')+';window.FOV='+os.environ.get('FOV','36')+';__g.S.paused=true;__g.render(1/60);}')
         for e in range(len(L)):
             if DBG: print(e, *(await g.ev('([e,n])=>{const E=EV[e];return E.sub.map(p=>Array.from({length:n},(_,i)=>{const f=E.fr[Math.round(i*(E.fr.length-1)/(n-1))];return f.d[f.L.indexOf(p)]}).join(" | "))}', [e, n])), sep='\n   ')
             for i in range(n):
