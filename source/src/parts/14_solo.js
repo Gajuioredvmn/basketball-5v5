@@ -30,7 +30,7 @@ const TUT = [
 function tutEv(k) { if (S.tut) S.tut.ev[k] = true; }
 function tutStep(i) { const t = S.tut; t.i = i; t.t = 0; t.ev = {}; t.atRing = false; t.sprinted = false; const st = TUT[i]; t.text = st.text; cast(['tut.' + i], { pri: 6.5, ttl: 3, v: 'A', txt: st.text }); if (st.ring) { const w = toWorld(0, st.ring[0], st.ring[1]); tutRing.position.set(w.x, 0.02, w.z); tutRing.visible = true; } else tutRing.visible = false; }
 function startPractice(tutorial) {
-  pbpReset(); booth(false); if (tutorial) voLoad('A_t');
+  pbpReset(); booth(true); if (tutorial) voLoad('A_t');
   S.mode = tutorial ? 'tutorial' : 'practice'; const p = roster[0][2]; soloSetup(p); $('chud').style.display = 'none'; const w = toWorld(0, 8.0, 0); setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.phase = 'practice'; S.pr = { idle: 0, ret: null, makes: 0 }; S.tut = null;
   if (tutorial) { S.tut = { i: 0, t: 0, ev: {} }; tutStep(0); } else cast(['prac'], { pri: 6, ttl: 3 });
 }
@@ -44,7 +44,7 @@ function updatePractice(dt) {
 }
 function tutDone() { S.tut = null; $('sub').className = ''; S.mode = 'practice'; $('brkTitle').textContent = '教學完成'; $('brkSub').textContent = '接下來可以自由練習，或回主畫面開始比賽'; $('brkStats').innerHTML = ''; $('brkBtn').textContent = '自由練習'; $('brkBtn2').style.display = ''; S.practiceDone = true; $('brk').classList.add('show'); }
 function startThree() {
-  S.mode = 'three'; pbpReset(); booth(false); buildRacks(); const p = roster[0][1]; soloSetup(p); S.c3 = { rack: 0, k: 0, t: 60, score: 0, wait: 0, moving: false, intro: 2.2 };
+  S.mode = 'three'; pbpReset(); booth(true); buildRacks(); const p = roster[0][1]; soloSetup(p); S.c3 = { rack: 0, k: 0, t: 60, score: 0, wait: 0, moving: false, intro: 2.2 };
   RACK_UV.forEach(([u, v], i) => { const w = toWorld(0, u + 0.35, v), a = Math.atan2(w.x - BASKET_X, w.z), r = racks[i], sd = 1; r.visible = true; r.position.set(w.x + Math.cos(a) * 1.05 * sd, 0, w.z - Math.sin(a) * 1.05 * sd); r.rotation.y = a + Math.PI / 2; r.userData.balls.forEach(b => b.visible = true); });
   const w = toWorld(0, ...RACK_UV[0]); setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); racks[0].userData.balls[0].visible = false; S.phase = 'contest3'; cast(['c3go'], { pri: 6, ttl: 3 });
 }
@@ -58,7 +58,7 @@ function updateContest3(dt) {
   updatePlayers(dt); stepBall(dt);
 }
 function contest3Scored() { const c = S.c3; if (c.scoredThis) return; const pts = c.k === 4 ? 2 : 1; c.score += pts; c.scoredThis = true; sfx.swish(); sfx.cheer(pts === 2 ? 0.8 : 0.4); buzz(20); if (pts === 2) cast(['c3ball'], { pri: 6, ttl: 0.6 }); else cast(['in3', 'good'], { pri: 5, ttl: 0.2, pr: 0.35, cd: 4 }); }
-function startDunk() { S.mode = 'dunk'; pbpReset(); booth(false); const p = roster[0][2]; soloSetup(p); S.cd = { n: 0, total: 0, style: 'two', state: 'ready', t: 0, results: [] }; resetDunker(p); S.phase = 'contestD'; cast(['cdgo'], { pri: 6, ttl: 3 }); }
+function startDunk() { S.mode = 'dunk'; pbpReset(); booth(true); const p = roster[0][2]; soloSetup(p); S.cd = { n: 0, total: 0, style: 'two', state: 'ready', t: 0, results: [] }; resetDunker(p); S.phase = 'contestD'; cast(['cdgo'], { pri: 6, ttl: 3 }); }
 function resetDunker(p) { const w = toWorld(0, 9.2, rand(-2.5, 2.5)); if (p.A.an.act) p.A.an.endAct(); p.A.an.pin = null; p.A.reach[0] = p.A.reach[1] = null; p.action = null; p.dunk = null; p.released = false; setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.cd.state = 'ready'; S.cd.t = 0; CAM.cut = true; }
 function updateDunk(dt) {
   const c = S.cd, p = ctrl; c.t += dt;

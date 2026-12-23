@@ -23,7 +23,7 @@ function checkViolations(dt) {
         // 1. 沒拿球、正在往禁區外走（沒有得利）→ 先不吹（最多再給 1.5 秒走出去）
         // 2. 在禁區接到球、正在運球攻擊籃框或背打 → 不吹（出手前都算進攻動作）
         const bx = s * (HX - 2.9), awayV = p.pos.x * s > FT_X ? ((p.pos.x - bx) * p.vel.x + p.pos.z * p.vel.z) / Math.max(0.3, hyp(p.pos.x - bx, p.pos.z)) : 0;
-        const leaving = p !== h && awayV > 0.8 && p.keyT < 4.5;
+        const leaving = p !== h && p.keyT < 4.5 && (awayV > 0.8 || (!isUser(p) && hyp(p.vel.x, p.vel.z) > 0.5)); // 正被人擋住、繞路走出去也算
         const attacking = p === h && (p.post || p.mv || p.moveOn > 0 || p.queue || (hyp(p.vel.x, p.vel.z) > 0.8 && distB(p) < p.prevDistB) || p.keyT < 3.0 + (p.recvInKey ? 1.5 : 0));
         if (!leaving && !attacking) { S.v3 = (S.v3 || 0) + 1; violation(`3 秒違例 ${tag(p)}`); return; }
       }
@@ -39,7 +39,7 @@ function checkViolations(dt) {
     let guarding = false; for (const q of teams[t]) if (hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.7) { guarding = true; break; }
     if (inKey(p.pos.x, p.pos.z, s) && !guarding) {
       p.dkeyT += dt;
-      if (p.dkeyT > 3) {
+      if (p.dkeyT > 3 && !(p.dkeyT < 4.2 && !isUser(p) && Math.abs(p.vel.z) > 0.6 && p.vel.z * p.pos.z > 0)) { // 已經在往外走就先不吹
         S.d3 = (S.d3 || 0) + 1; sfx.whistle(); cast(['fd3'], { pri: 5, ttl: 1.5 });
         S.stats[p.team].pf++; p.dkeyT = 0;
         const shooter = teams[t].slice().sort((a, b) => b.ft - a.ft)[0];

@@ -74,11 +74,11 @@ export function setMuted(m) { if (master) master.gain.value = m ? 0 : 0.8; }
 // ---------- 主播語音：用到才解碼，最近用過的留著 ----------
 const VC = new Map();
 export const voice = {
-  play(id, bytes, gain = 1) {
+  play(id, bytes, gain = 1, pan = 0) {
     if (!ctx || !voiceBus) return null; const h = { stop: false, src: null, g: null };
-    const go = buf => { if (h.stop) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = gain; s.connect(g); g.connect(voiceBus); s.start(); h.src = s; h.g = g; };
+    const go = buf => { if (h.stop) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = gain; s.connect(g); if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(voiceBus); } else g.connect(voiceBus); s.start(); h.src = s; h.g = g; };
     const c = VC.get(id); if (c) { VC.delete(id); VC.set(id, c); go(c); return h; }
-    ctx.decodeAudioData(bytes(), buf => { VC.set(id, buf); if (VC.size > 24) VC.delete(VC.keys().next().value); go(buf); }, () => { }); return h;
+    ctx.decodeAudioData(bytes(), buf => { VC.set(id, buf); if (VC.size > 40) VC.delete(VC.keys().next().value); go(buf); }, () => { }); return h;
   },
   stop(h, t = 0.07) { h.stop = true; if (!h.src) return; const n = ctx.currentTime; h.g.gain.setValueAtTime(h.g.gain.value, n); h.g.gain.linearRampToValueAtTime(0, n + t); try { h.src.stop(n + t + 0.02); } catch (e) { } },
   duck(on) { if (crowdBus) crowdBus.gain.setTargetAtTime(on ? 0.55 : 1, ctx.currentTime, on ? 0.08 : 0.35); },   // 有人講話時觀眾聲小一點
