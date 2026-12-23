@@ -97,6 +97,15 @@ def write():
         if e['ev']: m['ev'] = [[round(float(a), 1), x, round(float(b), 1), y] + ([ctype(e, a, x, b, y)] if x != y else []) for a, x, b, y in e['ev']]
         if e['info']: m['i'] = e['info']
         if e.get('x'): m.update(e['x'])
+        if e['sets'] not in ('A', 'N', 'M'):   # 彎腰彎太低、快趴到地上的格子不拿來接（前面幾格也避開，才不會播進去）
+            P_ = fkD(cD, h); v_ = P_[:, BI['Neck']] - P_[:, 0]; ln = np.degrees(np.arccos(np.clip(v_[:, 1] / np.linalg.norm(v_, axis=1), -1, 1))) > 50; k = np.where(ln)[0]
+            if len(k):
+                rg = []
+                for i in k:
+                    a_, b_ = max(0, int(i) - 26), int(i) + 3
+                    if rg and a_ <= rg[-1][1]: rg[-1][1] = b_
+                    else: rg.append([a_, b_])
+                m['bad'] = rg
         if e.get('ball'):
             bl, w = e['ball']; loc = qrot(iy, bl - np.stack([rx[:, 0], 0 * ry, rx[:, 1]], 1)); BL.append(np.round(loc * 4000).astype(np.int16)); WB.append((np.round(np.clip(w[:, 0], 0, 1) * 15) + 16 * np.round(np.clip(w[:, 1], 0, 1) * 15)).astype(np.uint8)); m['b'] = sum(len(x) for x in BL[:-1])
         meta.append(m); s += n

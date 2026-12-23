@@ -44968,7 +44968,7 @@ void main() {
   var Q1 = new Float32Array(FEAT);
   var V3 = new Float32Array(3);
   var V2 = new Float32Array(2);
-  var MM = { tail: 12, dwell: 0.3, k: 0.6, b: 1.5, op: 1.5, or: 12, land: 0.15, hold: 0.2, am: 8, dec: 7, sw: 1, rh: 0.18, min: 0.13, sv: 0.5, hh: 0.18, pa: 6, fq: 1, ph: 0.28, pl: 0.2, clr: 0.045, bk: 0.55, aw: 20, bal: 1, sink: 0.052, W: [1, 1.2, 1.2, 1.4, 1.4, 0, 0, 0], dbg: typeof location !== "undefined" && /[?&]manual/.test(location.search) };
+  var MM = { yr: 9.5, tail: 12, dwell: 0.3, k: 0.6, b: 1.5, op: 1.5, or: 12, land: 0.15, hold: 0.2, am: 8, dec: 7, sw: 1, rh: 0.18, min: 0.13, sv: 0.5, hh: 0.18, pa: 6, fq: 1, ph: 0.28, pl: 0.2, clr: 0.045, bk: 0.55, aw: 20, bal: 1, sink: 0.052, W: [1, 1.2, 1.2, 1.4, 1.4, 0, 0, 0], dbg: typeof location !== "undefined" && /[?&]manual/.test(location.search) };
   if (typeof window !== "undefined") window.MM = Object.assign(MM, window.MM0 || {});
   var Animator = class {
     constructor(db2, body, sets2, seed = 0) {
@@ -45386,7 +45386,7 @@ void main() {
         mz = (q.z + (A.push ? A.push.z : 0)) * dt;
         if (A.key != null && A.tgt && A.tgt.yaw != null && f1 < A.key) {
           const D2 = db2.rootDelta(clamp2(Math.round(f1), 0, db2.N - 1), Math.min(Math.round(A.key), c2.e - 1), this.mir, this._d || (this._d = {})), rem = Math.max(1, A.key - f1);
-          r.yaw = wrap(r.yaw + wrap(A.tgt.yaw - r.yaw - D2.yaw) * clamp2((f1 - f0) / rem * A.gain, 0, 1));
+          r.yaw = wrap(r.yaw + clamp2(wrap(A.tgt.yaw - r.yaw - D2.yaw) * clamp2((f1 - f0) / rem * A.gain, 0, 1), -MM.yr * dt, MM.yr * dt));
         }
         if (A.spin) {
           const T_ = (e.apex - e.off) / 30 * Math.sqrt(A.hs) / A.spd, st2 = Math.min(Math.abs(A.spin) * dt / T_, Math.abs(A.spin) - (A.spun || 0));
@@ -45400,7 +45400,7 @@ void main() {
           const go = A.tk && A.ev.off != null && f1 < A.ev.off - 0.01, kf = go ? A.ev.off : A.key, tg = go ? A.tk : A.tgt, D2 = db2.rootDelta(clamp2(Math.round(f1), 0, db2.N - 1), Math.min(Math.round(kf), c2.e - 1), this.mir, this._d || (this._d = {})), rem = Math.max(1, kf - f1), q = clamp2((f1 - f0) / rem * A.gain, 0, 1), c4 = Math.cos(r.yaw), s2 = Math.sin(r.yaw);
           if (A.tgt.yaw != null) {
             const Y2 = go ? db2.rootDelta(clamp2(Math.round(f1), 0, db2.N - 1), Math.min(Math.round(A.key), c2.e - 1), this.mir, this._d2 || (this._d2 = {})) : D2, ey = wrap(A.tgt.yaw - r.yaw - Y2.yaw);
-            r.yaw = wrap(r.yaw + ey * (go ? clamp2((f1 - f0) / Math.max(1, A.key - f1) * A.gain, 0, 1) : q));
+            r.yaw = wrap(r.yaw + clamp2(ey * (go ? clamp2((f1 - f0) / Math.max(1, A.key - f1) * A.gain, 0, 1) : q), -MM.yr * dt, MM.yr * dt));
           }
           if (A.tgt.x != null) {
             const px2 = r.x + mx + (c4 * D2.x + s2 * D2.z) * k * st, pz2 = r.z + mz + (-s2 * D2.x + c4 * D2.z) * k * st;
@@ -45638,7 +45638,7 @@ void main() {
       db2.sample(O.f, O.mir, S2);
       const w = O.w * O.w * (3 - 2 * O.w), yp = this.root.yaw, d1 = O.yaw == null ? 0 : O.d0 == null ? wrap(O.yaw - yp) : O.d0 + wrap(O.yaw - yp - O.d0);
       O.d0 = O.d0 == null ? d1 : O.d0 + clamp2(d1 - O.d0, -0.12, 0.12);
-      const dy = clamp2(O.d0, -1.2, 1.2);
+      const dy = clamp2(O.d0, -0.95, 0.95);
       qmul(D2, 0, [1, 0, 0, 0], 0, [0, 0, 0, 1], 0);
       D2[0] = S2.L[0];
       D2[1] = S2.L[1];
@@ -46180,7 +46180,14 @@ void main() {
   function buildSets(db2) {
     const W2 = MM.W || [1, 1.5, 0.75, 1, 1, 0, 0, 0], mk = (fn, w, end = 8) => {
       const l = [];
-      for (const m of [false, true]) for (const c of db2.clips) for (let i2 = c.s, z = c.e - Math.max(end, Math.min(MM.tail, Math.round((c.e - c.s) * 0.3))); i2 < z; i2++) if (fn(c, i2, m)) l.push([i2, m]);
+      const bad = (c, i2) => {
+        const B2 = c.bad;
+        if (B2) {
+          for (const [a, b] of B2) if (i2 - c.s >= a && i2 - c.s <= b) return true;
+        }
+        return false;
+      };
+      for (const m of [false, true]) for (const c of db2.clips) for (let i2 = c.s, z = c.e - Math.max(end, Math.min(MM.tail, Math.round((c.e - c.s) * 0.3))); i2 < z; i2++) if (fn(c, i2, m) && !bad(c, i2)) l.push([i2, m]);
       return db2.makeSet(l, w);
     };
     const mv = (i2) => {
@@ -57258,9 +57265,9 @@ void main(){
           if (t > maxT) continue;
           const y = oy + (jumpC ? l1 + lb * (hs - 1) : 0), dy = B2.y - y;
           if (Math.abs(dy) > 0.24 * loose) continue;
-          const yaw = Math.atan2(B2.x - p.pos.x, B2.z - p.pos.z), near = hyp2(B2.x - p.pos.x, B2.z - p.pos.z) < 0.35, yw = near ? p.facing : yaw, cs = Math.cos(yw), sn = Math.sin(yw), tx = B2.x - (cs * ox + sn * oz), tz = B2.z - (-sn * ox + cs * oz), dd = hyp2(tx - p.pos.x - p.vel.x * t * 0.35, tz - p.pos.z - p.vel.z * t * 0.35);
+          const yaw = Math.atan2(B2.x - p.pos.x, B2.z - p.pos.z), near = hyp2(B2.x - p.pos.x, B2.z - p.pos.z) < 0.35, dy0 = wrap(yaw - p.facing), yw = near ? p.facing : p.facing + clamp3(dy0, -6.5 * t, 6.5 * t), cs = Math.cos(yw), sn = Math.sin(yw), tx = B2.x - (cs * ox + sn * oz), tz = B2.z - (-sn * ox + cs * oz), dd = hyp2(tx - p.pos.x - p.vel.x * t * 0.35, tz - p.pos.z - p.vel.z * t * 0.35);
           if (dd > (0.5 + 1.9 * t) * loose) continue;
-          const sc = dd + Math.abs(dy) * 2 + Math.abs(hs - 1) * 0.3 + t * 0.15;
+          const sc = dd + Math.abs(dy) * 2 + Math.abs(hs - 1) * 0.3 + t * 0.15 + (near ? 0 : Math.max(0, Math.abs(dy0) - 6.5 * t) * 0.35);
           if (!best || sc < best.sc) best = { sc, name, mir, from, t, tx, tz, yaw: yw, hs, rate };
         }
       }
