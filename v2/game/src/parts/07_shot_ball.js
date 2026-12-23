@@ -20,11 +20,11 @@ function releaseShot(p) {
   let prob = shotProb(p, d, kind === 'hook' ? cd * 1.6 : cd, three, kind); p.shotGrade = null; p.timingErr = 0;
   if (kind === 'jump') {
     if (user && q && q.tap) { p.shotGrade = null; } else if (user && q) { const err = (q.up ?? q.t) - q.T; p.timingErr = err; if (Math.abs(err) <= q.win) { p.shotGrade = 'perfect'; tutEv('perfect'); prob = cd < 0.9 ? 0.72 : cd < 1.5 ? 0.88 : 0.97; if (d > 8.6) prob *= clamp(1 - (d - 8.6) * 0.16, 0.05, 0.9); meterFlash('perfect', p); } else if (Math.abs(err) <= q.win * 2.3) { p.shotGrade = 'good'; prob += 0.05; meterFlash('good'); } else { p.shotGrade = 'bad'; prob *= 0.45; meterFlash('bad'); } }
-    else prob += (D().ai - 1) * 0.6 + rand(-0.03, 0.03);
+    else prob += (D().ai - 1) * (0.6 - 0.3 * openness(cd)) + rand(-0.03, 0.03);   // 難度主要影響有人防守的球；空檔不管哪個難度都該常進
     if (p.fade) prob += cd < 1.4 ? 0.06 : -0.04;
-  } else if (p.team === 1) prob += (D().ai - 1) * 0.4;
+  } else if (p.team === 1) prob += (D().ai - 1) * 0.4 * (1 - openness(cd));
   let fouled = false; if (nd && !p.fade && cd < 0.85 && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (kind === 'jump' ? 0.2 : 0.26) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc) { fouled = true; prob -= 0.12; } }
-  prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 0.97 : 0.95); let make = Math.random() < prob; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
+  prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 0.97 : kind === 'dunk' ? 0.99 : 0.96); let make = Math.random() < prob; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
   (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2), c: p.act ? p.act.c.n : '' }); ball.shotRec = window.__shots[window.__shots.length - 1];
   const rimC = V3(bx, RIM_H, 0), tgt = rimC.clone(), toShooter = V3(from.x - bx, 0, from.z); if (toShooter.length() < 0.05) toShooter.set(-s, 0, 0); toShooter.normalize(); const perp = V3(-toShooter.z, 0, toShooter.x);
   if (kind === 'jump') aimShot(tgt, toShooter, perp, d, make, p.shotGrade === 'perfect', p.shotGrade && p.shotGrade !== 'perfect' ? p.timingErr : 0);

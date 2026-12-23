@@ -448,18 +448,15 @@ function pickUp(p) { if (p.drib) { p.drib = false; p.usedDrib = true; } if (p.A.
 function launch(from, target, apexExtra) { const H = Math.max(from.y, target.y) + apexExtra, vy = Math.sqrt(2 * G * (H - from.y)), t = vy / G + Math.sqrt(2 * (H - target.y) / G); return V3((target.x - from.x) / t, vy, (target.z - from.z) / t); }
 
 // ================= 投籃 =================
+// 命中率：先看有沒有人守。大空檔的機率高很多（但不會每球都進），有人貼著手就明顯變低
+// 防守的人離多遠（公尺） → 0 貼身、0.5 有點空、1 大空檔
+const openness = cd => smooth(0.9, 3.4, cd);
 function shotProb(p, d, cd, three, kind) {
-  let b;
-  const flt = kind === 'layup' && p.floater;
-  if (kind === 'dunk') b = 0.94; else if (flt) b = clamp(0.62 - (d - 2.2) * 0.075, 0.38, 0.62) * (0.45 + 0.55 * p.floatSk); else if (kind === 'layup') b = 0.8;
-  else if (d < 3) b = 0.58; else if (d < 5) b = 0.5; else if (d < 7.24) b = 0.46; else if (d < 8.6) b = 0.395; else if (d < 10.4) b = 0.16; else b = 0.04;
-  if (kind === 'hook') b = (d < 2.5 ? 0.56 : d < 4 ? 0.48 : 0.36) * p.shoot;
-  if (kind === 'jump') b *= three ? p.three : p.shoot;
-  if (p.openT > 0) cd += 1.0;
-  const cPen = kind === 'dunk' ? 0.5 : flt ? 0.4 : (kind === 'layup' ? 0.7 : 1), nd = nearestOpp(p)[0], dq = nd ? nd.def : 1;
-  if (cd < 0.9) b -= 0.18 * cPen * dq; else if (cd < 1.4) b -= 0.08 * cPen * dq; else if (cd < 2.2) b -= 0.03 * cPen * dq;
-  if ((kind === 'layup' && !flt || kind === 'dunk') && nd && nd.blk > 1.6 && hyp(nd.pos.x - basketX(p.team), nd.pos.z) < 2.2 && cd < 1.8) b -= kind === 'dunk' ? 0.06 : 0.08;
-  if (kind === 'layup' && p.slash) b += 0.04; if (kind === 'hook') b *= p.postA; b -= (1 - p.sta) * 0.1; return b;
+  if (p.openT > 0) cd += 1.0; if (kind === 'hook') cd *= 1; const flt = kind === 'layup' && p.floater, o = openness(cd), nd = nearestOpp(p)[0], dq = nd ? clamp(nd.def, 0.8, 1.35) : 1, rimP = nd && nd.blk > 1.6 && cd < 1.8 && hyp(nd.pos.x - basketX(p.team), nd.pos.z) < 2.2; let a, b;   // a 被貼住、b 大空檔
+  if (kind === 'dunk') { a = 0.87; b = 0.99; } else if (flt) { const k = 0.45 + 0.55 * p.floatSk; a = clamp(0.50 - (d - 2.2) * 0.07, 0.30, 0.50) * k; b = clamp(0.72 - (d - 2.2) * 0.06, 0.52, 0.72) * k; } else if (kind === 'layup') { a = 0.63; b = 0.96; }
+  else if (kind === 'hook') { a = (d < 2.5 ? 0.48 : d < 4 ? 0.40 : 0.28) * p.shoot; b = (d < 2.5 ? 0.72 : d < 4 ? 0.62 : 0.48) * p.shoot; }
+  else { const T = [[0, 0.46, 0.82], [2.5, 0.42, 0.76], [4.5, 0.37, 0.69], [7.0, 0.33, 0.63], [7.3, 0.27, 0.57], [8.4, 0.23, 0.52], [9.4, 0.13, 0.32], [10.6, 0.06, 0.15], [13, 0.02, 0.04]]; let k = 0; while (k < T.length - 2 && d > T[k + 1][0]) k++; const u = clamp((d - T[k][0]) / (T[k + 1][0] - T[k][0]), 0, 1), sk = three ? p.three : p.shoot; a = lerp(T[k][1], T[k + 1][1], u) * sk; b = lerp(T[k][2], T[k + 1][2], u) * (0.5 + 0.5 * sk); if (speedOf(p) > 2.4) { a -= 0.03; b -= 0.06; } }
+  let q = lerp(a - (dq - 1) * 0.22 * (1 - o), b, o); if (rimP) q -= kind === 'dunk' ? 0.06 : kind === 'layup' ? 0.10 : 0; if (kind === 'layup' && p.slash) q += 0.04 * (1 - o); return q - (1 - p.sta) * (0.12 - 0.06 * o);
 }
 // 甜蜜點寬度（秒）：距離越遠、防守越近、跑動中、體力越低 → 越窄；射手能力越好 → 越寬
 function shotWindow(p, d, cd, three, moving) { let w = 0.062 * (three ? p.three : p.shoot); w *= d < 5 ? 1.15 : d < 7.24 ? 1.0 : d < 8.6 ? 0.88 : 0.6; const nd = nearestOpp(p)[0], dq = nd ? clamp(nd.def, 0.9, 1.35) : 1; w *= cd < 0.9 ? 0.68 / dq : cd < 1.5 ? 0.84 / Math.sqrt(dq) : 1; if (moving) w *= 0.85; w *= (0.85 + 0.15 * p.sta) * [1.4, 1.15, 1][S.diff]; return clamp(w, 0.028, 0.1); }
@@ -947,11 +944,11 @@ function releaseShot(p) {
   let prob = shotProb(p, d, kind === 'hook' ? cd * 1.6 : cd, three, kind); p.shotGrade = null; p.timingErr = 0;
   if (kind === 'jump') {
     if (user && q && q.tap) { p.shotGrade = null; } else if (user && q) { const err = (q.up ?? q.t) - q.T; p.timingErr = err; if (Math.abs(err) <= q.win) { p.shotGrade = 'perfect'; tutEv('perfect'); prob = cd < 0.9 ? 0.72 : cd < 1.5 ? 0.88 : 0.97; if (d > 8.6) prob *= clamp(1 - (d - 8.6) * 0.16, 0.05, 0.9); meterFlash('perfect', p); } else if (Math.abs(err) <= q.win * 2.3) { p.shotGrade = 'good'; prob += 0.05; meterFlash('good'); } else { p.shotGrade = 'bad'; prob *= 0.45; meterFlash('bad'); } }
-    else prob += (D().ai - 1) * 0.6 + rand(-0.03, 0.03);
+    else prob += (D().ai - 1) * (0.6 - 0.3 * openness(cd)) + rand(-0.03, 0.03);   // 難度主要影響有人防守的球；空檔不管哪個難度都該常進
     if (p.fade) prob += cd < 1.4 ? 0.06 : -0.04;
-  } else if (p.team === 1) prob += (D().ai - 1) * 0.4;
+  } else if (p.team === 1) prob += (D().ai - 1) * 0.4 * (1 - openness(cd));
   let fouled = false; if (nd && !p.fade && cd < 0.85 && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (kind === 'jump' ? 0.2 : 0.26) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc) { fouled = true; prob -= 0.12; } }
-  prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 0.97 : 0.95); let make = Math.random() < prob; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
+  prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 0.97 : kind === 'dunk' ? 0.99 : 0.96); let make = Math.random() < prob; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
   (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2), c: p.act ? p.act.c.n : '' }); ball.shotRec = window.__shots[window.__shots.length - 1];
   const rimC = V3(bx, RIM_H, 0), tgt = rimC.clone(), toShooter = V3(from.x - bx, 0, from.z); if (toShooter.length() < 0.05) toShooter.set(-s, 0, 0); toShooter.normalize(); const perp = V3(-toShooter.z, 0, toShooter.x);
   if (kind === 'jump') aimShot(tgt, toShooter, perp, d, make, p.shotGrade === 'perfect', p.shotGrade && p.shotGrade !== 'perfect' ? p.timingErr : 0);
@@ -2314,7 +2311,7 @@ function inkWarm() { try { const p = players.find(q => q.A); if (p && stage) ink
 function cineQueue(p) { if (CIN.p && CIN.p.action !== 'hang' && CIN.st === 'back') cineEnd(); if (!INKON || !INKER || CIN.p || SET.quality === 'low' && Math.random() < 0.5 || !['live', 'practice', 'contestD'].includes(S.phase)) return; Object.assign(CIN, { p, st: 'wait', t: 0, T: 0, skip: false, cover: false, tr: [], act: p.A.an.act, full: p.team === 0 || Math.random() < 0.5 }); }
 function cineEnd() { const p = CIN.p; CIN.p = null; CIN.st = ''; CIN.cover = false; CIN.tr.length = 0; document.body.classList.remove('ink'); CAM.cut = true; if (p) for (const q of players) inkMark(q, 0); sfx.hush(0); }
 function dunkWill(p) { // 先算好這個灌籃會不會進
-  if (p.forceMake != null) return p.forceMake; const d = hyp(p.pos.x - basketX(p.team), p.pos.z), cd = nearestOpp(p)[1]; let q = shotProb(p, d, cd, false, 'dunk'); if (p.team === 1) q += (D().ai - 1) * 0.4; return p.forceMake = Math.random() < clamp(q, 0.02, 0.95); }
+  if (p.forceMake != null) return p.forceMake; const d = hyp(p.pos.x - basketX(p.team), p.pos.z), cd = nearestOpp(p)[1]; let q = shotProb(p, d, cd, false, 'dunk'); if (p.team === 1) q += (D().ai - 1) * 0.4 * (1 - openness(cd)); return p.forceMake = Math.random() < clamp(q, 0.02, 0.99); }
 const TRJ = [BN.LHand, BN.RHand, BN.LFoot, BN.RFoot, BN.Hips, BN.Head, BN.LLeg, BN.RLeg];
 function cineRec() { const P = CIN.p.A.body.P, f = new Float32Array(TRJ.length * 3 + 3); TRJ.forEach((b, i) => { f[i * 3] = P[b * 3]; f[i * 3 + 1] = P[b * 3 + 1]; f[i * 3 + 2] = P[b * 3 + 2]; }); f[24] = ball.pos.x; f[25] = ball.pos.y; f[26] = ball.pos.z; CIN.tr.push(f); if (CIN.tr.length > 90) CIN.tr.shift(); }
 // 每格先問這裡：回傳這一格要走多少遊戲時間（0＝定格）

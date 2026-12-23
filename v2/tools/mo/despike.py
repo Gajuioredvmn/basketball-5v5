@@ -3,6 +3,8 @@
 from events import *
 ang = lambda a, b: np.degrees(2 * np.arccos(np.clip(np.abs((a * b).sum(-1)), 0, 1)))
 def steps(q): return ang(q[1:], q[:-1])
+def qslerp(a, b, t):   # 真正等角速度的內插（角度大的時候，線性內插中間會特別快）
+    d = np.sum(a * b, -1, keepdims=True); b = np.where(d < 0, -b, b); d = np.clip(np.abs(d), 0, 1); w = np.arccos(d); s = np.sin(w); k = s > 1e-4; s = np.where(k, s, 1); return qnorm(np.where(k, a * np.sin((1 - t) * w) / s + b * np.sin(t * w) / s, a * (1 - t) + b * t))
 def excursion(q, th, mx=8):   # 區段 [i+1..j]：離開又回來
     g = steps(q); n = len(q); out = []; i = 0
     while i < len(g):
@@ -41,12 +43,13 @@ def fix(c, name=''):
     # 1
     for sd in 'LR':
         for b, th in (('UpLeg', 38), ('Leg', 38), ('Foot', 34), ('Toe', 60)):
-            k, p = BI[sd + b], PARENT[BI[sd + b]]; q = qmul(qinv(D[:, p]), D[:, k])
+            k, p = BI[sd + b], PARENT[BI[sd + b]]; q = qmul(qinv(D[:, p]), D[:, k]); tl = qmul(qinv(D[:, BI[sd + 'Foot']]), D[:, BI[sd + 'Toe']]) if b == 'Foot' else None
             for i, j in excursion(q, th):   # 只修「骨頭自己翻掉」的；真的在快速擺腿（下面的關節位置會移動）就不動
                 t = np.linspace(0, 1, j - i + 1)[1:-1]; z = qslerp(np.broadcast_to(q[i], (len(t), 4)), np.broadcast_to(q[j], (len(t), 4)), t[:, None]); D2 = D[i + 1:j].copy(); D2[:, k] = qnorm(qmul(D[i + 1:j, p], z)); ch = {'UpLeg': 'Leg', 'Leg': 'Foot'}.get(b)
                 if ch and np.abs(fkD(D2, c.hips[i + 1:j])[:, BI[sd + ch]] - P0[i + 1:j, BI[sd + ch]]).max() > .05: continue
                 q[i + 1:j] = z; rep[0] += 1
             D[:, k] = qnorm(qmul(D[:, p], q))
+            if tl is not None: D[:, BI[sd + 'Toe']] = qnorm(qmul(D[:, k], tl))
     for b, th in (('Spine', 26), ('Chest', 26), ('UpperChest', 26), ('Neck', 34), ('Head', 34)):
         k, p = BI[b], PARENT[BI[b]]; q = qmul(qinv(D[:, p]), D[:, k])
         for i, j in excursion(q, th): t = np.linspace(0, 1, j - i + 1)[1:-1]; q[i + 1:j] = qslerp(np.broadcast_to(q[i], (len(t), 4)), np.broadcast_to(q[j], (len(t), 4)), t[:, None]); rep[0] += 1
@@ -63,8 +66,8 @@ def fix(c, name=''):
     # 3 手掌
     for sd in 'LR':
         k, p = BI[sd + 'Hand'], BI[sd + 'ForeArm']; q = qmul(qinv(D[:, p]), D[:, k])
-        for _ in range(3):
-            hit = np.where(steps(q) > 44)[0]
+        for _ in range(5):
+            hit = np.where(steps(q) > 40)[0]
             if not len(hit): break
             for i0, i1 in groups(hit): tot = ang(q[i0], q[i1]); w = int(np.ceil(max(2, tot * 1.5 / 32 - (i1 - i0)) / 2)); A, B = max(0, i0 - w), min(n - 1, i1 + w); t = np.arange(A, B + 1); q[t] = qslerp(np.broadcast_to(q[A], (len(t), 4)).copy(), np.broadcast_to(q[B], (len(t), 4)).copy(), ease((t - A) / max(1, B - A))[:, None]); rep[2] += 1
         D[:, k] = qnorm(qmul(D[:, p], q))

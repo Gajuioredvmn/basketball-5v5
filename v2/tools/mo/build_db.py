@@ -83,16 +83,15 @@ def ctype(e, r, a, k, h):   # 換手方式：x 體前、l 胯下、b 背後、s 
     P = fkD(o.D, o.hips); m = (r + k) // 2; hd = heading(o.D)[m]; mid = (palm(o, a, P)[r] + palm(o, h, P)[k]) / 2 - P[m, 0]; z = lambda v: np.sin(hd) * v[0] + np.cos(hd) * v[2]; zl, zr = z(P[m, BI['LToe']] - P[m, 0]), z(P[m, BI['RToe']] - P[m, 0])
     return 'l' if abs(z(mid)) < .24 and max(zl, zr) > .33 and min(zl, zr) < -.1 else 'x'
 def write():
-    from qa import spikes
-    for e in ALL:
-        s = spikes(e['c'].D, 30, 1700); 
-        if s: print('  尖峰', e['name'], len(s), s[:3])
+    import types, despike; FX = {}; rp = np.zeros(4, int)   # 最後一道修整：一格之內突然翻轉的關節抹平（位置不變）
+    for e in ALL: q = types.SimpleNamespace(D=e['c'].D.copy(), hips=e['c'].hips); rp += despike.fix(q, e['name']); rp += despike.fix(q, e['name']); FX[id(e)] = q.D
+    print('抹平翻轉', rp.tolist())
     Q, HP, RT, KB, meta, BL, WB = [], [], [], [], [], [], []; s = 0
     for e in ALL:
-        c = e['c']; n = len(c.D); h = c.hips; hd = np.unwrap(heading(c.D)); pad = lambda x, m=12: np.pad(x, [(m, m)] + [(0, 0)] * (x.ndim - 1), mode='reflect', reflect_type='odd'); cut = lambda x, m=12: x[m:-m]
+        c = e['c']; cD = FX[id(e)]; n = len(cD); h = c.hips; hd = np.unwrap(heading(cD)); pad = lambda x, m=12: np.pad(x, [(m, m)] + [(0, 0)] * (x.ndim - 1), mode='reflect', reflect_type='odd'); cut = lambda x, m=12: x[m:-m]
         if n > 13: rx = cut(gf(pad(h[:, [0, 2]]), 2.6, axis=0)); ry = cut(gf(pad(hd), 4.0))
         else: rx, ry = h[:, [0, 2]].copy(), hd.copy()
-        rx0 = rx - (rx[0] + rx[-1]) / 2 if n < 3000 else rx - rx.mean(0); iy = qaxis([0, 1, 0], -ry); D_ = c.D.copy(); L_ = locals_(D_); L_[:, 0] = qmul(iy, D_[:, 0]); off = h - np.stack([rx[:, 0], 0 * ry, rx[:, 1]], 1); lo = qrot(iy, off)
+        rx0 = rx - (rx[0] + rx[-1]) / 2 if n < 3000 else rx - rx.mean(0); iy = qaxis([0, 1, 0], -ry); D_ = cD.copy(); L_ = locals_(D_); L_[:, 0] = qmul(iy, D_[:, 0]); off = h - np.stack([rx[:, 0], 0 * ry, rx[:, 1]], 1); lo = qrot(iy, off)
         L_ = np.where(L_[..., 3:4] < 0, -L_, L_); Q.append(np.round(L_[..., :3] * 8192).astype(np.int16)); HP.append(np.round(lo * 4000).astype(np.int16)); RT.append(np.column_stack([np.round(rx0 * 2000), np.round(np.arctan2(np.sin(ry), np.cos(ry)) * 10000)]).astype(np.int16)); KB.append((c.K[:, 0] * 1 + c.K[:, 1] * 2).astype(np.uint8))
         m = dict(n=e['name'], s=s, l=n, t=e['sets']); 
         if e['ev']: m['ev'] = [[round(float(a), 1), x, round(float(b), 1), y] + ([ctype(e, a, x, b, y)] if x != y else []) for a, x, b, y in e['ev']]
