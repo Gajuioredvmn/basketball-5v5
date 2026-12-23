@@ -1,0 +1,53 @@
+// ================= 表情 =================
+// 每個人平常有自己的神情（個性），場上發生事情時換表情：出手專注、灌籃怒吼、沒進懊惱、被吹哨傻眼、被撞痛、累了喘……；眨眼、眼神、喘氣一直都在動（face.js）
+import VMAP from './vismap.json';
+const VCH = {}; for (const k in VMAP) for (const c of VMAP[k]) VCH[c] = k;
+const mouthOf = t => { let s = ''; for (const c of t) if (VCH[c]) s += VCH[c]; else if (/[a-zA-Z0-9]/.test(c)) s += 'e'; else if (/[，。！？、：…]/.test(c)) s += 'm'; return s || 'e'; };   // 台詞 → 嘴型
+const TEMPER = {
+  hot: { score: ['roar', 'yell', 'scream'], miss: ['angry', 'frust', 'yell'], def: ['fierce', 'grit', 'glare'], idle: ['fierce', 'stern', 'press'], foul: ['yell', 'protest', 'angry'] },
+  joker: { score: ['laugh', 'tease', 'wink', 'grin'], miss: ['oops', 'laugh', 'huh'], def: ['smirk', 'tease', 'focus'], idle: ['smile', 'smirk', 'tongue'], foul: ['laugh', 'huh', 'oops'] },
+  cool: { score: ['cool', 'smirk', 'proud', 'nod'], miss: ['cool', 'think', 'press'], def: ['cool', 'focus', 'glare'], idle: ['cool', 'calm', 'bored'], foul: ['huh', 'cool', 'think'] },
+  heart: { score: ['joy', 'scream', 'laugh', 'cry'], miss: ['regret', 'sad', 'disbelief'], def: ['shout', 'focus', 'worry'], idle: ['soft', 'awe', 'smile'], foul: ['disbelief', 'worry', 'protest'] },
+  iron: { score: ['nod', 'proud', 'fierce'], miss: ['press', 'stern', 'sigh'], def: ['stern', 'glare', 'grit'], idle: ['stern', 'calm', 'focus'], foul: ['stern', 'glare', 'sigh'] },
+  young: { score: ['wow', 'joy', 'grin', 'scream'], miss: ['oops', 'worry', 'bite'], def: ['awe', 'worry', 'focus'], idle: ['awe', 'calm', 'bite'], foul: ['shock', 'disbelief', 'oops'] },
+};
+// 背號 → [個性, 招牌表情, 出手時的表情]
+const FACEOF = [{ 3: ['cool', 'cool', 'aim'], 11: ['joker', 'smirk', 'tongue'], 7: ['hot', 'roar', 'grit'], 23: ['hot', 'fierce', 'aim2'], 34: ['iron', 'glare', 'press'], 0: ['joker', 'tongue', 'aim'], 8: ['iron', 'stern', 'aim2'], 15: ['heart', 'joy', 'aim'], 20: ['cool', 'proud', 'press'], 42: ['heart', 'laugh', 'bite'] },
+  { 1: ['joker', 'wink', 'tongue'], 5: ['iron', 'press', 'aim2'], 9: ['hot', 'scream', 'grit'], 21: ['cool', 'nod', 'aim'], 33: ['hot', 'grit', 'bite'], 2: ['young', 'awe', 'aim'], 10: ['joker', 'kiss', 'aim'], 14: ['heart', 'grin', 'press'], 25: ['young', 'smile', 'aim2'], 50: ['iron', 'angry', 'puff'] }];
+const CEFACE = { 3: 'cool', 11: 'smirk', 7: 'roar', 23: 'yell', 34: 'tease', 0: 'laugh', 8: 'proud', 15: 'huh', 20: 'nod', 42: 'scream', 101: 'kiss', 105: 'fierce', 109: 'tease', 121: 'grin', 133: 'roar', 102: 'laugh', 110: 'blow', 114: 'kiss', 125: 'fierce', 150: 'joy' };   // 招牌慶祝動作配的表情
+const temper = p => TEMPER[p.fc ? p.fc[0] : 'cool'];
+function emo(p, name, sec = 1.4, pri = 2, wait = 0) { if (!p || !p.face) return; if (wait > 0) (p.emq = p.emq || []).push([wait, name, sec, pri]); else p.face.play(Array.isArray(name) ? pick(name) : name, sec, pri); }
+const benchOf = t => roster[t].filter(p => !p.onCourt && p.face);
+// 場上發生的事 → 大家的反應
+function faceEvent(k, p, o = {}) {
+  if (k === 'score') { const T = o.team; if (p) { const n = p.A && p.A.an.ov && /^ce(\d+)/.exec(p.A.an.ov.name || ''); emo(p, n && CEFACE[n[1]] || temper(p).score, rand(1.8, 2.6), 3, 0.12); } for (const q of teams[T]) if (q !== p && Math.random() < 0.55) emo(q, pick(['smile', 'joy', 'shout', 'nod', 'grin']), rand(1, 1.8), 2, rand(0.1, 0.6)); for (const q of teams[1 - T]) if (Math.random() < 0.6) emo(q, pick(temper(q).miss.concat('press', 'sigh')), rand(1, 1.8), 1, rand(0.2, 0.8)); for (const q of benchOf(T)) emo(q, o.big ? pick(['scream', 'wow', 'laugh', 'joy', 'roar']) : pick(['smile', 'joy', 'grin', 'shout']), rand(1.2, 2.6), 2, rand(0, 0.4)); for (const q of benchOf(1 - T)) emo(q, pick(['press', 'sigh', 'worry', 'disbelief', 'bored']), rand(1, 2), 1, rand(0.2, 0.7)); emo(coaches[T], pick(['nod', 'joy', 'shout', 'proud']), 1.6, 2, 0.2); emo(coaches[1 - T], pick(['yell', 'frust', 'worry', 'disbelief', 'glare']), 1.8, 2, 0.3); for (const d of dancers) emo(d, pick(['joy', 'laugh', 'grin', 'scream']), rand(1.2, 2.4), 2, rand(0, 0.4)); }
+  else if (k === 'miss') { emo(p, temper(p).miss, rand(1, 1.7), 2, 0.05); }
+  else if (k === 'block') { emo(p, pick(['roar', 'yell', 'glare', 'tease', 'fierce']), rand(1.4, 2.2), 3, 0.08); emo(o.on, pick(['shock', 'disbelief', 'frust']), 1.3, 3); for (const q of benchOf(p.team)) emo(q, pick(['wow', 'scream', 'laugh', 'roar']), rand(1.4, 2.4), 2, rand(0, 0.3)); }
+  else if (k === 'steal') { emo(p, pick(['grin', 'fierce', 'smirk']), 1.3, 2); emo(o.on, pick(['oops', 'shock', 'frust']), 1.3, 2); }
+  else if (k === 'foul') { emo(p, temper(p).foul, rand(1.6, 2.6), 3, 0.15); if (o.on) { emo(o.on, pick(['pain', 'ouch', 'strain']), 0.7, 3); emo(o.on, pick(['grit', 'glare', 'smirk', 'protest']), 1.4, 2, 0.72); } emo(coaches[p.team], pick(['protest', 'yell', 'disbelief', 'angry']), 2.2, 2, 0.4); }
+  else if (k === 'viol') emo(p, pick(['disbelief', 'oops', 'huh', 'frust']), 1.8, 3, 0.1);
+  else if (k === 'ft') emo(p, o.made ? pick(['nod', 'cool', 'blow', 'proud']) : pick(temper(p).miss.concat('blow')), 1.3, 2, 0.05);
+  else if (k === 'end') { for (const t of [0, 1]) for (const q of roster[t]) emo(q, t === o.win ? pick(['joy', 'laugh', 'scream', 'roar', 'cry', 'grin']) : pick(['sad', 'regret', 'sigh', 'press', 'cry', 'disbelief']), 9, 4, rand(0, 0.8)); }
+}
+// 平常的表情：看他正在做什麼
+function faceMood(p, dt) {
+  const F = p.face, a = p.action, live = S.phase === 'live', T = temper(p), sp = speedOf(p); p.fmT = (p.fmT || 0) - dt; let b = null; F.breath = S.phase === 'title' ? 0 : clamp((0.72 - (p.sta ?? 1)) * 1.7, 0, 1) * (p.onCourt ? 1 : 0.3); const ov = p.A.an.ov && p.A.an.ov.name || '';
+  if (a === 'dunk' || a === 'dunkcatch') b = p.dunk && p.dunk.slam || p.released ? 'roar' : 'strain'; else if (a === 'hang') b = 'roar'; else if (a === 'fall') b = 'pain'; else if (a === 'shoot' || a === 'ftshoot') b = p.released ? 'aim' : p.fc ? p.fc[2] : 'aim'; else if (a === 'layup') b = p.released ? 'aim' : nearestOpp(p)[1] < 1.1 ? 'strain' : 'focus'; else if (a === 'block') b = 'grit'; else if (a === 'rebound') b = ball.holder === p ? 'fierce' : 'strain'; else if (a === 'pickup' || a === 'steal') b = 'grit'; else if (a === 'pass') b = 'focus'; else if (p.post) b = 'grit'; else if (p.biteT > 0) b = 'shock';
+  else if (ov.startsWith('sg')) b = 'call'; else if (S.phase === 'ft' && S.ft && S.ft.shooter === p) b = S.ft.stage === 'between' ? 'blow' : 'focus'; else if (S.phase === 'title' || p.intro) b = p.fc ? p.fc[1] : 'calm';
+  if (b) { F.base = b; F.amt = 1; p.fmT = 0; return; } if (p.fmT > 0) return; p.fmT = rand(1.6, 4.2); F.amt = rand(0.75, 1);
+  if (!p.onCourt) F.base = S.phase === 'timeout' ? pick(['focus', 'nod', 'stern', 'calm']) : pick(['calm', 'soft', 'smile', 'focus', 'think', 'awe', 'laugh', 'worry', 'nod']); else if (live && ball.holder === p) F.base = p.drib ? pick(sp > 3.4 ? ['focus', 'run', 'fierce'] : ['focus', 'call', 'calm', 'think', 'press', 'shout']) : pick(['focus', 'glare', 'think']); else if (live && p.guard) F.base = pick(T.def); else if (live && sp > 3.2) F.base = pick(['run', 'run', 'focus', 'shout', 'grit']); else if (live) F.base = pick(['focus', 'call', 'run'].concat(T.idle)); else F.base = pick(T.idle.concat('calm', 'sigh', 'blow', 'press'));
+}
+function faceStaff(p, dt) {
+  const F = p.face, live = S.phase === 'live'; p.fmT = (p.fmT || 0) - dt; if (p.kind === 'caster') return faceCaster(p, dt); if (p.fmT > 0) return; p.fmT = rand(1.6, 4.5); F.amt = rand(0.75, 1);
+  if (p.kind === 'dancer') F.base = pick(['smile', 'grin', 'joy', 'laugh', 'smile', 'wink']); else if (p.kind === 'coach') F.base = S.phase === 'timeout' ? pick(['shout', 'yell', 'shout', 'stern', 'focus']) : live ? pick(['stern', 'focus', 'shout', 'worry', 'glare', 'think', 'yell', 'press']) : pick(['stern', 'think', 'nod', 'sigh', 'protest']); else if (p.kind === 'photo') F.base = 'aim2'; else if (p.kind === 'desk') F.base = pick(['calm', 'focus', 'think', 'soft']); else F.base = pick(['stern', 'calm', 'focus', 'stern']);
+}
+// 主播：講話時嘴型對著台詞，表情看內容；聽別人講時會笑、點頭、思考
+const TALKFACE = t => LAUGH.test(t) ? pick(['laugh', 'joy']) : /？/.test(t) ? pick(['huh', 'awe', 'think', 'soft']) : /漂亮|太強|厲害|精彩|好球|帥/.test(t) ? pick(['joy', 'wow', 'grin']) : /可惜|糟|麻煩|失誤|受傷|不妙/.test(t) ? pick(['worry', 'oops', 'disbelief', 'press']) : /！/.test(t) ? pick(['joy', 'awe', 'shout', 'grin']) : pick(['soft', 'smile', 'stern', 'think', 'calm', 'nod']);
+function faceCaster(p, dt) {
+  const F = p.face, s = speaking(p.v); if (s) { const t = VTXT[s.key] || (s.key.startsWith('Tb') ? (TD.B[p.v] || [])[+s.key.slice(3)] : '') || ''; if (s !== p.fsaid) { p.fsaid = s; p.lip = mouthOf(t); const y = s.key.startsWith('Ty'); F.ev = null; emo(p, y ? pick(['wow', 'scream', 'shock', 'joy', 'laugh']) : LAUGH.test(t) ? 'laugh' : TALKFACE(t), Math.max(0.7, s.dur), y ? 3 : 2); p.fmT = s.dur; } const E = s.h && s.h.env, tt = CA.t - s.t0 + 0.04, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round(tt * 40)))] : 0.45 + 0.4 * Math.sin(tt * 9); F.talk = { s: p.lip, t: tt, d: s.dur, a: clamp((q - 0.06) * 1.7) }; return; }
+  F.talk = null; if (p.fmT > 0) return; p.fmT = rand(1.4, 3.4); const o = crew.find(q => q !== p && speaking(q.v)); F.base = o ? pick(['soft', 'nod', 'smile', 'think', 'awe', 'smirk']) : S.phase === 'live' && ball.state === 'shot' ? pick(['awe', 'aim']) : pick(['soft', 'calm', 'focus', 'smile', 'think']); F.amt = rand(0.8, 1);
+}
+const FACES_ = () => [...roster[0], ...roster[1], ...staff];
+function updateFaces(dt) {
+  const ppm = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position; for (const p of FACES_()) { const F = p.face; if (!F) continue; const b = p.A.body, P = b.P, h = BN.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15; if (p.emq) { for (let i = p.emq.length - 1; i >= 0; i--) if ((p.emq[i][0] -= dt) <= 0) { const [, n, s, q] = p.emq.splice(i, 1)[0]; emo(p, n, s, q); } } if (on) { if (p.kind) faceStaff(p, dt); else faceMood(p, dt); } F.update(dt, b, p.A.look, on); }
+}

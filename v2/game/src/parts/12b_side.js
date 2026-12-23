@@ -4,7 +4,7 @@
 const staff = [];
 function makeStaff(model, x, z, yaw, o = {}) { const p = { staff: true, model, team: o.team ?? -1, num: staff.length, A: null, pos: V3(x, 0, z), vel: V3(), facing: yaw, jy: 0, action: null, spd: 1, sta: 1, home: V3(x, 0, z), homeYaw: yaw, scale: 1, amb: null, ...o }; staff.push(p); return p; }
 const refs = [makeStaff('rf', 0, -HZ - 0.6, 0, { kind: 'ref', role: 0 }), makeStaff('rf', HX + 0.6, 3.2, -Math.PI / 2, { kind: 'ref', role: 1, tone: 0xeee2d8 }), makeStaff('rf', 5, HZ + 0.5, Math.PI, { kind: 'ref', role: 2, tone: 0xdccdc2 })], referee = refs[0];
-function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff }); if (p.tone) m.color.set(p.tone); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); if (p.kind === 'dancer') p.A.hands = ['fist', 'fist']; }
+function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff, cut: p.kind === 'caster' ? c.jp[1] + 0.05 : 0 }); p.face = new Face(m, p.num * 3); if (p.tone) m.color.set(p.tone); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); if (p.kind === 'dancer') p.A.hands = ['fist', 'fist']; }
 // 播放循環片段（坐、站、鼓掌…）；name=null＝回到一般走動
 const HANDS = { rFoul: [0, 'fist'], rThree: ['open', 'open'], rTwo: [0, 'point'], rOut: ['open', 'open'], cYell: [0, 'point'], cFist: [0, 'fist'], cShout: ['open', 'open'], cClap: ['open', 'open'], cAngry: ['open', 'open'], bUp3: ['open', 'three'], bUpA: ['fist', 'fist'], bWave: [0, 'fist'], bClap: ['open', 'open'], bDrink: [0, 'ball'], cBoard: ['ball', 'point'] };
 function amb(p, name, o = {}) {
@@ -93,14 +93,14 @@ function updateDesk(p, dt) {
 }
 // ---- 轉播台：主播明峰（中）、來賓阿翔（左）、球評雅琪（右）；西裝外套、耳機麥克風。講話的人比手勢、點頭，其他人轉頭看他或看球，好球一起叫 ----
 const crew = [
-  ['q8', 'C', -1.12, { smile: 1.25 }, { jacket: 0x59636f, shirt: 0x17191e, btn: 0x2a2d33, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 0xc08b69 }],
-  ['rf', 'A', 0, { smile: 1, mouth: 0.064 }, { jacket: 0x1a2747, shirt: 0xeef0f4, tie: 0x8c1522, cuffs: true, square: 0xf2f2f2, lapel: 1.16, skin: 0xd6a685 }],
-  ['ch2', 'D', 1.12, { teeth: true, mouth: 0.068 }, { jacket: 0xe4dac8, shirt: 0x16171c, btn: 0x8d7a5c, bust: 0.026, waist: 0.10, sleeve: 0.88, lw: 0.92, neckline: 0.060, high: 0.024, lapel: 0.97, skin: 0xe0b495, hair: true }],
-].map(([m, v, x, face, wear]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'caster', v, face, wear, pri: 0x202228, trim: 0x202228 }); p.eye = V3(); p.gz = 0; p.ph = rand(0, 9); return p; });
+  ['q8', 'C', -1.12, { jacket: 0x59636f, shirt: 0x17191e, btn: 0x2a2d33, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 0xc08b69 }],
+  ['rf', 'A', 0, { jacket: 0x1a2747, shirt: 0xeef0f4, tie: 0x8c1522, cuffs: true, square: 0xf2f2f2, lapel: 1.16, skin: 0xd6a685 }],
+  ['ch2', 'D', 1.12, { jacket: 0xe4dac8, shirt: 0x16171c, btn: 0x8d7a5c, bust: 0.026, waist: 0.10, sleeve: 0.88, lw: 0.92, neckline: 0.060, high: 0.024, lapel: 0.97, skin: 0xe0b495, hair: true }],
+].map(([m, v, x, wear]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'caster', v, wear, pri: 0x202228, trim: 0x202228 }); p.eye = V3(); p.gz = 0; p.ph = rand(0, 9); return p; });
 // 第一次坐定後照著坐姿裁衣服（只做一次）
 function dress(p) {
-  const c = CH[p.model], b = p.A.body, r = faceRig(c, p.face), s = tailor(c, p.wear, b, p.home), m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m);
-  b.m0.geometry = r.wear(b.m0.geometry, s.hide); b.m1.geometry = r.wear(b.m1.geometry, s.hide); mouthMat(b.mat, r.mouth, c.jp[1] + 0.05); p.mo = r.mouth.value; p.mk = r.k; p.dressed = m; p.fit = s;
+  const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m);
+  b.m0.geometry = trimBody(b.m0.geometry, s.hide); b.m1.geometry = trimBody(b.m1.geometry, s.hide); p.dressed = m; p.fit = s;
 }
 const headOf = (p, o) => { const P = p.A.body.P, k = BN.Head * 3; return o.set(P[k], P[k + 1] + 0.08, P[k + 2]); }, _hd = V3();
 const TKG = { A: ['tkA', 'tkC', 'tkB', 'tkD', 'tkF'], C: ['tkB', 'tkE', 'tkA', 'tkD', 'tkC'], D: ['tkG', 'tkA', 'tkC', 'tkF', 'tkB'] }, seatY = (p, n) => 0.835 - (0.127 + (db.by[n].sit || 0.6)) * p.A.k;   // 坐高：手腕剛好在桌面上
@@ -110,7 +110,7 @@ function updateCaster(p, dt) {
   if (s && s !== p.said) { p.said = s; p.gt = kind === 'talk' ? rand(0.05, 0.4) : 0; if (kind === 'yell' && !(an.ov && an.ov.name === 'tkY')) gesture(p, p.v === 'D' || Math.random() < 0.3 ? 'tkH' : 'tkY'); else if (LAUGH.test(VTXT[s.key] || (TD.B[p.v] || [])[+s.key.slice(3)] || '') && !an.ov) gesture(p, 'tkL'); }
   if (on && !an.ov && (p.gt -= dt) < 0 && s.end - CA.t > 0.7) { const g = pick(TKG[p.v].filter(x => x !== p.lg)); p.lg = g; gesture(p, g); if (an.ov) an.ov.rate = rand(0.92, 1.15); p.gt = rand(0.15, 1.1); }
   p.gz -= dt; const other = crew.filter(q => q !== p && q.A && speaking(q.v) && speaking(q.v).dur > 0.7)[0], act = on ? 'me' : other ? other.v : ''; if (p.gz < 0 || act !== p.act) { p.act = act; p.gz = rand(1.1, 2.8); const r = Math.random(); p.at = show ? on ? (r < 0.5 ? 'cam' : pick(crew.filter(q => q !== p))) : other && r < 0.82 ? other : 'cam' : on ? (r < 0.72 ? 'ball' : pick(crew.filter(q => q !== p))) : other && r < 0.4 ? other : 'ball'; }
-  const L = p.eye, t = p.at; if (t === 'cam') _hd.set(p.pos.x * 0.35, 1.36, -(HZ - 3)); else if (t && t.A) headOf(t, _hd); else _hd.copy(ball.pos).setY(clamp(ball.pos.y, 0.6, 4)); p.ph += dt; if (on || kind === 'back') _hd.y += (Math.sin(p.ph * (on ? 5.6 : 9)) * 0.5 + Math.sin(p.ph * 2.3) * 0.7) * 0.05 * Math.max(1, Math.abs(_hd.z - p.pos.z) * 0.8); if (p.mo) { let e = 0; if (s && s.end - CA.t > 0.06) { const E = s.h && s.h.env, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round((CA.t - s.t0 + 0.05) * 40)))] : 0; e = E ? clamp((q - 0.10) * 1.7) : 0.18 + 0.82 * Math.abs(Math.sin(p.ph * 12.6)) * (0.55 + 0.45 * Math.sin(p.ph * 4.1 + 1)); if (kind === 'yell') e *= 1.8; } p.mo.x = lerp(0.0078 * p.mk * e * (p.v === 'D' ? 0.6 : 1), p.mo.x, damp(0.026, dt)); } if (L.lengthSq() < 1e-6) L.copy(_hd); L.lerp(_hd, 1 - Math.exp(-dt * 7)); p.A.look = L; stepActor(p, dt); if (!p.dressed && !an.ov) dress(p);
+  const L = p.eye, t = p.at; if (t === 'cam') _hd.set(p.pos.x * 0.35, 1.36, -(HZ - 3)); else if (t && t.A) headOf(t, _hd); else _hd.copy(ball.pos).setY(clamp(ball.pos.y, 0.6, 4)); p.ph += dt; if (on || kind === 'back') _hd.y += (Math.sin(p.ph * (on ? 5.6 : 9)) * 0.5 + Math.sin(p.ph * 2.3) * 0.7) * 0.05 * Math.max(1, Math.abs(_hd.z - p.pos.z) * 0.8); if (L.lengthSq() < 1e-6) L.copy(_hd); L.lerp(_hd, 1 - Math.exp(-dt * 7)); p.A.look = L; stepActor(p, dt); if (!p.dressed && !an.ov) dress(p);
 }
 let danceNo = 0; const DANCE = ['kRout1', 'dn1', 'kRout2', 'dn6', 'dn2', 'dn3'];
 const extras = {

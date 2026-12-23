@@ -137,8 +137,8 @@ function pbpDunk(p, made, oop) {
   PB.shot = null; if (!made) { cast(['dmiss'], { pri: 5, ttl: 0.8, yell: 'no' }); return; } const st = p.dunk && VVAR['d_' + p.dunk.style] ? 'd_' + p.dunk.style : null;
   cast(oop ? ['oop'] : st ? [st, st, 'dunk:p'] : ['dunk:p'], { p, pri: 6, ttl: 0.8, yell: 'wow', ypr: 1, then: [Math.random() < 0.3 ? NAMED1('C', 'cwow', p) : pbpAfter(p, oop ? 'aoop' : 'adunk', 0.8, { side: ['kd', 'wow'] })] });
 }
-function pbpBlock(q) { PB.shot = null; cast(['blk:p', 'blk:p', 'blk'], { p: q, pri: 6, ttl: 0.6, yell: 'wow', ypr: 0.8, then: [pbpAfter(null, 'ablk', 0.55, { side: ['kb', 'wow'] })] }); }
-function pbpSteal(q, pass) { cast(pass ? ['int', 'stl:p'] : ['stl:p', 'stl:p', 'stl'], { p: q, pri: 5, ttl: 0.7, then: [pbpAfter(null, pass ? ['ato', 'astl'] : 'astl', 0.4, { side: Math.random() < 0.5 ? ['ks'] : null })] }); }
+function pbpBlock(q) { faceEvent('block', q, { on: ball.shot && ball.shot.shooter }); PB.shot = null; cast(['blk:p', 'blk:p', 'blk'], { p: q, pri: 6, ttl: 0.6, yell: 'wow', ypr: 0.8, then: [pbpAfter(null, 'ablk', 0.55, { side: ['kb', 'wow'] })] }); }
+function pbpSteal(q, pass) { faceEvent('steal', q, { on: ball.pass ? ball.pass.from : ball.holder }); cast(pass ? ['int', 'stl:p'] : ['stl:p', 'stl:p', 'stl'], { p: q, pri: 5, ttl: 0.7, then: [pbpAfter(null, pass ? ['ato', 'astl'] : 'astl', 0.4, { side: Math.random() < 0.5 ? ['ks'] : null })] }); }
 function pbpRebound(p, off) { if (PB.shot) pbpMiss(); if (off) cast(['oreb:p', 'oreb:p', 'oreb'], { p, pri: 4, ttl: 1.3, pr: 0.9, then: [pbpAfter(null, 'aoreb', 0.3, { side: Math.random() < 0.3 ? ['ko'] : null })] }); else cast(['reb:p', 'reb:p', 'reb'], { p, pri: 4, ttl: 1.3, pr: 0.7 }); }
 function pbpFoul(def, kind, bonus) {
   const n = def.st.pf, type = { shoot: ['fshot'], charge: ['foff'], reach: ['freach'], loose: ['floose'], block: ['fblock'] }[kind] || ['freach'], tk = CHAT('afoul', 0.55, { side: ['kf'] }), then = n >= 6 ? [[['f6'], { pri: 4, ttl: 2 }]] : [[['foul:p'], { p: def, pri: 4.5, ttl: 1, pr: 0.7, then: n === 5 ? [[['f5'], { pri: 3, ttl: 3, then: [CHAT('af5', 0.8)] }]] : n === 4 ? [NAMED1('D', 'dfoul', def, 0.8)] : bonus ? [[['bonus'], { pri: 3, ttl: 3 }]] : [tk] }]];
@@ -155,7 +155,7 @@ function pbpCatch(p, d) { // 傳球接到：偶爾報名字，空檔時喊空檔
   cast(Math.random() < 0.72 ? ['to:p'] : ['swing'], { p, pri: 1, ttl: 0.2, pr: S.fc ? 0.36 : 0.12, cd: 3.2, cdk: 'to' });
 }
 function pbpMiss() { // 沒進（籃外空心另外喊）
-  const q = PB.shot, p = q.shooter; q.said = true; PB.shot = null; PB.hot[p.name] = 0; if (q.kind !== 'ft') PB.cold++; const tight = q.three && Math.random() < 0.5 || S.clutch;
+  const q = PB.shot, p = q.shooter; q.said = true; PB.shot = null; PB.hot[p.name] = 0; faceEvent(q.kind === 'ft' ? 'ft' : 'miss', p, { made: false }); if (q.kind !== 'ft') PB.cold++; const tight = q.three && Math.random() < 0.5 || S.clutch;
   if (q.kind === 'ft') cast(['ftout'], { pri: 5, ttl: 0.6, pr: 0.9, yell: 'no', ypr: 0.35, then: [CHAT('ftmiss', 0.3)] }); else cast([q.kind === 'jump' && !ball.rimTouched && ball.boardT < -0.8 ? 'air' : 'miss'], { pri: 5, ttl: 0.5, pr: 0.85, yell: tight ? 'no' : null, ypr: 0.5, then: [CHAT('amiss', 0.16)] });
 }
 // 半場陣地、沒什麼大事的時候：三個人聊天。依比分、時間、戰術、誰拿球挑話題；偶爾由主播報一下比數

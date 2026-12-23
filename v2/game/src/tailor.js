@@ -89,3 +89,5 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
 }
 // 解 3×3（欄向量 m0..2, m3..5, m6..8）
 function solve(m, x, y, z) { const a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8], D = a * (e * i - f * h) - d * (b * i - c * h) + g * (b * f - c * e); return [(x * (e * i - f * h) - d * (y * i - z * h) + g * (y * f - z * e)) / D, (a * (y * i - z * h) - x * (b * i - c * h) + g * (b * z - c * y)) / D, (a * (e * z - f * y) - d * (b * z - c * y) + x * (b * f - c * e)) / D]; }
+// 身體網格去掉被衣服蓋住的三角形
+export function trimBody(g, hide) { const a = g.index.array, r = []; for (let f = 0; f < a.length; f += 3) if (hide[a[f]] + hide[a[f+1]] + hide[a[f+2]] < 2) r.push(a[f], a[f+1], a[f+2]); const q = new THREE.BufferGeometry(); for (const x in g.attributes) q.setAttribute(x, g.attributes[x]); q.setIndex(r); q.boundingSphere = g.boundingSphere; return q; }

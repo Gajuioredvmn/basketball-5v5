@@ -21418,25 +21418,25 @@
       const P1 = new Vector3();
       const P2 = new Vector3();
       const B2 = new Vector3();
-      const T5 = new Vector3();
-      const N = new Vector3();
+      const T6 = new Vector3();
+      const N2 = new Vector3();
       for (let i2 = 0; i2 <= tubularSegments; ++i2) {
         const u = i2 / tubularSegments * p * Math.PI * 2;
         calculatePositionOnCurve(u, p, q, radius, P1);
         calculatePositionOnCurve(u + 0.01, p, q, radius, P2);
-        T5.subVectors(P2, P1);
-        N.addVectors(P2, P1);
-        B2.crossVectors(T5, N);
-        N.crossVectors(B2, T5);
+        T6.subVectors(P2, P1);
+        N2.addVectors(P2, P1);
+        B2.crossVectors(T6, N2);
+        N2.crossVectors(B2, T6);
         B2.normalize();
-        N.normalize();
+        N2.normalize();
         for (let j = 0; j <= radialSegments; ++j) {
           const v = j / radialSegments * Math.PI * 2;
           const cx = -tube * Math.cos(v);
           const cy = tube * Math.sin(v);
-          vertex2.x = P1.x + (cx * N.x + cy * B2.x);
-          vertex2.y = P1.y + (cx * N.y + cy * B2.y);
-          vertex2.z = P1.z + (cx * N.z + cy * B2.z);
+          vertex2.x = P1.x + (cx * N2.x + cy * B2.x);
+          vertex2.y = P1.y + (cx * N2.y + cy * B2.y);
+          vertex2.z = P1.z + (cx * N2.z + cy * B2.z);
           vertices.push(vertex2.x, vertex2.y, vertex2.z);
           normal.subVectors(vertex2, P1).normalize();
           normals.push(normal.x, normal.y, normal.z);
@@ -21531,15 +21531,15 @@
       }
       function generateSegment(i2) {
         P = path.getPointAt(i2 / tubularSegments, P);
-        const N = frames.normals[i2];
+        const N2 = frames.normals[i2];
         const B2 = frames.binormals[i2];
         for (let j = 0; j <= radialSegments; j++) {
           const v = j / radialSegments * Math.PI * 2;
           const sin = Math.sin(v);
           const cos = -Math.cos(v);
-          normal.x = cos * N.x + sin * B2.x;
-          normal.y = cos * N.y + sin * B2.y;
-          normal.z = cos * N.z + sin * B2.z;
+          normal.x = cos * N2.x + sin * B2.x;
+          normal.y = cos * N2.y + sin * B2.y;
+          normal.z = cos * N2.z + sin * B2.z;
           normal.normalize();
           normals.push(normal.x, normal.y, normal.z);
           vertex2.x = P.x + radius * normal.x;
@@ -44644,17 +44644,17 @@ void main() {
   var GROUPS = [[0, 6], [6, 6], [12, 6], [18, 6], [24, 3], [27, 1], [28, 1], [29, 2]];
   var MoDB = class {
     constructor(ab) {
-      const jl = new DataView(ab).getUint32(0, true), js = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, jl))), raw2 = inflateSync(new Uint8Array(ab, 4 + jl)), N = this.N = js.N, C = this.C = js.C, X = this.X = new Int16Array(N * C);
+      const jl = new DataView(ab).getUint32(0, true), js = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, jl))), raw2 = inflateSync(new Uint8Array(ab, 4 + jl)), N2 = this.N = js.N, C = this.C = js.C, X = this.X = new Int16Array(N2 * C);
       for (let c = 0; c < C; c++) {
         let a = 0;
-        for (let i2 = 0; i2 < N; i2++) {
-          const z = raw2[c * N + i2] | raw2[(C + c) * N + i2] << 8;
+        for (let i2 = 0; i2 < N2; i2++) {
+          const z = raw2[c * N2 + i2] | raw2[(C + c) * N2 + i2] << 8;
           a = a + (z >>> 1 ^ -(z & 1)) << 16 >> 16;
           X[i2 * C + c] = a;
         }
       }
-      this.K = raw2.slice(2 * C * N, 2 * C * N + N);
-      const M = js.M || 0, o0 = 2 * C * N + N, BL = this.BL = new Int16Array(M * 3);
+      this.K = raw2.slice(2 * C * N2, 2 * C * N2 + N2);
+      const M = js.M || 0, o0 = 2 * C * N2 + N2, BL = this.BL = new Int16Array(M * 3);
       for (let c = 0; c < 3; c++) {
         let a = 0;
         for (let i2 = 0; i2 < M; i2++) {
@@ -44666,7 +44666,7 @@ void main() {
       this.WB = raw2.slice(o0 + 6 * M, o0 + 7 * M);
       this.clips = js.clips;
       this.by = {};
-      this.cid = new Uint16Array(N);
+      this.cid = new Uint16Array(N2);
       js.clips.forEach((c, k) => {
         this.by[c.n] = c;
         c.e = c.s + c.l;
@@ -44738,8 +44738,8 @@ void main() {
       return o;
     }
     prep() {
-      const { N, X, C } = this, W = this.W = new Float32Array(N * 21), D2 = new Float32Array(NB * 4), P = new Float32Array(NB * 3), o = { L: new Float32Array(NB * 4), h: new Float32Array(3) };
-      for (let i2 = 0; i2 < N; i2++) {
+      const { N: N2, X, C } = this, W = this.W = new Float32Array(N2 * 21), D2 = new Float32Array(NB * 4), P = new Float32Array(NB * 3), o = { L: new Float32Array(NB * 4), h: new Float32Array(3) };
+      for (let i2 = 0; i2 < N2; i2++) {
         this.sample(i2, false, o);
         const cy = Math.cos(o.ry), sy = Math.sin(o.ry), q = [0, Math.sin(o.ry / 2), 0, Math.cos(o.ry / 2)];
         qmul(D2, 0, q, 0, o.L, 0);
@@ -44769,7 +44769,7 @@ void main() {
         qrot(T, 0, D2, B.RHand * 4, -0.085, -0.02, 0.01);
         for (let a = 0; a < 3; a++) W[w + 18 + a] = P[B.RHand * 3 + a] + T[a];
       }
-      const bs = this.bs = new Uint8Array(N), bh = this.bh = new Uint8Array(N), ph = this.ph = new Float32Array(N), be = this.be = new Int16Array(N).fill(-1), xs = this.xs = new Uint8Array(N);
+      const bs = this.bs = new Uint8Array(N2), bh = this.bh = new Uint8Array(N2), ph = this.ph = new Float32Array(N2), be = this.be = new Int16Array(N2).fill(-1), xs = this.xs = new Uint8Array(N2);
       for (const c of this.clips) {
         if (!c.ev) continue;
         const hid = (s) => s === "L" ? 1 : 2, V2 = c.ev;
@@ -45059,8 +45059,8 @@ void main() {
       const db2 = this.db, S2 = this.set, cid = db2.cid[clamp2(Math.round(this.f), 0, db2.N - 1)], c = db2.clips[cid], end = this.f > c.e - 3, id = Math.round(this.f) + (this.mir ? db2.N : 0), at = S2.pos.get(id);
       this.query(S2);
       let base = at != null && !end && !force ? db2.cost(S2, Q, at) * 0.88 - 0.1 : 1e9;
-      const me = Math.round(this.f), mm = this.mir, N = db2.N, [k, cost] = db2.search(S2, Q, base, end || force ? null : (id2) => {
-        const m = id2 >= N, f = m ? id2 - N : id2;
+      const me = Math.round(this.f), mm = this.mir, N2 = db2.N, [k, cost] = db2.search(S2, Q, base, end || force ? null : (id2) => {
+        const m = id2 >= N2, f = m ? id2 - N2 : id2;
         return m === mm && Math.abs(f - me) < 9;
       });
       this.cost = cost;
@@ -45075,8 +45075,8 @@ void main() {
       if (!S2 || !S2.n) return false;
       const q = this.query(S2), [k] = this.db.search(S2, q, 1e9);
       if (k < 0) return false;
-      const N = this.db.N, d = S2.id[k], f = d % N, c = this.db.clips[this.db.cid[f]], v = c.ev.find((e) => c.s + e[0] > f && e[1] !== e[3]);
-      this.jump(f, d >= N);
+      const N2 = this.db.N, d = S2.id[k], f = d % N2, c = this.db.clips[this.db.cid[f]], v = c.ev.find((e) => c.s + e[0] > f && e[1] !== e[3]);
+      this.jump(f, d >= N2);
       this.lock = { to: Math.min(c.s + (v ? v[2] : 20) + 5, c.e - 3), c, spin: type === "s" };
       this.srch = 0.1;
       return v ? (c.s + v[2] - f) / 30 : 0.5;
@@ -46034,6 +46034,260 @@ void main() {
     return Promise.resolve(target);
   };
 
+  // src/faces.json
+  var faces_default = { c1: { f: [1.7652, 1.097, 0, 0.1205, 0.0215, 1.9688, 0.0163, 0.0976, -0.0509, 1.9691, 0.0156, -0.1172, 57e-4, 39e-4, 51e-4, 4e-3, -0.0147, 1.8893, 0.0286, -19e-4, 78e-4, 0.0105, 1.8332, -89e-4, 1e-3, 1.9905, 0.0542, 1.9878, -0.0326, 1.9905, -0.0844, 1.9896, 0.0247, 1.9248, 1.9219, 1.9748, 0.0462, 1.9194, 0.0668, 1.8732, 1e-4, 16e-4, 64e-4, 2.0006], lid: "ad8676", ck: "c2927e" }, c2: { f: [1.7858, 1.1203, 0, 0.128, 0.0517, 1.994, 0.0166, 0.0575, -0.0222, 1.9944, 0.0166, -0.0452, 58e-4, 33e-4, 54e-4, 4e-3, 0.0145, 1.9152, 0.0272, -43e-4, 92e-4, 0.0107, 1.8553, -66e-4, 0.0312, 2.0181, 0.0858, 2.0112, -34e-4, 2.0181, -0.057, 2.0116, 0.0245, 1.9509, 1.9502, 2.0014, 0.0467, 1.9445, 0.0697, 1.8937, -1e-3, 19e-4, 66e-4, 2.0256], lid: "b08472", ck: "ba8e79" }, ch1: { f: [1.353, 0.9578, 95e-4, 0.1138, 0.0307, 1.5231, 0.0137, 0.123, -0.0325, 1.523, 0.014, -0.1238, 55e-4, 36e-4, 57e-4, 34e-4, -5e-4, 1.4481, 0.0304, 0.014, 0.0145, 7e-3, 1.4124, -58e-4, 0.012, 1.5412, 0.0579, 1.538, -0.0152, 1.5412, -0.0595, 1.5391, 0.022, 1.4857, 1.4775, 1.5273, 0.0422, 1.4826, 0.0528, 1.4502, -2e-4, 19e-4, 64e-4, 1.5483], lid: "d7a793", ck: "f3bfa9" }, ch2: { f: [1.3894, 0.9605, 0.0131, 0.1128, 0.032, 1.5637, 0.0143, 0.0995, -0.0314, 1.5641, 0.0142, -0.1516, 57e-4, 32e-4, 49e-4, 3e-3, 2e-4, 1.4863, 0.0318, 0.0143, 0.0183, 79e-4, 1.449, -83e-4, 0.0127, 1.5827, 0.0585, 1.578, -0.0129, 1.5827, -0.0534, 1.5811, 0.0223, 1.5264, 1.5213, 1.5677, 0.042, 1.5227, 0.0543, 1.4841, -6e-4, 19e-4, 67e-4, 1.5894], lid: "caa290", ck: "e6b5a1" }, co1: { f: [1.4508, 1.0261, 0, 0.1277, 0.034, 1.6422, 0.0156, 0.0628, -0.0337, 1.6428, 0.015, -0.0522, 5e-3, 28e-4, 54e-4, 37e-4, 7e-4, 1.5609, 0.0277, -1e-4, 56e-4, 89e-4, 1.5144, -16e-4, 0.0133, 1.6607, 0.0645, 1.6572, -0.0143, 1.6607, -0.0647, 1.6589, 0.0232, 1.5965, 1.5908, 1.6459, 0.0438, 1.5927, 0.0616, 1.5553, -2e-4, 22e-4, 6e-3, 1.6685], lid: "daad97", ck: "e6b49e" }, co2: { f: [1.4306, 1.009, 0, 0.1235, 0.0332, 1.6186, 0.0153, 0.0812, -0.0334, 1.6192, 0.0155, -0.0645, 54e-4, 36e-4, 55e-4, 32e-4, 1e-4, 1.5425, 0.0263, 5e-4, 61e-4, 83e-4, 1.4932, 0.0118, 0.0137, 1.6375, 0.0631, 1.6341, -0.0149, 1.6336, -0.0654, 1.6354, 0.0232, 1.5795, 1.5752, 1.625, 0.0436, 1.5742, 0.0628, 1.5306, -2e-4, 18e-4, 57e-4, 1.6457], lid: "b99689", ck: "cda08f" }, k1: { f: [1.7606, 1.0388, 0, 0.1011, 0.0348, 1.9557, 0.0159, 0.0675, -0.0337, 1.9552, 0.0147, -0.1189, 69e-4, 45e-4, 63e-4, 32e-4, -5e-4, 1.8748, 0.0283, -1e-4, 62e-4, 96e-4, 1.825, -44e-4, 0.0155, 1.9762, 0.0654, 1.9701, -0.0148, 1.9762, -0.0625, 1.9735, 0.0233, 1.9092, 1.9061, 1.958, 0.0446, 1.9052, 0.0653, 1.8643, -0, 32e-4, 68e-4, 1.9825], lid: "ac8f7e", ck: "c4a290" }, k2: { f: [1.7832, 1.2131, 0, 0.1379, 0.0402, 2.0023, 0.0182, 0.0583, -0.0399, 2.0029, 0.0177, -0.0604, 56e-4, 31e-4, 49e-4, 37e-4, 13e-4, 1.9192, 0.0296, -25e-4, 77e-4, 88e-4, 1.8584, 0.0154, 0.0176, 2.0256, 0.0769, 2.0194, -0.0158, 2.0256, -0.0767, 2.0219, 0.0286, 1.9573, 1.9542, 2.0095, 0.0528, 1.9519, 0.0762, 1.9005, 0, 19e-4, 74e-4, 2.0329], lid: "af8a7a", ck: "bf9885" }, p1: { f: [1.5123, 0.9977, 0, 0.1163, 0.0326, 1.6956, 0.0151, 0.0651, -0.0332, 1.6953, 0.0148, -0.1081, 49e-4, 39e-4, 5e-3, 35e-4, -2e-4, 1.6225, 0.0253, 8e-4, 6e-3, 88e-4, 1.5742, -0.0144, 0.0149, 1.7161, 0.0623, 1.7107, -0.0157, 1.7161, -0.0637, 1.7126, 0.023, 1.6553, 1.6517, 1.699, 0.0426, 1.6511, 0.0606, 1.6143, 1e-4, 18e-4, 6e-3, 1.7226], lid: "b48b73", ck: "cb9c85" }, p2: { f: [1.5129, 0.9664, 0, 0.1234, 0.0321, 1.69, 0.0142, 0.1237, -0.0317, 1.6901, 0.0143, -0.1135, 54e-4, 39e-4, 52e-4, 37e-4, 1e-4, 1.6187, 0.0258, -6e-4, 83e-4, 0.011, 1.5728, 0.0133, 0.0141, 1.7094, 0.0601, 1.707, -0.0147, 1.7094, -0.0608, 1.7078, 0.0221, 1.6512, 1.646, 1.6955, 0.0418, 1.6472, 0.0564, 1.6083, -1e-4, 15e-4, 58e-4, 1.7181], lid: "bf9375", ck: "ce9e81" }, p3: { f: [1.5614, 1.0261, 0, 0.1133, 0.0329, 1.7451, 0.0158, 0.0758, -0.0348, 1.7464, 0.0153, -0.1302, 5e-3, 4e-3, 51e-4, 47e-4, -5e-4, 1.6723, 0.0278, 8e-4, 63e-4, 94e-4, 1.625, -22e-4, 0.0137, 1.765, 0.0647, 1.7619, -0.0165, 1.765, -0.0655, 1.7653, 0.0232, 1.705, 1.7007, 1.7496, 0.0444, 1.7009, 0.0624, 1.663, -1e-4, 16e-4, 66e-4, 1.7735], lid: "bb927c", ck: "cda38c" }, p4: { f: [1.5778, 1.0314, 0, 0.1097, 0.0343, 1.7705, 0.0153, 0.0666, -0.0338, 1.7713, 0.0156, -0.0871, 56e-4, 33e-4, 47e-4, 39e-4, 1e-4, 1.6946, 0.0251, -7e-4, 72e-4, 0.011, 1.6418, 8e-4, 0.0147, 1.7908, 0.0645, 1.7863, -0.0149, 1.7908, -0.0658, 1.7884, 0.0235, 1.7281, 1.7249, 1.7756, 0.0435, 1.7232, 0.0635, 1.6815, -3e-4, 22e-4, 64e-4, 1.7981], lid: "c39984", ck: "d5a28a" }, p5: { f: [1.6133, 1.0738, 0, 0.1056, 0.0359, 1.8102, 0.0166, 0.0488, -0.035, 1.8107, 0.0162, -0.0782, 51e-4, 36e-4, 5e-3, 41e-4, 2e-4, 1.7321, 0.0283, 1e-3, 73e-4, 0.0111, 1.6799, -5e-4, 0.0162, 1.8322, 0.0686, 1.8276, -0.0151, 1.8322, -0.0684, 1.8288, 0.0252, 1.7681, 1.7644, 1.8157, 0.0464, 1.7635, 0.0665, 1.7234, -3e-4, 16e-4, 68e-4, 1.84], lid: "b58a74", ck: "c89b84" }, p6: { f: [1.6192, 1.072, 0, 0.1256, 0.0236, 1.8202, 0.0167, 0.0702, -0.0471, 1.8205, 0.0164, -0.0699, 5e-3, 38e-4, 46e-4, 35e-4, -0.0113, 1.7434, 0.0314, -1e-3, 84e-4, 0.0113, 1.6857, -0.0159, 36e-4, 1.8419, 0.0563, 1.8374, -0.0272, 1.8419, -0.0806, 1.8392, 0.0246, 1.7784, 1.7752, 1.8272, 0.0462, 1.7729, 0.066, 1.7273, -3e-4, 16e-4, 69e-4, 1.8499], lid: "b48167", ck: "c69070" }, p7: { f: [1.6826, 1.0507, 0, 0.1079, 0.0347, 1.8768, 0.0158, 0.0729, -0.0346, 1.877, 0.0153, -0.0575, 5e-3, 4e-3, 51e-4, 32e-4, -3e-4, 1.7998, 0.029, -8e-4, 86e-4, 0.0105, 1.7477, -71e-4, 0.0156, 1.9, 0.065, 1.8937, -0.0175, 1.8967, -0.0678, 1.8966, 0.0245, 1.8339, 1.8306, 1.8825, 0.0447, 1.8298, 0.0648, 1.789, 3e-4, 17e-4, 65e-4, 1.9077], lid: "d0a390", ck: "dbac95" }, p8: { f: [1.7066, 1.0637, 0, 0.1074, 0.0362, 1.9057, 0.0169, 0.0666, -0.034, 1.9067, 0.0159, -0.103, 59e-4, 35e-4, 58e-4, 47e-4, 2e-4, 1.8243, 0.0303, -2e-4, 57e-4, 98e-4, 1.7726, -0.016, 0.0159, 1.928, 0.0693, 1.9226, -0.0153, 1.928, -0.0665, 1.9258, 0.0254, 1.86, 1.8545, 1.9107, 0.0468, 1.8558, 0.0661, 1.815, -3e-4, 25e-4, 66e-4, 1.9356], lid: "b08772", ck: "cc9d85" }, q1: { f: [1.4742, 1.0104, 0, 0.1145, 0.0276, 1.6584, 0.0155, 0.071, -0.0391, 1.6587, 0.0151, -0.1115, 46e-4, 4e-3, 45e-4, 37e-4, -52e-4, 1.5874, 0.0266, 2e-4, 74e-4, 0.0109, 1.5369, -17e-4, 83e-4, 1.6773, 0.0579, 1.6742, -0.0201, 1.6773, -0.0699, 1.6773, 0.0235, 1.6183, 1.614, 1.6631, 0.0441, 1.614, 0.0613, 1.5742, 0, 14e-4, 64e-4, 1.6858], lid: "c39b89", ck: "d0a590" }, q2: { f: [1.5517, 1.052, 0, 0.1111, 0.0352, 1.7419, 0.0157, 0.1203, -0.0342, 1.7416, 0.0163, -0.1099, 51e-4, 4e-3, 51e-4, 45e-4, 0, 1.6641, 0.0275, 13e-4, 77e-4, 0.0105, 1.617, 0.01, 0.0164, 1.7644, 0.0663, 1.7613, -0.0161, 1.7644, -0.066, 1.7624, 0.0233, 1.6996, 1.6948, 1.7475, 0.0444, 1.6953, 0.0611, 1.6566, -2e-4, 14e-4, 63e-4, 1.7737], lid: "ba8f78", ck: "c99478" }, q3: { f: [1.5849, 1.0378, 0, 0.1046, 0.0187, 1.7783, 0.0157, 0.0801, -0.0498, 1.7785, 0.0152, -0.1359, 58e-4, 34e-4, 6e-3, 35e-4, -0.0148, 1.701, 0.0297, 5e-4, 7e-3, 99e-4, 1.6492, 35e-4, -9e-4, 1.7985, 0.0496, 1.7948, -0.0303, 1.7985, -0.0809, 1.7967, 0.0244, 1.7341, 1.7299, 1.7831, 0.0454, 1.73, 0.0636, 1.6899, 5e-4, 26e-4, 66e-4, 1.8073], lid: "ae8476", ck: "d2a38d" }, q4: { f: [1.5778, 1.0357, 0, 0.1258, 0.0337, 1.7643, 0.0154, 0.1025, -0.0347, 1.765, 0.0156, -0.1107, 61e-4, 33e-4, 59e-4, 45e-4, 2e-4, 1.6875, 0.0269, 18e-4, 77e-4, 0.0107, 1.6421, -78e-4, 0.0142, 1.7846, 0.0615, 1.7793, -0.0161, 1.7818, -0.0644, 1.7826, 0.0231, 1.7236, 1.7199, 1.7701, 0.0436, 1.7195, 0.0628, 1.681, -3e-4, 19e-4, 63e-4, 1.7911], lid: "a7826b", ck: "ac876f" }, q5: { f: [1.6578, 1.083, 0, 0.121, 0.0351, 1.8566, 0.016, 0.0923, -0.0364, 1.8567, 0.016, -0.1265, 57e-4, 43e-4, 54e-4, 49e-4, 1e-4, 1.7779, 0.0287, -7e-4, 77e-4, 0.0107, 1.725, 3e-3, 0.0154, 1.8777, 0.0671, 1.8751, -0.0177, 1.8777, -0.069, 1.8773, 0.0247, 1.8125, 1.8073, 1.8621, 0.0458, 1.8079, 0.0633, 1.7664, 1e-4, 15e-4, 67e-4, 1.8875], lid: "9f765d", ck: "a87657" }, q6: { f: [1.6138, 1.1206, 0, 0.1273, 0.0268, 1.8145, 0.0167, 0.0933, -0.0472, 1.815, 0.017, -0.0956, 57e-4, 35e-4, 53e-4, 39e-4, -95e-4, 1.7387, 0.0286, -21e-4, 9e-3, 0.0123, 1.6833, -0.0107, 59e-4, 1.835, 0.0597, 1.8325, -0.0262, 1.835, -0.0809, 1.8342, 0.0249, 1.7734, 1.7709, 1.8213, 0.0464, 1.7679, 0.0688, 1.7225, -0, 17e-4, 65e-4, 1.845], lid: "b18d77", ck: "c29d8a" }, q7: { f: [1.6672, 1.109, 0, 0.1275, 0.0368, 1.8715, 0.016, 0.0918, -0.0364, 1.8714, 0.0166, -0.0819, 61e-4, 37e-4, 69e-4, 4e-3, -1e-3, 1.7906, 0.0275, -23e-4, 92e-4, 0.012, 1.736, -0.0106, 0.0174, 1.8953, 0.0682, 1.8894, -0.0175, 1.8953, -0.0703, 1.8923, 0.0245, 1.8266, 1.8245, 1.8785, 0.0465, 1.8217, 0.0653, 1.7781, -3e-4, 25e-4, 67e-4, 1.9033], lid: "c89888", ck: "d3a28a" }, q8: { f: [1.7193, 1.1239, 0, 0.1219, 0.0371, 1.9168, 0.0165, 0.0755, -0.0371, 1.9157, 0.0163, -0.0909, 5e-3, 39e-4, 5e-3, 37e-4, -3e-4, 1.841, 0.0288, -19e-4, 86e-4, 0.0105, 1.789, -49e-4, 0.0165, 1.9375, 0.0689, 1.9331, -0.0158, 1.9375, -0.0685, 1.9341, 0.0249, 1.8747, 1.8729, 1.9224, 0.0461, 1.8695, 0.0644, 1.8278, -2e-4, 11e-4, 65e-4, 1.9458], lid: "b08b79", ck: "ba9581" }, rf: { f: [1.4473, 1.0366, 0, 0.1061, 0.0337, 1.6363, 0.0158, 0.0758, -0.0347, 1.636, 0.0151, -0.0801, 53e-4, 33e-4, 58e-4, 38e-4, -5e-4, 1.5585, 0.027, -6e-4, 62e-4, 85e-4, 1.5115, -83e-4, 0.0134, 1.6572, 0.0641, 1.6522, -0.0164, 1.6572, -0.0658, 1.6527, 0.0229, 1.5937, 1.5918, 1.6417, 0.0438, 1.5888, 0.0614, 1.5469, 4e-4, 2e-3, 64e-4, 1.6642], lid: "bf9c87", ck: "dfb199" } };
+
+  // src/face.js
+  var FACE_VERT = `
+uniform vec4 uF[11]; uniform vec4 uE[6];
+float fg(vec2 d, float r) { return exp(-dot(d, d) / (r * r)); }
+vec3 faceMove(vec3 p) {
+  if (uE[5].w < .5 || p.y < uF[0].x || p.z < -.02) return p;
+  float s = uF[0].y, ff = smoothstep(-.01, .045, p.z), dx = p.x - uF[4].x, u = dx / uF[4].z, ym = uF[4].y + uF[4].w * u * u + uF[5].w * dx, S = clamp((ym - p.y) / (.0076 * s) + .5, 0., 1.), pr = sqrt(max(0., 1. - u * u)), ey = (p.y - ym) / s; vec3 o = vec3(0.);
+  float neck = smoothstep(uF[5].z - .055 * s, uF[5].z - .010 * s, p.y), gp = uF[0].z, th = uE[2].x * .27, lw = S * mix(pr, 1., smoothstep(0., .030, -ey)) * neck;
+  o.y -= th * max(0., p.z + .005) * lw; o.z -= th * max(0., uF[8].z - p.y) * lw * .55;                      // \u4E0B\u5DF4\u7E5E\u8457\u8033\u6735\u524D\u9762\u5F35\u958B
+  if (gp > .0005) { float bd = gp * max(0., 1. - u * u), yU = uF[4].y + gp + (uF[4].w - gp) * u * u; o.y += uE[5].x * bd * clamp((yU - p.y) / (bd + 1e-5), 0., 1.) * mix(1., .30, smoothstep(0., .045, -ey)) * neck; }   // \u672C\u4F86\u9732\u9F52\u7B11\u7684\u81C9\uFF1A\u628A\u5634\u5408\u8D77\u4F86
+  o.y += (uE[4].x * .0062 * (1. - S) * exp(-ey * ey / .000132) - uE[4].y * .0070 * S * exp(-ey * ey / .000156)) * pr * s;   // \u4E0A\u5507\u62AC\u3001\u4E0B\u5507\u62C9
+  float out_ = max(0., uE[2].w), pk = max(0., -uE[2].w), gm = exp(-(u * u * .55 + ey * ey / .000225)); o.x -= dx * .50 * pk * gm; o.z += pk * .0100 * s * gm; o.y += (p.y - ym) * .22 * pk * gm;   // \u561F\u5634
+  for (int i = 0; i < 2; i++) { float g = i == 0 ? 1. : -1.; vec2 c = vec2(uF[4].x + g * uF[4].z, uF[4].y + uF[4].w + g * uF[5].w * uF[4].z); float w = fg(p.xy - c, .0175 * s) * ff, up = uE[2].z + g * uE[4].z; o.x += g * out_ * .0085 * s * w; o.y += up * .0105 * s * w; o.z -= (abs(up) + out_) * .0020 * s * w;
+    float ck = uE[3].z + max(0., g * uE[4].z) * .5, wc = fg(p.xy - vec2(g * uF[9].x, uF[9].y), .024 * s) * ff; o += vec3(g * .0015, .0062, .0036) * ck * s * wc;
+    float wp = fg(p.xy - vec2(uF[4].x + g * .040 * s, uF[4].y + .004 * s), .021 * s) * ff; o += vec3(g * .0125, 0., .0080) * uE[3].w * s * wp;
+    vec4 b = i == 0 ? uF[6] : uF[7]; float t = (p.x - b.x) / (b.z - b.x), tc = clamp(t, 0., 1.), yb = mix(b.y, b.w, tc) + .003 * s * sin(3.14159 * tc), dy = (p.y - yb) / s, wy = exp(-dy * dy / (dy > 0. ? .00058 : .000132)), wx = smoothstep(-.40, .06, t) * (1. - smoothstep(1.02, 1.5, t)) * ff;
+    o.y += (mix(uE[1].x, uE[1].y, tc) + g * uE[1].w * (.4 + .6 * tc)) * .0088 * s * wy * wx; float wi = wy * exp(-tc * tc * 5.) * smoothstep(-.55, -.05, t) * ff; o.x -= g * uE[1].z * .0046 * s * wi; o.y -= uE[1].z * .0022 * s * wi; o.z += uE[1].z * .0012 * s * wi;
+    vec4 e = i == 0 ? uF[1] : uF[2]; vec2 hh = i == 0 ? uF[3].xy : uF[3].zw; float qx = (p.x - e.x) / e.z, qy = (p.y - e.y - e.w * (p.x - e.x)), wl = exp(-pow(abs(qx) * .8, 4.)), a = (qy - hh.x) / (.0045 * s), d = (qy + hh.y + .001) / (.0050 * s); o.y += (uE[0].w * .0027 * exp(-a * a) + (uE[0].z * .0024 - uE[0].w * .0013) * exp(-d * d)) * wl * s;
+    o.y += uE[4].w * .0042 * s * fg(p.xy - vec2(uF[4].x + g * uF[8].x, uF[8].y), .010 * s); }
+  return p + o;
+}`;
+  var FACE_FRAG = `
+uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
+  var FACE_UV = `
+  vec2 fUv = vMapUv; float fLid = 0., fLash = 0., fEye = 0.; bool fOn = uE[5].w > .5 && vBP.y > uF[0].x && vBP.z > .02; float fs = uF[0].y;
+  { vec2 jx = dFdx(vBP.xy), jy = dFdy(vBP.xy), ux = dFdx(vMapUv), uy = dFdy(vMapUv); float dt = jx.x * jy.y - jx.y * jy.x;
+    if (fOn) for (int i = 0; i < 2; i++) { vec4 e = i == 0 ? uF[1] : uF[2]; vec2 hh = i == 0 ? uF[3].xy : uF[3].zw; float u = (vBP.x - e.x) / e.z, y = vBP.y - e.y - e.w * (vBP.x - e.x); if (abs(u) > 1.12 || abs(y) > .014 * fs) continue;
+      float c = pow(max(0., 1. - u * u), .55), yu = hh.x * c, yl = -hh.y * c, bl = i == 0 ? uE[0].x : uE[0].y, hp = clamp(uE[3].z * bl, 0., 1.), L = mix(yu + .0007 * fs, mix(yl * .85, yu * .22, hp), bl), Lb = yl + uE[0].z * .42 * (yu - yl);
+      float ins = smoothstep(1.06, .98, abs(u)); fEye = max(fEye, ins * step(yl, y) * step(y, yu));
+      fLid = max(fLid, ins * smoothstep(.02, .10, bl) * smoothstep(L - .0003 * fs, L + .0003 * fs, y) * (1. - smoothstep(yu + .0010 * fs, yu + .0028 * fs, y))); fLid = max(fLid, ins * smoothstep(.05, .2, uE[0].z) * (1. - smoothstep(Lb - .0004 * fs, Lb + .0004 * fs, y)) * smoothstep(yl - .0022 * fs, yl - .0008 * fs, y)); fLid = max(fLid, ins * smoothstep(.3, .8, bl) * (1. - smoothstep(L - .0002 * fs, L + .0002 * fs, y)) * smoothstep(yl - .0022 * fs, yl - .0008 * fs, y));
+      float q = (y - L) / (.00085 * fs * (.5 + .5 * c)); fLash = max(fLash, ins * smoothstep(.02, .12, bl) * exp(-q * q));
+      vec2 gz = vec2(uE[3].x * .0040, uE[3].y * .0022) * fs; float w = pow(max(0., 1. - u * u), 1.4) * (1. - smoothstep(.55, 1.25, abs(y) / max(hh.x, hh.y))); vec2 d = -gz * w; if (abs(dt) > 1e-12) { vec2 k = vec2(d.x * jy.y - d.y * jy.x, d.y * jx.x - d.x * jx.y) / dt; fUv += ux * k.x + uy * k.y; } } }
+  vec4 sampledDiffuseColor = texture2D(map, fUv); diffuseColor *= sampledDiffuseColor;`;
+  var FACE_PAINT = `
+  if (fOn) { vec3 P = vBP; diffuseColor.rgb = mix(diffuseColor.rgb, uLid, fLid * .94); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.018, .011, .010), clamp(fLash, 0., 1.) * .88);
+    float dx = P.x - uF[4].x, u = dx / uF[4].z, ym = uF[4].y + uF[4].w * u * u + uF[5].w * dx, sh = 1.;
+    if (abs(u) < 1.03 && abs(P.y - ym) < .02 * fs) { float pr = sqrt(max(0., 1. - u * u)), H = (uE[2].x * .27 * .098 + (uE[4].x * .0062 + uE[4].y * .0070) * fs) * pr, S = (ym - P.y) / (.0076 * fs) + .5, m = (S - .5) * (.0076 * fs + H) / max(H, 1e-5);
+      if (H > .0005 && abs(m) < .5 && abs(u) < 1.) { float dT = (m + .5) * H, dB = (.5 - m) * H, tw = 1. - smoothstep(.60, .84, abs(u)); vec3 c = vec3(.050, .010, .010) * (1. - .5 * smoothstep(.0, .02, H));
+        float tg = smoothstep(.010 * fs, .018 * fs, H) * (1. - smoothstep(.22, .40, dB / H + u * u * .35)); c = mix(c, vec3(.40, .105, .095), tg);
+        vec3 tc = vec3(.72, .67, .60) * (1. - .45 * u * u) * (1. - .22 * smoothstep(.40, .50, abs(fract(dx / (.0083 * fs)) - .5))); float lt = (uE[4].y * .0070 + .0012) * fs; c = mix(c, tc * mix(.80, .50, smoothstep(.008, .020, H / fs)) * smoothstep(0., .0022 * fs, dB + .0006), (1. - smoothstep(lt * .86, lt, dB)) * tw * step(.12, uE[4].y));
+        if (uF[0].z < .0005) c = mix(c, tc * (.50 + .50 * smoothstep(0., .0032 * fs, dT)), (1. - smoothstep(.0070 * fs, .0079 * fs, dT)) * tw * smoothstep(.0012 * fs, .0026 * fs, H));
+        diffuseColor.rgb = mix(diffuseColor.rgb, c, smoothstep(.5, .45, abs(m)) * smoothstep(.0005, .0020, H) * smoothstep(1., .90, abs(u))); } }
+    float fu = max(uE[1].z, 0.), up = max(max(uE[1].x, uE[1].y), 0.), sm = max(max(uE[2].z, uE[2].w * .8), max(uE[4].x, uE[4].w) * .9) + uE[2].x * .3;
+    for (int i = 0; i < 2; i++) { float g = i == 0 ? 1. : -1.; vec4 b = i == 0 ? uF[6] : uF[7], e = i == 0 ? uF[1] : uF[2]; vec2 hh = i == 0 ? uF[3].xy : uF[3].zw;
+      { float d = (P.x - (uF[8].x * 0. + (b.x * .42 + uF[4].x * .58)) - g * (P.y - b.y) * .12) / (.0013 * fs), y = (P.y - b.y) / (.0085 * fs); sh -= fu * .40 * exp(-d * d - y * y); }                      // \u7709\u9593\u76F4\u7D0B
+      { vec2 A = vec2(uF[4].x + g * uF[8].x * 1.06, uF[8].y + .002 * fs), C = vec2(uF[4].x + g * (uF[4].z + .0095 * fs), uF[4].y + uF[4].w - .003 * fs), BA = C - A; float t = clamp(dot(P.xy - A, BA) / dot(BA, BA), 0., 1.); vec2 q = P.xy - A - BA * t - vec2(g * .0042 * fs * sin(3.14159 * t), 0.); float d = length(q) / (.0019 * fs); sh -= clamp(sm, 0., 1.) * .30 * exp(-d * d) * smoothstep(0., .15, t) * (1. - smoothstep(.85, 1., t)); }   // \u6CD5\u4EE4\u7D0B
+      { float x = (P.x - e.x) / e.z, y = P.y - e.y - e.w * (P.x - e.x), d = (y + hh.y * (1.6 - .5 * x * x) + .0022 * fs) / (.0011 * fs); sh -= clamp(uE[0].z + uE[3].z * .6, 0., 1.) * .20 * exp(-d * d) * smoothstep(1.2, .7, abs(x)); } }   // \u81E5\u8836
+    if (up > .05) { float x = (P.x - uF[4].x) / (.040 * fs), y0 = uF[10].w + .0135 * fs; for (int k = 0; k < 3; k++) { float d = (P.y - y0 - float(k) * .0088 * fs + x * x * .0040 * fs) / (.0011 * fs); sh -= up * (uF[0].z > .0005 ? .07 : .20) * exp(-d * d) * smoothstep(1.15, .5, abs(x)); } }   // \u62AC\u982D\u7D0B
+    diffuseColor.rgb *= clamp(sh, .45, 1.); }`;
+  function faceUniforms(name) {
+    const f = faces_default[name];
+    if (!f) return null;
+    const F2 = [];
+    for (let i2 = 0; i2 < 11; i2++) F2.push(new Vector4(...f.f.slice(i2 * 4, i2 * 4 + 4)));
+    return { uF: { value: F2 }, uE: { value: Array.from({ length: 6 }, () => new Vector4()) }, uLid: { value: new Color("#" + f.lid) } };
+  }
+  var KEYS = ["bi", "bo", "fu", "as", "lid", "sq", "wd", "jw", "ur", "ll", "cu", "co", "sm", "ck", "pf", "nw", "gx", "gy", "wk", "br", "tk"];
+  var EX = {
+    calm: {},
+    focus: { bi: -0.35, bo: -0.1, fu: 0.35, sq: 0.35 },
+    aim: { bi: 0.12, bo: 0.18, wd: 0.3, ur: 0.1, ll: 0.12, jw: 0.05 },
+    aim2: { bi: -0.25, fu: 0.3, sq: 0.45, ll: -0.35, cu: -0.1 },
+    tongue: { bi: -0.2, fu: 0.25, sq: 0.3, jw: 0.16, co: 0.15, sm: 0.35 },
+    fierce: { bi: -0.7, bo: 0.18, fu: 0.8, sq: 0.45, nw: 0.4, cu: -0.28, ur: 0.15 },
+    grit: { bi: -0.65, fu: 0.8, sq: 0.55, nw: 0.6, ur: 0.75, ll: 0.85, co: 0.45, cu: 0.1, ck: 0.4 },
+    strain: { bi: -0.6, bo: -0.1, fu: 0.85, sq: 0.5, lid: 0.35, nw: 0.65, ur: 0.8, ll: 0.75, co: 0.5, jw: 0.18, ck: 0.5 },
+    roar: { bi: -0.6, bo: 0.12, fu: 0.75, sq: 0.45, nw: 0.85, jw: 1, ur: 0.75, ll: 0.55, co: 0.25, ck: 0.5 },
+    scream: { bi: 0.3, bo: 0.6, wd: 0.5, jw: 1, ur: 0.6, ll: 0.5, co: 0.15, ck: 0.3 },
+    shout: { bi: -0.25, bo: 0.15, fu: 0.35, jw: 0.7, ur: 0.35, ll: 0.3, co: 0.1, tk: 0.5 },
+    call: { bi: 0.4, bo: 0.5, jw: 0.55, co: -0.25, wd: 0.25, tk: 0.6 },
+    joy: { bi: 0.25, bo: 0.38, cu: 1, co: 0.7, ck: 0.9, sq: 0.4, jw: 0.38, ur: 0.55, ll: 0.2 },
+    laugh: { bo: 0.3, bi: 0.15, cu: 0.95, co: 0.65, ck: 1, lid: 0.85, jw: 0.62, ur: 0.6, ll: 0.1, br: 0.5 },
+    grin: { bo: 0.15, cu: 0.9, co: 0.7, ck: 0.8, sq: 0.4, ur: 0.6, ll: 0.35 },
+    smile: { cu: 0.7, co: 0.4, ck: 0.5, sq: 0.22, bo: 0.1 },
+    soft: { cu: 0.38, co: 0.15, ck: 0.25 },
+    smirk: { sm: 0.8, cu: 0.22, as: 0.35, sq: 0.2, ck: 0.2 },
+    proud: { cu: 0.35, lid: 0.28, bo: 0.35, bi: 0.2, co: 0.1 },
+    cool: { lid: 0.36, sm: 0.35, bo: 0.12 },
+    wink: { wk: 1, cu: 0.65, sm: 0.4, ck: 0.45, co: 0.3 },
+    tease: { as: 0.8, sm: 0.6, cu: 0.4, jw: 0.1, ur: 0.3, ck: 0.4 },
+    surprise: { bi: 0.9, bo: 1, wd: 1, jw: 0.42, co: -0.4 },
+    shock: { bi: 1, bo: 0.9, wd: 1, jw: 0.85, co: -0.1 },
+    wow: { bi: 0.8, bo: 1, wd: 0.9, jw: 0.6, co: -0.55 },
+    huh: { as: 0.9, bi: 0.3, bo: 0.2, jw: 0.12, cu: -0.2, sq: 0.15 },
+    disbelief: { bi: 0.85, bo: 0.45, wd: 0.6, jw: 0.38, cu: -0.35, fu: 0.2 },
+    protest: { bi: 0.65, bo: 0.35, fu: 0.3, wd: 0.35, jw: 0.32, ur: 0.25, ll: 0.2, co: 0.15, tk: 0.8 },
+    angry: { bi: -0.95, bo: 0.35, fu: 1, sq: 0.35, nw: 0.55, cu: -0.55, co: -0.1, ll: 0.25, ur: 0.2 },
+    yell: { bi: -0.8, bo: 0.3, fu: 0.95, sq: 0.3, nw: 0.7, jw: 0.75, ur: 0.6, ll: 0.6, co: 0.2, tk: 0.7 },
+    glare: { bi: -0.85, bo: 0.1, fu: 0.85, sq: 0.5, cu: -0.2 },
+    frust: { lid: 0.95, bi: -0.45, fu: 0.85, ur: 0.55, ll: 0.55, co: 0.45, nw: 0.45, ck: 0.35 },
+    sigh: { lid: 0.55, bi: 0.45, bo: -0.1, co: -0.55, pf: 0.55, jw: 0.08 },
+    sad: { bi: 0.85, bo: -0.4, fu: 0.4, cu: -0.75, lid: 0.3, gy: -0.5 },
+    worry: { bi: 0.75, bo: -0.12, fu: 0.45, cu: -0.38, ll: 0.12 },
+    regret: { lid: 0.9, bi: 0.7, bo: -0.2, fu: 0.3, cu: -0.5, ur: 0.1 },
+    oops: { bi: 0.5, bo: 0.1, sq: 0.4, ur: 0.5, ll: 0.7, co: 0.8, cu: -0.15 },
+    pain: { lid: 0.92, bi: -0.35, fu: 1, nw: 0.8, ur: 0.75, ll: 0.55, co: 0.55, jw: 0.22, ck: 0.55 },
+    ouch: { bi: 0.6, fu: 0.7, lid: 0.5, jw: 0.5, co: 0.2, ur: 0.4 },
+    tired: { lid: 0.42, bi: 0.18, bo: -0.18, jw: 0.22, cu: -0.18, br: 0.5 },
+    pant: { jw: 0.34, bi: 0.16, ur: 0.16, lid: 0.14, ll: 0.12, br: 1 },
+    run: { jw: 0.12, sq: 0.12, br: 0.4 },
+    blow: { co: -0.95, pf: 0.4, jw: 0.1, bi: 0.2 },
+    puff: { pf: 1, co: -0.45, bi: 0.25 },
+    bite: { ur: 0.35, ll: -0.8, bi: 0.22, cu: -0.1 },
+    press: { ll: -0.6, ur: -0.6, co: 0.25, cu: -0.12, bi: -0.1 },
+    think: { as: 0.45, co: -0.35, sm: 0.3, sq: 0.22, gy: 0.7, gx: 0.5 },
+    whistle: { co: -1, pf: 0.75, bi: -0.3, fu: 0.35 },
+    kiss: { co: -1, lid: 0.6, cu: 0.1, ck: 0.2 },
+    stern: { bi: -0.45, fu: 0.45, cu: -0.22, sq: 0.18 },
+    nod: { cu: 0.25, bo: 0.2, lid: 0.15, ll: -0.3 },
+    bored: { lid: 0.5, cu: -0.15, bo: 0.1, sm: 0.2 },
+    awe: { bi: 0.6, bo: 0.7, wd: 0.6, jw: 0.25 },
+    cry: { lid: 0.8, bi: 1, bo: -0.3, fu: 0.6, cu: -0.4, co: 0.5, ur: 0.5, ll: 0.6, jw: 0.25 }
+  };
+  var VIS = { a: { jw: 0.52, ur: 0.18, ll: 0.22, co: 0.05 }, o: { jw: 0.34, co: -0.55, ur: 0.1 }, e: { jw: 0.24, co: 0.3, ur: 0.2, ll: 0.25 }, i: { jw: 0.1, co: 0.5, ur: 0.25, ll: 0.38 }, u: { jw: 0.14, co: -0.9 }, v: { jw: 0.1, co: -1 }, m: { jw: 0, ll: -0.35, ur: -0.35 } };
+  var T3 = new Float32Array(4);
+  var N = KEYS.length;
+  var IXK = Object.fromEntries(KEYS.map((k, i2) => [k, i2]));
+  var VEC = {};
+  for (const k in EX) {
+    VEC[k] = new Float32Array(N);
+    for (const q in EX[k]) VEC[k][IXK[q]] = EX[k][q];
+  }
+  var Face = class {
+    constructor(mat, seed = 0) {
+      this.E = mat.userData.u.uE && mat.userData.u.uE.value;
+      this.teeth = this.E ? mat.userData.u.uF.value[0].z > 5e-4 : false;
+      this.v = new Float32Array(N);
+      this.t = Math.random() * 99;
+      this.base = "calm";
+      this.amt = 1;
+      this.ev = null;
+      this.bk = 1 + Math.random() * 3;
+      this.bt = 9;
+      this.sx = this.sy = 0;
+      this.st = 0;
+      this.on = false;
+      this.seed = seed * 1.7 + Math.random() * 9;
+      this.br = Math.random() * 6;
+      this.talk = null;
+      this.ph = 0;
+      this.ex = 1;
+    }
+    // 事件表情：維持 sec 秒，之後回到平常；pri 高的蓋掉低的
+    play(name, sec = 1, pri = 1, hl = 0.055) {
+      if (!VEC[name]) return;
+      const e = this.ev;
+      if (e && e.pri > pri && e.t < e.sec) return;
+      this.ev = { name, sec, pri, t: 0, hl };
+    }
+    // talk：{ s 嘴型字串, t 已講幾秒, d 總長, a 音量 0–1 }
+    update(dt, body, look, on) {
+      const E = this.E;
+      if (!E) return;
+      if (!on) {
+        if (this.on) {
+          E[5].w = 0;
+          this.on = false;
+        }
+        return;
+      }
+      const first = !this.on;
+      this.on = true;
+      E[5].w = 1;
+      this.t += dt;
+      const v = this.v, t = this.t, q = this.seed;
+      let ev = this.ev, tg = VEC[this.base] || VEC.calm, amt = this.amt, hl = 0.16;
+      if (ev) {
+        ev.t += dt;
+        if (ev.t > ev.sec) this.ev = ev = null;
+        else {
+          tg = VEC[ev.name];
+          amt = 1;
+          hl = ev.hl;
+        }
+      }
+      const k = first ? 1 : 1 - damp2(hl, dt);
+      for (let i2 = 0; i2 < N; i2++) v[i2] += (tg[i2] * amt * this.ex - v[i2]) * k;
+      const g = (i2) => v[IXK[i2]], nz = (a, b) => Math.sin(t * a + q) * 0.5 + Math.sin(t * b + q * 2.3) * 0.5;
+      let jw = g("jw"), ur = g("ur"), ll = g("ll"), co = g("co"), bi = g("bi") + nz(0.9, 0.37) * 0.07, bo = g("bo") + nz(0.7, 0.43) * 0.06, cu = g("cu") + nz(0.31, 0.83) * 0.04, sm = g("sm") + nz(0.23, 0.61) * 0.05, pf = g("pf");
+      const br = g("br");
+      if (br > 0.02) {
+        this.br += dt * (4.2 + br * 3.4);
+        const s = Math.sin(this.br);
+        jw += br * (s * 0.13 + 0.04);
+        pf += br * Math.max(0, -s) * 0.1;
+        bi += br * s * 0.05;
+      }
+      const tk = g("tk");
+      if (tk > 0.02) {
+        this.ph += dt * 13;
+        jw *= 1 - tk * 0.55 * (0.5 + 0.5 * Math.sin(this.ph + Math.sin(this.ph * 0.37) * 2));
+        co += tk * 0.22 * Math.sin(this.ph * 0.53);
+      }
+      const K = this.talk;
+      if (K) {
+        const n = K.s.length, f = clamp2(K.t / K.d, 0, 0.9999) * n, i2 = Math.floor(f), u = f - i2, ch = K.s[i2] || "e", M = VIS[ch.toLowerCase()] || VIS.e, nx = VIS[(K.s[i2 + 1] || "m").toLowerCase()] || VIS.e, w = u > 0.72 ? (u - 0.72) / 0.28 * 0.5 : 0, P = ch !== ch.toLowerCase() && u < 0.24 ? VIS.m : null, a = clamp2(K.a * 1.15, 0, 1.15), mk = (x2) => P ? P[x2] || 0 : lerp2(M[x2] || 0, nx[x2] || 0, w);
+        jw = Math.max(jw * 0.35, mk("jw") * (0.35 + 0.85 * a));
+        ur = ur * 0.6 + mk("ur") * a;
+        ll = ll * 0.5 + mk("ll") * a;
+        co = co * 0.55 + mk("co") * (0.35 + 0.65 * a);
+        bo += (a - 0.5) * 0.28;
+        bi += Math.max(0, a - 0.6) * 0.25;
+      }
+      this.bk -= dt * (1 + g("lid"));
+      this.bt += dt;
+      if (this.bk < 0) {
+        this.bk = Math.random() < 0.14 ? 0.22 : 1.7 + Math.random() * 4.3;
+        this.bt = 0;
+      }
+      const bt = this.bt, bl = bt < 0.06 ? bt / 0.06 : bt < 0.1 ? 1 : bt < 0.2 ? 1 - (bt - 0.1) / 0.1 : 0;
+      this.st -= dt;
+      if (this.st < 0) {
+        this.st = 0.35 + Math.random() * 1.5;
+        this.sx = (Math.random() - 0.5) * 0.55;
+        this.sy = (Math.random() - 0.5) * 0.35;
+      }
+      let gx = this.sx * 0.55, gy = this.sy * 0.5;
+      if (look && body) {
+        const P = body.P, h = B.Head, x2 = look.x - P[h * 3], y = look.y - P[h * 3 + 1] - 0.09, z = look.z - P[h * 3 + 2], D2 = body.D, o = h * 4;
+        T3[0] = -D2[o];
+        T3[1] = -D2[o + 1];
+        T3[2] = -D2[o + 2];
+        T3[3] = D2[o + 3];
+        const l = Math.hypot(x2, y, z) || 1, R = this._r || (this._r = new Float32Array(4));
+        qrot(R, 0, T3, 0, x2 / l, y / l, z / l);
+        if (R[2] > 0) {
+          gx = clamp2(R[0] * 2.1, -1, 1) + this.sx * 0.25;
+          gy = clamp2(R[1] * 2, -1, 1) + this.sy * 0.2;
+        }
+      }
+      const gk = 1 - damp2(0.022, dt);
+      this.gx = lerp2(this.gx || 0, clamp2(gx + g("gx"), -1.1, 1.1), gk);
+      this.gy = lerp2(this.gy || 0, clamp2(gy + g("gy"), -1, 1), gk);
+      if (this.teeth) {
+        const op = clamp2(jw * 1.7 + Math.max(0, cu) * 0.62 + Math.max(0, ur) * 0.55 + Math.max(0, ll) * 0.3, 0, 1);
+        E[5].x = 1 - op;
+        jw = Math.max(0, jw - 0.3) * 0.62;
+        cu = cu < 0 ? cu * 0.8 : cu * 0.16;
+        co *= co < 0 ? 0.75 : 0.25;
+        ur *= ur > 0 ? 0.12 : 1;
+        ll *= ll > 0 ? 0.25 : 1;
+      }
+      const lid = clamp2(g("lid") + Math.max(0, -this.gy) * 0.22, 0, 1), cl = Math.max(lid, bl);
+      E[0].set(cl, Math.max(cl, g("wk")), clamp2(g("sq") + nz(0.4, 0.9) * 0.04, 0, 1), clamp2(g("wd") - bl, 0, 1));
+      E[1].set(bi, bo, clamp2(g("fu"), 0, 1.2), g("as"));
+      E[2].set(clamp2(jw, 0, 1.1), 0, cu, co);
+      E[3].set(this.gx, this.gy, clamp2(g("ck"), 0, 1.1), clamp2(pf, 0, 1.1));
+      E[4].set(ur, ll, sm, g("nw"));
+    }
+  };
+
   // src/chars.js
   var dv = (n, st, src) => {
     const t = new Uint8Array(n * st);
@@ -46106,21 +46360,24 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
   function charMaterial(c, o = {}) {
     const m = new MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 });
     m.normalScale.set(0.9, 0.9);
-    const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, c.jp[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 } };
+    const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, c.jp[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 } }, fu = faceUniforms(c.name);
+    if (fu) Object.assign(u, fu);
+    if (o.cut) u.uCut = { value: o.cut };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
-      s.vertexShader = s.vertexShader.replace("#include <common>", VP).replace("#include <begin_vertex>", `#include <begin_vertex>
-vBP = position; vBN = normal;`);
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", FP).replace("#include <map_fragment>", `#include <map_fragment>
+      s.vertexShader = s.vertexShader.replace("#include <common>", VP + (fu ? FACE_VERT : "")).replace("#include <begin_vertex>", `#include <begin_vertex>
+vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : ""));
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", FP + (fu ? FACE_FRAG : "") + (o.cut ? "\nuniform float uCut;" : "")).replace("#include <map_fragment>", `${fu ? FACE_UV : "#include <map_fragment>"}
       vec4 mk = texture2D(uMask, vMapUv); float clo = smoothstep(.35, .65, mk.r), pr = 1. - smoothstep(.35, .65, mk.b);
       vec3 cc = mix(uTrim, uPri, pr); 
       #ifdef HASNUM
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
       #endif
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`);
+      ${o.cut ? "if (clo > .5 && vBP.y > uCut) discard;" : ""}
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);${fu ? FACE_PAINT : ""}`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`);
     };
     m.defines = { ...m.defines || {}, ...o.num ? { HASNUM: 1 } : {} };
-    m.customProgramCacheKey = () => "char" + (o.num ? 1 : 0);
+    m.customProgramCacheKey = () => "char" + (o.num ? 1 : 0) + (fu ? "f" : "") + (o.cut ? "c" : "");
     return m;
   }
   var Skel = class {
@@ -46138,7 +46395,7 @@ vBP = position; vBN = normal;`);
     dispose() {
     }
   };
-  var T3 = new Float32Array(16);
+  var T4 = new Float32Array(16);
   var I4 = new Matrix4();
   var FPOSE = {
     // 手指姿勢：[拇指1xyz, 拇指2z, 四指根節彎, 四指中節彎, 張開]
@@ -46205,10 +46462,10 @@ vBP = position; vBN = normal;`);
       for (let k = from; k < NB; k++) {
         const p = XP[k];
         qmul(D2, k * 4, D2, p * 4, L, k * 4);
-        qrot(T3, 0, D2, p * 4, off[k * 3], off[k * 3 + 1], off[k * 3 + 2]);
-        P[k * 3] = P[p * 3] + T3[0];
-        P[k * 3 + 1] = P[p * 3 + 1] + T3[1];
-        P[k * 3 + 2] = P[p * 3 + 2] + T3[2];
+        qrot(T4, 0, D2, p * 4, off[k * 3], off[k * 3 + 1], off[k * 3 + 2]);
+        P[k * 3] = P[p * 3] + T4[0];
+        P[k * 3 + 1] = P[p * 3 + 1] + T4[1];
+        P[k * 3 + 2] = P[p * 3 + 2] + T4[2];
       }
     }
     // 手指、前臂扭轉 → 寫入骨頭矩陣
@@ -46216,33 +46473,33 @@ vBP = position; vBN = normal;`);
       const { D: D2, P } = this, off = this.c.off, jp = this.c.jp, Ai = this.c.Ai, M = this.sk.data;
       for (let h = 0; h < 2; h++) {
         const fo = h ? B.RForeArm : B.LForeArm, ha = h ? B.RHand : B.LHand, tw = 22 + h, sg = h ? -1 : 1, f = this.fp[h];
-        qinvmul(T3, 0, D2, fo * 4, D2, ha * 4);
-        let a = 2 * Math.atan2(T3[0], T3[3]);
+        qinvmul(T4, 0, D2, fo * 4, D2, ha * 4);
+        let a = 2 * Math.atan2(T4[0], T4[3]);
         if (a > Math.PI) a -= 2 * Math.PI;
         if (a < -Math.PI) a += 2 * Math.PI;
-        qaxis(T3, 4, 1, 0, 0, a * 0.55);
-        qmul(D2, tw * 4, D2, fo * 4, T3, 4);
-        qrot(T3, 0, D2, fo * 4, off[tw * 3], off[tw * 3 + 1], off[tw * 3 + 2]);
-        P[tw * 3] = P[fo * 3] + T3[0];
-        P[tw * 3 + 1] = P[fo * 3 + 1] + T3[1];
-        P[tw * 3 + 2] = P[fo * 3 + 2] + T3[2];
+        qaxis(T4, 4, 1, 0, 0, a * 0.55);
+        qmul(D2, tw * 4, D2, fo * 4, T4, 4);
+        qrot(T4, 0, D2, fo * 4, off[tw * 3], off[tw * 3 + 1], off[tw * 3 + 2]);
+        P[tw * 3] = P[fo * 3] + T4[0];
+        P[tw * 3 + 1] = P[fo * 3 + 1] + T4[1];
+        P[tw * 3 + 2] = P[fo * 3 + 2] + T4[2];
         for (let i2 = 0; i2 < 5; i2++) for (let j = 0; j < 2; j++) {
           const k = 24 + h * 10 + i2 * 2 + j, p = j ? k - 1 : ha;
           if (i2 === 0) {
-            if (!j) qexp(T3, 4, f[0], f[1] * sg, -f[2] * sg);
-            else qexp(T3, 4, 0, f[3] * 0.8 * sg, -f[3] * 0.5 * sg);
-          } else if (!j) qexp(T3, 4, 0, (1.5 - i2 + 0.7) * f[12] * sg * -1, -f[3 + i2] * sg);
-          else qexp(T3, 4, 0, 0, -f[7 + i2] * sg);
-          qmul(D2, k * 4, D2, p * 4, T3, 4);
-          qrot(T3, 0, D2, p * 4, off[k * 3], off[k * 3 + 1], off[k * 3 + 2]);
-          P[k * 3] = P[p * 3] + T3[0];
-          P[k * 3 + 1] = P[p * 3 + 1] + T3[1];
-          P[k * 3 + 2] = P[p * 3 + 2] + T3[2];
+            if (!j) qexp(T4, 4, f[0], f[1] * sg, -f[2] * sg);
+            else qexp(T4, 4, 0, f[3] * 0.8 * sg, -f[3] * 0.5 * sg);
+          } else if (!j) qexp(T4, 4, 0, (1.5 - i2 + 0.7) * f[12] * sg * -1, -f[3 + i2] * sg);
+          else qexp(T4, 4, 0, 0, -f[7 + i2] * sg);
+          qmul(D2, k * 4, D2, p * 4, T4, 4);
+          qrot(T4, 0, D2, p * 4, off[k * 3], off[k * 3 + 1], off[k * 3 + 2]);
+          P[k * 3] = P[p * 3] + T4[0];
+          P[k * 3 + 1] = P[p * 3 + 1] + T4[1];
+          P[k * 3 + 2] = P[p * 3 + 2] + T4[2];
         }
       }
       for (let k = 0; k < NX; k++) {
-        qmul(T3, 0, D2, k * 4, Ai, k * 4);
-        const x2 = T3[0], y = T3[1], z = T3[2], w = T3[3], x22 = x2 + x2, y2 = y + y, z2 = z + z, xx = x2 * x22, xy = x2 * y2, xz = x2 * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x22, wy = w * y2, wz = w * z2, o = k * 16, jx = jp[k * 3], jy = jp[k * 3 + 1], jz = jp[k * 3 + 2];
+        qmul(T4, 0, D2, k * 4, Ai, k * 4);
+        const x2 = T4[0], y = T4[1], z = T4[2], w = T4[3], x22 = x2 + x2, y2 = y + y, z2 = z + z, xx = x2 * x22, xy = x2 * y2, xz = x2 * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x22, wy = w * y2, wz = w * z2, o = k * 16, jx = jp[k * 3], jy = jp[k * 3 + 1], jz = jp[k * 3 + 2];
         const a = 1 - (yy + zz), b = xy + wz, c = xz - wy, d = xy - wz, e = 1 - (xx + zz), f = yz + wx, g = xz + wy, h = yz - wx, i2 = 1 - (xx + yy);
         M[o] = a;
         M[o + 1] = b;
@@ -46265,7 +46522,7 @@ vBP = position; vBN = normal;`);
   // src/actor.js
   var BR = 0.12;
   var G2 = 9.81;
-  var T4 = new Float32Array(16);
+  var T5 = new Float32Array(16);
   var PO = [[0.088, -0.022, 0.012], [-0.088, -0.022, 0.012]];
   var H1 = new Float32Array(8);
   var H2 = new Float32Array(8);
@@ -46391,17 +46648,17 @@ vBP = position; vBN = normal;`);
     }
     palm(h, o, i2 = 0) {
       const b = this.body, k = h ? B.RHand : B.LHand, p = this.po[h];
-      qrot(T4, 0, b.D, k * 4, p[0], p[1], p[2]);
-      o[i2] = b.P[k * 3] + T4[0];
-      o[i2 + 1] = b.P[k * 3 + 1] + T4[1];
-      o[i2 + 2] = b.P[k * 3 + 2] + T4[2];
+      qrot(T5, 0, b.D, k * 4, p[0], p[1], p[2]);
+      o[i2] = b.P[k * 3] + T5[0];
+      o[i2 + 1] = b.P[k * 3 + 1] + T5[1];
+      o[i2 + 2] = b.P[k * 3 + 2] + T5[2];
       return o;
     }
     inHand(h, o) {
       const p = this._p || (this._p = new Float32Array(3));
       this.palm(h, p);
-      qrot(T4, 0, this.body.D, (h ? B.RHand : B.LHand) * 4, 0, -1, 0);
-      let x2 = T4[0] * 0.55, y = T4[1] * 0.55 - 0.45, z = T4[2] * 0.55;
+      qrot(T5, 0, this.body.D, (h ? B.RHand : B.LHand) * 4, 0, -1, 0);
+      let x2 = T5[0] * 0.55, y = T5[1] * 0.55 - 0.45, z = T5[2] * 0.55;
       const l = Math.hypot(x2, y, z) || 1;
       o[0] = p[0] + x2 / l * BR;
       o[1] = p[1] + y / l * BR;
@@ -46682,15 +46939,15 @@ vBP = position; vBN = normal;`);
       }
       const b = this.body, D2 = b.D, P = b.P, k = h ? B.RHand : B.LHand, o4 = k * 4, p = this.po[h];
       if (orient > 0 && nx != null) {
-        qrot(T4, 0, D2, o4, 0, -1, 0);
-        const dt = clamp2(T4[0] * nx + T4[1] * ny + T4[2] * nz, -1, 1), u = smooth(0.8, 0.25, dt), m = clamp2(w * orient);
-        T4[12] = D2[o4];
-        T4[13] = D2[o4 + 1];
-        T4[14] = D2[o4 + 2];
-        T4[15] = D2[o4 + 3];
+        qrot(T5, 0, D2, o4, 0, -1, 0);
+        const dt = clamp2(T5[0] * nx + T5[1] * ny + T5[2] * nz, -1, 1), u = smooth(0.8, 0.25, dt), m = clamp2(w * orient);
+        T5[12] = D2[o4];
+        T5[13] = D2[o4 + 1];
+        T5[14] = D2[o4 + 2];
+        T5[15] = D2[o4 + 3];
         if (u < 1) {
-          qbetween(T4, 4, T4[0], T4[1], T4[2], nx, ny, nz);
-          qmul(H1, 0, T4, 4, T4, 12);
+          qbetween(T5, 4, T5[0], T5[1], T5[2], nx, ny, nz);
+          qmul(H1, 0, T5, 4, T5, 12);
         }
         if (u > 0) {
           const ie = (h ? B.RForeArm : B.LForeArm) * 3, is = ie - 3;
@@ -46710,10 +46967,10 @@ vBP = position; vBN = normal;`);
           if (u < 1) qnlerp(H1, 0, H1, 0, H2, 0, u);
           else H1.set(H2.subarray(0, 4));
         }
-        qnlerp(D2, o4, T4, 12, H1, 0, m);
+        qnlerp(D2, o4, T5, 12, H1, 0, m);
       }
-      qrot(T4, 0, D2, o4, p[0], p[1], p[2]);
-      this.armIK(h, x2 - T4[0], y - T4[1], z - T4[2], w);
+      qrot(T5, 0, D2, o4, p[0], p[1], p[2]);
+      this.armIK(h, x2 - T5[0], y - T5[1], z - T5[2], w);
     }
     armIK(h, tx, ty, tz, w = 1) {
       const b = this.body, D2 = b.D, P = b.P, ia = h ? B.RArm : B.LArm, ie = ia + 1, iw = ia + 2, A = this.aA, C = this.aB, sx = P[ia * 3], sy = P[ia * 3 + 1], sz = P[ia * 3 + 2];
@@ -46749,21 +47006,21 @@ vBP = position; vBN = normal;`);
       oz /= ol;
       const x2 = (A * A - C * C + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, A * A - x2 * x2)), kx = dx * x2 + ox * hh, ky = dy * x2 + oy * hh, kz = dz * x2 + oz * hh, fx = dx * d - kx, fy = dy * d - ky, fz = dz * d - kz, a4 = ia * 4, e4 = ie * 4;
       if (far < 1) {
-        qbetween(T4, 0, P[ie * 3] - sx, P[ie * 3 + 1] - sy, P[ie * 3 + 2] - sz, kx, ky, kz);
-        T4[4] = D2[a4];
-        T4[5] = D2[a4 + 1];
-        T4[6] = D2[a4 + 2];
-        T4[7] = D2[a4 + 3];
-        qmul(H1, 0, T4, 0, T4, 4);
+        qbetween(T5, 0, P[ie * 3] - sx, P[ie * 3 + 1] - sy, P[ie * 3 + 2] - sz, kx, ky, kz);
+        T5[4] = D2[a4];
+        T5[5] = D2[a4 + 1];
+        T5[6] = D2[a4 + 2];
+        T5[7] = D2[a4 + 3];
+        qmul(H1, 0, T5, 0, T5, 4);
         const o = b.c.off;
-        T4[4] = D2[e4];
-        T4[5] = D2[e4 + 1];
-        T4[6] = D2[e4 + 2];
-        T4[7] = D2[e4 + 3];
-        qmul(T4, 8, T4, 0, T4, 4);
-        qrot(T4, 12, T4, 8, o[iw * 3], o[iw * 3 + 1], o[iw * 3 + 2]);
-        qbetween(T4, 0, T4[12], T4[13], T4[14], fx, fy, fz);
-        qmul(H1, 4, T4, 0, T4, 8);
+        T5[4] = D2[e4];
+        T5[5] = D2[e4 + 1];
+        T5[6] = D2[e4 + 2];
+        T5[7] = D2[e4 + 3];
+        qmul(T5, 8, T5, 0, T5, 4);
+        qrot(T5, 12, T5, 8, o[iw * 3], o[iw * 3 + 1], o[iw * 3 + 2]);
+        qbetween(T5, 0, T5[12], T5[13], T5[14], fx, fy, fz);
+        qmul(H1, 4, T5, 0, T5, 8);
       }
       if (far > 0) {
         let nx = oy * dz - oz * dy, ny = oz * dx - ox * dz, nz = ox * dy - oy * dx;
@@ -46815,11 +47072,11 @@ vBP = position; vBN = normal;`);
     }
     // 旁邊有人時，前臂不要插進對方身體：沿著對方軀幹表面推開（拿著球的那隻手不動）
     avoidArms(dt) {
-      const N = this.near, V2 = this.av || (this.av = [new Float32Array(3), new Float32Array(3)]), P = this.body.P;
+      const N2 = this.near, V2 = this.av || (this.av = [new Float32Array(3), new Float32Array(3)]), P = this.body.P;
       for (let h = 0; h < 2; h++) {
         const v = V2[h], w = h ? B.RHand : B.LHand, e = w - 1;
         let sx = 0, sy = 0, sz = 0;
-        if (N && N.length && !(this.last[h][6] > 0.3)) for (const q of N) {
+        if (N2 && N2.length && !(this.last[h][6] > 0.3)) for (const q of N2) {
           const M = q.body.P, u = P[w * 3] - P[e * 3], uy = P[w * 3 + 1] - P[e * 3 + 1], uz = P[w * 3 + 2] - P[e * 3 + 2];
           let bd = 9, bx = 0, by = 0, bz = 0;
           for (const t of [0.35, 0.7, 1, 1.35]) {
@@ -46866,9 +47123,9 @@ vBP = position; vBN = normal;`);
         let hit = false;
         for (let j = 0; j < 3; j++) {
           const k4 = (i0 + j) * 4, m = h * 3 + j, r = m * 4;
-          qinvmul(T4, 0, D2, c4, D2, k4);
+          qinvmul(T5, 0, D2, c4, D2, k4);
           if (ok) {
-            const d = Math.abs(T4[0] * R[r] + T4[1] * R[r + 1] + T4[2] * R[r + 2] + T4[3] * R[r + 3]), a = 2 * Math.acos(Math.min(1, d));
+            const d = Math.abs(T5[0] * R[r] + T5[1] * R[r + 1] + T5[2] * R[r + 2] + T5[3] * R[r + 3]), a = 2 * Math.acos(Math.min(1, d));
             let lim;
             W[m] += dt;
             if (ball3) lim = (0.3 + a * 0.24) * n;
@@ -46878,8 +47135,8 @@ vBP = position; vBN = normal;`);
               else if (W[m] < 0.25) lim = a * Math.min(1, (0.45 + W[m] * 2.2) * n);
             }
             if (a > lim) {
-              qnlerp(T4, 0, R, r, T4, 0, lim / a);
-              qmul(D2, k4, D2, c4, T4, 0);
+              qnlerp(T5, 0, R, r, T5, 0, lim / a);
+              qmul(D2, k4, D2, c4, T5, 0);
               hit = true;
               V2[m] = lim / n;
             } else V2[m] = a / n;
@@ -46887,17 +47144,17 @@ vBP = position; vBN = normal;`);
             V2[m] = 0.1;
             W[m] = 9;
           }
-          R[r] = T4[0];
-          R[r + 1] = T4[1];
-          R[r + 2] = T4[2];
-          R[r + 3] = T4[3];
+          R[r] = T5[0];
+          R[r + 1] = T5[1];
+          R[r + 2] = T5[2];
+          R[r + 3] = T5[3];
         }
         if (hit) for (let j = 1; j < 3; j++) {
           const k = i0 + j;
-          qrot(T4, 0, D2, (k - 1) * 4, off[k * 3], off[k * 3 + 1], off[k * 3 + 2]);
-          P[k * 3] = P[k * 3 - 3] + T4[0];
-          P[k * 3 + 1] = P[k * 3 - 2] + T4[1];
-          P[k * 3 + 2] = P[k * 3 - 1] + T4[2];
+          qrot(T5, 0, D2, (k - 1) * 4, off[k * 3], off[k * 3 + 1], off[k * 3 + 2]);
+          P[k * 3] = P[k * 3 - 3] + T5[0];
+          P[k * 3 + 1] = P[k * 3 - 2] + T5[1];
+          P[k * 3 + 2] = P[k * 3 - 1] + T5[2];
         }
       }
       this.arOK = true;
@@ -46922,75 +47179,42 @@ vBP = position; vBN = normal;`);
       if (Math.abs(this.ly) + Math.abs(this.lp) < 0.01) return;
       for (const [j, w] of [[nk, 0.42], [hd, 0.58]]) {
         const a = this.ly * (j === hd ? 1 : w), pch = -this.lp * (j === hd ? 1 : w);
-        qrot(T4, 0, D2, hd * 4, 1, 0, 0);
-        const ax = T4[0], az = T4[2], l = Math.hypot(ax, az) || 1;
-        T4[0] = 0;
-        T4[1] = Math.sin(a / 2);
-        T4[2] = 0;
-        T4[3] = Math.cos(a / 2);
+        qrot(T5, 0, D2, hd * 4, 1, 0, 0);
+        const ax = T5[0], az = T5[2], l = Math.hypot(ax, az) || 1;
+        T5[0] = 0;
+        T5[1] = Math.sin(a / 2);
+        T5[2] = 0;
+        T5[3] = Math.cos(a / 2);
         const s = Math.sin(pch / 2);
-        T4[4] = ax / l * s;
-        T4[5] = 0;
-        T4[6] = az / l * s;
-        T4[7] = Math.cos(pch / 2);
-        qmul(T4, 8, T4, 0, T4, 4);
-        T4[12] = D2[j * 4];
-        T4[13] = D2[j * 4 + 1];
-        T4[14] = D2[j * 4 + 2];
-        T4[15] = D2[j * 4 + 3];
-        qmul(D2, j * 4, T4, 8, T4, 12);
+        T5[4] = ax / l * s;
+        T5[5] = 0;
+        T5[6] = az / l * s;
+        T5[7] = Math.cos(pch / 2);
+        qmul(T5, 8, T5, 0, T5, 4);
+        T5[12] = D2[j * 4];
+        T5[13] = D2[j * 4 + 1];
+        T5[14] = D2[j * 4 + 2];
+        T5[15] = D2[j * 4 + 3];
+        qmul(D2, j * 4, T5, 8, T5, 12);
         qnorm(D2, j * 4);
         if (j === nk) {
           const o = b.c.off;
-          qrot(T4, 0, D2, nk * 4, o[hd * 3], o[hd * 3 + 1], o[hd * 3 + 2]);
-          P[hd * 3] = P[nk * 3] + T4[0];
-          P[hd * 3 + 1] = P[nk * 3 + 1] + T4[1];
-          P[hd * 3 + 2] = P[nk * 3 + 2] + T4[2];
+          qrot(T5, 0, D2, nk * 4, o[hd * 3], o[hd * 3 + 1], o[hd * 3 + 2]);
+          P[hd * 3] = P[nk * 3] + T5[0];
+          P[hd * 3 + 1] = P[nk * 3 + 1] + T5[1];
+          P[hd * 3 + 2] = P[nk * 3 + 2] + T5[2];
         }
       }
     }
   };
 
   // src/suit.js
-  function faceRig(c, o = {}) {
-    const P = c.geo0.attributes.position.array, n = P.length / 3, jy = (k2) => c.jp[k2 * 3 + 1], k = c.H / 1.8, hy = jy(B.Head), my = hy + (o.mouth || 0.066) * k;
-    let face = null;
-    if (o.smile) {
-      face = new Float32Array(P);
-      for (let i2 = 0; i2 < n; i2++) {
-        const x2 = P[i2 * 3], y = P[i2 * 3 + 1], z = P[i2 * 3 + 2];
-        if (z < 0.03 * k || y < hy || y > hy + 0.15 * k) continue;
-        const sg = x2 < 0 ? -1 : 1, ax = Math.abs(x2), g1 = Math.exp(-(((ax - 0.025 * k) / (0.0115 * k)) ** 2 + ((y - my) / (95e-4 * k)) ** 2)), g2 = Math.exp(-(((ax - 0.038 * k) / (0.015 * k)) ** 2 + ((y - my - 0.02 * k) / (0.014 * k)) ** 2)), m1 = Math.exp(-((ax / (0.014 * k)) ** 2 + ((y - my + 2e-3 * k) / (7e-3 * k)) ** 2));
-        face[i2 * 3] += sg * (28e-4 * g1 + 8e-4 * g2) * k * o.smile;
-        face[i2 * 3 + 1] += (58e-4 * g1 + 26e-4 * g2 - 12e-4 * m1) * k * o.smile;
-        face[i2 * 3 + 2] += (-12e-4 * g1 + 2e-3 * g2) * k * o.smile;
-      }
-    }
-    const mo = { value: new Vector4(0, my, 0.0165 * k, o.teeth ? 0 : 1) }, jaw = new Float32Array(n);
-    for (let i2 = 0; i2 < n; i2++) {
-      const x2 = P[i2 * 3], y = P[i2 * 3 + 1] - my, z = P[i2 * 3 + 2];
-      if (z < 0.025 * k || y > 4e-3 * k || y < -0.06 * k) continue;
-      jaw[i2] = Math.exp(-((x2 / (0.036 * k)) ** 2)) * smooth(3e-3 * k, -4e-3 * k, y) * (1 - 0.55 * smooth(-0.02 * k, -0.055 * k, y));
-    }
-    const aj = new BufferAttribute(jaw, 1), ap = face && new BufferAttribute(face, 3);
-    return { mouth: mo, k, wear(g, hide) {
-      const a = g.index.array, r = [];
-      for (let f = 0; f < a.length; f += 3) if (hide[a[f]] + hide[a[f + 1]] + hide[a[f + 2]] < 2) r.push(a[f], a[f + 1], a[f + 2]);
-      const q = new BufferGeometry();
-      for (const x2 in g.attributes) q.setAttribute(x2, g.attributes[x2]);
-      q.setAttribute("aJaw", aj);
-      if (ap) q.setAttribute("position", ap);
-      q.setIndex(r);
-      q.boundingSphere = g.boundingSphere;
-      return q;
-    } };
-  }
   function makeHeadset() {
-    const P = [], N = [], C = [], I = [];
+    const P = [], N2 = [], C = [], I = [];
     const put = (g2, c) => {
       const p = g2.attributes.position.array, q = g2.attributes.normal.array, b = P.length / 3;
       P.push(...p);
-      N.push(...q);
+      N2.push(...q);
       for (let i2 = 0; i2 < p.length / 3; i2++) C.push(...c);
       for (const i2 of g2.index.array) I.push(i2 + b);
     };
@@ -47007,25 +47231,10 @@ vBP = position; vBN = normal;`);
     put(new SphereGeometry(0.0135, 12, 10).translate(0.016, -0.1, 0.118), [0.03, 0.03, 0.035]);
     const g = new BufferGeometry();
     g.setAttribute("position", new Float32BufferAttribute(P, 3));
-    g.setAttribute("normal", new Float32BufferAttribute(N, 3));
+    g.setAttribute("normal", new Float32BufferAttribute(N2, 3));
     g.setAttribute("color", new Float32BufferAttribute(C, 3));
     g.setIndex(I);
     return g;
-  }
-  function mouthMat(m, mo, cut) {
-    const old = m.onBeforeCompile;
-    m.onBeforeCompile = (s) => {
-      old(s);
-      s.uniforms.uMo = mo;
-      s.uniforms.uCut = { value: cut };
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aJaw; uniform vec4 uMo;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.y -= aJaw * uMo.x; transformed.z -= aJaw * uMo.x * .3;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uMo; uniform float uCut;").replace("diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);", `diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);
-      if (clo > .5 && vBP.y > uCut) discard;   // \u539F\u672C\u7684\u7403\u8863\u3001\u88C1\u5224\u670D\u4E0A\u534A\u8EAB\u4E0D\u756B\uFF08\u7A7F\u7684\u662F\u897F\u88DD\uFF09
-      if (uMo.w > .5 && vBP.z > .03 && uMo.x > .0004) { float ex = vBP.x / uMo.z, ey = (vBP.y - uMo.y) / .0042, e = ex * ex + ey * ey, op = smoothstep(.0008, .0035, uMo.x); vec3 mc = mix(vec3(.10, .025, .025), vec3(.60, .56, .51), smoothstep(-.05, .22, ey) * (1. - smoothstep(.5, .85, abs(ex))) * smoothstep(.0022, .0042, uMo.x)); diffuseColor.rgb = mix(diffuseColor.rgb, mc, (1. - smoothstep(.45, 1., e)) * op); }`);
-    };
-    const kk = m.customProgramCacheKey;
-    m.customProgramCacheKey = () => kk() + "mo";
-    m.needsUpdate = true;
   }
 
   // src/tailor.js
@@ -47040,13 +47249,13 @@ vBP = position; vBN = normal;`);
     return [a[0] / l, a[1] / l, a[2] / l];
   };
   var mix3 = (a, b, t) => [lerp2(a[0], b[0], t), lerp2(a[1], b[1], t), lerp2(a[2], b[2], t)];
-  function table(T5, x2) {
-    if (x2 <= T5[0][0]) return T5[0].slice(1);
-    const n = T5.length;
-    if (x2 >= T5[n - 1][0]) return T5[n - 1].slice(1);
+  function table(T6, x2) {
+    if (x2 <= T6[0][0]) return T6[0].slice(1);
+    const n = T6.length;
+    if (x2 >= T6[n - 1][0]) return T6[n - 1].slice(1);
     let i2 = 0;
-    while (x2 > T5[i2 + 1][0]) i2++;
-    const a = T5[Math.max(0, i2 - 1)], b = T5[i2], c = T5[i2 + 1], d = T5[Math.min(n - 1, i2 + 2)], h = c[0] - b[0], u = (x2 - b[0]) / h, o = [];
+    while (x2 > T6[i2 + 1][0]) i2++;
+    const a = T6[Math.max(0, i2 - 1)], b = T6[i2], c = T6[i2 + 1], d = T6[Math.min(n - 1, i2 + 2)], h = c[0] - b[0], u = (x2 - b[0]) / h, o = [];
     for (let j = 1; j < b.length; j++) {
       const s = (c[j] - b[j]) / h, s0 = i2 > 0 ? (b[j] - a[j]) / (b[0] - a[0]) : s, s1 = i2 < n - 2 ? (d[j] - c[j]) / (d[0] - c[0]) : s, m0 = s * s0 <= 0 ? 0 : 2 * s * s0 / (s + s0), m1 = s * s1 <= 0 ? 0 : 2 * s * s1 / (s + s1), u2 = u * u, u3 = u2 * u;
       o.push((2 * u3 - 3 * u2 + 1) * b[j] + (u3 - 2 * u2 + u) * h * m0 + (-2 * u3 + 3 * u2) * c[j] + (u3 - u2) * h * m1);
@@ -47157,15 +47366,15 @@ vBP = position; vBN = normal;`);
           jw.push(e[a] ? e[a][1] / s : 0);
         }
       }
-      const N2 = new Float32Array(Q2.length * 3), w = C + 1, tri = (a, b, d) => {
+      const N3 = new Float32Array(Q2.length * 3), w = C + 1, tri = (a, b, d) => {
         if (o2.flip) [b, d] = [d, b];
         const n = cross(sub(Q2[b].p, Q2[a].p), sub(Q2[d].p, Q2[a].p));
         if (len(n) < 1e-12) return;
         idx.push(b0 + a, b0 + b, b0 + d);
         for (const i2 of [a, b, d]) {
-          N2[i2 * 3] += n[0];
-          N2[i2 * 3 + 1] += n[1];
-          N2[i2 * 3 + 2] += n[2];
+          N3[i2 * 3] += n[0];
+          N3[i2 * 3 + 1] += n[1];
+          N3[i2 * 3 + 2] += n[2];
         }
       };
       for (let i2 = 0; i2 < R; i2++) for (let j = 0; j < C; j++) {
@@ -47175,10 +47384,10 @@ vBP = position; vBN = normal;`);
       }
       if (o2.wrap) for (let i2 = 0; i2 <= R; i2++) {
         const a = i2 * w, b = a + C;
-        for (let k = 0; k < 3; k++) N2[a * 3 + k] = N2[b * 3 + k] = N2[a * 3 + k] + N2[b * 3 + k];
+        for (let k = 0; k < 3; k++) N3[a * 3 + k] = N3[b * 3 + k] = N3[a * 3 + k] + N3[b * 3 + k];
       }
       for (let i2 = 0; i2 < Q2.length; i2++) {
-        const n = unit([N2[i2 * 3], N2[i2 * 3 + 1], N2[i2 * 3 + 2]]);
+        const n = unit([N3[i2 * 3], N3[i2 * 3 + 1], N3[i2 * 3 + 2]]);
         nor.push(...n);
       }
     }
@@ -47315,8 +47524,8 @@ vBP = position; vBN = normal;`);
         sheet(3, 8, (u, q) => ({ p: front(px2 + lerp2(-0.034, 0.034, q) * kw, pv + 6e-3 + u * (0.018 + 5e-3 * Math.sin(q * 9.5)) + lerp2(-4e-3, 6e-3, q), 4e-3 + 2e-3 * Math.sin(q * 12)), c: dim(sq, 0.8 + 0.2 * u), w: torsoW(px2, pv), t: [q, u, 3] }));
       }
     }
-    const N = pos.length / 3, rest = new Float32Array(N * 3), rn = new Float32Array(N * 3), I = new Uint8Array(ji), Wt = new Float32Array(jw), m = new Float32Array(12);
-    for (let i2 = 0; i2 < N; i2++) {
+    const N2 = pos.length / 3, rest = new Float32Array(N2 * 3), rn = new Float32Array(N2 * 3), I = new Uint8Array(ji), Wt = new Float32Array(jw), m = new Float32Array(12);
+    for (let i2 = 0; i2 < N2; i2++) {
       m.fill(0);
       for (let a = 0; a < 4; a++) {
         const w = Wt[i2 * 4 + a];
@@ -47367,11 +47576,20 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
       const x2 = L0[i2 * 3], v = L0[i2 * 3 + 1], z = L0[i2 * 3 + 2], r = Math.hypot(x2, z), al = Math.atan2(x2, z), out = r > neckR(al) * 1.045 + 2e-3, vt = TI ? 0.06 : lerp2(0.094, inTop, 0.5 + 0.5 * Math.cos(al)) + (o.high || 0) - 0.014;
       hide[i2] = h > 0.3 || hd > 0.85 ? 0 : a > 0.5 ? 1 : v < -0.44 ? 0 : v < vt || v < 0.138 && out && (z < 0.02 || v < 0.09) ? 1 : 0;
     }
-    return { geo: G3, mat: mt, n: N, t: idx.length / 3, hide, nk, kw, kh, kd };
+    return { geo: G3, mat: mt, n: N2, t: idx.length / 3, hide, nk, kw, kh, kd };
   }
   function solve(m, x2, y, z) {
     const a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i2 = m[8], D2 = a * (e * i2 - f * h) - d * (b * i2 - c * h) + g * (b * f - c * e);
     return [(x2 * (e * i2 - f * h) - d * (y * i2 - z * h) + g * (y * f - z * e)) / D2, (a * (y * i2 - z * h) - x2 * (b * i2 - c * h) + g * (b * z - c * y)) / D2, (a * (e * z - f * y) - d * (b * z - c * y) + x2 * (b * f - c * e)) / D2];
+  }
+  function trimBody(g, hide) {
+    const a = g.index.array, r = [];
+    for (let f = 0; f < a.length; f += 3) if (hide[a[f]] + hide[a[f + 1]] + hide[a[f + 2]] < 2) r.push(a[f], a[f + 1], a[f + 2]);
+    const q = new BufferGeometry();
+    for (const x2 in g.attributes) q.setAttribute(x2, g.attributes[x2]);
+    q.setIndex(r);
+    q.boundingSphere = g.boundingSphere;
+    return q;
   }
 
   // src/roster.js
@@ -47436,7 +47654,7 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
     g.textAlign = "center";
     g.textBaseline = "alphabetic";
     g.lineJoin = "round";
-    const F2 = '"Avenir Next Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow","Helvetica Neue",Impact,"Arial Black",Arial,sans-serif', T5 = (t2, x2, y, size, maxW, lw, sp = 0) => {
+    const F2 = '"Avenir Next Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow","Helvetica Neue",Impact,"Arial Black",Arial,sans-serif', T6 = (t2, x2, y, size, maxW, lw, sp = 0) => {
       g.font = `900 ${size}px ${F2}`;
       if ("letterSpacing" in g) g.letterSpacing = sp + "px";
       const w = g.measureText(t2).width, k = Math.min(1, maxW / w);
@@ -47452,10 +47670,10 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
       g.fillText(t2, 0, 0);
       g.restore();
     };
-    T5(city, 256, 150, 92, 330, 6, 4);
-    T5(String(num), 256, 372, 230, 260, 12);
-    T5(name, 768, 112, 84, 330, 5, 6);
-    T5(String(num), 768, 420, 330, 330, 14);
+    T6(city, 256, 150, 92, 330, 6, 4);
+    T6(String(num), 256, 372, 230, 260, 12);
+    T6(name, 768, 112, 84, 330, 5, 6);
+    T6(String(num), 768, 420, 330, 330, 14);
     if (old) {
       old.needsUpdate = true;
       return old;
@@ -47533,14 +47751,14 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
       g.beginPath();
       g.arc(150, -205, 62, 0, 7);
       g.fill();
-      const T5 = "FORMOSA HOOPS \xB7 TAIWAN \xB7 ";
+      const T6 = "FORMOSA HOOPS \xB7 TAIWAN \xB7 ";
       g.font = `900 92px ${FONT}`;
-      const n = T5.length;
+      const n = T6.length;
       for (let i2 = 0; i2 < n; i2++) {
         g.save();
         g.rotate(i2 / n * Math.PI * 2 - Math.PI * 0.47);
         g.translate(0, -400);
-        g.fillText(T5[i2], 0, 0);
+        g.fillText(T6[i2], 0, 0);
         g.restore();
       }
       g.restore();
@@ -48870,6 +49088,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   // src/voice.json
   var voice_default = { n: ["\u9673\u51A0\u5EF7", "\u6797\u5B50\u6046", "\u9EC3\u67CF\u52F3", "\u5F35\u80B2\u8AA0", "\u5433\u627F\u7FF0", "\u8521\u5B97\u4F51", "\u8A31\u5BB6\u8C6A", "\u912D\u51F1\u6587", "\u8B1D\u6771\u9716", "\u9AD8\u58EB\u5091", "\u674E\u4FCA\u9038", "\u738B\u6D69\u5B87", "\u5289\u5FD7\u9060", "\u694A\u632F\u90A6", "\u8D99\u93AE\u96C4", "\u5468\u5F65\u5EF7", "\u5F90\u7D39\u5B89", "\u5B6B\u7ACB\u7FA4", "\u99AC\u7DAD\u4E2D", "\u80E1\u5929\u4F51"], t: ["\u53F0\u5317\u968A", "\u9AD8\u96C4\u968A"], N: { bring: "{n}\u5E36\u7403\u63A8\u9032\u3002", half: "{n}\u904B\u7403\u904E\u534A\u5834\u3002", to: "\u4EA4\u7D66{n}\u3002", drive: "{n}\u5207\u5165\uFF01", up3: "{n}\uFF0C\u4E09\u5206\u51FA\u624B\uFF01", up2: "{n}\uFF0C\u6025\u505C\u8DF3\u6295\uFF01", in3: "\u9032\u5566\uFF01\uFF01{n}\uFF0C\u4E09\u5206\u7403\uFF01\uFF01", in3b: "{n}\uFF01\u4E09\u5206\u547D\u4E2D\uFF01\uFF01", in2: "{n}\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01", lay: "{n}\uFF0C\u4E0A\u7C43\u5F97\u624B\uFF01", dunk: "{n}\uFF01\uFF01\u704C\u7C43\u5566\uFF01\uFF01\uFF01", blk: "{n}\uFF01\u5927\u706B\u934B\uFF01\uFF01\uFF01", stl: "{n}\uFF0C\u6284\u5230\u7403\u4E86\uFF01", reb: "{n}\u6293\u4E0B\u7C43\u677F\u3002", oreb: "{n}\u6436\u5230\u9032\u653B\u7C43\u677F\uFF01", ft: "{n}\u7AD9\u4E0A\u7F70\u7403\u7DDA\u3002", foul: "{n}\u72AF\u898F\u3002", hot: "{n}\u4ECA\u5929\u624B\u611F\u592A\u71D9\u4E86\uFF01\uFF01", pt10: "{n}\u4ECA\u5929\u5DF2\u7D93\u62FF\u4E0B\u5169\u4F4D\u6578\u5F97\u5206\uFF01" }, T: { lead: "{t}\u53D6\u5F97\u9818\u5148\uFF01", run: "{t}\u6253\u51FA\u4E00\u6CE2\u653B\u52E2\uFF01", ten: "{t}\u628A\u5DEE\u8DDD\u62C9\u958B\u5230\u5169\u4F4D\u6578\u4E86\uFF01", win: "\u6BD4\u8CFD\u7D50\u675F\uFF01\uFF01{t}\u8D0F\u4E86\uFF01\uFF01", grats: "\u606D\u559C{t}\uFF0C\u62FF\u4E0B\u4ECA\u665A\u7684\u52DD\u5229\uFF01", to: "{t}\u8ACB\u6C42\u66AB\u505C\u3002", ball: "{t}\u7403\u6B0A\u3002", sub: "{t}\u63DB\u4EBA\u3002", zone: "{t}\u6539\u6253\u5340\u57DF\u806F\u9632\u3002", man: "{t}\u6539\u6253\u4EBA\u76EF\u4EBA\u9632\u5B88\u3002", press: "{t}\u5168\u5834\u7DCA\u8FEB\u76EF\u4EBA\uFF01" }, G: { open: ["\u5404\u4F4D\u89C0\u773E\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u53F0\u5317\u968A\uFF0C\u8FCE\u6230\uFF0C\u9AD8\u96C4\u968A\uFF01", "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u7403\u5834\u5EA7\u7121\u865B\u5E2D\uFF0C\u53F0\u5317\u548C\u9AD8\u96C4\u7684\u5C0D\u6C7A\uFF0C\u99AC\u4E0A\u958B\u59CB\uFF01"], intro: ["\u96D9\u65B9\u5148\u767C\u7403\u54E1\uFF0C\u5DF2\u7D93\u5C31\u4F4D\u3002"], tip: ["\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\u3002"], tipgo: ["\u88C1\u5224\u628A\u7403\u62CB\u8D77\uFF0C\u6BD4\u8CFD\u958B\u59CB\uFF01"], q1: ["\u7B2C\u4E00\u7BC0\u3002"], q2: ["\u7B2C\u4E8C\u7BC0\u6BD4\u8CFD\u958B\u59CB\u3002"], q3: ["\u6613\u7C43\u518D\u6230\uFF0C\u7B2C\u4E09\u7BC0\u958B\u59CB\u3002"], q4: ["\u7B2C\u56DB\u7BC0\uFF0C\u6C7A\u52DD\u7BC0\u4F86\u4E86\uFF01"], ot: ["\u9032\u5165\u5EF6\u9577\u8CFD\uFF01\u6BD4\u8CFD\u9084\u6C92\u6709\u7D50\u675F\uFF01"], e1: ["\u7B2C\u4E00\u7BC0\u6BD4\u8CFD\u7D50\u675F\u3002"], e2: ["\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u96D9\u65B9\u5148\u56DE\u4F11\u606F\u5BA4\u3002"], e3: ["\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u52DD\u8CA0\u9084\u5F88\u96E3\u8AAA\u3002"], e4: ["\u56DB\u7BC0\u6253\u5B8C\uFF0C\u96D9\u65B9\u5E73\u624B\uFF01\uFF01\u8981\u6253\u5EF6\u9577\u8CFD\u5566\uFF01\uFF01"], clutch: ["\u6BD4\u8CFD\u9032\u5165\u95DC\u9375\u6642\u523B\uFF01", "\u6700\u5F8C\u95DC\u982D\uFF0C\u6BCF\u4E00\u7403\u90FD\u5F88\u91CD\u8981\uFF01"], last10: ["\u6642\u9593\u4E0D\u591A\u4E86\uFF0C\u53EA\u5269\u6700\u5F8C\u5341\u79D2\uFF01"], tie: ["\u8FFD\u5E73\u4E86\uFF01\u96D9\u65B9\u6253\u6210\u5E73\u624B\uFF01"], close: ["\u73FE\u5728\u53EA\u5DEE\u4E00\u7403\u4E86\uFF01"], back: ["\u6BD4\u5206\u8D8A\u8FFD\u8D8A\u8FD1\u4E86\uFF01"], in3: ["\u9032\u5566\uFF01\uFF01\uFF01\u4E09\u5206\u7403\uFF01\uFF01", "\u4E09\u5206\u547D\u4E2D\uFF01\uFF01\u592A\u6E96\u4E86\uFF01\uFF01", "\u7A7A\u5FC3\u5165\u7DB2\uFF01\uFF01\u6F02\u4EAE\u7684\u4E09\u5206\uFF01", "\u53C8\u662F\u4E00\u8A18\u4E09\u5206\u7403\uFF01\uFF01\u64CB\u4E0D\u4F4F\u554A\uFF01\uFF01"], deep: ["\u9019\u9EBC\u9060\u4E5F\u6562\u6295\uFF01\u9032\u5566\uFF01\uFF01\uFF01", "\u8D85\u9060\u8DDD\u96E2\u7684\u4E09\u5206\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01"], buzz: ["\u58D3\u54E8\u7403\uFF01\uFF01\uFF01\u9032\u5566\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], win3: ["\u9032\u5566\uFF01\uFF01\uFF01\u9006\u8F49\u5566\uFF01\uFF01\uFF01\u5168\u5834\u90FD\u760B\u4E86\uFF01\uFF01\uFF01"], in2: ["\u4E2D\u8DDD\u96E2\uFF0C\u9032\u4E86\uFF01", "\u9019\u7403\u7A69\u7A69\u547D\u4E2D\uFF01", "\u5169\u5206\u5230\u624B\uFF01"], fade: ["\u5F8C\u4EF0\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01"], step: ["\u5F8C\u64A4\u6B65\uFF0C\u62C9\u958B\u7A7A\u9593\uFF0C\u9032\u4E86\uFF01"], hook: ["\u5C0F\u52FE\u5C04\uFF0C\u5F97\u5206\uFF01"], float: ["\u62CB\u6295\uFF0C\u9032\u4E86\uFF01"], lay: ["\u8F15\u9B06\u653E\u9032\uFF0C\u5F97\u5206\uFF01", "\u5207\u9032\u53BB\u4E86\uFF0C\u5169\u5206\uFF01", "\u6F02\u4EAE\u7684\u4E0A\u7C43\uFF01"], rev: ["\u53CD\u624B\u4E0A\u7C43\uFF01\uFF01\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01"], euro: ["\u6B50\u6D32\u6B65\uFF01\u9583\u904E\u9632\u5B88\uFF01\u9032\u5566\uFF01\uFF01"], clu: ["\u7A7A\u4E2D\u62C9\u7AFF\uFF01\uFF01\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01"], tough: ["\u9802\u8457\u9632\u5B88\u786C\u662F\u628A\u7403\u653E\u9032\u4E86\uFF01\uFF01"], d_one: ["\u55AE\u624B\u7206\u6263\uFF01\uFF01\uFF01", "\u8D77\u98DB\uFF01\uFF01\uFF01\u55AE\u624B\u704C\u9032\u53BB\u4E86\uFF01\uFF01\uFF01"], d_two: ["\u96D9\u624B\u66B4\u6263\uFF01\uFF01\uFF01", "\u91CD\u91CD\u5730\u704C\u9032\u53BB\uFF01\uFF01\uFF01\u7C43\u6846\u90FD\u5728\u6643\uFF01\uFF01\uFF01"], d_windmill: ["\u5927\u98A8\u8ECA\u704C\u7C43\uFF01\uFF01\uFF01\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01"], d_360: ["\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], d_reverse: ["\u53CD\u624B\u704C\u7C43\uFF01\uFF01\uFF01\u592A\u5E25\u4E86\uFF01\uFF01\uFF01"], oop: ["\u7A7A\u4E2D\u63A5\u529B\uFF01\uFF01\uFF01\uFF01\u704C\u9032\u53BB\u5566\uFF01\uFF01\uFF01"], wow: ["\u54C7\uFF01\uFF01\uFF01\u9019\u7403\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01", "\u5168\u5834\u90FD\u7AD9\u8D77\u4F86\u4E86\uFF01\uFF01\uFF01"], and1: ["\u9032\u7B97\uFF01\uFF01\u9084\u8981\u52A0\u7F70\uFF01\uFF01", "\u6253\u9032\u5566\uFF01\uFF01\uFF01\u9084\u6709\u4E00\u7F70\uFF01\uFF01"], miss: ["\u6C92\u9032\uFF01", "\u5F48\u6846\u800C\u51FA\uFF01", "\u54CE\u5440\uFF0C\u5DEE\u4E00\u9EDE\uFF01", "\u6C92\u6709\u547D\u4E2D\u3002", "\u6253\u9435\u4E86\uFF01"], air: ["\u554A\uFF0C\u9EB5\u5305\u7403\uFF01\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"], dmiss: ["\u704C\u7C43\u5931\u624B\uFF01\u7403\u6C92\u9032\uFF01"], blk: ["\u5927\u706B\u934B\uFF01\uFF01\uFF01", "\u84CB\u6389\u4E86\uFF01\uFF01\uFF01", "\u60F3\u90FD\u5225\u60F3\uFF01\uFF01\uFF01"], stl: ["\u6284\u622A\uFF01\uFF01", "\u7403\u88AB\u6284\u8D70\u4E86\uFF01"], int: ["\u50B3\u7403\u88AB\u6514\u622A\u4E86\uFF01"], tov: ["\u5931\u8AA4\u4E86\uFF01"], fast: ["\u5FEB\u653B\u6A5F\u6703\uFF01", "\u6253\u5FEB\u653B\uFF0C\u524D\u9762\u6C92\u6709\u4EBA\uFF01"], reb: ["\u9632\u5B88\u7C43\u677F\u3002", "\u7C43\u677F\u88AB\u4FDD\u8B77\u4E0B\u4F86\u4E86\u3002"], oreb: ["\u9032\u653B\u7C43\u677F\uFF01\u9084\u6709\u6A5F\u6703\uFF01", "\u4E8C\u6CE2\u9032\u653B\uFF01"], ankle: ["\u6643\u5012\u4E86\uFF01\uFF01\uFF01\u9632\u5B88\u7684\u4EBA\u76F4\u63A5\u5750\u5728\u5730\u4E0A\uFF01\uFF01\uFF01"], shook: ["\u6F02\u4EAE\u7684\u8B8A\u5411\uFF0C\u628A\u4EBA\u6643\u958B\u4E86\uFF01"], cross: ["\u4E00\u500B\u8B8A\u5411\u63DB\u624B\uFF01"], legs: ["\u80EF\u4E0B\u904B\u7403\uFF01"], behind: ["\u80CC\u5F8C\u904B\u7403\uFF01"], spin: ["\u8F49\u8EAB\u904E\u4EBA\uFF01"], hesi: ["\u505C\u9813\u4E86\u4E00\u4E0B\uFF0C\u518D\u52A0\u901F\uFF01"], stepb: ["\u5F8C\u64A4\u6B65\uFF01"], dream: ["\u5922\u5E7B\u8173\u6B65\uFF01"], post: ["\u4F4E\u4F4D\u80CC\u6253\u3002"], pnr: ["\u64CB\u62C6\u914D\u5408\u3002"], swing: ["\u7403\u5728\u5916\u7DDA\u50B3\u5C0E\u3002", "\u5C0B\u627E\u6A5F\u6703\u3002", "\u518D\u50B3\u51FA\u4F86\u3002"], sc5: ["\u9032\u653B\u6642\u9593\u5269\u4E0B\u4E94\u79D2\uFF01", "\u6642\u9593\u5FEB\u5230\u4E86\uFF0C\u8981\u8D95\u5FEB\u51FA\u624B\uFF01"], tight: ["\u9632\u5B88\u8CBC\u5F97\u975E\u5E38\u7DCA\u3002"], pull: ["\u6025\u505C\uFF0C\u51FA\u624B\uFF01"], open3: ["\u5916\u7DDA\u6709\u7A7A\u6A94\uFF01"], look: ["\u6211\u5011\u4F86\u770B\u770B\uFF0C\u9019\u4E00\u6CE2\u8981\u600E\u9EBC\u6253\u3002", "\u7403\u56DE\u5230\u5F27\u9802\uFF0C\u91CD\u65B0\u7D44\u7E54\u3002", "\u9032\u653B\u65B9\u4E0D\u6025\uFF0C\u6162\u6162\u627E\u6A5F\u6703\u3002"], fill: ["\u96D9\u65B9\u4F60\u4F86\u6211\u5F80\uFF0C\u6253\u5F97\u975E\u5E38\u6FC0\u70C8\u3002", "\u73FE\u5834\u7684\u6C23\u6C1B\u975E\u5E38\u71B1\u70C8\u3002", "\u9019\u5834\u6BD4\u8CFD\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], out: ["\u7403\u51FA\u754C\u4E86\u3002", "\u51FA\u754C\u3002"], v24: ["\u4E8C\u5341\u56DB\u79D2\u9055\u4F8B\uFF01"], v8: ["\u516B\u79D2\u9055\u4F8B\uFF0C\u6C92\u6709\u904E\u534A\u5834\u3002"], vback: ["\u56DE\u5834\u9055\u4F8B\u3002"], v3: ["\u4E09\u79D2\u9055\u4F8B\u3002"], v5: ["\u4E94\u79D2\u9055\u4F8B\u3002"], v5p: ["\u80CC\u8EAB\u904B\u7403\u4E94\u79D2\u9055\u4F8B\u3002"], vtrav: ["\u8D70\u6B65\u9055\u4F8B\u3002"], vft: ["\u7F70\u7403\u5341\u79D2\u9055\u4F8B\u3002"], goal: ["\u59A8\u7919\u4E2D\u7C43\uFF01\u9032\u7403\u7B97\uFF01"], fshot: ["\u6295\u7C43\u72AF\u898F\u3002", "\u51FA\u624B\u7684\u6642\u5019\u88AB\u6253\u5230\u4E86\u3002"], freach: ["\u6253\u624B\u72AF\u898F\u3002"], fblock: ["\u963B\u64CB\u72AF\u898F\u3002"], floose: ["\u6436\u7C43\u677F\u7684\u6642\u5019\u72AF\u898F\u4E86\u3002"], foff: ["\u9032\u653B\u72AF\u898F\uFF01"], fd3: ["\u9632\u5B88\u4E09\u79D2\uFF0C\u7F70\u6280\u8853\u72AF\u898F\u4E00\u7403\u3002"], f6: ["\u516D\u6B21\u72AF\u898F\uFF0C\u7562\u696D\u4E86\uFF0C\u5FC5\u9808\u96E2\u5834\u3002"], bonus: ["\u52A0\u7F70\u72C0\u614B\uFF0C\u8981\u7F70\u7403\u3002"], f5: ["\u5DF2\u7D93\u7B2C\u4E94\u6B21\u72AF\u898F\u4E86\uFF0C\u8981\u5C0F\u5FC3\u3002"], ft1: ["\u7F70\u7403\u4E00\u6B21\u3002"], ft2: ["\u7F70\u7403\u5169\u6B21\u3002"], ft3: ["\u7F70\u7403\u4E09\u6B21\u3002"], ftin: ["\u7F70\u9032\u4E86\u3002", "\u7F70\u7403\u547D\u4E2D\u3002"], ftout: ["\u7F70\u7403\u6C92\u9032\u3002", "\u9019\u4E00\u7F70\u5F48\u51FA\u4F86\u4E86\u3002"], to_end: ["\u66AB\u505C\u7D50\u675F\uFF0C\u6BD4\u8CFD\u7E7C\u7E8C\u3002"], resume: ["\u6BD4\u8CFD\u7E7C\u7E8C\u9032\u884C\u3002"], ib: ["\u6E96\u5099\u767C\u7403\u3002"], ibhint: ["\u7531\u4F60\u767C\u7403\uFF0C\u9EDE\u4E00\u4E0B\u968A\u53CB\u5C31\u80FD\u50B3\u7D66\u4ED6\u3002"], c3go: ["\u4E09\u5206\u5927\u8CFD\uFF0C\u8A08\u6642\u516D\u5341\u79D2\uFF0C\u958B\u59CB\uFF01"], c3ball: ["\u5F69\u7403\u547D\u4E2D\uFF01\uFF01\u52A0\u5169\u5206\uFF01"], c3end: ["\u6642\u9593\u5230\uFF01\u4E09\u5206\u5927\u8CFD\u7D50\u675F\u3002"], cdgo: ["\u704C\u7C43\u5927\u8CFD\uFF0C\u4E00\u5171\u6709\u4E09\u6B21\u6A5F\u6703\uFF01"], cdfar: ["\u592A\u9060\u4E86\uFF0C\u518D\u9760\u8FD1\u4E00\u9EDE\u3002"], go: ["\u958B\u59CB\uFF01"], sty: ["\u55AE\u624B\u704C\u7C43\u3002", "\u96D9\u624B\u66B4\u6263\u3002", "\u5927\u98A8\u8ECA\u704C\u7C43\u3002", "\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\u3002", "\u53CD\u624B\u704C\u7C43\u3002"], prac: ["\u81EA\u7531\u7DF4\u7FD2\uFF0C\u6295\u7C43\u3001\u904B\u7403\u3001\u704C\u7C43\u90FD\u53EF\u4EE5\uFF0C\u7403\u6703\u81EA\u52D5\u56DE\u5230\u4F60\u624B\u4E0A\u3002"], good: ["\u5F88\u597D\uFF01", "\u6F02\u4EAE\uFF01", "\u505A\u5F97\u597D\uFF01"], perfect: ["\u5B8C\u7F8E\u51FA\u624B\uFF01"], k3: ["\u9019\u500B\u624B\u611F\uFF0C\u771F\u7684\u662F\u64CB\u4E0D\u4F4F\uFF01", "\u9632\u5B88\u7684\u4EBA\u96E2\u592A\u9060\u4E86\uFF0C\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\u554A\uFF01", "\u51FA\u624B\u7684\u7BC0\u594F\u975E\u5E38\u6F02\u4EAE\uFF01"], kd: ["\u9019\u500B\u5F48\u8DF3\u529B\uFF0C\u592A\u9A5A\u4EBA\u4E86\uFF01\uFF01", "\u6574\u500B\u7C43\u6846\u90FD\u5728\u6416\u554A\uFF01\uFF01"], kb: ["\u6642\u9593\u9EDE\u6293\u5F97\u592A\u6E96\u4E86\uFF01\uFF01", "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u628A\u5C0D\u624B\u7684\u6C23\u52E2\u5168\u90E8\u6253\u6389\u4E86\uFF01\uFF01"], ks: ["\u9019\u500B\u50B3\u7403\u592A\u5927\u610F\u4E86\uFF01", "\u4ED6\u7684\u624B\u771F\u7684\u5F88\u5FEB\uFF01"], kl: ["\u7981\u5340\u6C92\u6709\u4EBA\u88DC\u9632\u554A\uFF01", "\u7B2C\u4E00\u6B65\u592A\u5FEB\u4E86\uFF0C\u5B8C\u5168\u8DDF\u4E0D\u4E0A\uFF01"], km: ["\u51FA\u624B\u6709\u9EDE\u6025\u4E86\u3002", "\u9019\u4E00\u7403\uFF0C\u5176\u5BE6\u53EF\u4EE5\u518D\u591A\u50B3\u4E00\u6B21\u3002"], kf: ["\u9019\u500B\u72AF\u898F\u4E0D\u592A\u8070\u660E\u3002", "\u624B\u771F\u7684\u6253\u5230\u4E86\uFF0C\u6C92\u8A71\u8AAA\u3002"], kt: ["\u9019\u7A2E\u6642\u5019\u5931\u8AA4\uFF0C\u771F\u7684\u5F88\u50B7\u554A\uFF01"], ko: ["\u62FC\u6436\u975E\u5E38\u7A4D\u6975\uFF01"], ka: ["\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01\u771F\u7684\u592A\u786C\u4E86\uFF01\uFF01"], kft: ["\u7F70\u7403\u7684\u6642\u5019\uFF0C\u4E00\u5B9A\u8981\u628A\u63E1\u4F4F\u3002"], kto: ["\u6559\u7DF4\u8981\u91CD\u65B0\u4F48\u7F6E\u4E00\u4E0B\u6230\u8853\u3002", "\u9019\u500B\u66AB\u505C\uFF0C\u53EB\u5F97\u6B63\u662F\u6642\u5019\u3002"], kq: ["\u5169\u968A\u7684\u5C0D\u6297\u975E\u5E38\u6FC0\u70C8\uFF0C\u4E0B\u4E00\u7BC0\u4E00\u5B9A\u66F4\u7CBE\u5F69\u3002"], kc: ["\u9019\u7A2E\u6642\u5019\uFF0C\u5C31\u770B\u8AB0\u6BD4\u8F03\u51B7\u975C\u4E86\uFF01"], kh: ["\u5927\u5BB6\u597D\uFF01\u4ECA\u5929\u9019\u5834\u6BD4\u8CFD\uFF0C\u6211\u771F\u7684\u975E\u5E38\u671F\u5F85\uFF01", "\u6C92\u932F\uFF01\u5169\u968A\u7684\u5BE6\u529B\u975E\u5E38\u63A5\u8FD1\uFF0C\u4E00\u5B9A\u5F88\u7CBE\u5F69\uFF01"], kr: ["\u6C92\u932F\u3002", "\u771F\u7684\u662F\u9019\u6A23\u3002", "\u5C0D\u554A\u3002", "\u8AAA\u5F97\u6C92\u932F\u3002", "\u662F\u554A\uFF0C\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], kp: ["\u9019\u7403\u50B3\u5F97\u771F\u6F02\u4EAE\uFF01"], kx: ["\u54CE\u5537\uFF01\uFF01\u8173\u8E1D\u90FD\u88AB\u6643\u65B7\u4E86\uFF01\uFF01"], kz: ["\u9019\u4E00\u6CE2\u9032\u653B\uFF0C\u6253\u5F97\u975E\u5E38\u6709\u8010\u5FC3\u3002", "\u7A7A\u9593\u62C9\u958B\u4E86\uFF0C\u5916\u7DDA\u5C31\u6709\u6A5F\u6703\u3002", "\u7C43\u677F\u7403\uFF0C\u6703\u662F\u4ECA\u5929\u6BD4\u8CFD\u7684\u95DC\u9375\u3002", "\u9632\u5B88\u7684\u8F2A\u8F49\uFF0C\u9084\u53EF\u4EE5\u518D\u5FEB\u4E00\u9EDE\u3002", "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u4E00\u76F4\u5728\u558A\u9632\u5B88\u3002", "\u4F60\u770B\u4ED6\u5011\u7684\u8DD1\u4F4D\uFF0C\u975E\u5E38\u6709\u9ED8\u5951\u3002", "\u9019\u500B\u7BC0\u594F\uFF0C\u5C0D\u9032\u653B\u65B9\u5F88\u6709\u5229\u3002"], kg: ["\u6BD4\u5206\u54AC\u5F97\u975E\u5E38\u7DCA\uFF0C\u8AB0\u90FD\u4E0D\u6562\u5927\u610F\u3002", "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u7403\u8FF7\u770B\u5F97\u6700\u904E\u766E\u4E86\uFF01"], ku: ["\u843D\u5F8C\u7684\u4E00\u65B9\uFF0C\u8981\u8D95\u5FEB\u628A\u7BC0\u594F\u627E\u56DE\u4F86\u3002"], ke: ["\u6253\u5230\u9019\u500B\u6642\u5019\uFF0C\u62DA\u7684\u5C31\u662F\u9AD4\u80FD\uFF0C\u8DDF\u610F\u5FD7\u529B\u3002"], kn: ["\u9019\u4E00\u6CE2\u653B\u52E2\uFF0C\u628A\u6C23\u52E2\u6574\u500B\u5E36\u8D77\u4F86\u4E86\uFF01"], ky: ["\u9019\u4E00\u6B21\u9632\u5B88\uFF0C\u505A\u5F97\u975E\u5E38\u6210\u529F\uFF01"], kv: ["\u53CD\u64CA\u7684\u901F\u5EA6\uFF0C\u771F\u7684\u592A\u5FEB\u4E86\uFF01"], kw: ["\u7CBE\u5F69\u7684\u6BD4\u8CFD\uFF01\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF01"] }, talk: { D: [["pre1", "pre", [["A", 0, "\u5404\u4F4D\u89C0\u773E\u670B\u53CB\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u6211\u662F\u4E3B\u64AD\u660E\u5CF0\uFF01"], ["A", 0, "\u4ECA\u5929\u8F49\u64AD\u53F0\u975E\u5E38\u71B1\u9B27\uFF0C\u65C1\u908A\u5169\u4F4D\u4F86\u8CD3\uFF0C\u5148\u8DDF\u5927\u5BB6\u6253\u500B\u62DB\u547C\u3002"], ["C", 0, "\u5927\u5BB6\u597D\uFF0C\u6211\u662F\u963F\u7FD4\uFF01\u6211\u4ECA\u5929\u8D85\u65E9\u5C31\u5230\u4E86\uFF0C\u9023\u71B1\u8EAB\u90FD\u770B\u5B8C\u4E86\u3002"], ["D", 0, "\u5927\u5BB6\u597D\uFF0C\u6211\u662F\u96C5\u742A\u3002\u4ED6\u662F\u6015\u585E\u8ECA\u5566\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF0C\u59B3\u4E0D\u8981\u62C6\u6211\u53F0\u5566\uFF01"], ["A", 0, "\u597D\uFF0C\u90A3\u4ECA\u5929\u53F0\u5317\u5C0D\u4E0A\u9AD8\u96C4\uFF0C\u5169\u4F4D\u89BA\u5F97\u95DC\u9375\u5728\u54EA\u88E1\uFF1F"], ["D", 0, "\u6211\u6703\u770B\u7C43\u677F\u3002\u8AB0\u5148\u628A\u7C43\u677F\u4FDD\u8B77\u597D\uFF0C\u7BC0\u594F\u5C31\u662F\u8AB0\u7684\u3002"], ["C", 0, "\u6211\u4E0D\u7BA1\uFF0C\u6211\u4ECA\u5929\u5C31\u662F\u8981\u770B\u704C\u7C43\uFF01"], ["A", 0, "\u54C8\u54C8\uFF0C\u597D\uFF0C\u7403\u54E1\u7AD9\u4E0A\u4E2D\u5708\uFF0C\u6BD4\u8CFD\u99AC\u4E0A\u958B\u59CB\uFF01"]]], ["pre2", "pre", [["A", 0, "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u73FE\u5834\u5DF2\u7D93\u5750\u6EFF\u4E86\uFF0C\u4F60\u807D\u807D\u9019\u500B\u8072\u97F3\uFF01"], ["C", 0, "\u54C7\uFF0C\u771F\u7684\uFF0C\u6211\u8B1B\u8A71\u90FD\u8981\u7528\u558A\u7684\uFF01"], ["A", 0, "\u4ECA\u5929\u4E00\u6A23\u7531\u660E\u5CF0\u3001\u963F\u7FD4\uFF0C\u9084\u6709\u96C5\u742A\uFF0C\u966A\u5927\u5BB6\u4E00\u8D77\u770B\u7403\u3002"], ["D", 0, "\u5169\u968A\u4E0A\u6B21\u4EA4\u624B\uFF0C\u53EA\u5DEE\u5169\u5206\u800C\u5DF2\uFF0C\u6240\u4EE5\u4ECA\u5929\u706B\u85E5\u5473\u5F88\u91CD\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0A\u6B21\u6700\u5F8C\u90A3\u4E00\u7403\uFF0C\u6211\u5230\u73FE\u5728\u9084\u5728\u60F3\u3002"], ["A", 0, "\u90A3\u4ECA\u5929\u9632\u5B88\uFF0C\u8981\u5148\u9632\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u5916\u7DDA\u3002\u5169\u908A\u90FD\u6709\u5C04\u624B\uFF0C\u4F60\u653E\u4ED6\u4E00\u6B65\uFF0C\u4ED6\u5C31\u6295\u4E86\u3002"], ["C", 1, "\u6240\u4EE5\u4ECA\u5929\u9632\u5B88\u7684\u4EBA\uFF0C\u817F\u6703\u5F88\u75E0\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u597D\uFF0C\u6211\u5011\u628A\u93E1\u982D\u4EA4\u7D66\u5834\u4E0A\uFF01"]]], ["pre3", "pre", [["A", 0, "\u6B61\u8FCE\u4F86\u5230\u7C43\u7403\u5927\u6230\uFF01\u6211\u662F\u660E\u5CF0\uFF0C\u4ECA\u5929\u662F\u53F0\u5317\u968A\uFF0C\u5C0D\u4E0A\u9AD8\u96C4\u968A\uFF01"], ["C", 0, "\u6B38\u660E\u5CF0\uFF0C\u4F60\u4ECA\u5929\u8072\u97F3\u7279\u5225\u597D\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u6211\u6709\u559D\u6787\u6777\u818F\u3002\u4F86\uFF0C\u5148\u804A\u804A\u4ECA\u5929\u9019\u5834\u7403\u3002"], ["D", 0, "\u53F0\u5317\u968A\u5916\u7DDA\u6E96\uFF0C\u7C43\u4E0B\u53C8\u6709\u4EBA\u8B77\u6846\u3002\u9AD8\u96C4\u968A\u901F\u5EA6\u5FEB\uFF0C\u4F4E\u4F4D\u4E5F\u80FD\u55AE\u6253\u3002"], ["C", 0, "\u6240\u4EE5\u8AB0\u5148\u628A\u5C0D\u65B9\u62C9\u9032\u81EA\u5DF1\u7684\u7BC0\u594F\uFF0C\u8AB0\u5C31\u8D0F\u4E00\u534A\u4E86\u3002"], ["D", 0, "\u96E3\u5F97\u4F60\u8B1B\u5F97\u9019\u9EBC\u6709\u9053\u7406\u3002"], ["C", 1, "\u4EC0\u9EBC\u53EB\u96E3\u5F97\uFF01"], ["A", 0, "\u54C8\u54C8\u54C8\uFF0C\u597D\uFF0C\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\uFF01"]]], ["pq2a", "pq2", [["A", 0, "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u7B2C\u4E8C\u7BC0\u958B\u59CB\uFF01"], ["D", 0, "\u9019\u4E00\u7BC0\u8981\u770B\u677F\u51F3\uFF0C\u8AB0\u7684\u677F\u51F3\u6490\u5F97\u4F4F\uFF0C\u8AB0\u5C31\u6709\u6A5F\u6703\u62C9\u958B\u3002"], ["C", 0, "\u677F\u51F3\u7403\u54E1\u4E0A\u4F86\uFF0C\u901A\u5E38\u90FD\u5F88\u62DA\uFF0C\u6211\u6700\u611B\u770B\u9019\u4E00\u6BB5\u3002"]]], ["pq3a", "pq3", [["A", 0, "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u4E0B\u534A\u5834\u958B\u6253\uFF01"], ["C", 0, "\u4F11\u606F\u5BA4\u51FA\u4F86\u7B2C\u4E00\u7403\uFF0C\u8D85\u91CD\u8981\u7684\uFF0C\u6703\u6C7A\u5B9A\u6574\u500B\u6C23\u52E2\u3002"], ["D", 0, "\u6559\u7DF4\u4E2D\u5834\u4E00\u5B9A\u6709\u8ABF\u6574\uFF0C\u6211\u5011\u770B\u770B\u9632\u5B88\u6709\u6C92\u6709\u63DB\u3002"]]], ["pq4a", "pq4", [["A", 0, "\u6700\u5F8C\u4E00\u7BC0\u4E86\uFF01"], ["C", 0, "\u4F86\u4E86\u4F86\u4E86\uFF0C\u6211\u6700\u671F\u5F85\u7684\u5C31\u662F\u9019\u4E00\u7BC0\uFF01"], ["D", 0, "\u5F9E\u73FE\u5728\u958B\u59CB\uFF0C\u6BCF\u4E00\u6B21\u5931\u8AA4\u90FD\u6703\u5F88\u75DB\u3002"]]], ["g1", "live", [["D", 0, "\u4F60\u770B\u4ED6\u5011\u7684\u7AD9\u4F4D\uFF0C\u4E94\u500B\u4EBA\u90FD\u7AD9\u5F97\u5F88\u958B\u3002"], ["C", 0, "\u5C0D\uFF0C\u9019\u6A23\u4E2D\u9593\u6574\u500B\u662F\u7A7A\u7684\uFF0C\u8981\u5207\u5C31\u5F88\u597D\u5207\u3002"]]], ["g2", "live", [["D", 0, "\u9632\u5B88\u9019\u908A\u63DB\u5F97\u5F88\u5FEB\uFF0C\u4ED6\u5011\u6709\u5728\u8B1B\u8A71\u3002"], ["C", 0, "\u9632\u5B88\u4E00\u5B9A\u8981\u8B1B\u8A71\uFF0C\u4E0D\u8B1B\u8A71\u5C31\u7B49\u8457\u88AB\u7F75\u3002"], ["A", 0, "\u963F\u7FD4\u4EE5\u524D\u5E38\u5E38\u88AB\u7F75\u5594\uFF1F"], ["C", 1, "\u6211\u6BCF\u5929\u88AB\u7F75\u3002"]]], ["g3", "live", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u4EE5\u524D\u6253\u7403\uFF0C\u6700\u6015\u9047\u5230\u54EA\u4E00\u7A2E\u5C0D\u624B\uFF1F"], ["C", 0, "\u6700\u6015\u90A3\u7A2E\u4E0D\u8AAA\u8A71\uFF0C\u53C8\u4E00\u76F4\u6295\u9032\u7684\u3002"], ["D", 1, "\u54C8\u54C8\uFF0C\u90A3\u7A2E\u771F\u7684\u5F88\u7169\u3002"]]], ["g4", "live", [["A", 0, "\u96C5\u742A\uFF0C\u9019\u7A2E\u6642\u5019\uFF0C\u59B3\u6703\u53EB\u4EC0\u9EBC\u6230\u8853\uFF1F"], ["D", 0, "\u5148\u628A\u7403\u7D66\u6703\u8655\u7406\u7684\u4EBA\u3002\u7136\u5F8C\u5176\u4ED6\u4EBA\uFF0C\u62DC\u8A17\u4E0D\u8981\u7AD9\u8457\u770B\u3002"], ["C", 0, "\u5C0D\uFF01\u7AD9\u8457\u770B\u6700\u6158\u4E86\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u5728\u4F11\u606F\u3002"]]], ["g5", "live", [["C", 0, "\u9019\u500B\u7BC0\u594F\u597D\u5FEB\uFF0C\u6211\u5149\u770B\u5C31\u5598\u4E86\u3002"], ["D", 0, "\u4F60\u662F\u592A\u4E45\u6C92\u904B\u52D5\u4E86\u5427\u3002"], ["C", 1, "\u6B38\uFF0C\u4E0D\u8981\u6233\u7834\u5566\uFF01"]]], ["g6", "live", [["D", 0, "\u6CE8\u610F\u770B\u5E95\u89D2\uFF0C\u90A3\u908A\u7684\u9632\u5B88\u4E00\u76F4\u5F80\u4E2D\u9593\u8DD1\u3002"], ["C", 0, "\u6709\u6709\u6709\uFF0C\u6211\u4E5F\u770B\u5230\u4E86\uFF0C\u5C31\u770B\u7403\u50B3\u4E0D\u50B3\u5F97\u904E\u53BB\u3002"]]], ["g7", "live", [["D", 0, "\u6436\u7C43\u677F\uFF0C\u8981\u5148\u7528\u8EAB\u9AD4\u5361\u4F4F\uFF0C\u518D\u8DF3\u3002"], ["C", 0, "\u6211\u5011\u4EE5\u524D\u6559\u7DF4\u8AAA\uFF0C\u5148\u627E\u4EBA\uFF0C\u518D\u627E\u7403\u3002"], ["A", 0, "\u9019\u53E5\u8A71\uFF0C\u6253\u7403\u7684\u670B\u53CB\u53EF\u4EE5\u8A18\u4E0B\u4F86\u3002"]]], ["g8", "live", [["A", 0, "\u5169\u4F4D\u89BA\u5F97\uFF0C\u4ECA\u5929\u8AB0\u7684\u72C0\u614B\u6BD4\u8F03\u597D\uFF1F"], ["C", 0, "\u6211\u89BA\u5F97\u6BCF\u4E00\u500B\u90FD\u5F88\u6562\u6295\u3002"], ["D", 0, "\u6562\u6295\u662F\u4E00\u56DE\u4E8B\uFF0C\u6295\u5F97\u597D\u4E0D\u597D\uFF0C\u662F\u53E6\u5916\u4E00\u56DE\u4E8B\u3002"]]], ["g9", "live", [["C", 0, "\u73FE\u5834\u9019\u500B\u52A0\u6CB9\u8072\uFF0C\u771F\u7684\u6703\u8B93\u4EBA\u591A\u8DF3\u4E94\u516C\u5206\u3002"], ["D", 0, "\u6709\u79D1\u5B78\u6839\u64DA\u55CE\uFF1F"], ["C", 0, "\u6C92\u6709\uFF0C\u6211\u81EA\u5DF1\u8B1B\u7684\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["g10", "live", [["A", 0, "\u4ECA\u5929\u9019\u500B\u5C0D\u4F4D\u5F88\u6709\u610F\u601D\u3002"], ["D", 0, "\u5C0D\uFF0C\u5169\u500B\u4EBA\u5F9E\u7B2C\u4E00\u7403\u5C31\u4E00\u76F4\u9ECF\u5728\u4E00\u8D77\u3002"], ["C", 0, "\u9ECF\u5230\u6211\u90FD\u89BA\u5F97\uFF0C\u4ED6\u5011\u7B49\u4E00\u4E0B\u8981\u4E00\u8D77\u56DE\u5BB6\u4E86\u3002"]]], ["g11", "live", [["D", 0, "\u9019\u908A\u9632\u5B88\u6709\u4E00\u9EDE\u5F80\u4E2D\u9593\u6536\uFF0C\u7B49\u65BC\u5728\u8CED\u4ED6\u5916\u7DDA\u4E0D\u6E96\u3002"], ["C", 0, "\u55EF\uFF0C\u9019\u500B\u8CED\u6CE8\u6709\u9EDE\u5927\u5594\u3002"]]], ["g12", "live", [["C", 0, "\u4F60\u770B\u63A7\u7403\u7684\u4EBA\uFF0C\u773C\u775B\u4E00\u76F4\u5728\u770B\u5F31\u908A\uFF0C\u4ED6\u6709\u60F3\u6CD5\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u628A\u9632\u5B88\u9A19\u904E\u53BB\uFF0C\u518D\u50B3\u53E6\u5916\u4E00\u908A\u3002"]]], ["g13", "live", [["D", 0, "\u9663\u5730\u6230\uFF0C\u5C31\u662F\u6BD4\u8AB0\u6BD4\u8F03\u6709\u8010\u5FC3\u3002"], ["C", 0, "\u6211\u6BD4\u8F03\u6C92\u6709\u8010\u5FC3\uFF0C\u6211\u90FD\u76F4\u63A5\u5207\u3002"], ["D", 0, "\u6240\u4EE5\u4F60\u4EE5\u524D\u5931\u8AA4\u5F88\u591A\u5427\uFF1F"], ["C", 0, "\u9019\u984C\uFF0C\u6211\u53EF\u4EE5\u4E0D\u56DE\u7B54\u55CE\uFF1F"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["g14", "live", [["C", 0, "\u6B38\uFF0C\u6211\u554F\u4E00\u4E0B\uFF0C\u5982\u679C\u662F\u59B3\uFF0C\u73FE\u5728\u6703\u600E\u9EBC\u6253\uFF1F"], ["D", 0, "\u6211\u6703\u5148\u53EB\u4E00\u500B\u64CB\u62C6\uFF0C\u770B\u4ED6\u5011\u8981\u4E0D\u8981\u63DB\u9632\u3002"], ["C", 0, "\u63DB\u4E86\u5C31\u6253\u5927\u500B\u5B50\uFF0C\u4E0D\u63DB\u5C31\u76F4\u63A5\u6295\uFF0C\u5C0D\u4E0D\u5C0D\uFF1F"], ["D", 1, "\u5C0D\uFF0C\u4F60\u7D42\u65BC\u61C2\u4E86\u3002"]]], ["g15", "live", [["A", 0, "\u73FE\u5728\u770B\u8D77\u4F86\uFF0C\u5169\u908A\u90FD\u628A\u901F\u5EA6\u653E\u6162\u4E86\u3002"], ["D", 0, "\u653E\u6162\u4E0D\u662F\u58DE\u4E8B\uFF0C\u53EF\u4EE5\u628A\u6BCF\u4E00\u7403\u6253\u597D\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0D\u8981\u6025\uFF0C\u7C43\u6846\u53C8\u4E0D\u6703\u8DD1\u6389\u3002"]]], ["g16", "live", [["C", 0, "\u6211\u767C\u73FE\u5594\uFF0C\u4ED6\u5011\u53EA\u8981\u591A\u50B3\u4E00\u6B21\uFF0C\u5C31\u6703\u6709\u7A7A\u6A94\u3002"], ["D", 0, "\u5C0D\uFF0C\u7403\u8DD1\u5F97\u4E00\u5B9A\u6BD4\u4EBA\u5FEB\u3002"], ["A", 0, "\u7403\u8981\u52D5\uFF0C\u4EBA\u4E5F\u8981\u52D5\u3002"]]], ["ea1", "early", [["A", 0, "\u6BD4\u8CFD\u525B\u958B\u59CB\uFF0C\u5169\u908A\u90FD\u9084\u5728\u8A66\u63A2\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u770B\u5C0D\u65B9\u4ECA\u5929\u600E\u9EBC\u9632\u64CB\u62C6\u3002"], ["C", 0, "\u6211\u89BA\u5F97\u5148\u6295\u9032\u4E00\u7403\uFF0C\u6BD4\u8F03\u5BE6\u5728\u3002"]]], ["ea2", "early", [["C", 0, "\u525B\u958B\u8CFD\uFF0C\u624B\u90FD\u9084\u662F\u51B7\u7684\uFF0C\u5148\u5207\u9032\u53BB\u62FF\u5206\u6BD4\u8F03\u7A69\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u78B0\u5230\u7403\uFF0C\u5148\u78B0\u5230\u7C43\u6846\uFF0C\u624B\u611F\u624D\u6703\u4F86\u3002"]]], ["cl1", "close", [["A", 0, "\u9019\u500B\u6BD4\u5206\uFF0C\u771F\u7684\u662F\u4E00\u7403\u90FD\u4E0D\u80FD\u653E\u3002"], ["C", 0, "\u6211\u624B\u5FC3\u90FD\u6D41\u6C57\u4E86\u3002"], ["D", 0, "\u73FE\u5728\u8AB0\u5148\u6025\uFF0C\u8AB0\u5C31\u5148\u8F38\u3002"]]], ["cl2", "close", [["D", 0, "\u6BD4\u5206\u9019\u9EBC\u8FD1\uFF0C\u7F70\u7403\u5C31\u6703\u5F88\u91CD\u8981\u3002"], ["C", 0, "\u5C0D\uFF0C\u5E73\u5E38\u4E00\u76F4\u7DF4\u7F70\u7403\uFF0C\u5C31\u662F\u70BA\u4E86\u9019\u7A2E\u6642\u5019\u3002"]]], ["cl3", "close", [["C", 0, "\u660E\u5CF0\uFF0C\u4F60\u73FE\u5728\u5FC3\u8DF3\u591A\u5C11\uFF1F"], ["A", 0, "\u6211\u4E0D\u6562\u770B\u624B\u9336\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ld1", "lead", [["A", 0, "\u5206\u5DEE\u5DF2\u7D93\u62C9\u958B\u4E86\u3002"], ["D", 0, "\u843D\u5F8C\u7684\u9019\u4E00\u908A\uFF0C\u4E0D\u7528\u60F3\u4E00\u6B21\u8FFD\u56DE\u4F86\uFF0C\u5148\u5B88\u4F4F\u4E00\u7403\u3002"], ["C", 0, "\u5C0D\uFF0C\u5148\u5B88\uFF0C\u518D\u6253\u5FEB\u653B\uFF0C\u4E00\u6CE2\u5C31\u56DE\u4F86\u4E86\u3002"]]], ["ld2", "lead", [["C", 0, "\u843D\u5F8C\u7684\u6642\u5019\uFF0C\u677F\u51F3\u4E00\u5B9A\u8981\u51FA\u8072\u97F3\u3002"], ["D", 0, "\u5C0D\uFF0C\u6C23\u52E2\u771F\u7684\u6703\u50B3\u67D3\u3002"]]], ["la1", "late", [["D", 0, "\u6253\u5230\u73FE\u5728\uFF0C\u5927\u5BB6\u7684\u8173\u6B65\u90FD\u8B8A\u91CD\u4E86\u3002"], ["C", 0, "\u9019\u6642\u5019\u6295\u7C43\u5F88\u5BB9\u6613\u77ED\uFF0C\u529B\u91CF\u8981\u5F9E\u817F\u4E0A\u4F86\u3002"], ["A", 0, "\u6240\u4EE5\u8AAA\uFF0C\u9AD4\u80FD\u4E5F\u662F\u6280\u8853\u3002"]]], ["la2", "late", [["A", 0, "\u5169\u4F4D\uFF0C\u6700\u5F8C\u9019\u6BB5\u6642\u9593\uFF0C\u7403\u8981\u7D66\u8AB0\uFF1F"], ["C", 0, "\u7D66\u6700\u60F3\u8D0F\u7684\u90A3\u4E00\u500B\uFF01"], ["D", 0, "\u7D66\u5C0D\u9762\u9632\u5B88\u6700\u5F31\u7684\u90A3\u4E00\u908A\u6253\u3002"], ["C", 1, "\u54C7\uFF0C\u597D\u73FE\u5BE6\u5594\u3002"]]], ["ru1", "run", [["C", 0, "\u6574\u500B\u6C23\u52E2\u90FD\u8D77\u4F86\u4E86\uFF01"], ["D", 0, "\u5C0D\u624B\u9019\u6642\u5019\u61C9\u8A72\u53EB\u66AB\u505C\uFF0C\u628A\u7BC0\u594F\u5207\u65B7\u3002"]]], ["ru2", "run", [["A", 0, "\u9019\u4E00\u6CE2\u6253\u5F97\u975E\u5E38\u6D41\u66A2\u3002"], ["D", 0, "\u90FD\u662F\u5F9E\u9632\u5B88\u958B\u59CB\u7684\uFF0C\u5148\u5B88\u4E0B\u4F86\uFF0C\u624D\u6709\u9019\u4E00\u6CE2\u3002"], ["C", 0, "\u5C0D\uFF0C\u9632\u5B88\u505A\u5F97\u597D\uFF0C\u9032\u653B\u5C31\u6703\u8B8A\u7C21\u55AE\u3002"]]], ["co1", "cold", [["C", 0, "\u6700\u8FD1\u5E7E\u7403\u90FD\u6C92\u9032\uFF0C\u7C43\u6846\u597D\u50CF\u84CB\u8457\u84CB\u5B50\u4E00\u6A23\u3002"], ["D", 0, "\u4E0D\u662F\u7C43\u6846\u7684\u554F\u984C\uFF0C\u662F\u51FA\u624B\u592A\u6025\u3002"]]], ["co2", "cold", [["D", 0, "\u6295\u4E0D\u9032\u7684\u6642\u5019\uFF0C\u5C31\u5F80\u88E1\u9762\u6253\uFF0C\u53BB\u8981\u7F70\u7403\u3002"], ["C", 0, "\u5C0D\uFF0C\u770B\u5230\u7403\u9032\u7DB2\u5B50\u4E00\u6B21\uFF0C\u611F\u89BA\u5C31\u56DE\u4F86\u4E86\u3002"]]], ["pn1", "pnr", [["D", 0, "\u4F60\u770B\uFF0C\u4ED6\u5148\u8209\u62F3\u982D\uFF0C\u5C31\u662F\u8981\u904E\u4F86\u5E6B\u4ED6\u64CB\u3002"], ["C", 0, "\u5C0D\uFF0C\u64CB\u5B8C\u99AC\u4E0A\u5F80\u7C43\u4E0B\u8DD1\uFF0C\u9632\u5B88\u53EA\u80FD\u9867\u4E00\u500B\u3002"]]], ["pn2", "pnr", [["C", 0, "\u9019\u500B\u63A9\u8B77\u7AD9\u5F97\u597D\u624E\u5BE6\uFF0C\u597D\u50CF\u649E\u5230\u4E00\u9762\u7246\u3002"], ["D", 1, "\u5C0D\uFF0C\u8173\u7AD9\u958B\uFF0C\u624B\u6536\u597D\uFF0C\u9019\u6A23\u5C31\u4E0D\u6703\u72AF\u898F\u3002"]]], ["pn3", "pnr", [["D", 0, "\u64CB\u62C6\u6700\u6015\u5169\u500B\u4EBA\u60F3\u7684\u4E0D\u4E00\u6A23\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u5C31\u5E38\u5E38\u9019\u6A23\uFF0C\u6211\u4EE5\u70BA\u4ED6\u8981\u5207\uFF0C\u7D50\u679C\u4ED6\u8981\u6295\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u9ED8\u5951\u5F88\u91CD\u8981\u3002"]]], ["po1", "post", [["C", 0, "\u80CC\u6846\u55AE\u6253\uFF0C\u73FE\u5728\u5F88\u5C11\u770B\u5230\u4E86\u3002"], ["D", 0, "\u4F4D\u7F6E\u8981\u5F97\u5920\u6DF1\uFF0C\u8F49\u8EAB\u5C31\u662F\u5169\u5206\u3002"]]], ["po2", "post", [["D", 0, "\u4ED6\u5728\u7528\u80CC\u611F\u89BA\u9632\u5B88\u7684\u91CD\u5FC3\u3002"], ["C", 0, "\u5C0D\uFF0C\u4F60\u5F80\u5DE6\u908A\u9760\uFF0C\u4ED6\u5C31\u8F49\u53F3\u908A\u3002"]]], ["zo1", "zone", [["A", 0, "\u4ED6\u5011\u6539\u5B88\u5340\u57DF\u4E86\u3002"], ["D", 0, "\u6253\u5340\u57DF\uFF0C\u7403\u8981\u5148\u50B3\u5230\u4E2D\u9593\uFF0C\u9632\u5B88\u624D\u6703\u7E2E\u3002"], ["C", 0, "\u7136\u5F8C\u5916\u9762\u5C31\u7A7A\u4E86\uFF0C\u6295\u5C31\u5C0D\u4E86\uFF01"]]], ["a3a", "a3", [["C", 0, "\u54C7\uFF0C\u9019\u500B\u51FA\u624B\u4E5F\u592A\u4E7E\u6DE8\u4E86\u5427\uFF01"], ["D", 0, "\u4ED6\u63A5\u7403\u4E4B\u524D\uFF0C\u8173\u5C31\u5DF2\u7D93\u7AD9\u597D\u4E86\u3002"]]], ["a3b", "a3", [["D", 0, "\u9632\u5B88\u6162\u4E86\u534A\u6B65\u3002"], ["C", 0, "\u5C0D\u5C04\u624B\u4F86\u8AAA\uFF0C\u534A\u6B65\u5C31\u662F\u4E00\u689D\u9AD8\u901F\u516C\u8DEF\u8036\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u9019\u500B\u6BD4\u55BB\u5F88\u597D\u3002"]]], ["a3c", "a3", [["C", 0, "\u6211\u8DDF\u4F60\u8B1B\uFF0C\u4ED6\u4E00\u51FA\u624B\uFF0C\u6211\u5C31\u77E5\u9053\u6703\u9032\u3002"], ["D", 0, "\u4F60\u6BCF\u4E00\u7403\u90FD\u9019\u6A23\u8AAA\u3002"], ["C", 1, "\u90A3\u662F\u56E0\u70BA\u6BCF\u4E00\u7403\u90FD\u9032\u554A\uFF01"]]], ["a3d", "a3", [["C", 0, "\u64CB\u4E0D\u4F4F\uFF0C\u771F\u7684\u64CB\u4E0D\u4F4F\uFF01"], ["D", 0, "\u9632\u5B88\u8981\u5F80\u5916\u63A8\u4E00\u6B65\u4E86\uFF0C\u4E0D\u7136\u6703\u4E00\u76F4\u9032\u3002"]]], ["ama", "amid", [["D", 0, "\u9019\u7A2E\u4E2D\u8DDD\u96E2\uFF0C\u73FE\u5728\u5F88\u5C11\u4EBA\u9858\u610F\u6295\u4E86\u3002"], ["C", 0, "\u53EF\u662F\u6700\u5F8C\u95DC\u982D\uFF0C\u5C31\u662F\u9760\u9019\u4E00\u62DB\u554A\u3002"]]], ["amb", "amid", [["C", 0, "\u6F02\u4EAE\uFF0C\u8EAB\u9AD4\u5F88\u5E73\u8861\u3002"], ["D", 0, "\u6025\u505C\u505C\u5F97\u4F4F\uFF0C\u51FA\u624B\u624D\u6703\u7A69\u3002"]]], ["ala", "alay", [["D", 0, "\u7B2C\u4E00\u6B65\u5C31\u904E\u4E86\uFF0C\u5F8C\u9762\u88DC\u9632\u53C8\u6162\u4E86\u3002"], ["C", 0, "\u7981\u5340\u5927\u9580\u6253\u958B\uFF0C\u6B61\u8FCE\u5149\u81E8\uFF01"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["alb", "alay", [["C", 0, "\u4ED6\u90A3\u500B\u8173\u6B65\uFF0C\u6211\u770B\u6162\u52D5\u4F5C\u90FD\u4E0D\u4E00\u5B9A\u5B78\u5F97\u6703\u3002"], ["D", 0, "\u91CD\u9EDE\u662F\u6700\u5F8C\u653E\u7403\u90A3\u4E00\u4E0B\uFF0C\u624B\u5F88\u8EDF\u3002"]]], ["alc", "alay", [["D", 0, "\u4ED6\u5148\u770B\u4E86\u4E00\u773C\u88DC\u9632\u7684\u4EBA\uFF0C\u624D\u6C7A\u5B9A\u600E\u9EBC\u653E\u3002"], ["C", 0, "\u5728\u90A3\u9EBC\u5FEB\u7684\u901F\u5EA6\uFF0C\u9084\u6709\u6642\u9593\u770B\uFF0C\u771F\u7684\u53B2\u5BB3\u3002"]]], ["aca", "aclu", [["C", 0, "\u4ED6\u5728\u7A7A\u4E2D\u9084\u6709\u6642\u9593\u63DB\u52D5\u4F5C\u8036\uFF01"], ["D", 0, "\u5148\u8B93\u9632\u5B88\u7684\u4EBA\u8DF3\u904E\u53BB\uFF0C\u518D\u6162\u6162\u653E\u9032\u53BB\u3002"], ["C", 0, "\u6211\u5728\u7A7A\u4E2D\uFF0C\u53EA\u6709\u6642\u9593\u60F3\u7B49\u4E00\u4E0B\u600E\u9EBC\u843D\u5730\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ada", "adunk", [["C", 0, "\u6211\u7684\u5929\uFF0C\u7C43\u6846\u9084\u597D\u55CE\uFF1F"], ["D", 0, "\u7C43\u6846\u6C92\u4E8B\uFF0C\u9632\u5B88\u7684\u4EBA\u6BD4\u8F03\u6709\u4E8B\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["adb", "adunk", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u4EE5\u524D\u704C\u904E\u7C43\u55CE\uFF1F"], ["C", 0, "\u6709\u554A\uFF0C\u5728\u5922\u88E1\u3002"], ["D", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["adc", "adunk", [["D", 0, "\u6C92\u6709\u4EBA\u7AD9\u51FA\u4F86\u64CB\u4ED6\u3002"], ["C", 0, "\u8AB0\u6562\u554A\uFF01\u8981\u662F\u6211\uFF0C\u6211\u4E5F\u8B93\u958B\uFF01"]]], ["aoa", "aoop", [["D", 0, "\u9019\u500B\u50B3\u7403\u7684\u6642\u9593\u9EDE\uFF0C\u5B8C\u7F8E\u3002"], ["C", 0, "\u50B3\u7684\u4EBA\u8981\u76F8\u4FE1\u4ED6\uFF0C\u8DF3\u7684\u4EBA\u8981\u76F8\u4FE1\u7403\u6703\u4F86\u3002"]]], ["aka", "ablk", [["C", 0, "\u76F4\u63A5\u8ACB\u4ED6\u56DE\u5BB6\uFF01"], ["D", 0, "\u4ED6\u7B49\u5230\u7403\u5FEB\u96E2\u624B\u624D\u8DF3\uFF0C\u6240\u4EE5\u5F88\u4E7E\u6DE8\u3002"]]], ["akb", "ablk", [["D", 0, "\u51FA\u624B\u7684\u4EBA\uFF0C\u6C92\u6709\u770B\u5230\u5F8C\u9762\u6709\u4EBA\u8FFD\u4E0A\u4F86\u3002"], ["C", 0, "\u770B\u5230\u4E5F\u4F86\u4E0D\u53CA\u4E86\u5566\uFF01"]]], ["asa", "astl", [["D", 0, "\u4ED6\u65E9\u5C31\u5728\u7B49\u9019\u9846\u7403\u4E86\u3002"], ["C", 0, "\u4ED6\u4E00\u76F4\u76EF\u8457\u50B3\u7403\u7684\u4EBA\uFF0C\u5C0D\u4E0D\u5C0D\uFF1F"], ["D", 1, "\u5C0D\uFF0C\u4ED6\u5728\u8B80\u4ED6\u7684\u773C\u775B\u3002"]]], ["asb", "astl", [["C", 0, "\u624B\u597D\u5FEB\uFF01\u6211\u9023\u770B\u90FD\u6C92\u770B\u6E05\u695A\uFF01"], ["A", 0, "\u9019\u7403\u4F86\u5F97\u6B63\u662F\u6642\u5019\u3002"]]], ["ata", "ato", [["C", 0, "\u54CE\u5440\uFF0C\u9019\u7403\u592A\u96A8\u4FBF\u4E86\u3002"], ["D", 0, "\u50B3\u7403\u4E4B\u524D\uFF0C\u8981\u5148\u770B\u9632\u5B88\u7684\u624B\u5728\u54EA\u88E1\u3002"]]], ["axa", "amiss", [["C", 0, "\u5DEE\u4E00\u9EDE\u9EDE\uFF0C\u77ED\u4E86\u3002"], ["D", 0, "\u817F\u6C92\u6709\u7528\u5230\u529B\u3002"]]], ["axb", "amiss", [["C", 0, "\u554A\uFF0C\u9019\u7403\u597D\u53EF\u60DC\u3002"], ["D", 0, "\u9078\u64C7\u5176\u5BE6\u662F\u5C0D\u7684\uFF0C\u53EA\u662F\u6C92\u9032\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0B\u6B21\u4E00\u6A23\u8981\u6295\u3002"]]], ["ara", "aoreb", [["D", 0, "\u6C92\u6709\u4EBA\u5361\u4F4D\uFF0C\u5F8C\u9762\u76F4\u63A5\u885D\u9032\u4F86\u6436\u3002"], ["C", 0, "\u9019\u7A2E\u7C43\u677F\uFF0C\u5C31\u662F\u6BD4\u8AB0\u6BD4\u8F03\u60F3\u8981\u3002"]]], ["aaa", "aank", [["C", 0, "\u54CE\u5537\uFF01\u4ED6\u978B\u5E36\u662F\u4E0D\u662F\u6389\u4E86\uFF01"], ["D", 0, "\u4E0D\u662F\u978B\u5E36\uFF0C\u662F\u8173\u8E1D\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\u54C8\uFF01"]]], ["ana", "aand1", [["C", 0, "\u6253\u9032\u53C8\u52A0\u7F70\uFF0C\u4F60\u770B\u4ED6\u591A\u786C\uFF01"], ["D", 0, "\u88AB\u649E\u5230\u9084\u80FD\u628A\u7403\u653E\u9032\u53BB\uFF0C\u6838\u5FC3\u771F\u7684\u5F88\u5F37\u3002"]]], ["afa", "afoul", [["C", 0, "\u4ED6\u6709\u78B0\u5230\u55CE\uFF1F\u6211\u89BA\u5F97\u9084\u597D\u8036\u3002"], ["D", 0, "\u6709\uFF0C\u624B\u90A3\u908A\u6709\u78B0\u5230\u3002"], ["A", 0, "\u88C1\u5224\u770B\u5F97\u5F88\u6E05\u695A\u3002"]]], ["afb", "afoul", [["D", 0, "\u9019\u500B\u72AF\u898F\u6709\u9EDE\u53EF\u60DC\u3002"], ["C", 0, "\u6025\u4E86\u5566\uFF0C\u4E00\u5B9A\u662F\u6025\u4E86\u3002"]]], ["afc", "afoul", [["A", 0, "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u6709\u4E00\u9EDE\u610F\u898B\u3002"], ["C", 0, "\u6559\u7DF4\u54EA\u4E00\u6B21\u6C92\u6709\u610F\u898B\uFF1F"], ["D", 1, "\u54C8\u54C8\uFF0C\u7576\u6559\u7DF4\u90FD\u9019\u6A23\u3002"]]], ["afd", "af5", [["D", 0, "\u4ED6\u72AF\u898F\u6709\u9EDE\u591A\u4E86\uFF0C\u518D\u4F86\u771F\u7684\u8981\u5C0F\u5FC3\u3002"], ["C", 0, "\u6559\u7DF4\u61C9\u8A72\u6703\u5148\u628A\u4ED6\u63DB\u4E0B\u4F86\u3002"]]], ["fta", "ft", [["C", 0, "\u9019\u6642\u5019\uFF0C\u5168\u5834\u90FD\u5728\u5435\u4ED6\u3002"], ["D", 0, "\u6240\u4EE5\u7F70\u7403\u7DF4\u7684\u4E0D\u662F\u624B\u611F\uFF0C\u662F\u5FC3\u81DF\u3002"]]], ["ftb", "ft", [["C", 0, "\u6BCF\u500B\u4EBA\u7F70\u7403\uFF0C\u90FD\u6709\u81EA\u5DF1\u7684\u7FD2\u6163\uFF0C\u4F60\u770B\u4ED6\u8981\u5148\u62CD\u5E7E\u4E0B\u3002"], ["D", 0, "\u5C0D\uFF0C\u56FA\u5B9A\u7684\u52D5\u4F5C\uFF0C\u53EF\u4EE5\u8B93\u81EA\u5DF1\u51B7\u975C\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u90FD\u6703\u6478\u4E00\u4E0B\u8932\u5B50\u3002"], ["A", 0, "\u70BA\u4EC0\u9EBC\uFF1F"], ["C", 1, "\u56E0\u70BA\u624B\u6C57\u5F88\u591A\u554A\uFF01"]]], ["ftc", "ft", [["A", 0, "\u96C5\u742A\uFF0C\u7F70\u7403\u59B3\u6E96\u4E0D\u6E96\uFF1F"], ["D", 0, "\u6BD4\u963F\u7FD4\u6E96\u3002"], ["C", 0, "\u6B38\uFF0C\u9019\u662F\u4E8B\u5BE6\uFF0C\u6211\u4E0D\u53CD\u99C1\u3002"]]], ["ftd", "ft", [["D", 0, "\u7F70\u7403\u4E0D\u82B1\u6642\u9593\uFF0C\u9019\u7A2E\u5206\u6578\u6700\u5212\u7B97\u3002"], ["C", 0, "\u5C0D\uFF0C\u514D\u8CBB\u7684\uFF0C\u4E00\u5B9A\u8981\u62FF\u3002"]]], ["fte", "ftmiss", [["C", 0, "\u554A\uFF0C\u5F48\u51FA\u4F86\u4E86\u3002"], ["D", 0, "\u819D\u84CB\u6C92\u6709\u5F4E\u4E0B\u53BB\uFF0C\u529B\u91CF\u4E0D\u5920\u3002"]]], ["dea", "dead", [["C", 0, "\u6B38\uFF0C\u525B\u525B\u5409\u7965\u7269\u5728\u5834\u908A\u8DF3\u821E\uFF0C\u4F60\u5011\u6709\u770B\u5230\u55CE\uFF1F"], ["A", 0, "\u4ECA\u5929\u5834\u908A\u4E5F\u5F88\u7CBE\u5F69\u3002"], ["D", 0, "\u963F\u7FD4\uFF0C\u8ACB\u4F60\u5C08\u5FC3\u770B\u7403\u3002"]]], ["deb", "dead", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u525B\u525B\u662F\u4E0D\u662F\u5728\u5403\u6771\u897F\uFF1F"], ["C", 0, "\u6211\u5C31\u5403\u4E86\u5169\u4EFD\u71B1\u72D7\u800C\u5DF2\u554A\u3002"], ["D", 0, "\u96E3\u602A\u4F60\u8B1B\u8A71\u6709\u6D0B\u8525\u5473\u3002"], ["C", 1, "\u54EA\u6709\uFF01"]]], ["dec", "dead", [["D", 0, "\u4F60\u770B\uFF0C\u4ED6\u5011\u8D81\u73FE\u5728\u5728\u55AC\u9632\u5B88\u7684\u4F4D\u7F6E\u3002"], ["C", 0, "\u5C0D\uFF0C\u9019\u5E7E\u79D2\u9418\u5F88\u91CD\u8981\uFF0C\u8981\u628A\u8A71\u8B1B\u6E05\u695A\u3002"]]], ["ded", "dead", [["A", 0, "\u4F60\u5011\u770B\uFF0C\u677F\u51F3\u4E0A\u7684\u7403\u54E1\uFF0C\u6BD4\u5834\u4E0A\u7684\u9084\u7DCA\u5F35\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u5750\u677F\u51F3\uFF0C\u558A\u5F97\u6BD4\u8AB0\u90FD\u5927\u8072\u3002"], ["D", 0, "\u56E0\u70BA\u4F60\u90FD\u5750\u677F\u51F3\u554A\u3002"], ["C", 1, "\u5582\uFF01"]]], ["toa", "to", [["A", 0, "\u8D81\u66AB\u505C\uFF0C\u6211\u5011\u804A\u4E00\u4E0B\u3002\u525B\u525B\u9019\u4E00\u6BB5\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], ["D", 0, "\u9632\u5B88\u6709\u628A\u5C0D\u624B\u903C\u5230\u908A\u7DDA\u53BB\uFF0C\u9019\u500B\u505A\u5F97\u5F88\u597D\u3002"], ["C", 0, "\u53EF\u662F\u9032\u653B\uFF0C\u7403\u8981\u52D5\uFF0C\u4EBA\u4E5F\u8981\u52D5\u554A\u3002"], ["D", 0, "\u5C0D\uFF0C\u7403\u505C\u5728\u4E00\u500B\u4EBA\u624B\u4E0A\uFF0C\u5C31\u5F88\u597D\u5B88\u3002"], ["A", 0, "\u597D\uFF0C\u66AB\u505C\u56DE\u4F86\uFF0C\u6211\u5011\u5C31\u770B\u7403\u6703\u4E0D\u6703\u52D5\u8D77\u4F86\u3002"]]], ["tob", "to", [["A", 0, "\u6559\u7DF4\u62FF\u51FA\u6230\u8853\u677F\u4E86\u3002"], ["C", 0, "\u6709\u7684\u6559\u7DF4\uFF0C\u756B\u6230\u8853\u756B\u5F97\u50CF\u85DD\u8853\u54C1\u4E00\u6A23\u3002"], ["D", 0, "\u91CD\u9EDE\u4E0D\u662F\u6F02\u4E0D\u6F02\u4EAE\uFF0C\u662F\u7403\u54E1\u770B\u4E0D\u770B\u5F97\u61C2\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u90FD\u4E00\u76F4\u9EDE\u982D\uFF0C\u5176\u5BE6\u6839\u672C\u6C92\u807D\u61C2\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF0C\u96E3\u602A\u4F60\u5E38\u5E38\u8DD1\u932F\u4F4D\u7F6E\uFF01"]]], ["toc", "to", [["D", 0, "\u66AB\u505C\u56DE\u4F86\u7B2C\u4E00\u7403\uFF0C\u4E00\u5B9A\u662F\u8A2D\u8A08\u597D\u7684\u6230\u8853\u3002"], ["A", 0, "\u90A3\u59B3\u731C\uFF0C\u6703\u7D66\u8AB0\u6253\uFF1F"], ["D", 0, "\u5148\u505A\u4E00\u500B\u5047\u7684\u64CB\u62C6\uFF0C\u518D\u7D66\u5E95\u89D2\u5C04\u624B\u3002"], ["C", 0, "\u6211\u731C\uFF0C\u76F4\u63A5\u55AE\u6253\uFF01"], ["A", 0, "\u597D\uFF0C\u7B49\u4E00\u4E0B\u770B\u8AB0\u731C\u5C0D\u3002"]]], ["tod", "toclose", [["A", 0, "\u6BD4\u5206\u9019\u9EBC\u63A5\u8FD1\uFF0C\u9019\u500B\u66AB\u505C\u975E\u5E38\u95DC\u9375\u3002"], ["D", 0, "\u73FE\u5728\u6559\u7DF4\u8981\u8B1B\u7684\uFF0C\u4E0D\u662F\u6230\u8853\uFF0C\u662F\u51B7\u975C\u3002"], ["C", 0, "\u5C0D\uFF0C\u5927\u5BB6\u90FD\u77E5\u9053\u600E\u9EBC\u6253\uFF0C\u6015\u7684\u662F\u624B\u6703\u6296\u3002"]]], ["toe", "tolead", [["C", 0, "\u9019\u500B\u66AB\u505C\uFF0C\u518D\u4E0D\u53EB\u5C31\u4F86\u4E0D\u53CA\u4E86\u3002"], ["D", 0, "\u8981\u5148\u628A\u5C0D\u4F4D\u63DB\u6389\uFF0C\u4E0D\u80FD\u4E00\u76F4\u88AB\u540C\u4E00\u500B\u4EBA\u6253\u3002"], ["A", 0, "\u6211\u5011\u770B\u770B\u8ABF\u6574\u4E4B\u5F8C\uFF0C\u6703\u4E0D\u6703\u6709\u6548\u679C\u3002"]]], ["q1a", "q1", [["A", 0, "\u7B2C\u4E00\u7BC0\u6253\u5B8C\u4E86\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], ["D", 0, "\u7BC0\u594F\u6BD4\u6211\u60F3\u50CF\u4E2D\u5FEB\uFF0C\u5169\u908A\u90FD\u4E0D\u60F3\u6253\u6162\u7684\u3002"], ["C", 0, "\u6211\u559C\u6B61\uFF01\u9019\u7A2E\u7403\u770B\u8D77\u4F86\u624D\u904E\u766E\uFF01"], ["A", 0, "\u7B2C\u4E8C\u7BC0\uFF0C\u677F\u51F3\u7403\u54E1\u6703\u958B\u59CB\u4E0A\u5834\u3002"], ["D", 0, "\u5C0D\uFF0C\u677F\u51F3\u7684\u6DF1\u5EA6\uFF0C\u5C31\u662F\u7B2C\u4E8C\u7BC0\u7684\u52DD\u8CA0\u3002"]]], ["q1b", "q1", [["A", 0, "\u4F86\uFF0C\u7B2C\u4E00\u7BC0\uFF0C\u5148\u8ACB\u963F\u7FD4\u6253\u500B\u5206\u6578\u3002"], ["C", 0, "\u6211\u7D66\u4E00\u767E\u5206\uFF01"], ["D", 0, "\u4F60\u6BCF\u6B21\u90FD\u7D66\u4E00\u767E\u5206\u3002"], ["C", 1, "\u56E0\u70BA\u4ED6\u5011\u771F\u7684\u5F88\u62DA\u561B\u3002"], ["D", 0, "\u6211\u6703\u7D66\u516B\u5341\u5206\uFF0C\u9632\u5B88\u7684\u6E9D\u901A\u9084\u53EF\u4EE5\u66F4\u597D\u3002"]]], ["haa", "half", [["A", 0, "\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u6211\u5011\u5728\u8F49\u64AD\u53F0\u8DDF\u5927\u5BB6\u804A\u4E00\u4E0B\u3002"], ["C", 0, "\u5148\u8AAA\u5594\uFF0C\u6211\u4E0A\u534A\u5834\u558A\u5230\u6709\u9EDE\u6C99\u555E\u3002"], ["D", 0, "\u4F60\u558A\u5F97\u6BD4\u4E3B\u64AD\u9084\u5927\u8072\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u6C92\u95DC\u4FC2\uFF0C\u6709\u71B1\u60C5\u6700\u91CD\u8981\u3002\u90A3\u4E0B\u534A\u5834\u8981\u6CE8\u610F\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u7C43\u677F\uFF0C\u9084\u6709\u72AF\u898F\u3002\u72AF\u898F\u4E00\u591A\uFF0C\u9632\u5B88\u5C31\u4E0D\u6562\u4F38\u624B\u4E86\u3002"], ["C", 0, "\u9084\u6709\u9AD4\u529B\uFF01\u4E0B\u534A\u5834\u8173\u6703\u8B8A\u91CD\uFF0C\u6295\u7C43\u5C31\u5BB9\u6613\u77ED\u3002"], ["A", 0, "\u597D\uFF0C\u4F11\u606F\u4E00\u4E0B\uFF0C\u4E0B\u534A\u5834\u99AC\u4E0A\u56DE\u4F86\uFF01"]]], ["hab", "half", [["A", 0, "\u534A\u5834\u6642\u9593\uFF0C\u5148\u8ACB\u5169\u4F4D\u9078\u4E00\u500B\u6700\u7CBE\u5F69\u7684\u756B\u9762\u3002"], ["C", 0, "\u6211\u9078\u5168\u5834\u4E00\u8D77\u558A\u9632\u5B88\u90A3\u4E00\u6BB5\uFF0C\u6211\u8D77\u96DE\u76AE\u7599\u7629\uFF01"], ["D", 0, "\u6211\u9078\u9632\u5B88\u7684\u8F2A\u8F49\u3002"], ["C", 1, "\u54EA\u6709\u4EBA\u9078\u9019\u500B\u7684\u5566\uFF01"], ["D", 0, "\u5C31\u662F\u6709\uFF0C\u90A3\u624D\u662F\u8D0F\u7403\u7684\u95DC\u9375\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u5169\u4F4D\u770B\u7403\u7684\u89D2\u5EA6\uFF0C\u771F\u7684\u5F88\u4E0D\u4E00\u6A23\u3002"]]], ["q3a", "q3", [["A", 0, "\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u53EA\u5269\u6700\u5F8C\u4E00\u7BC0\u4E86\u3002"], ["C", 0, "\u6211\u73FE\u5728\u5B8C\u5168\u5750\u4E0D\u4F4F\uFF01"], ["D", 0, "\u7B2C\u56DB\u7BC0\uFF0C\u5148\u770B\u8AB0\u7F70\u7403\u7A69\uFF0C\u518D\u770B\u8AB0\u5931\u8AA4\u5C11\u3002"], ["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u731C\u8AB0\u6703\u8D0F\uFF1F"], ["C", 0, "\u6211\u4E0D\u6562\u8B1B\uFF0C\u6211\u6BCF\u6B21\u8B1B\u90FD\u731C\u932F\u3002"], ["D", 0, "\u90A3\u4F60\u8B1B\u5C0D\u624B\uFF0C\u5E6B\u5FD9\u4E00\u4E0B\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ota", "ot", [["A", 0, "\u8981\u6253\u5EF6\u9577\u8CFD\u4E86\uFF01"], ["C", 0, "\u6211\u7684\u5FC3\u81DF\uFF01"], ["D", 0, "\u73FE\u5728\u62DA\u7684\u662F\u9AD4\u529B\uFF0C\u9084\u6709\u8AB0\u6562\u6295\u90A3\u4E00\u7403\u3002"]]], ["rda", "rdunk", [["A", 0, "\u4F86\uFF0C\u6211\u5011\u518D\u770B\u4E00\u6B21\u6162\u52D5\u4F5C\u3002"], ["C", 0, "\u4F60\u770B\u9019\u500B\u8D77\u8DF3\uFF0C\u6574\u500B\u4EBA\u98DB\u8D77\u4F86\u8036\uFF01"], ["D", 0, "\u4ED6\u8D77\u8DF3\u4E4B\u524D\u5C31\u770B\u597D\u7C43\u6846\u4E86\uFF0C\u52D5\u4F5C\u5F88\u5B8C\u6574\u3002"]]], ["rdb", "rdunk", [["A", 0, "\u91CD\u64AD\u4F86\u4E86\u3002"], ["C", 0, "\u54C7\uFF0C\u6162\u52D5\u4F5C\u770B\u66F4\u8A87\u5F35\uFF01"], ["D", 0, "\u65C1\u908A\u90A3\u500B\u9632\u5B88\u7684\u4EBA\uFF0C\u5DF2\u7D93\u653E\u68C4\u4E86\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF0C\u4ED6\u5F88\u8070\u660E\u3002"]]], ["r3a", "r3", [["A", 0, "\u518D\u770B\u4E00\u6B21\u9019\u500B\u4E09\u5206\u7403\u3002"], ["D", 0, "\u51FA\u624B\u9EDE\u5F88\u9AD8\uFF0C\u5C01\u963B\u6839\u672C\u78B0\u4E0D\u5230\u3002"], ["C", 0, "\u7A7A\u5FC3\u8036\uFF0C\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"]]], ["rba", "rblk", [["A", 0, "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u518D\u770B\u4E00\u6B21\uFF01"], ["C", 0, "\u556A\uFF01\u9019\u500B\u8072\u97F3\uFF0C\u6211\u5728\u9019\u88E1\u90FD\u807D\u5F97\u5230\uFF01"], ["D", 0, "\u624B\u638C\u6253\u5728\u7403\u4E0A\u9762\uFF0C\u5F88\u4E7E\u6DE8\uFF0C\u597D\u9632\u5B88\u3002"]]], ["raa", "rank", [["A", 0, "\u9019\u500B\u4E00\u5B9A\u8981\u518D\u770B\u4E00\u6B21\u3002"], ["C", 0, "\u5F80\u5DE6\u3001\u5F80\u53F3\uFF0C\u554A\uFF01\u5750\u4E0B\u53BB\u4E86\uFF01"], ["D", 0, "\u91CD\u5FC3\u6574\u500B\u88AB\u5E36\u8D70\u4E86\uFF0C\u6C92\u6709\u8FA6\u6CD5\u3002"]]], ["rla", "rlay", [["A", 0, "\u6162\u52D5\u4F5C\uFF0C\u4F86\u770B\u9019\u500B\u4E0A\u7C43\u3002"], ["C", 0, "\u4ED6\u5728\u7A7A\u4E2D\u505C\u4E86\u4E00\u4E0B\uFF0C\u4F60\u770B\u5230\u6C92\u6709\uFF01"], ["D", 0, "\u8EB2\u958B\u5C01\u963B\u518D\u653E\uFF0C\u624B\u8155\u5F88\u8EDF\u3002"]]], ["eca", "eclose", [["C", 0, "\u54C7\uFF0C\u6211\u6574\u500B\u7B2C\u56DB\u7BC0\u90FD\u7AD9\u8457\u770B\uFF0C\u8173\u90FD\u9EBB\u4E86\uFF01"], ["D", 0, "\u6700\u5F8C\u90A3\u5E7E\u6B21\u9632\u5B88\uFF0C\u5C31\u662F\u8D0F\u7403\u7684\u95DC\u9375\u3002"], ["A", 0, "\u4ECA\u5929\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF0C\u4E5F\u8B1D\u8B1D\u5169\u4F4D\u3002"], ["C", 0, "\u4E0B\u6B21\u9084\u8981\u627E\u6211\u5594\uFF01"], ["D", 0, "\u4ED6\u6C92\u6709\u916C\u52DE\u4E5F\u6703\u4F86\u5566\u3002"], ["A", 0, "\u54C8\u54C8\u54C8\uFF01\u5404\u4F4D\u89C0\u773E\uFF0C\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["eba", "ebig", [["C", 0, "\u8D0F\u7684\u9019\u4E00\u908A\uFF0C\u5F9E\u982D\u5230\u5C3E\u90FD\u6C92\u6709\u653E\u9B06\u3002"], ["D", 0, "\u9632\u5B88\u597D\uFF0C\u7C43\u677F\u597D\uFF0C\u5931\u8AA4\u53C8\u5C11\uFF0C\u9019\u6A23\u4E00\u5B9A\u8D0F\u3002"], ["A", 0, "\u8F38\u7684\u9019\u4E00\u908A\uFF0C\u56DE\u53BB\u8981\u597D\u597D\u6AA2\u8A0E\u4E00\u4E0B\u3002"], ["C", 0, "\u6C92\u95DC\u4FC2\uFF0C\u4E0B\u4E00\u5834\u518D\u4F86\uFF01"], ["A", 0, "\u8B1D\u8B1D\u963F\u7FD4\uFF0C\u8B1D\u8B1D\u96C5\u742A\uFF0C\u4E5F\u8B1D\u8B1D\u5404\u4F4D\u89C0\u773E\uFF0C\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["eoa", "eot", [["C", 0, "\u6253\u5230\u5EF6\u9577\u8CFD\uFF0C\u6211\u7684\u8072\u97F3\u5DF2\u7D93\u6C92\u6709\u4E86\uFF01"], ["D", 0, "\u5169\u968A\u90FD\u628A\u529B\u6C23\u7528\u5B8C\u4E86\uFF0C\u771F\u7684\u8981\u7D66\u4ED6\u5011\u638C\u8072\u3002"], ["A", 0, "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u5927\u5BB6\u6703\u8A18\u5F88\u4E45\u3002\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["mva", "mvp", [["C", 0, "\u6C92\u8A71\u8AAA\uFF0C\u6211\u4E5F\u9078\u4ED6\uFF01"], ["D", 0, "\u6578\u64DA\u6F02\u4EAE\uFF0C\u95DC\u9375\u6642\u523B\u4E5F\u7AD9\u5F97\u51FA\u4F86\u3002"]]], ["an1", "ans3", [["C", 0, "\u5F88\u6562\uFF01\u6211\u6700\u559C\u6B61\u6562\u51FA\u624B\u7684\u7403\u54E1\u3002"], ["D", 0, "\u6642\u6A5F\u6293\u5F97\u5F88\u597D\uFF0C\u9632\u5B88\u9084\u6C92\u7AD9\u597D\uFF0C\u4ED6\u5C31\u51FA\u624B\u4E86\u3002"]]], ["an2", "ans", [["D", 0, "\u4ED6\u5F88\u6E05\u695A\u81EA\u5DF1\u7684\u512A\u52E2\u5728\u54EA\u88E1\uFF0C\u6BCF\u6B21\u90FD\u6253\u540C\u4E00\u500B\u9EDE\u3002"], ["C", 0, "\u5C0D\uFF0C\u77E5\u9053\u4F60\u8981\u4F86\uFF0C\u9084\u662F\u5B88\u4E0D\u4F4F\u3002"]]], ["an3", "ans", [["C", 0, "\u6F02\u4EAE\uFF0C\u6C92\u6709\u8A71\u8AAA\u3002"], ["D", 0, "\u800C\u4E14\u4ED6\u6253\u5F97\u5F88\u8F15\u9B06\uFF0C\u8868\u793A\u9084\u6709\u529B\u6C23\u3002"]]], ["an4", "ansd", [["C", 0, "\u6211\u53EA\u80FD\u8AAA\uFF0C\u9084\u597D\u6211\u9000\u4F11\u4E86\uFF01"], ["D", 0, "\u52A9\u8DD1\u5F88\u679C\u65B7\uFF0C\u8D77\u8DF3\u5C31\u6C92\u6709\u5728\u7336\u8C6B\u7684\u3002"]]], ["br1", "back", [["C", 0, "\u6B38\uFF0C\u6211\u525B\u525B\u8981\u8B1B\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u5FD8\u4E86\u5C31\u7B97\u4E86\uFF0C\u770B\u7403\u3002"]]], ["br2", "back", [["A", 0, "\u54C8\u54C8\uFF0C\u7403\u8CFD\u5C31\u662F\u9019\u6A23\uFF0C\u8A71\u90FD\u8B1B\u4E0D\u5B8C\u3002"]]], ["pl0", "pl", [["C", 0, "\u9673\u51A0\u5EF7\u6295\u7C43\u8D85\u5FEB\uFF0C\u7403\u4E00\u6536\u5C31\u51FA\u53BB\u4E86\u3002"], ["D", 0, "\u4E00\u6BB5\u5F0F\u7684\uFF0C\u9632\u5B88\u7684\u4EBA\u624B\u90FD\u9084\u6C92\u8209\u8D77\u4F86\u3002"]]], ["pl1", "pl", [["D", 0, "\u6797\u5B50\u6046\u7684\u6295\u7C43\u59FF\u52E2\uFF0C\u771F\u7684\u53EF\u4EE5\u653E\u9032\u8AB2\u672C\u3002"], ["C", 0, "\u800C\u4E14\u4ED6\u6295\u5B8C\u624B\u90FD\u4E0D\u653E\u4E0B\u4F86\uFF0C\u597D\u50CF\u5728\u62CD\u7167\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["pl2", "pl", [["C", 0, "\u9EC3\u67CF\u52F3\u8DF3\u8D77\u4F86\uFF0C\u597D\u50CF\u6709\u4EBA\u5728\u4E0A\u9762\u62C9\u4ED6\u3002"], ["D", 0, "\u4ED6\u6EEF\u7A7A\u4E45\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u5148\u6389\u4E0B\u53BB\u4E86\u3002"]]], ["pl3", "pl", [["D", 0, "\u5F35\u80B2\u8AA0\u6436\u7C43\u677F\uFF0C\u90FD\u5148\u7528\u8EAB\u9AD4\u5361\u4F4D\u3002"], ["C", 0, "\u4ED6\u90A3\u500B\u4E8C\u982D\u808C\uFF0C\u8DDF\u6211\u7684\u5927\u817F\u4E00\u6A23\u7C97\u8036\u3002"]]], ["pl4", "pl", [["C", 0, "\u6709\u5433\u627F\u7FF0\u5728\u7C43\u4E0B\uFF0C\u6211\u9023\u5207\u90FD\u4E0D\u6562\u5207\u3002"], ["D", 0, "\u4ED6\u4E0D\u4E00\u5B9A\u8981\u84CB\u5230\uFF0C\u5149\u7AD9\u5728\u90A3\u908A\uFF0C\u4EBA\u5BB6\u5C31\u6703\u6295\u6B6A\u3002"]]], ["pl5", "pl", [["C", 0, "\u8521\u5B97\u4F51\u662F\u5DE6\u624B\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u6703\u6162\u534A\u62CD\u3002"], ["D", 0, "\u5C0D\uFF0C\u7FD2\u6163\u9632\u53F3\u624B\u7684\u4EBA\uFF0C\u9047\u5230\u4ED6\u90FD\u5F88\u982D\u75DB\u3002"]]], ["pl6", "pl", [["D", 0, "\u8A31\u5BB6\u8C6A\u6295\u7C43\u7684\u59FF\u52E2\u6709\u9EDE\u7279\u5225\uFF0C\u53EF\u662F\u4ED6\u9632\u5B88\u4E00\u6D41\u3002"], ["C", 0, "\u88AB\u4ED6\u5B88\u5230\u771F\u7684\u5F88\u7169\uFF0C\u50CF\u8863\u670D\u9ECF\u5728\u8EAB\u4E0A\u4E00\u6A23\u3002"]]], ["pl7", "pl", [["A", 0, "\u912D\u51F1\u6587\uFF0C\u4EC0\u9EBC\u90FD\u6703\u3002"], ["D", 0, "\u5F97\u5206\u3001\u7C43\u677F\u3001\u50B3\u7403\uFF0C\u6BCF\u4E00\u6A23\u90FD\u6709\u6C34\u6E96\u3002"], ["C", 0, "\u4ED6\u51FA\u624B\u7684\u6642\u5019\uFF0C\u53F3\u8173\u9084\u6703\u8E22\u51FA\u4F86\uFF0C\u8D85\u5E25\u7684\u3002"]]], ["pl8", "pl", [["D", 0, "\u8B1D\u6771\u9716\u9019\u500B\u8EAB\u9AD8\uFF0C\u53C8\u80FD\u6295\u4E09\u5206\uFF0C\u771F\u7684\u5F88\u96E3\u5B88\u3002"], ["C", 0, "\u4ED6\u63A5\u5230\u7403\u5C31\u76F4\u63A5\u8209\u9AD8\uFF0C\u8AB0\u84CB\u5F97\u5230\u554A\uFF01"]]], ["pl9", "pl", [["C", 0, "\u9AD8\u58EB\u5091\u7684\u62DB\u724C\uFF0C\u55AE\u8173\u5F8C\u4EF0\uFF01"], ["D", 0, "\u90A3\u500B\u819D\u84CB\u4E00\u62AC\uFF0C\u9632\u5B88\u7684\u4EBA\u5C31\u9760\u4E0D\u904E\u53BB\u4E86\u3002"]]], ["pl10", "pl", [["C", 0, "\u674E\u4FCA\u9038\u4E00\u52A0\u901F\uFF0C\u6211\u7684\u773C\u775B\u90FD\u8DDF\u4E0D\u4E0A\u3002"], ["D", 0, "\u4ED6\u53B2\u5BB3\u7684\u4E0D\u662F\u5FEB\uFF0C\u662F\u5FEB\u7684\u6642\u5019\u9084\u505C\u5F97\u4E0B\u4F86\u3002"]]], ["pl11", "pl", [["D", 0, "\u738B\u6D69\u5B87\u9632\u5B88\u7684\u6642\u5019\uFF0C\u91CD\u5FC3\u5750\u5F97\u5F88\u4F4E\u3002"], ["C", 0, "\u90A3\u500B\u59FF\u52E2\uFF0C\u6211\u53EA\u80FD\u6490\u5341\u79D2\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u5341\u79D2\u5DF2\u7D93\u5F88\u591A\u4E86\u3002"]]], ["pl12", "pl", [["C", 0, "\u5289\u5FD7\u9060\u4E5F\u662F\u5DE6\u624B\u7684\uFF0C\u800C\u4E14\u5F88\u6703\u98DB\u3002"], ["D", 0, "\u4ED6\u5F80\u5DE6\u908A\u5207\uFF0C\u4F60\u5C31\u8981\u6709\u5FC3\u7406\u6E96\u5099\u3002"]]], ["pl13", "pl", [["D", 0, "\u694A\u632F\u90A6\u628A\u9632\u5B88\u7684\u5927\u500B\u5B50\uFF0C\u6574\u500B\u62C9\u5230\u5916\u7DDA\u53BB\u4E86\u3002"], ["C", 0, "\u7136\u5F8C\u7C43\u4E0B\u5C31\u7A7A\u4E86\uFF0C\u9019\u62DB\u597D\u8070\u660E\u3002"]]], ["pl14", "pl", [["C", 0, "\u8D99\u93AE\u96C4\u5728\u4F4E\u4F4D\u4E00\u5750\uFF0C\u90A3\u500B\u4F4D\u7F6E\u8AB0\u90FD\u642C\u4E0D\u8D70\u3002"], ["D", 0, "\u4ED6\u8981\u7403\u8981\u5F97\u5F88\u6DF1\uFF0C\u63A5\u5230\u5C31\u662F\u5169\u5206\u3002"]]], ["pl15", "pl", [["C", 0, "\u5468\u5F65\u5EF7\u904B\u7403\uFF0C\u597D\u50CF\u7403\u4E0A\u9762\u6709\u7DDA\u4E00\u6A23\u3002"], ["D", 0, "\u4ED6\u6BCF\u63DB\u4E00\u6B21\u624B\uFF0C\u9632\u5B88\u5C31\u8981\u91CD\u65B0\u7AD9\u4E00\u6B21\u3002"]]], ["pl16", "pl", [["D", 0, "\u5F90\u7D39\u5B89\u63A5\u5230\u7403\u5C31\u6295\uFF0C\u5B8C\u5168\u4E0D\u7528\u8ABF\u6574\u3002"], ["C", 0, "\u9019\u7A2E\u4EBA\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\uFF0C\u771F\u7684\u6703\u51FA\u4E8B\u3002"]]], ["pl17", "pl", [["C", 0, "\u5B6B\u7ACB\u7FA4\u9032\u7403\u4E4B\u5F8C\uFF0C\u9084\u6703\u9001\u98DB\u543B\u7D66\u89C0\u773E\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u96E3\u602A\u73FE\u5834\u9019\u9EBC\u591A\u4EBA\u5E6B\u4ED6\u52A0\u6CB9\u3002"], ["D", 0, "\u91CD\u9EDE\u662F\uFF0C\u4ED6\u771F\u7684\u6295\u5F97\u9032\u554A\u3002"]]], ["pl18", "pl", [["D", 0, "\u99AC\u7DAD\u4E2D\u7684\u7C43\u677F\uFF0C\u662F\u4E00\u9846\u4E00\u9846\u7528\u529B\u6C23\u63DB\u4F86\u7684\u3002"], ["C", 0, "\u4ED6\u6BCF\u6B21\u6436\u5B8C\u7C43\u677F\uFF0C\u5730\u677F\u90FD\u5728\u9707\u3002"]]], ["pl19", "pl", [["C", 0, "\u80E1\u5929\u4F51\u4E00\u8209\u624B\uFF0C\u6574\u500B\u7C43\u6846\u90FD\u4E0D\u898B\u4E86\u3002"], ["D", 0, "\u5728\u4ED6\u9762\u524D\u4E0A\u7C43\uFF0C\u771F\u7684\u9700\u8981\u52C7\u6C23\u3002"]]]], B: { A: ["\u55EF\u3002", "\u5C0D\u3002", "\u6C92\u932F\u3002", "\u54C8\u54C8\u54C8\u3002", "\u662F\u5594\uFF1F", "\u5594\uFF01"], C: ["\u5C0D\u5C0D\u5C0D\u3002", "\u55EF\u55EF\u3002", "\u54C8\u54C8\u54C8\u54C8\uFF01", "\u771F\u7684\u3002", "\u54C7\u3002", "\u6C92\u932F\u6C92\u932F\u3002"], D: ["\u55EF\u3002", "\u5C0D\u554A\u3002", "\u54C8\u54C8\u3002", "\u771F\u7684\u3002", "\u55EF\u54FC\u3002", "\u6C92\u932F\u3002"] }, Y: { yes: { C: ["\u9032\u5566\uFF01\uFF01\uFF01", "\u5594\u5594\u5594\u5594\uFF01\uFF01\uFF01", "\u6F02\u4EAE\uFF01\uFF01\uFF01", "\u54C7\uFF01\uFF01\uFF01\u592A\u6E96\u4E86\u5427\uFF01\uFF01\uFF01"], D: ["\u54C7\uFF01\uFF01\uFF01", "\u9032\u4E86\u9032\u4E86\uFF01\uFF01\uFF01", "\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01\uFF01"] }, wow: { C: ["\u5594\u5594\u5594\u5594\u5594\uFF01\uFF01\uFF01", "\u5929\u554A\uFF01\uFF01\uFF01", "\u54C7\uFF01\u592A\u626F\u4E86\u5427\uFF01\uFF01\uFF01", "\u8D77\u98DB\u5566\uFF01\uFF01\uFF01"], D: ["\u54C7\u554A\uFF01\uFF01\uFF01", "\u5929\u554A\uFF01\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\uFF01\uFF01\uFF01"] }, no: { C: ["\u554A\u2014\u2014\uFF01", "\u54CE\u5537\u2014\u2014\uFF01", "\u5DEE\u4E00\u9EDE\uFF01"], D: ["\u54CE\u5440\uFF01", "\u554A\uFF0C\u53EF\u60DC\uFF01"] }, up: { C: ["\u6295\u554A\uFF01", "\u4F86\u4E86\uFF01", "\u5594\uFF1F\u5594\uFF1F"], D: ["\u6709\u7A7A\u6A94\uFF01", "\u5C0F\u5FC3\uFF01"] } }, W: { ask: ["A", "{n}\u9019\u4E00\u7403\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], mvp: ["A", "\u4ECA\u5929\u7684\u6700\u4F73\u7403\u54E1\uFF0C\u7576\u7136\u662F{n}\uFF01"], cwow: ["C", "{n}\uFF01\uFF01\u9019\u4E5F\u592A\u626F\u4E86\u5427\uFF01\uFF01"], chot: ["C", "{n}\u4ECA\u5929\u624B\u611F\u5F88\u9806\u8036\u3002"], cgo: ["C", "{n}\uFF01\u6F02\u4EAE\uFF01"], dsm: ["D", "{n}\u9019\u500B\u9078\u64C7\u5F88\u8070\u660E\u3002"], dhot: ["D", "\u6B38\uFF0C{n}\u4ECA\u5929\u771F\u7684\u5B88\u4E0D\u4F4F\u3002"], dfoul: ["D", "{n}\u72AF\u898F\u6709\u9EDE\u591A\uFF0C\u8981\u5C0F\u5FC3\u4E86\u3002"] }, U: ["{t}\u9818\u5148\u4E00\u5206\u3002", "{t}\u9818\u5148\u5169\u5206\u3002", "{t}\u9818\u5148\u4E09\u5206\u3002", "{t}\u9818\u5148\u56DB\u5206\u3002", "{t}\u9818\u5148\u4E94\u5206\u3002", "{t}\u9818\u5148\u516D\u5206\u3002", "{t}\u9818\u5148\u4E03\u5206\u3002", "{t}\u9818\u5148\u516B\u5206\u3002", "{t}\u9818\u5148\u4E5D\u5206\u3002", "{t}\u9818\u5148\u5341\u5206\u3002", "{t}\u9818\u5148\u5341\u4E00\u5206\u3002", "{t}\u9818\u5148\u5341\u4E8C\u5206\u3002", "{t}\u9818\u5148\u5341\u4E09\u5206\u3002", "{t}\u9818\u5148\u5341\u56DB\u5206\u3002", "{t}\u9818\u5148\u5341\u4E94\u5206\u3002"] }, f: ["A_d", "A_g", "A_n", "A_s", "A_t", "C_d", "C_s", "D_d", "D_s"] };
 
+  // src/vismap.json
+  var vismap_default = { i: "\u4E00\u4E03\u4E4B\u4E8B\u4ECA\u4EE5\u4F4E\u4F60\u4F8B\u4F9D\u4FC2\u4FE1\u505C\u5176\u5229\u529B\u52E2\u5341\u53B2\u53CA\u53E6\u53EA\u5403\u5409\u559C\u56DB\u56E0\u5730\u578B\u58EB\u5931\u5951\u59B3\u59CB\u59D3\u59FF\u5B50\u5B57\u5B9A\u5BA4\u5BE6\u5DF1\u5DF2\u5E02\u5E2B\u5E2D\u5E7E\u5E95\u5EF7\u5F0F\u5F79\u5FC3\u5FD7\u601D\u6025\u6027\u606F\u60C5\u60DC\u610F\u61C9\u6232\u6280\u64CA\u65B0\u6613\u662F\u6642\u666F\u671F\u674E\u6797\u68C4\u6975\u6A5F\u6B21\u6B7B\u6C23\u6DE8\u6E05\u6EEF\u6FC0\u7406\u742A\u766E\u76EF\u76F4\u775B\u77E5\u786C\u793A\u7981\u7A4D\u7ACB\u7B2C\u7CBE\u7D93\u7DCA\u7E54\u7E7C\u7F6E\u7FD2\u807D\u808C\u819D\u81E8\u81EA\u82F1\u85DD\u884C\u8863\u88E1\u897F\u8A08\u8A18\u8A5E\u8A66\u8ACB\u8B70\u8D0F\u8D77\u8E22\u8F15\u8FCE\u8FD1\u9006\u9032\u9038\u93E1\u96DE\u96E2\u96F6\u9716\u975C\u97F3\u9802\u9818\u984C\u9A5A\u9AD4", a: "\u4E09\u4E0A\u4E0B\u4E7E\u4EAE\u4ED6\u4EE3\u4EF0\u4EF6\u4F73\u4F86\u5047\u50B3\u50B7\u50CF\u5148\u5149\u5169\u518D\u51A0\u51F1\u5212\u524D\u525B\u52A0\u5361\u53F0\u5411\u5440\u54C7\u54C8\u54CE\u54EA\u554A\u555E\u5566\u558A\u5598\u55AE\u5728\u5834\u585E\u58D3\u58DE\u5916\u5927\u5929\u592A\u5B89\u5B8C\u5BB3\u5BB6\u5C07\u5C08\u5C16\u5DEE\u5E25\u5E36\u5E38\u5E7B\u5EF6\u5F35\u5F37\u5F48\u5F4E\u5F65\u5F69\u5F80\u5F85\u5FD8\u5FEB\u602A\u608D\u60F3\u611B\u611F\u614B\u6158\u6163\u6230\u624D\u624E\u6253\u6293\u6297\u62AC\u62C6\u62C9\u62FF\u638C\u63A2\u63A9\u63DB\u6436\u649E\u64CB\u6514\u6539\u6562\u65B7\u6643\u665A\u66A2\u66AB\u67D3\u6846\u694A\u6A23\u6A94\u6AA2\u6B38\u6B61\u6B6A\u6BB5\u6C57\u6C99\u6D0B\u704C\u7136\u71D9\u7246\u72C0\u731C\u738B\u73FE\u756B\u7576\u75E0\u7629\u76F8\u770B\u773C\u77ED\u7919\u7965\u7AD9\u7AFF\u7B54\u7B97\u7BA1\u7C21\u7C43\u7DB2\u7DDA\u7DF4\u7FD4\u7FF0\u8010\u806F\u80EF\u8155\u81DF\u82B1\u84CB\u8521\u88C1\u898B\u89C0\u8A71\u8A72\u8A87\u8B1B\u8B93\u8CFD\u8D95\u8E1D\u8EDF\u8F09\u8F49\u9023\u9084\u90A3\u91CF\u9375\u9577\u9583\u958B\u9593\u95DC\u963F\u96C5\u96D9\u96E3\u9EC3\u9ECF\u9EDE", U: "\u4E0D\u4F48\u670D\u6B65\u88DC\u8CA0\u90E8\u9644", e: "\u4E14\u4E5F\u4E86\u4E8C\u4EBA\u4EC0\u4ECB\u4F38\u4F4D\u500B\u5091\u5167\u51B7\u51F3\u5207\u523B\u5269\u52DD\u53EF\u5404\u5408\u543B\u5473\u548C\u54FC\u554F\u5582\u559D\u55EF\u5634\u56DE\u57CE\u5B6B\u5B78\u5C04\u5C0D\u5C3E\u5F88\u5F97\u600E\u6046\u6210\u622A\u626F\u627F\u632F\u63A5\u63A8\u6490\u64A4\u64C7\u6574\u6587\u66F4\u6700\u6703\u6838\u6839\u696D\u6B63\u6C34\u6C7A\u6DF1\u6E96\u70BA\u70C8\u71B1\u7279\u751F\u754C\u758A\u7599\u7684\u771F\u795E\u79D1\u7A69\u7B49\u7BC0\u7D50\u7D66\u7DAD\u800C\u8036\u8072\u80FD\u817F\u8272\u8861\u898F\u89BA\u8A2D\u8AA0\u8AB0\u8AB2\u8B1D\u8CBC\u8D81\u8D8A\u8DDF\u8EAB\u8ECA\u8F2A\u8FFD\u9000\u9019\u9055\u912D\u93AE\u9435\u9663\u9673\u968A\u96A8\u9707\u978B\u9806\u9813\u9846", o: "\u4E2D\u4EA4\u4F5C\u5012\u5019\u505A\u516C\u5171\u5230\u529F\u52C7\u52D5\u52DE\u52FE\u53EB\u540C\u5435\u5468\u54AC\u54E8\u5537\u5594\u55AC\u5750\u591A\u5920\u594F\u597D\u5B88\u5B97\u5BB9\u5C0E\u5C0F\u5C11\u5DE6\u5EA7\u5F31\u5F8C\u5F9E\u606D\u61C2\u6211\u6233\u6240\u624B\u6263\u627E\u6284\u6295\u6296\u62DB\u6389\u63A7\u63E1\u6416\u6536\u653B\u6548\u6559\u65E9\u6771\u679C\u689D\u6B50\u6D32\u6D69\u6E9D\u706B\u7167\u72D7\u7528\u75DB\u773E\u7A2E\u7A7A\u7B11\u7D39\u7D42\u7E2E\u804A\u8070\u8173\u818F\u843D\u8525\u85E5\u865F\u885D\u8981\u89D2\u8A0E\u8A17\u8AAA\u8ABF\u8C6A\u8D70\u8D85\u8D99\u8DF3\u8EB2\u8F03\u9001\u900F\u901A\u904E\u9053\u90FD\u916C\u91CD\u932F\u934B\u9418\u96C4\u9760\u982D\u9AD8\u9B06\u9B27", u: "\u4E3B\u4E94\u4F4F\u5165\u51FA\u52A9\u5433\u547C\u56FA\u5716\u5982\u5EA6\u5F27\u6578\u675F\u695A\u6CE8\u7121\u7269\u7C97\u7D44\u80E1\u821E\u8457\u8655\u8853\u8932\u8AA4\u8B77\u8B80\u8CED\u8DEF\u8F38\u901F\u963B\u9867", v: "\u4E45\u4E5D\u4F11\u4F51\u4FCA\u512A\u5168\u516D\u5289\u52F3\u5340\u53BB\u53C8\u53CB\u53D6\u53E5\u53F3\u54E1\u55BB\u5708\u57DF\u5B87\u5C0B\u5C31\u5E8F\u5F90\u62F3\u64DA\u65BC\u6709\u6B0A\u6C42\u6CB9\u6D41\u7336\u7403\u7531\u7E8C\u7FA4\u80B2\u8209\u865B\u8A31\u8A9E\u8C6B\u8DDD\u9047\u904A\u904B\u9060\u9078\u9700\u9808\u9858", E: "\u4EFD\u5011\u5099\u5206\u5225\u5317\u5922\u5C01\u5CF0\u670B\u672C\u6BCF\u6C1B\u6C92\u760B\u78B0\u7F8E\u80CC\u88AB\u8CBB\u914D\u9580\u966A\u975E\u98A8\u98DB\u9EBC", A: "\u4FBF\u514D\u516B\u5224\u534A\u53CD\u5427\u556A\u55CE\u561B\u59A8\u5DF4\u5E6B\u5FD9\u6015\u6162\u628A\u62CD\u62DA\u62DC\u6392\u642C\u653E\u65B9\u65C1\u6777\u677F\u67CF\u6CD5\u6EFF\u7169\u724C\u72AF\u767C\u767E\u78BC\u7F70\u7F75\u8B8A\u8FA6\u908A\u90A6\u9632\u9762\u99AC\u9A19\u9EB5\u9EBB", O: "\u4FDD\u5305\u5831\u62CB\u6478\u64AD\u66B4\u67D0\u6A21\u6CE2\u6F02\u7206\u7834\u79D2\u8868\u8DD1\u8FEB\u9336\u98C6\u99C1\u9ED8", I: "\u5175\u540D\u547D\u54C1\u5E73\u5FC5\u62FC\u660E\u6787\u6BD4\u7562\u76AE\u8A55\u8CD3\u8FF7\u903C" };
+
   // src/main.js
   var params = new URLSearchParams(location.search);
   var store = { get(k, d) {
@@ -49036,6 +49257,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     m.userData.u.uPri.value.copy(j.pri);
     m.userData.u.uTrim.value.copy(j.trim);
     m.envMapIntensity = 1;
+    p.fc = FACEOF[p.team][p.num];
+    p.face = new Face(m, p.num);
     p.A = new Actor(db, c, m, sets, p.num + p.team * 50);
     p.A.body.group.visible = false;
     scene.add(p.A.body.group);
@@ -49674,51 +49897,51 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (f && done) f();
   }
   function cutTalk() {
-    const T5 = TK;
+    const T6 = TK;
     for (const v of VO.side.concat("A")) {
       const s = speaking(v);
-      if (!s || !s.key.startsWith("T" + T5.d.id + ".")) continue;
-      if (v === T5.v && (CA.t - s.t0) / s.dur < 0.55 && T5.rep !== T5.i) {
-        T5.rep = T5.i;
-        T5.i--;
+      if (!s || !s.key.startsWith("T" + T6.d.id + ".")) continue;
+      if (v === T6.v && (CA.t - s.t0) / s.dur < 0.55 && T6.rep !== T6.i) {
+        T6.rep = T6.i;
+        T6.i--;
       }
       hush(v, v === "A" ? 0.06 : 0.26);
     }
-    const nx = T5.d.t[T5.i];
-    T5.v = null;
-    T5.until = CA.t + 8.5;
-    if (++T5.cut > 2 || !nx || nx[1] || VTXT[nx[2]].length < 8 || LAUGH.test(VTXT[nx[2]])) endTalk();
+    const nx = T6.d.t[T6.i];
+    T6.v = null;
+    T6.until = CA.t + 8.5;
+    if (++T6.cut > 2 || !nx || nx[1] || VTXT[nx[2]].length < 8 || LAUGH.test(VTXT[nx[2]])) endTalk();
   }
   function talkTick() {
-    const T5 = TK;
-    if (!T5.d) return;
-    if (T5.ok && !T5.ok()) {
-      if (!speaking(T5.v || "A") || CA.t > T5.end) endTalk();
+    const T6 = TK;
+    if (!T6.d) return;
+    if (T6.ok && !T6.ok()) {
+      if (!speaking(T6.v || "A") || CA.t > T6.end) endTalk();
       return;
     }
-    if (T5.until) {
-      if (CA.t > T5.until) {
+    if (T6.until) {
+      if (CA.t > T6.until) {
         endTalk();
         return;
       }
       if (CA.cur || CA.q.length || anyone() || CA.t - CA.free < 0.5 || ball2.state === "shot") return;
-      T5.until = 0;
-      T5.at = CA.t + rand(0.05, 0.3);
+      T6.until = 0;
+      T6.at = CA.t + rand(0.05, 0.3);
     }
-    if (CA.t < T5.at || CA.cur) return;
-    if (T5.i >= T5.d.t.length) {
+    if (CA.t < T6.at || CA.cur) return;
+    if (T6.i >= T6.d.t.length) {
       endTalk();
       return;
     }
-    const [v, , k] = T5.d.t[T5.i], s = speaking(v);
+    const [v, , k] = T6.d.t[T6.i], s = speaking(v);
     if (s) {
-      T5.at = s.end + 0.06;
+      T6.at = s.end + 0.06;
       return;
     }
-    const dur = utter(v, k), nx = T5.d.t[++T5.i], o = ["A", "C", "D"].filter((x2) => x2 !== v && (!nx || x2 !== nx[0]));
-    T5.v = v;
-    T5.end = CA.t + dur;
-    T5.at = T5.end + (nx ? nx[1] ? -Math.min(0.32, dur * 0.16) : rand(0.03, 0.24) : 0.1);
+    const dur = utter(v, k), nx = T6.d.t[++T6.i], o = ["A", "C", "D"].filter((x2) => x2 !== v && (!nx || x2 !== nx[0]));
+    T6.v = v;
+    T6.end = CA.t + dur;
+    T6.at = T6.end + (nx ? nx[1] ? -Math.min(0.32, dur * 0.16) : rand(0.03, 0.24) : 0.1);
     if (LAUGH.test(VTXT[k])) {
       if (o.length && Math.random() < 0.7) later(rand(0.12, 0.35), () => backch(pick2(o), true));
     } else if (dur > 2 && o.length && Math.random() < 0.36) later(dur * rand(0.55, 0.86), () => backch(pick2(o), false));
@@ -49760,12 +49983,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       CA.duck = 0;
       voice.duck(false);
     }
-    const T5 = TK.d && !TK.until;
+    const T6 = TK.d && !TK.until;
     if (!n) {
       talkTick();
       return;
     }
-    if (T5) {
+    if (T6) {
       const mid = CA.t < TK.end - 0.12;
       if (n.pri < 3 || n.o.ins) {
         if (n.pri < 3 || mid) {
@@ -49775,7 +49998,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       } else cutTalk();
     }
     const idle = CA.t - CA.free;
-    if (!T5 && (idle < (n.pri <= 1 ? 0.8 : n.pri === 2 ? 0.35 : 0) || n.pri <= 2 && CA.t - n.t0 < 0.1)) return;
+    if (!T6 && (idle < (n.pri <= 1 ? 0.8 : n.pri === 2 ? 0.35 : 0) || n.pri <= 2 && CA.t - n.t0 < 0.1)) return;
     Q2.splice(Q2.indexOf(n), 1);
     if (!castStart(n)) {
       for (const x2 of n.o.then || []) if (typeof x2 === "function") x2();
@@ -49895,10 +50118,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     cast(oop ? ["oop"] : st ? [st, st, "dunk:p"] : ["dunk:p"], { p, pri: 6, ttl: 0.8, yell: "wow", ypr: 1, then: [Math.random() < 0.3 ? NAMED1("C", "cwow", p) : pbpAfter(p, oop ? "aoop" : "adunk", 0.8, { side: ["kd", "wow"] })] });
   }
   function pbpBlock(q) {
+    faceEvent("block", q, { on: ball2.shot && ball2.shot.shooter });
     PB.shot = null;
     cast(["blk:p", "blk:p", "blk"], { p: q, pri: 6, ttl: 0.6, yell: "wow", ypr: 0.8, then: [pbpAfter(null, "ablk", 0.55, { side: ["kb", "wow"] })] });
   }
   function pbpSteal(q, pass) {
+    faceEvent("steal", q, { on: ball2.pass ? ball2.pass.from : ball2.holder });
     cast(pass ? ["int", "stl:p"] : ["stl:p", "stl:p", "stl"], { p: q, pri: 5, ttl: 0.7, then: [pbpAfter(null, pass ? ["ato", "astl"] : "astl", 0.4, { side: Math.random() < 0.5 ? ["ks"] : null })] });
   }
   function pbpRebound(p, off) {
@@ -49931,6 +50156,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     q.said = true;
     PB.shot = null;
     PB.hot[p.name] = 0;
+    faceEvent(q.kind === "ft" ? "ft" : "miss", p, { made: false });
     if (q.kind !== "ft") PB.cold++;
     const tight = q.three && Math.random() < 0.5 || S.clutch;
     if (q.kind === "ft") cast(["ftout"], { pri: 5, ttl: 0.6, pr: 0.9, yell: "no", ypr: 0.35, then: [CHAT("ftmiss", 0.3)] });
@@ -50373,14 +50599,14 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   var luOf = (n) => LU[n] || glParam(n);
   function pathPlan(p, name, mir, rim, U) {
     const sg = mir ? -1 : 1;
-    let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp2(ux, uz) || 1, T5;
+    let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp2(ux, uz) || 1, T6;
     ux /= l;
     uz /= l;
     for (let i2 = 0; i2 < 4; i2++) {
       const rx = -uz * sg, rz = ux * sg;
-      T5 = { x: rim.x + ux * U.along * p.scale + rx * U.right * p.scale, z: rim.z + uz * U.along * p.scale + rz * U.right * p.scale };
-      ux = T5.x - p.pos.x;
-      uz = T5.z - p.pos.z;
+      T6 = { x: rim.x + ux * U.along * p.scale + rx * U.right * p.scale, z: rim.z + uz * U.along * p.scale + rz * U.right * p.scale };
+      ux = T6.x - p.pos.x;
+      uz = T6.z - p.pos.z;
       l = hyp2(ux, uz) || 1;
       ux /= l;
       uz /= l;
@@ -50392,7 +50618,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       const n = hyp2(D_.x, D_.z) * p.A.k, sc = l / Math.max(0.2, n), e = Math.log(sc), cost = e * e * 9 + an.poseCost(f, mir) * 0.05 + (f - c.s - U.from[0]) * 2e-3;
       if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n };
     }
-    return { ...best, T: T5, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, dist: l, ux, uz };
+    return { ...best, T: T6, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, dist: l, ux, uz };
   }
   function startShot(p) {
     if (!canAct(p) || ball2.holder !== p) return;
@@ -50529,8 +50755,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     let ox = p.pos.x - bx, oz = p.pos.z;
     if (ox * s > -0.12) ox = -s * 0.12;
     if (hyp2(ox, oz) < 0.35) ox = -s * 0.5;
-    const ol = hyp2(ox, oz), ux = -ox / ol, uz = -oz / ol, fake = cd < 1.3 && !isUser(p) && Math.random() < 0.4, pn = !fake && sig(p, "lP") || "gl8", U = glParam(pn), sg = mir ? -1 : 1, yaw = Math.atan2(ux, uz), T5 = V32(bx + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale);
-    const A = act(p, "layup", pn, { from: fake ? 6 : pn === "gl8" ? 21 : U.from[0] + 1, mir, key: "rel", tgt: { x: T5.x, z: T5.z, yaw: yaw + U.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: layHop(p, pn, 0.95 * p.jmp), on: (k) => {
+    const ol = hyp2(ox, oz), ux = -ox / ol, uz = -oz / ol, fake = cd < 1.3 && !isUser(p) && Math.random() < 0.4, pn = !fake && sig(p, "lP") || "gl8", U = glParam(pn), sg = mir ? -1 : 1, yaw = Math.atan2(ux, uz), T6 = V32(bx + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale);
+    const A = act(p, "layup", pn, { from: fake ? 6 : pn === "gl8" ? 21 : U.from[0] + 1, mir, key: "rel", tgt: { x: T6.x, z: T6.z, yaw: yaw + U.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: layHop(p, pn, 0.95 * p.jmp), on: (k) => {
       if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
       if (k === "land") p.landT = 0.2;
     } });
@@ -50620,10 +50846,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, scale: clamp3(P.sc, 0.72, 1.24), rate: U.rate }, K.style, P);
   }
   function standDunk(p) {
-    const own = sig(p, "dS"), n = own || "gd7", mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T5 = V32(s * BASKET_X + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale);
+    const own = sig(p, "dS"), n = own || "gd7", mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T6 = V32(s * BASKET_X + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale);
     p.forceStyle = null;
     if (p.drib) pickUp(p);
-    dunkGo(p, n, { mir, from: own ? U.from[0] + 1 : 6, tgt: { x: T5.x, z: T5.z, yaw: yaw + U.yaw * D2R * sg }, rate: U.rate }, own ? db.by[n].j.lb : "two", { T: T5, ux, uz });
+    dunkGo(p, n, { mir, from: own ? U.from[0] + 1 : 6, tgt: { x: T6.x, z: T6.z, yaw: yaw + U.yaw * D2R * sg }, rate: U.rate }, own ? db.by[n].j.lb : "two", { T: T6, ux, uz });
   }
   function dunkGo(p, clip, o, style, P) {
     const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.2 - p.reach, peak = A0.airPeak(clip), hs = clamp3(need / peak, 0.92, 2.3), U = glOf(clip);
@@ -50765,32 +50991,32 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const b = p.A.bl, from = V32(b.x, Math.max(b.y, (kind === "passB" ? 0.95 : 1.1) * p.scale), b.z);
     let tgt = V32(to.pos.x, 0, to.pos.z);
     const d = hyp2(tgt.x - from.x, tgt.z - from.z);
-    let T5 = clamp3(d / (speed * (0.9 + 0.1 * p.pass) * (kind === "passB" ? 0.85 : 1)), 0.18, 1.35);
-    tgt.addScaledVector(to.vel, T5 * 0.92);
+    let T6 = clamp3(d / (speed * (0.9 + 0.1 * p.pass) * (kind === "passB" ? 0.85 : 1)), 0.18, 1.35);
+    tgt.addScaledVector(to.vel, T6 * 0.92);
     tgt.x += Math.sin(to.facing) * 0.3;
     tgt.z += Math.cos(to.facing) * 0.3;
     tgt.y = 1.22 * to.scale;
     tgt.x = clamp3(tgt.x, -HX + 0.6, HX - 0.6);
     tgt.z = clamp3(tgt.z, -HZ + 0.6, HZ - 0.6);
-    let v = tgt.clone().sub(from).divideScalar(T5);
-    v.y += 0.5 * G * T5;
+    let v = tgt.clone().sub(from).divideScalar(T6);
+    v.y += 0.5 * G * T6;
     let bounce = false;
     if (kind === "passB") {
-      const Dd = hyp2(tgt.x - from.x, tgt.z - from.z), vh = Dd / T5;
+      const Dd = hyp2(tgt.x - from.x, tgt.z - from.z), vh = Dd / T6;
       let best = null;
       for (let f = 0.45; f <= 0.8; f += 0.05) {
         const T1 = f * Dd / vh, T22 = (1 - f) * Dd / (0.88 * vh), u = (1 - BALL_R + 0.5 * G * T22 * T22) / T22, vimp = u / 0.76, vy0 = -vimp + G * T1, err2 = Math.abs(from.y + vy0 * T1 - 0.5 * G * T1 * T1 - BALL_R);
         if (!best || err2 < best.err) best = { err: err2, vy0, T: T1 + T22 };
       }
       v = V32((tgt.x - from.x) / Dd * vh, best.vy0, (tgt.z - from.z) / Dd * vh);
-      T5 = best.T;
+      T6 = best.T;
       bounce = true;
       tgt.y = 1;
     }
     releaseBall(p, "pass");
     ball2.pos.copy(from);
     ball2.vel.copy(v);
-    ball2.pass = { from: p, to, t: 0, T: T5, tried: /* @__PURE__ */ new Set(), bounce, tgt: tgt.clone() };
+    ball2.pass = { from: p, to, t: 0, T: T6, tried: /* @__PURE__ */ new Set(), bounce, tgt: tgt.clone() };
     if (S.phase === "live" && S.fc && !isUser(p)) {
       if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3) {
         p.cutting = 1.5;
@@ -50809,19 +51035,19 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const n = sig(to, "dO"), ux = -dir.x, uz = -dir.z, k = to.scale;
     if (!n) return { dir, T: V32(rim.x + dir.x * 0.62, 0, dir.z * 0.62), at: V32(rim.x + dir.x * 0.5, RIM_H + 0.32, dir.z * 0.5) };
     const c = db.by[n], U = glParam(n), mir = !!to.lefty && !U.two, sg = mir ? -1 : 1, t0 = Math.round(c.s + c.i.top), t1 = Math.round(c.s + c.i.rel), D2 = db.rootDelta(t0, t1, false, {}), a = db.palmAt(t0, false, 0, new Float32Array(3)), b = db.palmAt(t0, false, 1, new Float32Array(3)), al = (a[2] + b[2]) / 2 * k, tr = hyp2(D2.x, D2.z) * k;
-    const T5 = V32(rim.x + ux * U.along * k - uz * sg * U.right * k, 0, uz * U.along * k + ux * sg * U.right * k);
-    T5.x -= ux * tr;
-    T5.z -= uz * tr;
-    return { dir, n, U, mir, T: T5, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, at: V32(T5.x + ux * al, RIM_H + 0.09, T5.z + uz * al) };
+    const T6 = V32(rim.x + ux * U.along * k - uz * sg * U.right * k, 0, uz * U.along * k + ux * sg * U.right * k);
+    T6.x -= ux * tr;
+    T6.z -= uz * tr;
+    return { dir, n, U, mir, T: T6, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, at: V32(T6.x + ux * al, RIM_H + 0.09, T6.z + uz * al) };
   }
   function lobPass(p, to) {
-    const o = oopPlan(to), b = p.A.bl, from = V32(b.x, Math.max(b.y, 1.5 * p.scale), b.z), tgt = o.at, T5 = clamp3(Math.max(from.distanceTo(tgt) / 9, hyp2(o.T.x - to.pos.x, o.T.z - to.pos.z) / 4.9 + 0.08), 0.82, 1.4), v = tgt.clone().sub(from).divideScalar(T5);
-    v.y += 0.5 * G * T5;
+    const o = oopPlan(to), b = p.A.bl, from = V32(b.x, Math.max(b.y, 1.5 * p.scale), b.z), tgt = o.at, T6 = clamp3(Math.max(from.distanceTo(tgt) / 9, hyp2(o.T.x - to.pos.x, o.T.z - to.pos.z) / 4.9 + 0.08), 0.82, 1.4), v = tgt.clone().sub(from).divideScalar(T6);
+    v.y += 0.5 * G * T6;
     releaseBall(p, "pass");
     ball2.pos.copy(from);
     ball2.vel.copy(v);
-    ball2.pass = { from: p, to, t: 0, T: T5, tried: /* @__PURE__ */ new Set(), lob: true, tgt: tgt.clone() };
-    to.oop = { t: 0, T: T5, spot: V32(o.T.x, 0, o.T.z), dir: o.dir, o };
+    ball2.pass = { from: p, to, t: 0, T: T6, tried: /* @__PURE__ */ new Set(), lob: true, tgt: tgt.clone() };
+    to.oop = { t: 0, T: T6, spot: V32(o.T.x, 0, o.T.z), dir: o.dir, o };
     p.noGrabT = 0.4;
   }
   function oopJump(p) {
@@ -51224,6 +51450,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     def.st.pf++;
     S.stats[def.team].pf++;
     def.dejT = 1.6;
+    faceEvent("foul", def, { on: off });
     refSignal(kind);
     coachReact(def.team, "cAngry", 0.45);
     const offensive = kind === "charge";
@@ -51251,6 +51478,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   function violation(text) {
     sfx.whistle();
+    faceEvent("viol", ball2.holder);
     pbpViolation(text);
     const t = S.poss;
     refSignal(/走步|兩次運球/.test(text) ? "travel" : "viol", { dir: S.attack[1 - t] });
@@ -51971,6 +52199,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (S.phase !== "live" && S.phase !== "ft") return;
     const team = S.attack[0] === s ? 0 : 1, sh = ball2.shot;
     if (sh && sh.kind === "ft") {
+      faceEvent("ft", sh.shooter, { made: true });
       S.score[team] += 1;
       S.stats[team].ftm++;
       sh.shooter.st.ftm++;
@@ -51995,6 +52224,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
   }
   function celebrate(team, shooter, big) {
+    faceEvent("score", shooter, { team, big });
     if (shooter) {
       shooter.celebT = 1.8;
       if (big) emote(shooter, "sig", 0.45);
@@ -52470,8 +52700,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (!tip.tossed && (tf >= 50 || S.timer > 2.2)) {
       tip.tossed = true;
       if (S.quarter === 1) cast(["tipgo"], { pri: 4, ttl: 1 });
-      const T5 = 1.05, y = ball2.pos.y;
-      ball2.vel.set(-ball2.pos.x / T5, Math.sqrt(2 * G * Math.max(0.6, 3.95 - y)), -ball2.pos.z / T5);
+      const T6 = 1.05, y = ball2.pos.y;
+      ball2.vel.set(-ball2.pos.x / T6, Math.sqrt(2 * G * Math.max(0.6, 3.95 - y)), -ball2.pos.z / T6);
     }
     for (let t = 0; t < 2; t++) {
       const c = teams[t][4];
@@ -52491,8 +52721,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       const h = (t) => td2[t] < 9 ? 9 - td2[t] : teams[t][4].reach + rand(0, 0.12), w = h(0) >= h(1) ? 0 : 1, mate = teams[w][1];
       ball2.state = "loose";
       ball2.lastTeam = w;
-      const T5 = 0.85;
-      ball2.vel.set((mate.pos.x - ball2.pos.x) / T5, (1.3 - ball2.pos.y + 0.5 * G * T5 * T5) / T5, (mate.pos.z - ball2.pos.z) / T5);
+      const T6 = 0.85;
+      ball2.vel.set((mate.pos.x - ball2.pos.x) / T6, (1.3 - ball2.pos.y + 0.5 * G * T6 * T6) / T6, (mate.pos.z - ball2.pos.z) / T6);
       if (S.quarter === 1) S.arrow = 1 - w;
       S.phase = "live";
       S.poss = -1;
@@ -52548,6 +52778,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (over) {
       S.phase = "over";
       const win = S.score[0] > S.score[1];
+      faceEvent("end", null, { win: win ? 0 : 1 });
       $("brkTitle").textContent = win ? "\u52DD\u5229\uFF01" : "\u6BD4\u8CFD\u7D50\u675F";
       $("brkBtn").textContent = "\u518D\u4F86\u4E00\u5834";
       for (const p of teams[win ? 0 : 1]) emote(p, pick2(["fist", "clap", "arms"]), rand(0, 1.5));
@@ -53411,10 +53642,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     for (const p of players) {
       if (!p.A) continue;
-      const N = p.A.near || (p.A.near = []);
-      N.length = 0;
+      const N2 = p.A.near || (p.A.near = []);
+      N2.length = 0;
       if (!solid(p)) continue;
-      for (const q of players) if (q !== p && solid(q) && hyp2(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.3) N.push(q.A);
+      for (const q of players) if (q !== p && solid(q) && hyp2(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.3) N2.push(q.A);
     }
   }
   function contactFoul(a, b, nx, nz) {
@@ -53853,9 +54084,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (left >= 0.42) {
         const P = A.body.P, u = B.UpperChest * 3, w = 0.8 * smooth(0, 0.18, ps.t);
         for (const g of [1, -1]) {
-          const T5 = { x: P[u] + (s * 0.33 + c * 0.13 * g) * k, y: P[u + 1] - 0.13 * k, z: P[u + 2] + (c * 0.33 - s * 0.13 * g) * k, w, hl: 0.07, n: [s * 0.75 - c * 0.55 * g, 0.2, c * 0.75 + s * 0.55 * g] };
-          if (g > 0) L = T5;
-          else R = T5;
+          const T6 = { x: P[u] + (s * 0.33 + c * 0.13 * g) * k, y: P[u + 1] - 0.13 * k, z: P[u + 2] + (c * 0.33 - s * 0.13 * g) * k, w, hl: 0.07, n: [s * 0.75 - c * 0.55 * g, 0.2, c * 0.75 + s * 0.55 * g] };
+          if (g > 0) L = T6;
+          else R = T6;
         }
       } else {
         const B2 = ballAt(Math.max(0, left - 0.01), _B), w = smooth(0.42, 0.14, left), vx = -ball2.vel.x, vz = -ball2.vel.z, l = hyp2(vx, vz) || 1, sx = vz / l, sz = -vx / l, ch = chest(p), dx = clamp3(B2.x - ch.x, -0.45, 0.45), dz = clamp3(B2.z - ch.z, -0.45, 0.45), px2 = ch.x + dx + vx / l * -0.05, pz2 = ch.z + dz + vz / l * -0.05, py2 = clamp3(B2.y, 0.7 * k, 2.2 * k), left1 = sx * c - sz * s > 0 ? 1 : -1;
@@ -53863,9 +54094,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         R = { x: px2 - sx * left1 * BALL_R, y: py2, z: pz2 - sz * left1 * BALL_R, w, n: [sx * left1, 0.1, sz * left1] };
       }
     } else if (p.action === "steal" && ball2.holder) {
-      const u = Math.sin(clamp3(p.actT / 0.34, 0, 1) * Math.PI), T5 = { x: ball2.pos.x, y: Math.max(0.5, ball2.pos.y), z: ball2.pos.z, w: u, hl: 0.02 };
-      if (p.stealHand) R = T5;
-      else L = T5;
+      const u = Math.sin(clamp3(p.actT / 0.34, 0, 1) * Math.PI), T6 = { x: ball2.pos.x, y: Math.max(0.5, ball2.pos.y), z: ball2.pos.z, w: u, hl: 0.02 };
+      if (p.stealHand) R = T6;
+      else L = T6;
     } else if ((p.action === "block" || p.reachBall === 2 && (p.action === "rebound" || p.action === "dunkcatch")) && p.act) {
       const f = A.an.f, e = p.act.ev, w0 = smooth(e.off - 1, e.off + 4, f) * (1 - smooth(e.apex + (p.reachBall === 2 ? 5 : 2), e.apex + (p.reachBall === 2 ? 9 : 6), f)), sh = (h) => {
         const i2 = (h ? B.RArm : B.LArm) * 3, P = A.body.P, bx = ball2.pos.x - P[i2], by = Math.max(0.35, ball2.pos.y - P[i2 + 1]), bz = ball2.pos.z - P[i2 + 2], l = hyp2(bx, by, bz) || 1, r = (A.aA + A.aB) * 0.97, m = Math.min(1, 0.75 / Math.max(0.01, hyp2(bx, bz))), ux = bx * m, uz = bz * m, uy = Math.max(by, 0.5), q = hyp2(ux, uy, uz), gap = Math.max(0, l - r), w = w0 * (p.tipped ? 1 : smooth(0.7, 0.15, gap));
@@ -53884,24 +54115,24 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         R = { x: B2.x - c * BALL_R, y: B2.y - 0.02, z: B2.z + s * BALL_R, w: w * p.act.gw[1], hl: 0.012, n: [c, 0.12, -s] };
       }
     } else if (p.lane && p.lane.ps === ball2.pass && !p.action && p.lane.tc > -0.1) {
-      const q = p.lane, B2 = ballAt(Math.max(0, q.tc), _B), P = A.body.P, dx = B2.x - p.pos.x, dz = B2.z - p.pos.z, h = dx * c - dz * s > 0 ? 0 : 1, i2 = (h ? B.RArm : B.LArm) * 3, l = hyp2(B2.x - P[i2], B2.y - P[i2 + 1], B2.z - P[i2 + 2]) || 1, r = q.ok ? l : Math.min(l - 0.3, (A.aA + A.aB) * 0.96), T5 = { x: P[i2] + (B2.x - P[i2]) / l * r, y: P[i2 + 1] + (B2.y - P[i2 + 1]) / l * r - (q.ok ? 0 : 0.1), z: P[i2 + 2] + (B2.z - P[i2 + 2]) / l * r, w: smooth(0.27, 0.07, q.tc), hl: 0.02, n: [-ball2.vel.x / 12, 0.1, -ball2.vel.z / 12] };
-      if (h) R = T5;
-      else L = T5;
+      const q = p.lane, B2 = ballAt(Math.max(0, q.tc), _B), P = A.body.P, dx = B2.x - p.pos.x, dz = B2.z - p.pos.z, h = dx * c - dz * s > 0 ? 0 : 1, i2 = (h ? B.RArm : B.LArm) * 3, l = hyp2(B2.x - P[i2], B2.y - P[i2 + 1], B2.z - P[i2 + 2]) || 1, r = q.ok ? l : Math.min(l - 0.3, (A.aA + A.aB) * 0.96), T6 = { x: P[i2] + (B2.x - P[i2]) / l * r, y: P[i2 + 1] + (B2.y - P[i2 + 1]) / l * r - (q.ok ? 0 : 0.1), z: P[i2 + 2] + (B2.z - P[i2 + 2]) / l * r, w: smooth(0.27, 0.07, q.tc), hl: 0.02, n: [-ball2.vel.x / 12, 0.1, -ball2.vel.z / 12] };
+      if (h) R = T6;
+      else L = T6;
     } else if (S.phase === "live" && !p.action && p.noGrabT <= 0 && !ball2.holder && (ball2.state === "loose" || ball2.state === "shot" && ball2.missed) && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 2.6 && looseReach(p, c, s)) {
       L = _lr[0];
       R = _lr[1];
     } else if (p.action === "rebound" && p.act && ball2.holder !== p && A.an.f > p.act.ev.grab + 1.5) {
       const P = A.body.P, w = 0.94 * smooth(p.act.ev.grab + 1.5, p.act.ev.grab + 6, A.an.f);
       for (const h of [0, 1]) {
-        const g = h ? -1 : 1, i2 = (h ? B.RArm : B.LArm) * 3, T5 = { x: P[i2] + (c * g * 0.12 + s * 0.24) * k, y: P[i2 + 1] - 0.36 * k, z: P[i2 + 2] + (-s * g * 0.12 + c * 0.24) * k, w, hl: 0.07, n: [-c * g * 0.9, -0.3, s * g * 0.9] };
-        if (h) R = T5;
-        else L = T5;
+        const g = h ? -1 : 1, i2 = (h ? B.RArm : B.LArm) * 3, T6 = { x: P[i2] + (c * g * 0.12 + s * 0.24) * k, y: P[i2 + 1] - 0.36 * k, z: P[i2 + 2] + (-s * g * 0.12 + c * 0.24) * k, w, hl: 0.07, n: [-c * g * 0.9, -0.3, s * g * 0.9] };
+        if (h) R = T6;
+        else L = T6;
       }
     } else if (p.handsUp > 0) {
       p.handsUp -= dt;
-      const P = A.body.P, h = p.num % 2, i2 = (h ? B.RArm : B.LArm) * 3, r = (A.aA + A.aB) * 0.95, T5 = { x: P[i2] + s * r * 0.38, y: P[i2 + 1] + r * 0.9, z: P[i2 + 2] + c * r * 0.38, w: smooth(0, 0.15, p.handsUp), hl: 0.04, n: [s, -0.1, c] };
-      if (h) R = T5;
-      else L = T5;
+      const P = A.body.P, h = p.num % 2, i2 = (h ? B.RArm : B.LArm) * 3, r = (A.aA + A.aB) * 0.95, T6 = { x: P[i2] + s * r * 0.38, y: P[i2 + 1] + r * 0.9, z: P[i2 + 2] + c * r * 0.38, w: smooth(0, 0.15, p.handsUp), hl: 0.04, n: [s, -0.1, c] };
+      if (h) R = T6;
+      else L = T6;
     } else if (p.screening) {
       const P = A.body.P, u = B.Hips * 3, f = 0.2 * k;
       L = { x: P[u] + s * f + c * 0.05, y: P[u + 1] + 0.12 * k, z: P[u + 2] + c * f - s * 0.05, w: 1, hl: 0.06, n: [-s, 0, -c] };
@@ -53909,9 +54140,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     } else if (S.phase === "live" && !p.action && p !== ctrlShooter() && (ball2.state === "shot" || ball2.state === "loose" && ball2.pos.y > 1.5) && ball2.shot && distB(p, ball2.shot.team) < 3.8) {
       const P = A.body.P, w = 0.8;
       for (const h of [0, 1]) {
-        const g = h ? -1 : 1, i2 = (h ? B.RArm : B.LArm) * 3, T5 = { x: P[i2] + (c * g * 0.13 + s * 0.3) * k, y: P[i2 + 1] + 0.16 * k, z: P[i2 + 2] + (-s * g * 0.13 + c * 0.3) * k, w, hl: 0.09, n: [s * 0.9 - c * g * 0.35, 0.25, c * 0.9 + s * g * 0.35] };
-        if (h) R = T5;
-        else L = T5;
+        const g = h ? -1 : 1, i2 = (h ? B.RArm : B.LArm) * 3, T6 = { x: P[i2] + (c * g * 0.13 + s * 0.3) * k, y: P[i2 + 1] + 0.16 * k, z: P[i2 + 2] + (-s * g * 0.13 + c * 0.3) * k, w, hl: 0.09, n: [s * 0.9 - c * g * 0.35, 0.25, c * 0.9 + s * g * 0.35] };
+        if (h) R = T6;
+        else L = T6;
       }
     }
     A.reach[0] = L;
@@ -54521,7 +54752,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   function attachStaff(p) {
     const c = CH[p.model];
     if (!c || p.A) return;
-    const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 16777215, trim: t ? t.trim : p.trim || 16777215 });
+    const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 16777215, trim: t ? t.trim : p.trim || 16777215, cut: p.kind === "caster" ? c.jp[1] + 0.05 : 0 });
+    p.face = new Face(m, p.num * 3);
     if (p.tone) m.color.set(p.tone);
     p.A = new Actor(db, c, m, sets, 200 + p.num * 7);
     p.A.body.group.visible = false;
@@ -54865,18 +55097,18 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     stepActor(p, dt);
   }
   var crew = [
-    ["q8", "C", -1.12, { smile: 1.25 }, { jacket: 5858159, shirt: 1513758, btn: 2764083, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 12618601 }],
-    ["rf", "A", 0, { smile: 1, mouth: 0.064 }, { jacket: 1713991, shirt: 15659252, tie: 9180450, cuffs: true, square: 15921906, lapel: 1.16, skin: 14067333 }],
-    ["ch2", "D", 1.12, { teeth: true, mouth: 0.068 }, { jacket: 14998216, shirt: 1447708, btn: 9271900, bust: 0.026, waist: 0.1, sleeve: 0.88, lw: 0.92, neckline: 0.06, high: 0.024, lapel: 0.97, skin: 14726293, hair: true }]
-  ].map(([m, v, x2, face, wear]) => {
-    const p = makeStaff(m, x2, -(HZ + 2.42), 0, { kind: "caster", v, face, wear, pri: 2105896, trim: 2105896 });
+    ["q8", "C", -1.12, { jacket: 5858159, shirt: 1513758, btn: 2764083, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 12618601 }],
+    ["rf", "A", 0, { jacket: 1713991, shirt: 15659252, tie: 9180450, cuffs: true, square: 15921906, lapel: 1.16, skin: 14067333 }],
+    ["ch2", "D", 1.12, { jacket: 14998216, shirt: 1447708, btn: 9271900, bust: 0.026, waist: 0.1, sleeve: 0.88, lw: 0.92, neckline: 0.06, high: 0.024, lapel: 0.97, skin: 14726293, hair: true }]
+  ].map(([m, v, x2, wear]) => {
+    const p = makeStaff(m, x2, -(HZ + 2.42), 0, { kind: "caster", v, wear, pri: 2105896, trim: 2105896 });
     p.eye = V32();
     p.gz = 0;
     p.ph = rand(0, 9);
     return p;
   });
   function dress(p) {
-    const c = CH[p.model], b = p.A.body, r = faceRig(c, p.face), s = tailor(c, p.wear, b, p.home), m = new SkinnedMesh(s.geo, s.mat);
+    const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new SkinnedMesh(s.geo, s.mat);
     m.bind(b.sk, new Matrix4());
     m.bindMode = "detached";
     m.frustumCulled = false;
@@ -54885,11 +55117,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     m.castShadow = m.receiveShadow = true;
     m.layers.enable(1);
     b.group.add(m);
-    b.m0.geometry = r.wear(b.m0.geometry, s.hide);
-    b.m1.geometry = r.wear(b.m1.geometry, s.hide);
-    mouthMat(b.mat, r.mouth, c.jp[1] + 0.05);
-    p.mo = r.mouth.value;
-    p.mk = r.k;
+    b.m0.geometry = trimBody(b.m0.geometry, s.hide);
+    b.m1.geometry = trimBody(b.m1.geometry, s.hide);
     p.dressed = m;
     p.fit = s;
   }
@@ -54935,15 +55164,6 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     else _hd.copy(ball2.pos).setY(clamp3(ball2.pos.y, 0.6, 4));
     p.ph += dt;
     if (on || kind === "back") _hd.y += (Math.sin(p.ph * (on ? 5.6 : 9)) * 0.5 + Math.sin(p.ph * 2.3) * 0.7) * 0.05 * Math.max(1, Math.abs(_hd.z - p.pos.z) * 0.8);
-    if (p.mo) {
-      let e = 0;
-      if (s && s.end - CA.t > 0.06) {
-        const E = s.h && s.h.env, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round((CA.t - s.t0 + 0.05) * 40)))] : 0;
-        e = E ? clamp3((q - 0.1) * 1.7) : 0.18 + 0.82 * Math.abs(Math.sin(p.ph * 12.6)) * (0.55 + 0.45 * Math.sin(p.ph * 4.1 + 1));
-        if (kind === "yell") e *= 1.8;
-      }
-      p.mo.x = lerp2(78e-4 * p.mk * e * (p.v === "D" ? 0.6 : 1), p.mo.x, damp2(0.026, dt));
-    }
     if (L.lengthSq() < 1e-6) L.copy(_hd);
     L.lerp(_hd, 1 - Math.exp(-dt * 7));
     p.A.look = L;
@@ -55037,11 +55257,11 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
   };
   var PROPS = (() => {
-    const pos = [], col = [], idx = [], N = 110, R = 0.195, u = V32(), v = V32(), w = V32();
+    const pos = [], col = [], idx = [], N2 = 110, R = 0.195, u = V32(), v = V32(), w = V32();
     let sd = 7;
     const rnd2 = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-    for (let i2 = 0; i2 < N; i2++) {
-      const y = 1 - 2 * (i2 + 0.5) / N, a = i2 * 2.39996, r = Math.sqrt(1 - y * y);
+    for (let i2 = 0; i2 < N2; i2++) {
+      const y = 1 - 2 * (i2 + 0.5) / N2, a = i2 * 2.39996, r = Math.sqrt(1 - y * y);
       u.set(Math.cos(a) * r, y, Math.sin(a) * r);
       v.set(rnd2() - 0.5, rnd2() - 0.5, rnd2() - 0.5).cross(u).normalize();
       w.crossVectors(u, v);
@@ -55227,6 +55447,164 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       m.position.copy(_pv);
     });
   }
+  var VCH = {};
+  for (const k in vismap_default) for (const c of vismap_default[k]) VCH[c] = k;
+  var mouthOf = (t) => {
+    let s = "";
+    for (const c of t) if (VCH[c]) s += VCH[c];
+    else if (/[a-zA-Z0-9]/.test(c)) s += "e";
+    else if (/[，。！？、：…]/.test(c)) s += "m";
+    return s || "e";
+  };
+  var TEMPER = {
+    hot: { score: ["roar", "yell", "scream"], miss: ["angry", "frust", "yell"], def: ["fierce", "grit", "glare"], idle: ["fierce", "stern", "press"], foul: ["yell", "protest", "angry"] },
+    joker: { score: ["laugh", "tease", "wink", "grin"], miss: ["oops", "laugh", "huh"], def: ["smirk", "tease", "focus"], idle: ["smile", "smirk", "tongue"], foul: ["laugh", "huh", "oops"] },
+    cool: { score: ["cool", "smirk", "proud", "nod"], miss: ["cool", "think", "press"], def: ["cool", "focus", "glare"], idle: ["cool", "calm", "bored"], foul: ["huh", "cool", "think"] },
+    heart: { score: ["joy", "scream", "laugh", "cry"], miss: ["regret", "sad", "disbelief"], def: ["shout", "focus", "worry"], idle: ["soft", "awe", "smile"], foul: ["disbelief", "worry", "protest"] },
+    iron: { score: ["nod", "proud", "fierce"], miss: ["press", "stern", "sigh"], def: ["stern", "glare", "grit"], idle: ["stern", "calm", "focus"], foul: ["stern", "glare", "sigh"] },
+    young: { score: ["wow", "joy", "grin", "scream"], miss: ["oops", "worry", "bite"], def: ["awe", "worry", "focus"], idle: ["awe", "calm", "bite"], foul: ["shock", "disbelief", "oops"] }
+  };
+  var FACEOF = [
+    { 3: ["cool", "cool", "aim"], 11: ["joker", "smirk", "tongue"], 7: ["hot", "roar", "grit"], 23: ["hot", "fierce", "aim2"], 34: ["iron", "glare", "press"], 0: ["joker", "tongue", "aim"], 8: ["iron", "stern", "aim2"], 15: ["heart", "joy", "aim"], 20: ["cool", "proud", "press"], 42: ["heart", "laugh", "bite"] },
+    { 1: ["joker", "wink", "tongue"], 5: ["iron", "press", "aim2"], 9: ["hot", "scream", "grit"], 21: ["cool", "nod", "aim"], 33: ["hot", "grit", "bite"], 2: ["young", "awe", "aim"], 10: ["joker", "kiss", "aim"], 14: ["heart", "grin", "press"], 25: ["young", "smile", "aim2"], 50: ["iron", "angry", "puff"] }
+  ];
+  var CEFACE = { 3: "cool", 11: "smirk", 7: "roar", 23: "yell", 34: "tease", 0: "laugh", 8: "proud", 15: "huh", 20: "nod", 42: "scream", 101: "kiss", 105: "fierce", 109: "tease", 121: "grin", 133: "roar", 102: "laugh", 110: "blow", 114: "kiss", 125: "fierce", 150: "joy" };
+  var temper = (p) => TEMPER[p.fc ? p.fc[0] : "cool"];
+  function emo(p, name, sec = 1.4, pri = 2, wait = 0) {
+    if (!p || !p.face) return;
+    if (wait > 0) (p.emq = p.emq || []).push([wait, name, sec, pri]);
+    else p.face.play(Array.isArray(name) ? pick2(name) : name, sec, pri);
+  }
+  var benchOf = (t) => roster[t].filter((p) => !p.onCourt && p.face);
+  function faceEvent(k, p, o = {}) {
+    if (k === "score") {
+      const T6 = o.team;
+      if (p) {
+        const n = p.A && p.A.an.ov && /^ce(\d+)/.exec(p.A.an.ov.name || "");
+        emo(p, n && CEFACE[n[1]] || temper(p).score, rand(1.8, 2.6), 3, 0.12);
+      }
+      for (const q of teams[T6]) if (q !== p && Math.random() < 0.55) emo(q, pick2(["smile", "joy", "shout", "nod", "grin"]), rand(1, 1.8), 2, rand(0.1, 0.6));
+      for (const q of teams[1 - T6]) if (Math.random() < 0.6) emo(q, pick2(temper(q).miss.concat("press", "sigh")), rand(1, 1.8), 1, rand(0.2, 0.8));
+      for (const q of benchOf(T6)) emo(q, o.big ? pick2(["scream", "wow", "laugh", "joy", "roar"]) : pick2(["smile", "joy", "grin", "shout"]), rand(1.2, 2.6), 2, rand(0, 0.4));
+      for (const q of benchOf(1 - T6)) emo(q, pick2(["press", "sigh", "worry", "disbelief", "bored"]), rand(1, 2), 1, rand(0.2, 0.7));
+      emo(coaches[T6], pick2(["nod", "joy", "shout", "proud"]), 1.6, 2, 0.2);
+      emo(coaches[1 - T6], pick2(["yell", "frust", "worry", "disbelief", "glare"]), 1.8, 2, 0.3);
+      for (const d of dancers) emo(d, pick2(["joy", "laugh", "grin", "scream"]), rand(1.2, 2.4), 2, rand(0, 0.4));
+    } else if (k === "miss") {
+      emo(p, temper(p).miss, rand(1, 1.7), 2, 0.05);
+    } else if (k === "block") {
+      emo(p, pick2(["roar", "yell", "glare", "tease", "fierce"]), rand(1.4, 2.2), 3, 0.08);
+      emo(o.on, pick2(["shock", "disbelief", "frust"]), 1.3, 3);
+      for (const q of benchOf(p.team)) emo(q, pick2(["wow", "scream", "laugh", "roar"]), rand(1.4, 2.4), 2, rand(0, 0.3));
+    } else if (k === "steal") {
+      emo(p, pick2(["grin", "fierce", "smirk"]), 1.3, 2);
+      emo(o.on, pick2(["oops", "shock", "frust"]), 1.3, 2);
+    } else if (k === "foul") {
+      emo(p, temper(p).foul, rand(1.6, 2.6), 3, 0.15);
+      if (o.on) {
+        emo(o.on, pick2(["pain", "ouch", "strain"]), 0.7, 3);
+        emo(o.on, pick2(["grit", "glare", "smirk", "protest"]), 1.4, 2, 0.72);
+      }
+      emo(coaches[p.team], pick2(["protest", "yell", "disbelief", "angry"]), 2.2, 2, 0.4);
+    } else if (k === "viol") emo(p, pick2(["disbelief", "oops", "huh", "frust"]), 1.8, 3, 0.1);
+    else if (k === "ft") emo(p, o.made ? pick2(["nod", "cool", "blow", "proud"]) : pick2(temper(p).miss.concat("blow")), 1.3, 2, 0.05);
+    else if (k === "end") {
+      for (const t of [0, 1]) for (const q of roster[t]) emo(q, t === o.win ? pick2(["joy", "laugh", "scream", "roar", "cry", "grin"]) : pick2(["sad", "regret", "sigh", "press", "cry", "disbelief"]), 9, 4, rand(0, 0.8));
+    }
+  }
+  function faceMood(p, dt) {
+    const F2 = p.face, a = p.action, live = S.phase === "live", T6 = temper(p), sp = speedOf(p);
+    p.fmT = (p.fmT || 0) - dt;
+    let b = null;
+    F2.breath = S.phase === "title" ? 0 : clamp3((0.72 - (p.sta ?? 1)) * 1.7, 0, 1) * (p.onCourt ? 1 : 0.3);
+    const ov = p.A.an.ov && p.A.an.ov.name || "";
+    if (a === "dunk" || a === "dunkcatch") b = p.dunk && p.dunk.slam || p.released ? "roar" : "strain";
+    else if (a === "hang") b = "roar";
+    else if (a === "fall") b = "pain";
+    else if (a === "shoot" || a === "ftshoot") b = p.released ? "aim" : p.fc ? p.fc[2] : "aim";
+    else if (a === "layup") b = p.released ? "aim" : nearestOpp(p)[1] < 1.1 ? "strain" : "focus";
+    else if (a === "block") b = "grit";
+    else if (a === "rebound") b = ball2.holder === p ? "fierce" : "strain";
+    else if (a === "pickup" || a === "steal") b = "grit";
+    else if (a === "pass") b = "focus";
+    else if (p.post) b = "grit";
+    else if (p.biteT > 0) b = "shock";
+    else if (ov.startsWith("sg")) b = "call";
+    else if (S.phase === "ft" && S.ft && S.ft.shooter === p) b = S.ft.stage === "between" ? "blow" : "focus";
+    else if (S.phase === "title" || p.intro) b = p.fc ? p.fc[1] : "calm";
+    if (b) {
+      F2.base = b;
+      F2.amt = 1;
+      p.fmT = 0;
+      return;
+    }
+    if (p.fmT > 0) return;
+    p.fmT = rand(1.6, 4.2);
+    F2.amt = rand(0.75, 1);
+    if (!p.onCourt) F2.base = S.phase === "timeout" ? pick2(["focus", "nod", "stern", "calm"]) : pick2(["calm", "soft", "smile", "focus", "think", "awe", "laugh", "worry", "nod"]);
+    else if (live && ball2.holder === p) F2.base = p.drib ? pick2(sp > 3.4 ? ["focus", "run", "fierce"] : ["focus", "call", "calm", "think", "press", "shout"]) : pick2(["focus", "glare", "think"]);
+    else if (live && p.guard) F2.base = pick2(T6.def);
+    else if (live && sp > 3.2) F2.base = pick2(["run", "run", "focus", "shout", "grit"]);
+    else if (live) F2.base = pick2(["focus", "call", "run"].concat(T6.idle));
+    else F2.base = pick2(T6.idle.concat("calm", "sigh", "blow", "press"));
+  }
+  function faceStaff(p, dt) {
+    const F2 = p.face, live = S.phase === "live";
+    p.fmT = (p.fmT || 0) - dt;
+    if (p.kind === "caster") return faceCaster(p, dt);
+    if (p.fmT > 0) return;
+    p.fmT = rand(1.6, 4.5);
+    F2.amt = rand(0.75, 1);
+    if (p.kind === "dancer") F2.base = pick2(["smile", "grin", "joy", "laugh", "smile", "wink"]);
+    else if (p.kind === "coach") F2.base = S.phase === "timeout" ? pick2(["shout", "yell", "shout", "stern", "focus"]) : live ? pick2(["stern", "focus", "shout", "worry", "glare", "think", "yell", "press"]) : pick2(["stern", "think", "nod", "sigh", "protest"]);
+    else if (p.kind === "photo") F2.base = "aim2";
+    else if (p.kind === "desk") F2.base = pick2(["calm", "focus", "think", "soft"]);
+    else F2.base = pick2(["stern", "calm", "focus", "stern"]);
+  }
+  var TALKFACE = (t) => LAUGH.test(t) ? pick2(["laugh", "joy"]) : /？/.test(t) ? pick2(["huh", "awe", "think", "soft"]) : /漂亮|太強|厲害|精彩|好球|帥/.test(t) ? pick2(["joy", "wow", "grin"]) : /可惜|糟|麻煩|失誤|受傷|不妙/.test(t) ? pick2(["worry", "oops", "disbelief", "press"]) : /！/.test(t) ? pick2(["joy", "awe", "shout", "grin"]) : pick2(["soft", "smile", "stern", "think", "calm", "nod"]);
+  function faceCaster(p, dt) {
+    const F2 = p.face, s = speaking(p.v);
+    if (s) {
+      const t = VTXT[s.key] || (s.key.startsWith("Tb") ? (TD.B[p.v] || [])[+s.key.slice(3)] : "") || "";
+      if (s !== p.fsaid) {
+        p.fsaid = s;
+        p.lip = mouthOf(t);
+        const y = s.key.startsWith("Ty");
+        F2.ev = null;
+        emo(p, y ? pick2(["wow", "scream", "shock", "joy", "laugh"]) : LAUGH.test(t) ? "laugh" : TALKFACE(t), Math.max(0.7, s.dur), y ? 3 : 2);
+        p.fmT = s.dur;
+      }
+      const E = s.h && s.h.env, tt = CA.t - s.t0 + 0.04, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round(tt * 40)))] : 0.45 + 0.4 * Math.sin(tt * 9);
+      F2.talk = { s: p.lip, t: tt, d: s.dur, a: clamp3((q - 0.06) * 1.7) };
+      return;
+    }
+    F2.talk = null;
+    if (p.fmT > 0) return;
+    p.fmT = rand(1.4, 3.4);
+    const o = crew.find((q) => q !== p && speaking(q.v));
+    F2.base = o ? pick2(["soft", "nod", "smile", "think", "awe", "smirk"]) : S.phase === "live" && ball2.state === "shot" ? pick2(["awe", "aim"]) : pick2(["soft", "calm", "focus", "smile", "think"]);
+    F2.amt = rand(0.8, 1);
+  }
+  var FACES_ = () => [...roster[0], ...roster[1], ...staff];
+  function updateFaces(dt) {
+    const ppm = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position;
+    for (const p of FACES_()) {
+      const F2 = p.face;
+      if (!F2) continue;
+      const b = p.A.body, P = b.P, h = B.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15;
+      if (p.emq) {
+        for (let i2 = p.emq.length - 1; i2 >= 0; i2--) if ((p.emq[i2][0] -= dt) <= 0) {
+          const [, n, s, q] = p.emq.splice(i2, 1)[0];
+          emo(p, n, s, q);
+        }
+      }
+      if (on) {
+        if (p.kind) faceStaff(p, dt);
+        else faceMood(p, dt);
+      }
+      F2.update(dt, b, p.A.look, on);
+    }
+  }
   var REC = { f: [], max: 170, acc: 0, who: "" };
   var RBN = 44 * 16;
   function recordFrame(dt) {
@@ -55256,12 +55634,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const back = hl.kind === "jump" ? 4.2 : 3.4;
     while (i2 > 0 && acc < back) acc += REC.f[i2--].dt;
     const F2 = REC.f.slice(i2);
-    let T5 = 0;
+    let T6 = 0;
     for (const f of F2) {
-      f.t = T5;
-      T5 += f.dt;
+      f.t = T6;
+      T6 += f.dt;
     }
-    S.replay = { F: F2, T: T5, t: 0, side: hl.side, kind: hl.kind, who: hl.who, saved: ball2.pos.clone(), cut: 0, cam: Math.random() < 0.5 ? 0 : 1 };
+    S.replay = { F: F2, T: T6, t: 0, side: hl.side, kind: hl.kind, who: hl.who, saved: ball2.pos.clone(), cut: 0, cam: Math.random() < 0.5 ? 0 : 1 };
     S.phase = "replay";
     {
       const k = hl.kind === "dunk" ? "rdunk" : hl.kind === "layup" ? "rlay" : hl.three ? "r3" : null;
@@ -56335,7 +56713,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       return;
     }
     if (ph === "timeout") {
-      const T5 = Math.min(S.showT, 2.4) + Math.max(0, S.showT - 2.4 - S.showB), seg = T5 > 5.3 ? 0 : T5 > 2.4 ? 1 : 2, X = S.toTeam ? 6.4 : -6.4, sd = S.toTeam ? -1 : 1, u = seg === 0 ? (6.6 - T5) / 1.3 : seg === 1 ? (5.3 - T5) / 2.9 : clamp3((2.4 - T5) / 2.4, 0, 1);
+      const T6 = Math.min(S.showT, 2.4) + Math.max(0, S.showT - 2.4 - S.showB), seg = T6 > 5.3 ? 0 : T6 > 2.4 ? 1 : 2, X = S.toTeam ? 6.4 : -6.4, sd = S.toTeam ? -1 : 1, u = seg === 0 ? (6.6 - T6) / 1.3 : seg === 1 ? (5.3 - T6) / 2.9 : clamp3((2.4 - T6) / 2.4, 0, 1);
       if (seg === 0) {
         camera.position.set(0, 9.2, lerp2(19.6, 18.2, u));
         camLook.set(0, 11.7, 2);
@@ -56537,23 +56915,23 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
     return m;
   })();
   function updateTrail(dt) {
-    const T5 = trail, on = ball2.state === "shot" && !ball2.missed && ball2.shot && ball2.shot.glow;
-    if (on && !T5.on) {
-      T5.pts.length = 0;
-      T5.a = 1;
+    const T6 = trail, on = ball2.state === "shot" && !ball2.missed && ball2.shot && ball2.shot.glow;
+    if (on && !T6.on) {
+      T6.pts.length = 0;
+      T6.a = 1;
     }
-    T5.on = on;
-    if (!on) T5.a = Math.max(0, T5.a - dt * 4);
-    T5.visible = T5.a > 0 && T5.pts.length > 2;
-    if (!on && !T5.a) return;
+    T6.on = on;
+    if (!on) T6.a = Math.max(0, T6.a - dt * 4);
+    T6.visible = T6.a > 0 && T6.pts.length > 2;
+    if (!on && !T6.a) return;
     if (on && dt > 0) {
-      T5.pts.unshift(ball2.pos.clone());
-      if (T5.pts.length > TN) T5.pts.length = TN;
+      T6.pts.unshift(ball2.pos.clone());
+      if (T6.pts.length > TN) T6.pts.length = TN;
     }
-    if (T5.pts.length < 3) return;
-    const P = T5.geometry.attributes.position.array, C = T5.geometry.attributes.color.array;
+    if (T6.pts.length < 3) return;
+    const P = T6.geometry.attributes.position.array, C = T6.geometry.attributes.color.array;
     for (let i2 = 0; i2 < TN; i2++) {
-      const j = Math.min(i2, T5.pts.length - 1), p = T5.pts[j], q = T5.pts[Math.max(0, j - 1)], r = T5.pts[Math.min(T5.pts.length - 1, j + 1)], k = 1 - i2 / (TN - 1), w = BALL_R * 0.82 * k;
+      const j = Math.min(i2, T6.pts.length - 1), p = T6.pts[j], q = T6.pts[Math.max(0, j - 1)], r = T6.pts[Math.min(T6.pts.length - 1, j + 1)], k = 1 - i2 / (TN - 1), w = BALL_R * 0.82 * k;
       _cp.copy(q).sub(r);
       _cl.copy(camera.position).sub(p);
       _cp.cross(_cl);
@@ -56567,10 +56945,10 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
         C[c] = 0.25;
         C[c + 1] = 1;
         C[c + 2] = 0.42;
-        C[c + 3] = j < i2 ? 0 : 0.42 * k * k * T5.a;
+        C[c + 3] = j < i2 ? 0 : 0.42 * k * k * T6.a;
       }
     }
-    T5.geometry.attributes.position.needsUpdate = T5.geometry.attributes.color.needsUpdate = true;
+    T6.geometry.attributes.position.needsUpdate = T6.geometry.attributes.color.needsUpdate = true;
   }
   var realDt = 1 / 60;
   function render(dt) {
@@ -56594,6 +56972,7 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
       ring.rotation.y = ctrl.facing;
       ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy));
     }
+    updateFaces(realDt || dt);
     updateProps();
     stage.bodies.length = 0;
     for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
@@ -56974,7 +57353,7 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
       $("ldtxt").textContent = "\u8F09\u5165\u5931\u6557\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u91CD\u65B0\u6574\u7406\uFF08" + (e.message || e) + "\uFF09";
     }
   }
-  window.__g = { VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE: three_module_exports, ballMesh, scene, camera, renderer, S, ball: ball2, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() {
+  window.__g = { EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE: three_module_exports, ballMesh, scene, camera, renderer, S, ball: ball2, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() {
     return stage;
   }, get db() {
     return db;
