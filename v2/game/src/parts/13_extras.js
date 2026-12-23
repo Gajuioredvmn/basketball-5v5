@@ -3,7 +3,7 @@
 // 直接錄下每個人的骨架矩陣（每秒 30 格），重播時兩格之間內插，慢動作也很順
 const REC = { f: [], max: 170, acc: 0, who: '' }, RBN = 44 * 16;
 function recordFrame(dt) {
-  REC.acc += dt; if (REC.acc < 0.0333) return; const t = REC.acc; REC.acc = 0; const L = [...players, ...refs].filter(p => p.A && !p.hidden), who = L.map(p => p.model).join(); if (who !== REC.who) { REC.who = who; REC.f.length = 0; }
+  if (!(dt > 0)) return; REC.acc += dt; if (REC.acc < 0.0333) return; const t = REC.acc; REC.acc = 0; const L = [...players, ...refs].filter(p => p.A && !p.hidden), who = L.map(p => p.model).join(); if (who !== REC.who) { REC.who = who; REC.f.length = 0; }
   const f = REC.f.length >= REC.max ? REC.f.shift() : { m: null }; if (!f.m || f.m.length !== L.length * RBN) f.m = new Float32Array(L.length * RBN); f.L = L; f.dt = t; if (!f.e || f.e.length !== L.length * 24) f.e = new Float32Array(L.length * 24); L.forEach((p, i) => { const E = p.face && p.face.E; if (E) for (let k = 0; k < 6; k++) { const o = i * 24 + k * 4, q = E[k]; f.e[o] = q.x; f.e[o + 1] = q.y; f.e[o + 2] = q.z; f.e[o + 3] = q.w; } }); L.forEach((p, i) => f.m.set(p.A.body.sk.data.subarray(0, RBN), i * RBN)); f.b = [ball.pos.x, ball.pos.y, ball.pos.z]; f.q = ballMesh.quaternion.toArray(); REC.f.push(f);
 }
 function startReplay() {

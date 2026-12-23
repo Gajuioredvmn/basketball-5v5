@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HX, HZ, RIM_H, RIM_R, BALL_R, BASKET_X, BOARD_X, BOARD_BOTTOM, BOARD_W, BOARD_H, THREE_R, THREE_SIDE, KEY_HALF, FT_X, CIRCLE_R, RA_R, G, TEAM_INFO, POS_NAMES, PALETTE } from './const.js';
-import { lerp, smooth, wrap, damp, B as BN } from './skel.js';
+import { lerp, smooth, wrap, damp, B as BN, qmul, qaxis } from './skel.js';
 import { MoDB } from './mocap.js';
 import { buildSets } from './animator.js';
 import { Actor } from './actor.js';
@@ -10,6 +10,7 @@ import { Face, EX } from './face.js';
 import { tailor, trimBody } from './tailor.js';
 import { ATTR, ARCH, ROSTER, CITY, topRatings, numberTexture } from './roster.js';
 import { buildStage, STAGE_FILES } from './stage.js';
+import { Ink } from './ink.js';
 import { initAudio, sfx, setMuted, loadSounds, audioSleep } from './audio.js';
 
 const params = new URLSearchParams(location.search);
@@ -558,21 +559,12 @@ function dunkGo(p, clip, o, style, P) {
   p.dunk = { style, hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim };
   // 球跟著真人的手，快到籃框時修正到籃框正上方，再往下扣進去
   dunkFix(p, rim);
-  notifyShot(p);
+  notifyShot(p); cineQueue(p);
 }
-function dunkFix(p, rim) { const e = p.A.an.act.ev;
-  p.A.fix = q => { if (p.released) return; const f = p.A.an.f, go = smooth(e.rel - 7, e.rel - 0.4, f), dn = smooth(e.rel + 0.2, e.rel + 2.6, f), d0 = p.dunk ? p.dunk.dir : V3(); q[0] = lerp(q[0], rim.x + d0.x * 0.04, go); q[1] = lerp(q[1], RIM_H + 0.2, go) - dn * 0.36; q[2] = lerp(q[2], d0.z * 0.04, go); if (f >= e.rel + 1.7 && ball.holder === p) p.pathRel = true; }; }
-// 灌進後抓框：身體吊在籃框下，再放手落地
-function startHang(p) {
-  const A = p.A, an = A.an, d = p.dunk; if (!d || !an.act) return; const P = A.body.P, two = d.two, sh = two ? (P[BN.LArm * 3 + 1] + P[BN.RArm * 3 + 1]) / 2 : P[(d.hand ? BN.RArm : BN.LArm) * 3 + 1], drop = sh - P[1];
-  p.action = 'hang'; p.actT = 0; d.t = 0; d.T = two ? 0.6 : 0.42; d.from = { x: P[0], y: P[1], z: P[2] }; d.to = { x: d.rim.x + d.dir.x * 0.44, y: RIM_H + 0.03 - (A.aA + A.aB) * 0.97 - 0.05 * A.k - drop, z: d.dir.z * 0.44 }; an.act.hold = { f: 0, r: 0.12 }; an.pin = { ...d.from }; d.side = V3(-d.dir.z, 0, d.dir.x);
-}
-function updateHang(p, dt) {
-  const d = p.dunk, A = p.A, an = A.an; if (!d || !an.pin) return; d.t += dt; const u = smooth(0, 0.13, d.t), sw = Math.sin(d.t * 7) * 0.05 * Math.min(1, d.t * 4); an.pin.x = lerp(d.from.x, d.to.x, u) + d.dir.x * sw; an.pin.z = lerp(d.from.z, d.to.z, u) + d.dir.z * sw; an.pin.y = lerp(d.from.y, d.to.y, u); an.root.x = an.pin.x; an.root.z = an.pin.z;
-  for (let h = 0; h < 2; h++) if (d.two || h === d.hand) { const g = d.two ? (h ? -0.14 : 0.14) : 0, sd = d.side; A.reach[h] = { x: d.rim.x + d.dir.x * RIM_R + sd.x * g, y: RIM_H + 0.035, z: d.dir.z * RIM_R + sd.z * g, w: 1, hl: 0.012, n: [d.dir.x * -0.55, -0.6, d.dir.z * -0.55] }; }
-  if (d.t > d.T) { A.reach[0] = A.reach[1] = null; an.unpin(); if (an.act) { an.act.hold = null; an.act.on = k => { if (k === 'land') p.landT = 0.3; }; } p.action = 'dunk'; }
-}
-
+function dunkFix(p, rim) { const e = p.A.an.act.ev;   // 揮臂越來越快，到籃框上方不停留，直接砸進去；往上帶的時候球在籃框外側，不會從網子裡面穿過去
+  p.A.fix = q => { if (p.released) return; const f = p.A.an.f, u = clamp((f - (e.rel - 5.5)) / 5.5, 0, 1), go = u * u * (1.6 - 0.6 * u), up = smooth(0, 0.6, u), d0 = p.dunk ? p.dunk.dir : V3(), R = 0.385;
+    const out = () => { const x = q[0] - rim.x, z = q[2] - rim.z; if (q[1] > RIM_H + 0.145 || q[1] < RIM_H - 0.72 || hyp(x, z) >= R) return; const a = x * d0.x + z * d0.z, b = clamp(-x * d0.z + z * d0.x, -R * 0.9, R * 0.9), w = smooth(RIM_H - 0.72, RIM_H - 0.5, q[1]) * (1 - smooth(RIM_H + 0.10, RIM_H + 0.145, q[1])), A = lerp(a, Math.max(a, Math.sqrt(R * R - b * b)), w); q[0] = rim.x + d0.x * A - d0.z * b; q[2] = rim.z + d0.z * A + d0.x * b; };
+    out(); q[0] = lerp(q[0], rim.x + d0.x * 0.03, go); q[2] = lerp(q[2], d0.z * 0.03, go); q[1] = lerp(q[1], RIM_H + 0.17, up) + 0.05 * Math.sin(Math.PI * u); if (f > e.rel) { q[1] = RIM_H + 0.17 - (f - e.rel) * 0.19; if (q[1] < RIM_H + 0.05 && ball.holder === p) p.pathRel = true; } else if (u > 0) out(); }; }
 // ================= 傳球 =================
 function passTarget(p, dir) { let best = null, bs = 1e9; for (const t of teams[p.team]) { if (t === p) continue; const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = hyp(dx, dz); let s = d * 0.05; if (dir) { const a = Math.acos(clamp((dx * dir.x + dz * dir.z) / (d || 1), -1, 1)); s += a * 2.2; } if (s < bs) { bs = s; best = t; } } return best; }
 function passKind(p, to) {
@@ -615,12 +607,62 @@ function oopJump(p) {
   const q = p.oop, o = q.o, left = q.T - q.t; if (!o || !o.n) { if (left > 0.46) return; const an = p.A.an; act(p, 'dunkcatch', 'jp4', { from: 5, key: 'apex', tgt: { x: q.spot.x, z: q.spot.z, yaw: Math.atan2(-q.dir.x, -q.dir.z) }, gain: 1.8, rate: 1.05, hs: clamp((RIM_H + 0.3 - p.reach) / an.airPeak('jp4'), 0.9, 2.2), on: k => { if (k === 'land') p.landT = 0.25; } }); p.act.maxWarp = 5; p.reachBall = 2; return; }
   const c = db.by[o.n], j = c.j, f = c.i.top - left * 30 * j.rt; if (f < j.fr[0]) return; const from = Math.min(f, j.fr[1]); act(p, 'dunkcatch', o.n, { mir: o.mir, from, rate: j.rt, key: 'top', gain: 1.6, tgt: { x: o.T.x, z: o.T.z, yaw: o.yaw }, hs: clamp((RIM_H + 0.2 - p.reach) / p.A.an.airPeak(o.n), 0.92, 2.3), on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; p.A.fix = null; } }); p.act.maxWarp = 4.5;
 }
-function oopCatch(t) { const o = t.oop; t.oop = null; giveBall(t, 'pass'); t.oopGo = true; if (!t.act) return; if (!o.o || !o.o.n) { dunkFromAir(t, o); return; } const U = o.o.U, rim = RIMV(S.attack[t.team]); t.action = 'dunk'; t.actT = 0; t.shotKind = 'dunk'; t.released = false; t.sh = null; t.reachBall = null; t.dunk = { style: U.two ? 'two' : 'one', hand: o.mir ? 0 : 1, two: !!U.two, t: 0, slam: false, dir: V3(o.o.dir.x, 0, o.o.dir.z), rim }; dunkFix(t, rim); notifyShot(t); }
+function oopCatch(t) { const o = t.oop; t.oop = null; giveBall(t, 'pass'); t.oopGo = true; if (!t.act) return; if (!o.o || !o.o.n) { dunkFromAir(t, o); return; } const U = o.o.U, rim = RIMV(S.attack[t.team]); t.action = 'dunk'; t.actT = 0; t.shotKind = 'dunk'; t.released = false; t.sh = null; t.reachBall = null; t.dunk = { style: U.two ? 'two' : 'one', hand: o.mir ? 0 : 1, two: !!U.two, t: 0, slam: false, dir: V3(o.o.dir.x, 0, o.o.dir.z), rim }; dunkFix(t, rim); notifyShot(t); cineQueue(t); }
 
 function dunkFromAir(p, o) {
   const A = p.A, an = A.an, rim = RIMV(S.attack[p.team]), e = an.act.ev, P0 = [ball.pos.x, ball.pos.y, ball.pos.z], d0 = o.dir.clone(); let t = 0; p.action = 'dunk'; p.actT = 0; p.shotKind = 'dunk'; p.released = false; p.sh = null; p.reachBall = null; p.dunk = { style: 'two', hand: 1, two: true, t: 0, dir: d0, rim }; A.bl.m = 'path'; A.bl.src = '';
   A.path = (dt, q) => { t += dt; const u = smooth(0, 0.15, t), dn = smooth(0.15, 0.25, t); q[0] = lerp(P0[0], rim.x + d0.x * 0.05, u); q[1] = lerp(P0[1], RIM_H + 0.27, u) - dn * 0.42; q[2] = lerp(P0[2], d0.z * 0.05, u); if (t > 0.21 && !p.released && ball.holder === p) p.pathRel = true; return { l: 1, r: 1, up: 1, dir: [d0.x * 0.75, 0.62, d0.z * 0.75] }; };
 }
+
+// ================= 抓框 =================
+// 手指真的扣住籃框，身體像鐘擺一樣盪出去再盪回來。每個人、每種衝進來的速度，盪的樣子都不一樣
+// T 吊幾秒、sw 身體往前盪幾度、fl／kn 大腿抬起／膝蓋彎幾度、ab 兩腿張開、pull 手臂伸直的程度（越小把自己拉得越高）、sp 脊椎往前捲、aa 盪到最高時手臂偏幾度、as 兩腿不對稱、tw／ro 單手時身體轉向、側傾
+const HANG = {
+  swing2: { two: 1, T: 1.16, sw: 60, fl: 50, kn: 72, ab: 7, pull: 0.82, sp: 5, aa: -6, as: 0.16 },      // 雙手抓框，整個人盪到快要水平
+  pull2: { two: 1, T: 1.0, sw: 17, fl: 26, kn: 40, ab: 12, pull: 0.66, sp: 3, aa: -4, as: 0.10 },        // 手肘彎起來把自己往上拉，對著場內大吼
+  tuck2: { two: 1, T: 1.08, sw: 30, fl: 98, kn: 104, ab: 11, pull: 0.88, sp: 12, aa: -2, as: 0.06 },      // 膝蓋收到胸前
+  dangle2: { two: 1, T: 0.95, sw: 26, fl: 10, kn: 30, ab: 6, pull: 0.99, sp: -6, aa: 3, as: 0.5 },        // 手臂拉直、身體拉成一張弓
+  wide1: { two: 0, T: 1.05, sw: 40, fl: 62, kn: 68, ab: 40, pull: 0.97, sp: 6, aa: 2, as: 0.14, tw: 34, ro: 16 },   // 單手吊著、兩腿大大張開
+  swing1: { two: 0, T: 0.95, sw: 36, fl: 34, kn: 46, ab: 9, pull: 0.97, sp: 2, aa: 4, as: 0.7, tw: 26, ro: 11 },    // 單手順勢盪過去，一腳前一腳後
+  twist1: { two: 0, T: 1.0, sw: 22, fl: 24, kn: 58, ab: 16, pull: 0.93, sp: 0, aa: 0, as: -0.5, tw: 70, ro: 9 },    // 單手吊著轉過身來面向場內
+  quick1: { two: 0, T: 0.46, sw: 20, fl: 24, kn: 40, ab: 8, pull: 0.98, sp: 0, aa: 3, as: 0.4, tw: 12, ro: 7 },
+  quick2: { two: 1, T: 0.5, sw: 18, fl: 22, kn: 40, ab: 8, pull: 0.95, sp: 0, aa: 0, as: 0.2 } };
+const HANGSIG = { 7: ['swing1', 'twist1'], 23: ['swing2', 'dangle2'], 34: ['pull2', 'wide1'], 15: ['tuck2', 'swing1'], 20: ['dangle2', 'swing1'], 42: ['pull2', 'twist1'], 109: ['swing2', 'swing1'], 121: ['dangle2', 'wide1'], 133: ['pull2', 'swing1'], 114: ['tuck2', 'twist1'], 125: ['dangle2', 'swing1'], 150: ['swing2', 'wide1'] };
+const kfv = (k, u) => { let i = 0; while (i < k.length - 2 && u > k[i + 1][0]) i++; const [a, x] = k[i], [b, y] = k[i + 1]; return x + (y - x) * smooth(a, b, u); };
+const _hq = new Float32Array(16), hx_ = (o, i, a) => qaxis(o, i, 1, 0, 0, a * D2R);
+// 局部旋轉＝左右轉 y、前後傾 x、側傾 z（度）
+function hrot(L, b, x, y = 0, z = 0) { qaxis(_hq, 0, 0, 1, 0, y * D2R); hx_(_hq, 4, x); qmul(_hq, 8, _hq, 0, _hq, 4); qaxis(_hq, 4, 0, 0, 1, z * D2R); qmul(L, b * 4, _hq, 8, _hq, 4); }
+function startHang(p) {
+  const A = p.A, an = A.an, d = p.dunk; if (!d || !an.act) return; const P = A.body.P, rim = d.rim, s = Math.sign(rim.x), vx = p.vel.x, vz = p.vel.z, sp = hyp(vx, vz); let gx = P[0] - rim.x, gz = P[2]; const gl = hyp(gx, gz); if (gl < 0.18) { gx = d.dir.x; gz = d.dir.z; } else { gx /= gl; gz /= gl; } if (gx * s > 0.12) { gx = 0.12 * s; gz = Math.sign(gz || 1) * Math.sqrt(1 - 0.0144); }
+  const two = d.two || (Math.random() < 0.25 && !d.rev), under = players.some(q => q !== p && q.team !== p.team && hyp(q.pos.x - P[0], q.pos.z - P[2]) < 1.0), sg = HANGSIG[p.sid ?? p.num], L0 = sg && !p.forceHang ? sg.filter(k => !!HANG[k].two === !!two) : []; let k = p.forceHang || (L0.length && Math.random() < 0.72 ? pick(L0) : pick(two ? (sp > 2.2 ? ['swing2', 'tuck2', 'dangle2'] : ['pull2', 'dangle2', 'tuck2']) : (sp > 1.8 ? ['wide1', 'swing1', 'swing1'] : ['twist1', 'swing1', 'wide1']))); if (!p.forceHang && (p.sta < 0.25 || Math.random() < 0.12) && S.mode !== 'dunk') k = two ? 'quick2' : 'quick1';
+  const H = HANG[k], face = Math.sin(an.root.yaw) * -gx + Math.cos(an.root.yaw) * -gz, out = face < -0.15, fx = out ? gx : -gx, fz = out ? gz : -gz; // out＝背對籃框灌的，盪的方向是往外
+  Object.assign(d, { t: 0, T: H.T * rand(0.94, 1.08), H, hk: k, two: !!H.two, g: [gx, gz], F: [fx, fz], yaw: Math.atan2(fx, fz), from: [P[0], P[1], P[2]], v0: [vx, an.vy || -0.6, vz], amp: clamp(0.8 + sp * 0.085, 0.8, 1.18) * rand(0.94, 1.06), ph: Math.random() < 0.5 ? 1 : -1, ch: null, under });
+  p.action = 'hang'; p.actT = 0; an.act.hold = { f: 0, r: 0.02 }; an.pin = { x: P[0], y: P[1], z: P[2] }; an.over = { L: new Float32Array(88), w: 0, inT: 0.17, outT: 0.26 }; hangPose(p, 0); an.pinFn = b => { if (p.dunk === d && p.action === 'hang') return hangRoot(p, b); an.pinFn = null; an.pin = null; if (an.over) an.over.out = true; A.hands = null; A.reach[0] = A.reach[1] = null; };   // 動作被打斷（換場、重新開始）就收掉
+}
+// 籃框上某個角度的位置（籃框被往下拉時跟著下沉）
+function rimPt(d, a, o) { const s = Math.sign(d.rim.x), c = Math.cos(a), n = Math.sin(a), ux = d.g[0] * c - d.g[1] * n, uz = d.g[0] * n + d.g[1] * c, r = RIM_R + 0.009, h = stage && stage.hoops[s > 0 ? 1 : 0], k = h && h.rk || 0, dist = BOARD_X - 0.02 - (d.rim.x + ux * r) * s; o.x = s * (BOARD_X - 0.02 - dist * Math.cos(k)); o.y = RIM_H - dist * Math.sin(k); o.z = uz * r; o.ux = ux; o.uz = uz; return o; }
+const _g0 = {}, _g1 = {};
+function hangPose(p, dt) {
+  const d = p.dunk, H = d.H, an = p.A.an, L = an.over.L, u = d.t / d.T, sw = H.sw * d.amp, q = T => kfv(T, u);
+  const tgt = { th: q([[0, 2], [0.15, sw * 0.18], [0.47, sw], [0.72, sw * 0.52], [1, -5]]), fl: q([[0, -12], [0.13, -14], [0.42, H.fl], [0.66, H.fl * 0.82], [1, 12]]), kn: q([[0, 56], [0.13, 64], [0.42, H.kn], [0.70, H.kn * 0.9], [1, 24]]), ab: q([[0, 4], [0.12, 5], [0.42, H.ab], [0.74, H.ab * 0.85], [1, 7]]), aa: q([[0, -26], [0.2, -12], [0.47, H.aa], [1, 0]]), ln: q([[0, 0.96], [0.2, 0.985], [0.44, H.pull], [0.74, H.pull * 0.45 + 0.54], [1, 0.99]]), sp: q([[0, -8], [0.16, -7], [0.45, H.sp], [1, -3]]), tw: q([[0, 0], [0.45, H.tw || 0], [1, (H.tw || 0) * 0.7]]), ro: q([[0, 0], [0.4, H.ro || 0], [1, (H.ro || 0) * 0.4]]) };
+  let C = d.ch; if (!C) { C = d.ch = { v: {} }; for (const k in tgt) { C[k] = tgt[k]; C.v[k] = 0; } } if (dt > 0) for (const k in tgt) { const hl = k === 'fl' || k === 'kn' ? 0.085 : k === 'ab' ? 0.1 : 0.06, y = 1.3863 / hl, j0 = C[k] - tgt[k], j1 = C.v[k] + j0 * y, e = Math.exp(-y * dt); C[k] = e * (j0 + j1 * dt) + tgt[k]; C.v[k] = e * (C.v[k] - j1 * y * dt); }
+  const hs = d.hand ? -1 : 1, tw = d.two ? 0 : -C.tw * hs, ro = d.two ? 0 : C.ro * hs, yaw = an.root.yaw / D2R + tw * 0.65, as = H.as * d.ph, sh = Math.sin(d.t * 8.2 + d.ph) * 2.2 * Math.min(1, d.t * 5);
+  hrot(L, BN.Hips, -C.th, yaw, ro); hrot(L, BN.Spine, C.sp * 0.9, tw * 0.10, -ro * 0.2); hrot(L, BN.Chest, C.sp, tw * 0.12, -ro * 0.25); hrot(L, BN.UpperChest, C.sp * 0.8, tw * 0.13, -ro * 0.3); hrot(L, BN.Neck, C.th * 0.22 + 4, 0, -ro * 0.2); hrot(L, BN.Head, C.th * 0.26 + 4, 0, -ro * 0.2);
+  for (let h = 0; h < 2; h++) { const g = h ? -1 : 1, a = 1 + as * g, iu = h ? BN.RUpLeg : BN.LUpLeg; hrot(L, iu, -(C.fl * (C.fl > 0 ? a : 1 + as * g * 0.5)) + sh * g, C.ab * 0.55 * g, C.ab * g); hrot(L, iu + 1, Math.max(6, C.kn * (1 - as * g * 0.35)), 0, 0); hrot(L, iu + 2, 30 - C.kn * 0.08 + sh * g * 0.6, 0, -C.ab * 0.15 * g); hrot(L, iu + 3, 6, 0, 0); const ia = h ? BN.RArm : BN.LArm; hrot(L, ia - 1, 0, 0, (d.two || h === d.hand ? 24 : 4) * g); hrot(L, ia, 0, -12 * g, (d.two || h === d.hand ? 66 : -52) * g); hrot(L, ia + 1, 0, -(d.two || h === d.hand ? 14 : 34) * g, 0); hrot(L, ia + 2, 0, 0, 0); }
+}
+// 由抓住的那隻手（或兩手中間）反推骨盆位置：肩膀吊在籃框下面
+function hangRoot(p, b) {
+  const d = p.dunk, C = d.ch, A = p.A, P = b.P, a = A.aA + A.aB, ln = a * C.ln + 0.085 * A.k, aa = C.aa * D2R, ia = (d.hand ? BN.RArm : BN.LArm) * 3, iL = BN.LArm * 3, iR = BN.RArm * 3; rimPt(d, 0, _g0); const sx = d.two ? (P[iL] + P[iR]) / 2 : P[ia], sy = d.two ? (P[iL + 1] + P[iR + 1]) / 2 : P[ia + 1], sz = d.two ? (P[iL + 2] + P[iR + 2]) / 2 : P[ia + 2];
+  const tx = _g0.x + _g0.ux * 0.03 + d.F[0] * Math.sin(aa) * ln, ty = _g0.y - Math.cos(aa) * ln, tz = _g0.z + _g0.uz * 0.03 + d.F[1] * Math.sin(aa) * ln, q = smooth(0, 0.16, d.t), t = Math.min(d.t, 0.16), f = d.from, v = d.v0; b.root[0] = lerp(f[0] + v[0] * t, b.root[0] + tx - sx, q); b.root[1] = lerp(f[1] + v[1] * t - 4.9 * t * t, b.root[1] + ty - sy, q); b.root[2] = lerp(f[2] + v[2] * t, b.root[2] + tz - sz, q);
+  const n = A.an.pin; if (n) { n.x = b.root[0]; n.y = b.root[1]; n.z = b.root[2]; }
+}
+function updateHang(p, dt) {
+  const d = p.dunk, A = p.A, an = A.an; if (!d || !an.pin || !an.over) return; d.t += dt; const e = wrap(d.yaw - an.root.yaw); an.root.yaw = wrap(an.root.yaw + e * (1 - damp(0.09, dt))); hangPose(p, dt); an.root.x = an.pin.x; an.root.z = an.pin.z; const y = an.root.yaw, lx = Math.cos(y), lz = -Math.sin(y);
+  for (let h = 0; h < 2; h++) { const g = h ? -1 : 1; if (d.two || h === d.hand) { const a0 = d.two ? 0.66 : 0.14, a1 = rimPt(d, a0, _g1), sd = a1.ux * lx * g + a1.uz * lz * g; if (sd < d.g[0] * lx * g + d.g[1] * lz * g) rimPt(d, -a0, _g1); const G1 = _g1; A.reach[h] = { x: G1.x + G1.ux * 0.0125, y: G1.y - 0.016, z: G1.z + G1.uz * 0.0125, w: 1, hl: 0.010, n: [-G1.ux, -0.06, -G1.uz], o: 1, pole: [lx * g * 0.8 + d.F[0] * 0.5, -0.2, lz * g * 0.8 + d.F[1] * 0.5] }; }
+    else { const P = A.body.P, i = (h ? BN.RArm : BN.LArm) * 3, r = (A.aA + A.aB) * 0.9; A.reach[h] = { x: P[i] + (lx * g * 0.42 + d.F[0] * 0.14) * r, y: P[i + 1] - 0.86 * r, z: P[i + 2] + (lz * g * 0.42 + d.F[1] * 0.14) * r, w: 0.92 * smooth(0.05, 0.3, d.t), hl: 0.07, n: [-lx * g, 0.1, -lz * g], pole: [lx * g * 0.7 - d.F[0] * 0.7, -0.2, lz * g * 0.7 - d.F[1] * 0.7] }; } }
+  A.hands = d.two ? ['grip', 'grip'] : d.hand ? ['relax', 'grip'] : ['grip', 'relax']; if (d.t > d.T) endHang(p);
+}
+function endHang(p) { const A = p.A, an = A.an; A.reach[0] = A.reach[1] = null; an.pinFn = null; if (an.over) an.over.out = true; A.hands = null; an.unpin(); if (an.act) { an.act.hold = null; an.act.on = k => { if (k === 'land') p.landT = 0.3; }; } p.action = 'dunk'; }
 
 
 // ================= 抄截、背打、運球招式 =================
@@ -818,10 +860,10 @@ function releaseShot(p) {
   else if (make) { tgt.x += rand(-0.03, 0.03); tgt.z += rand(-0.03, 0.03); }
   else { const r = Math.random(), m = kind === 'layup' ? rand(0.26, 0.34) : rand(0.335, 0.385); if (r < 0.45) tgt.addScaledVector(toShooter, kind === 'layup' ? m : rand(0.24, 0.3)); else if (r < 0.8) tgt.addScaledVector(toShooter, -m); else tgt.addScaledVector(perp, (kind === 'layup' ? m : rand(0.2, 0.25)) * (Math.random() < 0.5 ? 1 : -1)); }
   S.stats[p.team].fga++; p.st.fga++; if (three) { S.stats[p.team].tpa++; p.st.tpa++; } ball.hRec = { team: p.team, num: p.num, dep: HX - p.pos.x * s, v: p.pos.z * s, three, made: false }; (S.shots = S.shots || []).push(ball.hRec);
-  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, make, cd, buzzer: S.clock < 1.2, glow: user && p.shotGrade === 'perfect' }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5;
+  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, make, cd, buzzer: S.clock < 1.2, glow: user && p.shotGrade === 'perfect' }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5; ball.netV = kind === 'dunk' ? 5 : 2.4;
   if (kind === 'dunk') {
-    ball.pos.set(bx + clamp(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + 0.06), clamp(from.z, -0.1, 0.1)); ball.vel.set((bx - ball.pos.x) * 3, make ? -7 : 2.4, -ball.pos.z * 3); if (!make) ball.vel.addScaledVector(toShooter, 2.6); ball.prevY = ball.pos.y;
-    pbpDunk(p, make, p.oopGo); p.oopGo = false; sfx.rim(1); sfx.board(1); if (make) sfx.cheer(1); stage.cheer(1); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p);
+    ball.pos.set(bx + clamp(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + (make ? 0.02 : 0.06)), clamp(from.z, -0.1, 0.1)); ball.vel.set((bx - ball.pos.x) * 3, make ? -7 : 2.4, -ball.pos.z * 3); if (!make) ball.vel.addScaledVector(toShooter, 2.6); ball.prevY = ball.pos.y;
+    pbpDunk(p, make, p.oopGo); p.oopGo = false; if (make) { sfx.slam(); sfx.cheer(1); } else { sfx.rim(1); sfx.board(0.8); } stage.cheer(1); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p);
   } else if (kind === 'layup') ball.vel.copy(layArc(from, tgt, s, make));
   else if (kind === 'hook') ball.vel.copy(launch(from, tgt, 0.75)); else ball.vel.copy(launch(from, tgt, 0.95 + 0.115 * d));
   if (fouled) callFoul(nd, p, 'shoot', three ? 3 : 2);
@@ -846,7 +888,7 @@ function collideRims() {
     const x0 = s > 0 ? BOARD_X : -BOARD_X - 0.03, x1 = x0 + 0.03; tmp.set(clamp(ball.pos.x, x0, x1), clamp(ball.pos.y, BOARD_BOTTOM, BOARD_BOTTOM + BOARD_H), clamp(ball.pos.z, -BOARD_W / 2, BOARD_W / 2)); tmp2.copy(ball.pos).sub(tmp); const bd = tmp2.length();
     if (bd < BALL_R) { if (bd < 1e-5) tmp2.set(-s, 0, 0); else tmp2.divideScalar(bd); ball.pos.copy(tmp).addScaledVector(tmp2, BALL_R); const vn = ball.vel.dot(tmp2); if (vn < 0) { ball.vel.addScaledVector(tmp2, -1.6 * vn); ball.vel.multiplyScalar(0.92); if (ball.boardT <= 0) { sfx.board(clamp(-vn / 5, 0.2, 1)); ball.boardT = 0.12; } } if (ball.state === 'shot' && ball.shot.kind !== 'layup') ball.missed = true; }
     if (Math.abs(ball.pos.z) < 0.25 && s * ball.pos.x > BOARD_X && s * ball.pos.x < HX + 2.9 && Math.abs(ball.pos.y - (BOARD_BOTTOM + BOARD_H / 2 + 0.1)) < 0.22) ball.vel.y = -Math.abs(ball.vel.y) * 0.5;
-    if (hd < RIM_R && ball.pos.y < RIM_H - 0.05 && ball.pos.y > RIM_H - 0.5) { if (ball.vel.y < -2.4) ball.vel.y += (-2.4 - ball.vel.y) * 0.3; ball.vel.x *= 0.9; ball.vel.z *= 0.9; ball.vel.x += (cx - ball.pos.x) * 0.15; ball.vel.z += (-ball.pos.z) * 0.15; }
+    if (hd < RIM_R && ball.pos.y < RIM_H - 0.05 && ball.pos.y > RIM_H - 0.5) { const nv = -(ball.netV || 2.4); if (ball.vel.y < nv) ball.vel.y += (nv - ball.vel.y) * 0.3; ball.vel.x *= 0.9; ball.vel.z *= 0.9; ball.vel.x += (cx - ball.pos.x) * 0.15; ball.vel.z += (-ball.pos.z) * 0.15; }
   }
 }
 function stepBall(dt) {
@@ -903,12 +945,14 @@ function tryGrab() {
 
 // ================= 得分、死球、發球 =================
 function goaltend(sh, q) { sfx.whistle(); cast(['goal'], { pri: 6, ttl: 1 }); refSignal('goal'); const s = S.attack[sh.team]; ball.vel.set(-s * 1.5, -1, rand(-1, 1)); creditBasket(sh.team, sh.shooter, sh.three ? 3 : 2, s); }
+// 進網的聲音與網子甩動的力道
+const netKind = sh => sh && sh.kind === 'dunk' ? 'dunk' : ball.rimTouched ? 'rim' : 'clean';
 function scored(s) {
-  if (ball.state === 'dead' || ball.state === 'held') return; stage.net(s > 0 ? 1 : 0);
+  if (ball.state === 'dead' || ball.state === 'held') return; { const k = netKind(ball.shot); if (ball.state !== 'dead' && ball.state !== 'held') stage.net(s > 0 ? 1 : 0, k === 'dunk' ? 4.8 : k === 'rim' ? 1 : 1.9); }
   if (S.phase === 'contest3') return contest3Scored(); if (S.phase === 'contestD') return contestDScored(); if (S.phase === 'practice') return practiceScored(); if (S.phase !== 'live' && S.phase !== 'ft') return;
   const team = S.attack[0] === s ? 0 : 1, sh = ball.shot;
   if (sh && sh.kind === 'ft') {
-    faceEvent('ft', sh.shooter, { made: true }); S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.swish(); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; return; }
+    faceEvent('ft', sh.shooter, { made: true }); S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.swish(netKind(sh)); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; return; }
     ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
@@ -921,7 +965,7 @@ function emote(p, kind, delay = 0) { p.emo = { kind, t: -delay }; }
 function creditBasket(team, shooter, pts, s) {
   if (ball.shotRec) ball.shotRec.res = 'in'; let asst = null; const sh = ball.shot; if (ball.hRec && sh && sh.kind !== 'ft') ball.hRec.made = true; S.score[team] += pts;
   if (shooter) { S.stats[team].fgm++; shooter.st.fgm++; shooter.st.pts += pts; if (pts === 3) { S.stats[team].tpm++; shooter.st.tpm++; } const a = S.assist; if (a && a.to === shooter && S.gameT - a.t < 5 && a.passer.team === team) { a.passer.st.ast++; asst = a.passer; } }
-  S.assist = null; S.run[team] += pts; S.run[1 - team] = 0; if (team === 0) buzz(sh && sh.kind === 'dunk' ? 60 : 25); if (sh && sh.kind === 'dunk') sfx.slam(); sfx.swish(); sfx.cheer(team === 0 ? (pts === 3 ? 1 : 0.7) : 0.25); stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || (sh && sh.kind === 'dunk') || S.clutch ? 0.95 : 0.42));
+  S.assist = null; S.run[team] += pts; S.run[1 - team] = 0; if (team === 0) buzz(sh && sh.kind === 'dunk' ? 60 : 25); sfx.swish(netKind(sh)); sfx.cheer(team === 0 ? (pts === 3 ? 1 : 0.7) : 0.25); stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || (sh && sh.kind === 'dunk') || S.clutch ? 0.95 : 0.42));
   const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : 'jump';
   pbpScore(team, shooter, pts, sh, andOne, asst);
   if (pts === 3) refSignal('goal3'); else if (andOne) refSignal('goal'); const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big, { three: pts === 3, asst });
@@ -2073,7 +2117,7 @@ function cuCam(dt) {
 // 直接錄下每個人的骨架矩陣（每秒 30 格），重播時兩格之間內插，慢動作也很順
 const REC = { f: [], max: 170, acc: 0, who: '' }, RBN = 44 * 16;
 function recordFrame(dt) {
-  REC.acc += dt; if (REC.acc < 0.0333) return; const t = REC.acc; REC.acc = 0; const L = [...players, ...refs].filter(p => p.A && !p.hidden), who = L.map(p => p.model).join(); if (who !== REC.who) { REC.who = who; REC.f.length = 0; }
+  if (!(dt > 0)) return; REC.acc += dt; if (REC.acc < 0.0333) return; const t = REC.acc; REC.acc = 0; const L = [...players, ...refs].filter(p => p.A && !p.hidden), who = L.map(p => p.model).join(); if (who !== REC.who) { REC.who = who; REC.f.length = 0; }
   const f = REC.f.length >= REC.max ? REC.f.shift() : { m: null }; if (!f.m || f.m.length !== L.length * RBN) f.m = new Float32Array(L.length * RBN); f.L = L; f.dt = t; if (!f.e || f.e.length !== L.length * 24) f.e = new Float32Array(L.length * 24); L.forEach((p, i) => { const E = p.face && p.face.E; if (E) for (let k = 0; k < 6; k++) { const o = i * 24 + k * 4, q = E[k]; f.e[o] = q.x; f.e[o + 1] = q.y; f.e[o + 2] = q.z; f.e[o + 3] = q.w; } }); L.forEach((p, i) => f.m.set(p.A.body.sk.data.subarray(0, RBN), i * RBN)); f.b = [ball.pos.x, ball.pos.y, ball.pos.z]; f.q = ballMesh.quaternion.toArray(); REC.f.push(f);
 }
 function startReplay() {
@@ -2114,6 +2158,95 @@ function showBreak() { S.brkT = 0; $('brk').classList.add('show'); }
 function updateBreak(dt) { if (S.brkT > 0 && (S.brkT -= dt) <= 0) showBreak(); }
 addEventListener('pointerdown', () => { if (S.phase === 'break' && S.brkT > 0) showBreak(); }, true);
 
+// ================= 灌籃定格：慢動作起跳 → 扣進去那一瞬間整個人變成潑墨 → 臉部特寫 → 墨散開、掛在籃框上盪 =================
+// 階段：wait 等球員飛到籃框附近、rise 慢動作低角度、ink1 全身水墨定格、ink2 臉部水墨特寫、back 恢復彩色看他掛框。點一下畫面可以跳過
+let INKER = null, inkTry = false;
+const CIN = { p: null, st: '', t: 0, T: 0, skip: false, cover: false, tr: [] }, INKON = !AUTO || params.has('ink');
+function inkLoad() { if (inkTry) return; inkTry = true; get('ink.webp', 1).then(im => { INKER = new Ink(renderer, scene, im); inkWarm(); }).catch(() => { inkTry = false; }); }
+// 先偷偷畫一張小的，讓顯示卡把水墨程式編譯好，第一次灌籃才不會卡一下
+function inkWarm() { try { const p = players.find(q => q.A); if (p && stage) inkBody(p, true); } catch (e) { console.warn(e); } }
+// 這球會不會進，起飛後就先決定好；會進的才放慢鏡頭
+function cineQueue(p) { if (CIN.p && CIN.p.action !== 'hang' && CIN.st === 'back') cineEnd(); if (!INKON || !INKER || CIN.p || SET.quality === 'low' && Math.random() < 0.5 || !['live', 'practice', 'contestD'].includes(S.phase)) return; Object.assign(CIN, { p, st: 'wait', t: 0, T: 0, skip: false, cover: false, tr: [], act: p.A.an.act, full: p.team === 0 || Math.random() < 0.5 }); }
+function cineEnd() { const p = CIN.p; CIN.p = null; CIN.st = ''; CIN.cover = false; CIN.tr.length = 0; document.body.classList.remove('ink'); CAM.cut = true; if (p) for (const q of players) inkMark(q, 0); sfx.hush(0); }
+function dunkWill(p) { // 先算好這個灌籃會不會進
+  if (p.forceMake != null) return p.forceMake; const d = hyp(p.pos.x - basketX(p.team), p.pos.z), cd = nearestOpp(p)[1]; let q = shotProb(p, d, cd, false, 'dunk'); if (p.team === 1) q += (D().ai - 1) * 0.4; return p.forceMake = Math.random() < clamp(q, 0.02, 0.95); }
+const TRJ = [BN.LHand, BN.RHand, BN.LFoot, BN.RFoot, BN.Hips, BN.Head, BN.LLeg, BN.RLeg];
+function cineRec() { const P = CIN.p.A.body.P, f = new Float32Array(TRJ.length * 3 + 3); TRJ.forEach((b, i) => { f[i * 3] = P[b * 3]; f[i * 3 + 1] = P[b * 3 + 1]; f[i * 3 + 2] = P[b * 3 + 2]; }); f[24] = ball.pos.x; f[25] = ball.pos.y; f[26] = ball.pos.z; CIN.tr.push(f); if (CIN.tr.length > 90) CIN.tr.shift(); }
+// 每格先問這裡：回傳這一格要走多少遊戲時間（0＝定格）
+function cineStep(dt) {
+  const C = CIN, p = C.p; if (!p || S.paused) return dt; const an = p.A.an, act = an.act; C.T += dt; C.t += dt; if (C.skip || !p.A || !p.onCourt || !['live', 'practice', 'contestD', 'dead', 'ft'].includes(S.phase)) { cineEnd(); return dt; } const ok = p.action === 'dunk' && act === C.act || p.action === 'hang';
+  if (C.st === 'wait') { if (!ok || C.T > 3) { cineEnd(); return dt; } if (act.ev.off != null && an.f > act.ev.off - 3) cineRec(); if (an.f < act.ev.rel - 8.5) return dt; if (!dunkWill(p)) { cineEnd(); return dt; } C.st = 'rise'; C.t = 0; cineShot(p); sfx.whoosh(); document.body.classList.add('ink'); return dt * 0.45; }
+  if (C.st === 'rise') { cineRec(); if (p.action === 'hang') { C.st = 'ink1'; C.t = 0; S.slowmo = 0; S.shake = 0; p.face && p.face.play(C.fx = pick(['roar', 'roar', 'roar', 'scream', 'yell']), 2.2, 9, 0.001); sfx.ink(); sfx.hush(0.75); buzz(90); C.need = 1; return 0; } if (!ok || C.t > 1.6) { cineEnd(); return dt; } return dt * 0.45; }
+  if (C.st === 'ink1') { if (C.t > (C.full ? 0.50 : 0.36)) { C.t = 0; if (C.full) { C.st = 'ink2'; C.need = 2; } else { C.st = 'back'; sfx.hush(0); sfx.cheer(1); } } return 0; }
+  if (C.st === 'ink2') { if (C.t > 0.48) { C.st = 'back'; C.t = 0; sfx.hush(0); sfx.cheer(1); } return 0; }
+  if (C.st === 'back') { if (C.t < 0.05) S.shake = 0.3; if (C.t > 1.7 || (p.action !== 'hang' && C.t > 0.7)) { cineEnd(); return dt; } return dt * lerp(0.4, 1, smooth(0.3, 1.0, C.t)); }
+  return dt;
+}
+// ---- 鏡頭 ----
+function cineShot(p) { // 挑角度：底線低角度正面、側面低角度；選看得最清楚、比較沒人擋的那一個
+  const d = p.dunk, rim = d.rim, s = Math.sign(rim.x), g = [d.dir.x, d.dir.z], n = [-g[1], g[0]], L = []; for (const sd of [1, -1]) { L.push({ k: 'base', x: rim.x - g[0] * 1.9 + n[0] * 1.55 * sd, z: rim.z - g[1] * 1.9 + n[1] * 1.55 * sd, y: 0.95, w: 0 }); L.push({ k: 'side', x: rim.x + g[0] * 0.5 + n[0] * 3.0 * sd, z: rim.z + g[1] * 0.5 + n[1] * 3.0 * sd, y: 1.05, w: 0.35 }); L.push({ k: 'q', x: rim.x + g[0] * -0.7 + n[0] * 2.7 * sd, z: rim.z - g[1] * 0.7 + n[1] * 2.7 * sd, y: 0.85, w: 0.15 }); }
+  let best = null, bs = 1e9; const hx = rim.x + g[0] * 0.3, hz = rim.z + g[1] * 0.3; for (const c of L) { let v = c.w + rand(0, 0.45); if (Math.abs(c.x) > HX + 1.4) v += 1.5; for (const q of [...players, ...refs]) { if (q === p || !q.A) continue; const ax = hx - c.x, az = hz - c.z, l2 = ax * ax + az * az, t = clamp(((q.pos.x - c.x) * ax + (q.pos.z - c.z) * az) / l2, 0, 1), e = hyp(q.pos.x - c.x - ax * t, q.pos.z - c.z - az * t); if (t < 0.85) v += Math.max(0, 0.75 - e) * 3 * (1.1 - t * 0.6); } if (c.x * s > BOARD_X + 2.2 && c.y > 1.2) v += 1; if (v < bs) { bs = v; best = c; } }
+  Object.assign(CIN, { fc: null, fs: 0, shot: best, sway: Math.random() < 0.5 ? 1 : -1, seed: Math.random() * 50, look: null });
+}
+const _in = V3(), _in2 = V3(), _in3 = V3();
+const FITJ = [BN.Head, BN.LHand, BN.RHand, BN.LFoot, BN.RFoot, BN.LLeg, BN.RLeg, BN.LToe, BN.RToe, BN.Hips], _fm = new THREE.Matrix4(), _fr = V3(), _fu2 = V3(), _ff = V3();
+// 把整個人和籃框剛好裝進畫面：回傳畫面中心要偏多少、需要多高的視角（都用 tan）
+function cineFit(P, rim) {
+  _fm.copy(camera.matrixWorld).invert(); let y0 = 9, y1 = -9, x0 = 9, x1 = -9; const add = (x, y, z) => { _in.set(x, y, z).applyMatrix4(_fm); const d = Math.max(0.3, -_in.z), a = _in.x / d, b = _in.y / d; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); };
+  for (const j of FITJ) add(P[j * 3], P[j * 3 + 1] + (j === BN.Head ? 0.17 : 0), P[j * 3 + 2]); for (const a of [0, 1.57, 3.14, 4.71]) add(rim.x + Math.cos(a) * RIM_R, rim.y + 0.05, rim.z + Math.sin(a) * RIM_R); const asp = innerWidth / innerHeight; return [(x0 + x1) / 2, (y0 + y1) / 2, Math.max(y1 - y0, (x1 - x0) / asp * 1.25)];
+}
+function cineCam() {
+  const C = CIN, p = C.p; if (!p || C.st === 'wait') return false; const P = p.A.body.P, c = C.shot, rim = p.dunk ? p.dunk.rim : C.rim; C.rim = rim; if (C.st === 'ink2') { faceCam(p); return true; }
+  const k = C.st === 'rise' ? smooth(0, 0.6, C.t) : 1, bk = C.st === 'back' ? C.t : 0, first = !C.look, dx = c.x - rim.x, dz = c.z - rim.z, a = (bk * 0.10 - (1 - k) * 0.12) * C.sway, cs = Math.cos(a), sn = Math.sin(a), r = 1 + (1 - k) * 0.12 + bk * 0.03; if (first) C.look = V3(rim.x, 2.3, rim.z); camera.position.set(rim.x + (dx * cs - dz * sn) * r, c.y + bk * 0.05, rim.z + (dx * sn + dz * cs) * r); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; }
+  const tilt = 0.14 * C.sway * (C.st === 'back' ? 1 - smooth(0.2, 1.1, bk) : k), aim = () => { _ff.copy(C.look).sub(camera.position).normalize(); _in3.set(_ff.z, 0, -_ff.x).normalize(); camera.up.set(_in3.x * tilt, 1, _in3.z * tilt).normalize(); camera.lookAt(C.look); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); };
+  aim(); const sn_ = C.st === 'rise' && !first ? 1 - Math.exp(-realDt * 7) : C.st === 'back' ? 1 - Math.exp(-realDt * 6) : 1; for (let i = 0; i < (sn_ === 1 ? 3 : 1); i++) { const F = cineFit(P, rim), D_ = camera.position.distanceTo(C.look); _fr.set(1, 0, 0).applyQuaternion(camera.quaternion); _fu2.set(0, 1, 0).applyQuaternion(camera.quaternion); C.look.addScaledVector(_fr, F[0] * D_ * sn_).addScaledVector(_fu2, F[1] * D_ * sn_); const h = clamp(F[2] * (C.st === 'ink1' ? 1.10 : 1.22 + (1 - k) * 0.12), 0.5, 1.5); C.fh = first && !i ? h : lerp(C.fh, h, sn_); aim(); }
+  const v = clamp(2 * Math.atan(C.fh / 2) / D2R, 20, 74), asp = innerWidth / Math.max(1, innerHeight); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } CAM.cut = true; return true;
+}
+// 臉部特寫：在胸口前方挑一個沒被手臂擋住的角度；頭轉過來對著鏡頭大吼（只有這張畫會這樣，畫完馬上還原）
+function faceCam(p) {
+  const C = CIN, D_ = p.A.body.D, P = p.A.body.P, h = BN.Head, o = BN.UpperChest * 4; headOf(p, _hd);
+  if (!C.fc) { _in.set(0, 0, 1).applyQuaternion(_q0.set(D_[o], D_[o + 1], D_[o + 2], D_[o + 3])); const y0 = Math.atan2(_in.x, _in.z); let bs = -1e9; for (const az of [0.45, -0.45, 0.25, -0.25, 0.7, -0.7, 0, 1.0, -1.0, 1.35, -1.35]) for (const el of [-0.12, -0.30, 0.05, 0.22]) { const y = y0 + az; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); let c = 9; for (const [a, b] of [[BN.LArm, BN.LForeArm], [BN.LForeArm, BN.LHand], [BN.RArm, BN.RForeArm], [BN.RForeArm, BN.RHand]]) for (let u = 0; u <= 1.25; u += 0.25) { const x = lerp(P[a * 3], P[b * 3], u) - _hd.x, yy = lerp(P[a * 3 + 1], P[b * 3 + 1], u) - _hd.y, z = lerp(P[a * 3 + 2], P[b * 3 + 2], u) - _hd.z, t = x * _in.x + yy * _in.y + z * _in.z; if (t > 0.0 && t < 1.1) c = Math.min(c, hyp(x - _in.x * t, yy - _in.y * t, z - _in.z * t) / (0.3 + 0.7 * (1 - t / 1.05))); } const s = Math.min(c, 0.32) * 7 - Math.abs(Math.abs(az) - 0.4) * 0.5 - Math.abs(el + 0.12) * 0.7 + (az * C.sway > 0 ? 0.04 : 0); if (s > bs) { bs = s; C.fc = [y, el, az]; } } C.fs = Math.sign(C.fc[2]) || 1; }
+  const [y, el] = C.fc, u = C.t / 0.48, d = lerp(1.05, 0.97, u), sd = C.fs; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); _in2.set(_in.z, 0, -_in.x).normalize(); camera.position.set(_hd.x + _in.x * d, _hd.y + _in.y * d, _hd.z + _in.z * d); camera.up.set(_in2.x * 0.16 * sd, 1, _in2.z * 0.16 * sd).normalize(); camera.lookAt(_in3.set(_hd.x, _hd.y - 0.025, _hd.z)); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); setFov(0.3, d, 0.42); CAM.cut = true;
+}
+// 頭轉向鏡頭（留 20 度左右的側臉）：回傳還原用的函式
+const _m0 = new THREE.Matrix4();
+function faceTurn(p) {
+  const b = p.A.body, D_ = b.D, P = b.P, n = BN.Neck, h = BN.Head, kD = D_.slice(), kP = P.slice(), sd = CIN.fs || 1, y = CIN.fc[0] - 0.36 * sd, el = clamp(CIN.fc[1] * 0.6 + 0.02, -0.2, 0.1), f = _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)), x = _in2.set(f.z, -0.10 * sd, -f.x).normalize(), up = _in3.crossVectors(f, x).normalize(); x.crossVectors(up, f); _q0.setFromRotationMatrix(_m0.makeBasis(x, up, f)); const q1 = new THREE.Quaternion(D_[n * 4], D_[n * 4 + 1], D_[n * 4 + 2], D_[n * 4 + 3]).slerp(_q0, 0.5), of = b.c.off; q1.toArray(D_, n * 4); _q0.toArray(D_, h * 4); _in.set(of[h * 3], of[h * 3 + 1], of[h * 3 + 2]).applyQuaternion(q1); P[h * 3] = P[n * 3] + _in.x; P[h * 3 + 1] = P[n * 3 + 1] + _in.y; P[h * 3 + 2] = P[n * 3 + 2] + _in.z; b.skin(); return () => { D_.set(kD); P.set(kP); b.skin(); };
+}
+// 擋在鏡頭前面的人先不畫（鏡頭切回去就恢復）
+function cineClear() { const C = CIN, p = C.p; if (!p || C.st === 'wait') return; const P = p.A.body.P, cx = camera.position.x, cz = camera.position.z, ax = P[0] - cx, az = P[2] - cz, l2 = ax * ax + az * az || 1; for (const q of [...players, ...refs]) { if (q === p || !q.A || !q.A.body.group.visible) continue; const x = q.pos.x - cx, z = q.pos.z - cz, t = (x * ax + z * az) / l2, e = hyp(x - ax * t, z - az * t); if (hyp(x, z) < 1.1 || (t > 0 && t < 0.72 && e < 0.42 + 0.25 * t)) q.A.body.group.visible = false; } }
+const _q0 = new THREE.Quaternion();
+// ---- 作畫 ----
+function inkMark(q, v) { if (!q.A) return; const m0 = q.A.body.mat, u = m0 && m0.userData.u && m0.userData.u.uInk; if (u) u.value = v; for (const m of q.A.body.group.children) if (v) m.layers.enable(5); else m.layers.disable(5); }
+const _lp0 = V3(), _lk = V3();
+function inkLight(on, bk) { // 作畫時換成強烈的側光，肌肉和五官的明暗才分明
+  const L = stage.lights; if (!on) { L.hemi.intensity = bk[0]; L.key.intensity = bk[1]; L.back.intensity = bk[2]; L.side.intensity = bk[3]; scene.environmentIntensity = bk[4]; L.key.shadow.intensity = bk[5]; L.key.position.copy(bk[6]); L.key.target.position.copy(bk[7]); L.key.target.updateMatrixWorld(); L.back.position.copy(bk[8]); L.back.target.position.copy(bk[9]); L.back.target.updateMatrixWorld(); return; }
+  const b = [L.hemi.intensity, L.key.intensity, L.back.intensity, L.side.intensity, scene.environmentIntensity, L.key.shadow.intensity, L.key.position.clone(), L.key.target.position.clone(), L.back.position.clone(), L.back.target.position.clone()], sd = CIN.sway || 1; L.hemi.intensity = 0.10; L.side.intensity = 0; scene.environmentIntensity = 0.10; L.key.intensity = 4.4; L.back.intensity = 1.5; L.key.shadow.intensity = 0; _lp0.set(0.95 * sd, 0.70, 0.32).applyQuaternion(camera.quaternion).multiplyScalar(12); _lk.copy(CIN.look || camera.position); L.key.position.copy(_lk).add(_lp0); L.key.target.position.copy(_lk); L.key.updateMatrixWorld(); L.key.target.updateMatrixWorld(); _lp0.set(-1.0 * sd, 0.35, -0.75).applyQuaternion(camera.quaternion).multiplyScalar(12); L.back.position.copy(_lk).add(_lp0); L.back.target.position.copy(_lk); L.back.updateMatrixWorld(); L.back.target.updateMatrixWorld(); return b;
+}
+const scr = (x, y, z, asp) => { _in.set(x, y, z).project(camera); return [(_in.x + 1) / 2 * asp, (_in.y + 1) / 2]; };
+function inkBody(p, warm) {
+  const C = CIN, asp = innerWidth / innerHeight, P = p.A.body.P, sd = C.sway || 1, sc = C.seed || 1; for (const q of players) inkMark(q, q === p ? 1 : !warm && q.team !== p.team && q.A && hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 2.4 ? 2 : 0); const bm = ballMesh.material.userData.ink; ballMesh.layers.enable(5); if (bm) bm.value = 1; stage.ink.value = 1; ballMesh.position.copy(ball.pos); const rim = p.dunk ? p.dunk.rim : V3(BASKET_X, RIM_H, 0), R = scr(rim.x, rim.y, rim.z, asp), H = scr(P[0], P[1], P[2], asp), U = BN.UpperChest * 3, Ch = scr(P[U], P[U + 1], P[U + 2], asp), T = C.tr, rr = k => { const x = Math.sin((sc + k) * 127.1) * 43758.5; return x - Math.floor(x); };
+  const path = j => { const L = []; for (let i = T.length - 1; i >= 0; i -= 2) { const f = T[i], q = scr(f[j * 3], f[j * 3 + 1], f[j * 3 + 2], asp); if (!L.length || hyp(q[0] - L[L.length - 1][0], q[1] - L[L.length - 1][1]) > 0.012) L.push(q); } return L; }, n = T.length, f0 = n > 8 ? T[n - 8] : null, h0 = f0 ? scr(f0[12], f0[13], f0[14], asp) : [H[0], H[1] - 0.05], mv = [H[0] - h0[0], H[1] - h0[1]], ml = hyp(mv[0], mv[1]) || 1;
+  const id = INKER.shot(camera, { light: inkLight, imp: R, mv: [mv[0] / ml * 0.30, mv[1] / ml * 0.30], seed: sc, team: PALETTE[S.colors[p.team]].ui, ball: 0xd9481c, exposure: 1.1, fine: 0.70, marks: I => {
+    I.stamp('wash', lerp(Ch[0], R[0], 0.3) + (rr(1) - 0.5) * 0.5, 0.52 + (rr(2) - 0.5) * 0.2, 2.1, 1.75, rr(3) * 6.28, 0, 0.42); I.stamp('wash', H[0] - sd * 0.45, H[1] - 0.12, 1.2, 1.0, rr(4) * 6.28, 0, 0.30);
+    const rs = 1.02 + rr(5) * 0.36; I.stamp('ring', lerp(Ch[0], R[0], 0.35), lerp(Ch[1], R[1], 0.25), rs, rs, rr(6) * 6.28, 0, 0.92, rr(7) < 0.5);
+    I.ribbon('s1', path(4), u => 0.24 * (1 - 0.35 * u), 0, 0.72); for (const [j, k, w] of [[2, 's0', 0.085], [3, 's2', 0.075], [6, 's1', 0.10], [7, 's1', 0.09]]) I.ribbon(k, path(j), u => w * (1.1 - 0.5 * u), 0, 0.88); for (const j of p.dunk && p.dunk.two ? [0, 1] : [p.dunk && p.dunk.hand === 0 ? 0 : 1]) I.ribbon('s0', path(j), u => 0.12 * (1.05 - 0.45 * u), 0, 0.95); I.ribbon('s2', path(8), u => 0.10 * (1 - 0.4 * u), 0, 0.9);
+    I.stamp('d2', R[0] + 0.02 * sd, R[1], 1.15, 1.0, rr(8) * 6.28, 0, 0.95); I.stamp('d0', R[0] - 0.12 * sd, R[1] + 0.10, 0.62, 0.55, rr(9) * 6.28, 0, 0.9); I.stamp('d1', H[0] - sd * 0.32, H[1] - 0.30, 0.55, 0.48, rr(10) * 6.28, 0, 0.85);
+    for (let i = 0; i < 3; i++) { const a = rr(20 + i) * 6.28, r = 0.52 + rr(30 + i) * 0.4, x = lerp(Ch[0], R[0], 0.5) + Math.cos(a) * r * 1.3, y = 0.5 + Math.sin(a) * r * 0.62, z = 0.16 + rr(40 + i) * 0.22; I.stamp(['d1', 'd3', 'd2'][i], x, y, z * 1.14, z, a, 1, 0.92); } } });
+  ballMesh.layers.disable(5); if (bm) bm.value = 0; stage.ink.value = 0; for (const q of players) inkMark(q, 0); return id;
+}
+function inkFace(p) {
+  const back = faceTurn(p), E = p.face && p.face.E; if (E) { E[2].x = CIN.fx === 'yell' ? 1.25 : 1.55; E[0].x = E[0].y = 0; E[3].x = -0.3 * CIN.fs; E[3].y = 0.05; } faceCam(p); const C = CIN, asp = innerWidth / innerHeight, sd = C.fs || 1, sc = C.seed + 9, rr = k => { const x = Math.sin((sc + k) * 127.1) * 43758.5; return x - Math.floor(x); }, hoop = stage.hoops[p.dunk && p.dunk.rim.x < 0 ? 0 : 1]; for (const q of players) inkMark(q, q === p ? 1 : 0); hoop.g.visible = false; stage.hoops[0].g.visible = false; stage.hoops[1].g.visible = false; headOf(p, _hd); const H = scr(_hd.x, _hd.y, _hd.z, asp);
+  const id = INKER.shot(camera, { light: inkLight, imp: [H[0] + sd * 0.3, 0.2], mv: [sd * 0.2, 0.05], seed: sc, face: 1, team: PALETTE[S.colors[p.team]].ui, exposure: 1.45, fine: 0.85, marks: I => { I.stamp('wash', asp * 0.5 - sd * 0.35, 0.55, 2.6, 2.1, rr(1) * 6.28, 0, 0.5); const a = (0.35 + rr(2) * 0.3) * sd, L = k => { const c = Math.cos(a), s = Math.sin(a), q = []; for (let i = 0; i <= 8; i++) { const t = (i / 8 - 0.5) * asp * 1.15; q.push([asp / 2 + c * t - s * k, 0.52 + s * t + c * k + Math.sin(i / 8 * 3.1) * 0.05]); } return sd > 0 ? q : q.reverse(); }; I.ribbon('s1', L(0.20), () => 0.46, 0, 0.95); I.ribbon('s0', L(-0.22), u => 0.34 - 0.1 * u, 0, 0.95); I.stamp('d2', asp * (0.5 - sd * 0.33), 0.66, 1.0, 0.86, rr(4) * 6.28, 0, 0.95); I.stamp('d0', asp * (0.5 + sd * 0.40), 0.24, 0.8, 0.7, rr(5) * 6.28, 0, 0.9); I.stamp('d1', asp * (0.5 - sd * 0.30), 0.16, 0.34, 0.3, rr(6) * 6.28, 1, 0.92); I.stamp('d3', asp * (0.5 + sd * 0.34), 0.86, 0.26, 0.23, rr(7) * 6.28, 1, 0.92); } });
+  stage.hoops[0].g.visible = stage.hoops[1].g.visible = true; for (const q of players) inkMark(q, 0); back(); return id;
+}
+// 畫面最後一步：該作畫時作畫，再把水墨蓋上去
+function cineDraw() {
+  const C = CIN, p = C.p; if (!p) return; if (C.need === 1) { C.i1 = inkBody(p); C.need = 0; } else if (C.need === 2) { updateFaces(1 / 30); C.i2 = inkFace(p); C.need = 0; }
+  const f = v => v < 0.05 ? 1 : 0; if (C.st === 'ink1') { INKER.draw(C.i1, smooth(-0.02, 0.13, C.t) * 1.05, 0, 1.0 + 0.055 * smooth(0, 0.5, C.t) + 0.05 * Math.exp(-C.t * 26), f(C.t), 0.5, 0.6); C.cover = C.t > 0.2; } else if (C.st === 'ink2') { INKER.draw(C.i2, 1.2, 0, 1.0 + 0.05 * C.t / 0.48 + 0.10 * Math.exp(-C.t * 24), 0, 0.5, 0.5); C.cover = true; } else if (C.st === 'back') { C.cover = false; if (C.t < 0.3) INKER.draw(C.full ? C.i2 : C.i1, smooth(0, 0.28, C.t) * 1.05, 1, 1.06, 0); }
+}
+addEventListener('pointerdown', () => { if (CIN.p && ['ink1', 'ink2', 'back'].includes(CIN.st) && CIN.T > 0.2) CIN.skip = true; }, true);
+
 
 // ================= 個人賽、練習、教學 =================
 const RACK_UV = [[1.0, 7.05], [5.3, 5.3], [7.6, 0], [5.3, -5.3], [1.0, -7.05]], racks = [];
@@ -2151,7 +2284,7 @@ function startPractice(tutorial) {
   S.mode = tutorial ? 'tutorial' : 'practice'; const p = roster[0][2]; soloSetup(p); $('chud').style.display = 'none'; const w = toWorld(0, 8.0, 0); setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.phase = 'practice'; S.pr = { idle: 0, ret: null, makes: 0 }; S.tut = null;
   if (tutorial) { S.tut = { i: 0, t: 0, ev: {} }; tutStep(0); } else cast(['prac'], { pri: 6, ttl: 3 });
 }
-function practiceScored() { const sh = ball.shot; if (!sh || S.pr.counted === sh) return; S.pr.counted = sh; sfx.swish(); if (ball.hRec) ball.hRec.made = true; if (sh.kind === 'dunk') { sfx.slam(); buzz(60); } if (sh.three) tutEv('three'); if (sh.kind === 'layup') tutEv('layup'); if (sh.kind === 'dunk') tutEv('dunk'); }
+function practiceScored() { const sh = ball.shot; if (!sh || S.pr.counted === sh) return; S.pr.counted = sh; sfx.swish(netKind(sh)); if (ball.hRec) ball.hRec.made = true; if (sh.kind === 'dunk') buzz(60); if (sh.three) tutEv('three'); if (sh.kind === 'layup') tutEv('layup'); if (sh.kind === 'dunk') tutEv('dunk'); }
 function updatePractice(dt) {
   const p = ctrl, pr = S.pr; if (ball.holder === p && !p.action) { if (inp.b1Down) startShot(p); userMove(p, dt); } else if (ball.holder !== p && inp.b1Down && canAct(p)) tryRebound(p, true); updatePlayers(dt);
   if (pr.ret) { const R = pr.ret; R.t += dt; const u = Math.min(1, R.t / R.T), to = chest(p); ball.pos.lerpVectors(R.from, to, u); ball.pos.y += Math.sin(u * Math.PI) * 1.2; if (u >= 1) { pr.ret = null; giveSoloBall(p); } }
@@ -2174,7 +2307,7 @@ function updateContest3(dt) {
   else if (ball.state === 'shot' || ball.state === 'loose') { c.wait += dt; if ((c.scoredThis || c.wait > 1.5 || (ball.missed && ball.pos.y < 2.4)) && !p.action) { c.wait = 0; c.scoredThis = false; contest3Next(); } }
   updatePlayers(dt); stepBall(dt);
 }
-function contest3Scored() { const c = S.c3; if (c.scoredThis) return; const pts = c.k === 4 ? 2 : 1; c.score += pts; c.scoredThis = true; sfx.swish(); sfx.cheer(pts === 2 ? 0.8 : 0.4); buzz(20); if (pts === 2) cast(['c3ball'], { pri: 6, ttl: 0.6 }); else cast(['in3', 'good'], { pri: 5, ttl: 0.2, pr: 0.35, cd: 4 }); }
+function contest3Scored() { const c = S.c3; if (c.scoredThis) return; const pts = c.k === 4 ? 2 : 1; c.score += pts; c.scoredThis = true; sfx.swish(netKind(ball.shot)); sfx.cheer(pts === 2 ? 0.8 : 0.4); buzz(20); if (pts === 2) cast(['c3ball'], { pri: 6, ttl: 0.6 }); else cast(['in3', 'good'], { pri: 5, ttl: 0.2, pr: 0.35, cd: 4 }); }
 function startDunk() { S.mode = 'dunk'; pbpReset(); booth(true); const p = roster[0][2]; soloSetup(p); S.cd = { n: 0, total: 0, style: 'two', state: 'ready', t: 0, results: [] }; resetDunker(p); S.phase = 'contestD'; cast(['cdgo'], { pri: 6, ttl: 3 }); }
 function resetDunker(p) { const w = toWorld(0, 9.2, rand(-2.5, 2.5)); if (p.A.an.act) p.A.an.endAct(); p.A.an.pin = null; p.A.reach[0] = p.A.reach[1] = null; p.action = null; p.dunk = null; p.released = false; setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.cd.state = 'ready'; S.cd.t = 0; CAM.cut = true; }
 function updateDunk(dt) {
@@ -2184,7 +2317,7 @@ function updateDunk(dt) {
   else if (c.state === 'air') { if (c.t > 1.8 && !p.action && (ball.state !== 'shot' || ball.pos.y < 1.5)) judgeDunk(c.made); } else if (c.state === 'judge' && c.t > 3.2) { $('judges').classList.remove('show'); if (c.n >= 3) return endContest(); resetDunker(p); }
   updatePlayers(dt); stepBall(dt);
 }
-function contestDScored() { if (S.cd.state === 'air') { S.cd.made = true; sfx.swish(); sfx.slam(); buzz(60); } }
+function contestDScored() { if (S.cd.state === 'air') { S.cd.made = true; sfx.swish('dunk'); buzz(60); } }
 function judgeDunk(made) {
   const c = S.cd; c.n++; c.state = 'judge'; c.t = 0; const base = DUNKS[c.style][1], scores = made ? Array.from({ length: 5 }, () => Math.round(clamp(base + c.quality + rand(-0.8, 0.8), 6, 10))) : [0, 0, 0, 0, 0], sum = scores.reduce((a, b) => a + b, 0); c.total += sum; c.made = false; c.results.push(sum);
   $('judges').innerHTML = `<div class="jt">${made ? DUNKS[c.style][0] : '沒灌進'}</div><div class="jc">${scores.map(v => `<b class="${v === 10 ? 'ten' : ''}">${v}</b>`).join('')}</div><div class="js">${sum} 分</div>`; $('judges').classList.add('show'); if (made) { sfx.cheer(sum >= 45 ? 1 : 0.6); stage.cheer(sum >= 45 ? 1 : 0.5); } else sfx.groan();
@@ -2364,7 +2497,7 @@ function boothCam(dt) {
   camera.position.set(x * (one ? 0.62 : 0.8) + lerp(-0.12, 0.12, u) * (one ? 0.5 : 1.4), one ? 1.36 : 1.5, z0 + d); camLook.set(x, one ? headOf(crew.find(p => p.v === k), _hd).y - 0.17 : 1.12, z0); camera.lookAt(camLook); setFov(w * lerp(1, 0.965, u), d, one ? 0.92 : 1.2); stage.blur(one ? 4.6 : k === 'all' ? 3.0 : 3.8); CAM.x = 0; CAM.yaw = 0; CAM.cut = true;
 }
 function updateCamera(dt) {
-  if (boothTime()) { boothCam(dt); S.boothOn = true; return; } if (S.boothOn) { S.boothOn = false; stage.blur(0); } if ((CU.p || CU.q.length) && cuCam(dt)) return;
+  if (cineCam()) return; if (boothTime()) { boothCam(dt); S.boothOn = true; return; } if (S.boothOn) { S.boothOn = false; stage.blur(0); } if ((CU.p || CU.q.length) && cuCam(dt)) return;
   const ph = S.phase, cut = CAM.cut; CAM.cut = false; const ease = r => cut ? 1 : 1 - Math.exp(-dt * r);
   if (ph === 'title') { // 標題：先看自己的五個人，過幾秒平移到對手
     CAM.t = (CAM.t || 0) + dt; const H = 7.5, P = 1.7, T = CAM.t % (2 * (H + P)), k = T < H ? 0 : T < H + P ? smooth(0, 1, (T - H) / P) : T < 2 * H + P ? 1 : 1 - smooth(0, 1, (T - 2 * H - P) / P), W = 8.0, a = Math.sin(CAM.t * 0.21) * 0.10, sh = lerp(-TX, TX, k) - W * 0.235; camera.position.set(sh + Math.sin(a) * 7.2, 1.5 + Math.sin(CAM.t * 0.13) * 0.12, 2.0 + Math.cos(a) * 7.2); camera.lookAt(sh, 1.16, 2.0); setFov(W, 7.2, 2.75); return; }
@@ -2392,12 +2525,12 @@ const camLook = V3(0, 1, 0);
 
 // ================= 籃球、籃網、標記 =================
 function ballMaterial(cols) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0 }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0 }), ink = m.userData.ink = { value: 0 }; m.onBeforeCompile = s => { s.uniforms.uInk = ink; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x > a.y && a.x > a.z ? p.yz / a.x : a.y > a.z ? p.xz / a.y : p.xy / a.z; q *= 26.; q.x += .5 * floor(q.y); vec2 f = fract(q) - .5; return smoothstep(.42, .12, length(f)); }`).replace('#include <map_fragment>', `
+varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x > a.y && a.x > a.z ? p.yz / a.x : a.y > a.z ? p.xz / a.y : p.xy / a.z; q *= 26.; q.x += .5 * floor(q.y); vec2 f = fract(q) - .5; return smoothstep(.42, .12, length(f)); }`).replace('#include <map_fragment>', `
       vec3 o = normalize(vO); float d = min(abs(o.y), abs(o.x)); d = min(d, abs(abs(o.z) - (.62 - .22 * o.y * o.y * 1.4))); float fw = fwidth(d) + .003; seam = 1. - smoothstep(.020 - fw, .020 + fw, d);
       ${cols ? `float sg = floor(mod(atan(o.x, o.z) / 6.2832 * 6. + 6., 3.)); vec3 c0 = sg < .5 ? ${V(cols[0])} : sg < 1.5 ? ${V(cols[1])} : ${V(cols[2])};` : 'vec3 c0 = vec3(.52, .165, .045);'}
-      diffuseColor.rgb = mix(c0 * (.86 + .14 * dots(o)), vec3(.018, .014, .012), seam);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.6, .45, seam);'); }; m.customProgramCacheKey = () => 'ball' + (cols || ''); return m; }
+      diffuseColor.rgb = mix(c0 * (.86 + .14 * dots(o)), vec3(.018, .014, .012), seam);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.6, .45, seam);').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n if (uInk > .5) gl_FragColor.a = mix(.6, 1., step(.5, seam));'); }; m.customProgramCacheKey = () => 'ball' + (cols || ''); return m; }
 const V = c => { const k = new THREE.Color(c); return `vec3(${k.r.toFixed(4)},${k.g.toFixed(4)},${k.b.toFixed(4)})`; };
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 40, 28), ballMaterial()); ballMesh.castShadow = true; ballMesh.receiveShadow = true; ballMesh.layers.enable(1); scene.add(ballMesh); const _q = new THREE.Quaternion(), _ax = V3();
 function spinBall(dt) {
@@ -2419,19 +2552,20 @@ function updateTrail(dt) {
 }
 // ================= 畫面 =================
 let realDt = 1 / 60, lodT = 0;
+function stageStep(dt) { stage.cam = camera; stage.update(dt, { ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt); }
 function render(dt) {
   const ph = S.phase, replay = ph === 'replay'; if (!replay && !S.paused) spinBall(dt); ballMesh.position.copy(ball.pos); ballMesh.visible = ball.pos.y > -1; if (['live', 'inbound', 'tipoff', 'dead'].includes(ph) && !S.paused) recordFrame(dt);
   for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && (ph !== 'title' || p.onCourt);
   updateCamera(realDt); camera.updateMatrixWorld(); updateTrail(S.paused ? 0 : dt);
   for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) { const d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), px = 2 * p.A.body.c.H / (2 * Math.tan(camera.fov * D2R / 2) * d) * renderer.domElement.height * 0.5; p.A.body.lod(px > (p.staff || !p.onCourt ? 330 : 190) ? 0 : 1); }
   ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); }
-  updateFaces(realDt || dt); uiBalls(); updateProps(); stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
-  stage.update(dt, { ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt);
+  cineClear(); updateFaces(realDt || dt); uiBalls(); updateProps(); stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
+  stageStep(dt);
   $('letterbox').className = replay || ph === 'intro' ? 'on' : ''; document.body.classList.toggle('cine', replay || ph === 'intro'); $('skip').className = ph === 'intro' || replay || (ph === 'timeout' && S.showT > 0) || (ph === 'break' && S.brkT > 0) ? 'on' : '';
   const m = $('meter'); S.meterHold = (S.meterHold || 0) - realDt; const sh = ctrl && ctrl.sh; const metering = ctrl && isUser(ctrl) && ((sh && !sh.tap && !ctrl.released && ['shoot', 'ftshoot'].includes(ctrl.action)) || S.meterHold > 0);
   if (metering) { const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * innerHeight - y), k = clamp(hp * 1.95 / 128, 0.72, 1.35); m.style.transform = `translate(${(x + hp * 0.42 - 14 * k).toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`; m.style.display = 'block'; if (sh && !ctrl.released) setMeter((sh.up != null ? sh.up : sh.t) / sh.T / METER); } else m.style.display = 'none';
   if (ph !== 'title') stage.setScore({ names: [TEAM_INFO[0].name, TEAM_INFO[1].name], score: S.score, q: S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT', clock: fmtClock(S.clock), colors: [PALETTE[S.colors[0]].ui, PALETTE[S.colors[1]].ui] });
-  let look; if (ph === 'timeout' || ph === 'break') look = [0, 1.7, 7.5, 0, 1.2, 0]; else { const f = ball.holder ? ball.holder.pos : ball.pos; look = [clamp(f.x, -11, 11) * 0.85, 2.4, f.z + 6.5, f.x, 1.3, f.z]; } stage.feed(look); stage.render(camera);
+  let look; if (ph === 'timeout' || ph === 'break') look = [0, 1.7, 7.5, 0, 1.2, 0]; else { const f = ball.holder ? ball.holder.pos : ball.pos; look = [clamp(f.x, -11, 11) * 0.85, 2.4, f.z + 6.5, f.x, 1.3, f.z]; } stage.feed(look); if (!CIN.cover) stage.render(camera); cineDraw();
 }
 let resK = 1; // 動態解析度倍率（主迴圈依流暢度調整）
 function applyQuality() { renderer.setPixelRatio(params.has('pr') ? +params.get('pr') : PR() * resK); renderer.shadowMap.enabled = SET.quality !== 'low'; if (stage) stage.quality(SET.quality); resize(); }
@@ -2497,8 +2631,8 @@ function rescue() {
   } catch (e) { console.error(e); }
 }
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000; let dt = Math.min(0.066, raw); last = now; dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
-  if (!MANUAL) { for (let i = 0; i < steps; i++) safe(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
+  requestAnimationFrame(frame); const raw = (now - last) / 1000; let dt = Math.min(0.066, raw); last = now; dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (!MANUAL) dt = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
+  if (!MANUAL) { if (dt > 0) for (let i = 0; i < steps; i++) safe(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
 }
 
 // ================= 啟動：先載先發十人與場館，其餘在背景載入 =================
@@ -2507,10 +2641,10 @@ async function boot() {
   try {
     const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(async n => { CH[n] = await loadChar('', n, get); }), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); })]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of players) attach(p); for (const r of staff) if (CH[r.model]) attachStaff(r); const env = stage.env; scene.environment = env;
-    applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth()); document.body.classList.add('ready'); if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
+    applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth()); inkLoad(); document.body.classList.add('ready'); if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
     for (const n of rest) { try { CH[n] = await loadChar('', n, get); for (const t of [0, 1]) for (const p of roster[t]) if (p.model === n) { attach(p); if (!p.onCourt) p.chair = -1; } for (const s of staff) if (s.model === n) attachStaff(s); if (S.colors[0] !== 0 || S.colors[1] !== 1) applyTeamColors(); } catch (e) { console.warn(e); } if (!params.has('fast')) await new Promise(r => setTimeout(r, 30)); }
     window.__loaded = true;
   } catch (e) { console.error(e); $('ldtxt').textContent = '載入失敗，請檢查網路後重新整理（' + (e.message || e) + '）'; }
 }
-window.__g = { BLQ, BLG, blPair, blDo, bodyLang, langEvent, stepActor, gesture, playFull, CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE, ballMesh, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() { return stage; }, get db() { return db; }, get sets() { return sets; }, get players() { return players; }, get teams() { return teams; }, get ctrl() { return ctrl; }, set ctrl(p) { ctrl = p; }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, tick(n, dt = 1 / 60) { for (let i = 0; i < n; i++) update(dt); }, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) update(dt); realDt = n * dt; render(dt); }, render(dt = 1 / 60) { render(dt); }, hud: updateHUD };
+window.__g = { CIN, cineStep, cineQueue, cineShot, get INKER() { return INKER; }, cineFrame(dt = 1 / 60) { realDt = dt; let d = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= d; d *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - d * 1.5); if (d > 0) update(d); render(d); return [CIN.st, d]; }, stageStep, BLQ, BLG, blPair, blDo, bodyLang, langEvent, stepActor, gesture, playFull, CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE, ballMesh, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() { return stage; }, get db() { return db; }, get sets() { return sets; }, get players() { return players; }, get teams() { return teams; }, get ctrl() { return ctrl; }, set ctrl(p) { ctrl = p; }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, tick(n, dt = 1 / 60) { for (let i = 0; i < n; i++) update(dt); }, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) update(dt); realDt = n * dt; render(dt); }, render(dt = 1 / 60) { render(dt); }, hud: updateHUD };
 boot();

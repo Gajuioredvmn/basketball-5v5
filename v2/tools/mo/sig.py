@@ -71,25 +71,26 @@ def layup(ALL, base, name, S, extra={}):
     return E
 # ---------- 灌籃：D 招牌、E 空中拉桿再灌、S 籃下站著灌 ----------
 DB_ = {'gd6r': ((4, 14), 1.14), 'gd1u': ((10, 24), 1.16), 'gd1': ((6, 17), 1.12), 'gd2m': ((6, 15), 1.12), 'gd5': ((6, 16), 1.12), 'gd6': ((6, 20), 1.14), 'gd7': ((4, 5), 1.15)}
-WIDE = ((8, 24, 15), (8, 24, 15)); FROG = ((52, 100, 14), (52, 100, 14)); KNEE = ((40, 86, 4), (40, 86, 4)); SCI = ((-24, 46, 3), (30, 34, 3)); BACK = ((-6, 74, 4), (-6, 74, 4)); HALF = ((14, 50, 4), (22, 58, 4))
+WIDE = ((20, 44, 22), (20, 44, 22)); FROG = ((58, 104, 17), (58, 104, 17)); KNEE = ((52, 98, 5), (44, 92, 5)); SCI = ((-28, 58, 4), (42, 36, 4)); BACK = ((-14, 92, 5), (-10, 84, 5)); HALF = ((14, 50, 4), (22, 58, 4))
+TRAIL = ((-18, 60, 4), (-12, 94, 5)); JUMP = ((-30, 44, 7), (56, 46, 7)); KUP = ((66, 98, 8), (-16, 46, 5)); KUPR = ((-16, 46, 5), (66, 98, 8))   # 兩腳拖在後面／前後大劈腿／一膝抬高一腳往後
 DUNKS = {
- 7: dict(D=('gd1', dict(st='tom1', turn=16, lean=12)), E=('gd1', dict(st='pump1', lean=10)), S=dict(st='tom1', legs=HALF)),
- 23: dict(D=('gd6r', dict(st='tom2', lean=12, legs=BACK)), E=('gd1u', dict(st='pump2', legs=KNEE)), S=dict(st='tom2', legs=BACK)),
- 34: dict(D=('gd6r', dict(st='power2', legs=WIDE)), E=('gd6r', dict(st='pump2', legs=WIDE, lean=4)), S=dict(st='power2', legs=WIDE)),
- 15: dict(D=('gd1', dict(st='side', oh='down')), E=('gd5', dict(st='revpump', legs=((20, 70, 4), (20, 70, 4)))), S=dict(st='tom2', legs=KNEE)),
- 20: dict(D=('gd1', dict(st='one', oh='down', el=80, lean=3)), E=('gd1', dict(st='pump2', lean=5)), S=dict(st='one', oh='down')),
- 42: dict(D=('gd1u', dict(st='one', oh='bar', legs=HALF)), E=('gd6r', dict(st='low2', legs=HALF)), S=dict(st='pump2')),
- 109: dict(D=('gd1', dict(st='cradle', lean=9)), E=('gd1', dict(st='wind', lean=12)), S=dict(st='one', legs=SCI)),
- 121: dict(D=('gd1u', dict(st='side', two=False, legs=SCI)), E=('gd6r', dict(st='pump1', legs=SCI)), S=dict(st='power2', legs=((4, 10, 3), (4, 10, 3)))),
- 133: dict(D=('gd6r', dict(st='power2', legs=FROG, lean=5)), E=('gd1u', dict(st='low2', legs=FROG)), S=dict(st='tom2', legs=FROG)),
- 114: dict(D=('gd2m', dict(st='tom1', turn=8, lean=8)), E=('gd2m', dict(st='cradle')), S=dict(st='low2')),
- 125: dict(D=('gd6r', dict(st='tom1', legs=BACK, two=False)), E=('gd2m', dict(st='pump1')), S=dict(st='pump1')),
- 150: dict(D=('gd1', dict(st='power2', lean=6)), E=('gd5', dict(st='rev2', legs=WIDE)), S=dict(st='power2', legs=BACK))}
+ 7: dict(D=('gd1', dict(st='tom1', turn=20, lean=17, oh='down', legs=TRAIL)), E=('gd1', dict(st='pump1', lean=12, legs=JUMP)), S=dict(st='tom1', lean=12, legs=BACK)),
+ 23: dict(D=('gd6r', dict(st='tom2', lean=18, legs=BACK)), E=('gd1u', dict(st='pump2', legs=KNEE)), S=dict(st='tom2', lean=12, legs=BACK)),
+ 34: dict(D=('gd6r', dict(st='power2', lean=10, legs=WIDE)), E=('gd6r', dict(st='pump2', legs=WIDE, lean=6)), S=dict(st='power2', legs=WIDE)),
+ 15: dict(D=('gd1', dict(st='side', oh='down', lean=12, legs=JUMP)), E=('gd5', dict(st='revpump', legs=((26, 78, 5), (26, 78, 5)))), S=dict(st='tom2', lean=12, legs=KNEE)),
+ 20: dict(D=('gd1', dict(st='one', oh='down', el=80, lean=5, legs=((-8, 26, 3), (4, 40, 3)))), E=('gd1', dict(st='pump2', lean=7)), S=dict(st='one', oh='down')),
+ 42: dict(D=('gd1u', dict(st='tom1', oh='bar', lean=13, turn=14, legs=KUPR)), E=('gd6r', dict(st='low2', legs=HALF)), S=dict(st='pump2')),
+ 109: dict(D=('gd1', dict(st='cradle', lean=13, legs=SCI)), E=('gd1', dict(st='wind', lean=14, legs=TRAIL)), S=dict(st='one', legs=SCI)),
+ 121: dict(D=('gd1u', dict(st='side', two=False, lean=11, legs=SCI)), E=('gd6r', dict(st='pump1', legs=SCI)), S=dict(st='power2', legs=((4, 10, 3), (4, 10, 3)))),
+ 133: dict(D=('gd6r', dict(st='power2', legs=FROG, lean=9)), E=('gd1u', dict(st='low2', legs=FROG)), S=dict(st='tom2', lean=10, legs=FROG)),
+ 114: dict(D=('gd2m', dict(st='tom1', turn=14, lean=15, legs=KUP)), E=('gd2m', dict(st='cradle')), S=dict(st='low2')),
+ 125: dict(D=('gd6r', dict(st='tom1', lean=15, turn=14, legs=BACK, two=False)), E=('gd2m', dict(st='pump1')), S=dict(st='pump1')),
+ 150: dict(D=('gd1', dict(st='tom2', lean=16, legs=KUP)), E=('gd5', dict(st='rev2', legs=WIDE)), S=dict(st='power2', legs=BACK))}
 def dunk(ALL, base, name, S):
     (x, y), rate = DB_[base]; src = GD2M if base == 'gd2m' else take(ALL, base); st = max(0, x - 3); e = ev_full(src['info'])
     if base == 'gd2m': ALL.append(dict(name='gd2m', c=src['c'], sets='A', x=None, ev=None, info=src['info'], ball=None))
     def fn(c, ev): B, w, r = dnk(c, ev, S, start=st); return B, w, dict(rel=r)
-    two = S.get('two', S['st'] in ('tom2', 'power2', 'pump2', 'low2', 'rev2', 'revpump')); E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(lb={'wind': 'windmill', 'rev2': 'reverse', 'revpump': 'reverse'}.get(S['st'], 'two' if two else 'one'), fr=[x - st, y - st], rt=rate, ra=.02, rr=0, **({'two': 1} if two else {})))
+    two = S.get('two', S['st'] in ('tom2', 'power2', 'pump2', 'low2', 'rev2', 'revpump')); E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(lb={'wind': 'windmill', 'rev2': 'reverse', 'revpump': 'reverse'}.get(S['st'], 'two' if two else 'one'), fr=[x - st, y - st], rt=rate, ra=.12 if two else .09, rr=0, **({'two': 1} if two else {})))
     if base == 'gd2m': ALL.remove(next(q for q in ALL if q['name'] == 'gd2m'))
     return E
 # ---------- 空中接力 O：每個會灌的人各一套（單手／雙手、腿的樣子不同） ----------

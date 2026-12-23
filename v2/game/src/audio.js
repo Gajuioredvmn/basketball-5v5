@@ -49,9 +49,10 @@ export const sfx = {
   dribble(v = 1) { ball(v); },
   bounce(v = 1) { ball(0.85 * v); },
   catch(v = 1) { if (ctx && SB.t1) play(pick(['t1', 't2', 't3', 't4', 't5']), 0.3 * v, rnd(0.92, 1.1), master, true); },
-  rim(v = 1) { [620, 1530, 2390, 3400].forEach((f, i) => tone(f, 0.35 - i * 0.06, 'sine', 0.13 * v / (i + 1))); noise(0.06, 'highpass', 2000, 1, 0.15 * v); },
+  rim(v = 1) { if (ctx && SB.r1) { play(pick(['r1', 'r2', 'r3']), 0.2 + 0.42 * v, rnd(0.94, 1.07), master, true); return; } [620, 1530, 2390, 3400].forEach((f, i) => tone(f, 0.35 - i * 0.06, 'sine', 0.13 * v / (i + 1))); noise(0.06, 'highpass', 2000, 1, 0.15 * v); },
   board(v = 1) { noise(0.12, 'lowpass', 500, 1, 0.55 * v); tone(150, 0.1, 'triangle', 0.25 * v, 0, 0.7); },
-  swish() { noise(0.28, 'bandpass', 3200, 0.8, 0.5); noise(0.18, 'bandpass', 5200, 1, 0.25, 0.05); },
+  // 刷網：真的空心進籃錄音；k = clean 空心、rim 擦框進、dunk 灌籃（網子整個被扯下去再甩起來）
+  swish(k = 'clean') { if (ctx && SB.n1) { const d = k === 'dunk'; play(d ? 'nd' : k === 'rim' ? 'n3' : pick(['n1', 'n1', 'n2']), d ? 0.62 : k === 'rim' ? 0.42 : 0.78, rnd(0.95, 1.05), master, true); return; } noise(0.28, 'bandpass', 3200, 0.8, 0.5); noise(0.18, 'bandpass', 5200, 1, 0.25, 0.05); },
   buzzer() { if (!ctx) return; if (SB.bz) { play('bz', 0.75, 1, master); return; } tone(196, 1.2, 'square', 0.12); tone(233, 1.2, 'square', 0.09); },
   whistle() { if (!ctx) return; const o = ctx.createOscillator(); o.frequency.value = 2700 + RD() * 450; const l = ctx.createOscillator(); l.frequency.value = 38; const lg = ctx.createGain(); lg.gain.value = 180; l.connect(lg); lg.connect(o.frequency); const g = ctx.createGain(); const t = now(); g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.18, t + 0.03); g.gain.setValueAtTime(0.18, t + 0.38); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); o.connect(g); g.connect(master); g.connect(hall); o.start(t); l.start(t); o.stop(t + 0.55); l.stop(t + 0.55); },
   steal() { noise(0.08, 'bandpass', 1500, 2, 0.3); sfx.catch(1.4); },
@@ -66,7 +67,12 @@ sfx.chant = () => { if (!ctx) return; const clap = t0 => { for (let i = 0; i < 3
 sfx.goTeam = () => { if (ctx) crowd(['go', 'tpe'], 0.5); };
 // 完美出手的提示音：短而亮的一聲
 sfx.perfect = () => { tone(1568, 0.16, 'sine', 0.13, 0); tone(2349, 0.22, 'sine', 0.1, 0.045); tone(3136, 0.12, 'triangle', 0.035, 0.045); };
-sfx.slam = () => { tone(60, 0.35, 'sine', 0.6, 0, 0.5); noise(0.18, 'lowpass', 300, 1, 0.5); };
+// 灌籃：手拍在鐵框上、籃框彈回來抖幾下、低沉的一聲
+sfx.slam = (v = 1) => { if (ctx && SB.slam) { play('slam', 0.95 * v, rnd(0.95, 1.05), master, true); return; } tone(60, 0.35, 'sine', 0.6, 0, 0.5); noise(0.18, 'lowpass', 300, 1, 0.5); };
+// 水墨定格：起跳前的吸氣風聲、定格那一記大鼓
+sfx.whoosh = () => { if (ctx) play('whs', 0.5, rnd(0.92, 1.05), master, true); };
+sfx.ink = (v = 1) => { if (ctx) play('ink', 0.95 * v, rnd(0.96, 1.03), master, true); };
+sfx.hush = v => { if (ctx && crowdBus) crowdBus.gain.setTargetAtTime(1 - v, now(), v ? 0.02 : 0.1); };   // 定格時全場突然安靜，放開後歡呼炸開
 sfx.groan = () => { if (!ctx) return; if (!crowd(['aw1'], 0.6, rnd(0.95, 1.05))) noise(0.9, 'bandpass', 420, 0.8, 0.18); };
 sfx.whistle2 = () => { sfx.whistle(); setTimeout(() => sfx.whistle(), 260); };
 sfx.setCrowd = (v) => { crowdBase = v; if (!ctx) return; if (SB.amb) ambGain.gain.setTargetAtTime(v * 7, now(), 0.6); else crowdGain.gain.setTargetAtTime(v, now(), 0.6); };

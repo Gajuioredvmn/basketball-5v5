@@ -23,14 +23,14 @@ export async function loadChar(base, n, get) {
 const VP = `#include <common>
 varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;`;
 const FP = `#include <common>
-varying vec3 vBP; varying vec3 vBN; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat;
+varying vec3 vBP; varying vec3 vBN; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
   vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv); }`;
 export function charMaterial(c, o = {}) {
   const m = new THREE.MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 }); m.normalScale.set(.9, .9);
-  const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, c.jp[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut };
+  const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, c.jp[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT : '')).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = position; vBN = normal;` + (fu ? 'transformed = faceMove(transformed);' : ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', FP + (fu ? FACE_FRAG : '') + (o.cut ? '\nuniform float uCut;' : '')).replace('#include <map_fragment>', `${fu ? FACE_UV : '#include <map_fragment>'}
@@ -40,7 +40,8 @@ export function charMaterial(c, o = {}) {
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
       #endif
       ${o.cut ? 'if (clo > .5 && vBP.y > uCut) discard;' : ''}
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);${fu ? FACE_PAINT : ''}`).replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`); };
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);${fu ? FACE_PAINT : ''}`).replace('#include <opaque_fragment>', `#include <opaque_fragment>
+      if (uInk > .5) gl_FragColor.a = uInk < 1.5 ? mix(1., .8, clo) : .35;`).replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`); };
   m.defines = { ...(m.defines || {}), ...(o.num ? { HASNUM: 1 } : {}) }; m.customProgramCacheKey = () => 'char' + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : ''); return m;
 }
 // ---------- 骨架（直接寫骨頭矩陣貼圖） ----------
@@ -49,7 +50,7 @@ const T = new Float32Array(16), I4 = new THREE.Matrix4();
 export const FPOSE = {  // 手指姿勢：[拇指1xyz, 拇指2z, 四指根節彎, 四指中節彎, 張開]
   relax: { th: [.05, .10, .10], t2: .15, c1: [.22, .28, .34, .40], c2: [.25, .32, .38, .45], sp: .02 }, open: { th: [0, -.15, 0], t2: 0, c1: [-.02, 0, 0, .02], c2: [.05, .05, .05, .08], sp: .10 },
   ball: { th: [.10, -.30, .15], t2: .15, c1: [.12, .10, .12, .16], c2: [.22, .22, .24, .28], sp: .17 }, fist: { th: [.5, .5, .5], t2: .7, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 }, point: { th: [.45, .4, .5], t2: .6, c1: [.02, 1.3, 1.35, 1.4], c2: [.06, 1.55, 1.6, 1.6], sp: 0 }, three: { th: [.5, .5, .5], t2: .7, c1: [1.2, .02, 0, .02], c2: [1.4, .06, .05, .08], sp: .1 }, ok: { th: [.55, .30, .35], t2: .35, c1: [.70, .06, .02, .04], c2: [.95, .10, .08, .10], sp: .12 }, thumb: { th: [-.55, -.55, -.35], t2: -.1, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 }, flick: { th: [.1, .1, .1], t2: .2, c1: [.55, .5, .55, .6], c2: [.35, .35, .4, .45], sp: .05 },
-  two: { th: [.5, .5, .5], t2: .7, c1: [0, 0, 1.35, 1.4], c2: [.04, .04, 1.6, 1.6], sp: .13 }, four: { th: [.5, .55, .5], t2: .8, c1: [0, 0, 0, .02], c2: [.05, .05, .05, .08], sp: .09 }, horns: { th: [.5, .5, .5], t2: .7, c1: [0, 1.35, 1.35, .02], c2: [.05, 1.55, 1.6, .06], sp: .06 }, phone: { th: [-.45, -.55, -.3], t2: -.05, c1: [1.25, 1.3, 1.35, .05], c2: [1.5, 1.55, 1.6, .08], sp: .10 }, pinch: { th: [.42, .30, .25], t2: .35, c1: [.72, .62, .68, .75], c2: [.62, .55, .6, .65], sp: .02 }, hook: { th: [.15, .12, .15], t2: .3, c1: [.62, .66, .70, .74], c2: [.95, 1.0, 1.0, 1.0], sp: .02 }, beak: { th: [.35, .55, .25], t2: .25, c1: [.55, .55, .58, .62], c2: [.18, .18, .2, .22], sp: 0 }, clasp: { th: [.1, .2, .1], t2: .3, c1: [.75, .8, .85, .9], c2: [.55, .6, .6, .65], sp: .08 } };
+  two: { th: [.5, .5, .5], t2: .7, c1: [0, 0, 1.35, 1.4], c2: [.04, .04, 1.6, 1.6], sp: .13 }, four: { th: [.5, .55, .5], t2: .8, c1: [0, 0, 0, .02], c2: [.05, .05, .05, .08], sp: .09 }, horns: { th: [.5, .5, .5], t2: .7, c1: [0, 1.35, 1.35, .02], c2: [.05, 1.55, 1.6, .06], sp: .06 }, phone: { th: [-.45, -.55, -.3], t2: -.05, c1: [1.25, 1.3, 1.35, .05], c2: [1.5, 1.55, 1.6, .08], sp: .10 }, pinch: { th: [.42, .30, .25], t2: .35, c1: [.72, .62, .68, .75], c2: [.62, .55, .6, .65], sp: .02 }, hook: { th: [.15, .12, .15], t2: .3, c1: [.62, .66, .70, .74], c2: [.95, 1.0, 1.0, 1.0], sp: .02 }, beak: { th: [.35, .55, .25], t2: .25, c1: [.55, .55, .58, .62], c2: [.18, .18, .2, .22], sp: 0 }, grip: { th: [.30, .30, .25], t2: .45, c1: [1.12, 1.16, 1.16, 1.12], c2: [1.55, 1.6, 1.6, 1.55], sp: .03 }, clasp: { th: [.1, .2, .1], t2: .3, c1: [.75, .8, .85, .9], c2: [.55, .6, .6, .65], sp: .08 } };
 export class Body {
   constructor(c, mat) {
     this.c = c; this.L = new Float32Array(NB * 4); for (let i = 0; i < NB; i++) this.L[i*4+3] = 1; this.root = new Float32Array(3); this.D = new Float32Array(NX * 4); this.P = new Float32Array(NX * 3); this.sk = new Skel();
