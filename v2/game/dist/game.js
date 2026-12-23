@@ -51089,14 +51089,22 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         if (hyp2(ball2.pos.x - sh.pos.x, ball2.pos.z - sh.pos.z) > 0.9) ball2.pos.copy(chest(sh));
         ftHold(sh);
         ft.stage = "aim";
-        ft.t = 0;
-        ft.aiT = rand(1.8, 2.8);
+        ft.t = ft.rt = 0;
       }
     } else if (ft.stage === "aim") {
-      if (ft.t > 0.35 && ft.t < 1.2 && !sh.drib && !sh.usedDrib && !sh.action) startDribble(sh, 1);
-      if (sh.drib && ft.t > 1.25 && !sh.A.bl.fly) {
+      const R = FTR[sigId(sh)] || [0.9, null, 0.4], own = sh.A.an;
+      if (R[0] > 0 && ft.t > 0.35 && ft.t < 1.2 && !sh.drib && !sh.usedDrib && !sh.action) startDribble(sh, 1);
+      if (sh.drib && ft.t > 0.35 + R[0] && !sh.A.bl.fly) {
         pickUp(sh);
         sh.usedDrib = true;
+      }
+      if (!ft.rt && !sh.drib && !sh.action && !sh.A.bl.fly && ft.t > 0.65 + R[0]) {
+        ft.rt = ft.t;
+        if (R[1] && db.by[R[1]]) {
+          own.overlay(R[1], { from: 0, to: db.by[R[1]].l - 1, inT: 0.14, outT: 0.16, mir: !!sh.lefty, bones: 13 });
+          sh.A.bl.m = "ov";
+          ft.rt += (db.by[R[1]].l - 4) / 30;
+        }
       }
       if (ft.t > 10 && !sh.action) {
         sfx.whistle();
@@ -51116,7 +51124,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       }
       if (isUser(sh)) {
         if (inp.b1Down && !sh.action) ftShoot(sh);
-      } else if (ft.t > ft.aiT && !sh.action && !sh.A.bl.fly) ftShoot(sh);
+      } else if (ft.rt && ft.t > ft.rt + R[2] && !sh.action && !sh.A.bl.fly) ftShoot(sh);
     } else if (ft.stage === "flight") {
       const done = ft.made || ball2.state === "shot" && ball2.missed && ball2.pos.y < 2.2 || ball2.state === "loose" || ball2.pos.y < 0.5;
       if (done) {
@@ -51137,14 +51145,15 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         if (hyp2(ball2.pos.x - sh.pos.x, ball2.pos.z - sh.pos.z) > 0.9) ball2.pos.copy(chest(sh));
         ftHold(sh);
         ft.stage = "aim";
-        ft.t = 0;
-        ft.aiT = rand(1.7, 2.6);
+        ft.t = ft.rt = 0;
       }
     }
   }
+  var FTR = { 3: [1, "frB", 0.2], 11: [1.6, "frA", 0.25], 7: [0.6, "frC", 0.3], 23: [0, "frA", 0.2], 34: [1, null, 0.6], 0: [0.6, "frB", 0.15], 8: [1.6, null, 0.35], 15: [1, "frD", 0.25], 20: [0, "frC", 0.3], 42: [2.1, "frA", 0.2], 101: [0.6, "frD", 0.15], 105: [1.6, "frC", 0.25], 109: [1, "frB", 0.3], 121: [0, "frB", 0.4], 133: [1.6, "frA", 0.35], 102: [2.1, "frD", 0.15], 110: [1, "frA", 0.2], 114: [0.6, "frB", 0.3], 125: [1.6, "frD", 0.3], 150: [0, "frA", 0.6] };
   var FTS = [["ss1", -15, 8], ["ss2", -21, 8], ["ss3", -27, 16], ["ss4", -27, 8]];
   function ftShoot(sh) {
     if (sh.A.bl.fly) return;
+    if (sh.A.an.ov) sh.A.an.ov = null;
     if (sh.drib) pickUp(sh);
     const own = sig(sh, "h"), J = own && jsOf(own), [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4], mir = !!(own && sh.lefty), yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R;
     sh.shotKind = "ft";
