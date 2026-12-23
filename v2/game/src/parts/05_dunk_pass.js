@@ -19,11 +19,13 @@ function standDunk(p) { const own = sig(p, 'dS'), n = own || 'gd7', mir = !!(own
 function dunkGo(p, clip, o, style, P) {
   const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), need = RIM_H + 0.2 - p.reach, peak = A0.airPeak(clip), hs = clamp(need / peak, 0.92, 2.3), U = glOf(clip); p.shotKind = 'dunk'; p.released = false; p.sh = null;
   const hand = !!U.left !== !!o.mir ? 0 : 1, two = !!U.two, A = act(p, 'dunk', clip, { ...o, key: 'rel', gain: 1.6, hs, on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; p.A.fix = null; } }); A.maxWarp = 4;
-  p.dunk = { style, hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim }; const e = A.ev;
+  p.dunk = { style, hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim };
   // 球跟著真人的手，快到籃框時修正到籃框正上方，再往下扣進去
-  p.A.fix = q => { if (p.released) return; const f = p.A.an.f, go = smooth(e.rel - 7, e.rel - 0.4, f), dn = smooth(e.rel + 0.2, e.rel + 2.6, f), d0 = p.dunk ? p.dunk.dir : V3(); q[0] = lerp(q[0], rim.x + d0.x * 0.04, go); q[1] = lerp(q[1], RIM_H + 0.2, go) - dn * 0.36; q[2] = lerp(q[2], d0.z * 0.04, go); if (f >= e.rel + 1.7 && ball.holder === p) p.pathRel = true; };
+  dunkFix(p, rim);
   notifyShot(p);
 }
+function dunkFix(p, rim) { const e = p.A.an.act.ev;
+  p.A.fix = q => { if (p.released) return; const f = p.A.an.f, go = smooth(e.rel - 7, e.rel - 0.4, f), dn = smooth(e.rel + 0.2, e.rel + 2.6, f), d0 = p.dunk ? p.dunk.dir : V3(); q[0] = lerp(q[0], rim.x + d0.x * 0.04, go); q[1] = lerp(q[1], RIM_H + 0.2, go) - dn * 0.36; q[2] = lerp(q[2], d0.z * 0.04, go); if (f >= e.rel + 1.7 && ball.holder === p) p.pathRel = true; }; }
 // 灌進後抓框：身體吊在籃框下，再放手落地
 function startHang(p) {
   const A = p.A, an = A.an, d = p.dunk; if (!d || !an.act) return; const P = A.body.P, two = d.two, sh = two ? (P[BN.LArm * 3 + 1] + P[BN.RArm * 3 + 1]) / 2 : P[(d.hand ? BN.RArm : BN.LArm) * 3 + 1], drop = sh - P[1];
@@ -61,10 +63,23 @@ function throwPass(p) {
   releaseBall(p, 'pass'); ball.pos.copy(from); ball.vel.copy(v); ball.pass = { from: p, to, t: 0, T, tried: new Set(), bounce, tgt: tgt.clone() };
   if (S.phase === 'live' && S.fc && !isUser(p)) { if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3) { p.cutting = 1.5; p.cutSide = clamp(-p.pos.z * 0.2, -1, 1); } else { p.relocT = 3; p.reloc = [rand(-1.5, 1.0), (to.pos.z > p.pos.z ? -1 : 1) * rand(1.0, 2.2)]; } } p.noGrabT = 0.35;
 }
-function lobPass(p, to) {
-  const bx = basketX(to.team), dir = V3(to.pos.x - bx, 0, to.pos.z); if (dir.x * S.attack[to.team] > -0.2) dir.x = -S.attack[to.team]; dir.normalize(); const b = p.A.bl, from = V3(b.x, Math.max(b.y, 1.5 * p.scale), b.z), tgt = V3(bx + dir.x * 0.5, RIM_H + 0.32, dir.z * 0.5), T = clamp(from.distanceTo(tgt) / 9, 0.85, 1.2), v = tgt.clone().sub(from).divideScalar(T); v.y += 0.5 * G * T;
-  releaseBall(p, 'pass'); ball.pos.copy(from); ball.vel.copy(v); ball.pass = { from: p, to, t: 0, T, tried: new Set(), lob: true, tgt: tgt.clone() }; to.oop = { t: 0, T, spot: V3(bx + dir.x * 0.62, 0, dir.z * 0.62), dir }; p.noGrabT = 0.4;
+// 高球要傳到哪：依接球人自己的空中接力動作，算出「接到球那一格」手在哪裡
+function oopPlan(to) {
+  const s = S.attack[to.team], rim = RIMV(s), dir = V3(to.pos.x + to.vel.x * 0.35 - rim.x, 0, to.pos.z + to.vel.z * 0.35); if (dir.x * s > -0.25) dir.x = -s * 0.25; dir.normalize(); const n = sig(to, 'dO'), ux = -dir.x, uz = -dir.z, k = to.scale;
+  if (!n) return { dir, T: V3(rim.x + dir.x * 0.62, 0, dir.z * 0.62), at: V3(rim.x + dir.x * 0.5, RIM_H + 0.32, dir.z * 0.5) };
+  const c = db.by[n], U = glParam(n), mir = !!to.lefty && !U.two, sg = mir ? -1 : 1, t0 = Math.round(c.s + c.i.top), t1 = Math.round(c.s + c.i.rel), D = db.rootDelta(t0, t1, false, {}), a = db.palmAt(t0, false, 0, new Float32Array(3)), b = db.palmAt(t0, false, 1, new Float32Array(3)), al = (a[2] + b[2]) / 2 * k, tr = hyp(D.x, D.z) * k;
+  const T = V3(rim.x + ux * U.along * k - uz * sg * U.right * k, 0, uz * U.along * k + ux * sg * U.right * k); T.x -= ux * tr; T.z -= uz * tr; return { dir, n, U, mir, T, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, at: V3(T.x + ux * al, RIM_H + 0.09, T.z + uz * al) };
 }
+function lobPass(p, to) {
+  const o = oopPlan(to), b = p.A.bl, from = V3(b.x, Math.max(b.y, 1.5 * p.scale), b.z), tgt = o.at, T = clamp(Math.max(from.distanceTo(tgt) / 9, hyp(o.T.x - to.pos.x, o.T.z - to.pos.z) / 4.9 + 0.08), 0.82, 1.4), v = tgt.clone().sub(from).divideScalar(T); v.y += 0.5 * G * T;
+  releaseBall(p, 'pass'); ball.pos.copy(from); ball.vel.copy(v); ball.pass = { from: p, to, t: 0, T, tried: new Set(), lob: true, tgt: tgt.clone() }; to.oop = { t: 0, T, spot: V3(o.T.x, 0, o.T.z), dir: o.dir, o }; p.noGrabT = 0.4;
+}
+// 助跑起跳：算好時間，讓「接到球那一格」剛好是球飛到的時候
+function oopJump(p) {
+  const q = p.oop, o = q.o, left = q.T - q.t; if (!o || !o.n) { if (left > 0.46) return; const an = p.A.an; act(p, 'dunkcatch', 'jp4', { from: 5, key: 'apex', tgt: { x: q.spot.x, z: q.spot.z, yaw: Math.atan2(-q.dir.x, -q.dir.z) }, gain: 1.8, rate: 1.05, hs: clamp((RIM_H + 0.3 - p.reach) / an.airPeak('jp4'), 0.9, 2.2), on: k => { if (k === 'land') p.landT = 0.25; } }); p.act.maxWarp = 5; p.reachBall = 2; return; }
+  const c = db.by[o.n], j = c.j, f = c.i.top - left * 30 * j.rt; if (f < j.fr[0]) return; const from = Math.min(f, j.fr[1]); act(p, 'dunkcatch', o.n, { mir: o.mir, from, rate: j.rt, key: 'top', gain: 1.6, tgt: { x: o.T.x, z: o.T.z, yaw: o.yaw }, hs: clamp((RIM_H + 0.2 - p.reach) / p.A.an.airPeak(o.n), 0.92, 2.3), on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; p.A.fix = null; } }); p.act.maxWarp = 4.5;
+}
+function oopCatch(t) { const o = t.oop; t.oop = null; giveBall(t, 'pass'); t.oopGo = true; if (!t.act) return; if (!o.o || !o.o.n) { dunkFromAir(t, o); return; } const U = o.o.U, rim = RIMV(S.attack[t.team]); t.action = 'dunk'; t.actT = 0; t.shotKind = 'dunk'; t.released = false; t.sh = null; t.reachBall = null; t.dunk = { style: U.two ? 'two' : 'one', hand: o.mir ? 0 : 1, two: !!U.two, t: 0, slam: false, dir: V3(o.o.dir.x, 0, o.o.dir.z), rim }; dunkFix(t, rim); notifyShot(t); }
 
 function dunkFromAir(p, o) {
   const A = p.A, an = A.an, rim = RIMV(S.attack[p.team]), e = an.act.ev, P0 = [ball.pos.x, ball.pos.y, ball.pos.z], d0 = o.dir.clone(); let t = 0; p.action = 'dunk'; p.actT = 0; p.shotKind = 'dunk'; p.released = false; p.sh = null; p.reachBall = null; p.dunk = { style: 'two', hand: 1, two: true, t: 0, dir: d0, rim }; A.bl.m = 'path'; A.bl.src = '';

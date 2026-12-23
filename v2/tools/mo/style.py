@@ -229,3 +229,20 @@ def dnk(o, e, S, start=0):
         if hand == 'B': L.append(('w', r, *oh))
         L += [('w', c, *OFFH['out']), ('w', c + 8, *OFFH['down'])]
     B, w = arms(o, C, R, L, shR=[(0, 0), (a, 0), (a + (r - a) * .6, 20), (r, 22), (c, 6), (c + 6, 0)], shL=[(0, 0), (a, 0), (a + (r - a) * .6, 20 if two else 6), (r, 22 if two else 4), (c, 4), (c + 6, 0)], w=[(start, 0), (start + 4, 1), (n + 1, 1)] if start > 0 else None); return B, w, r
+
+# ---------- 空中接力：助跑起跳時兩手空著往上伸，在最高點附近接到球，直接扣進去 ----------
+def oopd(o, e, S, start=0):
+    """S：two 雙手扣、legs、lean、k 接球時間（起跳到扣下的比例）；事件 top＝接到球的那一格"""
+    n = len(o.D); a, p, c = e['off'], e['apex'], e['land']; r = e['rel'] + S.get('r', 1.0); k = a + (r - a) * S.get('k', .56); two = S.get('two', True)
+    trunk(o, pitch=[(0, 0), (a, 0), (k, -S.get('lean', 7)), (r + 1, S.get('snap', 8)), (c + 4, 0)], twist=[(0, 0), (a, 0), (k, 0), (r - 1, 0 if two else -10), (r + 2, 0 if two else 9), (c + 6, 0)], roll=[(0, 0), (k, 0), (r, 0 if two else 7), (c + 2, 0)])
+    if S.get('legs'): airlegs(o, a, c, *S['legs'], inn=.5, out=.7)
+    P = fkD(o.D, o.hips); rt, up, fw = axes(o.D); uc = BI['UpperChest']; O = P[:, uc] + qrot(o.D[:, uc], np.broadcast_to(np.array([0, .037, -.01]), (n, 3))); rf = int(np.clip(round(r), 0, n - 1)); d = P[rf, BI['RArm']] - O[rf]; sh = np.array([d @ rt[rf] - .012, d[1] + .055, d @ fw[rf]])
+    s0 = max(start, a - 9); U = [('w', s0, (.27, -.28, .18), (-.10, -.35, .93), (-.92, -.30, .10), (.50, -.45, -.75)), ('w', a - 1, (.27, .02, .36), (-.05, .62, .78), (-.50, -.25, .83), (.75, -.65, -.05)), ('w', a + (k - a) * .5, (.18, .38, .30), (-.06, .93, .36), (-.42, -.18, .89), (.82, -.45, .20)), ('b', k, *RB2)]
+    R = list(U); L = [(q[0], q[1], *m3(q[2:])) for q in U]; C = [(0, (.0, .58, .30)), (k, (.0, .60, .27)), (k + (r - k) * .45, (.0, .60, .13) if two else (.10, .58, .06))]
+    R.append(('b', C[-1][0], *RB2)); K = [('w', r + 3, (.14, .34, .44), (-.05, .10, .99), (-.10, -.98, -.05), (.75, -.45, .30)), ('w', c, (.22, .10, .38), (-.10, .20, .97), (-.25, -.95, .10), (.65, -.70, -.10)), ('w', c + 7, (.28, -.26, .28), (-.12, -.25, .95), (-.80, -.50, -.10), (.55, -.45, -.70))]
+    if two:
+        L.append(('b', C[-1][0], *m3(RB2))); C.append((r, (.0, .60, .34))); q = ((.66, .30, -.68), (-.30, .62, .72), (.80, -.35, .35)); R.append(('b', r, *q)); L.append(('b', r, *m3(q))); R += K; L += [(w[0], w[1], *m3(w[2:])) for w in K]
+    else:
+        L.append(('w', C[-1][0] + .5, (-.22, .46, .22), (.05, .90, .42), (.60, -.60, .40), (-.80, -.50, .20))); x = ext('R', S.get('el', 74), 2, .975, 'fwd', 22); cc, gg, fd = ekey(sh, x); C.append((r, tuple(cc))); R.append(('b', r, tuple(gg), tuple(fd), (.50, -.35, .60)))
+        R += [('w', r + 3, (.17, .30, .47), (-.05, -.20, .97), (-.10, -.97, -.20), (.70, -.45, .30)), *K[1:]]; L += [('w', r, *OFFH['out']), ('w', c, *OFFH['out']), ('w', c + 8, *OFFH['down'])]
+    B, w = arms(o, C, R, L, shR=[(0, 0), (a, 0), (k, 22), (r, 22), (c, 6), (c + 6, 0)], shL=[(0, 0), (a, 0), (k, 22), (r, 22 if two else 4), (c, 4), (c + 6, 0)], w=[(s0, 0), (a - 2, 1), (n + 1, 1)]); return B, w, r, k

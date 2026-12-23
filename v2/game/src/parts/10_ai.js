@@ -4,6 +4,7 @@
 const SPOTS = [[7.9, 0], [6.1, 5.0], [6.1, -5.0], [1.0, 7.05], [1.6, -2.95]];
 function toWorld(team, u, v) { const s = S.attack[team]; return { x: s * BASKET_X - s * u, z: v }; }
 function offenseSpot(p) {
+  if (p.keyT > 1.35 && ball.holder !== p && ball.state !== 'shot') { const sd = Math.abs(p.pos.z) > 0.3 ? Math.sign(p.pos.z) : p.cutSide > 0 || p.idx % 2 ? 1 : -1; if (p.cutting > 0) p.cutting = 0; return { x: p.pos.x, z: sd * (KEY_HALF + 0.75), run: true }; } // 3 秒：不管在跑什麼戰術，在禁區待太久就先出來
   if (p.cutting > 0) return toWorld(p.team, 1.1, p.cutSide);
   // 快攻：兩翼沿邊線衝到底角／側翼，大個子一個衝籃下、一個在後面跟
   const tr = S.trans;
@@ -279,8 +280,8 @@ function aiHandler(p, dt) {
     }
   }
   // 用「期望得分」決定出手：空檔三分 > 籃下 > 空檔中距離；時間越少要求越低
-  const q = shotProb(p, d, cd, three, 'jump'), ev = q * (three ? 3 : 2), setT = 24 - S.shotClock, late = S.shotClock < 8, thr = (late ? 0.66 : setT < 4 ? 1.16 : setT < 8 ? 1.05 : 1.0) - (three ? 0.09 : 0);
-  if (d < 8.9 && p.holdT > 0.18 && cd > (three ? 1.15 : 1.0) && ev > thr + (p.openT > 0 ? -0.15 : 0) && Math.random() < (cd > 1.8 ? 0.62 : 0.4) * (three ? 1.3 : 0.9)) { startShot(p); return p.drive; }
+  const q = shotProb(p, d, cd, three, 'jump'), ev = q * (three ? 3 : 2), setT = 24 - S.shotClock, late = S.shotClock < 8, run2 = S.screen[p.team] || (S.off && S.off[p.team]), brk = S.trans && S.trans.team === p.team, thr = (late ? 0.66 : brk ? 1.1 : setT < 5 ? 1.36 : setT < 9 ? 1.2 : setT < 13 ? 1.08 : 0.97) - (three ? 0.09 : 0) + (run2 && !late ? 0.06 : 0); // 前幾秒先跑戰術，除非真的大空檔；時間越少標準越低
+  if (d < 8.9 && p.holdT > 0.18 && cd > (three ? 1.15 : 1.0) && ev > thr + (p.openT > 0 ? -0.15 : 0) && Math.random() < (cd > 1.8 ? 0.62 : 0.4) * (three ? 1.3 : 0.9) * (setT < 9 && !brk ? 0.6 : 1)) { startShot(p); return p.drive; }
   if (late && d < 7.8 && cd > 0.9 && Math.random() < 0.25) { startShot(p); return p.drive; }
   // 被貼身防守時用運球招式
   if (cd < 1.75 && p.drib && p.moveCD <= 0 && !p.mv && Math.random() < 0.22 * p.handle) { doMove(p, pick(['xover', 'xover', 'xover', 'dbl', 'cross', 'behind', 'hesi', 'spin', 'stepback'])); if (p.lastMove !== 'stepback') p.plan = { k: 'drive', t: 1.3, sp: true }; return p.drive; }
@@ -292,7 +293,7 @@ function aiHandler(p, dt) {
   if (best && p.holdT > 0.45 && ((bq > ev + 0.18 && bq > 0.95 && Math.random() < 0.5) || p.holdT > 3.2 + rand(0, 2.2) || (p.holdT > 1.1 && setT < 13 && nearestOpp(best)[1] > 1.3 && Math.random() < 0.17))) { doPass(p, best); return p.drive; }
   // 進攻節奏：先在弧頂組織，再突破
   const toB = new THREE.Vector3(bx - p.pos.x, 0, -p.pos.z).normalize(), dirNd = new THREE.Vector3(nd.pos.x - p.pos.x, 0, nd.pos.z - p.pos.z), ndd = dirNd.length(); dirNd.normalize(); const scr = S.screen[p.team];
-  if (!p.plan || p.plan.t <= 0) { const drv = p.role >= 4 ? 0.25 : clamp(0.16 + setT * 0.05, 0.16, 0.7) + (cd > 2.4 ? 0.3 : 0) + (p.slash ? 0.12 : 0); p.plan = Math.random() < drv ? { k: 'drive', t: rand(0.9, 1.5), sp: Math.random() < 0.65 } : { k: 'probe', t: rand(0.7, 1.4), v: clamp(p.pos.z + rand(1.4, 2.8) * (Math.random() < 0.5 ? -1 : 1), -5.2, 5.2), u: clamp(d + rand(-0.8, 0.8), 7.4, 9.2) }; } p.plan.t -= 0.25;
+  if (!p.plan || p.plan.t <= 0) { const drv = p.role >= 4 ? 0.25 : clamp(0.04 + setT * 0.045, 0.08, 0.66) + (cd > 2.4 ? 0.3 : 0) + (p.slash ? 0.12 : 0); p.plan = Math.random() < drv ? { k: 'drive', t: rand(0.9, 1.5), sp: Math.random() < 0.65 } : { k: 'probe', t: rand(0.7, 1.4), v: clamp(p.pos.z + rand(1.4, 2.8) * (Math.random() < 0.5 ? -1 : 1), -5.2, 5.2), u: clamp(d + rand(-0.8, 0.8), 7.4, 9.2) }; } p.plan.t -= 0.25;
   let tx = bx - s * 1.0, tz = 0, spd = 1, sprint = p.plan.sp;
   if (p.plan.k === 'probe' && d > 5.5) { const w = toWorld(p.team, Math.sqrt(Math.max(4, p.plan.u ** 2 - p.plan.v ** 2)), p.plan.v); tx = w.x; tz = w.z; spd = 0.5; sprint = false; }
   else if (ndd < 1.6 && dirNd.dot(toB) > 0.72) { const side = Math.sign(toB.x * dirNd.z - toB.z * dirNd.x) || 1; tx = p.pos.x + toB.x * 2 + -toB.z * side * 2.2; tz = p.pos.z + toB.z * 2 + toB.x * side * 2.2; }

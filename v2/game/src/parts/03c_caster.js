@@ -105,7 +105,7 @@ const SIDE = (list, pr, o) => [list, { side: true, pr, pri: 3, ttl: 0.5, ...o }]
 
 // ---------- 什麼時候講什麼 ----------
 // 重要程度：1 傳導球權、2 招式與比數、3 出手與短評、4 籃板犯規、5 沒進與抄截、6 得分與火鍋、7 節次與勝負
-const PB = { hot: {}, fillT: 0, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0, cold: 0, pf: {}, up: 0 };
+const PB = { hot: {}, p10: {}, fillT: 0, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0, cold: 0, pf: {}, up: 0 };
 const NAMED1 = (v, k, p, pr, o) => [[k + ':p'], { v, p, pr, pri: 3, ttl: 0.6, ...o }];   // 來賓喊球員名字
 function pbpReset() { castReset(); PB.hot = {}; PB.p10 = {}; PB.pf = {}; PB.fillT = CA.t + 6; PB.last10 = false; PB.ten = PB.run = PB.close = PB.up = -99; PB.shot = null; PB.ibn = PB.cold = 0; PB.sc = false; }
 function pbpShotUp(p, three) { // 起跳就先喊人，球進或沒進再接下一句

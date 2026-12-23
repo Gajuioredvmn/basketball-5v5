@@ -18,6 +18,9 @@ JS = r'''([kind,skip,count,pre,post,maxT])=>{
   else if(kind==='inbound'&&S.phase==='inbound'&&ph0!=='inbound'&&S.ib)hit=[[S.ib.thrower],S.ib.thrower.name];
   else if(kind.startsWith('follow:')&&S.phase==='live'&&(kind.endsWith('x')||S.fc)&&t%60===0&&!g.ball.shot){const [,a,b]=kind.match(/follow:(\d)(\d)/);const p=g.teams[+a][+b];hit=[[p],p.name];}
   else if(kind==='tip'&&S.phase==='live'&&ph0==='tipoff')hit=[[near({pos:{x:0,z:0}},q=>q.team===0),near({pos:{x:0,z:0}},q=>q.team===1)],'tip'];
+  else if(kind==='pnr'){const c=S.screen.find(c=>c&&c.stage==='hold'&&!c._f);if(c){c._f=1;hit=[[c.screener,c.handler],c.screener.name+' screen for '+c.handler.name+(c.pop?' pop':' roll')];}}
+  else if(kind==='offscr'){const c=S.off&&S.off.find(c=>c&&c.stage==='run'&&!c._f);if(c){c._f=1;hit=[[c.big,c.run],c.big.name+' off screen '+c.run.name];}}
+  else if(kind==='lob'){if(ball.state==='pass'&&ball.pass&&ball.pass.lob&&!ball.pass._f){ball.pass._f=1;hit=[[ball.pass.to,ball.pass.from],'lob '+ball.pass.from.name+' to '+ball.pass.to.name];}}
   else if(kind==='post'){const p=g.players.find(p=>p.post&&acts.get(p)!=='post!');if(p)hit=[[p],p.name+' post'];}
   else if(kind==='screen'){const p=g.players.find(p=>p.screen&&p.screen.set);if(p&&t%60===0)hit=[[p],p.name+' screen'];}
   else for(const [p,o] of st){if(p.st!==o){for(const k of ['stl','blk','reb'])if(p.st[k]>o[k]){if((kind==='steal'&&k==='stl')||(kind==='block'&&k==='blk')||(kind==='reb'&&k==='reb'))hit=[kind==='block'&&prevSt?[p]:[p],p.name+' '+k+' '+(p.action||'')];}}}

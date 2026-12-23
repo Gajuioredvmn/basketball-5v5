@@ -90,6 +90,13 @@ def dunk(ALL, base, name, S):
     two = S.get('two', S['st'] in ('tom2', 'power2', 'pump2', 'low2', 'rev2', 'revpump')); E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(lb={'wind': 'windmill', 'rev2': 'reverse', 'revpump': 'reverse'}.get(S['st'], 'two' if two else 'one'), fr=[x - st, y - st], rt=rate, ra=.02, rr=0, **({'two': 1} if two else {})))
     if base == 'gd2m': ALL.remove(next(q for q in ALL if q['name'] == 'gd2m'))
     return E
+# ---------- 空中接力 O：每個會灌的人各一套（單手／雙手、腿的樣子不同） ----------
+OOPS = {7: ('gd1', dict(two=False, legs=HALF, lean=9)), 23: ('gd6r', dict(legs=BACK)), 34: ('gd6r', dict(legs=WIDE, lean=5)), 15: ('gd1', dict(two=False, lean=6)), 20: ('gd6r', dict(legs=((4, 12, 3), (4, 12, 3)))), 42: ('gd6r', dict(legs=HALF)),
+ 109: ('gd1', dict(two=False, legs=SCI, lean=10)), 121: ('gd6r', dict(two=False, legs=SCI)), 133: ('gd6r', dict(legs=FROG, lean=5)), 114: ('gd1', dict(legs=KNEE)), 125: ('gd6r', dict(two=False, legs=BACK)), 150: ('gd6r', dict(legs=((10, 40, 6), (10, 40, 6))))}
+def oop(ALL, base, name, S):
+    src = take(ALL, base); e = ev_full(src['info']); st = max(0, int(e['off']) - 16)
+    def fn(c, ev): B, w, r, k = oopd(c, ev, S, start=st); return B, w, dict(rel=r, top=k)
+    two = S.get('two', True); return derive(ALL, base, name, fn, st, e['land'] + 16, dict(lb='two' if two else 'one', fr=[int(e['off'] - 13 - st), int(e['off'] - 5 - st)], rt=1.1, ra=.02, rr=0, **({'two': 1} if two else {})))
 GL7M = GD2M = None
 MIX = {}   # 合成的基底：助跑兩步（有往前衝的距離）＋起跳
 def mix(ALL):
@@ -109,6 +116,7 @@ def build(ALL):
         layup(ALL, 'gl3', f'lR{num}', dict(carry=CR[(q * 5 + 1) % 6], fin=RV[q % 5], oh=OH[(q * 3) % 4], r=(q % 3) - .5, turn=[0, 14, -10][q % 3], roll=[4, 10, 0, 7][q % 4], legs=[None, KN, ((4, 40, 3), (10, 50, 3)), SP][(q * 3 + 1) % 4])); layup(ALL, 'gl8', f'lP{num}', dict(L['P'], carry='chest' if q % 2 else 'high'))
     cele(ALL)
     for num, d in DUNKS.items(): dunk(ALL, d['D'][0], f'dD{num}', d['D'][1]); dunk(ALL, d['E'][0], f'dE{num}', d['E'][1]); dunk(ALL, 'gd7', f'dS{num}', d['S'])
+    for num, (b, S) in OOPS.items(): oop(ALL, b, f'dO{num}', S)
 # ---------- 進球後的招牌慶祝（上半身，跑回去防守時疊在腿上） ----------
 W_ = lambda f, p, fd, pn, el=(.6, -.7, -.2): ('w', f, p, fd, pn, el)
 REST = lambda f, g=1: W_(f, (.27 * g, -.36, .20), (-.05 * g, -.55, .83), (-.95 * g, -.2, .1), (.5 * g, -.4, -.8))
