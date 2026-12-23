@@ -54782,13 +54782,17 @@ void main(){
       if (R.t > 0.45 && !h.action && !h.A.an.act && !airborne(h) && (Math.abs(wrap(dirTo(h, r.pos.x, r.pos.z) - h.facing)) < 0.8 && !busy || R.t > 2)) rbToss(h);
     } else if (R.st === "loose") {
       if (!rbIn() || R.t > 3.2) return rbLost(dt);
+      if (R.f && R.f.action && R.f.action !== "pickup" && (R.busy = (R.busy || 0) + dt) > 0.5) {
+        R.f = null;
+        R.busy = 0;
+      }
       if (!R.f || downed(R.f)) {
         const B2 = ballAt(0.4, _rbv);
         let bd = 1e9;
         R.f = null;
         for (const p of players) {
           if (downed(p) || p.action === "fall" || p.pairing) continue;
-          const d2 = hyp2(p.pos.x - B2.x, p.pos.z - B2.z) + (isUser(p) ? 0.8 : 0);
+          const d2 = hyp2(p.pos.x - B2.x, p.pos.z - B2.z) + (isUser(p) ? 0.8 : 0) + (p.action ? 3 : 0);
           if (d2 < bd) {
             bd = d2;
             R.f = p;
@@ -55214,10 +55218,44 @@ void main(){
       }
     }
   }
+  var _bb = [0, 0, 0];
+  var BSEG = [...LEGS_, ...TORSO_];
+  function collideBodies() {
+    const b = ball2.pos;
+    if (b.y > 2.95) return;
+    const L = S.phase === "practice" || S.phase === "contest3" || S.phase === "contestD" ? players : players.concat(refs);
+    for (const p of L) {
+      const A = p.A;
+      if (!A || p.hidden) continue;
+      const dx = b.x - p.pos.x, dz = b.z - p.pos.z;
+      if (dx * dx + dz * dz > 1.7) continue;
+      if (p.action === "pickup" || p.action === "rebound" || p.action === "dive" || p.action === "steal" || p.action === "block" || p === ball2.lastH && ball2.freeT < 0.12) continue;
+      _bb[0] = b.x;
+      _bb[1] = b.y;
+      _bb[2] = b.z;
+      if (pushOut(A.S, A.body, _bb, BALL_R, BSEG, false, 2) < 3e-3) continue;
+      let nx = _bb[0] - b.x, ny = _bb[1] - b.y, nz = _bb[2] - b.z;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l;
+      ny /= l;
+      nz /= l;
+      b.set(_bb[0], _bb[1], _bb[2]);
+      const ux = p.vel.x, uz = p.vel.z, vx = ball2.vel.x - ux, vy = ball2.vel.y, vz = ball2.vel.z - uz, vn = vx * nx + vy * ny + vz * nz;
+      if (vn >= 0) continue;
+      const dead = ball2.state === "dead", j = -(dead ? 1.14 : 1.3) * vn, tf = dead ? 0.7 : 0.86;
+      ball2.vel.set(ux + (vx + j * nx) * tf, vy + j * ny, uz + (vz + j * nz) * tf);
+      if (vn < -2.2 && ball2.rimT < -0.2) {
+        sfx.bounce(clamp3(-vn / 14, 0.05, 0.3));
+        ball2.rimT = 0;
+      }
+    }
+  }
   function stepBall(dt) {
     ball2.rimT -= dt;
     ball2.boardT -= dt;
     if (ball2.state === "held") {
+      ball2.lastH = ball2.holder;
+      ball2.freeT = 0;
       const b = ball2.holder.A.bl;
       ball2.pos.set(b.x, b.y, b.z);
       ball2.vel.set(b.vx || 0, b.vy || 0, b.vz || 0);
@@ -55231,12 +55269,14 @@ void main(){
       ball2.vel.set(0, 0, 0);
       return;
     }
-    const n = 4, h = dt / n;
+    ball2.freeT = (ball2.freeT || 0) + dt;
+    const n = 4, h = dt / n, free = (ball2.state === "dead" || ball2.state === "loose") && (!S.rb || S.rb.st === "loose") && !(S.pr && S.pr.ret);
     for (let i2 = 0; i2 < n; i2++) {
       ball2.prevY = ball2.pos.y;
       ball2.vel.y -= G * h;
       ball2.pos.addScaledVector(ball2.vel, h);
       collideRims();
+      if (free && !window.NOBB) collideBodies();
       if (ball2.prevY >= RIM_H && ball2.pos.y < RIM_H && ball2.vel.y < 0) {
         for (const s of [-1, 1]) if (hyp2(ball2.pos.x - s * BASKET_X, ball2.pos.z) < RIM_R - 0.035) scored(s);
       }
@@ -55258,7 +55298,7 @@ void main(){
         if (S.phase === "live" && (Math.abs(ball2.pos.x) > HX || Math.abs(ball2.pos.z) > HZ)) outOfBounds(ball2.pos.x, ball2.pos.z, ball2.lastTeam);
       }
       if (ball2.pos.y <= BALL_R + 1e-3) {
-        const f = Math.max(0, 1 - 0.7 * h);
+        const f = Math.max(0, 1 - (ball2.state === "dead" ? 2.4 : 0.7) * h);
         ball2.vel.x *= f;
         ball2.vel.z *= f;
       }
@@ -59630,8 +59670,58 @@ void main(){
     }
     for (const p of players) p.A.body._keep = p.A.body.sk.data.slice(0, RBN);
     for (const r of refs) if (r.A) r.A.body._keep = r.A.body.sk.data.slice(0, RBN);
+    replayCam(S.replay);
     applyFrame(0);
     return true;
+  }
+  var bonePt = (M2, q, c, b, o) => {
+    const x2 = c[b * 3], y = c[b * 3 + 1], z = c[b * 3 + 2];
+    o[0] = M2[q] * x2 + M2[q + 4] * y + M2[q + 8] * z + M2[q + 12];
+    o[1] = M2[q + 1] * x2 + M2[q + 5] * y + M2[q + 9] * z + M2[q + 13];
+    o[2] = M2[q + 2] * x2 + M2[q + 6] * y + M2[q + 10] * z + M2[q + 14];
+    return o;
+  };
+  function replayCam(R) {
+    const s = R.side, F2 = R.F, jump = R.kind === "jump", C = jump ? [[s * 3, 2.1, 9.6], [s * 4.6, 3.3, 9.8]] : [[s * (HX + 1.5), 1.5, 4.4], [s * (BASKET_X - 5.4), 1.3, 7.2], [s * (HX + 1.2), 3, 3.6], [s * (BASKET_X - 4.6), 2.9, 7.6], [s * (HX + 1.5), 1.5, -4.4]], pref = jump ? 0 : R.cam ? 0 : 1, tx = s * BASKET_X, ty = 2, tz = 0, o = [0, 0, 0], rec = new Set(F2[0].L), still = staff.filter((p) => p.A && !p.hidden && !rec.has(p) && p.A.body.group.visible);
+    let best = 0, bs = 1e9, hide = null;
+    C.forEach((c, ci) => {
+      let sc = ci === pref ? 0 : ci < 2 ? 0.35 : 1.3 + ci * 0.05;
+      const near = /* @__PURE__ */ new Set(), dx = tx - c[0], dy = ty - c[1], dz = tz - c[2], L2 = dx * dx + dy * dy + dz * dz;
+      const see = (p, w) => {
+        const ex = o[0] - c[0], ey = o[1] - c[1], ez = o[2] - c[2], u = (ex * dx + ey * dy + ez * dz) / L2, d = Math.hypot(ex, ey, ez);
+        if (u < 0.02 || u > 0.8) return;
+        const off = Math.hypot(ex - dx * u, ey - dy * u, ez - dz * u), wide = 0.32 + d * 0.16;
+        if (p === R.who) return;
+        if (d < 2.3 && off < wide * 1.7) near.add(p);
+        else if (off < wide) sc += 0.05 * w * clamp3(5 / d, 0.3, 2);
+      };
+      for (let i2 = 0; i2 < F2.length; i2 += 4) {
+        const f = F2[i2];
+        for (let k = 0; k < f.L.length; k++) for (const b of [B.Head, B.UpperChest]) {
+          bonePt(f.m, k * RBN + b * 16, f.L[k].A.body.c.jp, b, o);
+          see(f.L[k], 1);
+        }
+      }
+      for (const p of still) for (const b of [B.Head, B.UpperChest]) {
+        bonePt(p.A.body.sk.data, b * 16, p.A.body.c.jp, b, o);
+        see(p, F2.length / 4);
+      }
+      sc += near.size * 0.12;
+      if (sc < bs) {
+        bs = sc;
+        best = ci;
+        hide = near;
+      }
+    });
+    R.cp = C[best];
+    R.hide = hide;
+    R.base = !jump && (best === 0 || best === 2 || best === 4);
+  }
+  function tooClose(p) {
+    if (S.replay && S.replay.who === p) return false;
+    const b = p.A.body, o = tooClose.o || (tooClose.o = [0, 0, 0]), c = camera.position;
+    bonePt(b.sk.data, B.Head * 16, b.c.jp, B.Head, o);
+    return Math.hypot(o[0] - c.x, o[1] - c.y, o[2] - c.z) < 1.9;
   }
   function applyFrame(t) {
     const R = S.replay, F2 = R.F;
@@ -61249,16 +61339,17 @@ void main(){
     }
     if (ph === "replay" && S.replay) {
       const R = S.replay, s = R.side, b = ball2.pos, w2 = R.who && R.who.A ? R.who.A.body.sk.data : null, near = R.kind !== "jump";
-      if (near && R.cam) {
-        _cp.set(s * (HX + 1.5), 1.5, 4.4);
+      if (R.cp) _cp.set(R.cp[0], R.cp[1], R.cp[2]);
+      if (near && R.base) {
+        if (!R.cp) _cp.set(s * (HX + 1.5), 1.5, 4.4);
         _cl.set(lerp2(b.x, s * BASKET_X, 0.35), clamp3(b.y * 0.7 + 0.3, 1.2, 2.6), b.z * 0.6);
         setFov(6.2, 6, 3.4);
       } else if (near) {
-        _cp.set(s * (BASKET_X - 5.4), 1.3, 7.2);
+        if (!R.cp) _cp.set(s * (BASKET_X - 5.4), 1.3, 7.2);
         _cl.set(lerp2(b.x, s * BASKET_X, 0.45), clamp3(b.y * 0.62 + 0.4, 1.2, 2.5), b.z * 0.5);
         setFov(6.8, 8, 3.7);
       } else {
-        _cp.set(s * 3, 2.1, 9.6);
+        if (!R.cp) _cp.set(s * 3, 2.1, 9.6);
         _cl.set(lerp2(b.x, s * BASKET_X, 0.3), clamp3(b.y * 0.6 + 0.3, 1.3, 3), b.z * 0.7);
         setFov(9.5, 11, 4.8);
       }
@@ -61505,7 +61596,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     ballMesh.position.copy(ball2.pos);
     ballMesh.visible = ball2.pos.y > -1;
     if (["live", "inbound", "tipoff", "dead"].includes(ph) && !S.paused) recordFrame(dt);
-    for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && (ph !== "title" || p.onCourt);
+    for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && !(replay && S.replay && (S.replay.hide && S.replay.hide.has(p) || tooClose(p))) && (ph !== "title" || p.onCourt);
     updateCamera(realDt);
     camera.updateMatrixWorld();
     updateTrail(S.paused ? 0 : dt);

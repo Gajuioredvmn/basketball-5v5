@@ -28,7 +28,8 @@ function rbTick(dt) {
   const R = S.rb; if (!R) return false; const r = R.r, ib = S.phase === 'inbound' ? S.ib : null; R.t += dt; R.all = (R.all || 0) + dt; if (!rbFree(r)) { S.rb = null; return false; }
   if (R.st === 'hold') { const h = ball.holder; if (!h || downed(h)) { if (h) releaseBall(h, 'dead'); R.st = 'loose'; R.t = 0; return false; } const busy = r.sig || r.argue; if (R.t > 0.45 && !h.action && !h.A.an.act && !airborne(h) && (Math.abs(wrap(dirTo(h, r.pos.x, r.pos.z) - h.facing)) < 0.8 && !busy || R.t > 2.0)) rbToss(h); }
   else if (R.st === 'loose') {
-    if (!rbIn() || R.t > 3.2) return rbLost(dt); if (!R.f || downed(R.f)) { const B = ballAt(0.4, _rbv); let bd = 1e9; R.f = null; for (const p of players) { if (downed(p) || p.action === 'fall' || p.pairing) continue; const d = hyp(p.pos.x - B.x, p.pos.z - B.z) + (isUser(p) ? 0.8 : 0); if (d < bd) { bd = d; R.f = p; } } if (!R.f || bd > 8) return rbLost(dt); }
+    if (!rbIn() || R.t > 3.2) return rbLost(dt); if (R.f && R.f.action && R.f.action !== 'pickup' && (R.busy = (R.busy || 0) + dt) > 0.5) { R.f = null; R.busy = 0; }   // 去撿球的人正在做別的事（比手勢、慶祝…）：換別人去
+    if (!R.f || downed(R.f)) { const B = ballAt(0.4, _rbv); let bd = 1e9; R.f = null; for (const p of players) { if (downed(p) || p.action === 'fall' || p.pairing) continue; const d = hyp(p.pos.x - B.x, p.pos.z - B.z) + (isUser(p) ? 0.8 : 0) + (p.action ? 3 : 0); if (d < bd) { bd = d; R.f = p; } } if (!R.f || bd > 8) return rbLost(dt); }
     const f = R.f, d = hyp(f.pos.x - ball.pos.x, f.pos.z - ball.pos.z); if (f.action === 'pickup' && f.act) { if (f.A.an.f >= f.act.ev.grab - 0.3) rbTake(f); } else if (!f.action && d < 0.85 && ball.pos.y > 0.75 && ball.pos.y < 1.7) rbTake(f); else if (!f.action && d < 1.5 && ball.pos.y < 1.3 && R.t > 0.2) startPickup(f, true);
   } else if (R.st === 'pass') { if (ball.holder !== R.h || R.t > 1.6 || R.h.action !== 'pass') rbFly(chest(r), 8.2); }
   else if (R.st === 'air' || R.st === 'give') {

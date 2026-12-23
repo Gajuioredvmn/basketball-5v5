@@ -18,6 +18,7 @@ async def main():
         sids = await g.ev('[...__g.roster[0],...__g.roster[1]].map(p=>p.num+p.team*100)'); nums = sids if len(a) < 3 or a[2] == 'all' else [int(x) for x in a[2].split(',')]; tot = collections.Counter(); rows = []
         for tag in tags:
             for n in (nums if not tag.startswith('g') and not tag.startswith('lu') else nums[:1]):
+                if not await g.ev('([t,n])=>!!(__g.db.by[t+n]||__g.db.by[t])', [tag, n]): continue
                 r0 = await g.ev(GO, [n, tag, PD, 1, .8]); r = await g.ev(RUN); bad = r['pray'] + r['off'] + r['ins']; tot['n'] += r['n']; tot['pray'] += r['pray']; tot['off'] += r['off']; tot['ins'] += r['ins']; tot['runs'] += 1; tot['badruns'] += bad > 2
                 rows.append((bad, f"{tag}{n:<4} {str(r0[0]):6} {str(r['name']):8} 格{r['n']:3} 兩手{r['two']:3} 單手{r['one']:3} 合掌/同側{r['pray']:3} 離球{r['off']:3} 插球{r['ins']:3} 兩掌最近{r['minpp']:.2f} {'出手' if r['rel'] else '沒出手'} {r['w'][:2]}"))
         for bad, s in sorted(rows, key=lambda x: -x[0])[:40]: print(s)
