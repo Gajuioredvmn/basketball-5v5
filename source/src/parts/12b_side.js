@@ -26,7 +26,8 @@ function updateReferee(dt) {
   const s = S.poss >= 0 ? S.attack[S.poss] : S.refS || 1, bx = ball.pos.x, bz = ball.pos.z; if (s !== S.refS) { if (S.refS) for (const r of refs) if (r.role < 2) r.role = 1 - r.role; S.refS = s; }
   const tip = S.phase === 'tipoff', ft = S.phase === 'ft' && S.ft, fs = ft ? S.attack[S.ft.team] : s, shot3 = ball.state === 'shot' && ball.shot && ball.shot.three && !ball.missed ? ball.shot : null;
   refs.forEach((r, i) => { if (!r.A || r.hidden) return; let tx, tz, w = null; const an = r.A.an;
-    if (tip) { if (r === referee) { if (r.amb) w = 'toss'; else { tx = 0; tz = -HZ - 0.3; } } else { tx = i === 1 ? -6.5 : 6.5; tz = i === 1 ? -HZ - 0.3 : HZ + 0.4; } }
+    if (S.phase === 'timeout' || S.phase === 'break') { tx = (i - 1) * 1.5; tz = -HZ - 0.55 - (i === 1 ? 0.25 : 0); }
+    else if (tip) { if (r === referee) { if (r.amb) w = 'toss'; else { tx = 0; tz = -HZ - 0.3; } } else { tx = i === 1 ? -6.5 : 6.5; tz = i === 1 ? -HZ - 0.3 : HZ + 0.4; } }
     else if (r.role === 1) { const adm = ft && S.ft.stage !== 'aim' && S.ft.stage !== 'flight'; tx = adm ? fs * (HX - 0.75) : fs * (HX + 0.62); tz = adm ? 0.7 : ft ? 3.2 : clamp(bz * 0.5 + 2.6, -1.4, 5.2); if (S.phase === 'inbound' && S.ib && Math.abs(S.ib.spot.x - tx) < 1.5 && Math.abs(S.ib.spot.z - tz) < 1.8) tz = S.ib.spot.z + 2.2; }
     else if (r.role === 0) { tx = ft ? fs * (HX - 8.6) : S.fc ? fs * (HX - 9.4) + clamp((bx - fs * 7) * 0.3, -1.4, 1.4) : clamp(bx - s * 3.2, -12.6, 12.6); tz = -HZ - 0.32; if (S.ib && S.phase === 'inbound' && hyp(S.ib.spot.x - tx, S.ib.spot.z - tz) < 1.6) tx += (tx < S.ib.spot.x ? -1 : 1) * 1.8; }
     else { tx = ft ? fs * (HX - 6) : S.fc ? fs * (HX - 5.6) : clamp(bx + s * 1.4, -8.5, 8.5); tz = HZ + 0.42; if (S.ib && S.phase === 'inbound' && hyp(S.ib.spot.x - tx, S.ib.spot.z - tz) < 1.6) tx += 1.9; }
@@ -36,8 +37,8 @@ function updateReferee(dt) {
     if (r.arm) { if (ball.shot !== r.arm || ball.missed || ball.state !== 'shot') { r.arm = null; if (r.amb === 'rThree' && an.act && !r.sig) { an.act.hold = null; an.act.to = db.by.rThree.s + 58; } } w = w || 'arm'; }
     if (r.amb === 'rThree' && ambOn(r)) w = w || 'arm'; if (r.amb && !ambOn(r) && !r.sig) amb(r, null);
     if (r.A.bl.on && !(ft && S.ft.b && S.ft.b.has && r.role === 1)) r.A.drop();
-    if (!w) { for (const p of players) { const dx = tx - p.pos.x, dz = tz - p.pos.z; if (hyp(dx, dz) < 0.9) tz += tz > 0 || r.role === 1 ? 0.8 : -0.5; } const d = hyp(tx - r.pos.x, tz - r.pos.z), v = d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, d < 1.0 && !(r.going && d > 0.3) ? 0 : v, dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
-    r.A.look = w === 'sig' ? null : ball.pos; stepActor(r, dt); if (w === 'sig' || w === 'arm') turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5); });
+    if (!w) { for (const p of players) { const dx = tx - p.pos.x, dz = tz - p.pos.z; if (hyp(dx, dz) < 0.9) tz += tz > 0 || r.role === 1 ? 0.8 : -0.5; } const d = hyp(tx - r.pos.x, tz - r.pos.z), v = d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, d < 1.0 && !(r.going && d > 0.3) ? 0 : v, S.phase === 'timeout' || S.phase === 'break' ? (i - 1) * -0.5 : dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
+    r.A.look = w === 'sig' || S.phase === 'timeout' ? null : ball.pos; stepActor(r, dt); if (w === 'sig' || w === 'arm') turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5); });
 }
 
 // ---- 板凳球員：前傾看球、靠著椅背、拍手、聊天、擦汗、喝水；好球跳起來慶祝再坐下 ----
@@ -71,6 +72,25 @@ function updateCoach(c, i, dt) {
 const dancers = []; let mascot = null;
 for (let i = 0; i < 6; i++) { const s = i < 3 ? -1 : 1, k = i % 3, row = i % 2, col = Math.floor(i / 2); const d = makeStaff(i % 2 ? 'ch2' : 'ch1', s * (HX + 1.35 + (k === 1 ? 0.25 : 0)), -2.9 - k * 1.25, s > 0 ? -1.15 : 1.15, { team: 0, kind: 'dancer' }); d.spot = V3((col - 1) * 2.6 + (row ? 1.3 : 0) - 0.65, 0, row ? -1.1 : 1.0); dancers.push(d); }
 mascot = makeStaff('ms', HX + 1.7, 3.4, -1.9, { team: 0, kind: 'mascot' }); mascot.spot = V3(0, 0, 3.4);
+// ---- 底線攝影記者：跪著或坐著拍，鏡頭跟著球轉，沒球的時候放下來看照片；好球時閃光燈此起彼落 ----
+const PH_CLIP = { pKneel: [58, 128], pSit: [2, 62] };
+const photogs = [[-1, 2.15, 'pSit', 'co2', 0xffffff], [-1, 4.55, 'pKneel', 'co1', 0xd9cfc8], [1, 1.95, 'pKneel', 'co2', 0xe8ddd4], [1, 5.75, 'pSit', 'co1', 0xffffff]].map(([s, z, clip, m, tone], i) => { const p = makeStaff(m, s * (HX + 1.98), z, -s * Math.PI / 2, { kind: 'photo', tone }); p.clip = clip; p.cw = 1; p.ct = 3 + i * 2; p.aim = p.homeYaw; p.fl = []; p.cam = { p: V3(0, -5, 0), d: V3(0, 0, 1) }; return p; });
+function photoFlash(big) { for (const p of photogs) for (let i = 0, n = big ? 1 + (Math.random() * 3 | 0) : Math.random() < 0.35 ? 1 : 0; i < n; i++) p.fl.push(rand(0.05, 1.5)); }
+function updatePhoto(p, dt) {
+  const R = PH_CLIP[p.clip], an = p.A.an, live = S.phase === 'live' || S.phase === 'ft' || S.phase === 'tipoff'; if (!ambOn(p)) seq(p, p.clip, { start: R[0], to: R[1], rate: 0.6, hl: 0.35 });
+  p.ct -= dt; if (p.ct < 0) { p.low = !p.low && !(live && ball.pos.x * p.pos.x > 0); p.ct = p.low ? rand(1.6, 3.4) : rand(5, 13); } else if (p.low && live && ball.pos.x * p.pos.x > 0) p.low = false; p.cw = lerp(p.low ? 0 : 1, p.cw, damp(0.13, dt));
+  const b = p.A.body.P, y0 = p.homeYaw, a = clamp(wrap(dirTo(p, ball.pos.x, ball.pos.z) - y0), -1, 1); p.aim += wrap(y0 + a - p.aim) * (1 - damp(0.16, dt)); turnTo(p, y0 + a * 0.75, dt);
+  const hd = BN.Head * 3, ch = BN.UpperChest * 3, sy = Math.sin(p.aim), cy = Math.cos(p.aim), d = hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z), el = clamp((ball.pos.y - b[hd + 1]) / Math.max(2, d), -0.2, 0.5) * p.cw - 0.5 * (1 - p.cw), ce = Math.cos(el), C = p.cam; C.d.set(sy * ce, Math.sin(el), cy * ce);
+  const w = p.cw, ex = b[hd] + sy * 0.215, ey = b[hd + 1] + 0.055, ez = b[hd + 2] + cy * 0.215, lx = b[ch] + sy * 0.34, ly = b[ch + 1] - 0.14, lz = b[ch + 2] + cy * 0.34; C.p.set(lerp(lx, ex, w), lerp(ly, ey, w), lerp(lz, ez, w));
+  p.A.reach[1] = { x: C.p.x - cy * 0.085, y: C.p.y - 0.01, z: C.p.z + sy * 0.085, w: 1, hl: 0.02, n: [cy, 0, -sy] }; p.A.reach[0] = { x: C.p.x + C.d.x * 0.1 + cy * 0.012, y: C.p.y + C.d.y * 0.1 - 0.075, z: C.p.z + C.d.z * 0.1 - sy * 0.012, w: 1, hl: 0.02, n: [0, 1, 0] };
+  p.A.look = p.low ? C.p : ball.pos; stepActor(p, dt); p.flash = 0; for (let i = p.fl.length - 1; i >= 0; i--) { p.fl[i] -= dt; if (p.fl[i] <= 0) { p.fl.splice(i, 1); p.flash = 1; } }
+}
+// ---- 記錄台：計時、記錄人員打字、交談，視線跟著比賽 ----
+const desk = [['rf', 0xffffff], ['co1', 0xffffff], ['rf', 0xe6d8cc], ['co2', 0xf2e8e0], ['rf', 0xd8c6b8]].map(([m, tone], i) => { const p = makeStaff(m, -2.6 + i * 1.3, -(HZ + 2.42), 0, { kind: 'desk', tone }); p.dt = rand(0, 5); return p; });
+function updateDesk(p, dt) {
+  if (!ambOn(p)) { const n = pickW([['dType', 3], ['dTalk', S.phase === 'live' ? 0.5 : 2]], null), first = !p.amb; seq(p, n, { hipY: 0.79 - (n === 'dType' ? 0.6 : 0.645) * p.A.k, tgt: { x: p.home.x, z: p.home.z, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 180)) : 0 }); if (first) p.A.an.fresh = true; }
+  p.dt -= dt; if (p.dt < 0) { p.eye = !p.eye; p.dt = p.eye ? rand(3, 7) : rand(0.8, 2.2); } p.A.look = p.eye ? ball.pos : null; stepActor(p, dt);
+}
 let danceNo = 0; const DANCE = ['kRout1', 'dn1', 'kRout2', 'dn6', 'dn2', 'dn3'];
 const extras = {
   cheerT: 0, cheer(big) { this.cheerT = big ? 4 : 2; this.big = big; if (big && mascot.A) mascot.big = Math.random() < 0.5 ? 'flip' : 'cheer1'; },
@@ -85,6 +105,7 @@ const extras = {
       if (far > (m.amb ? 1.6 : 0.3)) { amb(m, null); walkTo(m, tg.x, tg.z, far > 3 ? 3.2 : 1.5, show ? 0 : m.homeYaw, true); m.A.setMode('free'); m.big = null; } else if (m.big) { amb(m, m.big, { from0: true }); if (m.A.an.act && m.A.an.f > m.A.an.act.to - 2) m.big = null; } else { if (m.wT < 0) { m.wT = rand(5, 9); m.cur = show ? pick(['fun', 'cheer4', 'flip', 'flex']) : pick(['wave', 'id1', 'cheer5', 'id2', 'fun']); m.new = true; } amb(m, m.cur || 'wave', { from0: true }); }
       m.A.look = ball.pos; stepActor(m, dt); if (m.amb && far < 1.5) turnTo(m, show ? 0 : m.homeYaw, dt); }
     coaches.forEach((c, i) => { if (c.A && !c.hidden) updateCoach(c, i, dt); });
+    photogs.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 2 === 0) updatePhoto(p, dt * 2); }); desk.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 3 === 0) updateDesk(p, dt * 3); });
   } };
 
 // ---- 手上的道具：彩球（金屬光澤的細條紮成一團）、教練的戰術板 ----
@@ -96,10 +117,16 @@ const PROPS = (() => {
   const pom = new THREE.InstancedMesh(g, m, 12); pom.frustumCulled = false; pom.castShadow = true; pom.layers.enable(1); scene.add(pom);
   const cv = document.createElement('canvas'); cv.width = 96; cv.height = 128; const q = cv.getContext('2d'); q.fillStyle = '#f4f1e6'; q.fillRect(0, 0, 96, 128); q.strokeStyle = '#b5482c'; q.lineWidth = 2; q.strokeRect(6, 12, 84, 110); q.strokeRect(34, 12, 28, 40); q.beginPath(); q.arc(48, 52, 14, 0, Math.PI); q.stroke(); q.beginPath(); q.arc(48, 18, 36, 0.1, Math.PI - 0.1); q.stroke(); q.strokeStyle = '#1b3fa8'; q.lineWidth = 2.5; q.beginPath(); q.moveTo(20, 92); q.quadraticCurveTo(40, 66, 70, 78); q.lineTo(62, 40); q.stroke(); q.fillStyle = '#1b3fa8'; for (const [x, y] of [[20, 96], [74, 82], [58, 34], [30, 40], [82, 30]]) { q.beginPath(); q.arc(x, y, 3.6, 0, 7); q.fill(); } q.fillStyle = '#555'; q.fillRect(34, 0, 28, 9);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const back = new THREE.MeshStandardMaterial({ color: 0x4a3526, roughness: 0.8 }), front = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 }), bg = new THREE.BoxGeometry(0.235, 0.315, 0.008), board = coaches.map(() => { const b = new THREE.Mesh(bg, [back, back, back, back, front, back]); b.visible = false; b.castShadow = true; b.layers.enable(1); scene.add(b); return b; });
-  return { pom, pomMat: m, board };
+  // 相機（機身＋鏡頭＋遮光罩）與閃光
+  const parts = [new THREE.BoxGeometry(0.15, 0.105, 0.07), new THREE.BoxGeometry(0.06, 0.03, 0.05).translate(0, 0.066, 0), new THREE.CylinderGeometry(0.041, 0.041, 0.15, 14).rotateX(Math.PI / 2).translate(0, -0.004, 0.105), new THREE.CylinderGeometry(0.054, 0.044, 0.055, 14, 1, true).rotateX(-Math.PI / 2).translate(0, -0.004, 0.2)], cp = [], cn = [], ci = []; let o0 = 0; for (const q2 of parts) { cp.push(...q2.attributes.position.array); cn.push(...q2.attributes.normal.array); ci.push(...[...q2.index.array].map(i => i + o0)); o0 += q2.attributes.position.count; }
+  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3)); cg.setIndex(ci); const cam = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x1a1b1f, roughness: 0.42, metalness: 0.25, side: THREE.DoubleSide }), 4); cam.frustumCulled = false; cam.castShadow = true; cam.layers.enable(1); scene.add(cam);
+  const fc = document.createElement('canvas'); fc.width = fc.height = 64; const fq = fc.getContext('2d'), gr = fq.createRadialGradient(32, 32, 1, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(235,243,255,.9)'); gr.addColorStop(0.35, 'rgba(170,200,255,.25)'); gr.addColorStop(1, 'rgba(120,160,255,0)'); fq.fillStyle = gr; fq.fillRect(0, 0, 64, 64); const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
+  const flash = photogs.map(() => { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: ft, color: new THREE.Color(3, 3.1, 3.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); f.scale.setScalar(1.5); f.visible = false; f.layers.enable(1); scene.add(f); return f; });
+  return { pom, pomMat: m, board, cam, flash };
 })();
 const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _ps = V3(1, 1, 1), _pv = V3(), _px = V3(), _py = V3(), _pz = V3(), _ph = new Float32Array(3);
 function updateProps() {
   dancers.forEach((d, i) => { for (let h = 0; h < 2; h++) { const on = d.A && d.A.body.group.visible; if (on) { const b = d.A.body, k = (h ? BN.RHand : BN.LHand) * 4; d.A.palm(h, _ph); _pv.set(_ph[0], _ph[1], _ph[2]); _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.pom.setMatrixAt(i * 2 + h, _pm.compose(_pv, _pq, _ps)); } }); PROPS.pom.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
+  photogs.forEach((p, i) => { const on = !!(p.A && p.A.body.group.visible), C = p.cam; if (on) { _pz.copy(C.d); _px.set(C.d.z, 0, -C.d.x).normalize(); _py.crossVectors(_pz, _px); _pq.setFromRotationMatrix(_pm.makeBasis(_px, _py, _pz)); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.cam.setMatrixAt(i, _pm.compose(C.p, _pq, _ps)); const f = PROPS.flash[i]; if (p.flash && on) { f.visible = true; p.shown = 3; p.flash = 0; f.position.copy(C.p); f.position.y += 0.1; } else if (f.visible && --p.shown <= 0) f.visible = false; }); PROPS.cam.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
   coaches.forEach((c, i) => { const m = PROPS.board[i]; m.visible = !!(c.A && c.A.body.group.visible && c.amb === 'cBoard'); if (!m.visible) return; const P = c.A.body.P, hd = BN.Head * 3, y = c.facing; c.A.palm(0, _ph); _pv.set(_ph[0] - Math.cos(y) * 0.07 + Math.sin(y) * 0.04, _ph[1] + 0.05, _ph[2] + Math.sin(y) * 0.07 + Math.cos(y) * 0.04); _pz.set(P[hd] - _pv.x, P[hd + 1] + 0.05 - _pv.y, P[hd + 2] - _pv.z).normalize(); _px.set(-Math.cos(y), 0, Math.sin(y)); _py.crossVectors(_pz, _px).normalize(); _px.crossVectors(_py, _pz); m.quaternion.setFromRotationMatrix(_pm.makeBasis(_px, _py, _pz)); m.position.copy(_pv); });
 }

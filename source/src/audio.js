@@ -1,26 +1,37 @@
-let ctx = null, master = null, crowdGain = null, noiseBuf = null;
+// 音效：觀眾、拍球、球鞋、喇叭是真人／真球錄音（snd.bin），籃框、哨子、刷網等用合成的；錄音還沒載到就先用合成音頂著
+let ctx = null, master = null, crowdGain = null, noiseBuf = null, crowdBus = null, voiceBus = null, ambGain = null, hall = null, raw = null, crowdBase = 0.09;
+const RD = Math.random, SB = {}, rnd = (a, b) => a + RD() * (b - a), pick = a => a[(RD() * a.length) | 0], now = () => ctx.currentTime;   // 音效用自己的亂數，不影響比賽
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }   // iPhone 靜音鍵切著也聽得到
   ctx = new AC();
-  master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = 0.8; const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 8; lim.attack.value = 0.004; lim.release.value = 0.16; master.connect(lim); lim.connect(ctx.destination); window.__tapOut = d => lim.connect(d);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); let b0 = 0, b1 = 0, b2 = 0;
-  for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0526; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
-  // 觀眾背景聲
-  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-  const lp = ctx.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 700; lp.Q.value = 0.6;
-  crowdGain = ctx.createGain(); crowdGain.gain.value = 0.09;
-  src.connect(lp); lp.connect(crowdGain); crowdGain.connect(master); src.start();
+  for (let i = 0; i < d.length; i++) { const w = RD() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0526; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
+  crowdBus = ctx.createGain(); crowdBus.connect(master); voiceBus = ctx.createGain(); voiceBus.gain.value = 1.4; voiceBus.connect(master);
+  // 體育館的短殘響：拍球、球鞋聲不會乾巴巴
+  hall = ctx.createConvolver(); { const n = Math.floor(ctx.sampleRate * 0.9), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const x = b.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { l += ((RD() * 2 - 1) - l) * 0.45; x[i] = l * Math.exp(-6.2 * i / n); } } hall.buffer = b; const hg = ctx.createGain(); hg.gain.value = 0.16; hall.connect(hg); hg.connect(master); }
+  // 觀眾背景聲（合成的先頂著）
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true; const lp = ctx.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 700; lp.Q.value = 0.6;
+  crowdGain = ctx.createGain(); crowdGain.gain.value = 0.09; ambGain = ctx.createGain(); ambGain.gain.value = 0; src.connect(lp); lp.connect(crowdGain); crowdGain.connect(crowdBus); ambGain.connect(crowdBus); src.start(); decodeAll();
 }
-const now = () => ctx.currentTime;
+// 錄音包：先存著，等玩家點過畫面（可以出聲）才解碼
+export function loadSounds(buf) { raw = buf; decodeAll(); }
+function decodeAll() {
+  if (!ctx || !raw) return; const b = raw, n = new DataView(b).getUint32(0, true), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); raw = null;
+  for (const k in ix) ctx.decodeAudioData(b.slice(4 + n + ix[k][0], 4 + n + ix[k][0] + ix[k][1]), a => { SB[k] = a; if (k === 'amb') startAmb(a, ix[k][2] / 1000); }, () => { });
+}
+function startAmb(a, len) { const s = ctx.createBufferSource(); s.buffer = a; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + len - 0.6; s.connect(ambGain); s.start(0, 0.3); ambGain.gain.setTargetAtTime(crowdBase * 7, now(), 1.2); crowdGain.gain.cancelScheduledValues(now()); crowdGain.gain.setTargetAtTime(0.012, now(), 1.2); }
+function play(k, vol = 1, rate = 1, bus = master, wet = false, t0 = 0) { const a = SB[k]; if (!a) return null; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = a; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(bus); if (wet) g.connect(hall); s.start(now() + t0); return { s, g }; }
 function noise(dur, type, freq, q, vol, t0 = 0) {
   if (!ctx) return;
   const s = ctx.createBufferSource(); s.buffer = noiseBuf;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
   const g = ctx.createGain(); const t = now() + t0;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  s.connect(f); f.connect(g); g.connect(master); s.start(t, RD()); s.stop(t + dur + 0.05);
 }
 function tone(freq, dur, type, vol, t0 = 0, slide = 0) {
   if (!ctx) return;
@@ -30,26 +41,45 @@ function tone(freq, dur, type, vol, t0 = 0, slide = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
 }
+function ball(v) { if (!ctx) return; if (SB.b1) { play(RD() < 0.6 ? 'b1' : 'b2', 0.62 * v, rnd(0.93, 1.05), master, true); tone(88, 0.1, 'sine', 0.3 * v, 0, 0.6); } else { tone(95, 0.12, 'sine', 0.5 * v, 0, 0.6); noise(0.05, 'lowpass', 900, 1, 0.25 * v); } }
+// 觀眾聲：真人歡呼疊在背景上，同時最多三段
+let roar = []; function crowd(ks, vol, rate = 1) { const k = pick(ks.filter(x => SB[x])); if (!k) return false; const t = now(); roar = roar.filter(r => r.end > t); while (roar.length > 2) { const r = roar.shift(); r.g.gain.setTargetAtTime(0, t, 0.15); } const r = play(k, vol, rate, crowdBus); r.end = t + SB[k].duration / rate; roar.push(r); return true; }
+function swell(v, up, hold) { const g = ambGain.gain, t = now(); g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v * 7, t + up); g.setTargetAtTime(crowdBase * 7, t + up + hold, 0.9); }
 export const sfx = {
-  dribble(v = 1) { tone(95, 0.12, 'sine', 0.5 * v, 0, 0.6); noise(0.05, 'lowpass', 900, 1, 0.25 * v); },
-  bounce(v = 1) { tone(110, 0.14, 'sine', 0.45 * v, 0, 0.6); noise(0.05, 'lowpass', 800, 1, 0.2 * v); },
+  dribble(v = 1) { ball(v); },
+  bounce(v = 1) { ball(0.85 * v); },
+  catch(v = 1) { if (ctx && SB.t1) play(pick(['t1', 't2', 't3', 't4', 't5']), 0.3 * v, rnd(0.92, 1.1), master, true); },
   rim(v = 1) { [620, 1530, 2390, 3400].forEach((f, i) => tone(f, 0.35 - i * 0.06, 'sine', 0.13 * v / (i + 1))); noise(0.06, 'highpass', 2000, 1, 0.15 * v); },
   board(v = 1) { noise(0.12, 'lowpass', 500, 1, 0.55 * v); tone(150, 0.1, 'triangle', 0.25 * v, 0, 0.7); },
   swish() { noise(0.28, 'bandpass', 3200, 0.8, 0.5); noise(0.18, 'bandpass', 5200, 1, 0.25, 0.05); },
-  buzzer() { tone(196, 1.2, 'square', 0.12); tone(233, 1.2, 'square', 0.09); },
-  whistle() { if (!ctx) return; const o = ctx.createOscillator(); o.frequency.value = 2700 + Math.random() * 450; const l = ctx.createOscillator(); l.frequency.value = 38; const lg = ctx.createGain(); lg.gain.value = 180; l.connect(lg); lg.connect(o.frequency); const g = ctx.createGain(); const t = now(); g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.18, t + 0.03); g.gain.setValueAtTime(0.18, t + 0.45); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6); o.connect(g); g.connect(master); o.start(t); l.start(t); o.stop(t + 0.65); l.stop(t + 0.65); },
-  steal() { noise(0.08, 'bandpass', 1500, 2, 0.3); },
-  cheer(level = 1) { if (!crowdGain) return; const t = now(); crowdGain.gain.cancelScheduledValues(t); crowdGain.gain.setValueAtTime(crowdGain.gain.value, t); crowdGain.gain.linearRampToValueAtTime(0.09 + 0.38 * level, t + 0.25); crowdGain.gain.linearRampToValueAtTime(crowdBase, t + 2.6); },
-  oh() { if (!crowdGain) return; const t = now(); crowdGain.gain.cancelScheduledValues(t); crowdGain.gain.setValueAtTime(crowdGain.gain.value, t); crowdGain.gain.linearRampToValueAtTime(0.2, t + 0.2); crowdGain.gain.linearRampToValueAtTime(crowdBase, t + 1.2); },
+  buzzer() { if (!ctx) return; if (SB.bz) { play('bz', 0.75, 1, master); return; } tone(196, 1.2, 'square', 0.12); tone(233, 1.2, 'square', 0.09); },
+  whistle() { if (!ctx) return; const o = ctx.createOscillator(); o.frequency.value = 2700 + RD() * 450; const l = ctx.createOscillator(); l.frequency.value = 38; const lg = ctx.createGain(); lg.gain.value = 180; l.connect(lg); lg.connect(o.frequency); const g = ctx.createGain(); const t = now(); g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.18, t + 0.03); g.gain.setValueAtTime(0.18, t + 0.38); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); o.connect(g); g.connect(master); g.connect(hall); o.start(t); l.start(t); o.stop(t + 0.55); l.stop(t + 0.55); },
+  steal() { noise(0.08, 'bandpass', 1500, 2, 0.3); sfx.catch(1.4); },
+  cheer(level = 1) { if (!ctx) return; if (SB.ch1) { crowd(level >= 0.85 ? ['ch3', 'ch4', 'ch5'] : level >= 0.45 ? ['ch1', 'ch2', 'ch5'] : ['ch1', 'ch2'], level >= 0.85 ? 0.72 : 0.2 + 0.48 * level, rnd(0.96, 1.05)); swell(crowdBase + 0.08 * level, 0.3, 2.2); return; } const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.09 + 0.38 * level, t + 0.25); g.linearRampToValueAtTime(crowdBase, t + 2.6); },
+  oh() { if (!ctx) return; if (crowd(['oo1', 'oo2', 'oo3'], 0.6, rnd(0.95, 1.06))) return; const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.2, t + 0.2); g.linearRampToValueAtTime(crowdBase, t + 1.2); },
 };
-// 球鞋摩擦、觀眾喊 DE-FENSE、灌籃重擊、嘆氣
-let squeakT = 0, crowdBase = 0.09;
-sfx.squeak = (v = 1) => { if (!ctx || now() - squeakT < 0.12) return; squeakT = now(); const f = 2600 + Math.random() * 1200; tone(f, 0.07, 'sine', 0.06 * v, 0, 1.25); noise(0.05, 'bandpass', f, 6, 0.08 * v); };
-sfx.chant = () => { if (!ctx) return; for (const [t0, f] of [[0, 330], [0.32, 262]]) { noise(0.24, 'bandpass', f * 2.2, 1.5, 0.22, t0); noise(0.22, 'bandpass', f * 4.1, 2, 0.1, t0); tone(f, 0.22, 'sawtooth', 0.025, t0); } noise(0.06, 'highpass', 1800, 1, 0.12, 0.62); noise(0.06, 'highpass', 1800, 1, 0.12, 0.82); };
+let squeakT = 0;
+sfx.squeak = (v = 1) => { if (!ctx || now() - squeakT < 0.12) return; squeakT = now(); if (SB.q1) { play('q' + (1 + (RD() * 7 | 0)), 0.2 * v, rnd(0.9, 1.18), master, true); return; } const f = 2600 + RD() * 1200; tone(f, 0.07, 'sine', 0.06 * v, 0, 1.25); noise(0.05, 'bandpass', f, 6, 0.08 * v); };
+// 主場觀眾齊喊「防守！」＋兩下拍手；喊加油
+sfx.chant = () => { if (!ctx) return; const clap = t0 => { for (let i = 0; i < 3; i++) noise(0.05, 'bandpass', 1500 + i * 500, 0.9, 0.09, t0 + i * 0.012); }; if (SB.def) { play('def', 0.5, rnd(0.98, 1.02), crowdBus); clap(0.86); clap(1.1); return; } for (const [t0, f] of [[0, 330], [0.32, 262]]) { noise(0.24, 'bandpass', f * 2.2, 1.5, 0.22, t0); noise(0.22, 'bandpass', f * 4.1, 2, 0.1, t0); tone(f, 0.22, 'sawtooth', 0.025, t0); } clap(0.62); clap(0.82); };
+sfx.goTeam = () => { if (ctx) crowd(['go', 'tpe'], 0.5); };
 // 完美出手的提示音：短而亮的一聲
 sfx.perfect = () => { tone(1568, 0.16, 'sine', 0.13, 0); tone(2349, 0.22, 'sine', 0.1, 0.045); tone(3136, 0.12, 'triangle', 0.035, 0.045); };
 sfx.slam = () => { tone(60, 0.35, 'sine', 0.6, 0, 0.5); noise(0.18, 'lowpass', 300, 1, 0.5); };
-sfx.groan = () => { if (!ctx) return; noise(0.9, 'bandpass', 420, 0.8, 0.18); };
+sfx.groan = () => { if (!ctx) return; if (!crowd(['aw1'], 0.6, rnd(0.95, 1.05))) noise(0.9, 'bandpass', 420, 0.8, 0.18); };
 sfx.whistle2 = () => { sfx.whistle(); setTimeout(() => sfx.whistle(), 260); };
-sfx.setCrowd = (v) => { crowdBase = v; if (crowdGain) crowdGain.gain.setTargetAtTime(v, now(), 0.6); };
+sfx.setCrowd = (v) => { crowdBase = v; if (!ctx) return; if (SB.amb) ambGain.gain.setTargetAtTime(v * 7, now(), 0.6); else crowdGain.gain.setTargetAtTime(v, now(), 0.6); };
+export function audioSleep(z) { if (ctx) (z ? ctx.suspend() : ctx.resume()).catch(() => { }); }   // 切到背景就安靜，回來再繼續
 export function setMuted(m) { if (master) master.gain.value = m ? 0 : 0.8; }
+// ---------- 主播語音：用到才解碼，最近用過的留著 ----------
+const VC = new Map();
+export const voice = {
+  play(id, bytes, gain = 1) {
+    if (!ctx || !voiceBus) return null; const h = { stop: false, src: null, g: null };
+    const go = buf => { if (h.stop) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = gain; s.connect(g); g.connect(voiceBus); s.start(); h.src = s; h.g = g; };
+    const c = VC.get(id); if (c) { VC.delete(id); VC.set(id, c); go(c); return h; }
+    ctx.decodeAudioData(bytes(), buf => { VC.set(id, buf); if (VC.size > 24) VC.delete(VC.keys().next().value); go(buf); }, () => { }); return h;
+  },
+  stop(h, t = 0.07) { h.stop = true; if (!h.src) return; const n = ctx.currentTime; h.g.gain.setValueAtTime(h.g.gain.value, n); h.g.gain.linearRampToValueAtTime(0, n + t); try { h.src.stop(n + t + 0.02); } catch (e) { } },
+  duck(on) { if (crowdBus) crowdBus.gain.setTargetAtTime(on ? 0.55 : 1, ctx.currentTime, on ? 0.08 : 0.35); },   // 有人講話時觀眾聲小一點
+};

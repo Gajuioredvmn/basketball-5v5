@@ -32,7 +32,10 @@ def main():
     for n, a, b, e in (('xBring', 162, 476, 'R188 R206 R246 R266 R297 R313 R344 R362 R395 R413 R456 R470'), ('xShield', 40, 192, 'R63 R88 R110 R121 R143 R153 R175 R188'), ('xSize', 190, 446, 'R207 R224 R248 R268 R291 L318 L347 R356 R379 R389 R417 R427')): c, cal = load_t2(n); add(n, c, cal, a, b, sets='D', ev=parse(e, len(c.D)))   # 慢慢運球過半場、護球、原地換手
     for n, a, b in (('iRest1', 0, None), ('iTalk', 380, None), ('eRef', 170, None)): c, cal = load_t2(n); add('w_' + n, c, cal, a, b, sets='W')   # 死球時的放鬆站姿
     for n in E102: D(n)
-    for n in ('06_02', '06_03', '06_04', '06_05', '06_06', '06_07', '06_08', '06_09', '06_10', '06_11', '06_12'): D(n)
+    import author
+    def crouch(o, dy, tilt): author.hands(o, low=[(0, dy), (len(o.D), dy)], pitch=[(0, tilt), (len(o.D), tilt)])   # 這幾段的演員站得太直：骨盆壓低、膝蓋彎、上身微微前傾，腳步不變
+    crouch(next(e['c'] for e in ALL if e['name'] == 'xBring'), .075, 4)
+    for n in ('06_02', '06_03', '06_04', '06_05', '06_06', '06_07', '06_08', '06_09', '06_10', '06_11', '06_12'): D(n); crouch(ALL[-1]['c'], .072, 4)
     c = cmu('06_13'); o = clean(c, cal_of('06_13'), fps=60); evs = []; t = 0
     while t < len(o.D) - 120:   # 花式運球：分段推定
         s = Clip('x', 60, o.D[t:], o.hips[t:]); q, ev = dp(s)
@@ -40,12 +43,11 @@ def main():
         evs += [(r + t, a, k + t, b) for r, a, k, b in ev]; t = q[-1][0] + t - 4 if len(q) > 1 else t + 120
     evs.sort(); add('06_13', c, cal_of('06_13'), sets='D', ev=evs)
     for p in ('013_018pickle_run_3', '013_018pickle_run2_3', 'pick2run_3', 'lrun_1', 'pick2rrun_2', '040_018pickle_rturnover_30', 'llegturn_35', '044_006pickle_lleg_2', '045_017pickle_lleg_008', 'pick2back_7'): c = sm(p); add(p, c, smcal(), sets='D', ev=[tuple(int(x) if not isinstance(x, str) else x for x in e) for e in sm_events(c)])
-    F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H')
+    F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); crouch(ALL[-1]['c'], .06, 3); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H'); crouch(ALL[-1]['c'], .06, 3)
     import actions; actions.build(add, cmu, cal_of, sm, smcal)
     import ambient; ambient.build(add, cmu, cal_of)
     add('lg1', cmu('102_17'), cal_of('102_17'), sets='M', ev=[(32, 'L', 41, 'L'), (51, 'L', 60, 'R'), (73, 'R', 81, 'R')])   # 跑動胯下：同一段動作，球提早從兩腿張開時穿過
     # crossover：腳步取自真人側切／生成的低姿勢變向，手與球依照教學重編（先往持球手那側騙、壓低、球過膝蓋以下、外側腳蹬出去）
-    import author
     def mv(name, src, a, b, fn, ev, mir=False, **kw):
         c, cal = load_t2(src) if src[0] == 'x' else (cmu(src), cal_of(src)); add(name, c, cal, a, b, sets='M', ev=ev, trim=2); o = ALL[-1]['c']
         if mir: author.mirror(o)
@@ -55,9 +57,18 @@ def main():
     mv('cx3', '127_14', 3, 75, author.cx2, [(19, 'R', 35, 'L'), (48, 'L', 68, 'L')], mir=True, dt=-6)
     mv('cdb', 'xDbl', 62, 234, author.cdb, [(88, 'R', 102, 'L'), (119, 'L', 134, 'R'), (152, 'R', 172, 'R'), (190, 'R', 212, 'R')])
     def mv3(name, src, a, b, fn, ev, info=None):   # 先剪接／倒放，再編排手部；事件直接用 30fps 格數
-        c, cal = load_t2(src) if src[0] == 's' else (cmu(src), cal_of(src)); add(name, c, cal, a, b, sets='M', trim=2); e = ALL[-1]; e['c'] = fn(e['c']); e['ev'] = ev; e['info'] = info or {}
+        c, cal = load_t2(src) if src[0] in 'si' else (cmu(src), cal_of(src)); add(name, c, cal, a, b, sets='M', trim=2); e = ALL[-1]; e['c'] = fn(e['c']); e['ev'] = ev; e['info'] = info or {}
     mv3('hs1', '127_17', 8, 212, lambda o: author.hs1(author.splice(o, 26, 62)), [(4, 'R', 14, 'R'), (34, 'R', 44, 'R'), (55, 'R', 65, 'R')])
     mv3('sbk', 'sStep', 46, 99, lambda o: author.sbk(author.reverse(o)), [(3, 'R', 12, 'R')], dict(off=6, land=13, set=22))
+    EVI = []; r = 4; per = [20, 21, 19, 20, 22, 20, 19, 21, 20, 21]
+    for q in per: EVI.append((r, r + 10)); r += q
+    mv3('dIdle', 'iPost', 0, 418, lambda o: author.didle(o, EVI), [(r, 'R', c, 'R') for r, c in EVI if c < 204]); ALL[-1]['sets'] = 'D'
+    mv3('hTri', 'iPost', 0, 418, author.triple, []); ALL[-1]['ev'] = None; ALL[-1]['sets'] = 'T'
+    for i_, (src, a_, b_) in enumerate((('127_17', 4, 116), ('127_18', 6, 124), ('104_56', 6, 140), ('16_08', 6, 116), ('128_07', 4, 104))):   # 運球急停：每段兩種拍球時機，方便接上任何一刻
+        for h_ in (0, 1):
+            n_ = (b_ - a_) // 2; EVS = [(r, r + 10 + (r < 14)) for r in range(3 + 10 * h_, n_ + 18, 20)]; mv3(f'dStop{i_ + 1}{"ab"[h_]}', src, a_, b_, lambda o, E=EVS: author.dstop(o, E), [(r, 'R', c, 'R') for r, c in EVS if c < n_ - 1]); ALL[-1]['sets'] = 'D'
+    mv3('poB', 'iPost', 96, 170, lambda o: author.post(o, True), [(2, 'R', 12, 'R'), (20, 'R', 30, 'R')])
+    mv3('poI', 'iPost', 96, 188, lambda o: author.post(o, False), [(4, 'R', 14, 'R'), (25, 'R', 35, 'R')])
     # 後撤步：真人往前跳步倒著放（騰空是拋物線，倒放一樣自然），落地就是蹲低準備投籃
     c = cmu('16_06'); cr = Clip('16_06', 60, c.D[::-1].copy(), c.hips[::-1].copy()); cr.src = c.src; cr.J = {k: v[::-1].copy() for k, v in c.J.items()}; add('sb1', cr, cal_of('16_06'), 40, 112, sets='M', ev=[(47, 'R', 76, 'R')], info=dict(off=55, land=78), minc=6)
     write()

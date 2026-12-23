@@ -9,6 +9,6 @@ async def one(port, n):
         for k in range(n):
             r = json.loads(await g.ev(JS, 60 * 60))
             if 'stuck' in r or 'err' in r: print(port, json.dumps(r, ensure_ascii=False)[:3000]); return r
-        print(port, r)
+        print(port, r, '看門狗', await g.ev('JSON.stringify(window.__wd||[])'))
 async def main(): await asyncio.gather(*[one(8140 + i, int(sys.argv[1])) for i in range(2)])
 if __name__ == '__main__': asyncio.run(main())

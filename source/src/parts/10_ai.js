@@ -236,7 +236,7 @@ function updateScreens(dt) {
         const screener = cands.sort((a, b) => hyp(a.pos.x - h.pos.x, a.pos.z - h.pos.z) - hyp(b.pos.x - h.pos.x, b.pos.z - h.pos.z))[0];
         const side = h.pos.z > 0 ? -1 : 1; // 往球場中間擋
         sc = S.screen[t] = { screener, handler: h, stage: 'set', t: 0, spot: new THREE.Vector3(g.pos.x, 0, g.pos.z + side * 0.7) };
-        S.screenCD[t] = rand(7, 11);
+        S.screenCD[t] = rand(7, 11); cast(['pnr'], { pri: 2, ttl: 0.8, pr: 0.5, cd: 16 });
         if (t === 0 && isUser(h)) showShotLabel('隊友上來擋拆', true);
       }
     }
@@ -287,7 +287,7 @@ function aiHandler(p, dt) {
   if (!p.post && p.role >= 3 && d < 4.6 && p.holdT < 0.8 && Math.random() < (p.postA > 1.2 ? 0.9 : p.three > 1.1 ? 0.25 : 0.6)) enterPost(p);
   if (p.post) {
     const doubled = opp(p).filter(o => hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 2.0).length >= 2;
-    if (doubled || p.holdT > p.post.dur) {
+    if ((doubled && p.post.t > 0.6) || p.post.t > p.post.dur || p.holdT > 6) { // 真的背著人頂了一陣子才做決定
       if (doubled) {
         let best = null, bd = 0; for (const t of teams[p.team]) { if (t === p) continue; const od = nearestOpp(t)[1]; if (od > bd && laneClear(p, t)) { bd = od; best = t; } }
         if (best) { p.post = null; doPass(p, best); return p.drive; }

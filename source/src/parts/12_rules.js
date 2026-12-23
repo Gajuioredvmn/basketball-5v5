@@ -40,7 +40,7 @@ function checkViolations(dt) {
     if (inKey(p.pos.x, p.pos.z, s) && !guarding) {
       p.dkeyT += dt;
       if (p.dkeyT > 3) {
-        S.d3 = (S.d3 || 0) + 1; sfx.whistle(); msg(`防守 3 秒 ${tag(p)}　技術犯規罰 1 球`);
+        S.d3 = (S.d3 || 0) + 1; sfx.whistle(); cast(['fd3'], { pri: 5, ttl: 1.5 });
         S.stats[p.team].pf++; p.dkeyT = 0;
         const shooter = teams[t].slice().sort((a, b) => b.ft - a.ft)[0];
         deadBall({ ft: true, shooter, n: 1, keep: true }, 1.3);
