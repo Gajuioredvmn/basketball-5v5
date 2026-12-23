@@ -48,14 +48,15 @@ function launch(from, target, apexExtra) { const H = Math.max(from.y, target.y) 
 // ================= 投籃 =================
 function shotProb(p, d, cd, three, kind) {
   let b;
-  if (kind === 'dunk') b = 0.94; else if (kind === 'layup') b = 0.8;
+  const flt = kind === 'layup' && p.floater;
+  if (kind === 'dunk') b = 0.94; else if (flt) b = clamp(0.62 - (d - 2.2) * 0.075, 0.38, 0.62) * (0.45 + 0.55 * p.floatSk); else if (kind === 'layup') b = 0.8;
   else if (d < 3) b = 0.58; else if (d < 5) b = 0.5; else if (d < 7.24) b = 0.46; else if (d < 8.6) b = 0.395; else if (d < 10.4) b = 0.16; else b = 0.04;
   if (kind === 'hook') b = (d < 2.5 ? 0.56 : d < 4 ? 0.48 : 0.36) * p.shoot;
   if (kind === 'jump') b *= three ? p.three : p.shoot;
   if (p.openT > 0) cd += 1.0;
-  const cPen = kind === 'dunk' ? 0.5 : (kind === 'layup' ? 0.7 : 1), nd = nearestOpp(p)[0], dq = nd ? nd.def : 1;
+  const cPen = kind === 'dunk' ? 0.5 : flt ? 0.4 : (kind === 'layup' ? 0.7 : 1), nd = nearestOpp(p)[0], dq = nd ? nd.def : 1;
   if (cd < 0.9) b -= 0.18 * cPen * dq; else if (cd < 1.4) b -= 0.08 * cPen * dq; else if (cd < 2.2) b -= 0.03 * cPen * dq;
-  if ((kind === 'layup' || kind === 'dunk') && nd && nd.blk > 1.6 && hyp(nd.pos.x - basketX(p.team), nd.pos.z) < 2.2 && cd < 1.8) b -= kind === 'dunk' ? 0.06 : 0.08;
+  if ((kind === 'layup' && !flt || kind === 'dunk') && nd && nd.blk > 1.6 && hyp(nd.pos.x - basketX(p.team), nd.pos.z) < 2.2 && cd < 1.8) b -= kind === 'dunk' ? 0.06 : 0.08;
   if (kind === 'layup' && p.slash) b += 0.04; if (kind === 'hook') b *= p.postA; b -= (1 - p.sta) * 0.1; return b;
 }
 // 甜蜜點寬度（秒）：距離越遠、防守越近、跑動中、體力越低 → 越窄；射手能力越好 → 越寬
@@ -93,7 +94,8 @@ function glParam(name) {
 }
 const luOf = n => LU[n] || glParam(n);
 function pathPlan(p, name, mir, rim, U) { // 算出從現在位置到出手點的路線、最合適的切入幀與步幅
-  const sg = mir ? -1 : 1; let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp(ux, uz) || 1, T; ux /= l; uz /= l;
+  const sg = mir ? -1 : 1, jj = db.by[name].j; if (jj && jj.rvs) rim = V3(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.52); // 反手：球要在籃框另一側半公尺、籃板前面放手
+  let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp(ux, uz) || 1, T; ux /= l; uz /= l;
   for (let i = 0; i < 4; i++) { const rx = -uz * sg, rz = ux * sg; T = { x: rim.x + ux * U.along * p.scale + rx * U.right * p.scale, z: rim.z + uz * U.along * p.scale + rz * U.right * p.scale }; ux = T.x - p.pos.x; uz = T.z - p.pos.z; l = hyp(ux, uz) || 1; ux /= l; uz /= l; }
   const c = db.by[name], rel = Math.round(c.s + (c.i.rel ?? c.i.apex)), an = p.A.an, D_ = {}; let best = null; for (let f = c.s + U.from[0]; f <= c.s + U.from[1]; f++) { db.rootDelta(f, rel, mir, D_); const n = hyp(D_.x, D_.z) * p.A.k, sc = l / Math.max(0.2, n), e = Math.log(sc), cost = e * e * 9 + an.poseCost(f, mir) * 0.05 + (f - c.s - U.from[0]) * 0.002; if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n }; }
   return { ...best, T, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, dist: l, ux, uz };
@@ -105,41 +107,45 @@ function startShot(p) {
   if (p.post) { const L = V3(B.z, 0, -B.x), lat = isUser(p) ? inp.x * L.x + inp.z * L.z : (Math.random() < 0.6 ? (Math.random() < 0.5 ? 1 : -1) : 0); p.post = null; if (Math.abs(lat) > 0.4 && d < 4.4) return hookShot(p, Math.sign(lat)); return jumpShot(p, true, true); }
   const wantBack = isUser(p) ? (inp.mag > 0.5 && inp.x * B.x + inp.z * B.z < -0.5) : (cd < 1.2 && v < 1.5 && Math.random() < 0.3);
   if (d < 1.9 && toward < 2 || d < 1.35) return closeShot(p);
-  if (d < 5.7 && toward > 1.6 && toward > v * 0.62) return layup(p);
+  if (d < 5.7 && toward > 1.6 && toward > v * 0.62) return layup(p); if (d < 6.8 && p.floatSk > 1 && !(isUser(p) && inp.sprintHeld) && toward > 2.2 && toward > v * 0.8 && p.drib && rimGuard(p) && cd > 0.8) return layup(p); // 籃下有人守：老遠就高拋
   jumpShot(p, wantBack && v < 2.4);
 }
 // 離籃框還太遠、收球兩步搆不到：先照原本速度再運一兩步，距離剛好才收球起跳（不會劈腿跨大步）
 // 上籃要跳多高：讓出手那一刻球到得了籃框旁邊（不會從籃框下面往上丟）
-function layHop(p, name, base, spd = 1.15) { const c = db.by[name], ht = c.j ? c.j.ht : 2.9, an = p.A.an; if (!ht || !c.i || c.i.rel == null) return base; const o = db.ball(Math.round(c.s + c.i.rel) - 1, false, {}); if (!(o.y > 0.5)) return base; const want = ht + (p.jmp - 1) * 0.35 - (1 - p.sta) * 0.06 - o.y * p.A.k, a = an.hopLift(name, 'rel', 1, spd), b = Math.max(0.05, an.hopLift(name, 'rel', 2, spd) - a); return clamp(1 + (want - a) / b, base * 0.9, 1.95); }
+function layHop(p, name, base, spd = 1.15) { const c = db.by[name], ht = c.j ? c.j.ht : 2.9, an = p.A.an; if (!ht || !c.i || c.i.rel == null) return base; const o = db.ball(Math.round(c.s + c.i.rel) - 1, false, {}); if (!(o.y > 0.5)) return base; const want = ht + (p.jmp - 1) * 0.35 - (1 - p.sta) * 0.06 - o.y * p.A.k, a = an.hopLift(name, 'rel', 1, spd), b = Math.max(0.05, an.hopLift(name, 'rel', 2, spd) - a); return clamp(1 + (want - a) / b, base * 0.8, Math.max(base * 0.8, 0.72 * p.jmp / Math.max(0.05, an.airPeak(name, spd)))); }
 function approach(p, P, fn) { if (P.sc <= 1.42 || !p.drib || (p.appr && p.appr.t > 0.75)) { p.appr = null; return false; } if (!p.appr) p.appr = { t: 0 }; p.appr.fn = fn; p.appr.x = P.ux; p.appr.z = P.uz; return true; }
 // 籃下有沒有人守：離籃框最近、站在我和籃框之間（或正要跳起來封）的防守者
 function rimGuard(p) { const bx = basketX(p.team), d = distB(p); let best = null, bd = 9; for (const q of opp(p)) { if (downed(q)) continue; const r = hyp(q.pos.x - bx, q.pos.z), a = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z); if (r < 2.4 && r < d + 0.3 && a < d + 1 && r < bd) { bd = r; best = q; } } return best; }
 // 挑上籃方式：先看狀況（前面有沒有人、籃下有沒有大個子、角度、速度、快攻），再從這位球員自己的幾招裡挑最接得上目前腳步的
+// 拋投：從現在的位置跑一兩步就出手，離籃框 2.2～4.9 公尺，不會跑到籃下才拋
+function floatU(p, n, d) { let U = luOf(n); if (p.floatSk > 1.1) U = { ...U, from: [U.from[0] + 3, U.from[1] + 2] }; const c = db.by[n], f0 = c.s + (U.from[0] + U.from[1] >> 1), D_ = db.rootDelta(f0, Math.round(c.s + c.i.rel), false, {}); return { ...U, along: -clamp(d - hyp(D_.x, D_.z) * p.A.k, 2.5, 4.8) / p.scale, right: 0, float: true }; }
 function pickLayup(p, rim, lat, user, cd) {
   const v = speedOf(p), bx = rim.x, left = Math.abs(lat) < 0.7 ? p.A.hand === 0 : lat < 0, d = distB(p), g = nearestOpp(p)[0], ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, ahead = opp(p).some(q => { const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, f = dx * ux + dz * uz; return f > 0.5 && f < 2.6 && Math.abs(dx * uz - dz * ux) < 0.8; }), side = Math.abs(p.pos.z) > Math.abs(bx - p.pos.x) * 1.3, L = [], add = (n, w) => { if (n) L.push([n, w]); };
-  const own = sig(p, 'lA');
+  const own = sig(p, 'lA'), rg = rimGuard(p), rd = rg ? hyp(rg.pos.x - bx, rg.pos.z) : 9, across = user && inp.mag > 0.5 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(p.pos.z) > 0.7; let flt = null;
   if (own) {
-    const rg = rimGuard(p), big = rg && (rg.role >= 3 || rg.blk > 1.1), B = sig(p, 'lB'), bs = db.by[B].j.bs, br = !rg && cd > 2.2; add(own, 0); // 招牌上籃
-    if (bs === 'gl2') add(B, ahead && v > 2.6 ? -1.0 : 0.35); else if (bs === 'gl4r') add(B, big && d > 2.8 ? -1.1 : 0.7); else if (bs === 'gl5') add(B, v < 3.4 || cd < 0.8 ? -0.5 : 0.3); else add(B, 0.1); // 有人擋在前面用歐洲步、籃下有大個子就拋投、被貼住用雙腳硬上
-    if (!user) add(sig(p, 'lC'), rg && hyp(rg.pos.x - bx, rg.pos.z) < 1.9 ? -0.75 + (p.slash ? -0.25 : 0) - (p.handle - 1) * 0.4 : br ? 0.45 : 0.9); // 有人守在籃下：先拉桿閃開
-    if (side) add(sig(p, 'lR'), user ? 0.4 : -0.35); if (!ahead && Math.abs(lat) < 1.3 && v < 3) add('lu2', 0.6);
+    const big = rg && (rg.role >= 3 || rg.blk > 1.1), B = sig(p, 'lB'), bs = db.by[B].j.bs, br = !rg && cd > 2, cutIn = ahead && v > 2.6; add(own, 0); // 招牌上籃
+    if (bs === 'gl2') add(B, cutIn ? -1.0 : 0.3); else if (bs === 'gl5') add(B, v < 3.4 || cd < 0.8 ? -0.5 : 0.3); else add(B, 0.1); // 有人擋在前面用歐洲步、被貼住用雙腳硬上
+    add(sig(p, 'lC'), rg && rd < 1.9 ? -0.75 + (p.slash ? -0.25 : 0) - (p.handle - 1) * 0.4 : br ? 0.5 : 0.8); // 有人守在籃下：先拉桿閃開
+    if (side || across) add(sig(p, 'lR'), across ? -1.2 : rg && rd < 2 ? -0.7 : -0.1); // 從側邊、底線切進來：從籃下繞到另一側反手放
+    flt = sig(p, 'lF'); if (flt && d > 3.0 && !(user && inp.sprintHeld) && (rg && rd < d - 0.9 || p.floatSk > 1 && cd > 0.9)) add(flt, (big ? -1.3 : -0.55) - (p.floatSk - 1) * 2.2 - smooth(3.4, 4.6, d) * 0.5); // 籃下有大個子：不進去，老遠就把球高高拋過他的手
+    if (side) add('lu2', 1.2);
   } else { add('gl1', 0); add('gl6', 0.25); if (v > 3.6 && cd > 0.8) add('gl7', -0.35); if (ahead && v > 2.6) add('gl2', -0.9); if (v < 3.4 || p.role >= 3 || (g && cd < 0.8)) add('gl5', p.role >= 3 ? -0.5 : -0.1); if (side && !user) add('gl3', 0.1); if (Math.abs(lat) < 1.3 && Math.abs(bx - p.pos.x) > 1.5) add('lu2', 0.2); }
   if (p.forceLU) { L.length = 0; add(sig(p, p.forceLU) || p.forceLU, 0); }
-  let best = null; for (const [n, w] of L) { if (!db.by[n]) continue; const U = luOf(n), mir = left !== !!U.left, P = pathPlan(p, n, mir, rim, U), c = P.cost + w + rand(0, 0.7); if (P.sc > 1.42 && p.drib ? c > 90 : false) continue; if (!best || c < best.c) best = { c, n, mir, U, P }; } return best;
+  let best = null; for (const [n, w] of L) { if (!db.by[n]) continue; const j = db.by[n].j, U = /^lF/.test(n) ? floatU(p, n, d) : luOf(n), mir = j && j.rvs ? lat > 0 : left !== !!U.left, P = pathPlan(p, n, mir, rim, U), c = P.cost + w + rand(0, 0.7); if (P.sc > 1.42 && p.drib ? c > 90 : false) continue; if (!best || c < best.c) best = { c, n, mir, U, P }; } return best;
 }
 function layup(p) {
   const s = S.attack[p.team], bx = basketX(p.team), rim = V3(bx, RIM_H, 0), d = distB(p), cd = nearestOpp(p)[1], lat = p.pos.z * s, user = isUser(p); // lat>0：從進攻方的右側切入
   const reach = RIM_H + 0.17 - p.reach, can = p.canDunk && reach < 0.97 * p.jmp && p.sta > 0.28 && speedOf(p) > 2.6, rg = rimGuard(p), wideOpen = !rg && cd > 2, dunk = p.forceStyle || p.forceDK || (can && (user ? inp.sprintHeld : d < 5 && cd > (p.slash ? 0.55 : 0.75) && Math.random() < (wideOpen ? 0.72 : (p.slash ? 0.42 : 0.24) * (rg && rg.role >= 3 ? 0.75 : 1))));
   if (dunk) return runDunk(p);
   let K = p.appr ? p.lupick : null; p.reverse = !!(K && K.rev);
-  if (user && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 3.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(p.pos.z) > 0.8) { p.reverse = true; const n = sig(p, 'lR') || 'gl3', U = luOf(n), mir = lat < 0; K = { n, mir, U, rev: true, P: pathPlan(p, n, mir, rim, U) }; }
-  else if (!K) K = pickLayup(p, rim, lat, user, cd); else K.P = pathPlan(p, K.n, K.mir, rim, K.U); // 還在靠近：沿用一開始選的方式
-  const { n: name, mir, U, P } = K; p.lupick = K; if (approach(p, P, () => layup(p))) return; p.lupick = null; if (P.sc > 1.9) return jumpShot(p, false); if (p.reverse) { tutEv('reverse');  } if (p.drib) pickUp(p); p.released = false; p.shotKind = 'layup'; p.sh = null;
-  const A = act(p, 'layup', name, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp(P.sc, 0.74, 1.24), rate: U.rate * (0.96 + 0.04 * p.sta), hs: layHop(p, name, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), U.rate), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
+  if (user && !p.forceLU && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 4.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(inp.z) > 0.35 && Math.abs(p.pos.z) > 0.8) { p.reverse = true; const n = sig(p, 'lR') || 'gl3', U = luOf(n), j = db.by[n].j, mir = j && j.rvs ? lat > 0 : lat < 0; K = { n, mir, U, rev: true, P: pathPlan(p, n, mir, rim, U) }; }
+  else if (!K) { K = pickLayup(p, rim, lat, user, cd); K.rev = !!(K.U && db.by[K.n].j && db.by[K.n].j.rvs); p.reverse = K.rev; } else { if (K.U.float) K.U = floatU(p, K.n, d); K.P = pathPlan(p, K.n, K.mir, rim, K.U); } // 還在靠近：沿用一開始選的方式
+  const { n: name, mir, U, P } = K; p.lupick = K; if (approach(p, P, () => layup(p))) return; p.lupick = null; if (P.sc > 1.9) return jumpShot(p, false); if (p.reverse) { tutEv('reverse');  } if (p.drib) pickUp(p); p.released = false; p.shotKind = 'layup'; p.floater = !!U.float; p.sh = null;
+  const A = act(p, 'layup', name, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp(P.sc, 0.74, 1.24), rate: U.rate * (0.96 + 0.04 * p.sta), hs: U.float ? 1.6 * p.jmp : layHop(p, name, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), U.rate), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
   A.maxWarp = 3.2; p.clutched = false; A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; notifyShot(p);
 }
 // 籃下：不跑動，雙腳起跳直接放進（或雙手灌籃）
-function closeShot(p) {
+function closeShot(p) { p.floater = false;
   const bx = basketX(p.team), s = S.attack[p.team], cd = nearestOpp(p)[1], reach = RIM_H + 0.17 - p.reach, dk = p.forceStyle || (p.canDunk && reach < 0.86 * p.jmp && p.sta > 0.3 && (isUser(p) ? inp.sprintHeld || p.role >= 3 : cd > 0.7 && Math.random() < (cd > 1.2 ? 0.26 : 0.08))); if (dk) return standDunk(p);
   if (p.drib) pickUp(p); p.shotKind = 'layup'; p.released = false; p.sh = null; const mir = p.pos.z * s < -0.25; let ox = p.pos.x - bx, oz = p.pos.z; if (ox * s > -0.12) ox = -s * 0.12; if (hyp(ox, oz) < 0.35) ox = -s * 0.5; const ol = hyp(ox, oz), ux = -ox / ol, uz = -oz / ol, fake = cd < 1.3 && !isUser(p) && Math.random() < 0.4, pn = !fake && sig(p, 'lP') || 'gl8', U = glParam(pn), sg = mir ? -1 : 1, yaw = Math.atan2(ux, uz), T = V3(bx + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale);
   const A = act(p, 'layup', pn, { from: fake ? 6 : pn === 'gl8' ? 21 : U.from[0] + 1, mir, key: 'rel', tgt: { x: T.x, z: T.z, yaw: yaw + U.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: layHop(p, pn, 0.95 * p.jmp, 1.2), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } }); A.maxWarp = 3.4; p.clutched = false; A.to = Math.min(A.to, A.ev.land + 10); notifyShot(p);

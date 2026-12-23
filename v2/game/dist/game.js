@@ -44729,6 +44729,18 @@ void main() {
       o[2] = s * dx + c * dz;
       return o;
     }
+    palmLerp(f, mir, h, o) {
+      const c = this.clips[this.cid[clamp2(f | 0, 0, this.N - 1)]], i2 = clamp2(Math.floor(f), c.s, c.e - 1), j = Math.min(i2 + 1, c.e - 1), t = clamp2(f - i2);
+      this.palmAt(i2, mir, h, o);
+      if (t > 0 && j > i2) {
+        const x2 = o[0], y = o[1], z = o[2];
+        this.palmAt(j, mir, h, o);
+        o[0] = x2 + (o[0] - x2) * t;
+        o[1] = y + (o[1] - y) * t;
+        o[2] = z + (o[2] - z) * t;
+      }
+      return o;
+    }
     // 從 i 到 j 的根位移（以 i 的方向為準）
     rootDelta(i2, j, mir, o) {
       const { X, C } = this, dx = (X[j * C + 69] - X[i2 * C + 69]) / 2e3, dz = (X[j * C + 70] - X[i2 * C + 70]) / 2e3, a = X[i2 * C + 71] / 1e4, c = Math.cos(a), s = Math.sin(a), g = mir ? -1 : 1;
@@ -47550,7 +47562,7 @@ vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : 
           for (let h = 0; h < 2; h++) {
             const w = h ? o.wr : o.wl;
             if (w < 0.02) continue;
-            db2.palmAt(ov ? clamp2(Math.round(fr), 0, db2.N - 1) : i2, mr, h, pr);
+            db2.palmLerp(fr, mr, h, pr);
             this.palm(h, pp);
             const dx = (o.x - pr[0]) * k, dy = (o.y - pr[1]) * k, dz = (o.z - pr[2]) * k;
             X += w * (pp[0] + cs * dx + sn * dz);
@@ -50606,6 +50618,7 @@ void main(){
   var players = [];
   var ctrl = null;
   var newStats = () => ({ pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pf: 0, tov: 0, sec: 0 });
+  var FLOAT_SK = { 11: 1.35, 110: 1.28, 3: 1.2, 0: 1.12, 101: 1.12, 121: 1.1, 20: 1.06, 109: 1.05 };
   for (let t = 0; t < 2; t++) for (let i2 = 0; i2 < 10; i2++) {
     const role = i2 % 5, bench = i2 >= 5, [model, name, en, num, arch] = ROSTER[t][i2], a = { pass: 1, jmp: 1, postA: 1, slash: 0, ...ATTR[role] }, ar = ARCH[arch];
     a.arch = ar.name;
@@ -50654,7 +50667,8 @@ void main(){
       chair: -1,
       walkTo: null,
       style: (num * 7 + t * 3) % 6,
-      lefty: [0, 109, 125].includes(num + t * 100)
+      lefty: [0, 109, 125].includes(num + t * 100),
+      floatSk: FLOAT_SK[num + t * 100] || (role >= 4 ? 0.8 : 0.95)
     });
   }
   function rebuildLists() {
@@ -51971,7 +51985,9 @@ void main(){
   }
   function shotProb(p, d, cd, three, kind) {
     let b;
+    const flt2 = kind === "layup" && p.floater;
     if (kind === "dunk") b = 0.94;
+    else if (flt2) b = clamp3(0.62 - (d - 2.2) * 0.075, 0.38, 0.62) * (0.45 + 0.55 * p.floatSk);
     else if (kind === "layup") b = 0.8;
     else if (d < 3) b = 0.58;
     else if (d < 5) b = 0.5;
@@ -51982,11 +51998,11 @@ void main(){
     if (kind === "hook") b = (d < 2.5 ? 0.56 : d < 4 ? 0.48 : 0.36) * p.shoot;
     if (kind === "jump") b *= three ? p.three : p.shoot;
     if (p.openT > 0) cd += 1;
-    const cPen = kind === "dunk" ? 0.5 : kind === "layup" ? 0.7 : 1, nd = nearestOpp(p)[0], dq = nd ? nd.def : 1;
+    const cPen = kind === "dunk" ? 0.5 : flt2 ? 0.4 : kind === "layup" ? 0.7 : 1, nd = nearestOpp(p)[0], dq = nd ? nd.def : 1;
     if (cd < 0.9) b -= 0.18 * cPen * dq;
     else if (cd < 1.4) b -= 0.08 * cPen * dq;
     else if (cd < 2.2) b -= 0.03 * cPen * dq;
-    if ((kind === "layup" || kind === "dunk") && nd && nd.blk > 1.6 && hyp2(nd.pos.x - basketX(p.team), nd.pos.z) < 2.2 && cd < 1.8) b -= kind === "dunk" ? 0.06 : 0.08;
+    if ((kind === "layup" && !flt2 || kind === "dunk") && nd && nd.blk > 1.6 && hyp2(nd.pos.x - basketX(p.team), nd.pos.z) < 2.2 && cd < 1.8) b -= kind === "dunk" ? 0.06 : 0.08;
     if (kind === "layup" && p.slash) b += 0.04;
     if (kind === "hook") b *= p.postA;
     b -= (1 - p.sta) * 0.1;
@@ -52116,7 +52132,8 @@ void main(){
   }
   var luOf = (n) => LU[n] || glParam(n);
   function pathPlan(p, name, mir, rim, U2) {
-    const sg = mir ? -1 : 1;
+    const sg = mir ? -1 : 1, jj = db.by[name].j;
+    if (jj && jj.rvs) rim = V32(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.52);
     let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp2(ux, uz) || 1, T7;
     ux /= l;
     uz /= l;
@@ -52154,6 +52171,7 @@ void main(){
     const wantBack = isUser(p) ? inp.mag > 0.5 && inp.x * B2.x + inp.z * B2.z < -0.5 : cd < 1.2 && v < 1.5 && Math.random() < 0.3;
     if (d < 1.9 && toward < 2 || d < 1.35) return closeShot(p);
     if (d < 5.7 && toward > 1.6 && toward > v * 0.62) return layup(p);
+    if (d < 6.8 && p.floatSk > 1 && !(isUser(p) && inp.sprintHeld) && toward > 2.2 && toward > v * 0.8 && p.drib && rimGuard(p) && cd > 0.8) return layup(p);
     jumpShot(p, wantBack && v < 2.4);
   }
   function layHop(p, name, base, spd = 1.15) {
@@ -52162,7 +52180,7 @@ void main(){
     const o = db.ball(Math.round(c.s + c.i.rel) - 1, false, {});
     if (!(o.y > 0.5)) return base;
     const want = ht + (p.jmp - 1) * 0.35 - (1 - p.sta) * 0.06 - o.y * p.A.k, a = an.hopLift(name, "rel", 1, spd), b = Math.max(0.05, an.hopLift(name, "rel", 2, spd) - a);
-    return clamp3(1 + (want - a) / b, base * 0.9, 1.95);
+    return clamp3(1 + (want - a) / b, base * 0.8, Math.max(base * 0.8, 0.72 * p.jmp / Math.max(0.05, an.airPeak(name, spd))));
   }
   function approach(p, P, fn) {
     if (P.sc <= 1.42 || !p.drib || p.appr && p.appr.t > 0.75) {
@@ -52188,6 +52206,12 @@ void main(){
     }
     return best;
   }
+  function floatU(p, n, d) {
+    let U2 = luOf(n);
+    if (p.floatSk > 1.1) U2 = { ...U2, from: [U2.from[0] + 3, U2.from[1] + 2] };
+    const c = db.by[n], f0 = c.s + (U2.from[0] + U2.from[1] >> 1), D_ = db.rootDelta(f0, Math.round(c.s + c.i.rel), false, {});
+    return { ...U2, along: -clamp3(d - hyp2(D_.x, D_.z) * p.A.k, 2.5, 4.8) / p.scale, right: 0, float: true };
+  }
   function pickLayup(p, rim, lat, user, cd) {
     const v = speedOf(p), bx = rim.x, left = Math.abs(lat) < 0.7 ? p.A.hand === 0 : lat < 0, d = distB(p), g = nearestOpp(p)[0], ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, ahead = opp(p).some((q) => {
       const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, f = dx * ux + dz * uz;
@@ -52195,17 +52219,19 @@ void main(){
     }), side = Math.abs(p.pos.z) > Math.abs(bx - p.pos.x) * 1.3, L = [], add2 = (n, w) => {
       if (n) L.push([n, w]);
     };
-    const own = sig(p, "lA");
+    const own = sig(p, "lA"), rg = rimGuard(p), rd = rg ? hyp2(rg.pos.x - bx, rg.pos.z) : 9, across = user && inp.mag > 0.5 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(p.pos.z) > 0.7;
+    let flt2 = null;
     if (own) {
-      const rg = rimGuard(p), big = rg && (rg.role >= 3 || rg.blk > 1.1), B2 = sig(p, "lB"), bs = db.by[B2].j.bs, br = !rg && cd > 2.2;
+      const big = rg && (rg.role >= 3 || rg.blk > 1.1), B2 = sig(p, "lB"), bs = db.by[B2].j.bs, br = !rg && cd > 2, cutIn = ahead && v > 2.6;
       add2(own, 0);
-      if (bs === "gl2") add2(B2, ahead && v > 2.6 ? -1 : 0.35);
-      else if (bs === "gl4r") add2(B2, big && d > 2.8 ? -1.1 : 0.7);
+      if (bs === "gl2") add2(B2, cutIn ? -1 : 0.3);
       else if (bs === "gl5") add2(B2, v < 3.4 || cd < 0.8 ? -0.5 : 0.3);
       else add2(B2, 0.1);
-      if (!user) add2(sig(p, "lC"), rg && hyp2(rg.pos.x - bx, rg.pos.z) < 1.9 ? -0.75 + (p.slash ? -0.25 : 0) - (p.handle - 1) * 0.4 : br ? 0.45 : 0.9);
-      if (side) add2(sig(p, "lR"), user ? 0.4 : -0.35);
-      if (!ahead && Math.abs(lat) < 1.3 && v < 3) add2("lu2", 0.6);
+      add2(sig(p, "lC"), rg && rd < 1.9 ? -0.75 + (p.slash ? -0.25 : 0) - (p.handle - 1) * 0.4 : br ? 0.5 : 0.8);
+      if (side || across) add2(sig(p, "lR"), across ? -1.2 : rg && rd < 2 ? -0.7 : -0.1);
+      flt2 = sig(p, "lF");
+      if (flt2 && d > 3 && !(user && inp.sprintHeld) && (rg && rd < d - 0.9 || p.floatSk > 1 && cd > 0.9)) add2(flt2, (big ? -1.3 : -0.55) - (p.floatSk - 1) * 2.2 - smooth(3.4, 4.6, d) * 0.5);
+      if (side) add2("lu2", 1.2);
     } else {
       add2("gl1", 0);
       add2("gl6", 0.25);
@@ -52222,7 +52248,7 @@ void main(){
     let best = null;
     for (const [n, w] of L) {
       if (!db.by[n]) continue;
-      const U2 = luOf(n), mir = left !== !!U2.left, P = pathPlan(p, n, mir, rim, U2), c = P.cost + w + rand(0, 0.7);
+      const j = db.by[n].j, U2 = /^lF/.test(n) ? floatU(p, n, d) : luOf(n), mir = j && j.rvs ? lat > 0 : left !== !!U2.left, P = pathPlan(p, n, mir, rim, U2), c = P.cost + w + rand(0, 0.7);
       if (P.sc > 1.42 && p.drib ? c > 90 : false) continue;
       if (!best || c < best.c) best = { c, n, mir, U: U2, P };
     }
@@ -52234,12 +52260,18 @@ void main(){
     if (dunk) return runDunk(p);
     let K2 = p.appr ? p.lupick : null;
     p.reverse = !!(K2 && K2.rev);
-    if (user && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 3.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(p.pos.z) > 0.8) {
+    if (user && !p.forceLU && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 4.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(inp.z) > 0.35 && Math.abs(p.pos.z) > 0.8) {
       p.reverse = true;
-      const n = sig(p, "lR") || "gl3", U3 = luOf(n), mir2 = lat < 0;
+      const n = sig(p, "lR") || "gl3", U3 = luOf(n), j = db.by[n].j, mir2 = j && j.rvs ? lat > 0 : lat < 0;
       K2 = { n, mir: mir2, U: U3, rev: true, P: pathPlan(p, n, mir2, rim, U3) };
-    } else if (!K2) K2 = pickLayup(p, rim, lat, user, cd);
-    else K2.P = pathPlan(p, K2.n, K2.mir, rim, K2.U);
+    } else if (!K2) {
+      K2 = pickLayup(p, rim, lat, user, cd);
+      K2.rev = !!(K2.U && db.by[K2.n].j && db.by[K2.n].j.rvs);
+      p.reverse = K2.rev;
+    } else {
+      if (K2.U.float) K2.U = floatU(p, K2.n, d);
+      K2.P = pathPlan(p, K2.n, K2.mir, rim, K2.U);
+    }
     const { n: name, mir, U: U2, P } = K2;
     p.lupick = K2;
     if (approach(p, P, () => layup(p))) return;
@@ -52251,8 +52283,9 @@ void main(){
     if (p.drib) pickUp(p);
     p.released = false;
     p.shotKind = "layup";
+    p.floater = !!U2.float;
     p.sh = null;
-    const A = act(p, "layup", name, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.24), rate: U2.rate * (0.96 + 0.04 * p.sta), hs: layHop(p, name, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), U2.rate), on: (k) => {
+    const A = act(p, "layup", name, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.24), rate: U2.rate * (0.96 + 0.04 * p.sta), hs: U2.float ? 1.6 * p.jmp : layHop(p, name, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), U2.rate), on: (k) => {
       if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
       if (k === "land") p.landT = 0.2;
     } });
@@ -52263,6 +52296,7 @@ void main(){
     notifyShot(p);
   }
   function closeShot(p) {
+    p.floater = false;
     const bx = basketX(p.team), s = S.attack[p.team], cd = nearestOpp(p)[1], reach = RIM_H + 0.17 - p.reach, dk = p.forceStyle || p.canDunk && reach < 0.86 * p.jmp && p.sta > 0.3 && (isUser(p) ? inp.sprintHeld || p.role >= 3 : cd > 0.7 && Math.random() < (cd > 1.2 ? 0.26 : 0.08));
     if (dk) return standDunk(p);
     if (p.drib) pickUp(p);
@@ -53543,7 +53577,7 @@ void main(){
       S.slowmo = AUTO ? 0 : 0.35;
       S.shake = 0.35;
       if (make) startHang(p);
-    } else if (kind === "layup") ball2.vel.copy(layArc(from, tgt, s, make));
+    } else if (kind === "layup") ball2.vel.copy(p.floater ? launch(from, tgt, clamp3(0.85 + 0.42 * hyp2(from.x - bx, from.z), 1.4, 2.7)) : layArc(from, tgt, s, make));
     else if (kind === "hook") ball2.vel.copy(launch(from, tgt, 0.75));
     else ball2.vel.copy(launch(from, tgt, 0.95 + 0.115 * d));
     if (fouled) callFoul(nd, p, "shoot", three ? 3 : 2);
