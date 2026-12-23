@@ -26,7 +26,7 @@ function updateReferee(dt) {
   const s = S.poss >= 0 ? S.attack[S.poss] : S.refS || 1, bx = ball.pos.x, bz = ball.pos.z; if (s !== S.refS) { if (S.refS) for (const r of refs) if (r.role < 2) r.role = 1 - r.role; S.refS = s; }
   const tip = S.phase === 'tipoff', ft = S.phase === 'ft' && S.ft, fs = ft ? S.attack[S.ft.team] : s, shot3 = ball.state === 'shot' && ball.shot && ball.shot.three && !ball.missed ? ball.shot : null;
   refs.forEach((r, i) => { if (!r.A || r.hidden) return; let tx, tz, w = null; const an = r.A.an;
-    if (S.phase === 'timeout' || S.phase === 'break') { tx = (i - 1) * 1.5; tz = -HZ - 0.55 - (i === 1 ? 0.25 : 0); }
+    if (S.phase === 'timeout' || S.phase === 'break') { tx = [-2.75, 2.35, 3.15][i]; tz = -HZ - 0.5 - (i === 2 ? 0.2 : 0); } /* 站在記錄台兩側，不擋到轉播台 */
     else if (tip) { if (r === referee) { if (r.amb) w = 'toss'; else { tx = 0; tz = -HZ - 0.3; } } else { tx = i === 1 ? -6.5 : 6.5; tz = i === 1 ? -HZ - 0.3 : HZ + 0.4; } }
     else if (r.role === 1) { const adm = ft && S.ft.stage !== 'aim' && S.ft.stage !== 'flight'; tx = adm ? fs * (HX - 0.75) : fs * (HX + 0.62); tz = adm ? 0.7 : ft ? 3.2 : clamp(bz * 0.5 + 2.6, -1.4, 5.2); if (S.phase === 'inbound' && S.ib && Math.abs(S.ib.spot.x - tx) < 1.5 && Math.abs(S.ib.spot.z - tz) < 1.8) tz = S.ib.spot.z + 2.2; }
     else if (r.role === 0) { tx = ft ? fs * (HX - 8.6) : S.fc ? fs * (HX - 9.4) + clamp((bx - fs * 7) * 0.3, -1.4, 1.4) : clamp(bx - s * 3.2, -12.6, 12.6); tz = -HZ - 0.32; if (S.ib && S.phase === 'inbound' && hyp(S.ib.spot.x - tx, S.ib.spot.z - tz) < 1.6) tx += (tx < S.ib.spot.x ? -1 : 1) * 1.8; }
@@ -37,7 +37,7 @@ function updateReferee(dt) {
     if (r.arm) { if (ball.shot !== r.arm || ball.missed || ball.state !== 'shot') { r.arm = null; if (r.amb === 'rThree' && an.act && !r.sig) { an.act.hold = null; an.act.to = db.by.rThree.s + 58; } } w = w || 'arm'; }
     if (r.amb === 'rThree' && ambOn(r)) w = w || 'arm'; if (r.amb && !ambOn(r) && !r.sig) amb(r, null);
     if (r.A.bl.on && !(ft && S.ft.b && S.ft.b.has && r.role === 1)) r.A.drop();
-    if (!w) { for (const p of players) { const dx = tx - p.pos.x, dz = tz - p.pos.z; if (hyp(dx, dz) < 0.9) tz += tz > 0 || r.role === 1 ? 0.8 : -0.5; } const d = hyp(tx - r.pos.x, tz - r.pos.z), v = d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, d < 1.0 && !(r.going && d > 0.3) ? 0 : v, S.phase === 'timeout' || S.phase === 'break' ? (i - 1) * -0.5 : dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
+    if (!w) { for (const p of players) { const dx = tx - p.pos.x, dz = tz - p.pos.z; if (hyp(dx, dz) < 0.9) tz += tz > 0 || r.role === 1 ? 0.8 : -0.5; } const d = hyp(tx - r.pos.x, tz - r.pos.z), v = d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, d < 1.0 && !(r.going && d > 0.3) ? 0 : v, S.phase === 'timeout' || S.phase === 'break' ? [0.35, 0.5, -0.9][i] : dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
     r.A.look = w === 'sig' || S.phase === 'timeout' ? null : ball.pos; stepActor(r, dt); if (w === 'sig' || w === 'arm') turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5); });
 }
 
@@ -86,10 +86,23 @@ function updatePhoto(p, dt) {
   p.A.look = p.low ? C.p : ball.pos; stepActor(p, dt); p.flash = 0; for (let i = p.fl.length - 1; i >= 0; i--) { p.fl[i] -= dt; if (p.fl[i] <= 0) { p.fl.splice(i, 1); p.flash = 1; } }
 }
 // ---- 記錄台：計時、記錄人員打字、交談，視線跟著比賽 ----
-const desk = [['rf', 0xffffff], ['co1', 0xffffff], ['rf', 0xe6d8cc], ['co2', 0xf2e8e0], ['rf', 0xd8c6b8]].map(([m, tone], i) => { const p = makeStaff(m, -2.6 + i * 1.3, -(HZ + 2.42), 0, { kind: 'desk', tone }); p.dt = rand(0, 5); return p; });
+const desk = [['rf', -2.95, 0xffffff], ['co2', 2.95, 0xf2e8e0]].map(([m, x, tone]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'desk', tone }); p.dt = rand(0, 5); return p; });
 function updateDesk(p, dt) {
   if (!ambOn(p)) { const n = pickW([['dType', 3], ['dTalk', S.phase === 'live' ? 0.5 : 2]], null), first = !p.amb; seq(p, n, { hipY: 0.79 - (n === 'dType' ? 0.6 : 0.645) * p.A.k, tgt: { x: p.home.x, z: p.home.z, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 180)) : 0 }); if (first) p.A.an.fresh = true; }
   p.dt -= dt; if (p.dt < 0) { p.eye = !p.eye; p.dt = p.eye ? rand(3, 7) : rand(0.8, 2.2); } p.A.look = p.eye ? ball.pos : null; stepActor(p, dt);
+}
+// ---- 轉播台：主播明峰（中）、來賓阿翔（左）、球評雅琪（右）；西裝外套、耳機麥克風。講話的人比手勢、點頭，其他人轉頭看他或看球，好球一起叫 ----
+const crew = [['q8', 'C', -1.12, { jacket: 0x5f6873, shirt: 0x131419, crew: true, vee: 0.24, hem: 0.17 }], ['rf', 'A', 0, { jacket: 0x18233f, shirt: 0xf3f4f6, tie: 0x9b1826 }], ['ch2', 'D', 1.12, { jacket: 0xe7dfcf, shirt: 0x17181d, crew: true, vee: 0.26, thick: 0.013, hem: 0.1, cut: true }]].map(([m, v, x, suit]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'caster', v, suit, pri: 0x202228, trim: 0x202228 }); p.eye = V3(); p.gz = 0; p.ph = rand(0, 9); return p; });
+function dress(p) { const s = makeSuit(CH[p.model], p.suit), b = p.A.body, m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m); b.m0.geometry = s.under(b.m0.geometry); b.m1.geometry = s.under(b.m1.geometry); p.dressed = m; }
+const headOf = (p, o) => { const P = p.A.body.P, k = BN.Head * 3; return o.set(P[k], P[k + 1] + 0.08, P[k + 2]); }, _hd = V3();
+const TKG = { A: ['tkA', 'tkC', 'tkB', 'tkD', 'tkF'], C: ['tkB', 'tkE', 'tkA', 'tkD', 'tkC'], D: ['tkG', 'tkA', 'tkC', 'tkF', 'tkB'] }, seatY = (p, n) => 0.79 - (db.by[n].sit || 0.6) * p.A.k;
+function updateCaster(p, dt) {
+  if (!p.dressed) dress(p); const s = speaking(p.v), kind = s ? s.key[0] === 'T' && s.key[1] === 'y' ? 'yell' : s.key[0] === 'T' && s.key[1] === 'b' ? 'back' : 'talk' : '', on = kind === 'talk' && s.dur > 0.6, show = S.boothOn || ['timeout', 'break', 'over', 'intro'].includes(S.phase), an = p.A.an;
+  if (!ambOn(p)) { const first = !p.amb; seq(p, 'dSit', { hipY: seatY(p, 'dSit'), tgt: { x: p.home.x, z: p.home.z, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 150)) : 0 }); if (first) an.fresh = true; } if (p.cel) celebHands(p);
+  if (s && s !== p.said) { p.said = s; p.gt = kind === 'talk' ? rand(0.05, 0.4) : 0; if (kind === 'yell' && !(an.ov && an.ov.name === 'tkY')) gesture(p, p.v === 'D' || Math.random() < 0.3 ? 'tkH' : 'tkY'); else if (LAUGH.test(VTXT[s.key] || (TD.B[p.v] || [])[+s.key.slice(3)] || '') && !an.ov) gesture(p, 'tkL'); }
+  if (on && !an.ov && (p.gt -= dt) < 0 && s.end - CA.t > 0.7) { const g = pick(TKG[p.v].filter(x => x !== p.lg)); p.lg = g; gesture(p, g); if (an.ov) an.ov.rate = rand(0.92, 1.15); p.gt = rand(0.15, 1.1); }
+  p.gz -= dt; const other = crew.filter(q => q !== p && q.A && speaking(q.v) && speaking(q.v).dur > 0.7)[0], act = on ? 'me' : other ? other.v : ''; if (p.gz < 0 || act !== p.act) { p.act = act; p.gz = rand(1.1, 2.8); const r = Math.random(); p.at = show ? on ? (r < 0.5 ? 'cam' : pick(crew.filter(q => q !== p))) : other && r < 0.82 ? other : 'cam' : on ? (r < 0.72 ? 'ball' : pick(crew.filter(q => q !== p))) : other && r < 0.4 ? other : 'ball'; }
+  const L = p.eye, t = p.at; if (t === 'cam') _hd.set(p.pos.x * 0.35, 1.36, -(HZ - 3)); else if (t && t.A) headOf(t, _hd); else _hd.copy(ball.pos).setY(clamp(ball.pos.y, 0.6, 4)); p.ph += dt; if (on || kind === 'back') _hd.y += (Math.sin(p.ph * (on ? 5.6 : 9)) * 0.5 + Math.sin(p.ph * 2.3) * 0.7) * 0.05 * Math.max(1, Math.abs(_hd.z - p.pos.z) * 0.8); if (L.lengthSq() < 1e-6) L.copy(_hd); L.lerp(_hd, 1 - Math.exp(-dt * 7)); p.A.look = L; stepActor(p, dt);
 }
 let danceNo = 0; const DANCE = ['kRout1', 'dn1', 'kRout2', 'dn6', 'dn2', 'dn3'];
 const extras = {
@@ -105,7 +118,7 @@ const extras = {
       if (far > (m.amb ? 1.6 : 0.3)) { amb(m, null); walkTo(m, tg.x, tg.z, far > 3 ? 3.2 : 1.5, show ? 0 : m.homeYaw, true); m.A.setMode('free'); m.big = null; } else if (m.big) { amb(m, m.big, { from0: true }); if (m.A.an.act && m.A.an.f > m.A.an.act.to - 2) m.big = null; } else { if (m.wT < 0) { m.wT = rand(5, 9); m.cur = show ? pick(['fun', 'cheer4', 'flip', 'flex']) : pick(['wave', 'id1', 'cheer5', 'id2', 'fun']); m.new = true; } amb(m, m.cur || 'wave', { from0: true }); }
       m.A.look = ball.pos; stepActor(m, dt); if (m.amb && far < 1.5) turnTo(m, show ? 0 : m.homeYaw, dt); }
     coaches.forEach((c, i) => { if (c.A && !c.hidden) updateCoach(c, i, dt); });
-    photogs.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 2 === 0) updatePhoto(p, dt * 2); }); desk.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 3 === 0) updateDesk(p, dt * 3); });
+    photogs.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 2 === 0) updatePhoto(p, dt * 2); }); desk.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 3 === 0) updateDesk(p, dt * 3); }); crew.forEach((p, i) => { if (!p.A || p.hidden) return; const k = S.boothOn ? 1 : 2; if ((this.n + i) % k === 0) updateCaster(p, dt * k); });
   } };
 
 // ---- 手上的道具：彩球（金屬光澤的細條紮成一團）、教練的戰術板 ----
@@ -122,11 +135,14 @@ const PROPS = (() => {
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3)); cg.setIndex(ci); const cam = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x1a1b1f, roughness: 0.42, metalness: 0.25, side: THREE.DoubleSide }), 4); cam.frustumCulled = false; cam.castShadow = true; cam.layers.enable(1); scene.add(cam);
   const fc = document.createElement('canvas'); fc.width = fc.height = 64; const fq = fc.getContext('2d'), gr = fq.createRadialGradient(32, 32, 1, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(235,243,255,.9)'); gr.addColorStop(0.35, 'rgba(170,200,255,.25)'); gr.addColorStop(1, 'rgba(120,160,255,0)'); fq.fillStyle = gr; fq.fillRect(0, 0, 64, 64); const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
   const flash = photogs.map(() => { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: ft, color: new THREE.Color(3, 3.1, 3.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); f.scale.setScalar(1.5); f.visible = false; f.layers.enable(1); scene.add(f); return f; });
-  return { pom, pomMat: m, board, cam, flash };
+  const head = new THREE.InstancedMesh(makeHeadset(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 }), 3); head.frustumCulled = false; head.castShadow = true; head.layers.enable(1); scene.add(head);
+  return { pom, pomMat: m, board, cam, flash, head };
 })();
+const HEADSET = { rf: [0.085, 0.012, 1, 1], q8: [0.085, 0.012, 1, 1], ch2: [0.085, 0.012, 1, 1] }; // 耳機相對頭部關節的高度、前後、大小
 const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _ps = V3(1, 1, 1), _pv = V3(), _px = V3(), _py = V3(), _pz = V3(), _ph = new Float32Array(3);
 function updateProps() {
   dancers.forEach((d, i) => { for (let h = 0; h < 2; h++) { const on = d.A && d.A.body.group.visible; if (on) { const b = d.A.body, k = (h ? BN.RHand : BN.LHand) * 4; d.A.palm(h, _ph); _pv.set(_ph[0], _ph[1], _ph[2]); _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.pom.setMatrixAt(i * 2 + h, _pm.compose(_pv, _pq, _ps)); } }); PROPS.pom.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
   photogs.forEach((p, i) => { const on = !!(p.A && p.A.body.group.visible), C = p.cam; if (on) { _pz.copy(C.d); _px.set(C.d.z, 0, -C.d.x).normalize(); _py.crossVectors(_pz, _px); _pq.setFromRotationMatrix(_pm.makeBasis(_px, _py, _pz)); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.cam.setMatrixAt(i, _pm.compose(C.p, _pq, _ps)); const f = PROPS.flash[i]; if (p.flash && on) { f.visible = true; p.shown = 3; p.flash = 0; f.position.copy(C.p); f.position.y += 0.1; } else if (f.visible && --p.shown <= 0) f.visible = false; }); PROPS.cam.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
+  crew.forEach((p, i) => { const on = !!(p.A && p.A.body.group.visible && p.dressed); if (on) { const b = p.A.body, k = BN.Head * 4, h = HEADSET[p.model] || HEADSET.rf; _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]); _pv.set(0, h[0], h[1]).applyQuaternion(_pq); _pv.x += b.P[k / 4 * 3]; _pv.y += b.P[k / 4 * 3 + 1]; _pv.z += b.P[k / 4 * 3 + 2]; _ps.set(h[2], h[3], h[2]); } else _ps.setScalar(0); PROPS.head.setMatrixAt(i, _pm.compose(_pv, _pq, _ps)); }); PROPS.head.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
   coaches.forEach((c, i) => { const m = PROPS.board[i]; m.visible = !!(c.A && c.A.body.group.visible && c.amb === 'cBoard'); if (!m.visible) return; const P = c.A.body.P, hd = BN.Head * 3, y = c.facing; c.A.palm(0, _ph); _pv.set(_ph[0] - Math.cos(y) * 0.07 + Math.sin(y) * 0.04, _ph[1] + 0.05, _ph[2] + Math.sin(y) * 0.07 + Math.cos(y) * 0.04); _pz.set(P[hd] - _pv.x, P[hd + 1] + 0.05 - _pv.y, P[hd + 2] - _pv.z).normalize(); _px.set(-Math.cos(y), 0, Math.sin(y)); _py.crossVectors(_pz, _px).normalize(); _px.crossVectors(_py, _pz); m.quaternion.setFromRotationMatrix(_pm.makeBasis(_px, _py, _pz)); m.position.copy(_pv); });
 }

@@ -59,7 +59,7 @@ body.ready #load{opacity:0;pointer-events:none}
 #tbtn{position:absolute;pointer-events:auto;top:var(--st);left:var(--sl);height:34px;padding:0 13px;border-radius:9px;background:rgba(9,12,20,.62);font-size:12px;font-weight:700}
 #tac{position:absolute;pointer-events:auto;top:calc(var(--st) + 40px);left:var(--sl);background:var(--panel);border-radius:10px;padding:9px 11px;display:none;z-index:12}#tac.show{display:block}
 .trow{display:flex;align-items:center;gap:8px;margin:4px 0}.trow span{font-size:12px;color:var(--dim);width:28px}.trow button,.tclose{background:rgba(244,241,234,.1);border-radius:7px;padding:7px 11px;font-size:12px;font-weight:600;margin-right:5px}.trow button.on{background:var(--ink);color:#0b0d14}.tclose{margin-top:4px}
-#sub{position:absolute;left:50%;bottom:calc(8px + var(--sb));transform:translateX(-50%);max-width:50%;text-align:center;font-size:15px;font-weight:700;text-shadow:0 0 4px #000,0 2px 6px #000;opacity:0;transition:opacity .25s;line-height:1.4}#sub.show{opacity:1}
+#sub{position:absolute;left:50%;bottom:calc(8px + var(--sb));transform:translateX(-50%);max-width:50%;text-align:center;font-size:15px;font-weight:700;text-shadow:0 0 4px #000,0 2px 6px #000;opacity:0;transition:opacity .25s;line-height:1.4}#sub.show{opacity:1}#sub b{margin-right:.5em;font-weight:800}
 #replayTag{position:absolute;top:calc(12% + 8px);left:calc(var(--sl) + 4px);display:none;font:900 15px/1 var(--cond);letter-spacing:.14em;color:#fff;background:#d21f1f;padding:5px 9px;border-radius:3px}
 #letterbox{position:fixed;inset:0;pointer-events:none;z-index:5}#letterbox::before,#letterbox::after{content:"";position:absolute;left:0;right:0;height:0;background:#000;transition:height .35s}#letterbox::before{top:0}#letterbox::after{bottom:0}#letterbox.on::before,#letterbox.on::after{height:10.5%}#letterbox.on~#hud #board{opacity:0}
 /* ---- 力道條 ---- */
@@ -159,7 +159,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 <div id="setp" class="ov"><h2>設定</h2>
   <div class="opt" data-s="size"><label>按鈕大小</label><button data-v="0.85">小</button><button data-v="1">中</button><button data-v="1.18">大</button></div>
   <div class="opt" data-s="lefty"><label>左右手</label><button data-v="0">搖桿在左</button><button data-v="1">搖桿在右</button></div>
-  <div class="opt" data-s="caster"><label>主播播報</label><button data-v="R">每場輪流</button><button data-v="A">A</button><button data-v="C">C</button><button data-v="D">D</button><button data-v="off">關</button></div>
+  <div class="opt" data-s="caster"><label>轉播播報</label><button data-v="R">三人一起</button><button data-v="A">只有主播</button><button data-v="off">關</button></div>
   <div class="opt" data-s="vib"><label>震動</label><button data-v="1">開</button><button data-v="0">關</button></div>
   <div class="opt" data-s="quality"><label>畫質</label><button data-v="high">高</button><button data-v="mid">中</button><button data-v="low">省電</button></div>
   <div class="note">震動只有 Android 支援。省電會關掉地板倒影和陰影，並降低解析度。</div>

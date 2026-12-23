@@ -6,7 +6,7 @@ function scored(s) {
   if (S.phase === 'contest3') return contest3Scored(); if (S.phase === 'contestD') return contestDScored(); if (S.phase === 'practice') return practiceScored(); if (S.phase !== 'live' && S.phase !== 'ft') return;
   const team = S.attack[0] === s ? 0 : 1, sh = ball.shot;
   if (sh && sh.kind === 'ft') {
-    S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 0.8, pr: 0.85 }); sfx.swish(); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; return; }
+    S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.swish(); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; return; }
     ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
@@ -27,7 +27,7 @@ function creditBasket(team, shooter, pts, s) {
   if (andOne) { S.next = { ft: true, shooter, n: 1 }; S.pendingFT = null; S.timer = 1.8; } else if (S.pendingEnd) { S.next = 'end'; S.timer = 1.8; } else S.next = { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true };
 }
 function outOfBounds(x, z, lastTeam) {
-  sfx.whistle(); const team = 1 - lastTeam; PB.shot = null; cast(['out'], { pri: 5, ttl: 1, then: [[['ball_t'], { team, pri: 2, ttl: 1.6, pr: 0.6 }]] }); refSignal('out', { dir: S.attack[team] }); if (ball.holder) { S.stats[lastTeam].tov++; ball.holder.st.tov++; } let ix, iz;
+  sfx.whistle(); const team = 1 - lastTeam; PB.shot = null; cast(['out'], { pri: 5, ttl: 1, then: [[['ball_t'], { team, pri: 3, ttl: 1.6, pr: 0.6, then: [CHAT('dead', 0.5)] }]] }); refSignal('out', { dir: S.attack[team] }); if (ball.holder) { S.stats[lastTeam].tov++; ball.holder.st.tov++; } let ix, iz;
   if (Math.abs(x) > HX && Math.abs(z) < HZ) { ix = Math.sign(x) * (HX + 0.45); iz = Math.abs(z) < 1.4 ? 1.9 * (z < 0 ? -1 : 1) : clamp(z, -HZ + 0.5, HZ - 0.5); } else { iz = Math.sign(z) * (HZ + 0.45); ix = clamp(x, -12.5, 12.5); } deadBall({ team, kind: 'side', x: ix, z: iz, keepClock: team === S.poss }, 1.2);
 }
 function deadBall(next, t) {
@@ -73,11 +73,11 @@ function autoSubs() {
 // ================= 暫停 =================
 function canUserTimeout() { if (S.timeouts[0] <= 0 || !['live', 'dead', 'inbound'].includes(S.phase)) return false; if (S.phase === 'dead' && (S.next === 'end' || (S.next && S.next.ft))) return false; if (S.phase === 'live') return ball.state === 'held' && ball.holder.team === 0; return true; }
 function callTimeout(team) {
-  S.timeouts[team]--; sfx.whistle(); cast(['to_t'], { team, pri: 6, ttl: 2.5, then: [SIDE(['kto'], 0.85, { ttl: 1 })] }); let resume;
+  S.timeouts[team]--; sfx.whistle(); { const d = S.score[team] - S.score[1 - team], ok = () => S.phase === 'timeout'; cast(['to_t'], { team, pri: 6, ttl: 2.5, then: [() => { talk(S.quarter >= 4 && Math.abs(d) <= 6 ? ['toclose', 'to'] : d <= -9 ? ['tolead', 'to'] : 'to', { pri: 5, ok, wait: 0.3, gap: 400 }) || cast(['kto'], { side: true, pri: 6, ttl: 1 }); }] }); } let resume;
   if (S.phase === 'live') { const bp = ball.holder.pos; resume = { team: 0, kind: 'side', x: clamp(bp.x, -12, 12), z: (bp.z < 0 ? -1 : 1) * (HZ + 0.45), keepClock: true }; } else if (S.phase === 'inbound' && S.ib) resume = { team: S.ib.team, kind: S.ib.kind, x: S.ib.spot.x, z: S.ib.spot.z, keepClock: true }; else resume = S.next;
   S.toResume = resume; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; S.phase = 'timeout'; S.runClock = false; for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + 0.12);
   for (const t of [0, 1]) teams[t].forEach((p, i) => { const a = i / 5 * Math.PI * 2; p.huddle = V3((t === 0 ? -1 : 1) * 6.4 + Math.cos(a) * 0.95, 0, -(HZ + 0.6) + Math.sin(a) * 0.62); });
-  S.toTeam = team; S.showT = AUTO ? 0 : 6.6; document.body.classList.toggle('tshow', S.showT > 0); if (S.showT <= 0) openSubPanel(true);
+  S.toTeam = team; S.showB = VO.side.length ? 4.6 : 0; S.showT = AUTO ? 0 : 6.6 + S.showB; document.body.classList.toggle('tshow', S.showT > 0); if (S.showT <= 0) openSubPanel(true);
 }
 function updateHuddle(dt) {
   if (S.showT > 0) { S.showT -= dt; if (S.showT <= 0) { openSubPanel(true); document.body.classList.remove('tshow'); } }
@@ -116,16 +116,15 @@ function tipJump(c) { const n = c.team ? 'gt2' : 'gt1', off = db.by[n].i.off; ac
 function startQuarter() {
   placeTeams(); S.teamFouls = [0, 0]; S.pendingEnd = false; autoSubs(); if (S.quarter >= 5) { S.clock = Math.max(60, Math.round(S.qlen * 5 / 12)); startTipoff(true); cast(['ot'], { pri: 7.5, ttl: 2 }); return; }
   const team = S.quarter === 4 ? 1 - S.arrow : S.arrow; for (const p of players) { const dir = S.attack[p.team], sp = SPOTS[p.idx], w = toWorld(p.team, sp[0], sp[1]); setPos(p, p.team === team ? w.x * 0.3 : -dir * (3 + p.idx * 1.2), p.team === team ? w.z : (p.idx - 2) * 2.3, p.team === team ? Math.atan2(dir, 0) : Math.atan2(-dir, 0)); }
-  settle('ready'); S.clock = S.qlen; cast(['q' + S.quarter], { pri: 7, ttl: 2, flush: true }); startInbound({ team, kind: 'baseline', x: -S.attack[team] * (HX + 0.45), z: 1.9 });
+  settle('ready'); S.clock = S.qlen; { const q = S.quarter; if (!(TK.d = null, talk('pq' + q, { pri: 3, gap: 60, wait: 0.2 }))) cast(['q' + q], { pri: 7, ttl: 2, flush: true }); } startInbound({ team, kind: 'baseline', x: -S.attack[team] * (HX + 0.45), z: 1.9 });
 }
 function endQuarter() {
-  sfx.buzzer(); S.pendingEnd = false; S.pendingFT = null; S.phase = 'break'; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; ball.shot = null; const q = S.quarter, over = q >= 4 && S.score[0] !== S.score[1]; if (over) { const w = S.score[0] > S.score[1] ? 0 : 1; cast(['win_t'], { team: w, pri: 7, ttl: 3, then: [SIDE(['kw'], 1, { pri: 6, ttl: 2 }), [['grats_t'], { team: w, pri: 5, ttl: 8 }]] }); } else cast(['e' + Math.min(q, 4)], { pri: 7, ttl: 3, then: [SIDE(['kq'], q < 4 ? 0.8 : 0, { ttl: 2 })] }); if (q === 3) boothAhead();
-  if (over) {
+  sfx.buzzer(); S.pendingEnd = false; S.pendingFT = null; S.phase = 'break'; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; ball.shot = null; const q = S.quarter, over = q >= 4 && S.score[0] !== S.score[1]; if (over) {
     S.phase = 'over'; const win = S.score[0] > S.score[1]; $('brkTitle').textContent = win ? '勝利！' : '比賽結束'; $('brkBtn').textContent = '再來一場'; for (const p of teams[win ? 0 : 1]) emote(p, pick(['fist', 'clap', 'arms']), rand(0, 1.5));
     if (S.mode === 'series') { const sr = S.series; sr.wins[win ? 0 : 1]++; const done = sr.wins[0] >= 4 || sr.wins[1] >= 4; $('brkTitle').textContent = done ? (sr.wins[0] >= 4 ? '🏆 總冠軍！' : '系列賽落敗') : `第 ${sr.game} 戰${win ? '勝利' : '落敗'}`; $('brkBtn').textContent = done ? '開始新的系列賽' : `第 ${sr.game + 1} 戰`; S.seriesTxt = `　系列賽 ${TEAM_INFO[0].name} ${sr.wins[0]}:${sr.wins[1]} ${TEAM_INFO[1].name}`; if (done) S.series = { wins: [0, 0], game: 1 }; else sr.game++; store.set('series', S.series); }
     sfx.cheer(win ? 1 : 0.3); stage.cheer(win ? 1 : 0.3);
   } else { $('brkTitle').textContent = q === 2 ? '中場休息' : (q >= 4 ? '平手！進入延長賽' : QNAME(q) + '結束'); $('brkBtn').textContent = '繼續'; }
   $('brkSub').textContent = `${TEAM_INFO[0].name} ${S.score[0]} : ${S.score[1]} ${TEAM_INFO[1].name}` + (q === 2 && !over ? '　下半場交換場地' : '') + (over && S.seriesTxt ? S.seriesTxt : ''); S.seriesTxt = '';
-  if (over) { const all = [...roster[0], ...roster[1]].filter(p => p.st.sec > 0), gs = p => p.st.pts + p.st.reb * 1.2 + p.st.ast * 1.5 + (p.st.stl + p.st.blk) * 2 - p.st.tov + (p.team === (S.score[0] > S.score[1] ? 0 : 1) ? 4 : 0), mvp = all.sort((a, b) => gs(b) - gs(a))[0]; if (mvp) $('brkSub').textContent += `\n全場最佳：${TEAM_INFO[mvp.team].name} #${mvp.num} ${mvp.name}　${mvp.st.pts} 分 ${mvp.st.reb} 籃板 ${mvp.st.ast} 助攻`; }
-  boxTab = 0; renderBox(); setTimeout(() => $('brk').classList.add('show'), over && !AUTO ? 1800 : 0); for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + (q === 2 ? 0.5 : 0.2));
+  if (over) { const all = [...roster[0], ...roster[1]].filter(p => p.st.sec > 0), gs = p => p.st.pts + p.st.reb * 1.2 + p.st.ast * 1.5 + (p.st.stl + p.st.blk) * 2 - p.st.tov + (p.team === (S.score[0] > S.score[1] ? 0 : 1) ? 4 : 0), mvp = S.mvp = all.sort((a, b) => gs(b) - gs(a))[0]; if (mvp) $('brkSub').textContent += `\n全場最佳：${TEAM_INFO[mvp.team].name} #${mvp.num} ${mvp.name}　${mvp.st.pts} 分 ${mvp.st.reb} 籃板 ${mvp.st.ast} 助攻`; }
+  pbpBreak(); boxTab = 0; renderBox(); if (over) setTimeout(() => $('brk').classList.add('show'), AUTO ? 0 : 1800); else if (AUTO || MANUAL || !VO.side.length) showBreak(); else S.brkT = 6.5; for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + (q === 2 ? 0.5 : 0.2));
 }

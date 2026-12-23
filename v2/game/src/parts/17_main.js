@@ -32,7 +32,7 @@ function update(dt) {
     if (S.phase === 'live' && S.shotClock <= 0 && (ball.state === 'held' || ball.state === 'pass') && S.clock > 0) violation('24 秒違例'); checkViolations(dt); if (S.clock < 0) S.clock = 0;
   }
   if (ball.state === 'loose' && ctrl && ctrl.team === 0 && inp.mag < 0.12 && !ctrl.action) { let best = null, bd = 1e9; for (const p of teams[0]) { const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (d < bd) { bd = d; best = p; } } if (best && best !== ctrl && bd + 1.5 < hyp(ctrl.pos.x - ball.pos.x, ctrl.pos.z - ball.pos.z)) ctrl = best; }
-  if (S.phase !== 'replay' && S.phase !== 'timeout') { updateScreens(dt); updatePlayers(dt); updateBench(dt); updateReferee(dt); extras.update(dt, S.phase === 'break'); if (S.phase !== 'break' && S.phase !== 'over') stepBall(dt); }
+  if (S.phase === 'break') updateBreak(dt); if (S.phase !== 'replay' && S.phase !== 'timeout') { updateScreens(dt); updatePlayers(dt); updateBench(dt); updateReferee(dt); extras.update(dt, S.phase === 'break'); if (S.phase !== 'break' && S.phase !== 'over') stepBall(dt); }
   if (S.keepAfterFT && S.phase === 'ft' && S.ft && S.ft.keep && S.ft.stage === 'between' && S.ft.t > 1.0 && S.ft.k >= S.ft.n - 1) { const k = S.keepAfterFT; S.keepAfterFT = null; S.ft = null; for (const p of players) p.ftSpot = null; startInbound({ team: k.team, kind: 'side', x: k.x, z: -(HZ + 0.45), keepClock: true }); } // 罰完技術犯規後由原進攻方邊線發球
   clearInp();
 }
@@ -58,7 +58,7 @@ async function boot() {
   try {
     const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(async n => { CH[n] = await loadChar('', n, get); }), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); })]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of players) attach(p); for (const r of staff) if (CH[r.model]) attachStaff(r); const env = stage.env; scene.environment = env;
-    applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth(false)); document.body.classList.add('ready'); if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
+    applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth()); document.body.classList.add('ready'); if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
     for (const n of rest) { try { CH[n] = await loadChar('', n, get); for (const t of [0, 1]) for (const p of roster[t]) if (p.model === n) { attach(p); if (!p.onCourt) p.chair = -1; } for (const s of staff) if (s.model === n) attachStaff(s); if (S.colors[0] !== 0 || S.colors[1] !== 1) applyTeamColors(); } catch (e) { console.warn(e); } if (!params.has('fast')) await new Promise(r => setTimeout(r, 30)); }
     window.__loaded = true;
   } catch (e) { console.error(e); $('ldtxt').textContent = '載入失敗，請檢查網路後重新整理（' + (e.message || e) + '）'; }

@@ -5,6 +5,7 @@ import { MoDB } from './mocap.js';
 import { buildSets } from './animator.js';
 import { Actor } from './actor.js';
 import { loadChar, charMaterial } from './chars.js';
+import { makeSuit, makeHeadset } from './suit.js';
 import { ATTR, ARCH, ROSTER, CITY, topRatings, numberTexture } from './roster.js';
 import { buildStage, STAGE_FILES } from './stage.js';
 import { initAudio, sfx, setMuted, loadSounds, audioSleep } from './audio.js';
@@ -172,96 +173,133 @@ function readInput(dt) {
   const m = hyp(x, z); if (m > 1) { x /= m; z /= m; } inp.x = x; inp.z = z; inp.mag = Math.min(1, m); inp.sprintHeld = inp.b3 || keys.ShiftLeft || keys.KeyL; inp.idleT = inp.mag < 0.15 ? inp.idleT + dt : 0;
 }
 
-// ================= 轉播台：三位主播（A、C、D）的錄音 =================
-// 每場輪流由一位播球，另外兩位在旁邊接話、驚呼。語音檔在背景慢慢載，還沒載到就先只出字幕。
+// ================= 轉播台：三個人同一場一起播 —— A 主播明峰、C 來賓阿翔（退役球員）、D 球評雅琪 =================
+// 主播負責播球；來賓跟主播一來一往聊天（talk），出手、得分、犯規時主播直接插進來喊，兩位來賓跟著叫（yell），喊完再把話接回去。
+// 語音檔在背景慢慢載，還沒載到就先只出字幕。
 // cast(['in3:p', 'in3b:p', 'in3'], { p, pri, ttl, then }) 從幾種說法裡挑一句：「:p」＝喊球員名字、「_t」＝喊隊名、其餘＝一般台詞（挑最近沒講過的）
 import VT from './voice.json';
 import { voice } from './audio.js';
-const BOOTH = VT.v.length ? VT.v : ['A'], VTXT = {}, VVAR = {}, PID = {};
-VT.n.forEach((x, i) => { PID[x] = i; for (const k in VT.N) VTXT[k + ':' + i] = VT.N[k].replace('{n}', x); });
+const CREW = { A: ['明峰', '#ffd34d', 0], C: ['阿翔', '#86d8ff', -0.34], D: ['雅琪', '#ffabcb', 0.34] }, VTXT = {}, VVAR = {}, PID = {}, TD = VT.talk || { D: [], B: {}, Y: {}, W: {}, U: [] };
+VT.n.forEach((x, i) => { PID[x] = i; for (const k in VT.N) VTXT[k + ':' + i] = VT.N[k].replace('{n}', x); for (const k in TD.W) VTXT[k + ':' + i] = TD.W[k][1].replace('{n}', x); });
 for (const k in VT.T) VT.t.forEach((x, i) => { VTXT[k + '_t' + i] = VT.T[k].replace('{t}', x); });
+TD.U.forEach((y, k) => VT.t.forEach((x, i) => { VTXT[`up${k + 1}_t${i}`] = y.replace('{t}', x); }));
 for (const k in VT.G) VVAR[k] = VT.G[k].map((x, i) => { VTXT[k + '.' + i] = x; return k + '.' + i; });
-const VO = { main: BOOTH[0], side: [], P: {}, want: [], busy: false, fail: 0 };
-// 語音包：X_s＝接話與比數、X_g＝一般台詞、X_n＝喊名字；A_t＝教學
+const TALKS = {}; for (const [id, ctx, ts] of TD.D) (TALKS[ctx] = TALKS[ctx] || []).push({ id, ctx, t: ts.map(([v, ov, x], i) => { const k = `T${id}.${i}`; VTXT[k] = x; return [v, ov, k]; }) });
+const VO = { main: 'A', side: ['C', 'D'], P: {}, want: [], busy: false, fail: 0, any: false };
+// 語音包：X_g＝播球、X_s＝短評、X_n＝喊名字、X_d＝對話（球賽中）、X_e＝對話（節間、暫停、介紹球員）、X_w＝來賓喊名字與比數；A_t＝教學
 async function voLoad(...fs) {
-  for (const f of fs) if (!VO.P[f] && !VO.want.includes(f)) VO.want.push(f);
+  for (const f of fs) if (!VO.P[f] && !VO.want.includes(f) && VT.f && VT.f.includes(f)) VO.want.push(f);
   if (VO.busy || !SET.voice || (MANUAL && !params.has('vo'))) return; VO.busy = true;
   while (VO.want.length) {
     const f = VO.want[0], u = `vo${f}.bin`;
-    try { const r = await fetch('assets/' + u + (__VER__[u] ? '?v=' + __VER__[u] : '')); if (!r.ok) throw new Error(u); const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true); VO.P[f] = { ix: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n }; VO.want.shift(); }
+    try { const r = await fetch('assets/' + u + (__VER__[u] ? '?v=' + __VER__[u] : '')); if (!r.ok) throw new Error(u); const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true); VO.P[f] = { ix: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n }; VO.any = true; VO.want.shift(); }
     catch (e) { if (++VO.fail > 8) { VO.want.length = 0; break; } VO.want.push(VO.want.shift()); await new Promise(q => setTimeout(q, 2500)); }
   }
   VO.busy = false;
 }
-function voFind(v, key) { for (const s of ['s', 'g', 'n', 't']) { const P = VO.P[v + '_' + s]; if (P && P.ix[key]) return { P, c: P.ix[key] }; } return null; }
+function voFind(v, key) { for (const s of ['g', 's', 'd', 'n', 'e', 'w', 't']) { const P = VO.P[v + '_' + s]; if (P && P.ix[key]) return { P, c: P.ix[key] }; } return null; }
 async function sndLoad() { // 現場音效（真人觀眾、拍球、球鞋、喇叭）
   if (MANUAL && !params.has('vo')) return; const u = 'snd.bin';
   for (let k = 0; k < 5; k++) { try { const r = await fetch('assets/' + u + (__VER__[u] ? '?v=' + __VER__[u] : '')); if (r.ok) { loadSounds(await r.arrayBuffer()); return; } } catch (e) { } await new Promise(q => setTimeout(q, 2500)); }
 }
-// 排班：設定裡固定誰播就誰播，不然每場輪流
-function booth(next) {
-  let i = BOOTH.indexOf(SET.caster); if (i < 0) { i = store.get('booth', 0) % BOOTH.length; if (next) store.set('booth', i + 1); }
-  VO.main = BOOTH[i]; VO.side = VT.sv.filter(v => v !== VO.main); voLoad(VO.main + '_g', VO.main + '_s', ...VO.side.map(v => v + '_s'), VO.main + '_n');
-}
-function boothAhead() { if (BOOTH.includes(SET.caster)) return; const v = BOOTH[store.get('booth', 0) % BOOTH.length]; voLoad(v + '_g', v + '_n'); } // 先把下一場的主播載好
+// 誰坐在轉播台：平常三個人一起，設定可以改成只有主播
+function booth(solo) { VO.side = solo || SET.caster === 'A' ? [] : ['C', 'D']; voLoad('A_g', 'A_d', 'C_d', 'D_d', 'A_s', 'C_s', 'D_s', 'A_n', 'A_e', 'C_e', 'D_e', 'A_w', 'C_w', 'D_w'); }
 
-const CA = { t: 0, cur: null, q: [], free: 0, hist: [], who: 0, cd: {}, duck: 0 };
-function castReset() { if (CA.cur && CA.cur.h) voice.stop(CA.cur.h); CA.cur = null; CA.q.length = 0; CA.cd = {}; CA.free = CA.t; voice.duck(false); }
+const CA = { t: 0, cur: null, q: [], fx: [], free: 0, hist: [], who: 0, cd: {}, duck: 0 };
+// ---------- 開口、閉嘴（每個人一條聲道，可以疊在一起） ----------
+const SP = { A: null, C: null, D: null }, speaking = v => SP[v] && SP[v].end > CA.t ? SP[v] : null, anyone = () => speaking('A') || speaking('C') || speaking('D');
+const later = (s, fn) => CA.fx.push([CA.t + s, fn]);
+const clipDur = (v, k) => { const c = voFind(v, k); return c ? c.c[2] / 1000 : 0.4 + (VTXT[k] || '').length * 0.165; };
+function subtitle(v, t, sec) { const el = $('sub'), c = CREW[v]; el.textContent = t; if (c && VO.side.length) { const b = document.createElement('b'); b.textContent = c[0]; b.style.color = c[1]; el.prepend(b); } el.className = 'show'; clearTimeout(say.t); say.t = setTimeout(() => { if (S.tut && S.tut.text) el.textContent = S.tut.text; else el.className = ''; }, sec * 1000); }
+function hush(v, t = 0.07) { const s = SP[v]; if (s && s.h && s.end > CA.t) voice.stop(s.h, t); SP[v] = null; }
+function utter(v, key, o = {}) {
+  const c = voFind(v, key), txt = o.txt || VTXT[key] || '', dur = clipDur(v, key); hush(v, 0.05); let h = null; if (c && SET.voice && !muted && (!MANUAL || params.has('vo'))) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]), o.gain || 1, CREW[v][2]);
+  SP[v] = { key, h, t0: CA.t, end: CA.t + dur, dur }; if (!CA.duck) { CA.duck = 1; voice.duck(true); } if (o.sub !== false) { subtitle(v, txt, dur + 0.5); (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} [${v}] ${txt}`); } if (window.__cast) window.__cast.push([CA.t, v, key, dur, txt || '♪' + key]); return dur;
+}
+function castReset() { for (const v in SP) hush(v); CA.cur = null; CA.q.length = CA.fx.length = 0; CA.cd = {}; CA.free = CA.t; CA.duck = 0; TK.d = null; TK.last = {}; voice.duck(false); }
 function cast(list, o = {}) {
   if ($('title').classList.contains('show') || (o.pr != null && Math.random() > o.pr) || ((o.pri || 1) < 3 && ['timeout', 'break', 'over', 'intro', 'replay'].includes(S.phase))) return null;
   if (o.cd) { const c = o.cdk || list[0]; if ((CA.cd[c] || 0) > CA.t) return null; CA.cd[c] = CA.t + o.cd; }
   if (o.flush) CA.q.length = 0; const L = { list, o, t0: CA.t, pri: o.pri || 1, ttl: o.ttl ?? 0.6 }; CA.q.push(L); return L;
 }
 function castPick(L, v) {
-  const has = VO.P[v + '_g'], all = [];
-  for (const k of L.list) { const ks = k.endsWith(':p') ? (L.o.p && PID[L.o.p.name] != null ? [k.slice(0, -1) + PID[L.o.p.name]] : []) : k.endsWith('_t') ? [k + (L.o.team || 0)] : VVAR[k] || (VTXT[k] || k.startsWith('tut') ? [k] : []), ok = has || L.o.v ? ks.filter(x => voFind(v, x)) : ks; if (ok.length) all.push(ok); }
+  const all = [];
+  for (const k of L.list) { const ks = k.endsWith(':p') ? (L.o.p && PID[L.o.p.name] != null ? [k.slice(0, -1) + PID[L.o.p.name]] : []) : k.endsWith('_t') ? [k + (L.o.team || 0)] : VVAR[k] || (VTXT[k] || k.startsWith('tut') ? [k] : []), ok = VO.any && VO.P[VO.main + '_g'] || L.o.v ? ks.filter(x => voFind(v, x)) : ks; if (ok.length) all.push(ok); }
   if (!all.length) return null; const fresh = all.map(a => a.filter(x => !CA.hist.includes(x))).filter(a => a.length); if (fresh.length) return pick(pick(fresh));
   let best = null, b = 1e9; for (const x of all.flat()) { const i = CA.hist.lastIndexOf(x); if (i < b) { b = i; best = x; } } return best;
 }
-function subtitle(t, sec) { const el = $('sub'); el.textContent = t; el.className = 'show'; clearTimeout(say.t); say.t = setTimeout(() => { if (S.tut && S.tut.text) el.textContent = S.tut.text; else el.className = ''; }, sec * 1000); }
 function castStart(L) {
-  let v = L.o.v || VO.main; if (L.o.side) { const s = VO.side.filter(x => VO.P[x + '_s']); if (s.length) v = s[L.o.who != null ? L.o.who % s.length : CA.who++ % s.length]; else if (VO.P[VO.main + '_g']) return false; }
-  const key = castPick(L, v); if (!key) return false; const c = voFind(v, key), txt = L.o.txt || VTXT[key], dur = c ? c.c[2] / 1000 : 0.45 + txt.length * 0.17;
-  let h = null; if (c && SET.voice && !muted && (!MANUAL || params.has('vo'))) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]));
-  CA.cur = { L, key, v, t0: CA.t, end: CA.t + dur, h, pri: L.pri }; CA.hist.push(key); if (CA.hist.length > 60) CA.hist.shift(); if (!CA.duck) { CA.duck = 1; voice.duck(true); }
-  subtitle(txt, dur + 0.5); (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} [${v}] ${txt}`); if (window.__cast) window.__cast.push([CA.t, v, key, dur]);
-  if (!c && VO.fail > 8 && !VO.P[VO.main + '_g']) robot(txt); return true;
+  let v = L.o.v || VO.main, key = null; if (L.o.side) { const W = VO.side.slice(); if (!W.length) return false; if (L.o.who == null ? CA.who++ % 2 : L.o.who) W.reverse(); for (const x of W) { if (speaking(x)) continue; key = castPick(L, x); if (key) { v = x; break; } } } else key = castPick(L, v); if (!key) return false;
+  const dur = utter(v, key, { txt: L.o.txt }); CA.cur = { L, key, v, t0: CA.t, end: CA.t + dur, pri: L.pri }; CA.hist.push(key); if (CA.hist.length > 60) CA.hist.shift(); if (L.o.yell) yell(L.o.yell, L.o.ypr); if (!voFind(v, key) && VO.fail > 8 && !VO.any) robot(L.o.txt || VTXT[key]); return true;
+}
+// 主播在喊的同時，旁邊兩位跟著叫：yes 進球、wow 灌籃火鍋、no 沒進、up 出手
+function yell(k, pr = 0.85) { let d = rand(0.12, 0.4); for (const v of Math.random() < 0.5 ? VO.side : VO.side.slice().reverse()) { const n = ((TD.Y[k] || {})[v] || []).length, ks = []; for (let i = 0; i < n; i++) if (voFind(v, `Ty_${k}.${i}`)) ks.push(`Ty_${k}.${i}`); if (!ks.length || Math.random() > pr) continue; const key = ks.length > 1 ? pick(ks.filter(x => x !== yell['l' + v])) : ks[0]; yell['l' + v] = key; later(d, () => utter(v, key, { gain: 0.62, sub: false })); d += rand(0.1, 0.45); } }
+// 附和：0 嗯、對…  1 笑
+const LAUGH = /哈哈/; function backch(v, laugh) { const L = (TD.B[v] || []).map((t, i) => [t, `Tb.${i}`]).filter(([t, k]) => LAUGH.test(t) === !!laugh && k !== backch['l' + v] && voFind(v, k)); if (!L.length || speaking(v)) return; const k = pick(L)[1]; backch['l' + v] = k; utter(v, k, { gain: laugh ? 0.62 : 0.5, sub: false }); }
+
+// ---------- 三人對話 ----------
+const TK = { d: null, i: 0, at: 0, end: 0, v: null, cut: 0, until: 0, pri: 0, ok: null, then: null, last: {}, seen: store.get('tkseen', []) };
+const talkDur = d => d.t.reduce((s, [v, , k]) => s + clipDur(v, k) + 0.12, 0), talkable = d => VO.any && VO.P.A_g ? d.t.every(([v, , k]) => voFind(v, k)) : true;
+// 起一段對話。ctx＝場合；pr 機率；max 最多幾秒；gap 同一段至少隔幾秒才能再講；ok() 變成 false 就不講了；wait 停多久才開口
+function talk(ctx, o = {}) {
+  if (!VO.side.length || (TK.d && (o.pri || 0) <= TK.pri && !TK.until) || (o.pr != null && Math.random() > o.pr) || $('title').classList.contains('show')) return false;
+  const L = []; for (const c of [].concat(ctx)) for (const d of TALKS[c] || []) if (CA.t - (TK.last[d.id] ?? -1e9) > (o.gap ?? 200) && talkable(d) && !(o.max && talkDur(d) > o.max) && !(o.id && d.id !== o.id)) L.push(d);
+  if (!L.length) return false; const nw = L.filter(d => !TK.seen.includes(d.id)), d = nw.length ? pick(nw) : L.sort((a, b) => TK.seen.lastIndexOf(a.id) - TK.seen.lastIndexOf(b.id))[0];
+  TK.seen.push(d.id); if (TK.seen.length > 100) TK.seen.shift(); store.set('tkseen', TK.seen); TK.last[d.id] = CA.t; Object.assign(TK, { d, i: 0, at: CA.t + (o.wait ?? 0.12), end: 0, v: null, cut: 0, until: 0, rep: -1, pri: o.pri || 0, ok: o.ok || null, then: o.then || null }); return true;
+}
+function endTalk() { const f = TK.then, done = TK.d && TK.i >= TK.d.t.length; TK.d = null; TK.v = null; TK.until = 0; TK.then = null; CA.free = CA.t; if (f && done) f(); }
+function cutTalk() { // 主播插進來：正在講的人收聲；沒講到一半的那句等一下重講，否則接下一句
+  const T = TK; for (const v of VO.side.concat('A')) { const s = speaking(v); if (!s || !s.key.startsWith('T' + T.d.id + '.')) continue; if (v === T.v && (CA.t - s.t0) / s.dur < 0.55 && T.rep !== T.i) { T.rep = T.i; T.i--; } hush(v, v === 'A' ? 0.06 : 0.26); }
+  T.v = null; T.until = CA.t + 8.5; if (++T.cut > 2 || T.i >= T.d.t.length) endTalk();
+}
+function talkTick() {
+  const T = TK; if (!T.d) return; if (T.ok && !T.ok()) { if (!speaking(T.v || 'A') || CA.t > T.end) endTalk(); return; }
+  if (T.until) { if (CA.t > T.until) { endTalk(); return; } if (CA.cur || CA.q.length || anyone() || CA.t - CA.free < 0.5 || ball.state === 'shot') return; T.until = 0; T.at = CA.t + rand(0.05, 0.3); }
+  if (CA.t < T.at || CA.cur) return; if (T.i >= T.d.t.length) { endTalk(); return; }
+  const [v, , k] = T.d.t[T.i], s = speaking(v); if (s) { T.at = s.end + 0.06; return; } const dur = utter(v, k), nx = T.d.t[++T.i], o = ['A', 'C', 'D'].filter(x => x !== v && (!nx || x !== nx[0])); T.v = v; T.end = CA.t + dur; T.at = T.end + (nx ? nx[1] ? -Math.min(0.32, dur * 0.16) : rand(0.03, 0.24) : 0.1);
+  if (LAUGH.test(VTXT[k])) { if (o.length && Math.random() < 0.7) later(rand(0.12, 0.35), () => backch(pick(o), true)); } else if (dur > 2 && o.length && Math.random() < 0.36) later(dur * rand(0.55, 0.86), () => backch(pick(o), false));
 }
 function castTick(dt) {
-  if (S.paused) { if (CA.cur) { if (CA.cur.h) voice.stop(CA.cur.h); CA.cur = null; CA.q.length = 0; } return; }
+  if (S.paused) { if (CA.cur || TK.d || anyone()) { for (const v in SP) hush(v); CA.cur = null; CA.q.length = CA.fx.length = 0; TK.d = null; } return; }
   CA.t += S.slowmo > 0 && !MANUAL ? dt / 0.4 : dt;   // 慢動作時語音照正常速度播
+  for (let i = CA.fx.length - 1; i >= 0; i--) if (CA.t >= CA.fx[i][0]) CA.fx.splice(i, 1)[0][1]();
   const Q = CA.q; for (let i = Q.length - 1; i >= 0; i--) if (CA.t - Q[i].t0 > Q[i].ttl) Q.splice(i, 1);
   const c = CA.cur; let n = null; for (const L of Q) if (!n || L.pri > n.pri) n = L;
   if (c) {
     const left = c.end - CA.t, done = left <= (c.L.o.then ? 0.1 : 0);
-    if (done) { CA.cur = null; CA.free = CA.t; for (const [l, o] of c.L.o.then || []) cast(l, o); return; }
-    if (n && n.pri > c.pri && left > 0.28) { if (c.h) voice.stop(c.h); CA.cur = null; CA.free = CA.t - 9; if (window.__cast) window.__cast[window.__cast.length - 1][3] = CA.t - c.t0; } else return;
+    if (done) { CA.cur = null; CA.free = CA.t; for (const x of c.L.o.then || []) if (typeof x === 'function') x(); else cast(x[0], x[1]); return; }
+    if (n && n.pri > c.pri && left > 0.28) { hush(c.v); CA.cur = null; CA.free = CA.t - 9; if (window.__cast) window.__cast.push([CA.t, c.v, '--', 0, '（被打斷）']); } else return;
   }
-  if (CA.duck && !CA.cur && !Q.length && CA.t - CA.free > 0.35) { CA.duck = 0; voice.duck(false); }
-  if (!n) return; const idle = CA.t - CA.free; if (idle < (n.pri <= 1 ? 0.8 : n.pri === 2 ? 0.35 : 0) || (n.pri <= 2 && CA.t - n.t0 < 0.1)) return;
-  Q.splice(Q.indexOf(n), 1); castStart(n);
+  if (CA.duck && !anyone() && !Q.length && CA.t - CA.free > 0.35 && (!TK.d || TK.until)) { CA.duck = 0; voice.duck(false); }
+  const T = TK.d && !TK.until; if (!n) { talkTick(); return; }
+  if (T) { const mid = CA.t < TK.end - 0.12; if (n.pri < 3 || n.o.ins) { if (n.pri < 3 || mid) { talkTick(); return; } } else cutTalk(); } // 聊天中：小事不插嘴；罰球進不進在句子中間插一句；大事直接打斷
+  const idle = CA.t - CA.free; if (!T && (idle < (n.pri <= 1 ? 0.8 : n.pri === 2 ? 0.35 : 0) || (n.pri <= 2 && CA.t - n.t0 < 0.1))) return;
+  Q.splice(Q.indexOf(n), 1); if (!castStart(n)) for (const x of n.o.then || []) if (typeof x === 'function') x();
 }
-const SIDE = (list, pr, o) => [list, { side: true, pr, pri: 3, ttl: 0.5, ...o }];
+const SIDE = (list, pr, o) => [list, { side: true, pr, pri: 3, ttl: 0.5, ...o }], CHAT = (ctx, pr, o) => () => talk(ctx, { pr, pri: 2, ...o });
 
 // ---------- 什麼時候講什麼 ----------
-// 重要程度：1 傳導球權、2 招式與比數、3 出手與接話、4 籃板犯規、5 沒進與抄截、6 得分與火鍋、7 節次與勝負
-const PB = { hot: {}, p10: {}, fillT: 0, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0 };
-function pbpReset() { castReset(); PB.hot = {}; PB.p10 = {}; PB.fillT = CA.t + 6; PB.last10 = false; PB.ten = PB.run = PB.close = -99; PB.shot = null; PB.ibn = 0; PB.sc = false; }
+// 重要程度：1 傳導球權、2 招式與比數、3 出手與短評、4 籃板犯規、5 沒進與抄截、6 得分與火鍋、7 節次與勝負
+const PB = { hot: {}, fillT: 0, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0, cold: 0, pf: {}, up: 0 };
+const NAMED1 = (v, k, p, pr, o) => [[k + ':p'], { v, p, pr, pri: 3, ttl: 0.6, ...o }];   // 來賓喊球員名字
+function pbpReset() { castReset(); PB.hot = {}; PB.p10 = {}; PB.pf = {}; PB.fillT = CA.t + 6; PB.last10 = false; PB.ten = PB.run = PB.close = PB.up = -99; PB.shot = null; PB.ibn = PB.cold = 0; PB.sc = false; }
 function pbpShotUp(p, three) { // 起跳就先喊人，球進或沒進再接下一句
-  cast(three ? ['up3:p'] : ['up2:p', 'pull'], { p, pri: 3, ttl: 0.22, pr: three ? 0.85 : 0.62 });
+  cast(three ? ['up3:p'] : ['up2:p', 'pull'], { p, pri: 3, ttl: 0.22, pr: three ? 0.85 : 0.62, yell: three && nearestOpp(p)[1] > 1.6 ? 'up' : null, ypr: 0.22 });
 }
+// 進球後：主播喊 → 兩位來賓跟著叫 → 接著討論剛剛那一球（或主播點名問他們）
+function pbpAfter(p, ctx, pr, o = {}) { return () => { if (p && Math.random() < 0.16 && cast(['ask:p'], { p, pri: 3, ttl: 0.8, cd: 50, cdk: 'ask', then: [CHAT(ctx === 'a3' ? ['ans3', 'ans'] : ctx === 'adunk' ? ['ansd', 'ans'] : ['ans'], 1, { gap: 300 })] })) return; if (talk(ctx, { pr, pri: 2, ...o })) return; if (o.side) cast(o.side, { side: true, p, pri: 3, ttl: 0.6 }); }; }
 function pbpScore(team, p, pts, sh, andOne, passer) {
-  PB.shot = null; if (S.phase === 'ft') return; const k = sh ? sh.kind : 'jump', oth = 1 - team, d1 = S.score[team] - S.score[oth], d0 = d1 - pts, late = S.quarter >= 4 && S.clock < 1.5 && d0 <= 0 && d1 > 0; let L, side = null, spr = 0.3, x = false;
+  PB.shot = null; PB.cold = 0; if (S.phase === 'ft') return; const k = sh ? sh.kind : 'jump', oth = 1 - team, d1 = S.score[team] - S.score[oth], d0 = d1 - pts, late = S.quarter >= 4 && S.clock < 1.5 && d0 <= 0 && d1 > 0; let L, ctx = null, side = null, pr = 0.5, x = null;
   const far = p && sh && pts === 3 && hyp((p.shotX ?? p.pos.x) - basketX(team), p.shotZ ?? p.pos.z) > 8.6;
   if (p) PB.hot[p.name] = (PB.hot[p.name] || 0) + 1;
-  if (late) { L = ['win3']; side = ['wow']; spr = 1; x = true; } else if (sh && sh.buzzer) { L = ['buzz']; side = ['wow']; spr = 0.9; x = true; } else if (andOne) { L = ['and1']; side = ['ka', 'wow']; spr = 0.6; x = true; }
-  else if (pts === 3) { L = far ? ['deep', 'in3:p', 'in3b:p'] : ['in3:p', 'in3b:p', 'in3']; side = ['k3', 'k3', 'wow']; spr = 0.42; x = true; }
+  if (late) { L = ['win3']; side = ['cwow:p', 'wow']; x = 'wow'; } else if (sh && sh.buzzer) { L = ['buzz']; side = ['cwow:p', 'wow']; x = 'wow'; } else if (andOne) { L = ['and1']; ctx = 'aand1'; side = ['ka', 'wow']; pr = 0.65; x = 'wow'; }
+  else if (pts === 3) { L = far ? ['deep', 'in3:p', 'in3b:p'] : ['in3:p', 'in3b:p', 'in3']; ctx = 'a3'; side = far ? ['cwow:p'] : ['k3', 'cgo:p', 'dsm:p']; pr = 0.55; x = 'yes'; }
   else if (k === 'dunk') { L = null; }
-  else if (k === 'layup') { L = p && p.reverse ? ['rev'] : p && p.act && p.act.name === 'gl2' ? ['euro'] : p && p.clutched ? ['clu'] : sh && sh.cd != null && sh.cd < 0.75 ? ['tough', 'lay:p'] : ['lay:p', 'lay:p', 'lay']; side = ['kl']; spr = 0.22; }
-  else if (k === 'hook') L = ['hook']; else L = p && p.fade ? ['fade'] : sh && sh.float ? ['float'] : p && p.openT > 0 ? ['step', 'in2:p'] : ['in2:p', 'in2:p', 'in2'];
-  const st = pbpStatus(team, d0, d1), hot = p && PB.hot[p.name] >= 3 && p.st.pts >= 9;
-  const then = []; if (hot && Math.random() < 0.75) { then.push(SIDE(['hot:p'], 1, { p, cd: 45, cdk: 'hot' })); PB.hot[p.name] = 0; } else if (side) then.push(SIDE(side, spr)); else if (passer) then.push(SIDE(['kp'], 0.25)); if (st) then.push([st, { team, pri: 2, ttl: 4.5 }]);
-  if (L) cast(L, { p, team, pri: x ? 6 : 5.5, ttl: 1.3, then }); else for (const [l, o] of then) if (!o.side) cast(l, { ...o, ttl: 6 });
+  else if (k === 'layup') { const cl = p && p.clutched; L = p && p.reverse ? ['rev'] : p && p.act && p.act.name === 'gl2' ? ['euro'] : cl ? ['clu'] : sh && sh.cd != null && sh.cd < 0.75 ? ['tough', 'lay:p'] : ['lay:p', 'lay:p', 'lay']; ctx = cl ? 'aclu' : 'alay'; side = ['kl', 'cgo:p', 'dsm:p']; pr = cl ? 0.8 : 0.36; x = cl || L[0] === 'rev' || L[0] === 'euro' ? 'yes' : null; }
+  else if (k === 'hook') L = ['hook']; else { L = p && p.fade ? ['fade'] : sh && sh.float ? ['float'] : p && p.openT > 0 ? ['step', 'in2:p'] : ['in2:p', 'in2:p', 'in2']; ctx = 'amid'; pr = 0.3; side = ['cgo:p', 'dsm:p']; }
+  const st = pbpStatus(team, d0, d1), hot = p && PB.hot[p.name] >= 3 && p.st.pts >= 9, then = [];
+  if (hot && Math.random() < 0.75) { then.push([['hot:p'], { p, pri: 4, ttl: 0.6, cd: 45, cdk: 'hot', yell: 'yes', ypr: 0.4, then: [Math.random() < 0.5 ? NAMED1('C', 'chot', p) : NAMED1('D', 'dhot', p)] }]); PB.hot[p.name] = 0; } else if (ctx) then.push(pbpAfter(p, ctx, pr, { side: Math.random() < 0.55 ? side : null })); else if (side) then.push(SIDE(side, 1, { p })); else if (passer) then.push(SIDE(['kp'], 0.25)); if (st) then.unshift([st, { team, pri: 3.5, ttl: 4.5 }]);
+  if (L) cast(L, { p, team, pri: x ? 6 : 5.5, ttl: 1.3, then, yell: x, ypr: x === 'wow' ? 1 : 0.7 }); else if (st) cast(st, { team, pri: 2, ttl: 6 });
 }
 // 比數變化：追平、超前、拉開、追近
 function pbpStatus(team, d0, d1) {
@@ -270,19 +308,19 @@ function pbpStatus(team, d0, d1) {
   if (S.clutch && d1 < 0 && d1 >= -3 && g - PB.close > 40) { PB.close = g; return ['close']; } if (d0 <= -8 && d1 >= -6 && g - PB.close > 60) { PB.close = g; return ['back']; } return null;
 }
 function pbpDunk(p, made, oop) {
-  PB.shot = null; if (!made) { cast(['dmiss'], { pri: 5, ttl: 0.8 }); return; } const st = p.dunk && VVAR['d_' + p.dunk.style] ? 'd_' + p.dunk.style : null;
-  cast(oop ? ['oop'] : st ? [st, st, 'dunk:p'] : ['dunk:p'], { p, pri: 6, ttl: 0.8, then: [SIDE(['kd', 'wow'], 0.8, { ttl: 1 })] });
+  PB.shot = null; if (!made) { cast(['dmiss'], { pri: 5, ttl: 0.8, yell: 'no' }); return; } const st = p.dunk && VVAR['d_' + p.dunk.style] ? 'd_' + p.dunk.style : null;
+  cast(oop ? ['oop'] : st ? [st, st, 'dunk:p'] : ['dunk:p'], { p, pri: 6, ttl: 0.8, yell: 'wow', ypr: 1, then: [Math.random() < 0.3 ? NAMED1('C', 'cwow', p) : pbpAfter(p, oop ? 'aoop' : 'adunk', 0.8, { side: ['kd', 'wow'] })] });
 }
-function pbpBlock(q) { PB.shot = null; cast(['blk:p', 'blk:p', 'blk'], { p: q, pri: 6, ttl: 0.6, then: [SIDE(['kb', 'wow'], 0.55)] }); }
-function pbpSteal(q, pass) { cast(pass ? ['int', 'stl:p'] : ['stl:p', 'stl:p', 'stl'], { p: q, pri: 5, ttl: 0.7, then: [SIDE(['ks'], 0.35)] }); }
-function pbpRebound(p, off) { if (PB.shot) pbpMiss(); if (off) cast(['oreb:p', 'oreb:p', 'oreb'], { p, pri: 4, ttl: 1.3, pr: 0.9, then: [SIDE(['ko'], 0.25)] }); else cast(['reb:p', 'reb:p', 'reb'], { p, pri: 4, ttl: 1.3, pr: 0.7 }); }
+function pbpBlock(q) { PB.shot = null; cast(['blk:p', 'blk:p', 'blk'], { p: q, pri: 6, ttl: 0.6, yell: 'wow', ypr: 0.8, then: [pbpAfter(null, 'ablk', 0.55, { side: ['kb', 'wow'] })] }); }
+function pbpSteal(q, pass) { cast(pass ? ['int', 'stl:p'] : ['stl:p', 'stl:p', 'stl'], { p: q, pri: 5, ttl: 0.7, then: [pbpAfter(null, pass ? ['ato', 'astl'] : 'astl', 0.4, { side: Math.random() < 0.5 ? ['ks'] : null })] }); }
+function pbpRebound(p, off) { if (PB.shot) pbpMiss(); if (off) cast(['oreb:p', 'oreb:p', 'oreb'], { p, pri: 4, ttl: 1.3, pr: 0.9, then: [pbpAfter(null, 'aoreb', 0.3, { side: Math.random() < 0.3 ? ['ko'] : null })] }); else cast(['reb:p', 'reb:p', 'reb'], { p, pri: 4, ttl: 1.3, pr: 0.7 }); }
 function pbpFoul(def, kind, bonus) {
-  const n = def.st.pf, type = { shoot: ['fshot'], charge: ['foff'], reach: ['freach'], loose: ['floose'], block: ['fblock'] }[kind] || ['freach'], then = n >= 6 ? [[['f6'], { pri: 4, ttl: 2 }]] : [[['foul:p'], { p: def, pri: 4.5, ttl: 1, pr: 0.7 }], n === 5 ? [['f5'], { pri: 3, ttl: 3 }] : bonus ? [['bonus'], { pri: 3, ttl: 3 }] : SIDE(['kf'], 0.35, { ttl: 2.6, cd: 20 })];
+  const n = def.st.pf, type = { shoot: ['fshot'], charge: ['foff'], reach: ['freach'], loose: ['floose'], block: ['fblock'] }[kind] || ['freach'], tk = CHAT('afoul', 0.55, { side: ['kf'] }), then = n >= 6 ? [[['f6'], { pri: 4, ttl: 2 }]] : [[['foul:p'], { p: def, pri: 4.5, ttl: 1, pr: 0.7, then: n === 5 ? [[['f5'], { pri: 3, ttl: 3, then: [CHAT('af5', 0.8)] }]] : n === 4 ? [NAMED1('D', 'dfoul', def, 0.8)] : bonus ? [[['bonus'], { pri: 3, ttl: 3 }]] : [tk] }]];
   cast(type, { pri: kind === 'shoot' && ball.state === 'shot' ? 4 : 5, ttl: 1.2, then });
 }
 function pbpViolation(t) {
   const k = /24/.test(t) ? 'v24' : /8 秒/.test(t) ? 'v8' : /回場/.test(t) ? 'vback' : /背身/.test(t) ? 'v5p' : /3 秒/.test(t) ? 'v3' : /5 秒/.test(t) ? 'v5' : /罰球/.test(t) ? 'vft' : 'vtrav';
-  cast([k], { pri: 5, ttl: 1.2, then: [SIDE(['kt'], 0.35, { cd: 30 }), [['ball_t'], { team: 1 - Math.max(0, S.poss), pri: 2, ttl: 1.6, pr: 0.5 }]] });
+  cast([k], { pri: 5, ttl: 1.2, then: [[['ball_t'], { team: 1 - Math.max(0, S.poss), pri: 3, ttl: 1.6, pr: 0.5 }], CHAT(['dead', 'ato'], 0.4)] });
 }
 const MOVE_SAY = { xover: 'cross', dbl: 'cross', cross: 'legs', behind: 'behind', spin: 'spin', hesi: 'hesi', stepback: 'stepb' };
 function pbpMove(p, kind) { const k = MOVE_SAY[kind]; if (k) cast([k], { pri: 2, ttl: 0.3, pr: kind === 'hesi' ? 0.2 : 0.36, cd: 7, cdk: 'mv' }); }
@@ -291,18 +329,23 @@ function pbpCatch(p, d) { // 傳球接到：偶爾報名字，空檔時喊空檔
   cast(Math.random() < 0.72 ? ['to:p'] : ['swing'], { p, pri: 1, ttl: 0.2, pr: S.fc ? 0.36 : 0.12, cd: 3.2, cdk: 'to' });
 }
 function pbpMiss() { // 沒進（籃外空心另外喊）
-  const q = PB.shot, p = q.shooter; q.said = true; PB.shot = null; PB.hot[p.name] = 0;
-  if (q.kind === 'ft') cast(['ftout'], { pri: 5, ttl: 0.6, pr: 0.9 }); else cast([q.kind === 'jump' && !ball.rimTouched && ball.boardT < -0.8 ? 'air' : 'miss'], { pri: 5, ttl: 0.5, pr: 0.85, then: [SIDE(['km'], 0.12, { cd: 25 })] });
+  const q = PB.shot, p = q.shooter; q.said = true; PB.shot = null; PB.hot[p.name] = 0; if (q.kind !== 'ft') PB.cold++; const tight = q.three && Math.random() < 0.5 || S.clutch;
+  if (q.kind === 'ft') cast(['ftout'], { pri: 5, ttl: 0.6, pr: 0.9, yell: 'no', ypr: 0.35, then: [CHAT('ftmiss', 0.3)] }); else cast([q.kind === 'jump' && !ball.rimTouched && ball.boardT < -0.8 ? 'air' : 'miss'], { pri: 5, ttl: 0.5, pr: 0.85, yell: tight ? 'no' : null, ypr: 0.5, then: [CHAT('amiss', 0.16)] });
 }
-// 冷場：多半由旁邊的搭檔依照場上狀況分析一句，主播偶爾接話；有人得分破十也會提
+// 半場陣地、沒什麼大事的時候：三個人聊天。依比分、時間、戰術、誰拿球挑話題；偶爾由主播報一下比數
 function pbpFill(h, u) {
-  if ((PB.fillT || 0) > CA.t) return; PB.fillT = CA.t + rand(3.4, 5.5); const m = Math.abs(S.score[0] - S.score[1]), tot = S.score[0] + S.score[1], sd = VO.side.some(v => VO.P[v + '_s']) || !VO.P[VO.main + '_g'], k = [];
-  if (h.st.pts >= 10 && !PB.p10[h.name]) { PB.p10[h.name] = 1; cast(['pt10:p'], { p: h, pri: 1, ttl: 0.4, then: [SIDE(['k3', 'kr'], 0.7, { pri: 2 })] }); return; }
-  if (Math.random() < (sd ? 0.24 : 0.5)) { cast(u > 5 ? ['look', 'swing'] : ['fill'], { pri: 1, ttl: 0.4, cd: 9, cdk: 'look' }); return; }
-  if (tot >= 24 && m <= 4) k.push('kg'); if (m >= 12) k.push('ku'); if (S.quarter >= 3) k.push('ke'); if (Math.max(...S.run) >= 7) k.push('kn'); k.push('kz', 'kz', 'kz'); if (Math.random() < 0.3) k.push('fill');
-  cast(k, { pri: 1, ttl: 0.4, side: sd, then: sd ? [[['kr'], { pri: 2, ttl: 0.8, pr: 0.35 }]] : [] });
+  if ((PB.fillT || 0) > CA.t) return; PB.fillT = CA.t + rand(1.2, 2.6); const m = Math.abs(S.score[0] - S.score[1]), ld = S.score[0] > S.score[1] ? 0 : 1, tot = S.score[0] + S.score[1], room = clamp(S.shotClock - (S.fc ? 4 : 1), 3.5, 13), k = [];
+  if (h.st.pts >= 10 && !PB.p10[h.name]) { PB.p10[h.name] = 1; cast(['pt10:p'], { p: h, pri: 1, ttl: 0.4, then: [Math.random() < 0.5 ? NAMED1('C', 'chot', h) : NAMED1('D', 'dhot', h)] }); return; }
+  if (m > 0 && m <= 15 && tot > 8 && CA.t - PB.up > 38 && Math.random() < 0.4) { PB.up = CA.t; cast([`up${m}_t`], { team: ld, pri: 1, ttl: 0.4, then: [CHAT(m <= 4 && tot >= 20 ? 'close' : m >= 12 ? 'lead' : 'live', 0.6, { max: room, gap: 900 })] }); return; }
+  if (VO.side.length && Math.random() < 0.8) {
+    const sc = S.screen[h.team]; if (sc && Math.random() < 0.6 && talk('pnr', { max: room, gap: 300 })) return; if (h.post && talk('post', { max: room, gap: 300 })) return; if (S.defense[1 - h.team] === 'zone' && Math.random() < 0.5 && talk('zone', { max: room, gap: 500 })) return;
+    if (PB.cold >= 4 && talk('cold', { max: room, gap: 500 })) { PB.cold = 0; return; } if (PID[h.name] != null && Math.random() < 0.34 && talk('pl', { id: 'pl' + PID[h.name], max: room, gap: 1500 })) return;
+    if (S.quarter === 1 && S.clock > S.qlen * 0.62) k.push('early', 'early'); if (tot >= 20 && m <= 4) k.push('close', 'close'); if (m >= 12) k.push('lead', 'lead'); if (S.quarter >= 4) k.push('late', 'late'); if (Math.max(...S.run) >= 7) k.push('run', 'run'); k.push('live', 'live', 'live');
+    if (talk(pick(k), { max: room, gap: 900 }) || talk('live', { max: room, gap: 900 }) || talk('pl', { id: 'pl' + PID[h.name], max: room, gap: 900 })) return;
+  }
+  const one = []; if (tot >= 24 && m <= 4) one.push('kg'); if (m >= 12) one.push('ku'); if (S.quarter >= 3) one.push('ke'); one.push('kz', 'kz', 'fill', 'look'); PB.fillT = CA.t + rand(2.5, 4.5); cast(one, { pri: 1, ttl: 0.4, side: Math.random() < 0.7 && VO.side.length > 0, then: [[['kr'], { pri: 2, ttl: 0.8, pr: 0.35 }]] });
 }
-// 每格檢查：過半場、切入、最後幾秒、貼身防守、冷場時補一句
+// 每格檢查：過半場、切入、最後幾秒、貼身防守、冷場時聊天
 function pbpTick(dt) {
   castTick(dt); const live = S.phase === 'live'; if (S.paused || !(live || S.phase === 'ft')) { PB.tight = 0; PB.shot = null; return; }
   const sh = ball.shot; if (sh && sh !== PB.shot && ball.state === 'shot' && !ball.missed && sh.kind !== 'dunk' && !sh.said) PB.shot = sh; // 記住這一球，看它進不進
@@ -313,11 +356,17 @@ function pbpTick(dt) {
   if (S.shotClock < 5.3 && S.shotClock > 4.4 && S.clock > 7 && ball.state === 'held') { if (!PB.sc) { PB.sc = true; cast(['sc5'], { pri: 3, ttl: 0.5, pr: 0.8 }); } } else if (S.shotClock > 8) PB.sc = false;
   if (!h) return; const s = S.attack[h.team], v = speedOf(h), d = distB(h), u = h.pos.x * s;
   if (h !== PB.ball) { PB.ball = h; PB.tight = 0; PB.pu = u; }
-  if (h.drib && PB.pu < 0 && u >= 0) { const back = opp(h).filter(q => q.pos.x * s > u + 0.5).length; if (v > 4.6 && back <= 1) cast(['fast'], { pri: 2, ttl: 0.4, pr: 0.8, cd: 14 }); else cast(['half:p', 'bring:p', 'bring:p'], { p: h, pri: 1, ttl: 0.6, pr: 0.5, cd: 9, cdk: 'br' }); } PB.pu = u;
+  if (h.drib && PB.pu < 0 && u >= 0) { const back = opp(h).filter(q => q.pos.x * s > u + 0.5).length; if (v > 4.6 && back <= 1) cast(['fast'], { pri: 3, ttl: 0.4, pr: 0.8, cd: 14 }); else cast(['half:p', 'bring:p', 'bring:p'], { p: h, pri: 1, ttl: 0.6, pr: 0.5, cd: 9, cdk: 'br' }); } PB.pu = u;
   if (h.drib && !h.post && !h.action && u > 3 && d < 7.4 && d > 2.6 && v > 3.7 && ((basketX(h.team) - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / Math.max(0.1, d * v) > 0.8) cast(['drive:p'], { p: h, pri: 2, ttl: 0.3, pr: 0.5, cd: 7, cdk: 'dr' });
   if (h.post && !h._ps) { h._ps = 1; cast(['post'], { pri: 2, ttl: 0.8, pr: 0.6, cd: 14 }); } else if (!h.post) h._ps = 0;
   PB.tight = nearestOpp(h)[1] < 0.95 && S.fc ? PB.tight + dt : 0; if (PB.tight > 2) { PB.tight = -6; cast(['tight'], { pri: 1, ttl: 0.5, pr: 0.6, cd: 25 }); }
-  if (!CA.cur && !CA.q.length && CA.t - CA.free > 2.2 && ball.state === 'held' && S.shotClock > 7 && !S.clutch) pbpFill(h, u);
+  if (!TK.d && !CA.cur && !CA.q.length && CA.t - CA.free > (VO.side.length ? 0.7 : 2.2) && ball.state === 'held' && S.shotClock > 7 && !(S.clutch && S.clock < 25)) pbpFill(h, u);
+}
+// 節間、暫停、賽後：完整的對話
+function pbpBreak() { const q = S.quarter, w = S.score[0] > S.score[1] ? 0 : 1, over = q >= 4 && S.score[0] !== S.score[1], in_ = () => S.phase === 'break' || S.phase === 'over'; TK.d = null;
+  if (!over) { cast(['e' + Math.min(q, 4)], { pri: 7, ttl: 3, yell: q >= 4 ? 'wow' : null, then: [() => talk(q === 1 ? 'q1' : q === 2 ? 'half' : q === 3 ? 'q3' : 'ot', { pri: 6, ok: in_, wait: 0.4, gap: 60 })] }); return; }
+  const m = Math.abs(S.score[0] - S.score[1]), mvp = S.mvp, end = () => talk(q > 4 ? 'eot' : m <= 8 ? 'eclose' : 'ebig', { pri: 6, ok: in_, wait: 0.5, gap: 60 });
+  cast(['win_t'], { team: w, pri: 7, ttl: 3, yell: 'wow', ypr: 1, then: [[['grats_t'], { team: w, pri: 6, ttl: 3, then: [() => { if (!(mvp && PID[mvp.name] != null && cast(['mvp:p'], { p: mvp, pri: 6, ttl: 2, then: [() => { if (!talk('mvp', { pri: 6, ok: in_, then: end, gap: 60 })) end(); }] }))) end(); }] }]] });
 }
 
 
@@ -679,7 +728,7 @@ function startFT(shooter, n, keep) {
   const laneZ = KEY_HALF + 0.42, spot = (u, z) => V3(s * (HX - u), 0, z), off = teams[team].filter(p => p !== shooter).sort((a, b) => b.role - a.role), def = teams[1 - team].slice().sort((a, b) => b.role - a.role);
   if (!keep) { def[0].ftSpot = spot(2.75, laneZ); def[1].ftSpot = spot(2.75, -laneZ); def[2].ftSpot = spot(4.75, laneZ); off[0].ftSpot = spot(3.75, -laneZ); off[1].ftSpot = spot(3.75, laneZ); } else { def[0].ftSpot = spot(9.5, 4); def[1].ftSpot = spot(9.5, -4); def[2].ftSpot = spot(10, 1); off[0].ftSpot = spot(9.8, -2.5); off[1].ftSpot = spot(9.8, 2.5); }
   def[3].ftSpot = spot(10.2, -3.2); def[4].ftSpot = spot(11.5, 2.4); off[2].ftSpot = spot(10.0, 4.6); off[3].ftSpot = spot(11.2, -4.4); shooter.ftSpot = V3(s * (FT_X - 0.35), 0, 0);
-  if (team === 0) ctrl = shooter; else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0]; cast(['ft' + n], { pri: 3, ttl: 3, then: [[['ft:p'], { p: shooter, pri: 3, ttl: 1.5 }], SIDE(['kft'], 0.25, { ttl: 2.5, cd: 60 })] });
+  if (team === 0) ctrl = shooter; else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0]; cast(['ft' + n], { pri: 3, ttl: 3, then: [[['ft:p'], { p: shooter, pri: 3, ttl: 1.5, then: [CHAT('ft', 0.75, { ok: () => S.phase === 'ft', gap: 500 })] }]] });
 }
 // 罰球的球：先回到底線裁判手上，等大家站好，裁判彈地傳給罰球的人
 const ftRef = () => refs.find(r => r.role === 1 && r.A && !r.hidden);
@@ -824,7 +873,7 @@ function scored(s) {
   if (S.phase === 'contest3') return contest3Scored(); if (S.phase === 'contestD') return contestDScored(); if (S.phase === 'practice') return practiceScored(); if (S.phase !== 'live' && S.phase !== 'ft') return;
   const team = S.attack[0] === s ? 0 : 1, sh = ball.shot;
   if (sh && sh.kind === 'ft') {
-    S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 0.8, pr: 0.85 }); sfx.swish(); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; return; }
+    S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.swish(); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; return; }
     ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
@@ -845,7 +894,7 @@ function creditBasket(team, shooter, pts, s) {
   if (andOne) { S.next = { ft: true, shooter, n: 1 }; S.pendingFT = null; S.timer = 1.8; } else if (S.pendingEnd) { S.next = 'end'; S.timer = 1.8; } else S.next = { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true };
 }
 function outOfBounds(x, z, lastTeam) {
-  sfx.whistle(); const team = 1 - lastTeam; PB.shot = null; cast(['out'], { pri: 5, ttl: 1, then: [[['ball_t'], { team, pri: 2, ttl: 1.6, pr: 0.6 }]] }); refSignal('out', { dir: S.attack[team] }); if (ball.holder) { S.stats[lastTeam].tov++; ball.holder.st.tov++; } let ix, iz;
+  sfx.whistle(); const team = 1 - lastTeam; PB.shot = null; cast(['out'], { pri: 5, ttl: 1, then: [[['ball_t'], { team, pri: 3, ttl: 1.6, pr: 0.6, then: [CHAT('dead', 0.5)] }]] }); refSignal('out', { dir: S.attack[team] }); if (ball.holder) { S.stats[lastTeam].tov++; ball.holder.st.tov++; } let ix, iz;
   if (Math.abs(x) > HX && Math.abs(z) < HZ) { ix = Math.sign(x) * (HX + 0.45); iz = Math.abs(z) < 1.4 ? 1.9 * (z < 0 ? -1 : 1) : clamp(z, -HZ + 0.5, HZ - 0.5); } else { iz = Math.sign(z) * (HZ + 0.45); ix = clamp(x, -12.5, 12.5); } deadBall({ team, kind: 'side', x: ix, z: iz, keepClock: team === S.poss }, 1.2);
 }
 function deadBall(next, t) {
@@ -891,11 +940,11 @@ function autoSubs() {
 // ================= 暫停 =================
 function canUserTimeout() { if (S.timeouts[0] <= 0 || !['live', 'dead', 'inbound'].includes(S.phase)) return false; if (S.phase === 'dead' && (S.next === 'end' || (S.next && S.next.ft))) return false; if (S.phase === 'live') return ball.state === 'held' && ball.holder.team === 0; return true; }
 function callTimeout(team) {
-  S.timeouts[team]--; sfx.whistle(); cast(['to_t'], { team, pri: 6, ttl: 2.5, then: [SIDE(['kto'], 0.85, { ttl: 1 })] }); let resume;
+  S.timeouts[team]--; sfx.whistle(); { const d = S.score[team] - S.score[1 - team], ok = () => S.phase === 'timeout'; cast(['to_t'], { team, pri: 6, ttl: 2.5, then: [() => { talk(S.quarter >= 4 && Math.abs(d) <= 6 ? ['toclose', 'to'] : d <= -9 ? ['tolead', 'to'] : 'to', { pri: 5, ok, wait: 0.3, gap: 400 }) || cast(['kto'], { side: true, pri: 6, ttl: 1 }); }] }); } let resume;
   if (S.phase === 'live') { const bp = ball.holder.pos; resume = { team: 0, kind: 'side', x: clamp(bp.x, -12, 12), z: (bp.z < 0 ? -1 : 1) * (HZ + 0.45), keepClock: true }; } else if (S.phase === 'inbound' && S.ib) resume = { team: S.ib.team, kind: S.ib.kind, x: S.ib.spot.x, z: S.ib.spot.z, keepClock: true }; else resume = S.next;
   S.toResume = resume; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; S.phase = 'timeout'; S.runClock = false; for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + 0.12);
   for (const t of [0, 1]) teams[t].forEach((p, i) => { const a = i / 5 * Math.PI * 2; p.huddle = V3((t === 0 ? -1 : 1) * 6.4 + Math.cos(a) * 0.95, 0, -(HZ + 0.6) + Math.sin(a) * 0.62); });
-  S.toTeam = team; S.showT = AUTO ? 0 : 6.6; document.body.classList.toggle('tshow', S.showT > 0); if (S.showT <= 0) openSubPanel(true);
+  S.toTeam = team; S.showB = VO.side.length ? 4.6 : 0; S.showT = AUTO ? 0 : 6.6 + S.showB; document.body.classList.toggle('tshow', S.showT > 0); if (S.showT <= 0) openSubPanel(true);
 }
 function updateHuddle(dt) {
   if (S.showT > 0) { S.showT -= dt; if (S.showT <= 0) { openSubPanel(true); document.body.classList.remove('tshow'); } }
@@ -934,18 +983,17 @@ function tipJump(c) { const n = c.team ? 'gt2' : 'gt1', off = db.by[n].i.off; ac
 function startQuarter() {
   placeTeams(); S.teamFouls = [0, 0]; S.pendingEnd = false; autoSubs(); if (S.quarter >= 5) { S.clock = Math.max(60, Math.round(S.qlen * 5 / 12)); startTipoff(true); cast(['ot'], { pri: 7.5, ttl: 2 }); return; }
   const team = S.quarter === 4 ? 1 - S.arrow : S.arrow; for (const p of players) { const dir = S.attack[p.team], sp = SPOTS[p.idx], w = toWorld(p.team, sp[0], sp[1]); setPos(p, p.team === team ? w.x * 0.3 : -dir * (3 + p.idx * 1.2), p.team === team ? w.z : (p.idx - 2) * 2.3, p.team === team ? Math.atan2(dir, 0) : Math.atan2(-dir, 0)); }
-  settle('ready'); S.clock = S.qlen; cast(['q' + S.quarter], { pri: 7, ttl: 2, flush: true }); startInbound({ team, kind: 'baseline', x: -S.attack[team] * (HX + 0.45), z: 1.9 });
+  settle('ready'); S.clock = S.qlen; { const q = S.quarter; if (!(TK.d = null, talk('pq' + q, { pri: 3, gap: 60, wait: 0.2 }))) cast(['q' + q], { pri: 7, ttl: 2, flush: true }); } startInbound({ team, kind: 'baseline', x: -S.attack[team] * (HX + 0.45), z: 1.9 });
 }
 function endQuarter() {
-  sfx.buzzer(); S.pendingEnd = false; S.pendingFT = null; S.phase = 'break'; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; ball.shot = null; const q = S.quarter, over = q >= 4 && S.score[0] !== S.score[1]; if (over) { const w = S.score[0] > S.score[1] ? 0 : 1; cast(['win_t'], { team: w, pri: 7, ttl: 3, then: [SIDE(['kw'], 1, { pri: 6, ttl: 2 }), [['grats_t'], { team: w, pri: 5, ttl: 8 }]] }); } else cast(['e' + Math.min(q, 4)], { pri: 7, ttl: 3, then: [SIDE(['kq'], q < 4 ? 0.8 : 0, { ttl: 2 })] }); if (q === 3) boothAhead();
-  if (over) {
+  sfx.buzzer(); S.pendingEnd = false; S.pendingFT = null; S.phase = 'break'; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; ball.shot = null; const q = S.quarter, over = q >= 4 && S.score[0] !== S.score[1]; if (over) {
     S.phase = 'over'; const win = S.score[0] > S.score[1]; $('brkTitle').textContent = win ? '勝利！' : '比賽結束'; $('brkBtn').textContent = '再來一場'; for (const p of teams[win ? 0 : 1]) emote(p, pick(['fist', 'clap', 'arms']), rand(0, 1.5));
     if (S.mode === 'series') { const sr = S.series; sr.wins[win ? 0 : 1]++; const done = sr.wins[0] >= 4 || sr.wins[1] >= 4; $('brkTitle').textContent = done ? (sr.wins[0] >= 4 ? '🏆 總冠軍！' : '系列賽落敗') : `第 ${sr.game} 戰${win ? '勝利' : '落敗'}`; $('brkBtn').textContent = done ? '開始新的系列賽' : `第 ${sr.game + 1} 戰`; S.seriesTxt = `　系列賽 ${TEAM_INFO[0].name} ${sr.wins[0]}:${sr.wins[1]} ${TEAM_INFO[1].name}`; if (done) S.series = { wins: [0, 0], game: 1 }; else sr.game++; store.set('series', S.series); }
     sfx.cheer(win ? 1 : 0.3); stage.cheer(win ? 1 : 0.3);
   } else { $('brkTitle').textContent = q === 2 ? '中場休息' : (q >= 4 ? '平手！進入延長賽' : QNAME(q) + '結束'); $('brkBtn').textContent = '繼續'; }
   $('brkSub').textContent = `${TEAM_INFO[0].name} ${S.score[0]} : ${S.score[1]} ${TEAM_INFO[1].name}` + (q === 2 && !over ? '　下半場交換場地' : '') + (over && S.seriesTxt ? S.seriesTxt : ''); S.seriesTxt = '';
-  if (over) { const all = [...roster[0], ...roster[1]].filter(p => p.st.sec > 0), gs = p => p.st.pts + p.st.reb * 1.2 + p.st.ast * 1.5 + (p.st.stl + p.st.blk) * 2 - p.st.tov + (p.team === (S.score[0] > S.score[1] ? 0 : 1) ? 4 : 0), mvp = all.sort((a, b) => gs(b) - gs(a))[0]; if (mvp) $('brkSub').textContent += `\n全場最佳：${TEAM_INFO[mvp.team].name} #${mvp.num} ${mvp.name}　${mvp.st.pts} 分 ${mvp.st.reb} 籃板 ${mvp.st.ast} 助攻`; }
-  boxTab = 0; renderBox(); setTimeout(() => $('brk').classList.add('show'), over && !AUTO ? 1800 : 0); for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + (q === 2 ? 0.5 : 0.2));
+  if (over) { const all = [...roster[0], ...roster[1]].filter(p => p.st.sec > 0), gs = p => p.st.pts + p.st.reb * 1.2 + p.st.ast * 1.5 + (p.st.stl + p.st.blk) * 2 - p.st.tov + (p.team === (S.score[0] > S.score[1] ? 0 : 1) ? 4 : 0), mvp = S.mvp = all.sort((a, b) => gs(b) - gs(a))[0]; if (mvp) $('brkSub').textContent += `\n全場最佳：${TEAM_INFO[mvp.team].name} #${mvp.num} ${mvp.name}　${mvp.st.pts} 分 ${mvp.st.reb} 籃板 ${mvp.st.ast} 助攻`; }
+  pbpBreak(); boxTab = 0; renderBox(); if (over) setTimeout(() => $('brk').classList.add('show'), AUTO ? 0 : 1800); else if (AUTO || MANUAL || !VO.side.length) showBreak(); else S.brkT = 6.5; for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + (q === 2 ? 0.5 : 0.2));
 }
 
 
@@ -1498,7 +1546,7 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
     else if (p.sh.up == null) { h.hold = p.sh.t < p.sh.T + 0.3 ? { f: h.ev.rel - 1.1, r: 0.12 } : null; if (!h.hold) p.sh.up = p.sh.t; } }
   if (an.act && an.act.az) an.act.tgt.yaw = an.act.az(); if (an.ov && p.passYaw && p.action === 'pass') an.ov.yaw = p.passYaw();
   if (p.action === 'hang') updateHang(p, dt); if (p.mv) updateMove(p, dt); if (p.sbk) updateStepBack(p, dt); if (p.post || (an.act && an.act.post)) updatePost(p, dt); if (p.follow) updateFollow(p, dt); if (p.pre) { p.pre.t += dt; const Q = p.pre; if (ball.holder !== p || p.action) p.pre = null; else if ((speedOf(p) < Q.max && Q.t > 0.05) || Q.t > 0.3) { Q.done = true; p.moveCD = 0; doMove(p, Q.kind, null, Q.dir); p.pre = null; } } if (p.fallen) updateFallen(p);
-  if (p.breakT > 0) { p.breakT -= dt; if (p.breakT <= 0 && canAct(p) && live) { const h = ball.holder; fallDown(p, h ? dirTo(p, h.pos.x, h.pos.z) : null); cast(['ankle'], { pri: 6, ttl: 0.6, then: [SIDE(['kx', 'wow'], 0.85, { ttl: 1 })] }); sfx.oh(); stage.cheer(p.team === 1 ? 0.8 : 0.4); } }
+  if (p.breakT > 0) { p.breakT -= dt; if (p.breakT <= 0 && canAct(p) && live) { const h = ball.holder; fallDown(p, h ? dirTo(p, h.pos.x, h.pos.z) : null); cast(['ankle'], { pri: 6, ttl: 0.6, yell: 'wow', ypr: 1, then: [pbpAfter(null, 'aank', 0.85, { side: ['kx', 'wow'] })] }); sfx.oh(); stage.cheer(p.team === 1 ? 0.8 : 0.4); } }
   if (p.action === 'layup' && !p.released && !p.clutched && an.act && an.act.air) { if (user) { if (inp.b4Down) { inp.b4Down = false; clutchLayup(p); } } else if (!p._cl) { p._cl = 1; const g = nearestOpp(p)[0]; if (g && airborne(g) && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 1.1 && Math.random() < 0.4) clutchLayup(p); } } else if (!p.action) p._cl = 0;
   // 無球跑位：被貼身阻絕就後門切；站太久就 V 字切出來要球
   if (live && S.fc && S.poss === p.team && ball.holder && ball.holder !== p && ball.holder.team === p.team && p.cutting <= 0 && p.vcutT <= 0 && !p.post && !user) { const g = guardOf(p), hb = ball.holder; if (g) { const gd = hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z), deny = gd < 1.2 && ((g.pos.x - p.pos.x) * (hb.pos.x - p.pos.x) + (g.pos.z - p.pos.z) * (hb.pos.z - p.pos.z)) > 0.3; if (deny && distB(p) > 4 && Math.random() < dt * 0.7) { p.cutting = 1.6; p.cutSide = clamp(p.pos.z * 0.15, -1, 1); } else if (gd < 1.6 && speedOf(p) < 1.2 && distB(p) > 5 && Math.random() < dt * 0.35) p.vcutT = 1.3; } }
@@ -1659,7 +1707,7 @@ function updateReferee(dt) {
   const s = S.poss >= 0 ? S.attack[S.poss] : S.refS || 1, bx = ball.pos.x, bz = ball.pos.z; if (s !== S.refS) { if (S.refS) for (const r of refs) if (r.role < 2) r.role = 1 - r.role; S.refS = s; }
   const tip = S.phase === 'tipoff', ft = S.phase === 'ft' && S.ft, fs = ft ? S.attack[S.ft.team] : s, shot3 = ball.state === 'shot' && ball.shot && ball.shot.three && !ball.missed ? ball.shot : null;
   refs.forEach((r, i) => { if (!r.A || r.hidden) return; let tx, tz, w = null; const an = r.A.an;
-    if (S.phase === 'timeout' || S.phase === 'break') { tx = (i - 1) * 1.5; tz = -HZ - 0.55 - (i === 1 ? 0.25 : 0); }
+    if (S.phase === 'timeout' || S.phase === 'break') { tx = [-2.75, 2.35, 3.15][i]; tz = -HZ - 0.5 - (i === 2 ? 0.2 : 0); } /* 站在記錄台兩側，不擋到轉播台 */
     else if (tip) { if (r === referee) { if (r.amb) w = 'toss'; else { tx = 0; tz = -HZ - 0.3; } } else { tx = i === 1 ? -6.5 : 6.5; tz = i === 1 ? -HZ - 0.3 : HZ + 0.4; } }
     else if (r.role === 1) { const adm = ft && S.ft.stage !== 'aim' && S.ft.stage !== 'flight'; tx = adm ? fs * (HX - 0.75) : fs * (HX + 0.62); tz = adm ? 0.7 : ft ? 3.2 : clamp(bz * 0.5 + 2.6, -1.4, 5.2); if (S.phase === 'inbound' && S.ib && Math.abs(S.ib.spot.x - tx) < 1.5 && Math.abs(S.ib.spot.z - tz) < 1.8) tz = S.ib.spot.z + 2.2; }
     else if (r.role === 0) { tx = ft ? fs * (HX - 8.6) : S.fc ? fs * (HX - 9.4) + clamp((bx - fs * 7) * 0.3, -1.4, 1.4) : clamp(bx - s * 3.2, -12.6, 12.6); tz = -HZ - 0.32; if (S.ib && S.phase === 'inbound' && hyp(S.ib.spot.x - tx, S.ib.spot.z - tz) < 1.6) tx += (tx < S.ib.spot.x ? -1 : 1) * 1.8; }
@@ -1670,7 +1718,7 @@ function updateReferee(dt) {
     if (r.arm) { if (ball.shot !== r.arm || ball.missed || ball.state !== 'shot') { r.arm = null; if (r.amb === 'rThree' && an.act && !r.sig) { an.act.hold = null; an.act.to = db.by.rThree.s + 58; } } w = w || 'arm'; }
     if (r.amb === 'rThree' && ambOn(r)) w = w || 'arm'; if (r.amb && !ambOn(r) && !r.sig) amb(r, null);
     if (r.A.bl.on && !(ft && S.ft.b && S.ft.b.has && r.role === 1)) r.A.drop();
-    if (!w) { for (const p of players) { const dx = tx - p.pos.x, dz = tz - p.pos.z; if (hyp(dx, dz) < 0.9) tz += tz > 0 || r.role === 1 ? 0.8 : -0.5; } const d = hyp(tx - r.pos.x, tz - r.pos.z), v = d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, d < 1.0 && !(r.going && d > 0.3) ? 0 : v, S.phase === 'timeout' || S.phase === 'break' ? (i - 1) * -0.5 : dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
+    if (!w) { for (const p of players) { const dx = tx - p.pos.x, dz = tz - p.pos.z; if (hyp(dx, dz) < 0.9) tz += tz > 0 || r.role === 1 ? 0.8 : -0.5; } const d = hyp(tx - r.pos.x, tz - r.pos.z), v = d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, d < 1.0 && !(r.going && d > 0.3) ? 0 : v, S.phase === 'timeout' || S.phase === 'break' ? [0.35, 0.5, -0.9][i] : dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
     r.A.look = w === 'sig' || S.phase === 'timeout' ? null : ball.pos; stepActor(r, dt); if (w === 'sig' || w === 'arm') turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5); });
 }
 
@@ -1719,10 +1767,23 @@ function updatePhoto(p, dt) {
   p.A.look = p.low ? C.p : ball.pos; stepActor(p, dt); p.flash = 0; for (let i = p.fl.length - 1; i >= 0; i--) { p.fl[i] -= dt; if (p.fl[i] <= 0) { p.fl.splice(i, 1); p.flash = 1; } }
 }
 // ---- 記錄台：計時、記錄人員打字、交談，視線跟著比賽 ----
-const desk = [['rf', 0xffffff], ['co1', 0xffffff], ['rf', 0xe6d8cc], ['co2', 0xf2e8e0], ['rf', 0xd8c6b8]].map(([m, tone], i) => { const p = makeStaff(m, -2.6 + i * 1.3, -(HZ + 2.42), 0, { kind: 'desk', tone }); p.dt = rand(0, 5); return p; });
+const desk = [['rf', -2.95, 0xffffff], ['co2', 2.95, 0xf2e8e0]].map(([m, x, tone]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'desk', tone }); p.dt = rand(0, 5); return p; });
 function updateDesk(p, dt) {
   if (!ambOn(p)) { const n = pickW([['dType', 3], ['dTalk', S.phase === 'live' ? 0.5 : 2]], null), first = !p.amb; seq(p, n, { hipY: 0.79 - (n === 'dType' ? 0.6 : 0.645) * p.A.k, tgt: { x: p.home.x, z: p.home.z, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 180)) : 0 }); if (first) p.A.an.fresh = true; }
   p.dt -= dt; if (p.dt < 0) { p.eye = !p.eye; p.dt = p.eye ? rand(3, 7) : rand(0.8, 2.2); } p.A.look = p.eye ? ball.pos : null; stepActor(p, dt);
+}
+// ---- 轉播台：主播明峰（中）、來賓阿翔（左）、球評雅琪（右）；西裝外套、耳機麥克風。講話的人比手勢、點頭，其他人轉頭看他或看球，好球一起叫 ----
+const crew = [['q8', 'C', -1.12, { jacket: 0x5f6873, shirt: 0x131419, crew: true, vee: 0.24, hem: 0.17 }], ['rf', 'A', 0, { jacket: 0x18233f, shirt: 0xf3f4f6, tie: 0x9b1826 }], ['ch2', 'D', 1.12, { jacket: 0xe7dfcf, shirt: 0x17181d, crew: true, vee: 0.26, thick: 0.013, hem: 0.1, cut: true }]].map(([m, v, x, suit]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'caster', v, suit, pri: 0x202228, trim: 0x202228 }); p.eye = V3(); p.gz = 0; p.ph = rand(0, 9); return p; });
+function dress(p) { const s = makeSuit(CH[p.model], p.suit), b = p.A.body, m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m); b.m0.geometry = s.under(b.m0.geometry); b.m1.geometry = s.under(b.m1.geometry); p.dressed = m; }
+const headOf = (p, o) => { const P = p.A.body.P, k = BN.Head * 3; return o.set(P[k], P[k + 1] + 0.08, P[k + 2]); }, _hd = V3();
+const TKG = { A: ['tkA', 'tkC', 'tkB', 'tkD', 'tkF'], C: ['tkB', 'tkE', 'tkA', 'tkD', 'tkC'], D: ['tkG', 'tkA', 'tkC', 'tkF', 'tkB'] }, seatY = (p, n) => 0.79 - (db.by[n].sit || 0.6) * p.A.k;
+function updateCaster(p, dt) {
+  if (!p.dressed) dress(p); const s = speaking(p.v), kind = s ? s.key[0] === 'T' && s.key[1] === 'y' ? 'yell' : s.key[0] === 'T' && s.key[1] === 'b' ? 'back' : 'talk' : '', on = kind === 'talk' && s.dur > 0.6, show = S.boothOn || ['timeout', 'break', 'over', 'intro'].includes(S.phase), an = p.A.an;
+  if (!ambOn(p)) { const first = !p.amb; seq(p, 'dSit', { hipY: seatY(p, 'dSit'), tgt: { x: p.home.x, z: p.home.z, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 150)) : 0 }); if (first) an.fresh = true; } if (p.cel) celebHands(p);
+  if (s && s !== p.said) { p.said = s; p.gt = kind === 'talk' ? rand(0.05, 0.4) : 0; if (kind === 'yell' && !(an.ov && an.ov.name === 'tkY')) gesture(p, p.v === 'D' || Math.random() < 0.3 ? 'tkH' : 'tkY'); else if (LAUGH.test(VTXT[s.key] || (TD.B[p.v] || [])[+s.key.slice(3)] || '') && !an.ov) gesture(p, 'tkL'); }
+  if (on && !an.ov && (p.gt -= dt) < 0 && s.end - CA.t > 0.7) { const g = pick(TKG[p.v].filter(x => x !== p.lg)); p.lg = g; gesture(p, g); if (an.ov) an.ov.rate = rand(0.92, 1.15); p.gt = rand(0.15, 1.1); }
+  p.gz -= dt; const other = crew.filter(q => q !== p && q.A && speaking(q.v) && speaking(q.v).dur > 0.7)[0], act = on ? 'me' : other ? other.v : ''; if (p.gz < 0 || act !== p.act) { p.act = act; p.gz = rand(1.1, 2.8); const r = Math.random(); p.at = show ? on ? (r < 0.5 ? 'cam' : pick(crew.filter(q => q !== p))) : other && r < 0.82 ? other : 'cam' : on ? (r < 0.72 ? 'ball' : pick(crew.filter(q => q !== p))) : other && r < 0.4 ? other : 'ball'; }
+  const L = p.eye, t = p.at; if (t === 'cam') _hd.set(p.pos.x * 0.35, 1.36, -(HZ - 3)); else if (t && t.A) headOf(t, _hd); else _hd.copy(ball.pos).setY(clamp(ball.pos.y, 0.6, 4)); p.ph += dt; if (on || kind === 'back') _hd.y += (Math.sin(p.ph * (on ? 5.6 : 9)) * 0.5 + Math.sin(p.ph * 2.3) * 0.7) * 0.05 * Math.max(1, Math.abs(_hd.z - p.pos.z) * 0.8); if (L.lengthSq() < 1e-6) L.copy(_hd); L.lerp(_hd, 1 - Math.exp(-dt * 7)); p.A.look = L; stepActor(p, dt);
 }
 let danceNo = 0; const DANCE = ['kRout1', 'dn1', 'kRout2', 'dn6', 'dn2', 'dn3'];
 const extras = {
@@ -1738,7 +1799,7 @@ const extras = {
       if (far > (m.amb ? 1.6 : 0.3)) { amb(m, null); walkTo(m, tg.x, tg.z, far > 3 ? 3.2 : 1.5, show ? 0 : m.homeYaw, true); m.A.setMode('free'); m.big = null; } else if (m.big) { amb(m, m.big, { from0: true }); if (m.A.an.act && m.A.an.f > m.A.an.act.to - 2) m.big = null; } else { if (m.wT < 0) { m.wT = rand(5, 9); m.cur = show ? pick(['fun', 'cheer4', 'flip', 'flex']) : pick(['wave', 'id1', 'cheer5', 'id2', 'fun']); m.new = true; } amb(m, m.cur || 'wave', { from0: true }); }
       m.A.look = ball.pos; stepActor(m, dt); if (m.amb && far < 1.5) turnTo(m, show ? 0 : m.homeYaw, dt); }
     coaches.forEach((c, i) => { if (c.A && !c.hidden) updateCoach(c, i, dt); });
-    photogs.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 2 === 0) updatePhoto(p, dt * 2); }); desk.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 3 === 0) updateDesk(p, dt * 3); });
+    photogs.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 2 === 0) updatePhoto(p, dt * 2); }); desk.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 3 === 0) updateDesk(p, dt * 3); }); crew.forEach((p, i) => { if (!p.A || p.hidden) return; const k = S.boothOn ? 1 : 2; if ((this.n + i) % k === 0) updateCaster(p, dt * k); });
   } };
 
 // ---- 手上的道具：彩球（金屬光澤的細條紮成一團）、教練的戰術板 ----
@@ -1755,12 +1816,15 @@ const PROPS = (() => {
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3)); cg.setIndex(ci); const cam = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x1a1b1f, roughness: 0.42, metalness: 0.25, side: THREE.DoubleSide }), 4); cam.frustumCulled = false; cam.castShadow = true; cam.layers.enable(1); scene.add(cam);
   const fc = document.createElement('canvas'); fc.width = fc.height = 64; const fq = fc.getContext('2d'), gr = fq.createRadialGradient(32, 32, 1, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(235,243,255,.9)'); gr.addColorStop(0.35, 'rgba(170,200,255,.25)'); gr.addColorStop(1, 'rgba(120,160,255,0)'); fq.fillStyle = gr; fq.fillRect(0, 0, 64, 64); const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
   const flash = photogs.map(() => { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: ft, color: new THREE.Color(3, 3.1, 3.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); f.scale.setScalar(1.5); f.visible = false; f.layers.enable(1); scene.add(f); return f; });
-  return { pom, pomMat: m, board, cam, flash };
+  const head = new THREE.InstancedMesh(makeHeadset(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 }), 3); head.frustumCulled = false; head.castShadow = true; head.layers.enable(1); scene.add(head);
+  return { pom, pomMat: m, board, cam, flash, head };
 })();
+const HEADSET = { rf: [0.085, 0.012, 1, 1], q8: [0.085, 0.012, 1, 1], ch2: [0.085, 0.012, 1, 1] }; // 耳機相對頭部關節的高度、前後、大小
 const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _ps = V3(1, 1, 1), _pv = V3(), _px = V3(), _py = V3(), _pz = V3(), _ph = new Float32Array(3);
 function updateProps() {
   dancers.forEach((d, i) => { for (let h = 0; h < 2; h++) { const on = d.A && d.A.body.group.visible; if (on) { const b = d.A.body, k = (h ? BN.RHand : BN.LHand) * 4; d.A.palm(h, _ph); _pv.set(_ph[0], _ph[1], _ph[2]); _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.pom.setMatrixAt(i * 2 + h, _pm.compose(_pv, _pq, _ps)); } }); PROPS.pom.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
   photogs.forEach((p, i) => { const on = !!(p.A && p.A.body.group.visible), C = p.cam; if (on) { _pz.copy(C.d); _px.set(C.d.z, 0, -C.d.x).normalize(); _py.crossVectors(_pz, _px); _pq.setFromRotationMatrix(_pm.makeBasis(_px, _py, _pz)); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.cam.setMatrixAt(i, _pm.compose(C.p, _pq, _ps)); const f = PROPS.flash[i]; if (p.flash && on) { f.visible = true; p.shown = 3; p.flash = 0; f.position.copy(C.p); f.position.y += 0.1; } else if (f.visible && --p.shown <= 0) f.visible = false; }); PROPS.cam.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
+  crew.forEach((p, i) => { const on = !!(p.A && p.A.body.group.visible && p.dressed); if (on) { const b = p.A.body, k = BN.Head * 4, h = HEADSET[p.model] || HEADSET.rf; _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]); _pv.set(0, h[0], h[1]).applyQuaternion(_pq); _pv.x += b.P[k / 4 * 3]; _pv.y += b.P[k / 4 * 3 + 1]; _pv.z += b.P[k / 4 * 3 + 2]; _ps.set(h[2], h[3], h[2]); } else _ps.setScalar(0); PROPS.head.setMatrixAt(i, _pm.compose(_pv, _pq, _ps)); }); PROPS.head.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
   coaches.forEach((c, i) => { const m = PROPS.board[i]; m.visible = !!(c.A && c.A.body.group.visible && c.amb === 'cBoard'); if (!m.visible) return; const P = c.A.body.P, hd = BN.Head * 3, y = c.facing; c.A.palm(0, _ph); _pv.set(_ph[0] - Math.cos(y) * 0.07 + Math.sin(y) * 0.04, _ph[1] + 0.05, _ph[2] + Math.sin(y) * 0.07 + Math.cos(y) * 0.04); _pz.set(P[hd] - _pv.x, P[hd + 1] + 0.05 - _pv.y, P[hd + 2] - _pv.z).normalize(); _px.set(-Math.cos(y), 0, Math.sin(y)); _py.crossVectors(_pz, _px).normalize(); _px.crossVectors(_py, _pz); m.quaternion.setFromRotationMatrix(_pm.makeBasis(_px, _py, _pz)); m.position.copy(_pv); });
 }
 
@@ -1783,14 +1847,22 @@ function skipCinematic() { if (S.phase === 'replay') finishReplay(); else if (S.
 
 // ================= 賽前介紹 =================
 function startIntro() {
-  S.phase = 'intro'; S.introT = 0; S.introCard = false; ball.pos.set(0, -5, 0);
+  S.phase = 'intro'; S.introT = 0; S.introCard = S.introB = false; ball.pos.set(0, -5, 0);
   const card = t => `<div class="lu c${t}"><h3>${TEAM_INFO[t].name}　先發</h3>` + teams[t].map(p => `<div><b>${p.num}</b><span>${p.name}</span><small>${POS_NAMES[p.role]}　${p.hcm} cm</small><em>${p.arch}</em></div>`).join('') + '</div>'; $('introCard').innerHTML = card(0) + '<div class="vs">VS</div>' + card(1);
   for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? 1 : -1) * (1.3 + i * 0.95), 1.6 + Math.abs(i - 2) * 0.16, t ? -0.18 : 0.18); p.intro = ['', 'hip', 'arms', '', 'arms'][(i + t * 2) % 5]; });
-  pbpReset(); booth(true); cast(['open'], { pri: 6, ttl: 3, then: [SIDE(['kh.0'], 1, { who: 0, pri: 6, ttl: 2, then: [SIDE(['kh.1'], 1, { who: 1, pri: 6, ttl: 2, then: [[['intro'], { pri: 5, ttl: 2 }]] })] })] });
+  pbpReset(); booth(); if (!talk('pre', { pri: 6, ok: () => S.phase === 'intro', gap: 60, wait: 0.3 })) cast(['open'], { pri: 6, ttl: 3, then: [SIDE(['kh.0'], 1, { who: 0, pri: 6, ttl: 2, then: [SIDE(['kh.1'], 1, { who: 1, pri: 6, ttl: 2 })] })] });
 }
 // 站定亮相：自然站姿、手插腰、雙手抱胸
 function posed(p, dt, yaw) { const an = p.A.an; if (p.intro === 'hip') amb(p, 'hip'); else { amb(p, null); steer(p, 0, 0, yaw); p.A.setMode('free'); if (p.intro === 'arms' && !an.ov) an.overlay('sit2', { from: 24, to: 70, loop: true, inT: 0.25, bones: 13, arms: true }); } p.A.look = camera.position; stepActor(p, dt); }
-function updateIntro(dt) { S.introT += dt; for (const p of players) posed(p, dt, p.team ? -0.18 : 0.18); if (S.introT > 5.2 && !S.introCard) { S.introCard = true; $('intro').classList.add('show'); } if (S.introT > 9.5) { $('intro').classList.remove('show'); for (const p of players) { amb(p, null); p.A.an.ov = null; } startTipoff(); CAM.cut = true; } }
+// 什麼時候切到轉播台：開場聊天、暫停中段、節間一開始
+function boothTime() { if (!VO.side.length || AUTO) return false; const p = S.phase, t = TK.d; if (p === 'intro') return S.introB; if (p === 'timeout') return S.showT > 2.4 && S.showT <= 2.4 + S.showB; if (p === 'break') return !!(S.brkT > 0 && t); return false; }
+function updateIntro(dt) {
+  for (const p of players) posed(p, dt, p.team ? -0.18 : 0.18); const chat = TK.d && TK.d.ctx === 'pre' && (TK.i < TK.d.t.length || (TK.d.t[TK.i - 1][0] !== 'A' && CA.t < TK.end)) && S.introT < 90; if (S.introT > 4.6 && S.introT < 5 && chat && VO.side.length) S.introB = true; if (S.introB && !chat) { S.introB = false; S.introT = 5.01; } if (!S.introB) S.introT += dt; // 主播開場白配空拍 → 切到轉播台聊天 → 最後一句回到場上介紹先發
+  if (S.introT > 5.2 && !S.introCard) { S.introCard = true; $('intro').classList.add('show'); } if (S.introT > 9.5) { S.introB = false; $('intro').classList.remove('show'); for (const p of players) { amb(p, null); p.A.an.ov = null; } startTipoff(); CAM.cut = true; } }
+// 節間：先看轉播台聊幾秒，再出現數據；點一下畫面直接看數據
+function showBreak() { S.brkT = 0; $('brk').classList.add('show'); }
+function updateBreak(dt) { if (S.brkT > 0 && (S.brkT -= dt) <= 0) showBreak(); }
+addEventListener('pointerdown', () => { if (S.phase === 'break' && S.brkT > 0) showBreak(); }, true);
 
 
 // ================= 個人賽、練習、教學 =================
@@ -1824,7 +1896,7 @@ const TUT = [
 function tutEv(k) { if (S.tut) S.tut.ev[k] = true; }
 function tutStep(i) { const t = S.tut; t.i = i; t.t = 0; t.ev = {}; t.atRing = false; t.sprinted = false; const st = TUT[i]; t.text = st.text; cast(['tut.' + i], { pri: 6.5, ttl: 3, v: 'A', txt: st.text }); if (st.ring) { const w = toWorld(0, st.ring[0], st.ring[1]); tutRing.position.set(w.x, 0.02, w.z); tutRing.visible = true; } else tutRing.visible = false; }
 function startPractice(tutorial) {
-  pbpReset(); booth(false); if (tutorial) voLoad('A_t');
+  pbpReset(); booth(true); if (tutorial) voLoad('A_t');
   S.mode = tutorial ? 'tutorial' : 'practice'; const p = roster[0][2]; soloSetup(p); $('chud').style.display = 'none'; const w = toWorld(0, 8.0, 0); setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.phase = 'practice'; S.pr = { idle: 0, ret: null, makes: 0 }; S.tut = null;
   if (tutorial) { S.tut = { i: 0, t: 0, ev: {} }; tutStep(0); } else cast(['prac'], { pri: 6, ttl: 3 });
 }
@@ -1838,7 +1910,7 @@ function updatePractice(dt) {
 }
 function tutDone() { S.tut = null; $('sub').className = ''; S.mode = 'practice'; $('brkTitle').textContent = '教學完成'; $('brkSub').textContent = '接下來可以自由練習，或回主畫面開始比賽'; $('brkStats').innerHTML = ''; $('brkBtn').textContent = '自由練習'; $('brkBtn2').style.display = ''; S.practiceDone = true; $('brk').classList.add('show'); }
 function startThree() {
-  S.mode = 'three'; pbpReset(); booth(false); buildRacks(); const p = roster[0][1]; soloSetup(p); S.c3 = { rack: 0, k: 0, t: 60, score: 0, wait: 0, moving: false, intro: 2.2 };
+  S.mode = 'three'; pbpReset(); booth(true); buildRacks(); const p = roster[0][1]; soloSetup(p); S.c3 = { rack: 0, k: 0, t: 60, score: 0, wait: 0, moving: false, intro: 2.2 };
   RACK_UV.forEach(([u, v], i) => { const w = toWorld(0, u + 0.35, v), a = Math.atan2(w.x - BASKET_X, w.z), r = racks[i], sd = 1; r.visible = true; r.position.set(w.x + Math.cos(a) * 1.05 * sd, 0, w.z - Math.sin(a) * 1.05 * sd); r.rotation.y = a + Math.PI / 2; r.userData.balls.forEach(b => b.visible = true); });
   const w = toWorld(0, ...RACK_UV[0]); setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); racks[0].userData.balls[0].visible = false; S.phase = 'contest3'; cast(['c3go'], { pri: 6, ttl: 3 });
 }
@@ -1852,7 +1924,7 @@ function updateContest3(dt) {
   updatePlayers(dt); stepBall(dt);
 }
 function contest3Scored() { const c = S.c3; if (c.scoredThis) return; const pts = c.k === 4 ? 2 : 1; c.score += pts; c.scoredThis = true; sfx.swish(); sfx.cheer(pts === 2 ? 0.8 : 0.4); buzz(20); if (pts === 2) cast(['c3ball'], { pri: 6, ttl: 0.6 }); else cast(['in3', 'good'], { pri: 5, ttl: 0.2, pr: 0.35, cd: 4 }); }
-function startDunk() { S.mode = 'dunk'; pbpReset(); booth(false); const p = roster[0][2]; soloSetup(p); S.cd = { n: 0, total: 0, style: 'two', state: 'ready', t: 0, results: [] }; resetDunker(p); S.phase = 'contestD'; cast(['cdgo'], { pri: 6, ttl: 3 }); }
+function startDunk() { S.mode = 'dunk'; pbpReset(); booth(true); const p = roster[0][2]; soloSetup(p); S.cd = { n: 0, total: 0, style: 'two', state: 'ready', t: 0, results: [] }; resetDunker(p); S.phase = 'contestD'; cast(['cdgo'], { pri: 6, ttl: 3 }); }
 function resetDunker(p) { const w = toWorld(0, 9.2, rand(-2.5, 2.5)); if (p.A.an.act) p.A.an.endAct(); p.A.an.pin = null; p.A.reach[0] = p.A.reach[1] = null; p.action = null; p.dunk = null; p.released = false; setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.cd.state = 'ready'; S.cd.t = 0; CAM.cut = true; }
 function updateDunk(dt) {
   const c = S.cd, p = ctrl; c.t += dt;
@@ -1894,13 +1966,12 @@ function applySettings() {
     else { el.style.right = `calc(max(18px, env(safe-area-inset-right)) + ${x}px)`; el.style.left = 'auto'; }
   }
   const joyEl = $('joy'); if (SET.lefty) { joyEl.style.right = 'calc(max(20px, env(safe-area-inset-right)) + 10px)'; joyEl.style.left = 'auto'; } else { joyEl.style.right = ''; }
-  document.querySelectorAll('#setp .opt[data-s="caster"] button').forEach(b => { b.style.display = ['R', 'off'].includes(b.dataset.v) || BOOTH.includes(b.dataset.v) ? '' : 'none'; });
-  document.querySelectorAll('#setp .opt').forEach(g => { const k = g.dataset.s, cur = k === 'caster' ? (SET.voice ? SET.caster : 'off') : String(k === 'lefty' || k === 'vib' ? +SET[k] : SET[k]); g.querySelectorAll('button').forEach(b => b.classList.toggle('on', cur === b.dataset.v)); });
+  document.querySelectorAll('#setp .opt').forEach(g => { const k = g.dataset.s, cur = k === 'caster' ? (SET.voice ? (SET.caster === 'A' ? 'A' : 'R') : 'off') : String(k === 'lefty' || k === 'vib' ? +SET[k] : SET[k]); g.querySelectorAll('button').forEach(b => b.classList.toggle('on', cur === b.dataset.v)); });
 }
 document.querySelectorAll('#setp .opt').forEach(g => g.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const k = g.dataset.s;
   if (k === 'caster') { SET.voice = b.dataset.v !== 'off'; if (SET.voice) SET.caster = b.dataset.v; else castReset(); } else SET[k] = k === 'size' ? +b.dataset.v : (k === 'lefty' || k === 'vib') ? b.dataset.v === '1' : b.dataset.v;
-  store.set('settings', SET); applySettings(); if (k === 'caster') booth(false); if (k === 'quality') { resK = 1; DYN.off = MANUAL; DYN.wait = 2; DYN.prev = DYN.bad = 0; applyQuality(); }
+  store.set('settings', SET); applySettings(); if (k === 'caster') booth(['three', 'dunk', 'practice', 'tutorial'].includes(S.mode)); if (k === 'quality') { resK = 1; DYN.off = MANUAL; DYN.wait = 2; DYN.prev = DYN.bad = 0; applyQuality(); }
 }));
 const openSet = () => { $('setp').classList.add('show'); applySettings(); };
 $('setBtn').addEventListener('click', openSet); $('setBtn2').addEventListener('click', () => { $('pause').classList.remove('show'); openSet(); });
@@ -2032,13 +2103,22 @@ document.addEventListener('visibilitychange', () => { audioSleep(document.hidden
 // 電視轉播視角：場邊高處、長焦鏡頭，跟著球平移並小角度轉動
 const CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0 }, _cp = V3(), _cl = V3();
 function setFov(w, dist, minH) { const asp = innerWidth / Math.max(1, innerHeight), h = Math.max(w / asp, minH), v = clamp(2 * Math.atan(h / 2 / dist) / D2R, 8, 62); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } }
+// 轉播台鏡頭：先拍三個人，之後誰講話就切到誰（近景、兩人、三人輪流用）
+const BC = { k: 'all', t: 0, v: null };
+function boothCam(dt) {
+  if (!S.boothOn) { BC.k = 'all'; BC.t = 0; BC.v = null; } BC.t += dt; const z0 = -(HZ + 2.42), s = crew.find(p => { const q = speaking(p.v); return q && q.dur > 1 && q.key[1] !== 'y' && q.key[1] !== 'b' && CA.t - q.t0 > 0.12; });
+  if (s && s.v !== BC.v) { if (BC.t > (BC.k === 'all' ? 4.2 : 2.4)) { const r = Math.random(); BC.k = BC.k !== 'all' && r < 0.4 ? 'all' : r < 0.72 ? s.v : s.v === 'A' ? pick(['C2', 'D2']) : s.v + '2'; BC.t = 0; } BC.v = s.v; } else if (BC.t > 7 && BC.k !== 'all') { BC.k = 'all'; BC.t = 0; }
+  const k = BC.k, u = Math.min(1, BC.t / 7), X = v => crew.find(p => p.v === v).home.x, one = k.length === 1, x = k === 'all' ? 0 : one ? X(k) : X(k[0]) / 2, w = k === 'all' ? 4.5 : one ? 2.1 : 3.0, d = k === 'all' ? 4.6 : one ? 2.9 : 3.6;
+  camera.position.set(x * (one ? 0.62 : 0.8) + lerp(-0.12, 0.12, u) * (one ? 0.5 : 1.4), one ? 1.36 : 1.5, z0 + d); camLook.set(x, one ? headOf(crew.find(p => p.v === k), _hd).y - 0.2 : 1.1, z0); camera.lookAt(camLook); setFov(w * lerp(1, 0.965, u), d, one ? 1.0 : 1.35); stage.blur(one ? 2.6 : 1.7); CAM.x = 0; CAM.yaw = 0; CAM.cut = true;
+}
 function updateCamera(dt) {
+  if (boothTime()) { boothCam(dt); S.boothOn = true; return; } if (S.boothOn) { S.boothOn = false; stage.blur(0); }
   const ph = S.phase, cut = CAM.cut; CAM.cut = false; const ease = r => cut ? 1 : 1 - Math.exp(-dt * r);
   if (ph === 'title') { CAM.t = (CAM.t || 0) + dt; const a = Math.sin(CAM.t * 0.12) * 0.16, W = 11.4, sh = -W * 0.21; camera.position.set(sh + Math.sin(a) * 9.2, 1.7 + Math.sin(CAM.t * 0.09) * 0.2, Math.cos(a) * 9.2 + 1.4); camera.lookAt(sh, 1.3, 1.2); setFov(W, 9.2, 3.0); return; }
   if (ph === 'intro') { const t = S.introT; if (t < 5) { const u = t / 5, a = lerp(-1.1, 0.1, u * u * (3 - 2 * u)), r = lerp(24, 10.4, u); camera.position.set(Math.sin(a) * r, lerp(11, 1.9, smooth(0.12, 1, u)), Math.cos(a) * r); camera.lookAt(0, lerp(2.5, 1.25, u), 0.8); setFov(lerp(26, 11.8, u), r, 3.4); } else { const u = (t - 5) / 5; camera.position.set(lerp(1.4, -1.4, u), 1.8, 10.4); camera.lookAt(lerp(0.5, -0.5, u), 1.3, 1); setFov(11.8, 9.6, 3.4); } CAM.yaw = 0; return; }
   if ((ph === 'contest3' || (S.contestOver && S.mode === 'three')) && ctrl) { const aw = V3(ctrl.pos.x - BASKET_X, 0, ctrl.pos.z).normalize(), rt = V3(aw.z, 0, -aw.x); _cp.set(ctrl.pos.x + aw.x * 4.6 + rt.x * 1.5, 2.5, ctrl.pos.z + aw.z * 4.6 + rt.z * 1.5); camera.position.lerp(_cp, ease(3)); camLook.lerp(_cl.set(BASKET_X * 0.55 + ctrl.pos.x * 0.45, 2.0, ctrl.pos.z * 0.45), ease(4)); camera.lookAt(camLook); setFov(9, 9, 4.6); CAM.yaw = Math.atan2(camera.position.x - camLook.x, camera.position.z - camLook.z); return; }
   if (ph === 'timeout') { // 暫停：大螢幕 → 切到板凳前圍圈聽教練講戰術 → 切到中場啦啦隊
-    const T = S.showT, seg = T > 5.3 ? 0 : T > 2.4 ? 1 : 2, X = S.toTeam ? 6.4 : -6.4, sd = S.toTeam ? -1 : 1, u = seg === 0 ? (6.6 - T) / 1.3 : seg === 1 ? (5.3 - T) / 2.9 : clamp((2.4 - T) / 2.4, 0, 1);
+    const T = Math.min(S.showT, 2.4) + Math.max(0, S.showT - 2.4 - S.showB), seg = T > 5.3 ? 0 : T > 2.4 ? 1 : 2, X = S.toTeam ? 6.4 : -6.4, sd = S.toTeam ? -1 : 1, u = seg === 0 ? (6.6 - T) / 1.3 : seg === 1 ? (5.3 - T) / 2.9 : clamp((2.4 - T) / 2.4, 0, 1);
     if (seg === 0) { camera.position.set(0, 9.2, lerp(19.6, 18.2, u)); camLook.set(0, 11.7, 2); CAM.tw = 12.6; } else if (seg === 1) { camera.position.set(X + sd * lerp(2.3, 0.7, u), lerp(1.75, 2.0, u), lerp(-2.7, -3.5, u)); camLook.set(X + sd * lerp(0.3, 0, u), 1.18, -(HZ + 0.7)); CAM.tw = lerp(5.6, 4.6, u); } else { camera.position.set(0, lerp(3.4, 4.2, u), lerp(11.6, 13.8, u)); camLook.set(0, 1.1, -1.2); CAM.tw = lerp(11.5, 14, u); }
     camera.lookAt(camLook); setFov(CAM.tw, camera.position.distanceTo(camLook), seg === 1 ? 2.6 : 6.2); CAM.yaw = 0; CAM.cut = true; return; }
   if (ph === 'replay' && S.replay) { const R = S.replay, s = R.side, b = ball.pos, w = R.who && R.who.A ? R.who.A.body.sk.data : null, near = R.kind !== 'jump'; if (near && R.cam) { _cp.set(s * (HX + 1.5), 1.5, 4.4); _cl.set(lerp(b.x, s * BASKET_X, 0.35), clamp(b.y * 0.7 + 0.3, 1.2, 2.6), b.z * 0.6); setFov(6.2, 6, 3.4); } else if (near) { _cp.set(s * (BASKET_X - 5.4), 1.3, 7.2); _cl.set(lerp(b.x, s * BASKET_X, 0.45), clamp(b.y * 0.62 + 0.4, 1.2, 2.5), b.z * 0.5); setFov(6.8, 8, 3.7); } else { _cp.set(s * 3.0, 2.1, 9.6); _cl.set(lerp(b.x, s * BASKET_X, 0.3), clamp(b.y * 0.6 + 0.3, 1.3, 3.0), b.z * 0.7); setFov(9.5, 11, 4.8); } const first = R.t < 0.02 || cut; camera.position.copy(_cp); if (first) camLook.copy(_cl); else camLook.lerp(_cl, 1 - Math.exp(-dt * 7)); camera.lookAt(camLook); return; }
@@ -2138,7 +2218,7 @@ function update(dt) {
     if (S.phase === 'live' && S.shotClock <= 0 && (ball.state === 'held' || ball.state === 'pass') && S.clock > 0) violation('24 秒違例'); checkViolations(dt); if (S.clock < 0) S.clock = 0;
   }
   if (ball.state === 'loose' && ctrl && ctrl.team === 0 && inp.mag < 0.12 && !ctrl.action) { let best = null, bd = 1e9; for (const p of teams[0]) { const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (d < bd) { bd = d; best = p; } } if (best && best !== ctrl && bd + 1.5 < hyp(ctrl.pos.x - ball.pos.x, ctrl.pos.z - ball.pos.z)) ctrl = best; }
-  if (S.phase !== 'replay' && S.phase !== 'timeout') { updateScreens(dt); updatePlayers(dt); updateBench(dt); updateReferee(dt); extras.update(dt, S.phase === 'break'); if (S.phase !== 'break' && S.phase !== 'over') stepBall(dt); }
+  if (S.phase === 'break') updateBreak(dt); if (S.phase !== 'replay' && S.phase !== 'timeout') { updateScreens(dt); updatePlayers(dt); updateBench(dt); updateReferee(dt); extras.update(dt, S.phase === 'break'); if (S.phase !== 'break' && S.phase !== 'over') stepBall(dt); }
   if (S.keepAfterFT && S.phase === 'ft' && S.ft && S.ft.keep && S.ft.stage === 'between' && S.ft.t > 1.0 && S.ft.k >= S.ft.n - 1) { const k = S.keepAfterFT; S.keepAfterFT = null; S.ft = null; for (const p of players) p.ftSpot = null; startInbound({ team: k.team, kind: 'side', x: k.x, z: -(HZ + 0.45), keepClock: true }); } // 罰完技術犯規後由原進攻方邊線發球
   clearInp();
 }
@@ -2164,7 +2244,7 @@ async function boot() {
   try {
     const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(async n => { CH[n] = await loadChar('', n, get); }), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); })]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of players) attach(p); for (const r of staff) if (CH[r.model]) attachStaff(r); const env = stage.env; scene.environment = env;
-    applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth(false)); document.body.classList.add('ready'); if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
+    applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth()); document.body.classList.add('ready'); if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
     for (const n of rest) { try { CH[n] = await loadChar('', n, get); for (const t of [0, 1]) for (const p of roster[t]) if (p.model === n) { attach(p); if (!p.onCourt) p.chair = -1; } for (const s of staff) if (s.model === n) attachStaff(s); if (S.colors[0] !== 0 || S.colors[1] !== 1) applyTeamColors(); } catch (e) { console.warn(e); } if (!params.has('fast')) await new Promise(r => setTimeout(r, 30)); }
     window.__loaded = true;
   } catch (e) { console.error(e); $('ldtxt').textContent = '載入失敗，請檢查網路後重新整理（' + (e.message || e) + '）'; }

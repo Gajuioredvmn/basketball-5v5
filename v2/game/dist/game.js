@@ -46924,6 +46924,209 @@ vBP = position; vBN = normal;`);
     }
   };
 
+  // src/suit.js
+  var TORSO = [B.Hips, B.Spine, B.Chest, B.UpperChest, B.LShoulder, B.RShoulder];
+  var ARM = [B.LArm, B.LForeArm, B.RArm, B.RForeArm, 22, 23];
+  function makeSuit(c, o = {}) {
+    const g = c.geo0, P = g.attributes.position.array, J = g.attributes.skinIndex.array, W = g.attributes.skinWeight.array, n = P.length / 3, ix = g.index.array, jy = (k2) => c.jp[k2 * 3 + 1], ny = jy(B.Neck), k = c.H / 1.8, hem = jy(B.Hips) - (o.hem || 0.06) * k;
+    const key = /* @__PURE__ */ new Map(), id = new Int32Array(n), rep = [];
+    for (let i2 = 0; i2 < n; i2++) {
+      const q = `${Math.round(P[i2 * 3] * 5e3)},${Math.round(P[i2 * 3 + 1] * 5e3)},${Math.round(P[i2 * 3 + 2] * 5e3)}`;
+      let v = key.get(q);
+      if (v === void 0) {
+        v = rep.length;
+        key.set(q, v);
+        rep.push(i2);
+      }
+      id[i2] = v;
+    }
+    const m = rep.length, sel = new Uint8Array(m);
+    for (let v = 0; v < m; v++) {
+      const i2 = rep[v];
+      let t = 0, a = 0, h = 0;
+      for (let j = 0; j < 4; j++) {
+        const b = J[i2 * 4 + j], w = W[i2 * 4 + j] / 255;
+        if (TORSO.includes(b)) t += w;
+        else if (ARM.includes(b)) a += w;
+        else if (b === B.LHand || b === B.RHand || b >= 24) h += w;
+        else if (b === B.Head) h += w;
+        else if (b === B.Neck && P[i2 * 3 + 1] < ny + (o.neck || 0.055) * k) t += w;
+      }
+      const y = P[i2 * 3 + 1];
+      sel[v] = t + a > 0.55 && h < 0.3 && y > hem && (a > 0.4 || y < ny + (o.neck || 0.055) * k) ? 1 : 0;
+    }
+    const lim = (v) => {
+      const y = P[rep[v] * 3 + 1];
+      return y > hem && (Math.abs(P[rep[v] * 3]) > 0.2 * k || y < ny + (o.neck || 0.055) * k);
+    }, A0 = Array.from({ length: m }, () => /* @__PURE__ */ new Set());
+    for (let f = 0; f < ix.length; f += 3) {
+      const a = id[ix[f]], b = id[ix[f + 1]], d = id[ix[f + 2]];
+      A0[a].add(b).add(d);
+      A0[b].add(a).add(d);
+      A0[d].add(a).add(b);
+    }
+    for (let it = 0; it < 9; it++) for (let v = 0; v < m; v++) if (!sel[v] && A0[v].size && lim(v)) {
+      let q = 0;
+      for (const j of A0[v]) q += sel[j];
+      if (q >= A0[v].size * 0.4) sel[v] = 1;
+    }
+    const tri = [], used = new Int32Array(m).fill(-1), vs = [];
+    for (let f = 0; f < ix.length; f += 3) {
+      const a = id[ix[f]], b = id[ix[f + 1]], d = id[ix[f + 2]];
+      if (a === b || b === d || a === d || !(sel[a] && sel[b] && sel[d])) continue;
+      for (const v of [a, b, d]) if (used[v] < 0) {
+        used[v] = vs.length;
+        vs.push(v);
+      }
+      tri.push(used[a], used[b], used[d]);
+    }
+    const N = vs.length, X = new Float32Array(N * 3), S0 = new Float32Array(N * 3);
+    vs.forEach((v, i2) => {
+      for (let a = 0; a < 3; a++) X[i2 * 3 + a] = S0[i2 * 3 + a] = P[rep[v] * 3 + a];
+    });
+    const nb = Array.from({ length: N }, () => /* @__PURE__ */ new Set()), ec2 = /* @__PURE__ */ new Map();
+    for (let f = 0; f < tri.length; f += 3) for (let e = 0; e < 3; e++) {
+      const a = tri[f + e], b = tri[f + (e + 1) % 3];
+      nb[a].add(b);
+      nb[b].add(a);
+      const q = a < b ? a * N + b : b * N + a;
+      ec2.set(q, (ec2.get(q) || 0) + 1);
+    }
+    const bd = Array.from({ length: N }, () => []);
+    for (const [q, z] of ec2) if (z === 1) {
+      const a = Math.floor(q / N), b = q % N;
+      bd[a].push(b);
+      bd[b].push(a);
+    }
+    const wd = (i2, b) => Math.hypot(P[i2 * 3] - c.jp[b * 3], P[i2 * 3 + 1] - c.jp[b * 3 + 1], P[i2 * 3 + 2] - c.jp[b * 3 + 2]), hide = new Uint8Array(n);
+    for (let i2 = 0; i2 < n; i2++) {
+      const y = P[i2 * 3 + 1], arm = Math.abs(P[i2 * 3]) > 0.2 * k;
+      hide[i2] = sel[id[i2]] && used[id[i2]] >= 0 && Math.min(wd(i2, B.LHand), wd(i2, B.RHand)) > 0.062 * k && y > hem + 0.035 * k && (arm || y < ny + 0.012 * k) ? 1 : 0;
+      if (o.cut && y < hem + 0.1 * k && !arm) hide[i2] = 1;
+    }
+    const L = nb.map((s, i2) => bd[i2].length ? bd[i2] : [...s]), Y = new Float32Array(N * 3), rp = new Float32Array(N * 3);
+    for (let it = 0; it < (o.smooth || 14); it++) {
+      for (let i2 = 0; i2 < N; i2++) {
+        const l = L[i2];
+        for (let a = 0; a < 3; a++) {
+          let s = 0;
+          for (const j of l) s += X[j * 3 + a];
+          Y[i2 * 3 + a] = X[i2 * 3 + a] * 0.45 + s / l.length * 0.55;
+        }
+      }
+      X.set(Y);
+    }
+    const nor = () => {
+      const M2 = new Float32Array(N * 3);
+      for (let f = 0; f < tri.length; f += 3) {
+        const a = tri[f] * 3, b = tri[f + 1] * 3, d = tri[f + 2] * 3, ux = X[b] - X[a], uy = X[b + 1] - X[a + 1], uz = X[b + 2] - X[a + 2], vx = X[d] - X[a], vy = X[d + 1] - X[a + 1], vz = X[d + 2] - X[a + 2], x2 = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+        for (const i2 of [a, b, d]) {
+          M2[i2] += x2;
+          M2[i2 + 1] += y;
+          M2[i2 + 2] += z;
+        }
+      }
+      for (let i2 = 0; i2 < N; i2++) {
+        const l = Math.hypot(M2[i2 * 3], M2[i2 * 3 + 1], M2[i2 * 3 + 2]) || 1;
+        M2[i2 * 3] /= l;
+        M2[i2 * 3 + 1] /= l;
+        M2[i2 * 3 + 2] /= l;
+      }
+      return M2;
+    };
+    rp.set(X);
+    for (const [j, g2] of [[B.LArm, 1], [B.RArm, -1]]) for (let i2 = 0; i2 < N; i2++) {
+      const z = i2 * 3, dx = X[z] - c.jp[j * 3], dy = X[z + 1] - c.jp[j * 3 + 1], q = 1 - Math.hypot(dx, dy * 1.2, X[z + 2] - c.jp[j * 3 + 2]) / (0.115 * k);
+      if (q > 0 && dy > -0.05 * k) {
+        X[z] += g2 * 0.017 * k * q;
+        X[z + 1] += 0.016 * k * q;
+      }
+    }
+    let M = nor();
+    const th = (o.thick || 0.016) * k;
+    for (let i2 = 0; i2 < N; i2++) {
+      const y = S0[i2 * 3 + 1], arm = Math.abs(S0[i2 * 3]) > 0.21 * k, d = th * (arm ? 0.85 : 1 + 0.9 * smooth(ny - 0.3 * k, hem, y)), z = i2 * 3, s = (X[z] - S0[z]) * M[z] + (X[z + 1] - S0[z + 1]) * M[z + 1] + (X[z + 2] - S0[z + 2]) * M[z + 2], e = Math.max(d, 8e-3 * k - s);
+      X[z] += M[z] * e;
+      X[z + 1] += M[z + 1] * e;
+      X[z + 2] += M[z + 2] * e;
+    }
+    M = nor();
+    const G3 = new BufferGeometry(), I = new Uint8Array(N * 4), Q2 = new Uint8Array(N * 4), _r2 = 0;
+    vs.forEach((v, i2) => {
+      for (let a = 0; a < 4; a++) {
+        I[i2 * 4 + a] = J[rep[v] * 4 + a];
+        Q2[i2 * 4 + a] = W[rep[v] * 4 + a];
+      }
+    });
+    G3.setAttribute("position", new BufferAttribute(X, 3));
+    G3.setAttribute("normal", new BufferAttribute(M, 3));
+    G3.setAttribute("rest", new BufferAttribute(rp, 3));
+    G3.setAttribute("skinIndex", new BufferAttribute(I, 4));
+    G3.setAttribute("skinWeight", new BufferAttribute(Q2, 4, true));
+    G3.setIndex(tri);
+    G3.boundingSphere = new Sphere(new Vector3(0, 1, 0), 3);
+    const col = (x2) => new Color(x2), u = { uJk: { value: col(o.jacket ?? 1779008) }, uSh: { value: col(o.shirt ?? 15922165) }, uTie: { value: col(o.tie ?? 9377060) }, uK: { value: new Vector4(ny, k, o.tie == null ? 0 : 1, o.vee || 0.3) }, uC: { value: o.crew ? 1 : 0 } };
+    const mt = new MeshStandardMaterial({ color: 16777215, roughness: 0.82, metalness: 0, side: DoubleSide });
+    mt.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, u);
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 rest; varying vec3 vR; varying vec3 vRN;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvR = rest; vRN = normal;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
+varying vec3 vR; varying vec3 vRN; uniform vec3 uJk, uSh, uTie; uniform vec4 uK; uniform float uC;
+float aa(float d) { float f = fwidth(d) + 1e-5; return clamp(d / f + .5, 0., 1.); }
+float ln(float d, float w) { return aa(w - abs(d)); }`).replace("#include <color_fragment>", `#include <color_fragment>
+      float k = uK.y, px = vR.x / k, ax = abs(px), dy = (uK.x + .025 * k - vR.y) / k, VL = uK.w, t = clamp(dy / VL, 0., 1.), fr = smoothstep(.02, .22, vRN.z), w = mix(.080, .004, t) + .014 * sin(t * 3.14159), lw = mix(.060, .020, t);
+      float inV = max(aa(min(w - ax, VL - dy)) * fr, uC > .5 ? aa(-.012 - dy) : aa(.004 - dy)), front = fr * step(ax, .19); vec3 cj = uJk * (.96 + .08 * fract(sin(dot(floor(vR.xy * 620.), vec2(12.98, 78.23))) * 43758.5));
+      float lap = front * aa(min(min(ax - w, w + lw - ax), VL + .008 - dy)) * step(.03, dy); cj = mix(cj, cj * 1.13 + .008, lap); cj *= 1. - .42 * front * ln(ax - w - lw, .0014) * aa(VL - dy) * step(.05, dy); cj *= 1. - .42 * front * ln(dy - .085 - (ax - w) * .35, .0014) * aa(ax - w - lw * .35) * aa(w + lw - ax);
+      cj *= 1. - .5 * front * ln(px - .002, .0013) * aa(dy - VL); for (int i = 0; i < 2; i++) { float r = length(vec2(px - .014, dy - VL - .022 - float(i) * .10)); cj = mix(cj, cj * .3 + .01, front * aa(.0085 - r)); }
+      cj *= 1. - .4 * front * ln(dy - .17, .0014) * step(.075, px) * step(px, .13);
+      vec3 cs = uSh * (1. - .22 * smoothstep(.016, .0, w - ax)); if (uC < .5) { float cr = aa(.075 - dy - ax * .5) ; cs = mix(cs, cs * 1.03, cr); cs *= 1. - .25 * ln(.075 - dy - ax * .5, .0012); } if (uK.z > .5) { float kn = aa(min(.105 - dy, dy - .055)), tw = dy < .105 ? .019 - (dy - .055) * .08 : mix(.0135, .030, clamp((dy - .105) / .2, 0., 1.)), tie = aa(min(tw - ax, dy - .055)); vec3 ct = uTie * (.88 + .24 * step(.5, fract((px + dy) * 24.))); ct *= mix(1., 1.12, kn) * (1. - .3 * ln(dy - .105, .0016)); cs = mix(cs, ct, tie); }
+      diffuseColor.rgb = mix(cj, cs, inV);`);
+    };
+    mt.customProgramCacheKey = () => "suit";
+    return {
+      geo: G3,
+      mat: mt,
+      n: N,
+      t: tri.length / 3,
+      under(g2) {
+        const a = g2.index.array, r = [];
+        for (let f = 0; f < a.length; f += 3) if (!(hide[a[f]] && hide[a[f + 1]] && hide[a[f + 2]])) r.push(a[f], a[f + 1], a[f + 2]);
+        const q = new BufferGeometry();
+        for (const x2 in g2.attributes) q.setAttribute(x2, g2.attributes[x2]);
+        q.setIndex(r);
+        q.boundingSphere = g2.boundingSphere;
+        return q;
+      }
+    };
+  }
+  function makeHeadset() {
+    const P = [], N = [], C = [], I = [];
+    const put = (g2, c) => {
+      const p = g2.attributes.position.array, q = g2.attributes.normal.array, b = P.length / 3;
+      P.push(...p);
+      N.push(...q);
+      for (let i2 = 0; i2 < p.length / 3; i2++) C.push(...c);
+      for (const i2 of g2.index.array) I.push(i2 + b);
+    };
+    const R = 0.094, band = new TorusGeometry(R, 75e-4, 8, 26, Math.PI);
+    band.scale(1, 1.18, 1.9);
+    band.translate(0, 0, 0);
+    put(band, [0.05, 0.05, 0.055]);
+    for (const s of [-1, 1]) {
+      put(new CylinderGeometry(0.037, 0.04, 0.026, 20).rotateZ(Math.PI / 2).translate(s * (R + 4e-3), -8e-3, 0), [0.045, 0.045, 0.05]);
+      put(new CylinderGeometry(0.026, 0.026, 6e-3, 18).rotateZ(Math.PI / 2).translate(s * (R + 0.02), -8e-3, 0), [0.62, 0.05, 0.07]);
+    }
+    const cv = new CatmullRomCurve3([[R + 0.01, -0.03, 0.012], [R - 2e-3, -0.075, 0.055], [0.052, -0.098, 0.098], [0.022, -0.1, 0.116]].map((v) => new Vector3(...v)));
+    put(new TubeGeometry(cv, 18, 32e-4, 6), [0.05, 0.05, 0.055]);
+    put(new SphereGeometry(0.0135, 12, 10).translate(0.016, -0.1, 0.118), [0.03, 0.03, 0.035]);
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(P, 3));
+    g.setAttribute("normal", new Float32BufferAttribute(N, 3));
+    g.setAttribute("color", new Float32BufferAttribute(C, 3));
+    g.setIndex(I);
+    return g;
+  }
+
   // src/roster.js
   var ATTR = [
     { spd: 1.07, shoot: 1.04, three: 1.08, ft: 1.06, def: 1, blk: 0.6, reb: 0.75, handle: 1.2, canDunk: false },
@@ -47273,9 +47476,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     qg.setAttribute("aUB", new InstancedBufferAttribute(UB, 4));
     qg.instanceCount = n;
     const cm = new ShaderMaterial({
-      uniforms: { map: { value: t }, uT: U.uT, uCheer: U.uCheer, uTint: { value: new Color(1, 0.97, 0.93) } },
+      uniforms: { map: { value: t }, uT: U.uT, uCheer: U.uCheer, uBlur: U.uBlur, uTint: { value: new Color(1, 0.97, 0.93) } },
       vertexShader: `attribute vec4 aP, aB, aUA, aUB; uniform float uT, uCheer; varying vec2 vU; varying float vL; void main(){ float s = step(aB.x * 1.05 + .02, uCheer), ph = aB.x * 40.; vec4 r = mix(aUA, aUB, s); float w = mix(${F(128 / 158)}, ${F(170 / 168)}, s), h = mix(${F(208 / 158)}, ${F(304 / 168)}, s); vec3 q = vec3(position.x * w * aB.y, position.y * h * aB.z, .02); q.y += s * (abs(sin(uT * (6. + aB.x * 2.5) + ph)) * .13 - .02) - (1. - s) * .02; q.x += (1. - s) * position.y * sin(uT * (.6 + aB.x) + ph) * .018 + s * position.y * sin(uT * 3.4 + ph) * .05; float c = cos(aP.w), d = sin(aP.w); vec3 p = vec3(c * q.x + d * q.z, q.y, -d * q.x + c * q.z) + aP.xyz; vU = r.xy + uv * r.zw; vL = aB.w * (.72 + .28 * position.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
-      fragmentShader: `uniform sampler2D map; uniform vec3 uTint; varying vec2 vU; varying float vL; void main(){ vec4 t = texture2D(map, vU); if (t.a < .42) discard; gl_FragColor = vec4(t.rgb * uTint * vL, 1.); #include <tonemapping_fragment>
+      fragmentShader: `uniform sampler2D map; uniform vec3 uTint; uniform float uBlur; varying vec2 vU; varying float vL; void main(){ vec4 t = texture2D(map, vU, uBlur); if (t.a < .42) discard; gl_FragColor = vec4(t.rgb * uTint * vL, 1.); #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`.replace("1.); #include", "1.);\n #include")
     });
@@ -47543,9 +47746,18 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     add(new BoxGeometry(6.9, 0.76, 0.62), dark, 0, 0.38, tz);
     add(new BoxGeometry(7, 0.04, 0.72), M({ color: 2764085, roughness: 0.4 }), 0, 0.78, tz);
     led(U.ads[0], 6.86, 0.66, 0, 0.39, tz + 0.315, 0, 0.84);
-    for (let i2 = 0; i2 < 5; i2++) {
-      const sc = add(new BoxGeometry(0.34, 0.22, 0.02), dark, -2.6 + i2 * 1.3, 0.91, tz + 0.02);
+    for (const x2 of [-2.95, 2.95]) {
+      const sc = add(new BoxGeometry(0.34, 0.22, 0.02), dark, x2, 0.91, tz + 0.02);
       sc.rotation.x = 0.25;
+    }
+    const paper = M({ color: 15855592, roughness: 0.9 }), cup = M({ color: 16185078, roughness: 0.5 }), red = M({ color: 11735595, roughness: 0.5 });
+    for (const [i2, x2] of [-1.12, 0, 1.12].entries()) {
+      for (let k = 0; k < 2; k++) {
+        const q = add(new BoxGeometry(0.21, 4e-3, 0.297), paper, x2 + (k ? 0.13 : -0.09), 0.803 + k * 3e-3, tz - 0.1 + k * 0.02);
+        q.rotation.y = [0.12, -0.2, 0.06, -0.1, 0.22, -0.05][i2 * 2 + k];
+      }
+      add(new CylinderGeometry(0.036, 0.029, 0.1, 18), cup, x2 + (i2 === 1 ? 0.36 : -0.34), 0.85, tz + 0.06);
+      add(new CylinderGeometry(0.0365, 0.0345, 0.035, 18), red, x2 + (i2 === 1 ? 0.36 : -0.34), 0.85, tz + 0.06);
     }
     for (const s of [-1, 1]) {
       for (const [z, w] of [[4.1, 4.4], [-4.1, 4.4]]) {
@@ -47714,7 +47926,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     };
   }
   function buildStage({ scene: scene2, renderer: renderer2, tex, quality }) {
-    const U = { uT: { value: 0 }, uCheer: { value: 0 }, leds: [], pad: new MeshStandardMaterial({ color: 1320013, roughness: 0.62 }) }, FU = {};
+    const U = { uT: { value: 0 }, uCheer: { value: 0 }, uBlur: { value: 0 }, leds: [], pad: new MeshStandardMaterial({ color: 1320013, roughness: 0.62 }) }, FU = {};
     scene2.background = new Color(263431);
     const floor = buildFloor(scene2, tex["st_maple.webp"], FU);
     buildStands(scene2, U, tex["st_crowd.webp"]);
@@ -47820,6 +48032,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       },
       setScore(d) {
         jumbo.score(d);
+      },
+      blur(v) {
+        U.uBlur.value = v;
       },
       cheer(l) {
         cheerTo = Math.max(cheerTo, l);
@@ -48336,7 +48551,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   var VC = /* @__PURE__ */ new Map();
   var voice = {
-    play(id, bytes, gain = 1) {
+    play(id, bytes, gain = 1, pan = 0) {
       if (!ctx || !voiceBus) return null;
       const h = { stop: false, src: null, g: null };
       const go = (buf) => {
@@ -48345,7 +48560,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         s.buffer = buf;
         g.gain.value = gain;
         s.connect(g);
-        g.connect(voiceBus);
+        if (pan && ctx.createStereoPanner) {
+          const p = ctx.createStereoPanner();
+          p.pan.value = pan;
+          g.connect(p);
+          p.connect(voiceBus);
+        } else g.connect(voiceBus);
         s.start();
         h.src = s;
         h.g = g;
@@ -48359,7 +48579,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       }
       ctx.decodeAudioData(bytes(), (buf) => {
         VC.set(id, buf);
-        if (VC.size > 24) VC.delete(VC.keys().next().value);
+        if (VC.size > 40) VC.delete(VC.keys().next().value);
         go(buf);
       }, () => {
       });
@@ -48383,7 +48603,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   };
 
   // src/voice.json
-  var voice_default = { n: ["\u9673\u51A0\u5EF7", "\u6797\u5B50\u6046", "\u9EC3\u67CF\u52F3", "\u5F35\u80B2\u8AA0", "\u5433\u627F\u7FF0", "\u8521\u5B97\u4F51", "\u8A31\u5BB6\u8C6A", "\u912D\u51F1\u6587", "\u8B1D\u6771\u9716", "\u9AD8\u58EB\u5091", "\u674E\u4FCA\u9038", "\u738B\u6D69\u5B87", "\u5289\u5FD7\u9060", "\u694A\u632F\u90A6", "\u8D99\u93AE\u96C4", "\u5468\u5F65\u5EF7", "\u5F90\u7D39\u5B89", "\u5B6B\u7ACB\u7FA4", "\u99AC\u7DAD\u4E2D", "\u80E1\u5929\u4F51"], t: ["\u53F0\u5317\u968A", "\u9AD8\u96C4\u968A"], N: { bring: "{n}\u5E36\u7403\u63A8\u9032\u3002", half: "{n}\u904B\u7403\u904E\u534A\u5834\u3002", to: "\u4EA4\u7D66{n}\u3002", drive: "{n}\u5207\u5165\uFF01", up3: "{n}\uFF0C\u4E09\u5206\u51FA\u624B\uFF01", up2: "{n}\uFF0C\u6025\u505C\u8DF3\u6295\uFF01", in3: "\u9032\u5566\uFF01\uFF01{n}\uFF0C\u4E09\u5206\u7403\uFF01\uFF01", in3b: "{n}\uFF01\u4E09\u5206\u547D\u4E2D\uFF01\uFF01", in2: "{n}\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01", lay: "{n}\uFF0C\u4E0A\u7C43\u5F97\u624B\uFF01", dunk: "{n}\uFF01\uFF01\u704C\u7C43\u5566\uFF01\uFF01\uFF01", blk: "{n}\uFF01\u5927\u706B\u934B\uFF01\uFF01\uFF01", stl: "{n}\uFF0C\u6284\u5230\u7403\u4E86\uFF01", reb: "{n}\u6293\u4E0B\u7C43\u677F\u3002", oreb: "{n}\u6436\u5230\u9032\u653B\u7C43\u677F\uFF01", ft: "{n}\u7AD9\u4E0A\u7F70\u7403\u7DDA\u3002", foul: "{n}\u72AF\u898F\u3002", hot: "{n}\u4ECA\u5929\u624B\u611F\u592A\u71D9\u4E86\uFF01\uFF01", pt10: "{n}\u4ECA\u5929\u5DF2\u7D93\u62FF\u4E0B\u5169\u4F4D\u6578\u5F97\u5206\uFF01" }, T: { lead: "{t}\u53D6\u5F97\u9818\u5148\uFF01", run: "{t}\u6253\u51FA\u4E00\u6CE2\u653B\u52E2\uFF01", ten: "{t}\u628A\u5DEE\u8DDD\u62C9\u958B\u5230\u5169\u4F4D\u6578\u4E86\uFF01", win: "\u6BD4\u8CFD\u7D50\u675F\uFF01\uFF01{t}\u8D0F\u4E86\uFF01\uFF01", grats: "\u606D\u559C{t}\uFF0C\u62FF\u4E0B\u4ECA\u665A\u7684\u52DD\u5229\uFF01", to: "{t}\u8ACB\u6C42\u66AB\u505C\u3002", ball: "{t}\u7403\u6B0A\u3002", sub: "{t}\u63DB\u4EBA\u3002", zone: "{t}\u6539\u6253\u5340\u57DF\u806F\u9632\u3002", man: "{t}\u6539\u6253\u4EBA\u76EF\u4EBA\u9632\u5B88\u3002", press: "{t}\u5168\u5834\u7DCA\u8FEB\u76EF\u4EBA\uFF01" }, G: { open: ["\u5404\u4F4D\u89C0\u773E\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u53F0\u5317\u968A\uFF0C\u8FCE\u6230\uFF0C\u9AD8\u96C4\u968A\uFF01", "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u7403\u5834\u5EA7\u7121\u865B\u5E2D\uFF0C\u53F0\u5317\u548C\u9AD8\u96C4\u7684\u5C0D\u6C7A\uFF0C\u99AC\u4E0A\u958B\u59CB\uFF01"], intro: ["\u96D9\u65B9\u5148\u767C\u7403\u54E1\uFF0C\u5DF2\u7D93\u5C31\u4F4D\u3002"], tip: ["\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\u3002"], tipgo: ["\u88C1\u5224\u628A\u7403\u62CB\u8D77\uFF0C\u6BD4\u8CFD\u958B\u59CB\uFF01"], q1: ["\u7B2C\u4E00\u7BC0\u3002"], q2: ["\u7B2C\u4E8C\u7BC0\u6BD4\u8CFD\u958B\u59CB\u3002"], q3: ["\u6613\u7C43\u518D\u6230\uFF0C\u7B2C\u4E09\u7BC0\u958B\u59CB\u3002"], q4: ["\u7B2C\u56DB\u7BC0\uFF0C\u6C7A\u52DD\u7BC0\u4F86\u4E86\uFF01"], ot: ["\u9032\u5165\u5EF6\u9577\u8CFD\uFF01\u6BD4\u8CFD\u9084\u6C92\u6709\u7D50\u675F\uFF01"], e1: ["\u7B2C\u4E00\u7BC0\u6BD4\u8CFD\u7D50\u675F\u3002"], e2: ["\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u96D9\u65B9\u5148\u56DE\u4F11\u606F\u5BA4\u3002"], e3: ["\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u52DD\u8CA0\u9084\u5F88\u96E3\u8AAA\u3002"], e4: ["\u56DB\u7BC0\u6253\u5B8C\uFF0C\u96D9\u65B9\u5E73\u624B\uFF01\uFF01\u8981\u6253\u5EF6\u9577\u8CFD\u5566\uFF01\uFF01"], clutch: ["\u6BD4\u8CFD\u9032\u5165\u95DC\u9375\u6642\u523B\uFF01", "\u6700\u5F8C\u95DC\u982D\uFF0C\u6BCF\u4E00\u7403\u90FD\u5F88\u91CD\u8981\uFF01"], last10: ["\u6642\u9593\u4E0D\u591A\u4E86\uFF0C\u53EA\u5269\u6700\u5F8C\u5341\u79D2\uFF01"], tie: ["\u8FFD\u5E73\u4E86\uFF01\u96D9\u65B9\u6253\u6210\u5E73\u624B\uFF01"], close: ["\u73FE\u5728\u53EA\u5DEE\u4E00\u7403\u4E86\uFF01"], back: ["\u6BD4\u5206\u8D8A\u8FFD\u8D8A\u8FD1\u4E86\uFF01"], in3: ["\u9032\u5566\uFF01\uFF01\uFF01\u4E09\u5206\u7403\uFF01\uFF01", "\u4E09\u5206\u547D\u4E2D\uFF01\uFF01\u592A\u6E96\u4E86\uFF01\uFF01", "\u7A7A\u5FC3\u5165\u7DB2\uFF01\uFF01\u6F02\u4EAE\u7684\u4E09\u5206\uFF01", "\u53C8\u662F\u4E00\u8A18\u4E09\u5206\u7403\uFF01\uFF01\u64CB\u4E0D\u4F4F\u554A\uFF01\uFF01"], deep: ["\u9019\u9EBC\u9060\u4E5F\u6562\u6295\uFF01\u9032\u5566\uFF01\uFF01\uFF01", "\u8D85\u9060\u8DDD\u96E2\u7684\u4E09\u5206\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01"], buzz: ["\u58D3\u54E8\u7403\uFF01\uFF01\uFF01\u9032\u5566\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], win3: ["\u9032\u5566\uFF01\uFF01\uFF01\u9006\u8F49\u5566\uFF01\uFF01\uFF01\u5168\u5834\u90FD\u760B\u4E86\uFF01\uFF01\uFF01"], in2: ["\u4E2D\u8DDD\u96E2\uFF0C\u9032\u4E86\uFF01", "\u9019\u7403\u7A69\u7A69\u547D\u4E2D\uFF01", "\u5169\u5206\u5230\u624B\uFF01"], fade: ["\u5F8C\u4EF0\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01"], step: ["\u5F8C\u64A4\u6B65\uFF0C\u62C9\u958B\u7A7A\u9593\uFF0C\u9032\u4E86\uFF01"], hook: ["\u5C0F\u52FE\u5C04\uFF0C\u5F97\u5206\uFF01"], float: ["\u62CB\u6295\uFF0C\u9032\u4E86\uFF01"], lay: ["\u8F15\u9B06\u653E\u9032\uFF0C\u5F97\u5206\uFF01", "\u5207\u9032\u53BB\u4E86\uFF0C\u5169\u5206\uFF01", "\u6F02\u4EAE\u7684\u4E0A\u7C43\uFF01"], rev: ["\u53CD\u624B\u4E0A\u7C43\uFF01\uFF01\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01"], euro: ["\u6B50\u6D32\u6B65\uFF01\u9583\u904E\u9632\u5B88\uFF01\u9032\u5566\uFF01\uFF01"], clu: ["\u7A7A\u4E2D\u62C9\u7AFF\uFF01\uFF01\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01"], tough: ["\u9802\u8457\u9632\u5B88\u786C\u662F\u628A\u7403\u653E\u9032\u4E86\uFF01\uFF01"], d_one: ["\u55AE\u624B\u7206\u6263\uFF01\uFF01\uFF01", "\u8D77\u98DB\uFF01\uFF01\uFF01\u55AE\u624B\u704C\u9032\u53BB\u4E86\uFF01\uFF01\uFF01"], d_two: ["\u96D9\u624B\u66B4\u6263\uFF01\uFF01\uFF01", "\u91CD\u91CD\u5730\u704C\u9032\u53BB\uFF01\uFF01\uFF01\u7C43\u6846\u90FD\u5728\u6643\uFF01\uFF01\uFF01"], d_windmill: ["\u5927\u98A8\u8ECA\u704C\u7C43\uFF01\uFF01\uFF01\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01"], d_360: ["\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], d_reverse: ["\u53CD\u624B\u704C\u7C43\uFF01\uFF01\uFF01\u592A\u5E25\u4E86\uFF01\uFF01\uFF01"], oop: ["\u7A7A\u4E2D\u63A5\u529B\uFF01\uFF01\uFF01\uFF01\u704C\u9032\u53BB\u5566\uFF01\uFF01\uFF01"], wow: ["\u54C7\uFF01\uFF01\uFF01\u9019\u7403\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01", "\u5168\u5834\u90FD\u7AD9\u8D77\u4F86\u4E86\uFF01\uFF01\uFF01"], and1: ["\u9032\u7B97\uFF01\uFF01\u9084\u8981\u52A0\u7F70\uFF01\uFF01", "\u6253\u9032\u5566\uFF01\uFF01\uFF01\u9084\u6709\u4E00\u7F70\uFF01\uFF01"], miss: ["\u6C92\u9032\uFF01", "\u5F48\u6846\u800C\u51FA\uFF01", "\u54CE\u5440\uFF0C\u5DEE\u4E00\u9EDE\uFF01", "\u6C92\u6709\u547D\u4E2D\u3002", "\u6253\u9435\u4E86\uFF01"], air: ["\u554A\uFF0C\u9EB5\u5305\u7403\uFF01\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"], dmiss: ["\u704C\u7C43\u5931\u624B\uFF01\u7403\u6C92\u9032\uFF01"], blk: ["\u5927\u706B\u934B\uFF01\uFF01\uFF01", "\u84CB\u6389\u4E86\uFF01\uFF01\uFF01", "\u60F3\u90FD\u5225\u60F3\uFF01\uFF01\uFF01"], stl: ["\u6284\u622A\uFF01\uFF01", "\u7403\u88AB\u6284\u8D70\u4E86\uFF01"], int: ["\u50B3\u7403\u88AB\u6514\u622A\u4E86\uFF01"], tov: ["\u5931\u8AA4\u4E86\uFF01"], fast: ["\u5FEB\u653B\u6A5F\u6703\uFF01", "\u6253\u5FEB\u653B\uFF0C\u524D\u9762\u6C92\u6709\u4EBA\uFF01"], reb: ["\u9632\u5B88\u7C43\u677F\u3002", "\u7C43\u677F\u88AB\u4FDD\u8B77\u4E0B\u4F86\u4E86\u3002"], oreb: ["\u9032\u653B\u7C43\u677F\uFF01\u9084\u6709\u6A5F\u6703\uFF01", "\u4E8C\u6CE2\u9032\u653B\uFF01"], ankle: ["\u6643\u5012\u4E86\uFF01\uFF01\uFF01\u9632\u5B88\u7684\u4EBA\u76F4\u63A5\u5750\u5728\u5730\u4E0A\uFF01\uFF01\uFF01"], shook: ["\u6F02\u4EAE\u7684\u8B8A\u5411\uFF0C\u628A\u4EBA\u6643\u958B\u4E86\uFF01"], cross: ["\u4E00\u500B\u8B8A\u5411\u63DB\u624B\uFF01"], legs: ["\u80EF\u4E0B\u904B\u7403\uFF01"], behind: ["\u80CC\u5F8C\u904B\u7403\uFF01"], spin: ["\u8F49\u8EAB\u904E\u4EBA\uFF01"], hesi: ["\u505C\u9813\u4E86\u4E00\u4E0B\uFF0C\u518D\u52A0\u901F\uFF01"], stepb: ["\u5F8C\u64A4\u6B65\uFF01"], dream: ["\u5922\u5E7B\u8173\u6B65\uFF01"], post: ["\u4F4E\u4F4D\u80CC\u6253\u3002"], pnr: ["\u64CB\u62C6\u914D\u5408\u3002"], swing: ["\u7403\u5728\u5916\u7DDA\u50B3\u5C0E\u3002", "\u5C0B\u627E\u6A5F\u6703\u3002", "\u518D\u50B3\u51FA\u4F86\u3002"], sc5: ["\u9032\u653B\u6642\u9593\u5269\u4E0B\u4E94\u79D2\uFF01", "\u6642\u9593\u5FEB\u5230\u4E86\uFF0C\u8981\u8D95\u5FEB\u51FA\u624B\uFF01"], tight: ["\u9632\u5B88\u8CBC\u5F97\u975E\u5E38\u7DCA\u3002"], pull: ["\u6025\u505C\uFF0C\u51FA\u624B\uFF01"], open3: ["\u5916\u7DDA\u6709\u7A7A\u6A94\uFF01"], look: ["\u6211\u5011\u4F86\u770B\u770B\uFF0C\u9019\u4E00\u6CE2\u8981\u600E\u9EBC\u6253\u3002", "\u7403\u56DE\u5230\u5F27\u9802\uFF0C\u91CD\u65B0\u7D44\u7E54\u3002", "\u9032\u653B\u65B9\u4E0D\u6025\uFF0C\u6162\u6162\u627E\u6A5F\u6703\u3002"], fill: ["\u96D9\u65B9\u4F60\u4F86\u6211\u5F80\uFF0C\u6253\u5F97\u975E\u5E38\u6FC0\u70C8\u3002", "\u73FE\u5834\u7684\u6C23\u6C1B\u975E\u5E38\u71B1\u70C8\u3002", "\u9019\u5834\u6BD4\u8CFD\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], out: ["\u7403\u51FA\u754C\u4E86\u3002", "\u51FA\u754C\u3002"], v24: ["\u4E8C\u5341\u56DB\u79D2\u9055\u4F8B\uFF01"], v8: ["\u516B\u79D2\u9055\u4F8B\uFF0C\u6C92\u6709\u904E\u534A\u5834\u3002"], vback: ["\u56DE\u5834\u9055\u4F8B\u3002"], v3: ["\u4E09\u79D2\u9055\u4F8B\u3002"], v5: ["\u4E94\u79D2\u9055\u4F8B\u3002"], v5p: ["\u80CC\u8EAB\u904B\u7403\u4E94\u79D2\u9055\u4F8B\u3002"], vtrav: ["\u8D70\u6B65\u9055\u4F8B\u3002"], vft: ["\u7F70\u7403\u5341\u79D2\u9055\u4F8B\u3002"], goal: ["\u59A8\u7919\u4E2D\u7C43\uFF01\u9032\u7403\u7B97\uFF01"], fshot: ["\u6295\u7C43\u72AF\u898F\u3002", "\u51FA\u624B\u7684\u6642\u5019\u88AB\u6253\u5230\u4E86\u3002"], freach: ["\u6253\u624B\u72AF\u898F\u3002"], fblock: ["\u963B\u64CB\u72AF\u898F\u3002"], floose: ["\u6436\u7C43\u677F\u7684\u6642\u5019\u72AF\u898F\u4E86\u3002"], foff: ["\u9032\u653B\u72AF\u898F\uFF01"], fd3: ["\u9632\u5B88\u4E09\u79D2\uFF0C\u7F70\u6280\u8853\u72AF\u898F\u4E00\u7403\u3002"], f6: ["\u516D\u6B21\u72AF\u898F\uFF0C\u7562\u696D\u4E86\uFF0C\u5FC5\u9808\u96E2\u5834\u3002"], bonus: ["\u52A0\u7F70\u72C0\u614B\uFF0C\u8981\u7F70\u7403\u3002"], f5: ["\u5DF2\u7D93\u7B2C\u4E94\u6B21\u72AF\u898F\u4E86\uFF0C\u8981\u5C0F\u5FC3\u3002"], ft1: ["\u7F70\u7403\u4E00\u6B21\u3002"], ft2: ["\u7F70\u7403\u5169\u6B21\u3002"], ft3: ["\u7F70\u7403\u4E09\u6B21\u3002"], ftin: ["\u7F70\u9032\u4E86\u3002", "\u7F70\u7403\u547D\u4E2D\u3002"], ftout: ["\u7F70\u7403\u6C92\u9032\u3002", "\u9019\u4E00\u7F70\u5F48\u51FA\u4F86\u4E86\u3002"], to_end: ["\u66AB\u505C\u7D50\u675F\uFF0C\u6BD4\u8CFD\u7E7C\u7E8C\u3002"], resume: ["\u6BD4\u8CFD\u7E7C\u7E8C\u9032\u884C\u3002"], ib: ["\u6E96\u5099\u767C\u7403\u3002"], ibhint: ["\u7531\u4F60\u767C\u7403\uFF0C\u9EDE\u4E00\u4E0B\u968A\u53CB\u5C31\u80FD\u50B3\u7D66\u4ED6\u3002"], c3go: ["\u4E09\u5206\u5927\u8CFD\uFF0C\u8A08\u6642\u516D\u5341\u79D2\uFF0C\u958B\u59CB\uFF01"], c3ball: ["\u5F69\u7403\u547D\u4E2D\uFF01\uFF01\u52A0\u5169\u5206\uFF01"], c3end: ["\u6642\u9593\u5230\uFF01\u4E09\u5206\u5927\u8CFD\u7D50\u675F\u3002"], cdgo: ["\u704C\u7C43\u5927\u8CFD\uFF0C\u4E00\u5171\u6709\u4E09\u6B21\u6A5F\u6703\uFF01"], cdfar: ["\u592A\u9060\u4E86\uFF0C\u518D\u9760\u8FD1\u4E00\u9EDE\u3002"], go: ["\u958B\u59CB\uFF01"], sty: ["\u55AE\u624B\u704C\u7C43\u3002", "\u96D9\u624B\u66B4\u6263\u3002", "\u5927\u98A8\u8ECA\u704C\u7C43\u3002", "\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\u3002", "\u53CD\u624B\u704C\u7C43\u3002"], prac: ["\u81EA\u7531\u7DF4\u7FD2\uFF0C\u6295\u7C43\u3001\u904B\u7403\u3001\u704C\u7C43\u90FD\u53EF\u4EE5\uFF0C\u7403\u6703\u81EA\u52D5\u56DE\u5230\u4F60\u624B\u4E0A\u3002"], good: ["\u5F88\u597D\uFF01", "\u6F02\u4EAE\uFF01", "\u505A\u5F97\u597D\uFF01"], perfect: ["\u5B8C\u7F8E\u51FA\u624B\uFF01"], k3: ["\u9019\u500B\u624B\u611F\uFF0C\u771F\u7684\u662F\u64CB\u4E0D\u4F4F\uFF01", "\u9632\u5B88\u7684\u4EBA\u96E2\u592A\u9060\u4E86\uFF0C\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\u554A\uFF01", "\u51FA\u624B\u7684\u7BC0\u594F\u975E\u5E38\u6F02\u4EAE\uFF01"], kd: ["\u9019\u500B\u5F48\u8DF3\u529B\uFF0C\u592A\u9A5A\u4EBA\u4E86\uFF01\uFF01", "\u6574\u500B\u7C43\u6846\u90FD\u5728\u6416\u554A\uFF01\uFF01"], kb: ["\u6642\u9593\u9EDE\u6293\u5F97\u592A\u6E96\u4E86\uFF01\uFF01", "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u628A\u5C0D\u624B\u7684\u6C23\u52E2\u5168\u90E8\u6253\u6389\u4E86\uFF01\uFF01"], ks: ["\u9019\u500B\u50B3\u7403\u592A\u5927\u610F\u4E86\uFF01", "\u4ED6\u7684\u624B\u771F\u7684\u5F88\u5FEB\uFF01"], kl: ["\u7981\u5340\u6C92\u6709\u4EBA\u88DC\u9632\u554A\uFF01", "\u7B2C\u4E00\u6B65\u592A\u5FEB\u4E86\uFF0C\u5B8C\u5168\u8DDF\u4E0D\u4E0A\uFF01"], km: ["\u51FA\u624B\u6709\u9EDE\u6025\u4E86\u3002", "\u9019\u4E00\u7403\uFF0C\u5176\u5BE6\u53EF\u4EE5\u518D\u591A\u50B3\u4E00\u6B21\u3002"], kf: ["\u9019\u500B\u72AF\u898F\u4E0D\u592A\u8070\u660E\u3002", "\u624B\u771F\u7684\u6253\u5230\u4E86\uFF0C\u6C92\u8A71\u8AAA\u3002"], kt: ["\u9019\u7A2E\u6642\u5019\u5931\u8AA4\uFF0C\u771F\u7684\u5F88\u50B7\u554A\uFF01"], ko: ["\u62FC\u6436\u975E\u5E38\u7A4D\u6975\uFF01"], ka: ["\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01\u771F\u7684\u592A\u786C\u4E86\uFF01\uFF01"], kft: ["\u7F70\u7403\u7684\u6642\u5019\uFF0C\u4E00\u5B9A\u8981\u628A\u63E1\u4F4F\u3002"], kto: ["\u6559\u7DF4\u8981\u91CD\u65B0\u4F48\u7F6E\u4E00\u4E0B\u6230\u8853\u3002", "\u9019\u500B\u66AB\u505C\uFF0C\u53EB\u5F97\u6B63\u662F\u6642\u5019\u3002"], kq: ["\u5169\u968A\u7684\u5C0D\u6297\u975E\u5E38\u6FC0\u70C8\uFF0C\u4E0B\u4E00\u7BC0\u4E00\u5B9A\u66F4\u7CBE\u5F69\u3002"], kc: ["\u9019\u7A2E\u6642\u5019\uFF0C\u5C31\u770B\u8AB0\u6BD4\u8F03\u51B7\u975C\u4E86\uFF01"], kh: ["\u5927\u5BB6\u597D\uFF01\u4ECA\u5929\u9019\u5834\u6BD4\u8CFD\uFF0C\u6211\u771F\u7684\u975E\u5E38\u671F\u5F85\uFF01", "\u6C92\u932F\uFF01\u5169\u968A\u7684\u5BE6\u529B\u975E\u5E38\u63A5\u8FD1\uFF0C\u4E00\u5B9A\u5F88\u7CBE\u5F69\uFF01"], kr: ["\u6C92\u932F\u3002", "\u771F\u7684\u662F\u9019\u6A23\u3002", "\u5C0D\u554A\u3002", "\u8AAA\u5F97\u6C92\u932F\u3002", "\u662F\u554A\uFF0C\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], kp: ["\u9019\u7403\u50B3\u5F97\u771F\u6F02\u4EAE\uFF01"], kx: ["\u54CE\u5537\uFF01\uFF01\u8173\u8E1D\u90FD\u88AB\u6643\u65B7\u4E86\uFF01\uFF01"], kz: ["\u9019\u4E00\u6CE2\u9032\u653B\uFF0C\u6253\u5F97\u975E\u5E38\u6709\u8010\u5FC3\u3002", "\u7A7A\u9593\u62C9\u958B\u4E86\uFF0C\u5916\u7DDA\u5C31\u6709\u6A5F\u6703\u3002", "\u7C43\u677F\u7403\uFF0C\u6703\u662F\u4ECA\u5929\u6BD4\u8CFD\u7684\u95DC\u9375\u3002", "\u9632\u5B88\u7684\u8F2A\u8F49\uFF0C\u9084\u53EF\u4EE5\u518D\u5FEB\u4E00\u9EDE\u3002", "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u4E00\u76F4\u5728\u558A\u9632\u5B88\u3002", "\u4F60\u770B\u4ED6\u5011\u7684\u8DD1\u4F4D\uFF0C\u975E\u5E38\u6709\u9ED8\u5951\u3002", "\u9019\u500B\u7BC0\u594F\uFF0C\u5C0D\u9032\u653B\u65B9\u5F88\u6709\u5229\u3002"], kg: ["\u6BD4\u5206\u54AC\u5F97\u975E\u5E38\u7DCA\uFF0C\u8AB0\u90FD\u4E0D\u6562\u5927\u610F\u3002", "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u7403\u8FF7\u770B\u5F97\u6700\u904E\u766E\u4E86\uFF01"], ku: ["\u843D\u5F8C\u7684\u4E00\u65B9\uFF0C\u8981\u8D95\u5FEB\u628A\u7BC0\u594F\u627E\u56DE\u4F86\u3002"], ke: ["\u6253\u5230\u9019\u500B\u6642\u5019\uFF0C\u62DA\u7684\u5C31\u662F\u9AD4\u80FD\uFF0C\u8DDF\u610F\u5FD7\u529B\u3002"], kn: ["\u9019\u4E00\u6CE2\u653B\u52E2\uFF0C\u628A\u6C23\u52E2\u6574\u500B\u5E36\u8D77\u4F86\u4E86\uFF01"], ky: ["\u9019\u4E00\u6B21\u9632\u5B88\uFF0C\u505A\u5F97\u975E\u5E38\u6210\u529F\uFF01"], kv: ["\u53CD\u64CA\u7684\u901F\u5EA6\uFF0C\u771F\u7684\u592A\u5FEB\u4E86\uFF01"], kw: ["\u7CBE\u5F69\u7684\u6BD4\u8CFD\uFF01\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF01"] }, v: ["A"], sv: ["A"] };
+  var voice_default = { n: ["\u9673\u51A0\u5EF7", "\u6797\u5B50\u6046", "\u9EC3\u67CF\u52F3", "\u5F35\u80B2\u8AA0", "\u5433\u627F\u7FF0", "\u8521\u5B97\u4F51", "\u8A31\u5BB6\u8C6A", "\u912D\u51F1\u6587", "\u8B1D\u6771\u9716", "\u9AD8\u58EB\u5091", "\u674E\u4FCA\u9038", "\u738B\u6D69\u5B87", "\u5289\u5FD7\u9060", "\u694A\u632F\u90A6", "\u8D99\u93AE\u96C4", "\u5468\u5F65\u5EF7", "\u5F90\u7D39\u5B89", "\u5B6B\u7ACB\u7FA4", "\u99AC\u7DAD\u4E2D", "\u80E1\u5929\u4F51"], t: ["\u53F0\u5317\u968A", "\u9AD8\u96C4\u968A"], N: { bring: "{n}\u5E36\u7403\u63A8\u9032\u3002", half: "{n}\u904B\u7403\u904E\u534A\u5834\u3002", to: "\u4EA4\u7D66{n}\u3002", drive: "{n}\u5207\u5165\uFF01", up3: "{n}\uFF0C\u4E09\u5206\u51FA\u624B\uFF01", up2: "{n}\uFF0C\u6025\u505C\u8DF3\u6295\uFF01", in3: "\u9032\u5566\uFF01\uFF01{n}\uFF0C\u4E09\u5206\u7403\uFF01\uFF01", in3b: "{n}\uFF01\u4E09\u5206\u547D\u4E2D\uFF01\uFF01", in2: "{n}\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01", lay: "{n}\uFF0C\u4E0A\u7C43\u5F97\u624B\uFF01", dunk: "{n}\uFF01\uFF01\u704C\u7C43\u5566\uFF01\uFF01\uFF01", blk: "{n}\uFF01\u5927\u706B\u934B\uFF01\uFF01\uFF01", stl: "{n}\uFF0C\u6284\u5230\u7403\u4E86\uFF01", reb: "{n}\u6293\u4E0B\u7C43\u677F\u3002", oreb: "{n}\u6436\u5230\u9032\u653B\u7C43\u677F\uFF01", ft: "{n}\u7AD9\u4E0A\u7F70\u7403\u7DDA\u3002", foul: "{n}\u72AF\u898F\u3002", hot: "{n}\u4ECA\u5929\u624B\u611F\u592A\u71D9\u4E86\uFF01\uFF01", pt10: "{n}\u4ECA\u5929\u5DF2\u7D93\u62FF\u4E0B\u5169\u4F4D\u6578\u5F97\u5206\uFF01" }, T: { lead: "{t}\u53D6\u5F97\u9818\u5148\uFF01", run: "{t}\u6253\u51FA\u4E00\u6CE2\u653B\u52E2\uFF01", ten: "{t}\u628A\u5DEE\u8DDD\u62C9\u958B\u5230\u5169\u4F4D\u6578\u4E86\uFF01", win: "\u6BD4\u8CFD\u7D50\u675F\uFF01\uFF01{t}\u8D0F\u4E86\uFF01\uFF01", grats: "\u606D\u559C{t}\uFF0C\u62FF\u4E0B\u4ECA\u665A\u7684\u52DD\u5229\uFF01", to: "{t}\u8ACB\u6C42\u66AB\u505C\u3002", ball: "{t}\u7403\u6B0A\u3002", sub: "{t}\u63DB\u4EBA\u3002", zone: "{t}\u6539\u6253\u5340\u57DF\u806F\u9632\u3002", man: "{t}\u6539\u6253\u4EBA\u76EF\u4EBA\u9632\u5B88\u3002", press: "{t}\u5168\u5834\u7DCA\u8FEB\u76EF\u4EBA\uFF01" }, G: { open: ["\u5404\u4F4D\u89C0\u773E\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u53F0\u5317\u968A\uFF0C\u8FCE\u6230\uFF0C\u9AD8\u96C4\u968A\uFF01", "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u7403\u5834\u5EA7\u7121\u865B\u5E2D\uFF0C\u53F0\u5317\u548C\u9AD8\u96C4\u7684\u5C0D\u6C7A\uFF0C\u99AC\u4E0A\u958B\u59CB\uFF01"], intro: ["\u96D9\u65B9\u5148\u767C\u7403\u54E1\uFF0C\u5DF2\u7D93\u5C31\u4F4D\u3002"], tip: ["\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\u3002"], tipgo: ["\u88C1\u5224\u628A\u7403\u62CB\u8D77\uFF0C\u6BD4\u8CFD\u958B\u59CB\uFF01"], q1: ["\u7B2C\u4E00\u7BC0\u3002"], q2: ["\u7B2C\u4E8C\u7BC0\u6BD4\u8CFD\u958B\u59CB\u3002"], q3: ["\u6613\u7C43\u518D\u6230\uFF0C\u7B2C\u4E09\u7BC0\u958B\u59CB\u3002"], q4: ["\u7B2C\u56DB\u7BC0\uFF0C\u6C7A\u52DD\u7BC0\u4F86\u4E86\uFF01"], ot: ["\u9032\u5165\u5EF6\u9577\u8CFD\uFF01\u6BD4\u8CFD\u9084\u6C92\u6709\u7D50\u675F\uFF01"], e1: ["\u7B2C\u4E00\u7BC0\u6BD4\u8CFD\u7D50\u675F\u3002"], e2: ["\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u96D9\u65B9\u5148\u56DE\u4F11\u606F\u5BA4\u3002"], e3: ["\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u52DD\u8CA0\u9084\u5F88\u96E3\u8AAA\u3002"], e4: ["\u56DB\u7BC0\u6253\u5B8C\uFF0C\u96D9\u65B9\u5E73\u624B\uFF01\uFF01\u8981\u6253\u5EF6\u9577\u8CFD\u5566\uFF01\uFF01"], clutch: ["\u6BD4\u8CFD\u9032\u5165\u95DC\u9375\u6642\u523B\uFF01", "\u6700\u5F8C\u95DC\u982D\uFF0C\u6BCF\u4E00\u7403\u90FD\u5F88\u91CD\u8981\uFF01"], last10: ["\u6642\u9593\u4E0D\u591A\u4E86\uFF0C\u53EA\u5269\u6700\u5F8C\u5341\u79D2\uFF01"], tie: ["\u8FFD\u5E73\u4E86\uFF01\u96D9\u65B9\u6253\u6210\u5E73\u624B\uFF01"], close: ["\u73FE\u5728\u53EA\u5DEE\u4E00\u7403\u4E86\uFF01"], back: ["\u6BD4\u5206\u8D8A\u8FFD\u8D8A\u8FD1\u4E86\uFF01"], in3: ["\u9032\u5566\uFF01\uFF01\uFF01\u4E09\u5206\u7403\uFF01\uFF01", "\u4E09\u5206\u547D\u4E2D\uFF01\uFF01\u592A\u6E96\u4E86\uFF01\uFF01", "\u7A7A\u5FC3\u5165\u7DB2\uFF01\uFF01\u6F02\u4EAE\u7684\u4E09\u5206\uFF01", "\u53C8\u662F\u4E00\u8A18\u4E09\u5206\u7403\uFF01\uFF01\u64CB\u4E0D\u4F4F\u554A\uFF01\uFF01"], deep: ["\u9019\u9EBC\u9060\u4E5F\u6562\u6295\uFF01\u9032\u5566\uFF01\uFF01\uFF01", "\u8D85\u9060\u8DDD\u96E2\u7684\u4E09\u5206\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01"], buzz: ["\u58D3\u54E8\u7403\uFF01\uFF01\uFF01\u9032\u5566\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], win3: ["\u9032\u5566\uFF01\uFF01\uFF01\u9006\u8F49\u5566\uFF01\uFF01\uFF01\u5168\u5834\u90FD\u760B\u4E86\uFF01\uFF01\uFF01"], in2: ["\u4E2D\u8DDD\u96E2\uFF0C\u9032\u4E86\uFF01", "\u9019\u7403\u7A69\u7A69\u547D\u4E2D\uFF01", "\u5169\u5206\u5230\u624B\uFF01"], fade: ["\u5F8C\u4EF0\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01"], step: ["\u5F8C\u64A4\u6B65\uFF0C\u62C9\u958B\u7A7A\u9593\uFF0C\u9032\u4E86\uFF01"], hook: ["\u5C0F\u52FE\u5C04\uFF0C\u5F97\u5206\uFF01"], float: ["\u62CB\u6295\uFF0C\u9032\u4E86\uFF01"], lay: ["\u8F15\u9B06\u653E\u9032\uFF0C\u5F97\u5206\uFF01", "\u5207\u9032\u53BB\u4E86\uFF0C\u5169\u5206\uFF01", "\u6F02\u4EAE\u7684\u4E0A\u7C43\uFF01"], rev: ["\u53CD\u624B\u4E0A\u7C43\uFF01\uFF01\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01"], euro: ["\u6B50\u6D32\u6B65\uFF01\u9583\u904E\u9632\u5B88\uFF01\u9032\u5566\uFF01\uFF01"], clu: ["\u7A7A\u4E2D\u62C9\u7AFF\uFF01\uFF01\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01"], tough: ["\u9802\u8457\u9632\u5B88\u786C\u662F\u628A\u7403\u653E\u9032\u4E86\uFF01\uFF01"], d_one: ["\u55AE\u624B\u7206\u6263\uFF01\uFF01\uFF01", "\u8D77\u98DB\uFF01\uFF01\uFF01\u55AE\u624B\u704C\u9032\u53BB\u4E86\uFF01\uFF01\uFF01"], d_two: ["\u96D9\u624B\u66B4\u6263\uFF01\uFF01\uFF01", "\u91CD\u91CD\u5730\u704C\u9032\u53BB\uFF01\uFF01\uFF01\u7C43\u6846\u90FD\u5728\u6643\uFF01\uFF01\uFF01"], d_windmill: ["\u5927\u98A8\u8ECA\u704C\u7C43\uFF01\uFF01\uFF01\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01"], d_360: ["\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], d_reverse: ["\u53CD\u624B\u704C\u7C43\uFF01\uFF01\uFF01\u592A\u5E25\u4E86\uFF01\uFF01\uFF01"], oop: ["\u7A7A\u4E2D\u63A5\u529B\uFF01\uFF01\uFF01\uFF01\u704C\u9032\u53BB\u5566\uFF01\uFF01\uFF01"], wow: ["\u54C7\uFF01\uFF01\uFF01\u9019\u7403\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01", "\u5168\u5834\u90FD\u7AD9\u8D77\u4F86\u4E86\uFF01\uFF01\uFF01"], and1: ["\u9032\u7B97\uFF01\uFF01\u9084\u8981\u52A0\u7F70\uFF01\uFF01", "\u6253\u9032\u5566\uFF01\uFF01\uFF01\u9084\u6709\u4E00\u7F70\uFF01\uFF01"], miss: ["\u6C92\u9032\uFF01", "\u5F48\u6846\u800C\u51FA\uFF01", "\u54CE\u5440\uFF0C\u5DEE\u4E00\u9EDE\uFF01", "\u6C92\u6709\u547D\u4E2D\u3002", "\u6253\u9435\u4E86\uFF01"], air: ["\u554A\uFF0C\u9EB5\u5305\u7403\uFF01\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"], dmiss: ["\u704C\u7C43\u5931\u624B\uFF01\u7403\u6C92\u9032\uFF01"], blk: ["\u5927\u706B\u934B\uFF01\uFF01\uFF01", "\u84CB\u6389\u4E86\uFF01\uFF01\uFF01", "\u60F3\u90FD\u5225\u60F3\uFF01\uFF01\uFF01"], stl: ["\u6284\u622A\uFF01\uFF01", "\u7403\u88AB\u6284\u8D70\u4E86\uFF01"], int: ["\u50B3\u7403\u88AB\u6514\u622A\u4E86\uFF01"], tov: ["\u5931\u8AA4\u4E86\uFF01"], fast: ["\u5FEB\u653B\u6A5F\u6703\uFF01", "\u6253\u5FEB\u653B\uFF0C\u524D\u9762\u6C92\u6709\u4EBA\uFF01"], reb: ["\u9632\u5B88\u7C43\u677F\u3002", "\u7C43\u677F\u88AB\u4FDD\u8B77\u4E0B\u4F86\u4E86\u3002"], oreb: ["\u9032\u653B\u7C43\u677F\uFF01\u9084\u6709\u6A5F\u6703\uFF01", "\u4E8C\u6CE2\u9032\u653B\uFF01"], ankle: ["\u6643\u5012\u4E86\uFF01\uFF01\uFF01\u9632\u5B88\u7684\u4EBA\u76F4\u63A5\u5750\u5728\u5730\u4E0A\uFF01\uFF01\uFF01"], shook: ["\u6F02\u4EAE\u7684\u8B8A\u5411\uFF0C\u628A\u4EBA\u6643\u958B\u4E86\uFF01"], cross: ["\u4E00\u500B\u8B8A\u5411\u63DB\u624B\uFF01"], legs: ["\u80EF\u4E0B\u904B\u7403\uFF01"], behind: ["\u80CC\u5F8C\u904B\u7403\uFF01"], spin: ["\u8F49\u8EAB\u904E\u4EBA\uFF01"], hesi: ["\u505C\u9813\u4E86\u4E00\u4E0B\uFF0C\u518D\u52A0\u901F\uFF01"], stepb: ["\u5F8C\u64A4\u6B65\uFF01"], dream: ["\u5922\u5E7B\u8173\u6B65\uFF01"], post: ["\u4F4E\u4F4D\u80CC\u6253\u3002"], pnr: ["\u64CB\u62C6\u914D\u5408\u3002"], swing: ["\u7403\u5728\u5916\u7DDA\u50B3\u5C0E\u3002", "\u5C0B\u627E\u6A5F\u6703\u3002", "\u518D\u50B3\u51FA\u4F86\u3002"], sc5: ["\u9032\u653B\u6642\u9593\u5269\u4E0B\u4E94\u79D2\uFF01", "\u6642\u9593\u5FEB\u5230\u4E86\uFF0C\u8981\u8D95\u5FEB\u51FA\u624B\uFF01"], tight: ["\u9632\u5B88\u8CBC\u5F97\u975E\u5E38\u7DCA\u3002"], pull: ["\u6025\u505C\uFF0C\u51FA\u624B\uFF01"], open3: ["\u5916\u7DDA\u6709\u7A7A\u6A94\uFF01"], look: ["\u6211\u5011\u4F86\u770B\u770B\uFF0C\u9019\u4E00\u6CE2\u8981\u600E\u9EBC\u6253\u3002", "\u7403\u56DE\u5230\u5F27\u9802\uFF0C\u91CD\u65B0\u7D44\u7E54\u3002", "\u9032\u653B\u65B9\u4E0D\u6025\uFF0C\u6162\u6162\u627E\u6A5F\u6703\u3002"], fill: ["\u96D9\u65B9\u4F60\u4F86\u6211\u5F80\uFF0C\u6253\u5F97\u975E\u5E38\u6FC0\u70C8\u3002", "\u73FE\u5834\u7684\u6C23\u6C1B\u975E\u5E38\u71B1\u70C8\u3002", "\u9019\u5834\u6BD4\u8CFD\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], out: ["\u7403\u51FA\u754C\u4E86\u3002", "\u51FA\u754C\u3002"], v24: ["\u4E8C\u5341\u56DB\u79D2\u9055\u4F8B\uFF01"], v8: ["\u516B\u79D2\u9055\u4F8B\uFF0C\u6C92\u6709\u904E\u534A\u5834\u3002"], vback: ["\u56DE\u5834\u9055\u4F8B\u3002"], v3: ["\u4E09\u79D2\u9055\u4F8B\u3002"], v5: ["\u4E94\u79D2\u9055\u4F8B\u3002"], v5p: ["\u80CC\u8EAB\u904B\u7403\u4E94\u79D2\u9055\u4F8B\u3002"], vtrav: ["\u8D70\u6B65\u9055\u4F8B\u3002"], vft: ["\u7F70\u7403\u5341\u79D2\u9055\u4F8B\u3002"], goal: ["\u59A8\u7919\u4E2D\u7C43\uFF01\u9032\u7403\u7B97\uFF01"], fshot: ["\u6295\u7C43\u72AF\u898F\u3002", "\u51FA\u624B\u7684\u6642\u5019\u88AB\u6253\u5230\u4E86\u3002"], freach: ["\u6253\u624B\u72AF\u898F\u3002"], fblock: ["\u963B\u64CB\u72AF\u898F\u3002"], floose: ["\u6436\u7C43\u677F\u7684\u6642\u5019\u72AF\u898F\u4E86\u3002"], foff: ["\u9032\u653B\u72AF\u898F\uFF01"], fd3: ["\u9632\u5B88\u4E09\u79D2\uFF0C\u7F70\u6280\u8853\u72AF\u898F\u4E00\u7403\u3002"], f6: ["\u516D\u6B21\u72AF\u898F\uFF0C\u7562\u696D\u4E86\uFF0C\u5FC5\u9808\u96E2\u5834\u3002"], bonus: ["\u52A0\u7F70\u72C0\u614B\uFF0C\u8981\u7F70\u7403\u3002"], f5: ["\u5DF2\u7D93\u7B2C\u4E94\u6B21\u72AF\u898F\u4E86\uFF0C\u8981\u5C0F\u5FC3\u3002"], ft1: ["\u7F70\u7403\u4E00\u6B21\u3002"], ft2: ["\u7F70\u7403\u5169\u6B21\u3002"], ft3: ["\u7F70\u7403\u4E09\u6B21\u3002"], ftin: ["\u7F70\u9032\u4E86\u3002", "\u7F70\u7403\u547D\u4E2D\u3002"], ftout: ["\u7F70\u7403\u6C92\u9032\u3002", "\u9019\u4E00\u7F70\u5F48\u51FA\u4F86\u4E86\u3002"], to_end: ["\u66AB\u505C\u7D50\u675F\uFF0C\u6BD4\u8CFD\u7E7C\u7E8C\u3002"], resume: ["\u6BD4\u8CFD\u7E7C\u7E8C\u9032\u884C\u3002"], ib: ["\u6E96\u5099\u767C\u7403\u3002"], ibhint: ["\u7531\u4F60\u767C\u7403\uFF0C\u9EDE\u4E00\u4E0B\u968A\u53CB\u5C31\u80FD\u50B3\u7D66\u4ED6\u3002"], c3go: ["\u4E09\u5206\u5927\u8CFD\uFF0C\u8A08\u6642\u516D\u5341\u79D2\uFF0C\u958B\u59CB\uFF01"], c3ball: ["\u5F69\u7403\u547D\u4E2D\uFF01\uFF01\u52A0\u5169\u5206\uFF01"], c3end: ["\u6642\u9593\u5230\uFF01\u4E09\u5206\u5927\u8CFD\u7D50\u675F\u3002"], cdgo: ["\u704C\u7C43\u5927\u8CFD\uFF0C\u4E00\u5171\u6709\u4E09\u6B21\u6A5F\u6703\uFF01"], cdfar: ["\u592A\u9060\u4E86\uFF0C\u518D\u9760\u8FD1\u4E00\u9EDE\u3002"], go: ["\u958B\u59CB\uFF01"], sty: ["\u55AE\u624B\u704C\u7C43\u3002", "\u96D9\u624B\u66B4\u6263\u3002", "\u5927\u98A8\u8ECA\u704C\u7C43\u3002", "\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\u3002", "\u53CD\u624B\u704C\u7C43\u3002"], prac: ["\u81EA\u7531\u7DF4\u7FD2\uFF0C\u6295\u7C43\u3001\u904B\u7403\u3001\u704C\u7C43\u90FD\u53EF\u4EE5\uFF0C\u7403\u6703\u81EA\u52D5\u56DE\u5230\u4F60\u624B\u4E0A\u3002"], good: ["\u5F88\u597D\uFF01", "\u6F02\u4EAE\uFF01", "\u505A\u5F97\u597D\uFF01"], perfect: ["\u5B8C\u7F8E\u51FA\u624B\uFF01"], k3: ["\u9019\u500B\u624B\u611F\uFF0C\u771F\u7684\u662F\u64CB\u4E0D\u4F4F\uFF01", "\u9632\u5B88\u7684\u4EBA\u96E2\u592A\u9060\u4E86\uFF0C\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\u554A\uFF01", "\u51FA\u624B\u7684\u7BC0\u594F\u975E\u5E38\u6F02\u4EAE\uFF01"], kd: ["\u9019\u500B\u5F48\u8DF3\u529B\uFF0C\u592A\u9A5A\u4EBA\u4E86\uFF01\uFF01", "\u6574\u500B\u7C43\u6846\u90FD\u5728\u6416\u554A\uFF01\uFF01"], kb: ["\u6642\u9593\u9EDE\u6293\u5F97\u592A\u6E96\u4E86\uFF01\uFF01", "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u628A\u5C0D\u624B\u7684\u6C23\u52E2\u5168\u90E8\u6253\u6389\u4E86\uFF01\uFF01"], ks: ["\u9019\u500B\u50B3\u7403\u592A\u5927\u610F\u4E86\uFF01", "\u4ED6\u7684\u624B\u771F\u7684\u5F88\u5FEB\uFF01"], kl: ["\u7981\u5340\u6C92\u6709\u4EBA\u88DC\u9632\u554A\uFF01", "\u7B2C\u4E00\u6B65\u592A\u5FEB\u4E86\uFF0C\u5B8C\u5168\u8DDF\u4E0D\u4E0A\uFF01"], km: ["\u51FA\u624B\u6709\u9EDE\u6025\u4E86\u3002", "\u9019\u4E00\u7403\uFF0C\u5176\u5BE6\u53EF\u4EE5\u518D\u591A\u50B3\u4E00\u6B21\u3002"], kf: ["\u9019\u500B\u72AF\u898F\u4E0D\u592A\u8070\u660E\u3002", "\u624B\u771F\u7684\u6253\u5230\u4E86\uFF0C\u6C92\u8A71\u8AAA\u3002"], kt: ["\u9019\u7A2E\u6642\u5019\u5931\u8AA4\uFF0C\u771F\u7684\u5F88\u50B7\u554A\uFF01"], ko: ["\u62FC\u6436\u975E\u5E38\u7A4D\u6975\uFF01"], ka: ["\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01\u771F\u7684\u592A\u786C\u4E86\uFF01\uFF01"], kft: ["\u7F70\u7403\u7684\u6642\u5019\uFF0C\u4E00\u5B9A\u8981\u628A\u63E1\u4F4F\u3002"], kto: ["\u6559\u7DF4\u8981\u91CD\u65B0\u4F48\u7F6E\u4E00\u4E0B\u6230\u8853\u3002", "\u9019\u500B\u66AB\u505C\uFF0C\u53EB\u5F97\u6B63\u662F\u6642\u5019\u3002"], kq: ["\u5169\u968A\u7684\u5C0D\u6297\u975E\u5E38\u6FC0\u70C8\uFF0C\u4E0B\u4E00\u7BC0\u4E00\u5B9A\u66F4\u7CBE\u5F69\u3002"], kc: ["\u9019\u7A2E\u6642\u5019\uFF0C\u5C31\u770B\u8AB0\u6BD4\u8F03\u51B7\u975C\u4E86\uFF01"], kh: ["\u5927\u5BB6\u597D\uFF01\u4ECA\u5929\u9019\u5834\u6BD4\u8CFD\uFF0C\u6211\u771F\u7684\u975E\u5E38\u671F\u5F85\uFF01", "\u6C92\u932F\uFF01\u5169\u968A\u7684\u5BE6\u529B\u975E\u5E38\u63A5\u8FD1\uFF0C\u4E00\u5B9A\u5F88\u7CBE\u5F69\uFF01"], kr: ["\u6C92\u932F\u3002", "\u771F\u7684\u662F\u9019\u6A23\u3002", "\u5C0D\u554A\u3002", "\u8AAA\u5F97\u6C92\u932F\u3002", "\u662F\u554A\uFF0C\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], kp: ["\u9019\u7403\u50B3\u5F97\u771F\u6F02\u4EAE\uFF01"], kx: ["\u54CE\u5537\uFF01\uFF01\u8173\u8E1D\u90FD\u88AB\u6643\u65B7\u4E86\uFF01\uFF01"], kz: ["\u9019\u4E00\u6CE2\u9032\u653B\uFF0C\u6253\u5F97\u975E\u5E38\u6709\u8010\u5FC3\u3002", "\u7A7A\u9593\u62C9\u958B\u4E86\uFF0C\u5916\u7DDA\u5C31\u6709\u6A5F\u6703\u3002", "\u7C43\u677F\u7403\uFF0C\u6703\u662F\u4ECA\u5929\u6BD4\u8CFD\u7684\u95DC\u9375\u3002", "\u9632\u5B88\u7684\u8F2A\u8F49\uFF0C\u9084\u53EF\u4EE5\u518D\u5FEB\u4E00\u9EDE\u3002", "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u4E00\u76F4\u5728\u558A\u9632\u5B88\u3002", "\u4F60\u770B\u4ED6\u5011\u7684\u8DD1\u4F4D\uFF0C\u975E\u5E38\u6709\u9ED8\u5951\u3002", "\u9019\u500B\u7BC0\u594F\uFF0C\u5C0D\u9032\u653B\u65B9\u5F88\u6709\u5229\u3002"], kg: ["\u6BD4\u5206\u54AC\u5F97\u975E\u5E38\u7DCA\uFF0C\u8AB0\u90FD\u4E0D\u6562\u5927\u610F\u3002", "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u7403\u8FF7\u770B\u5F97\u6700\u904E\u766E\u4E86\uFF01"], ku: ["\u843D\u5F8C\u7684\u4E00\u65B9\uFF0C\u8981\u8D95\u5FEB\u628A\u7BC0\u594F\u627E\u56DE\u4F86\u3002"], ke: ["\u6253\u5230\u9019\u500B\u6642\u5019\uFF0C\u62DA\u7684\u5C31\u662F\u9AD4\u80FD\uFF0C\u8DDF\u610F\u5FD7\u529B\u3002"], kn: ["\u9019\u4E00\u6CE2\u653B\u52E2\uFF0C\u628A\u6C23\u52E2\u6574\u500B\u5E36\u8D77\u4F86\u4E86\uFF01"], ky: ["\u9019\u4E00\u6B21\u9632\u5B88\uFF0C\u505A\u5F97\u975E\u5E38\u6210\u529F\uFF01"], kv: ["\u53CD\u64CA\u7684\u901F\u5EA6\uFF0C\u771F\u7684\u592A\u5FEB\u4E86\uFF01"], kw: ["\u7CBE\u5F69\u7684\u6BD4\u8CFD\uFF01\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF01"] }, talk: { D: [["pre1", "pre", [["A", 0, "\u5404\u4F4D\u89C0\u773E\u670B\u53CB\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u6211\u662F\u4E3B\u64AD\u660E\u5CF0\uFF01"], ["A", 0, "\u4ECA\u5929\u8F49\u64AD\u53F0\u975E\u5E38\u71B1\u9B27\uFF0C\u65C1\u908A\u5169\u4F4D\u4F86\u8CD3\uFF0C\u5148\u8DDF\u5927\u5BB6\u6253\u500B\u62DB\u547C\u3002"], ["C", 0, "\u5927\u5BB6\u597D\uFF0C\u6211\u662F\u963F\u7FD4\uFF01\u6211\u4ECA\u5929\u8D85\u65E9\u5C31\u5230\u4E86\uFF0C\u9023\u71B1\u8EAB\u90FD\u770B\u5B8C\u4E86\u3002"], ["D", 0, "\u5927\u5BB6\u597D\uFF0C\u6211\u662F\u96C5\u742A\u3002\u4ED6\u662F\u6015\u585E\u8ECA\u5566\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF0C\u59B3\u4E0D\u8981\u62C6\u6211\u53F0\u5566\uFF01"], ["A", 0, "\u597D\uFF0C\u90A3\u4ECA\u5929\u53F0\u5317\u5C0D\u4E0A\u9AD8\u96C4\uFF0C\u5169\u4F4D\u89BA\u5F97\u95DC\u9375\u5728\u54EA\u88E1\uFF1F"], ["D", 0, "\u6211\u6703\u770B\u7C43\u677F\u3002\u8AB0\u5148\u628A\u7C43\u677F\u4FDD\u8B77\u597D\uFF0C\u7BC0\u594F\u5C31\u662F\u8AB0\u7684\u3002"], ["C", 0, "\u6211\u4E0D\u7BA1\uFF0C\u6211\u4ECA\u5929\u5C31\u662F\u8981\u770B\u704C\u7C43\uFF01"], ["A", 0, "\u54C8\u54C8\uFF0C\u597D\uFF0C\u7403\u54E1\u7AD9\u4E0A\u4E2D\u5708\uFF0C\u6BD4\u8CFD\u99AC\u4E0A\u958B\u59CB\uFF01"]]], ["pre2", "pre", [["A", 0, "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u73FE\u5834\u5DF2\u7D93\u5750\u6EFF\u4E86\uFF0C\u4F60\u807D\u807D\u9019\u500B\u8072\u97F3\uFF01"], ["C", 0, "\u54C7\uFF0C\u771F\u7684\uFF0C\u6211\u8B1B\u8A71\u90FD\u8981\u7528\u558A\u7684\uFF01"], ["A", 0, "\u4ECA\u5929\u4E00\u6A23\u7531\u660E\u5CF0\u3001\u963F\u7FD4\uFF0C\u9084\u6709\u96C5\u742A\uFF0C\u966A\u5927\u5BB6\u4E00\u8D77\u770B\u7403\u3002"], ["D", 0, "\u5169\u968A\u4E0A\u6B21\u4EA4\u624B\uFF0C\u53EA\u5DEE\u5169\u5206\u800C\u5DF2\uFF0C\u6240\u4EE5\u4ECA\u5929\u706B\u85E5\u5473\u5F88\u91CD\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0A\u6B21\u6700\u5F8C\u90A3\u4E00\u7403\uFF0C\u6211\u5230\u73FE\u5728\u9084\u5728\u60F3\u3002"], ["A", 0, "\u90A3\u4ECA\u5929\u9632\u5B88\uFF0C\u8981\u5148\u9632\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u5916\u7DDA\u3002\u5169\u908A\u90FD\u6709\u5C04\u624B\uFF0C\u4F60\u653E\u4ED6\u4E00\u6B65\uFF0C\u4ED6\u5C31\u6295\u4E86\u3002"], ["C", 1, "\u6240\u4EE5\u4ECA\u5929\u9632\u5B88\u7684\u4EBA\uFF0C\u817F\u6703\u5F88\u75E0\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u597D\uFF0C\u6211\u5011\u628A\u93E1\u982D\u4EA4\u7D66\u5834\u4E0A\uFF01"]]], ["pre3", "pre", [["A", 0, "\u6B61\u8FCE\u4F86\u5230\u7C43\u7403\u5927\u6230\uFF01\u6211\u662F\u660E\u5CF0\uFF0C\u4ECA\u5929\u662F\u53F0\u5317\u968A\uFF0C\u5C0D\u4E0A\u9AD8\u96C4\u968A\uFF01"], ["C", 0, "\u6B38\u660E\u5CF0\uFF0C\u4F60\u4ECA\u5929\u8072\u97F3\u7279\u5225\u597D\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u6211\u6709\u559D\u6787\u6777\u818F\u3002\u4F86\uFF0C\u5148\u804A\u804A\u4ECA\u5929\u9019\u5834\u7403\u3002"], ["D", 0, "\u53F0\u5317\u968A\u5916\u7DDA\u6E96\uFF0C\u7C43\u4E0B\u53C8\u6709\u4EBA\u8B77\u6846\u3002\u9AD8\u96C4\u968A\u901F\u5EA6\u5FEB\uFF0C\u4F4E\u4F4D\u4E5F\u80FD\u55AE\u6253\u3002"], ["C", 0, "\u6240\u4EE5\u8AB0\u5148\u628A\u5C0D\u65B9\u62C9\u9032\u81EA\u5DF1\u7684\u7BC0\u594F\uFF0C\u8AB0\u5C31\u8D0F\u4E00\u534A\u4E86\u3002"], ["D", 0, "\u96E3\u5F97\u4F60\u8B1B\u5F97\u9019\u9EBC\u6709\u9053\u7406\u3002"], ["C", 1, "\u4EC0\u9EBC\u53EB\u96E3\u5F97\uFF01"], ["A", 0, "\u54C8\u54C8\u54C8\uFF0C\u597D\uFF0C\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\uFF01"]]], ["pq2a", "pq2", [["A", 0, "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u7B2C\u4E8C\u7BC0\u958B\u59CB\uFF01"], ["D", 0, "\u9019\u4E00\u7BC0\u8981\u770B\u677F\u51F3\uFF0C\u8AB0\u7684\u677F\u51F3\u6490\u5F97\u4F4F\uFF0C\u8AB0\u5C31\u6709\u6A5F\u6703\u62C9\u958B\u3002"], ["C", 0, "\u677F\u51F3\u7403\u54E1\u4E0A\u4F86\uFF0C\u901A\u5E38\u90FD\u5F88\u62DA\uFF0C\u6211\u6700\u611B\u770B\u9019\u4E00\u6BB5\u3002"]]], ["pq3a", "pq3", [["A", 0, "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u4E0B\u534A\u5834\u958B\u6253\uFF01"], ["C", 0, "\u4F11\u606F\u5BA4\u51FA\u4F86\u7B2C\u4E00\u7403\uFF0C\u8D85\u91CD\u8981\u7684\uFF0C\u6703\u6C7A\u5B9A\u6574\u500B\u6C23\u52E2\u3002"], ["D", 0, "\u6559\u7DF4\u4E2D\u5834\u4E00\u5B9A\u6709\u8ABF\u6574\uFF0C\u6211\u5011\u770B\u770B\u9632\u5B88\u6709\u6C92\u6709\u63DB\u3002"]]], ["pq4a", "pq4", [["A", 0, "\u6700\u5F8C\u4E00\u7BC0\u4E86\uFF01"], ["C", 0, "\u4F86\u4E86\u4F86\u4E86\uFF0C\u6211\u6700\u671F\u5F85\u7684\u5C31\u662F\u9019\u4E00\u7BC0\uFF01"], ["D", 0, "\u5F9E\u73FE\u5728\u958B\u59CB\uFF0C\u6BCF\u4E00\u6B21\u5931\u8AA4\u90FD\u6703\u5F88\u75DB\u3002"]]], ["g1", "live", [["D", 0, "\u4F60\u770B\u4ED6\u5011\u7684\u7AD9\u4F4D\uFF0C\u4E94\u500B\u4EBA\u90FD\u7AD9\u5F97\u5F88\u958B\u3002"], ["C", 0, "\u5C0D\uFF0C\u9019\u6A23\u4E2D\u9593\u6574\u500B\u662F\u7A7A\u7684\uFF0C\u8981\u5207\u5C31\u5F88\u597D\u5207\u3002"]]], ["g2", "live", [["D", 0, "\u9632\u5B88\u9019\u908A\u63DB\u5F97\u5F88\u5FEB\uFF0C\u4ED6\u5011\u6709\u5728\u8B1B\u8A71\u3002"], ["C", 0, "\u9632\u5B88\u4E00\u5B9A\u8981\u8B1B\u8A71\uFF0C\u4E0D\u8B1B\u8A71\u5C31\u7B49\u8457\u88AB\u7F75\u3002"], ["A", 0, "\u963F\u7FD4\u4EE5\u524D\u5E38\u5E38\u88AB\u7F75\u5594\uFF1F"], ["C", 1, "\u6211\u6BCF\u5929\u88AB\u7F75\u3002"]]], ["g3", "live", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u4EE5\u524D\u6253\u7403\uFF0C\u6700\u6015\u9047\u5230\u54EA\u4E00\u7A2E\u5C0D\u624B\uFF1F"], ["C", 0, "\u6700\u6015\u90A3\u7A2E\u4E0D\u8AAA\u8A71\uFF0C\u53C8\u4E00\u76F4\u6295\u9032\u7684\u3002"], ["D", 1, "\u54C8\u54C8\uFF0C\u90A3\u7A2E\u771F\u7684\u5F88\u7169\u3002"]]], ["g4", "live", [["A", 0, "\u96C5\u742A\uFF0C\u9019\u7A2E\u6642\u5019\uFF0C\u59B3\u6703\u53EB\u4EC0\u9EBC\u6230\u8853\uFF1F"], ["D", 0, "\u5148\u628A\u7403\u7D66\u6703\u8655\u7406\u7684\u4EBA\u3002\u7136\u5F8C\u5176\u4ED6\u4EBA\uFF0C\u62DC\u8A17\u4E0D\u8981\u7AD9\u8457\u770B\u3002"], ["C", 0, "\u5C0D\uFF01\u7AD9\u8457\u770B\u6700\u6158\u4E86\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u5728\u4F11\u606F\u3002"]]], ["g5", "live", [["C", 0, "\u9019\u500B\u7BC0\u594F\u597D\u5FEB\uFF0C\u6211\u5149\u770B\u5C31\u5598\u4E86\u3002"], ["D", 0, "\u4F60\u662F\u592A\u4E45\u6C92\u904B\u52D5\u4E86\u5427\u3002"], ["C", 1, "\u6B38\uFF0C\u4E0D\u8981\u6233\u7834\u5566\uFF01"]]], ["g6", "live", [["D", 0, "\u6CE8\u610F\u770B\u5E95\u89D2\uFF0C\u90A3\u908A\u7684\u9632\u5B88\u4E00\u76F4\u5F80\u4E2D\u9593\u8DD1\u3002"], ["C", 0, "\u6709\u6709\u6709\uFF0C\u6211\u4E5F\u770B\u5230\u4E86\uFF0C\u5C31\u770B\u7403\u50B3\u4E0D\u50B3\u5F97\u904E\u53BB\u3002"]]], ["g7", "live", [["D", 0, "\u6436\u7C43\u677F\uFF0C\u8981\u5148\u7528\u8EAB\u9AD4\u5361\u4F4F\uFF0C\u518D\u8DF3\u3002"], ["C", 0, "\u6211\u5011\u4EE5\u524D\u6559\u7DF4\u8AAA\uFF0C\u5148\u627E\u4EBA\uFF0C\u518D\u627E\u7403\u3002"], ["A", 0, "\u9019\u53E5\u8A71\uFF0C\u6253\u7403\u7684\u670B\u53CB\u53EF\u4EE5\u8A18\u4E0B\u4F86\u3002"]]], ["g8", "live", [["A", 0, "\u5169\u4F4D\u89BA\u5F97\uFF0C\u4ECA\u5929\u8AB0\u7684\u72C0\u614B\u6BD4\u8F03\u597D\uFF1F"], ["C", 0, "\u6211\u89BA\u5F97\u6BCF\u4E00\u500B\u90FD\u5F88\u6562\u6295\u3002"], ["D", 0, "\u6562\u6295\u662F\u4E00\u56DE\u4E8B\uFF0C\u6295\u5F97\u597D\u4E0D\u597D\uFF0C\u662F\u53E6\u5916\u4E00\u56DE\u4E8B\u3002"]]], ["g9", "live", [["C", 0, "\u73FE\u5834\u9019\u500B\u52A0\u6CB9\u8072\uFF0C\u771F\u7684\u6703\u8B93\u4EBA\u591A\u8DF3\u4E94\u516C\u5206\u3002"], ["D", 0, "\u6709\u79D1\u5B78\u6839\u64DA\u55CE\uFF1F"], ["C", 0, "\u6C92\u6709\uFF0C\u6211\u81EA\u5DF1\u8B1B\u7684\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["g10", "live", [["A", 0, "\u4ECA\u5929\u9019\u500B\u5C0D\u4F4D\u5F88\u6709\u610F\u601D\u3002"], ["D", 0, "\u5C0D\uFF0C\u5169\u500B\u4EBA\u5F9E\u7B2C\u4E00\u7403\u5C31\u4E00\u76F4\u9ECF\u5728\u4E00\u8D77\u3002"], ["C", 0, "\u9ECF\u5230\u6211\u90FD\u89BA\u5F97\uFF0C\u4ED6\u5011\u7B49\u4E00\u4E0B\u8981\u4E00\u8D77\u56DE\u5BB6\u4E86\u3002"]]], ["g11", "live", [["D", 0, "\u9019\u908A\u9632\u5B88\u6709\u4E00\u9EDE\u5F80\u4E2D\u9593\u6536\uFF0C\u7B49\u65BC\u5728\u8CED\u4ED6\u5916\u7DDA\u4E0D\u6E96\u3002"], ["C", 0, "\u55EF\uFF0C\u9019\u500B\u8CED\u6CE8\u6709\u9EDE\u5927\u5594\u3002"]]], ["g12", "live", [["C", 0, "\u4F60\u770B\u63A7\u7403\u7684\u4EBA\uFF0C\u773C\u775B\u4E00\u76F4\u5728\u770B\u5F31\u908A\uFF0C\u4ED6\u6709\u60F3\u6CD5\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u628A\u9632\u5B88\u9A19\u904E\u53BB\uFF0C\u518D\u50B3\u53E6\u5916\u4E00\u908A\u3002"]]], ["g13", "live", [["D", 0, "\u9663\u5730\u6230\uFF0C\u5C31\u662F\u6BD4\u8AB0\u6BD4\u8F03\u6709\u8010\u5FC3\u3002"], ["C", 0, "\u6211\u6BD4\u8F03\u6C92\u6709\u8010\u5FC3\uFF0C\u6211\u90FD\u76F4\u63A5\u5207\u3002"], ["D", 0, "\u6240\u4EE5\u4F60\u4EE5\u524D\u5931\u8AA4\u5F88\u591A\u5427\uFF1F"], ["C", 0, "\u9019\u984C\uFF0C\u6211\u53EF\u4EE5\u4E0D\u56DE\u7B54\u55CE\uFF1F"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["g14", "live", [["C", 0, "\u6B38\uFF0C\u6211\u554F\u4E00\u4E0B\uFF0C\u5982\u679C\u662F\u59B3\uFF0C\u73FE\u5728\u6703\u600E\u9EBC\u6253\uFF1F"], ["D", 0, "\u6211\u6703\u5148\u53EB\u4E00\u500B\u64CB\u62C6\uFF0C\u770B\u4ED6\u5011\u8981\u4E0D\u8981\u63DB\u9632\u3002"], ["C", 0, "\u63DB\u4E86\u5C31\u6253\u5927\u500B\u5B50\uFF0C\u4E0D\u63DB\u5C31\u76F4\u63A5\u6295\uFF0C\u5C0D\u4E0D\u5C0D\uFF1F"], ["D", 1, "\u5C0D\uFF0C\u4F60\u7D42\u65BC\u61C2\u4E86\u3002"]]], ["g15", "live", [["A", 0, "\u73FE\u5728\u770B\u8D77\u4F86\uFF0C\u5169\u908A\u90FD\u628A\u901F\u5EA6\u653E\u6162\u4E86\u3002"], ["D", 0, "\u653E\u6162\u4E0D\u662F\u58DE\u4E8B\uFF0C\u53EF\u4EE5\u628A\u6BCF\u4E00\u7403\u6253\u597D\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0D\u8981\u6025\uFF0C\u7C43\u6846\u53C8\u4E0D\u6703\u8DD1\u6389\u3002"]]], ["g16", "live", [["C", 0, "\u6211\u767C\u73FE\u5594\uFF0C\u4ED6\u5011\u53EA\u8981\u591A\u50B3\u4E00\u6B21\uFF0C\u5C31\u6703\u6709\u7A7A\u6A94\u3002"], ["D", 0, "\u5C0D\uFF0C\u7403\u8DD1\u5F97\u4E00\u5B9A\u6BD4\u4EBA\u5FEB\u3002"], ["A", 0, "\u7403\u8981\u52D5\uFF0C\u4EBA\u4E5F\u8981\u52D5\u3002"]]], ["ea1", "early", [["A", 0, "\u6BD4\u8CFD\u525B\u958B\u59CB\uFF0C\u5169\u908A\u90FD\u9084\u5728\u8A66\u63A2\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u770B\u5C0D\u65B9\u4ECA\u5929\u600E\u9EBC\u9632\u64CB\u62C6\u3002"], ["C", 0, "\u6211\u89BA\u5F97\u5148\u6295\u9032\u4E00\u7403\uFF0C\u6BD4\u8F03\u5BE6\u5728\u3002"]]], ["ea2", "early", [["C", 0, "\u525B\u958B\u8CFD\uFF0C\u624B\u90FD\u9084\u662F\u51B7\u7684\uFF0C\u5148\u5207\u9032\u53BB\u62FF\u5206\u6BD4\u8F03\u7A69\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u78B0\u5230\u7403\uFF0C\u5148\u78B0\u5230\u7C43\u6846\uFF0C\u624B\u611F\u624D\u6703\u4F86\u3002"]]], ["cl1", "close", [["A", 0, "\u9019\u500B\u6BD4\u5206\uFF0C\u771F\u7684\u662F\u4E00\u7403\u90FD\u4E0D\u80FD\u653E\u3002"], ["C", 0, "\u6211\u624B\u5FC3\u90FD\u6D41\u6C57\u4E86\u3002"], ["D", 0, "\u73FE\u5728\u8AB0\u5148\u6025\uFF0C\u8AB0\u5C31\u5148\u8F38\u3002"]]], ["cl2", "close", [["D", 0, "\u6BD4\u5206\u9019\u9EBC\u8FD1\uFF0C\u7F70\u7403\u5C31\u6703\u5F88\u91CD\u8981\u3002"], ["C", 0, "\u5C0D\uFF0C\u5E73\u5E38\u4E00\u76F4\u7DF4\u7F70\u7403\uFF0C\u5C31\u662F\u70BA\u4E86\u9019\u7A2E\u6642\u5019\u3002"]]], ["cl3", "close", [["C", 0, "\u660E\u5CF0\uFF0C\u4F60\u73FE\u5728\u5FC3\u8DF3\u591A\u5C11\uFF1F"], ["A", 0, "\u6211\u4E0D\u6562\u770B\u624B\u9336\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ld1", "lead", [["A", 0, "\u5206\u5DEE\u5DF2\u7D93\u62C9\u958B\u4E86\u3002"], ["D", 0, "\u843D\u5F8C\u7684\u9019\u4E00\u908A\uFF0C\u4E0D\u7528\u60F3\u4E00\u6B21\u8FFD\u56DE\u4F86\uFF0C\u5148\u5B88\u4F4F\u4E00\u7403\u3002"], ["C", 0, "\u5C0D\uFF0C\u5148\u5B88\uFF0C\u518D\u6253\u5FEB\u653B\uFF0C\u4E00\u6CE2\u5C31\u56DE\u4F86\u4E86\u3002"]]], ["ld2", "lead", [["C", 0, "\u843D\u5F8C\u7684\u6642\u5019\uFF0C\u677F\u51F3\u4E00\u5B9A\u8981\u51FA\u8072\u97F3\u3002"], ["D", 0, "\u5C0D\uFF0C\u6C23\u52E2\u771F\u7684\u6703\u50B3\u67D3\u3002"]]], ["la1", "late", [["D", 0, "\u6253\u5230\u73FE\u5728\uFF0C\u5927\u5BB6\u7684\u8173\u6B65\u90FD\u8B8A\u91CD\u4E86\u3002"], ["C", 0, "\u9019\u6642\u5019\u6295\u7C43\u5F88\u5BB9\u6613\u77ED\uFF0C\u529B\u91CF\u8981\u5F9E\u817F\u4E0A\u4F86\u3002"], ["A", 0, "\u6240\u4EE5\u8AAA\uFF0C\u9AD4\u80FD\u4E5F\u662F\u6280\u8853\u3002"]]], ["la2", "late", [["A", 0, "\u5169\u4F4D\uFF0C\u6700\u5F8C\u9019\u6BB5\u6642\u9593\uFF0C\u7403\u8981\u7D66\u8AB0\uFF1F"], ["C", 0, "\u7D66\u6700\u60F3\u8D0F\u7684\u90A3\u4E00\u500B\uFF01"], ["D", 0, "\u7D66\u5C0D\u9762\u9632\u5B88\u6700\u5F31\u7684\u90A3\u4E00\u908A\u6253\u3002"], ["C", 1, "\u54C7\uFF0C\u597D\u73FE\u5BE6\u5594\u3002"]]], ["ru1", "run", [["C", 0, "\u6574\u500B\u6C23\u52E2\u90FD\u8D77\u4F86\u4E86\uFF01"], ["D", 0, "\u5C0D\u624B\u9019\u6642\u5019\u61C9\u8A72\u53EB\u66AB\u505C\uFF0C\u628A\u7BC0\u594F\u5207\u65B7\u3002"]]], ["ru2", "run", [["A", 0, "\u9019\u4E00\u6CE2\u6253\u5F97\u975E\u5E38\u6D41\u66A2\u3002"], ["D", 0, "\u90FD\u662F\u5F9E\u9632\u5B88\u958B\u59CB\u7684\uFF0C\u5148\u5B88\u4E0B\u4F86\uFF0C\u624D\u6709\u9019\u4E00\u6CE2\u3002"], ["C", 0, "\u5C0D\uFF0C\u9632\u5B88\u505A\u5F97\u597D\uFF0C\u9032\u653B\u5C31\u6703\u8B8A\u7C21\u55AE\u3002"]]], ["co1", "cold", [["C", 0, "\u6700\u8FD1\u5E7E\u7403\u90FD\u6C92\u9032\uFF0C\u7C43\u6846\u597D\u50CF\u84CB\u8457\u84CB\u5B50\u4E00\u6A23\u3002"], ["D", 0, "\u4E0D\u662F\u7C43\u6846\u7684\u554F\u984C\uFF0C\u662F\u51FA\u624B\u592A\u6025\u3002"]]], ["co2", "cold", [["D", 0, "\u6295\u4E0D\u9032\u7684\u6642\u5019\uFF0C\u5C31\u5F80\u88E1\u9762\u6253\uFF0C\u53BB\u8981\u7F70\u7403\u3002"], ["C", 0, "\u5C0D\uFF0C\u770B\u5230\u7403\u9032\u7DB2\u5B50\u4E00\u6B21\uFF0C\u611F\u89BA\u5C31\u56DE\u4F86\u4E86\u3002"]]], ["pn1", "pnr", [["D", 0, "\u4F60\u770B\uFF0C\u4ED6\u5148\u8209\u62F3\u982D\uFF0C\u5C31\u662F\u8981\u904E\u4F86\u5E6B\u4ED6\u64CB\u3002"], ["C", 0, "\u5C0D\uFF0C\u64CB\u5B8C\u99AC\u4E0A\u5F80\u7C43\u4E0B\u8DD1\uFF0C\u9632\u5B88\u53EA\u80FD\u9867\u4E00\u500B\u3002"]]], ["pn2", "pnr", [["C", 0, "\u9019\u500B\u63A9\u8B77\u7AD9\u5F97\u597D\u624E\u5BE6\uFF0C\u597D\u50CF\u649E\u5230\u4E00\u9762\u7246\u3002"], ["D", 1, "\u5C0D\uFF0C\u8173\u7AD9\u958B\uFF0C\u624B\u6536\u597D\uFF0C\u9019\u6A23\u5C31\u4E0D\u6703\u72AF\u898F\u3002"]]], ["pn3", "pnr", [["D", 0, "\u64CB\u62C6\u6700\u6015\u5169\u500B\u4EBA\u60F3\u7684\u4E0D\u4E00\u6A23\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u5C31\u5E38\u5E38\u9019\u6A23\uFF0C\u6211\u4EE5\u70BA\u4ED6\u8981\u5207\uFF0C\u7D50\u679C\u4ED6\u8981\u6295\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u9ED8\u5951\u5F88\u91CD\u8981\u3002"]]], ["po1", "post", [["C", 0, "\u80CC\u6846\u55AE\u6253\uFF0C\u73FE\u5728\u5F88\u5C11\u770B\u5230\u4E86\u3002"], ["D", 0, "\u4F4D\u7F6E\u8981\u5F97\u5920\u6DF1\uFF0C\u8F49\u8EAB\u5C31\u662F\u5169\u5206\u3002"]]], ["po2", "post", [["D", 0, "\u4ED6\u5728\u7528\u80CC\u611F\u89BA\u9632\u5B88\u7684\u91CD\u5FC3\u3002"], ["C", 0, "\u5C0D\uFF0C\u4F60\u5F80\u5DE6\u908A\u9760\uFF0C\u4ED6\u5C31\u8F49\u53F3\u908A\u3002"]]], ["zo1", "zone", [["A", 0, "\u4ED6\u5011\u6539\u5B88\u5340\u57DF\u4E86\u3002"], ["D", 0, "\u6253\u5340\u57DF\uFF0C\u7403\u8981\u5148\u50B3\u5230\u4E2D\u9593\uFF0C\u9632\u5B88\u624D\u6703\u7E2E\u3002"], ["C", 0, "\u7136\u5F8C\u5916\u9762\u5C31\u7A7A\u4E86\uFF0C\u6295\u5C31\u5C0D\u4E86\uFF01"]]], ["a3a", "a3", [["C", 0, "\u54C7\uFF0C\u9019\u500B\u51FA\u624B\u4E5F\u592A\u4E7E\u6DE8\u4E86\u5427\uFF01"], ["D", 0, "\u4ED6\u63A5\u7403\u4E4B\u524D\uFF0C\u8173\u5C31\u5DF2\u7D93\u7AD9\u597D\u4E86\u3002"]]], ["a3b", "a3", [["D", 0, "\u9632\u5B88\u6162\u4E86\u534A\u6B65\u3002"], ["C", 0, "\u5C0D\u5C04\u624B\u4F86\u8AAA\uFF0C\u534A\u6B65\u5C31\u662F\u4E00\u689D\u9AD8\u901F\u516C\u8DEF\u8036\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u9019\u500B\u6BD4\u55BB\u5F88\u597D\u3002"]]], ["a3c", "a3", [["C", 0, "\u6211\u8DDF\u4F60\u8B1B\uFF0C\u4ED6\u4E00\u51FA\u624B\uFF0C\u6211\u5C31\u77E5\u9053\u6703\u9032\u3002"], ["D", 0, "\u4F60\u6BCF\u4E00\u7403\u90FD\u9019\u6A23\u8AAA\u3002"], ["C", 1, "\u90A3\u662F\u56E0\u70BA\u6BCF\u4E00\u7403\u90FD\u9032\u554A\uFF01"]]], ["a3d", "a3", [["C", 0, "\u64CB\u4E0D\u4F4F\uFF0C\u771F\u7684\u64CB\u4E0D\u4F4F\uFF01"], ["D", 0, "\u9632\u5B88\u8981\u5F80\u5916\u63A8\u4E00\u6B65\u4E86\uFF0C\u4E0D\u7136\u6703\u4E00\u76F4\u9032\u3002"]]], ["ama", "amid", [["D", 0, "\u9019\u7A2E\u4E2D\u8DDD\u96E2\uFF0C\u73FE\u5728\u5F88\u5C11\u4EBA\u9858\u610F\u6295\u4E86\u3002"], ["C", 0, "\u53EF\u662F\u6700\u5F8C\u95DC\u982D\uFF0C\u5C31\u662F\u9760\u9019\u4E00\u62DB\u554A\u3002"]]], ["amb", "amid", [["C", 0, "\u6F02\u4EAE\uFF0C\u8EAB\u9AD4\u5F88\u5E73\u8861\u3002"], ["D", 0, "\u6025\u505C\u505C\u5F97\u4F4F\uFF0C\u51FA\u624B\u624D\u6703\u7A69\u3002"]]], ["ala", "alay", [["D", 0, "\u7B2C\u4E00\u6B65\u5C31\u904E\u4E86\uFF0C\u5F8C\u9762\u88DC\u9632\u53C8\u6162\u4E86\u3002"], ["C", 0, "\u7981\u5340\u5927\u9580\u6253\u958B\uFF0C\u6B61\u8FCE\u5149\u81E8\uFF01"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["alb", "alay", [["C", 0, "\u4ED6\u90A3\u500B\u8173\u6B65\uFF0C\u6211\u770B\u6162\u52D5\u4F5C\u90FD\u4E0D\u4E00\u5B9A\u5B78\u5F97\u6703\u3002"], ["D", 0, "\u91CD\u9EDE\u662F\u6700\u5F8C\u653E\u7403\u90A3\u4E00\u4E0B\uFF0C\u624B\u5F88\u8EDF\u3002"]]], ["alc", "alay", [["D", 0, "\u4ED6\u5148\u770B\u4E86\u4E00\u773C\u88DC\u9632\u7684\u4EBA\uFF0C\u624D\u6C7A\u5B9A\u600E\u9EBC\u653E\u3002"], ["C", 0, "\u5728\u90A3\u9EBC\u5FEB\u7684\u901F\u5EA6\uFF0C\u9084\u6709\u6642\u9593\u770B\uFF0C\u771F\u7684\u53B2\u5BB3\u3002"]]], ["aca", "aclu", [["C", 0, "\u4ED6\u5728\u7A7A\u4E2D\u9084\u6709\u6642\u9593\u63DB\u52D5\u4F5C\u8036\uFF01"], ["D", 0, "\u5148\u8B93\u9632\u5B88\u7684\u4EBA\u8DF3\u904E\u53BB\uFF0C\u518D\u6162\u6162\u653E\u9032\u53BB\u3002"], ["C", 0, "\u6211\u5728\u7A7A\u4E2D\uFF0C\u53EA\u6709\u6642\u9593\u60F3\u7B49\u4E00\u4E0B\u600E\u9EBC\u843D\u5730\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ada", "adunk", [["C", 0, "\u6211\u7684\u5929\uFF0C\u7C43\u6846\u9084\u597D\u55CE\uFF1F"], ["D", 0, "\u7C43\u6846\u6C92\u4E8B\uFF0C\u9632\u5B88\u7684\u4EBA\u6BD4\u8F03\u6709\u4E8B\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["adb", "adunk", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u4EE5\u524D\u704C\u904E\u7C43\u55CE\uFF1F"], ["C", 0, "\u6709\u554A\uFF0C\u5728\u5922\u88E1\u3002"], ["D", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["adc", "adunk", [["D", 0, "\u6C92\u6709\u4EBA\u7AD9\u51FA\u4F86\u64CB\u4ED6\u3002"], ["C", 0, "\u8AB0\u6562\u554A\uFF01\u8981\u662F\u6211\uFF0C\u6211\u4E5F\u8B93\u958B\uFF01"]]], ["aoa", "aoop", [["D", 0, "\u9019\u500B\u50B3\u7403\u7684\u6642\u9593\u9EDE\uFF0C\u5B8C\u7F8E\u3002"], ["C", 0, "\u50B3\u7684\u4EBA\u8981\u76F8\u4FE1\u4ED6\uFF0C\u8DF3\u7684\u4EBA\u8981\u76F8\u4FE1\u7403\u6703\u4F86\u3002"]]], ["aka", "ablk", [["C", 0, "\u76F4\u63A5\u8ACB\u4ED6\u56DE\u5BB6\uFF01"], ["D", 0, "\u4ED6\u7B49\u5230\u7403\u5FEB\u96E2\u624B\u624D\u8DF3\uFF0C\u6240\u4EE5\u5F88\u4E7E\u6DE8\u3002"]]], ["akb", "ablk", [["D", 0, "\u51FA\u624B\u7684\u4EBA\uFF0C\u6C92\u6709\u770B\u5230\u5F8C\u9762\u6709\u4EBA\u8FFD\u4E0A\u4F86\u3002"], ["C", 0, "\u770B\u5230\u4E5F\u4F86\u4E0D\u53CA\u4E86\u5566\uFF01"]]], ["asa", "astl", [["D", 0, "\u4ED6\u65E9\u5C31\u5728\u7B49\u9019\u9846\u7403\u4E86\u3002"], ["C", 0, "\u4ED6\u4E00\u76F4\u76EF\u8457\u50B3\u7403\u7684\u4EBA\uFF0C\u5C0D\u4E0D\u5C0D\uFF1F"], ["D", 1, "\u5C0D\uFF0C\u4ED6\u5728\u8B80\u4ED6\u7684\u773C\u775B\u3002"]]], ["asb", "astl", [["C", 0, "\u624B\u597D\u5FEB\uFF01\u6211\u9023\u770B\u90FD\u6C92\u770B\u6E05\u695A\uFF01"], ["A", 0, "\u9019\u7403\u4F86\u5F97\u6B63\u662F\u6642\u5019\u3002"]]], ["ata", "ato", [["C", 0, "\u54CE\u5440\uFF0C\u9019\u7403\u592A\u96A8\u4FBF\u4E86\u3002"], ["D", 0, "\u50B3\u7403\u4E4B\u524D\uFF0C\u8981\u5148\u770B\u9632\u5B88\u7684\u624B\u5728\u54EA\u88E1\u3002"]]], ["axa", "amiss", [["C", 0, "\u5DEE\u4E00\u9EDE\u9EDE\uFF0C\u77ED\u4E86\u3002"], ["D", 0, "\u817F\u6C92\u6709\u7528\u5230\u529B\u3002"]]], ["axb", "amiss", [["C", 0, "\u554A\uFF0C\u9019\u7403\u597D\u53EF\u60DC\u3002"], ["D", 0, "\u9078\u64C7\u5176\u5BE6\u662F\u5C0D\u7684\uFF0C\u53EA\u662F\u6C92\u9032\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0B\u6B21\u4E00\u6A23\u8981\u6295\u3002"]]], ["ara", "aoreb", [["D", 0, "\u6C92\u6709\u4EBA\u5361\u4F4D\uFF0C\u5F8C\u9762\u76F4\u63A5\u885D\u9032\u4F86\u6436\u3002"], ["C", 0, "\u9019\u7A2E\u7C43\u677F\uFF0C\u5C31\u662F\u6BD4\u8AB0\u6BD4\u8F03\u60F3\u8981\u3002"]]], ["aaa", "aank", [["C", 0, "\u54CE\u5537\uFF01\u4ED6\u978B\u5E36\u662F\u4E0D\u662F\u6389\u4E86\uFF01"], ["D", 0, "\u4E0D\u662F\u978B\u5E36\uFF0C\u662F\u8173\u8E1D\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\u54C8\uFF01"]]], ["ana", "aand1", [["C", 0, "\u6253\u9032\u53C8\u52A0\u7F70\uFF0C\u4F60\u770B\u4ED6\u591A\u786C\uFF01"], ["D", 0, "\u88AB\u649E\u5230\u9084\u80FD\u628A\u7403\u653E\u9032\u53BB\uFF0C\u6838\u5FC3\u771F\u7684\u5F88\u5F37\u3002"]]], ["afa", "afoul", [["C", 0, "\u4ED6\u6709\u78B0\u5230\u55CE\uFF1F\u6211\u89BA\u5F97\u9084\u597D\u8036\u3002"], ["D", 0, "\u6709\uFF0C\u624B\u90A3\u908A\u6709\u78B0\u5230\u3002"], ["A", 0, "\u88C1\u5224\u770B\u5F97\u5F88\u6E05\u695A\u3002"]]], ["afb", "afoul", [["D", 0, "\u9019\u500B\u72AF\u898F\u6709\u9EDE\u53EF\u60DC\u3002"], ["C", 0, "\u6025\u4E86\u5566\uFF0C\u4E00\u5B9A\u662F\u6025\u4E86\u3002"]]], ["afc", "afoul", [["A", 0, "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u6709\u4E00\u9EDE\u610F\u898B\u3002"], ["C", 0, "\u6559\u7DF4\u54EA\u4E00\u6B21\u6C92\u6709\u610F\u898B\uFF1F"], ["D", 1, "\u54C8\u54C8\uFF0C\u7576\u6559\u7DF4\u90FD\u9019\u6A23\u3002"]]], ["afd", "af5", [["D", 0, "\u4ED6\u72AF\u898F\u6709\u9EDE\u591A\u4E86\uFF0C\u518D\u4F86\u771F\u7684\u8981\u5C0F\u5FC3\u3002"], ["C", 0, "\u6559\u7DF4\u61C9\u8A72\u6703\u5148\u628A\u4ED6\u63DB\u4E0B\u4F86\u3002"]]], ["fta", "ft", [["C", 0, "\u9019\u6642\u5019\uFF0C\u5168\u5834\u90FD\u5728\u5435\u4ED6\u3002"], ["D", 0, "\u6240\u4EE5\u7F70\u7403\u7DF4\u7684\u4E0D\u662F\u624B\u611F\uFF0C\u662F\u5FC3\u81DF\u3002"]]], ["ftb", "ft", [["C", 0, "\u6BCF\u500B\u4EBA\u7F70\u7403\uFF0C\u90FD\u6709\u81EA\u5DF1\u7684\u7FD2\u6163\uFF0C\u4F60\u770B\u4ED6\u8981\u5148\u62CD\u5E7E\u4E0B\u3002"], ["D", 0, "\u5C0D\uFF0C\u56FA\u5B9A\u7684\u52D5\u4F5C\uFF0C\u53EF\u4EE5\u8B93\u81EA\u5DF1\u51B7\u975C\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u90FD\u6703\u6478\u4E00\u4E0B\u8932\u5B50\u3002"], ["A", 0, "\u70BA\u4EC0\u9EBC\uFF1F"], ["C", 1, "\u56E0\u70BA\u624B\u6C57\u5F88\u591A\u554A\uFF01"]]], ["ftc", "ft", [["A", 0, "\u96C5\u742A\uFF0C\u7F70\u7403\u59B3\u6E96\u4E0D\u6E96\uFF1F"], ["D", 0, "\u6BD4\u963F\u7FD4\u6E96\u3002"], ["C", 0, "\u6B38\uFF0C\u9019\u662F\u4E8B\u5BE6\uFF0C\u6211\u4E0D\u53CD\u99C1\u3002"]]], ["ftd", "ft", [["D", 0, "\u7F70\u7403\u4E0D\u82B1\u6642\u9593\uFF0C\u9019\u7A2E\u5206\u6578\u6700\u5212\u7B97\u3002"], ["C", 0, "\u5C0D\uFF0C\u514D\u8CBB\u7684\uFF0C\u4E00\u5B9A\u8981\u62FF\u3002"]]], ["fte", "ftmiss", [["C", 0, "\u554A\uFF0C\u5F48\u51FA\u4F86\u4E86\u3002"], ["D", 0, "\u819D\u84CB\u6C92\u6709\u5F4E\u4E0B\u53BB\uFF0C\u529B\u91CF\u4E0D\u5920\u3002"]]], ["dea", "dead", [["C", 0, "\u6B38\uFF0C\u525B\u525B\u5409\u7965\u7269\u5728\u5834\u908A\u8DF3\u821E\uFF0C\u4F60\u5011\u6709\u770B\u5230\u55CE\uFF1F"], ["A", 0, "\u4ECA\u5929\u5834\u908A\u4E5F\u5F88\u7CBE\u5F69\u3002"], ["D", 0, "\u963F\u7FD4\uFF0C\u8ACB\u4F60\u5C08\u5FC3\u770B\u7403\u3002"]]], ["deb", "dead", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u525B\u525B\u662F\u4E0D\u662F\u5728\u5403\u6771\u897F\uFF1F"], ["C", 0, "\u6211\u5C31\u5403\u4E86\u5169\u4EFD\u71B1\u72D7\u800C\u5DF2\u554A\u3002"], ["D", 0, "\u96E3\u602A\u4F60\u8B1B\u8A71\u6709\u6D0B\u8525\u5473\u3002"], ["C", 1, "\u54EA\u6709\uFF01"]]], ["dec", "dead", [["D", 0, "\u4F60\u770B\uFF0C\u4ED6\u5011\u8D81\u73FE\u5728\u5728\u55AC\u9632\u5B88\u7684\u4F4D\u7F6E\u3002"], ["C", 0, "\u5C0D\uFF0C\u9019\u5E7E\u79D2\u9418\u5F88\u91CD\u8981\uFF0C\u8981\u628A\u8A71\u8B1B\u6E05\u695A\u3002"]]], ["ded", "dead", [["A", 0, "\u4F60\u5011\u770B\uFF0C\u677F\u51F3\u4E0A\u7684\u7403\u54E1\uFF0C\u6BD4\u5834\u4E0A\u7684\u9084\u7DCA\u5F35\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u5750\u677F\u51F3\uFF0C\u558A\u5F97\u6BD4\u8AB0\u90FD\u5927\u8072\u3002"], ["D", 0, "\u56E0\u70BA\u4F60\u90FD\u5750\u677F\u51F3\u554A\u3002"], ["C", 1, "\u5582\uFF01"]]], ["toa", "to", [["A", 0, "\u8D81\u66AB\u505C\uFF0C\u6211\u5011\u804A\u4E00\u4E0B\u3002\u525B\u525B\u9019\u4E00\u6BB5\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], ["D", 0, "\u9632\u5B88\u6709\u628A\u5C0D\u624B\u903C\u5230\u908A\u7DDA\u53BB\uFF0C\u9019\u500B\u505A\u5F97\u5F88\u597D\u3002"], ["C", 0, "\u53EF\u662F\u9032\u653B\uFF0C\u7403\u8981\u52D5\uFF0C\u4EBA\u4E5F\u8981\u52D5\u554A\u3002"], ["D", 0, "\u5C0D\uFF0C\u7403\u505C\u5728\u4E00\u500B\u4EBA\u624B\u4E0A\uFF0C\u5C31\u5F88\u597D\u5B88\u3002"], ["A", 0, "\u597D\uFF0C\u66AB\u505C\u56DE\u4F86\uFF0C\u6211\u5011\u5C31\u770B\u7403\u6703\u4E0D\u6703\u52D5\u8D77\u4F86\u3002"]]], ["tob", "to", [["A", 0, "\u6559\u7DF4\u62FF\u51FA\u6230\u8853\u677F\u4E86\u3002"], ["C", 0, "\u6709\u7684\u6559\u7DF4\uFF0C\u756B\u6230\u8853\u756B\u5F97\u50CF\u85DD\u8853\u54C1\u4E00\u6A23\u3002"], ["D", 0, "\u91CD\u9EDE\u4E0D\u662F\u6F02\u4E0D\u6F02\u4EAE\uFF0C\u662F\u7403\u54E1\u770B\u4E0D\u770B\u5F97\u61C2\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u90FD\u4E00\u76F4\u9EDE\u982D\uFF0C\u5176\u5BE6\u6839\u672C\u6C92\u807D\u61C2\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF0C\u96E3\u602A\u4F60\u5E38\u5E38\u8DD1\u932F\u4F4D\u7F6E\uFF01"]]], ["toc", "to", [["D", 0, "\u66AB\u505C\u56DE\u4F86\u7B2C\u4E00\u7403\uFF0C\u4E00\u5B9A\u662F\u8A2D\u8A08\u597D\u7684\u6230\u8853\u3002"], ["A", 0, "\u90A3\u59B3\u731C\uFF0C\u6703\u7D66\u8AB0\u6253\uFF1F"], ["D", 0, "\u5148\u505A\u4E00\u500B\u5047\u7684\u64CB\u62C6\uFF0C\u518D\u7D66\u5E95\u89D2\u5C04\u624B\u3002"], ["C", 0, "\u6211\u731C\uFF0C\u76F4\u63A5\u55AE\u6253\uFF01"], ["A", 0, "\u597D\uFF0C\u7B49\u4E00\u4E0B\u770B\u8AB0\u731C\u5C0D\u3002"]]], ["tod", "toclose", [["A", 0, "\u6BD4\u5206\u9019\u9EBC\u63A5\u8FD1\uFF0C\u9019\u500B\u66AB\u505C\u975E\u5E38\u95DC\u9375\u3002"], ["D", 0, "\u73FE\u5728\u6559\u7DF4\u8981\u8B1B\u7684\uFF0C\u4E0D\u662F\u6230\u8853\uFF0C\u662F\u51B7\u975C\u3002"], ["C", 0, "\u5C0D\uFF0C\u5927\u5BB6\u90FD\u77E5\u9053\u600E\u9EBC\u6253\uFF0C\u6015\u7684\u662F\u624B\u6703\u6296\u3002"]]], ["toe", "tolead", [["C", 0, "\u9019\u500B\u66AB\u505C\uFF0C\u518D\u4E0D\u53EB\u5C31\u4F86\u4E0D\u53CA\u4E86\u3002"], ["D", 0, "\u8981\u5148\u628A\u5C0D\u4F4D\u63DB\u6389\uFF0C\u4E0D\u80FD\u4E00\u76F4\u88AB\u540C\u4E00\u500B\u4EBA\u6253\u3002"], ["A", 0, "\u6211\u5011\u770B\u770B\u8ABF\u6574\u4E4B\u5F8C\uFF0C\u6703\u4E0D\u6703\u6709\u6548\u679C\u3002"]]], ["q1a", "q1", [["A", 0, "\u7B2C\u4E00\u7BC0\u6253\u5B8C\u4E86\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], ["D", 0, "\u7BC0\u594F\u6BD4\u6211\u60F3\u50CF\u4E2D\u5FEB\uFF0C\u5169\u908A\u90FD\u4E0D\u60F3\u6253\u6162\u7684\u3002"], ["C", 0, "\u6211\u559C\u6B61\uFF01\u9019\u7A2E\u7403\u770B\u8D77\u4F86\u624D\u904E\u766E\uFF01"], ["A", 0, "\u7B2C\u4E8C\u7BC0\uFF0C\u677F\u51F3\u7403\u54E1\u6703\u958B\u59CB\u4E0A\u5834\u3002"], ["D", 0, "\u5C0D\uFF0C\u677F\u51F3\u7684\u6DF1\u5EA6\uFF0C\u5C31\u662F\u7B2C\u4E8C\u7BC0\u7684\u52DD\u8CA0\u3002"]]], ["q1b", "q1", [["A", 0, "\u4F86\uFF0C\u7B2C\u4E00\u7BC0\uFF0C\u5148\u8ACB\u963F\u7FD4\u6253\u500B\u5206\u6578\u3002"], ["C", 0, "\u6211\u7D66\u4E00\u767E\u5206\uFF01"], ["D", 0, "\u4F60\u6BCF\u6B21\u90FD\u7D66\u4E00\u767E\u5206\u3002"], ["C", 1, "\u56E0\u70BA\u4ED6\u5011\u771F\u7684\u5F88\u62DA\u561B\u3002"], ["D", 0, "\u6211\u6703\u7D66\u516B\u5341\u5206\uFF0C\u9632\u5B88\u7684\u6E9D\u901A\u9084\u53EF\u4EE5\u66F4\u597D\u3002"]]], ["haa", "half", [["A", 0, "\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u6211\u5011\u5728\u8F49\u64AD\u53F0\u8DDF\u5927\u5BB6\u804A\u4E00\u4E0B\u3002"], ["C", 0, "\u5148\u8AAA\u5594\uFF0C\u6211\u4E0A\u534A\u5834\u558A\u5230\u6709\u9EDE\u6C99\u555E\u3002"], ["D", 0, "\u4F60\u558A\u5F97\u6BD4\u4E3B\u64AD\u9084\u5927\u8072\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u6C92\u95DC\u4FC2\uFF0C\u6709\u71B1\u60C5\u6700\u91CD\u8981\u3002\u90A3\u4E0B\u534A\u5834\u8981\u6CE8\u610F\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u7C43\u677F\uFF0C\u9084\u6709\u72AF\u898F\u3002\u72AF\u898F\u4E00\u591A\uFF0C\u9632\u5B88\u5C31\u4E0D\u6562\u4F38\u624B\u4E86\u3002"], ["C", 0, "\u9084\u6709\u9AD4\u529B\uFF01\u4E0B\u534A\u5834\u8173\u6703\u8B8A\u91CD\uFF0C\u6295\u7C43\u5C31\u5BB9\u6613\u77ED\u3002"], ["A", 0, "\u597D\uFF0C\u4F11\u606F\u4E00\u4E0B\uFF0C\u4E0B\u534A\u5834\u99AC\u4E0A\u56DE\u4F86\uFF01"]]], ["hab", "half", [["A", 0, "\u534A\u5834\u6642\u9593\uFF0C\u5148\u8ACB\u5169\u4F4D\u9078\u4E00\u500B\u6700\u7CBE\u5F69\u7684\u756B\u9762\u3002"], ["C", 0, "\u6211\u9078\u5168\u5834\u4E00\u8D77\u558A\u9632\u5B88\u90A3\u4E00\u6BB5\uFF0C\u6211\u8D77\u96DE\u76AE\u7599\u7629\uFF01"], ["D", 0, "\u6211\u9078\u9632\u5B88\u7684\u8F2A\u8F49\u3002"], ["C", 1, "\u54EA\u6709\u4EBA\u9078\u9019\u500B\u7684\u5566\uFF01"], ["D", 0, "\u5C31\u662F\u6709\uFF0C\u90A3\u624D\u662F\u8D0F\u7403\u7684\u95DC\u9375\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u5169\u4F4D\u770B\u7403\u7684\u89D2\u5EA6\uFF0C\u771F\u7684\u5F88\u4E0D\u4E00\u6A23\u3002"]]], ["q3a", "q3", [["A", 0, "\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u53EA\u5269\u6700\u5F8C\u4E00\u7BC0\u4E86\u3002"], ["C", 0, "\u6211\u73FE\u5728\u5B8C\u5168\u5750\u4E0D\u4F4F\uFF01"], ["D", 0, "\u7B2C\u56DB\u7BC0\uFF0C\u5148\u770B\u8AB0\u7F70\u7403\u7A69\uFF0C\u518D\u770B\u8AB0\u5931\u8AA4\u5C11\u3002"], ["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u731C\u8AB0\u6703\u8D0F\uFF1F"], ["C", 0, "\u6211\u4E0D\u6562\u8B1B\uFF0C\u6211\u6BCF\u6B21\u8B1B\u90FD\u731C\u932F\u3002"], ["D", 0, "\u90A3\u4F60\u8B1B\u5C0D\u624B\uFF0C\u5E6B\u5FD9\u4E00\u4E0B\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ota", "ot", [["A", 0, "\u8981\u6253\u5EF6\u9577\u8CFD\u4E86\uFF01"], ["C", 0, "\u6211\u7684\u5FC3\u81DF\uFF01"], ["D", 0, "\u73FE\u5728\u62DA\u7684\u662F\u9AD4\u529B\uFF0C\u9084\u6709\u8AB0\u6562\u6295\u90A3\u4E00\u7403\u3002"]]], ["rda", "rdunk", [["A", 0, "\u4F86\uFF0C\u6211\u5011\u518D\u770B\u4E00\u6B21\u6162\u52D5\u4F5C\u3002"], ["C", 0, "\u4F60\u770B\u9019\u500B\u8D77\u8DF3\uFF0C\u6574\u500B\u4EBA\u98DB\u8D77\u4F86\u8036\uFF01"], ["D", 0, "\u4ED6\u8D77\u8DF3\u4E4B\u524D\u5C31\u770B\u597D\u7C43\u6846\u4E86\uFF0C\u52D5\u4F5C\u5F88\u5B8C\u6574\u3002"]]], ["rdb", "rdunk", [["A", 0, "\u91CD\u64AD\u4F86\u4E86\u3002"], ["C", 0, "\u54C7\uFF0C\u6162\u52D5\u4F5C\u770B\u66F4\u8A87\u5F35\uFF01"], ["D", 0, "\u65C1\u908A\u90A3\u500B\u9632\u5B88\u7684\u4EBA\uFF0C\u5DF2\u7D93\u653E\u68C4\u4E86\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF0C\u4ED6\u5F88\u8070\u660E\u3002"]]], ["r3a", "r3", [["A", 0, "\u518D\u770B\u4E00\u6B21\u9019\u500B\u4E09\u5206\u7403\u3002"], ["D", 0, "\u51FA\u624B\u9EDE\u5F88\u9AD8\uFF0C\u5C01\u963B\u6839\u672C\u78B0\u4E0D\u5230\u3002"], ["C", 0, "\u7A7A\u5FC3\u8036\uFF0C\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"]]], ["rba", "rblk", [["A", 0, "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u518D\u770B\u4E00\u6B21\uFF01"], ["C", 0, "\u556A\uFF01\u9019\u500B\u8072\u97F3\uFF0C\u6211\u5728\u9019\u88E1\u90FD\u807D\u5F97\u5230\uFF01"], ["D", 0, "\u624B\u638C\u6253\u5728\u7403\u4E0A\u9762\uFF0C\u5F88\u4E7E\u6DE8\uFF0C\u597D\u9632\u5B88\u3002"]]], ["raa", "rank", [["A", 0, "\u9019\u500B\u4E00\u5B9A\u8981\u518D\u770B\u4E00\u6B21\u3002"], ["C", 0, "\u5F80\u5DE6\u3001\u5F80\u53F3\uFF0C\u554A\uFF01\u5750\u4E0B\u53BB\u4E86\uFF01"], ["D", 0, "\u91CD\u5FC3\u6574\u500B\u88AB\u5E36\u8D70\u4E86\uFF0C\u6C92\u6709\u8FA6\u6CD5\u3002"]]], ["rla", "rlay", [["A", 0, "\u6162\u52D5\u4F5C\uFF0C\u4F86\u770B\u9019\u500B\u4E0A\u7C43\u3002"], ["C", 0, "\u4ED6\u5728\u7A7A\u4E2D\u505C\u4E86\u4E00\u4E0B\uFF0C\u4F60\u770B\u5230\u6C92\u6709\uFF01"], ["D", 0, "\u8EB2\u958B\u5C01\u963B\u518D\u653E\uFF0C\u624B\u8155\u5F88\u8EDF\u3002"]]], ["eca", "eclose", [["C", 0, "\u54C7\uFF0C\u6211\u6574\u500B\u7B2C\u56DB\u7BC0\u90FD\u7AD9\u8457\u770B\uFF0C\u8173\u90FD\u9EBB\u4E86\uFF01"], ["D", 0, "\u6700\u5F8C\u90A3\u5E7E\u6B21\u9632\u5B88\uFF0C\u5C31\u662F\u8D0F\u7403\u7684\u95DC\u9375\u3002"], ["A", 0, "\u4ECA\u5929\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF0C\u4E5F\u8B1D\u8B1D\u5169\u4F4D\u3002"], ["C", 0, "\u4E0B\u6B21\u9084\u8981\u627E\u6211\u5594\uFF01"], ["D", 0, "\u4ED6\u6C92\u6709\u916C\u52DE\u4E5F\u6703\u4F86\u5566\u3002"], ["A", 0, "\u54C8\u54C8\u54C8\uFF01\u5404\u4F4D\u89C0\u773E\uFF0C\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["eba", "ebig", [["C", 0, "\u8D0F\u7684\u9019\u4E00\u908A\uFF0C\u5F9E\u982D\u5230\u5C3E\u90FD\u6C92\u6709\u653E\u9B06\u3002"], ["D", 0, "\u9632\u5B88\u597D\uFF0C\u7C43\u677F\u597D\uFF0C\u5931\u8AA4\u53C8\u5C11\uFF0C\u9019\u6A23\u4E00\u5B9A\u8D0F\u3002"], ["A", 0, "\u8F38\u7684\u9019\u4E00\u908A\uFF0C\u56DE\u53BB\u8981\u597D\u597D\u6AA2\u8A0E\u4E00\u4E0B\u3002"], ["C", 0, "\u6C92\u95DC\u4FC2\uFF0C\u4E0B\u4E00\u5834\u518D\u4F86\uFF01"], ["A", 0, "\u8B1D\u8B1D\u963F\u7FD4\uFF0C\u8B1D\u8B1D\u96C5\u742A\uFF0C\u4E5F\u8B1D\u8B1D\u5404\u4F4D\u89C0\u773E\uFF0C\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["eoa", "eot", [["C", 0, "\u6253\u5230\u5EF6\u9577\u8CFD\uFF0C\u6211\u7684\u8072\u97F3\u5DF2\u7D93\u6C92\u6709\u4E86\uFF01"], ["D", 0, "\u5169\u968A\u90FD\u628A\u529B\u6C23\u7528\u5B8C\u4E86\uFF0C\u771F\u7684\u8981\u7D66\u4ED6\u5011\u638C\u8072\u3002"], ["A", 0, "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u5927\u5BB6\u6703\u8A18\u5F88\u4E45\u3002\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["mva", "mvp", [["C", 0, "\u6C92\u8A71\u8AAA\uFF0C\u6211\u4E5F\u9078\u4ED6\uFF01"], ["D", 0, "\u6578\u64DA\u6F02\u4EAE\uFF0C\u95DC\u9375\u6642\u523B\u4E5F\u7AD9\u5F97\u51FA\u4F86\u3002"]]], ["an1", "ans3", [["C", 0, "\u5F88\u6562\uFF01\u6211\u6700\u559C\u6B61\u6562\u51FA\u624B\u7684\u7403\u54E1\u3002"], ["D", 0, "\u6642\u6A5F\u6293\u5F97\u5F88\u597D\uFF0C\u9632\u5B88\u9084\u6C92\u7AD9\u597D\uFF0C\u4ED6\u5C31\u51FA\u624B\u4E86\u3002"]]], ["an2", "ans", [["D", 0, "\u4ED6\u5F88\u6E05\u695A\u81EA\u5DF1\u7684\u512A\u52E2\u5728\u54EA\u88E1\uFF0C\u6BCF\u6B21\u90FD\u6253\u540C\u4E00\u500B\u9EDE\u3002"], ["C", 0, "\u5C0D\uFF0C\u77E5\u9053\u4F60\u8981\u4F86\uFF0C\u9084\u662F\u5B88\u4E0D\u4F4F\u3002"]]], ["an3", "ans", [["C", 0, "\u6F02\u4EAE\uFF0C\u6C92\u6709\u8A71\u8AAA\u3002"], ["D", 0, "\u800C\u4E14\u4ED6\u6253\u5F97\u5F88\u8F15\u9B06\uFF0C\u8868\u793A\u9084\u6709\u529B\u6C23\u3002"]]], ["an4", "ansd", [["C", 0, "\u6211\u53EA\u80FD\u8AAA\uFF0C\u9084\u597D\u6211\u9000\u4F11\u4E86\uFF01"], ["D", 0, "\u52A9\u8DD1\u5F88\u679C\u65B7\uFF0C\u8D77\u8DF3\u5C31\u6C92\u6709\u5728\u7336\u8C6B\u7684\u3002"]]], ["br1", "back", [["C", 0, "\u6B38\uFF0C\u6211\u525B\u525B\u8981\u8B1B\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u5FD8\u4E86\u5C31\u7B97\u4E86\uFF0C\u770B\u7403\u3002"]]], ["br2", "back", [["A", 0, "\u54C8\u54C8\uFF0C\u7403\u8CFD\u5C31\u662F\u9019\u6A23\uFF0C\u8A71\u90FD\u8B1B\u4E0D\u5B8C\u3002"]]], ["pl0", "pl", [["C", 0, "\u9673\u51A0\u5EF7\u6295\u7C43\u8D85\u5FEB\uFF0C\u7403\u4E00\u6536\u5C31\u51FA\u53BB\u4E86\u3002"], ["D", 0, "\u4E00\u6BB5\u5F0F\u7684\uFF0C\u9632\u5B88\u7684\u4EBA\u624B\u90FD\u9084\u6C92\u8209\u8D77\u4F86\u3002"]]], ["pl1", "pl", [["D", 0, "\u6797\u5B50\u6046\u7684\u6295\u7C43\u59FF\u52E2\uFF0C\u771F\u7684\u53EF\u4EE5\u653E\u9032\u8AB2\u672C\u3002"], ["C", 0, "\u800C\u4E14\u4ED6\u6295\u5B8C\u624B\u90FD\u4E0D\u653E\u4E0B\u4F86\uFF0C\u597D\u50CF\u5728\u62CD\u7167\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["pl2", "pl", [["C", 0, "\u9EC3\u67CF\u52F3\u8DF3\u8D77\u4F86\uFF0C\u597D\u50CF\u6709\u4EBA\u5728\u4E0A\u9762\u62C9\u4ED6\u3002"], ["D", 0, "\u4ED6\u6EEF\u7A7A\u4E45\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u5148\u6389\u4E0B\u53BB\u4E86\u3002"]]], ["pl3", "pl", [["D", 0, "\u5F35\u80B2\u8AA0\u6436\u7C43\u677F\uFF0C\u90FD\u5148\u7528\u8EAB\u9AD4\u5361\u4F4D\u3002"], ["C", 0, "\u4ED6\u90A3\u500B\u4E8C\u982D\u808C\uFF0C\u8DDF\u6211\u7684\u5927\u817F\u4E00\u6A23\u7C97\u8036\u3002"]]], ["pl4", "pl", [["C", 0, "\u6709\u5433\u627F\u7FF0\u5728\u7C43\u4E0B\uFF0C\u6211\u9023\u5207\u90FD\u4E0D\u6562\u5207\u3002"], ["D", 0, "\u4ED6\u4E0D\u4E00\u5B9A\u8981\u84CB\u5230\uFF0C\u5149\u7AD9\u5728\u90A3\u908A\uFF0C\u4EBA\u5BB6\u5C31\u6703\u6295\u6B6A\u3002"]]], ["pl5", "pl", [["C", 0, "\u8521\u5B97\u4F51\u662F\u5DE6\u624B\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u6703\u6162\u534A\u62CD\u3002"], ["D", 0, "\u5C0D\uFF0C\u7FD2\u6163\u9632\u53F3\u624B\u7684\u4EBA\uFF0C\u9047\u5230\u4ED6\u90FD\u5F88\u982D\u75DB\u3002"]]], ["pl6", "pl", [["D", 0, "\u8A31\u5BB6\u8C6A\u6295\u7C43\u7684\u59FF\u52E2\u6709\u9EDE\u7279\u5225\uFF0C\u53EF\u662F\u4ED6\u9632\u5B88\u4E00\u6D41\u3002"], ["C", 0, "\u88AB\u4ED6\u5B88\u5230\u771F\u7684\u5F88\u7169\uFF0C\u50CF\u8863\u670D\u9ECF\u5728\u8EAB\u4E0A\u4E00\u6A23\u3002"]]], ["pl7", "pl", [["A", 0, "\u912D\u51F1\u6587\uFF0C\u4EC0\u9EBC\u90FD\u6703\u3002"], ["D", 0, "\u5F97\u5206\u3001\u7C43\u677F\u3001\u50B3\u7403\uFF0C\u6BCF\u4E00\u6A23\u90FD\u6709\u6C34\u6E96\u3002"], ["C", 0, "\u4ED6\u51FA\u624B\u7684\u6642\u5019\uFF0C\u53F3\u8173\u9084\u6703\u8E22\u51FA\u4F86\uFF0C\u8D85\u5E25\u7684\u3002"]]], ["pl8", "pl", [["D", 0, "\u8B1D\u6771\u9716\u9019\u500B\u8EAB\u9AD8\uFF0C\u53C8\u80FD\u6295\u4E09\u5206\uFF0C\u771F\u7684\u5F88\u96E3\u5B88\u3002"], ["C", 0, "\u4ED6\u63A5\u5230\u7403\u5C31\u76F4\u63A5\u8209\u9AD8\uFF0C\u8AB0\u84CB\u5F97\u5230\u554A\uFF01"]]], ["pl9", "pl", [["C", 0, "\u9AD8\u58EB\u5091\u7684\u62DB\u724C\uFF0C\u55AE\u8173\u5F8C\u4EF0\uFF01"], ["D", 0, "\u90A3\u500B\u819D\u84CB\u4E00\u62AC\uFF0C\u9632\u5B88\u7684\u4EBA\u5C31\u9760\u4E0D\u904E\u53BB\u4E86\u3002"]]], ["pl10", "pl", [["C", 0, "\u674E\u4FCA\u9038\u4E00\u52A0\u901F\uFF0C\u6211\u7684\u773C\u775B\u90FD\u8DDF\u4E0D\u4E0A\u3002"], ["D", 0, "\u4ED6\u53B2\u5BB3\u7684\u4E0D\u662F\u5FEB\uFF0C\u662F\u5FEB\u7684\u6642\u5019\u9084\u505C\u5F97\u4E0B\u4F86\u3002"]]], ["pl11", "pl", [["D", 0, "\u738B\u6D69\u5B87\u9632\u5B88\u7684\u6642\u5019\uFF0C\u91CD\u5FC3\u5750\u5F97\u5F88\u4F4E\u3002"], ["C", 0, "\u90A3\u500B\u59FF\u52E2\uFF0C\u6211\u53EA\u80FD\u6490\u5341\u79D2\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u5341\u79D2\u5DF2\u7D93\u5F88\u591A\u4E86\u3002"]]], ["pl12", "pl", [["C", 0, "\u5289\u5FD7\u9060\u4E5F\u662F\u5DE6\u624B\u7684\uFF0C\u800C\u4E14\u5F88\u6703\u98DB\u3002"], ["D", 0, "\u4ED6\u5F80\u5DE6\u908A\u5207\uFF0C\u4F60\u5C31\u8981\u6709\u5FC3\u7406\u6E96\u5099\u3002"]]], ["pl13", "pl", [["D", 0, "\u694A\u632F\u90A6\u628A\u9632\u5B88\u7684\u5927\u500B\u5B50\uFF0C\u6574\u500B\u62C9\u5230\u5916\u7DDA\u53BB\u4E86\u3002"], ["C", 0, "\u7136\u5F8C\u7C43\u4E0B\u5C31\u7A7A\u4E86\uFF0C\u9019\u62DB\u597D\u8070\u660E\u3002"]]], ["pl14", "pl", [["C", 0, "\u8D99\u93AE\u96C4\u5728\u4F4E\u4F4D\u4E00\u5750\uFF0C\u90A3\u500B\u4F4D\u7F6E\u8AB0\u90FD\u642C\u4E0D\u8D70\u3002"], ["D", 0, "\u4ED6\u8981\u7403\u8981\u5F97\u5F88\u6DF1\uFF0C\u63A5\u5230\u5C31\u662F\u5169\u5206\u3002"]]], ["pl15", "pl", [["C", 0, "\u5468\u5F65\u5EF7\u904B\u7403\uFF0C\u597D\u50CF\u7403\u4E0A\u9762\u6709\u7DDA\u4E00\u6A23\u3002"], ["D", 0, "\u4ED6\u6BCF\u63DB\u4E00\u6B21\u624B\uFF0C\u9632\u5B88\u5C31\u8981\u91CD\u65B0\u7AD9\u4E00\u6B21\u3002"]]], ["pl16", "pl", [["D", 0, "\u5F90\u7D39\u5B89\u63A5\u5230\u7403\u5C31\u6295\uFF0C\u5B8C\u5168\u4E0D\u7528\u8ABF\u6574\u3002"], ["C", 0, "\u9019\u7A2E\u4EBA\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\uFF0C\u771F\u7684\u6703\u51FA\u4E8B\u3002"]]], ["pl17", "pl", [["C", 0, "\u5B6B\u7ACB\u7FA4\u9032\u7403\u4E4B\u5F8C\uFF0C\u9084\u6703\u9001\u98DB\u543B\u7D66\u89C0\u773E\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u96E3\u602A\u73FE\u5834\u9019\u9EBC\u591A\u4EBA\u5E6B\u4ED6\u52A0\u6CB9\u3002"], ["D", 0, "\u91CD\u9EDE\u662F\uFF0C\u4ED6\u771F\u7684\u6295\u5F97\u9032\u554A\u3002"]]], ["pl18", "pl", [["D", 0, "\u99AC\u7DAD\u4E2D\u7684\u7C43\u677F\uFF0C\u662F\u4E00\u9846\u4E00\u9846\u7528\u529B\u6C23\u63DB\u4F86\u7684\u3002"], ["C", 0, "\u4ED6\u6BCF\u6B21\u6436\u5B8C\u7C43\u677F\uFF0C\u5730\u677F\u90FD\u5728\u9707\u3002"]]], ["pl19", "pl", [["C", 0, "\u80E1\u5929\u4F51\u4E00\u8209\u624B\uFF0C\u6574\u500B\u7C43\u6846\u90FD\u4E0D\u898B\u4E86\u3002"], ["D", 0, "\u5728\u4ED6\u9762\u524D\u4E0A\u7C43\uFF0C\u771F\u7684\u9700\u8981\u52C7\u6C23\u3002"]]]], B: { A: ["\u55EF\u3002", "\u5C0D\u3002", "\u6C92\u932F\u3002", "\u54C8\u54C8\u54C8\u3002", "\u662F\u5594\uFF1F", "\u5594\uFF01"], C: ["\u5C0D\u5C0D\u5C0D\u3002", "\u55EF\u55EF\u3002", "\u54C8\u54C8\u54C8\u54C8\uFF01", "\u771F\u7684\u3002", "\u54C7\u3002", "\u6C92\u932F\u6C92\u932F\u3002"], D: ["\u55EF\u3002", "\u5C0D\u554A\u3002", "\u54C8\u54C8\u3002", "\u771F\u7684\u3002", "\u55EF\u54FC\u3002", "\u6C92\u932F\u3002"] }, Y: { yes: { C: ["\u9032\u5566\uFF01\uFF01\uFF01", "\u5594\u5594\u5594\u5594\uFF01\uFF01\uFF01", "\u6F02\u4EAE\uFF01\uFF01\uFF01", "\u54C7\uFF01\uFF01\uFF01\u592A\u6E96\u4E86\u5427\uFF01\uFF01\uFF01"], D: ["\u54C7\uFF01\uFF01\uFF01", "\u9032\u4E86\u9032\u4E86\uFF01\uFF01\uFF01", "\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01\uFF01"] }, wow: { C: ["\u5594\u5594\u5594\u5594\u5594\uFF01\uFF01\uFF01", "\u5929\u554A\uFF01\uFF01\uFF01", "\u54C7\uFF01\u592A\u626F\u4E86\u5427\uFF01\uFF01\uFF01", "\u8D77\u98DB\u5566\uFF01\uFF01\uFF01"], D: ["\u54C7\u554A\uFF01\uFF01\uFF01", "\u5929\u554A\uFF01\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\uFF01\uFF01\uFF01"] }, no: { C: ["\u554A\u2014\u2014\uFF01", "\u54CE\u5537\u2014\u2014\uFF01", "\u5DEE\u4E00\u9EDE\uFF01"], D: ["\u54CE\u5440\uFF01", "\u554A\uFF0C\u53EF\u60DC\uFF01"] }, up: { C: ["\u6295\u554A\uFF01", "\u4F86\u4E86\uFF01", "\u5594\uFF1F\u5594\uFF1F"], D: ["\u6709\u7A7A\u6A94\uFF01", "\u5C0F\u5FC3\uFF01"] } }, W: { ask: ["A", "{n}\u9019\u4E00\u7403\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], mvp: ["A", "\u4ECA\u5929\u7684\u6700\u4F73\u7403\u54E1\uFF0C\u7576\u7136\u662F{n}\uFF01"], cwow: ["C", "{n}\uFF01\uFF01\u9019\u4E5F\u592A\u626F\u4E86\u5427\uFF01\uFF01"], chot: ["C", "{n}\u4ECA\u5929\u624B\u611F\u5F88\u9806\u8036\u3002"], cgo: ["C", "{n}\uFF01\u6F02\u4EAE\uFF01"], dsm: ["D", "{n}\u9019\u500B\u9078\u64C7\u5F88\u8070\u660E\u3002"], dhot: ["D", "\u6B38\uFF0C{n}\u4ECA\u5929\u771F\u7684\u5B88\u4E0D\u4F4F\u3002"], dfoul: ["D", "{n}\u72AF\u898F\u6709\u9EDE\u591A\uFF0C\u8981\u5C0F\u5FC3\u4E86\u3002"] }, U: ["{t}\u9818\u5148\u4E00\u5206\u3002", "{t}\u9818\u5148\u5169\u5206\u3002", "{t}\u9818\u5148\u4E09\u5206\u3002", "{t}\u9818\u5148\u56DB\u5206\u3002", "{t}\u9818\u5148\u4E94\u5206\u3002", "{t}\u9818\u5148\u516D\u5206\u3002", "{t}\u9818\u5148\u4E03\u5206\u3002", "{t}\u9818\u5148\u516B\u5206\u3002", "{t}\u9818\u5148\u4E5D\u5206\u3002", "{t}\u9818\u5148\u5341\u5206\u3002", "{t}\u9818\u5148\u5341\u4E00\u5206\u3002", "{t}\u9818\u5148\u5341\u4E8C\u5206\u3002", "{t}\u9818\u5148\u5341\u4E09\u5206\u3002", "{t}\u9818\u5148\u5341\u56DB\u5206\u3002", "{t}\u9818\u5148\u5341\u4E94\u5206\u3002"] }, f: ["A_g", "A_n", "A_s", "A_t"] };
 
   // src/main.js
   var params = new URLSearchParams(location.search);
@@ -48949,24 +49169,35 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     inp.sprintHeld = inp.b3 || keys.ShiftLeft || keys.KeyL;
     inp.idleT = inp.mag < 0.15 ? inp.idleT + dt : 0;
   }
-  var BOOTH = voice_default.v.length ? voice_default.v : ["A"];
+  var CREW = { A: ["\u660E\u5CF0", "#ffd34d", 0], C: ["\u963F\u7FD4", "#86d8ff", -0.34], D: ["\u96C5\u742A", "#ffabcb", 0.34] };
   var VTXT = {};
   var VVAR = {};
   var PID = {};
+  var TD = voice_default.talk || { D: [], B: {}, Y: {}, W: {}, U: [] };
   voice_default.n.forEach((x2, i2) => {
     PID[x2] = i2;
     for (const k in voice_default.N) VTXT[k + ":" + i2] = voice_default.N[k].replace("{n}", x2);
+    for (const k in TD.W) VTXT[k + ":" + i2] = TD.W[k][1].replace("{n}", x2);
   });
   for (const k in voice_default.T) voice_default.t.forEach((x2, i2) => {
     VTXT[k + "_t" + i2] = voice_default.T[k].replace("{t}", x2);
   });
+  TD.U.forEach((y, k) => voice_default.t.forEach((x2, i2) => {
+    VTXT[`up${k + 1}_t${i2}`] = y.replace("{t}", x2);
+  }));
   for (const k in voice_default.G) VVAR[k] = voice_default.G[k].map((x2, i2) => {
     VTXT[k + "." + i2] = x2;
     return k + "." + i2;
   });
-  var VO = { main: BOOTH[0], side: [], P: {}, want: [], busy: false, fail: 0 };
+  var TALKS = {};
+  for (const [id, ctx2, ts] of TD.D) (TALKS[ctx2] = TALKS[ctx2] || []).push({ id, ctx: ctx2, t: ts.map(([v, ov, x2], i2) => {
+    const k = `T${id}.${i2}`;
+    VTXT[k] = x2;
+    return [v, ov, k];
+  }) });
+  var VO = { main: "A", side: ["C", "D"], P: {}, want: [], busy: false, fail: 0, any: false };
   async function voLoad(...fs) {
-    for (const f of fs) if (!VO.P[f] && !VO.want.includes(f)) VO.want.push(f);
+    for (const f of fs) if (!VO.P[f] && !VO.want.includes(f) && voice_default.f && voice_default.f.includes(f)) VO.want.push(f);
     if (VO.busy || !SET.voice || MANUAL && !params.has("vo")) return;
     VO.busy = true;
     while (VO.want.length) {
@@ -48976,6 +49207,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         if (!r.ok) throw new Error(u);
         const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true);
         VO.P[f] = { ix: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n };
+        VO.any = true;
         VO.want.shift();
       } catch (e) {
         if (++VO.fail > 8) {
@@ -48989,7 +49221,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     VO.busy = false;
   }
   function voFind(v, key) {
-    for (const s of ["s", "g", "n", "t"]) {
+    for (const s of ["g", "s", "d", "n", "e", "w", "t"]) {
       const P = VO.P[v + "_" + s];
       if (P && P.ix[key]) return { P, c: P.ix[key] };
     }
@@ -49010,28 +49242,66 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       await new Promise((q) => setTimeout(q, 2500));
     }
   }
-  function booth(next) {
-    let i2 = BOOTH.indexOf(SET.caster);
-    if (i2 < 0) {
-      i2 = store.get("booth", 0) % BOOTH.length;
-      if (next) store.set("booth", i2 + 1);
+  function booth(solo) {
+    VO.side = solo || SET.caster === "A" ? [] : ["C", "D"];
+    voLoad("A_g", "A_d", "C_d", "D_d", "A_s", "C_s", "D_s", "A_n", "A_e", "C_e", "D_e", "A_w", "C_w", "D_w");
+  }
+  var CA = { t: 0, cur: null, q: [], fx: [], free: 0, hist: [], who: 0, cd: {}, duck: 0 };
+  var SP = { A: null, C: null, D: null };
+  var speaking = (v) => SP[v] && SP[v].end > CA.t ? SP[v] : null;
+  var anyone = () => speaking("A") || speaking("C") || speaking("D");
+  var later = (s, fn) => CA.fx.push([CA.t + s, fn]);
+  var clipDur = (v, k) => {
+    const c = voFind(v, k);
+    return c ? c.c[2] / 1e3 : 0.4 + (VTXT[k] || "").length * 0.165;
+  };
+  function subtitle(v, t, sec) {
+    const el = $("sub"), c = CREW[v];
+    el.textContent = t;
+    if (c && VO.side.length) {
+      const b = document.createElement("b");
+      b.textContent = c[0];
+      b.style.color = c[1];
+      el.prepend(b);
     }
-    VO.main = BOOTH[i2];
-    VO.side = voice_default.sv.filter((v) => v !== VO.main);
-    voLoad(VO.main + "_g", VO.main + "_s", ...VO.side.map((v) => v + "_s"), VO.main + "_n");
+    el.className = "show";
+    clearTimeout(say.t);
+    say.t = setTimeout(() => {
+      if (S.tut && S.tut.text) el.textContent = S.tut.text;
+      else el.className = "";
+    }, sec * 1e3);
   }
-  function boothAhead() {
-    if (BOOTH.includes(SET.caster)) return;
-    const v = BOOTH[store.get("booth", 0) % BOOTH.length];
-    voLoad(v + "_g", v + "_n");
+  function hush(v, t = 0.07) {
+    const s = SP[v];
+    if (s && s.h && s.end > CA.t) voice.stop(s.h, t);
+    SP[v] = null;
   }
-  var CA = { t: 0, cur: null, q: [], free: 0, hist: [], who: 0, cd: {}, duck: 0 };
+  function utter(v, key, o = {}) {
+    const c = voFind(v, key), txt = o.txt || VTXT[key] || "", dur = clipDur(v, key);
+    hush(v, 0.05);
+    let h = null;
+    if (c && SET.voice && !muted && (!MANUAL || params.has("vo"))) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]), o.gain || 1, CREW[v][2]);
+    SP[v] = { key, h, t0: CA.t, end: CA.t + dur, dur };
+    if (!CA.duck) {
+      CA.duck = 1;
+      voice.duck(true);
+    }
+    if (o.sub !== false) {
+      subtitle(v, txt, dur + 0.5);
+      (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} [${v}] ${txt}`);
+    }
+    if (window.__cast) window.__cast.push([CA.t, v, key, dur, txt || "\u266A" + key]);
+    return dur;
+  }
   function castReset() {
-    if (CA.cur && CA.cur.h) voice.stop(CA.cur.h);
+    for (const v in SP) hush(v);
     CA.cur = null;
-    CA.q.length = 0;
+    CA.q.length = CA.fx.length = 0;
     CA.cd = {};
     CA.free = CA.t;
+    CA.duck = 0;
+    TK.d = null;
+    TK.last = {};
     voice.duck(false);
   }
   function cast(list, o = {}) {
@@ -49047,9 +49317,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     return L;
   }
   function castPick(L, v) {
-    const has = VO.P[v + "_g"], all = [];
+    const all = [];
     for (const k of L.list) {
-      const ks = k.endsWith(":p") ? L.o.p && PID[L.o.p.name] != null ? [k.slice(0, -1) + PID[L.o.p.name]] : [] : k.endsWith("_t") ? [k + (L.o.team || 0)] : VVAR[k] || (VTXT[k] || k.startsWith("tut") ? [k] : []), ok = has || L.o.v ? ks.filter((x2) => voFind(v, x2)) : ks;
+      const ks = k.endsWith(":p") ? L.o.p && PID[L.o.p.name] != null ? [k.slice(0, -1) + PID[L.o.p.name]] : [] : k.endsWith("_t") ? [k + (L.o.team || 0)] : VVAR[k] || (VTXT[k] || k.startsWith("tut") ? [k] : []), ok = VO.any && VO.P[VO.main + "_g"] || L.o.v ? ks.filter((x2) => voFind(v, x2)) : ks;
       if (ok.length) all.push(ok);
     }
     if (!all.length) return null;
@@ -49065,51 +49335,136 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     return best;
   }
-  function subtitle(t, sec) {
-    const el = $("sub");
-    el.textContent = t;
-    el.className = "show";
-    clearTimeout(say.t);
-    say.t = setTimeout(() => {
-      if (S.tut && S.tut.text) el.textContent = S.tut.text;
-      else el.className = "";
-    }, sec * 1e3);
-  }
   function castStart(L) {
-    let v = L.o.v || VO.main;
+    let v = L.o.v || VO.main, key = null;
     if (L.o.side) {
-      const s = VO.side.filter((x2) => VO.P[x2 + "_s"]);
-      if (s.length) v = s[L.o.who != null ? L.o.who % s.length : CA.who++ % s.length];
-      else if (VO.P[VO.main + "_g"]) return false;
-    }
-    const key = castPick(L, v);
+      const W = VO.side.slice();
+      if (!W.length) return false;
+      if (L.o.who == null ? CA.who++ % 2 : L.o.who) W.reverse();
+      for (const x2 of W) {
+        if (speaking(x2)) continue;
+        key = castPick(L, x2);
+        if (key) {
+          v = x2;
+          break;
+        }
+      }
+    } else key = castPick(L, v);
     if (!key) return false;
-    const c = voFind(v, key), txt = L.o.txt || VTXT[key], dur = c ? c.c[2] / 1e3 : 0.45 + txt.length * 0.17;
-    let h = null;
-    if (c && SET.voice && !muted && (!MANUAL || params.has("vo"))) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]));
-    CA.cur = { L, key, v, t0: CA.t, end: CA.t + dur, h, pri: L.pri };
+    const dur = utter(v, key, { txt: L.o.txt });
+    CA.cur = { L, key, v, t0: CA.t, end: CA.t + dur, pri: L.pri };
     CA.hist.push(key);
     if (CA.hist.length > 60) CA.hist.shift();
-    if (!CA.duck) {
-      CA.duck = 1;
-      voice.duck(true);
-    }
-    subtitle(txt, dur + 0.5);
-    (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} [${v}] ${txt}`);
-    if (window.__cast) window.__cast.push([CA.t, v, key, dur]);
-    if (!c && VO.fail > 8 && !VO.P[VO.main + "_g"]) robot(txt);
+    if (L.o.yell) yell(L.o.yell, L.o.ypr);
+    if (!voFind(v, key) && VO.fail > 8 && !VO.any) robot(L.o.txt || VTXT[key]);
     return true;
+  }
+  function yell(k, pr = 0.85) {
+    let d = rand(0.12, 0.4);
+    for (const v of Math.random() < 0.5 ? VO.side : VO.side.slice().reverse()) {
+      const n = ((TD.Y[k] || {})[v] || []).length, ks = [];
+      for (let i2 = 0; i2 < n; i2++) if (voFind(v, `Ty_${k}.${i2}`)) ks.push(`Ty_${k}.${i2}`);
+      if (!ks.length || Math.random() > pr) continue;
+      const key = ks.length > 1 ? pick2(ks.filter((x2) => x2 !== yell["l" + v])) : ks[0];
+      yell["l" + v] = key;
+      later(d, () => utter(v, key, { gain: 0.62, sub: false }));
+      d += rand(0.1, 0.45);
+    }
+  }
+  var LAUGH = /哈哈/;
+  function backch(v, laugh) {
+    const L = (TD.B[v] || []).map((t, i2) => [t, `Tb.${i2}`]).filter(([t, k2]) => LAUGH.test(t) === !!laugh && k2 !== backch["l" + v] && voFind(v, k2));
+    if (!L.length || speaking(v)) return;
+    const k = pick2(L)[1];
+    backch["l" + v] = k;
+    utter(v, k, { gain: laugh ? 0.62 : 0.5, sub: false });
+  }
+  var TK = { d: null, i: 0, at: 0, end: 0, v: null, cut: 0, until: 0, pri: 0, ok: null, then: null, last: {}, seen: store.get("tkseen", []) };
+  var talkDur = (d) => d.t.reduce((s, [v, , k]) => s + clipDur(v, k) + 0.12, 0);
+  var talkable = (d) => VO.any && VO.P.A_g ? d.t.every(([v, , k]) => voFind(v, k)) : true;
+  function talk(ctx2, o = {}) {
+    if (!VO.side.length || TK.d && (o.pri || 0) <= TK.pri && !TK.until || o.pr != null && Math.random() > o.pr || $("title").classList.contains("show")) return false;
+    const L = [];
+    for (const c of [].concat(ctx2)) for (const d2 of TALKS[c] || []) if (CA.t - (TK.last[d2.id] ?? -1e9) > (o.gap ?? 200) && talkable(d2) && !(o.max && talkDur(d2) > o.max) && !(o.id && d2.id !== o.id)) L.push(d2);
+    if (!L.length) return false;
+    const nw = L.filter((d2) => !TK.seen.includes(d2.id)), d = nw.length ? pick2(nw) : L.sort((a, b) => TK.seen.lastIndexOf(a.id) - TK.seen.lastIndexOf(b.id))[0];
+    TK.seen.push(d.id);
+    if (TK.seen.length > 100) TK.seen.shift();
+    store.set("tkseen", TK.seen);
+    TK.last[d.id] = CA.t;
+    Object.assign(TK, { d, i: 0, at: CA.t + (o.wait ?? 0.12), end: 0, v: null, cut: 0, until: 0, rep: -1, pri: o.pri || 0, ok: o.ok || null, then: o.then || null });
+    return true;
+  }
+  function endTalk() {
+    const f = TK.then, done = TK.d && TK.i >= TK.d.t.length;
+    TK.d = null;
+    TK.v = null;
+    TK.until = 0;
+    TK.then = null;
+    CA.free = CA.t;
+    if (f && done) f();
+  }
+  function cutTalk() {
+    const T5 = TK;
+    for (const v of VO.side.concat("A")) {
+      const s = speaking(v);
+      if (!s || !s.key.startsWith("T" + T5.d.id + ".")) continue;
+      if (v === T5.v && (CA.t - s.t0) / s.dur < 0.55 && T5.rep !== T5.i) {
+        T5.rep = T5.i;
+        T5.i--;
+      }
+      hush(v, v === "A" ? 0.06 : 0.26);
+    }
+    T5.v = null;
+    T5.until = CA.t + 8.5;
+    if (++T5.cut > 2 || T5.i >= T5.d.t.length) endTalk();
+  }
+  function talkTick() {
+    const T5 = TK;
+    if (!T5.d) return;
+    if (T5.ok && !T5.ok()) {
+      if (!speaking(T5.v || "A") || CA.t > T5.end) endTalk();
+      return;
+    }
+    if (T5.until) {
+      if (CA.t > T5.until) {
+        endTalk();
+        return;
+      }
+      if (CA.cur || CA.q.length || anyone() || CA.t - CA.free < 0.5 || ball2.state === "shot") return;
+      T5.until = 0;
+      T5.at = CA.t + rand(0.05, 0.3);
+    }
+    if (CA.t < T5.at || CA.cur) return;
+    if (T5.i >= T5.d.t.length) {
+      endTalk();
+      return;
+    }
+    const [v, , k] = T5.d.t[T5.i], s = speaking(v);
+    if (s) {
+      T5.at = s.end + 0.06;
+      return;
+    }
+    const dur = utter(v, k), nx = T5.d.t[++T5.i], o = ["A", "C", "D"].filter((x2) => x2 !== v && (!nx || x2 !== nx[0]));
+    T5.v = v;
+    T5.end = CA.t + dur;
+    T5.at = T5.end + (nx ? nx[1] ? -Math.min(0.32, dur * 0.16) : rand(0.03, 0.24) : 0.1);
+    if (LAUGH.test(VTXT[k])) {
+      if (o.length && Math.random() < 0.7) later(rand(0.12, 0.35), () => backch(pick2(o), true));
+    } else if (dur > 2 && o.length && Math.random() < 0.36) later(dur * rand(0.55, 0.86), () => backch(pick2(o), false));
   }
   function castTick(dt) {
     if (S.paused) {
-      if (CA.cur) {
-        if (CA.cur.h) voice.stop(CA.cur.h);
+      if (CA.cur || TK.d || anyone()) {
+        for (const v in SP) hush(v);
         CA.cur = null;
-        CA.q.length = 0;
+        CA.q.length = CA.fx.length = 0;
+        TK.d = null;
       }
       return;
     }
     CA.t += S.slowmo > 0 && !MANUAL ? dt / 0.4 : dt;
+    for (let i2 = CA.fx.length - 1; i2 >= 0; i2--) if (CA.t >= CA.fx[i2][0]) CA.fx.splice(i2, 1)[0][1]();
     const Q2 = CA.q;
     for (let i2 = Q2.length - 1; i2 >= 0; i2--) if (CA.t - Q2[i2].t0 > Q2[i2].ttl) Q2.splice(i2, 1);
     const c = CA.cur;
@@ -49120,87 +49475,122 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (done) {
         CA.cur = null;
         CA.free = CA.t;
-        for (const [l, o] of c.L.o.then || []) cast(l, o);
+        for (const x2 of c.L.o.then || []) if (typeof x2 === "function") x2();
+        else cast(x2[0], x2[1]);
         return;
       }
       if (n && n.pri > c.pri && left > 0.28) {
-        if (c.h) voice.stop(c.h);
+        hush(c.v);
         CA.cur = null;
         CA.free = CA.t - 9;
-        if (window.__cast) window.__cast[window.__cast.length - 1][3] = CA.t - c.t0;
+        if (window.__cast) window.__cast.push([CA.t, c.v, "--", 0, "\uFF08\u88AB\u6253\u65B7\uFF09"]);
       } else return;
     }
-    if (CA.duck && !CA.cur && !Q2.length && CA.t - CA.free > 0.35) {
+    if (CA.duck && !anyone() && !Q2.length && CA.t - CA.free > 0.35 && (!TK.d || TK.until)) {
       CA.duck = 0;
       voice.duck(false);
     }
-    if (!n) return;
+    const T5 = TK.d && !TK.until;
+    if (!n) {
+      talkTick();
+      return;
+    }
+    if (T5) {
+      const mid = CA.t < TK.end - 0.12;
+      if (n.pri < 3 || n.o.ins) {
+        if (n.pri < 3 || mid) {
+          talkTick();
+          return;
+        }
+      } else cutTalk();
+    }
     const idle = CA.t - CA.free;
-    if (idle < (n.pri <= 1 ? 0.8 : n.pri === 2 ? 0.35 : 0) || n.pri <= 2 && CA.t - n.t0 < 0.1) return;
+    if (!T5 && (idle < (n.pri <= 1 ? 0.8 : n.pri === 2 ? 0.35 : 0) || n.pri <= 2 && CA.t - n.t0 < 0.1)) return;
     Q2.splice(Q2.indexOf(n), 1);
-    castStart(n);
+    if (!castStart(n)) {
+      for (const x2 of n.o.then || []) if (typeof x2 === "function") x2();
+    }
   }
   var SIDE = (list, pr, o) => [list, { side: true, pr, pri: 3, ttl: 0.5, ...o }];
-  var PB = { hot: {}, p10: {}, fillT: 0, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0 };
+  var CHAT = (ctx2, pr, o) => () => talk(ctx2, { pr, pri: 2, ...o });
+  var PB = { hot: {}, fillT: 0, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0, cold: 0, pf: {}, up: 0 };
+  var NAMED1 = (v, k, p, pr, o) => [[k + ":p"], { v, p, pr, pri: 3, ttl: 0.6, ...o }];
   function pbpReset() {
     castReset();
     PB.hot = {};
     PB.p10 = {};
+    PB.pf = {};
     PB.fillT = CA.t + 6;
     PB.last10 = false;
-    PB.ten = PB.run = PB.close = -99;
+    PB.ten = PB.run = PB.close = PB.up = -99;
     PB.shot = null;
-    PB.ibn = 0;
+    PB.ibn = PB.cold = 0;
     PB.sc = false;
   }
   function pbpShotUp(p, three) {
-    cast(three ? ["up3:p"] : ["up2:p", "pull"], { p, pri: 3, ttl: 0.22, pr: three ? 0.85 : 0.62 });
+    cast(three ? ["up3:p"] : ["up2:p", "pull"], { p, pri: 3, ttl: 0.22, pr: three ? 0.85 : 0.62, yell: three && nearestOpp(p)[1] > 1.6 ? "up" : null, ypr: 0.22 });
+  }
+  function pbpAfter(p, ctx2, pr, o = {}) {
+    return () => {
+      if (p && Math.random() < 0.16 && cast(["ask:p"], { p, pri: 3, ttl: 0.8, cd: 50, cdk: "ask", then: [CHAT(ctx2 === "a3" ? ["ans3", "ans"] : ctx2 === "adunk" ? ["ansd", "ans"] : ["ans"], 1, { gap: 300 })] })) return;
+      if (talk(ctx2, { pr, pri: 2, ...o })) return;
+      if (o.side) cast(o.side, { side: true, p, pri: 3, ttl: 0.6 });
+    };
   }
   function pbpScore(team, p, pts, sh, andOne, passer) {
     PB.shot = null;
+    PB.cold = 0;
     if (S.phase === "ft") return;
     const k = sh ? sh.kind : "jump", oth = 1 - team, d1 = S.score[team] - S.score[oth], d0 = d1 - pts, late = S.quarter >= 4 && S.clock < 1.5 && d0 <= 0 && d1 > 0;
-    let L, side = null, spr = 0.3, x2 = false;
+    let L, ctx2 = null, side = null, pr = 0.5, x2 = null;
     const far = p && sh && pts === 3 && hyp2((p.shotX ?? p.pos.x) - basketX(team), p.shotZ ?? p.pos.z) > 8.6;
     if (p) PB.hot[p.name] = (PB.hot[p.name] || 0) + 1;
     if (late) {
       L = ["win3"];
-      side = ["wow"];
-      spr = 1;
-      x2 = true;
+      side = ["cwow:p", "wow"];
+      x2 = "wow";
     } else if (sh && sh.buzzer) {
       L = ["buzz"];
-      side = ["wow"];
-      spr = 0.9;
-      x2 = true;
+      side = ["cwow:p", "wow"];
+      x2 = "wow";
     } else if (andOne) {
       L = ["and1"];
+      ctx2 = "aand1";
       side = ["ka", "wow"];
-      spr = 0.6;
-      x2 = true;
+      pr = 0.65;
+      x2 = "wow";
     } else if (pts === 3) {
       L = far ? ["deep", "in3:p", "in3b:p"] : ["in3:p", "in3b:p", "in3"];
-      side = ["k3", "k3", "wow"];
-      spr = 0.42;
-      x2 = true;
+      ctx2 = "a3";
+      side = far ? ["cwow:p"] : ["k3", "cgo:p", "dsm:p"];
+      pr = 0.55;
+      x2 = "yes";
     } else if (k === "dunk") {
       L = null;
     } else if (k === "layup") {
-      L = p && p.reverse ? ["rev"] : p && p.act && p.act.name === "gl2" ? ["euro"] : p && p.clutched ? ["clu"] : sh && sh.cd != null && sh.cd < 0.75 ? ["tough", "lay:p"] : ["lay:p", "lay:p", "lay"];
-      side = ["kl"];
-      spr = 0.22;
+      const cl = p && p.clutched;
+      L = p && p.reverse ? ["rev"] : p && p.act && p.act.name === "gl2" ? ["euro"] : cl ? ["clu"] : sh && sh.cd != null && sh.cd < 0.75 ? ["tough", "lay:p"] : ["lay:p", "lay:p", "lay"];
+      ctx2 = cl ? "aclu" : "alay";
+      side = ["kl", "cgo:p", "dsm:p"];
+      pr = cl ? 0.8 : 0.36;
+      x2 = cl || L[0] === "rev" || L[0] === "euro" ? "yes" : null;
     } else if (k === "hook") L = ["hook"];
-    else L = p && p.fade ? ["fade"] : sh && sh.float ? ["float"] : p && p.openT > 0 ? ["step", "in2:p"] : ["in2:p", "in2:p", "in2"];
-    const st = pbpStatus(team, d0, d1), hot = p && PB.hot[p.name] >= 3 && p.st.pts >= 9;
-    const then = [];
+    else {
+      L = p && p.fade ? ["fade"] : sh && sh.float ? ["float"] : p && p.openT > 0 ? ["step", "in2:p"] : ["in2:p", "in2:p", "in2"];
+      ctx2 = "amid";
+      pr = 0.3;
+      side = ["cgo:p", "dsm:p"];
+    }
+    const st = pbpStatus(team, d0, d1), hot = p && PB.hot[p.name] >= 3 && p.st.pts >= 9, then = [];
     if (hot && Math.random() < 0.75) {
-      then.push(SIDE(["hot:p"], 1, { p, cd: 45, cdk: "hot" }));
+      then.push([["hot:p"], { p, pri: 4, ttl: 0.6, cd: 45, cdk: "hot", yell: "yes", ypr: 0.4, then: [Math.random() < 0.5 ? NAMED1("C", "chot", p) : NAMED1("D", "dhot", p)] }]);
       PB.hot[p.name] = 0;
-    } else if (side) then.push(SIDE(side, spr));
+    } else if (ctx2) then.push(pbpAfter(p, ctx2, pr, { side: Math.random() < 0.55 ? side : null }));
+    else if (side) then.push(SIDE(side, 1, { p }));
     else if (passer) then.push(SIDE(["kp"], 0.25));
-    if (st) then.push([st, { team, pri: 2, ttl: 4.5 }]);
-    if (L) cast(L, { p, team, pri: x2 ? 6 : 5.5, ttl: 1.3, then });
-    else for (const [l, o] of then) if (!o.side) cast(l, { ...o, ttl: 6 });
+    if (st) then.unshift([st, { team, pri: 3.5, ttl: 4.5 }]);
+    if (L) cast(L, { p, team, pri: x2 ? 6 : 5.5, ttl: 1.3, then, yell: x2, ypr: x2 === "wow" ? 1 : 0.7 });
+    else if (st) cast(st, { team, pri: 2, ttl: 6 });
   }
   function pbpStatus(team, d0, d1) {
     const g = S.gameT;
@@ -49228,31 +49618,31 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   function pbpDunk(p, made, oop) {
     PB.shot = null;
     if (!made) {
-      cast(["dmiss"], { pri: 5, ttl: 0.8 });
+      cast(["dmiss"], { pri: 5, ttl: 0.8, yell: "no" });
       return;
     }
     const st = p.dunk && VVAR["d_" + p.dunk.style] ? "d_" + p.dunk.style : null;
-    cast(oop ? ["oop"] : st ? [st, st, "dunk:p"] : ["dunk:p"], { p, pri: 6, ttl: 0.8, then: [SIDE(["kd", "wow"], 0.8, { ttl: 1 })] });
+    cast(oop ? ["oop"] : st ? [st, st, "dunk:p"] : ["dunk:p"], { p, pri: 6, ttl: 0.8, yell: "wow", ypr: 1, then: [Math.random() < 0.3 ? NAMED1("C", "cwow", p) : pbpAfter(p, oop ? "aoop" : "adunk", 0.8, { side: ["kd", "wow"] })] });
   }
   function pbpBlock(q) {
     PB.shot = null;
-    cast(["blk:p", "blk:p", "blk"], { p: q, pri: 6, ttl: 0.6, then: [SIDE(["kb", "wow"], 0.55)] });
+    cast(["blk:p", "blk:p", "blk"], { p: q, pri: 6, ttl: 0.6, yell: "wow", ypr: 0.8, then: [pbpAfter(null, "ablk", 0.55, { side: ["kb", "wow"] })] });
   }
   function pbpSteal(q, pass) {
-    cast(pass ? ["int", "stl:p"] : ["stl:p", "stl:p", "stl"], { p: q, pri: 5, ttl: 0.7, then: [SIDE(["ks"], 0.35)] });
+    cast(pass ? ["int", "stl:p"] : ["stl:p", "stl:p", "stl"], { p: q, pri: 5, ttl: 0.7, then: [pbpAfter(null, pass ? ["ato", "astl"] : "astl", 0.4, { side: Math.random() < 0.5 ? ["ks"] : null })] });
   }
   function pbpRebound(p, off) {
     if (PB.shot) pbpMiss();
-    if (off) cast(["oreb:p", "oreb:p", "oreb"], { p, pri: 4, ttl: 1.3, pr: 0.9, then: [SIDE(["ko"], 0.25)] });
+    if (off) cast(["oreb:p", "oreb:p", "oreb"], { p, pri: 4, ttl: 1.3, pr: 0.9, then: [pbpAfter(null, "aoreb", 0.3, { side: Math.random() < 0.3 ? ["ko"] : null })] });
     else cast(["reb:p", "reb:p", "reb"], { p, pri: 4, ttl: 1.3, pr: 0.7 });
   }
   function pbpFoul(def, kind, bonus) {
-    const n = def.st.pf, type = { shoot: ["fshot"], charge: ["foff"], reach: ["freach"], loose: ["floose"], block: ["fblock"] }[kind] || ["freach"], then = n >= 6 ? [[["f6"], { pri: 4, ttl: 2 }]] : [[["foul:p"], { p: def, pri: 4.5, ttl: 1, pr: 0.7 }], n === 5 ? [["f5"], { pri: 3, ttl: 3 }] : bonus ? [["bonus"], { pri: 3, ttl: 3 }] : SIDE(["kf"], 0.35, { ttl: 2.6, cd: 20 })];
+    const n = def.st.pf, type = { shoot: ["fshot"], charge: ["foff"], reach: ["freach"], loose: ["floose"], block: ["fblock"] }[kind] || ["freach"], tk = CHAT("afoul", 0.55, { side: ["kf"] }), then = n >= 6 ? [[["f6"], { pri: 4, ttl: 2 }]] : [[["foul:p"], { p: def, pri: 4.5, ttl: 1, pr: 0.7, then: n === 5 ? [[["f5"], { pri: 3, ttl: 3, then: [CHAT("af5", 0.8)] }]] : n === 4 ? [NAMED1("D", "dfoul", def, 0.8)] : bonus ? [[["bonus"], { pri: 3, ttl: 3 }]] : [tk] }]];
     cast(type, { pri: kind === "shoot" && ball2.state === "shot" ? 4 : 5, ttl: 1.2, then });
   }
   function pbpViolation(t) {
     const k = /24/.test(t) ? "v24" : /8 秒/.test(t) ? "v8" : /回場/.test(t) ? "vback" : /背身/.test(t) ? "v5p" : /3 秒/.test(t) ? "v3" : /5 秒/.test(t) ? "v5" : /罰球/.test(t) ? "vft" : "vtrav";
-    cast([k], { pri: 5, ttl: 1.2, then: [SIDE(["kt"], 0.35, { cd: 30 }), [["ball_t"], { team: 1 - Math.max(0, S.poss), pri: 2, ttl: 1.6, pr: 0.5 }]] });
+    cast([k], { pri: 5, ttl: 1.2, then: [[["ball_t"], { team: 1 - Math.max(0, S.poss), pri: 3, ttl: 1.6, pr: 0.5 }], CHAT(["dead", "ato"], 0.4)] });
   }
   var MOVE_SAY = { xover: "cross", dbl: "cross", cross: "legs", behind: "behind", spin: "spin", hesi: "hesi", stepback: "stepb" };
   function pbpMove(p, kind) {
@@ -49271,29 +49661,50 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     q.said = true;
     PB.shot = null;
     PB.hot[p.name] = 0;
-    if (q.kind === "ft") cast(["ftout"], { pri: 5, ttl: 0.6, pr: 0.9 });
-    else cast([q.kind === "jump" && !ball2.rimTouched && ball2.boardT < -0.8 ? "air" : "miss"], { pri: 5, ttl: 0.5, pr: 0.85, then: [SIDE(["km"], 0.12, { cd: 25 })] });
+    if (q.kind !== "ft") PB.cold++;
+    const tight = q.three && Math.random() < 0.5 || S.clutch;
+    if (q.kind === "ft") cast(["ftout"], { pri: 5, ttl: 0.6, pr: 0.9, yell: "no", ypr: 0.35, then: [CHAT("ftmiss", 0.3)] });
+    else cast([q.kind === "jump" && !ball2.rimTouched && ball2.boardT < -0.8 ? "air" : "miss"], { pri: 5, ttl: 0.5, pr: 0.85, yell: tight ? "no" : null, ypr: 0.5, then: [CHAT("amiss", 0.16)] });
   }
   function pbpFill(h, u) {
     if ((PB.fillT || 0) > CA.t) return;
-    PB.fillT = CA.t + rand(3.4, 5.5);
-    const m = Math.abs(S.score[0] - S.score[1]), tot = S.score[0] + S.score[1], sd = VO.side.some((v) => VO.P[v + "_s"]) || !VO.P[VO.main + "_g"], k = [];
+    PB.fillT = CA.t + rand(1.2, 2.6);
+    const m = Math.abs(S.score[0] - S.score[1]), ld = S.score[0] > S.score[1] ? 0 : 1, tot = S.score[0] + S.score[1], room = clamp3(S.shotClock - (S.fc ? 4 : 1), 3.5, 13), k = [];
     if (h.st.pts >= 10 && !PB.p10[h.name]) {
       PB.p10[h.name] = 1;
-      cast(["pt10:p"], { p: h, pri: 1, ttl: 0.4, then: [SIDE(["k3", "kr"], 0.7, { pri: 2 })] });
+      cast(["pt10:p"], { p: h, pri: 1, ttl: 0.4, then: [Math.random() < 0.5 ? NAMED1("C", "chot", h) : NAMED1("D", "dhot", h)] });
       return;
     }
-    if (Math.random() < (sd ? 0.24 : 0.5)) {
-      cast(u > 5 ? ["look", "swing"] : ["fill"], { pri: 1, ttl: 0.4, cd: 9, cdk: "look" });
+    if (m > 0 && m <= 15 && tot > 8 && CA.t - PB.up > 38 && Math.random() < 0.4) {
+      PB.up = CA.t;
+      cast([`up${m}_t`], { team: ld, pri: 1, ttl: 0.4, then: [CHAT(m <= 4 && tot >= 20 ? "close" : m >= 12 ? "lead" : "live", 0.6, { max: room, gap: 900 })] });
       return;
     }
-    if (tot >= 24 && m <= 4) k.push("kg");
-    if (m >= 12) k.push("ku");
-    if (S.quarter >= 3) k.push("ke");
-    if (Math.max(...S.run) >= 7) k.push("kn");
-    k.push("kz", "kz", "kz");
-    if (Math.random() < 0.3) k.push("fill");
-    cast(k, { pri: 1, ttl: 0.4, side: sd, then: sd ? [[["kr"], { pri: 2, ttl: 0.8, pr: 0.35 }]] : [] });
+    if (VO.side.length && Math.random() < 0.8) {
+      const sc = S.screen[h.team];
+      if (sc && Math.random() < 0.6 && talk("pnr", { max: room, gap: 300 })) return;
+      if (h.post && talk("post", { max: room, gap: 300 })) return;
+      if (S.defense[1 - h.team] === "zone" && Math.random() < 0.5 && talk("zone", { max: room, gap: 500 })) return;
+      if (PB.cold >= 4 && talk("cold", { max: room, gap: 500 })) {
+        PB.cold = 0;
+        return;
+      }
+      if (PID[h.name] != null && Math.random() < 0.34 && talk("pl", { id: "pl" + PID[h.name], max: room, gap: 1500 })) return;
+      if (S.quarter === 1 && S.clock > S.qlen * 0.62) k.push("early", "early");
+      if (tot >= 20 && m <= 4) k.push("close", "close");
+      if (m >= 12) k.push("lead", "lead");
+      if (S.quarter >= 4) k.push("late", "late");
+      if (Math.max(...S.run) >= 7) k.push("run", "run");
+      k.push("live", "live", "live");
+      if (talk(pick2(k), { max: room, gap: 900 }) || talk("live", { max: room, gap: 900 }) || talk("pl", { id: "pl" + PID[h.name], max: room, gap: 900 })) return;
+    }
+    const one = [];
+    if (tot >= 24 && m <= 4) one.push("kg");
+    if (m >= 12) one.push("ku");
+    if (S.quarter >= 3) one.push("ke");
+    one.push("kz", "kz", "fill", "look");
+    PB.fillT = CA.t + rand(2.5, 4.5);
+    cast(one, { pri: 1, ttl: 0.4, side: Math.random() < 0.7 && VO.side.length > 0, then: [[["kr"], { pri: 2, ttl: 0.8, pr: 0.35 }]] });
   }
   function pbpTick(dt) {
     castTick(dt);
@@ -49329,7 +49740,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     if (h.drib && PB.pu < 0 && u >= 0) {
       const back = opp(h).filter((q) => q.pos.x * s > u + 0.5).length;
-      if (v > 4.6 && back <= 1) cast(["fast"], { pri: 2, ttl: 0.4, pr: 0.8, cd: 14 });
+      if (v > 4.6 && back <= 1) cast(["fast"], { pri: 3, ttl: 0.4, pr: 0.8, cd: 14 });
       else cast(["half:p", "bring:p", "bring:p"], { p: h, pri: 1, ttl: 0.6, pr: 0.5, cd: 9, cdk: "br" });
     }
     PB.pu = u;
@@ -49343,7 +49754,21 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       PB.tight = -6;
       cast(["tight"], { pri: 1, ttl: 0.5, pr: 0.6, cd: 25 });
     }
-    if (!CA.cur && !CA.q.length && CA.t - CA.free > 2.2 && ball2.state === "held" && S.shotClock > 7 && !S.clutch) pbpFill(h, u);
+    if (!TK.d && !CA.cur && !CA.q.length && CA.t - CA.free > (VO.side.length ? 0.7 : 2.2) && ball2.state === "held" && S.shotClock > 7 && !(S.clutch && S.clock < 25)) pbpFill(h, u);
+  }
+  function pbpBreak() {
+    const q = S.quarter, w = S.score[0] > S.score[1] ? 0 : 1, over = q >= 4 && S.score[0] !== S.score[1], in_ = () => S.phase === "break" || S.phase === "over";
+    TK.d = null;
+    if (!over) {
+      cast(["e" + Math.min(q, 4)], { pri: 7, ttl: 3, yell: q >= 4 ? "wow" : null, then: [() => talk(q === 1 ? "q1" : q === 2 ? "half" : q === 3 ? "q3" : "ot", { pri: 6, ok: in_, wait: 0.4, gap: 60 })] });
+      return;
+    }
+    const m = Math.abs(S.score[0] - S.score[1]), mvp = S.mvp, end = () => talk(q > 4 ? "eot" : m <= 8 ? "eclose" : "ebig", { pri: 6, ok: in_, wait: 0.5, gap: 60 });
+    cast(["win_t"], { team: w, pri: 7, ttl: 3, yell: "wow", ypr: 1, then: [[["grats_t"], { team: w, pri: 6, ttl: 3, then: [() => {
+      if (!(mvp && PID[mvp.name] != null && cast(["mvp:p"], { p: mvp, pri: 6, ttl: 2, then: [() => {
+        if (!talk("mvp", { pri: 6, ok: in_, then: end, gap: 60 })) end();
+      }] }))) end();
+    }] }]] });
   }
   var downed = (p) => !!p && (p.action === "fall" || p.action === "getup" || p.fallen);
   var canAct = (p) => !!p && !p.action && !!p.A && !airborne(p);
@@ -50532,7 +50957,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     shooter.ftSpot = V32(s * (FT_X - 0.35), 0, 0);
     if (team === 0) ctrl = shooter;
     else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0];
-    cast(["ft" + n], { pri: 3, ttl: 3, then: [[["ft:p"], { p: shooter, pri: 3, ttl: 1.5 }], SIDE(["kft"], 0.25, { ttl: 2.5, cd: 60 })] });
+    cast(["ft" + n], { pri: 3, ttl: 3, then: [[["ft:p"], { p: shooter, pri: 3, ttl: 1.5, then: [CHAT("ft", 0.75, { ok: () => S.phase === "ft", gap: 500 })] }]] });
   }
   var ftRef = () => refs.find((r) => r.role === 1 && r.A && !r.hidden);
   function ftToRef() {
@@ -51162,7 +51587,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       sh.shooter.st.ftm++;
       sh.shooter.st.pts++;
       PB.shot = null;
-      cast(["ftin"], { pri: 5, ttl: 0.8, pr: 0.85 });
+      cast(["ftin"], { pri: 5, ttl: 1.6, pr: 0.85, ins: true });
       sfx.swish();
       sfx.cheer(team === 0 ? 0.5 : 0.15);
       if (S.phase === "ft") {
@@ -51256,7 +51681,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     sfx.whistle();
     const team = 1 - lastTeam;
     PB.shot = null;
-    cast(["out"], { pri: 5, ttl: 1, then: [[["ball_t"], { team, pri: 2, ttl: 1.6, pr: 0.6 }]] });
+    cast(["out"], { pri: 5, ttl: 1, then: [[["ball_t"], { team, pri: 3, ttl: 1.6, pr: 0.6, then: [CHAT("dead", 0.5)] }]] });
     refSignal("out", { dir: S.attack[team] });
     if (ball2.holder) {
       S.stats[lastTeam].tov++;
@@ -51480,7 +51905,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   function callTimeout(team) {
     S.timeouts[team]--;
     sfx.whistle();
-    cast(["to_t"], { team, pri: 6, ttl: 2.5, then: [SIDE(["kto"], 0.85, { ttl: 1 })] });
+    {
+      const d = S.score[team] - S.score[1 - team], ok = () => S.phase === "timeout";
+      cast(["to_t"], { team, pri: 6, ttl: 2.5, then: [() => {
+        talk(S.quarter >= 4 && Math.abs(d) <= 6 ? ["toclose", "to"] : d <= -9 ? ["tolead", "to"] : "to", { pri: 5, ok, wait: 0.3, gap: 400 }) || cast(["kto"], { side: true, pri: 6, ttl: 1 });
+      }] });
+    }
     let resume;
     if (S.phase === "live") {
       const bp = ball2.holder.pos;
@@ -51499,7 +51929,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       p.huddle = V32((t === 0 ? -1 : 1) * 6.4 + Math.cos(a) * 0.95, 0, -(HZ + 0.6) + Math.sin(a) * 0.62);
     });
     S.toTeam = team;
-    S.showT = AUTO ? 0 : 6.6;
+    S.showB = VO.side.length ? 4.6 : 0;
+    S.showT = AUTO ? 0 : 6.6 + S.showB;
     document.body.classList.toggle("tshow", S.showT > 0);
     if (S.showT <= 0) openSubPanel(true);
   }
@@ -51709,7 +52140,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     }
     settle("ready");
     S.clock = S.qlen;
-    cast(["q" + S.quarter], { pri: 7, ttl: 2, flush: true });
+    {
+      const q = S.quarter;
+      if (!(TK.d = null, talk("pq" + q, { pri: 3, gap: 60, wait: 0.2 }))) cast(["q" + q], { pri: 7, ttl: 2, flush: true });
+    }
     startInbound({ team, kind: "baseline", x: -S.attack[team] * (HX + 0.45), z: 1.9 });
   }
   function endQuarter() {
@@ -51722,11 +52156,6 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     ball2.holder = null;
     ball2.shot = null;
     const q = S.quarter, over = q >= 4 && S.score[0] !== S.score[1];
-    if (over) {
-      const w = S.score[0] > S.score[1] ? 0 : 1;
-      cast(["win_t"], { team: w, pri: 7, ttl: 3, then: [SIDE(["kw"], 1, { pri: 6, ttl: 2 }), [["grats_t"], { team: w, pri: 5, ttl: 8 }]] });
-    } else cast(["e" + Math.min(q, 4)], { pri: 7, ttl: 3, then: [SIDE(["kq"], q < 4 ? 0.8 : 0, { ttl: 2 })] });
-    if (q === 3) boothAhead();
     if (over) {
       S.phase = "over";
       const win = S.score[0] > S.score[1];
@@ -51753,13 +52182,16 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     $("brkSub").textContent = `${TEAM_INFO[0].name} ${S.score[0]} : ${S.score[1]} ${TEAM_INFO[1].name}` + (q === 2 && !over ? "\u3000\u4E0B\u534A\u5834\u4EA4\u63DB\u5834\u5730" : "") + (over && S.seriesTxt ? S.seriesTxt : "");
     S.seriesTxt = "";
     if (over) {
-      const all = [...roster[0], ...roster[1]].filter((p) => p.st.sec > 0), gs = (p) => p.st.pts + p.st.reb * 1.2 + p.st.ast * 1.5 + (p.st.stl + p.st.blk) * 2 - p.st.tov + (p.team === (S.score[0] > S.score[1] ? 0 : 1) ? 4 : 0), mvp = all.sort((a, b) => gs(b) - gs(a))[0];
+      const all = [...roster[0], ...roster[1]].filter((p) => p.st.sec > 0), gs = (p) => p.st.pts + p.st.reb * 1.2 + p.st.ast * 1.5 + (p.st.stl + p.st.blk) * 2 - p.st.tov + (p.team === (S.score[0] > S.score[1] ? 0 : 1) ? 4 : 0), mvp = S.mvp = all.sort((a, b) => gs(b) - gs(a))[0];
       if (mvp) $("brkSub").textContent += `
 \u5168\u5834\u6700\u4F73\uFF1A${TEAM_INFO[mvp.team].name} #${mvp.num} ${mvp.name}\u3000${mvp.st.pts} \u5206 ${mvp.st.reb} \u7C43\u677F ${mvp.st.ast} \u52A9\u653B`;
     }
+    pbpBreak();
     boxTab = 0;
     renderBox();
-    setTimeout(() => $("brk").classList.add("show"), over && !AUTO ? 1800 : 0);
+    if (over) setTimeout(() => $("brk").classList.add("show"), AUTO ? 0 : 1800);
+    else if (AUTO || MANUAL || !VO.side.length) showBreak();
+    else S.brkT = 6.5;
     for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + (q === 2 ? 0.5 : 0.2));
   }
   var boxTab = 0;
@@ -52461,7 +52893,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     const A = act(p, "fake", p.num % 2 ? "pf1" : "pf2", { from: p.num % 2 ? 10 : 8, rate: 2.1, tgt: { yaw: dirTo(p, basketX(p.team), 0) }, key: "top", gain: 1.6 });
     A.to = A.ev.top + 14;
   }
-  var TORSO = 0.152;
+  var TORSO2 = 0.152;
   var _sg = { d: 0, x: 0, y: 0, z: 0 };
   function segGap(P, a, b, M, c, d) {
     a *= 3;
@@ -52535,7 +52967,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (!solid(a) || !solid(b)) continue;
       let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = hyp2(dx, dz);
       if (d > 1.7) continue;
-      const pa = a.A.an.pin, pb = b.A.an.pin, ka = a.A.k, kb = b.A.k, gap = segGap(b.A.body.P, 0, 4, a.A.body.P, 0, 4), deep = TORSO * (ka + kb) - gap, up = Math.abs(a.A.body.P[1] - b.A.body.P[1]), circ = up < 0.55 && !pa && !pb ? 0.33 * (a.scale + b.scale) - d : 0;
+      const pa = a.A.an.pin, pb = b.A.an.pin, ka = a.A.k, kb = b.A.k, gap = segGap(b.A.body.P, 0, 4, a.A.body.P, 0, 4), deep = TORSO2 * (ka + kb) - gap, up = Math.abs(a.A.body.P[1] - b.A.body.P[1]), circ = up < 0.55 && !pa && !pb ? 0.33 * (a.scale + b.scale) - d : 0;
       let pen = Math.max(deep, circ);
       if (pen <= 0) continue;
       let nx = dx / (d || 1), nz = dz / (d || 1);
@@ -53141,7 +53573,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       if (p.breakT <= 0 && canAct(p) && live) {
         const h = ball2.holder;
         fallDown(p, h ? dirTo(p, h.pos.x, h.pos.z) : null);
-        cast(["ankle"], { pri: 6, ttl: 0.6, then: [SIDE(["kx", "wow"], 0.85, { ttl: 1 })] });
+        cast(["ankle"], { pri: 6, ttl: 0.6, yell: "wow", ypr: 1, then: [pbpAfter(null, "aank", 0.85, { side: ["kx", "wow"] })] });
         sfx.oh();
         stage.cheer(p.team === 1 ? 0.8 : 0.4);
       }
@@ -53747,8 +54179,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       let tx, tz, w = null;
       const an = r.A.an;
       if (S.phase === "timeout" || S.phase === "break") {
-        tx = (i2 - 1) * 1.5;
-        tz = -HZ - 0.55 - (i2 === 1 ? 0.25 : 0);
+        tx = [-2.75, 2.35, 3.15][i2];
+        tz = -HZ - 0.5 - (i2 === 2 ? 0.2 : 0);
       } else if (tip) {
         if (r === referee) {
           if (r.amb) w = "toss";
@@ -53812,7 +54244,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         }
         const d = hyp2(tx - r.pos.x, tz - r.pos.z), v = d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6;
         if (r.amb) amb(r, null);
-        walkTo(r, tx, tz, d < 1 && !(r.going && d > 0.3) ? 0 : v, S.phase === "timeout" || S.phase === "break" ? (i2 - 1) * -0.5 : dirTo(r, bx, bz));
+        walkTo(r, tx, tz, d < 1 && !(r.going && d > 0.3) ? 0 : v, S.phase === "timeout" || S.phase === "break" ? [0.35, 0.5, -0.9][i2] : dirTo(r, bx, bz));
         r.going = d > 0.35 && (r.going || d > 1);
         r.A.setMode("free");
       }
@@ -53982,8 +54414,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       }
     }
   }
-  var desk = [["rf", 16777215], ["co1", 16777215], ["rf", 15128780], ["co2", 15919328], ["rf", 14206648]].map(([m, tone2], i2) => {
-    const p = makeStaff(m, -2.6 + i2 * 1.3, -(HZ + 2.42), 0, { kind: "desk", tone: tone2 });
+  var desk = [["rf", -2.95, 16777215], ["co2", 2.95, 15919328]].map(([m, x2, tone2]) => {
+    const p = makeStaff(m, x2, -(HZ + 2.42), 0, { kind: "desk", tone: tone2 });
     p.dt = rand(0, 5);
     return p;
   });
@@ -53999,6 +54431,75 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       p.dt = p.eye ? rand(3, 7) : rand(0.8, 2.2);
     }
     p.A.look = p.eye ? ball2.pos : null;
+    stepActor(p, dt);
+  }
+  var crew = [["q8", "C", -1.12, { jacket: 6252659, shirt: 1250329, crew: true, vee: 0.24, hem: 0.17 }], ["rf", "A", 0, { jacket: 1581887, shirt: 15987958, tie: 10164262 }], ["ch2", "D", 1.12, { jacket: 15196111, shirt: 1513501, crew: true, vee: 0.26, thick: 0.013, hem: 0.1, cut: true }]].map(([m, v, x2, suit]) => {
+    const p = makeStaff(m, x2, -(HZ + 2.42), 0, { kind: "caster", v, suit, pri: 2105896, trim: 2105896 });
+    p.eye = V32();
+    p.gz = 0;
+    p.ph = rand(0, 9);
+    return p;
+  });
+  function dress(p) {
+    const s = makeSuit(CH[p.model], p.suit), b = p.A.body, m = new SkinnedMesh(s.geo, s.mat);
+    m.bind(b.sk, new Matrix4());
+    m.bindMode = "detached";
+    m.frustumCulled = false;
+    m.boundingSphere = new Sphere(V32(), 1e5);
+    m.matrixAutoUpdate = false;
+    m.castShadow = m.receiveShadow = true;
+    m.layers.enable(1);
+    b.group.add(m);
+    b.m0.geometry = s.under(b.m0.geometry);
+    b.m1.geometry = s.under(b.m1.geometry);
+    p.dressed = m;
+  }
+  var headOf = (p, o) => {
+    const P = p.A.body.P, k = B.Head * 3;
+    return o.set(P[k], P[k + 1] + 0.08, P[k + 2]);
+  };
+  var _hd = V32();
+  var TKG = { A: ["tkA", "tkC", "tkB", "tkD", "tkF"], C: ["tkB", "tkE", "tkA", "tkD", "tkC"], D: ["tkG", "tkA", "tkC", "tkF", "tkB"] };
+  var seatY = (p, n) => 0.79 - (db.by[n].sit || 0.6) * p.A.k;
+  function updateCaster(p, dt) {
+    if (!p.dressed) dress(p);
+    const s = speaking(p.v), kind = s ? s.key[0] === "T" && s.key[1] === "y" ? "yell" : s.key[0] === "T" && s.key[1] === "b" ? "back" : "talk" : "", on = kind === "talk" && s.dur > 0.6, show = S.boothOn || ["timeout", "break", "over", "intro"].includes(S.phase), an = p.A.an;
+    if (!ambOn(p)) {
+      const first = !p.amb;
+      seq(p, "dSit", { hipY: seatY(p, "dSit"), tgt: { x: p.home.x, z: p.home.z, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 150)) : 0 });
+      if (first) an.fresh = true;
+    }
+    if (p.cel) celebHands(p);
+    if (s && s !== p.said) {
+      p.said = s;
+      p.gt = kind === "talk" ? rand(0.05, 0.4) : 0;
+      if (kind === "yell" && !(an.ov && an.ov.name === "tkY")) gesture(p, p.v === "D" || Math.random() < 0.3 ? "tkH" : "tkY");
+      else if (LAUGH.test(VTXT[s.key] || (TD.B[p.v] || [])[+s.key.slice(3)] || "") && !an.ov) gesture(p, "tkL");
+    }
+    if (on && !an.ov && (p.gt -= dt) < 0 && s.end - CA.t > 0.7) {
+      const g = pick2(TKG[p.v].filter((x2) => x2 !== p.lg));
+      p.lg = g;
+      gesture(p, g);
+      if (an.ov) an.ov.rate = rand(0.92, 1.15);
+      p.gt = rand(0.15, 1.1);
+    }
+    p.gz -= dt;
+    const other = crew.filter((q) => q !== p && q.A && speaking(q.v) && speaking(q.v).dur > 0.7)[0], act2 = on ? "me" : other ? other.v : "";
+    if (p.gz < 0 || act2 !== p.act) {
+      p.act = act2;
+      p.gz = rand(1.1, 2.8);
+      const r = Math.random();
+      p.at = show ? on ? r < 0.5 ? "cam" : pick2(crew.filter((q) => q !== p)) : other && r < 0.82 ? other : "cam" : on ? r < 0.72 ? "ball" : pick2(crew.filter((q) => q !== p)) : other && r < 0.4 ? other : "ball";
+    }
+    const L = p.eye, t = p.at;
+    if (t === "cam") _hd.set(p.pos.x * 0.35, 1.36, -(HZ - 3));
+    else if (t && t.A) headOf(t, _hd);
+    else _hd.copy(ball2.pos).setY(clamp3(ball2.pos.y, 0.6, 4));
+    p.ph += dt;
+    if (on || kind === "back") _hd.y += (Math.sin(p.ph * (on ? 5.6 : 9)) * 0.5 + Math.sin(p.ph * 2.3) * 0.7) * 0.05 * Math.max(1, Math.abs(_hd.z - p.pos.z) * 0.8);
+    if (L.lengthSq() < 1e-6) L.copy(_hd);
+    L.lerp(_hd, 1 - Math.exp(-dt * 7));
+    p.A.look = L;
     stepActor(p, dt);
   }
   var danceNo = 0;
@@ -54079,6 +54580,11 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       });
       desk.forEach((p, i2) => {
         if (p.A && !p.hidden && (this.n + i2) % 3 === 0) updateDesk(p, dt * 3);
+      });
+      crew.forEach((p, i2) => {
+        if (!p.A || p.hidden) return;
+        const k = S.boothOn ? 1 : 2;
+        if ((this.n + i2) % k === 0) updateCaster(p, dt * k);
       });
     }
   };
@@ -54190,8 +54696,14 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       scene.add(f);
       return f;
     });
-    return { pom, pomMat: m, board, cam, flash };
+    const head = new InstancedMesh(makeHeadset(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 }), 3);
+    head.frustumCulled = false;
+    head.castShadow = true;
+    head.layers.enable(1);
+    scene.add(head);
+    return { pom, pomMat: m, board, cam, flash, head };
   })();
+  var HEADSET = { rf: [0.085, 0.012, 1, 1], q8: [0.085, 0.012, 1, 1], ch2: [0.085, 0.012, 1, 1] };
   var _pm = new Matrix4();
   var _pq = new Quaternion();
   var _ps = V32(1, 1, 1);
@@ -54236,6 +54748,21 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       } else if (f.visible && --p.shown <= 0) f.visible = false;
     });
     PROPS.cam.instanceMatrix.needsUpdate = true;
+    _ps.setScalar(1);
+    crew.forEach((p, i2) => {
+      const on = !!(p.A && p.A.body.group.visible && p.dressed);
+      if (on) {
+        const b = p.A.body, k = B.Head * 4, h = HEADSET[p.model] || HEADSET.rf;
+        _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]);
+        _pv.set(0, h[0], h[1]).applyQuaternion(_pq);
+        _pv.x += b.P[k / 4 * 3];
+        _pv.y += b.P[k / 4 * 3 + 1];
+        _pv.z += b.P[k / 4 * 3 + 2];
+        _ps.set(h[2], h[3], h[2]);
+      } else _ps.setScalar(0);
+      PROPS.head.setMatrixAt(i2, _pm.compose(_pv, _pq, _ps));
+    });
+    PROPS.head.instanceMatrix.needsUpdate = true;
     _ps.setScalar(1);
     coaches.forEach((c, i2) => {
       const m = PROPS.board[i2];
@@ -54332,7 +54859,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   function startIntro() {
     S.phase = "intro";
     S.introT = 0;
-    S.introCard = false;
+    S.introCard = S.introB = false;
     ball2.pos.set(0, -5, 0);
     const card = (t) => `<div class="lu c${t}"><h3>${TEAM_INFO[t].name}\u3000\u5148\u767C</h3>` + teams[t].map((p) => `<div><b>${p.num}</b><span>${p.name}</span><small>${POS_NAMES[p.role]}\u3000${p.hcm} cm</small><em>${p.arch}</em></div>`).join("") + "</div>";
     $("introCard").innerHTML = card(0) + '<div class="vs">VS</div>' + card(1);
@@ -54341,8 +54868,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       p.intro = ["", "hip", "arms", "", "arms"][(i2 + t * 2) % 5];
     });
     pbpReset();
-    booth(true);
-    cast(["open"], { pri: 6, ttl: 3, then: [SIDE(["kh.0"], 1, { who: 0, pri: 6, ttl: 2, then: [SIDE(["kh.1"], 1, { who: 1, pri: 6, ttl: 2, then: [[["intro"], { pri: 5, ttl: 2 }]] })] })] });
+    booth();
+    if (!talk("pre", { pri: 6, ok: () => S.phase === "intro", gap: 60, wait: 0.3 })) cast(["open"], { pri: 6, ttl: 3, then: [SIDE(["kh.0"], 1, { who: 0, pri: 6, ttl: 2, then: [SIDE(["kh.1"], 1, { who: 1, pri: 6, ttl: 2 })] })] });
   }
   function posed(p, dt, yaw) {
     const an = p.A.an;
@@ -54356,14 +54883,29 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     p.A.look = camera.position;
     stepActor(p, dt);
   }
+  function boothTime() {
+    if (!VO.side.length || AUTO) return false;
+    const p = S.phase, t = TK.d;
+    if (p === "intro") return S.introB;
+    if (p === "timeout") return S.showT > 2.4 && S.showT <= 2.4 + S.showB;
+    if (p === "break") return !!(S.brkT > 0 && t);
+    return false;
+  }
   function updateIntro(dt) {
-    S.introT += dt;
     for (const p of players) posed(p, dt, p.team ? -0.18 : 0.18);
+    const chat = TK.d && TK.d.ctx === "pre" && (TK.i < TK.d.t.length || TK.d.t[TK.i - 1][0] !== "A" && CA.t < TK.end) && S.introT < 90;
+    if (S.introT > 4.6 && S.introT < 5 && chat && VO.side.length) S.introB = true;
+    if (S.introB && !chat) {
+      S.introB = false;
+      S.introT = 5.01;
+    }
+    if (!S.introB) S.introT += dt;
     if (S.introT > 5.2 && !S.introCard) {
       S.introCard = true;
       $("intro").classList.add("show");
     }
     if (S.introT > 9.5) {
+      S.introB = false;
       $("intro").classList.remove("show");
       for (const p of players) {
         amb(p, null);
@@ -54373,6 +54915,16 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       CAM.cut = true;
     }
   }
+  function showBreak() {
+    S.brkT = 0;
+    $("brk").classList.add("show");
+  }
+  function updateBreak(dt) {
+    if (S.brkT > 0 && (S.brkT -= dt) <= 0) showBreak();
+  }
+  addEventListener("pointerdown", () => {
+    if (S.phase === "break" && S.brkT > 0) showBreak();
+  }, true);
   var RACK_UV = [[1, 7.05], [5.3, 5.3], [7.6, 0], [5.3, -5.3], [1, -7.05]];
   var racks = [];
   function buildRacks() {
@@ -54501,7 +55053,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   function startPractice(tutorial) {
     pbpReset();
-    booth(false);
+    booth(true);
     if (tutorial) voLoad("A_t");
     S.mode = tutorial ? "tutorial" : "practice";
     const p = roster[0][2];
@@ -54606,7 +55158,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   function startThree() {
     S.mode = "three";
     pbpReset();
-    booth(false);
+    booth(true);
     buildRacks();
     const p = roster[0][1];
     soloSetup(p);
@@ -54699,7 +55251,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   function startDunk() {
     S.mode = "dunk";
     pbpReset();
-    booth(false);
+    booth(true);
     const p = roster[0][2];
     soloSetup(p);
     S.cd = { n: 0, total: 0, style: "two", state: "ready", t: 0, results: [] };
@@ -54855,11 +55407,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     } else {
       joyEl.style.right = "";
     }
-    document.querySelectorAll('#setp .opt[data-s="caster"] button').forEach((b) => {
-      b.style.display = ["R", "off"].includes(b.dataset.v) || BOOTH.includes(b.dataset.v) ? "" : "none";
-    });
     document.querySelectorAll("#setp .opt").forEach((g) => {
-      const k = g.dataset.s, cur = k === "caster" ? SET.voice ? SET.caster : "off" : String(k === "lefty" || k === "vib" ? +SET[k] : SET[k]);
+      const k = g.dataset.s, cur = k === "caster" ? SET.voice ? SET.caster === "A" ? "A" : "R" : "off" : String(k === "lefty" || k === "vib" ? +SET[k] : SET[k]);
       g.querySelectorAll("button").forEach((b) => b.classList.toggle("on", cur === b.dataset.v));
     });
   }
@@ -54874,7 +55423,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     } else SET[k] = k === "size" ? +b.dataset.v : k === "lefty" || k === "vib" ? b.dataset.v === "1" : b.dataset.v;
     store.set("settings", SET);
     applySettings();
-    if (k === "caster") booth(false);
+    if (k === "caster") booth(["three", "dunk", "practice", "tutorial"].includes(S.mode));
     if (k === "quality") {
       resK = 1;
       DYN.off = MANUAL;
@@ -55253,7 +55802,49 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       camera.updateProjectionMatrix();
     }
   }
+  var BC = { k: "all", t: 0, v: null };
+  function boothCam(dt) {
+    if (!S.boothOn) {
+      BC.k = "all";
+      BC.t = 0;
+      BC.v = null;
+    }
+    BC.t += dt;
+    const z0 = -(HZ + 2.42), s = crew.find((p) => {
+      const q = speaking(p.v);
+      return q && q.dur > 1 && q.key[1] !== "y" && q.key[1] !== "b" && CA.t - q.t0 > 0.12;
+    });
+    if (s && s.v !== BC.v) {
+      if (BC.t > (BC.k === "all" ? 4.2 : 2.4)) {
+        const r = Math.random();
+        BC.k = BC.k !== "all" && r < 0.4 ? "all" : r < 0.72 ? s.v : s.v === "A" ? pick2(["C2", "D2"]) : s.v + "2";
+        BC.t = 0;
+      }
+      BC.v = s.v;
+    } else if (BC.t > 7 && BC.k !== "all") {
+      BC.k = "all";
+      BC.t = 0;
+    }
+    const k = BC.k, u = Math.min(1, BC.t / 7), X = (v) => crew.find((p) => p.v === v).home.x, one = k.length === 1, x2 = k === "all" ? 0 : one ? X(k) : X(k[0]) / 2, w = k === "all" ? 4.5 : one ? 2.1 : 3, d = k === "all" ? 4.6 : one ? 2.9 : 3.6;
+    camera.position.set(x2 * (one ? 0.62 : 0.8) + lerp2(-0.12, 0.12, u) * (one ? 0.5 : 1.4), one ? 1.36 : 1.5, z0 + d);
+    camLook.set(x2, one ? headOf(crew.find((p) => p.v === k), _hd).y - 0.2 : 1.1, z0);
+    camera.lookAt(camLook);
+    setFov(w * lerp2(1, 0.965, u), d, one ? 1 : 1.35);
+    stage.blur(one ? 2.6 : 1.7);
+    CAM.x = 0;
+    CAM.yaw = 0;
+    CAM.cut = true;
+  }
   function updateCamera(dt) {
+    if (boothTime()) {
+      boothCam(dt);
+      S.boothOn = true;
+      return;
+    }
+    if (S.boothOn) {
+      S.boothOn = false;
+      stage.blur(0);
+    }
     const ph = S.phase, cut = CAM.cut;
     CAM.cut = false;
     const ease = (r) => cut ? 1 : 1 - Math.exp(-dt * r);
@@ -55292,7 +55883,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       return;
     }
     if (ph === "timeout") {
-      const T5 = S.showT, seg = T5 > 5.3 ? 0 : T5 > 2.4 ? 1 : 2, X = S.toTeam ? 6.4 : -6.4, sd = S.toTeam ? -1 : 1, u = seg === 0 ? (6.6 - T5) / 1.3 : seg === 1 ? (5.3 - T5) / 2.9 : clamp3((2.4 - T5) / 2.4, 0, 1);
+      const T5 = Math.min(S.showT, 2.4) + Math.max(0, S.showT - 2.4 - S.showB), seg = T5 > 5.3 ? 0 : T5 > 2.4 ? 1 : 2, X = S.toTeam ? 6.4 : -6.4, sd = S.toTeam ? -1 : 1, u = seg === 0 ? (6.6 - T5) / 1.3 : seg === 1 ? (5.3 - T5) / 2.9 : clamp3((2.4 - T5) / 2.4, 0, 1);
       if (seg === 0) {
         camera.position.set(0, 9.2, lerp2(19.6, 18.2, u));
         camLook.set(0, 11.7, 2);
@@ -55758,6 +56349,7 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
       }
       if (best && best !== ctrl && bd + 1.5 < hyp2(ctrl.pos.x - ball2.pos.x, ctrl.pos.z - ball2.pos.z)) ctrl = best;
     }
+    if (S.phase === "break") updateBreak(dt);
     if (S.phase !== "replay" && S.phase !== "timeout") {
       updateScreens(dt);
       updatePlayers(dt);
@@ -55862,7 +56454,7 @@ varying vec3 vO; float seam; float dots(vec3 p){ vec3 a = abs(p); vec2 q = a.x >
       resize();
       titleScene();
       READY = true;
-      sndLoad().then(() => booth(false));
+      sndLoad().then(() => booth());
       document.body.classList.add("ready");
       if (AUTO) {
         S.qlen = +(params.get("q") || 60);
