@@ -97,12 +97,15 @@ function flyPlan(p, name, hs, spd, dunk) {
   return { T: Math.max(0.12, (i.rel - i.off) / 30 / spd * Math.sqrt(hs)), v: clamp(v0 * 0.74 + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6, dunk ? 5 : 4.4))), v0, spd };
 }
 function pathPlan(p, name, mir, rim, U, fly) { // 算出從現在位置到起跳點、出手點的路線、最合適的切入幀與步幅
-  const sg = mir ? -1 : 1, jj = db.by[name].j; if (jj && jj.rvs) rim = V3(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.52); // 反手：球要在籃框另一側半公尺、籃板前面放手
+  const sg = mir ? -1 : 1, jj = db.by[name].j; if (jj && jj.rvs) rim = V3(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.57); // 反手：球要在籃框另一側半公尺、籃板前面放手
   let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp(ux, uz) || 1, T; ux /= l; uz /= l;
   for (let i = 0; i < 4; i++) { const rx = -uz * sg, rz = ux * sg; T = { x: rim.x + ux * U.along * p.scale + rx * U.right * p.scale, z: rim.z + uz * U.along * p.scale + rz * U.right * p.scale }; ux = T.x - p.pos.x; uz = T.z - p.pos.z; l = hyp(ux, uz) || 1; ux /= l; uz /= l; }
-  const c = db.by[name], rel = Math.round(c.s + (c.i.rel ?? c.i.apex)), off = fly ? Math.round(c.s + c.i.off) : rel, F = fly ? Math.min(fly.v * fly.T, Math.max(l - 0.6, l * 0.6)) : 0, lg = l - F, vd = fly ? Math.max(1.6, fly.v0 * 0.88) : 0, an = p.A.an, D_ = {}; let best = null;
-  for (let f = c.s + U.from[0]; f <= c.s + U.from[1]; f++) { db.rootDelta(f, off, mir, D_); const n = hyp(D_.x, D_.z) * p.A.k, sc = lg / Math.max(0.2, n), e = Math.log(sc); let cost = e * e * 9 + an.poseCost(f, mir) * 0.05 + (f - c.s - U.from[0]) * 0.002, fast = 1; if (fly) { const vg = lg / Math.max(0.1, (off - f) / 30 / fly.spd); fast = clamp(vd / vg, 0.94, 1.3); const q = Math.log(vg * fast / vd); cost += q * q * 1.6; } if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n, fast }; }
-  return { ...best, T, F, tk: fly ? { x: T.x - ux * F, z: T.z - uz * F } : null, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, dist: l, ux, uz };
+  const c = db.by[name], rel = Math.round(c.s + (c.i.rel ?? c.i.apex)), off = fly ? Math.round(c.s + c.i.off) : rel, FM = fly ? fly.v * fly.T : 0, vd = fly ? Math.max(1.6, fly.v0 * 0.86) : 0, an = p.A.an, D_ = {}; let best = null;
+  for (let f = c.s + U.from[0]; f <= c.s + U.from[1]; f++) { db.rootDelta(f, off, mir, D_); const n = Math.max(0.2, hyp(D_.x, D_.z) * p.A.k), base = an.poseCost(f, mir) * 0.05 + (f - c.s - U.from[0]) * 0.002;
+    if (!fly) { const sc = l / n, e = Math.log(sc), cost = e * e * 9 + base; if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n, fast: 1, F: 0 }; continue; }
+    // 助跑和騰空要分到多少距離：步幅不要拉太大、助跑速度接近現在的速度、起跳後的速度也接得上（不會煞停再飛出去）
+    for (let q = 1; q >= 0.3; q -= 0.1) { const F = clamp(FM * q, 0.05, Math.max(0.05, l - 0.25)), lg = Math.max(0.05, l - F), sc = lg / n, e = Math.log(sc), vg = lg / Math.max(0.1, (off - f) / 30 / fly.spd), fast = clamp(vd / vg, 0.94, 1.3), a = Math.log(vg * fast / vd), b = Math.log(Math.max(0.3, F / fly.T) / Math.max(1.2, Math.min(vd * 0.82, fly.v))), cost = base + e * e * 7 + a * a * 2.2 + b * b * 1.5 + (FM - F) * 1.3; if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n, fast, F }; } }
+  const F = best.F; return { ...best, T, tk: fly ? { x: T.x - ux * F, z: T.z - uz * F } : null, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, dist: l, ux, uz };
 }
 // 上籃的完整規劃：先決定跳多高（滯空多久），再決定飛多遠
 function layPlan(p, n, mir, rim, U, cd) { const rate = U.rate * (0.96 + 0.04 * p.sta), hs = U.float ? 1.6 * p.jmp : layHop(p, n, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), U.rate), P = pathPlan(p, n, mir, rim, U, U.float ? null : flyPlan(p, n, hs, rate, false)); P.hs = hs; P.rate = rate; return P; }
@@ -150,7 +153,7 @@ function layup(p) {
   else if (!K) { K = pickLayup(p, rim, lat, user, cd); if (K.euro) cast(['eurom'], { pri: 3, ttl: 0.5, pr: 0.6, cd: 10 }); K.rev = !!(K.U && db.by[K.n].j && db.by[K.n].j.rvs); p.reverse = K.rev; } else { if (K.U.float) K.U = floatU(p, K.n, d); K.P = layPlan(p, K.n, K.mir, rim, K.U, cd); } // 還在靠近：沿用一開始選的方式
   const { n: name, mir, U, P } = K; p.lupick = K; if (approach(p, P, () => layup(p))) return; p.lupick = null; if (P.sc > 1.9) return jumpShot(p, false); if (p.reverse) { tutEv('reverse');  } if (p.drib) pickUp(p); p.released = false; p.shotKind = 'layup'; p.floater = !!U.float; if (p.floater) cast(['floatm'], { pri: 3, ttl: 0.4, pr: 0.5, cd: 12 }); p.sh = null;
   const A = act(p, 'layup', name, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, gain: 1.5, scale: clamp(P.sc, 0.74, 1.3), rate: P.rate, hs: P.hs, on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
-  A.leap = 1.8; if (P.tk) A.fast = { to: A.ev.off, r: P.fast };
+  A.leap = 1.8; if (P.tk) { A.fast = { to: A.ev.off, r: P.fast }; A.steer = 3.5; }
   A.maxWarp = 4; p.clutched = false; A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; notifyShot(p);
 }
 // 籃下：不跑動，雙腳起跳直接放進（或雙手灌籃）

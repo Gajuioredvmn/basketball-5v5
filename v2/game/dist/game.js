@@ -52918,7 +52918,7 @@ void main(){
   }
   function pathPlan(p, name, mir, rim, U2, fly) {
     const sg = mir ? -1 : 1, jj = db.by[name].j;
-    if (jj && jj.rvs) rim = V32(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.52);
+    if (jj && jj.rvs) rim = V32(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.57);
     let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp2(ux, uz) || 1, T7;
     ux /= l;
     uz /= l;
@@ -52931,21 +52931,23 @@ void main(){
       ux /= l;
       uz /= l;
     }
-    const c = db.by[name], rel = Math.round(c.s + (c.i.rel ?? c.i.apex)), off = fly ? Math.round(c.s + c.i.off) : rel, F2 = fly ? Math.min(fly.v * fly.T, Math.max(l - 0.6, l * 0.6)) : 0, lg = l - F2, vd = fly ? Math.max(1.6, fly.v0 * 0.88) : 0, an = p.A.an, D_ = {};
+    const c = db.by[name], rel = Math.round(c.s + (c.i.rel ?? c.i.apex)), off = fly ? Math.round(c.s + c.i.off) : rel, FM = fly ? fly.v * fly.T : 0, vd = fly ? Math.max(1.6, fly.v0 * 0.86) : 0, an = p.A.an, D_ = {};
     let best = null;
     for (let f = c.s + U2.from[0]; f <= c.s + U2.from[1]; f++) {
       db.rootDelta(f, off, mir, D_);
-      const n = hyp2(D_.x, D_.z) * p.A.k, sc = lg / Math.max(0.2, n), e = Math.log(sc);
-      let cost = e * e * 9 + an.poseCost(f, mir) * 0.05 + (f - c.s - U2.from[0]) * 2e-3, fast = 1;
-      if (fly) {
-        const vg = lg / Math.max(0.1, (off - f) / 30 / fly.spd);
-        fast = clamp3(vd / vg, 0.94, 1.3);
-        const q = Math.log(vg * fast / vd);
-        cost += q * q * 1.6;
+      const n = Math.max(0.2, hyp2(D_.x, D_.z) * p.A.k), base = an.poseCost(f, mir) * 0.05 + (f - c.s - U2.from[0]) * 2e-3;
+      if (!fly) {
+        const sc = l / n, e = Math.log(sc), cost = e * e * 9 + base;
+        if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n, fast: 1, F: 0 };
+        continue;
       }
-      if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n, fast };
+      for (let q = 1; q >= 0.3; q -= 0.1) {
+        const F3 = clamp3(FM * q, 0.05, Math.max(0.05, l - 0.25)), lg = Math.max(0.05, l - F3), sc = lg / n, e = Math.log(sc), vg = lg / Math.max(0.1, (off - f) / 30 / fly.spd), fast = clamp3(vd / vg, 0.94, 1.3), a = Math.log(vg * fast / vd), b = Math.log(Math.max(0.3, F3 / fly.T) / Math.max(1.2, Math.min(vd * 0.82, fly.v))), cost = base + e * e * 7 + a * a * 2.2 + b * b * 1.5 + (FM - F3) * 1.3;
+        if (!best || cost < best.cost) best = { cost, f: f - c.s, sc, n, fast, F: F3 };
+      }
     }
-    return { ...best, T: T7, F: F2, tk: fly ? { x: T7.x - ux * F2, z: T7.z - uz * F2 } : null, yaw: Math.atan2(ux, uz) + U2.yaw * D2R * sg, dist: l, ux, uz };
+    const F2 = best.F;
+    return { ...best, T: T7, tk: fly ? { x: T7.x - ux * F2, z: T7.z - uz * F2 } : null, yaw: Math.atan2(ux, uz) + U2.yaw * D2R * sg, dist: l, ux, uz };
   }
   function layPlan(p, n, mir, rim, U2, cd) {
     const rate = U2.rate * (0.96 + 0.04 * p.sta), hs = U2.float ? 1.6 * p.jmp : layHop(p, n, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), U2.rate), P = pathPlan(p, n, mir, rim, U2, U2.float ? null : flyPlan(p, n, hs, rate, false));
@@ -53096,7 +53098,10 @@ void main(){
       if (k === "land") p.landT = 0.2;
     } });
     A.leap = 1.8;
-    if (P.tk) A.fast = { to: A.ev.off, r: P.fast };
+    if (P.tk) {
+      A.fast = { to: A.ev.off, r: P.fast };
+      A.steer = 3.5;
+    }
     A.maxWarp = 4;
     p.clutched = false;
     A.to = Math.min(A.to, A.ev.land + 11);
@@ -53235,7 +53240,10 @@ void main(){
     } });
     A.maxWarp = 4;
     A.leap = 2;
-    if (P.tk) A.fast = { to: A.ev.off, r: P.fast };
+    if (P.tk) {
+      A.fast = { to: A.ev.off, r: P.fast };
+      A.steer = 4;
+    }
     p.dunk = { style, hand, two, t: 0, slam: false, dir: V32(-P.ux, 0, -P.uz), rim };
     p.A.rim = { x: rim.x, y: RIM_H, z: 0, R: RIM_R + 9e-3, w: 1 };
     dunkFix(p, rim);
