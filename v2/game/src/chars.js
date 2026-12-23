@@ -70,14 +70,14 @@ export async function loadChar(base, n, get) {
 const VP = `#include <common>
 attribute vec4 aCl; varying float vCl; varying float vPit; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? '\nattribute vec3 aDbg; varying vec3 vDbg;' : '');
 const FP = `#include <common>
-varying float vCl; varying float vPit; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
+varying float vCl; varying float vPit; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
   vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv); }`;
 export function charMaterial(c, o = {}) {
   const m = new THREE.MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 }); m.normalScale.set(.9, .9);
-  const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, c.jp[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 }, uSkin: { value: new THREE.Vector2(...(c.skinUV || [.5, .5])) } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut }; if (o.nk) u.uNk = { value: new THREE.Color(o.nk) }; if (o.legs) { u.uLegY = { value: o.legs[0] }; u.uLegC = { value: new THREE.Color(o.legs[1]) }; }   // legs：[高度, 顏色]＝這個高度以下一律當深色長褲與皮鞋
+  const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, c.jp[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 }, uSkin: { value: new THREE.Vector2(...(c.skinUV || [.5, .5])) }, uScC: { value: new THREE.Vector3() }, uScR: { value: new THREE.Vector3(1, 1, 1) }, uScCol: { value: new THREE.Color(0x15100d) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut }; if (o.nk) u.uNk = { value: new THREE.Color(o.nk) }; if (o.legs) { u.uLegY = { value: o.legs[0] }; u.uLegC = { value: new THREE.Color(o.legs[1]) }; }   // legs：[高度, 顏色]＝這個高度以下一律當深色長褲與皮鞋
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT : '')).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? 'vDbg = aDbg;' : ''}` + (fu ? 'transformed = faceMove(transformed);' : ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', FP + (fu ? FACE_FRAG : '') + (o.cut ? '\nuniform float uCut;' : '') + (o.nk ? '\nuniform vec3 uNk;' : '') + (o.legs ? '\nuniform float uLegY; uniform vec3 uLegC;' : '')).replace('#include <map_fragment>', `${fu ? FACE_UV : '#include <map_fragment>'}
@@ -88,10 +88,13 @@ export function charMaterial(c, o = {}) {
       #endif
       ${o.cut ? 'if (clo > .5 && vBP.y > uCut) discard;' : ''}${o.nk && fu ? 'if (vBP.y < uF[5].z - .006) diffuseColor.rgb = mix(uNk, diffuseColor.rgb, smoothstep(.05, .13, diffuseColor.r - diffuseColor.b) * smoothstep(.12, .24, diffuseColor.r) * .45);' : ''}
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo); if (vPit > .002) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, uSkin, 3.).rgb * .72, smoothstep(0., .22, vPit));   // 腋下：拉開的那幾片一律是陰影裡的皮膚色，不會把球衣滾邊的白色拖出來
+      #ifdef SCALP
+      { vec3 sd = (vBP - uScC) / uScR; float sl = length(sd); if (sl > .55 && vBP.y > uScC.y - uScR.y * 1.35) { float sx = (atan(sd.x, sd.z) / 6.2831853 + .5) * 24. - .5, s0 = floor(sx); int sa = int(mod(s0 + 24., 24.)), sb = int(mod(s0 + 25., 24.)); float hl = mix(uScH[sa], uScH[sb], sx - s0); diffuseColor.rgb = mix(diffuseColor.rgb, uScCol, smoothstep(hl + .03, hl + .12, sd.y / sl)); } }   // 頭髮底下的頭皮：髮色（髮束之間不會露出光頭）
+      #endif
      ${o.legs ? 'if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));' : ''}${fu ? FACE_PAINT : ''}`).replace('#include <opaque_fragment>', `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 ? mix(1., .8, clo) : .35;${SH.dbg ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);' : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));`).replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`); };
-  m.defines = { ...(m.defines || {}), ...(o.num ? { HASNUM: 1 } : {}) }; m.customProgramCacheKey = () => 'char' + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : '') + (o.nk ? 'n' : '') + (o.legs ? 'l' : ''); return m;
+  m.defines = { ...(m.defines || {}), ...(o.num ? { HASNUM: 1 } : {}) }; m.customProgramCacheKey = () => 'char' + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : '') + (o.nk ? 'n' : '') + (o.legs ? 'l' : '') + (m.defines.SCALP ? 's' : ''); return m;
 }
 // ---------- 骨架（直接寫骨頭矩陣貼圖） ----------
 class Skel { constructor() { this.data = new Float32Array(16 * 16 * 4); this.boneTexture = new THREE.DataTexture(this.data, 16, 16, THREE.RGBAFormat, THREE.FloatType); this.boneTexture.needsUpdate = true; this.bones = []; this.boneInverses = []; } update() {} computeBoneTexture() {} dispose() {} }
@@ -107,7 +110,7 @@ export class Body {
     this.group = new THREE.Group(); this.mat = mat; const mk = g => { const m = new THREE.SkinnedMesh(g, mat); m.bind(this.sk, I4); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = true; m.receiveShadow = true; m.layers.enable(1); return m; };
     this.m0 = mk(c.geo0); this.m1 = mk(c.geo1); this.m1.visible = false; this.group.add(this.m0, this.m1);
   }
-  lod(k) { this.m0.visible = k === 0; this.m1.visible = k === 1; }
+  lod(k) { this.m0.visible = k === 0; this.m1.visible = k === 1; if (this.hair) this.hair.lod(k); }
   setFingers(h, name, t) { const p = FPOSE[name], a = this.fp[h], v = [...p.th, p.t2, ...p.c1, ...p.c2, p.sp]; for (let i = 0; i < 13; i++) a[i] += (v[i] - a[i]) * t; }
   fk(from = 0) { const { L, D, P, root } = this, off = this.c.off; if (from === 0) { D[0] = L[0]; D[1] = L[1]; D[2] = L[2]; D[3] = L[3]; P[0] = root[0]; P[1] = root[1]; P[2] = root[2]; from = 1; }
     for (let k = from; k < NB; k++) { const p = XP[k]; qmul(D, k*4, D, p*4, L, k*4); qrot(T, 0, D, p*4, off[k*3], off[k*3+1], off[k*3+2]); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; } }

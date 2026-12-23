@@ -12,4 +12,7 @@ for n, d in L.items():
          [abs(g('nL')[0] - g('nR')[0]) / 2, (g('nL')[1] + g('nR')[1]) / 2, g('nose')[1], g('nb')[1]], [abs(g('chk')[0] - g('chkR')[0]) / 2, (g('chk')[1] + g('chkR')[1]) / 2, abs(g('jawL')[0] - g('jawR')[0]) / 2, g('jawL')[1]], [(g('irL')[0] + g('irR')[0]) / 2 - (EL[0] + ER[0]) / 2, (g('irL')[1] + g('irR')[1]) / 2 - (EL[1] + ER[1]) / 2, abs(g('irLe')[0] - g('irL')[0]), (g('bLm')[1] + g('bRm')[1]) / 2]]
     F[7][1] = F[7][1] if abs(F[7][1] - F[6][1]) < .004 else F[6][1]
     out[n] = dict(f=[round(float(v), 4) for r in F for v in r], lid='%02x%02x%02x' % tuple(d['lid']), ck='%02x%02x%02x' % tuple(d['cheek']))
-json.dump(out, open('../game/src/faces.json', 'w'), separators=(',', ':')); print(len(out)); print({k: [round(v['f'][1], 2), round(v['f'][2]*1000,1), [round(x * 1000, 1) for x in v['f'][12:16]], [round(x * 1000, 1) for x in v['f'][18:23]]] for k, v in out.items()})
+import sys
+if len(sys.argv) < 2: raise SystemExit('用法：conv.py 名字 名字…（只把這幾個人併進 faces.json；舊人物的資料不動——lm.json 裡舊人物是後來重抓的，跟遊戲用的不一樣）')
+fin = json.load(open('../game/src/faces.json')); fin.update({k: out[k] for k in sys.argv[1:]}); out = {k: v for k, v in out.items() if k in sys.argv[1:]}
+json.dump(fin, open('../game/src/faces.json', 'w'), separators=(',', ':')); print(len(fin)); print({k: [round(v['f'][1], 2), round(v['f'][2]*1000,1), [round(x * 1000, 1) for x in v['f'][12:16]], [round(x * 1000, 1) for x in v['f'][18:23]]] for k, v in out.items()})

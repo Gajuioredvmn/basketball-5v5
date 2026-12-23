@@ -6,9 +6,11 @@ IX = dict(  # MediaPipe 編號
  eLi=362, eLo=263, eLt=386, eLb=374, eRi=133, eRo=33, eRt=159, eRb=145, irL=473, irR=468, irLe=474, irRe=469,
  mL=291, mR=61, ut=0, ui=13, li=14, lb=17, uL=269, uR=39, lL=405, lR=181, mLi=308, mRi=78, uLi=311, uRi=81, lLi=402, lRi=178,
  bLi=285, bLm=334, bLo=300, bLi2=336, bLo2=276, bRi=55, bRm=105, bRo=70, nose=1, nb=168, nL=358, nR=129, chin=152, chk=425, chkR=205, jawL=397, jawR=172, fhead=10, sideL=454, sideR=234)
-out = {}; tiles = []
+out = json.load(open('lm.json')) if os.path.exists('lm.json') else {}; tiles = []   # 這次沒拍到的人沿用舊資料
 for f in sorted(glob.glob('cap/*.png')):
-    n = os.path.basename(f)[:-4]; im = Image.open(f); a = np.array(im); r = fm.process(a); m = M[n]; N = a.shape[0]; Q = np.load(f'cap/{n}.npy')
+    n = os.path.basename(f)[:-4]
+    if n not in M: continue
+    im = Image.open(f); a = np.array(im); r = fm.process(a); m = M[n]; N = a.shape[0]; Q = np.load(f'cap/{n}.npy')
     if not r.multi_face_landmarks: print('沒偵測到', n); continue
     L = np.array([[p.x * N, p.y * N] for p in r.multi_face_landmarks[0].landmark]); d = {}
     dr = ImageDraw.Draw(im)
