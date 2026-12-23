@@ -33,14 +33,14 @@ function dunkFix(p, rim) { const e = p.A.an.act.ev;   // 揮臂越來越快，�
 // ================= 傳球 =================
 function passTarget(p, dir) { let best = null, bs = 1e9; for (const t of teams[p.team]) { if (t === p) continue; const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = hyp(dx, dz); let s = d * 0.05; if (dir) { const a = Math.acos(clamp((dx * dir.x + dz * dir.z) / (d || 1), -1, 1)); s += a * 2.2; } if (s < bs) { bs = s; best = t; } } return best; }
 function passKind(p, to) {
-  const d = hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z); if (p.post || d > 10.5) return 'passO';
+  const d = hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z); if (handOff(p, to)) return 'passH'; if (p.post || d > 10.5) return 'passO';
   for (const q of opp(p)) { const ax = to.pos.x - p.pos.x, az = to.pos.z - p.pos.z, t = ((q.pos.x - p.pos.x) * ax + (q.pos.z - p.pos.z) * az) / (d * d); if (t > 0.2 && t < 0.8 && hyp(p.pos.x + ax * t - q.pos.x, p.pos.z + az * t - q.pos.z) < 1.1 && d < 8.5) return 'passB'; }
   return 'passC';
 }
 const PS = [['ps1', 2.5, -4], ['ps2', 10, 10], ['ps3', 10, -13]], PSO = ['gps1', 17, 18], PSL = ['gps3', 13, 22];
 function doPass(p, to, speed = 12.5) {
   if (!to || ball.holder !== p || p.action || !p.A) return; if (p.A.bl.fly) { p.queue = { fn: () => doPass(p, to, speed), t: 0.3 }; return; }
-  const kind = passKind(p, to), [clip, from, az] = kind !== 'passO' ? PS[(p.num + (kind === 'passB' ? 1 : 0)) % 3] : hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R; p.passTo = to; p.passSpd = speed; p.passKind = kind; if (p.drib) pickUp(p); p.post = null;
+  const kind = passKind(p, to), [clip, from, az] = kind === 'passH' ? PS[0] : kind !== 'passO' ? PS[(p.num + (kind === 'passB' ? 1 : 0)) % 3] : hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R; p.passTo = to; p.passSpd = speed; p.passKind = kind; if (p.drib) pickUp(p); p.post = null;
   const rel = () => { if (ball.holder === p && p.passTo) throwPass(p); };
   const turn = Math.abs(wrap(yaw() - p.facing));
   if (speedOf(p) < 1.5 && turn < 2.0) { const A = act(p, 'pass', clip, { from, key: 'rel', tgt: { yaw: yaw() }, gain: 2.2, rate: 1.15, on: k => { if (k === 'rel') rel(); } }); A.az = yaw; A.to = A.ev.rel + 9; }
@@ -49,6 +49,7 @@ function doPass(p, to, speed = 12.5) {
 function throwPass(p) {
   const to = p.passTo, speed = p.passSpd, kind = p.passKind, wl = p.wantLob; p.passTo = null; p.wantLob = false;
   if (S.phase === 'live' && lobOK(p, to) && (isUser(p) ? inp.sprintHeld || distB(to) < 3.4 && Math.random() < 0.6 : wl)) return lobPass(p, to);
+  if (kind === 'passH') { const b = p.A.bl, from = V3(b.x, b.y, b.z), c = chest(to), tgt = V3(c.x + to.vel.x * 0.16, 1.08 * to.scale, c.z + to.vel.z * 0.16), T = clamp(from.distanceTo(tgt) / 4.2, 0.12, 0.3), v = tgt.clone().sub(from).divideScalar(T); v.y += 0.5 * G * T; releaseBall(p, 'pass'); ball.pos.copy(from); ball.vel.copy(v); ball.pass = { from: p, to, t: 0, T, tried: new Set(), tgt: tgt.clone(), hand: true }; p.noGrabT = 0.35; return; }
   const b = p.A.bl, from = V3(b.x, Math.max(b.y, (kind === 'passB' ? 0.95 : 1.1) * p.scale), b.z); let tgt = V3(to.pos.x, 0, to.pos.z); const d = hyp(tgt.x - from.x, tgt.z - from.z);
   let T = clamp(d / (speed * (0.9 + 0.1 * p.pass) * (kind === 'passB' ? 0.85 : 1)), 0.18, 1.35); tgt.addScaledVector(to.vel, T * 0.92); tgt.x += Math.sin(to.facing) * 0.3; tgt.z += Math.cos(to.facing) * 0.3; tgt.y = 1.22 * to.scale; tgt.x = clamp(tgt.x, -HX + 0.6, HX - 0.6); tgt.z = clamp(tgt.z, -HZ + 0.6, HZ - 0.6);
   let v = tgt.clone().sub(from).divideScalar(T); v.y += 0.5 * G * T; let bounce = false;

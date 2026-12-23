@@ -52187,11 +52187,17 @@ void main(){
       L = null;
     } else if (k === "layup") {
       const cl = p && p.clutched;
-      L = p && p.reverse ? ["rev"] : p && p.act && p.act.name === "gl2" ? ["euro"] : cl ? ["clu"] : sh && sh.cd != null && sh.cd < 0.75 ? ["tough", "lay:p"] : ["lay:p", "lay:p", "lay"];
+      L = p && p.reverse ? ["rev"] : p && p.act && (p.act.name === "gl2" || db.by[p.act.name] && db.by[p.act.name].j && db.by[p.act.name].j.bs === "gl2") ? ["euro"] : cl ? ["clu"] : sh && sh.cd != null && sh.cd < 0.75 ? ["tough", "lay:p"] : ["lay:p", "lay:p", "lay"];
       ctx2 = cl ? "aclu" : "alay";
       side = ["kl", "cgo:p", "dsm:p"];
       pr = cl ? 0.8 : 0.36;
       x2 = cl || L[0] === "rev" || L[0] === "euro" ? "yes" : null;
+    } else if (k === "tip") {
+      L = ["tipin"];
+      side = ["ko", "cgo:p", "wow"];
+      ctx2 = "aoreb";
+      pr = 0.6;
+      x2 = "yes";
     } else if (k === "hook") L = ["hook"];
     else {
       L = p && p.fade ? ["fade"] : sh && sh.float ? ["float"] : p && p.openT > 0 ? ["step", "in2:p"] : ["in2:p", "in2:p", "in2"];
@@ -52240,7 +52246,8 @@ void main(){
       return;
     }
     const st = p.dunk && VVAR["d_" + p.dunk.style] ? "d_" + p.dunk.style : null;
-    cast(oop ? ["oop"] : st ? [st, st, "dunk:p"] : ["dunk:p"], { p, pri: 6, ttl: 0.8, yell: "wow", ypr: 1, then: [Math.random() < 0.3 ? NAMED1("C", "cwow", p) : pbpAfter(p, oop ? "aoop" : "adunk", 0.8, { side: ["kd", "wow"] })] });
+    const g = nearestOpp(p), post = g[0] && g[1] < 0.95 && (airborne(g[0]) || g[1] < 0.7);
+    cast(oop ? ["oop"] : post ? ["dposter"] : st ? [st, st, "dunk:p"] : ["dunk:p"], { p, pri: 6, ttl: 0.8, yell: "wow", ypr: 1, then: [Math.random() < 0.3 ? NAMED1("C", "cwow", p) : pbpAfter(p, oop ? "aoop" : "adunk", 0.8, { side: ["kd", "wow"] })] });
   }
   function pbpBlock(q) {
     faceEvent("block", q, { on: ball2.shot && ball2.shot.shooter });
@@ -52257,7 +52264,7 @@ void main(){
     else cast(["reb:p", "reb:p", "reb"], { p, pri: 4, ttl: 1.3, pr: 0.7 });
   }
   function pbpFoul(def, kind, bonus) {
-    const n = def.st.pf, type = { shoot: ["fshot"], charge: ["foff"], reach: ["freach"], loose: ["floose"], block: ["fblock"] }[kind] || ["freach"], tk = CHAT("afoul", 0.55, { side: ["kf"] }), then = n >= 6 ? [[["f6"], { pri: 4, ttl: 2 }]] : [[["foul:p"], { p: def, pri: 4.5, ttl: 1, pr: 0.7, then: n === 5 ? [[["f5"], { pri: 3, ttl: 3, then: [CHAT("af5", 0.8)] }]] : n === 4 ? [NAMED1("D", "dfoul", def, 0.8)] : bonus ? [[["bonus"], { pri: 3, ttl: 3 }]] : [tk] }]];
+    const n = def.st.pf, type = { shoot: ["fshot"], charge: ["foff", "chg"], reach: ["freach"], loose: ["floose"], block: ["fblock"] }[kind] || ["freach"], tk = CHAT("afoul", 0.55, { side: ["kf"] }), then = n >= 6 ? [[["f6"], { pri: 4, ttl: 2 }]] : [[["foul:p"], { p: def, pri: 4.5, ttl: 1, pr: 0.7, then: n === 5 ? [[["f5"], { pri: 3, ttl: 3, then: [CHAT("af5", 0.8)] }]] : n === 4 ? [NAMED1("D", "dfoul", def, 0.8)] : bonus ? [[["bonus"], { pri: 3, ttl: 3 }]] : [tk] }]];
     cast(type, { pri: kind === "shoot" && ball2.state === "shot" ? 4 : 5, ttl: 1.2, then });
   }
   function pbpViolation(t) {
@@ -52755,6 +52762,8 @@ void main(){
       return;
     }
     const d = distB(p), [nd0, cd] = nearestOpp(p), bx = basketX(p.team), B2 = V32(bx - p.pos.x, 0, -p.pos.z).normalize(), v = speedOf(p), toward = p.vel.x * B2.x + p.vel.z * B2.z;
+    if (stepThrough(p)) return;
+    if (p.post && isUser(p) && stickTo(p, B2) > 0.6 && dropStep(p)) return;
     if (p.post) {
       const L = V32(B2.z, 0, -B2.x), lat = isUser(p) ? inp.x * L.x + inp.z * L.z : Math.random() < 0.6 ? Math.random() < 0.5 ? 1 : -1 : 0;
       p.post = null;
@@ -52812,6 +52821,10 @@ void main(){
     }), side = Math.abs(p.pos.z) > Math.abs(bx - p.pos.x) * 1.3, L = [], add2 = (n, w) => {
       if (n) L.push([n, w]);
     };
+    if (user && !p.forceLU) {
+      const e = euroPick(p, rim, ux, uz);
+      if (e) return e;
+    }
     const own = sig(p, "lA"), rg = rimGuard(p), rd = rg ? hyp2(rg.pos.x - bx, rg.pos.z) : 9, across = user && inp.mag > 0.5 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(p.pos.z) > 0.7;
     let flt2 = null;
     if (own) {
@@ -52859,6 +52872,7 @@ void main(){
       K2 = { n, mir: mir2, U: U3, rev: true, P: pathPlan(p, n, mir2, rim, U3) };
     } else if (!K2) {
       K2 = pickLayup(p, rim, lat, user, cd);
+      if (K2.euro) cast(["eurom"], { pri: 3, ttl: 0.5, pr: 0.6, cd: 10 });
       K2.rev = !!(K2.U && db.by[K2.n].j && db.by[K2.n].j.rvs);
       p.reverse = K2.rev;
     } else {
@@ -52877,6 +52891,7 @@ void main(){
     p.released = false;
     p.shotKind = "layup";
     p.floater = !!U2.float;
+    if (p.floater) cast(["floatm"], { pri: 3, ttl: 0.4, pr: 0.5, cd: 12 });
     p.sh = null;
     const A = act(p, "layup", name, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.24), rate: U2.rate * (0.96 + 0.04 * p.sta), hs: U2.float ? 1.6 * p.jmp : layHop(p, name, p.jmp * (cd < 1.2 ? 1.07 : cd > 3 ? 0.97 : 1) * (0.93 + 0.07 * p.sta), U2.rate), on: (k) => {
       if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
@@ -52888,9 +52903,9 @@ void main(){
     p.euro = null;
     notifyShot(p);
   }
-  function closeShot(p) {
+  function closeShot(p, st) {
     p.floater = false;
-    const bx = basketX(p.team), s = S.attack[p.team], cd = nearestOpp(p)[1], reach = RIM_H + 0.17 - p.reach, dk = p.forceStyle || p.canDunk && reach < 0.86 * p.jmp && p.sta > 0.3 && (isUser(p) ? inp.sprintHeld || p.role >= 3 : cd > 0.7 && Math.random() < (cd > 1.2 ? 0.26 : 0.08));
+    const bx = basketX(p.team), s = S.attack[p.team], cd = nearestOpp(p)[1], reach = RIM_H + 0.17 - p.reach, dk = !st && p.forceStyle || p.canDunk && reach < 0.86 * p.jmp && p.sta > 0.3 && (isUser(p) ? inp.sprintHeld || p.role >= 3 : cd > 0.7 && Math.random() < (cd > 1.2 ? 0.26 : 0.08));
     if (dk) return standDunk(p);
     if (p.drib) pickUp(p);
     p.shotKind = "layup";
@@ -52900,7 +52915,7 @@ void main(){
     let ox = p.pos.x - bx, oz = p.pos.z;
     if (ox * s > -0.12) ox = -s * 0.12;
     if (hyp2(ox, oz) < 0.35) ox = -s * 0.5;
-    const ol = hyp2(ox, oz), ux = -ox / ol, uz = -oz / ol, fake = cd < 1.3 && !isUser(p) && Math.random() < 0.4, pn = !fake && sig(p, "lP") || "gl8", U2 = glParam(pn), sg = mir ? -1 : 1, yaw = Math.atan2(ux, uz), T7 = V32(bx + ux * U2.along * p.scale - uz * sg * U2.right * p.scale, 0, uz * U2.along * p.scale + ux * sg * U2.right * p.scale);
+    const ol = hyp2(ox, oz), ux = -ox / ol, uz = -oz / ol, fake = !st && cd < 1.3 && !isUser(p) && Math.random() < 0.4, pn = !fake && !st && sig(p, "lP") || "gl8", U2 = glParam(pn), sg = mir ? -1 : 1, yaw = Math.atan2(ux, uz), T7 = V32(bx + ux * U2.along * p.scale - uz * sg * U2.right * p.scale, 0, uz * U2.along * p.scale + ux * sg * U2.right * p.scale);
     const A = act(p, "layup", pn, { from: fake ? 6 : pn === "gl8" ? 21 : U2.from[0] + 1, mir, key: "rel", tgt: { x: T7.x, z: T7.z, yaw: yaw + U2.yaw * D2R * sg }, gain: 1.6, rate: 1.2, hs: layHop(p, pn, 0.95 * p.jmp, 1.2), on: (k) => {
       if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
       if (k === "land") p.landT = 0.2;
@@ -53065,6 +53080,7 @@ void main(){
   }
   function passKind(p, to) {
     const d = hyp2(to.pos.x - p.pos.x, to.pos.z - p.pos.z);
+    if (handOff(p, to)) return "passH";
     if (p.post || d > 10.5) return "passO";
     for (const q of opp(p)) {
       const ax = to.pos.x - p.pos.x, az = to.pos.z - p.pos.z, t = ((q.pos.x - p.pos.x) * ax + (q.pos.z - p.pos.z) * az) / (d * d);
@@ -53081,7 +53097,7 @@ void main(){
       p.queue = { fn: () => doPass(p, to, speed), t: 0.3 };
       return;
     }
-    const kind = passKind(p, to), [clip, from, az] = kind !== "passO" ? PS[(p.num + (kind === "passB" ? 1 : 0)) % 3] : hyp2(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R;
+    const kind = passKind(p, to), [clip, from, az] = kind === "passH" ? PS[0] : kind !== "passO" ? PS[(p.num + (kind === "passB" ? 1 : 0)) % 3] : hyp2(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R;
     p.passTo = to;
     p.passSpd = speed;
     p.passKind = kind;
@@ -53115,6 +53131,16 @@ void main(){
     p.passTo = null;
     p.wantLob = false;
     if (S.phase === "live" && lobOK(p, to) && (isUser(p) ? inp.sprintHeld || distB(to) < 3.4 && Math.random() < 0.6 : wl)) return lobPass(p, to);
+    if (kind === "passH") {
+      const b2 = p.A.bl, from2 = V32(b2.x, b2.y, b2.z), c = chest(to), tgt2 = V32(c.x + to.vel.x * 0.16, 1.08 * to.scale, c.z + to.vel.z * 0.16), T8 = clamp3(from2.distanceTo(tgt2) / 4.2, 0.12, 0.3), v2 = tgt2.clone().sub(from2).divideScalar(T8);
+      v2.y += 0.5 * G * T8;
+      releaseBall(p, "pass");
+      ball2.pos.copy(from2);
+      ball2.vel.copy(v2);
+      ball2.pass = { from: p, to, t: 0, T: T8, tried: /* @__PURE__ */ new Set(), tgt: tgt2.clone(), hand: true };
+      p.noGrabT = 0.35;
+      return;
+    }
     const b = p.A.bl, from = V32(b.x, Math.max(b.y, (kind === "passB" ? 0.95 : 1.1) * p.scale), b.z);
     let tgt = V32(to.pos.x, 0, to.pos.z);
     const d = hyp2(tgt.x - from.x, tgt.z - from.z);
@@ -53393,6 +53419,10 @@ void main(){
     const d = p.dunk, A = p.A, an = A.an;
     if (!d || !an.pin || !an.over) return;
     d.t += dt;
+    if (d.T > 1.05 && !d.said && d.t > 0.85) {
+      d.said = true;
+      cast(["hangl"], { pri: 3, ttl: 0.6, pr: 0.45, cd: 25 });
+    }
     const e = wrap(d.yaw - an.root.yaw);
     an.root.yaw = wrap(an.root.yaw + e * (1 - damp2(0.09, dt)));
     hangPose(p, dt);
@@ -53546,6 +53576,10 @@ void main(){
     }
   }
   function userMove(p, dt) {
+    if (inp.b4Down && p.action === "jab") {
+      p.A.an.endAct();
+      p.action = null;
+    }
     p.tapT = (p.tapT || 0) - dt;
     p.spinQ = (p.spinQ || 0) - dt;
     const M2 = p.mv, sp = p.action === "move" && M2 && M2.kind !== "spin";
@@ -53562,6 +53596,7 @@ void main(){
     }
     p.tapT = 0.42;
     if (inp.mag < 0.3) {
+      if (S.phase === "live" && S.fc && jabStep(p)) return;
       doMove(p, "xover");
       return;
     }
@@ -54057,6 +54092,124 @@ void main(){
       ft.t = 0;
     }
   }
+  var toRim = (p) => V32(basketX(p.team) - p.pos.x, 0, -p.pos.z).normalize();
+  var stickTo = (p, B2) => inp.mag > 0.4 ? (inp.x * B2.x + inp.z * B2.z) / inp.mag : 0;
+  var stickSide = (p, B2) => inp.mag > 0.45 ? (inp.x * B2.z - inp.z * B2.x) / inp.mag : 0;
+  function stepThrough(p) {
+    if (S.gameT - (p.fakeT || -9) > 1.5 || p.drib || ball2.holder !== p) return false;
+    const d = distB(p), B2 = toRim(p);
+    if (d > 3.7) return false;
+    if (isUser(p) ? stickTo(p, B2) < 0.4 : !p.wantStep) return false;
+    p.wantStep = false;
+    if (d < 1.95) {
+      cast(["stepth"], { pri: 3, ttl: 0.4, pr: 0.6, cd: 12 });
+      closeShot(p, true);
+      return true;
+    }
+    const rim = V32(basketX(p.team), RIM_H, 0), cd = nearestOpp(p)[1], g = nearestOpp(p)[0], ss = isUser(p) ? stickSide(p, B2) : g ? -Math.sign((g.pos.x - p.pos.x) * B2.z - (g.pos.z - p.pos.z) * B2.x) * 0.5 : 0;
+    let best = null;
+    for (const [n2, fr] of [["lu1", [25, 32]], ["lu2", [30, 40]]]) for (const mir2 of [false, true]) {
+      const U3 = { ...LU[n2], from: fr }, P2 = pathPlan(p, n2, mir2, rim, U3), c = P2.cost + (P2.sc > 1.5 ? (P2.sc - 1.5) * 9 : 0) + ((mir2 ? -1 : 1) * ss > 0 ? 0.35 : 0) + rand(0, 0.15);
+      if (!best || c < best.c) best = { c, n: n2, mir: mir2, U: U3, P: P2 };
+    }
+    if (!best || best.P.sc > 1.75) return false;
+    const { n, mir, U: U2, P } = best;
+    p.reverse = false;
+    p.released = false;
+    p.shotKind = "layup";
+    p.floater = false;
+    p.sh = null;
+    cast(["stepth"], { pri: 3, ttl: 0.4, pr: 0.6, cd: 12 });
+    const A = act(p, "layup", n, { mir, from: P.f, key: "rel", tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp3(P.sc, 0.74, 1.45), rate: U2.rate, hs: layHop(p, n, p.jmp, U2.rate), on: (k) => {
+      if (k === "rel" && !p.released && !p.clutched && ball2.holder === p) releaseShot(p);
+      if (k === "land") p.landT = 0.2;
+    } });
+    A.maxWarp = 3.2;
+    p.clutched = false;
+    A.to = Math.min(A.to, A.ev.land + 11);
+    p.euro = null;
+    tutEv("stepth");
+    notifyShot(p);
+    return true;
+  }
+  function jabStep(p) {
+    if (!canAct(p) || p.drib || p.usedDrib || ball2.holder !== p || p.A.bl.fly || S.gameT - (p.jabT || -9) < 0.75) return false;
+    const B2 = toRim(p), g = guardOf(p), yaw = Math.atan2(B2.x, B2.z);
+    if (Math.abs(wrap(yaw - p.facing)) > 1.4) return false;
+    p.jabT = S.gameT;
+    act(p, "jab", "fJab", { from: 1, mir: !!p.lefty, rate: 1.25, gain: 1.3, tgt: { yaw }, key: "top", hl: 0.09 });
+    cast(["jab"], { pri: 2, ttl: 0.3, pr: 0.3, cd: 16 });
+    tutEv("jab");
+    if (g && g.A && canAct(g) && hyp2(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 2) {
+      const ch = clamp3(0.5 * p.handle / g.def, 0.2, 0.75) * (p.jabs > 1 ? 0.6 : 1);
+      if (Math.random() < ch) {
+        if (isUser(g)) g.slowT = Math.max(g.slowT, 0.25);
+        else {
+          g.biteT = 0.22;
+          g.biteDir = B2.clone().multiplyScalar(0.62);
+        }
+        p.openT = Math.max(p.openT, 0.5);
+      }
+    }
+    p.jabs = (p.jabs || 0) + 1;
+    return true;
+  }
+  function dropStep(p) {
+    dreamShake(p);
+    if (p.action !== "move" && !p.queue) return false;
+    p.buf = { k: 1, t: 1.15, up: true };
+    p.wantDrop = S.gameT;
+    cast(["dropm"], { pri: 3, ttl: 0.4, pr: 0.7, cd: 10 });
+    return true;
+  }
+  function euroPick(p, rim, ux, uz) {
+    if (!p.drib || distB(p) < 2.4 || inp.mag < 0.5) return null;
+    const l = inp.x * uz - inp.z * ux, f = inp.x * ux + inp.z * uz;
+    if (Math.abs(l) < 0.55 * inp.mag || f < -0.35) return null;
+    const own = sig(p, "lB"), n = own && db.by[own].j.bs === "gl2" ? own : "gl2", mir = l < 0, U2 = luOf(n), P = pathPlan(p, n, mir, rim, U2);
+    return { c: 0, n, mir, U: U2, P, euro: true };
+  }
+  function tipIn(p) {
+    const bx = basketX(p.team), d = hyp2(ball2.pos.x - bx, ball2.pos.z);
+    if (p.team !== ball2.lastTeam || d > 1.25 || ball2.pos.y < 2.55 || p.jy < 0.12 || S.phase !== "live") return false;
+    if (isUser(p) ? !(p.tipQ > 0) : Math.random() > 0.2 + 0.16 * p.reb * (S.shotClock < 3 ? 2 : 1)) return false;
+    const cd = nearestOpp(p)[1], pr = clamp3(0.44 + (p.reb - 1) * 0.16 + (p.jmp - 1) * 0.3 - (cd < 0.8 ? 0.12 : 0) - (d > 0.8 ? 0.1 : 0) + (isUser(p) ? 0.08 : 0), 0.2, 0.72), make = Math.random() < pr, tgt = V32(bx, RIM_H, 0), o = V32(ball2.pos.x - bx, 0, ball2.pos.z);
+    if (o.length() < 0.05) o.set(-Math.sign(bx), 0, 0);
+    o.normalize();
+    if (make) {
+      tgt.x += rand(-0.03, 0.03);
+      tgt.z += rand(-0.03, 0.03);
+    } else tgt.addScaledVector(o, Math.random() < 0.5 ? rand(0.25, 0.32) : -rand(0.33, 0.38));
+    S.stats[p.team].oreb = (S.stats[p.team].oreb || 0) + 1;
+    S.stats[p.team].reb++;
+    p.st.reb++;
+    S.stats[p.team].fga++;
+    p.st.fga++;
+    const s = S.attack[p.team];
+    ball2.hRec = { team: p.team, num: p.num, dep: HX - p.pos.x * s, v: p.pos.z * s, three: false, made: false };
+    (S.shots = S.shots || []).push(ball2.hRec);
+    const from = ball2.pos.clone();
+    ball2.state = "shot";
+    ball2.holder = null;
+    ball2.pass = null;
+    ball2.lastTeam = p.team;
+    ball2.missed = false;
+    ball2.rimTouched = false;
+    ball2.netV = 2.4;
+    ball2.shot = { team: p.team, shooter: p, three: false, t: 0, tried: /* @__PURE__ */ new Set(), kind: "tip", make, cd, buzzer: S.clock < 1.2, glow: false };
+    ball2.shotRec = null;
+    ball2.vel.copy(launch(from, tgt, clamp3(0.24 + d * 0.16, 0.24, 0.45)));
+    ball2.prevY = ball2.pos.y;
+    if (S.shotClock < 14) S.shotClock = 14;
+    p.noGrabT = 0.45;
+    p.tipQ = 0;
+    p.tipT = 0.16;
+    sfx.catch(0.8);
+    PB.shot = null;
+    tutEv("tipin");
+    return true;
+  }
+  var handOff = (p, to) => hyp2(to.pos.x - p.pos.x, to.pos.z - p.pos.z) < 1.55 && !p.post && Math.abs(wrap(dirTo(p, to.pos.x, to.pos.z) - p.facing)) < 1.9;
   function notifyShot(shooter) {
     const near = nearestOpp(shooter)[0];
     for (const q of opp(shooter)) {
@@ -54530,6 +54683,7 @@ void main(){
         return;
       }
     }
+    if (best.action === "rebound" && (ball2.state === "shot" || ball2.missed) && tipIn(best)) return;
     giveBall(best, ball2.state === "shot" || ball2.missed ? "rebound" : "loose");
   }
   function goaltend(sh, q) {
@@ -55729,8 +55883,15 @@ void main(){
     const d = distB(p);
     const [nd, cd] = nearestOpp(p);
     const three = isThreeSpot(p.pos.x, p.pos.z, p.team);
+    if (!p.drib && S.gameT - (p.fakeT || -9) < 1.35 && d < 3.5 && nd && (airborne(nd) || nd.landT > 0 || cd > 1)) {
+      p.wantStep = true;
+      startShot(p);
+      p.wantStep = false;
+      return p.drive;
+    }
     if (p.pumpT > 0) return p.drive;
-    if (!back && !p.post && nd && cd < 1.7 && cd > 0.6 && hyp2(nd.vel.x, nd.vel.z) > 2.2 && (three || d < 6.5) && (p.pumpCD || 0) <= 0 && !p.drib && S.shotClock > 4 && Math.random() < 0.3) {
+    if (!back && !p.post && !p.drib && !p.usedDrib && p.holdT < 1.4 && p.holdT > 0.3 && cd < 1.7 && cd > 0.5 && d < 8.6 && S.shotClock > 6 && Math.random() < 0.13 && jabStep(p)) return p.drive;
+    if (!back && !p.post && nd && cd < 1.7 && cd > 0.6 && (hyp2(nd.vel.x, nd.vel.z) > 2.2 && (three || d < 6.5) || d < 3.3) && (p.pumpCD || 0) <= 0 && !p.drib && S.shotClock > 4 && Math.random() < 0.3) {
       p.pumpT = 0.6;
       p.pumpCD = 5;
       p.drive = { x: p.pos.x, z: p.pos.z };
@@ -56536,6 +56697,13 @@ void main(){
         R = sh(1);
       } else if (p.reachBall) R = sh(1);
       else L = sh(0);
+    } else if (p.tipT > -0.3 && p.action === "rebound" && p.jy > 0.05) {
+      const w = smooth(-0.3, -0.12, p.tipT), bx = basketX(p.team), P = A.body.P, up = (h) => {
+        const i2 = (h ? B.RArm : B.LArm) * 3, x2 = bx - P[i2], z = -P[i2 + 2], l = hyp2(x2, z) || 1, r = (A.aA + A.aB) * 0.94, m = Math.min(1, 0.5 / l);
+        return { x: P[i2] + x2 * m * r * 0.9, y: P[i2 + 1] + r * 0.9, z: P[i2 + 2] + z * m * r * 0.9, w: w * (h === (p.lefty ? 0 : 1) ? 1 : 0.75), hl: 0.02, n: [x2 / l * 0.5, 0.85, z / l * 0.5] };
+      };
+      L = up(0);
+      R = up(1);
     } else if (p.act && p.act.gw && (p.action === "rebound" || p.action === "pickup") && !ball2.holder && A.an.f < p.act.ev.grab + 1.2) {
       const left = Math.max(0, (p.act.ev.grab - A.an.f) / 30 / Math.max(0.5, p.act.r || 1));
       if (left < 0.26) {
@@ -56747,8 +56915,12 @@ void main(){
         startPickup(p);
       }
     }
+    if (user && live && p.action === "rebound" && inp.b1Down && p.actT > 0.08) p.tipQ = 0.55;
+    else if (p.tipQ > 0) p.tipQ -= dt;
+    if (p.tipT > -0.4) p.tipT -= dt;
+    if (p.action === "jab" && an.act && user && (p.buf || inp.mag > 0.4) && an.f > an.act.ev.top - 3) an.endAct();
     if (p.action === "fake" && an.act && user && an.f > an.act.ev.top + (p.buf ? 3 : 5) && (p.buf || inp.mag > 0.4 && !p.usedDrib)) an.endAct();
-    if (user && ball2.holder === p && (p.mv || p.sbk || p.pre || p.action === "fake")) {
+    if (user && ball2.holder === p && (p.mv || p.sbk || p.pre || p.action === "fake" || p.action === "jab")) {
       if (inp.b1Down && p.action) p.buf = { k: 1, t: 0.6, sb: !!p.sbk };
       if (inp.b2Down && p.action) p.buf = { k: 2, t: 0.5, dir: inp.mag > 0.3 ? { x: inp.x, z: inp.z } : null };
     }
@@ -60894,7 +61066,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       $("ldtxt").textContent = "\u8F09\u5165\u5931\u6557\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u91CD\u65B0\u6574\u7406\uFF08" + (e.message || e) + "\uFF09";
     }
   }
-  window.__g = { pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() {
+  window.__g = { setCtrl: (p) => {
+    ctrl = p;
+  }, pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() {
     return INKER;
   }, cineFrame(dt = 1 / 60) {
     realDt = dt;

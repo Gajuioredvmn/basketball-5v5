@@ -250,9 +250,11 @@ function aiHandler(p, dt) {
   const d = distB(p);
   const [nd, cd] = nearestOpp(p);
   const three = isThreeSpot(p.pos.x, p.pos.z, p.team);
+  if (!p.drib && S.gameT - (p.fakeT || -9) < 1.35 && d < 3.5 && nd && (airborne(nd) || nd.landT > 0 || cd > 1.0)) { p.wantStep = true; startShot(p); p.wantStep = false; return p.drive; } // 對方被騙起來：跨一步從旁邊放進
   if (p.pumpT > 0) return p.drive;
+  if (!back && !p.post && !p.drib && !p.usedDrib && p.holdT < 1.4 && p.holdT > 0.3 && cd < 1.7 && cd > 0.5 && d < 8.6 && S.shotClock > 6 && Math.random() < 0.13 && jabStep(p)) return p.drive;
   // 投籃假動作：防守者衝過來補防時，舉球假投（真人動作），防守者有機會被騙跳起來
-  if (!back && !p.post && nd && cd < 1.7 && cd > 0.6 && hyp(nd.vel.x, nd.vel.z) > 2.2 && (three || d < 6.5) && (p.pumpCD || 0) <= 0 && !p.drib && S.shotClock > 4 && Math.random() < 0.3) {
+  if (!back && !p.post && nd && cd < 1.7 && cd > 0.6 && (hyp(nd.vel.x, nd.vel.z) > 2.2 && (three || d < 6.5) || d < 3.3) && (p.pumpCD || 0) <= 0 && !p.drib && S.shotClock > 4 && Math.random() < 0.3) {
     p.pumpT = 0.6; p.pumpCD = 5; p.drive = { x: p.pos.x, z: p.pos.z }; pumpFake(p); if (Math.random() < 0.45 && canAct(nd)) { nd.contestT = 0.18; nd.contestOf = p; }
     return p.drive;
   }

@@ -110,5 +110,6 @@ function tryGrab() {
   }
   if (!best) return;
   if ((ball.state === 'shot' || ball.missed) && best.boxedT > 0 && airborne(best)) { const bx = players.find(q => q.team !== best.team && q.boxing && hyp(q.pos.x - best.pos.x, q.pos.z - best.pos.z) < 0.7 && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < hyp(best.pos.x - ball.pos.x, best.pos.z - ball.pos.z)); if (bx && Math.random() < 0.35) { ball.state = 'loose'; callFoul(best, bx, 'loose'); return; } }
+  if (best.action === 'rebound' && (ball.state === 'shot' || ball.missed) && tipIn(best)) return;
   giveBall(best, (ball.state === 'shot' || ball.missed) ? 'rebound' : 'loose');
 }
