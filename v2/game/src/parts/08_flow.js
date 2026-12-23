@@ -51,7 +51,7 @@ function updateInbound(dt) {
   } else if (ib.step === 'wait' && ib.t > 5) { sfx.whistle(); pbpViolation('發球 5 秒'); S.stats[ib.team].tov++; ib.thrower.st.tov++; releaseBall(th, 'dead'); S.ib = null; deadBall({ team: 1 - ib.team, kind: ib.kind, x: ib.spot.x, z: ib.spot.z }, 1.3); return; }
   else if (ib.step === 'wait') {
     if (th.action) { ib.t = Math.min(ib.t, 0.1); return; } const at = hyp(th.pos.x - ib.spot.x, th.pos.z - ib.spot.z) < 0.55; if (!at && !ib.at && ib.t < 4) { ib.w = (ib.w || 0) + dt; if (ib.w < 4) ib.t = 0.05; return; } ib.at = true;
-    if (ib.team === 0 && !AUTO) { if (!ib.hinted) { ib.hinted = true; if (PB.ibn++ < 2) cast(['ibhint'], { pri: 3, ttl: 1.5 }); else say('由你發球：按「傳球」或直接點隊友（5 秒內）'); } if (ctrl === th) ctrl = ib.receiver; if (inp.b2Down || ib.tapTo) { const to = ib.tapTo || ctrl; ib.receiver = to; ibPass(th, to); ctrl = to; } }
+    if (ib.team === 0 && !AUTO) { if (!ib.hinted) { ib.hinted = true; if (PB.ibn++ < 2) cast(['ibhint'], { pri: 3, ttl: 1.5 }); else say('由你發球：按「手掌」或直接點隊友（5 秒內）'); } if (ctrl === th) ctrl = ib.receiver; if (inp.b2Down || ib.tapTo) { const to = ib.tapTo || ctrl; ib.receiver = to; ibPass(th, to); ctrl = to; } }
     else if (ib.t > 0.7) { const rec = ib.receiver, open = nearestOpp(rec)[1]; if (open > 0.8 || ib.t > 2.2) ibPass(th, rec); }
   } else if (ib.step === 'passed') { if (ball.state === 'held' && ball.holder === th && !th.action && !th.queue && ib.t > 0.5) { ib.step = 'wait'; ib.t = 0.4; ib.at = true; } else if ((ball.state === 'loose' && ib.t > 2.0) || (ball.state === 'held' && ball.holder !== th)) { S.phase = 'live'; S.ib = null; } }
 }

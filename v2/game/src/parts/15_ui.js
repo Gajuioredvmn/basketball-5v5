@@ -3,8 +3,8 @@
 function applySettings() {
   document.documentElement.style.setProperty('--bs', SET.size);
   document.body.classList.toggle('lefty', SET.lefty);
-  const def = { b1: [8, 26], b2: [112, 22], b3: [22, 128], b4: [100, 100] };
-  for (const id of ['b1', 'b2', 'b3', 'b4']) {
+  const def = { b1: [6, 24], b2: [118, 26], b3: [30, 134] };
+  for (const id of ['b1', 'b2', 'b3']) {
     const el = $(id); const [x, y] = SET.pos[id] || def[id];
     el.style.bottom = y + 'px';
     if (SET.lefty) { el.style.left = `calc(max(18px, env(safe-area-inset-left)) + ${x}px)`; el.style.right = 'auto'; }
@@ -26,7 +26,7 @@ $('editBtn').addEventListener('click', () => { $('setp').classList.remove('show'
 $('editDone').addEventListener('click', () => { document.body.classList.remove('edit'); store.set('settings', SET); if (S.phase === 'title') $('hud').classList.remove('show'); openSet(); });
 // 編輯模式：拖曳按鈕
 let drag = null;
-for (const id of ['b1', 'b2', 'b3', 'b4']) $(id).addEventListener('pointerdown', e => {
+for (const id of ['b1', 'b2', 'b3']) $(id).addEventListener('pointerdown', e => {
   if (!document.body.classList.contains('edit')) return;
   e.stopImmediatePropagation(); drag = { id, pid: e.pointerId }; $(id).setPointerCapture?.(e.pointerId);
 }, true);
@@ -38,7 +38,7 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerup', e => { if (drag && e.pointerId === drag.pid) drag = null; });
 applySettings();
-$('helpBtn').addEventListener('click', () => $('helpBox').classList.toggle('show'));
+$('helpBtn').addEventListener('click', () => { for (const n of [1, 2, 3]) { const i = document.querySelector('.k' + n); if (!i.firstChild) i.appendChild($('b' + n).querySelector('svg').cloneNode(true)); } $('helpBox').classList.toggle('show'); });
 
 // ================= 選單、開始比賽 =================
 let READY = false;

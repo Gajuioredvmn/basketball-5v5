@@ -16,17 +16,17 @@ function giveSoloBall(p) { ball.state = 'held'; ball.holder = p; ball.shot = nul
 const tutRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 40), new THREE.MeshBasicMaterial({ color: 0x5dd36b, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })); tutRing.rotation.x = -Math.PI / 2; tutRing.position.y = 0.02; tutRing.visible = false; scene.add(tutRing);
 const TUT = [
   { v: 0, text: '歡迎來到教學。用左下角的搖桿移動，走到地上的綠色圈圈。', ring: [6.0, 3.5], done: (p, t) => t.atRing },
-  { v: 1, text: '很好！按住右邊的「加速」再推搖桿，可以跑得更快。加速跑到下一個圈圈。', ring: [9.5, -4.0], done: (p, t) => t.atRing && t.sprinted },
-  { v: 2, text: '持球時搖桿不推、按一下「招式」＝換手運球（Crossover）。做一次換手運球。', done: (p, t) => t.ev.xover },
-  { v: 3, text: '按「招式」時搖桿方向（照螢幕）：左右＝換手往那邊切、左下右下＝胯下、正下＝背後、正上＝猶豫步、左上右上＝後撤步；連按兩下＝轉身。做一次任何招式。', done: (p, t) => t.ev.move },
-  { v: 4, text: '練跳投：按住「投籃」，力道條會往上跑，在綠色區放開就是完美出手。投一次完美出手。', ring: [4.6, 0], done: (p, t) => t.ev.perfect },
+  { v: 1, text: '很好！右邊只有三顆按鍵。按住「球鞋」再推搖桿，可以跑得更快。加速跑到下一個圈圈。', ring: [9.5, -4.0], done: (p, t) => t.atRing && t.sprinted },
+  { v: 2, text: '拿著球的時候搖桿不推、快點一下「球鞋」＝換手運球（Crossover）。做一次換手運球。', done: (p, t) => t.ev.xover },
+  { v: 3, text: '快點「球鞋」時的搖桿方向（照螢幕）：左右＝換手往那邊切、左下右下＝胯下、正下＝背後、正上＝猶豫步、左上右上＝後撤步；連點兩下＝轉身。做一次任何招式。', done: (p, t) => t.ev.move },
+  { v: 4, text: '練跳投：按住「籃球」，力道條會往上跑，在綠色區放開就是完美出手。投一次完美出手。', ring: [4.6, 0], done: (p, t) => t.ev.perfect },
   { v: 5, text: '綠色區會變寬變窄：離籃框越遠、被防守越緊就越窄。到三分線外投進一球。', ring: [8.0, 0], done: (p, t) => t.ev.three },
-  { v: 'fake', text: '投籃鍵點一下就放開，是投籃假動作：把球舉起來再收回，防守的人可能會被騙跳起來。做一次假動作。', ring: [6.6, 0], done: (p, t) => t.ev.fake },
-  { v: 6, text: '往籃框跑，靠近時按「投籃」就是上籃。上籃進一球。', ring: [7.0, -3.0], done: (p, t) => t.ev.layup },
-  { v: 7, text: '按住「加速」往籃框衝，靠近時按「投籃」就是灌籃。灌進一球。', ring: [8.0, 2.5], done: (p, t) => t.ev.dunk },
-  { v: 8, text: '上籃跳起來之後，在空中按「招式」就是拉桿，可以躲過封阻。做一次空中拉桿。', done: (p, t) => t.ev.clutch },
-  { v: 9, text: '沿著底線切入，靠近籃框時把搖桿往籃框另一邊推再按「投籃」，就是反手上籃。做一次反手上籃。', ring: [1.2, 4.0], done: (p, t) => t.ev.reverse },
-  { v: 10, text: '教學完成！之後可以在主畫面選「練習」自由練習。', done: (p, t) => t.t > 5 },
+  { v: 'fake', text: '「籃球」點一下就放開，是投籃假動作，防守的人可能會被騙跳起來。做一次假動作。', ring: [6.6, 0], done: (p, t) => t.ev.fake },
+  { v: 6, text: '往籃框跑，靠近時按「籃球」就是上籃。上籃進一球。', ring: [7.0, -3.0], done: (p, t) => t.ev.layup },
+  { v: 7, text: '按住「球鞋」往籃框衝，靠近時手指直接滑到「籃球」就是灌籃。灌進一球。', ring: [8.0, 2.5], done: (p, t) => t.ev.dunk },
+  { v: 8, text: '上籃跳起來之後，在空中按「球鞋」就是拉桿，可以躲過封阻。做一次空中拉桿。', done: (p, t) => t.ev.clutch },
+  { v: 9, text: '沿著底線切入，靠近籃框時把搖桿往籃框另一邊推再按「籃球」，就是反手上籃。做一次反手上籃。', ring: [1.2, 4.0], done: (p, t) => t.ev.reverse },
+  { v: 10, text: '教學完成！防守也是這三顆：「籃球」跳起來蓋火鍋、搶籃板，「手掌」抄球，按住「球鞋」貼著對手防守。之後可以在主畫面選「練習」自由練習。', done: (p, t) => t.t > 5 },
 ];
 function tutEv(k) { if (S.tut) S.tut.ev[k] = true; }
 function tutStep(i) { const t = S.tut; t.i = i; t.t = 0; t.ev = {}; t.atRing = false; t.sprinted = false; const st = TUT[i]; t.text = st.text; cast(['tut.' + (st.v ?? i)], { pri: 6.5, ttl: 3, v: 'A', txt: st.text }); if (st.ring) { const w = toWorld(0, st.ring[0], st.ring[1]); tutRing.position.set(w.x, 0.02, w.z); tutRing.visible = true; } else tutRing.visible = false; }
@@ -37,7 +37,7 @@ function startPractice(tutorial) {
 }
 function practiceScored() { const sh = ball.shot; if (!sh || S.pr.counted === sh) return; S.pr.counted = sh; sfx.swish(netKind(sh)); if (ball.hRec) ball.hRec.made = true; if (sh.kind === 'dunk') buzz(60); if (sh.three) tutEv('three'); if (sh.kind === 'layup') tutEv('layup'); if (sh.kind === 'dunk') tutEv('dunk'); }
 function updatePractice(dt) {
-  const p = ctrl, pr = S.pr; if (ball.holder === p && !p.action) { if (inp.b1Down) startShot(p); userMove(p, dt); } else if (ball.holder !== p && inp.b1Down && canAct(p)) tryRebound(p, true); updatePlayers(dt);
+  const p = ctrl, pr = S.pr; if (ball.holder === p) { if (inp.b1Down && !p.action) startShot(p); userMove(p, dt); } else if (ball.holder !== p && inp.b1Down && canAct(p)) tryRebound(p, true); updatePlayers(dt);
   if (pr.ret) { const R = pr.ret; R.t += dt; const u = Math.min(1, R.t / R.T), to = chest(p); ball.pos.lerpVectors(R.from, to, u); ball.pos.y += Math.sin(u * Math.PI) * 1.2; if (u >= 1) { pr.ret = null; giveSoloBall(p); } }
   else { stepBall(dt); if (ball.holder !== p && ball.state !== 'pass' && !p.action) { const grab = ball.state !== 'shot' && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 0.6 && ball.pos.y < 2.3; if (grab) giveSoloBall(p); else { const settled = ball.pos.y < 0.5 || Math.abs(ball.pos.x) > HX || Math.abs(ball.pos.z) > HZ; pr.idle = settled ? pr.idle + dt : 0; if (pr.idle > 0.9) { pr.idle = 0; ball.state = 'dead'; ball.vel.set(0, 0, 0); pr.ret = { from: ball.pos.clone(), t: 0, T: 0.75 }; } } } }
   const t = S.tut; if (!t) return; t.t += dt; if (tutRing.visible) { tutRing.material.opacity = 0.55 + Math.sin(t.t * 5) * 0.25; if (hyp(p.pos.x - tutRing.position.x, p.pos.z - tutRing.position.z) < 0.8) t.atRing = true; } if (p.sprint) t.sprinted = true; if (t.i === 1 && !t.sprinted) t.atRing = false;
@@ -81,7 +81,7 @@ function endContest() {
 function updateContestHUD() {
   const el = $('chud'); let h = '';
   if (S.mode === 'three' && S.c3) { const c = S.c3, dots = RACK_UV.map((_, i) => '<span class="rk">' + [0, 1, 2, 3, 4].map(k => `<i class="${i < c.rack || (i === c.rack && k < c.k) ? 'used' : ''}${k === 4 ? ' money' : ''}"></i>`).join('') + '</span>').join(''); h = `<b>三分大賽</b>　剩 <b class="${c.t < 10 ? 'warn' : ''}">${c.t.toFixed(1)}</b> 秒　分數 <b>${c.score}</b><div>${dots}</div>`; }
-  else if (S.mode === 'dunk' && S.cd) { const c = S.cd; h = `<b>灌籃大賽</b>　第 ${Math.min(3, c.n + 1)} / 3 次　總分 <b>${c.total}</b><div>招式：<b>${DUNKS[c.style][0]}</b>（按「招式」切換，衝向籃框按「投籃」起跳）</div>`; } if (el._h !== h) { el._h = h; el.innerHTML = h; }
+  else if (S.mode === 'dunk' && S.cd) { const c = S.cd; h = `<b>灌籃大賽</b>　第 ${Math.min(3, c.n + 1)} / 3 次　總分 <b>${c.total}</b><div>招式：<b>${DUNKS[c.style][0]}</b>（快點「球鞋」換動作，衝向籃框按「籃球」起跳）</div>`; } if (el._h !== h) { el._h = h; el.innerHTML = h; }
 }
 function exitSolo() {
   document.body.classList.remove('solo', 'solo3'); $('chud').style.display = 'none'; $('judges').classList.remove('show'); $('brkBtn2').style.display = 'none'; racks.forEach(r => r.visible = false);

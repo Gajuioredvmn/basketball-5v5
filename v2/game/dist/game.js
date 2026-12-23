@@ -50899,15 +50899,10 @@ void main(){
       $("poss" + t).style.visibility = S.poss === t && S.phase !== "title" ? "visible" : "hidden";
     }
     const offense = ball2.holder && ball2.holder.team === 0 && S.phase !== "ft", ftUser = S.phase === "ft" && S.ft && S.ft.shooter === ctrl && !AUTO;
-    setTxt("b1t", ftUser ? "\u7F70\u7403" : offense ? "\u6295\u7C43" : "\u8DF3");
-    setTxt("b1s", ftUser || offense ? "\u6309\u4F4F\xB7\u6700\u9AD8\u9EDE\u653E\u958B" : ball2.holder ? "\u5C01\u963B" : "\u6436\u7C43\u677F");
-    const solo = ["three", "dunk", "practice", "tutorial"].includes(S.mode) && S.phase !== "title";
-    if (solo) {
-      setTxt("b1t", "\u6295\u7C43");
-      setTxt("b1s", "\u6309\u4F4F\xB7\u6700\u9AD8\u9EDE\u653E\u958B");
-    }
-    setTxt("b2", offense ? "\u50B3\u7403" : "\u6284\u622A");
-    setTxt("b4", offense ? ctrl && ctrl.post ? "\u8173\u6B65" : ctrl && distB(ctrl) < 4.6 && S.fc ? "\u80CC\u6253" : "\u62DB\u5F0F" : solo ? "\u62DB\u5F0F" : "\u63DB\u4EBA");
+    const solo = ["three", "dunk", "practice", "tutorial"].includes(S.mode) && S.phase !== "title", mine = !!ctrl && ball2.holder === ctrl, toB = ctrl ? hyp2(ball2.pos.x - ctrl.pos.x, ball2.pos.z - ctrl.pos.z) : 9;
+    setTxt("b1t", ftUser ? "\u7F70\u7403" : S.phase === "tipoff" ? "\u8DF3\u7403" : offense || solo ? "\u6295\u7C43" : ball2.holder ? "\u706B\u934B" : "\u7C43\u677F");
+    setTxt("b2t", offense || S.phase === "inbound" && S.ib && S.ib.team === 0 ? "\u50B3\u7403" : "\u6284\u7403");
+    setTxt("b3t", S.mode === "dunk" && solo ? "\u63DB\u52D5\u4F5C" : mine ? ctrl.action === "layup" ? "\u62C9\u687F" : ctrl.post ? "\u8173\u6B65" : distB(ctrl) < 4.6 && S.fc && inp.mag < 0.3 && !solo ? "\u80CC\u6253" : "\u62DB\u5F0F" : offense || solo ? "\u885D\u523A" : swapTo() ? "\u63DB\u4EBA" : ball2.holder && toB < 4 ? "\u8CBC\u9632" : "\u885D\u523A");
     $("replayTag").style.display = S.phase === "replay" ? "block" : "none";
     const clutch = S.mode !== "three" && S.mode !== "dunk" && S.quarter >= 4 && S.clock <= S.qlen / 4 && Math.abs(S.score[0] - S.score[1]) <= 5 && ["live", "dead", "inbound", "ft"].includes(S.phase);
     if (clutch !== S.clutch) {
@@ -50917,9 +50912,16 @@ void main(){
     }
     if (S.mode === "three" || S.mode === "dunk") updateContestHUD();
   }
-  var inp = { x: 0, z: 0, mag: 0, b1: false, b1Down: false, b1Up: false, b2Down: false, b3: false, b4Down: false, idleT: 0, sprintHeld: false };
+  function swapTo() {
+    if (!ctrl || ball2.holder && ball2.holder.team === 0 || S.phase === "ft") return null;
+    const d = (p) => hyp2(p.pos.x - ball2.pos.x, p.pos.z - ball2.pos.z);
+    let b = ctrl;
+    for (const p of teams[0]) if (d(p) + 0.45 < d(b)) b = p;
+    return b === ctrl ? null : b;
+  }
+  var inp = { x: 0, z: 0, mag: 0, b1: false, b1Down: false, b1Up: false, b2Down: false, b3: false, b4Down: false, dashNew: false, dashD: false, dashU: false, dashT: 0, dashTail: 0, idleT: 0, sprintHeld: false };
   var clearInp = () => {
-    inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = false;
+    inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = inp.dashNew = false;
   };
   var keys = {};
   addEventListener("keydown", (e) => {
@@ -50930,11 +50932,13 @@ void main(){
       inp.b1Down = true;
     }
     if (e.code === "KeyK") inp.b2Down = true;
+    if (e.code === "KeyL" || e.code === "ShiftLeft") inp.dashD = true;
     if (e.code === "KeyI" || e.code === "KeyQ") inp.b4Down = true;
     if (e.code === "Escape" || e.code === "KeyP") togglePause();
   });
   addEventListener("keyup", (e) => {
     keys[e.code] = false;
+    if (e.code === "KeyL" || e.code === "ShiftLeft") inp.dashU = true;
     if (e.code === "KeyJ" || e.code === "Space") {
       inp.b1 = false;
       inp.b1Up = true;
@@ -51037,8 +51041,9 @@ void main(){
     inp.b2Down = true;
   } }, b3: { down: () => {
     inp.b3 = true;
-  } }, b4: { down: () => {
-    inp.b4Down = true;
+    inp.dashD = true;
+  }, up: () => {
+    inp.dashU = true;
   } } };
   var fingers = /* @__PURE__ */ new Map();
   var pressBtn = (id) => {
@@ -51118,7 +51123,19 @@ void main(){
     inp.x = x2;
     inp.z = z;
     inp.mag = Math.min(1, m);
-    inp.sprintHeld = inp.b3 || keys.ShiftLeft || keys.KeyL;
+    const on = inp.b3 || keys.ShiftLeft || keys.KeyL;
+    if (inp.dashD) {
+      inp.dashD = false;
+      inp.dashT = 0;
+      inp.dashNew = true;
+    } else if (on) inp.dashT += dt;
+    inp.dashTail = Math.max(0, inp.dashTail - dt);
+    if (inp.dashU) {
+      inp.dashU = false;
+      if (inp.dashT < 0.22) inp.b4Down = true;
+      else inp.dashTail = 0.16;
+    }
+    inp.sprintHeld = on && inp.dashT > (ball2.holder && ball2.holder === ctrl ? 0.1 : 0) || inp.dashTail > 0;
     inp.idleT = inp.mag < 0.15 ? inp.idleT + dt : 0;
   }
   var CREW = { A: ["\u660E\u5CF0", "#ffd34d", 0], C: ["\u963F\u7FD4", "#86d8ff", -0.34], D: ["\u96C5\u742A", "#ffabcb", 0.34] };
@@ -52976,16 +52993,20 @@ void main(){
   }
   function userMove(p, dt) {
     p.tapT = (p.tapT || 0) - dt;
-    if (!inp.b4Down) return;
-    const M2 = p.mv;
-    if (p.tapT > 0 && M2 && p.action === "move" && M2.kind !== "spin" && !p.A.bl.fly) {
+    p.spinQ = (p.spinQ || 0) - dt;
+    const M2 = p.mv, sp = p.action === "move" && M2 && M2.kind !== "spin";
+    if (inp.b4Down && p.tapT > 0 && sp) p.spinQ = 0.5;
+    else if (!inp.b4Down && !(p.spinQ > 0)) return;
+    if (p.spinQ > 0) {
+      if (!sp || p.A.bl.fly) return;
+      p.spinQ = 0;
       p.action = null;
       p.moveCD = 0;
       p.tapT = 0;
       doMove(p, "spin", null, inp.mag > 0.3 ? { x: inp.x / inp.mag, z: inp.z / inp.mag } : null);
       return;
     }
-    p.tapT = 0.3;
+    p.tapT = 0.42;
     if (inp.mag < 0.3) {
       doMove(p, "xover");
       return;
@@ -54195,7 +54216,7 @@ void main(){
         if (!ib.hinted) {
           ib.hinted = true;
           if (PB.ibn++ < 2) cast(["ibhint"], { pri: 3, ttl: 1.5 });
-          else say("\u7531\u4F60\u767C\u7403\uFF1A\u6309\u300C\u50B3\u7403\u300D\u6216\u76F4\u63A5\u9EDE\u968A\u53CB\uFF085 \u79D2\u5167\uFF09");
+          else say("\u7531\u4F60\u767C\u7403\uFF1A\u6309\u300C\u624B\u638C\u300D\u6216\u76F4\u63A5\u9EDE\u968A\u53CB\uFF085 \u79D2\u5167\uFF09");
         }
         if (ctrl === th) ctrl = ib.receiver;
         if (inp.b2Down || ib.tapTo) {
@@ -56073,8 +56094,8 @@ void main(){
     }
     if (p.action === "layup" && !p.released && !p.clutched && an.act && an.act.air) {
       if (user) {
-        if (inp.b4Down) {
-          inp.b4Down = false;
+        if (inp.b4Down || inp.dashNew) {
+          inp.b4Down = inp.dashNew = false;
           clutchLayup(p);
         }
       } else if (!p._cl) {
@@ -56193,6 +56214,29 @@ void main(){
     if (!user && live && ball2.holder && ball2.holder.team !== p.team && guardOf(ball2.holder) === p && canAct(p) && hyp2(ball2.holder.pos.x - p.pos.x, ball2.holder.pos.z - p.pos.z) < 1.35 && Math.random() < dt * 0.05 * p.def * D().steal) doSteal(p);
     move(p, dt, tgt, ch, user);
   }
+  function hugMove(p, h, base, slow) {
+    const bx = basketX(h.team), hx = h.pos.x + h.vel.x * 0.16, hz = h.pos.z + h.vel.z * 0.16, dx = bx - hx, dz = -hz, l = hyp2(dx, dz) || 1, gap = Math.min(0.92, l * 0.6), m = inp.mag > 0.12 ? Math.min(1, inp.mag) : 0;
+    const ex = hx + dx / l * gap - p.pos.x, ez = hz + dz / l * gap - p.pos.z, e = hyp2(ex, ez), cap = clamp3(3.4 + 0.7 * p.def, 3.7, 4.6) * slow, beat = e > 1.25 || e > 0.5 && speedOf(h) > cap + 0.4;
+    if (beat) {
+      p.sprint = true;
+      const v2 = base * SPRINT * slow;
+      steer(p, ex / e * v2, ez / e * v2, null, 0.13);
+      return "free";
+    }
+    let v = Math.min(e * 6.5, cap), vx = e > 0.02 ? ex / e * v : 0, vz = e > 0.02 ? ez / e * v : 0;
+    if (m) {
+      vx = vx * (1 - 0.4 * m) + inp.x * cap * 0.4;
+      vz = vz * (1 - 0.4 * m) + inp.z * cap * 0.4;
+    }
+    v = hyp2(vx, vz);
+    if (v > cap) {
+      vx *= cap / v;
+      vz *= cap / v;
+    }
+    p.guard = true;
+    steer(p, vx, vz, dirTo(p, h.pos.x, h.pos.z), 0.12);
+    return "low";
+  }
   function move(p, dt, tgt, ch, user) {
     const A = p.A, an = A.an, live = S.phase === "live", h = ball2.holder;
     p.guard = false;
@@ -56252,6 +56296,7 @@ void main(){
       A.setMode("rest");
       return;
     }
+    const hug = user && inp.sprintHeld && live && h && h.team !== p.team && !airborne(h) && hyp2(h.pos.x - p.pos.x, h.pos.z - p.pos.z) < 3.2;
     const ftStill = S.phase === "ft" && S.ft && S.ft.shooter === p && S.ft.stage !== "setup";
     if (ftStill) {
       steer(p, 0, 0, dirTo(p, basketX(p.team), 0));
@@ -56272,7 +56317,8 @@ void main(){
       mode = mine ? "hold" : "free";
     } else if (p.scripted) {
       walkTo(p, p.scripted.x, p.scripted.z, 3.4, dirTo(p, basketX(p.team), 0), true);
-    } else if (user && (inp.mag > 0.12 || mine || S.phase === "tipoff") && S.phase !== "ft" && !(S.phase === "inbound" && S.ib && S.ib.thrower === p)) {
+    } else if (hug) mode = hugMove(p, h, base, slow);
+    else if (user && (inp.mag > 0.12 || mine || S.phase === "tipoff") && S.phase !== "ft" && !(S.phase === "inbound" && S.ib && S.ib.thrower === p)) {
       const m = inp.mag > 0.12 ? inp.mag : 0, sprint = inp.sprintHeld && p.sta > 0.15 && m > 0.3;
       p.sprint = sprint;
       let v = m === 0 ? 0 : m < 0.55 ? lerp2(1, 2.4, m / 0.55) : lerp2(2.4, base, (m - 0.55) / 0.45);
@@ -58699,17 +58745,17 @@ void main(){
   scene.add(tutRing);
   var TUT = [
     { v: 0, text: "\u6B61\u8FCE\u4F86\u5230\u6559\u5B78\u3002\u7528\u5DE6\u4E0B\u89D2\u7684\u6416\u687F\u79FB\u52D5\uFF0C\u8D70\u5230\u5730\u4E0A\u7684\u7DA0\u8272\u5708\u5708\u3002", ring: [6, 3.5], done: (p, t) => t.atRing },
-    { v: 1, text: "\u5F88\u597D\uFF01\u6309\u4F4F\u53F3\u908A\u7684\u300C\u52A0\u901F\u300D\u518D\u63A8\u6416\u687F\uFF0C\u53EF\u4EE5\u8DD1\u5F97\u66F4\u5FEB\u3002\u52A0\u901F\u8DD1\u5230\u4E0B\u4E00\u500B\u5708\u5708\u3002", ring: [9.5, -4], done: (p, t) => t.atRing && t.sprinted },
-    { v: 2, text: "\u6301\u7403\u6642\u6416\u687F\u4E0D\u63A8\u3001\u6309\u4E00\u4E0B\u300C\u62DB\u5F0F\u300D\uFF1D\u63DB\u624B\u904B\u7403\uFF08Crossover\uFF09\u3002\u505A\u4E00\u6B21\u63DB\u624B\u904B\u7403\u3002", done: (p, t) => t.ev.xover },
-    { v: 3, text: "\u6309\u300C\u62DB\u5F0F\u300D\u6642\u6416\u687F\u65B9\u5411\uFF08\u7167\u87A2\u5E55\uFF09\uFF1A\u5DE6\u53F3\uFF1D\u63DB\u624B\u5F80\u90A3\u908A\u5207\u3001\u5DE6\u4E0B\u53F3\u4E0B\uFF1D\u80EF\u4E0B\u3001\u6B63\u4E0B\uFF1D\u80CC\u5F8C\u3001\u6B63\u4E0A\uFF1D\u7336\u8C6B\u6B65\u3001\u5DE6\u4E0A\u53F3\u4E0A\uFF1D\u5F8C\u64A4\u6B65\uFF1B\u9023\u6309\u5169\u4E0B\uFF1D\u8F49\u8EAB\u3002\u505A\u4E00\u6B21\u4EFB\u4F55\u62DB\u5F0F\u3002", done: (p, t) => t.ev.move },
-    { v: 4, text: "\u7DF4\u8DF3\u6295\uFF1A\u6309\u4F4F\u300C\u6295\u7C43\u300D\uFF0C\u529B\u9053\u689D\u6703\u5F80\u4E0A\u8DD1\uFF0C\u5728\u7DA0\u8272\u5340\u653E\u958B\u5C31\u662F\u5B8C\u7F8E\u51FA\u624B\u3002\u6295\u4E00\u6B21\u5B8C\u7F8E\u51FA\u624B\u3002", ring: [4.6, 0], done: (p, t) => t.ev.perfect },
+    { v: 1, text: "\u5F88\u597D\uFF01\u53F3\u908A\u53EA\u6709\u4E09\u9846\u6309\u9375\u3002\u6309\u4F4F\u300C\u7403\u978B\u300D\u518D\u63A8\u6416\u687F\uFF0C\u53EF\u4EE5\u8DD1\u5F97\u66F4\u5FEB\u3002\u52A0\u901F\u8DD1\u5230\u4E0B\u4E00\u500B\u5708\u5708\u3002", ring: [9.5, -4], done: (p, t) => t.atRing && t.sprinted },
+    { v: 2, text: "\u62FF\u8457\u7403\u7684\u6642\u5019\u6416\u687F\u4E0D\u63A8\u3001\u5FEB\u9EDE\u4E00\u4E0B\u300C\u7403\u978B\u300D\uFF1D\u63DB\u624B\u904B\u7403\uFF08Crossover\uFF09\u3002\u505A\u4E00\u6B21\u63DB\u624B\u904B\u7403\u3002", done: (p, t) => t.ev.xover },
+    { v: 3, text: "\u5FEB\u9EDE\u300C\u7403\u978B\u300D\u6642\u7684\u6416\u687F\u65B9\u5411\uFF08\u7167\u87A2\u5E55\uFF09\uFF1A\u5DE6\u53F3\uFF1D\u63DB\u624B\u5F80\u90A3\u908A\u5207\u3001\u5DE6\u4E0B\u53F3\u4E0B\uFF1D\u80EF\u4E0B\u3001\u6B63\u4E0B\uFF1D\u80CC\u5F8C\u3001\u6B63\u4E0A\uFF1D\u7336\u8C6B\u6B65\u3001\u5DE6\u4E0A\u53F3\u4E0A\uFF1D\u5F8C\u64A4\u6B65\uFF1B\u9023\u9EDE\u5169\u4E0B\uFF1D\u8F49\u8EAB\u3002\u505A\u4E00\u6B21\u4EFB\u4F55\u62DB\u5F0F\u3002", done: (p, t) => t.ev.move },
+    { v: 4, text: "\u7DF4\u8DF3\u6295\uFF1A\u6309\u4F4F\u300C\u7C43\u7403\u300D\uFF0C\u529B\u9053\u689D\u6703\u5F80\u4E0A\u8DD1\uFF0C\u5728\u7DA0\u8272\u5340\u653E\u958B\u5C31\u662F\u5B8C\u7F8E\u51FA\u624B\u3002\u6295\u4E00\u6B21\u5B8C\u7F8E\u51FA\u624B\u3002", ring: [4.6, 0], done: (p, t) => t.ev.perfect },
     { v: 5, text: "\u7DA0\u8272\u5340\u6703\u8B8A\u5BEC\u8B8A\u7A84\uFF1A\u96E2\u7C43\u6846\u8D8A\u9060\u3001\u88AB\u9632\u5B88\u8D8A\u7DCA\u5C31\u8D8A\u7A84\u3002\u5230\u4E09\u5206\u7DDA\u5916\u6295\u9032\u4E00\u7403\u3002", ring: [8, 0], done: (p, t) => t.ev.three },
-    { v: "fake", text: "\u6295\u7C43\u9375\u9EDE\u4E00\u4E0B\u5C31\u653E\u958B\uFF0C\u662F\u6295\u7C43\u5047\u52D5\u4F5C\uFF1A\u628A\u7403\u8209\u8D77\u4F86\u518D\u6536\u56DE\uFF0C\u9632\u5B88\u7684\u4EBA\u53EF\u80FD\u6703\u88AB\u9A19\u8DF3\u8D77\u4F86\u3002\u505A\u4E00\u6B21\u5047\u52D5\u4F5C\u3002", ring: [6.6, 0], done: (p, t) => t.ev.fake },
-    { v: 6, text: "\u5F80\u7C43\u6846\u8DD1\uFF0C\u9760\u8FD1\u6642\u6309\u300C\u6295\u7C43\u300D\u5C31\u662F\u4E0A\u7C43\u3002\u4E0A\u7C43\u9032\u4E00\u7403\u3002", ring: [7, -3], done: (p, t) => t.ev.layup },
-    { v: 7, text: "\u6309\u4F4F\u300C\u52A0\u901F\u300D\u5F80\u7C43\u6846\u885D\uFF0C\u9760\u8FD1\u6642\u6309\u300C\u6295\u7C43\u300D\u5C31\u662F\u704C\u7C43\u3002\u704C\u9032\u4E00\u7403\u3002", ring: [8, 2.5], done: (p, t) => t.ev.dunk },
-    { v: 8, text: "\u4E0A\u7C43\u8DF3\u8D77\u4F86\u4E4B\u5F8C\uFF0C\u5728\u7A7A\u4E2D\u6309\u300C\u62DB\u5F0F\u300D\u5C31\u662F\u62C9\u687F\uFF0C\u53EF\u4EE5\u8EB2\u904E\u5C01\u963B\u3002\u505A\u4E00\u6B21\u7A7A\u4E2D\u62C9\u687F\u3002", done: (p, t) => t.ev.clutch },
-    { v: 9, text: "\u6CBF\u8457\u5E95\u7DDA\u5207\u5165\uFF0C\u9760\u8FD1\u7C43\u6846\u6642\u628A\u6416\u687F\u5F80\u7C43\u6846\u53E6\u4E00\u908A\u63A8\u518D\u6309\u300C\u6295\u7C43\u300D\uFF0C\u5C31\u662F\u53CD\u624B\u4E0A\u7C43\u3002\u505A\u4E00\u6B21\u53CD\u624B\u4E0A\u7C43\u3002", ring: [1.2, 4], done: (p, t) => t.ev.reverse },
-    { v: 10, text: "\u6559\u5B78\u5B8C\u6210\uFF01\u4E4B\u5F8C\u53EF\u4EE5\u5728\u4E3B\u756B\u9762\u9078\u300C\u7DF4\u7FD2\u300D\u81EA\u7531\u7DF4\u7FD2\u3002", done: (p, t) => t.t > 5 }
+    { v: "fake", text: "\u300C\u7C43\u7403\u300D\u9EDE\u4E00\u4E0B\u5C31\u653E\u958B\uFF0C\u662F\u6295\u7C43\u5047\u52D5\u4F5C\uFF0C\u9632\u5B88\u7684\u4EBA\u53EF\u80FD\u6703\u88AB\u9A19\u8DF3\u8D77\u4F86\u3002\u505A\u4E00\u6B21\u5047\u52D5\u4F5C\u3002", ring: [6.6, 0], done: (p, t) => t.ev.fake },
+    { v: 6, text: "\u5F80\u7C43\u6846\u8DD1\uFF0C\u9760\u8FD1\u6642\u6309\u300C\u7C43\u7403\u300D\u5C31\u662F\u4E0A\u7C43\u3002\u4E0A\u7C43\u9032\u4E00\u7403\u3002", ring: [7, -3], done: (p, t) => t.ev.layup },
+    { v: 7, text: "\u6309\u4F4F\u300C\u7403\u978B\u300D\u5F80\u7C43\u6846\u885D\uFF0C\u9760\u8FD1\u6642\u624B\u6307\u76F4\u63A5\u6ED1\u5230\u300C\u7C43\u7403\u300D\u5C31\u662F\u704C\u7C43\u3002\u704C\u9032\u4E00\u7403\u3002", ring: [8, 2.5], done: (p, t) => t.ev.dunk },
+    { v: 8, text: "\u4E0A\u7C43\u8DF3\u8D77\u4F86\u4E4B\u5F8C\uFF0C\u5728\u7A7A\u4E2D\u6309\u300C\u7403\u978B\u300D\u5C31\u662F\u62C9\u687F\uFF0C\u53EF\u4EE5\u8EB2\u904E\u5C01\u963B\u3002\u505A\u4E00\u6B21\u7A7A\u4E2D\u62C9\u687F\u3002", done: (p, t) => t.ev.clutch },
+    { v: 9, text: "\u6CBF\u8457\u5E95\u7DDA\u5207\u5165\uFF0C\u9760\u8FD1\u7C43\u6846\u6642\u628A\u6416\u687F\u5F80\u7C43\u6846\u53E6\u4E00\u908A\u63A8\u518D\u6309\u300C\u7C43\u7403\u300D\uFF0C\u5C31\u662F\u53CD\u624B\u4E0A\u7C43\u3002\u505A\u4E00\u6B21\u53CD\u624B\u4E0A\u7C43\u3002", ring: [1.2, 4], done: (p, t) => t.ev.reverse },
+    { v: 10, text: "\u6559\u5B78\u5B8C\u6210\uFF01\u9632\u5B88\u4E5F\u662F\u9019\u4E09\u9846\uFF1A\u300C\u7C43\u7403\u300D\u8DF3\u8D77\u4F86\u84CB\u706B\u934B\u3001\u6436\u7C43\u677F\uFF0C\u300C\u624B\u638C\u300D\u6284\u7403\uFF0C\u6309\u4F4F\u300C\u7403\u978B\u300D\u8CBC\u8457\u5C0D\u624B\u9632\u5B88\u3002\u4E4B\u5F8C\u53EF\u4EE5\u5728\u4E3B\u756B\u9762\u9078\u300C\u7DF4\u7FD2\u300D\u81EA\u7531\u7DF4\u7FD2\u3002", done: (p, t) => t.t > 5 }
   ];
   function tutEv(k) {
     if (S.tut) S.tut.ev[k] = true;
@@ -58763,8 +58809,8 @@ void main(){
   }
   function updatePractice(dt) {
     const p = ctrl, pr = S.pr;
-    if (ball2.holder === p && !p.action) {
-      if (inp.b1Down) startShot(p);
+    if (ball2.holder === p) {
+      if (inp.b1Down && !p.action) startShot(p);
       userMove(p, dt);
     } else if (ball2.holder !== p && inp.b1Down && canAct(p)) tryRebound(p, true);
     updatePlayers(dt);
@@ -59031,7 +59077,7 @@ void main(){
       h = `<b>\u4E09\u5206\u5927\u8CFD</b>\u3000\u5269 <b class="${c.t < 10 ? "warn" : ""}">${c.t.toFixed(1)}</b> \u79D2\u3000\u5206\u6578 <b>${c.score}</b><div>${dots}</div>`;
     } else if (S.mode === "dunk" && S.cd) {
       const c = S.cd;
-      h = `<b>\u704C\u7C43\u5927\u8CFD</b>\u3000\u7B2C ${Math.min(3, c.n + 1)} / 3 \u6B21\u3000\u7E3D\u5206 <b>${c.total}</b><div>\u62DB\u5F0F\uFF1A<b>${DUNKS[c.style][0]}</b>\uFF08\u6309\u300C\u62DB\u5F0F\u300D\u5207\u63DB\uFF0C\u885D\u5411\u7C43\u6846\u6309\u300C\u6295\u7C43\u300D\u8D77\u8DF3\uFF09</div>`;
+      h = `<b>\u704C\u7C43\u5927\u8CFD</b>\u3000\u7B2C ${Math.min(3, c.n + 1)} / 3 \u6B21\u3000\u7E3D\u5206 <b>${c.total}</b><div>\u62DB\u5F0F\uFF1A<b>${DUNKS[c.style][0]}</b>\uFF08\u5FEB\u9EDE\u300C\u7403\u978B\u300D\u63DB\u52D5\u4F5C\uFF0C\u885D\u5411\u7C43\u6846\u6309\u300C\u7C43\u7403\u300D\u8D77\u8DF3\uFF09</div>`;
     }
     if (el._h !== h) {
       el._h = h;
@@ -59062,8 +59108,8 @@ void main(){
   function applySettings() {
     document.documentElement.style.setProperty("--bs", SET.size);
     document.body.classList.toggle("lefty", SET.lefty);
-    const def = { b1: [8, 26], b2: [112, 22], b3: [22, 128], b4: [100, 100] };
-    for (const id of ["b1", "b2", "b3", "b4"]) {
+    const def = { b1: [6, 24], b2: [118, 26], b3: [30, 134] };
+    for (const id of ["b1", "b2", "b3"]) {
       const el = $(id);
       const [x2, y] = SET.pos[id] || def[id];
       el.style.bottom = y + "px";
@@ -59137,7 +59183,7 @@ void main(){
     openSet();
   });
   var drag = null;
-  for (const id of ["b1", "b2", "b3", "b4"]) $(id).addEventListener("pointerdown", (e) => {
+  for (const id of ["b1", "b2", "b3"]) $(id).addEventListener("pointerdown", (e) => {
     if (!document.body.classList.contains("edit")) return;
     e.stopImmediatePropagation();
     drag = { id, pid: e.pointerId };
@@ -59154,7 +59200,13 @@ void main(){
     if (drag && e.pointerId === drag.pid) drag = null;
   });
   applySettings();
-  $("helpBtn").addEventListener("click", () => $("helpBox").classList.toggle("show"));
+  $("helpBtn").addEventListener("click", () => {
+    for (const n of [1, 2, 3]) {
+      const i2 = document.querySelector(".k" + n);
+      if (!i2.firstChild) i2.appendChild($("b" + n).querySelector("svg").cloneNode(true));
+    }
+    $("helpBox").classList.toggle("show");
+  });
   var READY = false;
   function startMode() {
     if (S.mode === "three") startThree();
@@ -59955,16 +60007,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     S.gameT += dt;
     if (inp.b4Down && ball2.holder?.team !== 0 && S.phase !== "ft") {
-      let best = null, bd = 1e9;
-      for (const p of teams[0]) {
-        if (p === ctrl) continue;
-        const d = hyp2(p.pos.x - ball2.pos.x, p.pos.z - ball2.pos.z);
-        if (d < bd) {
-          bd = d;
-          best = p;
-        }
+      const q = swapTo();
+      if (q) {
+        ctrl = q;
+        buzz(10);
       }
-      if (best) ctrl = best;
     }
     watchdog(dt);
     if (S.phase === "tipoff") updateTipoff(dt);
@@ -60237,7 +60284,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     return ctrl;
   }, set ctrl(p) {
     ctrl = p;
-  }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, tick(n, dt = 1 / 60) {
+  }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, guardOf, basketX, exitSolo, swapTo, tick(n, dt = 1 / 60) {
     for (let i2 = 0; i2 < n; i2++) update(dt);
   }, step(n, dt = 1 / 60) {
     for (let i2 = 0; i2 < n; i2++) update(dt);
