@@ -7,7 +7,7 @@ class G:
             try: serve(s.port); break
             except OSError: s.port += 1
         s.pw = await async_playwright().start(); s.b = await browser(s.pw); s.pg = await s.b.new_page(viewport=dict(width=s.size[0], height=s.size[1])); s.pg.on('pageerror', lambda e: (s.err.append(str(e)), print('PAGEERR', str(e)[:300]))); s.pg.on('console', lambda m: print('CON', m.type, m.text[:300]) if m.type in ('error', 'warning') and 'GPU stall' not in m.text and 'accounts.google' not in m.text else None)
-        t = time.time(); await s.pg.goto(f'http://127.0.0.1:{s.port}{os.environ.get("PAGE", "/work/game/dist/index.html")}?{s.q}'); await s.pg.wait_for_function('window.__loaded || document.getElementById("ldtxt").textContent.includes("失敗")', timeout=120000); print('load', round(time.time() - t, 1), await s.pg.evaluate('document.getElementById("ldtxt").textContent')); return s
+        init = os.environ.get('INIT'); init and await s.pg.add_init_script(init); t = time.time(); await s.pg.goto(f'http://127.0.0.1:{s.port}{os.environ.get("PAGE", "/work/game/dist/index.html")}?{s.q}'); await s.pg.wait_for_function('window.__loaded || document.getElementById("ldtxt").textContent.includes("失敗")', timeout=120000); print('load', round(time.time() - t, 1), await s.pg.evaluate('document.getElementById("ldtxt").textContent')); return s
     async def __aexit__(s, *a): await s.b.close(); await s.pw.stop()
     async def ev(s, js, *a): return await s.pg.evaluate(js, *a)
     async def shot(s, path=None, q=85):

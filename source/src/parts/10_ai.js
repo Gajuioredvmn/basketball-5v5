@@ -167,7 +167,22 @@ function reboundTarget(p, ch) {
   return null;
 }
 // 電腦球員避免 3 秒：進攻時在禁區待超過 1.4 秒，不管原本要去哪裡，都先走到禁區外最近的地方
+// 防守 3 秒：附近沒有人可以貼的時候，提早從最近的邊跨出禁區再回來，或是去貼住旁邊的進攻球員（貼著人就不算）
+function keyExit(p) {
+  const s = S.attack[1 - p.team]; if (S.phase !== 'live' || S.poss !== 1 - p.team || ball.state === 'shot' || ball.state === 'loose') { p.d3o = null; return null; }
+  const x = p.pos.x, z = p.pos.z, inn = inKey(x, z, s), outX = s * (FT_X - 0.5), eZ = KEY_HALF + 0.45 - Math.abs(z), eX = Math.abs(outX - x) + 0.3; let o = p.d3o;
+  if (o && (S.gameT > o.until || (o.q ? !(p.dkeyT > 0) && S.gameT > o.t0 + 0.5 : !inn && hyp(o.x - x, o.z - z) < 0.35))) o = p.d3o = null;
+  if (o && o.q) { const q = o.q, dx = x - q.pos.x, dz = z - q.pos.z, d = hyp(dx, dz) || 1; if (d > 3.8 || airborne(q)) o = p.d3o = null; else { o.x = q.pos.x + q.vel.x * 0.3 + dx / d * 1.15; o.z = q.pos.z + q.vel.z * 0.3 + dz / d * 1.15; } }   // 選定了就走到底，不要左右搖擺
+  if (!o) {
+    if (!(p.dkeyT > clamp(2.5 - Math.min(eZ, eX) / 2.3, 0.8, 1.7))) return null;   // 站得越裡面越早開始往外走
+    const side = z < 0 ? -1 : 1, C = [{ x, z: side * (KEY_HALF + 0.45), d: eZ }, { x: outX, z, d: eX }];
+    for (const q of teams[1 - p.team]) { const dx = x - q.pos.x - q.vel.x * 0.4, dz = z - q.pos.z - q.vel.z * 0.4, d = hyp(dx, dz) || 1; if (d < 3.4 && !airborne(q)) C.push({ x: q.pos.x + dx / d * 1.15, z: q.pos.z + dz / d * 1.15, d: Math.max(0.1, d - 1.35) + speedOf(q) * 0.25, q }); }
+    C.sort((a, b) => a.d - b.d); o = p.d3o = { ...C[0], t0: S.gameT, until: S.gameT + 2.4 };
+  }
+  const d = hyp(o.x - x, o.z - z); if (d > 0.2) p._arr = false; return { x: o.x, z: o.z, spd: 1, face: ball.holder || null, out: clamp(d / Math.max(0.3, 2.65 - p.dkeyT) + 0.6, 2.0, 5.2) };
+}
 function aiTarget(p, ch) {
+  const ke = S.poss === 1 - p.team && !(ball.holder && guardOf(ball.holder) === p && hyp(ball.holder.pos.x - p.pos.x, ball.holder.pos.z - p.pos.z) < 2.2) ? keyExit(p) : (p.d3o = null); if (ke) return ke;
   const t = aiTarget0(p, ch);
   if (S.phase === 'live' && S.poss === p.team && ball.holder !== p && (p.keyT || 0) > 1.4 && !(ball.state === 'pass' && ball.pass && ball.pass.to === p)) {
     const s = S.attack[p.team];
@@ -308,4 +323,9 @@ function laneClear(a, b) {
   return true;
 }
 
-function pumpFake(p) { const A = act(p, 'fake', p.num % 2 ? 'pf1' : 'pf2', { from: p.num % 2 ? 10 : 8, rate: 2.1, tgt: { yaw: dirTo(p, basketX(p.team), 0) }, key: 'top', gain: 1.6 }); A.to = A.ev.top + 14; }
+// 投籃假動作：真人的假投（球舉過眉毛、膝蓋跟著伸），防守者可能被騙跳起來；同一波一直做就不靈了
+function pumpFake(p) {
+  if (p.drib) pickUp(p); const one = p.num % 2, n = one ? 'pf1' : 'pf2', A = act(p, 'fake', n, { match: one ? [6, 14] : [5, 13], late: 0.05, rate: 1.75, tgt: { yaw: dirTo(p, basketX(p.team), 0) }, key: 'top', gain: 1.6 }); A.to = A.ev.top + 14; p.shotKind = null; p.fakes = S.gameT - (p.fakeT || -9) < 6 ? (p.fakes || 0) + 1 : 1; p.fakeT = S.gameT; if (!isUser(p)) return A; tutEv('fake');
+  for (const q of opp(p)) { if (isUser(q) || !canAct(q) || q.contestT > 0) continue; const d = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z), three = isThreeSpot(p.pos.x, p.pos.z, p.team); if (d > 2.7) continue; const rush = hyp(q.vel.x, q.vel.z) > 2 ? 0.22 : 0, ch = (0.22 + 0.17 * (three ? p.three : p.shoot) + rush + (S.shotClock < 4 ? 0.15 : 0)) * [1.2, 1, 0.8][S.diff] / clamp(q.def, 0.8, 1.4) * Math.pow(0.5, p.fakes - 1) * (d > 1.9 ? 0.55 : 1); if (Math.random() < ch) { q.bitFake = 1; q.contestT = rand(0.13, 0.24); q.contestOf = p; if (d < 1.8) cast(['shook'], { pri: 3, ttl: 0.7, pr: 0.5, cd: 9 }); } else q.handsUp = 0.55; }
+  return A;
+}

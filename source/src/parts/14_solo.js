@@ -15,28 +15,29 @@ function soloSetup(p) {
 function giveSoloBall(p) { ball.state = 'held'; ball.holder = p; ball.shot = null; ball.pass = null; ball.vel.set(0, 0, 0); ball.missed = false; ball.rimTouched = false; p.holdT = 0; p.drib = false; p.usedDrib = false; const c = chest(p); if (ball.pos.y < 0 || c.distanceTo(ball.pos) > 1.2) ball.pos.copy(c); p.A.take(ball.pos.x, ball.pos.y, ball.pos.z, 'hold'); }
 const tutRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 40), new THREE.MeshBasicMaterial({ color: 0x5dd36b, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })); tutRing.rotation.x = -Math.PI / 2; tutRing.position.y = 0.02; tutRing.visible = false; scene.add(tutRing);
 const TUT = [
-  { text: '歡迎來到教學。用左下角的搖桿移動，走到地上的綠色圈圈。', ring: [6.0, 3.5], done: (p, t) => t.atRing },
-  { text: '很好！按住右邊的「加速」再推搖桿，可以跑得更快。加速跑到下一個圈圈。', ring: [9.5, -4.0], done: (p, t) => t.atRing && t.sprinted },
-  { text: '持球時搖桿不推、按一下「招式」＝換手運球（Crossover）。做一次換手運球。', done: (p, t) => t.ev.xover },
-  { text: '按「招式」時搖桿方向（照螢幕）：左右＝換手往那邊切、左下右下＝胯下、正下＝背後、正上＝猶豫步、左上右上＝後撤步；連按兩下＝轉身。做一次任何招式。', done: (p, t) => t.ev.move },
-  { text: '練跳投：按住「投籃」，力道條會往上跑，在綠色區放開就是完美出手。投一次完美出手。', ring: [4.6, 0], done: (p, t) => t.ev.perfect },
-  { text: '綠色區會變寬變窄：離籃框越遠、被防守越緊就越窄。到三分線外投進一球。', ring: [8.0, 0], done: (p, t) => t.ev.three },
-  { text: '往籃框跑，靠近時按「投籃」就是上籃。上籃進一球。', ring: [7.0, -3.0], done: (p, t) => t.ev.layup },
-  { text: '按住「加速」往籃框衝，靠近時按「投籃」就是灌籃。灌進一球。', ring: [8.0, 2.5], done: (p, t) => t.ev.dunk },
-  { text: '上籃跳起來之後，在空中按「招式」就是拉桿，可以躲過封阻。做一次空中拉桿。', done: (p, t) => t.ev.clutch },
-  { text: '沿著底線切入，靠近籃框時把搖桿往籃框另一邊推再按「投籃」，就是反手上籃。做一次反手上籃。', ring: [1.2, 4.0], done: (p, t) => t.ev.reverse },
-  { text: '教學完成！之後可以在主畫面選「練習」自由練習。', done: (p, t) => t.t > 5 },
+  { v: 0, text: '歡迎來到教學。用左下角的搖桿移動，走到地上的綠色圈圈。', ring: [6.0, 3.5], done: (p, t) => t.atRing },
+  { v: 1, text: '很好！右邊只有三顆按鍵。按住「球鞋」再推搖桿，可以跑得更快。加速跑到下一個圈圈。', ring: [9.5, -4.0], done: (p, t) => t.atRing && t.sprinted },
+  { v: 2, text: '拿著球的時候搖桿不推、快點一下「球鞋」＝換手運球（Crossover）。做一次換手運球。', done: (p, t) => t.ev.xover },
+  { v: 3, text: '快點「球鞋」時的搖桿方向（照螢幕）：左右＝換手往那邊切、左下右下＝胯下、正下＝背後、正上＝猶豫步、左上右上＝後撤步；連點兩下＝轉身。做一次任何招式。', done: (p, t) => t.ev.move },
+  { v: 4, text: '練跳投：按住「籃球」，力道條會往上跑，在綠色區放開就是完美出手。投一次完美出手。', ring: [4.6, 0], done: (p, t) => t.ev.perfect },
+  { v: 5, text: '綠色區會變寬變窄：離籃框越遠、被防守越緊就越窄。到三分線外投進一球。', ring: [8.0, 0], done: (p, t) => t.ev.three },
+  { v: 'fake', text: '「籃球」點一下就放開，是投籃假動作，防守的人可能會被騙跳起來。做一次假動作。', ring: [6.6, 0], done: (p, t) => t.ev.fake },
+  { v: 6, text: '往籃框跑，靠近時按「籃球」就是上籃。上籃進一球。', ring: [7.0, -3.0], done: (p, t) => t.ev.layup },
+  { v: 7, text: '按住「球鞋」往籃框衝，靠近時手指直接滑到「籃球」就是灌籃。灌進一球。', ring: [8.0, 2.5], done: (p, t) => t.ev.dunk },
+  { v: 8, text: '上籃跳起來之後，在空中按「球鞋」就是拉桿，可以躲過封阻。做一次空中拉桿。', done: (p, t) => t.ev.clutch },
+  { v: 9, text: '沿著底線切入，靠近籃框時把搖桿往籃框另一邊推再按「籃球」，就是反手上籃。做一次反手上籃。', ring: [1.2, 4.0], done: (p, t) => t.ev.reverse },
+  { v: 10, text: '教學完成！防守也是這三顆：「籃球」跳起來蓋火鍋、搶籃板，「手掌」抄球，按住「球鞋」貼著對手防守。之後可以在主畫面選「練習」自由練習。', done: (p, t) => t.t > 5 },
 ];
 function tutEv(k) { if (S.tut) S.tut.ev[k] = true; }
-function tutStep(i) { const t = S.tut; t.i = i; t.t = 0; t.ev = {}; t.atRing = false; t.sprinted = false; const st = TUT[i]; t.text = st.text; cast(['tut.' + i], { pri: 6.5, ttl: 3, v: 'A', txt: st.text }); if (st.ring) { const w = toWorld(0, st.ring[0], st.ring[1]); tutRing.position.set(w.x, 0.02, w.z); tutRing.visible = true; } else tutRing.visible = false; }
+function tutStep(i) { const t = S.tut; t.i = i; t.t = 0; t.ev = {}; t.atRing = false; t.sprinted = false; const st = TUT[i]; t.text = st.text; cast(['tut.' + (st.v ?? i)], { pri: 6.5, ttl: 3, v: 'A', txt: st.text }); if (st.ring) { const w = toWorld(0, st.ring[0], st.ring[1]); tutRing.position.set(w.x, 0.02, w.z); tutRing.visible = true; } else tutRing.visible = false; }
 function startPractice(tutorial) {
   pbpReset(); booth(true); if (tutorial) voLoad('A_t');
   S.mode = tutorial ? 'tutorial' : 'practice'; const p = roster[0][2]; soloSetup(p); $('chud').style.display = 'none'; const w = toWorld(0, 8.0, 0); setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.phase = 'practice'; S.pr = { idle: 0, ret: null, makes: 0 }; S.tut = null;
   if (tutorial) { S.tut = { i: 0, t: 0, ev: {} }; tutStep(0); } else cast(['prac'], { pri: 6, ttl: 3 });
 }
-function practiceScored() { const sh = ball.shot; if (!sh || S.pr.counted === sh) return; S.pr.counted = sh; sfx.swish(); if (ball.hRec) ball.hRec.made = true; if (sh.kind === 'dunk') { sfx.slam(); buzz(60); } if (sh.three) tutEv('three'); if (sh.kind === 'layup') tutEv('layup'); if (sh.kind === 'dunk') tutEv('dunk'); }
+function practiceScored() { const sh = ball.shot; if (!sh || S.pr.counted === sh) return; S.pr.counted = sh; sfx.swish(netKind(sh)); if (ball.hRec) ball.hRec.made = true; if (sh.kind === 'dunk') buzz(60); if (sh.three) tutEv('three'); if (sh.kind === 'layup') tutEv('layup'); if (sh.kind === 'dunk') tutEv('dunk'); }
 function updatePractice(dt) {
-  const p = ctrl, pr = S.pr; if (ball.holder === p && !p.action) { if (inp.b1Down) startShot(p); userMove(p, dt); } else if (ball.holder !== p && inp.b1Down && canAct(p)) tryRebound(p, true); updatePlayers(dt);
+  const p = ctrl, pr = S.pr; if (ball.holder === p) { if (inp.b1Down && !p.action) startShot(p); userMove(p, dt); } else if (ball.holder !== p && inp.b1Down && canAct(p)) tryRebound(p, true); updatePlayers(dt);
   if (pr.ret) { const R = pr.ret; R.t += dt; const u = Math.min(1, R.t / R.T), to = chest(p); ball.pos.lerpVectors(R.from, to, u); ball.pos.y += Math.sin(u * Math.PI) * 1.2; if (u >= 1) { pr.ret = null; giveSoloBall(p); } }
   else { stepBall(dt); if (ball.holder !== p && ball.state !== 'pass' && !p.action) { const grab = ball.state !== 'shot' && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 0.6 && ball.pos.y < 2.3; if (grab) giveSoloBall(p); else { const settled = ball.pos.y < 0.5 || Math.abs(ball.pos.x) > HX || Math.abs(ball.pos.z) > HZ; pr.idle = settled ? pr.idle + dt : 0; if (pr.idle > 0.9) { pr.idle = 0; ball.state = 'dead'; ball.vel.set(0, 0, 0); pr.ret = { from: ball.pos.clone(), t: 0, T: 0.75 }; } } } }
   const t = S.tut; if (!t) return; t.t += dt; if (tutRing.visible) { tutRing.material.opacity = 0.55 + Math.sin(t.t * 5) * 0.25; if (hyp(p.pos.x - tutRing.position.x, p.pos.z - tutRing.position.z) < 0.8) t.atRing = true; } if (p.sprint) t.sprinted = true; if (t.i === 1 && !t.sprinted) t.atRing = false;
@@ -57,7 +58,7 @@ function updateContest3(dt) {
   else if (ball.state === 'shot' || ball.state === 'loose') { c.wait += dt; if ((c.scoredThis || c.wait > 1.5 || (ball.missed && ball.pos.y < 2.4)) && !p.action) { c.wait = 0; c.scoredThis = false; contest3Next(); } }
   updatePlayers(dt); stepBall(dt);
 }
-function contest3Scored() { const c = S.c3; if (c.scoredThis) return; const pts = c.k === 4 ? 2 : 1; c.score += pts; c.scoredThis = true; sfx.swish(); sfx.cheer(pts === 2 ? 0.8 : 0.4); buzz(20); if (pts === 2) cast(['c3ball'], { pri: 6, ttl: 0.6 }); else cast(['in3', 'good'], { pri: 5, ttl: 0.2, pr: 0.35, cd: 4 }); }
+function contest3Scored() { const c = S.c3; if (c.scoredThis) return; const pts = c.k === 4 ? 2 : 1; c.score += pts; c.scoredThis = true; sfx.swish(netKind(ball.shot)); sfx.cheer(pts === 2 ? 0.8 : 0.4); buzz(20); if (pts === 2) cast(['c3ball'], { pri: 6, ttl: 0.6 }); else cast(['in3', 'good'], { pri: 5, ttl: 0.2, pr: 0.35, cd: 4 }); }
 function startDunk() { S.mode = 'dunk'; pbpReset(); booth(true); const p = roster[0][2]; soloSetup(p); S.cd = { n: 0, total: 0, style: 'two', state: 'ready', t: 0, results: [] }; resetDunker(p); S.phase = 'contestD'; cast(['cdgo'], { pri: 6, ttl: 3 }); }
 function resetDunker(p) { const w = toWorld(0, 9.2, rand(-2.5, 2.5)); if (p.A.an.act) p.A.an.endAct(); p.A.an.pin = null; p.A.reach[0] = p.A.reach[1] = null; p.action = null; p.dunk = null; p.released = false; setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.cd.state = 'ready'; S.cd.t = 0; CAM.cut = true; }
 function updateDunk(dt) {
@@ -67,7 +68,7 @@ function updateDunk(dt) {
   else if (c.state === 'air') { if (c.t > 1.8 && !p.action && (ball.state !== 'shot' || ball.pos.y < 1.5)) judgeDunk(c.made); } else if (c.state === 'judge' && c.t > 3.2) { $('judges').classList.remove('show'); if (c.n >= 3) return endContest(); resetDunker(p); }
   updatePlayers(dt); stepBall(dt);
 }
-function contestDScored() { if (S.cd.state === 'air') { S.cd.made = true; sfx.swish(); sfx.slam(); buzz(60); } }
+function contestDScored() { if (S.cd.state === 'air') { S.cd.made = true; sfx.swish('dunk'); buzz(60); } }
 function judgeDunk(made) {
   const c = S.cd; c.n++; c.state = 'judge'; c.t = 0; const base = DUNKS[c.style][1], scores = made ? Array.from({ length: 5 }, () => Math.round(clamp(base + c.quality + rand(-0.8, 0.8), 6, 10))) : [0, 0, 0, 0, 0], sum = scores.reduce((a, b) => a + b, 0); c.total += sum; c.made = false; c.results.push(sum);
   $('judges').innerHTML = `<div class="jt">${made ? DUNKS[c.style][0] : '沒灌進'}</div><div class="jc">${scores.map(v => `<b class="${v === 10 ? 'ten' : ''}">${v}</b>`).join('')}</div><div class="js">${sum} 分</div>`; $('judges').classList.add('show'); if (made) { sfx.cheer(sum >= 45 ? 1 : 0.6); stage.cheer(sum >= 45 ? 1 : 0.5); } else sfx.groan();
@@ -80,7 +81,7 @@ function endContest() {
 function updateContestHUD() {
   const el = $('chud'); let h = '';
   if (S.mode === 'three' && S.c3) { const c = S.c3, dots = RACK_UV.map((_, i) => '<span class="rk">' + [0, 1, 2, 3, 4].map(k => `<i class="${i < c.rack || (i === c.rack && k < c.k) ? 'used' : ''}${k === 4 ? ' money' : ''}"></i>`).join('') + '</span>').join(''); h = `<b>三分大賽</b>　剩 <b class="${c.t < 10 ? 'warn' : ''}">${c.t.toFixed(1)}</b> 秒　分數 <b>${c.score}</b><div>${dots}</div>`; }
-  else if (S.mode === 'dunk' && S.cd) { const c = S.cd; h = `<b>灌籃大賽</b>　第 ${Math.min(3, c.n + 1)} / 3 次　總分 <b>${c.total}</b><div>招式：<b>${DUNKS[c.style][0]}</b>（按「招式」切換，衝向籃框按「投籃」起跳）</div>`; } if (el._h !== h) { el._h = h; el.innerHTML = h; }
+  else if (S.mode === 'dunk' && S.cd) { const c = S.cd; h = `<b>灌籃大賽</b>　第 ${Math.min(3, c.n + 1)} / 3 次　總分 <b>${c.total}</b><div>招式：<b>${DUNKS[c.style][0]}</b>（快點「球鞋」換動作，衝向籃框按「籃球」起跳）</div>`; } if (el._h !== h) { el._h = h; el.innerHTML = h; }
 }
 function exitSolo() {
   document.body.classList.remove('solo', 'solo3'); $('chud').style.display = 'none'; $('judges').classList.remove('show'); $('brkBtn2').style.display = 'none'; racks.forEach(r => r.visible = false);

@@ -1,0 +1,11 @@
+# 抓框檢查：吊著的時候，手的表面有沒有插進籃框鐵管（公分）、有幾根手指真的貼到   rimgrip.py 代號 背號,…
+from play import *
+JS = r'''([n,tag])=>{const g=__g,I=g.inp;g.startPractice(false);const p=window.P=g.ctrl;p.sid=n;p.lefty=[0,109,125].includes(n);p.A.hand=p.lefty?0:1;p.jmp=1.05;p.canDunk=true;p.sta=1;const s=g.S.attack[0];g.setPos(p,s*4.6,2.2,0);const yaw=Math.atan2(s*12.6-p.pos.x,-p.pos.z);g.setPos(p,p.pos.x,p.pos.z,yaw);p.forceMake=true;p.forceDK=tag;p.forceLU=null;I.mag=1;const go=()=>{const dx=s*12.6-p.pos.x,dz=-p.pos.z,l=Math.hypot(dx,dz);I.x=dx/l;I.z=dz/l;};go();I.sprintHeld=true;for(let i=0;i<200&&Math.hypot(s*12.6-p.pos.x,p.pos.z)>4.8;i++){go();g.tick(1);}I.b1=true;I.b1Down=true;for(let k=0;k<90&&p.action!=='dunk';k++){go();g.tick(1);if(p.queue||p.appr||p.action)I.b1Down=false;}I.b1=I.b1Down=false;
+ const ge=p.A.body.m0.geometry,Q=ge.attributes.position.array,J=ge.attributes.skinIndex.array,W=ge.attributes.skinWeight.array,N=ge.attributes.position.count;const dom=[];for(let i=0;i<N;i++){let m=0,b=0;for(let j=0;j<4;j++)if(W[i*4+j]>m){m=W[i*4+j];b=J[i*4+j];}if(b===9||b===13||b>=24)dom.push([i,b]);}
+ const out=[];for(let t=0;t<260;t++){g.tick(1);if(g.S.phase==='replay')g.S.replay.t=99;if(p.action!=='hang'){if(out.length)break;continue;}const d=p.dunk;if(!d||!d.rd)continue;const M=p.A.body.sk.data,F={};let pen=0,pb=0;for(const [i,b] of dom){const h=b===9||b>=24&&b<34?0:1;if(!(d.two||h===d.hand))continue;let x=0,y=0,z=0,w=0;for(let j=0;j<4;j++){const q=W[i*4+j];if(!q)continue;const m=J[i*4+j]*16;x+=q*(M[m]*Q[i*3]+M[m+4]*Q[i*3+1]+M[m+8]*Q[i*3+2]+M[m+12]);y+=q*(M[m+1]*Q[i*3]+M[m+5]*Q[i*3+1]+M[m+9]*Q[i*3+2]+M[m+13]);z+=q*(M[m+2]*Q[i*3]+M[m+6]*Q[i*3+1]+M[m+10]*Q[i*3+2]+M[m+14]);w+=q;}const r=d.rd(x/w,y/w,z/w);const f=b<24?'掌'+h:h+'指'+((b-24-h*10)>>1);F[f]=Math.min(F[f]??9,r);if(-r>pen){pen=-r;pb=b;}}out.push([+d.t.toFixed(2),+(pen*100).toFixed(1),pb,Object.entries(F).map(([k,v])=>k+':'+(v*100).toFixed(1)).join(' ')]);}
+ return {hk:P.dunk&&P.dunk.hk,n:out.length,max:Math.max(0,...out.map(o=>o[1])),s:out.filter((_,i)=>i%12===0)};}'''
+async def main():
+    async with G(q='manual&fast&pr=.3&botinput&norender', size=(300, 200)) as g:
+        for n in [int(x) for x in sys.argv[2].split(',')]:
+            r = await g.ev(JS, [n, sys.argv[1]]); print(n, '吊', r['n'], '格 最深插進', r['max'], '公分'); [print('   ', *x) for x in r['s'][:7]]
+asyncio.run(main())

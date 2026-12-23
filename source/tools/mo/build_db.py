@@ -45,7 +45,7 @@ def main():
     for p in ('013_018pickle_run_3', '013_018pickle_run2_3', 'pick2run_3', 'lrun_1', 'pick2rrun_2', '040_018pickle_rturnover_30', 'llegturn_35', '044_006pickle_lleg_2', '045_017pickle_lleg_008', 'pick2back_7'): c = sm(p); add(p, c, smcal(), sets='D', ev=[tuple(int(x) if not isinstance(x, str) else x for x in e) for e in sm_events(c)])
     F('102_29', 'H'); add('102_20h', cmu('102_20'), cal_of('102_20'), 0, 92, 'H'); add('06_02h', cmu('06_02'), cal_of('06_02'), 0, 82, 'H'); crouch(ALL[-1]['c'], .06, 3); add('06_03h', cmu('06_03'), cal_of('06_03'), 0, 62, 'H'); crouch(ALL[-1]['c'], .06, 3)
     import actions; actions.build(add, cmu, cal_of, sm, smcal); import sig; sig.build(ALL)
-    import ambient; ambient.build(add, cmu, cal_of); sig.desk(ALL)
+    import ambient; ambient.build(add, cmu, cal_of); sig.desk(ALL); import ui; ui.build(ALL)
     add('lg1', cmu('102_17'), cal_of('102_17'), sets='M', ev=[(32, 'L', 41, 'L'), (51, 'L', 60, 'R'), (73, 'R', 81, 'R')])   # 跑動胯下：同一段動作，球提早從兩腿張開時穿過
     # crossover：腳步取自真人側切／生成的低姿勢變向，手與球依照教學重編（先往持球手那側騙、壓低、球過膝蓋以下、外側腳蹬出去）
     def mv(name, src, a, b, fn, ev, mir=False, **kw):
@@ -71,7 +71,10 @@ def main():
     mv3('poI', 'iPost', 96, 188, lambda o: author.post(o, False), [(4, 'R', 14, 'R'), (25, 'R', 35, 'R')])
     # 後撤步：真人往前跳步倒著放（騰空是拋物線，倒放一樣自然），落地就是蹲低準備投籃
     c = cmu('16_06'); cr = Clip('16_06', 60, c.D[::-1].copy(), c.hips[::-1].copy()); cr.src = c.src; cr.J = {k: v[::-1].copy() for k, v in c.J.items()}; add('sb1', cr, cal_of('16_06'), 40, 112, sets='M', ev=[(47, 'R', 76, 'R')], info=dict(off=55, land=78), minc=6)
-    write()
+    import pickle; pickle.dump(ALL, open('/tmp/all.pkl', 'wb'))   # 以上是比賽動作；肢體語言常常要調，另外接著做（gestbuild.py 可以只重做後半段）
+    extra(); write()
+def extra():
+    import real; real.build(ALL, add); import gest; gest.build(ALL)
 def ctype(e, r, a, k, h):   # 換手方式：x 體前、l 胯下、b 背後、s 轉身
     if e['name'] in ('102_11', '102_12', '102_15'): return 's'
     if 'pick2back' in e['name']: return 'b'
@@ -106,4 +109,7 @@ def write():
     for m in meta: t[m['t']] += m['l'] / 30
     print({k: round(v, 1) for k, v in t.items()})
 if __name__ == '__main__':
-    import build_db; build_db.main()
+    import build_db
+    if '--gest' in sys.argv:
+        import pickle; build_db.ALL[:] = pickle.load(open('/tmp/all.pkl', 'rb')); build_db.extra(); build_db.write()
+    else: build_db.main()

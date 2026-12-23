@@ -8,9 +8,9 @@ SRC = '/home/claude/ext/tts/out'; OUT = '/home/claude/work/game/assets/'; SR = 2
 SIDE = set(K) | {'wow', 'tie', 'close', 'back', 'fill', 'swing', 'lead', 'run', 'ten', 'hot'}   # 接話、比數變化
 LV = {'c': -20.0, 't': -18.8, 'm': -18.0, 'x': -15.5}
 CTX = {k: c for k, c, _ in TALK}
-def lines(v): return base_lines() + [x for p in talk_lines(v) for x in p]
+def lines(v): return list({x[0]: x for x in base_lines() + [x for p in talk_lines(v) for x in p]}.values())
 def part(k):
-    if k[0] == 'T': return 'd' if k[1] in 'by' else 'd' if CTX[k[1:].split('.')[0]] in D_CTX else 'e'
+    if k[0] == 'T': return 'd' if k[1] in 'byk' else 'd' if CTX[k[1:].split('.')[0]] in D_CTX else 'e'
     if k.split(':')[0] in WHO or k.startswith('up') and k[2].isdigit(): return 'w'
     b = k.split(':')[0].split('.')[0].rsplit('_t', 1)[0]; return 't' if k.startswith('tut') else 's' if b in SIDE else 'n' if ':' in k else 'g'
 def trim(x, th=-40):

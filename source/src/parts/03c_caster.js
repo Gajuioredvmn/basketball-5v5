@@ -37,11 +37,23 @@ const later = (s, fn) => CA.fx.push([CA.t + s, fn]);
 const clipDur = (v, k) => { const c = voFind(v, k); return c ? c.c[2] / 1000 : 0.4 + (VTXT[k] || '').length * 0.165; };
 function subtitle(v, t, sec) { const el = $('sub'), c = CREW[v]; el.textContent = t; if (c && VO.side.length) { const b = document.createElement('b'); b.textContent = c[0]; b.style.color = c[1]; el.prepend(b); } el.className = 'show'; clearTimeout(say.t); say.t = setTimeout(() => { if (S.tut && S.tut.text) el.textContent = S.tut.text; else el.className = ''; }, sec * 1000); }
 function hush(v, t = 0.07) { const s = SP[v]; if (s && s.h && s.end > CA.t) voice.stop(s.h, t); SP[v] = null; }
+// 被打斷時自然收口：在接下來 hi 秒內找說話的停頓（音量最小的地方）收住；duck＝先壓低到幾成（別人疊上來講）。回傳還要幾秒才安靜
+function soften(v, hi = 0.9, duck = 0.5) {
+  const s = speaking(v); if (!s) { SP[v] = null; return 0; } const left = s.end - CA.t; if (left < 0.22) return left; const E = s.h && s.h.env, i0 = Math.round((CA.t - s.t0) * 40); let cut = Math.min(left, hi * 0.6), b = 1e9;
+  if (E) { const n = Math.min(Math.round(hi * 40), E.length - i0 - 1); for (let i = 3; i <= n; i++) { const e = ((E[i0 + i - 1] || 0) + 2 * (E[i0 + i] || 0) + (E[i0 + i + 1] || 0)) / 4, c = e + i / n * 0.12; if (c < b) { b = c; cut = i / 40; } if (e < 0.05) break; } }
+  if (s.h) voice.fade(s.h, duck, cut); s.end = CA.t + cut; s.off = true; if (window.__cast) window.__cast.push([CA.t, v, '~~', cut, '（收口）']); return cut;
+}
+const linkKey = (k, v) => { const L = ((TD.K && TD.K[k] || {})[v] || []).map((t, i) => `Tk_${k}.${i}`).filter(x => (voFind(v, x) || !VO.any) && x !== linkKey[k + v]); if (!L.length) return null; return linkKey[k + v] = pick(L); };
+// 接下來大概有幾秒比較平靜、可以聊天：快出手、快攻、球在空中時先不開口，才不會講到一半一直被切斷
+function lull() {
+  const ph = S.phase; if (ph !== 'live') return ph === 'dead' ? (S.next && S.next.live ? 5 : 8) : ph === 'ft' ? 3.6 : ph === 'inbound' ? 5.5 : 30; if (!['held', 'pass'].includes(ball.state)) return 0; const h = ball.holder, o = h || (ball.pass && ball.pass.to); if (!o) return 0; const d = distB(o), bx = basketX(o.team), tv = o.vel.x * Math.sign(bx - o.pos.x);
+  if (!S.fc) return tv > 5 && opp(o).filter(q => Math.abs(q.pos.x - bx) < Math.abs(o.pos.x - bx)).length < 3 ? 0.8 : 6; if (S.shotClock < 7) return 0.5; if (o.post || (h && h.drib && speedOf(h) > 2.8 && d < 8)) return 0.3; return clamp((S.shotClock - 8) * 0.42, 0.8, 5.5) * (d < 4.5 ? 0.4 : 1);
+}
 function utter(v, key, o = {}) {
   const c = voFind(v, key), txt = o.txt || VTXT[key] || '', dur = clipDur(v, key); hush(v, 0.05); let h = null; if (c && SET.voice && !muted && (!MANUAL || params.has('vo'))) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]), o.gain || 1, CREW[v][2]);
   SP[v] = { key, h, t0: CA.t, end: CA.t + dur, dur }; if (!CA.duck) { CA.duck = 1; voice.duck(true); } if (o.sub !== false) { subtitle(v, txt, dur + 0.5); (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} [${v}] ${txt}`); } if (window.__cast) window.__cast.push([CA.t, v, key, dur, txt || '♪' + key]); return dur;
 }
-function castReset() { for (const v in SP) hush(v); CA.cur = null; CA.q.length = CA.fx.length = 0; CA.cd = {}; CA.free = CA.t; CA.duck = 0; TK.d = null; TK.last = {}; voice.duck(false); }
+function castReset() { for (const v in SP) hush(v); CA.cur = null; CA.q.length = CA.fx.length = 0; CA.cd = {}; CA.free = CA.t; CA.duck = 0; CA.hold = 0; TK.d = null; TK.last = {}; voice.duck(false); }
 function cast(list, o = {}) {
   if ($('title').classList.contains('show') || (o.pr != null && Math.random() > o.pr) || ((o.pri || 1) < 3 && ['timeout', 'break', 'over', 'intro', 'replay'].includes(S.phase))) return null;
   if (o.cd) { const c = o.cdk || list[0]; if ((CA.cd[c] || 0) > CA.t) return null; CA.cd[c] = CA.t + o.cd; }
@@ -70,35 +82,36 @@ function talk(ctx, o = {}) {
   if (!VO.side.length || (TK.d && (o.pri || 0) <= TK.pri && !TK.until) || (o.pr != null && Math.random() > o.pr) || $('title').classList.contains('show')) return false;
   const L = []; for (const c of [].concat(ctx)) for (const d of TALKS[c] || []) if (CA.t - (TK.last[d.id] ?? -1e9) > (o.gap ?? 200) && talkable(d) && !(o.max && talkDur(d) > o.max) && !(o.id && d.id !== o.id)) L.push(d);
   if (!L.length) return false; const nw = L.filter(d => !TK.seen.includes(d.id)), d = nw.length ? pick(nw) : L.sort((a, b) => TK.seen.lastIndexOf(a.id) - TK.seen.lastIndexOf(b.id))[0];
-  if (TK.d) for (const v in SP) { const q = speaking(v); if (q && q.key.startsWith('T' + TK.d.id + '.')) hush(v, 0.18); }
-  TK.seen.push(d.id); if (TK.seen.length > 100) TK.seen.shift(); store.set('tkseen', TK.seen); TK.last[d.id] = CA.t; Object.assign(TK, { d, i: 0, at: CA.t + (o.wait ?? 0.12), end: 0, v: null, cut: 0, until: 0, rep: -1, pri: o.pri || 0, ok: o.ok || null, then: o.then || null }); return true;
+  if (TK.d) for (const v in SP) { const q = speaking(v); if (q && q.key.startsWith('T' + TK.d.id + '.')) soften(v, 0.8, 0.4); }
+  TK.seen.push(d.id); if (TK.seen.length > 100) TK.seen.shift(); store.set('tkseen', TK.seen); TK.last[d.id] = CA.t; Object.assign(TK, { d, i: 0, at: CA.t + (o.wait ?? 0.12), end: 0, v: null, cut: 0, until: 0, rep: -1, pri: o.pri || 0, ok: o.ok || null, then: o.then || null, redo: 0, w0: 0, cutT: 0 }); return true;
 }
 function endTalk() { const f = TK.then, done = TK.d && TK.i >= TK.d.t.length; TK.d = null; TK.v = null; TK.until = 0; TK.then = null; CA.free = CA.t; if (f && done) f(); }
-function cutTalk() { // 主播插進來：正在講的人收聲；沒講到一半的那句等一下重講，否則接下一句
-  const T = TK; for (const v of VO.side.concat('A')) { const s = speaking(v); if (!s || !s.key.startsWith('T' + T.d.id + '.')) continue; if (v === T.v && (CA.t - s.t0) / s.dur < 0.55 && T.rep !== T.i) { T.rep = T.i; T.i--; } hush(v, v === 'A' ? 0.06 : 0.26); }
-  const nx = T.d.t[T.i]; T.v = null; T.until = CA.t + 8.5; if (++T.cut > 2 || !nx || nx[1] || VTXT[nx[2]].length < 8 || LAUGH.test(VTXT[nx[2]])) endTalk();
+function cutTalk(n) { // 主播插進來：來賓聲音壓低、講到停頓才收；主播自己在聊的話也等這半句講完。沒講完的那句等一下接回去重講。回傳主播要等幾秒才開口
+  const T = TK; let w = 0; for (const v of ['A', 'C', 'D']) { const s = speaking(v); if (!s || s.off || !s.key.startsWith('T' + T.d.id + '.')) continue; if (v === T.v && (CA.t - s.t0) / s.dur < 0.6 && T.rep !== T.i) { T.rep = T.i; T.i--; T.redo = 1; } const c = soften(v, v === 'A' ? (n.pri >= 6 ? 0.25 : 0.42) : 1.0, v === 'A' ? 1 : 0.45); if (v === 'A') w = c; else if (n.pri < 6 && Math.random() < 0.4) { const k = linkKey('in', v); if (k) later(c + 0.04, () => { if (!speaking(v)) utter(v, k, { gain: 0.6, sub: false }); }); } }
+  const nx = T.d.t[T.i]; T.v = null; T.cutT = CA.t; T.until = CA.t + 13; if (++T.cut > 3 || !nx || (nx[1] && !T.redo) || VTXT[nx[2]].length < 6 || LAUGH.test(VTXT[nx[2]])) endTalk(); return w;
 }
 function talkTick() {
   const T = TK; if (!T.d) return; if (T.ok && !T.ok()) { if (!speaking(T.v || 'A') || CA.t > T.end) endTalk(); return; }
-  if (T.until) { if (CA.t > T.until) { endTalk(); return; } if (CA.cur || CA.q.length || anyone() || CA.t - CA.free < 0.5 || ball.state === 'shot') return; T.until = 0; T.at = CA.t + rand(0.05, 0.3); }
+  if (T.until) { if (CA.t > T.until) { endTalk(); return; } if (CA.cur || CA.q.length || anyone() || CA.t - CA.free < 0.45 || ball.state === 'shot' || lull() < 2.2) return; T.until = 0; T.w0 = 0; T.at = CA.t + rand(0.05, 0.3); const nx = T.d.t[T.i]; if (nx && (T.redo || CA.t - T.cutT > 5) && Math.random() < 0.85) { const v = nx[0] !== 'A' && Math.random() < 0.35 ? 'A' : nx[0], k = linkKey('bk', v); if (k) T.at = CA.t + utter(v, k) + 0.05; } T.redo = 0; }
   if (CA.t < T.at || CA.cur) return; if (T.i >= T.d.t.length) { endTalk(); return; }
-  const [v, , k] = T.d.t[T.i], s = speaking(v); if (s) { T.at = s.end + 0.06; return; } const dur = utter(v, k), nx = T.d.t[++T.i], o = ['A', 'C', 'D'].filter(x => x !== v && (!nx || x !== nx[0])); T.v = v; T.end = CA.t + dur; T.at = T.end + (nx ? nx[1] ? -Math.min(0.32, dur * 0.16) : rand(0.03, 0.24) : 0.1);
+  const [v, , k] = T.d.t[T.i], s = speaking(v); if (s) { T.at = s.end + 0.06; return; } if (T.d.ctx[0] !== 'a' && clipDur(v, k) * 0.75 > lull()) { T.w0 = T.w0 || CA.t; if (CA.t - T.w0 > 11) endTalk(); else T.at = CA.t + 0.12; return; } if (T.w0 && CA.t - T.w0 > 3.5 && T.i > 0) { T.w0 = 0; const l = Math.random() < 0.6 && linkKey('bk', v); if (l) { T.at = CA.t + utter(v, l) + 0.05; return; } } T.w0 = 0; const dur = utter(v, k), nx = T.d.t[++T.i], o = ['A', 'C', 'D'].filter(x => x !== v && (!nx || x !== nx[0])); T.v = v; T.end = CA.t + dur; T.at = T.end + (nx ? nx[1] ? -Math.min(0.32, dur * 0.16) : rand(0.03, 0.24) : 0.1);
   if (LAUGH.test(VTXT[k])) { if (o.length && Math.random() < 0.7) later(rand(0.12, 0.35), () => backch(pick(o), true)); } else if (dur > 2 && o.length && Math.random() < 0.36) later(dur * rand(0.55, 0.86), () => backch(pick(o), false));
 }
 function castTick(dt) {
   if (S.paused) { if (CA.cur || TK.d || anyone()) { for (const v in SP) hush(v); CA.cur = null; CA.q.length = CA.fx.length = 0; TK.d = null; } return; }
   CA.t += S.slowmo > 0 && !MANUAL ? dt / 0.4 : dt;   // 慢動作時語音照正常速度播
   for (let i = CA.fx.length - 1; i >= 0; i--) if (CA.t >= CA.fx[i][0]) CA.fx.splice(i, 1)[0][1]();
+  if (CA.t < (CA.hold || 0)) return;   // 等前一個人收完口
   const Q = CA.q; for (let i = Q.length - 1; i >= 0; i--) if (CA.t - Q[i].t0 > Q[i].ttl) Q.splice(i, 1);
   const c = CA.cur; let n = null; for (const L of Q) if (!n || L.pri > n.pri) n = L;
   if (c) {
     const left = c.end - CA.t, done = left <= (c.L.o.then ? 0.1 : 0);
     if (done) { CA.cur = null; CA.free = CA.t; for (const x of c.L.o.then || []) if (typeof x === 'function') x(); else cast(x[0], x[1]); return; }
-    if (n && n.pri > c.pri && left > 0.28) { hush(c.v); CA.cur = null; CA.free = CA.t - 9; if (window.__cast) window.__cast.push([CA.t, c.v, '--', 0, '（被打斷）']); } else return;
+    if (n && n.pri > c.pri && left > 0.28) { const w = soften(c.v, n.pri >= 6 ? 0.24 : 0.4, 1); CA.cur = null; CA.free = CA.t - 9; n.ttl += w; CA.hold = CA.t + w; if (window.__cast) window.__cast.push([CA.t, c.v, '--', 0, '（被打斷）']); } else return;
   }
   if (CA.duck && !anyone() && !Q.length && CA.t - CA.free > 0.35 && (!TK.d || TK.until)) { CA.duck = 0; voice.duck(false); }
   const T = TK.d && !TK.until; if (!n) { talkTick(); return; }
-  if (T) { const mid = CA.t < TK.end - 0.12; if (n.pri < 3 || n.o.ins) { if (n.pri < 3 || mid) { talkTick(); return; } } else cutTalk(); } // 聊天中：小事不插嘴；罰球進不進在句子中間插一句；大事直接打斷
+  if (T) { const mid = CA.t < TK.end - 0.12; if (n.pri < 3 || n.o.ins) { if (n.pri < 3 || mid) { talkTick(); return; } } else { const s = ['C', 'D', 'A'].map(speaking).find(x => x && !x.off && x.key.startsWith('T' + TK.d.id + '.')); if (n.pri <= 4 && s && s.end - CA.t < 0.95) return; /* 快講完了，讓他講完 */ let w = cutTalk(n); if (n.pri < 6 && /^(drive|fast|stl|int|oreb|shook|post)/.test(n.list[0]) && Math.random() < 0.5) { const k = linkKey('in', 'A'); if (k) { later(w, () => utter('A', k)); w += clipDur('A', k) + 0.02; } } if (w > 0.03) { n.ttl += w + 0.1; CA.hold = CA.t + w; return; } } } // 聊天中：小事不插嘴；罰球進不進在句子中間插一句；大事直接打斷
   const idle = CA.t - CA.free; if (!T && (idle < (n.pri <= 1 ? 0.8 : n.pri === 2 ? 0.35 : 0) || (n.pri <= 2 && CA.t - n.t0 < 0.1))) return;
   Q.splice(Q.indexOf(n), 1); if (!castStart(n)) for (const x of n.o.then || []) if (typeof x === 'function') x();
 }
@@ -137,8 +150,8 @@ function pbpDunk(p, made, oop) {
   PB.shot = null; if (!made) { cast(['dmiss'], { pri: 5, ttl: 0.8, yell: 'no' }); return; } const st = p.dunk && VVAR['d_' + p.dunk.style] ? 'd_' + p.dunk.style : null;
   cast(oop ? ['oop'] : st ? [st, st, 'dunk:p'] : ['dunk:p'], { p, pri: 6, ttl: 0.8, yell: 'wow', ypr: 1, then: [Math.random() < 0.3 ? NAMED1('C', 'cwow', p) : pbpAfter(p, oop ? 'aoop' : 'adunk', 0.8, { side: ['kd', 'wow'] })] });
 }
-function pbpBlock(q) { PB.shot = null; cast(['blk:p', 'blk:p', 'blk'], { p: q, pri: 6, ttl: 0.6, yell: 'wow', ypr: 0.8, then: [pbpAfter(null, 'ablk', 0.55, { side: ['kb', 'wow'] })] }); }
-function pbpSteal(q, pass) { cast(pass ? ['int', 'stl:p'] : ['stl:p', 'stl:p', 'stl'], { p: q, pri: 5, ttl: 0.7, then: [pbpAfter(null, pass ? ['ato', 'astl'] : 'astl', 0.4, { side: Math.random() < 0.5 ? ['ks'] : null })] }); }
+function pbpBlock(q) { faceEvent('block', q, { on: ball.shot && ball.shot.shooter }); PB.shot = null; cast(['blk:p', 'blk:p', 'blk'], { p: q, pri: 6, ttl: 0.6, yell: 'wow', ypr: 0.8, then: [pbpAfter(null, 'ablk', 0.55, { side: ['kb', 'wow'] })] }); }
+function pbpSteal(q, pass) { faceEvent('steal', q, { on: ball.pass ? ball.pass.from : ball.holder }); cast(pass ? ['int', 'stl:p'] : ['stl:p', 'stl:p', 'stl'], { p: q, pri: 5, ttl: 0.7, then: [pbpAfter(null, pass ? ['ato', 'astl'] : 'astl', 0.4, { side: Math.random() < 0.5 ? ['ks'] : null })] }); }
 function pbpRebound(p, off) { if (PB.shot) pbpMiss(); if (off) cast(['oreb:p', 'oreb:p', 'oreb'], { p, pri: 4, ttl: 1.3, pr: 0.9, then: [pbpAfter(null, 'aoreb', 0.3, { side: Math.random() < 0.3 ? ['ko'] : null })] }); else cast(['reb:p', 'reb:p', 'reb'], { p, pri: 4, ttl: 1.3, pr: 0.7 }); }
 function pbpFoul(def, kind, bonus) {
   const n = def.st.pf, type = { shoot: ['fshot'], charge: ['foff'], reach: ['freach'], loose: ['floose'], block: ['fblock'] }[kind] || ['freach'], tk = CHAT('afoul', 0.55, { side: ['kf'] }), then = n >= 6 ? [[['f6'], { pri: 4, ttl: 2 }]] : [[['foul:p'], { p: def, pri: 4.5, ttl: 1, pr: 0.7, then: n === 5 ? [[['f5'], { pri: 3, ttl: 3, then: [CHAT('af5', 0.8)] }]] : n === 4 ? [NAMED1('D', 'dfoul', def, 0.8)] : bonus ? [[['bonus'], { pri: 3, ttl: 3 }]] : [tk] }]];
@@ -155,7 +168,7 @@ function pbpCatch(p, d) { // 傳球接到：偶爾報名字，空檔時喊空檔
   cast(Math.random() < 0.72 ? ['to:p'] : ['swing'], { p, pri: 1, ttl: 0.2, pr: S.fc ? 0.36 : 0.12, cd: 3.2, cdk: 'to' });
 }
 function pbpMiss() { // 沒進（籃外空心另外喊）
-  const q = PB.shot, p = q.shooter; q.said = true; PB.shot = null; PB.hot[p.name] = 0; if (q.kind !== 'ft') PB.cold++; const tight = q.three && Math.random() < 0.5 || S.clutch;
+  const q = PB.shot, p = q.shooter; q.said = true; PB.shot = null; PB.hot[p.name] = 0; faceEvent(q.kind === 'ft' ? 'ft' : 'miss', p, { made: false }); if (q.kind !== 'ft') PB.cold++; const tight = q.three && Math.random() < 0.5 || S.clutch;
   if (q.kind === 'ft') cast(['ftout'], { pri: 5, ttl: 0.6, pr: 0.9, yell: 'no', ypr: 0.35, then: [CHAT('ftmiss', 0.3)] }); else cast([q.kind === 'jump' && !ball.rimTouched && ball.boardT < -0.8 ? 'air' : 'miss'], { pri: 5, ttl: 0.5, pr: 0.85, yell: tight ? 'no' : null, ypr: 0.5, then: [CHAT('amiss', 0.16)] });
 }
 // 半場陣地、沒什麼大事的時候：三個人聊天。依比分、時間、戰術、誰拿球挑話題；偶爾由主播報一下比數

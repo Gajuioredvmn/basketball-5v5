@@ -22,9 +22,10 @@ export class MoDB {
     const kc = this.K[t < .5 ? i : j]; o.c0 = mir ? kc >> 1 & 1 : kc & 1; o.c1 = mir ? kc & 1 : kc >> 1 & 1; return o;
   }
   // 動作片段裡的球：根座標位置與左右手持球比重
-  ball(f, mir, o) { const c = this.clips[this.cid[f | 0]]; if (c.b == null) { o.wl = o.wr = 0; return o; } const i = clamp(Math.floor(f) - c.s, 0, c.l - 1), j = Math.min(i + 1, c.l - 1), t = clamp(f - c.s - i), a = (c.b + i) * 3, b = (c.b + j) * 3, B_ = this.BL, sg = mir ? -1 : 1; o.x = (B_[a] * (1-t) + B_[b] * t) / 4000 * sg; o.y = (B_[a+1] * (1-t) + B_[b+1] * t) / 4000; o.z = (B_[a+2] * (1-t) + B_[b+2] * t) / 4000; const w = this.WB[c.b + (t < .5 ? i : j)], l = (w & 15) / 15, r = (w >> 4) / 15; o.wl = mir ? r : l; o.wr = mir ? l : r; return o; }
+  ball(f, mir, o) { const c = this.clips[this.cid[f | 0]]; if (c.b == null) { o.wl = o.wr = 0; return o; } const i = clamp(Math.floor(f) - c.s, 0, c.l - 1), j = Math.min(i + 1, c.l - 1), wi = this.WB[c.b + i], wj = this.WB[c.b + j], t0 = clamp(f - c.s - i), t = wi && !wj ? 0 : wj && !wi ? 1 : t0, a = (c.b + i) * 3, b = (c.b + j) * 3, B_ = this.BL, sg = mir ? -1 : 1; o.x = (B_[a] * (1-t) + B_[b] * t) / 4000 * sg; o.y = (B_[a+1] * (1-t) + B_[b+1] * t) / 4000; o.z = (B_[a+2] * (1-t) + B_[b+2] * t) / 4000; const w = t0 < .5 ? wi : wj, l = (w & 15) / 15, r = (w >> 4) / 15; o.wl = mir ? r : l; o.wr = mir ? l : r; return o; }
   // 任一格的手心位置（根座標）；h：0 左 1 右
   palmAt(i, mir, h, o) { const { X, C, W } = this, w = i * 21 + ((h ^ (mir ? 1 : 0)) ? 18 : 15), dx = W[w] - X[i*C+69] / 2000, dz = W[w+2] - X[i*C+70] / 2000, a = X[i*C+71] / 10000, c = Math.cos(a), s = Math.sin(a); o[0] = (c * dx - s * dz) * (mir ? -1 : 1); o[1] = W[w+1]; o[2] = s * dx + c * dz; return o; }
+  palmLerp(f, mir, h, o) { const c = this.clips[this.cid[clamp(f | 0, 0, this.N - 1)]], i = clamp(Math.floor(f), c.s, c.e - 1), j = Math.min(i + 1, c.e - 1), t = clamp(f - i); this.palmAt(i, mir, h, o); if (t > 0 && j > i) { const x = o[0], y = o[1], z = o[2]; this.palmAt(j, mir, h, o); o[0] = x + (o[0] - x) * t; o[1] = y + (o[1] - y) * t; o[2] = z + (o[2] - z) * t; } return o; }
   // 從 i 到 j 的根位移（以 i 的方向為準）
   rootDelta(i, j, mir, o) { const { X, C } = this, dx = (X[j*C+69] - X[i*C+69]) / 2000, dz = (X[j*C+70] - X[i*C+70]) / 2000, a = X[i*C+71] / 10000, c = Math.cos(a), s = Math.sin(a), g = mir ? -1 : 1; o.x = (c * dx - s * dz) * g; o.z = s * dx + c * dz; o.yaw = wrap(X[j*C+71] / 10000 - a) * g; return o; }
   prep() {
@@ -33,6 +34,8 @@ export class MoDB {
       for (let k = 1; k < NB; k++) { const p = PARENT[k]; qmul(D, k*4, D, p*4, o.L, k*4); qrot(T, 0, D, p*4, OFF[k*3], OFF[k*3+1], OFF[k*3+2]); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; }
       const w = i * 21, put = (s, k) => { W[w+s] = P[k*3]; W[w+s+1] = P[k*3+1]; W[w+s+2] = P[k*3+2]; }; put(0, 0); put(3, B.LFoot); put(6, B.RFoot); put(9, B.LToe); put(12, B.RToe);
       qrot(T, 0, D, B.LHand*4, .085, -.02, .01); for (let a = 0; a < 3; a++) W[w+15+a] = P[B.LHand*3+a] + T[a]; qrot(T, 0, D, B.RHand*4, -.085, -.02, .01); for (let a = 0; a < 3; a++) W[w+18+a] = P[B.RHand*3+a] + T[a]; }
+    // 每一格：兩腳「再過幾格踩地」「離地幾格了」（0＝正踩著）
+    const tc = this.tc = new Uint8Array(N * 2), tl = this.tl = new Uint8Array(N * 2); for (const c of this.clips) for (let h = 0; h < 2; h++) { let n = 60; for (let i = c.e - 1; i >= c.s; i--) { n = this.K[i] >> h & 1 ? 0 : Math.min(60, n + 1); tc[i*2+h] = n; } n = 60; for (let i = c.s; i < c.e; i++) { n = this.K[i] >> h & 1 ? 0 : Math.min(60, n + 1); tl[i*2+h] = n; } }
     // 球的狀態：0 無、1 左手、2 右手、3 飛行；bh＝球在（或正要到）哪隻手；ph＝節奏角度
     const bs = this.bs = new Uint8Array(N), bh = this.bh = new Uint8Array(N), ph = this.ph = new Float32Array(N), be = this.be = new Int16Array(N).fill(-1), xs = this.xs = new Uint8Array(N); // xs：接下來會換手
     for (const c of this.clips) { if (!c.ev) continue; const hid = s => s === 'L' ? 1 : 2, V = c.ev; const fill = (a, b, fn) => { for (let i = Math.max(c.s, Math.ceil(c.s + a)); i < Math.min(c.e, c.s + b); i++) fn(i); };

@@ -49,9 +49,10 @@ export const sfx = {
   dribble(v = 1) { ball(v); },
   bounce(v = 1) { ball(0.85 * v); },
   catch(v = 1) { if (ctx && SB.t1) play(pick(['t1', 't2', 't3', 't4', 't5']), 0.3 * v, rnd(0.92, 1.1), master, true); },
-  rim(v = 1) { [620, 1530, 2390, 3400].forEach((f, i) => tone(f, 0.35 - i * 0.06, 'sine', 0.13 * v / (i + 1))); noise(0.06, 'highpass', 2000, 1, 0.15 * v); },
+  rim(v = 1) { if (ctx && SB.r1) { play(pick(['r1', 'r2', 'r3']), 0.2 + 0.42 * v, rnd(0.94, 1.07), master, true); return; } [620, 1530, 2390, 3400].forEach((f, i) => tone(f, 0.35 - i * 0.06, 'sine', 0.13 * v / (i + 1))); noise(0.06, 'highpass', 2000, 1, 0.15 * v); },
   board(v = 1) { noise(0.12, 'lowpass', 500, 1, 0.55 * v); tone(150, 0.1, 'triangle', 0.25 * v, 0, 0.7); },
-  swish() { noise(0.28, 'bandpass', 3200, 0.8, 0.5); noise(0.18, 'bandpass', 5200, 1, 0.25, 0.05); },
+  // 刷網：真的空心進籃錄音；k = clean 空心、rim 擦框進、dunk 灌籃（網子整個被扯下去再甩起來）
+  swish(k = 'clean') { if (ctx && SB.n1) { const d = k === 'dunk'; play(d ? 'nd' : k === 'rim' ? 'n3' : pick(['n1', 'n1', 'n2']), d ? 0.62 : k === 'rim' ? 0.42 : 0.78, rnd(0.95, 1.05), master, true); return; } noise(0.28, 'bandpass', 3200, 0.8, 0.5); noise(0.18, 'bandpass', 5200, 1, 0.25, 0.05); },
   buzzer() { if (!ctx) return; if (SB.bz) { play('bz', 0.75, 1, master); return; } tone(196, 1.2, 'square', 0.12); tone(233, 1.2, 'square', 0.09); },
   whistle() { if (!ctx) return; const o = ctx.createOscillator(); o.frequency.value = 2700 + RD() * 450; const l = ctx.createOscillator(); l.frequency.value = 38; const lg = ctx.createGain(); lg.gain.value = 180; l.connect(lg); lg.connect(o.frequency); const g = ctx.createGain(); const t = now(); g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.18, t + 0.03); g.gain.setValueAtTime(0.18, t + 0.38); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); o.connect(g); g.connect(master); g.connect(hall); o.start(t); l.start(t); o.stop(t + 0.55); l.stop(t + 0.55); },
   steal() { noise(0.08, 'bandpass', 1500, 2, 0.3); sfx.catch(1.4); },
@@ -61,25 +62,34 @@ export const sfx = {
 let squeakT = 0;
 sfx.squeak = (v = 1) => { if (!ctx || now() - squeakT < 0.12) return; squeakT = now(); if (SB.q1) { play('q' + (1 + (RD() * 7 | 0)), 0.2 * v, rnd(0.9, 1.18), master, true); return; } const f = 2600 + RD() * 1200; tone(f, 0.07, 'sine', 0.06 * v, 0, 1.25); noise(0.05, 'bandpass', f, 6, 0.08 * v); };
 // 主場觀眾齊喊「防守！」＋兩下拍手；喊加油
+sfx.slap = () => { if (!ctx) return; for (let i = 0; i < 2; i++) noise(0.035, 'bandpass', 1700 + i * 700, 0.9, 0.16, ctx.currentTime + i * 0.009); };
 sfx.chant = () => { if (!ctx) return; const clap = t0 => { for (let i = 0; i < 3; i++) noise(0.05, 'bandpass', 1500 + i * 500, 0.9, 0.09, t0 + i * 0.012); }; if (SB.def) { play('def', 0.5, rnd(0.98, 1.02), crowdBus); clap(0.86); clap(1.1); return; } for (const [t0, f] of [[0, 330], [0.32, 262]]) { noise(0.24, 'bandpass', f * 2.2, 1.5, 0.22, t0); noise(0.22, 'bandpass', f * 4.1, 2, 0.1, t0); tone(f, 0.22, 'sawtooth', 0.025, t0); } clap(0.62); clap(0.82); };
 sfx.goTeam = () => { if (ctx) crowd(['go', 'tpe'], 0.5); };
 // 完美出手的提示音：短而亮的一聲
 sfx.perfect = () => { tone(1568, 0.16, 'sine', 0.13, 0); tone(2349, 0.22, 'sine', 0.1, 0.045); tone(3136, 0.12, 'triangle', 0.035, 0.045); };
-sfx.slam = () => { tone(60, 0.35, 'sine', 0.6, 0, 0.5); noise(0.18, 'lowpass', 300, 1, 0.5); };
+// 灌籃：手拍在鐵框上、籃框彈回來抖幾下、低沉的一聲
+sfx.slam = (v = 1) => { if (ctx && SB.slam) { play('slam', 0.95 * v, rnd(0.95, 1.05), master, true); return; } tone(60, 0.35, 'sine', 0.6, 0, 0.5); noise(0.18, 'lowpass', 300, 1, 0.5); };
+// 水墨定格：起跳前的吸氣風聲、定格那一記大鼓
+sfx.whoosh = () => { if (ctx) play('whs', 0.5, rnd(0.92, 1.05), master, true); };
+sfx.ink = (v = 1) => { if (ctx) play('ink', 0.95 * v, rnd(0.96, 1.03), master, true); };
+sfx.hush = v => { if (ctx && crowdBus) crowdBus.gain.setTargetAtTime(1 - v, now(), v ? 0.02 : 0.1); };   // 定格時全場突然安靜，放開後歡呼炸開
 sfx.groan = () => { if (!ctx) return; if (!crowd(['aw1'], 0.6, rnd(0.95, 1.05))) noise(0.9, 'bandpass', 420, 0.8, 0.18); };
 sfx.whistle2 = () => { sfx.whistle(); setTimeout(() => sfx.whistle(), 260); };
 sfx.setCrowd = (v) => { crowdBase = v; if (!ctx) return; if (SB.amb) ambGain.gain.setTargetAtTime(v * 7, now(), 0.6); else crowdGain.gain.setTargetAtTime(v, now(), 0.6); };
 export function audioSleep(z) { if (ctx) (z ? ctx.suspend() : ctx.resume()).catch(() => { }); }   // 切到背景就安靜，回來再繼續
 export function setMuted(m) { if (master) master.gain.value = m ? 0 : 0.8; }
 // ---------- 主播語音：用到才解碼，最近用過的留著 ----------
-const VC = new Map();
+const VC = new Map(), VE = new WeakMap();
+function envOf(b) { const d = b.getChannelData(0), w = Math.round(b.sampleRate / 40), n = Math.ceil(d.length / w), e = new Float32Array(n); let m = 1e-4; for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i * w; j < Math.min(d.length, (i + 1) * w); j += 6) { s += d[j] * d[j]; c++; } e[i] = Math.sqrt(s / Math.max(1, c)); if (e[i] > m) m = e[i]; } for (let i = 0; i < n; i++) e[i] /= m; VE.set(b, e); return e; }   // 每秒 40 格的音量（給主播對嘴用）
 export const voice = {
   play(id, bytes, gain = 1, pan = 0) {
     if (!ctx || !voiceBus) return null; const h = { stop: false, src: null, g: null };
-    const go = buf => { if (h.stop) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = gain; s.connect(g); if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(voiceBus); } else g.connect(voiceBus); s.start(); h.src = s; h.g = g; };
+    const go = buf => { if (h.stop) return; h.env = VE.get(buf) || envOf(buf); const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = gain; s.connect(g); if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(voiceBus); } else g.connect(voiceBus); s.start(); h.src = s; h.g = g; };
     const c = VC.get(id); if (c) { VC.delete(id); VC.set(id, c); go(c); return h; }
     ctx.decodeAudioData(bytes(), buf => { VC.set(id, buf); if (VC.size > 40) VC.delete(VC.keys().next().value); go(buf); }, () => { }); return h;
   },
+  // 收口：先把聲音壓到 g 倍，at 秒後（講話的停頓點）才收掉，不會切在字中間
+  fade(h, g, at, f = 0.1) { if (!h.src) { h.stop = true; return; } h.stop = true; const n = ctx.currentTime, p = h.g.gain, v = p.value, m = Math.min(0.16, at * 0.45); p.cancelScheduledValues(n); p.setValueAtTime(v, n); p.linearRampToValueAtTime(v * g, n + m); p.setValueAtTime(v * g, n + Math.max(m, at - f)); p.linearRampToValueAtTime(0, n + at); try { h.src.stop(n + at + 0.03); } catch (e) { } },
   stop(h, t = 0.07) { h.stop = true; if (!h.src) return; const n = ctx.currentTime; h.g.gain.setValueAtTime(h.g.gain.value, n); h.g.gain.linearRampToValueAtTime(0, n + t); try { h.src.stop(n + t + 0.02); } catch (e) { } },
   duck(on) { if (crowdBus) crowdBus.gain.setTargetAtTime(on ? 0.55 : 1, ctx.currentTime, on ? 0.08 : 0.35); },   // 有人講話時觀眾聲小一點
 };

@@ -3,8 +3,8 @@
 function applySettings() {
   document.documentElement.style.setProperty('--bs', SET.size);
   document.body.classList.toggle('lefty', SET.lefty);
-  const def = { b1: [8, 26], b2: [112, 22], b3: [22, 128], b4: [100, 100] };
-  for (const id of ['b1', 'b2', 'b3', 'b4']) {
+  const def = { b1: [6, 24], b2: [118, 26], b3: [30, 134] };
+  for (const id of ['b1', 'b2', 'b3']) {
     const el = $(id); const [x, y] = SET.pos[id] || def[id];
     el.style.bottom = y + 'px';
     if (SET.lefty) { el.style.left = `calc(max(18px, env(safe-area-inset-left)) + ${x}px)`; el.style.right = 'auto'; }
@@ -26,7 +26,7 @@ $('editBtn').addEventListener('click', () => { $('setp').classList.remove('show'
 $('editDone').addEventListener('click', () => { document.body.classList.remove('edit'); store.set('settings', SET); if (S.phase === 'title') $('hud').classList.remove('show'); openSet(); });
 // 編輯模式：拖曳按鈕
 let drag = null;
-for (const id of ['b1', 'b2', 'b3', 'b4']) $(id).addEventListener('pointerdown', e => {
+for (const id of ['b1', 'b2', 'b3']) $(id).addEventListener('pointerdown', e => {
   if (!document.body.classList.contains('edit')) return;
   e.stopImmediatePropagation(); drag = { id, pid: e.pointerId }; $(id).setPointerCapture?.(e.pointerId);
 }, true);
@@ -38,7 +38,7 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerup', e => { if (drag && e.pointerId === drag.pid) drag = null; });
 applySettings();
-$('helpBtn').addEventListener('click', () => $('helpBox').classList.toggle('show'));
+$('helpBtn').addEventListener('click', () => { for (const n of [1, 2, 3]) { const i = document.querySelector('.k' + n); if (!i.firstChild) i.appendChild($('b' + n).querySelector('svg').cloneNode(true)); } $('helpBox').classList.toggle('show'); });
 
 // ================= 選單、開始比賽 =================
 let READY = false;
@@ -57,7 +57,7 @@ function newGame() {
   for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => { p.onCourt = i < 5; p.idx = i < 5 ? p.role : -1; p.chair = -1; p.walkTo = null; p.sta = 1; p.st = newStats(); p.ftSpot = null; p.scripted = null; p.oop = null; p.post = null; p.amb = null; if (p.A) { if (p.A.an.act) p.A.an.endAct(); p.A.an.hipY = 0; p.A.an.hipC = 0; p.A.an.ov = null; } });
   rebuildLists(); REC.f.length = 0; $('title').classList.remove('show'); $('brk').classList.remove('show'); $('hud').classList.add('show'); CAM.cut = true; for (const p of players) p.action = null; if (AUTO) startTipoff(); else { placeTeams(); startIntro(); }
 }
-function titleScene() { S.phase = 'title'; placeTeams(); for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { const o = [0.42, 1.0, 1.55, 2.12, 2.7][i]; setPos(p, (t ? 1 : -1) * o, i % 2 ? 0.75 : 1.75, (t ? -1 : 1) * (0.12 + i * 0.05)); p.facing0 = p.facing; p.intro = ['arms', '', 'hip', 'arms', ''][(i + t * 3) % 5]; p.amb = null; }); ball.state = 'dead'; ball.holder = null; ball.pos.set(0, -5, 0); setPos(referee, 0, -5, 0); CAM.cut = true; }
+function titleScene() { S.phase = 'title'; placeTeams(); for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? TX : -TX) + [-0.82, 0.84, 0, 1.58, -1.56][i] * (t ? -1 : 1), [2.25, 2.25, 2.55, 1.6, 1.6][i], [0.10, -0.08, 0, -0.16, 0.16][i] * (t ? -1 : 1)); p.facing0 = p.facing; p.intro = 'ui'; p.amb = null; }); ball.state = 'dead'; ball.holder = null; ball.pos.set(0, -5, 0); setPos(referee, 0, -5, 0); CAM.cut = true; }
 function togglePause() {
   if (['title', 'over', 'break', 'timeout', 'intro', 'replay'].includes(S.phase)) return; S.paused = !S.paused; const solo = ['three', 'dunk', 'practice', 'tutorial'].includes(S.mode);
   $('callTO').style.display = $('lineup').style.display = $('boxBtn').style.display = solo ? 'none' : ''; $('pause').classList.toggle('show', S.paused); if (S.paused) { $('callTO').disabled = !canUserTimeout(); $('callTO').textContent = `叫暫停（剩 ${S.timeouts[0]} 次）`; }

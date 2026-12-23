@@ -1,0 +1,10 @@
+# 板凳球員坐著時有沒有穿進椅背、椅面（用真正的身體表面點算）  seat.py [種子]
+from play import *
+JS = r'''()=>{const g=__g,S=g.S,out={};const B=[...g.roster[0],...g.roster[1]].filter(p=>!p.onCourt&&p.A);
+ const pts=(p)=>{const b=p.A.body,G=b.c.geo1.attributes,P=G.position,J=G.skinIndex,W=G.skinWeight,M=b.sk.data,n=P.count,o=new Float32Array(n*3);for(let i=0;i<n;i++){let x=0,y=0,z=0;for(let q=0;q<4;q++){const w=[W.getX(i),W.getY(i),W.getZ(i),W.getW(i)][q];if(!w)continue;const m=[J.getX(i),J.getY(i),J.getZ(i),J.getW(i)][q]*16,a=P.getX(i),c=P.getY(i),d=P.getZ(i);x+=w*(M[m]*a+M[m+4]*c+M[m+8]*d+M[m+12]);y+=w*(M[m+1]*a+M[m+5]*c+M[m+9]*d+M[m+13]);z+=w*(M[m+2]*a+M[m+6]*c+M[m+10]*d+M[m+14]);}o[i*3]=x;o[i*3+1]=y;o[i*3+2]=z;}return o;};
+ for(let i=0;i<1400;i++){g.tick(6);if(S.phase==='over')g.newGame();if(S.phase==='intro')S.introT=99;if(S.phase==='timeout')continue;for(const p of B){const an=p.A.an;if(p.onCourt||p.walkTo||!an.act||!an.act.amb||an.act.t<.6||p.chair<0)continue;if((i+p.num)%3)continue;const k=an.act.name,c={x:(p.team===0?-1:1)*(4.2+p.chair*.78),z:-(g.HZ||7.62)-2.25},v=pts(p);let bk=0,st=0,sn=0,lo=9,ft=9;const JJ=p.A.body.c.geo1.attributes.skinIndex;for(let j=0;j<v.length;j+=3){const x=v[j]-c.x,y=v[j+1],z=v[j+2]-c.z;if(Math.abs(x)<.22&&y>.53&&y<.95&&z<-.185&&z>-.6)bk=Math.max(bk,-.185-z);const b0=JJ.getX(j/3);if(Math.abs(x)<.22&&Math.abs(z)<.21&&(b0===0||b0===14||b0===18||b0===1)){lo=Math.min(lo,y);}if(b0===16||b0===17||b0===20||b0===21)ft=Math.min(ft,y);}st=.445-lo;
+  const o=out[k]=out[k]||{n:0,b:[],s:[],f:[]};o.n++;o.b.push(bk);o.s.push(st);o.f.push(ft);}}
+ const r=[];for(const k in out){const o=out[k],q=(a,f)=>{a.sort((x,y)=>x-y);return +(a[Math.floor((a.length-1)*f)]*100).toFixed(1);};r.push([k,o.n,'椅背 中位',q(o.b,.5),'最深',q(o.b,1),'椅面 最淺',q(o.s,0),'中位',q(o.s,.5),'最深',q(o.s,1),'鞋底高度',q(o.f,0),q(o.f,.5),q(o.f,1)].join(' '));}return r.join('\n');}'''
+async def main():
+    async with G(q='auto&manual&fast&pr=.5&norender&q=180&seed=' + (sys.argv[1] if len(sys.argv) > 1 else '5'), size=(300, 200)) as g: print(await g.ev(JS))
+asyncio.run(main())

@@ -20,8 +20,8 @@
 
 - **播報語音**：以 Qwen3-TTS（https://github.com/QwenLM/Qwen3-TTS ，Apache License 2.0）產生的三位虛構主播（先用文字描述設計音色，再錄整套台詞），非真人錄音，也沒有模仿任何真實主播。台詞與打包程式在 `source/tools/voice/`。
 - **現場音效**：取自 FSD50K（https://zenodo.org/records/4060432 ，Freesound 錄音），剪接、疊聲、調整音量後打包：
-  - CC0 1.0：360702（eguobyte）、354058（eeease）、412162（phillyfan972）、221568（AlaskaRobotics）、397434（FoolBoyMedia）、113698（huubjeroen）、324890（Adam_N）、124996（phmiller42）、13959／13957（adcbicycle）、88499（shakaharu）、71224（adegenerate）、218537（Caboosey1186）
-  - CC BY 3.0：237683、237684「Football Crowd - Near miss」（Quistard，https://freesound.org/people/Quistard/ ）、361537「Ice hockey, buzzer at the end of the period」（YleArkisto，https://freesound.org/people/YleArkisto/ ）
+  - CC0 1.0：360702（eguobyte）、354058（eeease）、412162（phillyfan972）、221568（AlaskaRobotics）、397434（FoolBoyMedia）、113698（huubjeroen）、324890（Adam_N）、124996（phmiller42）、13959／13957（adcbicycle）、88499（shakaharu）、71224（adegenerate）、218537（Caboosey1186）、381410（fattirewhitey）、406666（tlcolbe）、164220（Adam_N）、395342（ihitokage）、394103（deleted_user_6479820）
+  - CC BY 3.0：237683、237684「Football Crowd - Near miss」（Quistard，https://freesound.org/people/Quistard/ ）、361537「Ice hockey, buzzer at the end of the period」（YleArkisto，https://freesound.org/people/YleArkisto/ ）、190802「clap5」（guillem_abello，https://freesound.org/people/guillem_abello/ ）
   - 觀眾齊喊「防守」「加油」：由上述產生的語音疊幾十層做成。
 
 ## 程式庫

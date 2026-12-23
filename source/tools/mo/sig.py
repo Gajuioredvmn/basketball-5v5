@@ -24,35 +24,38 @@ def jump(ALL, num, base, name, S, moving=False):
     E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(fr=[a - st, b - st], rt=rate, gr=gr, fh=FH[S.get('follow', 'goose')] + S.get('fh', 6) * .03)); E['x']['j']['az'] = shot_az(E['c'], E['info']['rel'], az); return E
 # ---------- 上籃：A 招牌、B 第二種、C 空中拉桿、R 底線反手、P 籃下 ----------
 # 基底腳步：(切入範圍, 播放速度, 出手點離籃框沿路線, 往路線左邊)
-GB = {'gl1': ((6, 22), 1.2, .42, .30), 'gl2': ((4, 16), 1.24, .42, .26), 'gl3': ((8, 19), 1.14, .44, .16), 'gl4': ((3, 12), 1.16, 1.3, .1), 'gl5': ((5, 17), 1.14, .42, .30), 'gl6': ((6, 19), 1.2, .42, .26), 'gl7': ((6, 22), 1.12, .42, .30), 'gl8': ((20, 22), 1.2, .52, 0), 'lu1': ((10, 26), 1.16, .42, .30), 'lu2': ((10, 30), 1.32, .42, .26), 'lu3': ((12, 36), 1.22, .42, -.26), 'gl6r': ((6, 20), 1.22, .42, .26), 'gl6u': ((10, 28), 1.3, .42, .26), 'gl4r': ((4, 14), 1.16, 1.2, .1)}   # 出手點離籃框中心至少半公尺：球從籃框旁邊上去，不會從下面穿過籃網
-HT = dict(over=2.96, high=3.02, roll=2.92, scoop=2.74, two=2.92, hook=2.92, rev=2.92, across=2.88)   # 出手時球的高度（公尺），不夠高就跳高一點
+GB = {'gl1': ((6, 22), 1.2, .42, .30), 'gl2': ((4, 16), 1.24, .42, .26), 'gl3': ((8, 19), 1.14, .44, .16), 'gl4': ((3, 12), 1.16, 1.3, .1), 'gl5': ((5, 17), 1.14, .42, .30), 'gl6': ((6, 19), 1.2, .42, .26), 'gl7': ((6, 22), 1.12, .42, .30), 'gl8': ((20, 22), 1.2, .52, 0), 'lu1': ((10, 26), 1.16, .42, .30), 'lu2': ((10, 30), 1.32, .42, .26), 'lu3': ((12, 36), 1.22, .42, -.26), 'gl6r': ((6, 20), 1.22, .42, .26), 'gl6u': ((10, 28), 1.3, .42, .26), 'gl4r': ((4, 14), 1.16, 1.2, .1), 'gf1': ((14, 22), 1.18, 1.2, .1), 'gf7': ((14, 22), 1.16, 1.2, .1), 'gd1': ((6, 17), 1.10, .42, .30), 'gd2m': ((6, 15), 1.10, .42, .28), 'gd4': ((5, 16), 1.08, .42, .28), 'gd1u': ((10, 24), 1.12, .42, .28)}   # 出手點離籃框中心至少半公尺：球從籃框旁邊上去，不會從下面穿過籃網
+HT = dict(over=2.96, high=3.02, roll=2.92, scoop=2.74, two=2.92, hook=2.92, rev=2.92, across=2.88, rev2=2.78, revu=2.74, finger=2.94, float=2.75, scoopf=2.72)   # 出手時球的高度（公尺），不夠高就跳高一點
 G2 = ((6, 14, 2), (-10, 26, 2)); TK = ((38, 82, 4), (42, 88, 4)); SP = ((10, 26, 9), (10, 26, 9)); KB_ = ((-18, 62, 2), (6, 10, 2)); KN = ((4, 12, 2), (14, 22, 3)); ST = ((2, 4, 2), (2, 4, 2))
-LAYS = {
- 3: dict(A=('gl6r', dict(carry='rip', fin='high', r=-1, oh='bar', lean=5)), B=('gl2', dict(carry='tuck', fin='roll', oh='out')), C=('gl1', dict(carry='tuck', cl='switch', fin='roll', r=3.5, oh='bar')), P=dict(fin='high', oh='bar')),
- 11: dict(A=('lu2', dict(carry='tuck', fin='over', oh='up', roll=4)), B=('gl4r', dict(carry='chest', fin='push', oh='up', roll=2)), C=('lu1', dict(carry='tuck', cl='hang', fin='roll', r=4, oh='up')), P=dict(fin='over', oh='up')),
- 7: dict(A=('gl1', dict(carry='high', fin='roll', oh='out', legs=G2, r=1, lean=4)), B=('gl2', dict(carry='swing', fin='over', oh='bar')), C=('gl1', dict(carry='high', cl='cradle', fin='over', r=4.5, oh='out', legs=KB_)), P=dict(fin='roll', oh='out')),
- 23: dict(A=('gl5', dict(carry='chest', fin='two', legs=ST)), B=('gl7m', dict(carry='high', fin='over', oh='down')), C=('gl5', dict(carry='chest', cl='pump', fin='two', r=4.5, legs=TK)), P=dict(fin='two', fake=True)),
- 34: dict(A=('gl5', dict(carry='high', fin='over', oh='down', roll=3, legs=SP)), B=('gl5', dict(carry='left', fin='across', oh='bar')), C=('gl5', dict(carry='high', cl='hang', fin='over', r=4, oh='bar', legs=SP)), P=dict(fin='over', oh='down')),
- 0: dict(A=('gl6u', dict(carry='side', fin='scoop', oh='out', roll=11, lean=2)), B=('gl1', dict(carry='swing', fin='high', oh='up', r=-1)), C=('gl6r', dict(carry='side', cl='wide', fin='hook', r=3, oh='bar', roll=12)), P=dict(fin='scoop', oh='out')),
- 8: dict(A=('lu1', dict(carry='rip', fin='over', oh='bar')), B=('gl6u', dict(carry='tuck', fin='high', oh='down')), C=('gl1', dict(carry='tuck', cl='duck', fin='over', r=3.5, oh='down')), P=dict(fin='over', oh='bar')),
- 15: dict(A=('lu2', dict(carry='swing', fin='roll', oh='out', lean=5)), B=('gl2', dict(carry='rip', fin='scoop', oh='bar')), C=('gl5', dict(carry='tuck', cl='under', fin='across', r=5, oh='out', legs=((26, 56, 4), (32, 64, 4)))), P=dict(fin='across', oh='out')),
- 20: dict(A=('gl1', dict(carry='high', fin='over', oh='down', roll=3, legs=KN)), B=('gl4r', dict(carry='high', fin='push', oh='down', roll=2)), C=('lu2', dict(carry='high', cl='pump', fin='roll', r=3.5, oh='down')), P=dict(fin='high', oh='down')),
- 42: dict(A=('lu3', dict(carry='chest', fin='roll', lh=True, oh='bar', turn=0, roll=-6)), B=('gl5', dict(carry='left', fin='hook', oh='bar', roll=9)), C=('gl5', dict(carry='chest', cl='pump', fin='hook', r=4, oh='bar', roll=10)), P=dict(fin='hook', oh='bar', fake=True)),
- 101: dict(A=('gl1', dict(carry='side', fin='roll', oh='bar', roll=10, r=1)), B=('gl2', dict(carry='high', fin='high', oh='up')), C=('gl1', dict(carry='side', cl='under', fin='across', r=4.5, oh='out', legs=((8, 40, 3), (6, 10, 2)))), P=dict(fin='roll', oh='bar')),
- 105: dict(A=('gl6r', dict(carry='chest', fin='over', oh='bar', roll=4, r=-1)), B=('lu1', dict(carry='high', fin='roll', oh='down')), C=('gl6u', dict(carry='tuck', cl='switch', fin='over', r=3.5, oh='down')), P=dict(fin='over', oh='out')),
- 109: dict(A=('lu1', dict(carry='swing', fin='roll', oh='out', legs=G2, r=1)), B=('gl2', dict(carry='side', fin='over', oh='out')), C=('lu1', dict(carry='swing', cl='cradle', fin='roll', r=4, oh='bar', legs=KB_)), P=dict(fin='scoop', oh='bar')),
- 121: dict(A=('lu2', dict(carry='high', fin='high', oh='down', roll=2)), B=('gl4r', dict(carry='tuck', fin='push', oh='out', roll=5)), C=('gl5', dict(carry='high', cl='hang', fin='two', r=4.5, legs=((8, 30, 3), (8, 30, 3)))), P=dict(fin='high', oh='up')),
- 133: dict(A=('gl5', dict(carry='tuck', fin='two', legs=SP, c2=(.02, .62, .20))), B=('gl7m', dict(carry='left', fin='hook', oh='bar', roll=10)), C=('gl5', dict(carry='tuck', cl='duck', fin='hook', r=3.5, oh='bar', roll=9)), P=dict(fin='two', oh='bar')),
- 102: dict(A=('gl1', dict(carry='left', fin='across', oh='bar', roll=2, turn=16)), B=('lu3', dict(carry='tuck', fin='over', lh=True, oh='down', turn=0, roll=-5)), C=('lu2', dict(carry='left', cl='switch', fin='scoop', r=3, oh='out')), P=dict(fin='across', oh='bar')),
- 110: dict(A=('gl6u', dict(carry='high', fin='high', oh='up', roll=5, r=-1.5)), B=('gl4r', dict(carry='side', fin='push', oh='up', roll=6)), C=('gl6r', dict(carry='high', cl='hang', fin='roll', r=3, oh='up')), P=dict(fin='high', oh='up')),
- 114: dict(A=('lu1', dict(carry='side', fin='over', oh='out', roll=9)), B=('gl2', dict(carry='left', fin='roll', oh='down')), C=('lu1', dict(carry='tuck', cl='wide', fin='hook', r=3.5, oh='out', roll=11)), P=dict(fin='roll', oh='up')),
- 125: dict(A=('gl7m', dict(carry='rip', fin='over', oh='bar', roll=6)), B=('gl5', dict(carry='high', fin='two', legs=KN)), C=('gl7m', dict(carry='tuck', cl='pump', fin='over', r=3, oh='bar')), P=dict(fin='two', oh='bar', fake=True)),
- 150: dict(A=('gl5', dict(carry='chest', fin='over', oh='bar', roll=2, legs=KN)), B=('gl5', dict(carry='rip', fin='hook', oh='down', roll=8)), C=('gl5', dict(carry='chest', cl='pump', fin='two', r=4, legs=SP, c2=(.02, .62, .18))), P=dict(fin='hook', oh='down'))}
+D_ = dict
+LAYS = {   # A 招牌、B 第二招（歐洲步／另一種手路）、C 空中拉桿、R 反手（從籃下繞到另一側）、F 拋投（中鋒沒有）、P 籃下
+ 3: D_(A=('gd2m', D_(carry='rip', arc='iceman', fin='finger', oh='bar', lean=4, r=1)), B=('gl2', D_(carry='tuck', arc='over_top', fin='roll', oh='out')), C=('gd1', D_(carry='tuck', cl='switch', arc='switch', fin='roll', r=3, oh='bar')), R=('gd1', D_(carry='high', arc='swoop', fin='rev2', oh='out', r=3, turn=-10, roll=-4)), F=('gf1', D_(carry='tuck', arc='float', fin='float', oh='bar')), P=D_(fin='high', oh='bar')),
+ 11: D_(A=('gl1', D_(carry='tuck', arc='finger', fin='finger', oh='up', roll=4, r=1)), B=('gd4', D_(carry='chest', arc='high', fin='over', oh='up', r=1)), C=('gd2m', D_(carry='tuck', arc='hang', fin='over', r=3, oh='up')), R=('gd2m', D_(carry='chest', arc='swoop2', fin='rev2', oh='bar', r=3, turn=-8, roll=-3)), F=('gf1', D_(carry='chest', arc='float', fin='float', oh='up', roll=2, r=1)), P=D_(fin='over', oh='up')),
+ 7: D_(A=('gd1', D_(carry='side', arc='around', fin='scoopf', oh='out', legs=G2, lean=4, r=1)), B=('gl2', D_(carry='swing', arc='over_top', fin='over', oh='bar')), C=('gd1', D_(carry='high', arc='wing', fin='roll', r=3, oh='out', legs=KB_)), R=('gd1', D_(carry='high', arc='wing', fin='revu', oh='out', r=3, turn=-14, roll=-6)), F=('gf7', D_(carry='side', arc='scoopf', fin='scoopf', oh='out')), P=D_(fin='roll', oh='out')),
+ 23: D_(A=('gd4', D_(carry='chest', arc='high', fin='over', oh='down', r=1)), B=('gl7m', D_(carry='high', arc='finger', fin='roll', oh='down')), C=('gd1u', D_(carry='chest', arc='hang', fin='two', r=3, legs=TK)), R=('gd4', D_(carry='tuck', arc='swoop', fin='rev2', oh='down', r=3, turn=-6, roll=-2)), F=('gf1', D_(carry='chest', arc='float', fin='float', oh='down')), P=D_(fin='two', fake=True)),
+ 34: D_(A=('gl5', D_(carry='high', fin='over', oh='down', roll=3, legs=SP)), B=('gd1u', D_(carry='left', arc='high', fin='high', oh='bar', r=1)), C=('gl5', D_(carry='high', cl='hang', fin='two', r=4, legs=SP)), R=('gd1u', D_(carry='chest', arc='swoop2', fin='rev2', oh='bar', r=3, turn=-6)), P=D_(fin='over', oh='down')),
+ 0: D_(A=('gd1', D_(carry='side', arc='rake', fin='scoopf', oh='out', roll=9, lean=2, r=2)), B=('gl1', D_(carry='swing', arc='high', fin='high', oh='up')), C=('gd2m', D_(carry='side', arc='swoop', fin='over', r=3, oh='bar', roll=8)), R=('gd2m', D_(carry='high', arc='swoop', fin='rev2', oh='up', r=3, turn=-12, roll=-5)), F=('gf1', D_(carry='rip', arc='scoopf', fin='scoopf', oh='out', roll=5)), P=D_(fin='scoop', oh='out')),
+ 8: D_(A=('lu1', D_(carry='rip', arc='iceman', fin='finger', oh='bar')), B=('gd2m', D_(carry='tuck', arc='high', fin='high', oh='down', r=1)), C=('gl7m', D_(carry='tuck', arc='hang', fin='over', r=2, oh='down')), R=('gd1', D_(carry='side', arc='rake', fin='rev2', oh='down', r=3, turn=-8, roll=-3)), F=('gf7', D_(carry='tuck', arc='float', fin='float', oh='down', roll=6)), P=D_(fin='over', oh='bar')),
+ 15: D_(A=('gd1', D_(carry='swing', arc='high', fin='over', oh='out', lean=6, r=1)), B=('gl2', D_(carry='rip', arc='over_top', fin='finger', oh='bar')), C=('gd1u', D_(carry='tuck', arc='wing', fin='across', r=3, oh='out', legs=((26, 56, 4), (32, 64, 4)))), R=('gd1', D_(carry='swing', arc='wing', fin='revu', oh='bar', r=4, turn=-12, legs=TK)), F=('gf1', D_(carry='high', arc='float', fin='float', oh='bar')), P=D_(fin='across', oh='out')),
+ 20: D_(A=('gl7m', D_(carry='high', arc='finger', fin='over', oh='down', roll=3, legs=KN)), B=('gd1', D_(carry='high', arc='high', fin='high', oh='down', r=1)), C=('gd4', D_(carry='high', arc='hang', fin='roll', r=2, oh='down')), R=('gd4', D_(carry='tuck', arc='swoop2', fin='rev2', oh='down', r=3, turn=-4)), F=('gf1', D_(carry='high', arc='float', fin='float', oh='down', roll=2)), P=D_(fin='high', oh='down')),
+ 42: D_(A=('lu3', D_(carry='chest', fin='roll', lh=True, oh='bar', turn=0, roll=-6)), B=('gl5', D_(carry='left', fin='hook', oh='bar', roll=9)), C=('gl5', D_(carry='chest', cl='pump', fin='hook', r=4, oh='bar', roll=10)), R=('gd1u', D_(carry='left', arc='swoop2', fin='rev2', oh='out', r=3, turn=-8, roll=-3)), P=D_(fin='hook', oh='bar', fake=True)),
+ 101: D_(A=('gd1', D_(carry='side', arc='around', fin='finger', oh='bar', roll=8, r=2)), B=('gl2', D_(carry='high', arc='over_top', fin='high', oh='up')), C=('gd2m', D_(carry='side', arc='swoop', fin='across', r=3, oh='out', legs=((8, 40, 3), (6, 10, 2)))), R=('gd2m', D_(carry='tuck', arc='swoop', fin='rev2', oh='out', r=4, turn=-14, roll=-6)), F=('gf7', D_(carry='side', arc='float', fin='float', oh='up', roll=4)), P=D_(fin='roll', oh='bar')),
+ 105: D_(A=('gd2m', D_(carry='chest', arc='finger', fin='over', oh='bar', roll=4, r=1)), B=('lu1', D_(carry='high', arc='high', fin='over', oh='down')), C=('gd1', D_(carry='tuck', cl='switch', arc='switch', fin='over', r=3, oh='down')), R=('lu1', D_(carry='chest', arc='swoop2', fin='rev2', oh='bar', r=2, turn=-8)), F=('gf1', D_(carry='chest', arc='float', fin='float', oh='bar', roll=3)), P=D_(fin='over', oh='out')),
+ 109: D_(A=('lu1', D_(carry='swing', arc='iceman', fin='roll', oh='out', legs=G2, r=1)), B=('gl2', D_(carry='side', arc='over_top', fin='over', oh='out')), C=('gd1', D_(carry='swing', arc='swoop', fin='roll', r=3, oh='bar', legs=KB_)), R=('gd1', D_(carry='rip', arc='swoop', fin='rev2', oh='bar', r=4, turn=-12, roll=-5, legs=KB_)), F=('gf1', D_(carry='swing', arc='scoopf', fin='scoopf', oh='bar')), P=D_(fin='scoop', oh='bar')),
+ 121: D_(A=('gd4', D_(carry='high', arc='finger', fin='finger', oh='down', roll=2, r=1)), B=('gd1', D_(carry='tuck', arc='around', fin='scoopf', oh='out', roll=6, r=1)), C=('gd1u', D_(carry='high', arc='hang', fin='two', r=3, legs=((8, 30, 3), (8, 30, 3)))), R=('gd4', D_(carry='swing', arc='rake', fin='rev2', oh='up', r=3, turn=-8, roll=-3)), F=('gf7', D_(carry='tuck', arc='float', fin='float', oh='out', roll=5)), P=D_(fin='high', oh='up')),
+ 133: D_(A=('gl5', D_(carry='tuck', fin='two', legs=SP, c2=(.02, .62, .20))), B=('gl7m', D_(carry='left', fin='hook', oh='bar', roll=10)), C=('gl5', D_(carry='tuck', cl='duck', fin='hook', r=3.5, oh='bar', roll=9)), R=('gd1u', D_(carry='tuck', arc='swoop2', fin='rev2', oh='down', r=3, turn=-5, legs=SP)), P=D_(fin='two', oh='bar')),
+ 102: D_(A=('gd1', D_(carry='left', arc='rake', fin='across', oh='bar', roll=2, turn=12, r=2)), B=('lu3', D_(carry='tuck', fin='over', lh=True, oh='down', turn=0, roll=-5)), C=('gl7m', D_(carry='left', cl='switch', arc='switch', fin='scoop', r=2, oh='out')), R=('gd1', D_(carry='left', arc='rake', fin='rev2', oh='bar', r=4, turn=-10, roll=-4)), F=('gf1', D_(carry='left', arc='scoopf', fin='scoopf', oh='up')), P=D_(fin='across', oh='bar')),
+ 110: D_(A=('gd2m', D_(carry='high', arc='high', fin='high', oh='up', roll=5, r=1)), B=('gl1', D_(carry='side', arc='finger', fin='finger', oh='up', roll=6)), C=('gd1', D_(carry='high', arc='hang', fin='over', r=3, oh='up')), R=('gd2m', D_(carry='high', arc='wing', fin='revu', oh='up', r=3, turn=-12, roll=-5)), F=('gf1', D_(carry='side', arc='float', fin='float', oh='up', roll=6, r=1)), P=D_(fin='high', oh='up')),
+ 114: D_(A=('gl7m', D_(carry='side', arc='around', fin='roll', oh='out', roll=9)), B=('gl2', D_(carry='left', arc='over_top', fin='roll', oh='down')), C=('lu1', D_(carry='tuck', arc='wing', fin='hook', r=2.5, oh='out', roll=11)), R=('gd4', D_(carry='side', arc='swoop', fin='rev2', oh='up', r=3, turn=-10, roll=-4)), F=('gf7', D_(carry='rip', arc='float', fin='float', oh='down', roll=4)), P=D_(fin='roll', oh='up')),
+ 125: D_(A=('gd4', D_(carry='rip', arc='high', fin='over', oh='bar', roll=6, r=1)), B=('gl5', D_(carry='high', fin='two', legs=KN)), C=('gd4', D_(carry='tuck', arc='hang', fin='over', r=3, oh='bar')), R=('gd1u', D_(carry='rip', arc='swoop', fin='rev2', oh='bar', r=3, turn=-6)), F=('gf1', D_(carry='rip', arc='float', fin='float', oh='bar', roll=6)), P=D_(fin='two', oh='bar', fake=True)),
+ 150: D_(A=('gl5', D_(carry='chest', fin='over', oh='bar', roll=2, legs=KN)), B=('gl5', D_(carry='rip', fin='hook', oh='down', roll=8)), C=('gl5', D_(carry='chest', cl='pump', fin='two', r=4, legs=SP, c2=(.02, .62, .18))), R=('gd1u', D_(carry='chest', arc='swoop2', fin='rev2', oh='up', r=3, turn=-5, legs=KN)), P=D_(fin='hook', oh='down'))}
 RVS = dict(rev=('across', 'rev'))
 def lefty_base(ALL):   # 左手上籃的腳步左右對調，當成另一種右手上籃的基底
     e = take(ALL, 'gl7'); c = Clip('gl7m', 30, e['c'].D.copy(), e['c'].hips.copy()); c.K = e['c'].K.copy(); mirror(c); return dict(name='gl7m', c=c, info=dict(e['info']))
 def layup(ALL, base, name, S, extra={}):
-    b = base.replace('gl7m', 'gl7'); (x, y), rate, ra, rr = GB[b]; src = GL7M if base == 'gl7m' else take(ALL, base); st = max(0, x - 2); e = ev_full(src['info']); S = dict(S); fake = S.pop('fake', False); LH = S.get('cl') == 'switch' or S.get('lh')
+    if base == 'gf1': MIX['gf1'] = dict(take(ALL, 'gl1'), name='gf1')
+    if base == 'gf7': MIX['gf7'] = dict(GL7M, name='gf7')
+    b = base.replace('gl7m', 'gl7'); (x, y), rate, ra, rr = GB[b]; src = GL7M if base == 'gl7m' else GD2M if base == 'gd2m' else take(ALL, base); st = max(0, x - 2); e = ev_full(src['info']); S = dict(S); fake = S.pop('fake', False); LH = S.get('cl') == 'switch' or S.get('lh')
     if 'gather' not in e: e['gather'] = e['off'] - 9
     if base == 'gl8': st = 18
     keep = {}
@@ -63,33 +66,36 @@ def layup(ALL, base, name, S, extra={}):
     if S.get('fin') == 'scoop': ra += .22
     if S.get('fin') == 'hook': ra, rr = .28, .46
     if S.get('fin') == 'two': rr = 0
-    ra = max(ra, np.sqrt(max(0, .54 ** 2 - rr * rr)))
-    T_ = [dict(name=base, c=src['c'], info=src['info'], sets='A')] if base == 'gl7m' else ALL; E = None
-    if base == 'gl7m': ALL.append(dict(name='gl7m', c=src['c'], sets='A', x=None, ev=None, info=src['info'], ball=None))
-    E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(bs=base, fr=[x - st, y - st], rt=rate, ra=round(float(ra), 3), rr=rr, **({'ht': HT[S['fin']]} if S.get('fin') in HT and base[:3] != 'gl4' else {}), **({'lh': 1} if LH else {}), **({'two': 1} if S.get('fin') == 'two' else {}), **extra))
-    if base == 'gl7m': ALL.remove(next(q for q in ALL if q['name'] == 'gl7m'))
+    if S.get('fin') in ('rev2', 'revu'): ra, rr = 0, 0   # 從籃下繞到另一側才放球：出手點在籃框的另一邊
+    elif S.get('fin') in ('float', 'scoopf', 'finger') and S.get('far'): ra, rr = 1.3, .1
+    else: ra = max(ra, np.sqrt(max(0, .54 ** 2 - rr * rr)))
+    E = None; tmp = base in ('gl7m', 'gd2m')
+    if tmp: ALL.append(dict(name=base, c=src['c'], sets='A', x=None, ev=None, info=src['info'], ball=None))
+    E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(bs=base, fr=[x - st, y - st], rt=rate, ra=round(float(ra), 3), rr=rr, **({'ht': HT[S['fin']]} if S.get('fin') in HT and base[:3] != 'gl4' and base[:2] != 'gf' else {}), **({'lh': 1} if LH else {}), **({'two': 1} if S.get('fin') == 'two' else {}), **({'rvs': 1} if S.get('fin') in ('rev2', 'revu') else {}), **extra))
+    if tmp: ALL.remove(next(q for q in ALL if q['name'] == base))
     return E
 # ---------- 灌籃：D 招牌、E 空中拉桿再灌、S 籃下站著灌 ----------
 DB_ = {'gd6r': ((4, 14), 1.14), 'gd1u': ((10, 24), 1.16), 'gd1': ((6, 17), 1.12), 'gd2m': ((6, 15), 1.12), 'gd5': ((6, 16), 1.12), 'gd6': ((6, 20), 1.14), 'gd7': ((4, 5), 1.15)}
-WIDE = ((8, 24, 15), (8, 24, 15)); FROG = ((52, 100, 14), (52, 100, 14)); KNEE = ((40, 86, 4), (40, 86, 4)); SCI = ((-24, 46, 3), (30, 34, 3)); BACK = ((-6, 74, 4), (-6, 74, 4)); HALF = ((14, 50, 4), (22, 58, 4))
+WIDE = ((20, 44, 22), (20, 44, 22)); FROG = ((58, 104, 17), (58, 104, 17)); KNEE = ((52, 98, 5), (44, 92, 5)); SCI = ((-28, 58, 4), (42, 36, 4)); BACK = ((-14, 92, 5), (-10, 84, 5)); HALF = ((14, 50, 4), (22, 58, 4))
+TRAIL = ((-18, 60, 4), (-12, 94, 5)); JUMP = ((-30, 44, 7), (56, 46, 7)); KUP = ((66, 98, 8), (-16, 46, 5)); KUPR = ((-16, 46, 5), (66, 98, 8))   # 兩腳拖在後面／前後大劈腿／一膝抬高一腳往後
 DUNKS = {
- 7: dict(D=('gd1', dict(st='tom1', turn=16, lean=12)), E=('gd1', dict(st='pump1', lean=10)), S=dict(st='tom1', legs=HALF)),
- 23: dict(D=('gd6r', dict(st='tom2', lean=12, legs=BACK)), E=('gd1u', dict(st='pump2', legs=KNEE)), S=dict(st='tom2', legs=BACK)),
- 34: dict(D=('gd6r', dict(st='power2', legs=WIDE)), E=('gd6r', dict(st='pump2', legs=WIDE, lean=4)), S=dict(st='power2', legs=WIDE)),
- 15: dict(D=('gd1', dict(st='side', oh='down')), E=('gd5', dict(st='revpump', legs=((20, 70, 4), (20, 70, 4)))), S=dict(st='tom2', legs=KNEE)),
- 20: dict(D=('gd1', dict(st='one', oh='down', el=80, lean=3)), E=('gd1', dict(st='pump2', lean=5)), S=dict(st='one', oh='down')),
- 42: dict(D=('gd1u', dict(st='one', oh='bar', legs=HALF)), E=('gd6r', dict(st='low2', legs=HALF)), S=dict(st='pump2')),
- 109: dict(D=('gd1', dict(st='cradle', lean=9)), E=('gd1', dict(st='wind', lean=12)), S=dict(st='one', legs=SCI)),
- 121: dict(D=('gd1u', dict(st='side', two=False, legs=SCI)), E=('gd6r', dict(st='pump1', legs=SCI)), S=dict(st='power2', legs=((4, 10, 3), (4, 10, 3)))),
- 133: dict(D=('gd6r', dict(st='power2', legs=FROG, lean=5)), E=('gd1u', dict(st='low2', legs=FROG)), S=dict(st='tom2', legs=FROG)),
- 114: dict(D=('gd2m', dict(st='tom1', turn=8, lean=8)), E=('gd2m', dict(st='cradle')), S=dict(st='low2')),
- 125: dict(D=('gd6r', dict(st='tom1', legs=BACK, two=False)), E=('gd2m', dict(st='pump1')), S=dict(st='pump1')),
- 150: dict(D=('gd1', dict(st='power2', lean=6)), E=('gd5', dict(st='rev2', legs=WIDE)), S=dict(st='power2', legs=BACK))}
+ 7: dict(D=('gd1', dict(st='tom1', turn=20, lean=17, oh='down', legs=TRAIL)), E=('gd1', dict(st='pump1', lean=12, legs=JUMP)), S=dict(st='tom1', lean=12, legs=BACK)),
+ 23: dict(D=('gd6r', dict(st='tom2', lean=18, legs=BACK)), E=('gd1u', dict(st='pump2', legs=KNEE)), S=dict(st='tom2', lean=12, legs=BACK)),
+ 34: dict(D=('gd6r', dict(st='power2', lean=10, legs=WIDE)), E=('gd6r', dict(st='pump2', legs=WIDE, lean=6)), S=dict(st='power2', legs=WIDE)),
+ 15: dict(D=('gd1', dict(st='side', oh='down', lean=12, legs=JUMP)), E=('gd5', dict(st='revpump', legs=((26, 78, 5), (26, 78, 5)))), S=dict(st='tom2', lean=12, legs=KNEE)),
+ 20: dict(D=('gd1', dict(st='one', oh='down', el=80, lean=5, legs=((-8, 26, 3), (4, 40, 3)))), E=('gd1', dict(st='pump2', lean=7)), S=dict(st='one', oh='down')),
+ 42: dict(D=('gd1u', dict(st='tom1', oh='bar', lean=13, turn=14, legs=KUPR)), E=('gd6r', dict(st='low2', legs=HALF)), S=dict(st='pump2')),
+ 109: dict(D=('gd1', dict(st='cradle', lean=13, legs=SCI)), E=('gd1', dict(st='wind', lean=14, legs=TRAIL)), S=dict(st='one', legs=SCI)),
+ 121: dict(D=('gd1u', dict(st='side', two=False, lean=11, legs=SCI)), E=('gd6r', dict(st='pump1', legs=SCI)), S=dict(st='power2', legs=((4, 10, 3), (4, 10, 3)))),
+ 133: dict(D=('gd6r', dict(st='power2', legs=FROG, lean=9)), E=('gd1u', dict(st='low2', legs=FROG)), S=dict(st='tom2', lean=10, legs=FROG)),
+ 114: dict(D=('gd2m', dict(st='tom1', turn=14, lean=15, legs=KUP)), E=('gd2m', dict(st='cradle')), S=dict(st='low2')),
+ 125: dict(D=('gd6r', dict(st='tom1', lean=15, turn=14, legs=BACK, two=False)), E=('gd2m', dict(st='pump1')), S=dict(st='pump1')),
+ 150: dict(D=('gd1', dict(st='tom2', lean=16, legs=KUP)), E=('gd5', dict(st='rev2', legs=WIDE)), S=dict(st='power2', legs=BACK))}
 def dunk(ALL, base, name, S):
     (x, y), rate = DB_[base]; src = GD2M if base == 'gd2m' else take(ALL, base); st = max(0, x - 3); e = ev_full(src['info'])
     if base == 'gd2m': ALL.append(dict(name='gd2m', c=src['c'], sets='A', x=None, ev=None, info=src['info'], ball=None))
     def fn(c, ev): B, w, r = dnk(c, ev, S, start=st); return B, w, dict(rel=r)
-    two = S.get('two', S['st'] in ('tom2', 'power2', 'pump2', 'low2', 'rev2', 'revpump')); E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(lb={'wind': 'windmill', 'rev2': 'reverse', 'revpump': 'reverse'}.get(S['st'], 'two' if two else 'one'), fr=[x - st, y - st], rt=rate, ra=.02, rr=0, **({'two': 1} if two else {})))
+    two = S.get('two', S['st'] in ('tom2', 'power2', 'pump2', 'low2', 'rev2', 'revpump')); E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(lb={'wind': 'windmill', 'rev2': 'reverse', 'revpump': 'reverse'}.get(S['st'], 'two' if two else 'one'), fr=[x - st, y - st], rt=rate, ra=.12 if two else .09, rr=0, **({'two': 1} if two else {})))
     if base == 'gd2m': ALL.remove(next(q for q in ALL if q['name'] == 'gd2m'))
     return E
 # ---------- 空中接力 O：每個會灌的人各一套（單手／雙手、腿的樣子不同） ----------
@@ -115,7 +121,7 @@ def build(ALL):
     RV = ['rev', 'across', 'rev', 'two', 'over']; CR = ['tuck', 'high', 'chest', 'rip', 'left', 'swing']; OH = ['out', 'up', 'bar', 'down']
     for q, (num, L) in enumerate(LAYS.items()):
         for t in 'ABC': layup(ALL, *(L[t][0], f'l{t}{num}', L[t][1]))
-        layup(ALL, 'gl3', f'lR{num}', dict(carry=CR[(q * 5 + 1) % 6], fin=RV[q % 5], oh=OH[(q * 3) % 4], r=(q % 3) - .5, turn=[0, 14, -10][q % 3], roll=[4, 10, 0, 7][q % 4], legs=[None, KN, ((4, 40, 3), (10, 50, 3)), SP][(q * 3 + 1) % 4])); layup(ALL, 'gl8', f'lP{num}', dict(L['P'], carry='chest' if q % 2 else 'high'))
+        layup(ALL, L['R'][0], f'lR{num}', L['R'][1]); L.get('F') and layup(ALL, L['F'][0], f'lF{num}', L['F'][1]); layup(ALL, 'gl8', f'lP{num}', dict(L['P'], carry='chest' if q % 2 else 'high'))
     cele(ALL)
     for num, d in DUNKS.items(): dunk(ALL, d['D'][0], f'dD{num}', d['D'][1]); dunk(ALL, d['E'][0], f'dE{num}', d['E'][1]); dunk(ALL, 'gd7', f'dS{num}', d['S'])
     for num, (b, S) in OOPS.items(): oop(ALL, b, f'dO{num}', S)
@@ -182,25 +188,27 @@ def cele(ALL):
         n = d['n']; nm = num if isinstance(num, str) else f'ce{num}'; o = Clip(nm, 30, b.D[30:30 + n + 1].copy(), b.hips[30:30 + n + 1].copy()); o.K = b.K[30:30 + n + 1].copy(); tr = dict(d['tr']); sh = tr.pop('sh', 0); trunk(o, **tr); arms(o, [(0, (0, 0, .3))], d['R'], d['L'], shR=[(0, 0), (12, sh or 6), (n - 14, sh or 6), (n, 0)], shL=[(0, 0), (12, sh or 4), (n - 14, sh or 4), (n, 0)], sm=.8)
         ALL.append(dict(name=nm, c=o, sets='A', x=dict(j=dict(h=list(d['hands']))), ev=None, info={'top': 14}, ball=None))
 # ---------- 轉播台：坐著、手放桌上（dSit），以及講話的手勢（疊在 dSit 上） ----------
-TR = lambda f, g=1: W_(f, (.135 * g, -.262, .335), (-.70 * g, -.05, .71), (-.04 * g, -.99, .08), (.86 * g, -.42, -.28))
+TR = lambda f, g=1: W_(f, (.118 * g, -.283 + .006 * g, .345 + .012 * g), (-.74 * g, -.06, .67), (-.06 * g, -.99, .10), (.52 * g, -.80, -.30))   # 前臂靠在桌緣、兩手輕輕交疊放在稿子上
 def desk(ALL):
     e = take(ALL, 'dType'); b, st = e['c'], (e.get('x') or {}).get('sit', .6); keep = dict(CEL); CEL.clear()
+    d0, h0 = b.D[40:41].copy(), b.hips[40:41].copy(); h0[:, [0, 2]] = 0
+    for k, a in dict(Hips=-5, Spine=-1, Chest=2, UpperChest=4, LShoulder=4, RShoulder=4, Neck=8, Head=0).items(): d0[:, BI[k]] = axq(np.array([[1.0, 0, 0]]), np.radians(np.array([a])))   # 坐正、上身微微前傾，靠近桌子（原本的動作是往後躺）
     def S(name, n, R=None, L=None, hands=('relax', 'relax'), loop=False, **tr):
-        o = Clip(name, 30, np.repeat(b.D[40:41], n + 1, 0), np.repeat(b.hips[40:41], n + 1, 0)); o.K = np.repeat(b.K[40:41], n + 1, 0); trunk(o, **tr); arms(o, [(0, (0, 0, .3))], [TR(0)] + (R or []) + [TR(n)], [TR(0, -1)] + (L or []) + [TR(n, -1)], sm=1.0)
+        o = Clip(name, 30, np.repeat(d0, n + 1, 0), np.repeat(h0, n + 1, 0)); o.K = np.repeat(b.K[40:41], n + 1, 0); trunk(o, **tr); arms(o, [(0, (0, 0, .3))], [TR(0)] + (R or []) + [TR(n)], [TR(0, -1)] + (L or []) + [TR(n, -1)], sm=1.0)
         ALL.append(dict(name=name, c=o, sets='N', x=dict(sit=st, j=dict(h=list(hands))), ev=None, info={'top': 14}, ball=None))
     S('dSit', 180, pitch=[(0, 3), (45, 4.4), (90, 3), (135, 4.6), (180, 3)], twist=[(0, 0), (60, 3), (120, -3), (180, 0)], roll=[(0, 0), (50, 1), (130, -1), (180, 0)])
-    up = lambda g, x, y, z: lambda f: W_(f, (x * g, y, z), (.12 * g, .22, .97), (-.22 * g, .93, -.28), (.85 * g, -.50, -.15))      # 掌心朝上
-    sd = lambda g, x, y, z: lambda f: W_(f, (x * g, y, z), (-.10 * g, .38, .92), (-.96 * g, -.02, .10), (.80 * g, -.60, -.10))     # 掌心朝內
-    dn = lambda g, x, y, z: lambda f: W_(f, (x * g, y, z), (-.20 * g, .10, .97), (-.05 * g, -.98, .12), (.85 * g, -.45, -.25))     # 掌心朝下
+    up = lambda g, x, y, z: lambda f: W_(f, (x * g, y, z), (.12 * g, .22, .97), (-.22 * g, .93, -.28), (.58 * g, -.76, -.25))      # 掌心朝上
+    sd = lambda g, x, y, z: lambda f: W_(f, (x * g, y, z), (-.10 * g, .38, .92), (-.96 * g, -.02, .10), (.55 * g, -.80, -.20))     # 掌心朝內
+    dn = lambda g, x, y, z: lambda f: W_(f, (x * g, y, z), (-.20 * g, .10, .97), (-.05 * g, -.98, .12), (.58 * g, -.76, -.28))     # 掌心朝下
     S('tkA', 66, [up(1, .15, -.13, .41)(11), up(1, .17, -.19, .42)(17), up(1, .17, -.12, .41)(25), up(1, .19, -.19, .43)(31), up(1, .17, -.13, .41)(41), up(1, .18, -.16, .42)(50)], hands=('relax', 'open'), pitch=[(0, 3), (14, 7), (50, 6), (66, 3)], twist=[(0, 0), (16, 5), (48, 4), (66, 0)])
     S('tkB', 74, [sd(1, .09, -.12, .40)(12), sd(1, .09, -.17, .41)(18), sd(1, .21, -.13, .39)(29), sd(1, .22, -.18, .40)(35), sd(1, .12, -.13, .41)(46), sd(1, .12, -.18, .42)(52)], [sd(-1, .09, -.12, .40)(13), sd(-1, .09, -.17, .41)(19), sd(-1, .21, -.13, .39)(30), sd(-1, .22, -.18, .40)(36), sd(-1, .12, -.13, .41)(47), sd(-1, .12, -.18, .42)(53)], hands=('open', 'open'), pitch=[(0, 3), (20, 6), (54, 7), (74, 3)])
     S('tkC', 62, [sd(1, .07, -.05, .39)(9), sd(1, .06, -.18, .44)(14), sd(1, .07, -.07, .40)(21), sd(1, .07, -.19, .44)(26), sd(1, .10, -.09, .40)(34), sd(1, .10, -.19, .44)(39)], hands=('relax', 'open'), pitch=[(0, 3), (13, 8), (40, 8), (62, 3)], twist=[(0, 0), (14, 7), (40, 6), (62, 0)])
-    S('tkD', 64, [W_(12, (.12, .00, .44), (.02, .14, .99), (-.35, -.92, .12), (.85, -.45, -.1)), W_(22, (.17, -.02, .45), (.10, .10, .99), (-.35, -.92, .12), (.85, -.45, -.1)), W_(38, (.11, -.01, .45), (.0, .14, .99), (-.35, -.92, .12), (.85, -.45, -.1))], hands=('relax', 'point'), pitch=[(0, 3), (14, 6), (40, 5), (64, 3)], twist=[(0, 0), (14, 8), (40, 6), (64, 0)])
+    S('tkD', 64, [W_(12, (.12, .00, .44), (.02, .14, .99), (-.35, -.92, .12), (.60, -.76, -.2)), W_(22, (.17, -.02, .45), (.10, .10, .99), (-.35, -.92, .12), (.60, -.76, -.2)), W_(38, (.11, -.01, .45), (.0, .14, .99), (-.35, -.92, .12), (.60, -.76, -.2))], hands=('relax', 'point'), pitch=[(0, 3), (14, 6), (40, 5), (64, 3)], twist=[(0, 0), (14, 8), (40, 6), (64, 0)])
     S('tkE', 58, [up(1, .24, -.13, .34)(12), up(1, .25, -.11, .34)(24), up(1, .24, -.14, .34)(34)], [up(-1, .24, -.13, .34)(12), up(-1, .25, -.11, .34)(24), up(-1, .24, -.14, .34)(34)], hands=('open', 'open'), pitch=[(0, 3), (14, 0), (34, 0), (58, 3)], roll=[(0, 0), (16, 4), (32, 3), (58, 0)])
     S('tkF', 66, None, [up(-1, .15, -.13, .41)(11), up(-1, .17, -.19, .42)(17), up(-1, .18, -.12, .41)(26), up(-1, .19, -.18, .42)(33), up(-1, .16, -.14, .41)(46)], hands=('open', 'relax'), pitch=[(0, 3), (14, 6), (48, 6), (66, 3)], twist=[(0, 0), (16, -6), (48, -5), (66, 0)])
     S('tkG', 60, [dn(1, .16, -.10, .40)(10), dn(1, .22, -.12, .39)(19), dn(1, .12, -.11, .41)(28), dn(1, .21, -.13, .39)(38)], hands=('relax', 'open'), pitch=[(0, 3), (14, 5), (40, 5), (60, 3)], twist=[(0, 0), (10, 4), (20, -3), (30, 4), (60, 0)])
     # 笑：身體往後仰、手拍一下桌子
-    S('tkL', 64, [dn(1, .17, -.14, .37)(9), dn(1, .15, -.262, .38)(15), dn(1, .16, -.16, .37)(22), dn(1, .15, -.262, .38)(28)], hands=('relax', 'open'), pitch=[(0, 3), (12, -6), (22, -3), (32, -7), (46, -2), (64, 3)], roll=[(0, 0), (20, 3), (40, -2), (64, 0)])
+    S('tkL', 64, [dn(1, .17, -.14, .37)(9), dn(1, .15, -.283, .39)(15), dn(1, .16, -.16, .37)(22), dn(1, .15, -.283, .39)(28)], hands=('relax', 'open'), pitch=[(0, 3), (12, -6), (22, -3), (32, -7), (46, -2), (64, 3)], roll=[(0, 0), (20, 3), (40, -2), (64, 0)])
     # 好球：雙手握拳舉起來／抱頭
     S('tkY', 60, [W_(9, (.27, .16, .20), (-.25, .95, .15), (-.35, -.10, .93), (.9, -.4, .1)), W_(16, (.29, .27, .14), (-.15, .98, .10), (-.35, -.05, .93), (.9, -.4, .1)), W_(24, (.27, .17, .20), (-.25, .95, .15), (-.35, -.10, .93), (.9, -.4, .1)), W_(32, (.29, .27, .14), (-.15, .98, .10), (-.35, -.05, .93), (.9, -.4, .1))], [W_(9, (-.27, .16, .20), (.25, .95, .15), (.35, -.10, .93), (-.9, -.4, .1)), W_(16, (-.29, .27, .14), (.15, .98, .10), (.35, -.05, .93), (-.9, -.4, .1)), W_(24, (-.27, .17, .20), (.25, .95, .15), (.35, -.10, .93), (-.9, -.4, .1)), W_(32, (-.29, .27, .14), (.15, .98, .10), (.35, -.05, .93), (-.9, -.4, .1))], hands=('fist', 'fist'), pitch=[(0, 3), (10, -3), (34, -3), (60, 3)])
     S('tkH', 66, [W_(11, (.17, .27, .06), (-.62, .55, -.55), (-.55, -.45, -.70), (.95, .10, .20)), W_(40, (.17, .27, .06), (-.62, .55, -.55), (-.55, -.45, -.70), (.95, .10, .20))], [W_(11, (-.17, .27, .06), (.62, .55, -.55), (.55, -.45, -.70), (-.95, .10, .20)), W_(40, (-.17, .27, .06), (.62, .55, -.55), (.55, -.45, -.70), (-.95, .10, .20))], hands=('open', 'open'), pitch=[(0, 3), (12, -5), (40, -4), (66, 3)])
