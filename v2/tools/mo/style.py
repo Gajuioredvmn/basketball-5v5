@@ -132,6 +132,7 @@ def ev_full(e):   # 沒有離地的定點投籃：補上假的起跳、落地時
 RU = ((.14, -.95, -.28), (.02, .28, .96), (.45, -.85, -.10))      # 手掌托在球下面、手指朝前（挑籃）
 RB2 = ((.34, -.70, -.62), (.10, .62, -.35), (.35, -.80, .45))     # 手掌在球後下方（一般上籃舉球）
 OFFH = dict(bar=((-.21, .08, .36), (.75, .45, .48), (.10, -.75, .65), (-.75, -.45, .30)), down=((-.32, -.34, .16), (.10, -.55, .83), (.85, -.30, -.10), (-.45, -.30, -.85)), out=((-.50, -.02, .12), (-.75, .10, .65), (.10, -.99, .05), (-.35, -.75, -.55)), up=((-.20, .30, .27), (.15, .92, .30), (.85, -.10, .45), (-.65, -.70, .25)))
+OFFR = dict(OFFH, down=((-.45, -.33, .08), (-.34, -.82, .46), (.42, -.40, .81), (-.72, -.20, -.66)), out=((-.56, -.10, .14), (-.82, -.12, .56), (.05, -.98, -.17), (-.40, -.55, -.73)))   # 騰空時另一隻手離身體遠一點，像真的在保持平衡，不要插腰
 def ext(sd, el, az, k=.97, palm='fwd', up=8):   # 手臂伸直時的球心、握法、手指：palm＝fwd 手掌朝前推、up 手掌朝上托、back 手掌朝後（反手）
     return dict(sd=sd, el=el, az=az, k=k, palm=palm, up=up)
 def ekey(SH, x):   # → 球心座標、握法方向、手指方向（右手座標，左手自動左右對調）
@@ -202,7 +203,7 @@ def lay(o, e, S, start=0, dunk=False):
     if S.get('spin'): spin(o, [(a + (c - a) * u, v) for u, v in S['spin']])
     run = S.get('run'); th = 0
     if run:
-        S = dict(S); y = S.get('y', (12, 36, 42)); yawfix(o, a, r, c, *y); posture(o, a, r, c, S.get('lg', 'drive'), 'R', S.get('tp', (-3, 2, 9, 5)), w=S.get('lw', .9), lz=S.get('lz', 0)); S['legs'] = None; S['turn'] = S.get('turn', 0); S['turn0'] = 0; S['lean'] = 0
+        oh, oh2 = OFFR[S.get('oh', 'bar')], OFFR[S.get('oh2', 'out')]; S = dict(S); y = S.get('y', (12, 36, 42)); yawfix(o, a, r, c, *y); posture(o, a, r, c, S.get('lg', 'drive'), 'R', S.get('tp', (-3, 2, 9, 5)), w=S.get('lw', .9), lz=S.get('lz', 0)); S['legs'] = None; S['turn'] = S.get('turn', 0); S['turn0'] = 0; S['lean'] = 0
     trunk(o, pitch=[(0, 0), (a - 2, S.get('bend', 0)), (r, -S.get('lean', 0)), (c + 4, 0)], twist=[(0, 0), (a - 2, S.get('turn0', 0)), (r, S.get('turn', 8)), (c + 6, 0)], roll=[(0, 0), (a, 0), (r, S.get('roll', 7)), (c + 3, 0)])
     if S.get('legs'): airlegs(o, a, c, *S['legs'])
     P = fkD(o.D, o.hips); rt, up, fw = axes(o.D); uc = BI['UpperChest']; O = P[:, uc] + qrot(o.D[:, uc], np.broadcast_to(np.array([0, .037, -.01]), (n, 3))); rf = int(np.clip(round(r), 0, n - 1)); sh = {}

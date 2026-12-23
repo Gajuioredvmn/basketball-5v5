@@ -49294,8 +49294,16 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
       this.kick_ = Math.max(this.kick_, u);
       this.on = 2.2;
     }
-    step(dt, ball3, tilt) {
+    // body：靠近籃網的手、前臂、頭（世界座標球 [x, y, z, 半徑]）——手揮過去網子會被撥開，不會直接穿過去
+    step(dt, ball3, tilt, body) {
       if (!(dt > 1e-4)) return;
+      const H = this.H || (this.H = []);
+      H.length = 0;
+      if (body) for (const b of body) {
+        const x2 = b[0] - this.cx, y = b[1] - RIM_H, z = b[2];
+        if (Math.abs(x2) < 0.42 && Math.abs(z) < 0.42 && y < 0.05 && y > -0.62) H.push([x2, y, z, b[3] + 6e-3]);
+      }
+      if (H.length) this.on = Math.max(this.on, 1.2);
       const p = this.p, q = this.q, v = this.v, r0 = this.r0, bx = ball3.pos.x - this.cx, by = ball3.pos.y - RIM_H, bz = ball3.pos.z, near = Math.abs(bx) < 0.6 && Math.abs(bz) < 0.6 && by < 0.4 && by > -0.9, hx = this.s * (BOARD_X - 0.02) - this.cx, c = Math.cos(tilt), sn = Math.sin(tilt);
       if (Math.abs(tilt - (this.tl || 0)) > 2e-3) this.on = Math.max(this.on, 0.8);
       this.tl = tilt;
@@ -49380,6 +49388,15 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
                 p[o + 2] += (dZ - (p[o + 2] - q[o + 2])) * 0.2;
               }
             }
+          }
+        }
+        for (const b of H) for (let a = N2; a < CNT; a++) {
+          const o = a * 3, dx = p[o] - b[0], dy = p[o + 1] - b[1], dz = p[o + 2] - b[2], d = Math.hypot(dx, dy, dz);
+          if (d < b[3] && d > 1e-5) {
+            const f = (b[3] - d) / d;
+            p[o] += dx * f;
+            p[o + 1] += dy * f * 0.6;
+            p[o + 2] += dz * f;
           }
         }
         for (let o = N2 * 3; o < CNT * 3; o++) {
@@ -50441,7 +50458,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
           const hang = I.hang && (I.basketX(I.hang.team) > 0 ? 1 : 0) === i2, f = I.rimFlex[i2], k = hang ? 0.1 + 0.055 * Math.sin((I.hang.actT || 0) * 9) * Math.exp(-(I.hang.actT || 0) * 2.2) + 0.05 * Math.max(0, 1 - (I.hang.actT || 0) * 5) : f * Math.sin(f * 40) * 0.17;
           h.rk = (h.rk || 0) + (k - (h.rk || 0)) * Math.min(1, dt * 34);
           h.rim.rotation.z = h.s * h.rk;
-          h.net.step(dt, I.ball, h.s * h.rk);
+          h.net.step(dt, I.ball, h.s * h.rk, I.near);
           h.net.draw(cordR(h.s));
         });
         const fx = I.focus;
@@ -60879,9 +60896,36 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     T7.geometry.attributes.position.needsUpdate = T7.geometry.attributes.color.needsUpdate = true;
   }
   var realDt = 1 / 60;
+  var NETB = [];
+  var NB_S = [[B.LHand, 0.07, 0], [B.RHand, 0.07, 0], [B.LHand, 0.058, 0.5], [B.RHand, 0.058, 0.5], [B.LForeArm, 0.062, 0], [B.RForeArm, 0.062, 0], [B.Head, 0.125, -1]];
+  function netBodies() {
+    let n = 0;
+    for (const p of players) {
+      if (!p.A || Math.abs(Math.abs(p.pos.x) - BASKET_X) > 1.5 || Math.abs(p.pos.z) > 1.4) continue;
+      const P = p.A.body.P, k = p.A.k;
+      for (const [b, r, m] of NB_S) {
+        let x2 = P[b * 3], y = P[b * 3 + 1], z = P[b * 3 + 2];
+        if (m > 0) {
+          const e = b - 1;
+          x2 = lerp2(x2, P[e * 3], m);
+          y = lerp2(y, P[e * 3 + 1], m);
+          z = lerp2(z, P[e * 3 + 2], m);
+        } else if (m < 0) y += 0.09 * k;
+        if (y < RIM_H - 0.65 || y > RIM_H + 0.15) continue;
+        const q = NETB[n] || (NETB[n] = [0, 0, 0, 0]);
+        q[0] = x2;
+        q[1] = y;
+        q[2] = z;
+        q[3] = r * k;
+        n++;
+      }
+    }
+    NETB.length = n;
+    return NETB;
+  }
   function stageStep(dt) {
     stage.cam = camera;
-    stage.update(dt, { ball: ball2, hang: players.find((p) => p.action === "hang"), rimFlex, basketX, focus: CAM.x });
+    stage.update(dt, { near: netBodies(), ball: ball2, hang: players.find((p) => p.action === "hang"), rimFlex, basketX, focus: CAM.x });
     rimFlex[0] = Math.max(0, rimFlex[0] - dt);
     rimFlex[1] = Math.max(0, rimFlex[1] - dt);
   }

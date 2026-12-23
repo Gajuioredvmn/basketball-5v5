@@ -14,8 +14,9 @@ export class Net {
   }
   // u：往上翻的力道（一般進球 1.5、灌籃 3.3）
   kick(u) { this.kick_ = Math.max(this.kick_, u); this.on = 2.2; }
-  step(dt, ball, tilt) {
-    if (!(dt > 1e-4)) return;
+  // body：靠近籃網的手、前臂、頭（世界座標球 [x, y, z, 半徑]）——手揮過去網子會被撥開，不會直接穿過去
+  step(dt, ball, tilt, body) {
+    if (!(dt > 1e-4)) return; const H = this.H || (this.H = []); H.length = 0; if (body) for (const b of body) { const x = b[0] - this.cx, y = b[1] - RIM_H, z = b[2]; if (Math.abs(x) < .42 && Math.abs(z) < .42 && y < .05 && y > -.62) H.push([x, y, z, b[3] + .006]); } if (H.length) this.on = Math.max(this.on, 1.2);
     const p = this.p, q = this.q, v = this.v, r0 = this.r0, bx = ball.pos.x - this.cx, by = ball.pos.y - RIM_H, bz = ball.pos.z, near = Math.abs(bx) < .6 && Math.abs(bz) < .6 && by < .4 && by > -.9, hx = this.s * (BOARD_X - .02) - this.cx, c = Math.cos(tilt), sn = Math.sin(tilt); if (Math.abs(tilt - (this.tl || 0)) > .002) this.on = Math.max(this.on, .8); this.tl = tilt; if (near) this.on = Math.max(this.on, 1.4);
     if (this.on <= 0) { this.b0[0] = bx; this.b0[1] = by; this.b0[2] = bz; this.inn = false; return; } this.on -= dt; const n = Math.max(1, Math.min(6, Math.ceil(dt * 150))), h = dt / n, B = this.b0, far = Math.hypot(bx - B[0], by - B[1], bz - B[2]) > 1; if (far) { B[0] = bx; B[1] = by; B[2] = bz; }
     for (let i = 0; i < N; i++) { const o = i * 3, dx = r0[o] - hx, dy = r0[o+1]; p[o] = hx + dx * c - dy * sn; p[o+1] = dx * sn + dy * c; p[o+2] = r0[o+2]; }
@@ -26,6 +27,7 @@ export class Net {
       for (let it = 0; it < 5; it++) {
         for (let e = 0; e < CORD.length; e++) { const a = CORD[e][0], b = CORD[e][1], i = a * 3, j = b * 3, dx = p[j] - p[i], dy = p[j+1] - p[i+1], dz = p[j+2] - p[i+2], d = Math.hypot(dx, dy, dz) || 1e-6, L = this.L[e]; if (d <= L) continue; const f = (d - L) / d * (a < N ? .92 : .46); if (a >= N) { p[i] += dx * f; p[i+1] += dy * f; p[i+2] += dz * f; } p[j] -= dx * f; p[j+1] -= dy * f; p[j+2] -= dz * f; }
         if (near) for (let a = N; a < CNT; a++) { const o = a * 3, dx = p[o] - X, dy = p[o+1] - Y, dz = p[o+2] - Z, d = Math.hypot(dx, dy, dz); if (d < RB && d > 1e-5) { const f = (RB - d) / d; p[o] += dx * f; p[o+1] += dy * f; p[o+2] += dz * f; if (it === 0) { p[o] += (dX - (p[o] - q[o])) * .20; p[o+1] += (dY - (p[o+1] - q[o+1])) * .34; p[o+2] += (dZ - (p[o+2] - q[o+2])) * .20; } } } }
+      for (const b of H) for (let a = N; a < CNT; a++) { const o = a * 3, dx = p[o] - b[0], dy = p[o+1] - b[1], dz = p[o+2] - b[2], d = Math.hypot(dx, dy, dz); if (d < b[3] && d > 1e-5) { const f = (b[3] - d) / d; p[o] += dx * f; p[o+1] += dy * f * .6; p[o+2] += dz * f; } }
       for (let o = N * 3; o < CNT * 3; o++) { v[o] = Math.max(-7, Math.min(7, (p[o] - q[o]) / h)); }
     } B[0] = bx; B[1] = by; B[2] = bz; this.dirty = true;
     if (this.on <= 0) { let e = 0; for (let o = N * 3; o < CNT * 3; o++) e = Math.max(e, Math.abs(v[o])); if (e > .06) this.on = .3; else v.fill(0); }
