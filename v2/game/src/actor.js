@@ -5,6 +5,7 @@ export const BR = .12; const G = 9.81, T = new Float32Array(16), PO = [[.088, -.
 const H1 = new Float32Array(8), H2 = new Float32Array(8);
 // 由骨頭方向 d 與本地 Y 軸方向 n 組出旋轉；sg：左手骨頭朝本地 +X、右手朝 −X
 function basis(o, i, sg, dx, dy, dz, nx, ny, nz) { const ax = dx * sg, ay = dy * sg, az = dz * sg; let q = ax*nx + ay*ny + az*nz; nx -= ax*q; ny -= ay*q; nz -= az*q; const l = 1 / (Math.hypot(nx, ny, nz) || 1); nx *= l; ny *= l; nz *= l; const cx = ay*nz - az*ny, cy = az*nx - ax*nz, cz = ax*ny - ay*nx, t = ax + ny + cz; let x, y, z, w; if (t > 0) { const s = Math.sqrt(t + 1) * 2; w = s / 4; x = (nz - cy) / s; y = (cx - az) / s; z = (ay - nx) / s; } else if (ax > ny && ax > cz) { const s = Math.sqrt(1 + ax - ny - cz) * 2; w = (nz - cy) / s; x = s / 4; y = (nx + ay) / s; z = (cx + az) / s; } else if (ny > cz) { const s = Math.sqrt(1 + ny - ax - cz) * 2; w = (cx - az) / s; x = (nx + ay) / s; y = s / 4; z = (cy + nz) / s; } else { const s = Math.sqrt(1 + cz - ax - ny) * 2; w = (ay - nx) / s; x = (cx + az) / s; y = (cy + nz) / s; z = s / 4; } o[i] = x; o[i+1] = y; o[i+2] = z; o[i+3] = w; }
+const AM_ = { rest: 3.6, ready: 6, low: 7, drib: 7.5, recv: 7, hold: 5, tri: 5, free: 5.5 };   // 各種狀態的加速度上限（公尺／秒平方），真人籃球員大約就這個範圍
 export class Actor {
   constructor(db, char, mat, sets, seed = 0) {
     this.db = db; this.body = new Body(char, mat); this.an = new Animator(db, this.body, sets, seed); this.k = this.an.k; this.sets = sets; this.hand = 1; this.mode = 'free';
@@ -12,7 +13,7 @@ export class Actor {
     const o = char.off; this.aA = Math.hypot(o[B.LForeArm*3], o[B.LForeArm*3+1], o[B.LForeArm*3+2]); this.aB = Math.hypot(o[B.LHand*3], o[B.LHand*3+1], o[B.LHand*3+2]); this.po = PO.map(p => p.map(v => v * this.k)); this.tmp = {};
   }
   get x() { return this.an.root.x; } get z() { return this.an.root.z; } get yaw() { return this.an.root.yaw; }
-  setMode(m) { const s = m === 'drib' ? (this.hand ? 'dribR' : 'dribL') : m; if (this.an.set !== this.sets[s]) { this.an.set = this.sets[s]; if (!this.an.act) this.an.want = true; } this.mode = m; }
+  setMode(m) { this.an.goal.am = AM_[m] || 6; const s = m === 'drib' ? (this.hand ? 'dribR' : 'dribL') : m; if (this.an.set !== this.sets[s]) { this.an.set = this.sets[s]; if (!this.an.act) this.an.want = true; } this.mode = m; }
   // ---- 球權 ----
   take(x, y, z, m) { const b = this.bl; b.on = true; b.m = m; b.ox = b.oy = b.oz = 0; b.x = x; b.y = y; b.z = z; b.fly = false; b.fresh = .001; this.rw[0] = this.rw[1] = 0; }   // 接到球：手改成跟著球走，不再停在剛剛伸手的位置
   drop() { if (this.bl.on) for (let h = 0; h < 2; h++) { const L = this.last[h]; if (L[6] > .3 && this.rw[h] < L[6]) { this.rp[h][0] = L[0]; this.rp[h][1] = L[1]; this.rp[h][2] = L[2]; this.rw[h] = L[6]; this.rn[h] = [L[3], L[4], L[5]]; } L[6] = 0; } this.bl.on = false; this.bl.m = 'none'; this.bl.fly = false; }

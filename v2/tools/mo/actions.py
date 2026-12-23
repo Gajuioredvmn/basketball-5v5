@@ -53,6 +53,9 @@ def build(add, cmu, cal_of, sm, smcal):
     act('fl1', cmu('90_18'), cal_of('90_18'), 30, 72, hit=58)
     act('gu1', sm('pickle_getup_12'), S, 34, 158); act('gu2', sm('pickle_getup_1'), S, 50, 176); act('gu3', sm('pickle_getup_14'), S, 14, 132)
 
+    # 撲球：助跑飛撲出去、手撲到地上的球、順勢翻滾一圈站起來（CMU 真人）
+    act('dv1', cmu('127_24'), cal_of('127_24'), 4, 128, hold=[(44, 128, 'B')], grab=44, up=112); act('dv2', cmu('128_11'), cal_of('128_11'), 4, 128, hold=[(41, 128, 'B')], grab=41, up=112)
+
     # ---- Meshy 文字生成的籃球動作（t2m）：上籃、灌籃、投籃、封阻、籃板、傳球 ----
     from t2m import load_t2
     def gen(name, f, a, b, hold=None, fix=None, **ev):

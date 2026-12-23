@@ -33,6 +33,8 @@ export class MoDB {
       for (let k = 1; k < NB; k++) { const p = PARENT[k]; qmul(D, k*4, D, p*4, o.L, k*4); qrot(T, 0, D, p*4, OFF[k*3], OFF[k*3+1], OFF[k*3+2]); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; }
       const w = i * 21, put = (s, k) => { W[w+s] = P[k*3]; W[w+s+1] = P[k*3+1]; W[w+s+2] = P[k*3+2]; }; put(0, 0); put(3, B.LFoot); put(6, B.RFoot); put(9, B.LToe); put(12, B.RToe);
       qrot(T, 0, D, B.LHand*4, .085, -.02, .01); for (let a = 0; a < 3; a++) W[w+15+a] = P[B.LHand*3+a] + T[a]; qrot(T, 0, D, B.RHand*4, -.085, -.02, .01); for (let a = 0; a < 3; a++) W[w+18+a] = P[B.RHand*3+a] + T[a]; }
+    // 每一格：兩腳「再過幾格踩地」「離地幾格了」（0＝正踩著）
+    const tc = this.tc = new Uint8Array(N * 2), tl = this.tl = new Uint8Array(N * 2); for (const c of this.clips) for (let h = 0; h < 2; h++) { let n = 60; for (let i = c.e - 1; i >= c.s; i--) { n = this.K[i] >> h & 1 ? 0 : Math.min(60, n + 1); tc[i*2+h] = n; } n = 60; for (let i = c.s; i < c.e; i++) { n = this.K[i] >> h & 1 ? 0 : Math.min(60, n + 1); tl[i*2+h] = n; } }
     // 球的狀態：0 無、1 左手、2 右手、3 飛行；bh＝球在（或正要到）哪隻手；ph＝節奏角度
     const bs = this.bs = new Uint8Array(N), bh = this.bh = new Uint8Array(N), ph = this.ph = new Float32Array(N), be = this.be = new Int16Array(N).fill(-1), xs = this.xs = new Uint8Array(N); // xs：接下來會換手
     for (const c of this.clips) { if (!c.ev) continue; const hid = s => s === 'L' ? 1 : 2, V = c.ev; const fill = (a, b, fn) => { for (let i = Math.max(c.s, Math.ceil(c.s + a)); i < Math.min(c.e, c.s + b); i++) fn(i); };

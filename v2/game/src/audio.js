@@ -88,6 +88,8 @@ export const voice = {
     const c = VC.get(id); if (c) { VC.delete(id); VC.set(id, c); go(c); return h; }
     ctx.decodeAudioData(bytes(), buf => { VC.set(id, buf); if (VC.size > 40) VC.delete(VC.keys().next().value); go(buf); }, () => { }); return h;
   },
+  // 收口：先把聲音壓到 g 倍，at 秒後（講話的停頓點）才收掉，不會切在字中間
+  fade(h, g, at, f = 0.1) { if (!h.src) { h.stop = true; return; } h.stop = true; const n = ctx.currentTime, p = h.g.gain, v = p.value, m = Math.min(0.16, at * 0.45); p.cancelScheduledValues(n); p.setValueAtTime(v, n); p.linearRampToValueAtTime(v * g, n + m); p.setValueAtTime(v * g, n + Math.max(m, at - f)); p.linearRampToValueAtTime(0, n + at); try { h.src.stop(n + at + 0.03); } catch (e) { } },
   stop(h, t = 0.07) { h.stop = true; if (!h.src) return; const n = ctx.currentTime; h.g.gain.setValueAtTime(h.g.gain.value, n); h.g.gain.linearRampToValueAtTime(0, n + t); try { h.src.stop(n + t + 0.02); } catch (e) { } },
   duck(on) { if (crowdBus) crowdBus.gain.setTargetAtTime(on ? 0.55 : 1, ctx.currentTime, on ? 0.08 : 0.35); },   // 有人講話時觀眾聲小一點
 };

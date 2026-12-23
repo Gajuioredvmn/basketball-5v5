@@ -151,6 +151,9 @@ YELL = {'yes': {'C': ['x 進啦！！！', 'x 喔喔喔喔！！！', 'x 漂亮�
  'wow': {'C': ['x 喔喔喔喔喔！！！', 'x 天啊！！！', 'x 哇！太扯了吧！！！', 'x 起飛啦！！！'], 'D': ['x 哇啊！！！', 'x 天啊！！！太誇張了！！！', 'x 我的天！！！']},
  'no': {'C': ['m 啊——！', 'm 哎唷——！', 'm 差一點！'], 'D': ['m 哎呀！', 'm 啊，可惜！']},
  'up': {'C': ['m 投啊！', 'm 來了！', 'm 喔？喔？'], 'D': ['m 有空檔！', 'm 小心！']}}
+# ---- 聊天被場上的狀況打斷：主播插進來的開頭（in）、播完再接回剛剛的話題（bk） ----
+LINK = {'in': {'A': ['m 欸，等一下！', 'm 來了來了！', 'm 喔，先看這球！', 'm 欸，有機會！', 'm 喔喔喔！'], 'C': ['m 欸欸欸！', 'm 喔？來了！', 'm 等等，先看這球！'], 'D': ['m 欸，等等！', 'm 喔！', 'm 先看這球！']},
+ 'bk': {'A': ['t 好，剛剛聊到一半。', 't 我們繼續剛剛的話題。', 't 來，剛剛說到哪了？', 't 好，回到剛剛那個。'], 'C': ['t 欸，我剛剛還沒講完。', 't 好，我剛剛講到哪？喔對。', 't 繼續繼續，剛剛那個。', 't 被這球打斷了，我剛剛說到。'], 'D': ['t 好，接著剛剛的。', 't 我剛剛是要說。', 't 對，剛剛講到一半。', 't 好，回到剛剛那件事。']}}
 # ---- 會換球員名字的句子：來賓也叫得出名字 ----
 WHO = {'ask': ('A', 't', '{n}這一球，兩位怎麼看？'), 'mvp': ('A', 'm', '今天的最佳球員，當然是{n}！'),
  'cwow': ('C', 'x', '{n}！！這也太扯了吧！！'), 'chot': ('C', 't', '{n}今天手感很順耶。'), 'cgo': ('C', 'm', '{n}！漂亮！'),
@@ -163,8 +166,8 @@ MOOD = {'': 't', '.': 'c', '!': 'm', '!!': 'x'}
 def turn(s):   # 'C~! 台詞' → (誰, 重疊, 語氣, 台詞)
     h, t = s.split(' ', 1); v = h[0]; ov = '~' in h; return v, ov, MOOD[h[1:].replace('~', '')], t
 def talk_lines(v):   # 某個人的全部台詞：[(key, 語氣, 文字)]，照重要性排好
-    from script import N, T as TM
-    P = [[] for _ in range(5)]
+    from script import N, T as TM, G2
+    P = [[] for _ in range(6)]
     for k, ctx, ts in TALK:
         for i, s in enumerate(ts):
             w, ov, m, t = turn(s)
@@ -176,9 +179,12 @@ def talk_lines(v):   # 某個人的全部台詞：[(key, 語氣, 文字)]，照�
         if w == v: P[3] += [(f'{k}:{i}', m, t.format(n=n)) for i, n in enumerate(N)]
     if v == 'A':
         for k, t in LEAD.items(): P[4] += [(f'up{k}_{a}', 'c', t.format(t=b)) for a, b in TM.items()]
+    for k, d in LINK.items():
+        for i, s in enumerate(d.get(v, [])): m, t = s.split(' ', 1); P[5].append((f'Tk_{k}.{i}', m, t))
+    if v == 'A': P[5] += [(f'{k}.{i}', m, x) for k, (m, L) in G2.items() for i, x in enumerate(L)]
     return P
 def talk_table():   # 給遊戲用：對話內容（誰、重疊、文字）
-    return dict(D=[[k, c, [[*(lambda q: (q[0], int(q[1]), q[3]))(turn(s))] for s in ts]] for k, c, ts in TALK], B={v: [s.split(' ', 1)[1] for s in L] for v, L in BACK.items()}, Y={k: {v: [s.split(' ', 1)[1] for s in L] for v, L in d.items()} for k, d in YELL.items()}, W={k: [w, t] for k, (w, m, t) in WHO.items()}, U=list(LEAD.values()))
+    return dict(D=[[k, c, [[*(lambda q: (q[0], int(q[1]), q[3]))(turn(s))] for s in ts]] for k, c, ts in TALK], B={v: [s.split(' ', 1)[1] for s in L] for v, L in BACK.items()}, Y={k: {v: [s.split(' ', 1)[1] for s in L] for v, L in d.items()} for k, d in YELL.items()}, W={k: [w, t] for k, (w, m, t) in WHO.items()}, U=list(LEAD.values()), K={k: {v: [s.split(' ', 1)[1] for s in L] for v, L in d.items()} for k, d in LINK.items()})
 if __name__ == '__main__':
     n = 0
     for v in 'ACD':
