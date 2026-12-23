@@ -36,9 +36,26 @@ def elbows(c, lim=20):   # 手肘繞著「肩膀到手腕」這條線突然跳�
         if not m: continue
         k += m; q = qaxis([0, 0, 1], 0 * s); h = (f - s2) / 2; q = np.concatenate([np.sin(h)[:, None] * u, np.cos(h)[:, None]], 1); D[:, a] = qnorm(qmul(q, D[:, a])); D[:, e] = qnorm(qmul(q, D[:, e]))
     c.D = D; return k
+def soft(a):   # 真人小腿可以轉一點點（20 度內不動），再多就壓回來；翻過去的（>100 度）直接轉正
+    b = np.abs(a); d = np.radians([20, 60, 100]); return np.sign(a) * np.where(b <= d[0], b, np.where(b <= d[1], d[0] + .2 * (b - d[0]), np.where(b < d[2], (d[0] + .2 * (d[1] - d[0])) * (d[2] - b) / (d[2] - d[1]), 0)))
+def knees(c):   # 膝蓋骨永遠朝著膝蓋彎的方向：大腿、小腿繞自己軸的角度跟彎曲方向對齊（腿快打直時沿用前後彎曲時的相對角度）
+    D = c.D; n = len(D); P = fkD(D, c.hips); k = 0; X = np.broadcast_to(np.array([1., 0, 0]), (n, 3)); unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-9)
+    proj = lambda x, m: unit(x - (x * m).sum(1, keepdims=True) * m); sa = lambda x, y, m: np.arctan2((np.cross(x, y) * m).sum(1), (x * y).sum(1)); rot = lambda b, m, a: qnorm(qmul(np.concatenate([np.sin(a / 2)[:, None] * m, np.cos(a / 2)[:, None]], 1), D[:, b])); t = np.arange(n)
+    for sd in 'LR':
+        iu, il, ift = BI[sd + 'UpLeg'], BI[sd + 'Leg'], BI[sd + 'Foot']
+        # 膝蓋往反方向折（過度伸直）：以「髖到腳踝」為軸翻回正面，髖和腳踝都不動
+        u = unit(P[:, il] - P[:, iu]); v = unit(P[:, ift] - P[:, il]); cr = np.cross(u, v); s = np.linalg.norm(cr, axis=1); cn = unit(cr); bad = (np.abs(sa(proj(qrot(D[:, iu], X), u), cn, u)) > 1.75) & (s > .015)
+        if bad.any():
+            h = unit(P[:, ift] - P[:, iu]); w = P[:, il] - P[:, iu]; kn = P[:, iu] + 2 * (w * h).sum(1, keepdims=True) * h - w; u2 = unit(kn - P[:, iu]); v2 = unit(P[:, ift] - kn); D[bad, iu] = qnorm(qmul(qbetween(u, u2), D[:, iu]))[bad]; D[bad, il] = qnorm(qmul(qbetween(v, v2), D[:, il]))[bad]; u = np.where(bad[:, None], u2, u); v = np.where(bad[:, None], v2, v); cr = np.cross(u, v); s = np.linalg.norm(cr, axis=1); cn = unit(cr); k += 1
+        a = sa(proj(qrot(D[:, iu], X), u), cn, u); ok = (s > .28) & (np.abs(a) < 1.57)
+        if ok.sum() < 3: continue
+        d = np.zeros(n); d[ok] = np.unwrap((a - soft(a))[ok]); d = np.interp(t, t[ok], d[ok]); k += int((np.abs(d) > .02).any()); D[:, iu] = rot(iu, u, d)
+        tx = qrot(qbetween(u, v), proj(qrot(D[:, iu], X), u)); a = sa(proj(qrot(D[:, il], X), v), cn, v); d1 = np.where(ok, a - soft(a), 0); r = sa(tx, proj(qrot(rot(il, v, d1), X), v), v); r2 = np.interp(t, t[ok], np.unwrap(r[ok])); d = np.where(ok, d1, (r2 - r + np.pi) % (2 * np.pi) - np.pi); k += int((np.abs(d) > .02).any()); D[:, il] = rot(il, v, d)
+    c.D = D; return k
 def fix(c, name=''):
     D = c.D; n = len(D); rep = [0, 0, 0, 0]
     if n < 6: return rep
+    knees(c); D = c.D
     P0 = fkD(D, c.hips)
     # 1
     for sd in 'LR':

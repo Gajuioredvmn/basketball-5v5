@@ -305,6 +305,7 @@ def dnk(o, e, S, start=0):
 def oopd(o, e, S, start=0):
     """S：two 雙手扣、legs、lean、k 接球時間（起跳到扣下的比例）；事件 top＝接到球的那一格"""
     n = len(o.D); a, p, c = e['off'], e['apex'], e['land']; r = e['rel'] + S.get('r', 1.0); k = a + (r - a) * S.get('k', .56); two = S.get('two', True)
+    if S.get('lg'): yawfix(o, a, r, c, *S.get('y', (6, 8, 10) if two else (10, 26, 34))); posture(o, a, r, c, S['lg'], 'R', S.get('tp', (-3, -4, 4, 5)), w=.92, lz=S.get('lz', 1))
     trunk(o, pitch=[(0, 0), (a, 0), (k, -S.get('lean', 7)), (r + 1, S.get('snap', 8)), (c + 4, 0)], twist=[(0, 0), (a, 0), (k, 0), (r - 1, 0 if two else -10), (r + 2, 0 if two else 9), (c + 6, 0)], roll=[(0, 0), (k, 0), (r, 0 if two else 7), (c + 2, 0)])
     if S.get('legs'): airlegs(o, a, c, *S['legs'], inn=.5, out=.7)
     P = fkD(o.D, o.hips); rt, up, fw = axes(o.D); uc = BI['UpperChest']; O = P[:, uc] + qrot(o.D[:, uc], np.broadcast_to(np.array([0, .037, -.01]), (n, 3))); rf = int(np.clip(round(r), 0, n - 1)); d = P[rf, BI['RArm']] - O[rf]; sh = np.array([d @ rt[rf] - .012, d[1] + .055, d @ fw[rf]])
@@ -314,6 +315,6 @@ def oopd(o, e, S, start=0):
     if two:
         L.append(('b', C[-1][0], *m3(RB2))); C.append((r, (.0, .60, .34))); q = ((.66, .30, -.68), (-.30, .62, .72), (.80, -.35, .35)); R.append(('b', r, *q)); L.append(('b', r, *m3(q))); R += K; L += [(w[0], w[1], *m3(w[2:])) for w in K]
     else:
-        L.append(('w', C[-1][0] + .5, (-.22, .46, .22), (.05, .90, .42), (.60, -.60, .40), (-.80, -.50, .20))); x = ext('R', S.get('el', 74), 2, .975, 'fwd', 22); cc, gg, fd = ekey(sh, x); C.append((r, tuple(cc))); R.append(('b', r, tuple(gg), tuple(fd), (.50, -.35, .60)))
+        L.append(('w', C[-1][0] + .5, (-.22, .46, .22), (.05, .90, .42), (.60, -.60, .40), (-.80, -.50, .20))); x = ext('R', S.get('el', 74), -.8 * chest_yaw(o, r) if S.get('lg') else 2, .975, 'fwd', 22); cc, gg, fd = ekey(sh, x); C.append((r, tuple(cc))); R.append(('b', r, tuple(gg), tuple(fd), (.50, -.35, .60)))
         R += [('w', r + 3, (.17, .30, .47), (-.05, -.20, .97), (-.10, -.97, -.20), (.70, -.45, .30)), *K[1:]]; L += [('w', r, *OFFH['out']), ('w', c, *OFFH['out']), ('w', c + 8, *OFFH['down'])]
     B, w = arms(o, C, R, L, shR=[(0, 0), (a, 0), (k, 22), (r, 22), (c, 6), (c + 6, 0)], shL=[(0, 0), (a, 0), (k, 22), (r, 22 if two else 4), (c, 4), (c + 6, 0)], w=[(s0, 0), (a - 2, 1), (n + 1, 1)]); B, w = hold_on(o, B, w, r); return B, w, r, k

@@ -23,7 +23,7 @@ function dropStep(p) { dreamShake(p); if (p.action !== 'move' && !p.queue) retur
 // 上籃時搖桿往旁邊推＝歐洲步：先往反方向踩一大步，再跨回推的那一邊
 function euroPick(p, rim, ux, uz) {
   if (!p.drib || distB(p) < 2.4 || inp.mag < 0.5) return null; const l = inp.x * uz - inp.z * ux, f = inp.x * ux + inp.z * uz; if (Math.abs(l) < 0.55 * inp.mag || f < -0.35) return null;
-  const own = sig(p, 'lB'), n = own && db.by[own].j.bs === 'gl2' ? own : 'gl2', mir = l < 0, U = luOf(n), P = pathPlan(p, n, mir, rim, U); return { c: 0, n, mir, U, P, euro: true };
+  const own = sig(p, 'lB'), n = own && db.by[own].j.bs === 'gl2' ? own : 'gl2', mir = l < 0, U = luOf(n), P = layPlan(p, n, mir, rim, U, nearestOpp(p)[1]); return { c: 0, n, mir, U, P, euro: true };
 }
 // 補籃：進攻方跳起來碰到沒進的球，不拿下來，直接用手掌點回籃框（玩家：跳起來之後再按一下籃球）
 function tipIn(p) {

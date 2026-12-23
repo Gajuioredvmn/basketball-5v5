@@ -44968,7 +44968,7 @@ void main() {
   var Q1 = new Float32Array(FEAT);
   var V3 = new Float32Array(3);
   var V2 = new Float32Array(2);
-  var MM = { dwell: 0.3, k: 0.6, b: 1.5, op: 1.5, or: 12, land: 0.15, hold: 0.2, am: 8, dec: 7, sw: 1, rh: 0.18, min: 0.13, sv: 0.5, hh: 0.18, pa: 6, fq: 1, ph: 0.28, pl: 0.2, clr: 0.045, bk: 0.55, aw: 20, bal: 1, sink: 0.052, W: [1, 1.2, 1.2, 1.4, 1.4, 0, 0, 0], dbg: typeof location !== "undefined" && /[?&]manual/.test(location.search) };
+  var MM = { tail: 12, dwell: 0.3, k: 0.6, b: 1.5, op: 1.5, or: 12, land: 0.15, hold: 0.2, am: 8, dec: 7, sw: 1, rh: 0.18, min: 0.13, sv: 0.5, hh: 0.18, pa: 6, fq: 1, ph: 0.28, pl: 0.2, clr: 0.045, bk: 0.55, aw: 20, bal: 1, sink: 0.052, W: [1, 1.2, 1.2, 1.4, 1.4, 0, 0, 0], dbg: typeof location !== "undefined" && /[?&]manual/.test(location.search) };
   if (typeof window !== "undefined") window.MM = Object.assign(MM, window.MM0 || {});
   var Animator = class {
     constructor(db2, body, sets2, seed = 0) {
@@ -45178,9 +45178,31 @@ void main() {
       return v ? (c.s + v[2] - f) / 30 : 0.5;
     }
     // 上半身疊加（跑動中傳球、慶祝、抗議…）：下半身維持原本的跑步
+    // 正在播的上半身動作要被別的動作蓋掉：把此刻的樣子收進慣性偏移，接著的動作從這個姿勢順順接過去（不會一格就跳掉）
+    absorb() {
+      const O = this.ov, { a, b, ro } = this;
+      this.ov = null;
+      if (!O || O.w < 0.02 || this.fresh) return;
+      const X = this.extra;
+      for (let k = O.arms ? 6 : 1; k <= O.bones; k++) {
+        if (O.skip && O.skip.includes(k)) continue;
+        const q = k * 4;
+        T2[0] = b.L[q];
+        T2[1] = b.L[q + 1];
+        T2[2] = b.L[q + 2];
+        T2[3] = b.L[q + 3];
+        if (X && k <= 3) {
+          qexp(T2, 4, -(X.p || 0) / 3, -(X.y || 0) / 3, -(X.r || 0) / 3);
+          qmul(T2, 0, T2, 4, T2, 0);
+        }
+        qmulinv(T2, 4, T2, 0, a.L, q);
+        qlog(ro, k * 3, T2, 4);
+      }
+    }
     overlay(name, o = {}) {
       const c = this.db.by[name];
       if (!c) return;
+      if (this.ov) this.absorb();
       const i2 = c.i || {}, ev = {};
       for (const k in i2) ev[k] = c.s + i2[k];
       this.ov = { c, ev, f: c.s + (o.from || 0), to: o.to != null ? c.s + o.to : c.e - 2, mir: !!o.mir, w: 0, rate: o.rate || 1, inT: o.inT || 0.1, outT: o.outT || 0.18, yaw: null, done: /* @__PURE__ */ new Set(), max: o.max ?? 1, bones: o.bones || 13, loop: o.loop, ...o, name };
@@ -45767,10 +45789,16 @@ void main() {
         const F2 = feet[h], kf = h ? B.RFoot : B.LFoot, kt = kf + 1, con = ((h ? a.c1 : a.c0) || this.act && this.act.flat && P[kt * 3 + 1] < 0.22 * k) && this.lift < 0.03;
         let tx = P[kt * 3], ty = P[kt * 3 + 1], tz = P[kt * 3 + 2];
         if (!con && this.hipC) ty -= this.hipC * smooth(0.34 * k, 0.16 * k, ty - this.hipC);
-        if (st !== 1) {
-          const w = ((tx - P[0]) * dxs + (tz - P[2]) * dzs) * (st - 1);
-          tx += dxs * w;
-          tz += dzs * w;
+        {
+          const q = (tx - P[0]) * dxs + (tz - P[2]) * dzs, sp0 = this.stP ?? st;
+          if (Math.abs(st - sp0) > 0.02) {
+            F2.ox += dxs * q * (sp0 - st);
+            F2.oz += dzs * q * (sp0 - st);
+          }
+          if (st !== 1) {
+            tx += dxs * q * (st - 1);
+            tz += dzs * q * (st - 1);
+          }
         }
         this.clipToe(h, V3);
         let gx = V3[0], gz = V3[1];
@@ -45811,6 +45839,16 @@ void main() {
           }
           if (F2.st) {
             const s = F2.st;
+            if (s.gx != null && F2.px != null && Math.hypot(gx - s.gx, gz - s.gz) > 0.09 * k) {
+              const d = Math.hypot(gx - F2.px, gz - F2.pz);
+              s.x = F2.px;
+              s.z = F2.pz;
+              s.t = 0;
+              s.T = clamp2(0.13 + d * 0.34, 0.15, 0.28);
+              s.h = clamp2(0.03 + d * 0.17, 0.04, 0.095) * k;
+            }
+            s.gx = gx;
+            s.gz = gz;
             s.t += dt / s.T;
             const u = Math.min(1, s.t), e = u * u * (3 - 2 * u);
             cx = s.x + (gx - s.x) * e;
@@ -45867,7 +45905,10 @@ void main() {
         }
         F2.lift = lerp2(lift, F2.lift || 0, damp2(lift > (F2.lift || 0) ? 0.022 : 0.035, dt));
         const wy = con ? gy + F2.lift - ty : Math.max(0, gy + F2.lift - ty);
-        F2.oy = lerp2(wy, F2.oy, damp2(con ? 0.03 : 0.025, dt));
+        {
+          const o0 = F2.oy, o1 = lerp2(wy, o0, damp2(con ? 0.03 : 0.025, dt)), m = (con ? 3.2 : 5) * dt;
+          F2.oy = clamp2(o1, o0 - m, o0 + m);
+        }
         if (ty + F2.oy < gy) F2.oy = gy - ty;
         tx = cx;
         ty += F2.oy;
@@ -45923,6 +45964,7 @@ void main() {
         b.root[1] -= nd;
         for (let i2 = 0; i2 < NB; i2++) P[i2 * 3 + 1] -= nd;
       }
+      this.stP = st;
       for (let h = 0; h < 2; h++) this.legIK(h, tg[h]);
       this.knees(dt);
       if (!window.NOJT) for (let h = 0; h < 2; h++) this.joints(h);
@@ -45977,8 +46019,7 @@ void main() {
         az -= nz * q;
         const sn = (ay * cz - az * cy) * nx + (az * cx - ax * cz) * ny + (ax * cy - ay * cx) * nz, cs = ax * cx + ay * cy + az * cz;
         let a = Math.atan2(sn, cs);
-        if (Math.abs(a) > 1.4) continue;
-        a *= w * g;
+        a *= w * g * (1 - smooth(1.2, 2.7, Math.abs(a)));
         if (Math.abs(a) < 0.01) continue;
         const s = Math.sin(a / 2);
         T2[0] = nx * s;
@@ -46069,7 +46110,7 @@ void main() {
       ox -= ax * q;
       oy -= ay * q;
       oz -= az * q;
-      const m0 = Math.hypot(ox, oy, oz) || 1e-6, w = smooth(0.03, 0.13, m0 / A) / m0;
+      const m0 = Math.hypot(ox, oy, oz) || 1e-6, w = smooth(0.14, 0.42, m0 / A) / m0;
       qrot(T2, 0, D2, iu * 4, 0, 0, 1);
       let zx = T2[0], zy = T2[1], zz = T2[2];
       q = zx * ax + zy * ay + zz * az;
@@ -46128,7 +46169,7 @@ void main() {
   function buildSets(db2) {
     const W2 = MM.W || [1, 1.5, 0.75, 1, 1, 0, 0, 0], mk = (fn, w, end = 8) => {
       const l = [];
-      for (const m of [false, true]) for (const c of db2.clips) for (let i2 = c.s; i2 < c.e - end; i2++) if (fn(c, i2, m)) l.push([i2, m]);
+      for (const m of [false, true]) for (const c of db2.clips) for (let i2 = c.s, z = c.e - Math.max(end, Math.min(MM.tail, Math.round((c.e - c.s) * 0.3))); i2 < z; i2++) if (fn(c, i2, m)) l.push([i2, m]);
       return db2.makeSet(l, w);
     };
     const mv = (i2) => {
@@ -47537,6 +47578,9 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       this.cf = [0, 0];
       this.wl = null;
       this.hv = [[0, 0, 0], [0, 0, 0]];
+      this.gw = [0, 0];
+      this.gn = [0, 0];
+      this.dt_ = 0;
     }
     get x() {
       return this.an.root.x;
@@ -47567,8 +47611,12 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       b.z = z;
       b.fly = false;
       b.fresh = 1e-3;
+      b.src = "";
+      b.h = -1;
       this.hq = 0;
       if (this.bsh) this.bsh.fill(0);
+      this.gw[0] = Math.max(this.gw[0], this.rw[0]);
+      this.gw[1] = Math.max(this.gw[1], this.rw[1]);
       this.rw[0] = this.rw[1] = 0;
     }
     // 接到球：手改成跟著球走，不再停在剛剛伸手的位置
@@ -47622,10 +47670,17 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       this.fp[0] = this.fp[1] = null;
       this.gr = [0, 0];
       this.last[0][6] = this.last[1][6] = 0;
+      this.gn[0] = this.gn[1] = 0;
+      this.dt_ = dt;
+      this.fr_ = fresh;
       if (bl.on) {
         this.inCarry = true;
         this.carry(dt);
         this.inCarry = false;
+      }
+      {
+        const g = this.gw, n = this.gn;
+        for (let h = 0; h < 2; h++) g[h] = fresh ? n[h] && 1 : Math.max(n[h], g[h] - dt * 9);
       }
       this.reachArms(dt);
       if (this.fold || this.fw > 0.02) this.foldArms(dt);
@@ -48129,7 +48184,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
           dx /= l;
           dy /= l;
           dz /= l;
-          this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, wt);
+          this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, this.gin(h, wt));
           this.fp[h] = "ball";
         }
       } else if (bl.m === "drib" && s) {
@@ -48139,12 +48194,13 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
           this.inHand(h, q);
           const V5 = an.act && an.act.via;
           if (V5) this.viaPos(V5, h, q);
-          if (bl.fly || bl.h !== h) {
+          if (bl.fly || bl.h !== h || bl.src !== "d") {
             bl.ox = bl.x - q[0];
             bl.oy = bl.y - q[1];
             bl.oz = bl.z - q[2];
             bl.fly = false;
             bl.h = h;
+            bl.src = "d";
             this.hand = h;
             this.ev && this.ev("catch", h);
           }
@@ -48206,7 +48262,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
         const w = h ? o.wr : o.wl;
         if (w < 0.05) continue;
         const v = a[h], l = Math.hypot(v[0], v[1], v[2]) || 1, x2 = v[0] / l, y = v[1] / l, z = v[2] / l;
-        this.palmTo(h, bl.x + x2 * BR, bl.y + y * BR, bl.z + z * BR, -x2, -y, -z, w);
+        this.palmTo(h, bl.x + x2 * BR, bl.y + y * BR, bl.z + z * BR, -x2, -y, -z, this.gin(h, w));
       }
     }
     // V：{ r:[離手點], c:[接球點], fr, fc（幀） }，座標＝相對骨盆（左為正、前為正、離地高度），片段沒鏡像時的左右
@@ -48268,15 +48324,27 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
         dx /= l;
         dy /= l;
         dz /= l;
-        if (w > 0.5) this.pole = [sx * g * 0.62 - sn * 0.34, -0.72, sz * g * 0.62 - cs * 0.34];
-        this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, 1);
+        if (w > 0.05) {
+          this.pole = [sx * g * 0.62 - sn * 0.34, -0.72, sz * g * 0.62 - cs * 0.34];
+          this.poleW = smooth(0.15, 0.85, w);
+        }
+        this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, this.gin(h, 1));
         this.pole = null;
+        this.poleW = 1;
         this.fp[h] = "ball";
       }
     }
     // 兩手在球的左右偏後下方，手肘自然垂在身體兩側
+    // 手伸過去握球要一點時間（約 0.11 秒從放開到完全貼住），不是一格就吸到球上
+    gin(h, w, r = 9) {
+      const g = this.gw[h];
+      if (w > g && !this.fr_) w = Math.min(w, g + Math.max(0.02, this.dt_ * r));
+      this.gn[h] = w;
+      return w;
+    }
     // 手掌貼到球面
-    grip(h, w) {
+    grip(h, w, dt, r) {
+      if (w >= 0.02) w = this.gin(h, w, r);
       if (w < 0.05) return;
       const bl = this.bl, p = this._g || (this._g = new Float32Array(3));
       this.palm(h, p);
@@ -48346,7 +48414,7 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       this.fp[bl.from] = this.fp[bl.from] || "open";
       if (bl.up && Tm < 0.13) {
         const w = smooth(0.13, 0.02, Tm);
-        this.grip(g, w);
+        this.grip(g, w, dt, 24);
         if (w < 0.5) this.last[g][6] = 0;
       }
     }
@@ -48445,11 +48513,13 @@ vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(tran
       oy /= ol;
       oz /= ol;
       if (this.pole) {
-        const e = this.pole;
+        const e = this.pole, pw = this.poleW ?? 1;
         q = e[0] * dx + e[1] * dy + e[2] * dz;
-        ox = e[0] - dx * q;
-        oy = e[1] - dy * q;
-        oz = e[2] - dz * q;
+        let ax = e[0] - dx * q, ay = e[1] - dy * q, az = e[2] - dz * q;
+        const al = Math.hypot(ax, ay, az) || 1;
+        ox = lerp2(ox, ax / al, pw);
+        oy = lerp2(oy, ay / al, pw);
+        oz = lerp2(oz, az / al, pw);
         ol = Math.hypot(ox, oy, oz) || 1;
         ox /= ol;
         oy /= ol;
@@ -52576,7 +52646,7 @@ void main(){
     p.sh = null;
     p.dunk = null;
     p.reachBall = null;
-    p.A.an.ov = null;
+    p.A.an.absorb();
     if (p.A.bl.on && !o.keepBall) p.A.bl.m = "act";
     p.act = p.A.an.play(clip, { ...o, on: (k, a) => {
       p.evs[k] = p.actT;
@@ -52751,14 +52821,14 @@ void main(){
     const H = Math.max(from.y, target.y) + apexExtra, vy = Math.sqrt(2 * G * (H - from.y)), t = vy / G + Math.sqrt(2 * (H - target.y) / G);
     return V32((target.x - from.x) / t, vy, (target.z - from.z) / t);
   }
-  var openness = (cd) => smooth(0.9, 3.4, cd);
+  var openness = (cd) => smooth(0.85, 2.9, cd);
   function shotProb(p, d, cd, three, kind) {
     if (p.openT > 0) cd += 1;
     if (kind === "hook") cd *= 1;
     const flt2 = kind === "layup" && p.floater, o = openness(cd), nd = nearestOpp(p)[0], dq = nd ? clamp3(nd.def, 0.8, 1.35) : 1, rimP = nd && nd.blk > 1.6 && cd < 1.8 && hyp2(nd.pos.x - basketX(p.team), nd.pos.z) < 2.2;
     let a, b;
     if (kind === "dunk") {
-      a = 0.87;
+      a = 0.92;
       b = 0.99;
     } else if (flt2) {
       const k = 0.45 + 0.55 * p.floatSk;
@@ -52771,7 +52841,7 @@ void main(){
       a = (d < 2.5 ? 0.48 : d < 4 ? 0.4 : 0.28) * p.shoot;
       b = (d < 2.5 ? 0.72 : d < 4 ? 0.62 : 0.48) * p.shoot;
     } else {
-      const T7 = [[0, 0.46, 0.82], [2.5, 0.42, 0.76], [4.5, 0.37, 0.69], [7, 0.33, 0.63], [7.3, 0.27, 0.57], [8.4, 0.23, 0.52], [9.4, 0.13, 0.32], [10.6, 0.06, 0.15], [13, 0.02, 0.04]];
+      const T7 = [[0, 0.44, 0.84], [2.5, 0.39, 0.78], [4.5, 0.34, 0.71], [7, 0.3, 0.65], [7.3, 0.24, 0.6], [8.4, 0.2, 0.54], [9.4, 0.12, 0.33], [10.6, 0.06, 0.15], [13, 0.02, 0.04]];
       let k = 0;
       while (k < T7.length - 2 && d > T7[k + 1][0]) k++;
       const u = clamp3((d - T7[k][0]) / (T7[k + 1][0] - T7[k][0]), 0, 1), sk = three ? p.three : p.shoot;
@@ -52782,8 +52852,8 @@ void main(){
         b -= 0.06;
       }
     }
-    let q = lerp2(a - (dq - 1) * 0.22 * (1 - o), b, o);
-    if (rimP) q -= kind === "dunk" ? 0.06 : kind === "layup" ? 0.1 : 0;
+    let q = lerp2(a - (dq - 1) * (kind === "dunk" ? 0.08 : 0.22) * (1 - o), b, o);
+    if (rimP) q -= kind === "dunk" ? 0.05 : kind === "layup" ? 0.1 : 0;
     if (kind === "layup" && p.slash) q += 0.04 * (1 - o);
     return q - (1 - p.sta) * (0.12 - 0.06 * o);
   }
@@ -53300,16 +53370,16 @@ void main(){
     }
     return "passC";
   }
-  var PS = [["ps1", 2.5, -4], ["ps2", 10, 10], ["ps3", 10, -13]];
-  var PSO = ["gps1", 17, 18];
-  var PSL = ["gps3", 13, 22];
+  var PS = [["ps1", 0.5, -4, 0.95], ["ps2", 7.5, 10, 1.05], ["ps3", 7.5, -13, 1.05]];
+  var PSO = ["gps1", 17, 18, 1.25];
+  var PSL = ["gps3", 13, 22, 1.25];
   function doPass(p, to, speed = 12.5) {
     if (!to || ball2.holder !== p || p.action || !p.A) return;
     if (p.A.bl.fly) {
       p.queue = { fn: () => doPass(p, to, speed), t: 0.3 };
       return;
     }
-    const kind = passKind(p, to), [clip, from, az] = kind === "passH" ? PS[0] : kind !== "passO" ? PS[(p.num + (kind === "passB" ? 1 : 0)) % 3] : hyp2(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R;
+    const kind = passKind(p, to), [clip, from, az, prt] = kind === "passH" ? PS[0] : kind !== "passO" ? PS[(p.num + (kind === "passB" ? 1 : 0)) % 3] : hyp2(to.pos.x - p.pos.x, to.pos.z - p.pos.z) > 11 ? PSL : PSO, yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R;
     p.passTo = to;
     p.passSpd = speed;
     p.passKind = kind;
@@ -53320,7 +53390,7 @@ void main(){
     };
     const turn = Math.abs(wrap(yaw() - p.facing));
     if (speedOf(p) < 1.5 && turn < 2) {
-      const A = act(p, "pass", clip, { from, key: "rel", tgt: { yaw: yaw() }, gain: 2.2, rate: 1.15, on: (k) => {
+      const A = act(p, "pass", clip, { from, key: "rel", tgt: { yaw: yaw() }, gain: 2.2, rate: Math.min(1.15, prt), on: (k) => {
         if (k === "rel") rel();
       } });
       A.az = yaw;
@@ -53329,7 +53399,7 @@ void main(){
       p.action = "pass";
       p.actT = 0;
       p.passYaw = yaw;
-      const O = p.A.an.overlay(clip, { from, rate: 1.25, inT: 0.07, outT: 0.2, to: evFrame(clip, "rel") + 8, on: (k) => {
+      const O = p.A.an.overlay(clip, { from, rate: prt, inT: 0.17, outT: 0.24, to: evFrame(clip, "rel") + 8, on: (k) => {
         if (k === "rel") rel();
       }, end: () => {
         if (p.action === "pass") p.action = null;
@@ -54378,7 +54448,7 @@ void main(){
     if (!p.drib || distB(p) < 2.4 || inp.mag < 0.5) return null;
     const l = inp.x * uz - inp.z * ux, f = inp.x * ux + inp.z * uz;
     if (Math.abs(l) < 0.55 * inp.mag || f < -0.35) return null;
-    const own = sig(p, "lB"), n = own && db.by[own].j.bs === "gl2" ? own : "gl2", mir = l < 0, U2 = luOf(n), P = pathPlan(p, n, mir, rim, U2);
+    const own = sig(p, "lB"), n = own && db.by[own].j.bs === "gl2" ? own : "gl2", mir = l < 0, U2 = luOf(n), P = layPlan(p, n, mir, rim, U2, nearestOpp(p)[1]);
     return { c: 0, n, mir, U: U2, P, euro: true };
   }
   function tipIn(p) {
@@ -54525,7 +54595,7 @@ void main(){
           prob *= 0.45;
           meterFlash("bad");
         }
-      } else prob += (D().ai - 1) * (0.6 - 0.3 * openness(cd)) + rand(-0.03, 0.03);
+      } else prob += (D().ai - 1) * 0.6 * (1 - openness(cd)) + rand(-0.03, 0.03);
       if (p.fade) prob += cd < 1.4 ? 0.06 : -0.04;
     } else if (p.team === 1) prob += (D().ai - 1) * 0.4 * (1 - openness(cd));
     let fouled = false;
@@ -54786,6 +54856,7 @@ void main(){
             ball2.lastTeam = q.team;
             S.stats[q.team].blk++;
             q.st.blk++;
+            if (ball2.shotRec) ball2.shotRec.res = "blk";
             pbpBlock(q);
             sfx.board(0.8);
             sfx.oh();
@@ -57751,7 +57822,7 @@ void main(){
           g.t2 = 0;
           const c = db.by[g.clip], hit = c.i.hit, one = g.clip === "pPat", f0 = Math.max(0, hit - 13);
           for (const a of one ? [q] : [p, q]) {
-            if (a.A.an.ov) a.A.an.ov = null;
+            if (a.A.an.ov) a.A.an.absorb();
             gesture(a, g.clip, { mir: false, inT: 0.16 });
             a.A.an.ov.f = c.s + f0;
             if (c.j.fx) emo(a, pick2(c.j.fx), 1.6, 3);

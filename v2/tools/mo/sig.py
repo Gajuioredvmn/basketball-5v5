@@ -106,8 +106,8 @@ def dunk(ALL, base, name, S):
     if base == 'gd2m': ALL.remove(next(q for q in ALL if q['name'] == 'gd2m'))
     return E
 # ---------- 空中接力 O：每個會灌的人各一套（單手／雙手、腿的樣子不同） ----------
-OOPS = {7: ('gd1', dict(two=False, legs=HALF, lean=9)), 23: ('gd6r', dict(legs=BACK)), 34: ('gd6r', dict(legs=WIDE, lean=5)), 15: ('gd1', dict(two=False, lean=6)), 20: ('gd6r', dict(legs=((4, 12, 3), (4, 12, 3)))), 42: ('gd6r', dict(legs=HALF)),
- 109: ('gd1', dict(two=False, legs=SCI, lean=10)), 121: ('gd6r', dict(two=False, legs=SCI)), 133: ('gd6r', dict(legs=FROG, lean=5)), 114: ('gd1', dict(legs=KNEE)), 125: ('gd6r', dict(two=False, legs=BACK)), 150: ('gd6r', dict(legs=((10, 40, 6), (10, 40, 6))))}
+OOPS = {7: ('gd1', dict(two=False, lg='drive', tp=(-3, -4, 3, 5))), 23: ('gd6r', dict(lg='tuck', tp=(-3, -5, 2, 4))), 34: ('gd6r', dict(lg='hang', tp=(-2, -3, 4, 5))), 15: ('gd1', dict(two=False, lg='spread', tp=(-3, -2, 5, 5))), 20: ('gd6r', dict(lg='pike', tp=(-3, -6, 6, 5))), 42: ('gd6r', dict(lg='low', tp=(-2, -2, 3, 5))),
+ 109: ('gd1', dict(two=False, lg='long', tp=(-3, -4, 4, 5))), 121: ('gd6r', dict(two=False, lg='spread', tp=(-3, -5, 4, 5), y=(8, 20, 30))), 133: ('gd6r', dict(lg='hang', tp=(-2, -4, 5, 5))), 114: ('gd1', dict(lg='high', tp=(-3, -3, 3, 5))), 125: ('gd6r', dict(two=False, lg='kick', tp=(-3, -6, 5, 5))), 150: ('gd6r', dict(lg='drive', tp=(-2, -2, 4, 5)))}
 def oop(ALL, base, name, S):
     src = take(ALL, base); e = ev_full(src['info']); st = max(0, int(e['off']) - 16)
     def fn(c, ev): B, w, r, k = oopd(c, ev, S, start=st); return B, w, dict(rel=r, top=k)

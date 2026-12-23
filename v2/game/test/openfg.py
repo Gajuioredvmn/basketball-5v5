@@ -5,7 +5,7 @@ async def main():
     async with G(q='manual&fast&pr=.3&norender&botinput&q=600', size=(300, 200)) as g:
         await g.ev('([seed,df])=>{let s=seed*7919+1;Math.random=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};const g=__g;g.S.diff=df;g.newGame();g.S.introT=99;window.__shots=[];}', [sd, df])
         for i in range(sec // 10):
-            r = await g.ev('''()=>{const g=__g,S=g.S,I=g.inp;for(let i=0;i<600;i++){if(S.phase==="intro")S.introT=99;if(S.phase==="replay")S.replay.t=99;if(S.phase==="timeout")S.showT=0;if(S.phase==="over")g.newGame();if(S.phase==="break")document.getElementById("brkBtn").click();
+            r = await g.ev('''()=>{const g=__g,S=g.S,I=g.inp;for(let i=0;i<600;i++){if(S.phase==="intro")S.introT=99;if(S.phase==="replay")S.replay.t=99;if(S.phase==="timeout"){S.showT=0;document.getElementById("subGo").click();}if(S.phase==="over")g.newGame();if(S.phase==="break")document.getElementById("brkBtn").click();
  const c=g.ctrl;I.mag=0;I.b1=I.b1Down=I.b1Up=false;if(c&&g.ball.holder===c&&S.phase==="live"){const bx=g.basketX(0),dx=bx-c.pos.x,dz=-c.pos.z,l=Math.hypot(dx,dz)||1;I.x=dx/l;I.z=dz/l;I.mag=l>1.5?1:0;I.sprintHeld=false;if(l<4.6&&!c.action){I.b1=true;I.b1Down=i%20===0;I.b1Up=false;}}g.tick(1);}return [S.phase,S.score.join("-"),window.__shots.length];}''')
         L = await g.ev('window.__shots'); print(r, g.err[:2])
         for t in (1, 0):
@@ -16,5 +16,5 @@ async def main():
                 for key in ((k, o), (k, '全部'), ('全部', o), ('全部', '全部')): q = T[key]; q[0] += 1; q[1] += x['res'] == 'in'; q[2] += bool(x['make']); q[3] += x['p']
             print('敵隊' if t else '我隊(AI＋亂按)')
             for k in sorted(T): q = T[k]; print(f'  {k[0]:7}{k[1]}  {q[0]:4}次  真的進 {q[1]/q[0]:.0%}  判定進 {q[2]/q[0]:.0%}  機率 {q[3]/q[0]:.0%}')
-        bad = [x for x in L if x['make'] and x['res'] != 'in']; print('判定進卻沒進', len(bad), [(x['k'], x['c'], x['d'], x['y'], x['h']) for x in bad][:25])
+        bad = [x for x in L if x['make'] and x['res'] not in ('in', 'blk')]; print('被蓋', sum(x['res'] == 'blk' for x in L), '判定進卻沒進', len(bad), [(x['k'], x['c'], x['d'], x['y'], x['h']) for x in bad][:25])
 asyncio.run(main())
