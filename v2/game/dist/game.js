@@ -47195,7 +47195,7 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
 vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(transformed);" : ""));
       s.fragmentShader = s.fragmentShader.replace("#include <common>", FP + (fu ? FACE_FRAG : "") + (o.cut ? "\nuniform float uCut;" : "") + (o.legs ? "\nuniform float uLegY; uniform vec3 uLegC;" : "")).replace("#include <map_fragment>", `${fu ? FACE_UV : "#include <map_fragment>"}
       vec4 mk = texture2D(uMask, vMapUv); float clo = smoothstep(.35, .65, mk.r), pr = 1. - smoothstep(.35, .65, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
-      vec3 cc = mix(uTrim, uPri, pr); 
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(.6, dot(diffuseColor.rgb, vec3(.333)))), step(.02, mk.r) * smoothstep(1., .85, mk.r) * clo); vec3 cc = mix(uTrim, uPri, pr); 
       #ifdef HASNUM
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
       #endif
