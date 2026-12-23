@@ -5,7 +5,7 @@ import { MoDB } from './mocap.js';
 import { buildSets } from './animator.js';
 import { Actor } from './actor.js';
 import { loadChar, charMaterial } from './chars.js';
-import { makeSuit, makeHeadset } from './suit.js';
+import { makeSuit, makeHeadset, mouthMat } from './suit.js';
 import { ATTR, ARCH, ROSTER, CITY, topRatings, numberTexture } from './roster.js';
 import { buildStage, STAGE_FILES } from './stage.js';
 import { initAudio, sfx, setMuted, loadSounds, audioSleep } from './audio.js';

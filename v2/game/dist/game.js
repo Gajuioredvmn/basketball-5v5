@@ -47079,13 +47079,34 @@ float ln(float d, float w) { return aa(w - abs(d)); }`).replace("#include <color
       float lap = front * aa(min(min(ax - w, w + lw - ax), VL + .008 - dy)) * step(.03, dy); cj = mix(cj, cj * 1.13 + .008, lap); cj *= 1. - .42 * front * ln(ax - w - lw, .0014) * aa(VL - dy) * step(.05, dy); cj *= 1. - .42 * front * ln(dy - .085 - (ax - w) * .35, .0014) * aa(ax - w - lw * .35) * aa(w + lw - ax);
       cj *= 1. - .5 * front * ln(px - .002, .0013) * aa(dy - VL); for (int i = 0; i < 2; i++) { float r = length(vec2(px - .014, dy - VL - .022 - float(i) * .10)); cj = mix(cj, cj * .3 + .01, front * aa(.0085 - r)); }
       cj *= 1. - .4 * front * ln(dy - .17, .0014) * step(.075, px) * step(px, .13);
-      vec3 cs = uSh * (1. - .22 * smoothstep(.016, .0, w - ax)); if (uC < .5) { float cr = aa(.075 - dy - ax * .5) ; cs = mix(cs, cs * 1.03, cr); cs *= 1. - .25 * ln(.075 - dy - ax * .5, .0012); } if (uK.z > .5) { float kn = aa(min(.105 - dy, dy - .055)), tw = dy < .105 ? .019 - (dy - .055) * .08 : mix(.0135, .030, clamp((dy - .105) / .2, 0., 1.)), tie = aa(min(tw - ax, dy - .055)); vec3 ct = uTie * (.88 + .24 * step(.5, fract((px + dy) * 24.))); ct *= mix(1., 1.12, kn) * (1. - .3 * ln(dy - .105, .0016)); cs = mix(cs, ct, tie); }
+      vec3 cs = uSh * (1. - .22 * smoothstep(.016, .0, w - ax)); if (uC < .5) { float cr = aa(.075 - dy - ax * .5) ; cs = mix(cs, cs * 1.03, cr); cs *= 1. - .25 * ln(.075 - dy - ax * .5, .0012); } if (uK.z > .5) { float kn = aa(min(.066 - dy, dy - .018)), tw = dy < .066 ? .0195 - (dy - .018) * .09 : mix(.0135, .030, clamp((dy - .066) / .22, 0., 1.)), tie = aa(min(tw - ax, dy - .018)); vec3 ct = uTie * (.88 + .24 * step(.5, fract((px + dy) * 24.))); ct *= mix(1., 1.12, kn) * (1. - .3 * ln(dy - .066, .0016)); cs = mix(cs, ct, tie); }
       diffuseColor.rgb = mix(cj, cs, inV);`);
     };
     mt.customProgramCacheKey = () => "suit";
+    let face = null;
+    if (o.smile) {
+      face = new Float32Array(P);
+      const hy = jy(B.Head), my = hy + (o.mouth || 0.066) * k;
+      for (let i2 = 0; i2 < n; i2++) {
+        const x2 = P[i2 * 3], y = P[i2 * 3 + 1], z = P[i2 * 3 + 2];
+        if (z < 0.03 * k || y < hy || y > hy + 0.15 * k) continue;
+        const sg = x2 < 0 ? -1 : 1, ax = Math.abs(x2), g1 = Math.exp(-(((ax - 0.025 * k) / (0.0115 * k)) ** 2 + ((y - my) / (95e-4 * k)) ** 2)), g2 = Math.exp(-(((ax - 0.038 * k) / (0.015 * k)) ** 2 + ((y - my - 0.02 * k) / (0.014 * k)) ** 2)), m1 = Math.exp(-((ax / (0.014 * k)) ** 2 + ((y - my + 2e-3 * k) / (7e-3 * k)) ** 2));
+        face[i2 * 3] += sg * (28e-4 * g1 + 8e-4 * g2) * k * o.smile;
+        face[i2 * 3 + 1] += (58e-4 * g1 + 26e-4 * g2 - 12e-4 * m1) * k * o.smile;
+        face[i2 * 3 + 2] += (-12e-4 * g1 + 2e-3 * g2) * k * o.smile;
+      }
+    }
+    const mo = { value: new Vector4(0, jy(B.Head) + (o.mouth || 0.066) * k, 0.0165 * k, o.teeth ? 0 : 1) }, jaw = new Float32Array(n);
+    for (let i2 = 0; i2 < n; i2++) {
+      const x2 = P[i2 * 3], y = P[i2 * 3 + 1] - mo.value.y, z = P[i2 * 3 + 2];
+      if (z < 0.025 * k || y > 4e-3 * k || y < -0.06 * k) continue;
+      jaw[i2] = Math.exp(-((x2 / (0.036 * k)) ** 2)) * smooth(3e-3 * k, -4e-3 * k, y) * (1 - 0.55 * smooth(-0.02 * k, -0.055 * k, y));
+    }
     return {
       geo: G3,
       mat: mt,
+      mouth: mo,
+      k,
       n: N,
       t: tri.length / 3,
       under(g2) {
@@ -47093,6 +47114,8 @@ float ln(float d, float w) { return aa(w - abs(d)); }`).replace("#include <color
         for (let f = 0; f < a.length; f += 3) if (!(hide[a[f]] && hide[a[f + 1]] && hide[a[f + 2]])) r.push(a[f], a[f + 1], a[f + 2]);
         const q = new BufferGeometry();
         for (const x2 in g2.attributes) q.setAttribute(x2, g2.attributes[x2]);
+        q.setAttribute("aJaw", jaw.attr || (jaw.attr = new BufferAttribute(jaw, 1)));
+        if (face) q.setAttribute("position", face.attr || (face.attr = new BufferAttribute(face, 3)));
         q.setIndex(r);
         q.boundingSphere = g2.boundingSphere;
         return q;
@@ -47125,6 +47148,19 @@ float ln(float d, float w) { return aa(w - abs(d)); }`).replace("#include <color
     g.setAttribute("color", new Float32BufferAttribute(C, 3));
     g.setIndex(I);
     return g;
+  }
+  function mouthMat(m, mo) {
+    const old = m.onBeforeCompile;
+    m.onBeforeCompile = (s) => {
+      old(s);
+      s.uniforms.uMo = mo;
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aJaw; uniform vec4 uMo;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.y -= aJaw * uMo.x; transformed.z -= aJaw * uMo.x * .3;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uMo;").replace("diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);", `diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);
+      if (uMo.w > .5 && vBP.z > .03 && uMo.x > .0004) { float ex = vBP.x / uMo.z, ey = (vBP.y - uMo.y) / .0042, e = ex * ex + ey * ey; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.045, .012, .012), (1. - smoothstep(.45, 1., e)) * smoothstep(.0008, .0035, uMo.x)); }`);
+    };
+    const kk = m.customProgramCacheKey;
+    m.customProgramCacheKey = () => kk() + "mo";
+    m.needsUpdate = true;
   }
 
   // src/roster.js
@@ -48550,12 +48586,30 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     if (master) master.gain.value = m ? 0 : 0.8;
   }
   var VC = /* @__PURE__ */ new Map();
+  var VE = /* @__PURE__ */ new WeakMap();
+  function envOf(b) {
+    const d = b.getChannelData(0), w = Math.round(b.sampleRate / 40), n = Math.ceil(d.length / w), e = new Float32Array(n);
+    let m = 1e-4;
+    for (let i2 = 0; i2 < n; i2++) {
+      let s = 0, c = 0;
+      for (let j = i2 * w; j < Math.min(d.length, (i2 + 1) * w); j += 6) {
+        s += d[j] * d[j];
+        c++;
+      }
+      e[i2] = Math.sqrt(s / Math.max(1, c));
+      if (e[i2] > m) m = e[i2];
+    }
+    for (let i2 = 0; i2 < n; i2++) e[i2] /= m;
+    VE.set(b, e);
+    return e;
+  }
   var voice = {
     play(id, bytes, gain = 1, pan = 0) {
       if (!ctx || !voiceBus) return null;
       const h = { stop: false, src: null, g: null };
       const go = (buf) => {
         if (h.stop) return;
+        h.env = VE.get(buf) || envOf(buf);
         const s = ctx.createBufferSource(), g = ctx.createGain();
         s.buffer = buf;
         g.gain.value = gain;
@@ -54539,7 +54593,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     p.A.look = p.eye ? ball2.pos : null;
     stepActor(p, dt);
   }
-  var crew = [["q8", "C", -1.12, { jacket: 6252659, shirt: 1250329, crew: true, vee: 0.24, hem: 0.17 }], ["rf", "A", 0, { jacket: 1581887, shirt: 15987958, tie: 10164262 }], ["ch2", "D", 1.12, { jacket: 15196111, shirt: 1513501, crew: true, vee: 0.26, thick: 0.013, hem: 0.1, cut: true }]].map(([m, v, x2, suit]) => {
+  var crew = [["q8", "C", -1.12, { jacket: 6252659, shirt: 1250329, crew: true, vee: 0.24, hem: 0.17, smile: 1.25 }], ["rf", "A", 0, { jacket: 1581887, shirt: 15987958, tie: 10164262, neck: 0.075, smile: 1, mouth: 0.064 }], ["ch2", "D", 1.12, { jacket: 15196111, shirt: 1513501, crew: true, vee: 0.26, thick: 0.013, hem: 0.1, cut: true, teeth: true, mouth: 0.068 }]].map(([m, v, x2, suit]) => {
     const p = makeStaff(m, x2, -(HZ + 2.42), 0, { kind: "caster", v, suit, pri: 2105896, trim: 2105896 });
     p.eye = V32();
     p.gz = 0;
@@ -54558,6 +54612,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     b.group.add(m);
     b.m0.geometry = s.under(b.m0.geometry);
     b.m1.geometry = s.under(b.m1.geometry);
+    mouthMat(b.mat, s.mouth);
+    p.mo = s.mouth.value;
+    p.mk = s.k;
     p.dressed = m;
   }
   var headOf = (p, o) => {
@@ -54603,6 +54660,15 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     else _hd.copy(ball2.pos).setY(clamp3(ball2.pos.y, 0.6, 4));
     p.ph += dt;
     if (on || kind === "back") _hd.y += (Math.sin(p.ph * (on ? 5.6 : 9)) * 0.5 + Math.sin(p.ph * 2.3) * 0.7) * 0.05 * Math.max(1, Math.abs(_hd.z - p.pos.z) * 0.8);
+    {
+      let e = 0;
+      if (s && s.end - CA.t > 0.06) {
+        const E = s.h && s.h.env, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round((CA.t - s.t0 + 0.05) * 40)))] : 0;
+        e = E ? clamp3((q - 0.1) * 1.7) : 0.18 + 0.82 * Math.abs(Math.sin(p.ph * 12.6)) * (0.55 + 0.45 * Math.sin(p.ph * 4.1 + 1));
+        if (kind === "yell") e *= 1.8;
+      }
+      p.mo.x = lerp2(78e-4 * p.mk * e * (p.v === "D" ? 0.6 : 1), p.mo.x, damp2(0.026, dt));
+    }
     if (L.lengthSq() < 1e-6) L.copy(_hd);
     L.lerp(_hd, 1 - Math.exp(-dt * 7));
     p.A.look = L;

@@ -72,11 +72,12 @@ sfx.setCrowd = (v) => { crowdBase = v; if (!ctx) return; if (SB.amb) ambGain.gai
 export function audioSleep(z) { if (ctx) (z ? ctx.suspend() : ctx.resume()).catch(() => { }); }   // 切到背景就安靜，回來再繼續
 export function setMuted(m) { if (master) master.gain.value = m ? 0 : 0.8; }
 // ---------- 主播語音：用到才解碼，最近用過的留著 ----------
-const VC = new Map();
+const VC = new Map(), VE = new WeakMap();
+function envOf(b) { const d = b.getChannelData(0), w = Math.round(b.sampleRate / 40), n = Math.ceil(d.length / w), e = new Float32Array(n); let m = 1e-4; for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i * w; j < Math.min(d.length, (i + 1) * w); j += 6) { s += d[j] * d[j]; c++; } e[i] = Math.sqrt(s / Math.max(1, c)); if (e[i] > m) m = e[i]; } for (let i = 0; i < n; i++) e[i] /= m; VE.set(b, e); return e; }   // 每秒 40 格的音量（給主播對嘴用）
 export const voice = {
   play(id, bytes, gain = 1, pan = 0) {
     if (!ctx || !voiceBus) return null; const h = { stop: false, src: null, g: null };
-    const go = buf => { if (h.stop) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = gain; s.connect(g); if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(voiceBus); } else g.connect(voiceBus); s.start(); h.src = s; h.g = g; };
+    const go = buf => { if (h.stop) return; h.env = VE.get(buf) || envOf(buf); const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = gain; s.connect(g); if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(voiceBus); } else g.connect(voiceBus); s.start(); h.src = s; h.g = g; };
     const c = VC.get(id); if (c) { VC.delete(id); VC.set(id, c); go(c); return h; }
     ctx.decodeAudioData(bytes(), buf => { VC.set(id, buf); if (VC.size > 40) VC.delete(VC.keys().next().value); go(buf); }, () => { }); return h;
   },
