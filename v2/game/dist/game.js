@@ -45739,6 +45739,30 @@ void main() {
       const { b, a, feet, k } = this, P = b.P, D2 = b.D, r = this.root, off = b.c.off, toeY = b.c.toeY, ground = 0;
       let need = 0;
       const sp = Math.hypot(this.vx, this.vz), dxs = sp > 0.3 ? this.vx / sp : 0, dzs = sp > 0.3 ? this.vz / sp : 0, tg = this._tg || (this._tg = [new Float32Array(3), new Float32Array(3)]);
+      {
+        let wx = 0, wz = 0;
+        if (feet[0].lock && feet[1].lock && !(this.act && this.act.air) && !this.pin) {
+          for (let h = 0; h < 2; h++) {
+            this.clipToe(h, V3);
+            wx += (feet[h].lx - V3[0]) * 0.5;
+            wz += (feet[h].lz - V3[1]) * 0.5;
+          }
+          const l = Math.hypot(wx, wz), m = Math.max(0, l - 0.02 * k), q = l > 1e-4 ? Math.min(m * 0.85, 0.1 * k) / l : 0;
+          wx *= q;
+          wz *= q;
+        }
+        const e = damp2(0.13, dt);
+        this.bx = lerp2(wx, this.bx || 0, e);
+        this.bz = lerp2(wz, this.bz || 0, e);
+        if (Math.abs(this.bx) + Math.abs(this.bz) > 1e-3) {
+          b.root[0] += this.bx;
+          b.root[2] += this.bz;
+          for (let i2 = 0; i2 < NB; i2++) {
+            P[i2 * 3] += this.bx;
+            P[i2 * 3 + 2] += this.bz;
+          }
+        }
+      }
       for (let h = 0; h < 2; h++) {
         const F2 = feet[h], kf = h ? B.RFoot : B.LFoot, kt = kf + 1, con = (h ? a.c1 : a.c0) && this.lift < 0.03;
         let tx = P[kt * 3], ty = P[kt * 3 + 1], tz = P[kt * 3 + 2];
@@ -45754,13 +45778,20 @@ void main() {
           gx += dxs * w;
           gz += dzs * w;
         }
+        let ov = 0;
+        {
+          const q = this.apart(h, gx, gz);
+          ov = q[2];
+          gx = q[0];
+          gz = q[1];
+        }
         const gy = ground + toeY;
         let cx = F2.on ? F2.px + 0 : tx + F2.ox, cz = F2.on ? F2.pz + 0 : tz + F2.oz, lift = 0;
         if (con) {
           const O = feet[1 - h];
           if (F2.lock) {
             const l = Math.hypot(F2.lx - gx, F2.lz - gz);
-            if (l > MM.hold * k && F2.held > 0.05 && (!O.st || l > 0.36 * k)) {
+            if ((l > MM.hold * k || F2.held > 0.12 && l > 0.02 * k && !O.st && this.apart(h, F2.lx, F2.lz)[2] > 0.018 * k) && F2.held > 0.05 && (!O.st || l > 0.36 * k)) {
               F2.lock = false;
               F2.st = { x: F2.lx, z: F2.lz, t: 0, T: clamp2(0.13 + l * 0.34, 0.15, 0.26), h: clamp2(0.03 + l * 0.17, 0.04, 0.095) * k };
             } else {
@@ -45792,6 +45823,11 @@ void main() {
               F2.lz = cz;
               lift = 0;
             } else F2.lift = Math.max(F2.lift || 0, lift);
+            if (F2.st) {
+              const q = this.apart(h, cx, cz);
+              cx += (q[0] - cx) * 0.4;
+              cz += (q[1] - cz) * 0.4;
+            }
           }
           F2.ox = cx - tx;
           F2.oz = cz - tz;
@@ -45814,6 +45850,13 @@ void main() {
             const ex = gx - cx, ez = gz - cz, q = Math.min(1, dt / Math.max(dt, ttc)), l = Math.hypot(ex, ez) * q, lm = 5 * dt, m = l > lm ? lm / l : 1;
             cx += ex * q * m;
             cz += ez * q * m;
+            F2.ox = cx - tx;
+            F2.oz = cz - tz;
+          }
+          if (!this.pin) {
+            const q = this.apart(h, cx, cz), w2 = Math.min(1, dt * 22);
+            cx += (q[0] - cx) * w2;
+            cz += (q[1] - cz) * w2;
             F2.ox = cx - tx;
             F2.oz = cz - tz;
           }
@@ -45872,7 +45915,67 @@ void main() {
         for (let i2 = 0; i2 < NB; i2++) P[i2 * 3 + 1] -= nd;
       }
       for (let h = 0; h < 2; h++) this.legIK(h, tg[h]);
-      this.commitLegs();
+      this.knees(dt);
+    }
+    // 這隻腳要放在 (x, z)：跟另一隻腳左右至少隔一個鞋寬。回傳 [x, z, 原本重疊多少]
+    apart(h, x2, z) {
+      const o = this._ap || (this._ap = [0, 0, 0]), O = this.feet[1 - h], k = this.k, D2 = this.b.D;
+      o[0] = x2;
+      o[1] = z;
+      o[2] = 0;
+      if (O.px == null) return o;
+      qrot(T2, 0, D2, (h ? B.LFoot : B.RFoot) * 4, 0, 0, 1);
+      qrot(T2, 4, D2, (h ? B.RFoot : B.LFoot) * 4, 0, 0, 1);
+      let fx = T2[0] + T2[4], fz = T2[2] + T2[6];
+      const l = Math.hypot(fx, fz);
+      if (l < 0.3) return o;
+      fx /= l;
+      fz /= l;
+      const rx = x2 - O.px, rz = z - O.pz, al = Math.abs(rx * fx + rz * fz);
+      if (al > 0.32 * k) return o;
+      const sg = h ? -1 : 1, lat = (rx * fz - rz * fx) * sg, need = 0.108 * k * (1 - smooth(0.22 * k, 0.32 * k, al));
+      if (Math.abs(lat) >= need) return o;
+      const to = lat > -0.055 * k ? need : -need, d = (to - lat) * sg;
+      o[0] = x2 + fz * d;
+      o[1] = z - fx * d;
+      o[2] = need - Math.abs(lat);
+      return o;
+    }
+    // 兩個膝蓋靠太近：各自往外轉一點（腳和屁股都不動）
+    knees(dt) {
+      const { b, k } = this, P = b.P, D2 = b.D, a = B.LLeg * 3, c = B.RLeg * 3, dx = P[a] - P[c], dy = P[a + 1] - P[c + 1], dz = P[a + 2] - P[c + 2], d = Math.hypot(dx, dy, dz), need = 0.142 * k;
+      let t = 0;
+      if (d < need && this.lift < 0.5) t = (need - d) / 2;
+      this.kn = lerp2(t, this.kn || 0, damp2(t > (this.kn || 0) ? 0.02 : 0.07, dt));
+      if (this.kn < 3e-3) return;
+      for (let h = 0; h < 2; h++) {
+        const u = h ? B.RUpLeg : B.LUpLeg, il = u + 1, f = u + 2;
+        let x2 = P[f * 3] - P[u * 3], y = P[f * 3 + 1] - P[u * 3 + 1], z = P[f * 3 + 2] - P[u * 3 + 2];
+        const l = Math.hypot(x2, y, z) || 1;
+        x2 /= l;
+        y /= l;
+        z /= l;
+        const kx = P[il * 3] - P[u * 3], ky = P[il * 3 + 1] - P[u * 3 + 1], kz = P[il * 3 + 2] - P[u * 3 + 2], q = kx * x2 + ky * y + kz * z, ox = kx - x2 * q, oy = ky - y * q, oz = kz - z * q, r = Math.hypot(ox, oy, oz);
+        if (r < 0.025) continue;
+        const cx = y * oz - z * oy, cy = z * ox - x2 * oz, cz = x2 * oy - y * ox, sg = h ? -1 : 1, s = (cx * dx + cy * dy + cz * dz) * sg / (d || 1) / r, an = Math.sign(s || 1) * Math.min(0.5, this.kn / r) * smooth(0, 0.5, Math.abs(s)), sn = Math.sin(an / 2);
+        if (Math.abs(an) < 4e-3) continue;
+        T2[0] = x2 * sn;
+        T2[1] = y * sn;
+        T2[2] = z * sn;
+        T2[3] = Math.cos(an / 2);
+        for (const j of [u, il]) {
+          T2[4] = D2[j * 4];
+          T2[5] = D2[j * 4 + 1];
+          T2[6] = D2[j * 4 + 2];
+          T2[7] = D2[j * 4 + 3];
+          qmul(D2, j * 4, T2, 0, T2, 4);
+          qnorm(D2, j * 4);
+        }
+        qrot(T2, 8, T2, 0, kx, ky, kz);
+        P[il * 3] = P[u * 3] + T2[8];
+        P[il * 3 + 1] = P[u * 3 + 1] + T2[9];
+        P[il * 3 + 2] = P[u * 3 + 2] + T2[10];
+      }
     }
     legIK(h, t) {
       const { b } = this, P = b.P, D2 = b.D, iu = h ? B.RUpLeg : B.LUpLeg, il = iu + 1, ift = iu + 2, A = this.lenA, C = this.lenB, hx = P[iu * 3], hy = P[iu * 3 + 1], hz = P[iu * 3 + 2];
@@ -45939,8 +46042,6 @@ void main() {
       P[kt * 3] = P[ift * 3] + T2[0];
       P[kt * 3 + 1] = P[ift * 3 + 1] + T2[1];
       P[kt * 3 + 2] = P[ift * 3 + 2] + T2[2];
-    }
-    commitLegs() {
     }
     clipToe(h, o) {
       const db2 = this.db, m = this.mir, i2 = clamp2(Math.round(this.f), 0, db2.N - 1), X = db2.X, C = db2.C, w = i2 * 21 + (h ^ (m ? 1 : 0) ? 12 : 9), rx = X[i2 * C + 69] / 2e3, rz = X[i2 * C + 70] / 2e3, a = X[i2 * C + 71] / 1e4, dx = db2.W[w] - rx, dz = db2.W[w + 2] - rz, c = Math.cos(a), s = Math.sin(a), lx = (c * dx - s * dz) * (m ? -1 : 1) * this.k, lz = (s * dx + c * dz) * this.k, y = this.root.yaw, c2 = Math.cos(y), s2 = Math.sin(y);
@@ -47028,6 +47129,11 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     at.position = new BufferAttribute(pf, 3);
     const nf = new Int8Array(at.normal.array);
     at.normal = new BufferAttribute(nf, 4, true);
+    if (m.cl) {
+      const q = new Uint8Array(m.n * 4);
+      for (let i2 = 0; i2 < m.n; i2++) q[i2 * 4] = nf[i2 * 4 + 3] > 60 ? 255 : 128;
+      at.aCl = new BufferAttribute(q, 4, true);
+    }
     const geo = (k, c2) => {
       const t = new Uint8Array(c2 * 4);
       MeshoptDecoder.decodeIndexBuffer(t, c2, 4, sec(k));
@@ -47066,9 +47172,9 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     return c;
   }
   var VP = `#include <common>
-varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;`;
+attribute vec4 aCl; varying float vCl; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;`;
   var FP = `#include <common>
-varying vec3 vBP; varying vec3 vBN; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
+varying float vCl; varying vec3 vBP; varying vec3 vBN; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u59CB\u59FF\u52E2\u7684\u4F4D\u7F6E\u6295\u5F71
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
@@ -47082,9 +47188,9 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace("#include <common>", VP + (fu ? FACE_VERT : "")).replace("#include <begin_vertex>", `#include <begin_vertex>
-vBP = position; vBN = normal;` + (fu ? "transformed = faceMove(transformed);" : ""));
+vBP = position; vBN = normal; vCl = aCl.x;` + (fu ? "transformed = faceMove(transformed);" : ""));
       s.fragmentShader = s.fragmentShader.replace("#include <common>", FP + (fu ? FACE_FRAG : "") + (o.cut ? "\nuniform float uCut;" : "")).replace("#include <map_fragment>", `${fu ? FACE_UV : "#include <map_fragment>"}
-      vec4 mk = texture2D(uMask, vMapUv); float clo = smoothstep(.35, .65, mk.r), pr = 1. - smoothstep(.35, .65, mk.b);
+      vec4 mk = texture2D(uMask, vMapUv); float clo = smoothstep(.35, .65, mk.r), pr = 1. - smoothstep(.35, .65, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
       vec3 cc = mix(uTrim, uPri, pr); 
       #ifdef HASNUM
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);

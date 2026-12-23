@@ -132,18 +132,23 @@ export class Animator {
   sinkY(dt) { let y = this.imp || 0, v = this.impV || 0; if (!y && !v) return 0; if (this.air || this.airH > 0) { this.imp = this.impV = 0; return 0; } const n = Math.max(1, Math.ceil(dt / .009)), h = dt / n; for (let i = 0; i < n; i++) { v += (-121 * y - 14.3 * v) * h; y += v * h; } if (Math.abs(y) < .001 && Math.abs(v) < .01) y = v = 0; this.imp = y; this.impV = v; return y * this.k; }
   legs(dt, st) {
     const { b, a, feet, k } = this, P = b.P, D = b.D, r = this.root, off = b.c.off, toeY = b.c.toeY, ground = 0; let need = 0; const sp = Math.hypot(this.vx, this.vz), dxs = sp > .3 ? this.vx / sp : 0, dzs = sp > .3 ? this.vz / sp : 0, tg = this._tg || (this._tg = [new Float32Array(3), new Float32Array(3)]);
+    // 兩腳都踩著、但踩的位置跟片段不一樣時：骨盆跟著移過去，重心留在兩腳中間，不會歪著站
+    { let wx = 0, wz = 0; if (feet[0].lock && feet[1].lock && !(this.act && this.act.air) && !this.pin) { for (let h = 0; h < 2; h++) { this.clipToe(h, V3); wx += (feet[h].lx - V3[0]) * .5; wz += (feet[h].lz - V3[1]) * .5; } const l = Math.hypot(wx, wz), m = Math.max(0, l - .02 * k), q = l > 1e-4 ? Math.min(m * .85, .10 * k) / l : 0; wx *= q; wz *= q; } const e = damp(.13, dt); this.bx = lerp(wx, this.bx || 0, e); this.bz = lerp(wz, this.bz || 0, e); if (Math.abs(this.bx) + Math.abs(this.bz) > .001) { b.root[0] += this.bx; b.root[2] += this.bz; for (let i = 0; i < NB; i++) { P[i*3] += this.bx; P[i*3+2] += this.bz; } } }
     for (let h = 0; h < 2; h++) { const F = feet[h], kf = h ? B.RFoot : B.LFoot, kt = kf + 1, con = (h ? a.c1 : a.c0) && this.lift < .03; let tx = P[kt*3], ty = P[kt*3+1], tz = P[kt*3+2];
       if (st !== 1) { const w = ((tx - P[0]) * dxs + (tz - P[2]) * dzs) * (st - 1); tx += dxs * w; tz += dzs * w; }   // 步幅縮放
       // 片段本身（不含銜接偏移）的腳尖位置：踩地時的落點目標
       this.clipToe(h, V3); let gx = V3[0], gz = V3[1]; if (st !== 1) { const w = ((gx - P[0]) * dxs + (gz - P[2]) * dzs) * (st - 1); gx += dxs * w; gz += dzs * w; }
+      // 兩隻腳不踩在同一個地方、擺動腳不從支撐腳裡面穿過去
+      let ov = 0; { const q = this.apart(h, gx, gz); ov = q[2]; gx = q[0]; gz = q[1]; }
       const gy = ground + toeY; let cx = F.on ? F.px + 0 : tx + F.ox, cz = F.on ? F.pz + 0 : tz + F.oz, lift = 0;   // 目前顯示的位置
       if (con) {
-        const O = feet[1 - h]; if (F.lock) { const l = Math.hypot(F.lx - gx, F.lz - gz); if (l > MM.hold * k && F.held > .05 && (!O.st || l > .36 * k)) { F.lock = false; F.st = { x: F.lx, z: F.lz, t: 0, T: clamp(.13 + l * .34, .15, .26), h: clamp(.030 + l * .17, .04, .095) * k }; } else { cx = F.lx; cz = F.lz; F.held += dt; } }
+        const O = feet[1 - h]; if (F.lock) { const l = Math.hypot(F.lx - gx, F.lz - gz); if ((l > MM.hold * k || F.held > .12 && l > .02 * k && !O.st && this.apart(h, F.lx, F.lz)[2] > .018 * k) && F.held > .05 && (!O.st || l > .36 * k)) { F.lock = false; F.st = { x: F.lx, z: F.lz, t: 0, T: clamp(.13 + l * .34, .15, .26), h: clamp(.030 + l * .17, .04, .095) * k }; } else { cx = F.lx; cz = F.lz; F.held += dt; } }
         else if (!F.st) { const d = Math.hypot(gx - cx, gz - cz); if (d < MM.land * k) { F.lock = true; F.held = 0; F.lx = cx; F.lz = cz; } else F.st = { x: cx, z: cz, t: 0, T: clamp(.13 + d * .34, .15, .26), h: clamp(.030 + d * .17, .04, .095) * k }; }   // 落點差不多就直接踩住；差太多就真的抬腳跨一步過去，不在地上拖
-        if (F.st) { const s = F.st; s.t += dt / s.T; const u = Math.min(1, s.t), e = u * u * (3 - 2 * u); cx = s.x + (gx - s.x) * e; cz = s.z + (gz - s.z) * e; lift = s.h * Math.sin(Math.PI * Math.min(1, u * 1.04)); if (s.t >= 1) { F.st = null; F.lock = true; F.held = 0; F.lx = cx; F.lz = cz; lift = 0; } else F.lift = Math.max(F.lift || 0, lift); }
+        if (F.st) { const s = F.st; s.t += dt / s.T; const u = Math.min(1, s.t), e = u * u * (3 - 2 * u); cx = s.x + (gx - s.x) * e; cz = s.z + (gz - s.z) * e; lift = s.h * Math.sin(Math.PI * Math.min(1, u * 1.04)); if (s.t >= 1) { F.st = null; F.lock = true; F.held = 0; F.lx = cx; F.lz = cz; lift = 0; } else F.lift = Math.max(F.lift || 0, lift); if (F.st) { const q = this.apart(h, cx, cz); cx += (q[0] - cx) * .4; cz += (q[1] - cz) * .4; } }
         F.ox = cx - tx; F.oz = cz - tz; F.vx = F.vz = 0; F.on = true;
       } else { F.lock = false; F.st = null; F.on = false; const y = 2.7726 / .12 / 2, e = Math.exp(-y * dt); for (const [o, v] of [['ox', 'vx'], ['oz', 'vz']]) { const j = F[v] + F[o] * y; F[o] = e * (F[o] + j * dt); F[v] = e * (F[v] - j * y * dt); } cx = tx + F.ox; cz = tz + F.oz; const vs = Math.hypot(cx - F.px, cz - F.pz) / Math.max(dt, 1e-4), w = clamp(Math.round(this.f), 0, this.db.N - 1) * 2 + (h ^ (this.mir ? 1 : 0)), ttc = this.db.tc[w] / 30 / Math.max(.5, this.rate), tsl = this.db.tl[w] / 30 / Math.max(.5, this.rate);
-        if (ttc > 0 && ttc < .3 && !this.pin && !(this.act && this.act.air)) { const ex = gx - cx, ez = gz - cz, q = Math.min(1, dt / Math.max(dt, ttc)), l = Math.hypot(ex, ez) * q, lm = 5 * dt, m = l > lm ? lm / l : 1; cx += ex * q * m; cz += ez * q * m; F.ox = cx - tx; F.oz = cz - tz; }   // 快落地時把腳帶到該踩的位置，落地剛好踩實，不用再補一步
+        if (ttc > 0 && ttc < .3 && !this.pin && !(this.act && this.act.air)) { const ex = gx - cx, ez = gz - cz, q = Math.min(1, dt / Math.max(dt, ttc)), l = Math.hypot(ex, ez) * q, lm = 5 * dt, m = l > lm ? lm / l : 1; cx += ex * q * m; cz += ez * q * m; F.ox = cx - tx; F.oz = cz - tz; }
+        if (!this.pin) { const q = this.apart(h, cx, cz), w = Math.min(1, dt * 22); cx += (q[0] - cx) * w; cz += (q[1] - cz) * w; F.ox = cx - tx; F.oz = cz - tz; }   // 快落地時把腳帶到該踩的位置，落地剛好踩實，不用再補一步
         const len = ttc + tsl; lift = Math.min(.022, vs * .012) * k; if (len > .15 && len < 1.2 && !(this.act && this.act.air)) lift = Math.max(lift, MM.clr * k * clamp(.35 + vs * .28) * Math.sin(Math.PI * clamp(tsl / len)) * smooth(.15, .3, len)); }   // 跨步中段腳要真的離地，不貼著地板掃過去
       F.lift = lerp(lift, F.lift || 0, damp(lift > (F.lift || 0) ? .022 : .035, dt)); const wy = con ? gy + F.lift - ty : Math.max(0, gy + F.lift - ty); F.oy = lerp(wy, F.oy, damp(con ? .03 : .025, dt)); if (ty + F.oy < gy) F.oy = gy - ty; tx = cx; ty += F.oy; tz = cz; F.px = tx; F.pz = tz; F.con = con;
       // 腳跟、腳尖不穿地
@@ -152,7 +157,18 @@ export class Animator {
       const hk = (h ? B.RUpLeg : B.LUpLeg) * 3, dx = t[0] - P[hk], dz = t[2] - P[hk+2], dy = P[hk+1] - t[1], mx = (this.lenA + this.lenB) * .986, hd2 = dx*dx + dz*dz, reach = Math.sqrt(Math.max(.01, mx*mx - hd2)), nd_ = dy - reach; if (con) { if (nd_ > .055 * k && F.lock) { F.lock = false; F.held = 0; } need = Math.max(need, nd_); } }
     // 腿不夠長就把骨盆放低一點（平順）
     let nd = clamp(need, 0, .07 * k); nd = Math.min(nd, Math.max(0, .075 * k - this.drop), .9 * k * dt + nd * .25); this.drop += nd; if (nd <= 0) this.drop *= damp(.10, dt); if (nd > 0) { b.root[1] -= nd; for (let i = 0; i < NB; i++) P[i*3+1] -= nd; }
-    for (let h = 0; h < 2; h++) this.legIK(h, tg[h]); this.commitLegs();
+    for (let h = 0; h < 2; h++) this.legIK(h, tg[h]); this.knees(dt);
+  }
+  // 這隻腳要放在 (x, z)：跟另一隻腳左右至少隔一個鞋寬。回傳 [x, z, 原本重疊多少]
+  apart(h, x, z) {
+    const o = this._ap || (this._ap = [0, 0, 0]), O = this.feet[1 - h], k = this.k, D = this.b.D; o[0] = x; o[1] = z; o[2] = 0; if (O.px == null) return o; qrot(T, 0, D, (h ? B.LFoot : B.RFoot) * 4, 0, 0, 1); qrot(T, 4, D, (h ? B.RFoot : B.LFoot) * 4, 0, 0, 1); let fx = T[0] + T[4], fz = T[2] + T[6]; const l = Math.hypot(fx, fz); if (l < .3) return o; fx /= l; fz /= l;
+    const rx = x - O.px, rz = z - O.pz, al = Math.abs(rx * fx + rz * fz); if (al > .32 * k) return o; const sg = h ? -1 : 1, lat = (rx * fz - rz * fx) * sg, need = .108 * k * (1 - smooth(.22 * k, .32 * k, al)); if (Math.abs(lat) >= need) return o; const to = lat > -.055 * k ? need : -need, d = (to - lat) * sg; o[0] = x + fz * d; o[1] = z - fx * d; o[2] = need - Math.abs(lat); return o;
+  }
+  // 兩個膝蓋靠太近：各自往外轉一點（腳和屁股都不動）
+  knees(dt) {
+    const { b, k } = this, P = b.P, D = b.D, a = B.LLeg * 3, c = B.RLeg * 3, dx = P[a] - P[c], dy = P[a+1] - P[c+1], dz = P[a+2] - P[c+2], d = Math.hypot(dx, dy, dz), need = .142 * k; let t = 0; if (d < need && this.lift < .5) t = (need - d) / 2; this.kn = lerp(t, this.kn || 0, damp(t > (this.kn || 0) ? .02 : .07, dt)); if (this.kn < .003) return;
+    for (let h = 0; h < 2; h++) { const u = h ? B.RUpLeg : B.LUpLeg, il = u + 1, f = u + 2; let x = P[f*3] - P[u*3], y = P[f*3+1] - P[u*3+1], z = P[f*3+2] - P[u*3+2]; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; const kx = P[il*3] - P[u*3], ky = P[il*3+1] - P[u*3+1], kz = P[il*3+2] - P[u*3+2], q = kx*x + ky*y + kz*z, ox = kx - x*q, oy = ky - y*q, oz = kz - z*q, r = Math.hypot(ox, oy, oz); if (r < .025) continue;
+      const cx = y*oz - z*oy, cy = z*ox - x*oz, cz = x*oy - y*ox, sg = h ? -1 : 1, s = (cx * dx + cy * dy + cz * dz) * sg / (d || 1) / r, an = Math.sign(s || 1) * Math.min(.5, this.kn / r) * smooth(0, .5, Math.abs(s)), sn = Math.sin(an / 2); if (Math.abs(an) < .004) continue; T[0] = x * sn; T[1] = y * sn; T[2] = z * sn; T[3] = Math.cos(an / 2); for (const j of [u, il]) { T[4] = D[j*4]; T[5] = D[j*4+1]; T[6] = D[j*4+2]; T[7] = D[j*4+3]; qmul(D, j*4, T, 0, T, 4); qnorm(D, j*4); } qrot(T, 8, T, 0, kx, ky, kz); P[il*3] = P[u*3] + T[8]; P[il*3+1] = P[u*3+1] + T[9]; P[il*3+2] = P[u*3+2] + T[10]; }
   }
   legIK(h, t) {
     const { b } = this, P = b.P, D = b.D, iu = h ? B.RUpLeg : B.LUpLeg, il = iu + 1, ift = iu + 2, A = this.lenA, C = this.lenB, hx = P[iu*3], hy = P[iu*3+1], hz = P[iu*3+2]; let dx = t[0] - hx, dy = t[1] - hy, dz = t[2] - hz; const d0 = Math.hypot(dx, dy, dz), Lm = A + C, da = Lm * .965, d = d0 < da ? Math.max(.2, d0) : da + Lm * .033 * (1 - Math.exp(-(d0 - da) / (Lm * .033))); dx /= d0; dy /= d0; dz /= d0;
@@ -163,7 +179,6 @@ export class Animator {
     qrot(T, 0, D, il*4, 0, -1, 0); qbetween(T, 4, T[0], T[1], T[2], dx*d - kx, dy*d - ky, dz*d - kz); T[8] = D[il*4]; T[9] = D[il*4+1]; T[10] = D[il*4+2]; T[11] = D[il*4+3]; qmul(D, il*4, T, 4, T, 8); qnorm(D, il*4);
     P[il*3] = hx + kx; P[il*3+1] = hy + ky; P[il*3+2] = hz + kz; P[ift*3] = hx + dx*d; P[ift*3+1] = hy + dy*d; P[ift*3+2] = hz + dz*d; const kt = ift + 1, o = b.c.off; qrot(T, 0, D, ift*4, o[kt*3], o[kt*3+1], o[kt*3+2]); P[kt*3] = P[ift*3] + T[0]; P[kt*3+1] = P[ift*3+1] + T[1]; P[kt*3+2] = P[ift*3+2] + T[2];
   }
-  commitLegs() { }
   clipToe(h, o) { const db = this.db, m = this.mir, i = clamp(Math.round(this.f), 0, db.N - 1), X = db.X, C = db.C, w = i * 21 + ((h ^ (m ? 1 : 0)) ? 12 : 9), rx = X[i*C+69] / 2000, rz = X[i*C+70] / 2000, a = X[i*C+71] / 10000, dx = db.W[w] - rx, dz = db.W[w+2] - rz, c = Math.cos(a), s = Math.sin(a), lx = (c * dx - s * dz) * (m ? -1 : 1) * this.k, lz = (s * dx + c * dz) * this.k, y = this.root.yaw, c2 = Math.cos(y), s2 = Math.sin(y); o[0] = this.root.x + c2 * lx + s2 * lz; o[1] = this.root.z - s2 * lx + c2 * lz; }
 }
 // 集合：依片段標籤挑可搜尋的幀
