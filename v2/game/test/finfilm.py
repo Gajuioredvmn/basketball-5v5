@@ -1,7 +1,7 @@
 # 終結動作連續畫面（跟拍）：finfilm.py out.jpg 片段代號[,代號…] 背號[,背號…] [按下的距離=4.3] [加速=1] [左右=.8]   環境變數 N 張數 DT 間隔 CAM=tv|side|quarter|front FOV R 距離 PRE 起跳前幾格
 from play import *
 import os
-GO = r'''([sid,tag,PD,SP,LAT])=>{const g=__g,I=g.inp;g.startPractice(false);const p=window.P=g.ctrl;p.sid=sid;p.lefty=[0,109,125].includes(sid);p.A.hand=p.lefty?0:1;p.sta=1;const s=g.S.attack[0],bx=window.BX=s*12.725,rv=/^lR/.test(tag),lt=p.lefty?-LAT:LAT;p.forceMake=true;if(tag&&tag!=='-')p[/^d/.test(tag)?'forceDK':'forceLU']=tag;
+GO = r'''([sid,tag,PD,SP,LAT])=>{const g=__g,I=g.inp;g.startPractice(false);const p=window.P=g.ctrl;p.sid=sid;p.lefty=[0,109,125].includes(sid);p.A.hand=p.lefty?0:1;p.sta=1;if(window.NODK!=null)p.canDunk=!window.NODK;const s=g.S.attack[0],bx=window.BX=s*12.725,rv=/^lR/.test(tag),lt=p.lefty?-LAT:LAT;p.forceMake=true;if(tag&&tag!=='-')p[/^d/.test(tag)?'forceDK':'forceLU']=tag;
  const D=()=>Math.hypot(bx-p.pos.x,p.pos.z),x0=rv?bx-s*3.6:bx-s*10,z0=rv?lt*7.5:lt*2;g.setPos(p,x0,z0,0);g.setPos(p,x0,z0,Math.atan2(bx-p.pos.x,-p.pos.z));I.mag=1;I.sprintHeld=!!SP;I.b1=I.b1Down=I.b1Up=false;let i=0;
  const go=()=>{const past=D()<PD+.05,tx=rv?bx-s*.5:past?bx:bx-s*PD,tz=rv?-Math.sign(lt)*.6:past?0:lt,dx=tx-p.pos.x,dz=tz-p.pos.z,l=Math.hypot(dx,dz)||1;I.x=dx/l;I.z=dz/l;};
  for(;i<400&&D()>PD;i++){go();g.tick(1);}I.b1=true;I.b1Down=true;let k=0;for(;k<120&&!['layup','dunk','shoot'].includes(p.action);k++){go();g.tick(1);if(p.queue||p.appr||p.action)I.b1Down=false;}I.b1Down=false;I.b1=false;const A=p.A.an.act;return [p.action,A&&A.name,A&&A.mir,+D().toFixed(2),i,k];}'''
@@ -14,6 +14,7 @@ async def main():
     tv = CAM == 'tv'; size = (1170, 540) if tv else (330, 440)
     async with G(q='manual&fast&pr=1.3&botinput', size=size) as g:
         await g.ev('document.querySelectorAll("#hud,#sub,.btns,#joy,#meter,#tbtn,.ib,#pad,#msg,#score").forEach(e=>e.style.visibility="hidden")')
+        if os.environ.get('NODUNK'): await g.ev('window.NODK=1')
         for tag in tags:
             for n in nums:
                 r = await g.ev(GO, [n, tag, PD, SP, LAT]); print(tag, n, r)

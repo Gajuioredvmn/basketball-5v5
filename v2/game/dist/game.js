@@ -53072,12 +53072,12 @@ void main(){
   }
   var LU = { lu1: { from: [15, 32], along: -0.1, right: 0.58, yaw: 91, rate: 1.14, smax: 1.4 }, lu2: { from: [12, 34], along: -0.74, right: 0.1, yaw: 44, rate: 1.32, smax: 1.45 }, lu3: { from: [13, 40], along: 0.42, right: 0.3, yaw: -51, rate: 1.2, smax: 1.35 } };
   var GL = {
-    gl1: { from: [6, 22], rate: 1.2, ra: 0.44, rr: 0.3 },
-    gl2: { from: [4, 16], rate: 1.24, ra: 0.46, rr: 0.26 },
-    gl3: { from: [8, 19], rate: 1.14, ra: 0.5, rr: 0.16 },
-    gl5: { from: [5, 17], rate: 1.14, ra: 0.44, rr: 0.3 },
-    gl6: { from: [6, 19], rate: 1.2, ra: 0.46, rr: 0.26 },
-    gl7: { from: [6, 22], rate: 1.12, ra: 0.44, rr: -0.3, left: true },
+    gl1: { from: [6, 22], rate: 1.2, ra: 0.76, rr: 0.3 },
+    gl2: { from: [4, 16], rate: 1.24, ra: 0.78, rr: 0.26 },
+    gl3: { from: [8, 19], rate: 1.14, ra: 0.8, rr: 0.16 },
+    gl5: { from: [5, 17], rate: 1.14, ra: 0.76, rr: 0.3 },
+    gl6: { from: [6, 19], rate: 1.2, ra: 0.78, rr: 0.26 },
+    gl7: { from: [6, 22], rate: 1.12, ra: 0.76, rr: -0.3, left: true },
     gl8: { from: [20, 22], rate: 1.2, ra: 0.52, rr: 0 },
     gd1: { from: [6, 17], rate: 1.12, ra: 0.02, rr: 0 },
     gd2: { from: [6, 15], rate: 1.12, ra: 0.02, rr: 0, left: true },
@@ -53106,7 +53106,7 @@ void main(){
   }
   function pathPlan(p, name, mir, rim, U2, fly) {
     const sg = mir ? -1 : 1, jj = db.by[name].j;
-    if (jj && jj.rvs) rim = V32(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.57);
+    if (jj && jj.rvs) rim = V32(rim.x - Math.sign(rim.x) * 0.1, RIM_H, -Math.sign(p.pos.z || 1) * 0.92);
     let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp2(ux, uz) || 1, T7;
     ux /= l;
     uz /= l;
@@ -55106,7 +55106,7 @@ void main(){
       S.slowmo = AUTO ? 0 : 0.35;
       S.shake = 0.35;
       if (make) startHang(p);
-    } else if (kind === "layup") ball2.vel.copy(p.floater ? launch(from, tgt, clamp3(0.85 + 0.42 * hyp2(from.x - bx, from.z), 1.4, 2.7)) : layArc(from, tgt, s, make));
+    } else if (kind === "layup") ball2.vel.copy(p.floater ? launch(from, tgt, clamp3(0.85 + 0.42 * hyp2(from.x - bx, from.z), 1.4, 2.7)) : layArc(from, tgt, s, make, !!(p.act && p.act.c.j && p.act.c.j.rvs)));
     else if (kind === "hook") ball2.vel.copy(launch(from, tgt, 0.75));
     else ball2.vel.copy(launch(from, tgt, 0.95 + 0.115 * d));
     if (fouled) callFoul(nd, p, "shoot", three ? 3 : 2);
@@ -55133,12 +55133,57 @@ void main(){
     }
     return -1;
   }
-  function layArc(from, tgt, s, make) {
+  var _sp = V32();
+  var _sv = V32();
+  var _st = V32();
+  var _sn = V32();
+  function willScore(from, v, s) {
+    const cx = s * BASKET_X, h = 1 / 240, x0 = s > 0 ? BOARD_X : -BOARD_X - 0.03, x1 = x0 + 0.03;
+    _sp.copy(from);
+    _sv.copy(v);
+    for (let i2 = 0; i2 < 480; i2++) {
+      const py2 = _sp.y;
+      _sv.y -= G * h;
+      _sp.addScaledVector(_sv, h);
+      const dx = _sp.x - cx, dz = _sp.z, hd = hyp2(dx, dz);
+      if (hd > 1e-5 && Math.abs(_sp.y - RIM_H) < 0.3) {
+        _st.set(cx + dx / hd * RIM_R, RIM_H, dz / hd * RIM_R);
+        _sn.copy(_sp).sub(_st);
+        const dist = _sn.length(), minD = BALL_R + 9e-3;
+        if (dist < minD) {
+          _sn.divideScalar(dist);
+          _sp.copy(_st).addScaledVector(_sn, minD);
+          const vn = _sv.dot(_sn);
+          if (vn < 0) {
+            _sv.addScaledVector(_sn, -1.55 * vn);
+            _sv.multiplyScalar(0.9);
+          }
+        }
+      }
+      _st.set(clamp3(_sp.x, x0, x1), clamp3(_sp.y, BOARD_BOTTOM, BOARD_BOTTOM + BOARD_H), clamp3(_sp.z, -BOARD_W / 2, BOARD_W / 2));
+      _sn.copy(_sp).sub(_st);
+      const bd = _sn.length();
+      if (bd < BALL_R) {
+        if (bd < 1e-5) _sn.set(-s, 0, 0);
+        else _sn.divideScalar(bd);
+        _sp.copy(_st).addScaledVector(_sn, BALL_R);
+        const vn = _sv.dot(_sn);
+        if (vn < 0) {
+          _sv.addScaledVector(_sn, -1.6 * vn);
+          _sv.multiplyScalar(0.92);
+        }
+      }
+      if (py2 >= RIM_H && _sp.y < RIM_H && _sv.y < 0 && hd < RIM_R - 0.035) return true;
+      if (_sp.y < RIM_H - 0.45 && _sv.y < 0) return false;
+    }
+    return false;
+  }
+  function layArc(from, tgt, s, make, soft) {
     const need = BALL_R + 0.016, side = Math.abs(from.z), front = BASKET_X - from.x * s;
     let best = null, bw = 1e9, alt = null, am = -9;
     const tryIt = (v, w) => {
       const c = pathClear(from, v, s, make);
-      if (c >= need) {
+      if (c >= need && (make || !willScore(from, v, s))) {
         if (w < bw) {
           bw = w;
           best = v;
@@ -55148,13 +55193,13 @@ void main(){
         alt = v;
       }
     };
-    for (const ax of [0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.95, 1.2]) tryIt(launch(from, tgt, ax), ax);
+    for (const ax of [0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.95, 1.2]) tryIt(launch(from, tgt, ax), make ? Math.abs(ax - (soft ? 0.5 : 0.38)) + (soft ? 0.3 : 0) : Math.abs(ax - 0.3));
     if (make && side > 0.16) {
       const plane = BOARD_X - BALL_R, dx = plane - from.x * s, dist = plane - BASKET_X, ang = side / Math.max(0.2, front + 0.3), pref = ang > 0.35 && ang < 2.4 ? -0.35 : 0.1;
       if (dx > 0.05) for (let ty = RIM_H + 0.22; ty <= RIM_H + 0.7; ty += 0.06) for (let t1 = 0.16; t1 < 0.62; t1 += 0.04) {
         const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1, vy2 = vyi * 0.92, t2 = dist / (vx * 0.6 * 0.92), y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2;
         if (vy2 - G * t2 > -0.8 || Math.abs(y2 - (RIM_H + 0.05)) > 0.07) continue;
-        tryIt(V32(vx * s, vy, -from.z / (t1 + t2 / 0.92)), t1 + t2 + pref);
+        tryIt(V32(vx * s, vy, -from.z / (t1 + t2 / 0.92)), Math.abs(t1 + t2 - (soft ? 0.68 : 0.6)) * 0.8 + 0.25 + (soft ? -0.5 : pref));
       }
     }
     if (window.__lay) window.__lay.push([!!best, +am.toFixed(2)]);

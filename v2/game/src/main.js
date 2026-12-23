@@ -484,7 +484,7 @@ function setMeter(u) { u = clamp(u, 0, 1); $('mf').setAttribute('stroke-dasharra
 // 上籃片段：along／right＝出手時身體相對籃框的位置（沿路線方向／路線右側）、yaw＝出手時身體朝向相對路線
 const LU = { lu1: { from: [15, 32], along: -0.10, right: 0.58, yaw: 91, rate: 1.14, smax: 1.4 }, lu2: { from: [12, 34], along: -0.74, right: 0.10, yaw: 44, rate: 1.32, smax: 1.45 }, lu3: { from: [13, 40], along: 0.42, right: 0.30, yaw: -51, rate: 1.2, smax: 1.35 } };
 // 整段動作（收球、兩步、起跳、出手、落地）的上籃與灌籃：站位與朝向直接從動作本身算；ra／rr＝出手點離籃框（沿路線、往路線左邊）
-const GL = { gl1: { from: [6, 22], rate: 1.2, ra: 0.44, rr: 0.3 }, gl2: { from: [4, 16], rate: 1.24, ra: 0.46, rr: 0.26 }, gl3: { from: [8, 19], rate: 1.14, ra: 0.5, rr: 0.16 }, gl5: { from: [5, 17], rate: 1.14, ra: 0.44, rr: 0.3 }, gl6: { from: [6, 19], rate: 1.2, ra: 0.46, rr: 0.26 }, gl7: { from: [6, 22], rate: 1.12, ra: 0.44, rr: -0.3, left: true }, gl8: { from: [20, 22], rate: 1.2, ra: 0.52, rr: 0 },
+const GL = { gl1: { from: [6, 22], rate: 1.2, ra: 0.76, rr: 0.3 }, gl2: { from: [4, 16], rate: 1.24, ra: 0.78, rr: 0.26 }, gl3: { from: [8, 19], rate: 1.14, ra: 0.8, rr: 0.16 }, gl5: { from: [5, 17], rate: 1.14, ra: 0.76, rr: 0.3 }, gl6: { from: [6, 19], rate: 1.2, ra: 0.78, rr: 0.26 }, gl7: { from: [6, 22], rate: 1.12, ra: 0.76, rr: -0.3, left: true }, gl8: { from: [20, 22], rate: 1.2, ra: 0.52, rr: 0 },
   gd1: { from: [6, 17], rate: 1.12, ra: 0.02, rr: 0 }, gd2: { from: [6, 15], rate: 1.12, ra: 0.02, rr: 0, left: true }, gd3: { from: [6, 16], rate: 1.12, ra: 0.02, rr: 0 }, gd4: { from: [5, 16], rate: 1.12, ra: 0.02, rr: 0 }, gd5: { from: [6, 16], rate: 1.12, ra: 0.02, rr: 0, two: true }, gd6: { from: [6, 20], rate: 1.14, ra: 0.02, rr: 0, two: true }, gd7: { from: [4, 5], rate: 1.15, ra: 0.02, rr: 0, two: true } }, _glp = {};
 const glOf = n => { const j = db.by[n] && db.by[n].j; return j ? { from: j.fr, rate: j.rt, ra: j.ra, rr: j.rr, two: !!j.two, lh: !!j.lh } : GL[n]; };
 function glParam(name) {
@@ -498,7 +498,7 @@ function flyPlan(p, name, hs, spd, dunk, b = 0) {
   return { T: Math.max(0.12, (i.rel - i.off) / 30 / spd * Math.sqrt(hs)), v: clamp(v0 * (0.74 + 0.14 * b) + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6 + 1.2 * b, dunk ? 5.3 : 4.4))), v0, spd };
 }
 function pathPlan(p, name, mir, rim, U, fly) { // 算出從現在位置到起跳點、出手點的路線、最合適的切入幀與步幅
-  const sg = mir ? -1 : 1, jj = db.by[name].j; if (jj && jj.rvs) rim = V3(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.57); // 反手：球要在籃框另一側半公尺、籃板前面放手
+  const sg = mir ? -1 : 1, jj = db.by[name].j; if (jj && jj.rvs) rim = V3(rim.x - Math.sign(rim.x) * 0.10, RIM_H, -Math.sign(p.pos.z || 1) * 0.92); // 反手：從籃下鑽過去，在籃框另一側將近一公尺、籃板前面放手，球往回往上打板進
   let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp(ux, uz) || 1, T; ux /= l; uz /= l;
   for (let i = 0; i < 4; i++) { const rx = -uz * sg, rz = ux * sg; T = { x: rim.x + ux * U.along * p.scale + rx * U.right * p.scale, z: rim.z + uz * U.along * p.scale + rz * U.right * p.scale }; ux = T.x - p.pos.x; uz = T.z - p.pos.z; l = hyp(ux, uz) || 1; ux /= l; uz /= l; }
   const c = db.by[name], rel = Math.round(c.s + (c.i.rel ?? c.i.apex)), off = fly ? Math.round(c.s + c.i.off) : rel, FM = fly ? fly.v * fly.T : 0, vd = fly ? Math.max(1.6, fly.v0 * 0.86) : 0, an = p.A.an, D_ = {}; let best = null;
@@ -1019,7 +1019,7 @@ function releaseShot(p) {
   if (kind === 'dunk') {
     ball.pos.set(bx + clamp(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + (make ? 0.02 : 0.06)), clamp(from.z, -0.1, 0.1)); ball.vel.set((bx - ball.pos.x) * 3, make ? -7 : 2.4, -ball.pos.z * 3); if (!make) ball.vel.addScaledVector(toShooter, 2.6); ball.prevY = ball.pos.y;
     pbpDunk(p, make, p.oopGo); p.oopGo = false; if (make) { sfx.slam(); sfx.cheer(1); } else { sfx.rim(1); sfx.board(0.8); } stage.cheer(1); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p);
-  } else if (kind === 'layup') ball.vel.copy(p.floater ? launch(from, tgt, clamp(0.85 + 0.42 * hyp(from.x - bx, from.z), 1.4, 2.7)) : layArc(from, tgt, s, make)); // 拋投：越遠拋得越高，像彩虹一樣落進去
+  } else if (kind === 'layup') ball.vel.copy(p.floater ? launch(from, tgt, clamp(0.85 + 0.42 * hyp(from.x - bx, from.z), 1.4, 2.7)) : layArc(from, tgt, s, make, !!(p.act && p.act.c.j && p.act.c.j.rvs))); // 拋投：越遠拋得越高，像彩虹一樣落進去
   else if (kind === 'hook') ball.vel.copy(launch(from, tgt, 0.75)); else ball.vel.copy(launch(from, tgt, 0.95 + 0.115 * d));
   if (fouled) callFoul(nd, p, 'shoot', three ? 3 : 2);
 }
@@ -1029,10 +1029,20 @@ function pathClear(from, v, s, make) { // 沿路離鐵框最近多少；進不�
   const cx = s * BASKET_X, dt = 1 / 120; _lp.copy(from); _lv.copy(v); let min = 9, hit = false; for (let i = 0; i < 240; i++) {
     _lv.y -= G * dt; _lp.addScaledVector(_lv, dt); if (!hit && _lp.x * s > BOARD_X - BALL_R && _lv.x * s > 0) { if (_lp.y < BOARD_BOTTOM - 0.05) return -1; _lv.x *= -0.6; _lv.multiplyScalar(0.92); hit = true; }
     const hd = hyp(_lp.x - cx, _lp.z), r = hyp(hd - RIM_R, _lp.y - RIM_H); if (_lv.y < 0 && _lp.y < RIM_H + (make ? 0.17 : 0.3)) return !make || hd < RIM_R * 0.8 ? min : -1; min = Math.min(min, r); } return -1; }
-function layArc(from, tgt, s, make) {
-  const need = BALL_R + 0.016, side = Math.abs(from.z), front = BASKET_X - from.x * s; let best = null, bw = 1e9, alt = null, am = -9; const tryIt = (v, w) => { const c = pathClear(from, v, s, make); if (c >= need) { if (w < bw) { bw = w; best = v; } } else if (c > am) { am = c; alt = v; } };
-  for (const ax of [0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.95, 1.2]) tryIt(launch(from, tgt, ax), ax);
-  if (make && side > 0.16) { const plane = BOARD_X - BALL_R, dx = plane - from.x * s, dist = plane - BASKET_X, ang = side / Math.max(0.2, front + 0.3), pref = ang > 0.35 && ang < 2.4 ? -0.35 : 0.1; if (dx > 0.05) for (let ty = RIM_H + 0.22; ty <= RIM_H + 0.7; ty += 0.06) for (let t1 = 0.16; t1 < 0.62; t1 += 0.04) { const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1, vy2 = vyi * 0.92, t2 = dist / (vx * 0.6 * 0.92), y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2; if (vy2 - G * t2 > -0.8 || Math.abs(y2 - (RIM_H + 0.05)) > 0.07) continue; tryIt(V3(vx * s, vy, -from.z / (t1 + t2 / 0.92)), t1 + t2 + pref); } }
+// 這條球路照物理彈下去會不會進（決定「沒進」的球要挑真的不會彈進去的路線）
+const _sp = V3(), _sv = V3(), _st = V3(), _sn = V3();
+function willScore(from, v, s) {
+  const cx = s * BASKET_X, h = 1 / 240, x0 = s > 0 ? BOARD_X : -BOARD_X - 0.03, x1 = x0 + 0.03; _sp.copy(from); _sv.copy(v);
+  for (let i = 0; i < 480; i++) { const py = _sp.y; _sv.y -= G * h; _sp.addScaledVector(_sv, h); const dx = _sp.x - cx, dz = _sp.z, hd = hyp(dx, dz);
+    if (hd > 1e-5 && Math.abs(_sp.y - RIM_H) < 0.3) { _st.set(cx + dx / hd * RIM_R, RIM_H, dz / hd * RIM_R); _sn.copy(_sp).sub(_st); const dist = _sn.length(), minD = BALL_R + 0.009; if (dist < minD) { _sn.divideScalar(dist); _sp.copy(_st).addScaledVector(_sn, minD); const vn = _sv.dot(_sn); if (vn < 0) { _sv.addScaledVector(_sn, -1.55 * vn); _sv.multiplyScalar(0.9); } } }
+    _st.set(clamp(_sp.x, x0, x1), clamp(_sp.y, BOARD_BOTTOM, BOARD_BOTTOM + BOARD_H), clamp(_sp.z, -BOARD_W / 2, BOARD_W / 2)); _sn.copy(_sp).sub(_st); const bd = _sn.length(); if (bd < BALL_R) { if (bd < 1e-5) _sn.set(-s, 0, 0); else _sn.divideScalar(bd); _sp.copy(_st).addScaledVector(_sn, BALL_R); const vn = _sv.dot(_sn); if (vn < 0) { _sv.addScaledVector(_sn, -1.6 * vn); _sv.multiplyScalar(0.92); } }
+    if (py >= RIM_H && _sp.y < RIM_H && _sv.y < 0 && hd < RIM_R - 0.035) return true; if (_sp.y < RIM_H - 0.45 && _sv.y < 0) return false; }
+  return false;
+}
+function layArc(from, tgt, s, make, soft) {   // soft＝反手：球往上畫高一點的弧、輕輕擦板
+  const need = BALL_R + 0.016, side = Math.abs(from.z), front = BASKET_X - from.x * s; let best = null, bw = 1e9, alt = null, am = -9; const tryIt = (v, w) => { const c = pathClear(from, v, s, make); if (c >= need && (make || !willScore(from, v, s))) { if (w < bw) { bw = w; best = v; } } else if (c > am) { am = c; alt = v; } };
+  for (const ax of [0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.95, 1.2]) tryIt(launch(from, tgt, ax), make ? Math.abs(ax - (soft ? 0.5 : 0.38)) + (soft ? 0.3 : 0) : Math.abs(ax - 0.3));   // 看得到球往上再落進去的弧度，不是貼著框塞進去
+  if (make && side > 0.16) { const plane = BOARD_X - BALL_R, dx = plane - from.x * s, dist = plane - BASKET_X, ang = side / Math.max(0.2, front + 0.3), pref = ang > 0.35 && ang < 2.4 ? -0.35 : 0.1; if (dx > 0.05) for (let ty = RIM_H + 0.22; ty <= RIM_H + 0.7; ty += 0.06) for (let t1 = 0.16; t1 < 0.62; t1 += 0.04) { const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1, vy2 = vyi * 0.92, t2 = dist / (vx * 0.6 * 0.92), y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2; if (vy2 - G * t2 > -0.8 || Math.abs(y2 - (RIM_H + 0.05)) > 0.07) continue; tryIt(V3(vx * s, vy, -from.z / (t1 + t2 / 0.92)), Math.abs(t1 + t2 - (soft ? 0.68 : 0.6)) * 0.8 + 0.25 + (soft ? -0.5 : pref)); } }
   if (window.__lay) window.__lay.push([!!best, +am.toFixed(2)]); return best || alt || launch(from, tgt, 0.34);
 }
 const tmp = V3(), tmp2 = V3(), rimFlex = [0, 0];
