@@ -6,7 +6,8 @@ import { buildSets } from './animator.js';
 import { pushOut, depth, TORSO_, LEGS_ } from './shape.js';
 import { Actor } from './actor.js';
 import { loadChar, charMaterial } from './chars.js';
-import { makeHeadset } from './suit.js';
+import { Hair } from './hair.js';
+import { makeHeadset, headDims } from './suit.js';
 import { Face, EX } from './face.js';
 import { tailor, trimBody } from './tailor.js';
 import { ATTR, ARCH, ROSTER, CITY, topRatings, numberTexture } from './roster.js';
@@ -46,7 +47,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = SET.quality !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;
 $('game').appendChild(renderer.domElement); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload()); // 手機切到背景太久顯示卡會清空，回來就重新載入
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(26, 2, 0.1, 160);
-let stage = null, db = null, sets = null; const CH = {};
+let stage = null, db = null, sets = null; const CH = {}, HAIRF = {};   // HAIRF：髮型檔
 const ball = { pos: V3(0, BALL_R, 0), vel: V3(), state: 'dead', holder: null, lastTeam: 0, shot: null, pass: null, prevY: 0, rimT: 0, boardT: 0, rimTouched: false, missed: false };
 
 
@@ -484,7 +485,7 @@ function setMeter(u) { u = clamp(u, 0, 1); $('mf').setAttribute('stroke-dasharra
 // 上籃片段：along／right＝出手時身體相對籃框的位置（沿路線方向／路線右側）、yaw＝出手時身體朝向相對路線
 const LU = { lu1: { from: [15, 32], along: -0.10, right: 0.58, yaw: 91, rate: 1.14, smax: 1.4 }, lu2: { from: [12, 34], along: -0.74, right: 0.10, yaw: 44, rate: 1.32, smax: 1.45 }, lu3: { from: [13, 40], along: 0.42, right: 0.30, yaw: -51, rate: 1.2, smax: 1.35 } };
 // 整段動作（收球、兩步、起跳、出手、落地）的上籃與灌籃：站位與朝向直接從動作本身算；ra／rr＝出手點離籃框（沿路線、往路線左邊）
-const GL = { gl1: { from: [6, 22], rate: 1.2, ra: 0.44, rr: 0.3 }, gl2: { from: [4, 16], rate: 1.24, ra: 0.46, rr: 0.26 }, gl3: { from: [8, 19], rate: 1.14, ra: 0.5, rr: 0.16 }, gl5: { from: [5, 17], rate: 1.14, ra: 0.44, rr: 0.3 }, gl6: { from: [6, 19], rate: 1.2, ra: 0.46, rr: 0.26 }, gl7: { from: [6, 22], rate: 1.12, ra: 0.44, rr: -0.3, left: true }, gl8: { from: [20, 22], rate: 1.2, ra: 0.52, rr: 0 },
+const GL = { gl1: { from: [6, 22], rate: 1.2, ra: 0.76, rr: 0.3 }, gl2: { from: [4, 16], rate: 1.24, ra: 0.78, rr: 0.26 }, gl3: { from: [8, 19], rate: 1.14, ra: 0.8, rr: 0.16 }, gl5: { from: [5, 17], rate: 1.14, ra: 0.76, rr: 0.3 }, gl6: { from: [6, 19], rate: 1.2, ra: 0.78, rr: 0.26 }, gl7: { from: [6, 22], rate: 1.12, ra: 0.76, rr: -0.3, left: true }, gl8: { from: [20, 22], rate: 1.2, ra: 0.52, rr: 0 },
   gd1: { from: [6, 17], rate: 1.12, ra: 0.02, rr: 0 }, gd2: { from: [6, 15], rate: 1.12, ra: 0.02, rr: 0, left: true }, gd3: { from: [6, 16], rate: 1.12, ra: 0.02, rr: 0 }, gd4: { from: [5, 16], rate: 1.12, ra: 0.02, rr: 0 }, gd5: { from: [6, 16], rate: 1.12, ra: 0.02, rr: 0, two: true }, gd6: { from: [6, 20], rate: 1.14, ra: 0.02, rr: 0, two: true }, gd7: { from: [4, 5], rate: 1.15, ra: 0.02, rr: 0, two: true } }, _glp = {};
 const glOf = n => { const j = db.by[n] && db.by[n].j; return j ? { from: j.fr, rate: j.rt, ra: j.ra, rr: j.rr, two: !!j.two, lh: !!j.lh } : GL[n]; };
 function glParam(name) {
@@ -498,7 +499,7 @@ function flyPlan(p, name, hs, spd, dunk, b = 0) {
   return { T: Math.max(0.12, (i.rel - i.off) / 30 / spd * Math.sqrt(hs)), v: clamp(v0 * (0.74 + 0.14 * b) + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6 + 1.2 * b, dunk ? 5.3 : 4.4))), v0, spd };
 }
 function pathPlan(p, name, mir, rim, U, fly) { // 算出從現在位置到起跳點、出手點的路線、最合適的切入幀與步幅
-  const sg = mir ? -1 : 1, jj = db.by[name].j; if (jj && jj.rvs) rim = V3(rim.x - Math.sign(rim.x) * 0.04, RIM_H, -Math.sign(p.pos.z || 1) * 0.57); // 反手：球要在籃框另一側半公尺、籃板前面放手
+  const sg = mir ? -1 : 1, jj = db.by[name].j; if (jj && jj.rvs) rim = V3(rim.x - Math.sign(rim.x) * 0.10, RIM_H, -Math.sign(p.pos.z || 1) * 0.92); // 反手：從籃下鑽過去，在籃框另一側將近一公尺、籃板前面放手，球往回往上打板進
   let ux = rim.x - p.pos.x, uz = rim.z - p.pos.z, l = hyp(ux, uz) || 1, T; ux /= l; uz /= l;
   for (let i = 0; i < 4; i++) { const rx = -uz * sg, rz = ux * sg; T = { x: rim.x + ux * U.along * p.scale + rx * U.right * p.scale, z: rim.z + uz * U.along * p.scale + rz * U.right * p.scale }; ux = T.x - p.pos.x; uz = T.z - p.pos.z; l = hyp(ux, uz) || 1; ux /= l; uz /= l; }
   const c = db.by[name], rel = Math.round(c.s + (c.i.rel ?? c.i.apex)), off = fly ? Math.round(c.s + c.i.off) : rel, FM = fly ? fly.v * fly.T : 0, vd = fly ? Math.max(1.6, fly.v0 * 0.86) : 0, an = p.A.an, D_ = {}; let best = null;
@@ -1019,7 +1020,7 @@ function releaseShot(p) {
   if (kind === 'dunk') {
     ball.pos.set(bx + clamp(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + (make ? 0.02 : 0.06)), clamp(from.z, -0.1, 0.1)); ball.vel.set((bx - ball.pos.x) * 3, make ? -7 : 2.4, -ball.pos.z * 3); if (!make) ball.vel.addScaledVector(toShooter, 2.6); ball.prevY = ball.pos.y;
     pbpDunk(p, make, p.oopGo); p.oopGo = false; if (make) { sfx.slam(); sfx.cheer(1); } else { sfx.rim(1); sfx.board(0.8); } stage.cheer(1); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p);
-  } else if (kind === 'layup') ball.vel.copy(p.floater ? launch(from, tgt, clamp(0.85 + 0.42 * hyp(from.x - bx, from.z), 1.4, 2.7)) : layArc(from, tgt, s, make)); // 拋投：越遠拋得越高，像彩虹一樣落進去
+  } else if (kind === 'layup') ball.vel.copy(p.floater ? launch(from, tgt, clamp(0.85 + 0.42 * hyp(from.x - bx, from.z), 1.4, 2.7)) : layArc(from, tgt, s, make, !!(p.act && p.act.c.j && p.act.c.j.rvs))); // 拋投：越遠拋得越高，像彩虹一樣落進去
   else if (kind === 'hook') ball.vel.copy(launch(from, tgt, 0.75)); else ball.vel.copy(launch(from, tgt, 0.95 + 0.115 * d));
   if (fouled) callFoul(nd, p, 'shoot', three ? 3 : 2);
 }
@@ -1029,10 +1030,20 @@ function pathClear(from, v, s, make) { // 沿路離鐵框最近多少；進不�
   const cx = s * BASKET_X, dt = 1 / 120; _lp.copy(from); _lv.copy(v); let min = 9, hit = false; for (let i = 0; i < 240; i++) {
     _lv.y -= G * dt; _lp.addScaledVector(_lv, dt); if (!hit && _lp.x * s > BOARD_X - BALL_R && _lv.x * s > 0) { if (_lp.y < BOARD_BOTTOM - 0.05) return -1; _lv.x *= -0.6; _lv.multiplyScalar(0.92); hit = true; }
     const hd = hyp(_lp.x - cx, _lp.z), r = hyp(hd - RIM_R, _lp.y - RIM_H); if (_lv.y < 0 && _lp.y < RIM_H + (make ? 0.17 : 0.3)) return !make || hd < RIM_R * 0.8 ? min : -1; min = Math.min(min, r); } return -1; }
-function layArc(from, tgt, s, make) {
-  const need = BALL_R + 0.016, side = Math.abs(from.z), front = BASKET_X - from.x * s; let best = null, bw = 1e9, alt = null, am = -9; const tryIt = (v, w) => { const c = pathClear(from, v, s, make); if (c >= need) { if (w < bw) { bw = w; best = v; } } else if (c > am) { am = c; alt = v; } };
-  for (const ax of [0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.95, 1.2]) tryIt(launch(from, tgt, ax), ax);
-  if (make && side > 0.16) { const plane = BOARD_X - BALL_R, dx = plane - from.x * s, dist = plane - BASKET_X, ang = side / Math.max(0.2, front + 0.3), pref = ang > 0.35 && ang < 2.4 ? -0.35 : 0.1; if (dx > 0.05) for (let ty = RIM_H + 0.22; ty <= RIM_H + 0.7; ty += 0.06) for (let t1 = 0.16; t1 < 0.62; t1 += 0.04) { const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1, vy2 = vyi * 0.92, t2 = dist / (vx * 0.6 * 0.92), y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2; if (vy2 - G * t2 > -0.8 || Math.abs(y2 - (RIM_H + 0.05)) > 0.07) continue; tryIt(V3(vx * s, vy, -from.z / (t1 + t2 / 0.92)), t1 + t2 + pref); } }
+// 這條球路照物理彈下去會不會進（決定「沒進」的球要挑真的不會彈進去的路線）
+const _sp = V3(), _sv = V3(), _st = V3(), _sn = V3();
+function willScore(from, v, s) {
+  const cx = s * BASKET_X, h = 1 / 240, x0 = s > 0 ? BOARD_X : -BOARD_X - 0.03, x1 = x0 + 0.03; _sp.copy(from); _sv.copy(v);
+  for (let i = 0; i < 480; i++) { const py = _sp.y; _sv.y -= G * h; _sp.addScaledVector(_sv, h); const dx = _sp.x - cx, dz = _sp.z, hd = hyp(dx, dz);
+    if (hd > 1e-5 && Math.abs(_sp.y - RIM_H) < 0.3) { _st.set(cx + dx / hd * RIM_R, RIM_H, dz / hd * RIM_R); _sn.copy(_sp).sub(_st); const dist = _sn.length(), minD = BALL_R + 0.009; if (dist < minD) { _sn.divideScalar(dist); _sp.copy(_st).addScaledVector(_sn, minD); const vn = _sv.dot(_sn); if (vn < 0) { _sv.addScaledVector(_sn, -1.55 * vn); _sv.multiplyScalar(0.9); } } }
+    _st.set(clamp(_sp.x, x0, x1), clamp(_sp.y, BOARD_BOTTOM, BOARD_BOTTOM + BOARD_H), clamp(_sp.z, -BOARD_W / 2, BOARD_W / 2)); _sn.copy(_sp).sub(_st); const bd = _sn.length(); if (bd < BALL_R) { if (bd < 1e-5) _sn.set(-s, 0, 0); else _sn.divideScalar(bd); _sp.copy(_st).addScaledVector(_sn, BALL_R); const vn = _sv.dot(_sn); if (vn < 0) { _sv.addScaledVector(_sn, -1.6 * vn); _sv.multiplyScalar(0.92); } }
+    if (py >= RIM_H && _sp.y < RIM_H && _sv.y < 0 && hd < RIM_R - 0.035) return true; if (_sp.y < RIM_H - 0.45 && _sv.y < 0) return false; }
+  return false;
+}
+function layArc(from, tgt, s, make, soft) {   // soft＝反手：球往上畫高一點的弧、輕輕擦板
+  const need = BALL_R + 0.016, side = Math.abs(from.z), front = BASKET_X - from.x * s; let best = null, bw = 1e9, alt = null, am = -9; const tryIt = (v, w) => { const c = pathClear(from, v, s, make); if (c >= need && (make || !willScore(from, v, s))) { if (w < bw) { bw = w; best = v; } } else if (c > am) { am = c; alt = v; } };
+  for (const ax of [0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.95, 1.2]) tryIt(launch(from, tgt, ax), make ? Math.abs(ax - (soft ? 0.5 : 0.38)) + (soft ? 0.3 : 0) : Math.abs(ax - 0.3));   // 看得到球往上再落進去的弧度，不是貼著框塞進去
+  if (make && side > 0.16) { const plane = BOARD_X - BALL_R, dx = plane - from.x * s, dist = plane - BASKET_X, ang = side / Math.max(0.2, front + 0.3), pref = ang > 0.35 && ang < 2.4 ? -0.35 : 0.1; if (dx > 0.05) for (let ty = RIM_H + 0.22; ty <= RIM_H + 0.7; ty += 0.06) for (let t1 = 0.16; t1 < 0.62; t1 += 0.04) { const vx = dx / t1, vy = (ty - from.y + 0.5 * G * t1 * t1) / t1, vyi = vy - G * t1, vy2 = vyi * 0.92, t2 = dist / (vx * 0.6 * 0.92), y2 = ty + vy2 * t2 - 0.5 * G * t2 * t2; if (vy2 - G * t2 > -0.8 || Math.abs(y2 - (RIM_H + 0.05)) > 0.07) continue; tryIt(V3(vx * s, vy, -from.z / (t1 + t2 / 0.92)), Math.abs(t1 + t2 - (soft ? 0.68 : 0.6)) * 0.8 + 0.25 + (soft ? -0.5 : pref)); } }
   if (window.__lay) window.__lay.push([!!best, +am.toFixed(2)]); return best || alt || launch(from, tgt, 0.34);
 }
 const tmp = V3(), tmp2 = V3(), rimFlex = [0, 0];
@@ -2096,7 +2107,7 @@ function checkViolations(dt) {
 const staff = [];
 function makeStaff(model, x, z, yaw, o = {}) { const p = { staff: true, model, team: o.team ?? -1, num: staff.length, A: null, pos: V3(x, 0, z), vel: V3(), facing: yaw, jy: 0, action: null, spd: 1, sta: 1, home: V3(x, 0, z), homeYaw: yaw, scale: 1, amb: null, ...o }; staff.push(p); return p; }
 const refs = [makeStaff('rf', 0, -HZ - 0.6, 0, { kind: 'ref', role: 0 }), makeStaff('rf', HX + 0.6, 3.2, -Math.PI / 2, { kind: 'ref', role: 1, tone: 0xeee2d8 }), makeStaff('rf', 5, HZ + 0.5, Math.PI, { kind: 'ref', role: 2, tone: 0xdccdc2 })], referee = refs[0];
-function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff, cut: p.kind === 'caster' ? c.jp[1] + 0.05 : 0, nk: p.kind === 'caster' && p.v === 'A' ? 0xc99a78 : 0, legs: p.kind === 'caster' ? [c.jp[1] + 0.05, 0x1b1d24] : null }); p.face = new Face(m, p.num * 3); if (p.tone) m.color.set(p.tone); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); if (p.kind === 'dancer') p.A.hands = ['fist', 'fist']; }
+function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff, cut: p.wear ? c.jp[1] + 0.05 : 0, nk: p.wear && p.v === 'A' ? 0xc99a78 : 0, legs: p.wear ? [c.jp[1] + 0.05, 0x1b1d24] : null }); p.face = new Face(m, p.num * 3); if (p.tone) m.color.set(p.tone); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); if (p.kind === 'dancer') p.A.hands = ['fist', 'fist']; if (p.hairDo && HAIRF[p.hairDo.style]) p.hair = new Hair(HAIRF[p.hairDo.style], c, p.A.body, p.hairDo); if (p.kind === 'caster') wearHeadset(p); }
 // 播放循環片段（坐、站、鼓掌…）；name=null＝回到一般走動
 const HANDS = { rFoul: [0, 'fist'], rThree: ['open', 'open'], rTwo: [0, 'point'], rOut: ['open', 'open'], cYell: [0, 'point'], cFist: [0, 'fist'], cShout: ['open', 'open'], cClap: ['open', 'open'], cAngry: ['open', 'open'], bUp3: ['open', 'three'], bUpA: ['fist', 'fist'], bWave: [0, 'fist'], bClap: ['open', 'open'], bDrink: [0, 'ball'], cBoard: ['ball', 'point'] };
 const FOLDS = { cArms: 1, bBack: 1, ui34: 1 };
@@ -2165,7 +2176,10 @@ function updateCoach(c, i, dt) {
 
 // ---- 啦啦隊（拿彩球）、吉祥物 ----
 const dancers = []; let mascot = null;
-for (let i = 0; i < 6; i++) { const s = i < 3 ? -1 : 1, k = i % 3, row = i % 2, col = Math.floor(i / 2); const d = makeStaff(i % 2 ? 'ch2' : 'ch1', s * (HX + 1.35 + (k === 1 ? 0.25 : 0)), -2.9 - k * 1.25, s > 0 ? -1.15 : 1.15, { team: 0, kind: 'dancer' }); d.spot = V3((col - 1) * 2.6 + (row ? 1.3 : 0) - 0.65, 0, row ? -1.1 : 1.0); dancers.push(d); }
+// 啦啦隊六個人各自的髮型（模型是光頭，頭髮另外長，跳舞時會甩）：髮型、髮根色、髮尾色、髮圈／緞帶色
+const DHAIR = [['queen', 0x17110e, 0x2c1e17, 0xf2f2f2], ['shortpony', 0x231610, 0x3a261b, 0x1f4fd0], ['ace', 0x15100d, 0x2a1c15, 0x1f4fd0], ['samurai', 0x1c130f, 0x33231a, 0xf2f2f2], ['violet', 0x2a1a12, 0x4a3122, 0xf2f2f2], ['shadow', 0x15100d, 0x2a1c15, 0x1f4fd0]];   // 都是綁起來的髮型：舉手、跳起來時不會和手臂、肩膀打架
+if (params.get('dh')) params.get('dh').split(',').forEach((n, i) => { if (n && DHAIR[i]) DHAIR[i][0] = n; });   // 測試用：?dh=髮型,髮型…
+for (let i = 0; i < 6; i++) { const s = i < 3 ? -1 : 1, k = i % 3, row = i % 2, col = Math.floor(i / 2); const d = makeStaff(i % 2 ? 'ch4' : 'ch3', s * (HX + 1.35 + (k === 1 ? 0.25 : 0)), -2.9 - k * 1.25, s > 0 ? -1.15 : 1.15, { team: 0, kind: 'dancer', hairDo: { style: DHAIR[i][0], base: DHAIR[i][1], tip: DHAIR[i][2], ribbon: DHAIR[i][3] } }); d.spot = V3((col - 1) * 2.6 + (row ? 1.3 : 0) - 0.65, 0, row ? -1.1 : 1.0); dancers.push(d); }
 mascot = makeStaff('ms', HX + 1.7, 3.4, -1.9, { team: 0, kind: 'mascot' }); mascot.spot = V3(0, 0, 3.4);
 // ---- 底線攝影記者：跪著或坐著拍，鏡頭跟著球轉，沒球的時候放下來看照片；好球時閃光燈此起彼落 ----
 const PH_CLIP = { pKneel: [58, 128], pSit: [2, 62] };
@@ -2188,33 +2202,41 @@ function updateDesk(p, dt) {
 }
 // ---- 轉播台：主播明峰（中）、來賓阿翔（左）、球評雅琪（右）；西裝外套、耳機麥克風。講話的人比手勢、點頭，其他人轉頭看他或看球，好球一起叫 ----
 const crew = [
-  ['q8', 'C', -0.98, { jacket: 0x59636f, shirt: 0x17191e, btn: 0x2a2d33, neckline: 0.066, high: 0.028, lapel: 1.1, skin: 0xc08b69 }],
-  ['rf', 'A', 0, { jacket: 0x1a2747, shirt: 0xeef0f4, tie: 0x8c1522, cuffs: true, square: 0xf2f2f2, lapel: 1.16, skin: 0xd6a685 }],
-  ['ch2', 'D', 0.98, { jacket: 0xe4dac8, shirt: 0x16171c, btn: 0x8d7a5c, bust: 0.026, waist: 0.10, sleeve: 0.88, lw: 0.92, neckline: 0.060, high: 0.024, lapel: 0.97, skin: 0xe0b495, hair: true }],
-].map(([m, v, x, wear]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'caster', v, wear, pri: 0x202228, trim: 0x202228 }); p.eye = V3(); p.gz = 0; p.ph = rand(0, 9); return p; });
+  ['ca2', 'C', -0.98, null],
+  ['ca1', 'A', 0, null],
+  ['ca3', 'D', 0.98, null, { style: params.get('hair') || 'queen', base: 0x1a1310, tip: 0x33231a, ribbon: 0x17171b, fit: params.get('hfit') ? JSON.parse(params.get('hfit')) : {} }],   // 雅琪：模型是光頭，頭髮另外長（會飄）
+].map(([m, v, x, wear, hair]) => { const p = makeStaff(m, x, -(HZ + 2.42), 0, { kind: 'caster', v, wear, hairDo: hair, pri: 0x202228, trim: 0x202228 }); p.eye = V3(); p.gz = 0; p.ph = rand(0, 9); return p; });
 function mergeGeo(L) { const pos = [], nor = [], ix = []; let b = 0; for (const g of L) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); ix.push(...[...g.index.array].map(i => i + b)); b += g.attributes.position.count; } const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); r.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); r.setIndex(ix); return r; }
 // 轉播台、記錄台的椅子：照每個人坐下來的高度放
 function deskChairs() {
-  const L = [...crew, ...desk]; if (deskChairs.done || L.some(p => !p.A || !p.amb)) return; deskChairs.done = true;
+  const L = [...crew, ...desk]; if (deskChairs.done || L.some(p => !p.A || !p.amb) || crew.some(p => !p.deskFit)) return; deskChairs.done = true;
   const seat = mergeGeo([new THREE.BoxGeometry(0.46, 0.07, 0.48).translate(0, 0, -0.05), new THREE.BoxGeometry(0.44, 0.36, 0.04).translate(0, 0.32, -0.315), new THREE.BoxGeometry(0.06, 0.20, 0.03).translate(0, 0.06, -0.30)]), post = mergeGeo([new THREE.CylinderGeometry(0.028, 0.028, 1, 12).translate(0, 0.5, 0)]), base = mergeGeo([new THREE.CylinderGeometry(0.20, 0.23, 0.035, 20).translate(0, 0.018, 0)]), mt = new THREE.MeshStandardMaterial({ color: 0x1c1e25, roughness: 0.75 }), o = new THREE.Object3D();
   for (const [g, k] of [[seat, 0], [post, 1], [base, 2]]) { const m = new THREE.InstancedMesh(g, mt, L.length); L.forEach((p, i) => { const P = p.A.body.P, top = P[1] - 0.125 * p.A.k; o.position.set(P[0], k ? 0 : top - 0.035, P[2] - 0.02); o.scale.set(1, k === 1 ? top - 0.05 : 1, 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.layers.enable(1); m.layers.enable(3); scene.add(m); stage.fg.push(m); }
 }
 // 第一次坐定後照著坐姿裁衣服（只做一次）
 function dress(p) {
+  if (!p.wear) { p.dressed = true; fgAdd(p); return; }   // Meshy 直接生成的西裝：不用另外裁
   const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m);
   b.m0.geometry = trimBody(b.m0.geometry, s.hide, s.over); b.m1.geometry = trimBody(b.m1.geometry, s.hide, s.over); p.dressed = m; p.fit = s; fgAdd(p);
 }
 // 轉播台近景的前景：主播、記錄台人員、耳機
-function fgAdd(p) { for (const m of p.A.body.group.children) m.layers.enable(3); if (!stage.fg.includes(p.A.body.group)) stage.fg.push(p.A.body.group); if (!stage.fg.includes(PROPS.head)) { PROPS.head.layers.enable(3); stage.fg.push(PROPS.head); } }
+function fgAdd(p) { for (const m of p.A.body.group.children) m.layers.enable(3); if (!stage.fg.includes(p.A.body.group)) stage.fg.push(p.A.body.group); if (p.set && !stage.fg.includes(p.set)) stage.fg.push(p.set); }
 const headOf = (p, o) => { const P = p.A.body.P, k = BN.Head * 3; return o.set(P[k], P[k + 1] + 0.08, P[k + 2]); }, _hd = V3();
 const TKG = { A: ['tkA', 'tkC', 'tkB', 'tkD', 'tkF'], C: ['tkB', 'tkE', 'tkA', 'tkD', 'tkC'], D: ['tkG', 'tkA', 'tkC', 'tkF', 'tkB'] }, seatY = (p, n) => 0.835 - (0.127 + (db.by[n].sit || 0.6)) * p.A.k;   // 坐高：手腕剛好在桌面上
+// 每個人手長、身材不同：坐定後量一次兩隻手（手掌＋手指）最低的地方，把坐高調到「手剛好放在稿紙上」——不插進桌子、也不懸空
+const DESK_TOP = 0.808, HANDB = [[BN.LHand, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33], [BN.RHand, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]];
+function handLow(p) { const b = p.A.body, c = b.c, g = c.geo0, P = g.attributes.position.array, J = g.attributes.skinIndex.array, W = g.attributes.skinWeight.array, M = b.sk.data;
+  if (!c.handV) { c.handV = []; for (let i = 0; i < P.length / 3; i++) { let w = 0, t = 0; for (let q = 0; q < 4; q++) { t += W[i * 4 + q]; if (HANDB[0].includes(J[i * 4 + q]) || HANDB[1].includes(J[i * 4 + q])) w += W[i * 4 + q]; } if (w > 0.6 * t) c.handV.push(i); } }
+  let lo = 9; for (const i of c.handV) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; let wy = 0, ws = 0; for (let q = 0; q < 4; q++) { const w = W[i * 4 + q]; if (!w) continue; const o = J[i * 4 + q] * 16; wy += w * (M[o + 1] * x + M[o + 5] * y + M[o + 9] * z + M[o + 13]); ws += w; } if (ws > 0 && wy / ws < lo) lo = wy / ws; } return lo; }
+function deskFit(p) { const lo = handLow(p); p.deskFit = true; if (!(lo > 0.6 && lo < 1)) return; const dy = clamp(DESK_TOP + 0.002 - lo, -0.035, 0.035); p.deskDy = (p.deskDy || 0) + dy; p.A.an.hipY += dy; }
 function updateCaster(p, dt) {
   const s = speaking(p.v), kind = s ? s.key[0] === 'T' && s.key[1] === 'y' ? 'yell' : s.key[0] === 'T' && s.key[1] === 'b' ? 'back' : 'talk' : '', on = kind === 'talk' && s.dur > 0.6, show = S.boothOn || ['timeout', 'break', 'over', 'intro'].includes(S.phase), an = p.A.an;
-  if (!ambOn(p)) { const first = !p.amb; seq(p, 'dSit', { hipY: seatY(p, 'dSit'), tgt: { x: p.home.x, z: p.home.z - 0.1, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 150)) : 0 }); if (first) an.fresh = true; }
+  if (!ambOn(p)) { const first = !p.amb; seq(p, 'dSit', { hipY: seatY(p, 'dSit') + (p.deskDy || 0), tgt: { x: p.home.x, z: p.home.z - 0.1, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 150)) : 0 }); if (first) an.fresh = true; }
   if (s && s !== p.said) { p.said = s; p.gt = kind === 'talk' ? rand(0.05, 0.4) : 0; if (kind === 'yell' && !(an.ov && an.ov.name === 'tkY')) gesture(p, p.v === 'D' || Math.random() < 0.3 ? 'tkH' : 'tkY'); else if (LAUGH.test(VTXT[s.key] || (TD.B[p.v] || [])[+s.key.slice(3)] || '') && !an.ov) gesture(p, 'tkL'); }
   if (on && !an.ov && (p.gt -= dt) < 0 && s.end - CA.t > 0.7) { const g = pick(TKG[p.v].filter(x => x !== p.lg)); p.lg = g; gesture(p, g); if (an.ov) an.ov.rate = rand(0.92, 1.15); p.gt = rand(0.15, 1.1); }
   p.gz -= dt; const other = crew.filter(q => q !== p && q.A && speaking(q.v) && speaking(q.v).dur > 0.7)[0], act = on ? 'me' : other ? other.v : ''; if (p.gz < 0 || act !== p.act) { p.act = act; p.gz = rand(1.1, 2.8); const r = Math.random(); p.at = show ? on ? (r < 0.5 ? 'cam' : pick(crew.filter(q => q !== p))) : other && r < 0.82 ? other : 'cam' : on ? (r < 0.72 ? 'ball' : pick(crew.filter(q => q !== p))) : other && r < 0.4 ? other : 'ball'; }
   const L = p.eye, t = p.at; if (t === 'cam') _hd.set(p.pos.x * 0.35, 1.36, -(HZ - 3)); else if (t && t.A) headOf(t, _hd); else _hd.copy(ball.pos).setY(clamp(ball.pos.y, 0.6, 4)); p.ph += dt; if (on || kind === 'back') _hd.y += (Math.sin(p.ph * (on ? 5.6 : 9)) * 0.5 + Math.sin(p.ph * 2.3) * 0.7) * 0.05 * Math.max(1, Math.abs(_hd.z - p.pos.z) * 0.8); if (L.lengthSq() < 1e-6) L.copy(_hd); L.lerp(_hd, 1 - Math.exp(-dt * 7)); p.A.look = L; stepActor(p, dt); if (!p.dressed && !an.ov) dress(p);
+  if (p.dressed && !p.deskFit && !an.ov && p.A.body.group.visible) { p.sitT = (p.sitT || 0) + dt; if (p.sitT > 0.9) deskFit(p); } else if (!p.deskFit) p.sitT = 0;
 }
 let danceNo = 0; const DANCE = ['kRout1', 'dn1', 'kRout2', 'dn6', 'dn2', 'dn3'];
 const extras = {
@@ -2247,15 +2269,19 @@ const PROPS = (() => {
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3)); cg.setIndex(ci); const cam = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x1a1b1f, roughness: 0.42, metalness: 0.25, side: THREE.DoubleSide }), 4); cam.frustumCulled = false; cam.castShadow = true; cam.layers.enable(1); scene.add(cam);
   const fc = document.createElement('canvas'); fc.width = fc.height = 64; const fq = fc.getContext('2d'), gr = fq.createRadialGradient(32, 32, 1, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(235,243,255,.9)'); gr.addColorStop(0.35, 'rgba(170,200,255,.25)'); gr.addColorStop(1, 'rgba(120,160,255,0)'); fq.fillStyle = gr; fq.fillRect(0, 0, 64, 64); const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
   const flash = photogs.map(() => { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: ft, color: new THREE.Color(3, 3.1, 3.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); f.scale.setScalar(1.5); f.visible = false; f.layers.enable(1); scene.add(f); return f; });
-  const head = new THREE.InstancedMesh(makeHeadset(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 }), 3); head.frustumCulled = false; head.castShadow = true; head.layers.enable(1); scene.add(head);
-  return { pom, pomMat: m, board, cam, flash, head };
+  const headMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.12 });   // 耳機：每位主播量頭各做一副（attachStaff）
+  return { pom, pomMat: m, board, cam, flash, headMat };
 })();
-const HEADSET = { rf: [0.085, 0.012, 1, 1], q8: [0.085, 0.012, 1, 1], ch2: [0.085, 0.012, 1, 1] }; // 耳機相對頭部關節的高度、前後、大小
-const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _ps = V3(1, 1, 1), _pv = V3(), _px = V3(), _py = V3(), _pz = V3(), _ph = new Float32Array(3);
+// 主播的耳機：量這個人的頭（含頭髮）做一副，掛在頭上
+function wearHeadset(p) { const c = p.A.body.c, m = new THREE.Mesh(makeHeadset(headDims(c, p.hair)), PROPS.headMat); m.frustumCulled = false; m.castShadow = true; m.matrixAutoUpdate = false; m.visible = false; m.layers.enable(1); m.layers.enable(3); scene.add(m); p.set = m; p.setJ = V3(c.jp[BN.Head * 3], c.jp[BN.Head * 3 + 1], c.jp[BN.Head * 3 + 2]); }
+const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pq2 = new THREE.Quaternion(), _ps = V3(1, 1, 1), _pv = V3(), _px = V3(), _py = V3(), _pz = V3(), _ph = new Float32Array(3);
+const HAIR_FILES = () => [...new Set(staff.filter(p => p.hairDo).map(p => p.hairDo.style))];
+// 頭髮每一格都要算（頭一動，髮尾慢半拍跟上）；看不到的人不算
+function updateHair(dt) { for (const p of staff) if (p.hair) { const on = p.A.body.group.visible; if (on && dt > 0) p.hair.update(dt); else if (!on && p.hair.on) p.hair.still(); p.hair.on = on; } }
 function updateProps() {
   dancers.forEach((d, i) => { for (let h = 0; h < 2; h++) { const on = d.A && d.A.body.group.visible; if (on) { const b = d.A.body, k = (h ? BN.RHand : BN.LHand) * 4; d.A.palm(h, _ph); _pv.set(_ph[0], _ph[1], _ph[2]); _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.pom.setMatrixAt(i * 2 + h, _pm.compose(_pv, _pq, _ps)); } }); PROPS.pom.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
   photogs.forEach((p, i) => { const on = !!(p.A && p.A.body.group.visible), C = p.cam; if (on) { _pz.copy(C.d); _px.set(C.d.z, 0, -C.d.x).normalize(); _py.crossVectors(_pz, _px); _pq.setFromRotationMatrix(_pm.makeBasis(_px, _py, _pz)); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.cam.setMatrixAt(i, _pm.compose(C.p, _pq, _ps)); const f = PROPS.flash[i]; if (p.flash && on) { f.visible = true; p.shown = 3; p.flash = 0; f.position.copy(C.p); f.position.y += 0.1; } else if (f.visible && --p.shown <= 0) f.visible = false; }); PROPS.cam.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
-  crew.forEach((p, i) => { const on = !!(p.A && p.A.body.group.visible && p.dressed); if (on) { const b = p.A.body, k = BN.Head * 4, h = HEADSET[p.model] || HEADSET.rf; _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]); _pv.set(0, h[0], h[1]).applyQuaternion(_pq); _pv.x += b.P[k / 4 * 3]; _pv.y += b.P[k / 4 * 3 + 1]; _pv.z += b.P[k / 4 * 3 + 2]; _ps.set(h[2], h[3], h[2]); } else _ps.setScalar(0); PROPS.head.setMatrixAt(i, _pm.compose(_pv, _pq, _ps)); }); PROPS.head.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
+  for (const p of crew) { if (!p.set) continue; const on = !!(p.A.body.group.visible && p.dressed); p.set.visible = on; if (!on) continue; const b = p.A.body, k = BN.Head * 4, Ai = b.c.Ai; _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]).multiply(_pq2.set(Ai[k], Ai[k + 1], Ai[k + 2], Ai[k + 3])); _pv.set(b.P[BN.Head * 3], b.P[BN.Head * 3 + 1], b.P[BN.Head * 3 + 2]); _ps.setScalar(1); p.set.matrix.compose(_pv, _pq, _ps); p.set.matrixWorldNeedsUpdate = true; }
   coaches.forEach((c, i) => { const m = PROPS.board[i]; m.visible = !!(c.A && c.A.body.group.visible && c.amb === 'cBoard'); if (!m.visible) return; const P = c.A.body.P, hd = BN.Head * 3, y = c.facing; c.A.palm(0, _ph); _pv.set(_ph[0] - Math.cos(y) * 0.07 + Math.sin(y) * 0.04, _ph[1] + 0.05, _ph[2] + Math.sin(y) * 0.07 + Math.cos(y) * 0.04); _pz.set(P[hd] - _pv.x, P[hd + 1] + 0.05 - _pv.y, P[hd + 2] - _pv.z).normalize(); _px.set(-Math.cos(y), 0, Math.sin(y)); _py.crossVectors(_pz, _px).normalize(); _px.crossVectors(_py, _pz); m.quaternion.setFromRotationMatrix(_pm.makeBasis(_px, _py, _pz)); m.position.copy(_pv); });
 }
 
@@ -2328,7 +2354,7 @@ function cuCam(dt) {
 
 // ================= 重播 =================
 // 直接錄下每個人的骨架矩陣（每秒 30 格），重播時兩格之間內插，慢動作也很順
-const REC = { f: [], max: 170, acc: 0, who: '' }, RBN = 44 * 16;
+const REC = { f: [], max: 170, acc: 0, who: '' }, RBN = 56 * 16;   // 44 根骨頭＋12 根輔助骨（肩、腋下、手肘、膝蓋）
 function recordFrame(dt) {
   if (!(dt > 0)) return; REC.acc += dt; if (REC.acc < 0.0333) return; const t = REC.acc; REC.acc = 0; const L = [...players, ...refs].filter(p => p.A && !p.hidden), who = L.map(p => p.model).join(); if (who !== REC.who) { REC.who = who; REC.f.length = 0; }
   const f = REC.f.length >= REC.max ? REC.f.shift() : { m: null }; if (!f.m || f.m.length !== L.length * RBN) f.m = new Float32Array(L.length * RBN); f.L = L; f.dt = t; if (!f.e || f.e.length !== L.length * 24) f.e = new Float32Array(L.length * 24); L.forEach((p, i) => { const E = p.face && p.face.E; if (E) for (let k = 0; k < 6; k++) { const o = i * 24 + k * 4, q = E[k]; f.e[o] = q.x; f.e[o + 1] = q.y; f.e[o + 2] = q.z; f.e[o + 3] = q.w; } }); L.forEach((p, i) => f.m.set(p.A.body.sk.data.subarray(0, RBN), i * RBN)); f.b = [ball.pos.x, ball.pos.y, ball.pos.z]; f.q = ballMesh.quaternion.toArray(); REC.f.push(f);
@@ -2374,7 +2400,7 @@ const _uiB = V3(), UIB = []; function unpose() { for (const p of players) if (p.
 // 亮相時手上的球（跟比賽用球同一顆模型）
 function uiBalls() { let n = 0; if (S.phase === 'title' || S.phase === 'intro' && !S.introB) for (const p of players) if (p.A && p.A.bl.on && p.A.body.group.visible) { const m = UIB[n] || (UIB[n] = (() => { const q = new THREE.Mesh(ballMesh.geometry, ballMesh.material); q.castShadow = true; q.layers.enable(1); scene.add(q); return q; })()), b = p.A.bl; m.visible = true; m.position.set(b.x, b.y, b.z); if (p.num === 11 && p.team === 0) m.rotation.set(0, performance.now() * 0.014, 0.35); else m.rotation.set(0.5, p.num, 0.3); n++; } for (let i = n; i < UIB.length; i++) UIB[i].visible = false; }
 // 什麼時候切到轉播台：開場聊天、暫停中段、節間一開始
-function boothTime() { if (!VO.side.length || AUTO || crew.some(p => !p.dressed)) return false; const p = S.phase, t = TK.d; if (p === 'intro') return S.introB; if (p === 'timeout') return S.showT > 2.4 && S.showT <= 2.4 + S.showB; if (p === 'break') return !!(S.brkT > 0 && t); return false; }
+function boothTime() { if (!VO.side.length || AUTO || crew.some(p => !p.dressed || !p.deskFit)) return false; const p = S.phase, t = TK.d; if (p === 'intro') return S.introB; if (p === 'timeout') return S.showT > 2.4 && S.showT <= 2.4 + S.showB; if (p === 'break') return !!(S.brkT > 0 && t); return false; }
 function updateIntro(dt) {
   for (const p of players) posed(p, dt, 0); const chat = TK.d && TK.d.ctx === 'pre' && (TK.i < TK.d.t.length || (TK.d.t[TK.i - 1][0] !== 'A' && CA.t < TK.end)) && S.introT < 90; if (S.introT > 4.6 && S.introT < 5 && chat && VO.side.length) S.introB = true; if (S.introB && !chat) { S.introB = false; S.introT = 5.01; } if (!S.introB) S.introT += dt; // 主播開場白配空拍 → 切到轉播台聊天 → 最後一句回到場上介紹先發
   // 先發介紹：鏡頭從左到右一個一個帶過去，帶到誰就換誰的名字，那個人也會換上自己的招牌表情
@@ -2792,7 +2818,7 @@ function render(dt) {
   updateCamera(realDt); camera.updateMatrixWorld(); updateTrail(S.paused ? 0 : dt);
   for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) { const d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), px = 2 * p.A.body.c.H / (2 * Math.tan(camera.fov * D2R / 2) * d) * renderer.domElement.height * 0.5; p.A.body.lod(px > (p.staff || !p.onCourt ? 330 : 190) ? 0 : 1); }
   ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); }
-  cineClear(); updateFaces(realDt || dt); uiBalls(); updateProps(); stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
+  cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
   stageStep(dt);
   $('letterbox').className = replay || ph === 'intro' ? 'on' : ''; document.body.classList.toggle('cine', replay || ph === 'intro'); $('skip').className = ph === 'intro' || replay || (ph === 'timeout' && S.showT > 0) || (ph === 'break' && S.brkT > 0) ? 'on' : '';
   const m = $('meter'); S.meterHold = (S.meterHold || 0) - realDt; const sh = ctrl && ctrl.sh; const metering = ctrl && isUser(ctrl) && ((sh && !sh.tap && !ctrl.released && ['shoot', 'ftshoot'].includes(ctrl.action)) || S.meterHold > 0);
@@ -2870,13 +2896,14 @@ function frame(now) {
 
 // ================= 啟動：先載先發十人與場館，其餘在背景載入 =================
 async function boot() {
-  const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map(p => p.model).concat('rf', ...crew.map(p => p.model).filter(m => m !== 'rf')), rest = [...roster[0].slice(5), ...roster[1].slice(5)].map(p => p.model).concat('ch1', 'co1', 'co2', 'ms').filter(n => !crew.some(p => p.model === n)); // 三位主播先載：一開場就要坐在位子上 LOAD.total = 1 + first.length + STAGE_FILES.length;
+  const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map(p => p.model).concat('rf', ...crew.map(p => p.model).filter(m => m !== 'rf')), rest = [...roster[0].slice(5), ...roster[1].slice(5)].map(p => p.model).concat('ch3', 'ch4', 'co1', 'co2', 'ms').filter(n => !crew.some(p => p.model === n)); // 三位主播先載：一開場就要坐在位子上
+  LOAD.total = 1 + first.length + STAGE_FILES.length + HAIR_FILES().length;
   try {
-    const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(async n => { CH[n] = await loadChar('', n, get); }), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); })]);
+    const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(async n => { CH[n] = await loadChar('', n, get); }), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); }), ...HAIR_FILES().map(async n => { HAIRF[n] = JSON.parse(new TextDecoder().decode(new Uint8Array(await get('hair_' + n + '.json')))); })]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of [...roster[0], ...roster[1]]) if (CH[p.model]) { attach(p); if (!p.onCourt) p.chair = -1; } for (const r of staff) if (CH[r.model]) attachStaff(r); for (let i = 0; i < 4; i++) for (const p of crew) updateCaster(p, 1 / 30); const env = stage.env; scene.environment = env;
     applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth()); inkLoad(); document.body.classList.add('ready'); if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
     let qi = 0; const bring = async () => { while (qi < rest.length) { const n = rest[qi++]; try { CH[n] = await loadChar('', n, get); for (const t of [0, 1]) for (const p of roster[t]) if (p.model === n) { attach(p); if (!p.onCourt) p.chair = -1; } for (const s of staff) if (s.model === n) attachStaff(s); if (S.colors[0] !== 0 || S.colors[1] !== 1) applyTeamColors(); } catch (e) { console.warn(e); } if (!params.has('fast')) await new Promise(r => setTimeout(r, 30)); } }; await Promise.all([bring(), bring()]); ALLIN = true; window.__loaded = true;
   } catch (e) { console.error(e); $('ldtxt').textContent = '載入失敗，請檢查網路後重新整理（' + (e.message || e) + '）'; }
 }
-window.__g = { setCtrl: p => { ctrl = p; }, pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() { return INKER; }, cineFrame(dt = 1 / 60) { realDt = dt; let d = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= d; d *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - d * 1.5); if (d > 0) update(d); render(d); return [CIN.st, d]; }, stageStep, BLQ, BLG, blPair, blDo, bodyLang, langEvent, stepActor, gesture, playFull, CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE, ballMesh, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() { return stage; }, get db() { return db; }, get sets() { return sets; }, get players() { return players; }, get teams() { return teams; }, get ctrl() { return ctrl; }, set ctrl(p) { ctrl = p; }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, guardOf, basketX, exitSolo, swapTo, tick(n, dt = 1 / 60) { for (let i = 0; i < n; i++) update(dt); }, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) update(dt); realDt = n * dt; render(dt); }, render(dt = 1 / 60) { render(dt); }, hud: updateHUD };
+window.__g = { setCtrl: p => { ctrl = p; }, pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() { return INKER; }, cineFrame(dt = 1 / 60) { realDt = dt; let d = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= d; d *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - d * 1.5); if (d > 0) update(d); render(d); return [CIN.st, d]; }, stageStep, BLQ, BLG, blPair, blDo, bodyLang, langEvent, stepActor, gesture, playFull, CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE, ballMesh, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() { return stage; }, get extras() { return extras; }, get db() { return db; }, get sets() { return sets; }, get players() { return players; }, get teams() { return teams; }, get ctrl() { return ctrl; }, set ctrl(p) { ctrl = p; }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, guardOf, basketX, exitSolo, swapTo, tick(n, dt = 1 / 60) { for (let i = 0; i < n; i++) update(dt); }, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) update(dt); realDt = n * dt; render(dt); }, render(dt = 1 / 60) { render(dt); }, hud: updateHUD };
 boot();

@@ -1,7 +1,7 @@
 // 共用骨架與四元數工具（全部用扁平陣列，避免每格產生垃圾）
 export const BONES = ['Hips','Spine','Chest','UpperChest','Neck','Head','LShoulder','LArm','LForeArm','LHand','RShoulder','RArm','RForeArm','RHand','LUpLeg','LLeg','LFoot','LToe','RUpLeg','RLeg','RFoot','RToe'];
 export const PARENT = [-1,0,1,2,3,4,3,6,7,8,3,10,11,12,0,14,15,16,0,18,19,20];
-export const NB = 22, NX = 44;
+export const NB = 22, NX = 44, NS = 56;   // NS：蒙皮用的矩陣數＝44 根骨頭＋輔助骨（肩：左 44 半轉、45 上臂不扭、46 上臂半扭，右 47、48、49；腋下 50、51；手肘半彎 52、53；膝蓋半彎 54、55）
 export const B = Object.fromEntries(BONES.map((b, i) => [b, i]));
 export const FING = ['Thumb','Index','Middle','Ring','Pinky'];
 export const XP = PARENT.concat([B.LForeArm, B.RForeArm]);

@@ -69,11 +69,11 @@ def layup(ALL, base, name, S, extra={}):
         B, w, r = lay(c, ev, S, start=st); keep['r'] = r; return B, w, dict(rel=r)
     if LH or S.get('fin') in ('rev', 'across'): rr = -.16 if LH else 0
     if S.get('fin') == 'scoop': ra += .22
-    if S.get('fin') == 'hook': ra, rr = .28, .46
+    if S.get('fin') == 'hook': ra, rr = .40, .66
     if S.get('fin') == 'two': rr = 0; ra += .10 if S.get('run') else 0
     if S.get('fin') in ('rev2', 'revu'): ra, rr = 0, 0   # 從籃下繞到另一側才放球：出手點在籃框的另一邊
     elif S.get('fin') in ('float', 'scoopf', 'finger') and S.get('far'): ra, rr = 1.3, .1
-    else: ra = max(ra, np.sqrt(max(0, (.64 if S.get('fin') == 'two' and S.get('run') else .54) ** 2 - rr * rr)))
+    else: ra = max(ra, np.sqrt(max(0, (.54 if base == 'gl8' else .92 if S.get('fin') == 'two' and S.get('run') else .82) ** 2 - rr * rr)))   # 出手點離籃框中心：跑動上籃約 0.8 公尺（球離手後看得到一段弧線才進），籃下站著放才貼著籃框
     E = None; tmp = base in ('gl7m', 'gd2m')
     if tmp: ALL.append(dict(name=base, c=src['c'], sets='A', x=None, ev=None, info=src['info'], ball=None))
     E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(bs=base, fr=[x - st, y - st], rt=rate, ra=round(float(ra), 3), rr=rr, **({'ht': HT[S['fin']]} if S.get('fin') in HT and base[:3] != 'gl4' and base[:2] != 'gf' else {}), **({'lh': 1} if LH else {}), **({'two': 1} if S.get('fin') == 'two' else {}), **({'rvs': 1} if S.get('fin') in ('rev2', 'revu') else {}), **extra))

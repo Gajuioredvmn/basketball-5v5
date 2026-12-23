@@ -56,7 +56,7 @@ def build(n, verbose=True, nofing=False):
         # 拇指：離手腕最近、和其他手指方向差最多的那根
         ang = [np.degrees(np.arccos(np.clip(np.dot((Q[v] - wrist) / np.linalg.norm(Q[v] - wrist), hand_dir), -1, 1))) for v, _ in tips]
         fw = np.array([0, 0, 1.0]); fw = fw - hand_dir * fw.dot(hand_dir); fw /= np.linalg.norm(fw)
-        th = max(range(len(tips)), key=lambda i: np.dot(Q[tips[i][0]] - wrist, fw) + (.03 if ang[i] > 18 else 0)); rest = sorted([i for i in range(len(tips)) if i != th], key=lambda i: -d0[tips[i][0]])[:4]
+        th = max(range(len(tips)), key=lambda i: np.dot(Q[tips[i][0]] - wrist, fw) + (.03 if ang[i] > 18 else 0)); rest = sorted([i for i in range(len(tips)) if i != th], key=lambda i: -np.dot(Q[tips[i][0]] - wrist, hand_dir))[:4]   # 四指＝沿著手掌方向伸得最遠的四個（指縫、指節上的假指尖比較短，會被排掉）
         info[s] = (len(tips), sup, [round(float(d0[v]), 3) for v, _ in tips], [round(a) for a in ang], th)
         tdir = Q[tips[th][0]] - wrist; rest.sort(key=lambda i: np.linalg.norm(Q[tips[i][0]] - Q[tips[th][0]])); rest = rest[:4]; fl = [th] + rest
         # 原始姿勢各段方向

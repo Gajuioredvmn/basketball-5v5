@@ -6,7 +6,8 @@ import { buildSets } from './animator.js';
 import { pushOut, depth, TORSO_, LEGS_ } from './shape.js';
 import { Actor } from './actor.js';
 import { loadChar, charMaterial } from './chars.js';
-import { makeHeadset } from './suit.js';
+import { Hair } from './hair.js';
+import { makeHeadset, headDims } from './suit.js';
 import { Face, EX } from './face.js';
 import { tailor, trimBody } from './tailor.js';
 import { ATTR, ARCH, ROSTER, CITY, topRatings, numberTexture } from './roster.js';
@@ -46,5 +47,5 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = SET.quality !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;
 $('game').appendChild(renderer.domElement); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload()); // 手機切到背景太久顯示卡會清空，回來就重新載入
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(26, 2, 0.1, 160);
-let stage = null, db = null, sets = null; const CH = {};
+let stage = null, db = null, sets = null; const CH = {}, HAIRF = {};   // HAIRF：髮型檔
 const ball = { pos: V3(0, BALL_R, 0), vel: V3(), state: 'dead', holder: null, lastTeam: 0, shot: null, pass: null, prevY: 0, rimT: 0, boardT: 0, rimTouched: false, missed: false };
