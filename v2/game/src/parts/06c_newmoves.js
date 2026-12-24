@@ -21,9 +21,9 @@ function jabStep(p) {
 // 傳球假動作：照真的傳球起手，球送出去到一半又收回來（球沒離手）。盯著那條傳球路線的防守者可能跟著撲過去一步，露出空檔
 function passFake(p, to) {
   if (!to || !canAct(p) || ball.holder !== p || p.A.bl.fly || p.post || S.gameT - (p.pfT || -9) < 0.55) return false;
-  const [clip, from, az, prt] = PS[(p.num + 2) % 3], yaw = p.facing + clamp(wrap(dirTo(p, to.pos.x, to.pos.z) - az * D2R - p.facing), -0.55, 0.55);
+  const pi = (p.num + 2) % 3, clip = 'pp' + (pi + 1), az = PS[pi][2], yaw = p.facing + clamp(wrap(dirTo(p, to.pos.x, to.pos.z) - az * D2R - p.facing), -0.55, 0.55);
   if (p.drib) pickUp(p); p.pfT = S.gameT; p.pfN = S.gameT - (p.pfL || -9) < 6 ? (p.pfN || 0) + 1 : 1; p.pfL = S.gameT;
-  const A = act(p, 'pfake', clip, { from, key: 'rel', tgt: { yaw }, gain: 2.2, rate: Math.min(1.2, prt * 1.05) }); A.to = A.ev.rel - 2;
+  act(p, 'pfake', clip, { from: 0, key: 'top', tgt: { yaw }, gain: 2.2, rate: 1.05 }); cast(['pfake'], { pri: 2, ttl: 0.3, pr: 0.3, cd: 16 });
   const lx = to.pos.x - p.pos.x, lz = to.pos.z - p.pos.z, ll = hyp(lx, lz) || 1, ux = lx / ll, uz = lz / ll; let bit = false;
   for (const q of opp(p)) {
     if (!q.A || !canAct(q) || q.biteT > 0 || downed(q)) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = hyp(dx, dz), along = dx * ux + dz * uz, px = along * ux - dx, pz = along * uz - dz, off = hyp(px, pz);

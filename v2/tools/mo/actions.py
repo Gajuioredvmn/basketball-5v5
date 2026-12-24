@@ -45,6 +45,14 @@ def build(add, cmu, cal_of, sm, smcal):
         if fl: c.ball = c.contact = None   # 有跳起來的：抓到球以後改成「扯到下巴前、手肘撐開」
         act(f'rb{k+1}', c, S, 2, len(c.D) - 2, hold=[(gb, len(c.D), 'B')] if fl else None, fix=(lambda o, e, m: author.chin(o, e['grab'], m)) if fl else None, grab=gb, off=None if x is None else int(x), land=None if y is None else int(y), apex=int(o.hips[:, 1].argmax()))
     act('ps1', sm('016pickle_pass_001'), S, 2, 49, rel=19); act('ps2', sm('016pickle_pass_014'), S, 28, 94, rel=60); act('ps3', sm('016pickle_pass_016'), S, 18, 84, rel=50)
+    # 傳球假動作：真的傳球推到出手前一刻（球快離手），停兩格，再原路收回胸前；球一直在手上
+    def pfake(name, src, lo, hi, back=1.4, hold=2):
+        if ONLY and name not in ONLY: return
+        c = sm(src); fw = np.r_[np.arange(lo, hi + 1), np.full(hold, hi)]; rv = np.arange(hi - 1, lo - 1, -1)
+        def mk(x, quat=False): return np.concatenate([x[fw], resample(x[rv], 60, 60 * back, quat)], 0)
+        D = np.stack([mk(qcont(c.D[:, k]), True) for k in range(c.D.shape[1])], 1); c2 = Clip(name, 60, D, mk(c.hips), mk(c.ball), np.ones(len(D)), src='sm'); c2.J = {k: mk(v) for k, v in c.J.items()}
+        n = len(D); act(name, c2, S, 0, n, hold=[(0, n, 'B')], top=len(fw) - 1)
+    pfake('pp1', '016pickle_pass_001', 6, 18); pfake('pp2', '016pickle_pass_014', 47, 59); pfake('pp3', '016pickle_pass_016', 37, 49)
     for k, (p, gb) in enumerate([('catch_012', 44), ('catch_014', 44), ('catch_016', 33), ('catch_021', 37), ('catch_023', 39)]): c = sm(p); act(f'ct{k+1}', c, S, 2, min(len(c.D) - 2, gb + 46), grab=gb)
     fs = sorted(glob.glob(f'{EXT}/sm/**/pick_40/*.pt', recursive=True))
     for k, i in enumerate([22, 23, 28, 30, 31, 4, 17]):
@@ -55,7 +63,7 @@ def build(add, cmu, cal_of, sm, smcal):
     act('gu1', sm('pickle_getup_12'), S, 34, 158); act('gu2', sm('pickle_getup_1'), S, 50, 176); act('gu3', sm('pickle_getup_14'), S, 14, 132)
 
     # 撲球：助跑飛撲出去、手撲到地上的球、順勢翻滾一圈站起來（CMU 真人）
-    act('dv1', cmu('127_24'), cal_of('127_24'), 4, 128, hold=[(44, 128, 'B')], grab=44, up=112); act('dv2', cmu('128_11'), cal_of('128_11'), 4, 128, hold=[(41, 128, 'B')], grab=41, up=112)
+    act('dv2', cmu('128_11'), cal_of('128_11'), 4, 128, hold=[(41, 128, 'B')], grab=41, up=112)
 
     # ---- Meshy 文字生成的籃球動作（t2m）：上籃、灌籃、投籃、封阻、籃板、傳球 ----
     from t2m import load_t2
@@ -91,4 +99,13 @@ def build(add, cmu, cal_of, sm, smcal):
     act('gb4', *J4, fix=F(author.swat), off=79, apex=97, land=118); gen('gb5', 'rReb2', 112, 236, fix=F(author.swat), off=135, apex=150, land=170)
     act('gr1', *J3, hold=[(105, 170, 'B')], fix=FR, grab=105, off=89, apex=107, land=128); gen('gr2', 'rReb2', 112, 236, [(148, 236, 'B')], fix=FR, grab=148, off=135, apex=150, land=170)
     gen('gst', 'dSteal', 30, 150, hit=74)
+    # 撲球（Meshy）：跑兩步往前撲出去、雙手蓋住地板上的球、抱在胸前爬起來。趴在地上時整個人不能陷進地板：哪個部位低於它的厚度就把人整個墊高
+    def floorfix(o, e, m):
+        P = fkD(o.D, o.hips); need = np.zeros(m)
+        for bn, h in (('Hips', .125), ('Spine', .125), ('Chest', .13), ('UpperChest', .13), ('Head', .12), ('LArm', .06), ('RArm', .06), ('LForeArm', .05), ('RForeArm', .05), ('LHand', .035), ('RHand', .035), ('LLeg', .06), ('RLeg', .06), ('LFoot', .05), ('RFoot', .05), ('LToe', .02), ('RToe', .02)):
+            need = np.maximum(need, h - P[:, BI[bn], 1])
+        k = np.ones(5) / 5; sm_ = np.convolve(np.pad(need, 2, mode='edge'), k, mode='valid'); lift = np.maximum(need, sm_); lift = np.convolve(np.pad(lift, 1, mode='edge'), np.ones(3) / 3, mode='valid'); o.hips[:, 1] += np.maximum(lift, need)
+    gen('dv1', 'fDive1', 40, 238, [(88, 238, 'B')], fix=floorfix, grab=88, up=226)
+    # 救球（Meshy）：單腳起跳、單手伸到最高把快出界的球撈住，人還在空中就丟回場內
+    gen('sv1', 'fSave1', 2, 124, [(42, 56, 'R')], off=18, apex=52, grab=48, land=72)
     gen('gps1', 'aOver', 30, 130, [(30, 91, 'B')], rel=90); gen('gps3', 'aBase', 40, 156, [(40, 60, 'B'), (60, 95, 'R')], rel=94)

@@ -45328,6 +45328,7 @@ void main() {
       const { db: db2, a, b } = this, k = this.k, g = this.goal, s = this.sim, r = this.root;
       this.t += dt;
       if (!this.act) this.stepSim(s, dt);
+      if (this.pushT > 0) this.pushT -= dt;
       if (this.pvS && this.pvS.st && (this.act || !this.pvOn || this.pin)) this.pvS.st = null;
       const c = db2.clips[db2.cid[clamp2(this.f | 0, 0, db2.N - 1)]];
       this.srch -= dt;
@@ -45497,7 +45498,7 @@ void main() {
           }
         }
       }
-      if (!this.act && this.pvOn && this.pvH >= 0 && !this.pin && this.feet[this.pvH].lock) {
+      if (!this.act && this.pvOn && this.pvH >= 0 && !this.pin && !(this.pushT > 0) && this.feet[this.pvH].lock) {
         const F2 = this.feet[this.pvH], x0 = r.x, z0 = r.z;
         r.x += mx;
         r.z += mz;
@@ -45556,13 +45557,40 @@ void main() {
           const l1 = Math.hypot(feet[1].lx - V3[0], feet[1].lz - V3[1]);
           this.pvH = Math.abs(l0 - l1) > 0.12 * k ? l0 < l1 ? 0 : 1 : ey > 0 ? 0 : 1;
         }
-        const d = clamp2(ey, -1.4, 1.4), q = Math.abs(d) / 1.4, F2 = feet[1 - this.pvH], V6 = feet[this.pvH];
-        if (Math.hypot(V6.lx - r.x, V6.lz - r.z) > 0.52 * k) return null;
+        const F2 = feet[1 - this.pvH], V6 = feet[this.pvH];
+        if (Math.hypot(V6.lx - r.x, V6.lz - r.z) > 0.52 * k || this.pushT > 0) return null;
+        let d = clamp2(ey, -1.4, 1.4);
+        {
+          const O = this.pvObs, ox2 = r.x - V6.lx, oz2 = r.z - V6.lz;
+          let ok = !O || !O.length;
+          for (let it = 0; it < 3 && !ok; it++) {
+            ok = true;
+            for (const u2 of [1, 0.55]) {
+              const a2 = d * u2, c2 = Math.cos(a2), s2 = Math.sin(a2), ex = V6.lx + c2 * ox2 + s2 * oz2, ez = V6.lz - s2 * ox2 + c2 * oz2;
+              for (let i2 = 0; i2 < O.length; i2 += 3) if (Math.hypot(O[i2] - ex, O[i2 + 1] - ez) < O[i2 + 2] && Math.hypot(O[i2] - ex, O[i2 + 1] - ez) < Math.hypot(O[i2] - r.x, O[i2 + 1] - r.z) - 0.02) ok = false;
+            }
+            if (!ok) d *= 0.5;
+          }
+          if (!ok || Math.abs(d) < 0.12) {
+            P.cool = 0.2;
+            return null;
+          }
+        }
+        const q = Math.abs(d) / 1.4;
         P.st = { d, a: 0, t: 0, T: 0.21 + 0.17 * q, px: V6.lx, pz: V6.lz };
         F2.lock = false;
         F2.st = { x: F2.lx, z: F2.lz, t: 0, T: P.st.T * 0.9, h: (0.04 + 0.04 * q) * k };
       }
       const S2 = P.st;
+      if (this.pushT > 0) {
+        S2.blk = (S2.blk || 0) + dt;
+        if (S2.blk > 0.3) {
+          P.st = null;
+          P.cool = 0.3;
+        }
+        PVD[0] = PVD[1] = 0;
+        return PVD;
+      }
       S2.t += dt / S2.T;
       const u = Math.min(1, S2.t), e = u * u * (3 - 2 * u), da = S2.d * e - S2.a;
       S2.a = S2.d * e;
@@ -54349,7 +54377,7 @@ void main(){
       }] }))) end();
     }] }]] });
   }
-  var downed = (p) => !!p && (p.action === "fall" || p.action === "getup" || p.fallen);
+  var downed = (p) => !!p && (p.action === "fall" || p.action === "getup" || p.fallen || p.action === "dive");
   var canAct = (p) => !!p && !p.action && !!p.A && !airborne(p);
   function act(p, name, clip, o = {}) {
     p.A.fix = null;
@@ -55161,7 +55189,7 @@ void main(){
       p.noGrabT = 0.35;
       return;
     }
-    const b = p.A.bl, from = V32(b.x, Math.max(b.y, (kind === "passB" ? 0.95 : 1.1) * p.scale), b.z);
+    const b = p.A.bl, from = V32(b.x, p.action === "dive" ? b.y + 0.03 : Math.max(b.y, (kind === "passB" ? 0.95 : 1.1) * p.scale), b.z);
     let tgt = V32(to.pos.x, 0, to.pos.z);
     const d = hyp2(tgt.x - from.x, tgt.z - from.z);
     let T7 = clamp3(d / (speed * (0.9 + 0.1 * p.pass) * (kind === "passB" ? 0.85 : 1)), 0.18, 1.35);
@@ -56286,13 +56314,13 @@ void main(){
   }
   function passFake(p, to) {
     if (!to || !canAct(p) || ball2.holder !== p || p.A.bl.fly || p.post || S.gameT - (p.pfT || -9) < 0.55) return false;
-    const [clip, from, az, prt] = PS[(p.num + 2) % 3], yaw = p.facing + clamp3(wrap(dirTo(p, to.pos.x, to.pos.z) - az * D2R - p.facing), -0.55, 0.55);
+    const pi = (p.num + 2) % 3, clip = "pp" + (pi + 1), az = PS[pi][2], yaw = p.facing + clamp3(wrap(dirTo(p, to.pos.x, to.pos.z) - az * D2R - p.facing), -0.55, 0.55);
     if (p.drib) pickUp(p);
     p.pfT = S.gameT;
     p.pfN = S.gameT - (p.pfL || -9) < 6 ? (p.pfN || 0) + 1 : 1;
     p.pfL = S.gameT;
-    const A = act(p, "pfake", clip, { from, key: "rel", tgt: { yaw }, gain: 2.2, rate: Math.min(1.2, prt * 1.05) });
-    A.to = A.ev.rel - 2;
+    act(p, "pfake", clip, { from: 0, key: "top", tgt: { yaw }, gain: 2.2, rate: 1.05 });
+    cast(["pfake"], { pri: 2, ttl: 0.3, pr: 0.3, cd: 16 });
     const lx = to.pos.x - p.pos.x, lz = to.pos.z - p.pos.z, ll = hyp2(lx, lz) || 1, ux = lx / ll, uz = lz / ll;
     let bit = false;
     for (const q of opp(p)) {
@@ -57141,7 +57169,7 @@ void main(){
       if (!A || p.hidden) continue;
       const dx = b.x - p.pos.x, dz = b.z - p.pos.z;
       if (dx * dx + dz * dz > 1.7) continue;
-      if (p.action === "pickup" || p.action === "rebound" || p.action === "dive" || p.action === "steal" || p.action === "block" || p === ball2.lastH && ball2.freeT < 0.12) continue;
+      if (p.action === "pickup" || p.action === "rebound" || p.action === "dive" || p.action === "save" || p.action === "steal" || p.action === "block" || p === ball2.lastH && ball2.freeT < 0.12) continue;
       _bb[0] = b.x;
       _bb[1] = b.y;
       _bb[2] = b.z;
@@ -57356,7 +57384,7 @@ void main(){
       if (p.noGrabT > 0 || !p.A || ["shoot", "layup", "dunk", "hang", "pass", "fall"].includes(p.action)) continue;
       const d = hyp2(p.pos.x - ball2.pos.x, p.pos.z - ball2.pos.z);
       if (d > 1.25) continue;
-      const grab = p.action === "rebound" || p.action === "pickup", A = p.act, hot = grab && A && Math.abs(A.ev.grab - p.A.an.f) < 1.6, h = topHand(p), dh = Math.min(h.distanceTo(ball2.pos), palmGap(p) + BALL_R + 0.03, grab && A && A.c.i.off != null ? 9 : chest(p).distanceTo(ball2.pos));
+      const grab = p.action === "rebound" || p.action === "pickup" || p.action === "dive" || p.action === "save", A = p.act, hot = grab && A && Math.abs(A.ev.grab - p.A.an.f) < 1.6, h = topHand(p), dh = Math.min(h.distanceTo(ball2.pos), palmGap(p) + BALL_R + 0.03, grab && A && A.c.i.off != null ? 9 : chest(p).distanceTo(ball2.pos));
       let ok;
       if (grab) ok = hot && dh < 0.42;
       else if (airborne(p)) ok = dh < 0.3;
@@ -58794,6 +58822,10 @@ void main(){
         best = t;
       }
     }
+    if (best && !p.drib && p.holdT > 0.5 && cd < 1.5 && S.shotClock > 5 && S.gameT - (p.pfT || -9) > 6 && Math.random() < 0.06) {
+      const o = teams[p.team].find((t) => t !== p && t !== best && hyp2(t.pos.x - p.pos.x, t.pos.z - p.pos.z) < 9 && Math.abs(wrap(dirTo(p, t.pos.x, t.pos.z) - p.facing)) < 1.2);
+      if (o && passFake(p, o)) return p.drive;
+    }
     if (best && p.holdT > 0.45 && (bq > ev + 0.18 && bq > 0.95 && Math.random() < 0.5 || p.holdT > 3.2 + rand(0, 2.2) || p.holdT > 1.1 && setT < 13 && nearestOpp(best)[1] > 1.3 && Math.random() < 0.17)) {
       doPass(p, best);
       return p.drive;
@@ -58876,7 +58908,7 @@ void main(){
     _sg.z = rz + uz * s - vz * t;
     return _sg.d = Math.hypot(_sg.x, _sg.y, _sg.z);
   }
-  var solid = (q) => q.A && !q.hidden && !downed(q);
+  var solid = (q) => q.A && !q.hidden && (!downed(q) || q.action === "dive");
   function avoid(p, g) {
     const sp = hyp2(g.vx, g.vz);
     if (sp < 0.5 || p.action || p.scripted) return;
@@ -58951,6 +58983,7 @@ void main(){
       const va = a.vel.x * nx + a.vel.z * nz, vb = -(b.vel.x * nx + b.vel.z * nz), cl2 = Math.max(0, va) + Math.max(0, vb), ov = Math.min(pen, (2.2 + Math.min(5, pen * 24) + cl2 * 0.35) * dt);
       shift(a, -nx * ov * wa, -nz * ov * wa);
       shift(b, nx * ov * (1 - wa), nz * ov * (1 - wa));
+      a.A.an.pushT = b.A.an.pushT = 0.12;
       for (const [p, v, s] of [[a, va, 1], [b, vb, -1]]) if (v > 0 && !p.A.an.act) {
         const m = p.A.an.sim, c = v * (p.screening ? 0.2 : 0.55) * Math.min(1, dt * 20);
         m.vx -= nx * s * c;
@@ -59355,7 +59388,7 @@ void main(){
     A.steer = 8;
     db.ball(A.c.s + A.c.i.grab, P.mir, _o);
     A.gw = [_o.wl, _o.wr];
-    A.to = Math.min(A.to, A.ev.grab + (kind === "rebound" ? 17 : 14));
+    A.to = Math.min(A.to, A.ev.grab + (kind === "rebound" || kind === "save" ? 17 : 14));
     return A;
   }
   function beaten(p, t) {
@@ -59386,6 +59419,99 @@ void main(){
       return true;
     }
     return false;
+  }
+  var DV = ["dv1"];
+  function tryDive(p, force) {
+    if (!canAct(p) || p.noGrabT > 0.4 || ball2.holder || ball2.state !== "loose" || ball2.pos.y > 0.6 || S.gameT - (p.diveT || -9) < 3.5 || airborne(p)) return false;
+    const P = planGrab(p, DV, 0.6, 1.9);
+    if (!P || P.t < p.noGrabT + 0.03 || !force && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 1.3) return false;
+    if (Math.abs(P.tx) > HX + 0.2 || Math.abs(P.tz) > HZ + 0.2) return false;
+    const A = act(p, "dive", P.name, { mir: P.mir, from: P.from, key: "grab", tgt: { x: P.tx, z: P.tz, yaw: P.yaw }, gain: 1.7, rate: P.rate, keepBall: true });
+    A.maxWarp = 4.5;
+    A.steer = 8;
+    db.ball(A.c.s + A.c.i.grab, P.mir, _o);
+    A.gw = [_o.wl, _o.wr];
+    p.diveT = S.gameT;
+    p.dvT = 0;
+    p.sprint = false;
+    cast(["dive"], { pri: 3, ttl: 0.5, pr: 0.7, cd: 10 });
+    return true;
+  }
+  function updateDive(p, dt) {
+    if (p.action !== "dive" || !p.act) return;
+    const A = p.act, an = p.A.an;
+    if (an.f > A.ev.grab + 2 && an.f < A.ev.up) A.r = 1.3;
+    if (ball2.holder !== p) {
+      p.dvT = 0;
+      return;
+    }
+    p.dvT += dt;
+    const user = isUser(p);
+    if (user ? inp.b2Down && p.dvT > 0.15 || p.dvT > 1 : p.dvT > 0.5) {
+      let to = null;
+      if (user && inp.mag > 0.3) to = passTarget(p, { x: inp.x, z: inp.z });
+      else {
+        let bs = 1e9;
+        for (const t of teams[p.team]) {
+          if (t === p || downed(t)) continue;
+          const d = hyp2(t.pos.x - p.pos.x, t.pos.z - p.pos.z), o = nearestOpp(t)[1], s = d * 0.25 - Math.min(o, 3) * 0.6;
+          if (d > 1.2 && s < bs) {
+            bs = s;
+            to = t;
+          }
+        }
+      }
+      if (to) {
+        p.passTo = to;
+        p.passSpd = 8.5;
+        p.passKind = "passC";
+        throwPass(p);
+        p.noGrabT = 1.2;
+        p.dvT = 0;
+      }
+    }
+  }
+  var SV = RB2.concat(["sv1"]);
+  function trySave(p) {
+    if (!canAct(p) || p.noGrabT > 0.3 || ball2.holder || airborne(p) || S.gameT - (p.saveT || -9) < 2.5 || Math.abs(p.pos.x) > HX - 0.05 || Math.abs(p.pos.z) > HZ - 0.05) return false;
+    let tx = -1;
+    for (let i2 = 1; i2 <= 24; i2++) {
+      const B3 = ballAt(i2 * 0.0334, _B);
+      if (Math.abs(B3.x) > HX + BALL_R || Math.abs(B3.z) > HZ + BALL_R) {
+        tx = i2 * 0.0334;
+        break;
+      }
+    }
+    if (tx < 0.1 || tx > 0.78) return false;
+    const P = planGrab(p, SV, tx + 0.24, 1.5);
+    if (!P || P.t < p.noGrabT + 0.03) return false;
+    const B2 = ballAt(P.t, _B);
+    if (B2.y < 0.5 || Math.abs(B2.x) > HX + 1.4 || Math.abs(B2.z) > HZ + 1.4) return false;
+    startGrab(p, P, "save");
+    p.saveT = S.gameT;
+    return true;
+  }
+  function airSave(p) {
+    if (ball2.holder !== p || !airborne(p) || p.action !== "rebound" && p.action !== "save" || p.holdT < 0.05 || !p.act) return;
+    const an = p.A.an, left = an.airLeft(p.act, an.f), lx = p.pos.x + p.vel.x * left, lz = p.pos.z + p.vel.z * left;
+    if (Math.abs(lx) < HX - 0.1 && Math.abs(lz) < HZ - 0.1) return;
+    let to = null, bs = 1e9;
+    for (const t of teams[p.team]) {
+      if (t === p || downed(t) || Math.abs(t.pos.x) > HX - 0.3 || Math.abs(t.pos.z) > HZ - 0.3) continue;
+      const d = hyp2(t.pos.x - p.pos.x, t.pos.z - p.pos.z), o = nearestOpp(t)[1], sc = Math.abs(d - 4) * 0.3 - Math.min(o, 3) * 0.7;
+      if (d > 1.5 && sc < bs) {
+        bs = sc;
+        to = t;
+      }
+    }
+    if (!to) return;
+    p.passTo = to;
+    p.passSpd = 9.5;
+    p.passKind = "passC";
+    p.wantLob = false;
+    throwPass(p);
+    p.noGrabT = 1;
+    cast(["save"], { pri: 3, ttl: 0.6, pr: 0.7, cd: 12 });
   }
   function startPickup(p, still) {
     if (!canAct(p)) return false;
@@ -59463,7 +59589,7 @@ void main(){
       };
       L = up(0);
       R = up(1);
-    } else if (p.act && p.act.gw && (p.action === "rebound" || p.action === "pickup") && !ball2.holder && A.an.f < p.act.ev.grab + 1.2) {
+    } else if (p.act && p.act.gw && (p.action === "rebound" || p.action === "pickup" || p.action === "dive" || p.action === "save") && !ball2.holder && A.an.f < p.act.ev.grab + 1.2) {
       const left = Math.max(0, (p.act.ev.grab - A.an.f) / 30 / Math.max(0.5, p.act.r || 1));
       if (left < 0.26) {
         const B2 = ballAt(left, _B), w = smooth(0.26, 0.05, left);
@@ -59665,6 +59791,28 @@ void main(){
         else tryRebound(p);
       }
     }
+    updateDive(p, dt);
+    airSave(p);
+    if (!user && live && canAct(p) && !ball2.holder && ball2.lastTeam === p.team && (ball2.state === "loose" || ball2.state === "shot" && ball2.missed) && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 3.2) {
+      p.svCD = (p.svCD || 0) - dt;
+      if (p.svCD <= 0) {
+        p.svCD = 0.12;
+        if (Math.random() < 0.7) trySave(p);
+      }
+    }
+    if (live && canAct(p) && ball2.state === "loose" && ball2.pos.y < 0.5 && p.noGrabT <= 0) {
+      const d = hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z);
+      if (d > 1.3 && d < 3.6) {
+        if (!user) {
+          p.dvCD = (p.dvCD || 0) - dt;
+          if (p.dvCD <= 0) {
+            p.dvCD = 0.25;
+            const tw = (p.vel.x * (ball2.pos.x - p.pos.x) + p.vel.z * (ball2.pos.z - p.pos.z)) / d, rival = opp(p).some((q) => canAct(q) && hyp2(q.pos.x - ball2.pos.x, q.pos.z - ball2.pos.z) < d + 1.2), mate = teams[p.team].some((q) => q !== p && canAct(q) && hyp2(q.pos.x - ball2.pos.x, q.pos.z - ball2.pos.z) < d - 0.3);
+            if (rival && !mate && tw > 1.4 && Math.random() < 0.6) tryDive(p);
+          }
+        }
+      }
+    }
     if (live && canAct(p) && ball2.state === "loose" && ball2.pos.y < 0.9 && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 1.9 && p.noGrabT <= 0) {
       p.rbT = (p.rbT || 0) - dt;
       if (p.rbT <= 0) {
@@ -59713,13 +59861,14 @@ void main(){
       } else {
         if (inp.b1Down && canAct(p)) {
           const reb = !ball2.holder && !(ball2.state === "shot" && !ball2.missed);
-          if (reb) tryRebound(p, true);
-          else {
+          if (reb) {
+            if (!trySave(p)) tryRebound(p, true);
+          } else {
             const h = ball2.holder || ball2.shot && ball2.shot.shooter;
             if (h) contestJump(p, h);
           }
         }
-        if (inp.b2Down) doSteal(p);
+        if (inp.b2Down && !(ball2.state === "loose" && ball2.pos.y < 0.5 && tryDive(p, true))) doSteal(p);
       }
     }
     let tgt = null;
@@ -59948,6 +60097,15 @@ void main(){
     A.setMode(mode);
     an.brk = mine && !p.drib && !p.action && gs < 0.3 && live;
     an.pvOn = mine && mode === "tri" && !p.action && !p.post && (an.pvOn || speedOf(p) < 0.35);
+    if (an.pvOn) {
+      const O = an.pvObs || (an.pvObs = []);
+      O.length = 0;
+      for (const q of players) {
+        if (q === p || !q.onCourt || !q.A || downed(q)) continue;
+        const d = hyp2(q.pos.x - p.pos.x, q.pos.z - p.pos.z);
+        if (d < 1.9) O.push(q.pos.x, q.pos.z, 0.34 * (p.scale + q.scale));
+      }
+    }
     if (!mine || p.drib || p.action) an.pvH = -1;
     if (user && live) an.goal.am = 9;
   }
@@ -60723,13 +60881,18 @@ void main(){
       if (r.A.bl.on && !(ft && S.ft.b && S.ft.b.has && r.role === 1) && !(S.rb && S.rb.r === r)) r.A.drop();
       if (!(S.rb && S.rb.r === r && S.rb.st === "air")) r.A.reach[0] = r.A.reach[1] = null;
       if (!w) {
+        let dodge = false;
         for (const p of players) {
-          const dx = tx - p.pos.x, dz = tz - p.pos.z;
-          if (!rs && hyp2(dx, dz) < 0.9) tz += tz > 0 || r.role === 1 ? 0.8 : -0.5;
+          if (rs || dodge || !p.onCourt) continue;
+          const dx = tx - p.pos.x, dz = tz - p.pos.z, ex = dx - p.vel.x * 0.45, ez = dz - p.vel.z * 0.45;
+          if (hyp2(dx, dz) < 0.9 || hyp2(ex, ez) < 1.15 || hyp2(r.pos.x - p.pos.x - p.vel.x * 0.3, r.pos.z - p.pos.z - p.vel.z * 0.3) < 0.95) {
+            tz += tz > 0 || r.role === 1 ? 0.8 : -0.5;
+            dodge = true;
+          }
         }
-        const d = hyp2(tx - r.pos.x, tz - r.pos.z), v = d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6;
+        const d = hyp2(tx - r.pos.x, tz - r.pos.z), v = dodge && d > 0.15 ? 3.4 : d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6;
         if (r.amb) amb(r, null);
-        walkTo(r, tx, tz, d < 1 && !(r.going && d > 0.3) ? 0 : v, S.phase === "timeout" || S.phase === "break" ? [0.35, 0.5, -0.9][i2] : dirTo(r, bx, bz));
+        walkTo(r, tx, tz, !(dodge && d > 0.15) && d < 1 && !(r.going && d > 0.3) ? 0 : v, S.phase === "timeout" || S.phase === "break" ? [0.35, 0.5, -0.9][i2] : dirTo(r, bx, bz));
         r.going = d > 0.35 && (r.going || d > 1);
         r.A.setMode("free");
       }

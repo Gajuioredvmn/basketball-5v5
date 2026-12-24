@@ -1,6 +1,6 @@
 
 // ================= 動作播放 =================
-const downed = p => !!p && (p.action === 'fall' || p.action === 'getup' || p.fallen); // 跌坐在地或正在爬起來
+const downed = p => !!p && (p.action === 'fall' || p.action === 'getup' || p.fallen || p.action === 'dive'); // 跌坐在地或正在爬起來
 const canAct = p => !!p && !p.action && !!p.A && !airborne(p);
 // 播一段全身真人動作；o.on(事件) 對應片段裡的關鍵時刻（起跳、出手、落地、抓到球…）
 function act(p, name, clip, o = {}) {
