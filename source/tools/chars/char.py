@@ -16,7 +16,10 @@ def load(n):
     r = lambda f, t: np.fromfile(f'{d}/{f}.bin', t)
     return dict(name=n, dir=d, meta=m, pos=r('pos', np.float32).reshape(N, 3).astype(float), nor=r('nor', np.float32).reshape(N, 3).astype(float), uv=r('uv', np.float32).reshape(N, 2), idx=r('idx', np.uint32), jnt=r('jnt', np.uint32).reshape(N, 4), wgt=r('wgt', np.float32).reshape(N, 4).astype(float))
 def build(n, verbose=True, nofing=False):
-    c = load(n); P, m = c['pos'], c['meta']; N = len(P); IBM = np.array(m['ibm']).reshape(-1, 4, 4).transpose(0, 2, 1); G = np.linalg.inv(IBM); jp = {j: G[i][:3, 3] for i, j in enumerate(m['joints'])}
+    c = load(n)
+    if os.environ.get('ARMPIT', '1') != '0' and n != 'ms':   # 把手臂和身體黏在一起的那段切開（說明見 armpit.py）
+        import armpit; armpit.unfuse(c, verbose=True)
+    P, m = c['pos'], c['meta']; N = len(P); IBM = np.array(m['ibm']).reshape(-1, 4, 4).transpose(0, 2, 1); G = np.linalg.inv(IBM); jp = {j: G[i][:3, 3] for i, j in enumerate(m['joints'])}
     J = np.array([jp[MESHY[b]] for b in BONES]); W = np.zeros((N, len(BONES))); jm = {i: BONES.index(b) for i, j in enumerate(m['joints']) for b in [k for k, v in MESHY.items() if v == j]}
     jm.update({m['joints'].index('head_end'): BI['Head'], m['joints'].index('headfront'): BI['Head']})
     for k in range(4): np.add.at(W, (np.arange(N), [jm[x] for x in c['jnt'][:, k]]), c['wgt'][:, k])

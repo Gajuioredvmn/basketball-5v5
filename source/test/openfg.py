@@ -8,6 +8,8 @@ async def main():
             r = await g.ev('''()=>{const g=__g,S=g.S,I=g.inp;for(let i=0;i<600;i++){if(S.phase==="intro")S.introT=99;if(S.phase==="replay")S.replay.t=99;if(S.phase==="timeout"){S.showT=0;document.getElementById("subGo").click();}if(S.phase==="over")g.newGame();if(S.phase==="break")document.getElementById("brkBtn").click();
  const c=g.ctrl;I.mag=0;I.b1=I.b1Down=I.b1Up=false;if(c&&g.ball.holder===c&&S.phase==="live"){const bx=g.basketX(0),dx=bx-c.pos.x,dz=-c.pos.z,l=Math.hypot(dx,dz)||1;I.x=dx/l;I.z=dz/l;I.mag=l>1.5?1:0;I.sprintHeld=false;if(l<4.6&&!c.action){I.b1=true;I.b1Down=i%20===0;I.b1Up=false;}}g.tick(1);}return [S.phase,S.score.join("-"),window.__shots.length];}''')
         L = await g.ev('window.__shots'); print(r, g.err[:2])
+        import json, os
+        if os.environ.get('RAW'): json.dump(L, open(os.environ['RAW'], 'w'))
         for t in (1, 0):
             T = collections.defaultdict(lambda: [0, 0, 0, 0.])
             for x in L:
