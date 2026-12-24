@@ -46092,6 +46092,7 @@ void main() {
       }
     }
     // 這隻腳要放在 (x, z)：跟另一隻腳左右至少隔一個鞋寬。回傳 [x, z, 原本重疊多少]
+    // 站著不動時兩腳不可以左右交叉（左腳跑到右腳右邊）：兩條小腿會交叉成 X 穿過去；交叉了就把這隻腳挪回自己那一側（走動中的交叉步不管）
     apart(h, x2, z) {
       const o = this._ap || (this._ap = [0, 0, 0]), O = this.feet[1 - h], k = this.k, D2 = this.b.D;
       o[0] = x2;
@@ -46105,14 +46106,21 @@ void main() {
       if (l < 0.3) return o;
       fx /= l;
       fz /= l;
-      const rx = x2 - O.px, rz = z - O.pz, al = Math.abs(rx * fx + rz * fz);
-      if (al > 0.32 * k) return o;
-      const sg = h ? -1 : 1, lat = (rx * fz - rz * fx) * sg, need = 0.108 * k * (1 - smooth(0.22 * k, 0.32 * k, al));
-      if (Math.abs(lat) >= need) return o;
-      const to = lat > -0.055 * k ? need : -need, d = (to - lat) * sg;
+      const sg = h ? -1 : 1, still = O.lock && Math.hypot(this.vx, this.vz) < 0.35 && !(this.act && this.act.air), off = this.b.c.off, kt = (B.LFoot + 1) * 3, Lh = Math.hypot(off[kt], off[kt + 2]);
+      let d = 0, ov = 0;
+      for (let e = 0; e < 2; e++) {
+        const rx = x2 - O.px - (e ? (T2[4] - T2[0]) * Lh : 0), rz = z - O.pz - (e ? (T2[6] - T2[2]) * Lh : 0), al = Math.abs(rx * fx + rz * fz), far = (e ? 0.27 : 0.32) * k;
+        if (al > far) continue;
+        const lat = (rx * fz - rz * fx) * sg, need = (e ? 0.102 : 0.108) * k * (1 - smooth(far - 0.1 * k, far, al));
+        if (still ? lat >= need : Math.abs(lat) >= need) continue;
+        const to = still || lat > -0.055 * k ? need : -need, q = (to - lat) * sg;
+        if (Math.abs(q) > Math.abs(d)) d = q;
+        ov = Math.max(ov, still ? need - lat : need - Math.abs(lat));
+      }
+      if (!d) return o;
       o[0] = x2 + fz * d;
       o[1] = z - fx * d;
-      o[2] = need - Math.abs(lat);
+      o[2] = ov;
       return o;
     }
     // 兩個膝蓋靠太近：各自往外轉一點（腳和屁股都不動）
@@ -47568,7 +47576,10 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         W2[i4 + j] = x2;
         left -= x2;
       }
-      if (pit8) pit8[i4 + 1] = Math.round(255 * clamp2(w[NX + 6 + s] / Math.max(1e-4, sum)));
+      if (pit8) {
+        pit8[i4 + 1] = Math.round(255 * clamp2(w[NX + 6 + s] / Math.max(1e-4, sum)));
+        if (tc) pit8[i4 + 3] = Math.round(255 * F2[s][v]);
+      }
       if (dbg) {
         dbg[i2 * 3] = w[NX + 6 + s] + w[NX + 8] + w[NX + 9] + w[NX + 10] + w[NX + 11];
         dbg[i2 * 3 + 1] = w[H];
@@ -47578,6 +47589,74 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       }
     }
     return skinV;
+  }
+  function collarSkin(J2, W2, P, jp, n, k, nf) {
+    const nx = jp[B.Neck * 3], ny = jp[B.Neck * 3 + 1], top = ny + 0.125 * k, bot = ny - 0.2 * k, R = 0.05 * k, G3 = /* @__PURE__ */ new Map(), key = (x2, y, z) => x2 + y * 4096 + z * 16777216, cell = (v) => Math.floor(v / R) + 2048, cand = [];
+    for (let i2 = 0; i2 < n; i2++) {
+      const y = P[i2 * 3 + 1];
+      if (y > top || y < bot || Math.abs(P[i2 * 3] - nx) > 0.24 * k) continue;
+      let w = 0, hd = 0;
+      for (let j = 0; j < 4; j++) {
+        const b = J2[i2 * 4 + j];
+        if (b === B.Neck) w += W2[i2 * 4 + j];
+        else if (b === B.Head) {
+          w += W2[i2 * 4 + j];
+          hd += W2[i2 * 4 + j];
+        }
+      }
+      const c = nf[i2 * 4 + 3] > 60;
+      if (c) {
+        const q = key(cell(P[i2 * 3]), cell(y), cell(P[i2 * 3 + 2]));
+        (G3.get(q) || G3.set(q, []).get(q)).push(i2);
+      }
+      if (w > 0 && (c || hd < 128)) cand.push(i2);
+    }
+    let moved = 0;
+    for (const i2 of cand) {
+      let f = 0;
+      if (!(nf[i2 * 4 + 3] > 60)) {
+        const X = cell(P[i2 * 3]), Y2 = cell(P[i2 * 3 + 1]), Z = cell(P[i2 * 3 + 2]);
+        let d = R;
+        for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
+          const L = G3.get(key(X + a, Y2 + b, Z + c));
+          if (!L) continue;
+          for (const j of L) {
+            const e = Math.hypot(P[i2 * 3] - P[j * 3], P[i2 * 3 + 1] - P[j * 3 + 1], P[i2 * 3 + 2] - P[j * 3 + 2]);
+            if (e < d) d = e;
+          }
+        }
+        if (d >= R) continue;
+        const t = d / R;
+        f = t * t * (3 - 2 * t);
+      }
+      let mv = 0;
+      for (let j = 0; j < 4; j++) {
+        const b = J2[i2 * 4 + j];
+        if (b !== B.Neck && b !== B.Head) continue;
+        const w = W2[i2 * 4 + j], nw = Math.round(w * f);
+        mv += w - nw;
+        W2[i2 * 4 + j] = nw;
+      }
+      if (!mv) continue;
+      let s = -1;
+      for (let j = 0; j < 4; j++) if (J2[i2 * 4 + j] === B.UpperChest) s = j;
+      if (s < 0) {
+        for (let j = 0; j < 4; j++) if (W2[i2 * 4 + j] === 0) {
+          s = j;
+          break;
+        }
+      }
+      if (s < 0) {
+        s = 0;
+        for (let j = 1; j < 4; j++) if (W2[i2 * 4 + j] < W2[i2 * 4 + s]) s = j;
+        mv += W2[i2 * 4 + s];
+        W2[i2 * 4 + s] = 0;
+      }
+      J2[i2 * 4 + s] = B.UpperChest;
+      W2[i2 * 4 + s] = Math.min(255, W2[i2 * 4 + s] + mv);
+      moved++;
+    }
+    return moved;
   }
   async function loadChar(base, n, get2) {
     const pk = await get2(`${base}${n}.bin`), h = new Uint32Array(pk, 4, 4);
@@ -47597,7 +47676,10 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     at.position = new BufferAttribute(pf, 3);
     const nf = new Int8Array(at.normal.array), q8 = new Uint8Array(m.n * 4);
     at.normal = new BufferAttribute(nf, 4, true);
-    if (m.cl) for (let i2 = 0; i2 < m.n; i2++) q8[i2 * 4] = nf[i2 * 4 + 3] > 60 ? 255 : 128;
+    if (m.cl) for (let i2 = 0; i2 < m.n; i2++) {
+      q8[i2 * 4] = nf[i2 * 4 + 3] > 110 ? 255 : nf[i2 * 4 + 3] > 20 ? 192 : 128;
+      q8[i2 * 4 + 2] = Math.max(0, Math.min(255, ps[i2 * 4 + 3]));
+    }
     at.aCl = new BufferAttribute(q8, 4, true);
     const J0 = at.skinIndex.array.slice(), W0 = at.skinWeight.array.slice(), jp0 = new Float32Array(m.jp.flat());
     let skinV = -1;
@@ -47608,6 +47690,7 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       skinV = reskin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, new Uint32Array(t.buffer), m.H / 1.9, m.cl ? nf : null, SH.dbg ? (at.aDbg = new BufferAttribute(new Float32Array(m.n * 3), 3)).array : null, q8);
       if (globalThis.__shlog) globalThis.__shlog.push(n + " " + (performance.now() - t0_).toFixed(1) + "ms");
     }
+    if (m.cl && SH.col !== false) collarSkin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, m.H / 1.9, nf);
     const geo = (k, c2) => {
       const t = new Uint8Array(c2 * 4);
       MeshoptDecoder.decodeIndexBuffer(t, c2, 4, sec(k));
@@ -47658,9 +47741,9 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     return c;
   }
   var VP = `#include <common>
-attribute vec4 aCl; varying float vCl; varying float vPit; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? "\nattribute vec3 aDbg; varying vec3 vDbg;" : "");
+attribute vec4 aCl; varying float vCl; varying float vPit; varying float vSd; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? "\nattribute vec3 aDbg; varying vec3 vDbg;" : "");
   var FP = `#include <common>
-varying float vCl; varying float vPit; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
+varying float vCl; varying float vPit; varying float vSd; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u59CB\u59FF\u52E2\u7684\u4F4D\u7F6E\u6295\u5F71
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
@@ -47680,15 +47763,18 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
       Object.assign(s.uniforms, u);
       const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = position - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, position.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, position.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${SH.FS.toFixed(2)})); }` : "vFw = 0.;";
       s.vertexShader = s.vertexShader.replace("#include <common>", VP + (fu ? FACE_VERT : "")).replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n" + FSM).replace("#include <begin_vertex>", `#include <begin_vertex>
-vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;" : ""}` + (fu ? "transformed = faceMove(transformed);" : ""));
+vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z;${SH.dbg ? "vDbg = aDbg;" : ""}` + (fu ? "transformed = faceMove(transformed);" : ""));
       s.fragmentShader = s.fragmentShader.replace("#include <common>", FP + (fu ? FACE_FRAG : "") + (o.cut ? "\nuniform float uCut;" : "") + (o.nk ? "\nuniform vec3 uNk;" : "") + (o.legs ? "\nuniform float uLegY; uniform vec3 uLegC;" : "")).replace("#include <map_fragment>", `${fu ? FACE_UV : "#include <map_fragment>"}
-      vec4 mk = texture2D(uMask, vMapUv); float clo = smoothstep(.35, .65, mk.r), pr = 1. - smoothstep(.35, .65, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(.6, dot(diffuseColor.rgb, vec3(.333)))), step(.02, mk.r) * smoothstep(1., .85, mk.r) * clo); vec3 cc = mix(uTrim, uPri, pr); 
+      // \u906E\u7F69\u7684\u7D05\uFF08\u5E03\u6599\uFF09\u3001\u85CD\uFF08\u6EFE\u908A\uFF09\u5728\u9818\u53E3\u3001\u8896\u53E3\u9644\u8FD1\u5B58\u7684\u662F\u300C\u96E2\u908A\u7DE3\u591A\u9060\u300D\u7684\u659C\u5761\uFF1A0.5 \u5C31\u662F\u908A\u7DE3\u3002\u7528 0.5 \u7576\u9580\u6ABB\u3001\u7167\u756B\u9762\u4E0A\u4E00\u500B\u50CF\u7D20\u7684\u8B8A\u5316\u91CF\u505A\u6297\u92F8\u9F52\uFF0C\u908A\u7DE3\u5728\u8CBC\u5716\u5F88\u7C97\u7684\u5730\u65B9\uFF08\u814B\u4E0B\uFF09\u4E5F\u662F\u5E73\u6ED1\u7684\u7DDA
+      vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
+      // \u814B\u4E0B\u88DC\u7684\u9762\uFF1A\u8CBC\u5716\u4E0A\u53EA\u6709\u4E00\u5C0F\u584A\u7D14\u8272\uFF0C\u662F\u7403\u8863\u3001\u6EFE\u908A\u9084\u662F\u76AE\u819A\u6539\u770B\u9802\u9EDE\u8A18\u7684\u300C\u96E2\u8896\u53E3\u66F2\u7DDA\u591A\u9060\u300D\uFF08\u8DDF\u906E\u7F69\u7684\u659C\u5761\u540C\u4E00\u7A2E\u7DE8\u78BC\uFF09
+      if (vSd > .002) { float rs = (vSd * 255. - 1.) / 254., fs = max(fwidth(rs) * .75, .012), ts = 1. + uJer.x * .10224 - rs; clo = smoothstep(.5 - fs, .5 + fs, rs); pr = 1. - smoothstep(.5 - fs, .5 + fs, ts); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78), clo); }
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(.6, dot(diffuseColor.rgb, vec3(.333)))), smoothstep(.68, .60, mk.r) * clo); vec3 cc = mix(uTrim, uPri, pr); 
       #ifdef HASNUM
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
       #endif
       ${o.cut ? "if (clo > .5 && vBP.y > uCut) discard;" : ""}${o.nk && fu ? "if (vBP.y < uF[5].z - .006) diffuseColor.rgb = mix(uNk, diffuseColor.rgb, smoothstep(.05, .13, diffuseColor.r - diffuseColor.b) * smoothstep(.12, .24, diffuseColor.r) * .45);" : ""}
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo); if (vPit > .002) { vec3 pSk = texture2D(map, uSkin, 3.).rgb; float pA = smoothstep(0., .22, vPit); if (vCl < .25) pA *= 1. - smoothstep(.10, .24, distance(diffuseColor.rgb, pSk)); diffuseColor.rgb = mix(diffuseColor.rgb, pSk * .72, pA); }   // \u814B\u4E0B\uFF1A\u9670\u5F71\u88E1\u7684\u819A\u8272\u3002\u6C92\u6709\u6A19\u5E03\u6599\u7684\u4EBA\u7269\uFF08\u5DE5\u4F5C\u4EBA\u54E1\u3001\u5566\u5566\u968A\uFF09\u53EA\u67D3\u672C\u4F86\u5C31\u662F\u819A\u8272\u7684\u5730\u65B9\uFF0C\u8863\u670D\u4FDD\u6301\u539F\u8272   // \u814B\u4E0B\uFF1A\u62C9\u958B\u7684\u90A3\u5E7E\u7247\u4E00\u5F8B\u662F\u9670\u5F71\u88E1\u7684\u76AE\u819A\u8272\uFF0C\u4E0D\u6703\u628A\u7403\u8863\u6EFE\u908A\u7684\u767D\u8272\u62D6\u51FA\u4F86
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo); if (vPit > .002) { vec3 pSk = texture2D(map, uSkin, 3.).rgb; float pA = smoothstep(0., .22, vPit); if (vCl < .25) pA *= 1. - smoothstep(.10, .24, distance(diffuseColor.rgb, pSk)); else pA *= 1. - clo; diffuseColor.rgb = mix(diffuseColor.rgb, pSk * .72, pA); }   // \u814B\u4E0B\uFF1A\u9670\u5F71\u88E1\u7684\u819A\u8272\u3002\u6C92\u6709\u6A19\u5E03\u6599\u7684\u4EBA\u7269\uFF08\u5DE5\u4F5C\u4EBA\u54E1\u3001\u5566\u5566\u968A\uFF09\u53EA\u67D3\u672C\u4F86\u5C31\u662F\u819A\u8272\u7684\u5730\u65B9\uFF0C\u8863\u670D\u4FDD\u6301\u539F\u8272   // \u814B\u4E0B\uFF1A\u62C9\u958B\u7684\u90A3\u5E7E\u7247\u4E00\u5F8B\u662F\u9670\u5F71\u88E1\u7684\u76AE\u819A\u8272\uFF0C\u4E0D\u6703\u628A\u7403\u8863\u6EFE\u908A\u7684\u767D\u8272\u62D6\u51FA\u4F86
       #ifdef SCALP
       { vec3 sd = (vBP - uScC) / uScR; float sl = length(sd); if (sl > .55 && vBP.y > uScC.y - uScR.y * 1.35) { float sx = (atan(sd.x, sd.z) / 6.2831853 + .5) * 24. - .5, s0 = floor(sx); int sa = int(mod(s0 + 24., 24.)), sb = int(mod(s0 + 25., 24.)); float hl = mix(uScH[sa], uScH[sb], sx - s0); diffuseColor.rgb = mix(diffuseColor.rgb, uScCol, smoothstep(hl + .03, hl + .12, sd.y / sl)); } }   // \u982D\u9AEE\u5E95\u4E0B\u7684\u982D\u76AE\uFF1A\u9AEE\u8272\uFF08\u9AEE\u675F\u4E4B\u9593\u4E0D\u6703\u9732\u51FA\u5149\u982D\uFF09
       #endif

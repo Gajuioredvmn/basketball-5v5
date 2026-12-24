@@ -11,6 +11,23 @@ for (const n of names) {
   const G = new Map(), q = 14000 * .026, key = (x, y, z) => x * 73856093 ^ y * 19349663 ^ z * 83492791; for (let i = 0; i < m.n; i++) { const k = key(Math.floor(pos[i*4] / q), Math.floor(pos[i*4+1] / q), Math.floor(pos[i*4+2] / q)); (G.get(k) || G.set(k, []).get(k)).push(i); }
   const s8 = v => v > 127 ? v - 256 : v; let ch = 0, cl = 0; const out = new Uint8Array(nor); for (let i = 0; i < m.n; i++) { const X = Math.floor(pos[i*4] / q), Y = Math.floor(pos[i*4+1] / q), Z = Math.floor(pos[i*4+2] / q); let s = 0, w = 0; for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (let d = -1; d < 2; d++) for (const j of G.get(key(X + a, Y + c, Z + d)) || []) { const e = Math.hypot(pos[i*4] - pos[j*4], pos[i*4+1] - pos[j*4+1], pos[i*4+2] - pos[j*4+2]); if (e > q) continue; const dt = (s8(nor[i*4]) * s8(nor[j*4]) + s8(nor[i*4+1]) * s8(nor[j*4+1]) + s8(nor[i*4+2]) * s8(nor[j*4+2])) / 16129; if (dt < .3) continue; const g = 1 - e / q * .7; s += raw[j] * g; w += g; }
     const v = s / w, r = v > .6 ? 1 : v < .4 ? 0 : raw[i] > .5 ? 1 : 0; if ((raw[i] > .5 ? 1 : 0) !== r) ch++; cl += r; out[i*4+3] = r ? 127 : 0; }
-  const parts = [], secs = {}; let off = 0; for (const k of Object.keys(m.secs)) { const d = k === 'nor' ? Buffer.from(E.encodeVertexBuffer(out, m.n, 4)) : Buffer.from(sec(k)); secs[k] = [off, d.length]; parts.push(d); off += d.length; const p = (4 - off % 4) % 4; if (p) { parts.push(Buffer.alloc(p)); off += p; } }
-  m.secs = secs; m.cl = 1; const js = Buffer.from(JSON.stringify(m)), p = (4 - js.length % 4) % 4, h = Buffer.alloc(4); h.writeUInt32LE(js.length + p); fs.writeFileSync(f, Buffer.concat([h, js, Buffer.alloc(p, 32), ...parts])); console.log(n, '頂點', m.n, '布料', cl, '更正', ch, 'KB', (fs.statSync(f).size / 1024 | 0));
+  // 三個頂點同一類的三角形，畫面上整片會直接當成那一類（不看貼圖）。如果貼圖在這片三角形裡面其實有另一類（領口、袖口的邊界從中間穿過），
+  // 就把三個頂點標成「邊界」（布料 100、皮膚 30），畫面上改看貼圖；不然邊界會被切成直直的一塊（後領口上方多一塊球衣顏色、滾邊缺一角）。兩種精細度的三角形都要查
+  const bd = new Uint8Array(m.n); let nb = 0, nt = 0;
+  for (const [k, cnt] of [['i0', m.t0], ['i1', m.t1]]) {
+    if (!m.secs[k] || !cnt) continue; const t = new Uint8Array(cnt * 4); D.decodeIndexBuffer(t, cnt, 4, sec(k)); const I = new Uint32Array(t.buffer);
+    for (let f = 0; f < cnt; f += 3) {
+      const a = I[f], b = I[f+1], c = I[f+2], r = out[a*4+3]; if (out[b*4+3] !== r || out[c*4+3] !== r) continue;
+      const ux = [uv[a*2] / 65535 * S, uv[b*2] / 65535 * S, uv[c*2] / 65535 * S], uy = [uv[a*2+1] / 65535 * S, uv[b*2+1] / 65535 * S, uv[c*2+1] / 65535 * S];
+      const L = Math.max(Math.hypot(ux[0] - ux[1], uy[0] - uy[1]), Math.hypot(ux[1] - ux[2], uy[1] - uy[2]), Math.hypot(ux[2] - ux[0], uy[2] - uy[0])), ns = Math.min(40, Math.max(3, Math.ceil(L / 1.2)));
+      let bad = 0, tot = 0;
+      for (let i = 0; i <= ns; i++) for (let j = 0; j <= ns - i; j++) { const l1 = i / ns, l2 = j / ns, l0 = 1 - l1 - l2, x = Math.min(S - 1, Math.max(0, Math.floor(ux[0] * l0 + ux[1] * l1 + ux[2] * l2))), y = Math.min(S - 1, Math.max(0, Math.floor(uy[0] * l0 + uy[1] * l1 + uy[2] * l2))), v = M[y*S+x]; tot++; if (r ? v < 118 : v > 137) bad++; }
+      if (bad >= Math.max(2, tot * .03)) { nt++; for (const v of [a, b, c]) if (!bd[v]) { bd[v] = 1; nb++; } }
+    }
+  }
+  for (let i = 0; i < m.n; i++) if (bd[i]) out[i*4+3] = out[i*4+3] ? 100 : 30;   // 邊界頂點仍然記得自己是布料（100）還是皮膚（30）：算蒙皮權重時照原本的類別，只有畫面上改看貼圖
+  // 腋下補面頂點離袖口曲線的距離（collar.py 算好放在 SD 資料夾的 .sd 檔）：存進頂點位置沒用到的第 4 個數
+  const sdf = process.env.SD && fs.existsSync(`${process.env.SD}/${n}.sd`) ? fs.readFileSync(`${process.env.SD}/${n}.sd`) : null; let nsd = 0; if (sdf && sdf.length === m.n) for (let i = 0; i < m.n; i++) { pos[i*4+3] = sdf[i]; if (sdf[i]) nsd++; }
+  const parts = [], secs = {}; let off = 0; for (const k of Object.keys(m.secs)) { const d = k === 'nor' ? Buffer.from(E.encodeVertexBuffer(out, m.n, 4)) : k === 'pos' && sdf && sdf.length === m.n ? Buffer.from(E.encodeVertexBuffer(new Uint8Array(pos.buffer), m.n, 8)) : Buffer.from(sec(k)); secs[k] = [off, d.length]; parts.push(d); off += d.length; const p = (4 - off % 4) % 4; if (p) { parts.push(Buffer.alloc(p)); off += p; } }
+  m.secs = secs; m.cl = 1; const js = Buffer.from(JSON.stringify(m)), p = (4 - js.length % 4) % 4, h = Buffer.alloc(4); h.writeUInt32LE(js.length + p); fs.writeFileSync(f, Buffer.concat([h, js, Buffer.alloc(p, 32), ...parts])); console.log(n, '頂點', m.n, '布料', cl, '更正', ch, '邊界三角形', nt, '邊界頂點', nb, '補面頂點', nsd, 'KB', (fs.statSync(f).size / 1024 | 0));
 }
