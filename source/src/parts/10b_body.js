@@ -1,5 +1,5 @@
 // ================= 身體碰撞：先看到人就繞開、真的碰到就頂住不穿過去，手臂也不會插進別人身體 =================
-const TORSO = 0.168, _sg = { d: 0, x: 0, y: 0, z: 0 };   // 軀幹膠囊半徑（骨架單位）：骨盆到脖子
+const TORSO = 0.152, _sg = { d: 0, x: 0, y: 0, z: 0 };   // 軀幹膠囊半徑（骨架單位）：骨盆到脖子
 // 兩段線段最近距離；_sg.xyz＝從第二段指向第一段的向量
 function segGap(P, a, b, M, c, d) {
   a *= 3; b *= 3; c *= 3; d *= 3; const ux = P[b] - P[a], uy = P[b+1] - P[a+1], uz = P[b+2] - P[a+2], vx = M[d] - M[c], vy = M[d+1] - M[c+1], vz = M[d+2] - M[c+2], rx = P[a] - M[c], ry = P[a+1] - M[c+1], rz = P[a+2] - M[c+2];
@@ -20,16 +20,8 @@ function avoid(p, g) {
 }
 // 被衝過來的人頂到：自己往後退一兩步
 function shoved(p, x, z, v) { if (p.action || airborne(p) || p === ball.holder) return; p.shoveT = 0.24; p.shoveX = x * v; p.shoveZ = z * v; }
-// 碰撞發生在蒙皮之後。把本格修正量同步到關節和骨架，下一對碰撞也看得到更新的位置。
-function separateBody(p, dx, dz) {
-  if (!dx && !dz) return;
-  shift(p, dx, dz);
-  const b = p.A.body, P = b.P, M = b.sk.data, ball = p.A.bl;
-  for (let i = 0; i < P.length; i += 3) { P[i] += dx; P[i+2] += dz; }
-  for (let i = 0; i < RBN; i += 16) { M[i+12] += dx; M[i+14] += dz; }
-  if (ball.on && !ball.fly && !(p.dunk && p.A.fixU > 0)) { ball.x += dx; ball.z += dz; }
-}
-// 每一格：兩兩檢查身體有沒有疊到，疊到就沿著接觸方向推開；衝得快的停下來、站著的往後退，空中的人也算
+// 每一格：兩兩檢查身體有沒有疊到，疊到就沿著接觸方向推開；衝得快的停下來、站著的往後退，空中的人也算。
+// 拿著球站定（只能用軸心腳轉身）的人幾乎不會被擠動——貼上來的防守者自己退開；不然他被一路擠著走，軸心腳就得離地，看起來像走步
 function bodies(dt) {
   S.chargeCD -= dt; const n = players.length;
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
@@ -38,13 +30,14 @@ function bodies(dt) {
     let nx = dx / (d || 1), nz = dz / (d || 1); if (deep > 0 && deep >= circ) { const h = hyp(_sg.x, _sg.z); if (h > 0.035) { nx = _sg.x / h; nz = _sg.z / h; } } if (d < 1e-3) { nx = 1; nz = 0; }
     if (circ > 0 && S.phase === 'live' && S.chargeCD < 0 && a.team !== b.team && contactFoul(a, b, nx, nz)) continue;
     const fa = !!(a.A.an.act && a.action !== 'pickup'), fb = !!(b.A.an.act && b.action !== 'pickup'); let wa = pa ? 0 : pb ? 1 : a.post && a.team !== b.team ? 0.2 : b.post && a.team !== b.team ? 0.8 : fa && !fb ? 0.24 : fb && !fa ? 0.76 : 0.5; if (a.screening && !b.screening) wa = 0.12; else if (b.screening && !a.screening) wa = 0.88;
-    const va = (a.vel.x * nx + a.vel.z * nz), vb = -(b.vel.x * nx + b.vel.z * nz), cl = Math.max(0, va) + Math.max(0, vb), ov = Math.min(pen, (2.2 + Math.min(5, pen * 24) + cl * 0.35) * dt); separateBody(a, -nx * ov * wa, -nz * ov * wa); separateBody(b, nx * ov * (1 - wa), nz * ov * (1 - wa)); a.A.an.pushT = b.A.an.pushT = 0.12;
+    { const ha = a === ball.holder && a.A.an.pvOn && !a.action && !a.drib, hb = b === ball.holder && b.A.an.pvOn && !b.action && !b.drib; if (ha && !hb) wa = Math.min(wa, 0.12); else if (hb && !ha) wa = Math.max(wa, 0.88); }
+    const va = (a.vel.x * nx + a.vel.z * nz), vb = -(b.vel.x * nx + b.vel.z * nz), cl = Math.max(0, va) + Math.max(0, vb), ov = Math.min(pen, (2.2 + Math.min(5, pen * 24) + cl * 0.35) * dt); shift(a, -nx * ov * wa, -nz * ov * wa); shift(b, nx * ov * (1 - wa), nz * ov * (1 - wa)); a.A.an.pushT = b.A.an.pushT = 0.12;
     // 往對方衝的速度被身體擋掉
     for (const [p, v, s] of [[a, va, 1], [b, vb, -1]]) if (v > 0 && !p.A.an.act) { const m = p.A.an.sim, c = v * (p.screening ? 0.2 : 0.55) * Math.min(1, dt * 20); m.vx -= nx * s * c; m.vz -= nz * s * c; }
     for (const [p, v, s] of [[a, va, 1], [b, vb, -1]]) { const A = p.A.an.act; if (A && A.tgt && A.tgt.x != null && p.action !== 'dunk' && p.action !== 'pickup') { A.tgt.x -= nx * s * ov * 0.6; A.tgt.z -= nz * s * ov * 0.6; } }
     if (S.phase === 'live' && pen > 0.03 && cl > 1.2) { if (fa && !fb) shoved(b, nx, nz, 1.3 + cl * 0.3); else if (fb && !fa) shoved(a, -nx, -nz, 1.3 + cl * 0.3); if (cl > 3 && (a.bumpS || 0) < S.gameT) { a.bumpS = b.bumpS = S.gameT + 0.7; sfx.bump && sfx.bump(clamp(cl / 7, 0.2, 0.7)); } }
   }
-  for (const p of players) { if (!p.A) continue; const N = p.A.near || (p.A.near = []); N.length = 0; if (!solid(p)) continue; for (const q of players) if (q !== p && solid(q) && hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.5) N.push(q.A); }
+  for (const p of players) { if (!p.A) continue; const N = p.A.near || (p.A.near = []); N.length = 0; if (!solid(p)) continue; for (const q of players) if (q !== p && solid(q) && hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.3) N.push(q.A); }
 }
 // 帶球撞人、阻擋犯規
 function contactFoul(a, b, nx, nz) {

@@ -7,7 +7,7 @@ function inkLoad() { if (inkTry) return; inkTry = true; get('ink.webp', 1).then(
 function inkWarm() { try { const p = players.find(q => q.A); if (p && stage) inkBody(p, true); } catch (e) { console.warn(e); } }
 // 這球會不會進，起飛後就先決定好；會進的才放慢鏡頭
 function cineQueue(p) { if (CIN.p && CIN.p.action !== 'hang' && CIN.st === 'back') cineEnd(); if (!INKON || !INKER || CIN.p || SET.quality === 'low' && Math.random() < 0.5 || !['live', 'practice', 'contestD'].includes(S.phase)) return; Object.assign(CIN, { p, st: 'wait', t: 0, T: 0, skip: false, cover: false, tr: [], act: p.A.an.act, full: p.team === 0 || Math.random() < 0.5 }); }
-function cineEnd() { const p = CIN.p; CIN.p = null; CIN.st = ''; CIN.need = 0; CIN.cover = false; CIN.tr.length = 0; document.body.classList.remove('ink'); CAM.cut = true; if (p) for (const q of players) inkMark(q, 0); sfx.hush(0); }
+function cineEnd() { const p = CIN.p; CIN.p = null; CIN.st = ''; CIN.cover = false; CIN.tr.length = 0; document.body.classList.remove('ink'); CAM.cut = true; if (p) for (const q of players) inkMark(q, 0); sfx.hush(0); }
 function dunkWill(p) { // 先算好這個灌籃會不會進
   const dk = p.dunk; if (p.forceMake != null) return p.forceMake; if (dk && dk.mk != null) return dk.mk; const d = hyp(p.pos.x - basketX(p.team), p.pos.z), cd = contest(p)[1]; let q = shotProb(p, d, cd, false, 'dunk'); if (p.team === 1) q += (D().ai - 1) * 0.4 * (1 - openness(cd)); const r = Math.random() < clamp(q, 0.02, 0.99); if (dk) dk.mk = r; else p.forceMake = r; return r; }   // 記在這一次灌籃上：動作被打斷時不會變成下一次出手的結果
 const TRJ = [BN.LHand, BN.RHand, BN.LFoot, BN.RFoot, BN.Hips, BN.Head, BN.LLeg, BN.RLeg];
@@ -16,14 +16,7 @@ function cineRec() { const P = CIN.p.A.body.P, f = new Float32Array(TRJ.length *
 function cineStep(dt) {
   const C = CIN, p = C.p; if (!p || S.paused) return dt; const an = p.A.an, act = an.act; C.T += dt; C.t += dt; if (C.skip || !p.A || !p.onCourt || !['live', 'practice', 'contestD', 'dead', 'ft'].includes(S.phase)) { cineEnd(); return dt; } const ok = p.action === 'dunk' && act === C.act || p.action === 'hang';
   if (C.st === 'wait') { if (!ok || C.T > 3) { cineEnd(); return dt; } if (act.ev.off != null && an.f > act.ev.off - 3) cineRec(); if (an.f < act.ev.rel - 8.5) return dt; if (!dunkWill(p)) { cineEnd(); return dt; } C.st = 'rise'; C.t = 0; cineShot(p); sfx.whoosh(); document.body.classList.add('ink'); return dt * 0.45; }
-  if (C.st === 'rise') {
-    cineRec();
-    // 在持球手伸展、球已經高過籃圈的下壓階段定格。掛框是下一個動作。
-    const dk = p.dunk, r = dk && dk.rim;
-    if (p.action === 'dunk' && r && ball.holder === p && p.A.fixU >= .75 &&
-        ball.pos.y >= RIM_H + BALL_R && hyp(ball.pos.x-r.x,ball.pos.z-r.z) < RIM_R && extendedArms(p)) {
-      frameDunk(p);
-       C.st = 'ink1'; C.t = 0; S.slowmo = 0; S.shake = 0; p.face && p.face.play(C.fx = pick(['roar', 'roar', 'roar', 'scream', 'yell']), 2.2, 9, 0.001); sfx.ink(); sfx.hush(0.75); buzz(90); C.need = 1; return 0; } if (!ok || p.action === 'hang' || C.t > 1.6) { cineEnd(); return dt; } return dt * 0.45; }
+  if (C.st === 'rise') { cineRec(); if (p.action === 'hang') { C.st = 'ink1'; C.t = 0; S.slowmo = 0; S.shake = 0; p.face && p.face.play(C.fx = pick(['roar', 'roar', 'roar', 'scream', 'yell']), 2.2, 9, 0.001); sfx.ink(); sfx.hush(0.75); buzz(90); C.need = 1; return 0; } if (!ok || C.t > 1.6) { cineEnd(); return dt; } return dt * 0.45; }
   if (C.st === 'ink1') { if (C.t > (C.full ? 0.50 : 0.36)) { C.t = 0; if (C.full) { C.st = 'ink2'; C.need = 2; } else { C.st = 'back'; sfx.hush(0); sfx.cheer(1); } } return 0; }
   if (C.st === 'ink2') { if (C.t > 0.48) { C.st = 'back'; C.t = 0; sfx.hush(0); sfx.cheer(1); } return 0; }
   if (C.st === 'back') { if (C.t < 0.05) S.shake = 0.3; if (C.t > 1.7 || (p.action !== 'hang' && C.t > 0.7)) { cineEnd(); return dt; } return dt * lerp(0.4, 1, smooth(0.3, 1.0, C.t)); }
@@ -35,70 +28,25 @@ function cineShot(p) { // 挑角度：底線低角度正面、側面低角度；
   let best = null, bs = 1e9; const hx = rim.x + g[0] * 0.3, hz = rim.z + g[1] * 0.3; for (const c of L) { let v = c.w + rand(0, 0.45); if (Math.abs(c.x) > HX + 1.4) v += 1.5; for (const q of [...players, ...refs]) { if (q === p || !q.A) continue; const ax = hx - c.x, az = hz - c.z, l2 = ax * ax + az * az, t = clamp(((q.pos.x - c.x) * ax + (q.pos.z - c.z) * az) / l2, 0, 1), e = hyp(q.pos.x - c.x - ax * t, q.pos.z - c.z - az * t); if (t < 0.85) v += Math.max(0, 0.75 - e) * 3 * (1.1 - t * 0.6); } if (c.x * s > BOARD_X + 2.2 && c.y > 1.2) v += 1; if (v < bs) { bs = v; best = c; } }
   Object.assign(CIN, { fc: null, fs: 0, shot: best, sway: Math.random() < 0.5 ? 1 : -1, seed: Math.random() * 50, look: null });
 }
-// 以肩、肘、腕檢查持球側，雙手灌籃要兩邊都已伸展。
-function extendedArms(p) {
-  const { hand, two } = p.dunk, P = p.A.body.P;
-  const straight = k => {
-    const e = V3().fromArray(P, (k+1)*3);
-    const arm = V3().fromArray(P, k*3).sub(e), forearm = V3().fromArray(P, (k+2)*3).sub(e);
-    return arm.angleTo(forearm) >= 145 * D2R;
-  };
-  return two ? straight(BN.LArm) && straight(BN.RArm) : straight(hand ? BN.RArm : BN.LArm);
-}
-// 沿著扣球方向的側面構圖。比較投影後的前臂長度、頭與網的間隔，避免手肘指向鏡頭。
-function frameDunk(p) {
-  const {rim,dir,hand,two} = p.dunk, P = p.A.body.P;
-  const pos = k => V3().fromArray(P, k*3);
-  const head = pos(BN.Head), v = head.clone().sub(rim); v.y = 0;
-  if (v.length() < .18) v.copy(dir);
-  v.normalize();
-  const eyes = V3(0,0,1).applyQuaternion(new THREE.Quaternion().fromArray(p.A.body.D, BN.Head*4));
-  let best = -Infinity;
-  for (const sd of [-1,1]) for (const angle of (two ? [1.4,1.8,2.08,2.29,2.43] : [1.25,1.55,1.83,2.08])) {
-    const ray = v.clone().applyAxisAngle(V3(0,1,0),angle*sd);
-    const right = V3(ray.z,0,-ray.x);
-    const projected = vec => hyp(vec.dot(right),vec.y);
-    let score = Math.min(.62, Math.abs(head.clone().sub(rim).dot(right)))*4 + eyes.dot(ray)*.33;
-    for (const k of two ? [BN.LArm, BN.RArm] : [hand ? BN.RArm : BN.LArm]) {
-      const sh = pos(k), el = pos(k+1), wr = pos(k+2);
-      score += 2.8*projected(wr.clone().sub(sh)) + projected(wr.clone().sub(el));
-      score += .5*sh.clone().sub(head).dot(ray);
-    }
-    if (two) {
-      const hands = pos(BN.LHand).sub(pos(BN.RHand));
-      score += projected(hands)*6 + eyes.dot(ray)*1.45;
-      for (const k of [BN.LForeArm, BN.RForeArm]) {
-        const elbow = pos(k).sub(head);
-        score += 2.4*Math.min(.18, Math.abs(elbow.dot(right)));
-      }
-    }
-    if (score > best) {
-      best = score;
-      CIN.shot = { k:'finish', x:rim.x+ray.x*3.35, y:2.42, z:rim.z+ray.z*3.35 };
-      CIN.look = null; CIN.sway = sd;
-    }
-  }
-}
 const _in = V3(), _in2 = V3(), _in3 = V3();
 const FITJ = [BN.Head, BN.LHand, BN.RHand, BN.LFoot, BN.RFoot, BN.LLeg, BN.RLeg, BN.LToe, BN.RToe, BN.Hips], _fm = new THREE.Matrix4(), _fr = V3(), _fu2 = V3(), _ff = V3();
 // 把整個人和籃框剛好裝進畫面：回傳畫面中心要偏多少、需要多高的視角（都用 tan）
 function cineFit(P, rim) {
   _fm.copy(camera.matrixWorld).invert(); let y0 = 9, y1 = -9, x0 = 9, x1 = -9; const add = (x, y, z) => { _in.set(x, y, z).applyMatrix4(_fm); const d = Math.max(0.3, -_in.z), a = _in.x / d, b = _in.y / d; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); };
-  add(ball.pos.x, ball.pos.y + BALL_R, ball.pos.z);
   for (const j of FITJ) add(P[j * 3], P[j * 3 + 1] + (j === BN.Head ? 0.17 : 0), P[j * 3 + 2]); for (const a of [0, 1.57, 3.14, 4.71]) add(rim.x + Math.cos(a) * RIM_R, rim.y + 0.05, rim.z + Math.sin(a) * RIM_R); const asp = innerWidth / innerHeight; return [(x0 + x1) / 2, (y0 + y1) / 2, Math.max(y1 - y0, (x1 - x0) / asp * 1.25)];
 }
 function cineCam() {
   const C = CIN, p = C.p; if (!p || C.st === 'wait') return false; const P = p.A.body.P, c = C.shot, rim = p.dunk ? p.dunk.rim : C.rim; C.rim = rim; if (C.st === 'ink2') { faceCam(p); return true; }
   const k = C.st === 'rise' ? smooth(0, 0.6, C.t) : 1, bk = C.st === 'back' ? C.t : 0, first = !C.look, dx = c.x - rim.x, dz = c.z - rim.z, a = (bk * 0.10 - (1 - k) * 0.12) * C.sway, cs = Math.cos(a), sn = Math.sin(a), r = 1 + (1 - k) * 0.12 + bk * 0.03; if (first) C.look = V3(rim.x, 2.3, rim.z); camera.position.set(rim.x + (dx * cs - dz * sn) * r, c.y + bk * 0.05, rim.z + (dx * sn + dz * cs) * r); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; }
   const tilt = 0.14 * C.sway * (C.st === 'back' ? 1 - smooth(0.2, 1.1, bk) : k), aim = () => { _ff.copy(C.look).sub(camera.position).normalize(); _in3.set(_ff.z, 0, -_ff.x).normalize(); camera.up.set(_in3.x * tilt, 1, _in3.z * tilt).normalize(); camera.lookAt(C.look); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); };
-  aim(); const sn_ = C.st === 'rise' && !first ? 1 - Math.exp(-realDt * 7) : C.st === 'back' ? 1 - Math.exp(-realDt * 6) : 1; for (let i = 0; i < (sn_ === 1 ? 3 : 1); i++) { const F = cineFit(P, rim), D_ = camera.position.distanceTo(C.look); _fr.set(1, 0, 0).applyQuaternion(camera.quaternion); _fu2.set(0, 1, 0).applyQuaternion(camera.quaternion); C.look.addScaledVector(_fr, F[0] * D_ * sn_).addScaledVector(_fu2, F[1] * D_ * sn_); const h = clamp(F[2] * (C.st === 'ink1' ? 1.23 : 1.22 + (1 - k) * 0.12), 0.5, 1.5); C.fh = first && !i ? h : lerp(C.fh, h, sn_); aim(); }
+  aim(); const sn_ = C.st === 'rise' && !first ? 1 - Math.exp(-realDt * 7) : C.st === 'back' ? 1 - Math.exp(-realDt * 6) : 1; for (let i = 0; i < (sn_ === 1 ? 3 : 1); i++) { const F = cineFit(P, rim), D_ = camera.position.distanceTo(C.look); _fr.set(1, 0, 0).applyQuaternion(camera.quaternion); _fu2.set(0, 1, 0).applyQuaternion(camera.quaternion); C.look.addScaledVector(_fr, F[0] * D_ * sn_).addScaledVector(_fu2, F[1] * D_ * sn_); const h = clamp(F[2] * (C.st === 'ink1' ? 1.10 : 1.22 + (1 - k) * 0.12), 0.5, 1.5); C.fh = first && !i ? h : lerp(C.fh, h, sn_); aim(); }
   const v = clamp(2 * Math.atan(C.fh / 2) / D2R, 20, 74), asp = innerWidth / Math.max(1, innerHeight); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } CAM.cut = true; return true;
 }
 // 臉部特寫：在胸口前方挑一個沒被手臂擋住的角度；頭轉過來對著鏡頭大吼（只有這張畫會這樣，畫完馬上還原）
 function faceCam(p) {
   const C = CIN, D_ = p.A.body.D, P = p.A.body.P, h = BN.Head, o = BN.UpperChest * 4; headOf(p, _hd);
-  if (!C.fc) { _in.set(0, 0, 1).applyQuaternion(_q0.set(D_[o], D_[o + 1], D_[o + 2], D_[o + 3])); const y0 = Math.atan2(_in.x, _in.z); let bs = -1e9; for (const az of [0.45, -0.45, 0.25, -0.25, 0.7, -0.7, 0, 1.0, -1.0, 1.35, -1.35]) for (const el of [-0.12, -0.30, 0.05, 0.22]) { const y = y0 + az; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); let c = 9; for (const [a, b] of [[BN.LArm, BN.LForeArm], [BN.LForeArm, BN.LHand], [BN.RArm, BN.RForeArm], [BN.RForeArm, BN.RHand]]) for (let u = 0; u <= 1.25; u += 0.25) { const x = lerp(P[a * 3], P[b * 3], u) - _hd.x, yy = lerp(P[a * 3 + 1], P[b * 3 + 1], u) - _hd.y, z = lerp(P[a * 3 + 2], P[b * 3 + 2], u) - _hd.z, t = x * _in.x + yy * _in.y + z * _in.z; if (t > 0.0 && t < 1.1) c = Math.min(c, hyp(x - _in.x * t, yy - _in.y * t, z - _in.z * t) / (0.3 + 0.7 * (1 - t / 1.78))); } const s = Math.min(c, 0.32) * 7 - Math.abs(Math.abs(az) - 0.4) * 0.5 - Math.abs(el + 0.12) * 0.7 + (az * C.sway > 0 ? 0.04 : 0); if (s > bs) { bs = s; C.fc = [y, el, az]; } } C.fs = Math.sign(C.fc[2]) || 1; }
-  const [y, el] = C.fc, u = C.t / 0.48, d = lerp(1.85, 1.71, u), sd = C.fs; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); _in2.set(_in.z, 0, -_in.x).normalize(); camera.position.set(_hd.x + _in.x * d, _hd.y + _in.y * d, _hd.z + _in.z * d); camera.up.set(_in2.x * 0.16 * sd, 1, _in2.z * 0.16 * sd).normalize(); camera.lookAt(_in3.set(_hd.x, _hd.y - .046, _hd.z)); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); setFov(.39, d, p.dunk?.two ? .56 : .51); CAM.cut = true;
+  if (!C.fc) { _in.set(0, 0, 1).applyQuaternion(_q0.set(D_[o], D_[o + 1], D_[o + 2], D_[o + 3])); const y0 = Math.atan2(_in.x, _in.z); let bs = -1e9; for (const az of [0.45, -0.45, 0.25, -0.25, 0.7, -0.7, 0, 1.0, -1.0, 1.35, -1.35]) for (const el of [-0.12, -0.30, 0.05, 0.22]) { const y = y0 + az; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); let c = 9; for (const [a, b] of [[BN.LArm, BN.LForeArm], [BN.LForeArm, BN.LHand], [BN.RArm, BN.RForeArm], [BN.RForeArm, BN.RHand]]) for (let u = 0; u <= 1.25; u += 0.25) { const x = lerp(P[a * 3], P[b * 3], u) - _hd.x, yy = lerp(P[a * 3 + 1], P[b * 3 + 1], u) - _hd.y, z = lerp(P[a * 3 + 2], P[b * 3 + 2], u) - _hd.z, t = x * _in.x + yy * _in.y + z * _in.z; if (t > 0.0 && t < 1.1) c = Math.min(c, hyp(x - _in.x * t, yy - _in.y * t, z - _in.z * t) / (0.3 + 0.7 * (1 - t / 1.05))); } const s = Math.min(c, 0.32) * 7 - Math.abs(Math.abs(az) - 0.4) * 0.5 - Math.abs(el + 0.12) * 0.7 + (az * C.sway > 0 ? 0.04 : 0); if (s > bs) { bs = s; C.fc = [y, el, az]; } } C.fs = Math.sign(C.fc[2]) || 1; }
+  const [y, el] = C.fc, u = C.t / 0.48, d = lerp(1.05, 0.97, u), sd = C.fs; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); _in2.set(_in.z, 0, -_in.x).normalize(); camera.position.set(_hd.x + _in.x * d, _hd.y + _in.y * d, _hd.z + _in.z * d); camera.up.set(_in2.x * 0.16 * sd, 1, _in2.z * 0.16 * sd).normalize(); camera.lookAt(_in3.set(_hd.x, _hd.y - 0.025, _hd.z)); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); setFov(0.3, d, 0.42); CAM.cut = true;
 }
 // 頭轉向鏡頭（留 20 度左右的側臉）：回傳還原用的函式
 const _m0 = new THREE.Matrix4();
@@ -113,33 +61,24 @@ function inkMark(q, v) { if (!q.A) return; const m0 = q.A.body.mat, u = m0 && m0
 const _lp0 = V3(), _lk = V3();
 function inkLight(on, bk) { // 作畫時換成強烈的側光，肌肉和五官的明暗才分明
   const L = stage.lights; if (!on) { L.hemi.intensity = bk[0]; L.key.intensity = bk[1]; L.back.intensity = bk[2]; L.side.intensity = bk[3]; scene.environmentIntensity = bk[4]; L.key.shadow.intensity = bk[5]; L.key.position.copy(bk[6]); L.key.target.position.copy(bk[7]); L.key.target.updateMatrixWorld(); L.back.position.copy(bk[8]); L.back.target.position.copy(bk[9]); L.back.target.updateMatrixWorld(); return; }
-  const b = [L.hemi.intensity, L.key.intensity, L.back.intensity, L.side.intensity, scene.environmentIntensity, L.key.shadow.intensity, L.key.position.clone(), L.key.target.position.clone(), L.back.position.clone(), L.back.target.position.clone()], sd = CIN.sway || 1; L.hemi.intensity = CIN.st === 'ink2' ? .31 : .21; L.side.intensity = 0; scene.environmentIntensity = 0.10; L.key.intensity = 4.4; L.back.intensity = 1.5; L.key.shadow.intensity = 0; _lp0.set(0.95 * sd, 0.70, 0.32).applyQuaternion(camera.quaternion).multiplyScalar(12); _lk.copy(CIN.look || camera.position); L.key.position.copy(_lk).add(_lp0); L.key.target.position.copy(_lk); L.key.updateMatrixWorld(); L.key.target.updateMatrixWorld(); _lp0.set(-1.0 * sd, 0.35, -0.75).applyQuaternion(camera.quaternion).multiplyScalar(12); L.back.position.copy(_lk).add(_lp0); L.back.target.position.copy(_lk); L.back.updateMatrixWorld(); L.back.target.updateMatrixWorld(); return b;
+  const b = [L.hemi.intensity, L.key.intensity, L.back.intensity, L.side.intensity, scene.environmentIntensity, L.key.shadow.intensity, L.key.position.clone(), L.key.target.position.clone(), L.back.position.clone(), L.back.target.position.clone()], sd = CIN.sway || 1; L.hemi.intensity = 0.10; L.side.intensity = 0; scene.environmentIntensity = 0.10; L.key.intensity = 4.4; L.back.intensity = 1.5; L.key.shadow.intensity = 0; _lp0.set(0.95 * sd, 0.70, 0.32).applyQuaternion(camera.quaternion).multiplyScalar(12); _lk.copy(CIN.look || camera.position); L.key.position.copy(_lk).add(_lp0); L.key.target.position.copy(_lk); L.key.updateMatrixWorld(); L.key.target.updateMatrixWorld(); _lp0.set(-1.0 * sd, 0.35, -0.75).applyQuaternion(camera.quaternion).multiplyScalar(12); L.back.position.copy(_lk).add(_lp0); L.back.target.position.copy(_lk); L.back.updateMatrixWorld(); L.back.target.updateMatrixWorld(); return b;
 }
 const scr = (x, y, z, asp) => { _in.set(x, y, z).project(camera); return [(_in.x + 1) / 2 * asp, (_in.y + 1) / 2]; };
 function inkBody(p, warm) {
-  const C = CIN, asp = innerWidth / innerHeight, P = p.A.body.P, sd = C.sway || 1, sc = C.seed || 1; for (const q of players) inkMark(q, q === p ? 3 : !warm && q.team !== p.team && q.A && hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 2.4 ? 2 : 0); const bm = ballMesh.material.userData.ink; ballMesh.layers.enable(5); if (bm) bm.value = 1; stage.ink.value = 1; ballMesh.position.copy(ball.pos); const rim = p.dunk ? p.dunk.rim : V3(BASKET_X, RIM_H, 0), R = scr(rim.x, rim.y, rim.z, asp), H = scr(P[0], P[1], P[2], asp), U = BN.UpperChest * 3, Ch = scr(P[U], P[U + 1], P[U + 2], asp), T = C.tr, rr = k => { const x = Math.sin((sc + k) * 127.1) * 43758.5; return x - Math.floor(x); };
+  const C = CIN, asp = innerWidth / innerHeight, P = p.A.body.P, sd = C.sway || 1, sc = C.seed || 1; for (const q of players) inkMark(q, q === p ? 1 : !warm && q.team !== p.team && q.A && hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 2.4 ? 2 : 0); const bm = ballMesh.material.userData.ink; ballMesh.layers.enable(5); if (bm) bm.value = 1; stage.ink.value = 1; ballMesh.position.copy(ball.pos); const rim = p.dunk ? p.dunk.rim : V3(BASKET_X, RIM_H, 0), R = scr(rim.x, rim.y, rim.z, asp), H = scr(P[0], P[1], P[2], asp), U = BN.UpperChest * 3, Ch = scr(P[U], P[U + 1], P[U + 2], asp), T = C.tr, rr = k => { const x = Math.sin((sc + k) * 127.1) * 43758.5; return x - Math.floor(x); };
   const path = j => { const L = []; for (let i = T.length - 1; i >= 0; i -= 2) { const f = T[i], q = scr(f[j * 3], f[j * 3 + 1], f[j * 3 + 2], asp); if (!L.length || hyp(q[0] - L[L.length - 1][0], q[1] - L[L.length - 1][1]) > 0.012) L.push(q); } return L; }, n = T.length, f0 = n > 8 ? T[n - 8] : null, h0 = f0 ? scr(f0[12], f0[13], f0[14], asp) : [H[0], H[1] - 0.05], mv = [H[0] - h0[0], H[1] - h0[1]], ml = hyp(mv[0], mv[1]) || 1;
-  const id = INKER.shot(camera, { light: inkLight, imp: R, mv: [mv[0] / ml * 0.30, mv[1] / ml * 0.30], seed: sc, team: PALETTE[S.colors[p.team]].ui, ball: 0xd9481c, exposure: 1.35, fine: 0.55, marks: I => {
+  const id = INKER.shot(camera, { light: inkLight, imp: R, mv: [mv[0] / ml * 0.30, mv[1] / ml * 0.30], seed: sc, team: PALETTE[S.colors[p.team]].ui, ball: 0xd9481c, exposure: 1.1, fine: 0.70, marks: I => {
     I.stamp('wash', lerp(Ch[0], R[0], 0.3) + (rr(1) - 0.5) * 0.5, 0.52 + (rr(2) - 0.5) * 0.2, 2.1, 1.75, rr(3) * 6.28, 0, 0.42); I.stamp('wash', H[0] - sd * 0.45, H[1] - 0.12, 1.2, 1.0, rr(4) * 6.28, 0, 0.30);
-    const rs = 1.02 + rr(5) * 0.36; I.stamp('ring', lerp(Ch[0], R[0], 0.35), lerp(Ch[1], R[1], 0.25), rs, rs, rr(6) * 6.28, 0, 0.43, rr(7) < 0.5);
+    const rs = 1.02 + rr(5) * 0.36; I.stamp('ring', lerp(Ch[0], R[0], 0.35), lerp(Ch[1], R[1], 0.25), rs, rs, rr(6) * 6.28, 0, 0.92, rr(7) < 0.5);
     I.ribbon('s1', path(4), u => 0.24 * (1 - 0.35 * u), 0, 0.72); for (const [j, k, w] of [[2, 's0', 0.085], [3, 's2', 0.075], [6, 's1', 0.10], [7, 's1', 0.09]]) I.ribbon(k, path(j), u => w * (1.1 - 0.5 * u), 0, 0.88); for (const j of p.dunk && p.dunk.two ? [0, 1] : [p.dunk && p.dunk.hand === 0 ? 0 : 1]) I.ribbon('s0', path(j), u => 0.12 * (1.05 - 0.45 * u), 0, 0.95); I.ribbon('s2', path(8), u => 0.10 * (1 - 0.4 * u), 0, 0.9);
-    I.stamp('d2', R[0] + 0.02 * sd, R[1], .96, .82, rr(8) * 6.28, 0, .55); I.stamp('d0', R[0] - 0.12 * sd, R[1] + 0.10, .54, .46, rr(9) * 6.28, 0, .62); I.stamp('d1', H[0] - sd * 0.32, H[1] - 0.30, 0.55, 0.48, rr(10) * 6.28, 0, 0.85);
+    I.stamp('d2', R[0] + 0.02 * sd, R[1], 1.15, 1.0, rr(8) * 6.28, 0, 0.95); I.stamp('d0', R[0] - 0.12 * sd, R[1] + 0.10, 0.62, 0.55, rr(9) * 6.28, 0, 0.9); I.stamp('d1', H[0] - sd * 0.32, H[1] - 0.30, 0.55, 0.48, rr(10) * 6.28, 0, 0.85);
     for (let i = 0; i < 3; i++) { const a = rr(20 + i) * 6.28, r = 0.52 + rr(30 + i) * 0.4, x = lerp(Ch[0], R[0], 0.5) + Math.cos(a) * r * 1.3, y = 0.5 + Math.sin(a) * r * 0.62, z = 0.16 + rr(40 + i) * 0.22; I.stamp(['d1', 'd3', 'd2'][i], x, y, z * 1.14, z, a, 1, 0.92); } } });
   ballMesh.layers.disable(5); if (bm) bm.value = 0; stage.ink.value = 0; for (const q of players) inkMark(q, 0); return id;
 }
 function inkFace(p) {
-  const back = faceTurn(p), E = p.face && p.face.E, saved = E && E.map(v => v.clone()); if (E) { E[2].x = CIN.fx === 'yell' ? .91 : 1.16; E[0].x = E[0].y = 0; E[3].x = -0.3 * CIN.fs; E[3].y = 0.05; E[0].z = .15; E[1].x = -.75; E[1].y = .18; E[4].x = .8; E[4].y = .50; E[5].w = 1; } faceCam(p); const C = CIN, asp = innerWidth / innerHeight, sd = C.fs || 1, sc = C.seed + 9, rr = k => { const x = Math.sin((sc + k) * 127.1) * 43758.5; return x - Math.floor(x); }, hoop = stage.hoops[p.dunk && p.dunk.rim.x < 0 ? 0 : 1]; for (const q of players) inkMark(q, q === p ? 3 : 0); hoop.g.visible = false; stage.hoops[0].g.visible = false; stage.hoops[1].g.visible = false; headOf(p, _hd); const H = scr(_hd.x, _hd.y, _hd.z, asp);
-  const id = INKER.shot(camera, { light: inkLight, imp: [H[0] + sd * 0.3, 0.2], mv: [sd * 0.2, 0.05], seed: sc, face: 1, team: PALETTE[S.colors[p.team]].ui, exposure: 1.40, fine: 0.56, marks: I => {
-    // 大筆從肩後帶過，另一側保留宣紙空間。
-    const x = a => asp*.5 + sd*a;
-    I.stamp('wash', x(.46), .45, 1.35, 1.58, rr(1)*6.28, 0, .37);
-    I.stamp('wash', x(-.65), .82, 1.34, .86, rr(2)*6.28, 0, .27);
-    I.ribbon('s1', [[x(.2),.08],[x(.44),.245],[x(.73),.56],[x(.87),.74],[x(1.15),.90]],
-      t => .048 + .28*(1.-t)*Math.sin(.6+2.2*t), 0, .87);
-    I.stamp('d2', x(.69), .49, .60, .72, rr(3)*6.28, 0, .78);
-    I.stamp('d3', x(-.51), .2, .28, .43, rr(4)*6.28, 0, .74);
-  } });
-  stage.hoops[0].g.visible = stage.hoops[1].g.visible = true; for (const q of players) inkMark(q, 0); back(); if (E) E.forEach((v, i) => v.copy(saved[i])); return id;
+  const back = faceTurn(p), E = p.face && p.face.E; if (E) { E[2].x = CIN.fx === 'yell' ? 1.25 : 1.55; E[0].x = E[0].y = 0; E[3].x = -0.3 * CIN.fs; E[3].y = 0.05; } faceCam(p); const C = CIN, asp = innerWidth / innerHeight, sd = C.fs || 1, sc = C.seed + 9, rr = k => { const x = Math.sin((sc + k) * 127.1) * 43758.5; return x - Math.floor(x); }, hoop = stage.hoops[p.dunk && p.dunk.rim.x < 0 ? 0 : 1]; for (const q of players) inkMark(q, q === p ? 1 : 0); hoop.g.visible = false; stage.hoops[0].g.visible = false; stage.hoops[1].g.visible = false; headOf(p, _hd); const H = scr(_hd.x, _hd.y, _hd.z, asp);
+  const id = INKER.shot(camera, { light: inkLight, imp: [H[0] + sd * 0.3, 0.2], mv: [sd * 0.2, 0.05], seed: sc, face: 1, team: PALETTE[S.colors[p.team]].ui, exposure: 1.45, fine: 0.85, marks: I => { I.stamp('wash', asp * 0.5 - sd * 0.35, 0.55, 2.6, 2.1, rr(1) * 6.28, 0, 0.5); const a = (0.35 + rr(2) * 0.3) * sd, L = k => { const c = Math.cos(a), s = Math.sin(a), q = []; for (let i = 0; i <= 8; i++) { const t = (i / 8 - 0.5) * asp * 1.15; q.push([asp / 2 + c * t - s * k, 0.52 + s * t + c * k + Math.sin(i / 8 * 3.1) * 0.05]); } return sd > 0 ? q : q.reverse(); }; I.ribbon('s1', L(0.20), () => 0.46, 0, 0.95); I.ribbon('s0', L(-0.22), u => 0.34 - 0.1 * u, 0, 0.95); I.stamp('d2', asp * (0.5 - sd * 0.33), 0.66, 1.0, 0.86, rr(4) * 6.28, 0, 0.95); I.stamp('d0', asp * (0.5 + sd * 0.40), 0.24, 0.8, 0.7, rr(5) * 6.28, 0, 0.9); I.stamp('d1', asp * (0.5 - sd * 0.30), 0.16, 0.34, 0.3, rr(6) * 6.28, 1, 0.92); I.stamp('d3', asp * (0.5 + sd * 0.34), 0.86, 0.26, 0.23, rr(7) * 6.28, 1, 0.92); } });
+  stage.hoops[0].g.visible = stage.hoops[1].g.visible = true; for (const q of players) inkMark(q, 0); back(); return id;
 }
 // 畫面最後一步：該作畫時作畫，再把水墨蓋上去
 function cineDraw() {

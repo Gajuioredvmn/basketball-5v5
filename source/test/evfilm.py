@@ -1,51 +1,38 @@
-# 自然比賽中的事件特寫：python3 evfilm.py 種類 out.jpg [第幾次起=0] [張數=3] [前tick=36] [後tick=42] [每張格數=8] [距離=5.2] [種子=1]
-# 種類：pass catch steal block reb inbound tip out3(空檔三分手接球) guard(貼身防守) post screen move:<clip前綴> act:<action>
+# 自動比賽裡等某種事件發生，從那一格開始逐格拍那個球員   python3 evfilm.py 事件 輸出.jpg [張數=18] [每幾格一張=1] [第幾次事件=1] [種子=22]
+# 事件：catch（接到傳球）、dstart（持球→開始運球）、drib（跑動運球）、prel（傳球出手）、reb（搶到籃板）、shoot（投籃起手）、move（指定接球點的運球招式）、dunk、layup
+# 環境變數：SOLO=1 只畫那個人、FOV、LY（鏡頭看的高度）、CAM（0 前側 1 後側 2 正後 3 俯視）、COLS、SZ、PORT；PAGE=/basketball-5v5/index.html 可以拍上一個發佈版來對照
+import sys, os, json
 from play import *
-import os; DBG = os.environ.get('DBG')
-JS = r'''([kind,skip,count,pre,post,maxT])=>{
- const g=__g,S=g.S,ball=g.ball,N=56*16,buf=[],out=[];let seen=0,wait=-1,sub=null,lab='',prevSt=ball.state,prevH=ball.holder,ph0=S.phase;const st0=()=>g.players.map(p=>[p,{...p.st}]);let st=st0();
- const near=(p,f)=>g.players.filter(f).sort((a,b)=>Math.hypot(a.pos.x-p.pos.x,a.pos.z-p.pos.z)-Math.hypot(b.pos.x-p.pos.x,b.pos.z-p.pos.z))[0];
- const acts=new Map();
- for(let t=0;t<maxT;t++){
-  g.tick(1);if(S.phase==='intro')S.introT=99;if(S.phase==='replay'){S.replay.t=99;}
-  const L=[...g.players,...g.refs].filter(p=>p.A&&!p.hidden);const f={L,d:L.map(p=>{const A=p.A,a=A.an,c=g.db.clips[g.db.cid[Math.max(0,Math.min(g.db.N-1,Math.round(a.f)))]];return [A.mode,c&&c.n,Math.round(a.f-(c?c.s:0)),a.act?'A:'+a.act.name:'',a.ov?'O:'+(a.ov.c&&a.ov.c.n):'',A.rw[0].toFixed(1)+'/'+A.rw[1].toFixed(1),Math.hypot(p.vel.x,p.vel.z).toFixed(1),p.action||'',p.guard?'g':''].join(' ')}),b:ball.pos.toArray(),p:L.map(p=>[p.A.body.P[0],p.A.body.P[1],p.A.body.P[2]]),m:new Float32Array(L.length*N),ph:S.phase};L.forEach((p,i)=>f.m.set(p.A.body.sk.data.subarray(0,N),i*N));buf.push(f);if(buf.length>pre+post+4)buf.shift();
-  if(wait>=0){wait--;if(wait<0){out.push({fr:buf.slice(-(pre+post)),sub,lab});buf.length=0;if(out.length>=count)break;}prevSt=ball.state;prevH=ball.holder;ph0=S.phase;st=st0();for(const p of g.players)acts.set(p,p.A.an.act&&p.A.an.act.name||p.action);continue;}
-  let hit=null;const h=ball.holder;
-  if(kind==='pass'&&ball.state==='pass'&&prevSt==='held'&&prevH)hit=[[prevH],prevH.name+' '+(prevH.passKind||'')];
-  else if(kind==='catch'&&ball.state==='held'&&prevSt==='pass'&&h)hit=[[h],h.name];
-  else if(kind==='out3'&&ball.state==='held'&&prevSt==='pass'&&h&&S.phase==='live'&&S.fc){const d=near(h,q=>q.team!==h.team);const D=Math.hypot(d.pos.x-h.pos.x,d.pos.z-h.pos.z);if(D>2.6&&D<6)hit=[[h,d],h.name+' closeout '+D.toFixed(1)];}
-  else if(kind==='guard'&&S.phase==='live'&&S.fc&&h&&h.drib&&t%90===0){const d=near(h,q=>q.team!==h.team);if(Math.hypot(d.pos.x-h.pos.x,d.pos.z-h.pos.z)<1.8&&Math.hypot(h.vel.x,h.vel.z)>1.2)hit=[[h,d],h.name+' v '+d.name];}
-  else if(kind==='inbound'&&S.phase==='inbound'&&ph0!=='inbound'&&S.ib)hit=[[S.ib.thrower],S.ib.thrower.name];
-  else if(kind.startsWith('follow:')&&S.phase==='live'&&(kind.endsWith('x')||S.fc)&&t%60===0&&!g.ball.shot){const [,a,b]=kind.match(/follow:(\d)(\d)/);const p=g.teams[+a][+b];hit=[[p],p.name];}
-  else if(kind==='tip'&&S.phase==='live'&&ph0==='tipoff')hit=[[near({pos:{x:0,z:0}},q=>q.team===0),near({pos:{x:0,z:0}},q=>q.team===1)],'tip'];
-  else if(kind==='pnr'){const c=S.screen.find(c=>c&&c.stage==='hold'&&!c._f);if(c){c._f=1;hit=[[c.screener,c.handler],c.screener.name+' screen for '+c.handler.name+(c.pop?' pop':' roll')];}}
-  else if(kind==='offscr'){const c=S.off&&S.off.find(c=>c&&c.stage==='run'&&!c._f);if(c){c._f=1;hit=[[c.big,c.run],c.big.name+' off screen '+c.run.name];}}
-  else if(kind==='lob'){if(ball.state==='pass'&&ball.pass&&ball.pass.lob&&!ball.pass._f){ball.pass._f=1;hit=[[ball.pass.to,ball.pass.from],'lob '+ball.pass.from.name+' to '+ball.pass.to.name];}}
-  else if(kind==='post'){const p=g.players.find(p=>p.post&&acts.get(p)!=='post!');if(p)hit=[[p],p.name+' post'];}
-  else if(kind==='screen'){const p=g.players.find(p=>p.screen&&p.screen.set);if(p&&t%60===0)hit=[[p],p.name+' screen'];}
-  else for(const [p,o] of st){if(p.st!==o){for(const k of ['stl','blk','reb'])if(p.st[k]>o[k]){if((kind==='steal'&&k==='stl')||(kind==='block'&&k==='blk')||(kind==='reb'&&k==='reb'))hit=[kind==='block'&&prevSt?[p]:[p],p.name+' '+k+' '+(p.action||'')];}}}
-  if(!hit&&(kind.startsWith('move:')||kind.startsWith('act:'))){const w=kind.split(':')[1];for(const p of g.players){const a=kind[0]==='m'?(p.A.an.act&&p.A.an.act.name||''):(p.action||'');if(a&&a.startsWith(w)&&acts.get(p)!==(p.A.an.act&&p.A.an.act.name||p.action)){hit=[[p],p.name+' '+a];break;}}}
-  if(!hit&&kind.startsWith('ov:')){const w=kind.split(':')[1];for(const p of g.players){const o=p.A.an.ov&&p.A.an.ov.c&&p.A.an.ov.c.n||'';if(o.startsWith(w)&&p._ovs!==p.A.an.ov){hit=[[p],p.name+' '+o];p._ovs=p.A.an.ov;break;}}}
-  if(hit){if(seen++<skip){}else if(buf.length>=pre-2){sub=hit[0];lab=hit[1];wait=post;}}
-  prevSt=ball.state;prevH=ball.holder;ph0=S.phase;st=st0();for(const p of g.players)acts.set(p,p.A.an.act&&p.A.an.act.name||p.action);
- }
- window.EV=out;return out.map(o=>o.lab+' '+o.fr.length+' '+o.fr[0].ph);}'''
-SHOW = r'''([e,i,dist,ang,h])=>{const g=__g,E=EV[e],f=E.fr[Math.min(i,E.fr.length-1)],N=56*16;f.L.forEach((p,k)=>{p.A.body.sk.data.set(f.m.subarray(k*N,(k+1)*N));p.A.body.sk.boneTexture.needsUpdate=true;p.A.body.lod(0);p.A.body.group.visible=true;});for(const p of [...g.roster[0],...g.roster[1],...g.refs])if(p.A&&!f.L.includes(p)&&(p.onCourt||p.staff||Math.abs(p.pos.z)<8.5))p.A.body.group.visible=false;
- g.ball.pos.set(...f.b);g.ballMesh.position.set(...f.b);
- const c=g.camera;let x=0,z=0;for(const p of E.sub){const k=f.L.indexOf(p),j=Math.max(0,Math.min(i,E.fr.length-1)),A=E.fr[Math.max(0,j-12)],B=E.fr[Math.min(E.fr.length-1,j+12)],ka=A.L.indexOf(p),kb=B.L.indexOf(p);const P=[A,f,B].map((F,q)=>F.p[[ka,k,kb][q]]||f.p[k]);x+=(P[0][0]+P[1][0]+P[2][0])/3;z+=(P[0][2]+P[1][2]+P[2][2])/3;}x/=E.sub.length;z/=E.sub.length;
- const s=Math.sign(x)||1,a=ang*Math.PI/180;const cx=x+Math.sin(a)*dist*-s,cz=z+Math.cos(a)*dist;c.position.set(cx,h,cz);c.fov=FOV;c.aspect=innerWidth/innerHeight;c.lookAt(x,LY,z);c.updateProjectionMatrix();c.updateMatrixWorld();g.stage.render(c);return 1;}'''
+WAIT = r'''([kind,nth,seed])=>{const g=__g,S=g.S;if(!window.__ef){let s=seed*7919+1;Math.random=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+  const pr=Object.getPrototypeOf(g.players[0].A),tk=pr.take,dr=pr.drop;window.__ef={tk:null,dr:null,n:0};pr.take=function(x,y,z,m){const r=tk.call(this,x,y,z,m);window.__ef.tk={A:this,m,st:g.ball.pass?1:0,rw:Math.max(this.gw[0],this.gw[1])};return r;};pr.drop=function(a,b){if(this.bl.on)window.__ef.dr={A:this,shot:a};return dr.call(this,a,b);};}
+ const E=window.__ef;let prevM=new Map();
+ for(let i=0;i<60*400;i++){E.tk=E.dr=null;const h0=g.ball.holder,m0=h0?h0.A.bl.m:'';g.tick(1);if(S.phase==='over')g.newGame();if(S.phase==='intro')S.introT=99;if(S.phase==='replay'&&S.replay)S.replay.t=99;if(S.phase==='break'){const b=document.getElementById('brkBtn');b&&b.click();}if(S.phase!=='live')continue;
+  let p=null;const h=g.ball.holder;
+  if(kind==='catch'&&E.tk&&E.tk.m==='hold'&&E.tk.rw>.5)p=g.players.find(q=>q.A===E.tk.A);
+  else if(kind==='reb'&&E.tk&&E.tk.m==='act'&&g.players.find(q=>q.A===E.tk.A&&q.action==='rebound'))p=g.players.find(q=>q.A===E.tk.A);
+  else if(kind==='dstart'&&h&&h===h0&&m0==='hold'&&h.A.bl.m==='drib')p=h;
+  else if(kind==='drib'&&h&&h.drib&&!h.action&&Math.hypot(h.vel.x,h.vel.z)>2.5&&h.A.bl.fly&&!h.A.bl.up)p=h;
+  else if(kind==='prel'&&E.dr&&!E.dr.shot&&g.ball.state==='pass')p=g.players.find(q=>q.A===E.dr.A);
+  else if(kind==='shoot'&&h&&h.action==='shoot'&&h.actT<.03)p=h;
+  else if(kind==='move'&&h&&h.action==='move'&&h.actT<.03&&h.A.an.act&&h.A.an.act.via)p=h;
+  else if(kind==='dunk'&&h&&h.action==='dunk'&&h.actT<.03)p=h;
+  else if(kind==='layup'&&h&&h.action==='layup'&&h.actT<.03)p=h;
+  if(p&&p.onCourt&&++E.n>=nth){window.EP=p;return [p.name,i,+S.gameT.toFixed(1),p.action||'',p.A.mode];}}
+ return null;}'''
+STEP = r'''([n,cam,solo])=>{const g=__g,p=window.EP,S=g.S;for(let i=0;i<n;i++){g.tick(1);if(S.phase==='replay'&&S.replay)S.replay.t=99;}g.render(1/60);const c=g.camera,q=p.A.body.P;if(window.EY==null)window.EY=p.A.an.root.yaw;const y=window.EY;for(const o of g.players){o.A.body.lod(0);o.A.body.group.visible=!solo||o===p;}
+  const a=cam===1?y+2.3:cam===2?y+Math.PI:y+.75,d=cam===2?2.9:3.1;c.position.set(q[0]+Math.sin(a)*d,cam===3?3.4:1.45,q[2]+Math.cos(a)*d);c.fov=cam===3?30:(window.EFOV||27);c.aspect=1;c.updateProjectionMatrix();c.lookAt(q[0],window.ELY||1.12,q[2]);c.updateMatrixWorld();g.stage.render(c);
+  const A=p.A;return [A.bl.on?A.bl.m:'-',A.bl.fly?1:0,+A.gw[0].toFixed(2),+A.gw[1].toFixed(2),A.ho?+Math.hypot(A.ho[0][0],A.ho[0][1],A.ho[0][2]).toFixed(2):0,A.ho?+Math.hypot(A.ho[1][0],A.ho[1][1],A.ho[1][2]).toFixed(2):0,p.action||''];}'''
 async def main():
-    a = sys.argv; kind, out = a[1], a[2]; G_ = lambda i, d, f=float: f(a[i]) if len(a) > i else d
-    skip, count, pre, post, n, dist, seed, ang = G_(3, 0, int), G_(4, 3, int), G_(5, 36, int), G_(6, 42, int), G_(7, 8, int), G_(8, 5.2), G_(9, 1, int), G_(10, 28)
-    async with G(port=8140 + seed % 40, q='auto&manual&fast&pr=1.5&q=300', size=(480, 420)) as g:
-        await g.ev('document.querySelectorAll(".btns,#joy,#tbtn,.ib,#pad,#hud,#msg,#sub,#score,#meter,#brk,#subp,#intro,#letterbox").forEach(e=>e.style.visibility="hidden")')
-        await g.ev(f'()=>{{let s={seed}*7919;Math.random=()=>{{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}};}}')
-        L = await g.ev(JS, [kind, skip, count, pre, post, 90000]); print(L); ims = []
-        await g.ev('()=>{window.LY='+os.environ.get('LY','1.12')+';window.FOV='+os.environ.get('FOV','36')+';__g.S.paused=true;__g.render(1/60);}')
-        for e in range(len(L)):
-            if DBG: print(e, *(await g.ev('([e,n])=>{const E=EV[e];return E.sub.map(p=>Array.from({length:n},(_,i)=>{const f=E.fr[Math.round(i*(E.fr.length-1)/(n-1))];return f.d[f.L.indexOf(p)]}).join(" | "))}', [e, n])), sep='\n   ')
-            for i in range(n):
-                await g.ev(SHOW, [e, round(i * (pre + post - 1) / (n - 1)), dist, ang, float(os.environ.get('CY', '1.75'))]); ims.append(await g.shot(q=92))
-                if os.environ.get('SAVE'): os.makedirs(os.environ['SAVE'], exist_ok=True); ims[-1].save(f"{os.environ['SAVE']}/{e}_{i:02d}.jpg", quality=93)
-        grid(ims, n, out, 86); print(g.err[:3])
+    kind, out = sys.argv[1], sys.argv[2]; N = int(sys.argv[3]) if len(sys.argv) > 3 else 18; ev = int(sys.argv[4]) if len(sys.argv) > 4 else 1; nth = int(sys.argv[5]) if len(sys.argv) > 5 else 1; seed = int(sys.argv[6]) if len(sys.argv) > 6 else 22
+    cam = int(os.environ.get('CAM', 0)); solo = int(os.environ.get('SOLO', 0)); sz = int(os.environ.get('SZ', 300))
+    async with G(port=int(os.environ.get('PORT', 8534)), q='auto&manual&fast&pr=2&q=240', size=(sz, sz)) as g:
+        await g.ev('document.querySelectorAll(".btns,#joy,#tbtn,.ib,#pad,#hud,#msg,#sub,#score,#brk,#subp,#intro").forEach(e=>e.style.visibility="hidden")')
+        await g.ev('()=>{window.EFOV=%s;window.ELY=%s;}' % (os.environ.get('FOV', '27'), os.environ.get('LY', '1.12')))
+        r = await g.ev(WAIT, [kind, nth, seed]); print(r)
+        if not r: return
+        ims = []; L = []
+        for i in range(N):
+            L.append(await g.ev(STEP, [0 if i == 0 else ev, cam, solo])); ims.append(await g.shot(q=90))
+        print(L)
+        grid(ims, int(os.environ.get('COLS', 9)), out, 90)
 asyncio.run(main())

@@ -10,60 +10,33 @@ const FLOW = `uniform sampler2D tA; uniform vec2 px; varying vec2 v; float l(vec
 void main(){ float a = l(vec2(-1., 1.)), b = l(vec2(0., 1.)), c = l(vec2(1., 1.)), d = l(vec2(-1., 0.)), e = l(vec2(1., 0.)), f = l(vec2(-1., -1.)), g = l(vec2(0., -1.)), h = l(vec2(1., -1.)); vec2 s = vec2(c + 2. * e + h - a - 2. * d - f, a + 2. * b + c - f - 2. * g - h); gl_FragColor = vec4(s.x * s.x, s.y * s.y, s.x * s.y, 1.); }`;
 const PAINT = `uniform sampler2D tA, tF, tB; uniform vec2 px, imp, mv; uniform float asp, seed, face, exposure, res; uniform vec3 team, ballc; varying vec2 v; ${NOISE}
 vec4 S(vec2 u){ return texture2D(tA, u); }
-bool portraitPixel(vec4 c){ return abs(c.a - .93) < .012; }
-float L(vec4 c){ return pow(clamp((portraitPixel(c) ? c.r : dot(c.rgb, vec3(.32, .52, .16))) * exposure, 0., 1.), .46); }
+float L(vec4 c){ return pow(clamp(dot(c.rgb, vec3(.32, .52, .16)) * exposure, 0., 1.), .46); }
 vec2 flow(vec2 u){ vec3 t = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) t += texture2D(tF, u + vec2(float(x), float(y)) * px * 7.).xyz; float a = .5 * atan(2. * t.z, t.x - t.y); return vec2(-sin(a), cos(a)); }
 void main(){
   vec2 p = v * vec2(asp, 1.), P = p * res; float cnt = 0.;
   // 毛邊：取樣位置抖動，墨會滲出去
-  vec2 w = (vec2(vn(P * .045 + seed), vn(P * .045 + seed + 40.)) - .5) * 5. + (vec2(vn(P * .19 + seed), vn(P * .19 - seed)) - .5) * 2.6; vec2 u = v + w * px * mix(.43, .36, face);
+  vec2 w = (vec2(vn(P * .045 + seed), vn(P * .045 + seed + 40.)) - .5) * 5. + (vec2(vn(P * .19 + seed), vn(P * .19 - seed)) - .5) * 2.6; vec2 u = v + w * px * mix(1., .75, face);
   vec4 c = S(u); float id = max(max(S(u + px * vec2(1.6, 0.)).a, S(u - px * vec2(1.6, 0.)).a), max(S(u + px * vec2(0., 1.6)).a, S(u - px * vec2(0., 1.6)).a)); id = max(id, c.a); float a = smoothstep(.12, .3, c.a), sub = step(.5, id), cloth = sub * (1. - step(.5, abs(id - .8) * 10.)), bal = sub * (1. - step(.5, abs(id - .6) * 10.)), hoop = sub * (1. - step(.5, abs(id - .7) * 10.)), gho = a * (1. - sub);
   // 順著身體起伏的筆毛（把雜訊沿著紋理方向拉長）
   vec2 d = flow(u); float br = 0., q = 0.; for (int i = -7; i <= 7; i++) { vec2 o = P + d * float(i) * 2.6; float k = 1. - abs(float(i)) / 8.5; br += k * vn(o * .52 + seed * 3.); q += k; } br = clamp((br / q - .5) * 4.2 + .5, 0., 1.);
   float gr = vn(P * .9 + seed) * .5 + vn(P * .43) * .5, blot = fbm(P * .011 + seed);
   float l = L(c), dk = 1. - l; vec2 e1 = px * 1.5, e2 = px * mix(3.2, 4.4, vn(P * .012 + seed + 7.));
-  // 在筆鋒的法線兩側取樣。暗面落筆，提筆掠過亮面，筆尖逐漸收窄。
-  vec2 across = vec2(-d.y,d.x);
-  float pressure = smoothstep(.16,.86, vn(P*.012+seed+21.)*.68 + blot*.32);
-  float pr = pressure;
-  float radius = mix(.65, 3.1, pressure) * mix(.8,1.15,face);
-  vec2 tap = across * px * radius;
-  float high = L(S(u+tap)), low = L(S(u-tap));
-  float contrast = abs(high-low);
-  float valley = max(0., .5*(high+low)-l);
-  float edge = smoothstep(.14,.39,contrast + 2.4*valley);
-  float dry = smoothstep(.13,.44,br + .35*pressure + .12);
-  float line = edge * (.53 + .46*pressure) * dry;
-  // 洇墨在暗面連成整塊，僅在轉折處留下筆毫的空隙。
-  float avg = (L(S(u+e1))+L(S(u-e1))+L(S(u+vec2(e1.x,-e1.y)))+L(S(u+vec2(-e1.x,e1.y))))*.25;
-  dk = 1.-mix(l,avg,.53);
-  float n = (br-.5)*.18;
-  float tone = dk + .115*(blot-.5) + n*.19;
-  float mass = .13*smoothstep(.29,.43,tone) + .17*smoothstep(.48,.54,tone)
-             + .27*smoothstep(.61,.70,tone) + .40*smoothstep(.735,.79,tone);
-  float dryEdge = smoothstep(.06,.22,abs(dk-avg+.5)-.28)*(1.-dry);
-  mass *= 1. - .13*dryEdge;
-  float mo = 0., mi = 1.; float rw = mix(.7, 5.4, smoothstep(.22, .88, pr)); for (int i = 0; i < 12; i++) { float t = float(i) * .5236; vec2 o = vec2(cos(t), sin(t)); float k = S(u + o * px * rw).a; mo = max(mo, step(.5, k)); mi = min(mi, step(.5, S(u + o * px * mix(.7, 2.7, pr)).a)); } float outl = max(mo * (1. - sub), (1. - mi) * sub * (1. - hoop)) * smoothstep(.0, .30, br + .22);
-  float ink = max(mass*(1.-hoop*.52),line*(1.-hoop*.55))*sub;
-  ink = max(ink,outl*(.64+.34*dry));
-  // 細筆單獨取樣，濃淡隨轉折，讓瞳孔與牙齒保留紙白。
-  vec4 detail = S(v+w*px*.18);
-  if (portraitPixel(detail)) {
-    float k = detail.g;
-    float pool = (.07*(gr-.5) + .12*(blot-.5) + .09*(br-.5));
-    k += pool*smoothstep(.0,.16,k)*(1.-smoothstep(.60,.96,k));
-    ink = mix(ink, clamp(k,0.,1.), detail.b);
-  }
+  // 線條：亮度落差（五官、肌肉、衣褶）＋身體外輪廓，下筆有輕有重
+  float gx = L(S(u + vec2(e1.x, 0.))) - L(S(u - vec2(e1.x, 0.))), gy = L(S(u + vec2(0., e1.y))) - L(S(u - vec2(0., e1.y))), G1 = length(vec2(gx, gy)); gx = L(S(u + vec2(e2.x, 0.))) - L(S(u - vec2(e2.x, 0.))); gy = L(S(u + vec2(0., e2.y))) - L(S(u - vec2(0., e2.y))); float G2 = length(vec2(gx, gy)), pr = vn(P * .016 + seed + 21.);
+  float line = max(smoothstep(mix(.10, .075, face), mix(.30, .22, face), G1 * (.55 + .9 * pr)), smoothstep(.20, .46, G2 * (.5 + 1. * pr)) * .9) * smoothstep(.02, .30, br + .16);
+  float mo = 0., mi = 1.; float rw = mix(1.6, 7.5, smoothstep(.25, .85, pr)); for (int i = 0; i < 12; i++) { float t = float(i) * .5236; vec2 o = vec2(cos(t), sin(t)); float k = S(u + o * px * rw).a; mo = max(mo, step(.5, k)); mi = min(mi, step(.5, S(u + o * px * 2.4).a)); } float outl = max(mo * (1. - sub), (1. - mi) * sub * (1. - hoop)) * smoothstep(.0, .30, br + .22);
+  // 四層墨色：淡、重、濃、焦；每一層的邊界都被筆毛咬出飛白
+  float n = (br - .5) * mix(1., .72, face); dk -= face * .05 * (1. - cloth); float k1 = smoothstep(.27, .35, dk + n * .16 + (blot - .5) * .22), k2 = smoothstep(.47, .55, dk + n * .36), k3 = smoothstep(.63, .70, dk + n * .46), k4 = smoothstep(.80, .86, dk + n * .30); float ink = k1 * .17 + k2 * .27 + k3 * .34 + k4 * .30; ink = max(ink * (1. - hoop * .55), line * .93 * (1. - hoop * .6)); ink = min(ink, .97) * (.94 + .06 * gr) * sub; ink = max(ink, outl * .95);
   // 被灌的人：只留淡墨影子
   float gl = smoothstep(.35, .8, dk + n * .3) * .22 + .10 + .12 * smoothstep(.3, .7, blot); ink = max(ink, gho * gl * (1. - mo));
   // 往動作反方向拖出去的墨絲
   float tr = 0.; vec2 sd = normalize(mv + 1e-4), sn = vec2(-sd.y, sd.x); float hair = vn(vec2(dot(P, sn) * .55, dot(P, sd) * .012 + seed)), hz = vn(vec2(dot(P, sn) * .10, seed + 3.)); for (int i = 1; i <= 16; i++) { float t = float(i) / 16.; vec4 s = S(v - vec2(sd.x / asp, sd.y) * t * t * length(mv)); tr = max(tr, step(.5, s.a) * (1. - t) * smoothstep(.30, .95, 1. - L(s))); } tr *= smoothstep(.52, .74, hair) * smoothstep(.28, .62, hz) * (1. - face); ink = max(ink, tr * .80 * (1. - sub));
   // 背後的大筆觸、暈染、濺墨；人物旁邊留一圈白，才看得清楚
   vec4 B = texture2D(tB, v + (w * px) * .4); float halo = 0.; for (int i = 0; i < 12; i++) { float t = float(i) * .5236 + .2; vec2 o = vec2(cos(t), sin(t)); halo = max(halo, step(.5, S(u + o * px * mix(5., 15., vn(P * .02 + seed + 9.))).a)); } float bg = (1. - B.r) * mix(1., .10, halo) * (1. - sub) * (1. - gho * .6); float fg = 1. - B.g;
-  vec3 paper = vec3(.978, .966, .925) + (vn(P * vec2(.04, 1.1)) - .5) * .016 + (vn(P * vec2(1.3, .06)) - .5) * .014 + (gr - .5) * .03; vec2 z = v - .5; paper *= 1. - dot(z, z) * .075;
+  vec3 paper = vec3(.958, .943, .908) + (vn(P * vec2(.04, 1.1)) - .5) * .016 + (vn(P * vec2(1.3, .06)) - .5) * .014 + (gr - .5) * .03; vec2 z = v - .5; paper *= 1. - dot(z, z) * .22;
   vec3 col = paper; // 顏色：衣服染一層隊色（像水彩，邊緣濃）、球染朱砂
-  float wash = clamp(.24 + (blot-.5)*.55 + n*.27, .04, .51); vec3 tc = mix(vec3(1.), team, wash); col *= mix(vec3(1.), tc, cloth * smoothstep(.10, .75, dk + .30)); float cmx = max(c.r, max(c.g, c.b)), sat = (cmx - min(c.r, min(c.g, c.b))) / max(cmx, 1e-3); col *= mix(vec3(1.), mix(vec3(1.), ballc, clamp(.80 + n * .4, 0., 1.)), max(bal, hoop * step(.45, sat)));
-  vec3 K = vec3(.055, .052, .060); col = mix(col, col * K * 1.1 + K * .5, bg * .77); col = mix(col, K, ink); col = mix(col, K, fg * .80);
+  float wash = clamp(.62 + (blot - .5) * 1.1 + n * .35, .18, .96); vec3 tc = mix(vec3(1.), team, wash); col *= mix(vec3(1.), tc, cloth * smoothstep(.10, .75, dk + .30)); float cmx = max(c.r, max(c.g, c.b)), sat = (cmx - min(c.r, min(c.g, c.b))) / max(cmx, 1e-3); col *= mix(vec3(1.), mix(vec3(1.), ballc, clamp(.80 + n * .4, 0., 1.)), max(bal, hoop * step(.45, sat)));
+  vec3 K = vec3(.055, .052, .060); col = mix(col, col * K * 1.1 + K * .5, bg * .97); col = mix(col, K, ink); col = mix(col, K, fg * .97);
   float dd = length((v - imp) * vec2(asp, 1.)), at = clamp(dd * .62 + (fbm(p * 5. + seed) - .5) * .55 + (vn(P * .2) - .5) * .06, 0., 1.); gl_FragColor = vec4(col, at); }`;
 const SHOW = `uniform sampler2D t; uniform float prog, mode, inv, zoom; uniform vec2 ct; varying vec2 v; void main(){ vec2 u = ct + (v - ct) / zoom; vec4 c = texture2D(t, u); float k = mode < .5 ? smoothstep(c.a - .03, c.a + .05, prog * 1.12) : 1. - smoothstep(c.a - .03, c.a + .05, prog * 1.12); float rim = mode < .5 ? 0. : smoothstep(.0, .5, k) * (1. - smoothstep(.5, 1., k)); vec3 o = mix(c.rgb, vec3(.05), rim * .8); o = mix(o, vec3(1.) - o * vec3(.98, 1., 1.02), inv); gl_FragColor = vec4(o, k); }`;
 const MARK = { v: 'attribute vec2 uv2_; attribute vec2 ch; varying vec2 u; varying vec2 c; void main(){ u = uv; c = ch; gl_Position = vec4(position.xy, 0., 1.); }', f: 'uniform sampler2D t; varying vec2 u; varying vec2 c; void main(){ float k = (1. - texture2D(t, u).r) * c.y; gl_FragColor = c.x < .5 ? vec4(1. - k, 1., 1., 1.) : vec4(1., 1. - k, 1., 1.); }' };
@@ -79,8 +52,8 @@ export class Ink {
     this.mm = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { t: { value: t } }, vertexShader: MARK.v.replace('attribute vec2 uv2_; ', ''), fragmentShader: MARK.f, depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendEquation: THREE.AddEquation })); this.mm.frustumCulled = false; this.ms = new THREE.Scene(); this.ms.add(this.mm); this.rt = null; this.cur = 0; this.nv = this.ni = 0;
   }
   size() {
-    const z = this.r.getDrawingBufferSize(new THREE.Vector2()), k = Math.min(Math.max(1, Math.min(1.5, 1440/z.x)), 2304/z.x, Math.sqrt(2100000/(z.x*z.y))), w = Math.max(64, Math.round(z.x * k)), h = Math.max(36, Math.round(z.y * k)); if (this.rt && this.rt.w === w && this.rt.h === h) return this.rt; if (this.rt) for (const t of [this.rt.a, this.rt.f, this.rt.b, ...this.rt.c]) t.dispose();
-    const L = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }; return this.rt = { w, h, a: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: w*h > 1400000 ? 2 : 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), f: new THREE.WebGLRenderTarget(w >> 1, h >> 1, { ...L, type: THREE.HalfFloatType }), b: new THREE.WebGLRenderTarget(w, h, L), c: [0, 1].map(() => new THREE.WebGLRenderTarget(w, h, L)) };
+    const z = this.r.getDrawingBufferSize(new THREE.Vector2()), k = Math.min(1, 1500 / z.x), w = Math.max(64, Math.round(z.x * k)), h = Math.max(36, Math.round(z.y * k)); if (this.rt && this.rt.w === w && this.rt.h === h) return this.rt; if (this.rt) for (const t of [this.rt.a, this.rt.f, this.rt.b, ...this.rt.c]) t.dispose();
+    const L = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }; return this.rt = { w, h, a: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), f: new THREE.WebGLRenderTarget(w >> 1, h >> 1, { ...L, type: THREE.HalfFloatType }), b: new THREE.WebGLRenderTarget(w, h, L), c: [0, 1].map(() => new THREE.WebGLRenderTarget(w, h, L)) };
   }
   pass(mat, target) { this.q.material = mat; this.r.setRenderTarget(target); this.r.render(this.sc, this.cam); }
   // ---- 筆觸 ----
