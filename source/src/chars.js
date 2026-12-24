@@ -50,17 +50,44 @@ function reskin(J, W, P, jp, n, idx, k, cloth, dbg, pit8) {
       const fe = al / (au + al), gu = Math.max(0, 1 - 2 * fe) / (1 - fe), gl = Math.max(0, 2 * fe - 1) / fe; w[up] *= gu; if (arm) { const q = NX + h * 3; w[q+1] *= gu; w[q+2] *= gu; for (let b = 24 + h * 10; b < 34 + h * 10; b++) w[b] *= gl; } w[hg[1]] *= gl; w[hg[3]] *= gl; w[hg[4]] *= gl; w[hg[2]] = (au + al) * (fe < .5 ? 2 * fe : 2 - 2 * fe); ch = true; }
     if (!ch) continue;
     ord.length = 0; for (let b = 0; b < NS; b++) if (w[b] > 0) ord.push(b); ord.sort((x, y) => w[y] - w[x]); ord.length = Math.min(4, ord.length); let sum = 0; for (const b of ord) sum += w[b]; let left = 255; for (let j = 0; j < 4; j++) { const b = ord[j]; if (b == null) { J[i4+j] = 0; W[i4+j] = 0; continue; } const x = j === ord.length - 1 ? left : Math.min(left, Math.round(w[b] / sum * 255)); J[i4+j] = b; W[i4+j] = x; left -= x; }
-    if (pit8) pit8[i4+1] = Math.round(255 * clamp(w[NX + 6 + s] / Math.max(1e-4, sum)));
+    if (pit8) { pit8[i4+1] = Math.round(255 * clamp(w[NX + 6 + s] / Math.max(1e-4, sum))); if (tc) pit8[i4+3] = Math.round(255 * F[s][v]); }
     if (dbg) { dbg[i*3] = w[NX + 6 + s] + w[NX + 8] + w[NX + 9] + w[NX + 10] + w[NX + 11]; dbg[i*3+1] = w[H]; let a2 = 0; for (let b = 0; b < NX; b++) if (CHN[s][b]) a2 += w[b]; dbg[i*3+2] = a2 + w[H+1] + w[H+2]; } }
   return skinV;
+}
+// 領口：球衣（含滾邊）不跟著脖子、頭的骨頭動，改掛在上胸；低頭、仰頭、轉頭時領口才不會被脖子扯歪、摺出一塊布。
+// 領口內側的皮膚在 R 公尺內由「跟著上胸」漸漸交回給脖子，所以皮膚是被拉長而不是和領口錯開。頭髮（頭的權重過半）不動。
+function collarSkin(J, W, P, jp, n, k, nf) {
+  const nx = jp[B.Neck*3], ny = jp[B.Neck*3+1], top = ny + .125 * k, bot = ny - .2 * k, R = .05 * k, G = new Map(), key = (x, y, z) => x + y * 4096 + z * 16777216, cell = v => Math.floor(v / R) + 2048, cand = [];
+  for (let i = 0; i < n; i++) {
+    const y = P[i*3+1]; if (y > top || y < bot || Math.abs(P[i*3] - nx) > .24 * k) continue;
+    let w = 0, hd = 0; for (let j = 0; j < 4; j++) { const b = J[i*4+j]; if (b === B.Neck) w += W[i*4+j]; else if (b === B.Head) { w += W[i*4+j]; hd += W[i*4+j]; } }
+    const c = nf[i*4+3] > 60; if (c) { const q = key(cell(P[i*3]), cell(y), cell(P[i*3+2])); (G.get(q) || G.set(q, []).get(q)).push(i); }
+    if (w > 0 && (c || hd < 128)) cand.push(i);
+  }
+  let moved = 0;
+  for (const i of cand) {
+    let f = 0;
+    if (!(nf[i*4+3] > 60)) {
+      const X = cell(P[i*3]), Y = cell(P[i*3+1]), Z = cell(P[i*3+2]); let d = R;
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) { const L = G.get(key(X + a, Y + b, Z + c)); if (!L) continue; for (const j of L) { const e = Math.hypot(P[i*3] - P[j*3], P[i*3+1] - P[j*3+1], P[i*3+2] - P[j*3+2]); if (e < d) d = e; } }
+      if (d >= R) continue; const t = d / R; f = t * t * (3 - 2 * t);
+    }
+    let mv = 0; for (let j = 0; j < 4; j++) { const b = J[i*4+j]; if (b !== B.Neck && b !== B.Head) continue; const w = W[i*4+j], nw = Math.round(w * f); mv += w - nw; W[i*4+j] = nw; }
+    if (!mv) continue;
+    let s = -1; for (let j = 0; j < 4; j++) if (J[i*4+j] === B.UpperChest) s = j;
+    if (s < 0) for (let j = 0; j < 4; j++) if (W[i*4+j] === 0) { s = j; break; }
+    if (s < 0) { s = 0; for (let j = 1; j < 4; j++) if (W[i*4+j] < W[i*4+s]) s = j; mv += W[i*4+s]; W[i*4+s] = 0; }
+    J[i*4+s] = B.UpperChest; W[i*4+s] = Math.min(255, W[i*4+s] + mv); moved++;
+  }
+  return moved;
 }
 export async function loadChar(base, n, get) {
   const pk = await get(`${base}${n}.bin`), h = new Uint32Array(pk, 4, 4); let o = 20; const sl = [...h].map(l => { o += l; return pk.slice(o - l, o); }), bin = sl[0], [tb, tn, tm] = await Promise.all(sl.slice(1).map(b => get.bitmap(new Blob([b], { type: 'image/webp' }))));
   const hl = new DataView(bin).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, hl))), sec = k => new Uint8Array(bin, 4 + hl + m.secs[k][0], m.secs[k][1]);
   const at = { position: new THREE.BufferAttribute(new Int16Array(dv(m.n, 8, sec('pos'))), 4), normal: new THREE.BufferAttribute(new Int8Array(dv(m.n, 4, sec('nor'))), 4, true), uv: new THREE.BufferAttribute(new Uint16Array(dv(m.n, 4, sec('uv'))), 2, true), skinIndex: new THREE.BufferAttribute(new Uint8Array(dv(m.n, 4, sec('jnt'))), 4), skinWeight: new THREE.BufferAttribute(new Uint8Array(dv(m.n, 4, sec('wgt'))), 4, true) };
   const pf = new Float32Array(m.n * 3), ps = at.position.array; for (let i = 0; i < m.n; i++) { pf[i*3] = ps[i*4] / 14000; pf[i*3+1] = ps[i*4+1] / 14000; pf[i*3+2] = ps[i*4+2] / 14000; } at.position = new THREE.BufferAttribute(pf, 3);
-  const nf = new Int8Array(at.normal.array), q8 = new Uint8Array(m.n * 4); at.normal = new THREE.BufferAttribute(nf, 4, true); if (m.cl) for (let i = 0; i < m.n; i++) q8[i*4] = nf[i*4+3] > 60 ? 255 : 128; at.aCl = new THREE.BufferAttribute(q8, 4, true);   // 頂點是不是球衣布料（1＝布料、0.5＝不是、0＝沒標）
-  const J0 = at.skinIndex.array.slice(), W0 = at.skinWeight.array.slice(), jp0 = new Float32Array(m.jp.flat()); let skinV = -1; const t0_ = performance.now(); if (SH.on) { const t = new Uint8Array(m.t0 * 4); MD.decodeIndexBuffer(t, m.t0, 4, sec('i0')); skinV = reskin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, new Uint32Array(t.buffer), m.H / 1.9, m.cl ? nf : null, SH.dbg ? (at.aDbg = new THREE.BufferAttribute(new Float32Array(m.n * 3), 3)).array : null, q8); if (globalThis.__shlog) globalThis.__shlog.push(n + ' ' + (performance.now() - t0_).toFixed(1) + 'ms'); }   // J0、W0：原本的權重（算碰撞外形、裁西裝用）
+  const nf = new Int8Array(at.normal.array), q8 = new Uint8Array(m.n * 4); at.normal = new THREE.BufferAttribute(nf, 4, true); if (m.cl) for (let i = 0; i < m.n; i++) { q8[i*4] = nf[i*4+3] > 110 ? 255 : nf[i*4+3] > 20 ? 192 : 128; q8[i*4+2] = Math.max(0, Math.min(255, ps[i*4+3])); } at.aCl = new THREE.BufferAttribute(q8, 4, true);   // 頂點是不是球衣布料（1＝布料、0.75＝邊界穿過這附近，照貼圖畫、0.5＝不是、0＝沒標）
+  const J0 = at.skinIndex.array.slice(), W0 = at.skinWeight.array.slice(), jp0 = new Float32Array(m.jp.flat()); let skinV = -1; const t0_ = performance.now(); if (SH.on) { const t = new Uint8Array(m.t0 * 4); MD.decodeIndexBuffer(t, m.t0, 4, sec('i0')); skinV = reskin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, new Uint32Array(t.buffer), m.H / 1.9, m.cl ? nf : null, SH.dbg ? (at.aDbg = new THREE.BufferAttribute(new Float32Array(m.n * 3), 3)).array : null, q8); if (globalThis.__shlog) globalThis.__shlog.push(n + ' ' + (performance.now() - t0_).toFixed(1) + 'ms'); } if (m.cl && SH.col !== false) collarSkin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, m.H / 1.9, nf);   // J0、W0：原本的權重（算碰撞外形、裁西裝用）
   const geo = (k, c) => { const t = new Uint8Array(c * 4); MD.decodeIndexBuffer(t, c, 4, sec(k)); const g = new THREE.BufferGeometry(); for (const a in at) g.setAttribute(a, at[a]); const u = new Uint32Array(t.buffer); g.setIndex(new THREE.BufferAttribute(m.n < 65536 ? new Uint16Array(u) : u, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3); return g; };
   const tex = (img, srgb) => { const t = new THREE.Texture(img); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; if (img.close) img.close(); }; return t; };   // 上傳到顯示卡後就把原圖釋放，省記憶體
   const off = new Float32Array(m.off.flat()), Ai = new Float32Array(NX * 4); m.bind.forEach((q, i) => { Ai[i*4] = -q[0]; Ai[i*4+1] = -q[1]; Ai[i*4+2] = -q[2]; Ai[i*4+3] = q[3]; });
@@ -74,9 +101,9 @@ export async function loadChar(base, n, get) {
 }
 // ---------- 材質 ----------
 const VP = `#include <common>
-attribute vec4 aCl; varying float vCl; varying float vPit; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? '\nattribute vec3 aDbg; varying vec3 vDbg;' : '');
+attribute vec4 aCl; varying float vCl; varying float vPit; varying float vSd; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? '\nattribute vec3 aDbg; varying vec3 vDbg;' : '');
 const FP = `#include <common>
-varying float vCl; varying float vPit; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
+varying float vCl; varying float vPit; varying float vSd; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
@@ -87,15 +114,18 @@ export function charMaterial(c, o = {}) {
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     // 臉的打光用「圓順的頭」的法線：貼圖本身已經有五官的明暗，低面數網格上的小凹凸和法線貼圖再打一次光，臉會髒、嘴邊多出一圈紋路。眉毛上面一點到下巴、臉的正面才套用，往耳朵、髮際淡出
     const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = position - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, position.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, position.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
-    s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT : '')).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FSM).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? 'vDbg = aDbg;' : ''}` + (fu ? 'transformed = faceMove(transformed);' : ''));
+    s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT : '')).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FSM).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z;${SH.dbg ? 'vDbg = aDbg;' : ''}` + (fu ? 'transformed = faceMove(transformed);' : ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', FP + (fu ? FACE_FRAG : '') + (o.cut ? '\nuniform float uCut;' : '') + (o.nk ? '\nuniform vec3 uNk;' : '') + (o.legs ? '\nuniform float uLegY; uniform vec3 uLegC;' : '')).replace('#include <map_fragment>', `${fu ? FACE_UV : '#include <map_fragment>'}
-      vec4 mk = texture2D(uMask, vMapUv); float clo = smoothstep(.35, .65, mk.r), pr = 1. - smoothstep(.35, .65, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // 整片都是布料的地方不受貼圖接縫影響
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(.6, dot(diffuseColor.rgb, vec3(.333)))), step(.02, mk.r) * smoothstep(1., .85, mk.r) * clo); vec3 cc = mix(uTrim, uPri, pr); 
+      // 遮罩的紅（布料）、藍（滾邊）在領口、袖口附近存的是「離邊緣多遠」的斜坡：0.5 就是邊緣。用 0.5 當門檻、照畫面上一個像素的變化量做抗鋸齒，邊緣在貼圖很粗的地方（腋下）也是平滑的線
+      vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // 整片都是布料的地方不受貼圖接縫影響
+      // 腋下補的面：貼圖上只有一小塊純色，是球衣、滾邊還是皮膚改看頂點記的「離袖口曲線多遠」（跟遮罩的斜坡同一種編碼）
+      if (vSd > .002) { float rs = (vSd * 255. - 1.) / 254., fs = max(fwidth(rs) * .75, .012), ts = 1. + uJer.x * .10224 - rs; clo = smoothstep(.5 - fs, .5 + fs, rs); pr = 1. - smoothstep(.5 - fs, .5 + fs, ts); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78), clo); }
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(.6, dot(diffuseColor.rgb, vec3(.333)))), smoothstep(.68, .60, mk.r) * clo); vec3 cc = mix(uTrim, uPri, pr); 
       #ifdef HASNUM
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
       #endif
       ${o.cut ? 'if (clo > .5 && vBP.y > uCut) discard;' : ''}${o.nk && fu ? 'if (vBP.y < uF[5].z - .006) diffuseColor.rgb = mix(uNk, diffuseColor.rgb, smoothstep(.05, .13, diffuseColor.r - diffuseColor.b) * smoothstep(.12, .24, diffuseColor.r) * .45);' : ''}
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo); if (vPit > .002) { vec3 pSk = texture2D(map, uSkin, 3.).rgb; float pA = smoothstep(0., .22, vPit); if (vCl < .25) pA *= 1. - smoothstep(.10, .24, distance(diffuseColor.rgb, pSk)); diffuseColor.rgb = mix(diffuseColor.rgb, pSk * .72, pA); }   // 腋下：陰影裡的膚色。沒有標布料的人物（工作人員、啦啦隊）只染本來就是膚色的地方，衣服保持原色   // 腋下：拉開的那幾片一律是陰影裡的皮膚色，不會把球衣滾邊的白色拖出來
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo); if (vPit > .002) { vec3 pSk = texture2D(map, uSkin, 3.).rgb; float pA = smoothstep(0., .22, vPit); if (vCl < .25) pA *= 1. - smoothstep(.10, .24, distance(diffuseColor.rgb, pSk)); else pA *= 1. - clo; diffuseColor.rgb = mix(diffuseColor.rgb, pSk * .72, pA); }   // 腋下：陰影裡的膚色。沒有標布料的人物（工作人員、啦啦隊）只染本來就是膚色的地方，衣服保持原色   // 腋下：拉開的那幾片一律是陰影裡的皮膚色，不會把球衣滾邊的白色拖出來
       #ifdef SCALP
       { vec3 sd = (vBP - uScC) / uScR; float sl = length(sd); if (sl > .55 && vBP.y > uScC.y - uScR.y * 1.35) { float sx = (atan(sd.x, sd.z) / 6.2831853 + .5) * 24. - .5, s0 = floor(sx); int sa = int(mod(s0 + 24., 24.)), sb = int(mod(s0 + 25., 24.)); float hl = mix(uScH[sa], uScH[sb], sx - s0); diffuseColor.rgb = mix(diffuseColor.rgb, uScCol, smoothstep(hl + .03, hl + .12, sd.y / sl)); } }   // 頭髮底下的頭皮：髮色（髮束之間不會露出光頭）
       #endif
@@ -167,3 +197,5 @@ export class Body {
     this.sk.boneTexture.needsUpdate = true;
   }
 }
+// 貼圖處理工具離線用：算出每個頂點「屬於手臂的程度」（0＝身體、1＝手臂；存在 aCl 第 4 個位元組）
+export { reskin as _reskin };

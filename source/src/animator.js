@@ -186,9 +186,13 @@ export class Animator {
     for (const [i, dx, dy, dz, g] of [[iu, ux, uy, uz, 1], [il, vx, vy, vz, .85]]) { const l = Math.hypot(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l; qrot(T, 0, D, i*4, 1, 0, 0); let ax = T[0], ay = T[1], az = T[2]; const q = ax*nx + ay*ny + az*nz; ax -= nx*q; ay -= ny*q; az -= nz*q; const sn = (ay*cz - az*cy) * nx + (az*cx - ax*cz) * ny + (ax*cy - ay*cx) * nz, cs = ax*cx + ay*cy + az*cz; let a = Math.atan2(sn, cs); a *= w * g * (1 - smooth(1.2, 2.7, Math.abs(a))); if (Math.abs(a) < .01) continue; const s = Math.sin(a / 2); T[0] = nx * s; T[1] = ny * s; T[2] = nz * s; T[3] = Math.cos(a / 2); T[4] = D[i*4]; T[5] = D[i*4+1]; T[6] = D[i*4+2]; T[7] = D[i*4+3]; qmul(D, i*4, T, 0, T, 4); qnorm(D, i*4); }
   }
   // 這隻腳要放在 (x, z)：跟另一隻腳左右至少隔一個鞋寬。回傳 [x, z, 原本重疊多少]
+  // 站著不動時兩腳不可以左右交叉（左腳跑到右腳右邊）：兩條小腿會交叉成 X 穿過去；交叉了就把這隻腳挪回自己那一側（走動中的交叉步不管）
   apart(h, x, z) {
     const o = this._ap || (this._ap = [0, 0, 0]), O = this.feet[1 - h], k = this.k, D = this.b.D; o[0] = x; o[1] = z; o[2] = 0; if (O.px == null) return o; qrot(T, 0, D, (h ? B.LFoot : B.RFoot) * 4, 0, 0, 1); qrot(T, 4, D, (h ? B.RFoot : B.LFoot) * 4, 0, 0, 1); let fx = T[0] + T[4], fz = T[2] + T[6]; const l = Math.hypot(fx, fz); if (l < .3) return o; fx /= l; fz /= l;
-    const rx = x - O.px, rz = z - O.pz, al = Math.abs(rx * fx + rz * fz); if (al > .32 * k) return o; const sg = h ? -1 : 1, lat = (rx * fz - rz * fx) * sg, need = .108 * k * (1 - smooth(.22 * k, .32 * k, al)); if (Math.abs(lat) >= need) return o; const to = lat > -.055 * k ? need : -need, d = (to - lat) * sg; o[0] = x + fz * d; o[1] = z - fx * d; o[2] = need - Math.abs(lat); return o;
+    const sg = h ? -1 : 1, still = O.lock && Math.hypot(this.vx, this.vz) < .35 && !(this.act && this.act.air), off = this.b.c.off, kt = (B.LFoot + 1) * 3, Lh = Math.hypot(off[kt], off[kt + 2]); let d = 0, ov = 0;
+    // 腳尖對腳尖、腳跟對腳跟各檢查一次：腳尖朝外張開時（八字站），腳尖隔得夠開，腳跟卻可能疊在一起，兩條小腿下半段就穿過去了
+    for (let e = 0; e < 2; e++) { const rx = x - O.px - (e ? (T[4] - T[0]) * Lh : 0), rz = z - O.pz - (e ? (T[6] - T[2]) * Lh : 0), al = Math.abs(rx * fx + rz * fz), far = (e ? .27 : .32) * k; if (al > far) continue; const lat = (rx * fz - rz * fx) * sg, need = (e ? .102 : .108) * k * (1 - smooth(far - .10 * k, far, al)); if (still ? lat >= need : Math.abs(lat) >= need) continue; const to = still || lat > -.055 * k ? need : -need, q = (to - lat) * sg; if (Math.abs(q) > Math.abs(d)) d = q; ov = Math.max(ov, still ? need - lat : need - Math.abs(lat)); }
+    if (!d) return o; o[0] = x + fz * d; o[1] = z - fx * d; o[2] = ov; return o;
   }
   // 兩個膝蓋靠太近：各自往外轉一點（腳和屁股都不動）
   knees(dt) {
