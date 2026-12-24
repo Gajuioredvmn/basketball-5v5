@@ -46425,18 +46425,17 @@ void main() {
   }
   function limitWrist(D2, h, ext, flex, dev = 0.38) {
     const fo = (h ? B.RForeArm : B.LForeArm) * 4, ha = (h ? B.RHand : B.LHand) * 4, sg = h ? -1 : 1;
-    qinvmul(T3, 0, D2, fo, D2, ha);
-    qrot(T3, 4, T3, 0, sg, 0, 0);
-    const x2 = T3[4] * sg, y = T3[5], z = T3[6], f = Math.atan2(-y, x2), v = Math.asin(clamp2(z, -1, 1)), f2 = clamp2(f, -ext, flex), v2 = clamp2(v, -dev, dev);
+    qrot(T3, 0, D2, fo, sg, 0, 0);
+    irot(T3, D2, ha, T3[0], T3[1], T3[2]);
+    const cx = T3[0], cy = T3[1], cz = T3[2], x2 = cx * sg, f = Math.atan2(cy, x2), v = Math.asin(clamp2(cz, -1, 1)), f2 = clamp2(f, -ext, flex), v2 = clamp2(v, -dev, dev);
     if (Math.abs(f - f2) + Math.abs(v - v2) < 4e-3) return 0;
-    const cv = Math.cos(v2), nx = Math.cos(f2) * cv * sg, ny = -Math.sin(f2) * cv, nz = Math.sin(v2);
-    qbetween(T3, 8, T3[4], T3[5], T3[6], nx, ny, nz);
-    T3[12] = T3[0];
-    T3[13] = T3[1];
-    T3[14] = T3[2];
-    T3[15] = T3[3];
-    qmul(T3, 0, T3, 8, T3, 12);
-    qmul(D2, ha, D2, fo, T3, 0);
+    const cv = Math.cos(v2), nx = Math.cos(f2) * cv * sg, ny = Math.sin(f2) * cv, nz = Math.sin(v2);
+    qbetween(T3, 8, nx, ny, nz, cx, cy, cz);
+    T3[12] = D2[ha];
+    T3[13] = D2[ha + 1];
+    T3[14] = D2[ha + 2];
+    T3[15] = D2[ha + 3];
+    qmul(D2, ha, T3, 12, T3, 8);
     qnorm(D2, ha);
     return Math.abs(f - f2) + Math.abs(v - v2);
   }
@@ -48078,7 +48077,7 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
       this.ev = null;
       this.fp = ["relax", "relax"];
       this.holdW = 0;
-      this.last = [new Float32Array(7), new Float32Array(7)];
+      this.last = [new Float32Array(8), new Float32Array(8)];
       this.rn = [null, null];
       this.ar = new Float32Array(24);
       this.arOK = false;
@@ -48136,14 +48135,15 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
       this.rw[0] = this.rw[1] = 0;
     }
     // 接到球：手改成跟著球走，不再停在剛剛伸手的位置
-    drop() {
+    // 球離手：手先留在剛剛握球的位置再慢慢回到動作本身的姿勢（不然會彈一下）。但如果動作本身的手本來就在球上（L[7]＝這一格為了貼球把手掌移了多遠，很小），就不用留——直接照動作走，出手後手臂才會俐落地伸直、手腕才甩得下去
+    drop(shot) {
       if (this.bl.on) for (let h = 0; h < 2; h++) {
-        const L = this.last[h];
-        if (L[6] > 0.3 && this.rw[h] < L[6]) {
+        const L = this.last[h], w = L[6] * clamp2((L[7] - (shot ? 0.04 : 0.012)) / 0.05, 0, 1);
+        if (L[6] > 0.3 && w > 0.06 && this.rw[h] < w) {
           this.rp[h][0] = L[0];
           this.rp[h][1] = L[1];
           this.rp[h][2] = L[2];
-          this.rw[h] = L[6];
+          this.rw[h] = w;
           this.rn[h] = [L[3], L[4], L[5]];
         }
         L[6] = 0;
@@ -48188,6 +48188,8 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
       this.fp[0] = this.fp[1] = null;
       this.gr = [0, 0];
       this.last[0][6] = this.last[1][6] = 0;
+      this.last[0][7] = this.last[1][7] = 0;
+      if (this.snapT > 0) this.snapT -= dt;
       this.gn[0] = this.gn[1] = 0;
       this.dt_ = dt;
       this.fr_ = fresh;
@@ -49060,6 +49062,8 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
     palmTo(h, x2, y, z, nx, ny, nz, w = 1, orient = 1) {
       const L_ = this.last[h];
       if (this.inCarry) {
+        const q0 = this.palm(h, this._pp || (this._pp = new Float32Array(3)));
+        L_[7] = Math.max(L_[7], Math.hypot(x2 - q0[0], y - q0[1], z - q0[2]));
         L_[0] = x2;
         L_[1] = y;
         L_[2] = z;
@@ -49290,7 +49294,7 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
     limitArms(dt, fresh) {
       const { body, an } = this, D2 = body.D, P = body.P, R = this.ar, V6 = this.arV || (this.arV = new Float32Array(6)), W2 = this.arW || (this.arW = new Float32Array(6).fill(9)), off = body.c.off, c4 = B.UpperChest * 4, ok = this.arOK && !fresh, n = Math.min(1.6, dt * 60), act2 = !!an.act || !!(an.ov && an.ov.w > 0.3);
       for (let h = 0; h < 2; h++) {
-        const i0 = h ? B.RArm : B.LArm, near = this.bl.on && Math.hypot(P[i0 * 3 + 6] - this.bl.x, P[i0 * 3 + 7] - this.bl.y, P[i0 * 3 + 8] - this.bl.z) < 0.3, ball3 = near || this.last[h][6] > 0.3;
+        const i0 = h ? B.RArm : B.LArm, near = this.bl.on && Math.hypot(P[i0 * 3 + 6] - this.bl.x, P[i0 * 3 + 7] - this.bl.y, P[i0 * 3 + 8] - this.bl.z) < 0.3, ball3 = near || this.last[h][6] > 0.3 || this.snapT > 0;
         let hit = false;
         for (let j = 0; j < 3; j++) {
           const k4 = (i0 + j) * 4, m = h * 3 + j, r = m * 4;
@@ -54325,7 +54329,8 @@ void main(){
   function releaseBall(p, state) {
     const b = p.A.bl;
     ball2.pos.set(b.x, b.y, b.z);
-    p.A.drop();
+    p.A.drop(state === "shot");
+    if (state === "shot") p.A.snapT = 0.3;
     ball2.state = state;
     ball2.holder = null;
     ball2.lastTeam = p.team;
@@ -54466,7 +54471,8 @@ void main(){
     p.fade = !!fade;
     p.released = false;
     const close = nearestOpp(p)[1];
-    const A = act(p, "shoot", clip, { mir, match: J2.from, late: 0.02, key: "rel", tgt: { yaw: az2() }, gain: 1.9, rate: J2.rate, on: (k) => {
+    const ci = db.by[clip].i, mt = tag2 === "j" && ci.load != null && v < 0.6 ? [J2.from[0] + 1, Math.max(J2.from[0] + 1, Math.min(J2.from[1], Math.round(ci.load) - 1))] : J2.from;
+    const A = act(p, "shoot", clip, { mir, match: mt, late: 0.02, key: "rel", tgt: { yaw: az2() }, gain: 1.9, rate: J2.rate, on: (k) => {
       if (k === "rel" && !p.released && ball2.holder === p) releaseShot(p);
       if (k === "off" && p.fade) A.push = { x: -Math.sin(az) * 0.7, z: -Math.cos(az) * 0.7 };
       if (k === "land") {
@@ -54479,7 +54485,8 @@ void main(){
     A.az = az2;
     if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9);
     if (A.ev.load && J2.gr) A.fast = { to: A.ev.load, r: J2.gr * (close < 1.3 ? 1.12 : 1) };
-    p.sh = { t: 0, T: secTo(A, "rel"), up: null, win: shotWindow(p, d, close, three, v > 2) };
+    const rT = secTo(A, "rel");
+    p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) };
     if (isUser(p)) setZone(p.sh.win / p.sh.T);
     notifyShot(p);
     if (S.phase === "live") pbpShotUp(p, three);
@@ -54724,7 +54731,7 @@ void main(){
   }
   function closeShot(p, st) {
     p.floater = false;
-    const bx = basketX(p.team), s = S.attack[p.team], cd = nearestOpp(p)[1], reach = RIM_H + 0.17 - p.reach, dk = !st && p.forceStyle || p.canDunk && reach < 0.86 * p.jmp && p.sta > 0.3 && (isUser(p) ? inp.sprintHeld || p.role >= 3 : cd > 0.7 && Math.random() < (cd > 1.2 ? 0.26 : 0.08));
+    const bx = basketX(p.team), s = S.attack[p.team], cd = nearestOpp(p)[1], reach = RIM_H + 0.17 - p.reach, dk = !st && p.forceStyle || p.canDunk && reach < 0.76 * p.jmp && p.sta > 0.3 && (isUser(p) ? inp.sprintHeld || p.role >= 3 : cd > 0.7 && Math.random() < (cd > 1.2 ? 0.26 : 0.08));
     if (dk) return standDunk(p);
     if (p.drib) pickUp(p);
     p.shotKind = "layup";
@@ -54836,7 +54843,7 @@ void main(){
     const own = sig(p, "dS"), n = own || "gd7", mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U2 = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T7 = V32(s * BASKET_X + ux * U2.along * p.scale - uz * sg * U2.right * p.scale, 0, uz * U2.along * p.scale + ux * sg * U2.right * p.scale);
     p.forceStyle = null;
     if (p.drib) pickUp(p);
-    dunkGo(p, n, { mir, from: own ? U2.from[0] + 1 : 6, tgt: { x: T7.x, z: T7.z, yaw: yaw + U2.yaw * D2R * sg }, rate: U2.rate }, own ? db.by[n].j.lb : "two", { T: T7, ux, uz });
+    dunkGo(p, n, { mir, from: own ? U2.from[0] + 1 : 6, tgt: { x: T7.x, z: T7.z, yaw: yaw + U2.yaw * D2R * sg }, rate: U2.rate }, own ? db.by[n].j.lb : "two", { T: T7, ux, uz, hs: clamp3(dunkHop(p, n, U2.rate), 0.85, 5.2) });
   }
   function dunkHop(p, name, spd, y = RIM_H + 0.18) {
     const c = db.by[name], an = p.A.an, o = db.ball(Math.round(c.s + c.i.rel), false, {});
@@ -55915,7 +55922,10 @@ void main(){
     }, end: () => {
       sh.sh = null;
     } });
-    sh.sh = { t: 0, T: secTo(A, "rel"), up: null, win: 0.075 };
+    {
+      const rT = secTo(A, "rel");
+      sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 };
+    }
     if (isUser(sh)) setZone(sh.sh.win / sh.sh.T);
   }
   function releaseFT(sh) {
@@ -56414,7 +56424,8 @@ void main(){
   function followThrough(p) {
     const A = p.A.an.act;
     if (!A || A.ev.rel == null) return;
-    p.follow = { clip: A.name, mir: A.mir, at: A.ev.rel + 4, f: A.ev.rel - A.c.s + 4, t: 0, O: null, max: A.c.j && A.c.j.fh || 1.25 };
+    const f = A.ev.rel - A.c.s + 4, j = A.c.j, max2 = j && j.fh || 1.25, to = Math.max(f + 2.4, Math.min(j && j.ft != null ? j.ft : f + 2.4, A.c.e - A.c.s - 2));
+    p.follow = { clip: A.name, mir: A.mir, at: A.ev.rel + 4, f, to, rate: clamp3((to - f) / (30 * max2), 0.05, 0.6), t: 0, O: null, max: max2 };
   }
   function updateFollow(p, dt) {
     const F2 = p.follow, an = p.A.an;
@@ -56424,7 +56435,7 @@ void main(){
         p.follow = null;
         return;
       }
-      F2.O = an.overlay(F2.clip, { from: F2.f, to: F2.f + 2.4, rate: 0.05, mir: F2.mir, arms: true, inT: 0.1, outT: 0.34 });
+      F2.O = an.overlay(F2.clip, { from: F2.f, to: F2.to, rate: F2.rate, mir: F2.mir, arms: true, inT: 0.1, outT: 0.38 });
       return;
     }
     F2.t += dt;
@@ -56432,7 +56443,7 @@ void main(){
       p.follow = null;
       return;
     }
-    if (ball2.state !== "shot" && F2.t > Math.min(0.3, F2.max) || ball2.missed && F2.t > 0.45 || F2.t > F2.max || speedOf(p) > 2.2 || p.action && !["shoot", "ftshoot"].includes(p.action)) {
+    if (ball2.state !== "shot" && F2.t > Math.min(0.3, F2.max) || ball2.missed && F2.t > 0.45 || F2.t > F2.max || speedOf(p) > 1.4 || hyp2(an.goal.vx, an.goal.vz) > 1.8 || p.action && !["shoot", "ftshoot"].includes(p.action)) {
       F2.O.out = true;
       p.follow = null;
     }
@@ -59243,7 +59254,6 @@ void main(){
     if (p.sh && user && !p.released && p.act) {
       const h = p.act;
       if (inp.b1Up && p.sh.up == null) {
-        h.hold = null;
         if (p.sh.t < 0.17 && p.action === "shoot") {
           if (S.phase === "contest3" || p.fade && p.shotKind !== "jump") {
             p.sh.tap = true;
@@ -59252,11 +59262,8 @@ void main(){
         } else {
           p.sh.up = p.sh.t;
           const left = p.sh.T - p.sh.t;
-          if (left > 0.09) h.rush = clamp3(left / (0.05 + left * 0.35), 1, 2.4);
+          if (left > 0.12) h.rush = clamp3(1 + (left - 0.12) * 1.5, 1, 1.22);
         }
-      } else if (p.sh.up == null) {
-        h.hold = p.sh.t < p.sh.T + 0.3 ? { f: h.ev.rel - 1.1, r: 0.12 } : null;
-        if (!h.hold) p.sh.up = p.sh.t;
       }
     }
     if (an.act && an.act.az) an.act.tgt.yaw = an.act.az();
@@ -59616,7 +59623,7 @@ void main(){
     if (mine) mode = p.drib ? "drib" : gs > 0.3 ? "free" : (live || S.phase === "practice" || S.phase === "contest3" || S.phase === "contestD") && speedOf(p) < 1.2 ? "tri" : "hold";
     else if (ball2.state === "pass" && ball2.pass && ball2.pass.to === p) mode = "recv";
     else if (p.guard) mode = "low";
-    else if (mode === "free" && !p.scripted) mode = S.phase === "tipoff" ? "low" : live || S.phase === "inbound" || S.phase === "ft" && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6 ? "ready" : "rest";
+    else if (mode === "free" && !p.scripted) mode = S.phase === "tipoff" ? "low" : p.follow && gs < 0.4 ? "rest" : live || S.phase === "inbound" || S.phase === "ft" && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6 ? "ready" : "rest";
     A.setMode(mode);
     if (user && live) an.goal.am = 9;
   }

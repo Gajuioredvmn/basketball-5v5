@@ -19,9 +19,13 @@ def jump(ALL, num, base, name, S, moving=False):
         S.pop('legs', None); S['turn'] = S.get('turn', 6) * .5; S['lean'] = S.get('lean', 0) * .5; S['hold'] = min(S.get('hold', 0), 1.5); S['rel'] = float(np.clip(S.get('rel', 0), -3, 1)); S['gather'] = (S.get('gather', (.12, 0, 0))[0], -.32, .25)
         if base in ('gs1', 'gs5', 'gs4'): S['rel'] = float(np.clip(S['rel'], -2.5, 0)) + (e['rel'] - e['apex']) * .5
     if base[:2] == 'ss': S['rel'] = 0
+    # 會離地的投籃：騰空時微微後仰、腳往前擺、落地往前一點；定點的還給一點放鬆的膝蓋（原本兩腿併直像一根棍子）
+    if base[:2] != 'ss' and S.get('sway') is None: S['sway'] = (2. if base in ('gs1', 'gs5', 'gs4') else 3.5) if moving else 5.5; S['drift'] = 0. if moving else .12     # 移動中的投籃本來就有真人的位移，只加一點後仰
+    if not moving and base[:2] != 'ss' and S.get('sway', 0) > 0: S.setdefault('legs', ((5, 16, 2), (9, 22, 2)))
     rel = e['apex'] + S.get('rel', 0); az = S.get('az', -12)
     def fn(c, ev): B, w = jshot(c, ev, S, start=st); return B, w, dict(rel=rel)
-    E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(fr=[a - st, b - st], rt=rate, gr=gr, fh=FH[S.get('follow', 'goose')] + S.get('fh', 6) * .03)); E['x']['j']['az'] = shot_az(E['c'], E['info']['rel'], az); return E
+    tf = (max(rel + 6, e['land'] - 2) + S.get('fh', 6) if S.get('follow') != 'drop' else rel + 5) - st   # 手舉著到第幾格（片段裡的格數）：遊戲裡出手後就照這一段慢慢播
+    E = derive(ALL, base, name, fn, st, e['land'] + 16, dict(fr=[a - st, b - st], rt=rate, gr=gr, fh=FH[S.get('follow', 'goose')] + S.get('fh', 6) * .03, ft=round(float(min(tf, e['land'] + 16 - st - 2)), 1))); E['x']['j']['az'] = shot_az(E['c'], E['info']['rel'], az); return E
 # ---------- 上籃：A 招牌、B 第二種、C 空中拉桿、R 底線反手、P 籃下 ----------
 # 基底腳步：(切入範圍, 播放速度, 出手點離籃框沿路線, 往路線左邊)
 GB = {'gl1': ((6, 22), 1.2, .42, .30), 'gl2': ((4, 16), 1.24, .42, .26), 'gl3': ((8, 19), 1.14, .44, .16), 'gl4': ((3, 12), 1.16, 1.3, .1), 'gl5': ((5, 17), 1.14, .42, .30), 'gl6': ((6, 19), 1.2, .42, .26), 'gl7': ((6, 22), 1.12, .42, .30), 'gl8': ((20, 22), 1.2, .52, 0), 'lu1': ((10, 26), 1.16, .42, .30), 'lu2': ((10, 30), 1.32, .42, .26), 'lu3': ((12, 36), 1.22, .42, -.26), 'gl6r': ((6, 20), 1.22, .42, .26), 'gl6u': ((10, 28), 1.3, .42, .26), 'gl4r': ((4, 14), 1.16, 1.2, .1), 'gf1': ((14, 22), 1.18, 1.2, .1), 'gf7': ((14, 22), 1.16, 1.2, .1), 'gd1': ((6, 17), 1.10, .42, .30), 'gd2m': ((6, 15), 1.10, .42, .28), 'gd4': ((5, 16), 1.08, .42, .28), 'gd1u': ((10, 24), 1.12, .42, .28)}   # 出手點離籃框中心至少半公尺：球從籃框旁邊上去，不會從下面穿過籃網
@@ -121,7 +125,7 @@ def mix(ALL):
 def build(ALL):
     for q, (num, (base, S)) in enumerate(FORM.items()):
         for tag, b, mv in (('j', base, False), ('p', PULL[num], True), ('l', 'js5', True), ('r', 'js6', True), ('b', 'gs1', True), ('f', 'gs5', True), ('t', 'gs4', True)): jump(ALL, num, b, f'{tag}{num}', S, mv)
-        F = dict(S); F.pop('legs', None); F.update(lean=0, turn=min(6, S.get('turn', 6)), rel=0, hold=min(3, S.get('hold', 0))); jump(ALL, num, FTB[q % 4], f'h{num}', F)
+        F = dict(S); F.pop('legs', None); F.update(lean=0, turn=min(6, S.get('turn', 6)), rel=0, hold=min(3, S.get('hold', 0)), sway=0); jump(ALL, num, FTB[q % 4], f'h{num}', F)
     global GL7M, GD2M
     mix(ALL)
     GL7M = lefty_base(ALL); e = take(ALL, 'gd2'); c = Clip('gd2m', 30, e['c'].D.copy(), e['c'].hips.copy()); c.K = e['c'].K.copy(); mirror(c); GD2M = dict(name='gd2m', c=c, info=dict(e['info']))
