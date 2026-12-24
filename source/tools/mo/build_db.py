@@ -82,13 +82,18 @@ def ctype(e, r, a, k, h):   # 換手方式：x 體前、l 胯下、b 背後、s 
     if r < 0 or k >= n: return 'x'
     P = fkD(o.D, o.hips); m = (r + k) // 2; hd = heading(o.D)[m]; mid = (palm(o, a, P)[r] + palm(o, h, P)[k]) / 2 - P[m, 0]; z = lambda v: np.sin(hd) * v[0] + np.cos(hd) * v[2]; zl, zr = z(P[m, BI['LToe']] - P[m, 0]), z(P[m, BI['RToe']] - P[m, 0])
     return 'l' if abs(z(mid)) < .24 and max(zl, zr) > .33 and min(zl, zr) < -.1 else 'x'
+LYING = {'dv1'}   # 會趴到地上的片段：趴著時骨盆、胸口的「前方」是朝地板，面向要改用身體的軸線（髖→頭）來算
+def heading_lying(D, hips):
+    P = fkD(D, hips); n = len(D); f = qrot(D[:, 0], np.broadcast_to([0, 0, 1.0], (n, 3))) + qrot(D[:, 3], np.broadcast_to([0, 0, 1.0], (n, 3))); sp = P[:, BI['Neck']] - P[:, 0]; sp = sp / np.linalg.norm(sp, axis=1, keepdims=True)
+    hz = np.hypot(sp[:, 0], sp[:, 2]); w = np.clip((hz - .5) / .3, 0, 1); w = w * w * (3 - 2 * w); sg = np.where(f[:, 1] < 0, 1.0, -1.0)   # 臉朝下：頭的方向就是前方；臉朝上：反過來
+    fh = f[:, [0, 2]] / np.maximum(1e-6, np.linalg.norm(f[:, [0, 2]], axis=1, keepdims=True)); sh = sp[:, [0, 2]] / np.maximum(1e-6, hz[:, None]) * sg[:, None]; v = fh * (1 - w[:, None]) + sh * w[:, None]; return np.arctan2(v[:, 0], v[:, 1])
 def write():
     import types, despike; FX = {}; rp = np.zeros(4, int)   # 最後一道修整：一格之內突然翻轉的關節抹平（位置不變）
     for e in ALL: q = types.SimpleNamespace(D=e['c'].D.copy(), hips=e['c'].hips); rp += despike.fix(q, e['name']); rp += despike.fix(q, e['name']); FX[id(e)] = q.D
     print('抹平翻轉', rp.tolist())
     Q, HP, RT, KB, meta, BL, WB = [], [], [], [], [], [], []; s = 0
     for e in ALL:
-        c = e['c']; cD = FX[id(e)]; n = len(cD); h = c.hips; hd = np.unwrap(heading(cD)); pad = lambda x, m=12: np.pad(x, [(m, m)] + [(0, 0)] * (x.ndim - 1), mode='reflect', reflect_type='odd'); cut = lambda x, m=12: x[m:-m]
+        c = e['c']; cD = FX[id(e)]; n = len(cD); h = c.hips; hd = np.unwrap(heading_lying(cD, h) if e['name'] in LYING else heading(cD)); pad = lambda x, m=12: np.pad(x, [(m, m)] + [(0, 0)] * (x.ndim - 1), mode='reflect', reflect_type='odd'); cut = lambda x, m=12: x[m:-m]
         if n > 13: rx = cut(gf(pad(h[:, [0, 2]]), 2.6, axis=0)); ry = cut(gf(pad(hd), 4.0))
         else: rx, ry = h[:, [0, 2]].copy(), hd.copy()
         rx0 = rx - (rx[0] + rx[-1]) / 2 if n < 3000 else rx - rx.mean(0); iy = qaxis([0, 1, 0], -ry); D_ = cD.copy(); L_ = locals_(D_); L_[:, 0] = qmul(iy, D_[:, 0]); off = h - np.stack([rx[:, 0], 0 * ry, rx[:, 1]], 1); lo = qrot(iy, off)

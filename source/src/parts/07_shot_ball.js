@@ -103,7 +103,7 @@ function collideRims() {
 const _bb = [0, 0, 0], BSEG = [...LEGS_, ...TORSO_];
 function collideBodies() {
   const b = ball.pos; if (b.y > 2.95) return; const L = S.phase === 'practice' || S.phase === 'contest3' || S.phase === 'contestD' ? players : players.concat(refs);
-  for (const p of L) { const A = p.A; if (!A || p.hidden) continue; const dx = b.x - p.pos.x, dz = b.z - p.pos.z; if (dx * dx + dz * dz > 1.7) continue; if (p.action === 'pickup' || p.action === 'rebound' || p.action === 'dive' || p.action === 'steal' || p.action === 'block' || (p === ball.lastH && ball.freeT < 0.12)) continue;
+  for (const p of L) { const A = p.A; if (!A || p.hidden) continue; const dx = b.x - p.pos.x, dz = b.z - p.pos.z; if (dx * dx + dz * dz > 1.7) continue; if (p.action === 'pickup' || p.action === 'rebound' || p.action === 'dive' || p.action === 'save' || p.action === 'steal' || p.action === 'block' || (p === ball.lastH && ball.freeT < 0.12)) continue;
     _bb[0] = b.x; _bb[1] = b.y; _bb[2] = b.z; if (pushOut(A.S, A.body, _bb, BALL_R, BSEG, false, 2) < 0.003) continue; let nx = _bb[0] - b.x, ny = _bb[1] - b.y, nz = _bb[2] - b.z; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; b.set(_bb[0], _bb[1], _bb[2]);
     const ux = p.vel.x, uz = p.vel.z, vx = ball.vel.x - ux, vy = ball.vel.y, vz = ball.vel.z - uz, vn = vx * nx + vy * ny + vz * nz; if (vn >= 0) continue; const dead = ball.state === 'dead', j = -(dead ? 1.14 : 1.3) * vn, tf = dead ? 0.7 : 0.86; ball.vel.set(ux + (vx + j * nx) * tf, vy + j * ny, uz + (vz + j * nz) * tf); if (vn < -2.2 && ball.rimT < -0.2) { sfx.bounce(clamp(-vn / 14, 0.05, 0.3)); ball.rimT = 0; } }
 }
@@ -151,7 +151,7 @@ function tryGrab() {
   let best = null, bd = 1e9;
   for (const p of players) {
     if (p.noGrabT > 0 || !p.A || ['shoot', 'layup', 'dunk', 'hang', 'pass', 'fall'].includes(p.action)) continue; const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (d > 1.25) continue;
-    const grab = p.action === 'rebound' || p.action === 'pickup', A = p.act, hot = grab && A && Math.abs(A.ev.grab - p.A.an.f) < 1.6, h = topHand(p), dh = Math.min(h.distanceTo(ball.pos), palmGap(p) + BALL_R + 0.03, grab && A && A.c.i.off != null ? 9 : chest(p).distanceTo(ball.pos)); let ok;
+    const grab = p.action === 'rebound' || p.action === 'pickup' || p.action === 'dive' || p.action === 'save', A = p.act, hot = grab && A && Math.abs(A.ev.grab - p.A.an.f) < 1.6, h = topHand(p), dh = Math.min(h.distanceTo(ball.pos), palmGap(p) + BALL_R + 0.03, grab && A && A.c.i.off != null ? 9 : chest(p).distanceTo(ball.pos)); let ok;
     if (grab) ok = hot && dh < 0.42; else if (airborne(p)) ok = dh < 0.3; else { if (d < 0.38) { if (S.gameT - (p.nearBT ?? -9) > 0.3) p.nearB0 = S.gameT; p.nearBT = S.gameT; } ok = ball.pos.y > 0.55 && ball.pos.y < p.reach + 0.05 && d < 0.8 && (palmGap(p) < 0.1 || d < 0.38 && S.gameT - p.nearB0 > 0.12) && hyp(ball.vel.x, ball.vel.z) < 9; } if (!ok) continue;   // 球就在身邊：手先伸過去，碰到才算拿到
     const sc = dh - p.reb * 0.15 + rand(0, 0.1) - (p.boxing ? 0.08 : 0) + (p.boxedT > 0 ? 0.1 : 0) - (grab ? 0.25 : 0) + ((ball.state === 'shot' || ball.missed) && p.team === ball.lastTeam ? 0.14 : 0); if (sc < bd) { bd = sc; best = p; }
   }

@@ -253,7 +253,9 @@ function aiHandler(p, dt) {
   if (!p.drib && S.gameT - (p.fakeT || -9) < 1.35 && d < 3.5 && nd && (airborne(nd) || nd.landT > 0 || cd > 1.0)) { p.wantStep = true; startShot(p); p.wantStep = false; return p.drive; } // 對方被騙起來：跨一步從旁邊放進
   if (p.pumpT > 0) return p.drive;
   // 三威脅：在外圍接到球、有人貼著，不急著下球，先面對籃框站好，用試探步看他怎麼反應
-  if (p.triT > 0) { p.drive = { x: p.pos.x, z: p.pos.z }; if (!p.drib && cd < 1.9 && p.holdT > 0.25 && Math.random() < 0.45 && jabStep(p)) { if (nd.biteT > 0) { p.triT = 0.3; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; } }
+  if (p.triT > 0) { p.drive = { x: p.pos.x, z: p.pos.z }; if (!p.drib && cd < 1.9 && p.holdT > 0.25 && Math.random() < 0.45 && jabStep(p)) { if (nd.biteT > 0) { p.triT = 0.3; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; }
+    // 偶爾做個傳球假動作：把防守者的重心帶過去，再從另一邊下球
+    if (cd < 2.2 && p.holdT > 0.4 && S.shotClock > 6 && S.gameT - (p.pfT || -9) > 7 && Math.random() < 0.10) { const m = teams[p.team].filter(q => q !== p && q.onCourt !== false && hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 9).sort((a, b) => Math.abs(wrap(dirTo(p, a.pos.x, a.pos.z) - p.facing)) - Math.abs(wrap(dirTo(p, b.pos.x, b.pos.z) - p.facing)))[0]; if (m && passFake(p, m)) { if (nd.biteT > 0) { p.triT = 0.35; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; } } }
   // 投籃假動作：防守者衝過來補防時，舉球假投（真人動作），防守者有機會被騙跳起來
   if (!back && !p.post && nd && !airborne(nd) && cd < 1.7 && cd > (d < 3.3 ? 0.4 : 0.6) && ((hyp(nd.vel.x, nd.vel.z) > 2.2 && (three || d < 6.5) || d < 3.3) && !p.drib || d < 3.1 && p.role >= 1 && cd < 1.2 && p.holdT > 0.35) && (p.pumpCD || 0) <= 0 && S.shotClock > 4 && Math.random() < 0.3) {
     p.pumpT = 0.6; p.pumpCD = 5; p.drive = { x: p.pos.x, z: p.pos.z }; pumpFake(p); if (Math.random() < 0.45 && canAct(nd)) { nd.contestT = 0.18; nd.contestOf = p; }
@@ -308,6 +310,8 @@ function aiHandler(p, dt) {
   // 低位戰術：把球餵給低位
   if (S.play[p.team] === 'post' && setT > 2) { const c = teams[p.team].find(t => t.role >= 3 && t !== p && distB(t) < 4.4); if (c && p.holdT > 0.7 && nearestOpp(c)[1] > 0.7 && laneClear(p, c) && Math.random() < 0.5) { doPass(p, c); return p.drive; } }
   let best = null, bq = -1; for (const t of teams[p.team]) { if (t === p || (S.fc && !inFront(t.team, t.pos.x))) continue; const od = nearestOpp(t)[1], td = distB(t), t3 = isThreeSpot(t.pos.x, t.pos.z, t.team), tq = shotProb(t, td, od, t3, 'jump') * (t3 ? 3 : 2) + (td < 2.5 && od > 1.2 ? 0.45 : 0) + Math.min(od, 3) * 0.05; if (tq > bq && laneClear(p, t)) { bq = tq; best = t; } }
+  // 被貼著、站著找人傳的時候，偶爾先往另一個隊友做個傳球假動作，把防守者帶開
+  if (best && !p.drib && p.holdT > 0.5 && cd < 1.5 && S.shotClock > 5 && S.gameT - (p.pfT || -9) > 6 && Math.random() < 0.06) { const o = teams[p.team].find(t => t !== p && t !== best && hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) < 9 && Math.abs(wrap(dirTo(p, t.pos.x, t.pos.z) - p.facing)) < 1.2); if (o && passFake(p, o)) return p.drive; }
   if (best && p.holdT > 0.45 && ((bq > ev + 0.18 && bq > 0.95 && Math.random() < 0.5) || p.holdT > 3.2 + rand(0, 2.2) || (p.holdT > 1.1 && setT < 13 && nearestOpp(best)[1] > 1.3 && Math.random() < 0.17))) { doPass(p, best); return p.drive; }
   if (p.triT > 0) return p.drive;
   // 進攻節奏：先在弧頂組織，再突破
