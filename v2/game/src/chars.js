@@ -9,6 +9,9 @@ const T = new Float32Array(16), T8 = new Float32Array(16);
 // 原本肩頭的皮只跟「鎖骨」「上臂」兩根骨頭走：手一舉高或一轉，中間的皮是兩個位置直接取平均，肩頭就塌掉、上臂靠肩那段像擰毛巾。
 // 這裡加三根只管蒙皮的輔助骨：半轉（擺到一半）、上臂不扭、上臂半扭，再把權重照「離肩多遠」重新分。
 const SH = { T0: 0, T1: 1, OUT: .28, CL: .05, PS: .44, PA: .45, RING: 1, FN: 0, HG: 1, FS: .7, on: true }, lerp = (a, b, t) => a + (b - a) * t; if (globalThis.__shp) Object.assign(SH, globalThis.__shp);
+// 肩胛節律：真人手臂抬高時，肩膀（鎖骨、肩胛）會跟著上提，往前伸、抱胸時肩膀會往前帶，往後拉時往後收。少了這個，手一抬起來肩膀還留在原地，看起來像手臂接在比較低的地方（脫臼的感覺）
+// E：手舉到頭頂時鎖骨上提的最大角度；A0：手臂離開下垂多少度之後才開始提；F：往前伸、X：橫過身體前面、Bk：往後拉 的最大角度（弧度）
+const RH = { E: .56, A0: .44, F: .28, X: .21, Bk: .17, hl: .06, on: false }, RT = new Float32Array(40); if (globalThis.__rh) Object.assign(RH, globalThis.__rh);
 const armChain = s => { const a = new Uint8Array(NS), o = s ? 4 : 0; for (const k of [B.LArm + o, B.LForeArm + o, B.LHand + o, 22 + s]) a[k] = 1; for (let k = 24 + s * 10; k < 34 + s * 10; k++) a[k] = 1; return a; }, CHN = [armChain(0), armChain(1)];
 // 手肘、膝蓋：[上段骨頭, 下段第一根, 輔助骨, 下段其餘骨頭…]；彎起來時中間的皮跟「彎到一半」的輔助骨走，關節不會變細變尖
 const HINGE = [[B.LArm, B.LForeArm, NX + 8, B.LHand, 22], [B.RArm, B.RForeArm, NX + 9, B.RHand, 23], [B.LUpLeg, B.LLeg, NX + 10, B.LFoot, B.LToe], [B.RUpLeg, B.RLeg, NX + 11, B.RFoot, B.RToe]];
@@ -32,6 +35,8 @@ function reskin(J, W, P, jp, n, idx, k, cloth, dbg, pit8) {
     // 分三類：1＝手臂、0＝身體、2＝中間（要解的）。手臂和身體直接相鄰的地方（腋下那條縫），手臂那一側退成「中間」，不然舉手時會拉出一片膜
     const cls = new Uint8Array(ng), free = []; for (let v = 0; v < ng; v++) { const i = rep[v]; cls[v] = (soft ? A[v] > .95 && tt[v] > t1 : mark[v] === 1) ? 1 : A[v] < .02 || (P[i*3+1] < py && tt[v] > .1) || (cloth && cloth[i*4+3] > 60 && P[i*3+1] < jy - SH.CL * k) ? 0 : 2; }
     for (let r = 0; r < SH.RING; r++) { mark.fill(0); for (let v = 0; v < ng; v++) if (cls[v] === 1) for (let o = st[v]; o < st[v+1]; o++) if (cls[adj[o]] === (r ? 3 : 0)) { mark[v] = 1; break; } for (let v = 0; v < ng; v++) if (mark[v]) cls[v] = 3; }
+    // 腋下那條縫的另一側（身體這邊）也收進腋窩：手臂和身體在原始姿勢是黏在一起的，手一張開，橫跨兩邊的三角形就被拉成一片膜；兩側都往肩關節收，這些三角形才會縮回腋窩裡
+    for (let r = 0; r < (SH.RB || 0); r++) { mark.fill(0); for (let v = 0; v < ng; v++) if (cls[v] === 0 && P[rep[v]*3+1] < jy - .02 * k) for (let o = st[v]; o < st[v+1]; o++) if (cls[adj[o]] === 3) { mark[v] = 1; break; } for (let v = 0; v < ng; v++) if (mark[v]) cls[v] = 3; }
     for (let v = 0; v < ng; v++) { if (cls[v] === 1) { f[v] = 1; touched[v] |= 1 << s; } else if (cls[v] === 0) { f[v] = 0; if (A[v] > 0) touched[v] |= 1 << s; } else if (cls[v] === 3) { f[v] = .5; PZ[s][v] = 1; touched[v] |= 1 << s; } else { f[v] = clamp(A[v], .2, .8); free.push(v); touched[v] |= 1 << s; } }
     for (let it = 0; it < 160; it++) for (let a = 0; a < free.length; a++) { const v = it & 1 ? free[free.length - 1 - a] : free[a]; let sw = 0, sf = 0; for (let o = st[v]; o < st[v+1]; o++) { sw += ew[o]; sf += ew[o] * f[adj[o]]; } if (sw > 0) f[v] += 1.6 * (sf / sw - f[v]); }
     if (!s) { let bd = 9; for (let v = 0; v < ng; v++) if (cls[v] === 1 && A[v] > .9) { const i = rep[v]; if (cloth && cloth[i*4+3] > 60) continue; const d = Math.abs(tt[v] - .8) + Math.abs(uu[v] - .9) * .5; if (d < bd) { bd = d; skinV = i; } } }
@@ -63,6 +68,7 @@ export async function loadChar(base, n, get) {
   // 鞋底高度：腳踝、腳尖關節離地
   const uvA = at.uv.array, c = { name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV*2] / 65535, uvA[skinV*2+1] / 65535], jp: jp0, geo0: geo('i0', m.t0), geo1: geo('i1', m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY, tris: [m.t0 / 3, m.t1 / 3] };
   c.ankleY = c.jp[B.LFoot*3+1]; c.toeY = c.jp[B.LToe*3+1];
+  c.cl0 = new Float32Array(4); for (let s = 0; s < 2; s++) { const cl = s ? B.RShoulder : B.LShoulder, x = jp0[(cl+1)*3] - jp0[cl*3], y = jp0[(cl+1)*3+1] - jp0[cl*3+1], z = jp0[(cl+1)*3+2] - jp0[cl*3+2], l = Math.hypot(x, y, z) || 1; c.cl0[s*2] = Math.asin(y / l); c.cl0[s*2+1] = Math.asin(z / l); }   // 原始姿勢時鎖骨的上提角、前引角
   c.sh = new Float32Array(10); for (let s = 0; s < 2; s++) { qmulinv(T, 0, Ai, (s ? B.RShoulder : B.LShoulder) * 4, Ai, (s ? B.RArm : B.LArm) * 4); c.sh[s*5+4] = swingTwist(T, 0, T8); c.sh.set(T8.subarray(0, 4), s * 5); }   // 原始姿勢時上臂相對鎖骨的擺動與扭轉
   return c;
 }
@@ -116,6 +122,22 @@ export class Body {
   setFingers(h, name, t) { const p = FPOSE[name], a = this.fp[h], v = [...p.th, p.t2, ...p.c1, ...p.c2, p.sp]; for (let i = 0; i < 13; i++) a[i] += (v[i] - a[i]) * t; }
   fk(from = 0) { const { L, D, P, root } = this, off = this.c.off; if (from === 0) { D[0] = L[0]; D[1] = L[1]; D[2] = L[2]; D[3] = L[3]; P[0] = root[0]; P[1] = root[1]; P[2] = root[2]; from = 1; }
     for (let k = from; k < NB; k++) { const p = XP[k]; qmul(D, k*4, D, p*4, L, k*4); qrot(T, 0, D, p*4, off[k*3], off[k*3+1], off[k*3+2]); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; } }
+  // 肩胛節律（說明見上面 RH）：照上臂的方向補上鎖骨該有的上提、前引；上臂、前臂、手整條跟著肩關節平移，方向不變。在手臂的各種修正（拿球、伸手）之前做，手才會從新的肩膀位置去搆目標
+  rhythm(dt, fresh) {
+    if (!RH.on) return; const { D, P } = this, c = this.c, off = c.off, Ai = c.Ai, R = this.rh || (this.rh = { a: new Float32Array(6), on: false, e: [0, 0], p: [0, 0] }), uc = B.UpperChest * 4;
+    qmul(RT, 0, D, uc, Ai, uc); qrot(RT, 4, RT, 0, 0, 1, 0); qrot(RT, 7, RT, 0, 0, 0, 1); qrot(RT, 10, RT, 0, 1, 0, 0); const ux = RT[4], uy = RT[5], uz = RT[6], fx = RT[7], fy = RT[8], fz = RT[9], lx = RT[10], ly = RT[11], lz = RT[12], k = fresh || !(dt > 0) ? 1 : 1 - Math.exp(-dt * .693 / RH.hl);
+    for (let s = 0; s < 2; s++) { const cl = s ? B.RShoulder : B.LShoulder, arm = cl + 1, fo = arm + 1, sx = s ? -1 : 1; let eu, ef, el;
+      if (R.on && !fresh) { eu = R.a[s*3]; ef = R.a[s*3+1]; el = R.a[s*3+2]; } else { let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; eu = x*ux + y*uy + z*uz; ef = x*fx + y*fy + z*fz; el = (x*lx + y*ly + z*lz) * sx; }
+      const ang = Math.acos(clamp(-eu, -1, 1)), E = RH.E * Math.pow(clamp((ang - RH.A0) / (Math.PI - RH.A0), 0, 1), .9), pr = RH.F * clamp(ef, 0, 1) * (1 - .5 * Math.max(0, eu)) + RH.X * clamp(-el, 0, 1) - RH.Bk * clamp(-ef, 0, 1);
+      let cx = P[arm*3] - P[cl*3], cy = P[arm*3+1] - P[cl*3+1], cz = P[arm*3+2] - P[cl*3+2]; const L = Math.hypot(cx, cy, cz) || 1; cx /= L; cy /= L; cz /= L; const Ecur = Math.asin(clamp(cx*ux + cy*uy + cz*uz, -1, 1)) - c.cl0[s*2], Pcur = Math.asin(clamp(cx*fx + cy*fy + cz*fz, -1, 1)) - c.cl0[s*2+1];
+      // 這一格算不出來（手臂位置還沒準備好）就跳過，不把壞掉的數字留到下一格
+      const de = clamp(E - Ecur, 0, .6), dp = pr > 0 ? clamp(pr - Pcur, 0, .4) : clamp(pr - Pcur, -.3, 0); if (!isFinite(de + dp)) { R.on = false; continue; } if (!isFinite(R.e[s] + R.p[s])) R.e[s] = R.p[s] = 0; R.e[s] += (de - R.e[s]) * k; R.p[s] += (dp - R.p[s]) * k; const e = R.e[s], q = R.p[s]; if (Math.abs(e) < .004 && Math.abs(q) < .004) continue;
+      let nx = cy*uz - cz*uy, ny = cz*ux - cx*uz, nz = cx*uy - cy*ux; const nl = Math.hypot(nx, ny, nz) || 1; qaxis(RT, 16, nx / nl, ny / nl, nz / nl, e); qaxis(RT, 20, ux, uy, uz, -sx * q); qmul(RT, 24, RT, 20, RT, 16); qmul(D, cl*4, RT, 24, D, cl*4); qnorm(D, cl*4);
+      qrot(RT, 28, D, cl*4, off[arm*3], off[arm*3+1], off[arm*3+2]); const dx = P[cl*3] + RT[28] - P[arm*3], dy = P[cl*3+1] + RT[29] - P[arm*3+1], dz = P[cl*3+2] + RT[30] - P[arm*3+2]; for (let b = arm; b <= arm + 2; b++) { P[b*3] += dx; P[b*3+1] += dy; P[b*3+2] += dz; } }
+  }
+  // 記下這一格手臂最後的方向（含程式做的伸手、拿球），下一格的肩胛節律用它
+  rhythmEnd() { if (!RH.on) return; const { D, P } = this, c = this.c, R = this.rh; if (!R) return; const uc = B.UpperChest * 4; qmul(RT, 0, D, uc, c.Ai, uc); qrot(RT, 4, RT, 0, 0, 1, 0); qrot(RT, 7, RT, 0, 0, 0, 1); qrot(RT, 10, RT, 0, 1, 0, 0);
+    for (let s = 0; s < 2; s++) { const arm = (s ? B.RShoulder : B.LShoulder) + 1, fo = arm + 1; let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = Math.hypot(x, y, z); if (!(l > 1e-5) || !isFinite(l + RT[4] + RT[7] + RT[10])) { R.on = false; return; } x /= l; y /= l; z /= l; R.a[s*3] = x*RT[4] + y*RT[5] + z*RT[6]; R.a[s*3+1] = x*RT[7] + y*RT[8] + z*RT[9]; R.a[s*3+2] = (x*RT[10] + y*RT[11] + z*RT[12]) * (s ? -1 : 1); } R.on = true; }
   // 手指、前臂扭轉 → 寫入骨頭矩陣
   skin() {
     const { D, P } = this, off = this.c.off, jp = this.c.jp, Ai = this.c.Ai, M = this.sk.data;

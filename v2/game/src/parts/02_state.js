@@ -44,4 +44,6 @@ const tag = p => `#${p.num} ${POS_NAMES[p.role]}`;
 function nearestOpp(p) { let best = null, bd = 1e9; for (const q of opp(p)) { const d = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z); if (d < bd) { bd = d; best = q; } } return [best, bd]; }
 function isThreeSpot(x, z, team) { const bx = basketX(team), s = S.attack[team], cornerX = BASKET_X - Math.sqrt(THREE_R ** 2 - THREE_SIDE ** 2); if (x * s > cornerX) return Math.abs(z) > THREE_SIDE + 0.03; return hyp(x - bx, z) > THREE_R + 0.03; }
 const airborne = p => p.jy > 0.06;
+// 防守干擾的「等效距離」（算命中率用）：跳起來封阻、伸手干擾的照實際距離算；只是站在旁邊、沒起跳也沒伸手的不算貼身防守——在出手者和籃框之間多算 0.8 m，在側面或背後多算 1.3 m
+function contest(p) { let best = null, bd = 1e9; const fx = basketX(p.team) - p.pos.x, fz = -p.pos.z, fl = hyp(fx, fz) || 1; for (const q of opp(p)) { const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = hyp(dx, dz); let e = d; if (!(airborne(q) || q.action === 'contest' || q.action === 'block')) e += d < 0.05 || (dx * fx + dz * fz) / (fl * d) > 0.3 ? 0.8 : 1.3; if (e < bd) { bd = e; best = q; } } return [best, bd]; }
 const busy = p => !!p.action;

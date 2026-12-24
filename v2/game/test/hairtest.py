@@ -7,7 +7,7 @@ JS = r'''
 async (a) => { const g = __g, T = g.THREE, [model, mode, k, N, views, dist] = a; if (!g.__ht) { g.S.qlen = 300; g.newGame(); g.S.introT = 5; for (let i = 0; i < 30; i++) g.tick(1); g.__ht = 1; }
   const p = g.staff.find(q => q.model === model && q.hair) || g.staff.find(q => q.hair); if (!p) return 'no hair'; const b = p.A.body, c = b.c, L = b.L, R = (ax, d) => new T.Quaternion().setFromAxisAngle(new T.Vector3(...ax), d * Math.PI / 180), X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
   const set = (i, q) => { L[i*4] = q.x; L[i*4+1] = q.y; L[i*4+2] = q.z; L[i*4+3] = q.w; }; const out = [];
-  for (const q of [...g.roster[0], ...g.roster[1], ...g.staff]) if (q.A) q.A.body.group.visible = q === p; g.ballMesh.visible = false; b.lod(0);
+  for (const q of [...g.roster[0], ...g.roster[1], ...g.staff]) if (q.A) q.A.body.group.visible = q === p; g.ballMesh.visible = false; b.lod(0); for (const q of g.crew) if (q.set) q.set.visible = false;
   const steps = 12; for (let s = 0; s < steps; s++) { const t = (k * steps + s) / 60; for (let i = 0; i < 22; i++) { L[i*4] = L[i*4+1] = L[i*4+2] = 0; L[i*4+3] = 1; }
     set(7, new T.Quaternion().multiplyQuaternions(R(Y, -10), R(Z, -72))); set(11, new T.Quaternion().multiplyQuaternions(R(Y, 10), R(Z, 72)));
     let hop = 0; if (mode === 'yaw') { set(5, R(Y, 55 * Math.sin(t * 3.2))); set(4, R(Y, 15 * Math.sin(t * 3.2))); } else if (mode === 'nod') { set(5, R(X, 25 * Math.sin(t * 4))); } else if (mode === 'tilt') { set(5, R(Z, 28 * Math.sin(t * 3))); } else if (mode === 'hop') { hop = Math.max(0, Math.sin(t * 6)) * .35; } else if (mode === 'spin') { set(0, R(Y, t * 220)); }

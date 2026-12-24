@@ -4,7 +4,13 @@ from tex import *; from scipy.spatial import cKDTree; import warnings; warnings.
 NW = .012
 def geom(V, I, S):
     M, cov = raster(dict(idx=I, uv=V[:, 6:8]), V[:, :6].copy(), S); ok = cov == 2; any_ = cov > 0; d = cv2.distanceTransform(ok.astype(np.uint8), cv2.DIST_L2, 5); wd = max(1.6, 2.6 * S / 1024); inn = ok & (d > wd); F = np.concatenate([M[..., :3], M[..., 3:6] * NW], -1)
-    ys, xs = np.mgrid[0:S, 0:S]; return dict(S=S, F=F, inn=inn, bd=any_ & ~inn, any=any_, uv=np.stack([(xs + .5) / S, (ys + .5) / S], -1))
+    # 腋下補面用的純色小方塊（重排貼圖時固定成 26 像素見方）：整塊是同一個顏色、同一類，邊緣不用修（修了反而會被隔壁那一類的顏色吃掉一圈）
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    T3 = I.reshape(-1, 3).astype(int); e = np.vstack([T3[:, [0, 1]], T3[:, [1, 2]]]); _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(V), len(V))), directed=False); nc = lab.max() + 1
+    mn = np.full((nc, 2), 9.); mx = np.full((nc, 2), -9.); np.minimum.at(mn, lab, V[:, 6:8]); np.maximum.at(mx, lab, V[:, 6:8]); fixc = (np.abs((mx - mn) * 1024 - 25) < 1.3).all(1); keep = np.zeros((S, S), bool)
+    for g_ in np.where(fixc)[0]: keep[int(mn[g_, 1] * S) - 1:int(mx[g_, 1] * S) + 3, int(mn[g_, 0] * S) - 1:int(mx[g_, 0] * S) + 3] = True
+    inn = inn & ~keep; any_k = any_ & ~keep
+    ys, xs = np.mgrid[0:S, 0:S]; return dict(S=S, F=F, inn=inn, bd=any_k & ~inn, any=any_ | keep, uv=np.stack([(xs + .5) / S, (ys + .5) / S], -1))
 def pick(vals, D, J, n):   # 最近幾個的值；太遠的不算
     A = np.vstack([vals.astype(np.float32), np.full((1, vals.shape[1]), np.nan, np.float32)]); N = A[np.minimum(J, n)]; near = D <= np.maximum(D[:, :1] * 1.8, .006); return np.where(near[..., None], N, np.nan)
 def seam(n, src, out):
