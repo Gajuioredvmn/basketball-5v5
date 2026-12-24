@@ -3,7 +3,7 @@ import sys, pickle, time; sys.path.insert(0, '/home/claude/work/mo'); import bui
 t = time.time(); ALL = build_db.ALL; ALL[:] = pickle.load(open('/tmp/all2.pkl', 'rb')); n0 = len(ALL); names = {q['name']: i for i, q in enumerate(ALL)}
 for q, (num, (base, S)) in enumerate(sig.FORM.items()):
     for tag, b, mv in (('j', base, False), ('p', sig.PULL[num], True), ('l', 'js5', True), ('r', 'js6', True), ('b', 'gs1', True), ('f', 'gs5', True), ('t', 'gs4', True)): sig.jump(ALL, num, b, f'{tag}{num}', S, mv)
-    F = dict(S); F.pop('legs', None); F.update(lean=0, turn=min(6, S.get('turn', 6)), rel=0, hold=min(3, S.get('hold', 0))); sig.jump(ALL, num, sig.FTB[q % 4], f'h{num}', F)
+    F = dict(S); F.pop('legs', None); F.update(lean=0, turn=min(6, S.get('turn', 6)), rel=0, hold=min(3, S.get('hold', 0)), sway=0); sig.jump(ALL, num, sig.FTB[q % 4], f'h{num}', F)
 new = ALL[n0:]; del ALL[n0:]; k = 0
 for q in new:
     if q['name'] in names: ALL[names[q['name']]] = q; k += 1

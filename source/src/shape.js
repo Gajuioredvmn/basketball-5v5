@@ -31,9 +31,11 @@ export function depth(S, body, px, py, pz, R, idx) {
     const t = (q3[0]*G.u[0] + q3[1]*G.u[1] + q3[2]*G.u[2]) / G.L, tc = clamp(t, G.t0, G.t1), ax = q3[0] - G.u[0]*tc*G.L, ay = q3[1] - G.u[1]*tc*G.L, az = q3[2] - G.u[2]*tc*G.L, d = Math.hypot(ax, ay, az); if (d > G.mx + R) continue;
     const x = ax*G.e1[0] + ay*G.e1[1] + az*G.e1[2], y = ax*G.e2[0] + ay*G.e2[1] + az*G.e2[2], u = clamp((tc - G.t0) / (G.t1 - G.t0 || 1)) * (NT - 1), v = (Math.atan2(y, x) / 6.2832 + 1) % 1 * NP, i = Math.min(NT - 2, Math.floor(u)), j = Math.floor(v) % NP, j2 = (j + 1) % NP, f = u - i, g = v - Math.floor(v), r = (G.r[i*NP+j] * (1-g) + G.r[i*NP+j2] * g) * (1-f) + (G.r[(i+1)*NP+j] * (1-g) + G.r[(i+1)*NP+j2] * g) * f, pen = r + R - d; if (pen > m) m = pen; } return m; }
 // 手腕：相對前臂的彎曲（往掌心＋／往手背−）與左右偏，超過真人範圍就收回來
+// 手腕角度不超過真人範圍。用「手掌自己的座標」看前臂在哪個方向：沿手背／掌心那個面彎＝背屈（往手背，最多 ext）與掌屈（往掌心，最多 flex），往旁邊歪＝側偏（最多 dev）。
+// 以前是用前臂骨頭的座標量，可是前臂骨頭本身不會跟著手掌翻轉（翻轉交給蒙皮的輔助骨），投籃、運球這種手掌轉了 90 度的姿勢，真正的屈伸就被當成側偏、只准 22 度——手腕幾乎是直的，托球不後仰、出手不下壓
 export function limitWrist(D, h, ext, flex, dev = .38) {
-  const fo = (h ? B.RForeArm : B.LForeArm) * 4, ha = (h ? B.RHand : B.LHand) * 4, sg = h ? -1 : 1; qinvmul(T, 0, D, fo, D, ha); qrot(T, 4, T, 0, sg, 0, 0); const x = T[4] * sg, y = T[5], z = T[6], f = Math.atan2(-y, x), v = Math.asin(clamp(z, -1, 1)), f2 = clamp(f, -ext, flex), v2 = clamp(v, -dev, dev); if (Math.abs(f - f2) + Math.abs(v - v2) < .004) return 0;
-  const cv = Math.cos(v2), nx = Math.cos(f2) * cv * sg, ny = -Math.sin(f2) * cv, nz = Math.sin(v2); qbetween(T, 8, T[4], T[5], T[6], nx, ny, nz); T[12] = T[0]; T[13] = T[1]; T[14] = T[2]; T[15] = T[3]; qmul(T, 0, T, 8, T, 12); qmul(D, ha, D, fo, T, 0); qnorm(D, ha); return Math.abs(f - f2) + Math.abs(v - v2); }
+  const fo = (h ? B.RForeArm : B.LForeArm) * 4, ha = (h ? B.RHand : B.LHand) * 4, sg = h ? -1 : 1; qrot(T, 0, D, fo, sg, 0, 0); irot(T, D, ha, T[0], T[1], T[2]); const cx = T[0], cy = T[1], cz = T[2], x = cx * sg, f = Math.atan2(cy, x), v = Math.asin(clamp(cz, -1, 1)), f2 = clamp(f, -ext, flex), v2 = clamp(v, -dev, dev); if (Math.abs(f - f2) + Math.abs(v - v2) < .004) return 0;
+  const cv = Math.cos(v2), nx = Math.cos(f2) * cv * sg, ny = Math.sin(f2) * cv, nz = Math.sin(v2); qbetween(T, 8, nx, ny, nz, cx, cy, cz); T[12] = D[ha]; T[13] = D[ha+1]; T[14] = D[ha+2]; T[15] = D[ha+3]; qmul(D, ha, T, 12, T, 8); qnorm(D, ha); return Math.abs(f - f2) + Math.abs(v - v2); }
 // 手指貼著物體彎：dist(x,y,z)＝手骨座標裡某一點離物體表面多遠；每一節彎到指腹剛好碰到為止
 const QA = new Float32Array(4), QB = new Float32Array(4), O3 = new Float32Array(3), M3 = new Float32Array(3);
 export function conform(S, c, h, f, dist, o = {}) {
