@@ -58656,7 +58656,7 @@ void main(){
         }
         return p.drive;
       }
-      if (cd < 2.2 && p.holdT > 0.4 && S.shotClock > 6 && S.gameT - (p.pfT || -9) > 7 && Math.random() < 0.1) {
+      if (cd < 2.4 && p.holdT > 0.35 && S.shotClock > 6 && S.gameT - (p.pfT || -9) > 6 && Math.random() < 0.2) {
         const m = teams[p.team].filter((q2) => q2 !== p && q2.onCourt !== false && hyp2(q2.pos.x - p.pos.x, q2.pos.z - p.pos.z) < 9).sort((a, b) => Math.abs(wrap(dirTo(p, a.pos.x, a.pos.z) - p.facing)) - Math.abs(wrap(dirTo(p, b.pos.x, b.pos.z) - p.facing)))[0];
         if (m && passFake(p, m)) {
           if (nd.biteT > 0) {
@@ -58822,7 +58822,7 @@ void main(){
         best = t;
       }
     }
-    if (best && !p.drib && p.holdT > 0.5 && cd < 1.5 && S.shotClock > 5 && S.gameT - (p.pfT || -9) > 6 && Math.random() < 0.06) {
+    if (best && !p.drib && p.holdT > 0.45 && cd < 1.9 && S.shotClock > 5 && S.gameT - (p.pfT || -9) > 6 && Math.random() < 0.16) {
       const o = teams[p.team].find((t) => t !== p && t !== best && hyp2(t.pos.x - p.pos.x, t.pos.z - p.pos.z) < 9 && Math.abs(wrap(dirTo(p, t.pos.x, t.pos.z) - p.facing)) < 1.2);
       if (o && passFake(p, o)) return p.drive;
     }
