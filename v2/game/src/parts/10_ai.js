@@ -253,7 +253,9 @@ function aiHandler(p, dt) {
   if (!p.drib && S.gameT - (p.fakeT || -9) < 1.35 && d < 3.5 && nd && (airborne(nd) || nd.landT > 0 || cd > 1.0)) { p.wantStep = true; startShot(p); p.wantStep = false; return p.drive; } // 對方被騙起來：跨一步從旁邊放進
   if (p.pumpT > 0) return p.drive;
   // 三威脅：在外圍接到球、有人貼著，不急著下球，先面對籃框站好，用試探步看他怎麼反應
-  if (p.triT > 0) { p.drive = { x: p.pos.x, z: p.pos.z }; if (!p.drib && cd < 1.9 && p.holdT > 0.25 && Math.random() < 0.45 && jabStep(p)) { if (nd.biteT > 0) { p.triT = 0.3; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; } }
+  if (p.triT > 0) { p.drive = { x: p.pos.x, z: p.pos.z }; if (!p.drib && cd < 1.9 && p.holdT > 0.25 && Math.random() < 0.45 && jabStep(p)) { if (nd.biteT > 0) { p.triT = 0.3; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; }
+    // 偶爾做個傳球假動作：把防守者的重心帶過去，再從另一邊下球
+    if (cd < 2.2 && p.holdT > 0.4 && S.shotClock > 6 && S.gameT - (p.pfT || -9) > 7 && Math.random() < 0.10) { const m = teams[p.team].filter(q => q !== p && q.onCourt !== false && hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 9).sort((a, b) => Math.abs(wrap(dirTo(p, a.pos.x, a.pos.z) - p.facing)) - Math.abs(wrap(dirTo(p, b.pos.x, b.pos.z) - p.facing)))[0]; if (m && passFake(p, m)) { if (nd.biteT > 0) { p.triT = 0.35; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; } } }
   // 投籃假動作：防守者衝過來補防時，舉球假投（真人動作），防守者有機會被騙跳起來
   if (!back && !p.post && nd && !airborne(nd) && cd < 1.7 && cd > (d < 3.3 ? 0.4 : 0.6) && ((hyp(nd.vel.x, nd.vel.z) > 2.2 && (three || d < 6.5) || d < 3.3) && !p.drib || d < 3.1 && p.role >= 1 && cd < 1.2 && p.holdT > 0.35) && (p.pumpCD || 0) <= 0 && S.shotClock > 4 && Math.random() < 0.3) {
     p.pumpT = 0.6; p.pumpCD = 5; p.drive = { x: p.pos.x, z: p.pos.z }; pumpFake(p); if (Math.random() < 0.45 && canAct(nd)) { nd.contestT = 0.18; nd.contestOf = p; }

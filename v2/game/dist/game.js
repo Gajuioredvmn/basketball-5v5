@@ -44985,6 +44985,7 @@ void main() {
     return u > 0.62 && u < 0.97 ? [u, 0.62 + (u - 0.62) * 0.3] : null;
   };
   var airPhi = (w, u) => !w ? u : u <= w[0] ? u * w[1] / w[0] : w[1] + (u - w[0]) * (1 - w[1]) / (1 - w[0]);
+  var PVD = new Float32Array(2);
   var Animator = class {
     constructor(db2, body, sets2, seed = 0) {
       this.db = db2;
@@ -45327,6 +45328,7 @@ void main() {
       const { db: db2, a, b } = this, k = this.k, g = this.goal, s = this.sim, r = this.root;
       this.t += dt;
       if (!this.act) this.stepSim(s, dt);
+      if (this.pvS && this.pvS.st && (this.act || !this.pvOn || this.pin)) this.pvS.st = null;
       const c = db2.clips[db2.cid[clamp2(this.f | 0, 0, db2.N - 1)]];
       this.srch -= dt;
       const gch = this.lg ? Math.hypot(g.vx - this.lg[0], g.vz - this.lg[1]) : 9;
@@ -45347,9 +45349,9 @@ void main() {
       const X = db2.X, C = db2.C, rx = (f) => X[f * C + 69] / 2e3, rz = (f) => X[f * C + 70] / 2e3, iA = Math.round(fA), iB = Math.round(fB);
       const cv = Math.hypot(rx(iA) - rx(iB), rz(iA) - rz(iB)) * 30 / Math.max(1, iA - iB) * k, tv = Math.hypot(s.vx, s.vz);
       if (!this.act) {
-        const ratio = cv > 0.8 && tv > 0.8 ? clamp2(tv / cv, 0.72, 1.4) : 1, wr = clamp2(Math.sqrt(ratio), 0.88, 1.15);
+        const bk = this.brk && cv > 0.8, ratio = bk ? clamp2(tv / cv, 0.45, 1) : cv > 0.8 && tv > 0.8 ? clamp2(tv / cv, 0.72, 1.4) : 1, wr = clamp2(Math.sqrt(ratio), 0.88, 1.15);
         this.rate = lerp2(wr, this.rate, damp2(MM.rh, dt));
-        this.stride = lerp2(clamp2(ratio / wr, 0.84, 1.22), this.stride, damp2(MM.rh, dt));
+        this.stride = lerp2(clamp2(ratio / wr, bk ? 0.5 : 0.84, 1.22), this.stride, damp2(bk ? 0.09 : MM.rh, dt));
       }
       if (this.act) {
         this.actStep(dt);
@@ -45388,8 +45390,15 @@ void main() {
         }
         mx += ax;
         mz += az;
-        const ey = wrap(s.yaw - r.yaw), yl = (0.35 + Math.min(mv, 5) * 0.55 + Math.abs(dy) / Math.max(dt, 1e-4) * 0.3) * dt;
-        r.yaw = wrap(r.yaw + clamp2(ey * (1 - damp2(0.14, dt)), -yl, yl));
+        const pq = this.pvOn && !this.pin ? this.pivot(dt, mv) : null;
+        if (pq) {
+          mx += pq[0];
+          mz += pq[1];
+        } else {
+          if (this.pvS) this.pvS.st = null;
+          const ey = wrap(s.yaw - r.yaw), yl = (0.35 + Math.min(mv, 5) * 0.55 + Math.abs(dy) / Math.max(dt, 1e-4) * 0.3) * dt;
+          r.yaw = wrap(r.yaw + clamp2(ey * (1 - damp2(0.14, dt)), -yl, yl));
+        }
       } else if (this.act.air && !this.pin && !this.fall && MM.bal) {
         const A = this.act, e = A.ev;
         let q = A.bal;
@@ -45488,6 +45497,17 @@ void main() {
           }
         }
       }
+      if (!this.act && this.pvOn && this.pvH >= 0 && !this.pin && this.feet[this.pvH].lock) {
+        const F2 = this.feet[this.pvH], x0 = r.x, z0 = r.z;
+        r.x += mx;
+        r.z += mz;
+        this.clipToe(this.pvH, V3);
+        r.x = x0;
+        r.z = z0;
+        const ex = F2.lx - V3[0], ez = F2.lz - V3[1], l = Math.hypot(ex, ez), q = l > 1e-5 ? Math.min(l * (1 - damp2(0.07, dt)), 1.1 * dt) / l : 0;
+        mx += ex * q;
+        mz += ez * q;
+      }
       r.x += mx;
       r.z += mz;
       if (dt > 0) {
@@ -45501,6 +45521,9 @@ void main() {
         s.vx = lerp2(s.vx, this.vx, 0.3);
         s.vz = lerp2(s.vz, this.vz, 0.3);
         s.ax = s.az = s.yr = 0;
+      } else if (this.pvOn && (this.pvH >= 0 || this.pvS && this.pvS.st)) {
+        s.x = r.x;
+        s.z = r.z;
       }
       if (!this.act) {
         const ex = s.x - r.x, ez = s.z - r.z, l = Math.hypot(ex, ez), R = 0.16;
@@ -45517,6 +45540,42 @@ void main() {
       }
       this.compose(dt, st);
       this.legs(dt, st);
+    }
+    // 軸心腳轉身：收了球不能再走，只能一隻腳踩死當軸、另一隻腳跨步繞著它轉。身體繞著軸心腳的腳尖畫弧，軸心腳的落點不動（只在原地轉）
+    // 回傳這一格根節點要多走的位移；沒有在跨步時回傳 null（交給平常的慢慢轉）
+    pivot(dt, mv) {
+      const P = this.pvS || (this.pvS = { st: null, cool: 0 }), r = this.root, g = this.goal, feet = this.feet, k = this.k;
+      P.cool -= dt;
+      if (!P.st) {
+        const ey = g.yaw == null ? 0 : wrap(g.yaw - r.yaw);
+        if (Math.abs(ey) < 0.2 || P.cool > 0 || mv > 0.5 || !feet[0].lock || !feet[1].lock || feet[0].st || feet[1].st) return null;
+        if (!(this.pvH >= 0)) {
+          this.clipToe(0, V3);
+          const l0 = Math.hypot(feet[0].lx - V3[0], feet[0].lz - V3[1]);
+          this.clipToe(1, V3);
+          const l1 = Math.hypot(feet[1].lx - V3[0], feet[1].lz - V3[1]);
+          this.pvH = Math.abs(l0 - l1) > 0.12 * k ? l0 < l1 ? 0 : 1 : ey > 0 ? 0 : 1;
+        }
+        const d = clamp2(ey, -1.4, 1.4), q = Math.abs(d) / 1.4, F2 = feet[1 - this.pvH], V6 = feet[this.pvH];
+        if (Math.hypot(V6.lx - r.x, V6.lz - r.z) > 0.52 * k) return null;
+        P.st = { d, a: 0, t: 0, T: 0.21 + 0.17 * q, px: V6.lx, pz: V6.lz };
+        F2.lock = false;
+        F2.st = { x: F2.lx, z: F2.lz, t: 0, T: P.st.T * 0.9, h: (0.04 + 0.04 * q) * k };
+      }
+      const S2 = P.st;
+      S2.t += dt / S2.T;
+      const u = Math.min(1, S2.t), e = u * u * (3 - 2 * u), da = S2.d * e - S2.a;
+      S2.a = S2.d * e;
+      const ox = S2.px - r.x, oz = S2.pz - r.z, cd = Math.cos(da), sd = Math.sin(da);
+      r.yaw = wrap(r.yaw + da);
+      this.sim.yr = 0;
+      if (u >= 1) {
+        P.st = null;
+        P.cool = 0.06;
+      }
+      PVD[0] = ox - (cd * ox + sd * oz);
+      PVD[1] = oz - (-sd * ox + cd * oz);
+      return PVD;
     }
     // 某一格跟目前姿勢（腳的位置、速度）的差距：挑切入點用
     poseCost(f, mir) {
@@ -45843,7 +45902,7 @@ void main() {
         }
       }
       for (let h = 0; h < 2; h++) {
-        const F2 = feet[h], kf = h ? B.RFoot : B.LFoot, kt = kf + 1, con = ((h ? a.c1 : a.c0) || this.act && this.act.flat && P[kt * 3 + 1] < 0.22 * k) && this.lift < 0.03;
+        const F2 = feet[h], kf = h ? B.RFoot : B.LFoot, kt = kf + 1, con = ((h ? a.c1 : a.c0) || this.act && this.act.flat && P[kt * 3 + 1] < 0.22 * k) && this.lift < 0.03 || this.pvOn && !this.act && !this.pin && h === this.pvH && F2.lock && this.lift < 0.03;
         let tx = P[kt * 3], ty = P[kt * 3 + 1], tz = P[kt * 3 + 2];
         if (!con && this.hipC) ty -= this.hipC * smooth(0.34 * k, 0.16 * k, ty - this.hipC);
         {
@@ -45876,8 +45935,9 @@ void main() {
         if (con) {
           const O = feet[1 - h];
           if (F2.lock) {
-            const l = Math.hypot(F2.lx - gx, F2.lz - gz);
-            if ((l > MM.hold * k || F2.held > 0.12 && l > 0.02 * k && !O.st && this.apart(h, F2.lx, F2.lz)[2] > 0.018 * k) && F2.held > 0.05 && (!O.st || l > 0.36 * k)) {
+            const l = Math.hypot(F2.lx - gx, F2.lz - gz), pvk = this.pvOn && !this.act && h === this.pvH;
+            if (!pvk && (l > MM.hold * k || F2.held > 0.12 && l > 0.02 * k && !O.st && this.apart(h, F2.lx, F2.lz)[2] > 0.018 * k) && F2.held > 0.05 && (!O.st || l > 0.36 * k)) {
+              if (this.pvOn && !(this.pvH >= 0) && O.lock) this.pvH = 1 - h;
               F2.lock = false;
               F2.st = { x: F2.lx, z: F2.lz, t: 0, T: clamp2(0.13 + l * 0.34, 0.15, 0.26), h: clamp2(0.03 + l * 0.17, 0.04, 0.095) * k };
             } else {
@@ -45930,6 +45990,7 @@ void main() {
           F2.vx = F2.vz = 0;
           F2.on = true;
         } else {
+          if (this.pvOn && !this.act && !(this.pvH >= 0) && F2.lock && feet[1 - h].lock) this.pvH = 1 - h;
           F2.lock = false;
           F2.st = null;
           F2.on = false;
@@ -46006,7 +46067,7 @@ void main() {
         t[2] = tz - T2[2];
         const hk = (h ? B.RUpLeg : B.LUpLeg) * 3, dx = t[0] - P[hk], dz = t[2] - P[hk + 2], dy = P[hk + 1] - t[1], mx = (this.lenA + this.lenB) * 0.986, hd2 = dx * dx + dz * dz, reach = Math.sqrt(Math.max(0.01, mx * mx - hd2)), nd_ = dy - reach;
         if (con) {
-          if (nd_ > 0.055 * k && F2.lock) {
+          if (nd_ > 0.055 * k && F2.lock && !(this.pvOn && !this.act && h === this.pvH && nd_ < 0.075 * k)) {
             F2.lock = false;
             F2.held = 0;
           }
@@ -54399,9 +54460,8 @@ void main(){
     if (how === "rebound" || wasShot && how !== "pass") {
       S.stats[p.team].reb++;
       p.st.reb++;
-      if (p.team === S.poss && ball2.rimTouched) {
-        if (S.shotClock < 14) S.shotClock = 14;
-      } else setPoss(p.team);
+      if (p.team === S.poss && ball2.rimTouched) S.shotClock = 14;
+      else setPoss(p.team);
       S.fc = inFront(p.team, p.pos.x);
     } else setPoss(p.team);
     if (how === "pass" && S.phase === "live") triCatch(p);
@@ -55610,6 +55670,10 @@ void main(){
     }
   }
   function userMove(p, dt) {
+    if (inp.b4Down && ball2.holder === p && !p.drib && p.usedDrib && !p.action && S.phase === "live") {
+      passFake(p, passTarget(p, inp.mag > 0.3 ? { x: inp.x, z: inp.z } : { x: Math.sin(p.facing), z: Math.cos(p.facing) }));
+      return;
+    }
     if (inp.b4Down && p.action === "jab") {
       p.A.an.endAct();
       p.action = null;
@@ -56218,6 +56282,37 @@ void main(){
       }
     }
     p.jabs = (p.jabs || 0) + 1;
+    return true;
+  }
+  function passFake(p, to) {
+    if (!to || !canAct(p) || ball2.holder !== p || p.A.bl.fly || p.post || S.gameT - (p.pfT || -9) < 0.55) return false;
+    const [clip, from, az, prt] = PS[(p.num + 2) % 3], yaw = p.facing + clamp3(wrap(dirTo(p, to.pos.x, to.pos.z) - az * D2R - p.facing), -0.55, 0.55);
+    if (p.drib) pickUp(p);
+    p.pfT = S.gameT;
+    p.pfN = S.gameT - (p.pfL || -9) < 6 ? (p.pfN || 0) + 1 : 1;
+    p.pfL = S.gameT;
+    const A = act(p, "pfake", clip, { from, key: "rel", tgt: { yaw }, gain: 2.2, rate: Math.min(1.2, prt * 1.05) });
+    A.to = A.ev.rel - 2;
+    const lx = to.pos.x - p.pos.x, lz = to.pos.z - p.pos.z, ll = hyp2(lx, lz) || 1, ux = lx / ll, uz = lz / ll;
+    let bit = false;
+    for (const q of opp(p)) {
+      if (!q.A || !canAct(q) || q.biteT > 0 || downed(q)) continue;
+      const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = hyp2(dx, dz), along = dx * ux + dz * uz, px2 = along * ux - dx, pz2 = along * uz - dz, off = hyp2(px2, pz2);
+      const onBall = d < 2.1 && guardOf(p) === q, lane = !onBall && along > 0.8 && along < ll + 0.8 && off < 2.1 && (guardOf(to) === q || off < 1.3);
+      if (!onBall && !lane || off < 0.25) continue;
+      const ch = clamp3(0.4 * (0.7 + 0.3 * p.pass) / clamp3(q.def, 0.8, 1.4), 0.12, 0.6) * Math.pow(0.5, p.pfN - 1) * [1.2, 1, 0.8][S.diff] * (lane ? 0.8 : 1);
+      if (Math.random() >= ch) continue;
+      bit = true;
+      if (isUser(q)) q.slowT = Math.max(q.slowT, 0.3);
+      else {
+        q.biteT = rand(0.24, 0.34);
+        q.biteDir = V32(px2 / off, 0, pz2 / off).multiplyScalar(onBall ? 0.5 : 0.62);
+      }
+    }
+    if (bit) {
+      p.openT = Math.max(p.openT, 0.6);
+      if (nearestOpp(p)[1] < 1.8) cast(["shook"], { pri: 3, ttl: 0.7, pr: 0.4, cd: 9 });
+    }
     return true;
   }
   function dropStep(p) {
@@ -58533,6 +58628,16 @@ void main(){
         }
         return p.drive;
       }
+      if (cd < 2.2 && p.holdT > 0.4 && S.shotClock > 6 && S.gameT - (p.pfT || -9) > 7 && Math.random() < 0.1) {
+        const m = teams[p.team].filter((q2) => q2 !== p && q2.onCourt !== false && hyp2(q2.pos.x - p.pos.x, q2.pos.z - p.pos.z) < 9).sort((a, b) => Math.abs(wrap(dirTo(p, a.pos.x, a.pos.z) - p.facing)) - Math.abs(wrap(dirTo(p, b.pos.x, b.pos.z) - p.facing)))[0];
+        if (m && passFake(p, m)) {
+          if (nd.biteT > 0) {
+            p.triT = 0.35;
+            p.plan = { k: "drive", t: 1.3, sp: true };
+          }
+          return p.drive;
+        }
+      }
     }
     if (!back && !p.post && nd && !airborne(nd) && cd < 1.7 && cd > (d < 3.3 ? 0.4 : 0.6) && ((hyp2(nd.vel.x, nd.vel.z) > 2.2 && (three || d < 6.5) || d < 3.3) && !p.drib || d < 3.1 && p.role >= 1 && cd < 1.2 && p.holdT > 0.35) && (p.pumpCD || 0) <= 0 && S.shotClock > 4 && Math.random() < 0.3) {
       p.pumpT = 0.6;
@@ -59572,7 +59677,7 @@ void main(){
     if (p.tipT > -0.4) p.tipT -= dt;
     if (p.action === "jab" && an.act && user && (p.buf || inp.mag > 0.4) && an.f > an.act.ev.top - 3) an.endAct();
     if (p.action === "fake" && an.act && user && an.f > an.act.ev.top + (p.buf ? 3 : 5) && (p.buf || inp.mag > 0.4 && !p.usedDrib)) an.endAct();
-    if (user && ball2.holder === p && (p.mv || p.sbk || p.pre || p.action === "fake" || p.action === "jab")) {
+    if (user && ball2.holder === p && (p.mv || p.sbk || p.pre || p.action === "fake" || p.action === "jab" || p.action === "pfake")) {
       if (inp.b1Down && p.action) p.buf = { k: 1, t: 0.6, sb: !!p.sbk };
       if (inp.b2Down && p.action) p.buf = { k: 2, t: 0.5, dir: inp.mag > 0.3 ? { x: inp.x, z: inp.z } : null };
     }
@@ -59751,7 +59856,19 @@ void main(){
         if (p.post.away > 0.35 || distB(p) > 5.8 || !mine) p.post = null;
       } else if (mine) {
         if (m === 0) yaw = dirTo(p, basketX(p.team), 0);
-        if (!p.drib && !p.usedDrib && m > 0.2 && (live || S.phase === "practice" || S.phase === "contestD") && !p.action) startDribble(p);
+        if (!p.drib && !p.usedDrib && m > 0 && (live || S.phase === "practice" || S.phase === "contestD") && !p.action) startDribble(p);
+      }
+      const piv = mine && !p.drib && p.usedDrib && !p.action && !p.post && (live || S.phase === "practice" || S.phase === "contestD");
+      if (!piv) p.pvYaw = null;
+      if (piv) {
+        v = 0;
+        if (m > 0.2) p.pvYaw = Math.atan2(inp.x, inp.z);
+        if (p.pvYaw != null) yaw = p.pvYaw;
+        if (m > 0.6 && live && !AUTO && (PB.pvn || 0) < 2 && S.gameT - (PB.pvT ?? -99) > 25) {
+          PB.pvn = (PB.pvn || 0) + 1;
+          PB.pvT = S.gameT;
+          say("\u5DF2\u7D93\u6536\u7403\u4E0D\u80FD\u518D\u8D70\uFF1A\u63A8\u6416\u687F\u662F\u539F\u5730\u8F49\u8EAB\uFF0C\u624B\u638C\u50B3\u7403\u3001\u7C43\u7403\u51FA\u624B");
+        }
       } else if (live && h && h.team !== p.team) {
         const d = hyp2(h.pos.x - p.pos.x, h.pos.z - p.pos.z);
         if (d < 3.2 && !sprint) {
@@ -59760,6 +59877,7 @@ void main(){
           yaw = dirTo(p, h.pos.x, h.pos.z);
         } else if (m === 0) yaw = by;
       } else if (m === 0 && S.phase !== "tipoff") yaw = by;
+      if (mine && live && !p.drib && !p.action && !p.post && p.holdT > 0.12) v = 0;
       steer(p, inp.x / (inp.mag || 1) * v, inp.z / (inp.mag || 1) * v, yaw, 0.15);
     } else {
       tgt = tgt || aiTarget(p, ch);
@@ -59819,7 +59937,7 @@ void main(){
         keep = d < 1.1;
       }
       if (mine && live && !p.drib && !p.usedDrib && !p.action && d > 0.5 && p.holdT > 0.12 && !(p.pumpT > 0) && !(p.triT > 0)) startDribble(p);
-      if (mine && live && !p.drib && p.usedDrib) v = 0;
+      if (mine && live && !p.drib && !p.action && (p.usedDrib || p.holdT > 0.12)) v = 0;
       walkTo(p, tgt.x, tgt.z, v, face, tight, keep);
     }
     const gs = hyp2(an.goal.vx, an.goal.vz);
@@ -59828,6 +59946,9 @@ void main(){
     else if (p.guard) mode = "low";
     else if (mode === "free" && !p.scripted) mode = S.phase === "tipoff" ? "low" : p.follow && gs < 0.4 ? "rest" : live || S.phase === "inbound" || S.phase === "ft" && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6 ? "ready" : "rest";
     A.setMode(mode);
+    an.brk = mine && !p.drib && !p.action && gs < 0.3 && live;
+    an.pvOn = mine && mode === "tri" && !p.action && !p.post && (an.pvOn || speedOf(p) < 0.35);
+    if (!mine || p.drib || p.action) an.pvH = -1;
     if (user && live) an.goal.am = 9;
   }
   function updatePlayers(dt) {
