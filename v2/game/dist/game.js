@@ -44979,6 +44979,12 @@ void main() {
   var V2 = new Float32Array(2);
   var MM = { yr: 9.5, tail: 12, dwell: 0.3, k: 0.6, b: 1.5, op: 1.5, or: 12, land: 0.15, hold: 0.2, am: 8, dec: 7, sw: 1, rh: 0.18, min: 0.13, sv: 0.5, hh: 0.18, pa: 6, fq: 1, ph: 0.28, pl: 0.2, clr: 0.045, bk: 0.55, aw: 20, bal: 1, sink: 0.052, W: [1, 1.2, 1.2, 1.4, 1.4, 0, 0, 0], dbg: typeof location !== "undefined" && /[?&]manual/.test(location.search) };
   if (typeof window !== "undefined") window.MM = Object.assign(MM, window.MM0 || {});
+  var airWarp = (e) => {
+    if (!e || e.rel == null || e.off == null || e.land == null || !(e.land > e.off)) return null;
+    const u = (e.rel - e.off) / (e.land - e.off);
+    return u > 0.62 && u < 0.97 ? [u, 0.62 + (u - 0.62) * 0.3] : null;
+  };
+  var airPhi = (w, u) => !w ? u : u <= w[0] ? u * w[1] / w[0] : w[1] + (u - w[0]) * (1 - w[1]) / (1 - w[0]);
   var Animator = class {
     constructor(db2, body, sets2, seed = 0) {
       this.db = db2;
@@ -45390,7 +45396,7 @@ void main() {
         this.pvx = this.pvz = 0;
         const tk = A.key != null && A.tgt && A.tgt.x != null && A.key > f1 + 0.01 ? (A.key - f1) / 30 / Math.max(0.3, A.r) : 0;
         if (!q) {
-          const D2 = db2.rootDelta(clamp2(Math.round(f1), 0, db2.N - 1), Math.min(Math.round(e.land), c2.e - 1), this.mir, this._d || (this._d = {})), T7 = Math.max(0.05, (e.land - f1) / 30 / Math.max(0.3, A.r)), c4 = Math.cos(r.yaw), s2 = Math.sin(r.yaw);
+          const D2 = db2.rootDelta(clamp2(Math.round(f1), 0, db2.N - 1), Math.min(Math.round(e.land), c2.e - 1), this.mir, this._d || (this._d = {})), T7 = Math.max(0.05, A.hold ? (e.land - f1) / 30 / Math.max(0.3, A.r) : this.airLeft(A, f1)), c4 = Math.cos(r.yaw), s2 = Math.sin(r.yaw);
           q = A.bal = { x: (c4 * D2.x + s2 * D2.z) * k * st / T7, z: (-s2 * D2.x + c4 * D2.z) * k * st / T7 };
           if (tk > 0.04) {
             q.x = (A.tgt.x - r.x) / tk;
@@ -45415,7 +45421,7 @@ void main() {
           r.yaw = wrap(r.yaw + clamp2(wrap(A.tgt.yaw - r.yaw - D2.yaw) * clamp2((f1 - f0) / rem * A.gain, 0, 1), -MM.yr * dt, MM.yr * dt));
         }
         if (A.spin) {
-          const T_ = (e.apex - e.off) / 30 * Math.sqrt(A.hs) / A.spd, st2 = Math.min(Math.abs(A.spin) * dt / T_, Math.abs(A.spin) - (A.spun || 0));
+          const T_ = Math.max(0.05, this.airSec(e, e.apex, A.hs, A.spd)), st2 = Math.min(Math.abs(A.spin) * dt / T_, Math.abs(A.spin) - (A.spun || 0));
           A.spun = (A.spun || 0) + st2;
           r.yaw = wrap(r.yaw + Math.sign(A.spin) * st2);
         }
@@ -45458,7 +45464,7 @@ void main() {
           mz += A.push.z * dt;
         }
         if (A.spin && A.air) {
-          const T_ = (A.ev.apex - A.ev.off) / 30 * Math.sqrt(A.hs) / A.spd, st2 = Math.min(Math.abs(A.spin) * dt / T_, Math.abs(A.spin) - (A.spun || 0));
+          const T_ = Math.max(0.05, this.airSec(A.ev, A.ev.apex, A.hs, A.spd)), st2 = Math.min(Math.abs(A.spin) * dt / T_, Math.abs(A.spin) - (A.spun || 0));
           A.spun = (A.spun || 0) + st2;
           r.yaw = wrap(r.yaw + Math.sign(A.spin) * st2);
         }
@@ -45529,20 +45535,30 @@ void main() {
       const X = this.db.X, C = this.db.C, h = (g) => {
         const i2 = Math.floor(g);
         return lerp2(X[i2 * C + 67], X[(i2 + 1) * C + 67], g - i2) / 4e3 * this.k;
-      }, u = clamp2((f - e.off) / (e.land - e.off)), T7 = (e.land - e.off) / 30 / spd, up = 0.5 * 9.81 * T7 * T7 * hs * u * (1 - u);
+      }, u = clamp2((f - e.off) / (e.land - e.off)), ph = airPhi(airWarp(e), u), T7 = (e.land - e.off) / 30 / spd, up = 0.5 * 9.81 * T7 * T7 * hs * ph * (1 - ph);
       this._up = up;
       return (lerp2(h(e.off), h(e.land), u) + up - h(clamp2(f, 0, this.db.N - 2))) * MM.bal;
     }
     hopLift(name, key, hs = 1, spd = 1) {
       const c = this.db.by[name], i2 = c.i, f = c.s + (typeof key === "string" ? i2[key] : key);
-      return this.hopY({ off: c.s + i2.off, land: c.s + i2.land }, f, hs, spd);
+      return this.hopY({ off: c.s + i2.off, land: c.s + i2.land, rel: i2.rel != null ? c.s + i2.rel : null }, f, hs, spd);
     }
     // 某一格比片段原本高多少
     hopFor(name, key, up, spd = 1) {
-      const i2 = this.db.by[name].i, f = typeof key === "string" ? i2[key] : key, u = clamp2((f - i2.off) / (i2.land - i2.off), 0.12, 0.88), T7 = (i2.land - i2.off) / 30 / spd;
+      const i2 = this.db.by[name].i, f = typeof key === "string" ? i2[key] : key, u = airPhi(airWarp(i2), clamp2((f - i2.off) / (i2.land - i2.off), 0.12, 0.88)), T7 = (i2.land - i2.off) / 30 / spd;
       return up / (0.5 * 9.81 * T7 * T7 * u * (1 - u));
     }
     // 要在那一格離地 up 公尺，高度倍率要多少
+    airLeft(A, f) {
+      const e = A.ev, T7 = (e.land - e.off) / 30 / A.spd * Math.sqrt(A.hs);
+      return (1 - airPhi(airWarp(e), clamp2((f - e.off) / (e.land - e.off)))) * T7;
+    }
+    // 離落地還有幾秒
+    airSec(i2, f, hs = 1, spd = 1) {
+      if (i2.land == null) return (f - i2.off) / 30 / spd * Math.sqrt(hs);
+      return airPhi(airWarp(i2), clamp2((f - i2.off) / (i2.land - i2.off))) * (i2.land - i2.off) / 30 / spd * Math.sqrt(hs);
+    }
+    // 起跳後幾秒到第 f 格
     airPeak(name, spd = 1) {
       const i2 = this.db.by[name].i, T7 = (i2.land - i2.off) / 30 / spd;
       return 9.81 * T7 * T7 / 8;
@@ -45616,7 +45632,11 @@ void main() {
       A.r = A.spd;
       const air = e.off != null && e.land != null && f > e.off && f < e.land;
       A.air = air;
-      if (air && A.hs !== 1) A.r = A.spd / Math.sqrt(A.hs);
+      if (air) {
+        if (A.hs !== 1) A.r = A.spd / Math.sqrt(A.hs);
+        const w = airWarp(e);
+        if (w) A.r *= f < e.rel ? w[0] / w[1] : (1 - w[0]) / (1 - w[1]);
+      }
       if (A.hold && f >= A.hold.f) A.r = A.spd * A.hold.r;
       if (A.fast && f < A.fast.to) A.r *= A.fast.r;
       if (A.rush && e.rel != null && f < e.rel) A.r *= A.rush;
@@ -48136,7 +48156,8 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
     }
     // 接到球：手改成跟著球走，不再停在剛剛伸手的位置
     // 球離手：手先留在剛剛握球的位置再慢慢回到動作本身的姿勢（不然會彈一下）。但如果動作本身的手本來就在球上（L[7]＝這一格為了貼球把手掌移了多遠，很小），就不用留——直接照動作走，出手後手臂才會俐落地伸直、手腕才甩得下去
-    drop(shot) {
+    drop(shot, hl) {
+      this.rhl = hl || 0.09;
       if (this.bl.on) for (let h = 0; h < 2; h++) {
         const L = this.last[h], w = L[6] * clamp2((L[7] - (shot ? 0.04 : 0.012)) / 0.05, 0, 1);
         if (L[6] > 0.3 && w > 0.06 && this.rw[h] < w) {
@@ -49232,7 +49253,7 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
           this.rn[h] = R.n || null;
         }
         const tw = R ? R.w : 0;
-        this.rw[h] = lerp2(tw, this.rw[h], damp2(R ? 0.05 : 0.09, dt));
+        this.rw[h] = lerp2(tw, this.rw[h], damp2(R ? 0.05 : this.rhl || 0.09, dt));
         if (this.rw[h] > 0.02) {
           const n = this.rn[h];
           const o = R && R.o || 0.8;
@@ -49303,7 +49324,7 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y;${SH.dbg ? "vDbg = aDbg;
             const d = Math.abs(T6[0] * R[r] + T6[1] * R[r + 1] + T6[2] * R[r + 2] + T6[3] * R[r + 3]), a = 2 * Math.acos(Math.min(1, d));
             let lim;
             W2[m] += dt;
-            if (ball3) lim = (0.3 + a * 0.24) * n;
+            if (ball3) lim = (this.fix && this.fixU > 0 ? 0.5 + a * 0.5 : 0.3 + a * 0.24) * n;
             else {
               lim = Math.min(act2 ? 0.27 + a * 0.17 : 0.2 + a * 0.09, V6[m] * 1.5 + (act2 ? 0.13 : 0.065)) * n;
               if (a > lim) W2[m] = 0;
@@ -54329,7 +54350,7 @@ void main(){
   function releaseBall(p, state) {
     const b = p.A.bl;
     ball2.pos.set(b.x, b.y, b.z);
-    p.A.drop(state === "shot");
+    p.A.drop(state === "shot", state === "pass" ? 0.03 : 0);
     if (state === "shot") p.A.snapT = 0.3;
     ball2.state = state;
     ball2.holder = null;
@@ -54535,7 +54556,7 @@ void main(){
     const c = db.by[name], i2 = c.i;
     if (i2.off == null || i2.rel == null) return null;
     const off = Math.round(c.s + i2.off), D_ = db.rootDelta(Math.max(c.s, off - 3), Math.min(off + 1, c.e - 1), false, {}), vn = hyp2(D_.x, D_.z) / 4 * 30 * spd * p.A.k, v0 = speedOf(p);
-    return { T: Math.max(0.12, (i2.rel - i2.off) / 30 / spd * Math.sqrt(hs)), v: clamp3(v0 * (0.74 + 0.14 * b) + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6 + 1.2 * b, dunk ? 5.3 : 4.4))), v0, spd };
+    return { T: Math.max(0.12, i2.land != null ? p.A.an.airSec(i2, i2.rel, hs, spd) : (i2.rel - i2.off) / 30 / spd * Math.sqrt(hs)), v: clamp3(v0 * (0.74 + 0.14 * b) + 0.35, Math.max(1.2, vn * 0.8), Math.max(1.3, Math.min(vn + 1.6 + 1.2 * b, dunk ? 5.3 : 4.4))), v0, spd };
   }
   function pathPlan(p, name, mir, rim, U2, fly) {
     const sg = mir ? -1 : 1, jj = db.by[name].j;
@@ -54767,7 +54788,7 @@ void main(){
   function clutchLayup(p) {
     const n0 = sig(p, "lC"), a0 = p.A.an.act;
     if (n0 && a0 && a0.air && !p.clutched && !p.released && a0.ev.land && p.A.an.f < a0.ev.land - 6) {
-      const A2 = p.A, an2 = A2.an, i2 = db.by[n0].i, left2 = (a0.ev.land - an2.f) / 30 / a0.r * 1.07 - 0.07, from = i2.off + 1.5, rate = clamp3((i2.rel - from) / 30 / Math.max(0.12, left2), 0.9, 2.4);
+      const A2 = p.A, an2 = A2.an, i2 = db.by[n0].i, left2 = an2.airLeft(a0, an2.f) * 1.07 - 0.07, from = i2.off + 1.5, rate = clamp3((i2.rel - from) / 30 / Math.max(0.12, left2), 0.9, 2.4);
       p.clutched = true;
       tutEv("clutch");
       a0.hs *= 1.16;
@@ -54879,7 +54900,7 @@ void main(){
   function dunkFix(p, rim) {
     const e = p.A.an.act.ev;
     const W2 = p.dunk && p.dunk.two ? 4.4 : 5;
-    p.A.fix = (q) => {
+    p.A.fix = (q, dt) => {
       if (p.released) return;
       const f = p.A.an.f, u = p.A.fixU = clamp3((f - (e.rel - W2)) / W2, 0, 1), go = u * u * (1.6 - 0.6 * u), up = smooth(0, 0.62, u), d0 = p.dunk ? p.dunk.dir : V32(), R = 0.385;
       const out = () => {
@@ -54889,14 +54910,28 @@ void main(){
         q[0] = rim.x + d0.x * A - d0.z * b;
         q[2] = rim.z + d0.z * A + d0.x * b;
       };
+      const uu = (f - (e.rel - W2)) / W2, dk = p.dunk;
+      if (dk && dt > 0) {
+        const P = p.A.body.P, o = dk.pp;
+        if (o) dk.pv = [(P[0] - o[0]) / dt, (P[1] - o[1]) / dt, (P[2] - o[2]) / dt];
+        dk.pp = [P[0], P[1], P[2]];
+      }
+      if (dk && uu > 0.5 && dk.mk == null) {
+        if (p.forceMake != null) dk.mk = p.forceMake;
+        else {
+          const cd = contest(p)[1];
+          let pr = shotProb(p, hyp2(p.pos.x - rim.x, p.pos.z), cd, false, "dunk");
+          if (p.team === 1) pr += (D().ai - 1) * 0.4 * (1 - openness(cd));
+          dk.mk = Math.random() < clamp3(pr, 0.02, 0.99);
+        }
+      }
+      const low = dk && dk.mk === false ? 0.115 : 0.02, sl = clamp3((uu - 0.5) / 0.62, 0, 1.2), h = uu <= 0.5 ? 0.17 + 0.09 * Math.sin(Math.PI * uu) : 0.26 - (0.26 - low) * Math.pow(sl, 3.1), off = 0.03 + 0.035 * smooth(0.5, 1.1, uu);
       out();
-      q[0] = lerp2(q[0], rim.x + d0.x * 0.03, go);
-      q[2] = lerp2(q[2], d0.z * 0.03, go);
-      q[1] = lerp2(q[1], RIM_H + 0.17, up) + 0.09 * Math.sin(Math.PI * u);
-      if (f > e.rel) {
-        q[1] = RIM_H + 0.17 - (f - e.rel) * 0.19;
-        if (q[1] < RIM_H + 0.115 && ball2.holder === p) p.pathRel = true;
-      } else if (u > 0) out();
+      q[0] = lerp2(q[0], rim.x + d0.x * off, go);
+      q[2] = lerp2(q[2], d0.z * off, go);
+      q[1] = lerp2(q[1], RIM_H + 0.17, up) + h - 0.17;
+      if (sl >= 1 && ball2.holder === p) p.pathRel = true;
+      if (uu < 1 && u > 0) out();
     };
   }
   function passTarget(p, dir) {
@@ -55027,14 +55062,14 @@ void main(){
     dir.normalize();
     const n = sig(to, "dO"), ux = -dir.x, uz = -dir.z, k = to.scale;
     if (!n) return { dir, T: V32(rim.x + dir.x * 0.62, 0, dir.z * 0.62), at: V32(rim.x + dir.x * 0.5, RIM_H + 0.32, dir.z * 0.5) };
-    const c = db.by[n], U2 = glParam(n), mir = !!to.lefty && !U2.two, sg = mir ? -1 : 1, t0 = Math.round(c.s + c.i.top), t12 = Math.round(c.s + c.i.rel), D2 = db.rootDelta(t0, t12, false, {}), a = db.palmAt(t0, false, 0, new Float32Array(3)), b = db.palmAt(t0, false, 1, new Float32Array(3)), al = (a[2] + b[2]) / 2 * k, tr = clamp3((c.i.rel - c.i.top) / 30 / c.j.rt * Math.sqrt(oopHs(to, n, c.j.rt)) * 2.3, hyp2(D2.x, D2.z) * k, 0.8);
+    const c = db.by[n], U2 = glParam(n), mir = !!to.lefty && !U2.two, sg = mir ? -1 : 1, t0 = Math.round(c.s + c.i.top), t12 = Math.round(c.s + c.i.rel), D2 = db.rootDelta(t0, t12, false, {}), a = db.palmAt(t0, false, 0, new Float32Array(3)), b = db.palmAt(t0, false, 1, new Float32Array(3)), al = (a[2] + b[2]) / 2 * k, hs = oopHs(to, n, c.j.rt), an = to.A.an, tr = clamp3((an.airSec(c.i, c.i.rel, hs, c.j.rt) - an.airSec(c.i, c.i.top, hs, c.j.rt)) * 2.3, hyp2(D2.x, D2.z) * k, 0.8);
     const T7 = V32(rim.x + ux * U2.along * k - uz * sg * U2.right * k, 0, uz * U2.along * k + ux * sg * U2.right * k), R = T7.clone();
     T7.x -= ux * tr;
     T7.z -= uz * tr;
     return { dir, n, U: U2, mir, T: T7, R, yaw: Math.atan2(ux, uz) + U2.yaw * D2R * sg, at: V32(T7.x + ux * al, RIM_H + 0.09, T7.z + uz * al) };
   }
   function lobPass(p, to) {
-    const o = oopPlan(to), b = p.A.bl, from = V32(b.x, Math.max(b.y, 1.5 * p.scale), b.z), tgt = o.at, T7 = clamp3(Math.max(from.distanceTo(tgt) / 9, hyp2(o.T.x - to.pos.x, o.T.z - to.pos.z) / 4.9 + 0.08), 0.82, 1.4), v = tgt.clone().sub(from).divideScalar(T7);
+    const o = oopPlan(to), b = p.A.bl, from = V32(b.x, Math.max(b.y, 1.5 * p.scale), b.z), tgt = o.at, need = o.n ? (db.by[o.n].i.off - db.by[o.n].j.fr[0]) / 30 / db.by[o.n].j.rt + to.A.an.airSec(db.by[o.n].i, db.by[o.n].i.top, oopHs(to, o.n, db.by[o.n].j.rt), db.by[o.n].j.rt) + 0.06 : 0, T7 = clamp3(Math.max(from.distanceTo(tgt) / 9, hyp2(o.T.x - to.pos.x, o.T.z - to.pos.z) / 4.9 + 0.08, need), 0.82, 1.5), v = tgt.clone().sub(from).divideScalar(T7);
     v.y += 0.5 * G * T7;
     releaseBall(p, "pass");
     ball2.pos.copy(from);
@@ -55056,7 +55091,7 @@ void main(){
       p.reachBall = 2;
       return;
     }
-    const c = db.by[o.n], j = c.j, hs = oopHs(p, o.n, j.rt), f = c.i.off - (left * 30 * j.rt - (c.i.top - c.i.off) * Math.sqrt(hs));
+    const c = db.by[o.n], j = c.j, hs = oopHs(p, o.n, j.rt), f = c.i.off - (left - p.A.an.airSec(c.i, c.i.top, hs, j.rt)) * 30 * j.rt;
     if (f < j.fr[0]) return;
     const from = Math.min(f, j.fr[1]);
     act(p, "dunkcatch", o.n, { mir: o.mir, from, rate: j.rt, key: "top", gain: 1.6, tgt: { x: o.T.x, z: o.T.z, yaw: o.yaw }, hs, on: (k, a) => {
@@ -55074,6 +55109,47 @@ void main(){
     } });
     p.act.maxWarp = 4.5;
     p.act.leap = 1.6;
+    p.A.snapT = Math.max(p.A.snapT || 0, left + 0.2);
+  }
+  function oopSync(p) {
+    const q = p.oop, a = p.act, an = p.A.an;
+    if (!q || !a || !q.o || !q.o.n || a.ev.top == null || a.ev.off == null) return;
+    const f = an.f, base = a.spd0 || (a.spd0 = a.spd);
+    if (f >= a.ev.off) {
+      a.spd = base;
+      return;
+    }
+    const need = (a.ev.off - f) / 30 / base + an.airSec(a.c.i, a.c.i.top, a.hs, base), left = q.T - q.t - an.airSec(a.c.i, a.c.i.top, a.hs, base);
+    a.spd = base * clamp3((need - an.airSec(a.c.i, a.c.i.top, a.hs, base)) / Math.max(0.03, left), 0.85, 1.4);
+  }
+  var _os = [new Float32Array(3), new Float32Array(3)];
+  function oopSpot(t, out) {
+    const A = t.A, an = A.an, a = an.act;
+    if (!a || a.ev.top == null || a.c.b == null) return null;
+    let o = null, fr = 0;
+    for (let f = Math.max(an.f, a.ev.top); f <= a.ev.top + 4 && !o; f++) {
+      const q = db.ball(f, a.mir, {});
+      if (q.wl + q.wr > 0.3) {
+        o = q;
+        fr = f;
+      }
+    }
+    if (!o) return null;
+    const y = an.root.yaw, cs = Math.cos(y), sn = Math.sin(y), k = A.k;
+    let X = 0, Y2 = 0, Z = 0, W2 = 0;
+    for (let h = 0; h < 2; h++) {
+      const w = h ? o.wr : o.wl;
+      if (w < 0.02) continue;
+      db.palmLerp(fr, a.mir, h, _os[0]);
+      A.palm(h, _os[1]);
+      const dx = (o.x - _os[0][0]) * k, dy = (o.y - _os[0][1]) * k, dz = (o.z - _os[0][2]) * k;
+      X += w * (_os[1][0] + cs * dx + sn * dz);
+      Y2 += w * (_os[1][1] + dy);
+      Z += w * (_os[1][2] - sn * dx + cs * dz);
+      W2 += w;
+    }
+    out.set(X / W2, Y2 / W2, Z / W2);
+    return out;
   }
   function oopCatch(t) {
     const o = t.oop;
@@ -55092,7 +55168,7 @@ void main(){
     t.released = false;
     t.sh = null;
     t.reachBall = null;
-    t.dunk = { style: U2.two ? "two" : "one", hand: o.mir ? 0 : 1, two: !!U2.two, t: 0, slam: false, dir: V32(o.o.dir.x, 0, o.o.dir.z), rim };
+    t.dunk = { style: U2.two ? "two" : "one", hand: !!U2.left !== !!o.o.mir ? 0 : 1, two: !!U2.two, t: 0, slam: false, dir: V32(o.o.dir.x, 0, o.o.dir.z), rim };
     dunkFix(t, rim);
     notifyShot(t);
     cineQueue(t);
@@ -55144,6 +55220,18 @@ void main(){
     const [a, x2] = k[i2], [b, y] = k[i2 + 1];
     return x2 + (y - x2) * smooth(a, b, u);
   };
+  var kfm = (k, u, m0) => {
+    const n = k.length;
+    let i2 = 0;
+    while (i2 < n - 2 && u > k[i2 + 1][0]) i2++;
+    const sl = (j) => (k[j + 1][1] - k[j][1]) / (k[j + 1][0] - k[j][0]), tg = (j) => {
+      if (j === 0) return m0 ?? sl(0);
+      if (j === n - 1) return 0;
+      const a = sl(j - 1), b = sl(j);
+      return a * b <= 0 ? 0 : 2 * a * b / (a + b);
+    }, x0 = k[i2][0], h = k[i2 + 1][0] - x0, t = clamp3((u - x0) / h, 0, 1), t22 = t * t, t32 = t22 * t;
+    return (2 * t32 - 3 * t22 + 1) * k[i2][1] + (t32 - 2 * t22 + t) * h * tg(i2) + (-2 * t32 + 3 * t22) * k[i2 + 1][1] + (t32 - t22) * h * tg(i2 + 1);
+  };
   var _hq = new Float32Array(16);
   var hx_ = (o, i2, a) => qaxis(o, i2, 1, 0, 0, a * D2R);
   function hrot(L, b, x2, y = 0, z = 0) {
@@ -55170,17 +55258,26 @@ void main(){
       gx = 0.12 * s;
       gz = Math.sign(gz || 1) * Math.sqrt(1 - 0.0144);
     }
-    const two = d.two || Math.random() < 0.25 && !d.rev, under = players.some((q) => q !== p && q.team !== p.team && hyp2(q.pos.x - P[0], q.pos.z - P[2]) < 1), sg = HANGSIG[p.sid ?? p.num], L0 = sg && !p.forceHang ? sg.filter((k2) => !!HANG[k2].two === !!two) : [];
+    const oh = (d.hand ? B.LHand : B.RHand) * 3, near2 = hyp2(P[oh] - rim.x, P[oh + 2]) < 0.55 && P[oh + 1] > RIM_H - 0.5, two0 = !!d.two, two = d.two || near2 && Math.random() < 0.3 && !d.rev, under = players.some((q) => q !== p && q.team !== p.team && hyp2(q.pos.x - P[0], q.pos.z - P[2]) < 1), sg = HANGSIG[p.sid ?? p.num], L0 = sg && !p.forceHang ? sg.filter((k2) => !!HANG[k2].two === !!two) : [];
     let k = p.forceHang || (L0.length && Math.random() < 0.72 ? pick2(L0) : pick2(two ? sp > 2.2 ? ["swing2", "tuck2", "dangle2"] : ["pull2", "dangle2", "tuck2"] : sp > 1.8 ? ["wide1", "swing1", "swing1"] : ["twist1", "swing1", "wide1"]));
     if (!p.forceHang && (p.sta < 0.25 || Math.random() < 0.12) && S.mode !== "dunk") k = two ? "quick2" : "quick1";
     const H = HANG[k], face = Math.sin(an.root.yaw) * -gx + Math.cos(an.root.yaw) * -gz, out = face < -0.15, fx = out ? gx : -gx, fz = out ? gz : -gz;
-    Object.assign(d, { t: 0, T: H.T * rand(0.94, 1.08), H, hk: k, two: !!H.two, g: [gx, gz], F: [fx, fz], yaw: Math.atan2(fx, fz), from: [P[0], P[1], P[2]], v0: [vx, an.vy || -0.6, vz], amp: clamp3(0.8 + sp * 0.085, 0.8, 1.18) * rand(0.94, 1.06), ph: Math.random() < 0.5 ? 1 : -1, ch: null, under });
+    const pv = d.pv;
+    Object.assign(d, { t: 0, T: H.T * rand(0.94, 1.08), H, hk: k, two: !!H.two, late: !two0 && H.two ? d.hand ? 0 : 1 : -1, g: [gx, gz], F: [fx, fz], yaw: Math.atan2(fx, fz), from: [P[0], P[1], P[2]], v0: [vx, pv ? clamp3(pv[1], -4.5, 0.3) : an.vy || -0.6, vz], amp: clamp3(0.36 + sp * 0.22, 0.36, 1.18) * rand(0.94, 1.06), ph: Math.random() < 0.5 ? 1 : -1, ch: null, under });
+    {
+      const ia = (d.hand ? B.RArm : B.LArm) * 3, iL = B.LArm * 3, iR = B.RArm * 3, sx = d.two ? (P[iL] + P[iR]) / 2 : P[ia], sz = d.two ? (P[iL + 2] + P[iR + 2]) / 2 : P[ia + 2], ln = (A.aA + A.aB) * 0.96 + 0.085 * A.k;
+      rimPt(d, 0, _g0);
+      const h0 = (sx - _g0.x - _g0.ux * 0.03) * fx + (sz - _g0.z - _g0.uz * 0.03) * fz;
+      d.aa0 = Math.asin(clamp3(h0 / ln, -0.64, 0.34)) / D2R;
+      d.av0 = clamp3((vx * fx + vz * fz) / ln / D2R, -60, 240);
+    }
     p.action = "hang";
     p.actT = 0;
     an.act.hold = { f: 0, r: 0.02 };
     an.pin = { x: P[0], y: P[1], z: P[2] };
     an.over = { L: new Float32Array(88), w: 0, inT: 0.17, outT: 0.26 };
     hangPose(p, 0);
+    if (d.ch) d.ch.v.aa = d.av0;
     an.pinFn = (b) => {
       if (p.dunk === d && p.action === "hang") return hangRoot(p, b);
       an.pinFn = null;
@@ -55211,7 +55308,7 @@ void main(){
   }
   function hangPose(p, dt) {
     const d = p.dunk, H = d.H, an = p.A.an, L = an.over.L, u = d.t / d.T, sw = H.sw * d.amp, q = (T7) => kfv(T7, u);
-    const tgt = { th: q([[0, 2], [0.15, sw * 0.18], [0.47, sw], [0.72, sw * 0.52], [1, -5]]), fl: q([[0, -12], [0.13, -14], [0.42, H.fl], [0.66, H.fl * 0.82], [1, 12]]), kn: q([[0, 56], [0.13, 64], [0.42, H.kn], [0.7, H.kn * 0.9], [1, 24]]), ab: q([[0, 4], [0.12, 5], [0.42, H.ab], [0.74, H.ab * 0.85], [1, 7]]), aa: q([[0, -26], [0.2, -12], [0.47, H.aa], [1, 0]]), ln: q([[0, 0.96], [0.2, 0.985], [0.44, H.pull], [0.74, H.pull * 0.45 + 0.54], [1, 0.99]]), sp: q([[0, -8], [0.16, -7], [0.45, H.sp], [1, -3]]), tw: q([[0, 0], [0.45, H.tw || 0], [1, (H.tw || 0) * 0.7]]), ro: q([[0, 0], [0.4, H.ro || 0], [1, (H.ro || 0) * 0.4]]) };
+    const tgt = { th: kfm([[0, 2], [0.15, sw * 0.46], [0.47, sw], [0.72, sw * 0.52], [1, -5]], u, sw * 3.3), fl: q([[0, -12], [0.13, -14], [0.42, H.fl], [0.66, H.fl * 0.82], [1, 12]]), kn: q([[0, 56], [0.13, 64], [0.42, H.kn], [0.7, H.kn * 0.9], [1, 24]]), ab: q([[0, 4], [0.12, 5], [0.42, H.ab], [0.74, H.ab * 0.85], [1, 7]]), aa: q([[0, d.aa0 ?? -26], [0.2, lerp2(d.aa0 ?? -26, H.aa, 0.58)], [0.47, H.aa], [1, 0]]), ln: q([[0, 0.96], [0.2, 0.985], [0.44, H.pull], [0.74, H.pull * 0.45 + 0.54], [1, 0.99]]), sp: q([[0, -8], [0.16, -7], [0.45, H.sp], [1, -3]]), tw: q([[0, 0], [0.45, H.tw || 0], [1, (H.tw || 0) * 0.7]]), ro: q([[0, 0], [0.4, H.ro || 0], [1, (H.ro || 0) * 0.4]]) };
     let C = d.ch;
     if (!C) {
       C = d.ch = { v: {} };
@@ -55249,10 +55346,15 @@ void main(){
     const d = p.dunk, C = d.ch, A = p.A, P = b.P, a = A.aA + A.aB, ln = a * C.ln + 0.085 * A.k, aa = C.aa * D2R, ia = (d.hand ? B.RArm : B.LArm) * 3, iL = B.LArm * 3, iR = B.RArm * 3;
     rimPt(d, 0, _g0);
     const sx = d.two ? (P[iL] + P[iR]) / 2 : P[ia], sy = d.two ? (P[iL + 1] + P[iR + 1]) / 2 : P[ia + 1], sz = d.two ? (P[iL + 2] + P[iR + 2]) / 2 : P[ia + 2];
-    const tx = _g0.x + _g0.ux * 0.03 + d.F[0] * Math.sin(aa) * ln, ty = _g0.y - Math.cos(aa) * ln, tz = _g0.z + _g0.uz * 0.03 + d.F[1] * Math.sin(aa) * ln, q = smooth(0, 0.16, d.t), t = Math.min(d.t, 0.16), f = d.from, v = d.v0;
-    b.root[0] = lerp2(f[0] + v[0] * t, b.root[0] + tx - sx, q);
-    b.root[1] = lerp2(f[1] + v[1] * t - 4.9 * t * t, b.root[1] + ty - sy, q);
-    b.root[2] = lerp2(f[2] + v[2] * t, b.root[2] + tz - sz, q);
+    const tx = _g0.x + _g0.ux * 0.03 + d.F[0] * Math.sin(aa) * ln, ty = _g0.y - Math.cos(aa) * ln, tz = _g0.z + _g0.uz * 0.03 + d.F[1] * Math.sin(aa) * ln, f = d.from, v = d.v0, X = b.root[0] + tx - sx, Y2 = b.root[1] + ty - sy, Z = b.root[2] + tz - sz;
+    if (!d.r0) {
+      const gap = f[1] - Y2, vy = Math.min(v[1], 0);
+      d.r0 = [f[0] - X, f[2] - Z, clamp3(gap > 0 ? (vy + Math.sqrt(vy * vy + 19.6 * gap)) / 9.8 : 0, 0.09, 0.3)];
+    }
+    const tc = d.r0[2], q = smooth(0, 0.16, d.t), qv = smooth(Math.max(0, tc - 0.13), tc + 0.03, d.t), t = Math.min(d.t, tc + 0.03);
+    b.root[0] = X + d.r0[0] * (1 - q);
+    b.root[1] = lerp2(f[1] + v[1] * t - 4.9 * t * t, Y2, qv);
+    b.root[2] = Z + d.r0[1] * (1 - q);
     const n = A.an.pin;
     if (n) {
       n.x = b.root[0];
@@ -55279,19 +55381,20 @@ void main(){
       if (d.two || h === d.hand) {
         const a0 = d.two ? 0.66 : 0.14, a1 = rimPt(d, a0, _g1), sd = a1.ux * lx * g + a1.uz * lz * g;
         if (sd < d.g[0] * lx * g + d.g[1] * lz * g) rimPt(d, -a0, _g1);
-        const G1 = _g1;
-        A.reach[h] = { x: G1.x + G1.ux * 0.01, y: G1.y - 2e-3, z: G1.z + G1.uz * 0.01, w: 1, hl: 0.01, n: [-G1.ux, -0.04, -G1.uz], o: 1, po: [0.114 * A.k * g, -0.0145 * A.k, 0.01 * A.k], pole: [lx * g * 0.8 + d.F[0] * 0.5, -0.2, lz * g * 0.8 + d.F[1] * 0.5] };
+        const G1 = _g1, lt = h === d.late;
+        A.reach[h] = { x: G1.x + G1.ux * 0.01, y: G1.y - 2e-3, z: G1.z + G1.uz * 0.01, w: lt ? smooth(0, 0.2, d.t) : 1, hl: lt ? lerp2(0.06, 8e-3, smooth(0.14, 0.3, d.t)) : d.t < 0.06 ? 0.016 : 8e-3, n: [-G1.ux, -0.04, -G1.uz], o: 1, po: [0.114 * A.k * g, -0.0145 * A.k, 0.01 * A.k], pole: [lx * g * 0.8 + d.F[0] * 0.5, -0.2, lz * g * 0.8 + d.F[1] * 0.5] };
       } else {
         const P = A.body.P, i2 = (h ? B.RArm : B.LArm) * 3, r = (A.aA + A.aB) * 0.9;
         A.reach[h] = { x: P[i2] + (lx * g * 0.42 + d.F[0] * 0.14) * r, y: P[i2 + 1] - 0.86 * r, z: P[i2 + 2] + (lz * g * 0.42 + d.F[1] * 0.14) * r, w: 0.92 * smooth(0.05, 0.3, d.t), hl: 0.07, n: [-lx * g, 0.1, -lz * g], pole: [lx * g * 0.7 - d.F[0] * 0.7, -0.2, lz * g * 0.7 - d.F[1] * 0.7] };
       }
     }
     if (A.rim) {
-      A.rim.w = 1 - smooth(0.08, 0.14, d.t);
-      if (d.t > 0.15) A.rim = null;
+      A.rim.w = 1 - smooth(0, 0.05, d.t);
+      if (d.t > 0.06 && d.late < 0) A.rim = null;
+      else if (d.t > 0.3) A.rim = null;
     }
     if (!d.rd) d.rd = rimDist(d);
-    A.hook = [0, 1].map((h) => (d.two || h === d.hand) && d.t > 0.075 && d.t < d.T - 0.07 ? d.rd : null);
+    A.hook = [0, 1].map((h) => (d.two || h === d.hand) && d.t > (h === d.late ? 0.27 : 0.075) && d.t < d.T - 0.07 ? d.rd : null);
     A.hands = d.two ? ["open", "open"] : d.hand ? ["relax", "open"] : ["open", "relax"];
     if (d.t > d.T) endHang(p);
   }
@@ -55842,8 +55945,8 @@ void main(){
     const sh = ft.shooter;
     if (ft.stage === "setup") {
       const ready = players.every((p) => !p.ftSpot || hyp2(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) < (p === sh || Math.abs(p.ftSpot.z) < 3.4 && Math.abs(p.ftSpot.x) > FT_X ? 0.4 : 9));
-      const st = ftBall(dt), r = ftRef();
-      if (st === "ref" && (ready && ft.t > 1.2 && hyp2(r.pos.x - S.attack[ft.team] * (HX - 0.75), r.pos.z - 0.7) < 0.7 || ft.t > 4.5)) ftGive();
+      const st = ftBall(dt), r = ftRef(), shOK = !sh.ftSpot || hyp2(sh.pos.x - sh.ftSpot.x, sh.pos.z - sh.ftSpot.z) < 0.4;
+      if (st === "ref" && (ready && ft.t > 1.2 && hyp2(r.pos.x - S.attack[ft.team] * (HX - 0.75), r.pos.z - 0.7) < 0.7 || ft.t > 4.5 && shOK || ft.t > 16)) ftGive();
       else if (st === true) {
         if (hyp2(ball2.pos.x - sh.pos.x, ball2.pos.z - sh.pos.z) > 0.9) ball2.pos.copy(chest(sh));
         ftHold(sh);
@@ -56489,6 +56592,7 @@ void main(){
     }
     prob = clamp3(prob, 0.02, p.shotGrade === "perfect" ? 0.97 : kind === "dunk" ? 0.99 : 0.96);
     let make = Math.random() < prob;
+    if (kind === "dunk" && p.dunk && p.dunk.mk != null) make = p.dunk.mk;
     if (p.forceMake != null) {
       make = p.forceMake;
       p.forceMake = null;
@@ -56526,7 +56630,7 @@ void main(){
     ball2.netV = kind === "dunk" ? 5 : 2.4;
     if (kind === "dunk") {
       ball2.pos.set(bx + clamp3(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + (make ? 0.02 : 0.06)), clamp3(from.z, -0.1, 0.1));
-      ball2.vel.set((bx - ball2.pos.x) * 3, make ? -7 : 2.4, -ball2.pos.z * 3);
+      ball2.vel.set((bx - ball2.pos.x) * (make ? 8 : 3), make ? -7 : 2.4, -ball2.pos.z * (make ? 8 : 3));
       if (!make) ball2.vel.addScaledVector(toShooter, 2.6);
       ball2.prevY = ball2.pos.y;
       let blk = null;
@@ -57005,9 +57109,20 @@ void main(){
       const t = ps.to;
       if (ps.lob) {
         {
-          const d = airborne(t) ? topHand(t).distanceTo(ball2.pos) : 9, l = ps.near ?? 9;
+          const left = ps.T - ps.t, H = airborne(t) ? oopSpot(t, _op) : null;
+          if (H) {
+            const pv = ps.hp;
+            if (pv && left > 0.02 && left < 0.4) {
+              const tl = Math.max(left, 0.05), ax = (H.x + (H.x - pv.x) / dt * left - ball2.pos.x) / tl - ball2.vel.x, ay = (Math.max(H.y + (H.y - pv.y) / dt * left * 0.6, ps.tgt.y - 0.22) - ball2.pos.y + 4.9 * tl * tl) / tl - ball2.vel.y, az = (H.z + (H.z - pv.z) / dt * left - ball2.pos.z) / tl - ball2.vel.z, l2 = Math.hypot(ax, ay, az), m = Math.min(1, 16 * dt / (l2 || 1));
+              ball2.vel.x += ax * m;
+              ball2.vel.y += ay * m;
+              ball2.vel.z += az * m;
+            }
+            ps.hp = (ps.hp || V32()).copy(H);
+          } else ps.hp = null;
+          const d = H ? H.distanceTo(ball2.pos) : airborne(t) ? topHand(t).distanceTo(ball2.pos) : 9, l = ps.near ?? 9;
           ps.near = d;
-          if (d < 0.46 && (d < 0.17 || d > l)) {
+          if (d < (H ? 0.34 : 0.46) && (d < (H ? 0.07 : 0.17) || d > l) && (!H || ball2.pos.y > ps.tgt.y - 0.38)) {
             oopCatch(t);
             return;
           }
@@ -57040,6 +57155,7 @@ void main(){
     p.A.palm(1, _th[1]);
     return Math.min(hyp2(_th[0][0] - ball2.pos.x, _th[0][1] - ball2.pos.y, _th[0][2] - ball2.pos.z), hyp2(_th[1][0] - ball2.pos.x, _th[1][1] - ball2.pos.y, _th[1][2] - ball2.pos.z)) - BALL_R;
   };
+  var _op = V32();
   function topHand(p) {
     p.A.palm(0, _th[0]);
     p.A.palm(1, _th[1]);
@@ -58241,7 +58357,7 @@ void main(){
   function aiTarget0(p, ch) {
     const ph = S.phase;
     if (["tipoff", "break", "over", "title", "intro", "timeout", "replay"].includes(ph)) return { x: p.pos.x, z: p.pos.z, spd: 0 };
-    if (p.ftSpot && (ph === "ft" || ph === "live" && ball2.state === "shot" && ball2.shot && ball2.shot.kind === "ft" && ball2.vel.y > 0)) return { x: p.ftSpot.x, z: p.ftSpot.z, spd: 0.55, face: ball2.holder || null };
+    if (p.ftSpot && (ph === "ft" || ph === "live" && ball2.state === "shot" && ball2.shot && ball2.shot.kind === "ft" && ball2.vel.y > 0)) return { x: p.ftSpot.x, z: p.ftSpot.z, spd: ph === "ft" && S.ft && S.ft.shooter === p && S.ft.stage === "setup" && hyp2(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) > 5 ? 0.8 : 0.55, face: ball2.holder || null };
     if (ph === "inbound" && S.ib) {
       const ib = S.ib;
       if (p === ib.thrower) return ib.step === "fetch" ? { x: ball2.pos.x, z: ball2.pos.z, spd: 1 } : { x: ib.spot.x, z: ib.spot.z, spd: hyp2(ib.spot.x - p.pos.x, ib.spot.z - p.pos.z) > 2.2 ? 0.95 : 0.6 };
@@ -59333,6 +59449,7 @@ void main(){
       p.oop.t += dt;
       if (!(ball2.state === "pass" && ball2.pass && ball2.pass.to === p)) p.oop = null;
       else if (canAct(p)) oopJump(p);
+      else if (p.action === "dunkcatch") oopSync(p);
     }
     if (!user && p.contestT > 0) {
       p.contestT -= dt;
@@ -61610,11 +61727,16 @@ void main(){
     sfx.hush(0);
   }
   function dunkWill(p) {
+    const dk = p.dunk;
     if (p.forceMake != null) return p.forceMake;
+    if (dk && dk.mk != null) return dk.mk;
     const d = hyp2(p.pos.x - basketX(p.team), p.pos.z), cd = contest(p)[1];
     let q = shotProb(p, d, cd, false, "dunk");
     if (p.team === 1) q += (D().ai - 1) * 0.4 * (1 - openness(cd));
-    return p.forceMake = Math.random() < clamp3(q, 0.02, 0.99);
+    const r = Math.random() < clamp3(q, 0.02, 0.99);
+    if (dk) dk.mk = r;
+    else p.forceMake = r;
+    return r;
   }
   var TRJ = [B.LHand, B.RHand, B.LFoot, B.RFoot, B.Hips, B.Head, B.LLeg, B.RLeg];
   function cineRec() {
@@ -63701,7 +63823,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   window.__g = { setCtrl: (p) => {
     ctrl = p;
-  }, deadBall, outOfBounds, HX, HZ, pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() {
+  }, oopSpot, deadBall, outOfBounds, HX, HZ, pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() {
     return INKER;
   }, cineFrame(dt = 1 / 60) {
     realDt = dt;

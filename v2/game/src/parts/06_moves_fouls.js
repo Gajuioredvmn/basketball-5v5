@@ -139,9 +139,10 @@ function ftBall(dt) {
 }
 function ftGive() { const r = ftRef(), b = S.ft.b; if (!r || !b || !b.has) return; const q = r.A.bl; b.from.set(q.x, q.y, q.z); r.A.drop(); b.has = false; b.to = true; b.bn = false; b.t = 0; b.T = 0.78; const O = r.A.an.overlay('gps1', { from: 24, to: 40, rate: 1.4, arms: true, inT: 0.06, outT: 0.25 }); if (O) O.max = 0.6; }
 function ftHold(sh) { ball.state = 'held'; ball.holder = sh; sh.drib = false; sh.usedDrib = false; sh.A.take(ball.pos.x, ball.pos.y, ball.pos.z, 'hold'); }
+// 罰球的人還沒走到罰球線就不給球（在後場被犯規要走半個球場；以前 4.5 秒一到就把球給他，人在中場就「罰球」，球飛過籃板）
 function updateFT(dt) {
   const ft = S.ft; ft.t += dt; const sh = ft.shooter;
-  if (ft.stage === 'setup') { const ready = players.every(p => !p.ftSpot || hyp(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) < (p === sh || Math.abs(p.ftSpot.z) < 3.4 && Math.abs(p.ftSpot.x) > FT_X ? 0.4 : 9)); const st = ftBall(dt), r = ftRef(); if (st === 'ref' && ((ready && ft.t > 1.2 && hyp(r.pos.x - S.attack[ft.team] * (HX - 0.75), r.pos.z - 0.7) < 0.7) || ft.t > 4.5)) ftGive(); else if (st === true) { if (hyp(ball.pos.x - sh.pos.x, ball.pos.z - sh.pos.z) > 0.9) ball.pos.copy(chest(sh)); ftHold(sh); ft.stage = 'aim'; ft.t = ft.rt = 0; } }
+  if (ft.stage === 'setup') { const ready = players.every(p => !p.ftSpot || hyp(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) < (p === sh || Math.abs(p.ftSpot.z) < 3.4 && Math.abs(p.ftSpot.x) > FT_X ? 0.4 : 9)); const st = ftBall(dt), r = ftRef(), shOK = !sh.ftSpot || hyp(sh.pos.x - sh.ftSpot.x, sh.pos.z - sh.ftSpot.z) < 0.4; if (st === 'ref' && ((ready && ft.t > 1.2 && hyp(r.pos.x - S.attack[ft.team] * (HX - 0.75), r.pos.z - 0.7) < 0.7) || (ft.t > 4.5 && shOK) || ft.t > 16)) ftGive(); else if (st === true) { if (hyp(ball.pos.x - sh.pos.x, ball.pos.z - sh.pos.z) > 0.9) ball.pos.copy(chest(sh)); ftHold(sh); ft.stage = 'aim'; ft.t = ft.rt = 0; } }
   else if (ft.stage === 'aim') {
     const R0 = FTR[sigId(sh)] || [0.9, null, 0.4], R = ft.k > 0 ? [Math.min(R0[0], 1.0), ft.k > 1 ? null : R0[1], R0[2] * 0.6] : R0, own = sh.A.an; // 每個人罰球前的習慣：拍幾下、做什麼小動作、停多久
     if (R[0] > 0 && ft.t > 0.35 && ft.t < 1.2 && !sh.drib && !sh.usedDrib && !sh.action) startDribble(sh, 1); if (sh.drib && ft.t > 0.35 + R[0] && !sh.A.bl.fly) { pickUp(sh); sh.usedDrib = true; }
