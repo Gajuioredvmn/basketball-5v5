@@ -3,7 +3,7 @@
 from play import *
 import os; DBG = os.environ.get('DBG')
 JS = r'''([kind,skip,count,pre,post,maxT])=>{
- const g=__g,S=g.S,ball=g.ball,N=44*16,buf=[],out=[];let seen=0,wait=-1,sub=null,lab='',prevSt=ball.state,prevH=ball.holder,ph0=S.phase;const st0=()=>g.players.map(p=>[p,{...p.st}]);let st=st0();
+ const g=__g,S=g.S,ball=g.ball,N=56*16,buf=[],out=[];let seen=0,wait=-1,sub=null,lab='',prevSt=ball.state,prevH=ball.holder,ph0=S.phase;const st0=()=>g.players.map(p=>[p,{...p.st}]);let st=st0();
  const near=(p,f)=>g.players.filter(f).sort((a,b)=>Math.hypot(a.pos.x-p.pos.x,a.pos.z-p.pos.z)-Math.hypot(b.pos.x-p.pos.x,b.pos.z-p.pos.z))[0];
  const acts=new Map();
  for(let t=0;t<maxT;t++){
@@ -30,7 +30,7 @@ JS = r'''([kind,skip,count,pre,post,maxT])=>{
   prevSt=ball.state;prevH=ball.holder;ph0=S.phase;st=st0();for(const p of g.players)acts.set(p,p.A.an.act&&p.A.an.act.name||p.action);
  }
  window.EV=out;return out.map(o=>o.lab+' '+o.fr.length+' '+o.fr[0].ph);}'''
-SHOW = r'''([e,i,dist,ang,h])=>{const g=__g,E=EV[e],f=E.fr[Math.min(i,E.fr.length-1)],N=44*16;f.L.forEach((p,k)=>{p.A.body.sk.data.set(f.m.subarray(k*N,(k+1)*N));p.A.body.sk.boneTexture.needsUpdate=true;p.A.body.lod(0);p.A.body.group.visible=true;});for(const p of [...g.roster[0],...g.roster[1],...g.refs])if(p.A&&!f.L.includes(p)&&(p.onCourt||p.staff||Math.abs(p.pos.z)<8.5))p.A.body.group.visible=false;
+SHOW = r'''([e,i,dist,ang,h])=>{const g=__g,E=EV[e],f=E.fr[Math.min(i,E.fr.length-1)],N=56*16;f.L.forEach((p,k)=>{p.A.body.sk.data.set(f.m.subarray(k*N,(k+1)*N));p.A.body.sk.boneTexture.needsUpdate=true;p.A.body.lod(0);p.A.body.group.visible=true;});for(const p of [...g.roster[0],...g.roster[1],...g.refs])if(p.A&&!f.L.includes(p)&&(p.onCourt||p.staff||Math.abs(p.pos.z)<8.5))p.A.body.group.visible=false;
  g.ball.pos.set(...f.b);g.ballMesh.position.set(...f.b);
  const c=g.camera;let x=0,z=0;for(const p of E.sub){const k=f.L.indexOf(p),j=Math.max(0,Math.min(i,E.fr.length-1)),A=E.fr[Math.max(0,j-12)],B=E.fr[Math.min(E.fr.length-1,j+12)],ka=A.L.indexOf(p),kb=B.L.indexOf(p);const P=[A,f,B].map((F,q)=>F.p[[ka,k,kb][q]]||f.p[k]);x+=(P[0][0]+P[1][0]+P[2][0])/3;z+=(P[0][2]+P[1][2]+P[2][2])/3;}x/=E.sub.length;z/=E.sub.length;
  const s=Math.sign(x)||1,a=ang*Math.PI/180;const cx=x+Math.sin(a)*dist*-s,cz=z+Math.cos(a)*dist;c.position.set(cx,h,cz);c.fov=FOV;c.aspect=innerWidth/innerHeight;c.lookAt(x,LY,z);c.updateProjectionMatrix();c.updateMatrixWorld();g.stage.render(c);return 1;}'''

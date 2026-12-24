@@ -2,7 +2,7 @@
 # strobe.py out.jpg 種子 張數 [秒數=1.6] [每秒幾個影=10] [user=0] [鏡頭高=1.3] [最低速度=1.2] [最高速度=9] [mode 篩選]
 from play import *
 import numpy as np
-REC = r'''([count,ticks,user,vmin,vmax,mode,maxT])=>{const g=__g,S=g.S,I=g.inp,N=44*16,out=[];let cur=null;
+REC = r'''([count,ticks,user,vmin,vmax,mode,maxT])=>{const g=__g,S=g.S,I=g.inp,N=56*16,out=[];let cur=null;
  for(let t=0;t<maxT&&out.length<count;t++){ if(user&&t%50===0){const a=Math.random()*6.283,on=Math.random()<.8;I.x=on?Math.cos(a):0;I.z=on?Math.sin(a):0;I.mag=on?1:0;I.sprintHeld=Math.random()<.35;}
   g.tick(1);if(S.phase==='intro')S.introT=99;if(S.phase==='replay')S.replay.t=99;if(S.phase==='break'&&user){const b=document.getElementById('brkBtn');b&&b.click();}
   if(S.phase!=='live'){cur=null;continue;}
