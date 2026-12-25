@@ -189,7 +189,8 @@ function throwPass(p) {
   }
   releaseBall(p,'pass');ball.pos.copy(from);ball.vel.copy(v);
   ball.pass={from:p,to,t:0,T,tried:new Set(),kind,bounce,tgt:tgt.clone()};
-  if (S.phase === 'live' && S.fc && !isUser(p)) { if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3) { p.cutting = 1.5; p.cutSide = clamp(-p.pos.z * 0.2, -1, 1); } else { p.relocT = 3; p.reloc = [rand(-1.5, 1.0), (to.pos.z > p.pos.z ? -1 : 1) * rand(1.0, 2.2)]; } } p.noGrabT = 0.35;
+  if (S.phase === 'live' && S.fc && !isUser(p)) { if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3 &&
+      !S.screen[p.team] && !S.off?.[p.team] && !teams[p.team].some(q=>q!==p && (q.cutting>0 || q.oop))) { p.cutting = 1.5; p.cutSide = clamp(-p.pos.z * 0.2, -1, 1); } else { p.relocT = 3; p.reloc = [rand(-1.5, 1.0), (to.pos.z > p.pos.z ? -1 : 1) * rand(1.0, 2.2)]; } } p.noGrabT = 0.35;
 }
 const oopHs = (p, n, rt) => clamp(Math.max(p.A.an.hopFor(n, 'top', RIM_H + 0.18 - p.reach, rt), dunkHop(p, n, rt)), 0.85, 2.3);
 // 高球要傳到哪：依接球人自己的空中接力動作，算出「接到球那一格」手在哪裡

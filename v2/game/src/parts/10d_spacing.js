@@ -24,6 +24,25 @@ function cutTarget(p) {
   return toWorld(p.team,1.1,lerp(p.cutSide,side*2.55,release));
 }
 
+// Choose the short corner on the runner's side of a diagonal drive.
+// A player exiting the paint must not double back to a formation spot
+// when the handler is coming straight down the middle.
+function driveOutlet(p, h) {
+  if (p===h || p.oop || p.screening || S.screen[p.team]?.screener===p ||
+      h.passTo || p.action || drivePressure(h)<.32) return null;
+  const dx=basketX(h.team)-h.pos.x, dz=-h.pos.z, d=distB(h);
+  const x=p.pos.x-h.pos.x, z=p.pos.z-h.pos.z;
+  const along=(x*dx+z*dz)/d, across=(z*dx-x*dz)/d;
+  if (along<.1 || along>d+.25 || Math.abs(across)>2.15 || Math.abs(dx)<1.25) return null;
+  const gap=across*Math.sign(dx);
+  const side=Math.abs(gap)>.24 ? Math.sign(gap) :
+    Math.sign(p.vel.z) || Math.sign(p.pos.z) || (p.idx%2?1:-1);
+  // Keep the outside foot moving out of the key on the three-second count.
+  const exit=p.keyT>1.3;
+  if (exit && Math.abs(p.pos.z)>1.25 && side*p.pos.z<0) return null;
+  return {x:p.pos.x, z:clamp(p.pos.z+side*Math.max(2.8,3.4-Math.abs(gap)), -HZ+.56,HZ-.56), run:true};
+}
+
 // 在戰術原位附近挑落點。把隊友正在去的位置也算進來，留出持球人到籃框的路和傳球角度。
 function spreadSpot(p, base) {
   const h = ball.holder, t = p.team, sc = S.screen[t], off = S.off && S.off[t];
@@ -31,11 +50,14 @@ function spreadSpot(p, base) {
       p.vcutT > 0 || p.keyT > 1.3 || sc && sc.screener === p || off && (off.big === p || off.run === p)) {
     p.space = null; return base;
   }
-  const prev = p.space, now = S.gameT;
-  if (prev && prev.h === h && prev.until > now && prev.until - now < .4 &&
+  const prev = p.space, now = S.gameT, drive = drivePressure(h);
+  if (prev && prev.h === h && prev.driving === (drive>.35) && prev.until > now && prev.until - now < .4 &&
       hyp(prev.x - h.pos.x, prev.z - h.pos.z) > 2) return prev;
   const bx = basketX(t), rx = bx - h.pos.x, rz = -h.pos.z, len2 = rx*rx + rz*rz;
   const outside = isThreeSpot(base.x, base.z, t), mates = teams[t], dx = h.pos.x, dz = h.pos.z;
+  const length = Math.max(.1, Math.sqrt(len2));
+  const from = ((p.pos.z-dz)*rx - (p.pos.x-dx)*rz)/length;
+  const ahead = ((p.pos.x-dx)*rx + (p.pos.z-dz)*rz)/length;
   let best = Infinity, X = base.x, Z = base.z;
   const trySpot = (x, z) => {
     if (Math.abs(z) > HZ - .42 || Math.abs(x) > HX - .55 || x * S.attack[t] < .8) return;
@@ -45,6 +67,15 @@ function spreadSpot(p, base) {
     const u = clamp(((x-dx)*rx + (z-dz)*rz) / Math.max(.01, len2), 0, 1);
     const lane = hyp(x-dx-u*rx, z-dz-u*rz);
     if (u > .05 && !h.post) cost += 1.7 * Math.max(0, 2.35-lane);
+    // A free corner on the far side can still require crossing in front
+    // of the ball. Price the crossing itself, including diagonal drives.
+    if (drive && Math.abs(from)>.25) {
+      const to = ((z-dz)*rx - (x-dx)*rz)/length;
+      if (from*to<0) {
+        const at = lerp(ahead, ((x-dx)*rx + (z-dz)*rz)/length, from/(from-to));
+        if (at>-.4 && at<length+.8) cost += 5.5*drive;
+      }
+    }
     for (const q of mates) {
       if (q === p) continue;
       const s = q.space, radius = q === h ? 3.7 : 3.15;
@@ -57,7 +88,7 @@ function spreadSpot(p, base) {
   };
   trySpot(base.x, base.z);
   for (const [u,v] of SUPPORT) trySpot(bx - S.attack[t]*u, v);
-  return p.space = { x: X, z: Z, h, until: now + .28 + .02*p.idx, run: base.run };
+  return p.space = { x: X, z: Z, h, driving: drive>.35, until: now + .28 + .02*p.idx, run: base.run };
 }
 const SUPPORT = [[8,0],[7.2,3.2],[7.2,-3.2],[5.1,5.9],[5.1,-5.9],[1.2,7.05],[1.2,-7.05],[2.1,3.6],[2.1,-3.6],[4.8,2.9],[4.8,-2.9]];
 
@@ -124,32 +155,32 @@ function yieldLane(p,g) {
     const w=(min-dist)*(1-eta*.85)*(attack?2.7:2.05)/(hyp(nx,nz)||1);
     dx+=nx*w;dz+=nz*w;
   }
-  // Keep a clear path from the driver to the rim. Anticipate a crossing,
-  // but never redirect the intended cutter or a fast-break receiver.
-  if(attack && !priority && !h.post && !S.trans && !off && !h.passTo){
+  const m=hyp(dx,dz),limit=attack?3.5:2.4;
+  const gain=m>.045?Math.min(1,limit/m):0;
+  let x=g.vx+gain*dx,z=g.vz+gain*dz;
+
+  // Brake a teammate's lateral step before he enters the lane. Preserve
+  // his longitudinal run and leave screens, cuts and lob routes alone.
+  const drive=attack && !priority && off?.big!==p ? drivePressure(h) : 0;
+  if(drive){
     const rx=basketX(t)-h.pos.x,rz=-h.pos.z,d=hyp(rx,rz);
-    if(d>2 && d<8.35){
-      const ux=rx/d,uz=rz/d;
-      const drive=h.vel.x*ux+h.vel.z*uz;
-      const x=p.pos.x-h.pos.x,z=p.pos.z-h.pos.z;
-      const along=x*ux+z*uz;
-      if(drive>.8 && along>0 && along<d+.4){
-        const across=z*ux-x*uz;
-        const next=across+.3*(g.vz*ux-g.vx*uz);
-        const side=Math.abs(across)>.18?Math.sign(across):Math.sign(next) || (p.idx%2?1:-1);
-        const room=Math.min(across*side,next*side);
-        const width=Math.min(2.22,1.38+.47*along);
-        const drift=4.6*smooth(.7,2.2,drive)*smooth(0,1.36,width-room)*side;
-        dx-=uz*drift;dz+=ux*drift;
-      }
+    const ux=rx/d,uz=rz/d;
+    const px=p.pos.x-h.pos.x,pz=p.pos.z-h.pos.z;
+    const along=px*ux+pz*uz;
+    if(d>2 && along>0 && along<d+.4){
+      const cross=pz*ux-px*uz;
+      const side=Math.abs(cross)>.12?Math.sign(cross):Math.sign(z*ux-x*uz) || (p.idx%2?1:-1);
+      const nx=-uz*side,nz=ux*side;
+      const out=x*nx+z*nz;
+      const width=Math.min(2.1,1.45+.36*along);
+      const room=cross*side + Math.min(0,p.vel.x*nx+p.vel.z*nz)*.18;
+      const minimum=clamp((width-room)*2.8,-6.2,3.35);
+      const brake=drive*smooth(0,.7,along)*Math.max(0,minimum-out);
+      x+=nx*brake;z+=nz*brake;
     }
   }
-  const m=hyp(dx,dz);
-  if(m<.045)return;
-  const speed=hyp(g.vx,g.vz),limit=attack?3.5:2.4;
-  const gain=Math.min(1,limit/m);
-  const x=g.vx+gain*dx,z=g.vz+gain*dz;
-  const scale=Math.min(1,Math.max(speed,limit)/(hyp(x,z)||1));
+  if(hyp(x-g.vx,z-g.vz)<.045)return;
+  const scale=Math.min(1,Math.max(hyp(g.vx,g.vz),limit)/(hyp(x,z)||1));
   g.vx=x*scale;g.vz=z*scale;g.tx=g.tz=null;
 }
 
@@ -168,7 +199,7 @@ function helpAssignment(h){
   let choice=null,best=Infinity;
   for(const q of teams[team]){
     if(q===primary || !solid(q) || downed(q) || isUser(q))continue;
-    const man=teams[h.team][q.idx];
+    const man=manOf(q);
     const travel=hyp(q.pos.x+.19*q.vel.x-(h.pos.x*.63+bx*.37),q.pos.z+.19*q.vel.z-h.pos.z*.63);
     const shooter=isThreeSpot(man.pos.x,man.pos.z,h.team) && man.three>.95;
     const guardRim=distB(man)<2.5 && man.canDunk;
@@ -177,11 +208,12 @@ function helpAssignment(h){
     if(value<best){choice=q;best=value}
   }
   if(!choice)return null;
-  const man=teams[h.team][choice.idx];
+  // After a user switch the helper may have inherited a different shooter.
+  const man=manOf(choice);
   let rot=null,dist=Infinity;
   for(const q of teams[team]){
     if(q===primary || q===choice || !solid(q) || downed(q) || isUser(q))continue;
-    const own=teams[h.team][q.idx];
+    const own=manOf(q);
     const cost=hyp(q.pos.x-man.pos.x,q.pos.z-man.pos.z)+.48*hyp(own.pos.x-man.pos.x,own.pos.z-man.pos.z)
       -(old?.rot===q ? .75 : 0);
     if(cost<dist){dist=cost;rot=q}

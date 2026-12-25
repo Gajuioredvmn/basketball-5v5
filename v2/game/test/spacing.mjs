@@ -18,10 +18,12 @@ const teams = [0,1].map(team => Array.from({length:5}, (_,idx) => ({
 })));
 const S = {phase:'live',fc:true,screen:[],defense:['man','man']};
 const ball = {};
-const {yieldLane,helpAssignment,cutTarget,canCut} = runInNewContext(source+'\n;({yieldLane,helpAssignment,cutTarget,canCut})', {
-  teams, S, ball, basketX, distB, hyp, smooth, clamp,
+const {yieldLane,helpAssignment,cutTarget,canCut,driveOutlet} = runInNewContext(source+'\n;({yieldLane,helpAssignment,cutTarget,canCut,driveOutlet})', {
+  teams, S, ball, basketX, distB, hyp, smooth, clamp, HZ:7.62,
   lerp:(a,b,t)=>a+(b-a)*t, toWorld:(t,u,z)=>({z}),
-  guardOf:p=>teams[1-p.team][p.idx], solid:()=>true, downed:p=>p.down,
+  guardOf:p=>S.dmap && p.team===1?teams[0][S.dmap.indexOf(p.idx)]:teams[1-p.team][p.idx],
+  manOf:p=>teams[1-p.team][S.dmap && p.team===0?S.dmap[p.idx]:p.idx],
+  solid:()=>true, downed:p=>p.down,
   isUser:p=>p.user, isThreeSpot:(x,z,t)=>hyp(x-basketX(t),z)>=7.24
 });
 
@@ -51,6 +53,13 @@ for (const team of [0,1]) {
     h.passTo=cutter;
     assert.equal(cutTarget(cutter).z,cutter.cutSide);
     h.passTo=null;
+    cutter.keyT=1.4;
+    const exit=driveOutlet(cutter,h);
+    assert(exit.run && exit.z*side>2.7);
+    h.passTo=cutter;
+    assert.equal(driveOutlet(cutter,h),null);
+    h.passTo=null;
+    cutter.keyT=0;
     const drift=steer(cutter);
     assert(drift.vz*side>0 && drift.tx===null);
     assert.equal(steer(wing).vz,0);
@@ -71,6 +80,32 @@ for (const team of [0,1]) {
     assert(u.vx*v.vx<0,'Head-on runners should use opposite shoulders');
     assert(hyp(u.vx,u.vz)<=3.501 && hyp(v.vx,v.vz)<=3.501);
   }
+  // A wing running to the opposite corner must brake before crossing
+  // a downhill drive, including when the driver is coming off the wing.
+  for(const angle of [-.47,0,.47])for(const side of [-1,1]){
+    const ux=s*Math.cos(angle),uz=Math.sin(angle),nx=-side*uz,nz=side*ux;
+    place(h,7*Math.cos(angle),-7*uz,3.5*Math.cos(angle),3.5*uz);
+    place(cutter,11,-6);
+    place(atk[3],11,6);
+    place(atk[4],12,0);
+    place(wing,0,0);
+    wing.pos={x:h.pos.x+4*ux+1.8*nx,z:h.pos.z+4*uz+1.8*nz};
+    let min=Infinity;
+    for(let frame=0;frame<30;frame++){
+      const g=steer(wing,-5*nx,-5*nz);
+      for(const k of ['x','z']){
+        wing.vel[k]+=.18*(g['v'+k]-wing.vel[k]);
+        wing.pos[k]+=wing.vel[k]/30;
+        h.pos[k]+=h.vel[k]/30;
+      }
+      min=Math.min(min,(wing.pos.x-h.pos.x)*nx+(wing.pos.z-h.pos.z)*nz);
+    }
+    assert(min>=1.2,'Wing cut across driver at '+min.toFixed(2)+' m');
+    h.passTo=wing;
+    const receive=steer(wing,-5*nx,-5*nz);
+    assert.equal(receive.tz,2);
+    h.passTo=null;
+  }
   // The primary defender is beaten. A second defender protects the rim
   // and another splits back toward the abandoned assignment.
   place(h,3.4,0,3);
@@ -83,6 +118,16 @@ for (const team of [0,1]) {
   assert.equal(a.helper,def[3]);
   assert.equal(a.man,atk[3]);
   assert(a.rot && a.rot!==a.helper && a.rot!==def[0]);
+  if(team===1){
+    // After two switches the big has the wing and the former primary
+    // guards the screener. Neither can rotate to his original matchup.
+    S.dmap=[1,0,3,2,4];
+    const switched=helpAssignment(h);
+    assert.equal(switched.helper,def[3]);
+    assert.equal(switched.man,atk[2]);
+    assert(switched.rot && switched.rot!==def[1] && switched.rot!==switched.helper);
+    S.dmap=null;
+  }
   a.helper.user=true;
   assert.notEqual(helpAssignment(h).helper,a.helper);
   S.defense[1-team]='zone';

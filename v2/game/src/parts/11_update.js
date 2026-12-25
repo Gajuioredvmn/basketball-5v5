@@ -28,7 +28,10 @@ function swayKit(p, dt) {
   h.w = lerp(h.w, lag((q.r - r)*.006/dt, .014), w);
   q.l = l; q.r = r; q.y = P[1]; q.x = lerp(q.x, p.vel.x, w); q.z = lerp(q.z, p.vel.z, w);
 }
-function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p); A.update(dt);
+function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
+  // Spot the landing as the player unwinds from a one-handed hang.
+  A.landingSight=p.dunk?.grip && !p.dunk.two ? smooth(.12,.36,p.dunk.t) : 0;
+  A.update(dt);
   if (p.dunk?.grip) A.finishAtRim(p.dunk, p.unhook?.t);
   if(A.rim) A.steadyArms(dt,p.dunk);
   p.pos.set(A.an.root.x, 0, A.an.root.z); p.facing = A.an.root.yaw; if (A.an.act) p.vel.set(A.an.vx, 0, A.an.vz); else p.vel.set(A.an.sim.vx, 0, A.an.sim.vz); p.jy = A.an.airH + (A.an.pin ? Math.max(0, A.an.pin.y - A.k) : 0);

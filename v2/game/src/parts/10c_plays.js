@@ -8,7 +8,9 @@ function updateScreens(dt) {
   if (S.fc !== S.fcP) { S.fcP = S.fc; const t = S.poss; if (S.fc && t >= 0 && S.phase === 'live') { const O = S.offCD || (S.offCD = [3, 3]), r = Math.random(), pl = S.play[t]; if (pl === 'pnr' || (pl !== 'three' && r < 0.4)) { S.screenCD[t] = Math.min(S.screenCD[t], rand(0, 0.8)); O[t] = 3; } else { O[t] = rand(0, 0.6); S.screenCD[t] = Math.max(S.screenCD[t], 4.5); } } } // 過半場後先跑一套：擋拆，或先幫射手做無球掩護
   for (let t = 0; t < 2; t++) {
     S.screenCD[t] -= dt; const h = ball.holder, mine = h && h.team === t, live = S.phase === 'live', user = mine && isUser(h); let sc = S.screen[t];
-    if (!sc && live && mine && S.poss === t && S.fc && !h.post && !h.action && S.shotClock > 8) {
+    // Let a backdoor cut finish before starting the next pick and roll.
+    if (!sc && live && mine && S.poss === t && S.fc && !h.post && !h.action && S.shotClock > 8 &&
+        !teams[t].some(p=>p!==h && (p.cutting>0 || p.oop))) {
       const pnr = S.play[t] === 'pnr', d = distB(h), g = guardOf(h), gd = g ? hyp(g.pos.x - h.pos.x, g.pos.z - h.pos.z) : 9, wait = user ? (inp.mag < 0.55 ? 1.1 : 2.0) : pnr ? 0.4 : 1.0;
       if (g && !downed(g) && gd < 2.6 && d > 5.8 && d < 10 && h.holdT > wait && h.role < 3 && (S.screenCD[t] < 0 || (pnr && S.screenCD[t] < 4))) {
         const far = q => hyp(q.pos.x - h.pos.x, q.pos.z - h.pos.z), C = teams[t].filter(p => p !== h && !p.post && !downed(p) && !p.action && far(p) < 9.5 && (p.role >= 3 || (p.role === 2 && p.H > 1.95))).sort((a, b) => far(a) - (a.role >= 3 ? 1.5 : 0) - far(b) + (b.role >= 3 ? 1.5 : 0));
@@ -50,6 +52,12 @@ function screenSpot(p, sc) {
 // 無球掩護：大個子去擋射手的防守者，射手貼著他的肩膀繞出來接球
 function offBall(t, dt, h, ok, mine) {
   const O = S.off || (S.off = [null, null]), CD = S.offCD || (S.offCD = [3, 3]); CD[t] -= dt; let o = O[t];
+  // Once the ball handler commits, release the off-ball pair to the
+  // wings. Let a pass already aimed at the runner finish.
+  if (mine && h && drivePressure(h)>.35) {
+    if(o){ O[t]=null; CD[t]=Math.max(CD[t],1.2); }
+    return;
+  }
   if (!o) {
     if (!ok || !mine || !S.fc || h.post || (h.action && h.action !== 'move') || CD[t] > 0 || S.shotClock < 9 || S.play[t] === 'post' || distB(h) < 6 || h.holdT < 0.15 || (S.trans && S.trans.team === t && S.trans.t > 2)) return;
     const R = teams[t].filter(p => p !== h && p.role >= 1 && p.role <= 2 && !(p.cutting > 0) && !p.action && !downed(p) && !isUser(p) && hyp(p.pos.x - h.pos.x, p.pos.z - h.pos.z) > 4).sort((a, b) => b.three - a.three)[0], B = R && teams[t].filter(p => p !== h && p !== R && p.role >= 3 && !(p.cutting > 0) && !p.action && !p.post && !downed(p) && !isUser(p)).sort((a, b) => Math.abs(a.pos.z - R.pos.z) - Math.abs(b.pos.z - R.pos.z))[0]; CD[t] = R && B ? 1 : 0.4; if (!R || !B) return;
@@ -87,6 +95,8 @@ function skirt(p, w, hx, hz, R, bx) {
 function ballRoom(p, w) {
   const h = ball.holder, t = p.team; if (S.phase !== 'live' || !h || h === p || h.team !== t || p.oop || p.cutting > 0 || airborne(h)) { p.brT = -9; return w; }
   const sc = S.screen[t]; if (sc && sc.screener === p && (sc.stage === 'set' || sc.stage === 'hold')) { p.brT = -9; return w; }
+  const open=driveOutlet(p,h);
+  if(open){p.brT=-9;return open;}
   const R = clamp(distB(h) * 0.58, 1.7, 3.8), hx = h.pos.x + clamp(h.vel.x * 0.45, -1.8, 1.8), hz = h.pos.z + clamp(h.vel.z * 0.45, -1.8, 1.8), px = p.pos.x, pz = p.pos.z, cx = px - hx, cz = pz - hz, cur = hyp(cx, cz), dx = w.x - hx, dz = w.z - hz, d = hyp(dx, dz), bx = basketX(t);
   // 已經貼在他身邊：先直接退開（他正朝這邊運過來就往旁邊讓），不要在他身邊繞來繞去找路
   { const ox = px - h.pos.x, oz = pz - h.pos.z, o = hyp(ox, oz), hv = hyp(h.vel.x, h.vel.z); if (o < 1.7 && o > 0.05) { let ux = ox / o, uz = oz / o; if (hv > 1 && (ox * h.vel.x + oz * h.vel.z) / (o * hv) > 0.3) { const sd = ox * h.vel.z - oz * h.vel.x >= 0 ? 1 : -1; ux = sd * h.vel.z / hv * 0.9 + h.vel.x / hv * 0.3; uz = -sd * h.vel.x / hv * 0.9 + h.vel.z / hv * 0.3; }
@@ -114,7 +124,7 @@ function userSwitch(h, dt) {
   if (AUTO || !h || h.team !== 1 || !ctrl || ctrl.team !== 0 || S.phase !== 'live' || !solid(ctrl)) { S.swT = 0; return; }
   const g = guardOf(h); if (!g || g === ctrl || hyp(ctrl.pos.x - h.pos.x, ctrl.pos.z - h.pos.z) > 1.9) { S.swT = 0; return; }
   S.swT = (S.swT || 0) + dt; if (S.swT < 0.3) return;
-  const m = S.dmap || (S.dmap = [0, 1, 2, 3, 4]), a = m[ctrl.idx]; m[ctrl.idx] = m[g.idx]; m[g.idx] = a; S.swT = 0;
+  const m = S.dmap || (S.dmap = [0, 1, 2, 3, 4]), a = m[ctrl.idx]; m[ctrl.idx] = m[g.idx]; m[g.idx] = a; S.swT = 0; g.swAt = S.gameT;
 }
 // 協防只在這幾種情況才上：持球人真的往籃框切、已經殺到籃下、防他的人倒了、或被過了而且對方還在往裡面走。
 // 站在中距離運球、背框拿球都不夾——不然對方一個人運球，三四個防守者圍過去

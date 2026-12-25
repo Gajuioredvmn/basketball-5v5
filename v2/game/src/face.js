@@ -99,7 +99,7 @@ const DYN = {
 const VIS = { a: { jw: .52, ur: .18, ll: .22, co: .05 }, o: { jw: .34, co: -.55, ur: .1 }, e: { jw: .24, co: .30, ur: .20, ll: .25 }, i: { jw: .10, co: .50, ur: .25, ll: .38 }, u: { jw: .14, co: -.90 }, v: { jw: .10, co: -1 }, m: { jw: 0, ll: -.35, ur: -.35 } };
 const T = new Float32Array(4), N = KEYS.length, IXK = Object.fromEntries(KEYS.map((k, i) => [k, i])), VEC = {}; for (const k in EX) { VEC[k] = new Float32Array(N); for (const q in EX[k]) VEC[k][IXK[q]] = EX[k][q]; }
 export class Face {
-  constructor(mat, seed = 0) { this.E = mat.userData.u.uE && mat.userData.u.uE.value; this.teeth = this.E ? mat.userData.u.uF.value[0].z > .0005 : false; this.v = new Float32Array(N); this.t = Math.random() * 99; this.base = 'calm'; this.amt = 1; this.ev = null; this.bk = 1 + Math.random() * 3; this.bt = 9; this.sx = this.sy = 0; this.st = 0; this.on = false; this.seed = seed * 1.7 + Math.random() * 9; this.br = Math.random() * 6; this.talk = null; this.ph = 0; this.ex = 1; }
+  constructor(mat, seed = 0) { this.boothSpeech = mat.userData.boothSpeech; this.E = mat.userData.u.uE && mat.userData.u.uE.value; this.teeth = this.E ? mat.userData.u.uF.value[0].z > .0005 : false; this.v = new Float32Array(N); this.t = Math.random() * 99; this.base = 'calm'; this.amt = 1; this.ev = null; this.bk = 1 + Math.random() * 3; this.bt = 9; this.sx = this.sy = 0; this.st = 0; this.on = false; this.seed = seed * 1.7 + Math.random() * 9; this.br = Math.random() * 6; this.talk = null; this.ph = 0; this.ex = 1; }
   // 事件表情：維持 sec 秒，之後回到平常；pri 高的蓋掉低的
   play(name, sec = 1, pri = 1, hl = .055) { if (!VEC[name]) return; const e = this.ev; if (e && e.pri > pri && e.t < e.sec) return; this.ev = { name, sec, pri, t: 0, hl }; }
   // talk：{ s 嘴型字串, t 已講幾秒, d 總長, a 音量 0–1 }
@@ -114,6 +114,23 @@ export class Face {
     this.bk -= dt * (1 + g('lid')); this.bt += dt; if (this.bk < 0) { this.bk = Math.random() < .14 ? .22 : 1.7 + Math.random() * 4.3; this.bt = 0; } const bt = this.bt, bl = bt < .06 ? bt / .06 : bt < .10 ? 1 : bt < .20 ? 1 - (bt - .10) / .10 : 0; this.st -= dt; if (this.st < 0) { this.st = .35 + Math.random() * 1.5; this.sx = (Math.random() - .5) * .55; this.sy = (Math.random() - .5) * .35; }
     let gx = this.sx * .55, gy = this.sy * .5; if (look && body) { const P = body.P, h = B.Head, x = look.x - P[h*3], y = look.y - P[h*3+1] - .09, z = look.z - P[h*3+2], D = body.D, o = h * 4; T[0] = -D[o]; T[1] = -D[o+1]; T[2] = -D[o+2]; T[3] = D[o+3]; const l = Math.hypot(x, y, z) || 1, R = this._r || (this._r = new Float32Array(4)); qrot(R, 0, T, 0, x / l, y / l, z / l); if (R[2] > 0) { gx = clamp(R[0] * 2.1, -1, 1) + this.sx * .25; gy = clamp(R[1] * 2.0, -1, 1) + this.sy * .2; } } const gk = 1 - damp(.022, dt); this.gx = lerp(this.gx || 0, clamp(gx + g('gx'), -1.1, 1.1), gk); this.gy = lerp(this.gy || 0, clamp(gy + g('gy'), -1, 1), gk);
     if (this.teeth) { const op = clamp((jw * .55 + Math.max(0, cu) * .62 + Math.max(0, ur) * .45 + Math.max(0, ll) * .15) * (1 - .65 * Math.max(0, -co)), 0, 1); E[5].x = 1 - op; jw = Math.max(0, jw - .16) * .72; cu = cu < 0 ? cu * .8 : cu * .16; co *= co < 0 ? .75 : .25; ur *= ur > 0 ? .12 : 1; ll *= ll > 0 ? .25 : 1; }   // 原本就笑開的臉：平常合起來，笑或講話才張開
-    const lid = clamp(g('lid') + Math.max(0, -this.gy) * .22, 0, 1), cl = Math.max(lid, bl); if (!(jw + ur + ll + co + bi + bo + cu + sm + pf + this.gx + this.gy + cl < 99)) { v.fill(0); this.gx = this.gy = 0; this.talk = null; for (const q of E) q.set(0, 0, 0, 0); return; } E[0].set(Math.max(cl, g('wl')), Math.max(cl, g('wk')), clamp(g('sq') + nz(.4, .9) * .04, 0, 1), clamp(g('wd') - bl, 0, 1)); E[1].set(bi, bo, clamp(g('fu'), 0, 1.2), g('as')); E[2].set(clamp(jw, 0, 1.1), clamp(g('mx'), -1.1, 1.1), cu, co); E[5].y = clamp(g('tg'), 0, 1); E[5].z = clamp(g('cr') + nz(.27, .51) * .03, 0, 1.1); E[3].set(this.gx, this.gy, clamp(g('ck'), 0, 1.1), clamp(pf, 0, 1.1)); E[4].set(ur, ll, sm, g('nw'));
+    let sideways = g('mx');
+    if (this.boothSpeech) {
+      // Preserve the brow and eye expression. A held smirk or a sideways
+      // jaw should not pull one corner up through the next syllable.
+      sideways *= .045;
+      sm *= K ? .018 : .052;
+      cu = clamp(cu * (K ? .44 : .68) + .10 * Math.abs(g('sm')), -.31, .49);
+      const round = Math.max(0, -co);
+      const closure = clamp(-Math.min(ur, ll) * 2.9);
+      const targets = [Math.min(.57, jw*.82)*(1-.89*closure),
+        clamp(ur,-.29,.32),clamp(ll,-.29,.33),cu*(1-.65*round),clamp(co*.83,-.77,.55)];
+      // Keep the corners, chin and lip opening on the same time base.
+      const w = first ? 1 : 1 - Math.exp(-dt*(closure>.5 ? 56 : 33));
+      const lips = this.lips || (this.lips = new Float32Array(5));
+      for(let j=0;j<5;j++)lips[j]+=w*(targets[j]-lips[j]);
+      [jw,ur,ll,cu,co]=lips;
+    }
+    const lid = clamp(g('lid') + Math.max(0, -this.gy) * .22, 0, 1), cl = Math.max(lid, bl); if (!(jw + ur + ll + co + bi + bo + cu + sm + pf + this.gx + this.gy + cl < 99)) { v.fill(0); this.gx = this.gy = 0; this.talk = null; for (const q of E) q.set(0, 0, 0, 0); return; } E[0].set(Math.max(cl, g('wl')), Math.max(cl, g('wk')), clamp(g('sq') + nz(.4, .9) * .04, 0, 1), clamp(g('wd') - bl, 0, 1)); E[1].set(bi, bo, clamp(g('fu'), 0, 1.2), g('as')); E[2].set(clamp(jw, 0, 1.1), clamp(sideways, -1.1, 1.1), cu, co); E[5].y = clamp(g('tg'), 0, 1); E[5].z = clamp(g('cr') + nz(.27, .51) * .03, 0, 1.1); E[3].set(this.gx, this.gy, clamp(g('ck'), 0, 1.1), clamp(pf, 0, 1.1)); E[4].set(ur, ll, sm, g('nw'));
   }
 }

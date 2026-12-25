@@ -1,6 +1,6 @@
 import {unfoldElbow,clearKit} from './body-motion.js';
 // 球員演出層：持球／運球的球路、手臂 IK、手指、視線，疊在動作核心之上
-import { overheadPole } from './arm-motion.js';
+import { overheadPole, gatherGuide } from './arm-motion.js';
 import { BOARD_X, RIM_H, RIM_R } from "./const.js";
 import { B, clamp, lerp, smooth, wrap, damp, qmul, qinvmul, qmulinv, qrot, qnorm, qnlerp, qbetween } from './skel.js';
 import { buildShape, pushOut, depth, limitWrist, conform, TORSO_, LEGS_ } from './shape.js'; import { Body } from './chars.js'; import { Animator } from './animator.js';
@@ -13,6 +13,18 @@ const AM_ = { rest: 3.6, ready: 6, low: 7, drib: 7.5, recv: 7, hold: 5, tri: 5, 
 // 站直時胸腹前面離肩膀中心多遠（從身體表面的點量，抱胸時手臂才會貼著衣服）
 function chestZ(c, kk) { if (c.fz0 != null) return c.fz0; const J = c.jp, A = c.geo0.attributes.position, sy = (J[22] + J[34]) / 2 - .235 * kk, sz = (J[23] + J[35]) / 2, L = []; for (let i = 0; i < A.count; i++) if (Math.abs(A.getX(i)) < .11 * kk && Math.abs(A.getY(i) - sy) < .05 * kk) L.push(A.getZ(i) - sz); L.sort((a, b) => b - a); return c.fz0 = L.length ? L[Math.floor(L.length * .04)] / kk : .12; }
 const SET_ = globalThis.__actset || {};   // 測試時可以從外面調的參數
+// 手臂線段（上臂 j=0、前臂 j=1）方向的平順，走一步＝1/60 秒：往目標 (x,y,z) 跟過去，加速度與速度有上限，長度不變。
+// (a,b,c)＝目前的方向向量、(vx,vy,vz)＝上一步的位移；amount＝平順的比重（灌籃手鎖在框上時是 0）。結果寫進 out
+const N3 = new Float64Array(3);
+function armStep(j, len, x, y, z, a, b, c, vx, vy, vz, amount, out) {
+  const ax=(x-a)*.72-vx*.76, ay=(y-b)*.72-vy*.76, az=(z-c)*.72-vz*.76;
+  const gain=Math.min(1,(j?.126:.096)*len/(Math.hypot(ax,ay,az)||1));
+  const sx=vx+ax*gain, sy=vy+ay*gain, sz=vz+az*gain;
+  const step=Math.min(1,(j?.31:.245)*len/(Math.hypot(sx,sy,sz)||1));
+  const pu=lerp(x,a+sx*step,amount), pv=lerp(y,b+sy*step,amount), pw=lerp(z,c+sz*step,amount);
+  const m=len/(Math.hypot(pu,pv,pw)||len);
+  out[0]=pu*m; out[1]=pv*m; out[2]=pw*m;
+}
 export class Actor {
   // 我以前為舊模型加的幾層手臂處理（放手時手掌淡出、換握法沿球面滑、手肘方向限速）：Blender 新球員（body.c.build.parts）已經有 steadyArms 做整隻手臂的平順，
   // 兩層疊在一起手會跟不上球（運球時手掌離球 >6 公分的格從約 1% 變 2～3%），所以新球員不用；舊模型（工作人員、?legacyRoster）照舊。window.NOCS／NOPL：測試時強制關掉
@@ -489,7 +501,7 @@ export class Actor {
     { const p = this._cp || (this._cp = [0, 0, 0]); p[0] = bl.x; p[1] = bl.y; p[2] = bl.z; if (pushOut(this.S, this.body, p, BR + .012, BODY_, true, 3) > 0) { const ex = p[0] - bl.x, ez = p[2] - bl.z, m = Math.min(1, .12 / (Math.hypot(ex, ez) || 1)); bl.x += ex * m; bl.z += ez * m; } this.bo[0] = this.bo[1] = this.bo[2] = 0; }   // 球從腿旁邊過，不從腿裡面過
     // 球快到手：接球手不往下去追球，也不特地轉手掌（球本來就是飛到手掌的位置；手去追的話，球一到手又彈回原位，手臂會抖一下），只把手指張開等球。
     // 例外是指定了接球點的招式（背後、胯下換手…）：球到的地方不是動作裡手的位置，手要提早零點三秒慢慢伸到「球會到的那一點」上方等它，不是球到了才伸過去
-    const near = smooth(.2, .04, T); if (near > .05 && bl.up) { this.fp[g] = 'open'; } this.fp[bl.from] = this.fp[bl.from] || 'open'; if (plan === null && T < .3) { const w = this.gin(g, smooth(.3, .05, T), 10); if (w >= .03) { this.sid = 'dv'; this.palmTo(g, x1, y1 + BR, z1, 0, -1, 0, w); this.sid = 'd'; if (w < .5) this.last[g][6] = 0; } } 
+    const near = smooth(.2, .04, T); if (near > .05 && bl.up) { this.fp[g] = 'open'; } this.fp[bl.from] = this.fp[bl.from] || 'open'; if (plan === null && T < .3) { const w = this.gin(g, smooth(.3, .05, T), 10); if (w >= .03) { this.sid = 'dv'; this.palmTo(g, x1, y1 + BR, z1, 0, -1, 0, w); this.sid = 'd'; if (w < .5) this.last[g][6] = 0; } }
   }
   // ---- 手臂 ----
   // 手掌貼到指定位置與朝向。原本姿勢離目標不遠時沿用真人的手腕角度；差很多時改用「手腕打直」的自然方向，避免轉軸忽然翻面
@@ -567,6 +579,10 @@ export class Actor {
     const reset=this.fr_ || !this.motionHistory || dt>.08;
     const history=this.motionHistory || (this.motionHistory=new Float32Array(24));
     const n=clamp(dt*60,.15,2.5);
+    // 手臂的平順固定每 1/60 秒算一步，更新率高的螢幕在兩步之間往前推。原本每一格都用 n 換算的公式在 n<1 時彈簧會變硬
+    //（每格往目標拉的比例除以 n），120 Hz 以上運球接到球的那一刻手會晃過頭、離開球（手掌離球 >6 公分的格從 1.7% 變 4%）
+    const acc=(reset?0:this.armT||0)+n, steps=Math.min(3,Math.floor(acc+1e-4)), frac=clamp(acc-steps,0,.999);
+    this.armT=frac;
     const lock=dunk?.grip ? (dunk.g?1:smooth(.17,.40,this.fixU||0)) : 0;
     let changed=false;
     for(let h=0;h<2;h++){
@@ -574,6 +590,7 @@ export class Actor {
       const amount=reset ? 0 : !dunk || dunk.two || h===dunk.hand ? 1-lock : 1;
       if(amount>.99 && !this.fold && !this.seat){
         const held=this.last[h][6]>.3 || this.rw[h]>.4;
+        if(gatherGuide(this,h))changed=true;
         if(clearKit(this,h,held))changed=true;
       }
       if(unfoldElbow(body,h))changed=true;
@@ -582,33 +599,38 @@ export class Actor {
         const k=s+j,o=k*3,r=(h*2+j)*6;
         const x=P[o+3]-P[o],y=P[o+4]-P[o+1],z=P[o+5]-P[o+2];
         const len=Math.hypot(x,y,z)||1;
-        const a=history[r],b=history[r+1],c=history[r+2];
+        let a=history[r],b=history[r+1],c=history[r+2];
+        let vx=history[r+3],vy=history[r+4],vz=history[r+5];
         let u=x,v=y,w=z;
-        if(amount>0){
-          const vx=history[r+3],vy=history[r+4],vz=history[r+5];
-          const follow=1-Math.pow(.28,n), lead=Math.pow(.24,n);
-          const ax=(x-a)*follow/n-vx*(1-lead);
-          const ay=(y-b)*follow/n-vy*(1-lead);
-          const az=(z-c)*follow/n-vz*(1-lead);
-          const gain=Math.min(1,(j?.126:.096)*len*n/(Math.hypot(ax,ay,az)||1));
-          const sx=vx+ax*gain,sy=vy+ay*gain,sz=vz+az*gain;
-          const step=n*Math.min(1,(j?.31:.245)*len/(Math.hypot(sx,sy,sz)||1));
-          u=lerp(x,a+sx*step,amount);
-          v=lerp(y,b+sy*step,amount);
-          w=lerp(z,c+sz*step,amount);
-          const m=len/(Math.hypot(u,v,w)||len);
-          u*=m;v*=m;w*=m;
-          if(Math.abs(u-x)+Math.abs(v-y)+Math.abs(w-z)>.00002){
-            qbetween(T,0,x/len,y/len,z/len,u/len,v/len,w/len);
-            qmul(T,4,T,0,D,k*4);
-            for(let i=0;i<4;i++)D[k*4+i]=T[4+i];
-            changed=true;
+        if(reset){a=x;b=y;c=z;vx=vy=vz=0;}
+        else {
+          // 每 1/60 秒走一步（steps）：跟隨、煞車、加速度與速度上限都是原本 60 Hz 時的數值
+          for(let q=0;q<steps;q++){
+            let pu=x,pv=y,pw=z;
+            if(amount>0){ armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3); pu=N3[0];pv=N3[1];pw=N3[2]; }
+            vx=pu-a;vy=pv-b;vz=pw-c;a=pu;b=pv;c=pw;
+          }
+          if(amount>0){
+            // 兩步之間（更新率高於 60 Hz 的螢幕）：先算出「下一步會走到哪」，照已經過了幾分之幾步走過去。
+            // 目標突然換位置（球剛回到手上）時這一格就開始反應，不用等到下一個 1/60 秒
+            armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3);
+            u=lerp(x,a+(N3[0]-a)*frac,amount);
+            v=lerp(y,b+(N3[1]-b)*frac,amount);
+            w=lerp(z,c+(N3[2]-c)*frac,amount);
+            const m=len/(Math.hypot(u,v,w)||len);
+            u*=m;v*=m;w*=m;
+            if(Math.abs(u-x)+Math.abs(v-y)+Math.abs(w-z)>.00002){
+              qbetween(T,0,x/len,y/len,z/len,u/len,v/len,w/len);
+              qmul(T,4,T,0,D,k*4);
+              for(let i=0;i<4;i++)D[k*4+i]=T[4+i];
+              changed=true;
+            }
           }
         }
-        history[r]=u;history[r+1]=v;history[r+2]=w;
-        history[r+3]=reset?0:(u-a)/n;
-        history[r+4]=reset?0:(v-b)/n;
-        history[r+5]=reset?0:(w-c)/n;
+        history[r]=a;history[r+1]=b;history[r+2]=c;
+        history[r+3]=vx;history[r+4]=vy;history[r+5]=vz;
+        const out=this.armOut || (this.armOut=new Float32Array(12)), e=(h*2+j)*3;
+        out[e]=u;out[e+1]=v;out[e+2]=w;
         P[o]+=dx;P[o+1]+=dy;P[o+2]+=dz;
         dx+=u-x;dy+=v-y;dz+=w-z;
       }
@@ -618,9 +640,9 @@ export class Actor {
         for(let j=0;j<2;j++){
           const o=(s+j)*3,r=(h*2+j)*6;
           for(let i=0;i<3;i++){
-            const actual=P[o+i+3]-P[o+i];
-            history[r+i+3]+=clamp((actual-history[r+i])/n,-.016,.016);
-            history[r+i]=actual;
+            const shift=P[o+i+3]-P[o+i]-this.armOut[(h*2+j)*3+i];
+            history[r+i+3]+=clamp(shift,-.016,.016)*Math.min(1,n);
+            history[r+i]+=shift;
           }
         }
       }
@@ -715,6 +737,29 @@ export class Actor {
   // attaching the head. Express these rotations relative to the upper chest.
   steadyGaze(dt,fresh) {
     const {body}=this,{P,D}=body;
+    if(this.landingSight){
+      // At high yaw, flexion brings the chin down onto the raised strap.
+      // Measure against the actual chest, accounting for different bind axes.
+      const {Ai}=body.c;
+      qmul(T,0,D,B.UpperChest*4,Ai,B.UpperChest*4);
+      qmul(T,4,D,B.Head*4,Ai,B.Head*4);
+      qinvmul(T,8,T,0,T,4);
+      qrot(T,12,T,8,0,0,1);
+      const yaw=Math.atan2(T[12],T[14]);
+      const drop=Math.asin(clamp(-T[13],-1,1));
+      const lift=Math.max(0,drop-.16)*smooth(.62,1.18,Math.abs(yaw))*this.landingSight;
+      if(lift>0){
+        qrot(T,4,T,0,Math.cos(yaw),0,-Math.sin(yaw));
+        // Share rotation between the upper neck and head, leaving the
+        // arms and grip targets alone. The gaze filter below eases release.
+        for(const j of [B.Head,B.Neck]){
+          const a=-lift*(j===B.Head?.5:.18),s=Math.sin(a);
+          T[0]=T[4]*s;T[1]=T[5]*s;T[2]=T[6]*s;T[3]=Math.cos(a);
+          qmul(T,8,T,0,D,j*4);
+          D.set(T.subarray(8,12),j*4);
+        }
+      }
+    }
     const state=this.cervical || (this.cervical=new Float32Array(8));
     const reset=fresh || !this.hasGaze || dt>.08;
     for(let i=0;i<2;i++){

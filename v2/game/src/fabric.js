@@ -213,6 +213,10 @@ export class Fabric {
       return smooth(-.12,.22,(dx*M[52]+dy*M[53]+dz*M[54])/k);
     };
     const left=closure(21),right=closure(33);
+    // The edge of a wide hairline can meet the rear strap in a post pivot.
+    // Ease just the loaded side as the head tilts toward that shoulder.
+    const tilt=M[48]*M[84]+M[49]*M[85]+M[50]*M[86];
+    const roll=this.collarEase*smooth(.055,.225,Math.abs(tilt));
 
     const knee=b=>1-smooth(.05,.6,M[b+4]*M[b+20]+M[b+5]*M[b+21]+M[b+6]*M[b+22]);
     const bendL=knee(14*16),bendR=knee(18*16);
@@ -249,7 +253,11 @@ export class Fabric {
           const g=smooth(1.53,1.655,y);
           const side=p[first*3+i+2]/k+.043;
           const nape=this.collarEase*k*smooth(1.675,1.776,y)*smooth(.012,-.048,side);
-          const lift=.012*k*g*smooth(1.71,1.80,y)-.018*nape;
+          const sx=p[first*3+i]<0?-1:1;
+          const ease=roll*k*smooth(1.696,1.772,y)*smooth(.056,.106,Math.abs(p[first*3+i])/k)*
+            smooth(.07,.015,side)*(tilt*sx>0?1:0);
+          const lift=.012*k*g*smooth(1.71,1.80,y)-.018*nape-.008*ease;
+          if(ease>0)for(let j=0;j<3;j++)v[i+j]+=M[48+j]*sx*.021*ease;
           if(nape>0){
             const width=.013*nape*(p[first*3+i]<0?-1:1)*smooth(.02,.083,Math.abs(p[first*3+i]/k));
             for(let j=0;j<3;j++)v[i+j]+=M[48+j]*width-M[56+j]*.011*nape;
