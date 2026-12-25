@@ -37,9 +37,12 @@ function checkViolations(dt) {
   }
   for (const p of teams[1 - t]) {
     let guarding = false; for (const q of teams[t]) if (hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.7) { guarding = true; break; }
+    // 防有球的人不必貼到一臂之內（NBA 規則 10 第 7 節 e）：上來補防持球人的（他切進來、或起步上籃）到他 3.2 公尺內就不算；
+    // 他還在更外面、正往裡面切時，籃下等他的人先停錶（d(5)：馬上就要變合法），不然人會在他切進來的那一刻被趕出禁區
+    let wait = false; if (!guarding && h && h.team === t && helpingNow(p)) { if (hyp(h.pos.x - p.pos.x, h.pos.z - p.pos.z) < 3.2) guarding = true; else wait = true; }
     if (inKey(p.pos.x, p.pos.z, s) && !guarding) {
-      p.dkeyT += dt;
-      if (p.dkeyT > 3 && !(p.dkeyT < 4.2 && !isUser(p) && (Math.abs(p.vel.z) > 0.6 && p.vel.z * p.pos.z > 0 || p.vel.x * s < -0.8))) { // 已經在往外走就先不吹
+      if (!wait) p.dkeyT += dt;
+      if (p.dkeyT > 3 && !(p.dkeyT < 4.2 && !isUser(p) && (Math.abs(p.vel.z) > 0.6 && p.vel.z * p.pos.z > 0 || p.vel.x * s < -0.8 || (p.d3o && hyp(p.vel.x, p.vel.z) > 0.5)))) { // 已經在往外走就先不吹（正被人擋住、繞路走出去也算，跟進攻三秒同一個標準）
         S.d3 = (S.d3 || 0) + 1; sfx.whistle(); cast(['fd3'], { pri: 5, ttl: 1.5 });
         S.stats[p.team].pf++; p.dkeyT = 0;
         const shooter = teams[t].slice().sort((a, b) => b.ft - a.ft)[0];

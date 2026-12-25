@@ -124,13 +124,42 @@ function dribbleRead(p, nd, cd, d) {
 }
 
 // Predict where two teammates will meet before the overlap happens.
+// 回防時持球人和側翼會一起跑過中線。即使落點分開，沿直線追人也會
+// 暫時擠在一起。先往自己負責的側翼斜跑，再轉回原路線，不改變跑速。
+function wingRecovery(p,h,g) {
+  const t=p.team;
+  if(S.defense[t]!=='man' || S.poss!==h.team || guardOf(h)===p || p.closeT>0 ||
+     (!S.fc && S.trans?.team!==h.team))return;
+  const help=S.helpRot?.[t];
+  if(help?.helper===p || help?.rot===p)return;
+  const x=p.pos.x-h.pos.x,z=p.pos.z-h.pos.z;
+  if(x*x+z*z>20 || distB(h)<6)return;
+  const man=manOf(p);
+  if(!man || man===S.screen[h.team]?.screener)return;
+  const side=Math.sign(man.pos.z-h.pos.z);
+  const width=side*(man.pos.z-h.pos.z),offset=side*z;
+  if(width<3 || offset<-.7 || offset>3.2)return;
+  // 保留退守籃下的最後一人，及正在繞開碰撞的急煞。
+  const speed=hyp(g.vx,g.vz);
+  if(speed<2.6 || g.vz*side<=0 || (g.tz!=null && side*(g.tz-h.pos.z)<2))return;
+  const lead=offset+.28*(p.vel.z-h.vel.z)*side;
+  const need=smooth(3,4.6,width)*smooth(-.7,.1,offset)*smooth(3.15,.55,lead)*
+    smooth(4.45,2.7,hyp(x,z))*smooth(6,8.5,distB(h));
+  const extra=(speed*.86-g.vz*side)*need;
+  if(extra<.04)return;
+  const vz=g.vz+side*extra, scale=speed/hyp(g.vx,vz);
+  g.vx*=scale;g.vz=vz*scale;g.tx=g.tz=null;
+}
+
 // The caller supplies desired velocity. Movement still goes through the
 // normal acceleration, braking and foot-placement system.
 function yieldLane(p,g) {
   const h=ball.holder;
-  if(S.phase!=='live' || !S.fc || !h || isUser(p) || p===h || p.action ||
+  if(S.phase!=='live' || !h || isUser(p) || p===h || p.action ||
      p.oop || p.screening || p.scripted || downed(p) || p.keyT>1.3 || p.dkeyT>1.65)return;
   const t=p.team, attack=t===h.team, sc=S.screen[t], off=S.off?.[t];
+  if(!attack)wingRecovery(p,h,g);
+  if(!S.fc)return;
   const priority=attack ? p.cutting>0 || sc?.screener===p || off?.run===p : guardOf(h)===p || S.helpRot?.[t]?.helper===p;
   let dx=0,dz=0;
   for(const q of teams[t]){
@@ -197,10 +226,13 @@ function helpAssignment(h){
   if(d>4.2 && !(d<5 && (attack>1.65 || h.holdT>1.2)) && !(beaten && d<7.5) &&
       !(old?.handler===h && d<4.75))return null;
   let choice=null,best=Infinity;
+  // 協防的人要去的那一點（籃框前 0.9～1.7 公尺、在持球人和籃框的連線上，跟 10c_plays.js 的 helpSpot 同一個算法）：誰離那裡近就誰去。
+  // 原本量的是「持球人到籃框三分之一處」，他還在外線時會挑到側翼的人
+  const reach=clamp(d-1.9,.9,1.7),spot={x:bx-(bx-h.pos.x)/(d||1)*reach,z:h.pos.z/(d||1)*reach};
   for(const q of teams[team]){
     if(q===primary || !solid(q) || downed(q) || isUser(q))continue;
     const man=manOf(q);
-    const travel=hyp(q.pos.x+.19*q.vel.x-(h.pos.x*.63+bx*.37),q.pos.z+.19*q.vel.z-h.pos.z*.63);
+    const travel=hyp(q.pos.x+.19*q.vel.x-spot.x,q.pos.z+.19*q.vel.z-spot.z);
     const shooter=isThreeSpot(man.pos.x,man.pos.z,h.team) && man.three>.95;
     const guardRim=distB(man)<2.5 && man.canDunk;
     const stay=old?.handler===h && old.helper===q ? .9 : 0;

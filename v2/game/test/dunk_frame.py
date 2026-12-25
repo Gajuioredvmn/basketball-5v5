@@ -56,10 +56,19 @@ RUN = r'''n => {
    }
    return Math.round(gap*1000);
  };
+ // Check live joints leading up to the ink frame. A rigid reach can still
+ // touch the ball and satisfy a single-frame extension test.
+ const drive=new Set(), curl=[1,-1];
  let frame=null, hang=false, through=false;
  for(let i=0;i<400 && (C.p || !through);i++){
    const d=g.cineStep(dt);
    if(d)g.tick(1,d);
+   if(p.dunk && ball.holder===p && p.A.fixU>=.34 && p.A.fixU<=.79) {
+     const h=p.dunk.hand, tip=p.A.body.fp[h][11];
+     drive.add(elbow(h?11:7));
+     curl[0]=Math.min(curl[0],tip);
+     curl[1]=Math.max(curl[1],tip);
+   }
    if(C.st==='ink1' && !frame){
      const {two,hand}=p.dunk;
      frame={mm:(two?[0,1]:[hand]).map(skinGap),angles:(two?[7,11]:[hand?11:7]).map(elbow),height:b.y-rim.y,
@@ -69,7 +78,7 @@ RUN = r'''n => {
    if(hang && b.y<rim.y && offset()<.10 && ball.vel.y<0)through=true;
  }
  g.roster[0][2]=old; team[j]=who; who.team=t; delete p.sid;
- return {name:who.name,frame,hang,through,nan:window.__nanIK||0};
+ return {name:who.name,frame,hang,through,drive:drive.size,curl:curl[1]-curl[0],nan:window.__nanIK||0};
 }'''
 
 
@@ -83,6 +92,7 @@ async def main():
             assert f and f['clip'] == f'dD{n}' and f['held'], r
             assert f['height'] >= .12 and f['offset'] < .225, f
             assert min(f['angles']) >= 145, f
+            assert r['drive']>=4 and r['curl']>.055, r
             assert all(abs(gap) <= 5 for gap in f["mm"]), f
             assert r['hang'] and r['through'] and not r['nan'], r
         assert not game.err

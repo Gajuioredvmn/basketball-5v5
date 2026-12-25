@@ -90,10 +90,11 @@ function defenseSpot(p) {
   const sch = S.defense[p.team];
   if (sch === 'zone' && S.fc && S.poss === 1 - p.team) return zoneSpot(p);
   if (sch === 'press' && !S.fc && S.poss === 1 - p.team && S.phase === 'live') { const ps = pressSpot(p); if (ps) return ps; }
+  if (p.rimT > 0 && p.contestOf && (ball.holder === p.contestOf || (ball.shot && ball.shot.shooter === p.contestOf))) { const sh = p.contestOf, rx = basketX(sh.team), dx = sh.pos.x - rx, dz = sh.pos.z, l = hyp(dx, dz) || 1, r = Math.min(0.9, l * 0.5); return { x: rx + dx / l * r, z: dz / l * r, face: sh, run: true }; }   // 對方起步上籃或灌籃，這個人是籃下負責封的（notifyShot）：擋到他和籃框之間
   const man = manOf(p);   // 照對位；玩家操作的人自己上去防別人防的持球人時兩個人換防（userSwitch），原本防持球人的電腦隊友改去顧玩家丟下的那個人
   const bx = basketX(1 - p.team), s = S.attack[1 - p.team];
   const toB = new THREE.Vector3(bx - man.pos.x, 0, -man.pos.z); const dB = toB.length(); toB.normalize();
-  let x, z;
+  let x, z, hurry = false, jog = false;   // hurry：這個位置要全速跑過去（協防）；jog：用一般跑步的速度過去，不套滑步防守的速度上限
   const manBack = (man.pos.x * s) < -1;
   const h = ball.holder;
   if (h === man) {
@@ -101,7 +102,9 @@ function defenseSpot(p) {
     const gap = clamp(dB * 0.15 + 0.9, 1.0, 1.6);
     x = man.pos.x + toB.x * gap; z = man.pos.z + toB.z * gap;
   } else {
-    const bp = h ? h.pos : ball.pos;
+    const bp = h ? h.pos : ball.pos, low = S.lowMan && S.lowMan.p === p ? S.lowMan : null;
+    if (low) { x = low.x; z = low.z; jog = hyp(x - p.pos.x, z - p.pos.z) > 2; }   // 弱側低位的人：縮到禁區邊（pickLow）；離得遠就用跑的過去，不是一路滑步
+    else {
     // 外線射手只放半步，弱側長人才縮進禁區。
     const shooter = isThreeSpot(man.pos.x, man.pos.z, man.team) && man.three >= .95;
     const sag = shooter ? .105 : .205;
@@ -121,9 +124,11 @@ function defenseSpot(p) {
       const back = separation * clamp(1-.78/(gap || 1), 0, 1);
       x += (man.pos.x-x)*back; z += (man.pos.z-z)*back;
     }
+    }
     // 協防與包夾：持球者切入禁區，或在低位持球太久
     // 不是在防持球人的人，不能站到持球人身邊（那等於包夾）：外線至少離他 2.8 公尺，他越靠近籃框範圍越小（禁區裡本來就該縮過去）；自己防的人本來就在持球人旁邊時，最近只能到「那個人離持球人距離」的八成五；自己防的人正在幫持球人擋人時可以近一點（退在掩護的後面等，不貼上去）。協防、輪轉另外算
     const keepOff = () => { if (h && h.team !== p.team && S.phase === 'live') {
+      { const hd = distB(h) || 1, lx = (basketX(h.team) - h.pos.x) / hd, lz = -h.pos.z / hd; if (h.vel.x * lx + h.vel.z * lz > 1.2 && (x - h.pos.x) * lx + (z - h.pos.z) * lz > 0.3 && Math.abs((x - h.pos.x) * lz - (z - h.pos.z) * lx) < 1.5) return; }   // 他正往籃框切、這個人就站在他的路上：不讓開
       const sc = S.screen[h.team], md = hyp(man.pos.x - h.pos.x, man.pos.z - h.pos.z), rm = Math.min(clamp(distB(h) * 0.42, 0.9, 2.8), Math.max(0.9, md * 0.85), sc && sc.screener === man && sc.stage !== 'roll' && sc.stage !== 'pop' ? 1.9 : 9), ex = x - h.pos.x, ez = z - h.pos.z, e = hyp(ex, ez);
       if (e < rm) {
         const dx = man.pos.x - x, dz = man.pos.z - z, qa = dx * dx + dz * dz;
@@ -134,14 +139,13 @@ function defenseSpot(p) {
     keepOff();
     const hs=S.helpRot?.[p.team];
     if(hs?.helper===p && h===hs.handler){   // 協防是這一格開頭指派的；輪到這個人想的時候持球人可能已經把球傳出去或投出去（h 是空的），那就不再去補
-      const lane = toRim(h), side = Math.sign((p.pos.z-h.pos.z)*lane.x - (p.pos.x-h.pos.x)*lane.z) || 1;
-      // 協防的人是擋在持球人切入的路上（他和籃框之間、前面約 1.9 公尺；他已經很靠近籃框就守在框前），不是貼上去夾：原本站在他身邊 1.4 公尺，加上防他的人就是兩個人圍著
-      const ahead = Math.min(1.9, Math.max(0.9, distB(h) - 1.1));
-      x = h.pos.x + lane.x*ahead - lane.z*side*.45; z = h.pos.z + lane.z*ahead + lane.x*side*.45;
+      // 協防的人擋在持球人和籃框之間、靠籃框這一頭等他（helpSpot），稍微偏向自己來的那一側
+      const hp = helpSpot(h), lane = hp.lane, side = Math.sign((p.pos.z-h.pos.z)*lane.x - (p.pos.x-h.pos.x)*lane.z) || 1;
+      x = hp.x - lane.z*side*.3; z = hp.z + lane.x*side*.3; hurry = true;   // 用跑的到位：慢慢滑過去的話他已經上完籃了
     }
     // The second line stays in its passing lane. Do not send a third
     // defender into a double-team or pull the on-ball defender away.
-    if (h && S.fc && h.team!==p.team && p!==hs?.helper) {
+    if (h && S.fc && h.team!==p.team && p!==hs?.helper && !low) {
       let sx=0,sz=0;
       for(const q of teams[p.team]){
         if(q===p || !solid(q) || downed(q))continue;
@@ -163,9 +167,9 @@ function defenseSpot(p) {
     }
   }
   // 防守 3 秒：沒貼人就別一直待在禁區
-  if (p.dkeyT > 1.7 && (inKey(x, z, S.attack[1 - p.team]) || inKey(p.pos.x, p.pos.z, S.attack[1 - p.team]))) { z = (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.6); x = p.pos.x; return { x, z, face: h || null, run: p.dkeyT > 2.2 }; }
+  if (!(hurry && helpStay(p)) && p.dkeyT > 1.7 && (inKey(x, z, S.attack[1 - p.team]) || inKey(p.pos.x, p.pos.z, S.attack[1 - p.team]))) { z = (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.6); x = p.pos.x; return { x, z, face: h || null, run: p.dkeyT > 2.2 }; }
   if ((x - bx) * -s > 15) x = bx - s * 15;
-  return { x, z, face: h || null };
+  return { x, z, face: h || null, run: hurry, jog };
 }
 function predictLanding() {
   const p = ball.pos.clone(), v = ball.vel.clone();
@@ -214,19 +218,23 @@ function reboundTarget(p, ch) {
 // 防守 3 秒：附近沒有人可以貼的時候，提早從最近的邊跨出禁區再回來，或是去貼住旁邊的進攻球員（貼著人就不算）
 function keyExit(p) {
   const s = S.attack[1 - p.team]; if (S.phase !== 'live' || S.poss !== 1 - p.team || ball.state === 'shot' || ball.state === 'loose') { p.d3o = null; return null; }
-  const x = p.pos.x, z = p.pos.z, inn = inKey(x, z, s), outX = s * (FT_X - 0.5), eZ = KEY_HALF + 0.45 - Math.abs(z), eX = Math.abs(outX - x) + 0.3; let o = p.d3o;
+  // 往哪邊出去、多早開始走，看的是半秒後會到的位置：正橫越禁區的人照現在的位置挑最近的邊會掉頭往回走，轉身那一下就來不及
+  const x = p.pos.x, z = p.pos.z, inn = inKey(x, z, s), outX = s * (FT_X - 0.5), lz = clamp(z + p.vel.z * 0.45, -KEY_HALF, KEY_HALF), lx = x + p.vel.x * 0.45, eZ = KEY_HALF + 0.45 - Math.abs(lz), eX = Math.abs(outX - lx) + 0.3; let o = p.d3o;
   if (o && (S.gameT > o.until || (o.q ? !(p.dkeyT > 0) && S.gameT > o.t0 + 0.5 : !inn && hyp(o.x - x, o.z - z) < 0.35))) o = p.d3o = null;
   if (o && o.q) { const q = o.q, dx = x - q.pos.x, dz = z - q.pos.z, d = hyp(dx, dz) || 1; if (d > 3.8 || airborne(q) || (q === ball.holder && guardOf(q) !== p)) o = p.d3o = null; else { o.x = q.pos.x + q.vel.x * 0.3 + dx / d * 1.15; o.z = q.pos.z + q.vel.z * 0.3 + dz / d * 1.15; } }   // 選定了就走到底，不要左右搖擺
   if (!o) {
     if (!(p.dkeyT > clamp(2.5 - Math.min(eZ, eX) / 2.3, 0.8, 1.7))) return null;   // 站得越裡面越早開始往外走
-    const side = z < 0 ? -1 : 1, C = [{ x, z: side * (KEY_HALF + 0.45), d: eZ }, { x: outX, z, d: eX }];
+    const side = lz < 0 ? -1 : 1, C = [{ x, z: side * (KEY_HALF + 0.45), d: eZ }, { x: outX, z, d: eX }];
     for (const q of teams[1 - p.team]) { if (q === ball.holder && guardOf(q) !== p) continue; /* 不去貼持球的人：那等於包夾 */ const dx = x - q.pos.x - q.vel.x * 0.4, dz = z - q.pos.z - q.vel.z * 0.4, d = hyp(dx, dz) || 1; if (d < 3.4 && !airborne(q)) C.push({ x: q.pos.x + dx / d * 1.15, z: q.pos.z + dz / d * 1.15, d: Math.max(0.1, d - 1.35) + speedOf(q) * 0.25, q }); }
     C.sort((a, b) => a.d - b.d); o = p.d3o = { ...C[0], t0: S.gameT, until: S.gameT + 2.4 };
   }
   const d = hyp(o.x - x, o.z - z); if (d > 0.2) p._arr = false; return { x: o.x, z: o.z, spd: 1, face: ball.holder || null, out: clamp(d / Math.max(0.3, 2.65 - p.dkeyT) + 0.6, 2.0, 5.2) };
 }
 function aiTarget(p, ch) {
-  const ke = S.poss === 1 - p.team && !(ball.holder && guardOf(ball.holder) === p && hyp(ball.holder.pos.x - p.pos.x, ball.holder.pos.z - p.pos.z) < 2.2) ? keyExit(p) : (p.d3o = null); if (ke) return ke;
+  // 正在協防切入的人、或對方起步上籃時負責封的人：先顧球，不去管防守三秒（那是在防持球的人，規則上不算）。
+  // 原本只要在禁區站了一秒左右、身邊沒貼著人，就會被這裡叫去貼自己的人或走出禁區，而且一走就走到底——對方切進來時籃下的人正好在往外走
+  const helping = helpStay(p);
+  const ke = !helping && S.poss === 1 - p.team && !(ball.holder && guardOf(ball.holder) === p && hyp(ball.holder.pos.x - p.pos.x, ball.holder.pos.z - p.pos.z) < 2.2) ? keyExit(p) : (p.d3o = null); if (ke) return ke;
   const t = aiTarget0(p, ch);
   if (S.phase === 'live' && S.poss === p.team && ball.holder !== p && (p.keyT || 0) > 1.4 && !(ball.state === 'pass' && ball.pass && ball.pass.to === p)) {
     const s = S.attack[p.team];
@@ -275,7 +283,9 @@ function aiTarget0(p, ch) {
     if (p === last && !(ball.holder && guardOf(ball.holder) === p)) { const w = toWorld(1 - p.team, 1.6, 0); return { x: w.x, z: w.z, spd: 1, sprint: true, face: ball.holder || null }; }
   }
   // 補防衝出去封：快到時放慢、手舉高
-  if (p.closeT > 0) {
+  // 球正傳向自己防的人、而自己離他還有一段（弱側縮進去的人、剛協防完的人）：球一離手就撲，不等他接到。等接到才動的話他已經出手了
+  const toMine = ph === 'live' && S.poss === 1 - p.team && ball.state === 'pass' && ball.pass && !ball.pass.lob && ball.pass.to === manOf(p) && hyp(ball.pass.to.pos.x - p.pos.x, ball.pass.to.pos.z - p.pos.z) > 1.8;
+  if (p.closeT > 0 || toMine) {
     const man = manOf(p), bx = basketX(man.team);
     const dx = bx - man.pos.x, dz = -man.pos.z, dd = hyp(dx, dz) || 1, tx = man.pos.x + dx / dd * 0.9, tz = man.pos.z + dz / dd * 0.9;
     const gap = hyp(tx - p.pos.x, tz - p.pos.z);
@@ -284,7 +294,7 @@ function aiTarget0(p, ch) {
   let d = defenseSpot(p);
   const fbk = S.trans && S.trans.team !== p.team, sw = p.swAt != null && S.gameT - p.swAt < 2.2;   // sw：剛跟玩家換防（userSwitch）——用跑的去找新的對位，不要在持球人旁邊慢慢滑過去
   const far = hyp(d.x - p.pos.x, d.z - p.pos.z) > (ball.holder && guardOf(ball.holder) === p ? 1.8 : fbk || sw ? 1.5 : 4);
-  return { x: d.x, z: d.z, spd: 1, sprint: far, face: d.face };
+  return { x: d.x, z: d.z, spd: 1, sprint: far || !!d.run, run: !!d.run || !!d.jog, face: d.face };
 }
 function aiHandler(p, dt) {
   p.decT -= dt;
@@ -308,6 +318,12 @@ function aiHandler(p, dt) {
     if (p.holdT > 0.1 && (d < 2.6 || (d < 4.9 && toward > 1.8))) { startShot(p); return p.drive; }
     p.plan = { k: 'drive', t: 1.2, sp: true }; p.burstT = Math.max(p.burstT || 0, 0.3); p.drive = { x: bx - s * 1.0, z: p.pos.z * 0.25, sprint: true, spd: 1 }; return p.drive;
   }
+  // 到收球完成時再看一次補防，空籃仍優先走上面的切入路線。
+  if (p.setCatch != null && p.setCatch === p.catchT && p.holdT < .46 &&
+      !p.drib && !p.post && !back && cd > 2 && d < 8.6 &&
+      shotProb(p,d,cd,three,'jump') * (three ? 3 : 2) >= 1.05) {
+    startShot(p); return p.drive;
+  }
   // 三威脅：在外圍接到球、有人貼著，不急著下球，先面對籃框站好，用試探步看他怎麼反應
   if (p.triT > 0) { p.drive = { x: p.pos.x, z: p.pos.z }; if (!p.drib && cd < 1.9 && p.holdT > 0.25 && Math.random() < 0.45 && jabStep(p)) { if (nd.biteT > 0) { p.triT = 0.3; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; }
     // 偶爾做個傳球假動作：把防守者的重心帶過去，再從另一邊下球
@@ -324,7 +340,9 @@ function aiHandler(p, dt) {
     if (c.stage === 'hold' && c.t > 0.12) { const q = c.screener, past = (q.pos.x - p.pos.x) * (c.ox || 0) + (q.pos.z - p.pos.z) * (c.oz || 0) < -0.35; c.used = true; p.plan = { k: 'drive', t: 1.6, sp: true }; p.burstT = Math.max(p.burstT || 0, 0.3); p.drive = past ? { x: bx - s * 1.0, z: p.pos.z * 0.25, sprint: true, spd: 1 } : { x: q.pos.x + (c.ox || 0) * 1.0 + (bx - q.pos.x) * 0.06, z: q.pos.z + (c.oz || 0) * 1.0, sprint: true, spd: 1 }; if (!past) return p.drive; }
   } }
   if (!back && d < 2.5 && p.holdT > 0.12) {   // 人在籃下
-    const tight = opp(p).filter(o => !downed(o) && hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 1.5).length;
+    // 身邊 1.5 公尺內的防守者。自己正在跑（快攻、切入）時，從後面追上來的不算——他們擋不到，為了他們往後傳反而把空籃送掉
+    const tbx = (bx - p.pos.x) / (d || 1), tbz = -p.pos.z / (d || 1), going = speedOf(p) > 2;
+    const tight = opp(p).filter(o => !downed(o) && hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 1.5 && (!going || (o.pos.x - p.pos.x) * tbx + (o.pos.z - p.pos.z) * tbz > -0.3)).length;
     if (tight >= 2 && S.shotClock > 2.6 && (p.keyT || 0) < 1.9 && p.holdT < 2.2) {   // 被兩個以上的人圍住：外面有人空檔就傳出去，不硬投
       const out = teams[p.team].filter(t => t !== p && nearestOpp(t)[1] > 2.2 && laneClear(p, t)).sort((a, b) => nearestOpp(b)[1] - nearestOpp(a)[1])[0];
       if (out) { doPass(p, out); return p.drive; }

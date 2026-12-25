@@ -1,0 +1,53 @@
+// The body and jersey share the packed court vertex indices at both LODs.
+// Run this pass on the final displayed pose, including interpolated replays.
+import encoded from './seam-kernel.js';
+let kernel;
+const groups=['Upper body','Jersey','quadriceps','Shorts','Hands'];
+function create(c,cloth){
+  kernel ??= new WebAssembly.Module(Uint8Array.from(atob(encoded),s=>s.charCodeAt(0)));
+  const e=new WebAssembly.Instance(kernel).exports;
+  const mem=e.memory.buffer;
+  const {attributes:a,index}=c.geo0,n=a.position.count;
+  const pos=a.position.array,skin=a.skinIndex.array,weight=a.skinWeight.array,drape=a.aDrape.array;
+  if(n>27000 || index.count>46000*3)throw Error('Unsupported player surface size');
+  const xyz=new Float32Array(mem,e.ptr(0),6*n),bytes=new Uint8Array(mem,e.ptr(0),24*n);
+  for(let i=0;i<n;i++){
+    for(let d=0;d<3;d++)xyz[i*6+d]=pos[i*3+d];
+    for(let d=0;d<4;d++){
+      bytes[i*24+12+d]=skin[i*4+d];
+      bytes[i*24+16+d]=weight[i*4+d];
+      bytes[i*24+20+d]=drape[i*4+d];
+    }
+  }
+  const faces=new Uint16Array(mem,e.ptr(1),4*index.count/3);
+  let j=0;
+  groups.forEach((part,g)=>{
+    for(const [name,[first,count]] of Object.entries(c.build.parts)){
+      if(!name.includes(part))continue;
+      for(let k=first*3;k<(first+count)*3;k+=3){
+        for(let d=0;d<3;d++)faces[j++]=index.array[k+d];
+        faces[j++]=g+1;
+      }
+    }
+  });
+  new Float32Array(mem,e.ptr(2),66).set(c.jp.subarray(0,66));
+  if(!e.prepare(n,cloth.first,j/4,c.H/2.14))throw Error('Missing player surface group');
+  return {solve:e.solve,frame:new Float32Array(mem,e.ptr(3),841),
+    cloth:new Int16Array(mem,e.ptr(4),3*cloth.count),output:new Int16Array(mem,e.ptr(5),3*n)};
+}
+export function resolve(body,ball){
+  const s=body.contact ??= create(body.c,body.cloth);
+  const {uSway,uHem}=body.mat.userData.u;
+  s.frame.set(body.sk.data.subarray(0,832));
+  uSway.value.toArray(s.frame,832);
+  s.frame[835]=uHem.value.z;s.frame[836]=uHem.value.w;
+  ball.toArray(s.frame,837);
+  s.cloth.set(body.clothAttr.array.subarray(3*body.cloth.first));
+  const step=s.solve(),a=body.contactAttr;
+  if(step || s.active){
+    if(step)a.array.set(s.output);
+    else a.array.fill(0);
+    a.needsUpdate=true;
+  }
+  s.active=step;
+}

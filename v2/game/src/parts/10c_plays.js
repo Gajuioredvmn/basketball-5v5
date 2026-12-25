@@ -131,6 +131,43 @@ function userSwitch(h, dt) {
 function helpWanted(h) {
   const d = distB(h), prim = guardOf(h), bx = basketX(h.team), drive = ((bx - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / Math.max(0.3, d);   // drive：往籃框的速度（公尺／秒）
   const beaten = !prim || downed(prim) || (distB(prim, h.team) > d + 0.6 && drive > 0.8);
+  S.helpNeed = (drive > 1.7 && d < 7.5) || d < 2.6 || (beaten && d < 9);   // 籃下的人先到位（rimHelper）可以早一點：他只是站到籃框前面，不會跑出去。防守者從起步到跑起來要半秒以上，等對方進到七公尺才動就來不及
   if ((drive > 1.7 && d < 6.5) || d < 2.6 || (beaten && d < 7.5)) { S.helpAt = S.gameT; S.helpH = h; return true; }
   return S.helpH === h && S.gameT - (S.helpAt ?? -9) < 0.45 && d < 5;   // 剛剛才在協防：晚半秒才撤，不要一進一退
+}
+// 弱側低位：進攻的五個人都拉在外線時，防守方每個人都跟著出去，禁區是空的——對方一切進來，籃下根本沒有人可以補。
+// 所以離球最遠的那個防守者（他防的人在弱側、隔著兩次傳球以上）先縮到禁區邊站著：站在禁區線外半步（不算防守三秒）、靠自己防的人那一側。
+// 他防的人一接到球、或球正傳向他，就撲回去（closeT）；籃下本來就有人（有人防的對象在裡面、或玩家自己站在那裡）就不用
+function pickLow(h0) {
+  const h = h0 || (ball.state === 'pass' && ball.pass && !ball.pass.lob ? ball.pass.to : null), cur = S.lowMan;
+  if (S.phase !== 'live' || !S.fc || !h || h.team < 0 || S.poss !== h.team || (S.trans && S.trans.team === h.team) || distB(h) > 12.5) return null;
+  const t = 1 - h.team; if (S.defense[t] === 'zone') return null;
+  const bx = basketX(h.team), prim = guardOf(h), sc = S.screen[h.team];
+  const ok = q => q !== prim && !isUser(q) && solid(q) && !downed(q) && !(q.closeT > 0) && manOf(q) !== h && distB(manOf(q)) >= 4.8 && !(sc && sc.screener === manOf(q));
+  let best = null, bs = 5.5, inside = false;
+  for (const q of teams[t]) {
+    if (q !== prim && solid(q) && !downed(q) && hyp(q.pos.x - bx, q.pos.z) < 3.5 && (isUser(q) || distB(manOf(q)) < 4.8)) inside = true;   // 籃下已經有人
+    if (!ok(q)) continue; const m = manOf(q), far = hyp(m.pos.x - h.pos.x, m.pos.z - h.pos.z); if (far < 5.5) continue;
+    const v = far + (q.role >= 3 ? 1.2 : 0) - (m.three >= 0.95 && isThreeSpot(m.pos.x, m.pos.z, m.team) ? 1 : 0) + (cur && cur.p === q ? 1.5 : 0); if (v > bs) { bs = v; best = q; }
+  }
+  if (inside || !best) { if (cur && S.gameT - cur.at < 0.9 && ok(cur.p)) return cur; return null; }   // 有人穿過禁區一下、或球剛轉到另一邊：晚一點才撤，不要一進一退
+  const m = manOf(best), s = S.attack[h.team], same = cur && cur.p === best;
+  const side = Math.abs(m.pos.z) > 0.8 ? Math.sign(m.pos.z) : same ? cur.side : Math.abs(h.pos.z) > 0.5 ? -Math.sign(h.pos.z) : best.pos.z < 0 ? -1 : 1;
+  let u = clamp(0.5 + 0.17 * (bx - h.pos.x) * s, 0.9, 1.7); const z = side * (KEY_HALF + 0.42);
+  for (let k = 0; k < 3; k++) { const x = bx - s * u; if (!players.some(q => q !== best && q.onCourt && solid(q) && hyp(q.pos.x - x, q.pos.z - z) < 0.8)) break; u += 0.9; }   // 那一點已經站了別人（低位要球的人、隊友）：沿禁區線往外讓一步，不頂著人原地踏步
+  return { p: best, side, at: S.gameT, x: bx - s * u, z };
+}
+// 補防的人站的那一點：擋在持球人和籃框之間、靠籃框這一頭（離框 0.9～1.7 公尺，他越近就退得越靠框）。
+// 不是貼到他身邊夾，也不跑到外面去迎：站在他身邊的話加上防他的人就是兩個人圍著；站得太外面，他還在外線時籃下的人會被拉出來
+function helpSpot(h) { const lane = toRim(h), off = clamp(distB(h) - 1.9, 0.9, 1.7), bx = basketX(h.team); return { x: bx - lane.x * off, z: -lane.z * off, lane }; }
+// 這個人現在是不是在補防持球人（協防被指派、或對方起步上籃時負責封的那個）
+function helpingNow(p) { const hs = S.helpRot && S.helpRot[p.team]; return p.rimT > 0 || !!(hs && hs.helper === p && hs.handler === ball.holder); }
+// 補防的人可以留在禁區裡等：只到他的防守三秒數到 2 秒為止。協防一開一關很多次時，沒在協防的那幾段會一直累計、人卻始終沒離開禁區，
+// 數到 2 秒還不走就會被吹——所以過了 2 秒不管是不是在補防都先走出去
+function helpStay(p) { return helpingNow(p) && !(p.dkeyT > 2); }
+// 籃下的補防：持球人正往籃框切，本來就站在籃框附近（3.6 公尺內）的防守者裡離補防站位最近的那個去擋。不是照對位防他的人、也不是玩家操作的人
+function rimHelper(h) {
+  const t = 1 - h.team, prim = guardOf(h), bx = basketX(h.team); if (S.defense[t] === 'zone' || !S.fc) return null;
+  const hp = helpSpot(h); let best = null, bd = 9; for (const q of teams[t]) { if (q === prim || isUser(q) || !solid(q) || downed(q) || hyp(q.pos.x - bx, q.pos.z) > 3.6) continue; const d = hyp(q.pos.x + 0.19 * q.vel.x - hp.x, q.pos.z + 0.19 * q.vel.z - hp.z); if (d < bd) { bd = d; best = q; } }
+  return best ? { helper: best, man: manOf(best), rot: null, handler: h } : null;
 }
