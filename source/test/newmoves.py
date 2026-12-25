@@ -14,7 +14,7 @@ SET = r'''([mv,seed])=>{const g=__g,S=g.S,I=g.inp;let s0=seed*7919+1;Math.random
  window.P=p;window.M=mates[0];window.GD=gd;return [p.num,g.ctrl.num,s];}'''
 STEP = r'''([mv,k,DT])=>{const g=__g,I=g.inp,p=P,s=g.S.attack[0];const L=[];for(let i=0;i<DT;i++){const t=k*DT+i;const dx=s*12.725-p.pos.x,dz=-p.pos.z,l=Math.hypot(dx,dz)||1,ux=dx/l,uz=dz/l;I.b1Down=I.b1Up=I.b4Down=I.b2Down=false;
   if(mv==='step'||mv==='stepnear'){if(t===20)I.b1Down=I.b1=true;if(t===24){I.b1=false;I.b1Up=true;}if(t===30&&g.canAct)0;if(t>=44){I.x=ux;I.z=uz;I.mag=1;}if(t===50){I.b1Down=I.b1=true;}if(t===56){I.b1=false;I.b1Up=true;}}
-  if(mv==='jab'){if(t===15)I.b4Down=true;}
+  if(mv==='jab'){if(t===15)I.footHold=true;}
   if(mv==='euro'){if(t===5){I.x=ux;I.z=uz;I.mag=1;}if(t>5&&t<70&&!p.action){I.x=ux;I.z=uz;I.mag=1;}if(Math.hypot(dx,dz)<5.2&&!p.appr&&!p.action&&!window._e){window._e=1;const lx=uz,lz=-ux;I.x=lx*.8+ux*.4;I.z=lz*.8+uz*.4;I.mag=1;I.b1Down=I.b1=true;}}
   if(mv==='drop'){if(t===10)I.b4Down=true;if(t>16){I.x=ux;I.z=uz;I.mag=1;}if(t===75){I.b1Down=I.b1=true;}if(t===80){I.b1=false;I.b1Up=true;}}
   if(mv==='tip'){if(t===2)I.b1Down=I.b1=true;if(t===5){I.b1=false;I.b1Up=true;}if(t===22){I.b1Down=I.b1=true;}if(t===26){I.b1=false;I.b1Up=true;}}

@@ -20,8 +20,12 @@
      body.m0.castShadow=body.m0.receiveShadow=true;
    }
  });
- for(const k in drills)what.add(new Option(drills[k],k));
- who.value='150';what.value='two';
+ const moves={...drills,still:'原地胯下換手'};
+ for(const k in moves)what.add(new Option(moves[k],k));
+ const query=new URLSearchParams(location.search);
+ const sid=query.get('player'),move=query.get('move');
+ who.value=sid && people.has(+sid)?String(+sid):'150';
+ what.value=Object.hasOwn(moves,move)?move:'two';
  stage.prepend(canvas);
  const fit=()=>{
    const w=stage.clientWidth,h=stage.clientHeight;
@@ -150,13 +154,15 @@
        a.detail.lerp(V(rimX-.13,rimY-.09,0),lock);
      }
    }
-   $('#filmName strong').textContent=drills[kind];
+   $('#filmName strong').textContent=moves[kind];
    $('#filmName span').textContent=(id>=100?'高雄':'臺北')+'　'+p.name+'　#'+p.num;
    $('#filmName i').textContent=p.hcm+' cm　／　'+(p.lefty?'左手':'右手')+'　／　'+p.arch;
    $('#filmGrip').hidden=mark.finish<0;
    bestView=chooseCamera(mark.fall>0?mark.fall+14:mark.release>0?mark.release-3:Math.floor(frames.length*.42));
+   if(kind==='still')bestView=[1.87,.09,1.97,.23];
+   if(kind==='fade')bestView[0]=.36;
    bar.max=frames.length-1;camera(0);
-   seek(active?0:Math.max(0,mark.release-3));run(active);
+   seek(active?0:(mark.bounce??Math.max(0,mark.release-3)));run(active);
  }
  function draw(){
     const k=Math.floor(at),f=frames[k],z=frames[Math.min(k+1,frames.length-1)],t=at-k;
@@ -187,8 +193,10 @@
     if(hi)focus.lerp(V(rimX,2.67,0),.23*near);
     else if(rel>0)focus.y+=.21*T.MathUtils.smoothstep(k,rel-28,rel)*(1-T.MathUtils.smoothstep(k,rel+10,rel+36));
     else if(f.actors[1]){d=6.25;focus.y=1.05}
+    else if(mark.bounce!=null){d=4.46;focus.y=.94}
     if(view===3 || view===2){
-       if(view===3)focus.copy(f.actors[0].detail).lerp(z.actors[0].detail,t);
+       if(view===3 && mark.bounce!=null)focus.y=.68;
+       else if(view===3)focus.copy(f.actors[0].detail).lerp(z.actors[0].detail,t);
        else if(hi)focus.set(rimX-.13,rimY-.09,0);
        d=view===3?2.6-.75*near:(hi?3.5:5.1);
     }
@@ -204,7 +212,7 @@
  who.onchange=what.onchange=()=>take(true);
  $('#filmNext').onclick=()=>{what.selectedIndex=(what.selectedIndex+1)%what.options.length;take(true)};
  const jump=n=>{run(false);seek(n)};
- $('#filmPeak').onclick=()=>jump(mark.fall>0?mark.fall+15:mark.release>0?mark.release-2:frames.length*.42);
+ $('#filmPeak').onclick=()=>jump(mark.bounce!=null?mark.bounce:mark.fall>0?mark.fall+15:mark.release>0?mark.release-2:frames.length*.42);
  $('#filmGrip').onclick=()=>{camera(3);jump(mark.finish)};
  for(const b of document.querySelectorAll('#filmPoint [data-c]'))b.onclick=()=>camera(b.dataset.c);
  bar.oninput=()=>jump(+bar.value);$('#filmPrev').onclick=()=>jump(Math.floor(at)-1);$('#filmAfter').onclick=()=>jump(Math.floor(at)+1);
@@ -220,5 +228,5 @@
     if(dirty){draw();dirty=false}
     requestAnimationFrame(animate)
  }
- take(false);draw();busy.hidden=true;requestAnimationFrame(animate);
+ take(Object.hasOwn(moves,move));draw();busy.hidden=true;requestAnimationFrame(animate);
 })().catch(e=>{document.querySelector('#filmLoading div').textContent='載入失敗　'+e.message;console.error(e)});

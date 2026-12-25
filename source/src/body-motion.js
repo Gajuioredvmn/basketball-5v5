@@ -244,7 +244,17 @@ export function shiftWeight(anim,dt) {
   const stop=clamp(-(sim.ax*sim.vx+sim.az*sim.vz)/(Math.max(1.2,speed)*10));
   const dip=support?Math.min(.027,.019*stop+.009*clamp(force/10)):0;
   q[2]+=(dip-q[2])*(1-Math.exp(-dt*(dip>q[2]?18:10)));
-  const x=q[0],z=q[1];
+  // Fade from the hips into the release. Blend back before landing so
+  // recovery steps and grounded foot IK retain the recorded orientation.
+  let x=q[0],z=q[1];
+  if(act?.fadeAway){
+    const {off,rel,land}=act.ev;
+    if(off<rel && rel<land){
+      const lean=.126*smooth(off-4,rel,anim.f)*(1-smooth(rel,land,anim.f));
+      x-=Math.sin(root.yaw)*lean;
+      z-=Math.cos(root.yaw)*lean;
+    }
+  }
   if(Math.abs(x)+Math.abs(z)+q[2]<.00005)return;
   const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
   b.root[0]+=.22*x*anim.k;b.root[2]+=.22*z*anim.k;

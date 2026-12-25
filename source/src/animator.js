@@ -113,6 +113,18 @@ export class Animator {
     if (DB) { DB[this.act ? 6 : 2] = mx - DB[0]; DB[this.act ? 7 : 3] = mz - DB[1]; }
     { const m = Math.hypot(this.dvx || 0, this.dvz || 0); if (m > 1e-3) { const bk = Math.max(0, -(this.dvx * mx + this.dvz * mz) / (m * Math.max(1e-6, Math.hypot(mx, mz)))) + (Math.hypot(mx, mz) < .4 * dt ? 1 : 0); const q = Math.max(0, m - MM.dec * (this.act ? 1.3 : 1 + MM.bk * Math.min(1, bk)) * dt) / m; this.dvx *= q; this.dvz *= q; mx += this.dvx * dt; mz += this.dvz * dt; if (DB) { DB[4] = this.dvx * dt; DB[5] = this.dvz * dt; } } }
     if (!this.act && this.pvOn && this.pvH >= 0 && !this.pin && !(this.pushT > 0) && this.feet[this.pvH].lock) { const F = this.feet[this.pvH], x0 = r.x, z0 = r.z; r.x += mx; r.z += mz; this.clipToe(this.pvH, V3); r.x = x0; r.z = z0; const ex = F.lx - V3[0], ez = F.lz - V3[1], l = Math.hypot(ex, ez), q = l > 1e-5 ? Math.min(l * (1 - damp(.07, dt)), 1.1 * dt) / l : 0; mx += ex * q; mz += ez * q; }
+    const plant = this.act;
+    if (plant?.stationary) {
+      // Keep the recorded side-to-side sway, remove only the accumulated travel.
+      // Work with deltas so a screen or collision can still move the player.
+      const prior = 1-smooth(plant.via.fr, plant.to-1, f0);
+      const remain = 1-smooth(plant.via.fr, plant.to-1, f1);
+      const decay = prior > 1e-5 ? remain/prior : 0;
+      const x = plant.driftX*decay + mx*.58*remain;
+      const z = plant.driftZ*decay + mz*.58*remain;
+      mx = x-plant.driftX; mz = z-plant.driftZ;
+      plant.driftX=x; plant.driftZ=z;
+    }
     r.x += mx; r.z += mz; if (dt > 0) { this.vx = mx / dt; this.vz = mz / dt; }
     if (this.act) { s.x = r.x; s.z = r.z; s.yaw = r.yaw; s.vx = lerp(s.vx, this.vx, .3); s.vz = lerp(s.vz, this.vz, .3); s.ax = s.az = s.yr = 0; }
     else if (this.pvOn && (this.pvH >= 0 || this.pvS && this.pvS.st)) { s.x = r.x; s.z = r.z; }

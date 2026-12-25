@@ -59,9 +59,18 @@ function drill(g,sid,kind,emit){
      for(let i=0;i<165 && dist()>target;i++)step();
    }
    const stick={behind:[0,1],xover:[1,0],hesi:[0,-1],cross:[.71,.71],stepback:[.71,-.71],spin:[1,0],ankle:[1,0]};
+   if(kind==='still'){
+     for(let i=0;i<96;i++){
+       I.b4Down=i===0 || i===15;
+       step();
+       if(mark.bounce==null && p.A.bl.fly && p.A.bl.up)mark.bounce=k-1;
+     }
+     return {...mark,count:k};
+   }
    if(stick[kind]||kind==='post'){
      if(stick[kind]){[I.x,I.z]=stick[kind];I.mag=1}
-     I.b4Down=true;step();I.b4Down=false;
+     if(kind==='post') I.footHold=true;else I.b4Down=true;
+     step();I.b4Down=false;
      if(kind==='spin'){for(let i=0;i<6;i++)step();I.b4Down=true;step();I.b4Down=false}
      for(let i=0;i<(guard?172:115);i++){
        if(kind==='post'&&i===5)I.x=I.mag=1;

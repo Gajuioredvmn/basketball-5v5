@@ -4,6 +4,7 @@ const downed = p => !!p && (p.action === 'fall' || p.action === 'getup' || p.fal
 const canAct = p => !!p && !p.action && !!p.A && !airborne(p);
 // 播一段全身真人動作；o.on(事件) 對應片段裡的關鍵時刻（起跳、出手、落地、抓到球…）
 function act(p, name, clip, o = {}) {
+  if (name === 'layup' || name === 'dunk') p.fade = false;
   p.A.fix = null; p.tipped = false; p.action = name; p.actT = 0; p.evs = {}; p.sh = null; p.dunk = null; p.reachBall = null; p.A.an.absorb(); if (p.A.bl.on && !o.keepBall) p.A.bl.m = 'act';
   p.act = p.A.an.play(clip, { ...o, layup:name==='layup', on: (k, a) => { p.evs[k] = p.actT; o.on && o.on(k, a); }, end: a => { p.action = null; p.act = null; p.reachBall = null; o.end && o.end(a); } }); return p.act;
 }
@@ -83,12 +84,20 @@ function jumpShot(p, fade, turn, pullUp = false) {
   const A = act(p, 'shoot', clip, { mir, match: mt, late: 0.02, key: 'rel', tgt: { yaw: az2() }, gain: 1.9, rate: J.rate, on: k => {
     if (k === 'off') {
       p.shotX = p.pos.x; p.shotZ = p.pos.z;
-      if (p.fade) A.push = { x: -Math.sin(az) * 0.7, z: -Math.cos(az) * 0.7 };
+      if (p.fade) {
+        // 起跳那一刻一次決定速度，落地前不再隨搖桿變向。靠邊線時給雙腳留空間。
+        const x = -Math.sin(az), z = -Math.cos(az);
+        const edge = Math.min((HX-.4-Math.sign(x)*p.pos.x)/Math.max(.001,Math.abs(x)),
+          (HZ-.4-Math.sign(z)*p.pos.z)/Math.max(.001,Math.abs(z)));
+        const speed = A.fadeAway ? (1.06 + .16*smooth(0,4,v))*smooth(.22,1.02,edge) : .7;
+        A.push = { x:x*speed, z:z*speed };
+      }
     }
     if (k === 'rel' && !p.released && ball.holder === p) releaseShot(p);
     if (k === 'land') { A.push = null; p.landT = 0.2; }
   }, end: () => { p.sh = null; } });
   A.pullUp = tag === 'p';
+  A.fadeAway = tag === 'f' && isUser(p);
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
   const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh.win / p.sh.T); notifyShot(p); if (S.phase === 'live') pbpShotUp(p, three);
 }
@@ -129,14 +138,16 @@ function layPlan(p, n, mir, rim, U, cd) { const rate = U.rate * (0.96 + 0.04 * p
 function shotRead(p) {
   if (!p || p.post || p.forceLU || p.forceDK || p.forceStyle || p.forceJS || p.sbShot) return null;
   const d = distB(p), B = toRim(p), v = speedOf(p), toward = p.vel.x*B.x + p.vel.z*B.z;
+  // 手勢優先於前一招和殘留的跑速，包含急停反向的第一格。
+  if (isUser(p) && d > 1.35 && stickTo(p, B) < -.55) return 'fade';
   if (p.lastMove === 'spin' && p.lastMoveT > 0 && d > 1.65 && d < 4.6 && toward > -.5) return 'spin';
   if (isUser(p)) {
     // 按鍵時記住助跑和角度，等運球回手時再判斷體力、落腳距離和護框者。
-    if (inp.sprintHeld && p.canDunk && d < 5.7 && toward > 1.6 && toward > v*.62) {
-      if (d < 3.45 || Math.abs(stickSide(p, B)) > .5) return 'two';
-      if (v > 4.25 && Math.abs(p.vel.x*B.z-p.vel.z*B.x) < 1.5) return 'tom';
+    if ((inp.sprintHeld || inp.b3 || inp.dashNew) && p.canDunk && p.sta > .28 &&
+        d > 1.35 && d < 5.7 && toward > 1.6 && toward > v*.62) {
+      const straight = Math.abs(p.vel.x*B.z-p.vel.z*B.x) < 1.5;
+      return d >= 3.45 && straight && v > 4.25 && Math.abs(stickSide(p,B)) <= .5 ? 'tom' : 'two';
     }
-    if (d > 2.4 && d < 8 && stickTo(p, B) < -.62 && v < 3.1) return 'fade';
     if (p.drib && d > 3.7 && d < 7.8 && inp.mag < .22 && toward > 2.1) return 'pull';
     if (!inp.sprintHeld && p.drib && d > 3.2 && d < 6.5 && (keys.KeyF || (inp.mag >= .45 && inp.mag < .72)) && stickTo(p, B) > .82) return 'float';
   } else if (p.drib && toward > 1.45 && d > 3.3 && d < 6.4) {
@@ -147,13 +158,18 @@ function shotRead(p) {
 }
 function startShot(p, read = shotRead(p)) {
   if (!canAct(p) || ball.holder !== p) return;
-  if (p.A.bl.fly) { p.queue = { fn: () => startShot(p, read), t: p.post ? 0.42 : 0.24, age:0, shot: true }; return; } // 球還在地上彈：等球回到手上再收球出手
+  if (p.A.bl.fly) {
+    const drive = !p.post && (!read || read==='spin' || read==='float') &&
+      distB(p)<5.7 && p.vel.dot(toRim(p))>Math.max(1.6,speedOf(p)*.62);
+    p.queue = { fn: () => startShot(p, read), read, drive, t: p.post ? .42 : .24, age:0, shot:true };
+    return;
+  } // 球還在地上彈：等球回到手上再收球出手
   const d = distB(p), [nd0, cd] = nearestOpp(p), bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), v = speedOf(p), toward = p.vel.x * B.x + p.vel.z * B.z;
+  if (read === 'fade') return jumpShot(p, true);
   if (stepThrough(p)) return; if (p.post && isUser(p) && stickTo(p, B) > 0.6 && dropStep(p)) return;
   if (p.post) { const L = V3(B.z, 0, -B.x), lat = isUser(p) ? inp.x * L.x + inp.z * L.z : (Math.random() < 0.6 ? (Math.random() < 0.5 ? 1 : -1) : 0); p.post = null; if (Math.abs(lat) > 0.4 && d < 4.4) return hookShot(p, Math.sign(lat)); return jumpShot(p, true, true); }
   if (read === 'pull') return jumpShot(p, false, false, true);
-  if (read === 'fade') return jumpShot(p, true);
-  if ((read === 'two' || read === 'tom') && d > 1.65 && toward > 1.6) return layup(p, read);
+  if ((read === 'two' || read === 'tom') && d > 1.35 && toward > 1.6) return layup(p, read);
   if (read === 'spin' && d > 1.55) return layup(p, read);
   if (read === 'float' && d > 2.85) return layup(p, read);
   const wantBack = isUser(p) ? (inp.mag > 0.5 && inp.x * B.x + inp.z * B.z < -0.5) : (cd < 1.2 && v < 1.5 && Math.random() < 0.3);
@@ -185,14 +201,17 @@ function pickLayup(p, rim, lat, user, cd) {
   if (p.forceLU) { L.length = 0; add(sig(p, p.forceLU) || p.forceLU, 0); }
   let best = null; for (const [n, w] of L) { if (!db.by[n]) continue; const j = db.by[n].j, U = /^lF/.test(n) ? floatU(p, n, d) : luOf(n), mir = j && j.rvs ? lat > 0 : left !== !!U.left, P = layPlan(p, n, mir, rim, U, cd), c = P.cost + w + rand(0, 0.7) + (U.float || d < 2.4 ? 0 : Math.max(0, clamp(v * 0.36, 0.5, 1.7) - P.F) * 2.2); if (P.sc > 1.42 && p.drib ? c > 90 : false) continue; if (!best || c < best.c) best = { c, n, mir, U, P }; } return best;
 }
+// 依實際摸高和剩餘體力決定能否到框。按鍵提示和收球使用同一個判定。
+function hasDunkReach(p) {
+  const available = p.runLift - .145*(1-smooth(2.4,4.7,speedOf(p))) - .14*(1-smooth(.28,.82,p.sta));
+  return p.canDunk && RIM_H+.155-p.reach <= available && p.sta > .28 && speedOf(p) > 2.6;
+}
 function layup(p, read = null) {
   const s = S.attack[p.team], bx = basketX(p.team), rim = V3(bx, RIM_H, 0), d = distB(p), cd = nearestOpp(p)[1], lat = p.pos.z * s, user = isUser(p); // lat>0：從進攻方的右側切入
-  const reach = RIM_H + .155 - p.reach, rg = rimGuard(p), wideOpen = !rg && cd > 2;
-  const available = p.runLift - .145*(1-smooth(2.4,4.7,speedOf(p))) - .14*(1-smooth(.28,.82,p.sta));
-  const can = p.canDunk && reach <= available && p.sta > .28 && speedOf(p) > 2.6 &&
-    (p.role>=2 || wideOpen && speedOf(p)>4.15);
-  const dunk = p.forceStyle || p.forceDK || (can && (user ? inp.sprintHeld : d < 5 && cd > (p.slash ? 0.55 : 0.75) && Math.random() < (wideOpen ? 0.72 : (p.slash ? 0.42 : 0.24) * (rg && rg.role >= 3 ? 0.75 : 1))));
+  const rg = rimGuard(p), wideOpen = !rg && cd > 2;
   const power = read === 'two' || read === 'tom';
+  const can = hasDunkReach(p) && ((user && power) || p.role>=2 || wideOpen && speedOf(p)>4.15);
+  const dunk = p.forceStyle || p.forceDK || (can && (user ? inp.sprintHeld : d < 5 && cd > (p.slash ? 0.55 : 0.75) && Math.random() < (wideOpen ? 0.72 : (p.slash ? 0.42 : 0.24) * (rg && rg.role >= 3 ? 0.75 : 1))));
   if ((dunk || power && can) && (!read || power) && !(p.appr && p.lupick)) return runDunk(p, read);
   let K = p.appr ? p.lupick : null; p.reverse = !!(K && K.rev);
   if (read === 'float') {
@@ -201,9 +220,12 @@ function layup(p, read = null) {
   } else if (user && !p.forceLU && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 4.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(inp.z) > 0.35 && Math.abs(p.pos.z) > 0.8) { p.reverse = true; const n = sig(p, 'lR') || 'gl3', U = luOf(n), j = db.by[n].j, mir = j && j.rvs ? lat > 0 : lat < 0; K = { n, mir, U, rev: true, P: layPlan(p, n, mir, rim, U, cd) }; }
   else if (!K) { K = pickLayup(p, rim, lat, user, cd); if (!K) { p.appr = p.lupick = null; return jumpShot(p, false); } if (K.euro) cast(['eurom'], { pri: 3, ttl: 0.5, pr: 0.6, cd: 10 }); K.rev = !!(K.U && db.by[K.n].j && db.by[K.n].j.rvs); p.reverse = K.rev; } else { if (K.U.float) K.U = floatU(p, K.n, d); K.P = layPlan(p, K.n, K.mir, rim, K.U, cd); } // 還在靠近：沿用一開始選的方式
   const { n: name, mir, U, P } = K; p.lupick = K; if (approach(p, P, () => layup(p, read))) return; p.lupick = null; if (P.sc > 1.9) return jumpShot(p, false); if (p.reverse) { tutEv('reverse');  } if (p.drib) pickUp(p); p.released = false; p.shotKind = 'layup'; p.floater = !!U.float; if (p.floater) cast(['floatm'], { pri: 3, ttl: 0.4, pr: 0.5, cd: 12 }); p.sh = null;
-  const A = act(p, 'layup', name, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, gain: 1.5, scale: clamp(P.sc, 0.74, 1.3), rate: P.rate, hs: P.hs, on: k => { if (k === 'rel' && !p.released && (!p.clutched || name===sig(p,'lC')) && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
+  const A = act(p, 'layup', name, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, gain: 1.5, scale: clamp(P.sc, 0.74, 1.3), rate: P.rate, hs: P.hs, on: k => { if (k === 'rel' && !p.released && (!p.clutched || (name===sig(p,'lC') && !A.scoop)) && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
   A.leap = 1.8; if (P.tk) { A.fast = { to: A.ev.off, r: P.fast }; A.steer = 3.5; }
-  A.maxWarp = 4; p.clutched = name===sig(p,'lC'); A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; notifyShot(p);
+  A.maxWarp = 4;
+  A.clutch = user && name===sig(p,'lC');
+  p.clutched = !user && name===sig(p,'lC');
+  A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; notifyShot(p);
 }
 // 籃下：不跑動，雙腳起跳直接放進（或雙手灌籃）
 function closeShot(p, st) { p.floater = false;
@@ -217,8 +239,68 @@ function hookShot(p, side) { // side：沿著籃框方向的左(+)右(-)側出�
 // 球的路徑由程式指定（籃下放球、灌籃）：手和手臂用 IK 跟著球
 function handPath(p, hand, fn) { p.A.bl.m = 'path'; p.A.bl.src = 'p'; const c = V3(); p.A.path = (dt, q) => { const A = p.A, an = A.an, y = an.root.yaw, sn = Math.sin(y), cs = Math.cos(y), k = A.k, P = A.body.P, r = fn(0, q), sh = (hand ? BN.RArm : BN.LArm) * 3, sd = hand ? -1 : 1, U = BN.UpperChest * 3, lx = P[U] + sn * 0.33 * k, ly = P[U + 1] - 0.18 * k, lz = P[U + 2] + cs * 0.33 * k, L = (A.aA + A.aB) * 0.96 + 0.06 * k; c.set(P[sh] + sn * 0.16 * k + cs * sd * 0.02, P[sh + 1] + L, P[sh + 2] + cs * 0.16 * k - sn * sd * 0.02); q[0] = lerp(lx, c.x, r.up); q[1] = lerp(ly, c.y, r.up) + Math.sin(r.up * Math.PI) * 0.05; q[2] = lerp(lz, c.z, r.up); if (r.done && !p.released && ball.holder === p) { p.pathRel = true; } return { l: hand ? r.two : 1, r: hand ? 1 : r.two, up: r.up }; }; }
 
-// 拉桿：跳起來後把球收回胸前，換另一隻手再放
+// 第二次按球或點鞋可提早到收球期。把意圖交給該次收球或助跑，避免下個球權誤觸。
+function requestClutch(p) {
+  if (!p || ball.holder !== p || !isUser(p) || !(inp.b1Down || inp.dashNew || inp.b4Down)) return;
+  const take = p.action === 'layup' && !p.released ? p.act :
+    p.appr && p.lupick ? p.appr : p.queue?.drive ? p.queue : null;
+  if (!take) return;
+  take.clutch = true;
+  inp.b1Down = inp.b4Down = inp.dashNew = false;
+}
+function resumeGather(p, q) {
+  q.fn();
+  if (!q.clutch) return;
+  if (p.action === 'layup' && p.act) p.act.clutch = true;
+  else if (p.appr && p.lupick) p.appr.clutch = true;
+}
+// 拉桿沿胸廓移動。先在持球側收低，另一手接穩才往外上方挑出。
+// 使用剩餘滯空時間，晚按時縮短收球幅度，避免落地才出手。
+function scoopLayup(p) {
+  const A=p.A, {an,bl,body,k}=A, a=an.act, P=body.P, u=3*BN.UpperChest;
+  const left=an.airLeft(a,an.f);
+  if (!(left>.21)) return;
+  const sn=Math.sin(an.root.yaw), cs=Math.cos(an.root.yaw);
+  const x0=bl.x-P[u], y0=bl.y-P[u+1], z0=bl.z-P[u+2];
+  const side=x0*cs-z0*sn, front=x0*sn+z0*cs;
+  const hand = Math.abs(side)>.08 ? +(side>0) : +an.mir;
+  const sign=hand?-1:1, sh=3*(hand?BN.RArm:BN.LArm);
+  const T=Math.min(.52,left*.77), depth=smooth(.19,.45,T);
+  // 低手收球的片段要先做出佯攻。球已在肩上時直接下拉。
+  const load=.205*depth*(1-smooth(.30,.48,y0/k));
+  const high=lerp(y0,Math.max(y0,.45*k),smooth(0,.10,load));
+  const bx=basketX(p.team);
+  let elapsed=0;
+  p.clutched=a.scoop=true;
+  a.carrySide=null;
+  tutEv('clutch');
+  bl.m='path'; bl.src='p'; bl.ox=bl.oy=bl.oz=0;
+  A.path=(dt,q)=>{
+    elapsed+=dt;
+    const t=clamp(elapsed/T,0,1), peak=smooth(0,Math.max(.01,load),t);
+    const down=smooth(load,.46,t), across=smooth(.19,.75,t), up=smooth(.47,1,t);
+    const s=Math.sin(an.root.yaw), c=Math.cos(an.root.yaw);
+    const lateral=lerp(side,sign*.16*k,across);
+    const reach=lerp(front,.405*k,down)+.058*k*Math.sin(t*Math.PI);
+    const pocket=lerp(lerp(y0,high,peak),lerp(.20,-.11,depth)*k,down);
+    const dx=s*reach+c*lateral,dz=c*reach-s*lateral;
+    const drive=.305*k, rise=.60*k;
+    q[0]=lerp(P[u]+lerp(x0,dx,down),P[sh]+s*drive+c*sign*.088*k,up);
+    q[1]=lerp(P[u+1]+pocket,P[sh+1]+rise,up);
+    q[2]=lerp(P[u+2]+lerp(z0,dz,down),P[sh+2]+c*drive-s*sign*.088*k,up);
+    const r=hyp(q[0]-bx,q[2]);
+    if (r<.40 && q[1]>RIM_H-.52 && q[1]<RIM_H+.14) {
+      const back=toRim(p);
+      const pull=(.4-r)*smooth(RIM_H-.52,RIM_H-.16,q[1]);
+      q[0]-=back.x*pull;q[2]-=back.z*pull;
+    }
+    if (t>=1 && ball.holder===p && !p.released) p.pathRel=true;
+    const receive=smooth(.03,.36,t), guide=1-smooth(.42,.72,t);
+    return {l:hand?guide:receive,r:hand?receive:guide,up};
+  };
+}
 function clutchLayup(p) {
+  if (isUser(p)) return scoopLayup(p);
   const n0 = sig(p, 'lC'), a0 = p.A.an.act; if (n0 && a0 && a0.air && !p.clutched && !p.released && a0.ev.land && p.A.an.f < a0.ev.land - 6) {
     const A = p.A, an = A.an, i = db.by[n0].i, left = an.airLeft(a0, an.f) * 1.07 - 0.07, from = i.off + 1.5, rate = clamp((i.rel - from) / 30 / Math.max(0.12, left), 0.9, 2.4); p.clutched = true; tutEv('clutch'); a0.to = Math.max(a0.to, a0.ev.land + 11); A.bl.m = 'ov';
     an.overlay(n0, { from, to: i.rel + 6, rate, mir: an.mir, arms: true, inT: 0.05, outT: 0.2, on: e => { if (e === 'rel' && !p.released && ball.holder === p) releaseShot(p); } }); return;

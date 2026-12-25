@@ -90,7 +90,7 @@ export class Actor {
     this.limitArms(dt, fresh); if (this.rim) this.rimClear(); for (let h = 0; h < 2; h++) { const W = this.wl; limitWrist(b.D, h, W ? W[0] : WL[0], W ? W[1] : WL[1]); } if (bl.on && !window.NOBC) { this.ballFollow(dt); if (!this.receiveT) this.ballClear(); } for(let h=0;h<2;h++)shapeHand(this,h,dt); this.fingers(dt); this.handRec(); b.rhythmEnd(); b.skin();
     if (bl.on && this.fix && this.rim && this.fixU>.32 && !window.NOBC) this.closeDunkGrip();
     if(!this.rim && !finish)this.steadyArms(dt,null);
-    if (bl.on && !bl.fly && !this.fix && !this.rim && bl.m !== 'path' && !window.NOBC) this.contactBall();
+    if (bl.on && !bl.fly && !this.fix && !this.rim && (bl.m !== 'path' || an.act?.scoop) && !window.NOBC) this.contactBall();
   }
   // 單手和雙手分開解算。手腕始終從外側接近，手指先過框再內收。
   // 位置、掌向與指節都在同一個會繞籃板鉸鏈轉動的座標系裡。
@@ -433,7 +433,7 @@ export class Actor {
     pushOut(S, body, p, BR + .005, BODY_, true, 2);
     bl.x = p[0]; bl.y = Math.max(BR, p[1]); bl.z = p[2];
     const a=this.an.act;
-    if(a?.layup && a.ev.rel-this.an.f<=16 && this.dt_>0)this.layupContact(a,p);
+    if(a?.layup && (a.scoop || a.ev.rel-this.an.f<=16) && this.dt_>0)this.layupContact(a,p);
   }
   // 收球、換手、接球的瞬間手還沒到位時：手掌、手背、手腕貼著球面滑過去，不從球裡面穿過去
   ballPen(h, o) { const { body, bl } = this, P = body.P, D = body.D, kk = this.k, w = h ? B.RHand : B.LHand, w3 = w * 3, sg = h ? -1 : 1; let sx = 0, sy = 0, sz = 0; o[0] = o[1] = o[2] = 0; if (Math.hypot(P[w3] - bl.x, P[w3+1] - bl.y, P[w3+2] - bl.z) > .36) return 0;
@@ -517,7 +517,7 @@ export class Actor {
     if (bl.m === 'path' && this.path) { this.sid = 'p'; const w = this.path(dt, q); if (bl.src !== 'p') { bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; bl.src = 'p'; } bl.fly = false; this.settle(q, dt, .035); const y = an.root.yaw, cs = Math.cos(y), sn = Math.sin(y);
       for (let h = 0; h < 2; h++) { const wt = h ? w.r : w.l; if (wt < .05) continue; const g = h ? -1 : 1, one = (h ? w.l : w.r) < .5; let dx, dy, dz; if (w.dir) { dx = w.dir[0]; dy = w.dir[1]; dz = w.dir[2]; if (!one) { dx += cs * g * .8; dz -= sn * g * .8; } } else { const u = w.up; dx = lerp(cs * g, one ? -sn * .5 : cs * g * .75 - sn * .4, u); dy = lerp(h ? .1 : -.1, one ? -.85 : -.45, u); dz = lerp(-sn * g, one ? -cs * .5 : -sn * g * .75 - cs * .4, u); } const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, this.gin(h, wt)); this.fp[h] = 'ball'; }
     } else if (bl.m === 'drib' && s) { this.sid = 'd'; if (s < 3 && an.mir) s = 3 - s;
-      if (s < 3 && bl.fly && bl.T > Math.max(dt * 1.5, .025)) { const h = s - 1; this.inHand(h, q); bl.to = h; const T = Math.max(bl.T - dt, this.needT(bl.y, q[1], bl.up), Math.hypot(q[0] - bl.x, q[2] - bl.z) / 10); this.travel(dt, q[0] + (an.vx || 0) * T, q[1], q[2] + (an.vz || 0) * T, T, h); }   // 片段說接到了、球還在路上：球照自己的時間彈完，手等它（剩不到 0.025 秒就算到手——門檻是時間不是格數：往上的球最少還要 0.02 秒，一格比這短的高更新率手機上如果用「一格半」當門檻，球永遠到不了手）
+      if (s < 3 && bl.fly && bl.T > Math.max(dt * 1.5, .025)) { const h = s - 1; this.inHand(h, q); if (an.act?.stationary) this.viaPos(an.act.via, h, q); bl.to = h; const T = Math.max(bl.T - dt, this.needT(bl.y, q[1], bl.up), Math.hypot(q[0] - bl.x, q[2] - bl.z) / 10); this.travel(dt, q[0] + (an.vx || 0) * T, q[1], q[2] + (an.vz || 0) * T, T, h); }   // 片段說接到了、球還在路上：球照自己的時間彈完，手等它（剩不到 0.025 秒就算到手——門檻是時間不是格數：往上的球最少還要 0.02 秒，一格比這短的高更新率手機上如果用「一格半」當門檻，球永遠到不了手）
       else if (s < 3) this.dribHand(s - 1, dt, q);
       else this.fly(dt, i, c, q);
     } else if ((an.act && c.b != null && bl.m !== 'hold2') || (bl.m === 'ov' && an.ov && an.ov.c.b != null)) { // 動作片段裡錄到的球

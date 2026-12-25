@@ -27,6 +27,7 @@ function update(dt) {
 
   if (ph0 === 'title') { if(showcase)stepShowcase(dt);else for (const p of players) if (p.A) posed(p, dt, p.facing0 ?? 0); extras.update(dt, false); return clearInp(); }
   pbpTick(dt); if (S.paused) return clearInp();
+  if (ph0 === 'live' || ph0 === 'practice') requestClutch(ctrl);
   if (S.goal) {
     S.goal.age += dt;
     if (ph0 !== S.goal.phase || (ph0 !== 'dead' && S.goal.age >= .74)) S.goal = null;

@@ -17,6 +17,30 @@ const msg = text => say(text);
 function fmtClock(t) { t = Math.max(0, t); if (t < 60) return t.toFixed(1); const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); }
 const QNAME = q => q <= 4 ? ['第一節', '第二節', '第三節', '第四節'][q - 1] : (q === 5 ? '延長賽' : '延長賽 ' + (q - 4));
 const setTxt = (id, v) => { const e = $(id); if (e._v !== v) { e._v = v; e.textContent = v; } };
+// 按鍵先顯示按下去的動作，收球後以真正選定的片段為準。
+function shotLabel(p) {
+  if (p.action==='dunk' || (p.appr && p.dkpick)) return '灌籃';
+  if (p.action==='layup' || (p.appr && p.lupick) || p.queue?.drive) return '拉桿';
+  if (p.action==='shoot') return p.fade ? '後仰' : p.act?.pullUp ? '急停' : '投籃';
+  const read=p.queue?.shot ? p.queue.read : shotRead(p);
+  if (read==='fade') return '後仰';
+  if (read==='float') return '高拋';
+  if (read==='pull') return '急停';
+  if (read==='two' || read==='tom') return hasDunkReach(p) ? '灌籃' : '上籃';
+  if (!p.post && distB(p)<5.7 && p.vel.dot(toRim(p))>Math.max(1.6,speedOf(p)*.62)) return '上籃';
+  return '投籃';
+}
+function footLabel(p) {
+  if (p.action==='layup' || (p.appr && p.lupick) || p.queue?.drive) return '拉桿';
+  if (p.post) return '腳步';
+  if (inp.mag>=.3) return inp.sprintHeld ? '衝刺' : '招式';
+  if (!p.drib && p.usedDrib && S.phase==='live') return '假傳';
+  if (S.fc && inp.stillStart===p && inp.dashT>.12) {
+    if (distB(p)<4.6) return '背打';
+    if (!p.drib && S.phase==='live') return '試探';
+  }
+  return '胯下';
+}
 function updateHUD() {
   setTxt('s0', String(S.score[0])); setTxt('s1', String(S.score[1]));
   setTxt('qtr', S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT' + (S.quarter > 5 ? S.quarter - 4 : ''));
@@ -38,8 +62,11 @@ function updateHUD() {
   if(candidate){
     setTxt('callLob','空接 '+candidate.num+' 號');
   }
-  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? '跳球' : offense || solo ? '投籃' : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === 0 ? '傳球' : '抄球');
-  setTxt('b3t', S.mode === 'dunk' && solo ? '換動作' : mine ? (ctrl.action === 'layup' ? '拉桿' : ctrl.post ? '腳步' : distB(ctrl) < 4.6 && S.fc && inp.mag < 0.3 && !solo ? '背打' : '招式') : offense || solo ? '衝刺' : swapTo() ? '換人' : ball.holder && toB < 4 ? '貼防' : '衝刺');
+  const skills=mine && !AUTO && (S.phase==='practice' || S.phase==='live');
+  const shot=skills ? shotLabel(ctrl) : '投籃';
+  $('b1').classList.toggle('ready', skills && ['拉桿','後仰','灌籃'].includes(shot));
+  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? '跳球' : offense || solo ? shot : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === 0 ? '傳球' : '抄球');
+  setTxt('b3t', S.mode === 'dunk' && solo ? '換動作' : skills ? footLabel(ctrl) : mine ? '招式' : offense || solo ? '衝刺' : swapTo() ? '換人' : ball.holder && toB < 4 ? '貼防' : '衝刺');
   $('replayTag').style.display = S.phase === 'replay' ? 'block' : 'none';
   const clutch = S.mode !== 'three' && S.mode !== 'dunk' && S.quarter >= 4 && S.clock <= S.qlen / 4 && Math.abs(S.score[0] - S.score[1]) <= 5 && ['live', 'dead', 'inbound', 'ft'].includes(S.phase);
   if (clutch !== S.clutch) { S.clutch = clutch; sfx.setCrowd(clutch ? 0.17 : 0.09); if (clutch) cast(['clutch'], { pri: 3, ttl: 4, then: [SIDE(['kc'], 0.6)] }); }
@@ -52,7 +79,7 @@ function swapTo() { if (!ctrl || ball.holder && ball.holder.team === 0 || S.phas
 // 三顆鍵，進攻防守同一個位置、同一種意思：
 //  籃球（b1）＝跳起來：投籃、上籃、灌籃／蓋火鍋、搶籃板　　手掌（b2）＝用手：傳球／抄球
 //  球鞋（b3）＝用腳：按住衝刺、快點一下做招式／按住貼著對手滑步防守、快點一下換到離球最近的人（b4Down＝「快點一下」這個事件）
-const inp = { x: 0, z: 0, mag: 0, b1: false, b1Down: false, b1Up: false, b2Down: false, b3: false, b4Down: false, dashNew: false, dashD: false, dashU: false, dashT: 0, dashTail: 0, idleT: 0, sprintHeld: false };
+const inp = { x: 0, z: 0, mag: 0, b1: false, b1Down: false, b1Up: false, b2Down: false, b3: false, b4Down: false, footHold: false, dashNew: false, dashD: false, dashU: false, dashT: 0, dashTail: 0, idleT: 0, sprintHeld: false };
 $('lobReset').onclick=()=>{
   if(S.paused || CIN.p || S.phase==='replay')return;
   lobReady=false;
@@ -63,7 +90,7 @@ $('callLob').addEventListener('pointerdown',e=>{
   e.preventDefault();e.stopPropagation();
   if(!S.paused && e.currentTarget.receiver)inp.lob=e.currentTarget.receiver;
 });
-const clearInp = () => { inp.lob=null; inp.passLob=false; inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = inp.dashNew = false; };
+const clearInp = () => { inp.lob=null; inp.passLob=inp.footHold=false; inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = inp.dashNew = false; };
 const keys = {};
 function pressPass() {
   inp.b2Down = true;
@@ -107,7 +134,13 @@ function readInput(dt) {
   let x = joy.dx, z = joy.dy; if (keys.KeyA || keys.ArrowLeft) x -= 1; if (keys.KeyD || keys.ArrowRight) x += 1; if (keys.KeyW || keys.ArrowUp) z -= 1; if (keys.KeyS || keys.ArrowDown) z += 1;
   const m = hyp(x, z); if (m > 1) { x /= m; z /= m; } inp.x = x; inp.z = z; inp.mag = Math.min(1, m); const on = inp.b3 || keys.ShiftLeft || keys.KeyL;
   // 球鞋鍵：按不到 0.22 秒就放開＝快點一下（招式／換人）；按住＝衝刺。衝刺中放開再快點時，速度先保留一下，招式才不會卡住
-  if (inp.dashD) { inp.dashD = false; inp.dashT = 0; inp.dashNew = true; } else if (on) inp.dashT += dt; inp.dashTail = Math.max(0, inp.dashTail - dt);
+  if (inp.dashD) { inp.dashD = false; inp.dashT = 0; inp.dashNew = true; inp.stillStart = m < .3 && ctrl && ball.holder === ctrl ? ctrl : null; } else if (on) inp.dashT += dt; inp.dashTail = Math.max(0, inp.dashTail - dt);
+  // 短按留給胯下，從靜止開始長按才進入背打或試探步。衝刺中鬆開方向不會誤觸。
+  if (!on || m >= .3 || inp.b1Down || inp.b2Down || inp.stillStart !== ctrl) inp.stillStart = null;
+  if (inp.stillStart && inp.dashT >= .32) {
+    inp.footHold = true;
+    inp.stillStart = null;
+  }
   if (inp.dashU) { inp.dashU = false; if (inp.dashT < 0.22) inp.b4Down = true; else inp.dashTail = 0.16; }
   inp.sprintHeld = on && inp.dashT > (ball.holder && ball.holder === ctrl ? 0.1 : 0) || inp.dashTail > 0; inp.idleT = inp.mag < 0.15 ? inp.idleT + dt : 0;
 }
