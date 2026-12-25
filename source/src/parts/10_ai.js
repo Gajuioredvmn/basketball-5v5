@@ -308,6 +308,12 @@ function aiHandler(p, dt) {
     if (p.holdT > 0.1 && (d < 2.6 || (d < 4.9 && toward > 1.8))) { startShot(p); return p.drive; }
     p.plan = { k: 'drive', t: 1.2, sp: true }; p.burstT = Math.max(p.burstT || 0, 0.3); p.drive = { x: bx - s * 1.0, z: p.pos.z * 0.25, sprint: true, spd: 1 }; return p.drive;
   }
+  // 到收球完成時再看一次補防，空籃仍優先走上面的切入路線。
+  if (p.setCatch != null && p.setCatch === p.catchT && p.holdT < .46 &&
+      !p.drib && !p.post && !back && cd > 2 && d < 8.6 &&
+      shotProb(p,d,cd,three,'jump') * (three ? 3 : 2) >= 1.05) {
+    startShot(p); return p.drive;
+  }
   // 三威脅：在外圍接到球、有人貼著，不急著下球，先面對籃框站好，用試探步看他怎麼反應
   if (p.triT > 0) { p.drive = { x: p.pos.x, z: p.pos.z }; if (!p.drib && cd < 1.9 && p.holdT > 0.25 && Math.random() < 0.45 && jabStep(p)) { if (nd.biteT > 0) { p.triT = 0.3; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; }
     // 偶爾做個傳球假動作：把防守者的重心帶過去，再從另一邊下球

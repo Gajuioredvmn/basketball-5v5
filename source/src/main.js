@@ -1210,7 +1210,19 @@ function tipIn(p) {
 // 兩個隊友靠在一起：直接把球交到他手上，不用丟
 const handOff = (p, to) => hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) < 1.55 && !p.post && Math.abs(wrap(dirTo(p, to.pos.x, to.pos.z) - p.facing)) < 1.9;
 // 電腦在外圍接到球、有人貼著：四成機會不急著下球，先三威脅站好
-function triCatch(p) { p.jabs = 0; p.triT = 0; if (isUser(p) || !S.fc || p.pos.x * S.attack[p.team] < 0.5) return; const d = distB(p), cd = nearestOpp(p)[1]; if (d > 4.8 && d < 9.2 && cd < 2.8 && S.shotClock > 7 && !(S.trans && S.trans.team === p.team) && Math.random() < 0.42) p.triT = rand(0.7, 1.4); }
+function triCatch(p) {
+  p.jabs = 0; p.triT = 0;
+  if (isUser(p) || !S.fc || p.pos.x * S.attack[p.team] < 0.5) return;
+  const d = distB(p), cd = nearestOpp(p)[1];
+  // 接到空檔傳球先站穩。沿用上次持球的移動目標，會在第一次讀防守前就自動下球。
+  if (d > 4.5 && d < 8.6 && cd > 2.6 && speedOf(p) < 2 && !rimOpen(p)) {
+    p.drive = {x:p.pos.x,z:p.pos.z};
+    p.setCatch = p.catchT;
+    p.decT = clamp(p.decT,.19,.27);
+    return;
+  }
+  if (d > 4.8 && d < 9.2 && cd < 2.8 && S.shotClock > 7 && !(S.trans && S.trans.team === p.team) && Math.random() < 0.42) p.triT = rand(0.7, 1.4);
+}
 
 // ================= 死球時的球 =================
 // 誰拿著就丟給裁判；沒人拿就近的人撿起來再丟；裁判拿到後走到發球點，遞給發球的人。球一路都有人經手，不會自己飛、也不會憑空換地方
@@ -1973,6 +1985,12 @@ function aiHandler(p, dt) {
     const toward = (p.vel.x * (bx - p.pos.x) - p.vel.z * p.pos.z) / (d || 1);
     if (p.holdT > 0.1 && (d < 2.6 || (d < 4.9 && toward > 1.8))) { startShot(p); return p.drive; }
     p.plan = { k: 'drive', t: 1.2, sp: true }; p.burstT = Math.max(p.burstT || 0, 0.3); p.drive = { x: bx - s * 1.0, z: p.pos.z * 0.25, sprint: true, spd: 1 }; return p.drive;
+  }
+  // 到收球完成時再看一次補防，空籃仍優先走上面的切入路線。
+  if (p.setCatch != null && p.setCatch === p.catchT && p.holdT < .46 &&
+      !p.drib && !p.post && !back && cd > 2 && d < 8.6 &&
+      shotProb(p,d,cd,three,'jump') * (three ? 3 : 2) >= 1.05) {
+    startShot(p); return p.drive;
   }
   // 三威脅：在外圍接到球、有人貼著，不急著下球，先面對籃框站好，用試探步看他怎麼反應
   if (p.triT > 0) { p.drive = { x: p.pos.x, z: p.pos.z }; if (!p.drib && cd < 1.9 && p.holdT > 0.25 && Math.random() < 0.45 && jabStep(p)) { if (nd.biteT > 0) { p.triT = 0.3; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; }
