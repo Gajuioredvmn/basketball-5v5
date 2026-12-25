@@ -11,8 +11,6 @@ from mathutils import Matrix
 
 def strap_profile(obj, height):
     """Store the rest-space extent of the top binding on the jersey."""
-    if not obj.name.startswith('Jersey'):
-        return
     mesh = obj.data
     xyz = np.empty((len(mesh.vertices), 3), np.float32)
     mesh.vertices.foreach_get('co', xyz.ravel())
@@ -20,6 +18,10 @@ def strap_profile(obj, height):
     def smooth(a, b, v):
         u = np.clip((v-a)/(b-a), 0, 1)
         return u*u*(3-2*u)
+    attr = mesh.attributes.new('bridge_weight', 'FLOAT', 'POINT')
+    attr.data.foreach_set('value', 1-smooth(1.79, 1.843, z))
+    if not obj.name.startswith('Jersey'):
+        return
     ease = .011*smooth(1.716, 1.782, z)*smooth(.077, .126, np.abs(x))
     attr = mesh.attributes.new('strap_ease', 'FLOAT', 'POINT')
     attr.data.foreach_set('value', ease)
@@ -96,7 +98,11 @@ def shoulder_graph(chest, motion):
     w2 = mul(ramp(y, low, high, 2, 2), ramp(y, 1.958, 1.878, 2, 3), 3, 2)
     w3 = mul(ramp(depth, .165, .087, 2, 4), controls[2], 3, 4)
     window = mul(mul(w, w2, 4, 1), w3, 5, 1)
-    peak = op('ADD', 1.791, mul(.058, lift, 2, -2), 3, -2)
+    rest = node('GeometryNodeInputNamedAttribute', 5, 3)
+    rest.data_type = 'FLOAT'
+    rest.inputs['Name'].default_value = 'bridge_weight'
+    window = mul(window, rest.outputs['Attribute'], 6, 1)
+    peak = op('ADD', 1.815, mul(.046, lift, 2, -2), 3, -2)
     slope = mul(.012, ramp(x, .16, .264, 2, -1), 3, -1)
     ridge = op('SUBTRACT', peak, slope, 4, -1)
     amount = mul(.71, op('SUBTRACT', ridge, y, 5, -1), 6, -1)

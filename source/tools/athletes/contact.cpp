@@ -128,10 +128,11 @@ template<class T> void deform(float*M,int first,const T*c){
                     pt=pt+up*(playerScale*ease);
                     y+=ease;
                 }
-                float w=smooth(.065f,.125f,x)*(1-smooth(.188f,.303f,x))*
+                float w=(1-smooth(1.79f,1.843f,v.p.y/playerScale))*
+                    smooth(.065f,.125f,x)*(1-smooth(.188f,.303f,x))*
                     smooth(1.689f+.016f*h,1.768f+.018f*h,y)*
                     (1-smooth(1.878f,1.958f,y))*(1-smooth(.087f,.165f,abs(z+.045f)));
-                float d=.71f*(1.791f+.058f*h-.012f*smooth(.16f,.264f,x)-y);
+                float d=.71f*(1.815f+.046f*h-.012f*smooth(.16f,.264f,x)-y);
                 pt=pt+up*(playerScale*w*d);
             }
         }

@@ -210,5 +210,25 @@ for (const team of [0,1]) {
     S.fc=true;
   }
   S.trans=null;
+  // Two sideline recoveries. Slow shuffles and a stale arrival flag both
+  // used to leave an extra defender standing in front of the dribbler.
+  for(const side of [-1,1]){
+    for(const p of def)place(p,13,2*p.idx-4);
+    const q=def[2];
+    for(const [hx,hz,qx,qz,wx,wz] of [[9.1,7.1,8.4,4.9,7.1,3.6],[9.7,5.6,7.9,4.7,6,4.1]]){
+      place(h,12.725-hx,side*hz);
+      place(q,12.725-qx,side*qz);
+      place(wing,12.725-wx,side*wz);
+      const g=steer(q);
+      assert(g.vx*s<0 && g.vz*side<0 && hyp(g.vx,g.vz)>2.5);
+      assert(hyp(g.vx,g.vz)<=4.401);
+      const stay=()=>assert.equal(hyp(steer(q).vx,steer(q).vz),0);
+      S.lowMan={p:q};stay();S.lowMan=null;
+      S.screen[team]={screener:wing};stay();S.screen[team]=null;
+      S.helpRot=[];S.helpRot[1-team]={helper:q};stay();S.helpRot=null;
+      h.passTo=wing;stay();h.passTo=null;
+      q.user=true;stay();q.user=false;
+    }
+  }
 }
 console.log('Spacing and help rotations passed at both baskets');

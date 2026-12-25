@@ -1,3 +1,4 @@
+import {fitNeck} from '../../src/neck.js';
 // Recreate the exact on-court inputs for a seam audit. Meshopt can cycle
 // the three indices of a face, which changes cloth edge iteration order.
 import fs from 'node:fs';
@@ -25,12 +26,20 @@ export async function courtRig(id,clips){
   const position={array:Float32Array.from(raw.filter((_,i)=>i%4!==3),x=>x/14000)};
   const attrs={position,skinIndex:attr('jnt'),skinWeight:attr('wgt'),aDrape:attr('sway'),
     aCl:attr('kit'),normal:attr('nor',4,Int8Array)};
-  if(m.atelier && m.parts)extendFlanks(attrs,m.H);
+  if(m.atelier && m.parts){
+    extendFlanks(attrs,m.H);
+    attrs.aPattern=attr('ref',8,Int16Array);
+  }
   let index=new Uint32Array(m.t0);
   decoder.decodeIndexBuffer(new Uint8Array(index.buffer),m.t0,4,section('i0'));
+  fitNeck(m,attrs);
   const replaceHands=fitHands(m,attrs);
   if(replaceHands)index=replaceHands(index);
-  if(!clips)return {attrs,index,rig:m};
+  if(!clips)return {attrs,index,rig:m,lowDetail(){
+    const low=new Uint32Array(m.t1);
+    decoder.decodeIndexBuffer(new Uint8Array(low.buffer),m.t1,4,section('i1'));
+    return replaceHands?replaceHands(low):low;
+  }};
   const header=new Uint32Array([m.n,index.length/3,attrs.aCl.array.findIndex((x,k)=>k%4===0&&x===192)/4]);
   const v=new Float32Array(m.n*14),faces=new Uint32Array(header[1]*4);
   for(let i=0;i<m.n;i++){

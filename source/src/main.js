@@ -2554,11 +2554,38 @@ function wingRecovery(p,h,g) {
   const help=S.helpRot?.[t];
   if(help?.helper===p || help?.rot===p)return;
   const x=p.pos.x-h.pos.x,z=p.pos.z-h.pos.z;
-  if(x*x+z*z>20 || distB(h)<6)return;
+  const depth=distB(h);
+  if(x*x+z*z>20 || depth<5)return;
   const man=manOf(p);
   if(!man || man===S.screen[h.team]?.screener)return;
   const side=Math.sign(man.pos.z-h.pos.z);
   const retreat=S.trans?.team===h.team;
+
+  // On the sideline the ball can run into a stationary off-ball defender.
+  // The formation target is already clear, but braking for that target
+  // leaves him beside the primary. Follow his assignment out of the lane.
+  if(S.fc && !retreat && !h.passTo && !p.rimT && S.lowMan?.p!==p &&
+     Math.abs(h.pos.z)>3.25 && x*x+z*z<14){
+    const mx=man.pos.x-h.pos.x,mz=man.pos.z-h.pos.z,d=hyp(mx,mz);
+    const nx=mx/(d||1),nz=mz/(d||1),along=x*nx+z*nz;
+    const ahead=along+.29*((p.vel.x-h.vel.x)*nx+(p.vel.z-h.vel.z)*nz);
+    const room=Math.min(3.24,d-.80);
+    const weight=smooth(3.25,4.8,Math.abs(h.pos.z))*smooth(5,5.9,depth)*
+      smooth(3,4.2,d)*smooth(.2,1.2,along)*smooth(3.7,2.8,hyp(x,z))*
+      smooth(room+.15,room-.58,Math.min(along,ahead));
+    const gap=hyp(mx-x,mz-z);
+    if(weight>.01 && gap>.78){
+      const speed=hyp(g.vx,g.vz);
+      const stride=Math.max(speed,Math.min(4.4,(gap-.52)*3.9));
+      const a=weight*smooth(.78,1.24,gap);
+      g.vx=lerp(g.vx,(mx-x)*stride/gap,a);
+      g.vz=lerp(g.vz,(mz-z)*stride/gap,a);
+      g.hl=lerp(g.hl||.24,.14,a);
+      g.tx=g.tz=null;
+      return;
+    }
+  }
+  if(depth<6)return;
   // 用半步後的跑位判斷對手是否正往底角拉開。
   const width=side*(man.pos.z-h.pos.z)+(retreat ? clamp((man.vel.z-h.vel.z)*side*.28,0,1.2) : 0),offset=side*z;
   if(width<3 || offset<-.7 || offset>3.2)return;

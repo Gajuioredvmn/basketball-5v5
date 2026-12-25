@@ -1,3 +1,4 @@
+import {fitNeck} from './neck.js';
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
 import { resolve } from './seams.js';
 import { Fabric } from './fabric.js';
@@ -158,6 +159,7 @@ export async function loadChar(base, n, get) {
     if(m.parts)extendFlanks(at,m.H);
     at.aDrape = new THREE.BufferAttribute(new Uint8Array(dv(m.n,4,sec('sway'))),4,true);
     at.aPattern=new THREE.BufferAttribute(new Int16Array(dv(m.n,8,sec('ref'))),4);
+    fitNeck(m,at);
     replaceHands=fitHands(m,at);
   }
   const J0 = at.skinIndex.array.slice(), W0 = at.skinWeight.array.slice(), jp0 = new Float32Array(m.jp.flat()); let skinV = -1; const t0_ = performance.now(); if (!m.atelier && SH.on) { const t = new Uint8Array(m.t0 * 4); MD.decodeIndexBuffer(t, m.t0, 4, sec('i0')); skinV = reskin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, new Uint32Array(t.buffer), m.H / 1.9, m.cl ? nf : null, SH.dbg ? (at.aDbg = new THREE.BufferAttribute(new Float32Array(m.n * 3), 3)).array : null, q8, sleeves[n]); if (globalThis.__shlog) globalThis.__shlog.push(n + ' ' + (performance.now() - t0_).toFixed(1) + 'ms'); } if (!m.atelier && m.cl && SH.col !== false) collarSkin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, m.H / 1.9, nf);   // J0、W0：原本的權重（算碰撞外形、裁西裝用）
@@ -188,6 +190,7 @@ export async function loadChar(base, n, get) {
 const VP = `#include <common>
 #ifdef ATELIER
 attribute vec3 aFabric;
+varying vec3 vNeck;
 attribute vec3 aContact;
 #endif
 #ifdef KIT
@@ -201,6 +204,7 @@ attribute vec4 aDrape; attribute vec4 aCl; varying float vCl; varying float vPit
 const FP = `#include <common>
 #ifdef ATELIER
 uniform vec3 uBodyTint;
+varying vec3 vNeck;
 #endif
 varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec4 uTone; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
@@ -222,11 +226,20 @@ export function charMaterial(c, o = {}) {
   }
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     // 臉的打光用「圓順的頭」的法線：貼圖本身已經有五官的明暗，低面數網格上的小凹凸和法線貼圖再打一次光，臉會髒、嘴邊多出一圈紋路。眉毛上面一點到下巴、臉的正面才套用，往耳朵、髮際淡出
-    const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
+    const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${c.build?.parts?".36":SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
     s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT + '\nvarying vec3 vJaw;' : '')).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FSM).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.w;
       vBend = 0.;
       vLift = 0.;
       #ifdef ATELIER
+        // Both UV islands share the same rest-space band below the jaw.
+        vec3 ref=position*(2.14/uJer.x);
+        // The stitch flag shares a channel with the nail tint. Separate
+        // these before interpolation, including the higher cuts under hair.
+        vNeck=vec3(ref.yz,0.);
+        if(ref.y>1.74 && aCl.x<.4){
+          vNeck.z=aCl.y;
+          vPit=0.;
+        }
         // Project the left and right clavicles into the rib cage frame.
         // A shrug fills in the hollow even with the elbow still down.
         if(aCl.x>.12 && aCl.x<.4 && position.y>uJer.x*.66) {
@@ -285,10 +298,12 @@ export function charMaterial(c, o = {}) {
               transformed+=chest[1].xyz*(sizeK*ease);
               q.y+=ease;
             }
-            float bridge=smoothstep(.065,.125,x)*(1.-smoothstep(.188,.303,x))*
+            // A hand-raised shoulder can pass below the chin. Exclude
+            // cranial vertices even when the head turns into this box.
+            float bridge=(1.-smoothstep(1.79,1.843,position.y/sizeK))*smoothstep(.065,.125,x)*(1.-smoothstep(.188,.303,x))*
               smoothstep(1.689+.016*lift,1.768+.018*lift,q.y)*
               (1.-smoothstep(1.878,1.958,q.y))*(1.-smoothstep(.087,.165,abs(q.z+.045)));
-            float ridge=1.791+.058*lift-.012*smoothstep(.16,.264,x);
+            float ridge=1.815+.046*lift-.012*smoothstep(.16,.264,x);
             float delta=.71*(ridge-q.y);
             transformed+=chest[1].xyz*(sizeK*bridge*delta);
           }
@@ -312,6 +327,10 @@ export function charMaterial(c, o = {}) {
       vec4 mk=texture2D(uMask,vMapUv);
       float aa=max(.038,fwidth(vPit)*.6);
       float clo=step(.65,vCl), pr=1.-smoothstep(.5-aa,.5+aa,vPit);
+      // Blend in physical space per fragment. A vertex-only gradient
+      // follows the diagonal edges of the low-poly triangles below the jaw.
+      float vJoin=max(vNeck.z,smoothstep(1.74,1.835,vNeck.x)*
+        (1.-smoothstep(1.862,1.92,vNeck.x+.017*smoothstep(.035,.077,vNeck.y))));
       vec3 footprint = fwidth(vBP);
       if(vCl>.12) {
         diffuseColor.rgb = (vCl<.4 ? uBodyTint : vec3(.91))*vSd;
@@ -369,11 +388,13 @@ export function charMaterial(c, o = {}) {
           mk.g=.85;
         }
       }else{
-        float nape=smoothstep(1.79,1.83,vBP.y*2.14/uJer.x);
-        vec3 tone=mix(uBodyTint,uBodyTint*vec3(.845,.822,.808),nape);
-        diffuseColor.rgb=mix(diffuseColor.rgb,tone,vPit);
-        mk.g=mix(mk.g,.76,nape*vPit);
         diffuseColor.rgb=mix(vec3(.85),diffuseColor.rgb,vSd);
+      }
+      if(vCl<.4 && vJoin>0.) {
+        float jaw=smoothstep(-.048,.043,vNeck.y)*smoothstep(1.78,1.88,vNeck.x);
+        vec3 tone=uBodyTint*vec3(.843,.811,.792)*(1.-.18*jaw);
+        diffuseColor.rgb=mix(diffuseColor.rgb,tone,vJoin);
+        mk.g=mix(mk.g,.815,vJoin);
       }
       #else
       vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // 整片都是布料的地方不受貼圖接縫影響
@@ -408,14 +429,21 @@ export function charMaterial(c, o = {}) {
      ${o.legs ? 'if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));' : ''}${fu ? FACE_PAINT : ''}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       reflectedLight.indirectDiffuse *= 1. + .50 * vArm * (1. - clo);
       #ifdef ATELIER
-      if (vCl>.12 && vCl<.4) {
+      if (vCl<.4 && (vCl>.12 || vJoin>0.)) {
         // Soft fill on the shadow side of the arm. Keep the direct
         // lighting and the Meshy face atlas independent of the fill.
         float shade=1.-smoothstep(.09,.59,dot(reflectedLight.directDiffuse,vec3(.27,.57,.16)));
-        reflectedLight.indirectDiffuse += diffuseColor.rgb *
+        float fill=vCl>.12?1.:vJoin;
+        reflectedLight.indirectDiffuse += fill*diffuseColor.rgb *
           (vArm*vec3(.039,.031,.028)+shade*vec3(.031,.019,.015));
-        reflectedLight.directSpecular*=.63;
-        reflectedLight.indirectSpecular*=.74;
+        reflectedLight.directSpecular*=1.-.37*fill;
+        reflectedLight.indirectSpecular*=1.-.26*fill;
+      }
+      if(vCl<.12 && vFw>0.) {
+        // Suppress one-pixel Fresnel streaks along the jaw and nostrils.
+        float edge=vFw*(1.-smoothstep(.015,.36,abs(dot(normal,geometryViewDir))));
+        reflectedLight.indirectSpecular*=1.-.94*edge;
+        reflectedLight.directSpecular*=1.-.93*edge;
       }
       #endif`).replace('#include <opaque_fragment>', `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;
@@ -426,7 +454,7 @@ export function charMaterial(c, o = {}) {
         // retain this normal when its triangles briefly turn edge-on.
         normal=normalize(vNormal)*(vCl<.4?1.:faceDirection);
       }
-      else normal=normalize(mix(normal,normalize(vNormal)*faceDirection,max(vPit,1.-vSd)));
+      else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
       #else
       if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));
       #endif`).replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`); };
