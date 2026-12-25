@@ -10,7 +10,20 @@ function watchdog(dt) {
   if (S.next === 'end') return endQuarter(); const team = S.next && S.next.team != null ? S.next.team : S.poss >= 0 ? S.poss : 0; if (!isFinite(ball.pos.x + ball.pos.y + ball.pos.z)) { ball.pos.set(0, BALL_R, 0); ball.vel.set(0, 0, 0); } startInbound({ team, kind: 'side', x: clamp(ball.pos.x, -12, 12), z: -(HZ + 0.45) });
 }
 function update(dt) {
-  readInput(dt); if (AUTO && S.phase === 'break') { S.timer -= dt; if (S.timer < -2) { S.timer = 0; continueBreak(); } } if (AUTO && S.phase === 'intro') S.introT = 99; const ph0 = S.phase;
+  readInput(dt);
+  if(lobReady && !S.paused){
+    if(!inp.lob && !inp.b1Down && !inp.b2Down && !inp.b4Down && inp.mag<.2 && !ctrl.action && !ctrl.queue){
+      // The bench streams in after tip-off. Seat the substitutes while the
+      // on-court players and shot clock wait for the first input.
+      updateBench(dt);
+      extras.update(dt,false);
+      return clearInp();
+    }
+    lobReady=false;
+    $('lobStart').hidden=true;
+    document.body.classList.remove('lobReady');
+  }
+  if (AUTO && S.phase === 'break') { S.timer -= dt; if (S.timer < -2) { S.timer = 0; continueBreak(); } } if (AUTO && S.phase === 'intro') S.introT = 99; const ph0 = S.phase;
   if (ph0 === 'title') { for (const p of players) if (p.A) posed(p, dt, p.facing0 ?? 0); extras.update(dt, false); return clearInp(); }
   pbpTick(dt); if (S.paused) return clearInp();
   if (ph0 === 'intro') { updateIntro(dt); updateBench(dt); extras.update(dt, false); return clearInp(); }
@@ -68,7 +81,9 @@ async function boot() {
   try {
     const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(async n => { CH[n] = await loadChar('', n, get); }), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); }), ...HAIR_FILES().map(async n => { HAIRF[n] = JSON.parse(new TextDecoder().decode(new Uint8Array(await get('hair_' + n + '.json')))); })]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of [...roster[0], ...roster[1]]) if (CH[p.model]) { attach(p); if (!p.onCourt) p.chair = -1; } for (const r of staff) if (CH[r.model]) attachStaff(r); for (let i = 0; i < 4; i++) for (const p of crew) updateCaster(p, 1 / 30); const env = stage.env; scene.environment = env;
-    applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth()); inkLoad(); document.body.classList.add('ready'); if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
+    applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth()); inkLoad(); document.body.classList.add('ready');
+    if (params.has('lob') && !AUTO) startLobBreak();
+    if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
     let qi = 0; const bring = async () => { while (qi < rest.length) { const n = rest[qi++]; try { CH[n] = await loadChar('', n, get); for (const t of [0, 1]) for (const p of roster[t]) if (p.model === n) { attach(p); if (!p.onCourt) p.chair = -1; } for (const s of staff) if (s.model === n) attachStaff(s); if (S.colors[0] !== 0 || S.colors[1] !== 1) applyTeamColors(); } catch (e) { console.warn(e); } if (!params.has('fast')) await new Promise(r => setTimeout(r, 30)); } }; await Promise.all([bring(), bring()]); ALLIN = true; window.__loaded = true;
   } catch (e) { console.error(e); $('ldtxt').textContent = '載入失敗，請檢查網路後重新整理（' + (e.message || e) + '）'; }
 }

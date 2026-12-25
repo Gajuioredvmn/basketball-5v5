@@ -1,3 +1,4 @@
+import {spinOnFinger} from './finger-spin.js';
 
 // ================= 重播 =================
 // 直接錄下每個人的骨架矩陣（每秒 30 格），重播時兩格之間內插，慢動作也很順
@@ -50,11 +51,13 @@ const uiName = p => { const n = `ui${p.num + p.team * 100}`; return db.by[n] ? n
 function posed(p, dt, yaw) {
   const A = p.A, an = A.an, n = uiName(p); if (!n) { amb(p, null); steer(p, 0, 0, yaw); A.setMode('free'); A.look = camera.position; stepActor(p, dt); return; }
   const c = db.by[n], o = { hl: 0.15, tgt: { x: p.pos.x, z: p.pos.z, yaw } }; let first = false; if (p.amb !== n) { first = true; if (A.bl.on) A.drop(); seq(p, n, { ...o, start: Math.floor(rand(0, c.l * 0.8)) }); an.fresh = true; if (c.b != null) A.take(p.pos.x, 1.2, p.pos.z, 'act'); } else if (!ambOn(p)) seq(p, n, o);
-  A.look = c.j && c.j.lk === 2 ? _uiB.set(A.bl.x, A.bl.y, A.bl.z) : camera.position; stepActor(p, dt); if (first) A.bl.ox = A.bl.oy = A.bl.oz = 0; turnTo(p, yaw, dt);
+  A.look = n==='ui11' ? _uiB.set(A.bl.x,A.bl.y-.061,A.bl.z+.13) : c.j && c.j.lk === 2 ? _uiB.set(A.bl.x, A.bl.y, A.bl.z) : camera.position; stepActor(p, dt);
+  if (n==='ui11' && A.bl.on && A.body.c.build?.parts)spinOnFinger(A,yaw,dt);
+  if (first) A.bl.ox = A.bl.oy = A.bl.oz = 0; turnTo(p, yaw, dt);
 }
 const _uiB = V3(), UIB = []; function unpose() { for (const p of players) if (p.A) { if (p.A.bl.on) p.A.drop(); amb(p, null); p.A.an.ov = null; p.intro = null; } }
 // 亮相時手上的球（跟比賽用球同一顆模型）
-function uiBalls() { let n = 0; if (S.phase === 'title' || S.phase === 'intro' && !S.introB) for (const p of players) if (p.A && p.A.bl.on && p.A.body.group.visible) { const m = UIB[n] || (UIB[n] = (() => { const q = new THREE.Mesh(ballMesh.geometry, ballMesh.material); q.castShadow = true; q.layers.enable(1); scene.add(q); return q; })()), b = p.A.bl; m.visible = true; m.position.set(b.x, b.y, b.z); if (p.num === 11 && p.team === 0) m.rotation.set(0, performance.now() * 0.014, 0.35); else m.rotation.set(0.5, p.num, 0.3); n++; } for (let i = n; i < UIB.length; i++) UIB[i].visible = false; }
+function uiBalls() { let n = 0; if (S.phase === 'title' || S.phase === 'intro' && !S.introB) for (const p of players) if (p.A && p.A.bl.on && p.A.body.group.visible) { const m = UIB[n] || (UIB[n] = (() => { const q = new THREE.Mesh(ballMesh.geometry, ballMesh.material); q.castShadow = true; q.layers.enable(1); scene.add(q); return q; })()), b = p.A.bl; m.visible = true; m.position.set(b.x, b.y, b.z); if (p.num === 11 && p.team === 0) m.rotation.set(0, (p.A.spinTime||0)*14, 0.35); else m.rotation.set(0.5, p.num, 0.3); n++; } for (let i = n; i < UIB.length; i++) UIB[i].visible = false; }
 // 什麼時候切到轉播台：開場聊天、暫停中段、節間一開始
 function boothTime() { if (!VO.side.length || AUTO || crew.some(p => !p.dressed || !p.deskFit)) return false; const p = S.phase, t = TK.d; if (p === 'intro') return S.introB; if (p === 'timeout') return S.showT > 2.4 && S.showT <= 2.4 + S.showB; if (p === 'break') return !!(S.brkT > 0 && t); return false; }
 function updateIntro(dt) {

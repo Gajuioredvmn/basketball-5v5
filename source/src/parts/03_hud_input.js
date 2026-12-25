@@ -31,6 +31,13 @@ function updateHUD() {
   const offense = ball.holder && ball.holder.team === 0 && S.phase !== 'ft', ftUser = S.phase === 'ft' && S.ft && S.ft.shooter === ctrl && !AUTO;
   // 按鍵上只寫現在按下去會做什麼（兩三個字）
   const solo = ['three', 'dunk', 'practice', 'tutorial'].includes(S.mode) && S.phase !== 'title', mine = !!ctrl && ball.holder === ctrl, toB = ctrl ? hyp(ball.pos.x - ctrl.pos.x, ball.pos.z - ctrl.pos.z) : 9;
+  const candidate=mine && !AUTO && !S.paused && !solo ? lobTarget(ctrl,inp.mag>.3?inp:null) : null;
+  const call=$('callLob');
+  call.hidden=!candidate;
+  call.receiver=candidate;
+  if(candidate){
+    setTxt('callLob','空接 '+candidate.num+' 號');
+  }
   setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? '跳球' : offense || solo ? '投籃' : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === 0 ? '傳球' : '抄球');
   setTxt('b3t', S.mode === 'dunk' && solo ? '換動作' : mine ? (ctrl.action === 'layup' ? '拉桿' : ctrl.post ? '腳步' : distB(ctrl) < 4.6 && S.fc && inp.mag < 0.3 && !solo ? '背打' : '招式') : offense || solo ? '衝刺' : swapTo() ? '換人' : ball.holder && toB < 4 ? '貼防' : '衝刺');
   $('replayTag').style.display = S.phase === 'replay' ? 'block' : 'none';
@@ -46,9 +53,24 @@ function swapTo() { if (!ctrl || ball.holder && ball.holder.team === 0 || S.phas
 //  籃球（b1）＝跳起來：投籃、上籃、灌籃／蓋火鍋、搶籃板　　手掌（b2）＝用手：傳球／抄球
 //  球鞋（b3）＝用腳：按住衝刺、快點一下做招式／按住貼著對手滑步防守、快點一下換到離球最近的人（b4Down＝「快點一下」這個事件）
 const inp = { x: 0, z: 0, mag: 0, b1: false, b1Down: false, b1Up: false, b2Down: false, b3: false, b4Down: false, dashNew: false, dashD: false, dashU: false, dashT: 0, dashTail: 0, idleT: 0, sprintHeld: false };
-const clearInp = () => { inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = inp.dashNew = false; };
+$('lobReset').onclick=()=>{
+  if(S.paused || CIN.p || S.phase==='replay')return;
+  lobReady=false;
+  clearInp();
+  startLobBreak();
+};
+$('callLob').addEventListener('pointerdown',e=>{
+  e.preventDefault();e.stopPropagation();
+  if(!S.paused && e.currentTarget.receiver)inp.lob=e.currentTarget.receiver;
+});
+const clearInp = () => { inp.lob=null; inp.passLob=false; inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = inp.dashNew = false; };
 const keys = {};
-addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true; if (e.code === 'KeyJ' || e.code === 'Space') { inp.b1 = true; inp.b1Down = true; } if (e.code === 'KeyK') inp.b2Down = true; if (e.code === 'KeyL' || e.code === 'ShiftLeft') inp.dashD = true; if (e.code === 'KeyI' || e.code === 'KeyQ') inp.b4Down = true; if (e.code === 'Escape' || e.code === 'KeyP') togglePause(); });
+function pressPass() {
+  inp.b2Down = true;
+  // Remember the chord even when both keys are released within one frame.
+  inp.passLob = !!(inp.b3 || keys.ShiftLeft || keys.KeyL || inp.sprintHeld);
+}
+addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true; if (e.code === 'KeyJ' || e.code === 'Space') { inp.b1 = true; inp.b1Down = true; } if (e.code === 'KeyK') pressPass(); if(e.code==='KeyO' && !S.paused)inp.lob=true; if (e.code === 'KeyL' || e.code === 'ShiftLeft') inp.dashD = true; if (e.code === 'KeyI' || e.code === 'KeyQ') inp.b4Down = true; if (e.code === 'Escape' || e.code === 'KeyP') togglePause(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyL' || e.code === 'ShiftLeft') inp.dashU = true; if (e.code === 'KeyJ' || e.code === 'Space') { inp.b1 = false; inp.b1Up = true; } });
 const joy = { id: null, cx: 0, cy: 0, dx: 0, dy: 0 }, pad = $('pad');
 // 點場上的隊友：持球時直接傳給他；防守時改控制他。用「輕點」判斷，不會跟搖桿衝突
@@ -73,7 +95,7 @@ addEventListener('pointermove', e => { if (e.pointerId !== joy.id) return; let d
 const joyEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.dx = joy.dy = 0; const jb = $('joy'); jb.classList.remove('on'); jb.style.left = ''; jb.style.top = ''; $('knob').style.transform = ''; };
 addEventListener('pointerup', joyEnd); addEventListener('pointercancel', joyEnd);
 // 按鍵可以「滑」：手指不用放開，從一個鍵滑到另一個鍵就等於按下那個鍵；從「球鞋」滑出去時加速會一直維持到放開
-const BTN = { b1: { down: () => { inp.b1 = true; inp.b1Down = true; }, up: () => { if (inp.b1) { inp.b1 = false; inp.b1Up = true; } } }, b2: { down: () => { inp.b2Down = true; } }, b3: { down: () => { inp.b3 = true; inp.dashD = true; }, up: () => { inp.dashU = true; } } };
+const BTN = { b1: { down: () => { inp.b1 = true; inp.b1Down = true; }, up: () => { if (inp.b1) { inp.b1 = false; inp.b1Up = true; } } }, b2: { down: pressPass }, b3: { down: () => { inp.b3 = true; inp.dashD = true; }, up: () => { inp.dashU = true; } } };
 const fingers = new Map(), pressBtn = id => { $(id).classList.add('pressed'); BTN[id].down(); }, releaseBtn = id => { $(id).classList.remove('pressed'); BTN[id].up && BTN[id].up(); }, syncSprint = () => { inp.b3 = [...fingers.values()].some(f => f.sprint); };
 for (const id of Object.keys(BTN)) { const el = $(id); el.addEventListener('pointerdown', e => { e.preventDefault(); if (S.phase === 'replay' || S.phase === 'intro') { skipCinematic(); return; } try { el.releasePointerCapture?.(e.pointerId); } catch (err) { } fingers.set(e.pointerId, { cur: id, sprint: id === 'b3' }); pressBtn(id); syncSprint(); }); }
 addEventListener('pointermove', e => { const f = fingers.get(e.pointerId); if (!f) return; const hit = document.elementFromPoint(e.clientX, e.clientY), btn = hit && hit.closest && hit.closest('.btn'), nid = btn && BTN[btn.id] && getComputedStyle(btn).display !== 'none' ? btn.id : null; if (nid === f.cur) return; if (f.cur) { if (f.cur === 'b3') $('b3').classList.remove('pressed'); else releaseBtn(f.cur); } if (nid) { if (nid === 'b3') f.sprint = true; pressBtn(nid); } f.cur = nid; syncSprint(); });

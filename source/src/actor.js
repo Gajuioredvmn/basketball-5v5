@@ -1,3 +1,4 @@
+import {unfoldElbow,clearKit} from './body-motion.js';
 // 球員演出層：持球／運球的球路、手臂 IK、手指、視線，疊在動作核心之上
 import { overheadPole } from './arm-motion.js';
 import { BOARD_X, RIM_H, RIM_R } from "./const.js";
@@ -109,6 +110,7 @@ export class Actor {
       this.pole=body.c.build?.parts && overheadPole(body,h,x,y,z,guide) ? guide : [angleX,-.25,angleZ];
       this.poleW=weight; this.rimBasis=weight;
       this.armIK(h,x,y,z,weight);
+      if(held || take<.995)limitWrist(D,h,1.27,1.27,.56);
       this.pole=null;this.poleW=undefined;this.rimBasis=null;
     }
     body.skin();
@@ -124,7 +126,7 @@ export class Actor {
     const pos=position.array, joints=skinIndex.array, weights=skinWeight.array;
     const rx=d.rim.x, tilt=Math.sign(rx)*(d.tilt||0), c=Math.cos(tilt), n=Math.sin(tilt);
     const hinge=Math.sign(rx)*(BOARD_X-.02), q=this._cp || (this._cp=[0,0,0]);
-    const passes=held && !d.two ? 8 : 4;
+    const passes=!d.two ? 12 : 4;
     for(let it=0;it<passes;it++){
       let moved=false;
       for(let h=0;h<2;h++){
@@ -132,7 +134,10 @@ export class Actor {
         const k=(h?B.RArm:B.LArm)*3;
         if(P[k+7]<RIM_H-.09) continue;
         let push=0,ax,ay,az;
-        for(const i of S.hand[h].forearm){
+        const hand=S.hand[h];
+        const surface=!held && !d.two && d.t<.035 ?
+          (hand.contactHull ||= hand.forearm.concat(hand.surface)) : hand.forearm;
+        for(const i of surface){
           const a=pos[i*3], b=pos[i*3+1], e=pos[i*3+2];
           let x=0,y=0,z=0,w=0;
           for(let j=i*4;j<i*4+4;j++){
@@ -543,6 +548,11 @@ export class Actor {
     for(let h=0;h<2;h++){
       const s=h?B.RArm:B.LArm;
       const amount=reset ? 0 : !dunk || dunk.two || h===dunk.hand ? 1-lock : 1;
+      if(amount>.99 && !this.fold && !this.seat){
+        const held=this.last[h][6]>.3 || this.rw[h]>.4;
+        if(clearKit(this,h,held))changed=true;
+      }
+      if(unfoldElbow(body,h))changed=true;
       let dx=0,dy=0,dz=0;
       for(let j=0;j<2;j++){
         const k=s+j,o=k*3,r=(h*2+j)*6;
@@ -579,6 +589,17 @@ export class Actor {
         dx+=u-x;dy+=v-y;dz+=w-z;
       }
       P[s*3+6]+=dx;P[s*3+7]+=dy;P[s*3+8]+=dz;
+      if(unfoldElbow(body,h)){
+        changed=true;
+        for(let j=0;j<2;j++){
+          const o=(s+j)*3,r=(h*2+j)*6;
+          for(let i=0;i<3;i++){
+            const actual=P[o+i+3]-P[o+i];
+            history[r+i+3]+=clamp((actual-history[r+i])/n,-.016,.016);
+            history[r+i]=actual;
+          }
+        }
+      }
       if(amount>0)limitWrist(D,h,this.wl?.[0]??WL[0],this.wl?.[1]??WL[1]);
     }
     const turn=dunk?.grip && !dunk.g ? smooth(.035,.22,this.fixU)*(1-smooth(.42,.62,this.fixU)) : 0;

@@ -132,13 +132,24 @@ function stepBall(dt) {
   if (ball.state === 'pass') {
     const ps = ball.pass; ps.t += dt;
     for (const q of opp(ps.from)) { // 傳球路線旁的防守者：球快經過身邊時伸手去撈；撈到的那一刻才算抄截，沒撈到就是揮空
-      const w = q.lane; if (w && w.ps === ps) { w.tc -= dt; if (w.ok && (palmGap(q) < 0.05 || w.tc <= 0)) { S.stats[q.team].stl++; q.st.stl++; S.stats[ps.from.team].tov++; ps.from.st.tov++; pbpSteal(q, true); sfx.steal(); sfx.oh(); giveBall(q, 'steal'); return; } continue; }
+      const w = q.lane;
+      if (w && w.ps === ps) {
+        w.tc -= dt;
+        // A lane read starts a reach. A missed reach must not steal a lob or a low bounce.
+        if (w.tc < -.1) q.lane = null;
+        else if (w.ok && palmGap(q) < .05) {
+          S.stats[q.team].stl++; q.st.stl++;
+          S.stats[ps.from.team].tov++; ps.from.st.tov++;
+          pbpSteal(q, true); sfx.steal(); sfx.oh(); giveBall(q, 'steal'); return;
+        }
+        continue;
+      }
       if (ps.tried.has(q)) continue; const rx = ball.pos.x - q.pos.x, rz = ball.pos.z - q.pos.z, vx = ball.vel.x - q.vel.x, vz = ball.vel.z - q.vel.z, tc = clamp(-(rx * vx + rz * vz) / (vx * vx + vz * vz + 1e-3), 0, 9); if (tc > 0.24 || hyp(rx, rz) > 4) continue;
       const dc = hyp(rx + vx * tc, rz + vz * tc), y = ball.pos.y + ball.vel.y * tc - 4.9 * tc * tc; if (dc > 0.8 || y > q.reach + 0.1 + q.jy) continue; ps.tried.add(q); if (tc === 0 && dc > 0.6) continue; q.lane = { ps, tc, ok: dc < 0.6 && Math.random() < 0.12 * q.def / (ps.from.pass || 1) * (q.team === 1 ? D().steal : 1) }; }
     const t = ps.to; if (ps.lob) { { const left = ps.T - ps.t, H = airborne(t) ? oopSpot(t, _op) : null; if (H) { const pv = ps.hp; if (pv && left > 0.02 && left < 0.4) { const tl = Math.max(left, 0.05), ax = (H.x + (H.x - pv.x) / dt * left - ball.pos.x) / tl - ball.vel.x, ay = (Math.max(H.y + (H.y - pv.y) / dt * left * 0.6, ps.tgt.y - 0.22) - ball.pos.y + 4.9 * tl * tl) / tl - ball.vel.y, az = (H.z + (H.z - pv.z) / dt * left - ball.pos.z) / tl - ball.vel.z, l = Math.hypot(ax, ay, az), m = Math.min(1, 16 * dt / (l || 1)); ball.vel.x += ax * m; ball.vel.y += ay * m; ball.vel.z += az * m; } ps.hp = (ps.hp || V3()).copy(H); } else ps.hp = null;
       const d = H ? H.distanceTo(ball.pos) : airborne(t) ? topHand(t).distanceTo(ball.pos) : 9, l = ps.near ?? 9; ps.near = d; if (d < (H ? 0.34 : 0.46) && (d < (H ? 0.07 : 0.17) || d > l) && (!H || ball.pos.y > ps.tgt.y - 0.38)) { oopCatch(t); return; } } /* 手離球最近的那一刻才接 */ } else { // 接球：球真的飛到手上那一刻才算接到（不會隔空吸過去）；接球的人臨時變向時，球在飛行途中微調落點，修正量小到看不出來
       const c = chest(t), near = c.distanceTo(ball.pos), left = ps.T - ps.t; if (left > 0.05 && (!ps.bounce || ps.bounced)) { let ax = (c.x + t.vel.x * left * 0.92 - ball.pos.x) / left - ball.vel.x, az = (c.z + t.vel.z * left * 0.92 - ball.pos.z) / left - ball.vel.z; const l = hyp(ax, az), m = Math.min(1, 9 * dt / (l || 1)); ball.vel.x += ax * m; ball.vel.z += az * m; }
-      if (near < 0.95 && (palmGap(t) < 0.05 || left < dt * 0.6 || near < 0.3)) { giveBall(t, 'pass'); return; } for (const o of teams[ps.from.team]) if (o !== t && o !== ps.from && ps.t > ps.T && chest(o).distanceTo(ball.pos) < 0.6) { giveBall(o, 'pass'); return; } }
+      if ((!ps.bounce || ps.bounced) && near < 0.95 && (palmGap(t) < 0.05 || left < dt * 0.6 || near < 0.3)) { giveBall(t, 'pass'); return; } for (const o of teams[ps.from.team]) if (o !== t && o !== ps.from && ps.t > ps.T && chest(o).distanceTo(ball.pos) < 0.6) { giveBall(o, 'pass'); return; } }
     if (ps.t > ps.T + 0.45) ball.state = 'loose';
   }
   if (ball.state === 'loose' || ball.state === 'shot') tryGrab();

@@ -1,3 +1,4 @@
+import {SkinContact} from './skin-contact.js';
 // Position-based cloth on the moving player. Geometry and distances are in metres.
 // The solver's nodes are welded by panel, never across opposing trouser legs.
 // Rest seams, ribbing and small folds stay on the high resolution render mesh.
@@ -19,6 +20,7 @@ export class Fabric {
     while(first<mask.length/4 && mask[first*4]!==192)first++;
     const N=this.count=p.length/3-first;
     this.first=first;
+    this.skinContact=new SkinContact(attr,first,k);
     const ids=new Int32Array(N), regions=new Int8Array(N);
     const free=this.free=new Float32Array(N);
     // Meshy hair can extend behind the ears. The back binding needs
@@ -43,8 +45,8 @@ export class Fabric {
         const edge=z+.041;
         const f=smooth(.105,.191,u)*smooth(1.43,1.565,y)*smooth(1.75,1.635,y);
         this.gusset[n]=smooth(1.699,1.59,y)*.028*k*f*Math.max(-.28,Math.min(1,edge/.061));
-        this.underarm[n]=smooth(-.048,.015,edge)*.048*k*smooth(.151,.205,u)*
-          smooth(1.405,1.55,y)*smooth(1.65,1.55,y)*(1-smooth(.01,.096,Math.abs(edge)));
+        this.underarm[n]=smooth(-.048,.015,edge)*.058*k*smooth(.149,.201,u)*
+          smooth(1.405,1.55,y)*smooth(1.68,1.55,y)*(1-smooth(.01,.096,Math.abs(edge)));
       }else if(!top){
         this.cuff[n]=.043*k*(sw[i*4+2]/255)*smooth(.046,.135,u);
       }
@@ -190,6 +192,7 @@ export class Fabric {
   lining(M,reset,lim) {
     const {k,count,regions,p,first,offset,liningPrev,bones}=this;
     const v=this.centres;
+    this.skinContact.update(M,this.j,this.w);
     // Measure each arm against the player's chest, not the floor. Keep
     // the rear binding in place as the front yields to an adducted arm.
     const closure=a=>{
@@ -197,6 +200,7 @@ export class Fabric {
       return smooth(-.12,.22,(dx*M[52]+dy*M[53]+dz*M[54])/k);
     };
     const left=closure(21),right=closure(33);
+
     const knee=b=>1-smooth(.05,.6,M[b+4]*M[b+20]+M[b+5]*M[b+21]+M[b+6]*M[b+22]);
     const bendL=knee(14*16),bendR=knee(18*16);
     for(let n=0;n<count;n++){
@@ -213,10 +217,12 @@ export class Fabric {
             const lift=this.cuff[n]*(r===1?bendL:bendR);
             for(let j=0;j<3;j++)v[i+j]+=lift*(M[bone+4+j]+.24*M[bone+8+j]);
           }
-          this.repel(i,hip,hip+3,.143,.085,.044*k,v);
+          this.repel(i,hip,hip+3,.139,.086,.054*k,v);
           this.repel(i,hip+3,hip+6,.090,.088,.052*k,v);
-          this.repel(i,other+3,other+6,.080,.080,.019*k,v);
-          this.repel(i,other,other+3,.138,.080,.032*k,v);
+          this.repel(i,other+3,other+6,.091,.094,.040*k,v);
+          this.repel(i,other,other+3,.121,.083,.043*k,v);
+          this.repel(i,hip,hip+3,.117,.083,.048*k,v);
+          this.repel(i,hip+3,hip+6,.085,.093,.048*k,v);
         }
       }else{
         if(y>1.53){
@@ -233,10 +239,20 @@ export class Fabric {
           v[i+1]+=M[53]*lift+M[57]*push;
           v[i+2]+=M[54]*lift+M[58]*push;
           this.repel(i,9,12,.112,.105,.022*k,v);
-          this.repel(i,12,15,.107,.094,.022*k,v);
+          this.repel(i,12,15,.109,.099,.031*k,v);
+          if(y>1.66){
+            const ax=v[i]-bones[15],ay=v[i+1]-bones[16],az=v[i+2]-bones[17];
+            const dy=(ax*M[84]+ay*M[85]+az*M[86])/k;
+            const amount=smooth(-.04,.02,dy)*smooth(1.66,1.78,y);
+            const u=ax*M[48]+ay*M[49]+az*M[50],w=ax*M[56]+ay*M[57]+az*M[58];
+            const radius=Math.hypot(u,w)||1;
+            const spread=amount*Math.max(0,(.13+.022*this.collarEase)*k-radius)/radius;
+            for(let j=0;j<3;j++)v[i+j]+=spread*(u*M[48+j]+w*M[56+j])+.006*k*amount*M[52+j];
+          }
+
         }
         if(this.gusset[n] || this.underarm[n]){
-          const drop=(p[first*3+i]<0?right:left)*this.underarm[n];
+          const drop=(.38+.62*(p[first*3+i]<0?right:left))*this.underarm[n];
           for(let j=0;j<3;j++)v[i+j]+=M[56+j]*this.gusset[n]-M[52+j]*drop;
         }
         this.repel(i,21,24,.100,.067,.037*k,v);
@@ -264,8 +280,10 @@ export class Fabric {
           this.repel(i,finger-12,finger,.042,.059,.025*k,v);
           this.repel(i,finger,finger+6,.065,.058,.024*k,v);
         }
-        this.repel(i,a,a+3,.075,.058,.025*k,v);
+        this.repel(i,a,a+3,.078,.061,.035*k,v);
       }
+      this.skinContact.project(v,i);
+      if(!r && y>1.35)this.skinContact.project(v,i);
       for(let j=0;j<3;j++){
         const goal=Math.max(-.062,Math.min(.062,v[i+j]-(j===0?x:j===1?h:z)));
         const prev=liningPrev[i+j];

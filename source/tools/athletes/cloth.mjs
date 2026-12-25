@@ -13,6 +13,7 @@ for(const id of choose.length?choose:fs.readdirSync(root+'/clips')){
     const data=mesh.v.flatMap(v=>v[key]);
     attr[name]={array:key==='p'?Float32Array.from(data,x=>Math.round(x*14000)/14000):Uint8Array.from(data)};
   }
+  attr.normal={array:Int8Array.from(mesh.v.flatMap(v=>[...v.n.map(n=>Math.round(n*127)),0]))};
   const sim=new Fabric(attr,mesh.t.flat(),rig.jp.flat(),rig.H);
   const start=performance.now();
   let count=0;

@@ -94,3 +94,44 @@ function exitSolo() {
   document.body.classList.remove('solo', 'solo3'); $('chud').style.display = 'none'; $('judges').classList.remove('show'); $('brkBtn2').style.display = 'none'; racks.forEach(r => r.visible = false);
   for (const q of [...roster[0], ...roster[1]]) { q.hidden = false; q.scripted = null; q.forceStyle = null; q.forceMake = null; } for (const s of staff) s.hidden = false; S.contestOver = false; S.c3 = null; S.cd = null; S.pr = null; S.tut = null; tutRing.visible = false; $('sub').className = '';
 }
+
+// A live fast break with a stationary starting whistle. After the first
+// input the ordinary 5v5 decision, release, defence and scoring code runs.
+let lobReady = false;
+function endLobBreak() {
+  lobReady=false;
+  $('lobStart').hidden=$('lobReset').hidden=true;
+  document.body.classList.remove('lobReady','lobPractice');
+}
+function startLobBreak() {
+  S.mode = 'game';
+  newGame();
+  unpose();
+  S.phase = 'live';
+  S.poss = 0;
+  S.fc = true;
+  S.shotClock = 22;
+  S.screen = [null, null];
+  S.trans = null;
+  const [handler,,,,roller] = teams[0];
+  const spots = [[4.4,-2.6],[1.8,5.6],[.3,-5.9],[-2,1.9],[9.9,1.3],
+                 [2.2,-1.5],[.2,4.6],[-1.6,-4.7],[-3.7,.1],[3.6,2.6]];
+  players.forEach((p,i) => {
+    p.act=p.dunk=p.buf=p.sbk=p.pre=p.passTo=null;
+    p.A.rim=p.A.fix=null;
+    p.A.an.fall=null;
+    const [x,z]=spots[i];
+    setPos(p,x,z,p===roller?-1.9:1.57);
+  });
+  ball.pos.set(4.65,1.32,-2.6);
+  ball.shot=ball.pass=null;
+  ball.missed=false;
+  ctrl=handler;
+  giveBall(handler,'pass');
+  for(let i=0;i<12;i++)update(1/60);
+  lobReady=true;
+  document.body.classList.add('lobReady','lobPractice');
+  $('lobStart').hidden=false;
+  $('lobReset').hidden=false;
+  updateHUD();
+}

@@ -256,7 +256,7 @@ export function charMaterial(c, o = {}) {
           float throat=neck*smoothstep(1.74,1.856,p.y);
           diffuseColor.rgb*=vec3(1.,.973,.956)-vec3(.035,.095,.119)*elbow;
           diffuseColor.rgb*=1.-.115*hollow-.12*throat;
-          mk.g=.58+.09*elbow;
+          mk.g=.76+.05*elbow;
         } else {
           // A staggered mesh knit and a closer rib on the athletic tape.
           // Fade the weave before the stitches get smaller than a pixel.
@@ -272,7 +272,7 @@ export function charMaterial(c, o = {}) {
         float nape=smoothstep(1.79,1.83,vBP.y*2.14/uJer.x);
         vec3 tone=mix(uBodyTint,uBodyTint*vec3(.845,.822,.808),nape);
         diffuseColor.rgb=mix(diffuseColor.rgb,tone,vPit);
-        mk.g=mix(mk.g,.58,nape*vPit);
+        mk.g=mix(mk.g,.76,nape*vPit);
         diffuseColor.rgb=mix(vec3(.85),diffuseColor.rgb,vSd);
       }
       #else
