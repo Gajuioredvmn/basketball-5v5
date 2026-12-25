@@ -7,6 +7,7 @@ from play import G
 RUN = """([seconds,hz])=>{
  const g=__g,S=g.S;
  let live=0,front=0,close=0,pack=0,trio=0,back=0,dClose=0,drive=0,lane=0,offball=0,rolls=0,cuts=0,screens=0,passes=0;
+ const blockers={};
  let lastScreen,lastCut,lastPass,lastRoll;
  const near=(a,b,r)=>Math.hypot(a.pos.x-b.pos.x,a.pos.z-b.pos.z)<r;
  for(let f=0;f<seconds*hz;f++){
@@ -49,11 +50,15 @@ RUN = """([seconds,hz])=>{
       if(atk.some(q=>{
          if(q===h || q===sc?.screener)return false;
          const dx=q.pos.x-h.pos.x,dz=q.pos.z-h.pos.z,t=(dx*x+dz*z)/d;
-         return t>.2 && t<d && Math.abs(dx*z-dz*x)/d<1.2
+         if(t<=.2 || t>=d || Math.abs(dx*z-dz*x)/d>=1.2)return false;
+         const kind=q.oop?'lob':h.passTo===q?'receive':S.trans?'transition':q.cutting>0?'cut':
+             S.off?.[q.team]?'set':q.action?'action':q.keyT>1.3?'exit':'other';
+         blockers[kind]=(blockers[kind]||0)+1;
+         return true;
       }))lane++;
    }
  }
- return {live,front,pack,trio,close,back,dClose,drive,lane,offball,cuts,screens,rolls,passes,score:S.score,stuck:window.__wd?.length||0};
+ return {live,front,pack,trio,close,back,dClose,drive,lane,blockers,offball,cuts,screens,rolls,passes,score:S.score,stuck:window.__wd?.length||0};
 }"""
 
 

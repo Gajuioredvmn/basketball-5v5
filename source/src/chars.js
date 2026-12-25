@@ -181,18 +181,19 @@ attribute vec4 aPattern;
 #define REST_POS position
 #endif
 uniform float uHeadScale;
-attribute vec4 aDrape; attribute vec4 aCl; varying float vCl; varying float vPit; varying float vSd; varying float vArm; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uBall; uniform vec4 uHem;` + (SH.dbg ? '\nattribute vec3 aDbg; varying vec3 vDbg;' : '');
+attribute vec4 aDrape; attribute vec4 aCl; varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vBend; varying float vLift; uniform vec2 uShoulder; uniform vec4 uJer; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uBall; uniform vec4 uHem;` + (SH.dbg ? '\nattribute vec3 aDbg; varying vec3 vDbg;' : '');
 const FP = `#include <common>
 #ifdef ATELIER
 uniform vec3 uBodyTint;
 #endif
-varying float vCl; varying float vPit; varying float vSd; varying float vArm; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
+varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
   vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv); }`;
 export function charMaterial(c, o = {}) {
   const m = new THREE.MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 }); m.normalScale.set(.9, .9);
+  m.userData.boothSpeech = c.name === 'ca3';
   const ref = c.build?.base || c.jp;
   const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new THREE.Vector4(0, -10, 0, 0) }, uShoulder: { value: new THREE.Vector2(ref[B.LArm*3+1], ref[B.RArm*3+1]) }, uMask: { value: c.msk }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, ref[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 }, uSkin: { value: new THREE.Vector2(...(c.skinUV || [.5, .5])) }, uScC: { value: new THREE.Vector3() }, uScR: { value: new THREE.Vector3(1, 1, 1) }, uScCol: { value: new THREE.Color(0x15100d) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut }; if (o.nk) u.uNk = { value: new THREE.Color(o.nk) }; if (o.legs) { u.uLegY = { value: o.legs[0] }; u.uLegC = { value: new THREE.Color(o.legs[1]) }; }   // legs：[高度, 顏色]＝這個高度以下一律當深色長褲與皮鞋
   if (c.build?.parts) {
@@ -205,6 +206,26 @@ export function charMaterial(c, o = {}) {
     // 臉的打光用「圓順的頭」的法線：貼圖本身已經有五官的明暗，低面數網格上的小凹凸和法線貼圖再打一次光，臉會髒、嘴邊多出一圈紋路。眉毛上面一點到下巴、臉的正面才套用，往耳朵、髮際淡出
     const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
     s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT + '\nvarying vec3 vJaw;' : '')).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FSM).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z;
+      vBend = 0.;
+      vLift = 0.;
+      #ifdef ATELIER
+        // Project the left and right clavicles into the rib cage frame.
+        // A shrug fills in the hollow even with the elbow still down.
+        if(aCl.x>.12 && aCl.x<.4 && position.y>uJer.x*.66) {
+          float sg=sign(position.x);
+          vec3 outer=mat3(getBoneMatrix(sg>0.?6.:10.))*vec3(.998*sg,0.,-.065);
+          vLift=smoothstep(.025,.43,dot(outer,getBoneMatrix(3.)[1].xyz));
+        }
+        if(aCl.w>.05 && aCl.x<.4) {
+          float upper=position.x>0.?7.:11.;
+          // Compare the humerus and radius in the deformed basis. The
+          // bind axes differ by about fifteen degrees even at rest.
+          float sg=sign(position.x);
+          vec3 up=mat3(getBoneMatrix(upper))*vec3(.35*sg,-.935,-.05);
+          vec3 fore=mat3(getBoneMatrix(upper+1.))*vec3(.547*sg,-.827,.131);
+          vBend=aCl.w*(1.-smoothstep(-.32,.925,dot(up,fore)));
+        }
+      #endif
       #ifdef KIT
         transformed.xz += uSway.xz * (aDrape.x + aDrape.y * .65);
         transformed.y += uSway.y * aDrape.x;
@@ -251,11 +272,20 @@ export function charMaterial(c, o = {}) {
           vec3 p=vec3(abs(vBP.x),vBP.y,vBP.z)*(2.14/uJer.x);
           float elbow=exp(-170.*dot(p-vec3(.357,1.416,-.068),p-vec3(.357,1.416,-.068)));
           float neck=1.-smoothstep(.070,.111,p.x);
-          float collar=p.y-.13*p.x-1.718;
+          float collar=p.y-1.713-.174*p.x+.011*exp(-567.*(p.x-.146)*(p.x-.146));
           float hollow=exp(-1420.*(collar-.024)*(collar-.024))*smoothstep(-.016,.029,p.z);
           float throat=neck*smoothstep(1.74,1.856,p.y);
           diffuseColor.rgb*=vec3(1.,.973,.956)-vec3(.035,.095,.119)*elbow;
-          diffuseColor.rgb*=1.-.115*hollow-.12*throat;
+          float front=smoothstep(-.018,.034,p.z);
+          float ridge=exp(-7650.*collar*collar)*smoothstep(.012,.055,p.x)*(1.-smoothstep(.175,.228,p.x));
+          float groove=p.x-.21-.46*(1.69-p.y);
+          float fold=exp(-4110.*groove*groove-174.*(p.y-1.659)*(p.y-1.659));
+          float pitEdge=exp(-960.*(p.x-.198)*(p.x-.198)-305.*(p.y-1.597)*(p.y-1.597));
+          diffuseColor.rgb*=1.-(.157-.103*vLift)*hollow-.104*throat+
+            front*(.092*ridge-.119*fold)-(.058+.043*vLift)*pitEdge;
+          // Faint tendon on the neck. Fade before it meets the jaw.
+          float cord=p.x-.025-.39*(p.y-1.744);
+          diffuseColor.rgb*=1.+.073*front*exp(-4720.*cord*cord-370.*(p.y-1.799)*(p.y-1.799));
           // Pigment varies in bind space. Low-pass the fine texture before
           // the silhouette becomes smaller than one screen pixel.
           float scalePx=max(max(footprint.x,footprint.y),footprint.z);
@@ -268,7 +298,16 @@ export function charMaterial(c, o = {}) {
           float knee=exp(-110.*(p.y-.587)*(p.y-.587));
           diffuseColor.rgb*=1.+.038*pore+vec3(.016,.026,.031)*pigment;
           diffuseColor.rgb*=1.-vec3(.012,.053,.075)*knee;
-          mk.g=.813+.039*elbow+.072*pore+.02*pigment;
+          // The elbow fold closes under flexion. Keep its warmth and
+          // soft shadow tied to the arm, even under a moving arena light.
+          vec3 e=p-vec3(.356,1.414,-.067);
+          float crease=e.y-.26*e.x-.018*e.z;
+          float pit=exp(-2850.*crease*crease-245.*e.x*e.x)*smoothstep(.002,.050,e.z);
+          float joint=exp(-235.*dot(e,e));
+          diffuseColor.rgb*=1.-vBend*joint*(vec3(.155,.19,.21)*pit+vec3(.003,.019,.023));
+          float warmth=sin(38.*p.x+21.*p.z)*sin(9.*p.y-15.*p.x);
+          diffuseColor.rgb*=1.+vec3(.027,.020,.014)*warmth;
+          mk.g=.824+.036*elbow+.070*pore+.02*pigment;
         } else {
           // A staggered mesh knit and a closer rib on the athletic tape.
           // Fade the weave before the stitches get smaller than a pixel.
@@ -323,7 +362,8 @@ export function charMaterial(c, o = {}) {
         float shade=1.-smoothstep(.09,.59,dot(reflectedLight.directDiffuse,vec3(.27,.57,.16)));
         reflectedLight.indirectDiffuse += diffuseColor.rgb *
           (vArm*vec3(.039,.031,.028)+shade*vec3(.031,.019,.015));
-        reflectedLight.directSpecular*=.76;
+        reflectedLight.directSpecular*=.63;
+        reflectedLight.indirectSpecular*=.74;
       }
       #endif`).replace('#include <opaque_fragment>', `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;

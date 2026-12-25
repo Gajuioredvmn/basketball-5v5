@@ -71,6 +71,32 @@ for (const team of [0,1]) {
     assert(u.vx*v.vx<0,'Head-on runners should use opposite shoulders');
     assert(hyp(u.vx,u.vz)<=3.501 && hyp(v.vx,v.vz)<=3.501);
   }
+  // A wing running to the opposite corner must brake before crossing
+  // a downhill drive, including when the driver is coming off the wing.
+  for(const angle of [-.47,0,.47])for(const side of [-1,1]){
+    const ux=s*Math.cos(angle),uz=Math.sin(angle),nx=-side*uz,nz=side*ux;
+    place(h,7*Math.cos(angle),-7*uz,3.5*Math.cos(angle),3.5*uz);
+    place(cutter,11,-6);
+    place(atk[3],11,6);
+    place(atk[4],12,0);
+    place(wing,0,0);
+    wing.pos={x:h.pos.x+4*ux+1.8*nx,z:h.pos.z+4*uz+1.8*nz};
+    let min=Infinity;
+    for(let frame=0;frame<30;frame++){
+      const g=steer(wing,-5*nx,-5*nz);
+      for(const k of ['x','z']){
+        wing.vel[k]+=.18*(g['v'+k]-wing.vel[k]);
+        wing.pos[k]+=wing.vel[k]/30;
+        h.pos[k]+=h.vel[k]/30;
+      }
+      min=Math.min(min,(wing.pos.x-h.pos.x)*nx+(wing.pos.z-h.pos.z)*nz);
+    }
+    assert(min>=1.2,'Wing cut across driver at '+min.toFixed(2)+' m');
+    h.passTo=wing;
+    const receive=steer(wing,-5*nx,-5*nz);
+    assert.equal(receive.tz,2);
+    h.passTo=null;
+  }
   // The primary defender is beaten. A second defender protects the rim
   // and another splits back toward the abandoned assignment.
   place(h,3.4,0,3);

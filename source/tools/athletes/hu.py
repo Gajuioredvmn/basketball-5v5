@@ -138,6 +138,36 @@ def cloth_keys(o,part):
         key.keyframe_insert('value',frame=1)
         drape_keys.append((k,key))
 
+def contour(p,k):
+    # Use player-scale coordinates. Slope from neck to acromion, preserve
+    # the bony corner and carry the pec into the anterior axillary fold.
+    x,y,z=(a/k for a in p)
+    u=abs(x)
+    if y<1.26 or y>1.853 or u<.014:return p
+    face=smooth(-.034,.030,z)
+    if u<.25 and y>1.493:
+        ridge=1.713+.174*u-.011*bell(u,.146,.042)
+        crest=bell(y,ridge,.010)*smooth(.014,.071,u)*smooth(.219,.169,u)
+        hollow=bell(y,ridge+.026,.017)*bell(u,.082,.060)
+        z+=face*(.0048*crest-.0036*hollow)
+        trap=bell(u,.105,.06)*smooth(.056,.086,u)*smooth(1.732,1.79,y)*smooth(1.853,1.814,y)
+        y+=.010*trap*(1-.65*face)
+        z-=.0038*trap*face
+    # Narrow the deltopectoral interval obliquely instead of ringing the arm.
+    t=(u-.24)*1.06+(1.724-y)*2.83
+    out=(u-.24)*.936+(y-1.724)*.351
+    taper=bell(t,.31,.22)*smooth(.005,.065,out)
+    cap=bell(t,.09,.19)*smooth(.016,.072,out)
+    fold=bell(u,.21+.46*(1.69-y),.014)*bell(y,1.659,.063)*face
+    y-=.0062*cap+.0018*taper
+    x-=math.copysign(.0037*cap+.0032*taper,x)
+    z+=.003*bell(u,.19,.037)*bell(y,1.621,.052)*face-.0062*fold
+    if .3<t<1.37 and u>.243:
+        # Preserve the triceps tendon and a small bony elbow point.
+        z+=face*(.0038*bell(t,.60,.15)-.0045*bell(t,.945,.070))
+        z-=.004*bell(t,.999,.105)*smooth(-.077,-.112,z)
+    return [x*k,y*k,z*k]
+
 class Part:
     def __init__(self,name,cat,mat=1):
         self.name=name;self.cat=cat;self.mat=mat;self.v=[];self.faces=[];self.visible=[];self.atlas={}
@@ -174,6 +204,10 @@ class Part:
             self.face(f[::-1] if flip else f,show)
     def finish(self):
         if grade:grade.fit(self)
+        if self.name.startswith('Upper body'):
+            k=(grade.H if grade else meta['H'])/2.14
+            for v in self.v:
+                if v['mat'][0]==64:v['p']=contour(v['p'],k)
         mesh=bpy.data.meshes.new(self.name);mesh.from_pydata([xyz(r['p']) for r in self.v],[],self.faces)
         mesh.update();mesh.calc_loop_triangles()
         o=bpy.data.objects.new(self.name,mesh);self.cat.objects.link(o)
@@ -182,9 +216,18 @@ class Part:
         if self.atlas:
             mask=mesh.attributes.new('Blend to skin','FLOAT','POINT')
             for i,r in enumerate(self.v):mask.data[i].value=r['mat'][1]/255
+        # Average the normals split at texture islands on the palm. Leave
+        # the finger joints and contact vertices in their fitted positions.
+        hand=self.name.startswith('Hands')
+        if hand:
+            normal={}
+            def locus(v):return tuple(round(x,5) for x in v.co)
+            for v in mesh.vertices:
+                key=locus(v)
+                normal[key]=normal.get(key,V())+v.normal
         groups=[o.vertex_groups.new(name=n) for n in names]
         for i,r in enumerate(self.v):
-            r['n']=invxyz(mesh.vertices[i].normal)
+            r['n']=invxyz(normal[locus(mesh.vertices[i])].normalized() if hand else mesh.vertices[i].normal)
             for j,w in zip(r['j'],r['w']):
                 if w:groups[j].add([i],w/255,'REPLACE')
         for face in mesh.polygons:
@@ -266,23 +309,57 @@ for h,sg in enumerate([1,-1]):
     side='L' if h==0 else 'R'
     a=Part(side+' • upper arm + forearm',skin)
     prev=None
-    for t,rx,rz in [(-.24,.012,.013),(-.21,.037,.038),(-.165,.055,.055),(-.11,.068,.068),(-.07,.074,.075),(0,.077,.080),(.095,.076,.082),(.2,.078,.084),(.30,.076,.081),(.39,.069,.074),(.48,.066,.070),(.56,.065,.071),(.65,.062,.069),(.73,.058,.065),(.81,.053,.057),(.9,.05,.054),(.97,.052,.053),(1,.052,.053),(1.05,.053,.052),(1.13,.058,.055),(1.23,.061,.058),(1.33,.058,.055),(1.45,.052,.050),(1.58,.046,.044),(1.7,.041,.04),(1.79,.037,.037),(1.89,.036,.036),(1.96,.034,.035),(2.005,.035,.036),(2.035,.028,.028)]:
+    # Cross-sections along the humerus and radius in the rest pose.
+    # Lateral is measured outwards on both sides. The deltoid insertion
+    # runs obliquely into the lateral septum, not around the whole arm.
+    sections=[(-.24,.012,.013),(-.205,.036,.038),(-.15,.053,.056),
+        (-.084,.066,.070),(0,.073,.077),(.12,.074,.080),(.21,.073,.081),
+        (.30,.070,.078),(.40,.066,.073),(.52,.063,.070),(.62,.061,.067),
+        (.72,.057,.062),(.83,.050,.053),(.93,.049,.050),(1,.051,.052),
+        (1.07,.050,.050),(1.17,.055,.054),(1.26,.056,.055),
+        (1.37,.053,.051),(1.51,.047,.045),(1.65,.041,.039),
+        (1.79,.037,.034),(1.90,.036,.032),(1.96,.035,.032),
+        (2.005,.035,.032),(2.035,.028,.027)]
+    for k in range(70):
+        t=mix(-.24,2.035,k/69)
+        rx,rz=profile(sections,t)
         up=(J[el]-J[sh]).normalized();lo=(J[wr]-J[el]).normalized()
         c=J[sh]+(J[el]-J[sh])*t if t<=1 else J[el]+(J[wr]-J[el])*(t-1)
-        d=up.lerp(lo,smooth(.8,1.2,t)).normalized();r=V((0,0,1)).cross(d).normalized();q=d.cross(r)
+        d=up.lerp(lo,smooth(.78,1.25,t)).normalized()
+        r=V((0,0,1)).cross(d).normalized();q=d.cross(r)
         row=[]
-        for i in range(22):
-            u=2*pi*i/22;f=cos(u);l=sin(u)*sg
-            bulge=.009*bell(t,.56,.17)*max(0,f)**3+.006*bell(t,.43,.2)*max(0,-f)**3
-            # Separate the deltoid insertion from the biceps and brachialis.
-            valley=.004*bell(t,.38+.10*l,.05)*abs(f)
-            sidewall=.004*bell(t,.64,.16)*bell(l,.85,.3)
-            pt=c+r*((rx+sidewall)*sin(u))+q*((rz+bulge-valley)*f)
-            W=blend(sh,blend(el,tw,smooth(1.1,1.84,t)*.84),smooth(.84,1.15,t))
-            W=blend(W,wr,smooth(1.8,2.034,t)*.94)
-            # Draw the medial deltoid into its attachment instead of rotating a rigid cap.
+        for i in range(32):
+            u=2*pi*i/32;f=cos(u);l=sin(u)*sg
+            outer=max(0,l);front=max(0,f);back=max(0,-f)
+            # Three bellies fan out from the acromion. Keep the interval
+            # between deltoid and pec, and the groove above the biceps.
+            form=.004*bell(t,.19,.198)*outer**2
+            form+=.0038*bell(t,.18,.18)*front**3
+            form-=.003*bell(t,.23,.18)*bell(l,.62,.21)*front
+            form-=.003*bell(t,.365+.112*l,.082)*abs(f)
+            form+=.010*bell(t,.576,.178)*front**4
+            form+=.0064*bell(t,.504+.10*l,.245)*back**3
+            form-=.0031*bell(t,.56,.155)*bell(f,.36,.23)*outer
+            form+=.004*bell(t,.714,.126)*outer**3
+            # Brachioradialis crosses the lateral elbow, then narrows
+            # towards the thumb. Leave a shallow cubital fossa anteriorly.
+            form+=.0065*bell(t,1.17,.24)*bell(f,.30+.61*(t-1),.42)*outer
+            form-=.0045*bell(t,.951,.080)*front**3
+            form+=.0058*bell(t,1.016,.064)*back**5
+            form+=.004*bell(t,.984,.058)*abs(l)**6
+            form+=.005*bell(t,1.25,.165)*max(0,-l)**3
+            form+=.0028*bell(t,1.40,.211)*back**3
+            form+=.0016*bell(t,1.68,.24)*cos(5*u-2.7*t)*abs(f)
+            pt=c+r*((rx+form)*sin(u))+q*((rz+form)*f)
+            # Broader bend on the outside of the elbow, faster transfer on
+            # the crease. Avoid a hard hinge or a full twist at the cuff.
+            hinge=smooth(.80+.053*f,1.2-.053*f,t)
+            W=blend(sh,blend(el,tw,smooth(1.04,1.80,t)*.94),hinge)
+            W=blend(W,wr,smooth(1.815,2.022,t)*.92)
             W=blend(W,sh-1,.46*smooth(.21,-.22,t)*smooth(.45,-.77,l))
-            row.append(a.add(pt,W,ao=.985-.13*bell(t,.32,.22)*max(0,-l)-.075*bell(t,.9,.07)*max(0,f)-.10*bell(t,.4,.12)*max(0,-f),arm=1))
+            ao=.976-.09*bell(t,.32,.22)*max(0,-l)-.115*bell(t,.95,.075)*front
+            ao-=.053*bell(t,.38+.095*l,.075)*abs(f)+.046*bell(t,.57,.16)*back
+            row.append(a.add(pt,W,ao=ao,arm=1))
         if prev:a.link(prev,row,flip=True)
         else:a.face(row)
         prev=row
@@ -302,12 +379,19 @@ for h,sg in enumerate([1,-1]):
     volumes.append(a)
     a=Part(side+' • athletic tape',cloth,5);prev=None
     d=(J[wr]-J[el]).normalized();r=V((0,0,1)).cross(d).normalized();q=d.cross(r)
-    for t,rad in [(-.045,.037),(-.043,.042),(-.038,.042),(-.034,.041),(-.01,.041),(-.006,.042),(.008,.042),(.012,.039)]:
+    # A fitted terry cuff rests proximal to the palm. Keep its rim on
+    # the forearm instead of shearing it with wrist flexion.
+    for t,rad in [(-.063,.038),(-.062,.042),(-.060,.043),(-.057,.043),
+                  (-.054,.042),(-.033,.041),(-.021,.041),(-.018,.042),
+                  (-.015,.042),(-.013,.040),(-.012,.035)]:
         row=[]
-        for i in range(24):
-            u=pi*i/12
-            W=blend(tw,wr,smooth(-.065,.026,t))
-            row.append(a.add(J[wr]+d*t+r*(rad*sin(u))+q*(rad*cos(u)),W,ao=.85 if t<-.034 else .98))
+        for i in range(32):
+            u=pi*i/16
+            W=blend(tw,wr,.16+.29*smooth(-.062,-.012,t))
+            a0=t+.007+.0011*sin(3*u+1)
+            rad0=rad+.0015*smooth(-.05,-.01,t)
+            row.append(a.add(J[wr]+d*a0+r*(rad0*sin(u))+q*(.935*rad0*cos(u)),W,
+                             ao=.86 if t<-.055 or t>-.021 else .97))
         if prev:a.link(prev,row,flip=True)
         prev=row
     a.finish()
@@ -355,13 +439,13 @@ def unify(pieces):
     bm.to_mesh(m);bm.free()
     ob=bpy.data.objects.new('Sculpt',m);skin.objects.link(ob)
     bpy.context.view_layer.objects.active=ob;ob.select_set(True)
-    m.remesh_voxel_size=.0068
+    m.remesh_voxel_size=.0055
     bpy.ops.object.voxel_remesh()
     mod=ob.modifiers.new('Smooth transitions','SMOOTH')
     mod.factor=.80;mod.iterations=4
     bpy.ops.object.modifier_apply(modifier=mod.name)
     mod=ob.modifiers.new('Game density','DECIMATE')
-    mod.ratio=min(1,7900/len(ob.data.vertices))
+    mod.ratio=min(1,12100/len(ob.data.vertices))
     bpy.ops.object.modifier_apply(modifier=mod.name)
     m=ob.data
     bm=bmesh.new();bm.from_mesh(m)
@@ -401,22 +485,26 @@ def unify(pieces):
             helper=44+3*side
             dist=(V((x,y,z))-J[sh]).dot((J[sh+1]-J[sh]).normalized())
             axilla=smooth(1.71,1.58,y)
-            u=smooth(mix(.15,.196,axilla),mix(.296,.229,axilla),abs(x))
+            u=smooth(mix(.146,.175,axilla),mix(.306,.268,axilla),abs(x))
             # Retain the acromion with the collar during full elevation.
-            u=mix(u,smooth(.165,.335,abs(x)),smooth(1.686,1.79,y))
+            u=mix(u,smooth(.155,.322,abs(x)),smooth(1.686,1.79,y))
+            # Blend along the humerus as well as across the clavicle.
+            # Otherwise elbow elevation leaves a ridge on the inner arm.
+            shaft=smooth(.036,.178,dist)*smooth(.198,.245,abs(x))
+            u+=shaft*(1-u)
             mid=2*u*(1-u)
             target=blend(3,sh-1,smooth(.08,.212,abs(x))*smooth(1.528,1.716,y))
             target={j:t*(1-u)**2 for j,t in target.items()}
             pit=.53*smooth(1.72,1.602,y)*smooth(.118,.022,abs(z+.054))
             target[helper]=mid*(1-pit)
             target[50+side]=mid*pit
-            twist=smooth(-.019,.316,dist)
+            twist=smooth(.045,.327,dist)
             target[helper+1]=u*u*max(0,1-2*twist)
             target[helper+2]=u*u*(1-abs(1-2*twist))
             target[sh]=u*u*max(0,2*twist-1)
-            amount=smooth(.115,.15,abs(x))*smooth(1.43,1.49,y)
-            if abs(x)<.207 and y<1.593:
-                target=blend(spine(y),target,smooth(1.536,1.593,y))
+            amount=smooth(.115,.15,abs(x))*smooth(1.454,1.522,y)
+            if y<1.603:
+                target=blend(spine(y),target,max(smooth(.192,.234,abs(x)),smooth(1.536,1.603,y)))
             for j in set(target)|set(W):
                 if j>=0:W[j]=mix(W.get(j,0),target.get(j,0),amount)
         ao=W.pop(-2);arm=W.pop(-3)
@@ -430,12 +518,12 @@ def unify(pieces):
         a.add((x,y,z),W,ao=ao,arm=arm)
     # Diffuse along the surface only. Vertices across the axillary gap are
     # neighbours in space but must never share upper-arm weights.
-    for _ in range(3):
+    for _ in range(7):
         prev=a.v
         new=[]
         for i,v in enumerate(prev):
             x,y,z=v['p']
-            f=smooth(1.43,1.54,y)*smooth(.102,.174,abs(x))
+            f=smooth(1.402,1.532,y)*smooth(.102,.174,abs(x))
             if f<.01:new.append(v);continue
             W=defaultdict(float)
             for j in [i,*adj[i]]:

@@ -1,6 +1,6 @@
 import {unfoldElbow,clearKit} from './body-motion.js';
 // 球員演出層：持球／運球的球路、手臂 IK、手指、視線，疊在動作核心之上
-import { overheadPole } from './arm-motion.js';
+import { overheadPole, gatherGuide } from './arm-motion.js';
 import { BOARD_X, RIM_H, RIM_R } from "./const.js";
 import { B, clamp, lerp, smooth, wrap, damp, qmul, qinvmul, qrot, qnorm, qnlerp, qbetween } from './skel.js';
 import { buildShape, pushOut, depth, limitWrist, conform, TORSO_, LEGS_ } from './shape.js'; import { Body } from './chars.js'; import { Animator } from './animator.js';
@@ -550,6 +550,7 @@ export class Actor {
       const amount=reset ? 0 : !dunk || dunk.two || h===dunk.hand ? 1-lock : 1;
       if(amount>.99 && !this.fold && !this.seat){
         const held=this.last[h][6]>.3 || this.rw[h]>.4;
+        if(gatherGuide(this,h))changed=true;
         if(clearKit(this,h,held))changed=true;
       }
       if(unfoldElbow(body,h))changed=true;
@@ -666,6 +667,29 @@ export class Actor {
   // attaching the head. Express these rotations relative to the upper chest.
   steadyGaze(dt,fresh) {
     const {body}=this,{P,D}=body;
+    if(this.landingSight){
+      // At high yaw, flexion brings the chin down onto the raised strap.
+      // Measure against the actual chest, accounting for different bind axes.
+      const {Ai}=body.c;
+      qmul(T,0,D,B.UpperChest*4,Ai,B.UpperChest*4);
+      qmul(T,4,D,B.Head*4,Ai,B.Head*4);
+      qinvmul(T,8,T,0,T,4);
+      qrot(T,12,T,8,0,0,1);
+      const yaw=Math.atan2(T[12],T[14]);
+      const drop=Math.asin(clamp(-T[13],-1,1));
+      const lift=Math.max(0,drop-.16)*smooth(.62,1.18,Math.abs(yaw))*this.landingSight;
+      if(lift>0){
+        qrot(T,4,T,0,Math.cos(yaw),0,-Math.sin(yaw));
+        // Share rotation between the upper neck and head, leaving the
+        // arms and grip targets alone. The gaze filter below eases release.
+        for(const j of [B.Head,B.Neck]){
+          const a=-lift*(j===B.Head?.5:.18),s=Math.sin(a);
+          T[0]=T[4]*s;T[1]=T[5]*s;T[2]=T[6]*s;T[3]=Math.cos(a);
+          qmul(T,8,T,0,D,j*4);
+          D.set(T.subarray(8,12),j*4);
+        }
+      }
+    }
     const state=this.cervical || (this.cervical=new Float32Array(8));
     const reset=fresh || !this.hasGaze || dt>.08;
     for(let i=0;i<2;i++){
