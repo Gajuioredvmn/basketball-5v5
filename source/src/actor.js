@@ -248,11 +248,11 @@ export class Actor {
     if (!W) return; const l = Math.hypot(X, Y, Z) / W, recv = smooth(0, .10, this.receiveT), g = fu * lerp(smooth(.02, .15, this.hq), .72, recv) * Math.min(1, lerp(.15, .085, recv) / (l || 1)) / W; sh[0] = X * g; sh[1] = Math.max(BR, bl.y + Y * g) - bl.y; sh[2] = Z * g; bl.x += sh[0]; bl.y += sh[1]; bl.z += sh[2];
   }
   // 手指彎曲後量實際蒙皮的表面，out 是最近的指掌頂點指向球心的向量。
-  handContact(h, out) {
+  handContact(h, out, offsets=null) {
     const { body, bl, S } = this, M = body.sk.data;
     const { position, skinIndex, skinWeight } = body.c.geo0.attributes;
     const pos = position.array, joints = skinIndex.array, weights = skinWeight.array;
-    let best = Infinity;
+    let best = Infinity, count=0;
     for (const i of S.hand[h].surface) {
       const a = pos[i*3], b = pos[i*3+1], c = pos[i*3+2];
       let x = 0, y = 0, z = 0, w = 0;
@@ -265,10 +265,66 @@ export class Actor {
         w += q;
       }
       x = bl.x-x/w; y = bl.y-y/w; z = bl.z-z/w;
+      if(offsets){offsets[count++]=x;offsets[count++]=y;offsets[count++]=z}
       const d = x*x+y*y+z*z;
       if (d < best) { best = d; out[0] = x; out[1] = y; out[2] = z; }
     }
     return Math.sqrt(best);
+  }
+  // 換手時球可能被夾在兩掌之間，移動球心會讓另一隻手陷進去。
+  // 先在手臂座標內反向旋轉球心試算，找到容得下球的方向後才轉動整條手臂。
+  clearLayupHand(h,p) {
+    const {body,bl}=this, P=body.P, k=(h?B.RArm:B.LArm)*3;
+    const x=bl.x-P[k],y=bl.y-P[k+1],z=bl.z-P[k+2],len=Math.hypot(x,y,z);
+    const wx=bl.x-P[k+6],wy=bl.y-P[k+7],wz=bl.z-P[k+8];
+    if(len<.1 || wx*wx+wy*wy+wz*wz>.36*.36)return false;
+    const size=this.S.hand[h].surface.length*3;
+    if(!this.contactOffsets || this.contactOffsets.length<size)this.contactOffsets=new Float32Array(size);
+    const points=this.contactOffsets;
+    const start=this.handContact(h,p,points);
+    if(start>=BR-.012)return false;
+    // 基底沿手腕往球心的切線。試算時保留骨長、屈肘角及腕關節的相對旋轉。
+    const a=x/len,b=y/len,c=z/len,d=a*wx+b*wy+c*wz;
+    let u=wx-a*d,v=wy-b*d,w=wz-c*d;
+    const n=Math.hypot(u,v,w);
+    if(n<1e-6)return false;
+    u/=n;v/=n;w/=n;
+    const i=b*w-c*v,j=c*u-a*w,kz=a*v-b*u;
+    const gap=(dx,dy,dz,min)=>{
+      let r=Infinity;
+      for(let l=0;l<size;l+=3){
+        const X=points[l]+dx,Y=points[l+1]+dy,Z=points[l+2]+dz;
+        r=Math.min(r,X*X+Y*Y+Z*Z);
+        if(r<min)break;
+      }
+      return r;
+    };
+    // 小於一公分的餘量由既有的球面接觸著色器處理。
+    const target=(BR-.009)**2;
+    let best=start*start,angle=0,tx=0,ty=0,tz=0;
+    search: for(const t of [.015,.03,.05,.07,.092,.12,.15,.18,.22,.26,.30,.335,.37,.40]){
+      const cr=Math.cos(t)-1,sr=len*Math.sin(t);
+      for(let sector=0;sector<24;sector++){
+        const phi=(sector%2?-1:1)*Math.ceil(sector/2)*Math.PI/12;
+        const cs=Math.cos(phi),sn=Math.sin(phi);
+        const fx=u*cs+i*sn,fy=v*cs+j*sn,fz=w*cs+kz*sn;
+        const dist=gap(x*cr+fx*sr,y*cr+fy*sr,z*cr+fz*sr,best);
+        if(dist<=best)continue;
+        best=dist;angle=t;tx=fx;ty=fy;tz=fz;
+        if(best>=target)break search;
+      }
+    }
+    if(best>=target){
+      let lo=0;
+      for(let it=0;it<6;it++){
+        const t=(lo+angle)*.5,cr=Math.cos(t)-1,sr=len*Math.sin(t);
+        if(gap(x*cr+tx*sr,y*cr+ty*sr,z*cr+tz*sr,target)>=target)angle=t;
+        else lo=t;
+      }
+    }
+    if(!angle)return false;
+    this.turnArm(h,(ty*c-tz*b)*angle,(tz*a-tx*c)*angle,(tx*b-ty*a)*angle);
+    return true;
   }
   // 扣球時球路已固定。用手臂繞肩膀的微量轉動消除指掌最後的間隙，肘角和手腕角保持不變。
   closeDunkGrip() {
@@ -324,6 +380,8 @@ export class Actor {
     bl.x=p[0]; bl.y=Math.max(BR,p[1]); bl.z=p[2];
     act.bx=bl.x-P[k];act.by=bl.y-P[k+1];act.bz=bl.z-P[k+2];
     act.carrySide=transfer?null:h;
+    const left=this.clearLayupHand(0,p),right=this.clearLayupHand(1,p);
+    if(left || right)body.skin();
   }
   contactBall() {
     const {body,bl,S}=this, P=body.P;
