@@ -2682,7 +2682,8 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   // 先解抓框接觸，再記錄實際的肘腕方向。鬆手的第一步不可沿用未解算的手臂。
   const grip=p.dunk?.grip && (!p.dunk.releasedGrip || !!p.unhook);
   A.update(dt,grip);
-  if (grip) A.finishAtRim(p.dunk, p.unhook?.t);
+  // update 的動作結束回呼可能在這一格已清掉空接灌籃。仍要更新手臂歷史。
+  if (grip && p.dunk?.grip) A.finishAtRim(p.dunk, p.unhook?.t);
   if(A.rim || grip) A.steadyArms(dt,p.dunk,p.unhook?.t);
   p.pos.set(A.an.root.x, 0, A.an.root.z); p.facing = A.an.root.yaw; if (A.an.act) p.vel.set(A.an.vx, 0, A.an.vz); else p.vel.set(A.an.sim.vx, 0, A.an.sim.vz); p.jy = A.an.airH + (A.an.pin ? Math.max(0, A.an.pin.y - A.k) : 0);
   swayKit(p, dt);
