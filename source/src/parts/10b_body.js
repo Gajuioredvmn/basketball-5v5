@@ -43,6 +43,9 @@ function bodies(dt) {
     // 隊友碰到持球的人：隊友讓開（正在幫他擋人的除外——那是他要貼著肩膀繞過去的）
     if (a.team === b.team && !pa && !pb) { if (a === ball.holder && !b.screening) wa = Math.min(wa, 0.15); else if (b === ball.holder && !a.screening) wa = Math.max(wa, 0.85); }
     const va = (a.vel.x * nx + a.vel.z * nz), vb = -(b.vel.x * nx + b.vel.z * nz), cl = Math.max(0, va) + Math.max(0, vb), ov = Math.min(pen, (2.2 + Math.min(5, pen * 24) + cl * 0.35) * dt); separateBody(a, -nx * ov * wa, -nz * ov * wa); separateBody(b, nx * ov * (1 - wa), nz * ov * (1 - wa)); a.A.an.pushT = b.A.an.pushT = 0.12;
+    const closing=va+vb;
+    absorbContact(a.A.an,b.A.an,-nx,-nz,closing,wa);
+    absorbContact(b.A.an,a.A.an, nx, nz,closing,1-wa);
     // 往對方衝的速度被身體擋掉
     for (const [p, v, s] of [[a, va, 1], [b, vb, -1]]) if (v > 0 && !p.A.an.act) { const m = p.A.an.sim, c = v * (p.screening ? 0.2 : 0.55) * Math.min(1, dt * 20); m.vx -= nx * s * c; m.vz -= nz * s * c; }
     for (const [p, v, s] of [[a, va, 1], [b, vb, -1]]) { const A = p.A.an.act; if (A && A.tgt && A.tgt.x != null && p.action !== 'dunk' && p.action !== 'pickup') { A.tgt.x -= nx * s * ov * 0.6; A.tgt.z -= nz * s * ov * 0.6; } }

@@ -78,8 +78,10 @@ export class Actor {
     const an = this.an, b = this.body, bl = this.bl, fresh = an.fresh, hx = b.P[0], hy = b.P[1], hz = b.P[2]; an.bq = bl.on && bl.m === 'drib' ? bl : null; an.update(dt); b.rhythm(dt, fresh); for (let h = 0; h < 2; h++) if (!this.reach[h] && this.rw[h] > .02) { const p = this.rp[h]; p[0] += b.P[0] - hx; p[1] += (b.P[1] - hy) * .9; p[2] += b.P[2] - hz; } if (this.seat || this.sl > .002) this.leanOn(dt); this.headLook(dt); if (!window.NOJT) this.neckLimit(); if (b.c.build?.parts) {
       this.steadyGaze(dt,fresh);
       // A rail contact has its own two-arm reach, including scapular lift.
-      if (this.rim?.two) this.squareFinish(this.rim.square ?? 1);
-      else if (!this.rim && !finish) this.easeShrug();
+      if (this.rim || finish) {
+        this.shoulders=null;
+        if(this.rim?.two)this.squareFinish(this.rim.square ?? 1);
+      } else this.shoulderRhythm(dt,fresh);
     }
     this.fp[0] = this.fp[1] = null; this.gr = [0, 0]; this.poleRaw();
     const w6a = this.last[0][6], w6b = this.last[1][6], w7a = this.last[0][7], w7b = this.last[1][7]; this.last[0][6] = this.last[1][6] = 0; this.last[0][7] = this.last[1][7] = 0; if (this.snapT > 0) this.snapT -= dt; this.gn[0] = this.gn[1] = 0; this.dt_ = dt; this.fr_ = fresh; this.hf[0] = this.hf[1] = 0;
@@ -932,37 +934,49 @@ export class Actor {
       if (c) { if (a === a) a += c; const cs = Math.cos(c), sn = Math.sin(c), cx = lvy*lpz - lvz*lpy, cy = lvz*lpx - lvx*lpz, cz = lvx*lpy - lvy*lpx; lpx = lpx*cs + cx*sn; lpy = lpy*cs + cy*sn; lpz = lpz*cs + cz*sn; }
       ST[o] = a; ST[o+1] = cR; ST[o+2] = cA; ST[o+3] = lvx; ST[o+4] = lvy; ST[o+5] = lvz; ST[o+6] = lpx; ST[o+7] = lpy; ST[o+8] = lpz; } }
   // Measure clavicle elevation against the moving ribs, not the floor.
-  // Keep the captured reach, but spend elbow extension before shrugging
-  // the shoulder all the way up to the ear on a bent-arm gather.
-  easeShrug() {
+  // Read arm elevation and forward reach in the moving ribcage frame.
+  // Rotate the clavicle before solving the elbow. A bent forearm alone
+  // shouldn't drive a shrug, and reaching out isn't the same as lifting.
+  shoulderRhythm(dt,fresh) {
     const {D,P,c}=this.body,ch=B.UpperChest*4;
+    const prev=this.shoulders;
+    const state=prev || (this.shoulders=new Float64Array(4));
     qmul(T,0,D,ch,c.Ai,ch);
-    qrot(T,4,T,0,0,1,0);
-    const ux=T[4],uy=T[5],uz=T[6];
-    for(let side=0;side<2;side++){
-      const j=side?B.RShoulder:B.LShoulder,cl=j*3,s=cl+3,w=s+6;
-      const x=P[s]-P[cl],y=P[s+1]-P[cl+1],z=P[s+2]-P[cl+2];
-      const height=x*ux+y*uy+z*uz;
-      if(height<=0)continue;
-      const angle=Math.asin(clamp(height/(Math.hypot(x,y,z)||1)));
-      if(angle<=.26)continue;
-      const lift=((P[w]-P[s])*ux+(P[w+1]-P[s+1])*uy+(P[w+2]-P[s+2])*uz)/(this.aA+this.aB);
-      const start=.26+.14*smooth(.15,.96,lift);
-      if(angle<=start)continue;
-      const drop=angle-start-.20*(1-Math.exp((start-angle)/.20));
-      if(drop<.0001)continue;
-      const ax=uy*z-uz*y,ay=uz*x-ux*z,az=ux*y-uy*x,l=Math.hypot(ax,ay,az);
-      if(l<1e-6)continue;
-      qaxis(T,0,ax/l,ay/l,az/l,drop);
-      qmul(D,j*4,T,0,D,j*4);
-      qrot(T,4,T,0,x,y,z);
-      const wx=P[w],wy=P[w+1],wz=P[w+2];
-      for(let i=0;i<3;i++){
-        const delta=P[cl+i]+T[4+i]-P[s+i];
-        P[s+i]+=delta;P[s+3+i]+=delta;P[w+i]+=delta;
+    qrot(T,4,T,0,0,1,0);qrot(T,8,T,0,0,0,1);qrot(T,12,T,0,1,0,0);
+    const ux=T[4],uy=T[5],uz=T[6],fx=T[8],fy=T[9],fz=T[10],lx=T[12],ly=T[13],lz=T[14];
+    for(let h=0;h<2;h++){
+      const j=h?B.RShoulder:B.LShoulder,cl=j*3,s=cl+3,w=s+6,side=h?-1:1;
+      const x=P[s]-P[cl],y=P[s+1]-P[cl+1],z=P[s+2]-P[cl+2],len=Math.hypot(x,y,z);
+      const elev=Math.asin(clamp((x*ux+y*uy+z*uz)/len,-1,1));
+      const forward=Math.atan2(x*fx+y*fy+z*fz,side*(x*lx+y*ly+z*lz));
+      const ex=P[s+3]-P[s],ey=P[s+4]-P[s+1],ez=P[s+5]-P[s+2];
+      const wx=P[w],wy=P[w+1],wz=P[w+2],reach=this.reach[h];
+      const follow=reach?clamp(reach.w)*.65:0;
+      const dx=wx-P[s]+(follow?(reach.x-wx)*follow:0);
+      const dy=wy-P[s+1]+(follow?(reach.y-wy)*follow:0);
+      const dz=wz-P[s+2]+(follow?(reach.z-wz)*follow:0);
+      const length=this.aA+this.aB;
+      const up=(dx*ux+dy*uy+dz*uz)/length;
+      const arm=(ex*ux+ey*uy+ez*uz)/this.aA;
+      const raise=smooth(-.82,.9,.72*arm+.28*up);
+      const extend=clamp(.58*(ex*fx+ey*fy+ez*fz)/this.aA+.42*(dx*fx+dy*fy+dz*fz)/length,-1,1);
+      // Keep captured asymmetry. The shoulder blade glides around the
+      // chest on a reach and returns a little more slowly on the way down.
+      const start=.26+.14*smooth(.15,.96,up);
+      const limited=elev>start?start+.20*(1-Math.exp((start-elev)/.20)):elev;
+      const lift=limited+clamp((.38*raise-limited)*.38,-.092,.135);
+      const glide=forward+clamp((.34*extend-forward)*.34,-.12,.14);
+      const i=h*2,reset=fresh||!prev||dt<=0||dt>.08;
+      const a=state[i]=reset?lift:lerp(state[i],lift,1-Math.exp(-dt*(lift>state[i]?34:23)));
+      const r=state[i+1]=reset?glide:lerp(state[i+1],glide,1-Math.exp(-dt*29));
+      const ca=Math.cos(a),u=len*Math.sin(a),f=len*ca*Math.sin(r),l=side*len*ca*Math.cos(r);
+      const tx=u*ux+f*fx+l*lx,ty=u*uy+f*fy+l*ly,tz=u*uz+f*fz+l*lz;
+      qbetween(T,0,x,y,z,tx,ty,tz);
+      qmul(D,4*j,T,0,D,4*j);
+      for(let bone=s;bone<=w;bone+=3){
+        P[bone]+=tx-x;P[bone+1]+=ty-y;P[bone+2]+=tz-z;
       }
-      // Transport the elbow plane with the reach, retaining hand rotation.
-      this.armIK(side,wx,wy,wz,1,0,.999);
+      this.armIK(h,wx,wy,wz,1,0,.999);
     }
   }
   // Let the eyes take the last part of an overhead look. The captured

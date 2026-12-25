@@ -97,6 +97,7 @@ function jumpShot(p, fade, turn, pullUp = false) {
     if (k === 'land') { A.push = null; p.landT = 0.2; }
   }, end: () => { p.sh = null; } });
   A.pullUp = tag === 'p';
+  if (A.pullUp || tag === 'l' || tag === 'r') A.gatherVelocity = {x:p.vel.x,z:p.vel.z};
   A.fadeAway = tag === 'f' && isUser(p);
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
   const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh.win / p.sh.T); notifyShot(p); if (S.phase === 'live') pbpShotUp(p, three);
@@ -161,7 +162,9 @@ function startShot(p, read = shotRead(p)) {
   if (p.A.bl.fly) {
     const drive = !p.post && (!read || read==='spin' || read==='float') &&
       distB(p)<5.7 && p.vel.dot(toRim(p))>Math.max(1.6,speedOf(p)*.62);
-    p.queue = { fn: () => startShot(p, read), read, drive, t: p.post ? .42 : .24, age:0, shot:true };
+    // Keep the speed at the button press, before waiting for the bounce.
+    const approachVelocity=read==='pull'?{x:p.vel.x,z:p.vel.z}:null;
+    p.queue = { fn: () => startShot(p, read), read, drive, approachVelocity, t: p.post ? .42 : .24, age:0, shot:true };
     return;
   } // 球還在地上彈：等球回到手上再收球出手
   const d = distB(p), [nd0, cd] = nearestOpp(p), bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), v = speedOf(p), toward = p.vel.x * B.x + p.vel.z * B.z;
@@ -250,6 +253,7 @@ function requestClutch(p) {
 }
 function resumeGather(p, q) {
   q.fn();
+  if (q.approachVelocity && p.act?.pullUp) p.act.gatherVelocity=q.approachVelocity;
   if (!q.clutch) return;
   if (p.action === 'layup' && p.act) p.act.clutch = true;
   else if (p.appr && p.lupick) p.appr.clutch = true;

@@ -133,6 +133,42 @@ export function finishLeg(body,h,state,dt,track) {
   return Math.max(0,body.c.jp[foot+1]-P[foot+1]+.032*swing,body.c.jp[foot+4]-P[foot+4]+.032*swing);
 }
 
+// Limiting the ankle and knee after IK can displace a loaded sole by
+// a few millimetres. Keep its contact point across ticks. Rotate the
+// entire leg about the hip so all joint angles and lengths survive.
+export function steadySole(anim,h,dt) {
+  const {P,D,c}=anim.b,F=anim.feet[h],k=anim.k;
+  const hip=h?B.RUpLeg:B.LUpLeg,i=hip*3,foot=i+6,toe=i+9;
+  const toeHeight=P[toe+1]-c.jp[toe+1],heelHeight=P[foot+1]-c.jp[foot+1];
+  const loaded=F.lock && !F.st && !anim.act?.air && !anim.pin && !anim.fall &&
+    (anim.load?.brake>.045 || anim.hit || anim.act?.gatherVelocity) &&
+    Math.min(toeHeight,heelHeight)<.035*k && dt>0 && dt<=.08;
+  let anchor=F.sole;
+  if(!anchor){
+    if(!loaded)return 0;
+    anchor=F.sole={x:P[toe],z:P[toe+2],dx:0,dz:0};
+  }
+  const dx=anchor.x-P[toe],dz=anchor.z-P[toe+2],len=Math.hypot(dx,dz);
+  if(loaded && len<.025*k){
+    const scale=Math.min(.99,.015*k/(len||1));
+    anchor.dx=dx*scale;anchor.dz=dz*scale;
+  }else{
+    const retain=Math.exp(-dt*42);
+    anchor.dx*=retain;anchor.dz*=retain;
+    if(Math.abs(anchor.dx)+Math.abs(anchor.dz)<.0001){F.sole=null;return 0;}
+  }
+  const x=P[toe]-P[i],y=P[toe+1]-P[i+1],z=P[toe+2]-P[i+2];
+  const u=x+anchor.dx,v=z+anchor.dz,yy=y*y+x*x+z*z-u*u-v*v;
+  if(y>-.34*k || yy<.09*k*k){F.sole=null;return 0;}
+  qbetween(t,0,x,y,z,u,-Math.sqrt(yy),v);
+  for(let j=hip;j<=hip+3;j++){
+    qmul(D,j*4,t,0,D,j*4);
+    if(j>hip)child(anim.b,j);
+  }
+  anchor.x=P[toe];anchor.z=P[toe+2];
+  return Math.max(0,c.jp[foot+1]-P[foot+1],c.jp[toe+1]-P[toe+1]);
+}
+
 // When a catch folds the forearm back onto the upper arm, open both
 // segments around the bend axis. Keep the palm facing the same direction.
 export function unfoldElbow(body,h){
@@ -225,6 +261,103 @@ export function clearKit(actor,h,held){
   return true;
 }
 
+// Only a new closing impulse excites the body. Resting contact or two
+// players running together must not act like a fresh hit every frame.
+export function absorbContact(anim,other,nx,nz,closing,share) {
+  if(anim.pin || anim.hipY || anim.fall || !anim.b.c.build?.parts)return;
+  const pairs=anim.contacts || (anim.contacts=new WeakMap());
+  let pair=pairs.get(other);
+  if(!pair){pair={t:-1,peak:0};pairs.set(other,pair);}
+  if(anim.t-pair.t>.115)pair.peak=0;
+  pair.t=anim.t;
+  const strength=smooth(.65,5.3,closing);
+  const add=(strength-pair.peak)*(.25+.75*smooth(0,.84,share));
+  pair.peak=Math.max(strength,pair.peak);
+  if(add<=0)return;
+  const hit=anim.hit || (anim.hit={x:0,z:0,vx:0,vz:0,step:false});
+  const force=add*(anim.act?.air ? .28 : anim.act ? .55 : 1);
+  hit.vx+=nx*force*30; hit.vz+=nz*force*30;
+  const scale=30/Math.max(30,Math.hypot(hit.vx,hit.vz));
+  hit.vx*=scale; hit.vz*=scale;
+  if(force>.46)hit.step=true;
+}
+
+// Exact damped oscillator in court space. The peak follows contact by
+// ~84 ms, with a small counter-movement before the chest settles.
+function recover(anim,dt) {
+  const h=anim.hit;
+  const e=Math.exp(-9*dt),s=Math.sin(10*dt)/10,c=Math.cos(10*dt);
+  const x=h.x,z=h.z;
+  h.x=e*((c+9*s)*x+s*h.vx);
+  h.z=e*((c+9*s)*z+s*h.vz);
+  h.vx=e*((c-9*s)*h.vx-181*s*x);
+  h.vz=e*((c-9*s)*h.vz-181*s*z);
+  const m=Math.hypot(h.x,h.z);
+  if(m<.001 && Math.hypot(h.vx,h.vz)<.015){anim.hit=null;return;}
+  if(!h.step || m<.16)return;
+  h.step=false;
+  // A strong blow against a set stance can open the base. Let the
+  // regular step solver handle lift, separation, swing and replant.
+  const [l,r]=anim.feet;
+  if(anim.act || anim.pvOn || anim.over || !l.lock || !r.lock ||
+     Math.hypot(anim.sim.vx,anim.sim.vz)>1.8)return;
+  const dx=h.x/m,dz=h.z/m,k=anim.k;
+  const spread=(l.lx-r.lx)*dx+(l.lz-r.lz)*dz;
+  const foot=spread>0?l:r;
+  const amount=clamp(.19*k-.26*Math.abs(spread),0,.14*k);
+  if(amount<.045*k)return;
+  foot.lock=false;
+  foot.st={x:foot.lx,z:foot.lz,t:0,T:.18,h:.054*k,catchX:dx*amount,catchZ:dz*amount};
+}
+
+// Score the two soles using the last solved pose and the incoming tags.
+// A foot in swing cannot support a cut just because it is farther ahead.
+function planted(anim,h) {
+  const F=anim.feet[h],{P,c}=anim.b,i=(h?B.RFoot:B.LFoot)*3;
+  if(F.st || !(F.lock || (h?anim.a.c1:anim.a.c0)))return 0;
+  const height=Math.min(P[i+1]-c.ankleY,P[i+4]-c.toeY)/anim.k;
+  return (F.lock?1:.55)*(1-smooth(.012,.085,height));
+}
+
+function transfer(anim,dt,stop) {
+  const {b,sim,act,k,hit}=anim,P=b.P;
+  const load=anim.load || (anim.load={brake:0,left:.5,x:0,z:0,pending:0});
+  const shot=act?.gatherVelocity;
+  const vx=shot?shot.x:sim.vx,vz=shot?shot.z:sim.vz;
+  const speed=Math.hypot(vx,vz),den=Math.max(.5,speed);
+  let demand=stop*smooth(.45,2.8,speed);
+  if(shot && act.ev.off!=null && anim.f<act.ev.off){
+    // Preserve the approach speed through the gather. Unload before
+    // take-off even for a clip entered halfway through its crouch.
+    demand=smooth(.65,3.9,speed)*smooth(0,5,act.ev.off-anim.f);
+  }
+  const air=act?.air || anim.airH>.001;
+  const left=air?0:planted(anim,0),right=air?0:planted(anim,1);
+  const contact=Math.max(left,right);
+  const push=hit?Math.min(1,Math.hypot(hit.x,hit.z)):0;
+  // The stick may be released between footfalls. Keep the missed
+  // braking demand until a support arrives, even if the horizontal
+  // simulation has slowed by then. Spend it only while grounded.
+  if(!act && !air && !anim.pvOn && !anim.over && anim.goal &&
+     Math.hypot(anim.goal.vx,anim.goal.vz)<.45){
+    load.pending=Math.max(demand*(1-contact),load.pending*Math.exp(-dt*(3+12*contact)));
+    demand=Math.max(demand,load.pending);
+  }else load.pending=0;
+  const target=demand*contact;
+  load.brake+=(target-load.brake)*(1-Math.exp(-dt*(target>load.brake?24:act?32:13)));
+  const tx=vx/den*load.brake+(hit?.x||0),tz=vz/den*load.brake+(hit?.z||0);
+  const dx=P[B.LFoot*3]-P[B.RFoot*3],dz=P[B.LFoot*3+2]-P[B.RFoot*3+2];
+  const leading=clamp((dx*tx+dz*tz)/(.42*k),-1,1);
+  const bias=(left-right)*.45*Math.min(1,load.brake+push)+.29*leading*Math.min(left,right);
+  const rate=1-Math.exp(-dt*(air?32:22));
+  load.left+=(.5+bias-load.left)*rate;
+  const w=clamp(load.left-.5,-.45,.45)*contact*.21/Math.max(1,Math.hypot(dx,dz)/(.58*k));
+  load.x+=(dx*w-load.x)*rate;
+  load.z+=(dz*w-load.z)*rate;
+  b.root[0]+=load.x; b.root[2]+=load.z;
+  b.root[1]-=k*(.030*load.brake+.032*push*contact);
+}
+
 // During a change of direction the centre of mass leads the next step.
 // Filter the load in court coordinates so a turn does not flip its sign.
 // The leg IK is evaluated after this offset and retains the planted feet.
@@ -232,8 +365,9 @@ export function shiftWeight(anim,dt) {
   const {sim,root,b,act}=anim;
   const q=anim.balance || (anim.balance=new Float32Array(3));
   if(anim.fresh || dt<=0 || dt>.08 || anim.pin || anim.hipY || anim.fall){
-    q.fill(0);return;
+    q.fill(0);anim.load=anim.hit=anim.contacts=null;return;
   }
+  if(anim.hit)recover(anim,dt);
   const support=!act && !anim.air && anim.airH<=.001 && !anim.over;
   const rate=support?1-Math.exp(-dt*15):1-Math.exp(-dt*24);
   const force=Math.hypot(sim.ax,sim.az);
@@ -242,11 +376,14 @@ export function shiftWeight(anim,dt) {
   q[1]+=(sim.az*weight-q[1])*rate;
   const speed=Math.hypot(sim.vx,sim.vz);
   const stop=clamp(-(sim.ax*sim.vx+sim.az*sim.vz)/(Math.max(1.2,speed)*10));
+  transfer(anim,dt,support?stop:0);
   const dip=support?Math.min(.027,.019*stop+.009*clamp(force/10)):0;
   q[2]+=(dip-q[2])*(1-Math.exp(-dt*(dip>q[2]?18:10)));
   // Fade from the hips into the release. Blend back before landing so
   // recovery steps and grounded foot IK retain the recorded orientation.
-  let x=q[0],z=q[1];
+  const hit=anim.hit;
+  const hx=hit?.x||0,hz=hit?.z||0;
+  let x=q[0]+.119*hx,z=q[1]+.119*hz;
   if(act?.fadeAway){
     const {off,rel,land}=act.ev;
     if(off<rel && rel<land){
@@ -259,10 +396,10 @@ export function shiftWeight(anim,dt) {
   const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
   b.root[0]+=.22*x*anim.k;b.root[2]+=.22*z*anim.k;
   b.root[1]-=q[2]*anim.k;
-  const pitch=z*cs+x*sn,roll=z*sn-x*cs;
+  const pitch=z*cs+x*sn,roll=z*sn-x*cs,turn=.087*(hx*cs-hz*sn);
   for(let j=1;j<=3;j++){
     const w=j===1 ? .42 : j===2 ? .34 : .24;
-    qexp(t,0,pitch*w,0,roll*w);
+    qexp(t,0,pitch*w,turn*(j===1?.16:.42),roll*w);
     qmul(b.L,4*j,t,0,b.L,4*j);
   }
 }
