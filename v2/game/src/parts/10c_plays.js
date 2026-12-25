@@ -20,14 +20,20 @@ function updateScreens(dt) {
     if ((sc.stage === 'roll' || sc.stage === 'pop') && (ball.holder && ball.holder.team !== t || S.poss !== t)) { endScreen(t); continue; }
     const g = guardOf(H), s = S.attack[t], bx = basketX(t);
     if (sc.stage === 'set' || sc.stage === 'hold') { // 站位：貼在防守者旁邊、面向他，擋住他要追的那條路
-      const ux = bx - H.pos.x, uz = -H.pos.z, l = hyp(ux, uz) || 1, lx = -uz / l, lz = ux / l, sd = sc.side * (lz >= 0 ? 1 : -1), ox = sc.ox = lx * sd, oz = sc.oz = lz * sd, tx = g.pos.x + lx * sd * 0.72 - ux / l * 0.12, tz = g.pos.z + lz * sd * 0.72 - uz / l * 0.12;
-      if (sc.stage === 'set') { if (!sc.fixed) { sc.spot.x = lerp(tx, sc.spot.x, Math.exp(-dt * 6)); sc.spot.z = lerp(tz, sc.spot.z, Math.exp(-dt * 6)); if (hyp(p.pos.x - tx, p.pos.z - tz) < 1.2) { sc.fixed = true; sc.spot.set(tx, 0, tz); } } /* 快走到了就把站位點定下來：防守者再挪一點也不跟著追，不然一直站不定、在持球人旁邊晃 */ const dd = sc.fixed ? hyp(p.pos.x - sc.spot.x, p.pos.z - sc.spot.z) : hyp(p.pos.x - tx, p.pos.z - tz); if (!sc.sg && dd < 5) { sc.sg = 1; signal(p, 'call'); } if (dd < 0.42 || (sc.t > 1.8 && dd < 1.0)) { sc.stage = 'hold'; sc.t = 0; sc.spot.set(p.pos.x, 0, p.pos.z); } else if (sc.t > 3.0) { endScreen(t, sc.user ? rand(9, 12) : 4); continue; } }
+      const ux = bx - H.pos.x, uz = -H.pos.z, l = hyp(ux, uz) || 1, lx = -uz / l, lz = ux / l, sd = sc.side * (lz >= 0 ? 1 : -1), ox = sc.ox = lx * sd, oz = sc.oz = lz * sd, tx = g.pos.x + .16*g.vel.x + ox * .77 - ux / l * 0.12, tz = g.pos.z + .16*g.vel.z + oz * .77 - uz / l * 0.12;
+      if (sc.stage === 'set') { sc.spot.x = lerp(tx, sc.spot.x, Math.exp(-dt * 6)); sc.spot.z = lerp(tz, sc.spot.z, Math.exp(-dt * 6)); const dd = hyp(p.pos.x - tx, p.pos.z - tz); if (!sc.sg && dd < 5) { sc.sg = 1; signal(p, 'call'); } if (dd < .64 || (sc.t > 1.65 && dd < .95)) { sc.stage = 'hold'; sc.t = 0; sc.spot.set(p.pos.x, 0, p.pos.z); } else if (sc.t > 3.4) { endScreen(t, sc.user ? rand(9, 12) : 2.5); continue; }   /* 玩家持球時沒擋成：隔久一點才再來，不要一個接一個來擋 */ }
       else {
         const pass = distB(H) < distB(p) - 0.15 || Math.sign((H.pos.x - p.pos.x) * lx + (H.pos.z - p.pos.z) * lz) === sd && hyp(H.pos.x - p.pos.x, H.pos.z - p.pos.z) < 1.9; if (pass) sc.used = true;
         if (g && g.slowT <= 0 && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 0.8 && speedOf(g) > 0.8) { // 防守者撞上掩護
           g.slowT = 0.75; g.screenHitT = 1.5; sfx.bump && sfx.bump(0.35); const sd2 = guardOf(p); if (sd2 && !sc.switched && hyp(sd2.pos.x - H.pos.x, sd2.pos.z - H.pos.z) < 2.8 && Math.random() < 0.6) { const i1 = g.idx; g.idx = sd2.idx; sd2.idx = i1; sc.switched = true; rebuildLists(); }
         }
-        if ((sc.used && sc.t > 0.45) || sc.t > (user ? 2.6 : 1.7)) { sc.stage = sc.pop ? 'pop' : 'roll'; sc.t = 0; sc.rs = sc.side; }
+        // 兩名防守者都上來包夾，提早順下。
+        const second = guardOf(p);
+        const trap = sc.t > .32 && second && second !== g &&
+          hyp(second.pos.x-H.pos.x,second.pos.z-H.pos.z)<1.85 &&
+          hyp(g.pos.x-H.pos.x,g.pos.z-H.pos.z)<1.7;
+        if (trap) sc.pop = false;
+        if (trap || (sc.used && sc.t > .4) || sc.t > (user ? 2.6 : 1.7)) { sc.stage = sc.pop ? 'pop' : 'roll'; sc.t = 0; sc.rs = Math.abs(H.pos.z) > .5 ? -Math.sign(H.pos.z) : -sc.side; }
       }
     } else if (sc.stage === 'roll') { if (!sc.lb && distB(p) < 4.6 && ball.holder === H && nearestOpp(p)[1] > 0.9) { sc.lb = 1; signal(p, p.canDunk ? 'lob' : 'want'); } if (sc.t > 2.4) { endScreen(t); continue; } }
     else if (sc.stage === 'pop') { if (!sc.lb && sc.t > 0.7) { sc.lb = 1; signal(p, 'want'); } if (sc.t > 2.2) { endScreen(t); continue; } }
@@ -35,7 +41,10 @@ function updateScreens(dt) {
 }
 // 掩護的人現在該去哪裡
 function screenSpot(p, sc) {
-  const s = S.attack[p.team]; if (sc.stage === 'roll') return { ...toWorld(p.team, 1.25, clamp(p.pos.z * 0.3, -1.1, 1.1)), run: true };
+  if (sc.stage === 'roll') {
+    const space = ball.holder === sc.handler && distB(sc.handler) < 3.7;
+    return { ...toWorld(p.team, 1.25, sc.rs * (space ? 2.18 : .87)), run: true };
+  }
   if (sc.stage === 'pop') { const sd = sc.handler.pos.z - p.pos.z > 0 ? -1 : 1, w = toWorld(p.team, 5.9, sd * 5.0); return { ...w, run: true }; } return { x: sc.spot.x, z: sc.spot.z, run: hyp(sc.spot.x - p.pos.x, sc.spot.z - p.pos.z) > 1.4 };
 }
 // 無球掩護：大個子去擋射手的防守者，射手貼著他的肩膀繞出來接球
@@ -95,4 +104,23 @@ function ballRoom(p, w) {
     if (best === Infinity) return w; p.brA = A; p.brT = S.gameT; w = { ...w, x: X, z: Z, run: w.run || cur < R * 0.62 };
   } else if (cur >= R - 0.2) p.brT = -9;
   return skirt(p, w, hx, hz, Math.min(R, 2.4), bx);
+}
+
+// ================= 誰在防持球人、什麼時候才協防 =================
+// 玩家操作的隊友（不是照對位防持球人的那個）自己跑上去貼住持球人超過 0.3 秒：兩個人換防——玩家防持球人，原本防他的電腦隊友改去顧玩家丟下的那個人。
+// 不換的話就是兩個人擠在持球人身邊、另一個對手沒人防。換了之後維持到這一波防守結束（球權轉換或死球），之後球傳到誰手上都照新的對位；只是路過（不到 0.3 秒）不算
+function userSwitch(h, dt) {
+  if (S.dmap && (AUTO || S.phase !== 'live' || S.poss !== 1)) S.dmap = null;
+  if (AUTO || !h || h.team !== 1 || !ctrl || ctrl.team !== 0 || S.phase !== 'live' || !solid(ctrl)) { S.swT = 0; return; }
+  const g = guardOf(h); if (!g || g === ctrl || hyp(ctrl.pos.x - h.pos.x, ctrl.pos.z - h.pos.z) > 1.9) { S.swT = 0; return; }
+  S.swT = (S.swT || 0) + dt; if (S.swT < 0.3) return;
+  const m = S.dmap || (S.dmap = [0, 1, 2, 3, 4]), a = m[ctrl.idx]; m[ctrl.idx] = m[g.idx]; m[g.idx] = a; S.swT = 0;
+}
+// 協防只在這幾種情況才上：持球人真的往籃框切、已經殺到籃下、防他的人倒了、或被過了而且對方還在往裡面走。
+// 站在中距離運球、背框拿球都不夾——不然對方一個人運球，三四個防守者圍過去
+function helpWanted(h) {
+  const d = distB(h), prim = guardOf(h), bx = basketX(h.team), drive = ((bx - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / Math.max(0.3, d);   // drive：往籃框的速度（公尺／秒）
+  const beaten = !prim || downed(prim) || (distB(prim, h.team) > d + 0.6 && drive > 0.8);
+  if ((drive > 1.7 && d < 6.5) || d < 2.6 || (beaten && d < 7.5)) { S.helpAt = S.gameT; S.helpH = h; return true; }
+  return S.helpH === h && S.gameT - (S.helpAt ?? -9) < 0.45 && d < 5;   // 剛剛才在協防：晚半秒才撤，不要一進一退
 }

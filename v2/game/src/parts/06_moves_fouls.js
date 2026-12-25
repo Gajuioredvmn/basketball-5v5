@@ -102,6 +102,12 @@ function doMove(p, kind, side, dir) {
     const side=m.h ? -1 : 1;
     A.via={r:[side*.39,.68,-.34],c:[-side*.42,.65,-.30],fr:c.s+m.r,fc:c.s+m.c};
   }
+  if(kind==='cross' && !m.via){
+    // Send the bounce through the stance. The receiving hand waits just
+    // outside the hip instead of reaching down through the leading thigh.
+    const side=m.h?-1:1;
+    A.via={r:[side*.36,.66,.29],c:[-side*.41,.72,-.22],fr:c.s+m.r,fc:c.s+m.c};
+  }
   if (m.via) A.via = { ...m.via, fr: c.s + m.r, fc: c.s + m.c }; if (kind === 'spin' && turnAll < 1.4) A.gain = 1.1;
   p.action = 'move'; p.actT = 0; p.act = A; p.A.bl.soft = 0.25; p.mv = { A, c: c.s + m.c + 1.5, kind, Dv, toSide, same, hit: false }; p.moveCD = 0.12; p.moveOn = 0; p.queue = null;
   biteCheck(p, kind, lf.clone().multiplyScalar(-toSide));

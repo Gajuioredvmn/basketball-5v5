@@ -1,0 +1,94 @@
+// Controlled possessions for the spacing decisions. The match test in
+// teamplay.py also exercises the steering, acceleration and collision code.
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import assert from 'node:assert/strict';
+
+const source = readFileSync(new URL('../src/parts/10d_spacing.js', import.meta.url), 'utf8');
+const hyp = Math.hypot;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
+function smooth(lo, hi, x) {
+  const f = clamp((x-lo)/(hi-lo), 0, 1);
+  return f*f*(3-2*f);
+}
+const basketX = team => team ? -12.725 : 12.725;
+const distB = (p, team=p.team) => hyp(p.pos.x-basketX(team),p.pos.z);
+const teams = [0,1].map(team => Array.from({length:5}, (_,idx) => ({
+  idx, team, role:idx, pos:{x:0,z:0}, vel:{x:0,z:0}, three:1
+})));
+const S = {phase:'live',fc:true,screen:[],defense:['man','man']};
+const ball = {};
+const {yieldLane,helpAssignment,cutTarget,canCut} = runInNewContext(source+'\n;({yieldLane,helpAssignment,cutTarget,canCut})', {
+  teams, S, ball, basketX, distB, hyp, smooth, clamp,
+  lerp:(a,b,t)=>a+(b-a)*t, toWorld:(t,u,z)=>({z}),
+  guardOf:p=>teams[1-p.team][p.idx], solid:()=>true, downed:p=>p.down,
+  isUser:p=>p.user, isThreeSpot:(x,z,t)=>hyp(x-basketX(t),z)>=7.24
+});
+
+for (const team of [0,1]) {
+  const atk=teams[team],def=teams[1-team],s=team?-1:1;
+  const [h,cutter,wing]=atk;
+  ball.holder=h;
+  const place=(p,d,z,vx=0,vz=0)=>{
+    p.pos={x:basketX(team)-s*d,z};
+    p.vel={x:vx*s,z:vz};
+    p.user=p.down=p.cutting=p.oop=false;
+  };
+  const steer=(p,vx=0,vz=0)=>{
+    const goal={vx,vz,tx:1,tz:2};
+    yieldLane(p,goal);
+    return goal;
+  };
+  for(const side of [-1,1]){
+    place(h,7,0,3.8);
+    place(cutter,2,.3*side);
+    place(wing,6,6*side);
+    place(atk[3],7,-6*side);
+    place(atk[4],2,-5*side);
+    cutter.cutSide=side*.25;
+    assert.equal(cutTarget(cutter).z,side*2.55);
+    assert.equal(canCut(cutter),false);
+    h.passTo=cutter;
+    assert.equal(cutTarget(cutter).z,cutter.cutSide);
+    h.passTo=null;
+    const drift=steer(cutter);
+    assert(drift.vz*side>0 && drift.tx===null);
+    assert.equal(steer(wing).vz,0);
+    for(const flag of ['cutting','oop','user','down']){
+      cutter[flag]=true;
+      assert.equal(steer(cutter).tz,2);
+      cutter[flag]=false;
+    }
+    S.screen[team]={screener:cutter,handler:h};
+    assert.equal(steer(cutter).tz,2);
+    S.screen[team]=null;
+    S.trans={team};
+    assert.equal(steer(cutter).tz,2);
+    S.trans=null;
+    place(wing,5,4*side,0,-3*side);
+    place(cutter,5,1*side,0,3*side);
+    const u=steer(cutter,0,3*side),v=steer(wing,0,-3*side);
+    assert(u.vx*v.vx<0,'Head-on runners should use opposite shoulders');
+    assert(hyp(u.vx,u.vz)<=3.501 && hyp(v.vx,v.vz)<=3.501);
+  }
+  // The primary defender is beaten. A second defender protects the rim
+  // and another splits back toward the abandoned assignment.
+  place(h,3.4,0,3);
+  place(def[0],4.6,0);
+  place(def[1],5,4);
+  place(def[2],5,-5);
+  place(def[3],2,.4);
+  place(def[4],3,-3);
+  const a=helpAssignment(h);
+  assert.equal(a.helper,def[3]);
+  assert.equal(a.man,atk[3]);
+  assert(a.rot && a.rot!==a.helper && a.rot!==def[0]);
+  a.helper.user=true;
+  assert.notEqual(helpAssignment(h).helper,a.helper);
+  S.defense[1-team]='zone';
+  assert.equal(helpAssignment(h),null);
+  S.defense[1-team]='man';
+  place(h,8,0);
+  assert.equal(helpAssignment(h),null);
+}
+console.log('Spacing and help rotations passed at both baskets');

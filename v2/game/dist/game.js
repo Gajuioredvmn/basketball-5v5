@@ -45342,28 +45342,44 @@ void main() {
     const { body } = actor, { P, D: D2 } = body, k = body.c.H / 2.14;
     const a = h ? 11 : 7, s = 3 * a, w = s + 6, sg = h ? -1 : 1;
     const sx = P[s], sy = P[s + 1], sz = P[s + 2];
-    const fx = P[s + 3] - sx, fy = P[s + 4] - sy, fz = P[s + 5] - sz;
+    const fy = P[s + 4] - sy;
     if (fy > 0.02 * k && P[w + 1] > sy) return;
     let turn = 0, rx = 0, ry = 0, rz = 0;
+    const low = P[w + 1] < P[1] + 0.21 * k || P[s + 4] < P[1] + 0.2 * k;
+    const prior = actor.motionHistory;
+    const pi = h * 12;
+    const tx0 = prior[pi] + prior[pi + 6], ty0 = prior[pi + 1] + prior[pi + 7], tz0 = prior[pi + 2] + prior[pi + 8];
+    let thigh = false;
     function sample(x2, y, z, r, upper) {
       const X = x2 - sx, Y2 = y - sy, Z = z - sz;
-      for (let i2 = 0; i2 <= 4; i2++) {
+      for (let i2 = 0; i2 <= (low ? 4 : 2); i2++) {
         if (upper && i2 >= 3) break;
         const j = (i2 < 3 ? i2 : i2 === 3 ? 14 : 18) * 3;
         const ax = x2 - P[j], ay = y - P[j + 1], az = z - P[j + 2];
         const dx = P[j + 3] - P[j], dy = P[j + 4] - P[j + 1], dz = P[j + 5] - P[j + 2];
         const u = clamp2((ax * dx + ay * dy + az * dz) / (dx * dx + dy * dy + dz * dz + 1e-8));
-        const nx = ax - u * dx, ny = ay - u * dy, nz = az - u * dz;
-        const R = k * (r + (i2 < 3 ? 0.203 + 8e-3 * i2 : 0.163 - 0.026 * u));
+        let nx = ax - u * dx, ny = ay - u * dy, nz = az - u * dz;
+        const R = k * (r + (i2 < 3 ? 0.21 + 8e-3 * i2 : 0.182 - 0.012 * u));
         const d = nx * nx + ny * ny + nz * nz;
         if (d >= R * R || d < 1e-9) continue;
         const l = Math.sqrt(d);
+        if (i2 >= 3 && l < R * 0.76 && tx0 * tx0 + ty0 * ty0 + tz0 * tz0 > 0.05) {
+          const px2 = sx + tx0 - P[j], py2 = sy + ty0 - P[j + 1], pz2 = sz + tz0 - P[j + 2];
+          const t0 = clamp2((px2 * dx + py2 * dy + pz2 * dz) / (dx * dx + dy * dy + dz * dz + 1e-8));
+          const qx = px2 - t0 * dx, qy = py2 - t0 * dy, qz = pz2 - t0 * dz;
+          const wl = clamp2(1 - l / (0.76 * R)) * 0.84;
+          const blend = wl * l / (Math.hypot(qx, qy, qz) || 1);
+          nx = (1 - wl) * nx + blend * qx;
+          ny = (1 - wl) * ny + blend * qy;
+          nz = (1 - wl) * nz + blend * qz;
+        }
         const tx = Y2 * nz - Z * ny, ty = Z * nx - X * nz, tz = X * ny - Y2 * nx;
         const gain = Math.hypot(tx, ty, tz);
         if (gain < 1e-5) continue;
-        const weight = upper ? 1 : held ? 0.57 : 1.12;
+        const weight = upper ? 1 : held ? i2 >= 3 ? 0.97 : 0.72 : 1.14;
         const theta = weight * (R - l) / Math.max(0.19 * k, gain / l);
         if (theta > turn) {
+          thigh = i2 >= 3;
           turn = theta;
           rx = tx / gain;
           ry = ty / gain;
@@ -45371,23 +45387,56 @@ void main() {
         }
       }
     }
-    sample(sx + fx * 0.56, sy + fy * 0.56, sz + fz * 0.56, 0.088, true);
-    sample(sx + fx, sy + fy, sz + fz, 0.063, false);
-    for (let i2 = 1; i2 <= 3; i2++) {
-      const u = i2 / 3;
-      sample(P[s + 3] + u * (P[w] - P[s + 3]), P[s + 4] + u * (P[w + 1] - P[s + 4]), P[s + 5] + u * (P[w + 2] - P[s + 5]), 0.065 - 0.019 * u, false);
-    }
-    for (let i2 = 0; i2 < 5; i2++) {
-      const d = i2 === 0 ? 0.075 : i2 <= 2 ? 0.13 : 0.183;
-      qrot(t, 0, D2, 4 * (a + 2), sg * d * k, -0.014 * k, i2 === 0 ? 0 : (i2 % 2 ? 0.031 : -0.031) * k);
-      sample(P[w] + t[0], P[w + 1] + t[1], P[w + 2] + t[2], i2 < 3 ? 0.036 : 0.024, false);
-    }
-    if (turn > 1e-3) {
-      turn = soft(turn, held ? 0.105 : 0.31, 0.035);
+    for (let iter = 0; iter < 3; iter++) {
+      turn = 0;
+      const fx = P[s + 3] - sx, fy2 = P[s + 4] - sy, fz = P[s + 5] - sz;
+      sample(sx + fx * 0.56, sy + fy2 * 0.56, sz + fz * 0.56, 0.088, true);
+      sample(sx + fx, sy + fy2, sz + fz, 0.063, false);
+      for (let i2 = 1; i2 <= 3; i2++) {
+        const u = i2 / 3;
+        sample(P[s + 3] + u * (P[w] - P[s + 3]), P[s + 4] + u * (P[w + 1] - P[s + 4]), P[s + 5] + u * (P[w + 2] - P[s + 5]), 0.065 - 0.019 * u, false);
+      }
+      for (let i2 = 0; i2 < 5; i2++) {
+        const d = i2 === 0 ? 0.075 : i2 <= 2 ? 0.13 : 0.183;
+        qrot(t, 0, D2, 4 * (a + 2), sg * d * k, -0.014 * k, i2 === 0 ? 0 : (i2 % 2 ? 0.031 : -0.031) * k);
+        sample(P[w] + t[0], P[w + 1] + t[1], P[w + 2] + t[2], i2 < 3 ? 0.036 : 0.024, false);
+      }
+      if (turn < 2e-3) return iter > 0;
+      turn = soft(turn, thigh ? held ? 0.21 : 0.24 : held ? 0.095 : 0.19, 0.03);
       actor.turnArm(h, rx * turn, ry * turn, rz * turn);
-      return true;
+      if (!thigh && (held || iter)) break;
     }
-    return false;
+    return true;
+  }
+  function shiftWeight(anim, dt) {
+    const { sim, root, b, act: act2 } = anim;
+    const q2 = anim.balance || (anim.balance = new Float32Array(3));
+    if (anim.fresh || dt <= 0 || dt > 0.08 || anim.pin || anim.hipY || anim.fall) {
+      q2.fill(0);
+      return;
+    }
+    const support = !act2 && !anim.air && anim.airH <= 1e-3 && !anim.over;
+    const rate = support ? 1 - Math.exp(-dt * 15) : 1 - Math.exp(-dt * 24);
+    const force = Math.hypot(sim.ax, sim.az);
+    const weight = support ? 0.083 / Math.max(force, 9) : 0;
+    q2[0] += (sim.ax * weight - q2[0]) * rate;
+    q2[1] += (sim.az * weight - q2[1]) * rate;
+    const speed = Math.hypot(sim.vx, sim.vz);
+    const stop = clamp2(-(sim.ax * sim.vx + sim.az * sim.vz) / (Math.max(1.2, speed) * 10));
+    const dip = support ? Math.min(0.027, 0.019 * stop + 9e-3 * clamp2(force / 10)) : 0;
+    q2[2] += (dip - q2[2]) * (1 - Math.exp(-dt * (dip > q2[2] ? 18 : 10)));
+    const x2 = q2[0], z = q2[1];
+    if (Math.abs(x2) + Math.abs(z) + q2[2] < 5e-5) return;
+    const cs = Math.cos(root.yaw), sn = Math.sin(root.yaw);
+    b.root[0] += 0.22 * x2 * anim.k;
+    b.root[2] += 0.22 * z * anim.k;
+    b.root[1] -= q2[2] * anim.k;
+    const pitch = z * cs + x2 * sn, roll = z * sn - x2 * cs;
+    for (let j = 1; j <= 3; j++) {
+      const w = j === 1 ? 0.42 : j === 2 ? 0.34 : 0.24;
+      qexp(t, 0, pitch * w, 0, roll * w);
+      qmul(b.L, 4 * j, t, 0, b.L, 4 * j);
+    }
   }
 
   // src/animator.js
@@ -45458,6 +45507,7 @@ void main() {
       this.db.sample(this.f, this.mir, this.a);
     }
     place(x2, z, yaw) {
+      this.balance?.fill(0);
       for (const f of this.feet) {
         f.pole = f.track = f.motion = null;
         f.swingRate = 0;
@@ -46339,7 +46389,10 @@ void main() {
         b.root[1] = this.pin.y;
         b.root[2] = this.pin.z;
       }
-      if (b.c.build?.parts && !this.pin) shareLean(L);
+      if (b.c.build?.parts && !this.pin) {
+        shiftWeight(this, dt);
+        shareLean(L);
+      }
       b.fk();
       if (this.pinFn) {
         this.pinFn(b);
@@ -47229,24 +47282,24 @@ void main() {
         const x2 = p[3 * i2] / k, y = p[3 * i2 + 1] / k, z = p[3 * i2 + 2] / k, b = j[4 * i2];
         if (y < 0.53 || y > 1.976 || b >= 14 && b < 22) continue;
         const head = b === 5, hand = b === 9 || b === 13 || b >= 24 && b < 44;
-        const grid = head ? 0.012 : hand ? 0.011 : 0.014;
+        const grid = head ? 0.011 : hand ? 0.011 : 0.012;
         const key = (Math.round(x2 / grid) + 90) * 65536 + Math.round(y / grid) * 256 + Math.round(z / grid) + 70;
         if (seen.has(key)) continue;
         seen.add(key);
-        const r = (hand ? 0.01 : head ? 0.016 : 0.023) * k / 127;
+        const r = (hand ? 0.01 : head ? 0.025 : 0.026) * k / 127;
         anchors.push(
           i2,
           x2 * k - normal[4 * i2] * r,
           y * k - normal[4 * i2 + 1] * r,
           z * k - normal[4 * i2 + 2] * r,
-          (hand ? 0.016 : head ? 0.023 : 0.03) * k
+          (hand ? 0.016 : head ? 0.034 : 0.035) * k
         );
       }
       this.base = new Float32Array(anchors);
       this.xyzr = new Float32Array(anchors.length / 5 * 4);
       this.next = new Int32Array(anchors.length / 5);
       this.cells = new Int32Array(32768);
-      this.scale = 1 / (0.0601 * k);
+      this.scale = 1 / (0.0701 * k);
     }
     update(M2, J2, W2) {
       const { cells, next, base, xyzr, scale } = this;
@@ -47330,6 +47383,7 @@ void main() {
           nape = Math.max(nape, Math.abs(p[3 * i2]) / k);
       }
       this.collarEase = smooth2(0.1, 0.116, nape);
+      this.drape = new Float32Array(3 * N3);
       this.cuff = new Float32Array(N3);
       this.gusset = new Float32Array(N3);
       this.underarm = new Float32Array(N3);
@@ -47341,12 +47395,21 @@ void main() {
         if (top && u > 0.105 && y > 1.43 && y < 1.699) {
           const edge = z + 0.041;
           const f2 = smooth2(0.105, 0.191, u) * smooth2(1.43, 1.565, y) * smooth2(1.75, 1.635, y);
-          this.gusset[n] = smooth2(1.699, 1.59, y) * 0.028 * k * f2 * Math.max(-0.28, Math.min(1, edge / 0.061));
+          this.gusset[n] = smooth2(1.699, 1.59, y) * 0.033 * k * f2 * Math.max(-0.28, Math.min(1, edge / 0.061));
           this.underarm[n] = smooth2(-0.048, 0.015, edge) * 0.058 * k * smooth2(0.149, 0.201, u) * smooth2(1.405, 1.55, y) * smooth2(1.68, 1.55, y) * (1 - smooth2(0.01, 0.096, Math.abs(edge)));
         } else if (!top) {
-          this.cuff[n] = 0.043 * k * (sw[i2 * 4 + 2] / 255) * smooth2(0.046, 0.135, u);
+          this.cuff[n] = 0.058 * k * (sw[i2 * 4 + 2] / 255) * smooth2(0.046, 0.135, u);
         }
         const f = free[n] = top ? smooth2(1.146, 1.208, y) * (1 - smooth2(1.36, 1.68, y)) : Math.max(sw[i2 * 4 + 1] / 255, 0.34 * smooth2(1.142, 0.87, y));
+        if (f > 2e-3) {
+          const dx = top ? x2 : x2 - (x2 > 0 ? 0.122 : -0.122), dz = z + (top ? 0.037 : 0.015);
+          const phi = Math.atan2(dx, dz), len2 = Math.hypot(dx, dz) || 1;
+          const fold = top ? Math.sin(8 * phi + 3.6 * y) + 0.53 * Math.sin(13 * phi - 6 * y) : Math.sin(6 * phi - 3 * y) + 0.43 * Math.sin(9 * phi + 5.4 * y);
+          const width = k * f * ((top ? 38e-4 : 52e-4) + 34e-4 * fold) / len2;
+          this.drape[n * 3] = dx * width;
+          this.drape[n * 3 + 1] = -k * f * ((top ? 4e-3 : 1e-3) + 1e-3 * fold);
+          this.drape[n * 3 + 2] = dz * width;
+        }
         if (f <= 2e-3) {
           ids[n] = -1;
           continue;
@@ -47514,7 +47577,7 @@ void main() {
     }
     // Project the binding and hem after interpolation. Their small folds can
     // lie inside a limb even if all the surrounding cage nodes are clear.
-    lining(M2, reset, lim) {
+    lining(M2, reset, lim, kit) {
       const { k, count, regions, p, first, offset, liningPrev, bones } = this;
       const v = this.centres;
       this.skinContact.update(M2, this.j, this.w);
@@ -47531,6 +47594,12 @@ void main() {
         v[i2] += offset[i2];
         v[i2 + 1] += offset[i2 + 1];
         v[i2 + 2] += offset[i2 + 2];
+        if (this.drape[i2 + 1]) {
+          const b = r ? (r === 1 ? 14 : 18) * 16 : 32;
+          const lag = r ? kit[2 + r] : kit[0] + kit[2];
+          const billow = 1 + Math.min(0.56, Math.abs(lag) * 32);
+          for (let j = 0; j < 3; j++) v[i2 + j] += billow * (M2[b + j] * this.drape[i2] + M2[b + 4 + j] * this.drape[i2 + 1] + M2[b + 8 + j] * this.drape[i2 + 2]);
+        }
         if (r) {
           if (y < 1.084) {
             const hip = r === 1 ? 42 : 54, other = 96 - hip;
@@ -47539,10 +47608,10 @@ void main() {
               const lift = this.cuff[n] * (r === 1 ? bendL : bendR);
               for (let j = 0; j < 3; j++) v[i2 + j] += lift * (M2[bone + 4 + j] + 0.24 * M2[bone + 8 + j]);
             }
-            this.repel(i2, hip, hip + 3, 0.139, 0.086, 0.054 * k, v);
-            this.repel(i2, hip + 3, hip + 6, 0.09, 0.088, 0.052 * k, v);
-            this.repel(i2, other + 3, other + 6, 0.091, 0.094, 0.04 * k, v);
-            this.repel(i2, other, other + 3, 0.121, 0.083, 0.043 * k, v);
+            this.repel(i2, hip, hip + 3, 0.143, 0.094, 0.058 * k, v);
+            this.repel(i2, hip + 3, hip + 6, 0.096, 0.09, 0.056 * k, v);
+            this.repel(i2, other + 3, other + 6, 0.095, 0.094, 0.042 * k, v);
+            this.repel(i2, other, other + 3, 0.126, 0.089, 0.045 * k, v);
             this.repel(i2, hip, hip + 3, 0.117, 0.083, 0.048 * k, v);
             this.repel(i2, hip + 3, hip + 6, 0.085, 0.093, 0.048 * k, v);
           }
@@ -47556,7 +47625,7 @@ void main() {
               const width = 0.013 * nape * (p[first * 3 + i2] < 0 ? -1 : 1) * smooth2(0.02, 0.083, Math.abs(p[first * 3 + i2] / k));
               for (let j = 0; j < 3; j++) v[i2 + j] += M2[48 + j] * width - M2[56 + j] * 0.011 * nape;
             }
-            const push = 0.012 * k * g * Math.max(-1, Math.min(1, side / 0.05));
+            const push = 0.014 * k * g * Math.max(-1, Math.min(1, side / 0.047));
             v[i2] += M2[52] * lift + M2[56] * push;
             v[i2 + 1] += M2[53] * lift + M2[57] * push;
             v[i2 + 2] += M2[54] * lift + M2[58] * push;
@@ -47573,11 +47642,11 @@ void main() {
             }
           }
           if (this.gusset[n] || this.underarm[n]) {
-            const drop = (0.38 + 0.62 * (p[first * 3 + i2] < 0 ? right : left)) * this.underarm[n];
+            const drop = (0.79 + 0.51 * (p[first * 3 + i2] < 0 ? right : left)) * this.underarm[n];
             for (let j = 0; j < 3; j++) v[i2 + j] += M2[56 + j] * this.gusset[n] - M2[52 + j] * drop;
           }
-          this.repel(i2, 21, 24, 0.1, 0.067, 0.037 * k, v);
-          this.repel(i2, 33, 36, 0.1, 0.067, 0.037 * k, v);
+          this.repel(i2, 21, 24, 0.106, 0.07, 0.041 * k, v);
+          this.repel(i2, 33, 36, 0.106, 0.07, 0.041 * k, v);
         }
         for (let a = 24; a <= 36; a += 12) {
           const finger = a === 24 ? 87 : 117;
@@ -47659,7 +47728,7 @@ void main() {
         const n = i2 * 4, a = mix2[n], b = mix2[n + 1], c = mix2[n + 2], d = mix2[n + 3];
         for (let j = 0; j < 3; j++) offset[i2 * 3 + j] = delta[a + j] * fac[n] + delta[b + j] * fac[n + 1] + delta[c + j] * fac[n + 2] + delta[d + j] * fac[n + 3];
       }
-      this.lining(M2, reset, lim);
+      this.lining(M2, reset, lim, kit);
       return offset;
     }
   };
@@ -49213,7 +49282,19 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           float throat=neck*smoothstep(1.74,1.856,p.y);
           diffuseColor.rgb*=vec3(1.,.973,.956)-vec3(.035,.095,.119)*elbow;
           diffuseColor.rgb*=1.-.115*hollow-.12*throat;
-          mk.g=.76+.05*elbow;
+          // Pigment varies in bind space. Low-pass the fine texture before
+          // the silhouette becomes smaller than one screen pixel.
+          float scalePx=max(max(footprint.x,footprint.y),footprint.z);
+          float fine=1.-smoothstep(.00042,.00165,scalePx);
+          vec2 cell=floor(vec2(vBP.x+.61*vBP.z,vBP.y-.39*vBP.z)*645.);
+          vec3 seed=fract(cell.xyx*vec3(.1031,.11369,.13787));
+          seed+=dot(seed,seed.yzx+19.19);
+          float pore=(fract((seed.x+seed.y)*seed.z)-.5)*fine;
+          float pigment=sin(p.x*48.+p.y*31.)*sin(p.z*58.-p.y*16.);
+          float knee=exp(-110.*(p.y-.587)*(p.y-.587));
+          diffuseColor.rgb*=1.+.038*pore+vec3(.016,.026,.031)*pigment;
+          diffuseColor.rgb*=1.-vec3(.012,.053,.075)*knee;
+          mk.g=.813+.039*elbow+.072*pore+.02*pigment;
         } else {
           // A staggered mesh knit and a closer rib on the athletic tape.
           // Fade the weave before the stitches get smaller than a pixel.
@@ -49265,8 +49346,14 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
      ${o.legs ? "if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));" : ""}${fu ? FACE_PAINT : ""}`).replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
       reflectedLight.indirectDiffuse *= 1. + .50 * vArm * (1. - clo);
       #ifdef ATELIER
-      if (vCl>.12 && vCl<.4)
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * vArm * vec3(.039,.031,.028);
+      if (vCl>.12 && vCl<.4) {
+        // Soft fill on the shadow side of the arm. Keep the direct
+        // lighting and the Meshy face atlas independent of the fill.
+        float shade=1.-smoothstep(.09,.59,dot(reflectedLight.directDiffuse,vec3(.27,.57,.16)));
+        reflectedLight.indirectDiffuse += diffuseColor.rgb *
+          (vArm*vec3(.039,.031,.028)+shade*vec3(.031,.019,.015));
+        reflectedLight.directSpecular*=.76;
+      }
       #endif`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;
       ${fu ? "if (uInk > 2.5 && fOn && clo < .1) gl_FragColor = portrait(gl_FragColor.rgb);" : ""}${SH.dbg ? "gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);" : ""}`).replace("#include <normal_fragment_maps>", ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1. - vFw);") + `
@@ -56821,7 +56908,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     else if (changed || !ctrl) ctrl = guardOf(p);
   }
   function guardOf(handler) {
+    const m = S.dmap;
+    if (m && handler.team === 1) {
+      for (const q2 of teams[0]) if (q2 && m[q2.idx] === handler.idx) return q2;
+    }
     return teams[1 - handler.team][handler.idx];
+  }
+  function manOf(p) {
+    const m = S.dmap;
+    return teams[1 - p.team][m && p.team === 0 ? m[p.idx] : p.idx];
   }
   function releaseBall(p, state) {
     const b = p.A.bl;
@@ -58277,6 +58372,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (kind === "behind") {
       const side2 = m.h ? -1 : 1;
       A.via = { r: [side2 * 0.39, 0.68, -0.34], c: [-side2 * 0.42, 0.65, -0.3], fr: c.s + m.r, fc: c.s + m.c };
+    }
+    if (kind === "cross" && !m.via) {
+      const side2 = m.h ? -1 : 1;
+      A.via = { r: [side2 * 0.36, 0.66, 0.29], c: [-side2 * 0.41, 0.72, -0.22], fr: c.s + m.r, fc: c.s + m.c };
     }
     if (m.via) A.via = { ...m.via, fr: c.s + m.r, fc: c.s + m.c };
     if (kind === "spin" && turnAll < 1.4) A.gain = 1.1;
@@ -60734,7 +60833,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (p.cutting > 0) p.cutting = 0;
       return { x: p.pos.x, z: sd * (KEY_HALF + 0.75), run: true };
     }
-    if (p.cutting > 0) return toWorld(p.team, 1.1, p.cutSide);
+    if (p.cutting > 0) return cutTarget(p);
     const tr = S.trans;
     if (tr && tr.team === p.team && ball2.holder !== p) {
       const lane = [[7.6, 0], [1.6, 6.4], [1.6, -6.4], [6.8, 3.4], [1.3, 0.8]][p.idx];
@@ -60842,12 +60941,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function pressSpot(p) {
     const h = ball2.holder, offT = 1 - p.team;
     if (!h || h.team !== offT) return null;
-    const man = teams[offT][p.idx];
+    const man = manOf(p);
     const fwdDir = S.attack[offT];
     if (man === h) return { x: h.pos.x + fwdDir * 1, z: h.pos.z, face: h };
     let trap = null, td2 = 1e9;
     for (const q2 of teams[p.team]) {
-      if (teams[offT][q2.idx] === h) continue;
+      if (manOf(q2) === h) continue;
       const d = hyp2(q2.pos.x - h.pos.x, q2.pos.z - h.pos.z);
       if (d < td2) {
         td2 = d;
@@ -60865,7 +60964,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const ps = pressSpot(p);
       if (ps) return ps;
     }
-    const man = teams[1 - p.team][p.idx];
+    const man = manOf(p);
     const bx = basketX(1 - p.team), s = S.attack[1 - p.team];
     const toB = new Vector3(bx - man.pos.x, 0, -man.pos.z);
     const dB = toB.length();
@@ -60905,10 +61004,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
       const keepOff = () => {
         if (h && h.team !== p.team && S.phase === "live") {
-          const sc = S.screen[h.team], rm = Math.min(clamp3(distB(h) * 0.38, 0.9, 2.3), sc && sc.screener === man && sc.stage !== "roll" && sc.stage !== "pop" ? 1.9 : 9), ex = x2 - h.pos.x, ez = z - h.pos.z, e = hyp2(ex, ez);
+          const sc = S.screen[h.team], md = hyp2(man.pos.x - h.pos.x, man.pos.z - h.pos.z), rm = Math.min(clamp3(distB(h) * 0.42, 0.9, 2.8), Math.max(0.9, md * 0.85), sc && sc.screener === man && sc.stage !== "roll" && sc.stage !== "pop" ? 1.9 : 9), ex = x2 - h.pos.x, ez = z - h.pos.z, e = hyp2(ex, ez);
           if (e < rm) {
             const dx = man.pos.x - x2, dz = man.pos.z - z, qa2 = dx * dx + dz * dz;
-            if (qa2 > 0.01 && hyp2(man.pos.x - h.pos.x, man.pos.z - h.pos.z) > rm + 0.3) {
+            if (qa2 > 0.01 && md > rm + 0.05) {
               const qb2 = 2 * (ex * dx + ez * dz), t9 = Math.min(1, (-qb2 + Math.sqrt(qb2 * qb2 - 4 * qa2 * (e * e - rm * rm))) / (2 * qa2));
               x2 += dx * t9;
               z += dz * t9;
@@ -60926,12 +61025,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         }
       };
       keepOff();
-      if (h && h.team !== p.team && guardOf(h) !== p && p === helper(h) && (distB(h) < 4 || distB(h) < 5 && h.holdT > 1.2 && (h.post || !h.drib) || downed(guardOf(h)) && distB(h) < 8.6)) {
+      const hs = S.helpRot?.[p.team];
+      if (hs?.helper === p && h === hs.handler) {
         const lane = toRim(h), side = Math.sign((p.pos.z - h.pos.z) * lane.x - (p.pos.x - h.pos.x) * lane.z) || 1;
-        x2 = h.pos.x + lane.x * 0.87 - lane.z * side * 1.15;
-        z = h.pos.z + lane.z * 0.87 + lane.x * side * 1.15;
+        const ahead = Math.min(1.9, Math.max(0.9, distB(h) - 1.1));
+        x2 = h.pos.x + lane.x * ahead - lane.z * side * 0.45;
+        z = h.pos.z + lane.z * ahead + lane.x * side * 0.45;
       }
-      if (h && S.fc && h.team !== p.team && p !== helper(h)) {
+      if (h && S.fc && h.team !== p.team && p !== hs?.helper) {
         let sx = 0, sz = 0;
         for (const q2 of teams[p.team]) {
           if (q2 === p || !solid(q2) || downed(q2)) continue;
@@ -60947,11 +61048,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         z = clamp3(z + sz * gain, -HZ + 0.48, HZ - 0.48);
         keepOff();
       }
-      const hs = S.helpRot && S.helpRot[p.team];
-      if (hs && hs.rot === p) {
-        const m = hs.man;
-        x2 = m.pos.x + (bx - m.pos.x) * 0.4;
-        z = m.pos.z * 0.6;
+      if (hs?.rot === p) {
+        const m = hs.man, a = distB(m) < 3 ? 0.7 : 0.45;
+        x2 = lerp2(x2, m.pos.x * 0.84 + bx * 0.16, a);
+        z = lerp2(z, m.pos.z * 0.84, a);
       }
     }
     if (p.dkeyT > 1.7 && (inKey(x2, z, S.attack[1 - p.team]) || inKey(p.pos.x, p.pos.z, S.attack[1 - p.team]))) {
@@ -60961,18 +61061,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     if ((x2 - bx) * -s > 15) x2 = bx - s * 15;
     return { x: x2, z, face: h || null };
-  }
-  function helper(h) {
-    let best = null, bd = 1e9;
-    for (const q2 of teams[1 - h.team]) {
-      if (q2 === guardOf(h) || downed(q2) || !solid(q2)) continue;
-      const d = hyp2(q2.pos.x + 0.16 * q2.vel.x - h.pos.x, q2.pos.z + 0.16 * q2.vel.z - h.pos.z);
-      if (d < bd) {
-        bd = d;
-        best = q2;
-      }
-    }
-    return best;
   }
   function predictLanding() {
     const p = ball2.pos.clone(), v = ball2.vel.clone();
@@ -61003,7 +61091,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const lp = ch ? ch.lp : ball2.pos;
     const low = ball2.missed && ball2.pos.y < 2.6 && ball2.vel.y < 0;
     if (p.team !== offT) {
-      const man = teams[offT][p.idx];
+      const man = manOf(p);
       if (low && ch && ch.set.has(p) && hyp2(lp.x - p.pos.x, lp.z - p.pos.z) < 1.8) {
         p.boxing = null;
         return null;
@@ -61125,7 +61213,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
     }
     if (p.closeT > 0) {
-      const man = teams[1 - p.team][p.idx], bx = basketX(man.team);
+      const man = manOf(p), bx = basketX(man.team);
       const dx = bx - man.pos.x, dz = -man.pos.z, dd = hyp2(dx, dz) || 1, tx = man.pos.x + dx / dd * 0.9, tz = man.pos.z + dz / dd * 0.9;
       const gap = hyp2(tx - p.pos.x, tz - p.pos.z);
       return { x: tx, z: tz, spd: gap < 1.6 ? 0.45 : 1, sprint: gap > 2.2, face: man };
@@ -61652,27 +61740,21 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
       const g = guardOf(H), s = S.attack[t9], bx = basketX(t9);
       if (sc.stage === "set" || sc.stage === "hold") {
-        const ux = bx - H.pos.x, uz = -H.pos.z, l = hyp2(ux, uz) || 1, lx = -uz / l, lz = ux / l, sd = sc.side * (lz >= 0 ? 1 : -1), ox = sc.ox = lx * sd, oz = sc.oz = lz * sd, tx = g.pos.x + lx * sd * 0.72 - ux / l * 0.12, tz = g.pos.z + lz * sd * 0.72 - uz / l * 0.12;
+        const ux = bx - H.pos.x, uz = -H.pos.z, l = hyp2(ux, uz) || 1, lx = -uz / l, lz = ux / l, sd = sc.side * (lz >= 0 ? 1 : -1), ox = sc.ox = lx * sd, oz = sc.oz = lz * sd, tx = g.pos.x + 0.16 * g.vel.x + ox * 0.77 - ux / l * 0.12, tz = g.pos.z + 0.16 * g.vel.z + oz * 0.77 - uz / l * 0.12;
         if (sc.stage === "set") {
-          if (!sc.fixed) {
-            sc.spot.x = lerp2(tx, sc.spot.x, Math.exp(-dt * 6));
-            sc.spot.z = lerp2(tz, sc.spot.z, Math.exp(-dt * 6));
-            if (hyp2(p.pos.x - tx, p.pos.z - tz) < 1.2) {
-              sc.fixed = true;
-              sc.spot.set(tx, 0, tz);
-            }
-          }
-          const dd = sc.fixed ? hyp2(p.pos.x - sc.spot.x, p.pos.z - sc.spot.z) : hyp2(p.pos.x - tx, p.pos.z - tz);
+          sc.spot.x = lerp2(tx, sc.spot.x, Math.exp(-dt * 6));
+          sc.spot.z = lerp2(tz, sc.spot.z, Math.exp(-dt * 6));
+          const dd = hyp2(p.pos.x - tx, p.pos.z - tz);
           if (!sc.sg && dd < 5) {
             sc.sg = 1;
             signal(p, "call");
           }
-          if (dd < 0.42 || sc.t > 1.8 && dd < 1) {
+          if (dd < 0.64 || sc.t > 1.65 && dd < 0.95) {
             sc.stage = "hold";
             sc.t = 0;
             sc.spot.set(p.pos.x, 0, p.pos.z);
-          } else if (sc.t > 3) {
-            endScreen(t9, sc.user ? rand(9, 12) : 4);
+          } else if (sc.t > 3.4) {
+            endScreen(t9, sc.user ? rand(9, 12) : 2.5);
             continue;
           }
         } else {
@@ -61691,10 +61773,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
               rebuildLists();
             }
           }
-          if (sc.used && sc.t > 0.45 || sc.t > (user ? 2.6 : 1.7)) {
+          const second = guardOf(p);
+          const trap = sc.t > 0.32 && second && second !== g && hyp2(second.pos.x - H.pos.x, second.pos.z - H.pos.z) < 1.85 && hyp2(g.pos.x - H.pos.x, g.pos.z - H.pos.z) < 1.7;
+          if (trap) sc.pop = false;
+          if (trap || sc.used && sc.t > 0.4 || sc.t > (user ? 2.6 : 1.7)) {
             sc.stage = sc.pop ? "pop" : "roll";
             sc.t = 0;
-            sc.rs = sc.side;
+            sc.rs = Math.abs(H.pos.z) > 0.5 ? -Math.sign(H.pos.z) : -sc.side;
           }
         }
       } else if (sc.stage === "roll") {
@@ -61719,8 +61804,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
   }
   function screenSpot(p, sc) {
-    const s = S.attack[p.team];
-    if (sc.stage === "roll") return { ...toWorld(p.team, 1.25, clamp3(p.pos.z * 0.3, -1.1, 1.1)), run: true };
+    if (sc.stage === "roll") {
+      const space = ball2.holder === sc.handler && distB(sc.handler) < 3.7;
+      return { ...toWorld(p.team, 1.25, sc.rs * (space ? 2.18 : 0.87)), run: true };
+    }
     if (sc.stage === "pop") {
       const sd = sc.handler.pos.z - p.pos.z > 0 ? -1 : 1, w = toWorld(p.team, 5.9, sd * 5);
       return { ...w, run: true };
@@ -61872,10 +61959,53 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     } else if (cur >= R - 0.2) p.brT = -9;
     return skirt(p, w, hx, hz, Math.min(R, 2.4), bx);
   }
+  function userSwitch(h, dt) {
+    if (S.dmap && (AUTO || S.phase !== "live" || S.poss !== 1)) S.dmap = null;
+    if (AUTO || !h || h.team !== 1 || !ctrl || ctrl.team !== 0 || S.phase !== "live" || !solid(ctrl)) {
+      S.swT = 0;
+      return;
+    }
+    const g = guardOf(h);
+    if (!g || g === ctrl || hyp2(ctrl.pos.x - h.pos.x, ctrl.pos.z - h.pos.z) > 1.9) {
+      S.swT = 0;
+      return;
+    }
+    S.swT = (S.swT || 0) + dt;
+    if (S.swT < 0.3) return;
+    const m = S.dmap || (S.dmap = [0, 1, 2, 3, 4]), a = m[ctrl.idx];
+    m[ctrl.idx] = m[g.idx];
+    m[g.idx] = a;
+    S.swT = 0;
+  }
+  function helpWanted(h) {
+    const d = distB(h), prim = guardOf(h), bx = basketX(h.team), drive = ((bx - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / Math.max(0.3, d);
+    const beaten2 = !prim || downed(prim) || distB(prim, h.team) > d + 0.6 && drive > 0.8;
+    if (drive > 1.7 && d < 6.5 || d < 2.6 || beaten2 && d < 7.5) {
+      S.helpAt = S.gameT;
+      S.helpH = h;
+      return true;
+    }
+    return S.helpH === h && S.gameT - (S.helpAt ?? -9) < 0.45 && d < 5;
+  }
   function canCut(p) {
     const h = ball2.holder, t9 = p.team, sc = S.screen[t9], off = S.off && S.off[t9];
     if (!h || h.team !== t9 || !S.fc || distB(h) < 4.6 || sc || off || S.trans || p.action || p.oop) return false;
+    if (drivePressure(h) > 0.35) return false;
     return !teams[t9].some((q2) => q2 !== p && q2 !== h && (q2.cutting > 0 || q2.oop || distB(q2) < 2.6));
+  }
+  function drivePressure(h) {
+    if (!h || h.post || h.passTo || S.trans) return 0;
+    const d = distB(h);
+    if (d < 0.3 || d > 8.35) return 0;
+    const speed = ((basketX(h.team) - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / d;
+    return smooth(0.7, 2.2, speed);
+  }
+  function cutTarget(p) {
+    const h = ball2.holder;
+    const release = h && h.team === p.team && !p.oop ? drivePressure(h) : 0;
+    if (!release) return toWorld(p.team, 1.1, p.cutSide);
+    const side = Math.abs(p.pos.z) > 0.65 ? Math.sign(p.pos.z) : Math.sign(p.cutSide) || (p.idx % 2 ? 1 : -1);
+    return toWorld(p.team, 1.1, lerp2(p.cutSide, side * 2.55, release));
   }
   function spreadSpot(p, base) {
     const h = ball2.holder, t9 = p.team, sc = S.screen[t9], off = S.off && S.off[t9];
@@ -61947,6 +62077,97 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     doMove(p, kind, null, dir);
     if (kind !== "stepback") p.plan = { k: "drive", t: 1.3, sp: true };
   }
+  function yieldLane(p, g) {
+    const h = ball2.holder;
+    if (S.phase !== "live" || !S.fc || !h || isUser(p) || p === h || p.action || p.oop || p.screening || p.scripted || downed(p) || p.keyT > 1.3 || p.dkeyT > 1.65) return;
+    const t9 = p.team, attack = t9 === h.team, sc = S.screen[t9], off = S.off?.[t9];
+    const priority = attack ? p.cutting > 0 || sc?.screener === p || off?.run === p : guardOf(h) === p || S.helpRot?.[t9]?.helper === p;
+    let dx = 0, dz = 0;
+    for (const q2 of teams[t9]) {
+      if (q2 === p || !solid(q2) || downed(q2) || q2.boxing === p || p.boxing === q2) continue;
+      if (attack && (sc?.screener === p && sc.handler === q2 || off && (p === off.run && q2 === off.big || p === off.big && q2 === off.run) || q2 === h && h.passTo === p)) continue;
+      if (priority && (attack || guardOf(h) !== q2)) continue;
+      const x3 = p.pos.x - q2.pos.x, z2 = p.pos.z - q2.pos.z, r2 = x3 * x3 + z2 * z2;
+      if (r2 > 14) continue;
+      const vx = g.vx - q2.vel.x, vz = g.vz - q2.vel.z;
+      const eta = clamp3(-(x3 * vx + z2 * vz) / (vx * vx + vz * vz + 0.01), 0, 0.47);
+      let nx = x3 + eta * vx, nz = z2 + eta * vz;
+      const dist = hyp2(nx, nz), min = attack ? q2 === h ? 2.45 : 2.18 : 1.5;
+      if (dist >= min) continue;
+      if (dist < 0.52 && eta > 0) {
+        const sign2 = nx * vz - nz * vx < -0.05 ? -1 : 1;
+        nx += vz * sign2 * 0.16;
+        nz -= vx * sign2 * 0.16;
+      }
+      const w = (min - dist) * (1 - eta * 0.85) * (attack ? 2.7 : 2.05) / (hyp2(nx, nz) || 1);
+      dx += nx * w;
+      dz += nz * w;
+    }
+    if (attack && !priority && !h.post && !S.trans && !off && !h.passTo) {
+      const rx = basketX(t9) - h.pos.x, rz = -h.pos.z, d = hyp2(rx, rz);
+      if (d > 2 && d < 8.35) {
+        const ux = rx / d, uz = rz / d;
+        const drive = h.vel.x * ux + h.vel.z * uz;
+        const x3 = p.pos.x - h.pos.x, z2 = p.pos.z - h.pos.z;
+        const along = x3 * ux + z2 * uz;
+        if (drive > 0.8 && along > 0 && along < d + 0.4) {
+          const across = z2 * ux - x3 * uz;
+          const next = across + 0.3 * (g.vz * ux - g.vx * uz);
+          const side = Math.abs(across) > 0.18 ? Math.sign(across) : Math.sign(next) || (p.idx % 2 ? 1 : -1);
+          const room = Math.min(across * side, next * side);
+          const width = Math.min(2.22, 1.38 + 0.47 * along);
+          const drift = 4.6 * smooth(0.7, 2.2, drive) * smooth(0, 1.36, width - room) * side;
+          dx -= uz * drift;
+          dz += ux * drift;
+        }
+      }
+    }
+    const m = hyp2(dx, dz);
+    if (m < 0.045) return;
+    const speed = hyp2(g.vx, g.vz), limit = attack ? 3.5 : 2.4;
+    const gain = Math.min(1, limit / m);
+    const x2 = g.vx + gain * dx, z = g.vz + gain * dz;
+    const scale = Math.min(1, Math.max(speed, limit) / (hyp2(x2, z) || 1));
+    g.vx = x2 * scale;
+    g.vz = z * scale;
+    g.tx = g.tz = null;
+  }
+  function helpAssignment(h) {
+    const team = 1 - h.team, primary = guardOf(h);
+    if (!primary || S.defense[team] === "zone" || !S.fc) return null;
+    const d = distB(h), bx = basketX(h.team);
+    const attack = ((bx - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / Math.max(0.2, d);
+    const beaten2 = downed(primary) || distB(primary, h.team) > d + 0.6;
+    const old = S.helpRot?.[team];
+    if (d > 4.2 && !(d < 5 && (attack > 1.65 || h.holdT > 1.2)) && !(beaten2 && d < 7.5) && !(old?.handler === h && d < 4.75)) return null;
+    let choice = null, best = Infinity;
+    for (const q2 of teams[team]) {
+      if (q2 === primary || !solid(q2) || downed(q2) || isUser(q2)) continue;
+      const man2 = teams[h.team][q2.idx];
+      const travel = hyp2(q2.pos.x + 0.19 * q2.vel.x - (h.pos.x * 0.63 + bx * 0.37), q2.pos.z + 0.19 * q2.vel.z - h.pos.z * 0.63);
+      const shooter = isThreeSpot(man2.pos.x, man2.pos.z, h.team) && man2.three > 0.95;
+      const guardRim = distB(man2) < 2.5 && man2.canDunk;
+      const stay = old?.handler === h && old.helper === q2 ? 0.9 : 0;
+      const value = travel + (shooter ? 1.55 : 0) + (guardRim ? 0.82 : 0) - (q2.role >= 3 ? 0.45 : 0) - stay;
+      if (value < best) {
+        choice = q2;
+        best = value;
+      }
+    }
+    if (!choice) return null;
+    const man = teams[h.team][choice.idx];
+    let rot = null, dist = Infinity;
+    for (const q2 of teams[team]) {
+      if (q2 === primary || q2 === choice || !solid(q2) || downed(q2) || isUser(q2)) continue;
+      const own = teams[h.team][q2.idx];
+      const cost = hyp2(q2.pos.x - man.pos.x, q2.pos.z - man.pos.z) + 0.48 * hyp2(own.pos.x - man.pos.x, own.pos.z - man.pos.z) - (old?.rot === q2 ? 0.75 : 0);
+      if (cost < dist) {
+        dist = cost;
+        rot = q2;
+      }
+    }
+    return { helper: choice, man, rot, handler: h };
+  }
   var RUN = 4.5;
   var SPRINT = 1.36;
   function steer(p, vx, vz, yaw = null, hl) {
@@ -61996,6 +62217,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       aroundDown(p, g);
       if (p.team >= 0 && p.onCourt) avoid(p, g);
     }
+    if (p.team >= 0 && p.onCourt) yieldLane(p, g);
     return d;
   }
   function swayKit(p, dt) {
@@ -62475,14 +62697,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         if (g && airborne(g) && hyp2(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 1.1 && Math.random() < 0.4) clutchLayup(p);
       }
     } else if (!p.action) p._cl = 0;
-    if (live && S.fc && S.poss === p.team && ball2.holder && ball2.holder !== p && ball2.holder.team === p.team && p.cutting <= 0 && p.vcutT <= 0 && !p.post && !user) {
+    if (live && S.fc && S.poss === p.team && ball2.holder && ball2.holder !== p && ball2.holder.team === p.team && !(p.cutting > 0) && !(p.vcutT > 0) && !p.post && !user) {
       const g = guardOf(p), hb = ball2.holder;
       if (g) {
         const gd = hyp2(g.pos.x - p.pos.x, g.pos.z - p.pos.z), deny = gd < 1.2 && (g.pos.x - p.pos.x) * (hb.pos.x - p.pos.x) + (g.pos.z - p.pos.z) * (hb.pos.z - p.pos.z) > 0.3;
         if (deny && distB(p) > 4 && canCut(p) && Math.random() < dt * 0.7) {
           p.cutting = 1.6;
           p.cutSide = clamp3(p.pos.z * 0.15, -1, 1);
-        } else if (gd < 1.6 && speedOf(p) < 1.2 && distB(p) > 5 && Math.random() < dt * 0.35) p.vcutT = 1.3;
+        } else if (gd < 1.6 && !S.screen[p.team] && !S.off?.[p.team] && speedOf(p) < 1.2 && distB(p) > 5 && Math.random() < dt * 0.35) p.vcutT = 1.3;
       }
     }
     if (p.cutting > 0) p.cutting -= dt;
@@ -62768,7 +62990,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       steer(p, inp.x / (inp.mag || 1) * v, inp.z / (inp.mag || 1) * v, yaw, 0.15);
     } else {
       tgt = tgt || aiTarget(p, ch);
-      const dx = tgt.x - p.pos.x, dz = tgt.z - p.pos.z, d = hyp2(dx, dz), onBall = live && h && h.team !== p.team && guardOf(h) === p, man = teams[1 - p.team][p.idx], dMan = man ? hyp2(man.pos.x - p.pos.x, man.pos.z - p.pos.z) : 9;
+      const dx = tgt.x - p.pos.x, dz = tgt.z - p.pos.z, d = hyp2(dx, dz), onBall = live && h && h.team !== p.team && guardOf(h) === p, man = manOf(p), dMan = man ? hyp2(man.pos.x - p.pos.x, man.pos.z - p.pos.z) : 9;
       const tight = ball2.state === "pass" && ball2.pass && ball2.pass.to === p || ball2.state === "loose" || ball2.state === "shot" || !live || mine;
       let v = base * tgt.spd * slow * (mine ? 0.92 : 1), sprint = !!tgt.sprint && d > 1.2;
       if (sprint || p.burstT > 0) v = base * SPRINT * slow * (mine ? 0.92 : 1);
@@ -62855,24 +63077,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       S.trans.t -= dt;
       if (S.trans.t <= 0 || S.poss !== S.trans.team || S.phase !== "live") S.trans = null;
     }
-    S.helpRot = [null, null];
     const hh = ball2.holder;
-    if (hh && S.phase === "live" && S.fc && (distB(hh) < 4 || distB(hh) < 5 && hh.holdT > 1.2 && (hh.post || !hh.drib))) {
-      const dt2 = 1 - hh.team, hp = helper(hh);
-      if (hp) {
-        const man = teams[hh.team][hp.idx];
-        let rot = null, rd = 1e9;
-        for (const q2 of teams[dt2]) {
-          if (q2 === hp || q2 === guardOf(hh)) continue;
-          const d = hyp2(q2.pos.x - man.pos.x, q2.pos.z - man.pos.z);
-          if (d < rd) {
-            rd = d;
-            rot = q2;
-          }
-        }
-        if (man && rot) S.helpRot[dt2] = { helper: hp, man, rot };
-      }
-    }
+    userSwitch(hh, dt);
+    const assignment = hh && S.phase === "live" && helpWanted(hh) ? helpAssignment(hh) : null;
+    S.helpRot = [null, null];
+    if (assignment) S.helpRot[1 - hh.team] = assignment;
     bodyLang(dt);
     for (const p of players) think(p, dt, ch);
     for (const p of players) {
