@@ -61,8 +61,12 @@ function dunkFix(p, rim) { const e = p.A.an.act.ev;   // 揮臂越來越快，�
     const release = two ? .98 : .94, low = dk && dk.mk === false ? .155 : .122;
     const sl = clamp((uu - .5) / (release - .5), 0, 1);
     const h = uu <= .5 ? .17 + (top - .17)*Math.sin(Math.PI*u) : top - (top - low)*Math.pow(sl, 4.2);
-    const off = .03 + .035 * smooth(.5, 1.1, uu)
-      + (two ? .065*smooth(.35,.61,u)*(1-smooth(.76,.97,u)) : 0);
+    // Carry past the near edge before the wrist rolls over. A forward
+    // elbow on the one-handed swing needs space for the forearm here.
+    const diagonal=two ? smooth(.28,.65,Math.abs(dk.gripTurn||0)) : 0;
+    const clearance=.031*diagonal*smooth(.54,.72,u)*(1-smooth(.85,.98,u));
+    const off = clearance + .03 + .035 * smooth(.5, 1.1, uu)
+      + (two ? .065*smooth(.35,.61,u)*(1-smooth(.76,.97,u)) : .056*smooth(.54,.74,u)*(1-.42*smooth(.87,.98,u)));
     // Start the gather before the jump apex on clips with a low pocket.
     // Give the elbows room to come forward before extending the wrists.
     if (two && uu<.55) {
@@ -73,7 +77,11 @@ function dunkFix(p, rim) { const e = p.A.an.act.ev;   // 揮臂越來越快，�
     }
     if (u < .64) out();
     const pull = smooth(.41, .89, u), aim = lerp(go, 1, pull);
-    q[0] = lerp(q[0], rim.x + d0.x * off, aim); q[2] = lerp(q[2], d0.z * off, aim); q[1] = lerp(q[1], RIM_H + 0.17, up) + h - 0.17; if (sl >= 1 && ball.holder === p) p.pathRel = true; if (u < .64 && u > 0) out(); }; }
+    // Keep the centre of the ball and the two grip points on the same
+    // approach radius when the shoulders turn across the lane.
+    const turn=two ? (dk.gripTurn||0) : 0, co=Math.cos(turn), si=Math.sin(turn);
+    const sideX=co*d0.x-si*d0.z,sideZ=si*d0.x+co*d0.z;
+    q[0] = lerp(q[0], rim.x + sideX * off, aim); q[2] = lerp(q[2], sideZ * off, aim); q[1] = lerp(q[1], RIM_H + 0.17, up) + h - 0.17; if (sl >= 1 && ball.holder === p) p.pathRel = true; if (u < .64 && u > 0) out(); }; }
 // ================= 傳球 =================
 function passTarget(p, dir) { let best = null, bs = 1e9; for (const t of teams[p.team]) { if (t === p) continue; const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = hyp(dx, dz); let s = d * 0.05; if (dir) { const a = Math.acos(clamp((dx * dir.x + dz * dir.z) / (d || 1), -1, 1)); s += a * 2.2; } if (s < bs) { bs = s; best = t; } } return best; }
 function passKind(p, to) {

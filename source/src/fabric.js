@@ -21,10 +21,33 @@ export class Fabric {
     this.first=first;
     const ids=new Int32Array(N), regions=new Int8Array(N);
     const free=this.free=new Float32Array(N);
+    // Meshy hair can extend behind the ears. The back binding needs
+    // extra clearance only on a wide, low hairline.
+    let nape=0;
+    for(let i=0;i<first;i++){
+      if(this.j[i*4]===5 && p[3*i+1]<1.90*k && p[3*i+2]<-.07*k)
+        nape=Math.max(nape,Math.abs(p[3*i])/k);
+    }
+    this.collarEase=smooth(.100,.116,nape);
+    // Pattern-space measurements are fixed, even while the player turns.
+    // Store them once, so only the bend and arm swing need work each tick.
+    this.cuff=new Float32Array(N);
+    this.gusset=new Float32Array(N);
+    this.underarm=new Float32Array(N);
     for(let n=0;n<N;n++){
       const i=n+first,x=p[3*i]/k,y=p[3*i+1]/k,z=p[3*i+2]/k;
       const top=this.j[i*4]<14 && sw[4*i+1]===0 && (y>1.22 || sw[i*4]>0);
       const part=regions[n]=top?0:x>=0?1:2;
+      const u=Math.abs(x);
+      if(top && u>.105 && y>1.43 && y<1.699){
+        const edge=z+.041;
+        const f=smooth(.105,.191,u)*smooth(1.43,1.565,y)*smooth(1.75,1.635,y);
+        this.gusset[n]=smooth(1.699,1.59,y)*.028*k*f*Math.max(-.28,Math.min(1,edge/.061));
+        this.underarm[n]=smooth(-.048,.015,edge)*.048*k*smooth(.151,.205,u)*
+          smooth(1.405,1.55,y)*smooth(1.65,1.55,y)*(1-smooth(.01,.096,Math.abs(edge)));
+      }else if(!top){
+        this.cuff[n]=.043*k*(sw[i*4+2]/255)*smooth(.046,.135,u);
+      }
       // Pin the straps, waistband and stitched returns, release both panels
       // below the chest and each leg progressively towards the hem.
       const f=free[n]=top?smooth(1.146,1.208,y)*(1-smooth(1.36,1.68,y)) :
@@ -167,22 +190,44 @@ export class Fabric {
   lining(M,reset,lim) {
     const {k,count,regions,p,first,offset,liningPrev,bones}=this;
     const v=this.centres;
+    // Measure each arm against the player's chest, not the floor. Keep
+    // the rear binding in place as the front yields to an adducted arm.
+    const closure=a=>{
+      const dx=bones[a]-bones[a+3],dy=bones[a+1]-bones[a+4],dz=bones[a+2]-bones[a+5];
+      return smooth(-.12,.22,(dx*M[52]+dy*M[53]+dz*M[54])/k);
+    };
+    const left=closure(21),right=closure(33);
+    const knee=b=>1-smooth(.05,.6,M[b+4]*M[b+20]+M[b+5]*M[b+21]+M[b+6]*M[b+22]);
+    const bendL=knee(14*16),bendR=knee(18*16);
     for(let n=0;n<count;n++){
       const i=n*3, r=regions[n], y=p[first*3+i+1]/k;
       const x=v[i],h=v[i+1],z=v[i+2];
       v[i]+=offset[i];v[i+1]+=offset[i+1];v[i+2]+=offset[i+2];
       if(r){
-        if(y<1.058){
-          const hip=r===1?42:54;
-          this.repel(i,hip,hip+3,.143,.083,.036*k,v);
-          this.repel(i,hip+3,hip+6,.089,.084,.036*k,v);
-          this.repel(i,96-hip,99-hip,.138,.078,.018*k,v);
+        if(y<1.084){
+          const hip=r===1?42:54,other=96-hip;
+          // Flexion draws the back of the cuff up the thigh. Do this
+          // before projecting against both shins on a crossover step.
+          if(this.cuff[n]){
+            const bone=(r===1?14:18)*16;
+            const lift=this.cuff[n]*(r===1?bendL:bendR);
+            for(let j=0;j<3;j++)v[i+j]+=lift*(M[bone+4+j]+.24*M[bone+8+j]);
+          }
+          this.repel(i,hip,hip+3,.143,.085,.044*k,v);
+          this.repel(i,hip+3,hip+6,.090,.088,.052*k,v);
+          this.repel(i,other+3,other+6,.080,.080,.019*k,v);
+          this.repel(i,other,other+3,.138,.080,.032*k,v);
         }
       }else{
         if(y>1.53){
           const g=smooth(1.53,1.655,y);
           const side=p[first*3+i+2]/k+.043;
-          const lift=.012*k*g*smooth(1.71,1.80,y);
+          const nape=this.collarEase*k*smooth(1.675,1.776,y)*smooth(.012,-.048,side);
+          const lift=.012*k*g*smooth(1.71,1.80,y)-.018*nape;
+          if(nape>0){
+            const width=.013*nape*(p[first*3+i]<0?-1:1)*smooth(.02,.083,Math.abs(p[first*3+i]/k));
+            for(let j=0;j<3;j++)v[i+j]+=M[48+j]*width-M[56+j]*.011*nape;
+          }
           const push=.012*k*g*Math.max(-1,Math.min(1,side/.05));
           v[i]+=M[52]*lift+M[56]*push;
           v[i+1]+=M[53]*lift+M[57]*push;
@@ -190,8 +235,12 @@ export class Fabric {
           this.repel(i,9,12,.112,.105,.022*k,v);
           this.repel(i,12,15,.107,.094,.022*k,v);
         }
-        this.repel(i,21,24,.095,.067,.037*k,v);
-        this.repel(i,33,36,.095,.067,.037*k,v);
+        if(this.gusset[n] || this.underarm[n]){
+          const drop=(p[first*3+i]<0?right:left)*this.underarm[n];
+          for(let j=0;j<3;j++)v[i+j]+=M[56+j]*this.gusset[n]-M[52+j]*drop;
+        }
+        this.repel(i,21,24,.100,.067,.037*k,v);
+        this.repel(i,33,36,.100,.067,.037*k,v);
       }
       for(let a=24;a<=36;a+=12){
         const finger=a===24?87:117;

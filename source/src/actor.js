@@ -1,4 +1,5 @@
 // 球員演出層：持球／運球的球路、手臂 IK、手指、視線，疊在動作核心之上
+import { overheadPole } from './arm-motion.js';
 import { BOARD_X, RIM_H, RIM_R } from "./const.js";
 import { B, clamp, lerp, smooth, wrap, damp, qmul, qinvmul, qrot, qnorm, qnlerp, qbetween } from './skel.js';
 import { buildShape, pushOut, depth, limitWrist, conform, TORSO_, LEGS_ } from './shape.js'; import { Body } from './chars.js'; import { Animator } from './animator.js';
@@ -51,7 +52,18 @@ export class Actor {
     const take=smooth(0,.104,t), close=held?0:smooth(.085,.167,t)*smooth(.01,.078,d.T-t);
     const clear=smooth(0,.092,u), drop=smooth(.048,.18,u);
     const carry=held?smooth(.65,.98,this.fixU):1;
-    const dir=Math.atan2(d.dir.z,d.dir.x);
+    let dir=Math.atan2(d.dir.z,d.dir.x);
+    // A diagonal gather can turn the torso long after take-off. Grip the
+    // sides of the ball relative to the chest, then retain that azimuth
+    // through release until the fingers reach the two rail contacts.
+    if(d.two){
+      if(held){
+        const M=body.sk.data, i=B.UpperChest*16;
+        const facing=Math.atan2(-M[i+10],-M[i+8]);
+        d.gripTurn=clamp(wrap(facing-dir),-.89,.89)*smooth(.09,.58,this.fixU);
+      }
+      dir+=d.gripTurn||0;
+    }
     const fingersOpen=[.02,-.5,-.1,0,.08,.08,.08,.08,.12,.12,.12,.12,.03];
     const fingersBall=[.05,-.37,.12,.15,.25,.2,.25,.14,.38,.34,.35,.3,.03];
     for (let h=0;h<2;h++) {
@@ -60,7 +72,7 @@ export class Actor {
       // Elevate the collar bone while the wrist is below the rim; keep
       // the forearm length fixed and make room to roll onto the fingers.
       const wind=held?smooth(.10,.39,this.fixU)*(1-smooth(.79,1,this.fixU)):0;
-      if (wind) this.liftShoulder(h,.78*wind);
+      if (wind) this.liftShoulder(h,(d.two?.30:.78)*wind);
       const rPitch=lerp(.52,.69,carry)-.30*wind, rDrop=(h?.083:.070)-(d.two?.026:0)*wind;
       const a=dir+sg*(d.two?.99:.39), r=lerp(h?.222:.212,.254,carry)-.035*wind+(d.two?.008:0)*(held?smooth(.78,.97,this.fixU):1);
       const ball=held?bl:d.gripBall;
@@ -92,7 +104,9 @@ export class Actor {
         const grip=lerp(fingersOpen[i],curled[i],close);
         fp[i]=lerp(fp[i],lerp(fingersBall[i],grip,smooth(0,.061,t)),weight);
       }
-      this.pole=[angleX,-.25,angleZ];
+      // Keep grip orientation independent of the anatomical elbow plane.
+      const guide=this.overheadGuide || (this.overheadGuide=new Float32Array(3));
+      this.pole=body.c.build?.parts && overheadPole(body,h,x,y,z,guide) ? guide : [angleX,-.25,angleZ];
       this.poleW=weight; this.rimBasis=weight;
       this.armIK(h,x,y,z,weight);
       this.pole=null;this.poleW=undefined;this.rimBasis=null;
@@ -110,7 +124,8 @@ export class Actor {
     const pos=position.array, joints=skinIndex.array, weights=skinWeight.array;
     const rx=d.rim.x, tilt=Math.sign(rx)*(d.tilt||0), c=Math.cos(tilt), n=Math.sin(tilt);
     const hinge=Math.sign(rx)*(BOARD_X-.02), q=this._cp || (this._cp=[0,0,0]);
-    for(let it=0;it<4;it++){
+    const passes=held && !d.two ? 8 : 4;
+    for(let it=0;it<passes;it++){
       let moved=false;
       for(let h=0;h<2;h++){
         if(!d.two && h!==d.hand) continue;
@@ -153,7 +168,7 @@ export class Actor {
       }
       if(!moved)break;
       body.skin();
-      if(held && it<3)this.closeDunkGrip();
+      if(held && it+1<passes)this.closeDunkGrip();
     }
   }
   // 手指包住球：每一節彎到指腹剛好碰到球面，不插進去也不懸空
@@ -360,7 +375,8 @@ export class Actor {
     pivot(n,h); correctUp(h,-.33,.95);
     for (const k of [B.LShoulder,B.RShoulder]) {
       const s=k*3, j=s+3, x=P[j]-P[s], y=P[j+1]-P[s+1], z=P[j+2]-P[s+2];
-      const lift=k===B.LShoulder ? .102 : .052, ahead=.052;
+      const length=Math.hypot(x,y,z);
+      const lift=.39*length, ahead=.22*length;
       const lateral=(k===B.LShoulder?1:-1)*Math.sqrt(Math.max(.01,x*x+y*y+z*z-lift*lift-ahead*ahead));
       rotate(k,x,y,z,cs*lateral+sn*ahead,lift,-sn*lateral+cs*ahead,w);
       pivot(k,k+1,k+3);
