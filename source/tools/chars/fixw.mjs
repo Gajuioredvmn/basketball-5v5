@@ -1,0 +1,26 @@
+// 手臂內側「掛錯骨頭」的頂點改回手臂：
+// 有幾位球員手臂內側有零星頂點的原始權重是掛在脊椎、胸口上（原始模型手臂貼著身體，權重糊在一起），位置和朝向卻明明是手臂內側的皮。
+// 遊戲載入時重算肩膀權重是「從前臂往上淹，淹到身體就當作已經高過腋下」，碰到這種頂點就以為在上臂中段就到腋下了，
+// 結果上臂上半段被當成腋窩的皺摺、畫在手臂內側的球衣色被釘在身體上，手一張開就從腋下拉出一片垂下來的三角形。
+// 做法：照同樣的方式淹一次，淹到「掛在身體上、但朝向是手臂內側（面向身體）、而且緊貼著一個手臂頂點」的頂點，就把它的權重改成只留手臂那幾根骨頭；一直做到淹不到身體為止。
+// 真的跟身體連在一起的地方（朝向是身體側面）不動，只印出來。   node fixw.mjs raw資料夾 名稱…   （直接改寫 <名稱>.bin）
+import { MeshoptDecoder as D, MeshoptEncoder as E } from 'meshoptimizer'; import fs from 'fs'; await D.ready; await E.ready; const [, , R, ...names] = process.argv;
+const B = { LArm: 7, LForeArm: 8, LHand: 9, RArm: 11, RForeArm: 12, RHand: 13 }, NS = 56;
+const armChain = s => { const a = new Uint8Array(NS), o = s ? 4 : 0; for (const k of [B.LArm + o, B.LForeArm + o, B.LHand + o, 22 + s]) a[k] = 1; for (let k = 24 + s * 10; k < 34 + s * 10; k++) a[k] = 1; return a; }, CHN = [armChain(0), armChain(1)];
+for (const n of names) { const f = `${R}/${n}.bin`, b = fs.readFileSync(f), hl = b.readUInt32LE(0), m = JSON.parse(b.subarray(4, 4 + hl).toString()), sec = k => new Uint8Array(b.subarray(4 + hl + m.secs[k][0], 4 + hl + m.secs[k][0] + m.secs[k][1])), dv = (k, st) => { const t = new Uint8Array(m.n * st); D.decodeVertexBuffer(t, m.n, st, sec(k)); return t; };
+  const pos = new Int16Array(dv('pos', 8).buffer), nor = new Int8Array(dv('nor', 4).buffer), J = dv('jnt', 4), W = dv('wgt', 4), tb = new Uint8Array(m.t0 * 4); D.decodeIndexBuffer(tb, m.t0, 4, sec('i0')); const idx = new Uint32Array(tb.buffer), N = m.n, P = new Float32Array(N * 3); for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) P[i*3+j] = pos[i*4+j] / 14000;
+  const jp = new Float32Array(m.jp.flat()), key = new Map(), g = new Int32Array(N); let ng = 0; for (let i = 0; i < N; i++) { const q = Math.round(P[i*3] * 14000) + 40000 + (Math.round(P[i*3+1] * 14000) + 40000) * 80000 + (Math.round(P[i*3+2] * 14000) + 40000) * 6.4e9; let v = key.get(q); if (v === undefined) { v = ng++; key.set(q, v); } g[i] = v; }
+  const rep = new Int32Array(ng).fill(-1), mem = Array.from({ length: ng }, () => []); for (let i = 0; i < N; i++) { if (rep[g[i]] < 0) rep[g[i]] = i; mem[g[i]].push(i); }
+  const nbr = Array.from({ length: ng }, () => new Set()), nt = idx.length / 3; for (let t = 0; t < nt; t++) { const a = g[idx[t*3]], c = g[idx[t*3+1]], d = g[idx[t*3+2]]; if (a === c || c === d || a === d) continue; nbr[a].add(c); nbr[a].add(d); nbr[c].add(a); nbr[c].add(d); nbr[d].add(a); nbr[d].add(c); }
+  let fixed = 0; const log = [];
+  for (let s = 0; s < 2; s++) { const ia = s ? B.RArm : B.LArm, ie = s ? B.RForeArm : B.LForeArm, C = CHN[s], sx = s ? -1 : 1, jx = jp[ia*3], jy = jp[ia*3+1], jz = jp[ia*3+2], dx = jp[ie*3] - jx, dy = jp[ie*3+1] - jy, dz = jp[ie*3+2] - jz, L2 = dx*dx + dy*dy + dz*dz, tt = new Float32Array(ng); for (let v = 0; v < ng; v++) { const i = rep[v]; tt[v] = ((P[i*3] - jx) * dx + (P[i*3+1] - jy) * dy + (P[i*3+2] - jz) * dz) / L2; }
+    const wsum = v => { const i4 = rep[v] * 4; let A = 0, far = 0, tor = 0; for (let j = 0; j < 4; j++) { const bb = J[i4+j], w = W[i4+j] / 255; if (C[bb]) { A += w; if (bb !== ia) far += w; } else if (bb !== ia - 1) tor += w; } return [A, far, tor]; };
+    for (let round = 0; round < 60; round++) { const from = new Int32Array(ng).fill(-1), mark = new Uint8Array(ng), q = []; for (let v = 0; v < ng; v++) if (wsum(v)[1] > .6) { mark[v] = 1; q.push(v); } let hit = -1;
+      for (let h = 0; h < q.length && hit < 0; h++) { const v = q[h]; if (wsum(v)[2] > .5) { hit = v; break; } for (const u of nbr[v]) if (!mark[u] && tt[u] > .3) { mark[u] = 1; from[u] = v; q.push(u); } }
+      if (hit < 0) break; const u = from[hit], i = rep[hit], iu = rep[u], nx = nor[i*4] / 127 * sx, dotn = (nor[i*4] * nor[iu*4] + nor[i*4+1] * nor[iu*4+1] + nor[i*4+2] * nor[iu*4+2]) / 16129, dist = Math.hypot(P[i*3] - P[iu*3], P[i*3+1] - P[iu*3+1], P[i*3+2] - P[iu*3+2]);
+      if (!(nx < -.3 && dotn > .6 && dist < .09)) { log.push(`${s ? '右' : '左'} t=${tt[hit].toFixed(2)} 真的連在身體上（朝外 ${nx.toFixed(2)}、跟手臂頂點夾角 ${dotn.toFixed(2)}、距離 ${(dist * 100).toFixed(1)} 公分）：不動`); break; }
+      for (const k of mem[hit]) { const k4 = k * 4; let a = 0; for (let j = 0; j < 4; j++) if (C[J[k4+j]]) a += W[k4+j]; if (a < 8) { J[k4] = ia; W[k4] = 255; for (let j = 1; j < 4; j++) { J[k4+j] = 0; W[k4+j] = 0; } } else { let left = 255, last = -1; for (let j = 0; j < 4; j++) { if (C[J[k4+j]]) { W[k4+j] = Math.round(W[k4+j] / a * 255); left -= W[k4+j]; last = j; } else { J[k4+j] = 0; W[k4+j] = 0; } } W[k4+last] += left; } }
+      fixed++; log.push(`${s ? '左右'[1] : '左'} t=${tt[hit].toFixed(2)} (${[P[i*3], P[i*3+1], P[i*3+2]].map(x => x.toFixed(3)).join(',')}) 改成手臂`); } }
+  if (fixed) { const parts = [], secs = {}; let off = 0; for (const k of Object.keys(m.secs)) { const d = k === 'jnt' ? Buffer.from(E.encodeVertexBuffer(J, N, 4)) : k === 'wgt' ? Buffer.from(E.encodeVertexBuffer(W, N, 4)) : Buffer.from(sec(k)); secs[k] = [off, d.length]; parts.push(d); off += d.length; const p = (4 - off % 4) % 4; if (p) { parts.push(Buffer.alloc(p)); off += p; } }
+    m.secs = secs; const js = Buffer.from(JSON.stringify(m)), p = (4 - js.length % 4) % 4, h = Buffer.alloc(4); h.writeUInt32LE(js.length + p); fs.writeFileSync(f, Buffer.concat([h, js, Buffer.alloc(p, 32), ...parts])); }
+  console.log(n, '改了', fixed, '個頂點'); for (const l of log) console.log('   ' + l); }

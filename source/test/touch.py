@@ -1,7 +1,7 @@
-# 用真正的觸控事件玩正式版：搖桿、滑鍵、投籃、點隊友傳球（即時執行）
+# 用真正的觸控事件玩：搖桿、滑鍵、投籃、點隊友傳球（即時執行）。預設開本機建置（dist）；要測正式版：ROOT=儲存庫根目錄 python3 touch.py
 from play import *
 async def main():
-    base = sys.argv[1] if len(sys.argv) > 1 else '/basketball-5v5/index.html'
+    base = sys.argv[1] if len(sys.argv) > 1 else '/index.html'
     serve(8160); pw = await async_playwright().start(); b = await browser(pw); cx = await b.new_context(viewport=dict(width=844, height=390), has_touch=True, is_mobile=True, device_scale_factor=2); pg = await cx.new_page(); err = []; bad = []
     pg.on('pageerror', lambda e: err.append(str(e)[:300])); pg.on('response', lambda r: bad.append((r.status, r.url)) if r.status >= 400 else None); reqs = []; pg.on('request', lambda r: reqs.append(r.url)); t = time.time()
     await pg.goto(f'http://127.0.0.1:8160{base}?pr=.4'); await pg.wait_for_function('document.body.classList.contains("ready")', timeout=120000); print('首次可玩', round(time.time() - t, 1), '秒，請求', len(reqs)); c = await cx.new_cdp_session(pg)

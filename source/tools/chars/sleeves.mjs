@@ -1,8 +1,12 @@
-// node tools/chars/sleeves.mjs：從已打包的遮罩還原 collar.py 的袖口曲線（每 7.5 度一點，單位為標準身高下的毫米）
+// node tools/chars/sleeves.mjs [素材資料夾] [輸出檔]：從已打包的遮罩還原 collar.py 的袖口曲線（每 7.5 度一點，單位為標準身高下的毫米）
+// 不給參數＝讀儲存庫根目錄的 assets/、寫回 src/sleeves.json。球員的遮罩貼圖或模型重做之後要重跑。
 import { MeshoptDecoder as D } from 'meshoptimizer';
 import sharp from 'sharp';
 import fs from 'node:fs';
-const assets = new URL('../../../assets/', import.meta.url), curves = {};
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [dir, out] = process.argv.slice(2);
+const assets = dir ? pathToFileURL(path.resolve(dir) + path.sep) : new URL('../../../assets/', import.meta.url), curves = {};
 await D.ready;
 for (const file of fs.readdirSync(assets).filter(n => /^[pqck]\d\.bin$/.test(n))) {
   const pack = fs.readFileSync(new URL(file, assets)), b = pack.subarray(20), hl = b.readUInt32LE(0), m = JSON.parse(b.subarray(4, 4 + hl));
@@ -34,4 +38,4 @@ for (const file of fs.readdirSync(assets).filter(n => /^[pqck]\d\.bin$/.test(n))
     return Math.round(1000 * sum / w);
   });
 }
-fs.writeFileSync(new URL('../../src/sleeves.json', import.meta.url), JSON.stringify(curves) + '\n');
+fs.writeFileSync(out ? path.resolve(out) : new URL('../../src/sleeves.json', import.meta.url), JSON.stringify(curves) + '\n');

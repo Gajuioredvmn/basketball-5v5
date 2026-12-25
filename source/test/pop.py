@@ -11,5 +11,5 @@ JS = r'''([T,TH,seed])=>{const g=__g,S=g.S;let s=seed*7919+1;Math.random=()=>{s=
 async def main():
     T = int(sys.argv[1]) if len(sys.argv) > 1 else 200; TH = float(sys.argv[2]) if len(sys.argv) > 2 else 32; sd = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     async with G(port=8260, q='auto&manual&fast&pr=.5&norender&q=300', size=(400, 240)) as g:
-        R = await g.ev(JS, [T, TH, sd]); print(len(R)); json.dump(R, open('/tmp/pop.json', 'w'), ensure_ascii=False)
+        R = await g.ev(JS, [T, TH, sd]); print(len(R)); json.dump(R, open(os.environ.get('POPOUT', '/tmp/pop.json'), 'w'), ensure_ascii=False)
 asyncio.run(main())
