@@ -1,6 +1,7 @@
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
 import { resolve } from './seams.js';
 import { Fabric } from './fabric.js';
+import { extendFlanks } from './skin-contact.js';
 import { PORTRAIT } from './portrait.js';
 import { fitAthlete } from './proportions.js';
 import sleeves from './sleeves.json';
@@ -156,6 +157,7 @@ export async function loadChar(base, n, get) {
       if (J0[i]===51 || (J0[i]>=47 && J0[i]<50)) J0[i]=B.RArm;
     }
     q8.set(new Uint8Array(dv(m.n, 4, sec('kit'))));
+    if(m.parts)extendFlanks(at,m.H);
     at.aDrape = new THREE.BufferAttribute(new Uint8Array(dv(m.n,4,sec('sway'))),4,true);
   } else if (sleeves[n]) at.aDrape = new THREE.BufferAttribute(fitKit(n, pf, jp0, m.H / 1.9, m.hemY, nf, q8), 4, true);
   const geo = (k, c) => { const t = new Uint8Array(c * 4); MD.decodeIndexBuffer(t, c, 4, sec(k)); const g = new THREE.BufferGeometry(); for (const a in at) g.setAttribute(a, at[a]); const u = new Uint32Array(t.buffer); g.setIndex(new THREE.BufferAttribute(m.n < 65536 ? new Uint16Array(u) : u, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3); return g; };

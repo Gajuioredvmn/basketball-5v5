@@ -59,7 +59,7 @@ RUN = r'''n => {
  // Check live joints leading up to the ink frame. A rigid reach can still
  // touch the ball and satisfy a single-frame extension test.
  const drive=new Set(), curl=[1,-1];
- let frame=null, hang=false, through=false;
+ let frame=null, portrait=null, hang=false, through=false;
  for(let i=0;i<400 && (C.p || !through);i++){
    const d=g.cineStep(dt);
    if(d)g.tick(1,d);
@@ -71,14 +71,28 @@ RUN = r'''n => {
    }
    if(C.st==='ink1' && !frame){
      const {two,hand}=p.dunk;
+     C.full=!new URLSearchParams(location.search).has('norender');
      frame={mm:(two?[0,1]:[hand]).map(skinGap),angles:(two?[7,11]:[hand?11:7]).map(elbow),height:b.y-rim.y,
             offset:offset(),held:ball.holder===p,clip:p.A.an.act.name};
+   }
+   if(C.st==='ink2' && !portrait){
+     // Actually draw the close-up. A finite yaw alone cannot catch a
+     // NaN camera distance, an empty portrait or a hand across the eyes.
+     const body=p.A.body,pose=body.D.slice();
+     g.cineFrame(dt);
+     const sight=g.portraitSight(body.sk.data,point,body.c.build.headScale||1,b);
+     const lens=g.camera.position,view=lens.clone().sub(sight.center).normalize();
+     portrait={
+       center:sight.center.clone().project(g.camera).toArray(),
+       facing:view.dot(sight.forward),gap:sight.gap(lens),
+       frozen:pose.every((x,j)=>x===body.D[j])
+     };
    }
    if(p.action==='hang')hang=true;
    if(hang && b.y<rim.y && offset()<.10 && ball.vel.y<0)through=true;
  }
  g.roster[0][2]=old; team[j]=who; who.team=t; delete p.sid;
- return {name:who.name,frame,hang,through,drive:drive.size,curl:curl[1]-curl[0],nan:window.__nanIK||0};
+ return {name:who.name,frame,portrait,hang,through,drive:drive.size,curl:curl[1]-curl[0],nan:window.__nanIK||0};
 }'''
 
 
@@ -94,6 +108,11 @@ async def main():
             assert min(f['angles']) >= 145, f
             assert r['drive']>=4 and r['curl']>.055, r
             assert all(abs(gap) <= 5 for gap in f["mm"]), f
+            shot = r['portrait']
+            assert shot and shot['frozen'] and shot['facing'] > .72, shot
+            x, y, z = shot['center']
+            assert abs(x) < .4 and abs(y) < .45 and -1 < z < 1, shot
+            assert shot['gap'] > 0, shot
             assert r['hang'] and r['through'] and not r['nan'], r
         assert not game.err
 

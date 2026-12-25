@@ -10,7 +10,20 @@ export class MoDB {
     const jl = new DataView(ab).getUint32(0, true), js = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, jl))), raw = inflateSync(new Uint8Array(ab, 4 + jl)), N = this.N = js.N, C = this.C = js.C, X = this.X = new Int16Array(N * C);
     for (let c = 0; c < C; c++) { let a = 0; for (let i = 0; i < N; i++) { const z = raw[c * N + i] | raw[(C + c) * N + i] << 8; a = (a + ((z >>> 1) ^ -(z & 1))) << 16 >> 16; X[i * C + c] = a; } }
     this.K = raw.slice(2 * C * N, 2 * C * N + N); const M = js.M || 0, o0 = 2 * C * N + N, BL = this.BL = new Int16Array(M * 3); for (let c = 0; c < 3; c++) { let a = 0; for (let i = 0; i < M; i++) { const z = raw[o0 + c * M + i] | raw[o0 + (3 + c) * M + i] << 8; a = (a + ((z >>> 1) ^ -(z & 1))) << 16 >> 16; BL[i * 3 + c] = a; } } this.WB = raw.slice(o0 + 6 * M, o0 + 7 * M); this.clips = js.clips; this.by = {}; this.cid = new Uint16Array(N); js.clips.forEach((c, k) => { this.by[c.n] = c; c.e = c.s + c.l; c.id = k; this.cid.fill(k, c.s, c.e); });
+    this.addReversed(c => c.t === 'G' && c.n !== 'dStance');
     this.prep();
+  }
+  // 防守腳步倒著播也收進庫。錄到的防守動作幾乎都是左右滑步和往斜前方，「從蹲低站定往後退、往斜後方退」一段都沒有：
+  // 對方往裡切、防守者該往後退的時候，挑不到接得上的動作就站在原地。倒退走的關節動作幾乎就是往前走倒過來放，滑步的「停」倒過來就是「起步」，
+  // 腳踩在地上的那幾格倒過來一樣是踩著的，不會滑。只有這幾段（約 1300 格，不到全庫的 2%），載入時在記憶體裡做，檔案不變大
+  addReversed(pickClip) {
+    const { C } = this, L = this.clips.filter(pickClip), add = L.reduce((a, c) => a + c.l, 0), N = this.N, X = new Int16Array((N + add) * C), K = new Uint8Array(N + add), cid = new Uint16Array(N + add); X.set(this.X); K.set(this.K); cid.set(this.cid); let s = N;
+    for (const c of L) {
+      const r = { n: c.n + '~', t: c.t, s, l: c.l, e: s + c.l, id: this.clips.length, i: {}, bad: c.bad && c.bad.map(([a, b]) => [c.l - 1 - b, c.l - 1 - a]) };
+      for (let i = 0; i < c.l; i++) { const f = c.e - 1 - i; X.set(this.X.subarray(f * C, f * C + C), (s + i) * C); K[s + i] = this.K[f]; }
+      cid.fill(r.id, s, s + c.l); this.clips.push(r); this.by[r.n] = r; s += c.l;
+    }
+    this.X = X; this.K = K; this.cid = cid; this.N = N + add;
   }
   // 取樣：f 為小數幀，mir 為鏡像；輸出 22 個本地旋轉、骨盆相對根的位移、根的位置與方向
   sample(f, mir, o) {
