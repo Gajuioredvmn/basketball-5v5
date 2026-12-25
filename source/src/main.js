@@ -2444,13 +2444,42 @@ function dribbleRead(p, nd, cd, d) {
 }
 
 // Predict where two teammates will meet before the overlap happens.
+// 回防時持球人和側翼會一起跑過中線。即使落點分開，沿直線追人也會
+// 暫時擠在一起。先往自己負責的側翼斜跑，再轉回原路線，不改變跑速。
+function wingRecovery(p,h,g) {
+  const t=p.team;
+  if(S.defense[t]!=='man' || S.poss!==h.team || guardOf(h)===p || p.closeT>0 ||
+     (!S.fc && S.trans?.team!==h.team))return;
+  const help=S.helpRot?.[t];
+  if(help?.helper===p || help?.rot===p)return;
+  const x=p.pos.x-h.pos.x,z=p.pos.z-h.pos.z;
+  if(x*x+z*z>20 || distB(h)<6)return;
+  const man=manOf(p);
+  if(!man || man===S.screen[h.team]?.screener)return;
+  const side=Math.sign(man.pos.z-h.pos.z);
+  const width=side*(man.pos.z-h.pos.z),offset=side*z;
+  if(width<3 || offset<-.7 || offset>3.2)return;
+  // 保留退守籃下的最後一人，及正在繞開碰撞的急煞。
+  const speed=hyp(g.vx,g.vz);
+  if(speed<2.6 || g.vz*side<=0 || (g.tz!=null && side*(g.tz-h.pos.z)<2))return;
+  const lead=offset+.28*(p.vel.z-h.vel.z)*side;
+  const need=smooth(3,4.6,width)*smooth(-.7,.1,offset)*smooth(3.15,.55,lead)*
+    smooth(4.45,2.7,hyp(x,z))*smooth(6,8.5,distB(h));
+  const extra=(speed*.86-g.vz*side)*need;
+  if(extra<.04)return;
+  const vz=g.vz+side*extra, scale=speed/hyp(g.vx,vz);
+  g.vx*=scale;g.vz=vz*scale;g.tx=g.tz=null;
+}
+
 // The caller supplies desired velocity. Movement still goes through the
 // normal acceleration, braking and foot-placement system.
 function yieldLane(p,g) {
   const h=ball.holder;
-  if(S.phase!=='live' || !S.fc || !h || isUser(p) || p===h || p.action ||
+  if(S.phase!=='live' || !h || isUser(p) || p===h || p.action ||
      p.oop || p.screening || p.scripted || downed(p) || p.keyT>1.3 || p.dkeyT>1.65)return;
   const t=p.team, attack=t===h.team, sc=S.screen[t], off=S.off?.[t];
+  if(!attack)wingRecovery(p,h,g);
+  if(!S.fc)return;
   const priority=attack ? p.cutting>0 || sc?.screener===p || off?.run===p : guardOf(h)===p || S.helpRot?.[t]?.helper===p;
   let dx=0,dz=0;
   for(const q of teams[t]){

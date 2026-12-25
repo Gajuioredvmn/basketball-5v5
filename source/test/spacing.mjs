@@ -135,5 +135,37 @@ for (const team of [0,1]) {
   S.defense[1-team]='man';
   place(h,8,0);
   assert.equal(helpAssignment(h),null);
+
+  // Play back the midcourt crossing on either wing, before and after
+  // crossing half court. The guard heads to the same matchup sooner.
+  S.poss=team;
+  S.trans={team};
+  for(const side of [-1,1])for(const front of [false,true]){
+    S.fc=front;
+    const d=front?12.55:13.4;
+    const q=def[2];
+    for(const other of def)place(other,2,other.idx*2-4);
+    place(h,d,-1.2*side,4.6);
+    place(wing,d-7.3,5.5*side);
+    place(q,d-1.9,-.6*side,4.5,.6*side);
+    function route(p=q){
+      const g={vx:4.8*s,vz:3.7*side,tx:wing.pos.x,tz:3.9*side};
+      yieldLane(p,g);
+      return g;
+    }
+    const turn=route();
+    assert(turn.vz*side>4.15 && turn.vx*s>0);
+    assert(Math.abs(hyp(turn.vx,turn.vz)-hyp(4.8,3.7))<1e-6);
+    const unchanged=()=>assert.equal(route().tz,3.9*side);
+    q.user=true;unchanged();q.user=false;
+    S.screen[team]={screener:wing};unchanged();S.screen[team]=null;
+    S.helpRot=[];S.helpRot[1-team]={helper:q};unchanged();
+    S.helpRot[1-team]={rot:q};unchanged();S.helpRot=null;
+    S.defense[1-team]='press';unchanged();S.defense[1-team]='man';
+    place(def[0],d-1.9,-.6*side,4.5,.6*side);
+    place(q,2,4);
+    assert.equal(route(def[0]).tz,3.9*side);
+  }
+  S.fc=true;S.trans=null;
 }
 console.log('Spacing and help rotations passed at both baskets');
