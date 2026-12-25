@@ -226,10 +226,13 @@ function helpAssignment(h){
   if(d>4.2 && !(d<5 && (attack>1.65 || h.holdT>1.2)) && !(beaten && d<7.5) &&
       !(old?.handler===h && d<4.75))return null;
   let choice=null,best=Infinity;
+  // 協防的人要去的那一點（籃框前 0.9～1.7 公尺、在持球人和籃框的連線上，跟 10c_plays.js 的 helpSpot 同一個算法）：誰離那裡近就誰去。
+  // 原本量的是「持球人到籃框三分之一處」，他還在外線時會挑到側翼的人
+  const reach=clamp(d-1.9,.9,1.7),spot={x:bx-(bx-h.pos.x)/(d||1)*reach,z:h.pos.z/(d||1)*reach};
   for(const q of teams[team]){
     if(q===primary || !solid(q) || downed(q) || isUser(q))continue;
     const man=manOf(q);
-    const travel=hyp(q.pos.x+.19*q.vel.x-(h.pos.x*.63+bx*.37),q.pos.z+.19*q.vel.z-h.pos.z*.63);
+    const travel=hyp(q.pos.x+.19*q.vel.x-spot.x,q.pos.z+.19*q.vel.z-spot.z);
     const shooter=isThreeSpot(man.pos.x,man.pos.z,h.team) && man.three>.95;
     const guardRim=distB(man)<2.5 && man.canDunk;
     const stay=old?.handler===h && old.helper===q ? .9 : 0;
