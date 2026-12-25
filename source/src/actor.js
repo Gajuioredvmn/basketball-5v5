@@ -727,9 +727,9 @@ export class Actor {
     prev[3]=(ox-prev[0])/dt;prev[4]=(oy-prev[1])/dt;prev[5]=(oz-prev[2])/dt;
     prev[0]=ox;prev[1]=oy;prev[2]=oz;
   }
-  // 反手、拉桿換握法時，掌心可能在一格內由朝下翻為朝上。
+  // 罰球舉球、反手和拉桿換握法時，掌心可能在一格內由朝下翻為朝上。
   // 沿最短弧分段翻掌，保留手腕位置，最後再按當下前臂方向限制屈伸。
-  rollLayupHands(dt,reset) {
+  rollShotHands(dt,reset) {
     const act=this.an.act, D=this.body.D;
     const prev=act.palms || (act.palms=new Float32Array(8));
     let changed=false;
@@ -847,7 +847,7 @@ export class Actor {
         history[a]+=shift;
       }
     }
-    if(this.an.act?.layup && this.rollLayupHands(dt,reset))changed=true;
+    if((this.an.act?.layup || this.an.act?.freeThrow) && this.rollShotHands(dt,reset))changed=true;
     if(changed || turn)body.skin();
   }
   limitArms(dt, fresh) {
