@@ -47763,13 +47763,16 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       pf[i2 * 3 + 2] = ps[i2 * 4 + 2] / 14e3;
     }
     at.position = new BufferAttribute(pf, 3);
-    const nf = new Int8Array(at.normal.array), q8 = new Uint8Array(m.n * 4);
+    const nf = new Int8Array(at.normal.array), q8 = new Uint8Array(m.n * 4), au8 = new Uint8Array(m.n);
     at.normal = new BufferAttribute(nf, 4, true);
     if (m.cl) for (let i2 = 0; i2 < m.n; i2++) {
       q8[i2 * 4] = nf[i2 * 4 + 3] > 110 ? 255 : nf[i2 * 4 + 3] > 20 ? 192 : 128;
-      q8[i2 * 4 + 2] = Math.max(0, Math.min(255, ps[i2 * 4 + 3]));
+      const w4 = Math.max(0, ps[i2 * 4 + 3]);
+      q8[i2 * 4 + 2] = w4 & 255;
+      au8[i2] = w4 >> 14 & 1 ? 255 : 0;
     }
     at.aCl = new BufferAttribute(q8, 4, true);
+    at.aAu = new BufferAttribute(au8, 1, true);
     const J0 = at.skinIndex.array.slice(), W0 = at.skinWeight.array.slice(), jp0 = new Float32Array(m.jp.flat());
     let skinV = -1;
     const t0_ = performance.now();
@@ -47812,7 +47815,7 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       Ai[i2 * 4 + 3] = q[3];
     });
     const leg = Math.hypot(off[B.LLeg * 3], off[B.LLeg * 3 + 1], off[B.LLeg * 3 + 2]) + Math.hypot(off[B.LFoot * 3], off[B.LFoot * 3 + 1], off[B.LFoot * 3 + 2]);
-    const uvA = at.uv.array, c = { name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV * 2] / 65535, uvA[skinV * 2 + 1] / 65535], jp: jp0, geo0: geo("i0", m.t0), geo1: geo("i1", m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY, tris: [m.t0 / 3, m.t1 / 3] };
+    const uvA = at.uv.array, c = { name: n, H: m.H, ask: m.ask || null, acl: m.acl || null, arf: m.arf || null, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV * 2] / 65535, uvA[skinV * 2 + 1] / 65535], jp: jp0, geo0: geo("i0", m.t0), geo1: geo("i1", m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY, tris: [m.t0 / 3, m.t1 / 3] };
     c.ankleY = c.jp[B.LFoot * 3 + 1];
     c.toeY = c.jp[B.LToe * 3 + 1];
     c.cl0 = new Float32Array(4);
@@ -47830,9 +47833,9 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     return c;
   }
   var VP = `#include <common>
-attribute vec4 aCl; varying float vCl; varying float vPit; varying float vSd; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? "\nattribute vec3 aDbg; varying vec3 vDbg;" : "");
+attribute vec4 aCl; attribute float aAu; varying float vCl; varying float vPit; varying float vSd; varying float vSdOn; varying float vAw; varying float vAu; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uHem;` + (SH.dbg ? "\nattribute vec3 aDbg; varying vec3 vDbg;" : "");
   var FP = `#include <common>
-varying float vCl; varying float vPit; varying float vSd; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
+varying float vCl; varying float vPit; varying float vSd; varying float vSdOn; varying float vAw; varying float vAu; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin, uArf; uniform vec4 uAsk; uniform vec3 uAsk2, uAcl; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u59CB\u59FF\u52E2\u7684\u4F4D\u7F6E\u6295\u5F71
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
@@ -47840,7 +47843,7 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
   function charMaterial(c, o = {}) {
     const m = new MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 });
     m.normalScale.set(0.9, 0.9);
-    const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, c.jp[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 }, uSkin: { value: new Vector2(...c.skinUV || [0.5, 0.5]) }, uScC: { value: new Vector3() }, uScR: { value: new Vector3(1, 1, 1) }, uScCol: { value: new Color(1380365) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name);
+    const u = m.userData.u = { uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, c.jp[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 }, uSkin: { value: new Vector2(...c.skinUV || [0.5, 0.5]) }, uAsk: { value: c.ask ? new Vector4(...new Color().setRGB(c.ask[0] / 255, c.ask[1] / 255, c.ask[2] / 255, SRGBColorSpace).toArray(), 1) : new Vector4(0, 0, 0, 0) }, uAsk2: { value: c.ask ? new Color().setRGB(c.ask[3] / 255, c.ask[4] / 255, c.ask[5] / 255, SRGBColorSpace) : new Color(0) }, uAcl: { value: c.acl ? new Color().setRGB(c.acl[0] / 255, c.acl[1] / 255, c.acl[2] / 255, SRGBColorSpace) : new Color(0.78, 0.78, 0.78) }, uArf: { value: c.arf ? new Vector2(c.arf[0] / 255, c.arf[1] / 255) : new Vector2(0.83, 0.58) }, uScC: { value: new Vector3() }, uScR: { value: new Vector3(1, 1, 1) }, uScCol: { value: new Color(1380365) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name);
     if (fu) Object.assign(u, fu);
     if (o.cut) u.uCut = { value: o.cut };
     if (o.nk) u.uNk = { value: new Color(o.nk) };
@@ -47852,13 +47855,28 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
       Object.assign(s.uniforms, u);
       const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = position - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, position.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, position.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${SH.FS.toFixed(2)})); }` : "vFw = 0.;";
       s.vertexShader = s.vertexShader.replace("#include <common>", VP + (fu ? FACE_VERT : "")).replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n" + FSM).replace("#include <begin_vertex>", `#include <begin_vertex>
-vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z;${SH.dbg ? "vDbg = aDbg;" : ""}` + (fu ? "transformed = faceMove(transformed);" : ""));
+vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vSdOn = step(.002, aCl.z); vAw = aCl.w; vAu = aAu;${SH.dbg ? "vDbg = aDbg;" : ""}` + (fu ? "transformed = faceMove(transformed);" : ""));
       s.fragmentShader = s.fragmentShader.replace("#include <common>", FP + (fu ? FACE_FRAG : "") + (o.cut ? "\nuniform float uCut;" : "") + (o.nk ? "\nuniform vec3 uNk;" : "") + (o.legs ? "\nuniform float uLegY; uniform vec3 uLegC;" : "")).replace("#include <map_fragment>", `${fu ? FACE_UV : "#include <map_fragment>"}
       // \u906E\u7F69\u7684\u7D05\uFF08\u5E03\u6599\uFF09\u3001\u85CD\uFF08\u6EFE\u908A\uFF09\u5728\u9818\u53E3\u3001\u8896\u53E3\u9644\u8FD1\u5B58\u7684\u662F\u300C\u96E2\u908A\u7DE3\u591A\u9060\u300D\u7684\u659C\u5761\uFF1A0.5 \u5C31\u662F\u908A\u7DE3\u3002\u7528 0.5 \u7576\u9580\u6ABB\u3001\u7167\u756B\u9762\u4E0A\u4E00\u500B\u50CF\u7D20\u7684\u8B8A\u5316\u91CF\u505A\u6297\u92F8\u9F52\uFF0C\u908A\u7DE3\u5728\u8CBC\u5716\u5F88\u7C97\u7684\u5730\u65B9\uFF08\u814B\u4E0B\uFF09\u4E5F\u662F\u5E73\u6ED1\u7684\u7DDA
-      vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
-      // \u814B\u4E0B\u88DC\u7684\u9762\uFF1A\u8CBC\u5716\u4E0A\u53EA\u6709\u4E00\u5C0F\u584A\u7D14\u8272\uFF0C\u662F\u7403\u8863\u3001\u6EFE\u908A\u9084\u662F\u76AE\u819A\u6539\u770B\u9802\u9EDE\u8A18\u7684\u300C\u96E2\u8896\u53E3\u66F2\u7DDA\u591A\u9060\u300D\uFF08\u8DDF\u906E\u7F69\u7684\u659C\u5761\u540C\u4E00\u7A2E\u7DE8\u78BC\uFF09
-      if (vSd > .002) { float rs = (vSd * 255. - 1.) / 254., fs = max(fwidth(rs) * .75, .012), ts = 1. + uJer.x * .10224 - rs; clo = smoothstep(.5 - fs, .5 + fs, rs); pr = 1. - smoothstep(.5 - fs, .5 + fs, ts); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78), clo); }
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(.6, dot(diffuseColor.rgb, vec3(.333)))), smoothstep(.68, .60, mk.r) * clo); vec3 cc = mix(uTrim, uPri, pr); 
+      vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b), cloT = clo, rr = mk.r, rgh = mk.g; vec3 base0 = diffuseColor.rgb; if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
+      // \u8896\u53E3\u4E00\u5E36\u300C\u7167\u8CBC\u5716\u756B\u6703\u932F\u300D\u7684\u5730\u65B9\u6539\u770B\u9802\u9EDE\u8A18\u7684\u300C\u96E2\u8896\u53E3\u66F2\u7DDA\u591A\u9060\u300D\uFF08\u8DDF\u906E\u7F69\u7684\u659C\u5761\u540C\u4E00\u500B\u51FD\u6578\uFF0Cchars/vsd.py \u7B97\u7684\uFF09\uFF0C\u5728\u9802\u9EDE\u4E4B\u9593\u5167\u63D2\uFF1A
+      // \u9019\u4E00\u5E36\u7684\u8CBC\u5716\u5CF6\u5F88\u788E\u3001\u6709\u4E9B\u4E09\u89D2\u5F62\u5728\u8CBC\u5716\u4E0A\u53EA\u4F54\u5169\u4E09\u500B\u50CF\u7D20\uFF0C\u624B\u4E00\u8209\u8D77\u4F86\u88AB\u62C9\u5927\uFF0C\u7167\u8CBC\u5716\u756B\u6EFE\u908A\u6703\u8B8A\u92F8\u9F52\u3001\u65B7\u6389\u3001\u5728\u76AE\u819A\u4E0A\u62D6\u51FA\u767D\u689D\uFF1B\u7167\u9802\u9EDE\u756B\u5C31\u662F\u4E00\u689D\u9023\u7E8C\u7684\u7DDA\u3002
+      // \u8CBC\u5716\u5920\u7D30\u3001\u756B\u5F97\u5C0D\u7684\u4E09\u89D2\u5F62\u7167\u820A\u770B\u8CBC\u5716\uFF08\u8CBC\u5716\u756B\u7684\u908A\u6BD4\u9802\u9EDE\u4E4B\u9593\u62C9\u76F4\u7DDA\u5713\u9806\uFF09\uFF1B\u54EA\u4E9B\u4E09\u89D2\u5F62\u7B97\u58DE\u7684\u662F vsd.py \u4E8B\u5148\u6BD4\u597D\u7684\uFF0C\u58DE\u4E09\u89D2\u5F62\u7684\u9802\u9EDE vAu\uFF1D1\uFF08\u4F5C\u4E3B\uFF09\u3002
+      // vSd\uFF1A\u9802\u9EDE\u5B58\u7684\u8DDD\u96E2\uFF0C\u6BCF\u4E00\u968E 1 \u516C\u91D0\u3001128\uFF1D\u5728\u66F2\u7DDA\u4E0A\uFF1B\u8896\u53E3\u7BC4\u570D\u88E1\u6BCF\u500B\u9802\u9EDE\u90FD\u6709\u771F\u6B63\u7684\u503C\uFF0C\u5167\u63D2\u51FA\u4F86\u5230\u8655\u90FD\u5C0D\uFF08vSdOn\uFF1A\u7BC4\u570D\u5916\u6C92\u6709\u503C\u7684\u9802\u9EDE\u4E0D\u53C3\u52A0\u5167\u63D2\uFF1AvSd / vSdOn\uFF09\u3002
+      //      sdR \u63DB\u7B97\u6210\u8DDF\u906E\u7F69\u659C\u5761\u540C\u4E00\u7A2E\u523B\u5EA6\uFF080.5\uFF1D\u908A\u7DE3\u3001\u6BCF 0.1\uFF1D1 \u516C\u5206\uFF09\uFF0C\u4F46\u4E0D\u593E\u5728 0\uFF5E1\u3002
+      // vAu\uFF1A\u5167\u63D2\u5F8C\u904E\u534A\u624D\u7528\u3002\u300C\u6709\u6C92\u6709\u503C\u300D\u548C\u300C\u8981\u4E0D\u8981\u7528\u300D\u5206\u958B\uFF0C\u662F\u56E0\u70BA\u53EA\u8B93\u4F5C\u4E3B\u7684\u9802\u9EDE\u6709\u503C\u7684\u8A71\uFF0C\u4E09\u89D2\u5F62\u88E1\u4E0D\u4F5C\u4E3B\u7684\u90A3\u4E00\u89D2\u6703\u88AB\u53E6\u5916\u5169\u89D2\u7684\u503C\u786C\u63A8\u6210\u540C\u4E00\u985E\uFF0C\u6EFE\u908A\u5C31\u591A\u51FA\u4E00\u584A\u5C16\u89D2\u3002
+      // vAw\uFF1A\u639B\u5728\u624B\u81C2\u4E0A\u7684\u7A0B\u5EA6\u3002\u624B\u81C2\u90A3\u4E00\u5074\uFF08\u904E\u534A\uFF09\u4E00\u5F8B\u7167\u8CBC\u5716\uFF1A\u5782\u4E0B\u4F86\u7684\u624B\u81C2\u5728\u5E7E\u4F55\u4E0A\u662F\u5728\u8896\u53E3\u5708\u5916\u9762\uFF0C\u4E0D\u80FD\u7167\u66F2\u7DDA\u7576\u6210\u7403\u8863\uFF1B\u5708\u5167\u7684\u624B\u81C2\u4E0A\u4E5F\u53EF\u80FD\u6709\u8B77\u81C2\u3001\u81C2\u74B0\uFF0C\u4E0D\u80FD\u7167\u66F2\u7DDA\u7576\u6210\u76AE\u819A\u3002
+      // \u814B\u4E0B\u88DC\u7684\u9762\uFF08\u8CBC\u5716\u4E0A\u53EA\u6709\u4E00\u5C0F\u584A\u7D14\u8272\uFF09\u6BCF\u500B\u9802\u9EDE\u90FD\u6709\u503C\u3001\u90FD\u4F5C\u4E3B\u3001vAw\uFF1D0\uFF1A\u6574\u7247\u7167\u9802\u9EDE\u3002
+      // \u7167\u9802\u9EDE\u756B\u7684\u5730\u65B9\uFF0C\u5E95\u8272\u8CBC\u5716\u53EA\u6709\u5728\u300C\u8CBC\u5716\u81EA\u5DF1\u4E5F\u5F88\u78BA\u5B9A\u662F\u9019\u4E00\u985E\u300D\u7684\u4F4D\u7F6E\u624D\u7528\uFF08wS\u3001wC\uFF1A\u96E2\u8CBC\u5716\u81EA\u5DF1\u7684\u908A\u7DE3 4\uFF5E8 \u516C\u91D0\u4EE5\u4E0A\uFF09\uFF0C\u5176\u9918\u7528\u7D14\u8272\uFF1A
+      //   \u5E03\u6599\uFF1D\u9019\u500B\u4EBA\u8896\u53E3\u5916\u5708\u7403\u8863\u7684\u5E95\u8272 uAcl\u3001\u76AE\u819A\uFF1D\u8896\u53E3\u5167\u5074\u7684\u819A\u8272\uFF08\u8EAB\u9AD4\u90A3\u5074 uAsk\u3001\u624B\u81C2\u90A3\u5074 uAsk2\uFF1B\u6A21\u578B\u6A94\u6C92\u8A18\u5C31\u7528\u6DFA\u7070\u3001\u53C3\u8003\u819A\u8272\uFF09\u3002\u58DE\u4E09\u89D2\u5F62\u4E0A\u5E95\u8272\u8CBC\u5716\u4E5F\u662F\u7CCA\u7684\uFF08\u5E03\u6599\u767D\u8DDF\u819A\u8272\u6DF7\u5728\u4E00\u8D77\uFF09\uFF0C
+      //   \u88AB\u62C9\u5927\u4EE5\u5F8C\u6703\u662F\u4E00\u689D\u4E00\u689D\u6DE1\u8272\u3002\u7C97\u7CD9\u5EA6\u4E5F\u63DB\u6210\u90A3\u4E00\u985E\u7684\uFF08uArf\uFF1D\u7403\u8863\u3001\u76AE\u819A\uFF09\uFF1A\u814B\u4E0B\u88DC\u9762\u5728\u8CBC\u5716\u4E0A\u662F\u76AE\u819A\uFF0C\u756B\u6210\u7403\u8863\u7684\u90A3\u6BB5\u6CBF\u7528\u76AE\u819A\u7684\u7C97\u7CD9\u5EA6\u6703\u6BD4\u65C1\u908A\u53CD\u5149\u3001\u6DE1\u4E00\u584A
+      // \uFF08\u756B\u9762\u4E0A\u4E00\u500B\u50CF\u7D20\u7684\u8B8A\u5316\u91CF fwidth \u8981\u5728 if \u5916\u9762\u7B97\uFF1A\u653E\u5728\u5206\u652F\u88E1\uFF0C\u6709\u4E9B\u624B\u6A5F\u7684\u986F\u793A\u6676\u7247\u7B97\u51FA\u4F86\u662F\u4E0D\u5B9A\u503C\uFF09
+      float sdR = .5 + (vSd / max(vSdOn, 1e-4) * 255. - 128.) / 100., sdF = max(fwidth(sdR) * .75, .012), auF = max(fwidth(vAu) * .75, .01), awF = max(fwidth(vAw) * .75, .01);
+      if (vSdOn > .002) { float sdT = 1. + uJer.x * .10224 - sdR;
+        float use = smoothstep(.5 - auF, .5 + auF, vAu) * (1. - smoothstep(.5 - awF, .5 + awF, vAw)), sdC = smoothstep(.5 - sdF, .5 + sdF, sdR);
+        float wS = max(cloT, smoothstep(.38, .46, mk.r)), wC = smoothstep(.54, .62, mk.r) * cloT; diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(base0, mix(texture2D(map, uSkin, 3.).rgb, mix(uAsk.rgb, uAsk2, smoothstep(.3, .7, vAw)), uAsk.a), wS), mix(uAcl, diffuseColor.rgb, wC), sdC), use); rgh = mix(rgh, mix(mix(rgh, uArf.y, wS), mix(uArf.x, rgh, wC), sdC), use);
+        clo = mix(clo, sdC, use); pr = mix(pr, 1. - smoothstep(.5 - sdF, .5 + sdF, sdT), use); rr = mix(rr, sdR, use); }
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(.6, dot(diffuseColor.rgb, vec3(.333)))), smoothstep(.68, .60, rr) * clo); vec3 cc = mix(uTrim, uPri, pr); 
       #ifdef HASNUM
       vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
       #endif
@@ -47869,7 +47887,7 @@ vBP = position; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z;${SH.dbg ? 
       #endif
      ${o.legs ? "if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));" : ""}${fu ? FACE_PAINT : ""}`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 ? mix(1., .8, clo) : .35;${SH.dbg ? "gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);" : ""}`).replace("#include <normal_fragment_maps>", ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1. - vFw);") + `
-      if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`);
+      if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(rgh * mix(1. - uSweat * .35, 1., clo), .05, 1.);`);
     };
     m.defines = { ...m.defines || {}, ...o.num ? { HASNUM: 1 } : {} };
     m.customProgramCacheKey = () => "char" + (o.num ? 1 : 0) + (fu ? "f" : "") + (o.cut ? "c" : "") + (o.nk ? "n" : "") + (o.legs ? "l" : "") + (m.defines.SCALP ? "s" : "");
