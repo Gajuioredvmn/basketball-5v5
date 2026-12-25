@@ -21,7 +21,9 @@ const ball = {};
 const {yieldLane,helpAssignment,cutTarget,canCut,driveOutlet} = runInNewContext(source+'\n;({yieldLane,helpAssignment,cutTarget,canCut,driveOutlet})', {
   teams, S, ball, basketX, distB, hyp, smooth, clamp, HZ:7.62,
   lerp:(a,b,t)=>a+(b-a)*t, toWorld:(t,u,z)=>({z}),
-  guardOf:p=>teams[1-p.team][p.idx], solid:()=>true, downed:p=>p.down,
+  guardOf:p=>S.dmap && p.team===1?teams[0][S.dmap.indexOf(p.idx)]:teams[1-p.team][p.idx],
+  manOf:p=>teams[1-p.team][S.dmap && p.team===0?S.dmap[p.idx]:p.idx],
+  solid:()=>true, downed:p=>p.down,
   isUser:p=>p.user, isThreeSpot:(x,z,t)=>hyp(x-basketX(t),z)>=7.24
 });
 
@@ -116,6 +118,16 @@ for (const team of [0,1]) {
   assert.equal(a.helper,def[3]);
   assert.equal(a.man,atk[3]);
   assert(a.rot && a.rot!==a.helper && a.rot!==def[0]);
+  if(team===1){
+    // After two switches the big has the wing and the former primary
+    // guards the screener. Neither can rotate to his original matchup.
+    S.dmap=[1,0,3,2,4];
+    const switched=helpAssignment(h);
+    assert.equal(switched.helper,def[3]);
+    assert.equal(switched.man,atk[2]);
+    assert(switched.rot && switched.rot!==def[1] && switched.rot!==switched.helper);
+    S.dmap=null;
+  }
   a.helper.user=true;
   assert.notEqual(helpAssignment(h).helper,a.helper);
   S.defense[1-team]='zone';

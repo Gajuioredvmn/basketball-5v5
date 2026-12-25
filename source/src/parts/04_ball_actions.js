@@ -40,7 +40,9 @@ function giveBall(p, how) {
   if (S.phase === 'tipoff') S.phase = 'live';
   if (p.team === 0) ctrl = p; else if (changed || !ctrl) ctrl = guardOf(p);
 }
-function guardOf(handler) { return teams[1 - handler.team][handler.idx]; }
+// 對位：預設照位置（第幾個防第幾個）。玩家這一隊防守時可能換過防（S.dmap：我方第 i 個人現在防對方第幾個，見 10c_plays.js 的 userSwitch），所以一律用這兩個函式查，不要直接寫 teams[..][p.idx]
+function guardOf(handler) { const m = S.dmap; if (m && handler.team === 1) { for (const q of teams[0]) if (q && m[q.idx] === handler.idx) return q; } return teams[1 - handler.team][handler.idx]; }
+function manOf(p) { const m = S.dmap; return teams[1 - p.team][m && p.team === 0 ? m[p.idx] : p.idx]; }
 // 傳球：手只在離手的位置留一下下（不然會彈），馬上照動作本身把手臂送出去——留太久會變成球走了、手停在半路
 function releaseBall(p, state) { const b = p.A.bl; ball.pos.set(b.x, b.y, b.z); p.A.drop(state === 'shot', state === 'pass' ? 0.03 : 0); if (state === 'shot') p.A.snapT = 0.3; ball.state = state; ball.holder = null; ball.lastTeam = p.team; p.drib = false; p.usedDrib = false; }
 function startDribble(p, hand) { if (p.drib || p.usedDrib || ball.holder !== p || p.action) return false; const A = p.A; p.drib = true; A.bl.m = 'drib'; if (hand == null) { const g = nearestOpp(p)[0]; hand = A.hand; if (g && S.phase === 'live') { const a = wrap(dirTo(p, g.pos.x, g.pos.z) - p.facing); if (Math.abs(a) > 0.35 && Math.abs(a) < 2.4) hand = a > 0 ? 1 : 0; } } A.hand = hand; A.bl.h = hand; A.mode = ''; A.setMode('drib'); A.an.startDrib = 1; A.an.dribGo = 1; A.an.want = true; return true; }

@@ -199,7 +199,7 @@ function helpAssignment(h){
   let choice=null,best=Infinity;
   for(const q of teams[team]){
     if(q===primary || !solid(q) || downed(q) || isUser(q))continue;
-    const man=teams[h.team][q.idx];
+    const man=manOf(q);
     const travel=hyp(q.pos.x+.19*q.vel.x-(h.pos.x*.63+bx*.37),q.pos.z+.19*q.vel.z-h.pos.z*.63);
     const shooter=isThreeSpot(man.pos.x,man.pos.z,h.team) && man.three>.95;
     const guardRim=distB(man)<2.5 && man.canDunk;
@@ -208,11 +208,12 @@ function helpAssignment(h){
     if(value<best){choice=q;best=value}
   }
   if(!choice)return null;
-  const man=teams[h.team][choice.idx];
+  // After a user switch the helper may have inherited a different shooter.
+  const man=manOf(choice);
   let rot=null,dist=Infinity;
   for(const q of teams[team]){
     if(q===primary || q===choice || !solid(q) || downed(q) || isUser(q))continue;
-    const own=teams[h.team][q.idx];
+    const own=manOf(q);
     const cost=hyp(q.pos.x-man.pos.x,q.pos.z-man.pos.z)+.48*hyp(own.pos.x-man.pos.x,own.pos.z-man.pos.z)
       -(old?.rot===q ? .75 : 0);
     if(cost<dist){dist=cost;rot=q}
