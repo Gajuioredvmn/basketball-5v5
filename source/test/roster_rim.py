@@ -40,6 +40,11 @@ async def main():
         from dunk_frame import CLIPS
         rows+=await run(g,clips=['dD'],ids=CLIPS)
         rows+=await run(g,angle=-2.4,side=-1)
+    # Taipei #0 used to sweep the heel of his left hand through the near
+    # edge for one step, between releasing the ball and closing his grip.
+    if '--sweep' in sys.argv:
+        for hz,z in [(30,2.4),(120,2.4),(60,0),(60,-3.6),(60,3.6)]:
+            rows+=await run(g,ids=[0,7,150],clips=['gd6'],hz=hz,angle=z)
     print(len(rows),'tested')
     assert all(r['ok'] for r in rows) and not g.err
 if __name__=='__main__':asyncio.run(main())

@@ -444,7 +444,7 @@ const canAct = p => !!p && !p.action && !!p.A && !airborne(p);
 // 播一段全身真人動作；o.on(事件) 對應片段裡的關鍵時刻（起跳、出手、落地、抓到球…）
 function act(p, name, clip, o = {}) {
   p.A.fix = null; p.tipped = false; p.action = name; p.actT = 0; p.evs = {}; p.sh = null; p.dunk = null; p.reachBall = null; p.A.an.absorb(); if (p.A.bl.on && !o.keepBall) p.A.bl.m = 'act';
-  p.act = p.A.an.play(clip, { ...o, on: (k, a) => { p.evs[k] = p.actT; o.on && o.on(k, a); }, end: a => { p.action = null; p.act = null; p.reachBall = null; o.end && o.end(a); } }); return p.act;
+  p.act = p.A.an.play(clip, { ...o, layup:name==='layup', on: (k, a) => { p.evs[k] = p.actT; o.on && o.on(k, a); }, end: a => { p.action = null; p.act = null; p.reachBall = null; o.end && o.end(a); } }); return p.act;
 }
 const evFrame = (clip, k) => db.by[clip].i[k];
 const secTo = (A, k) => { const q = A.fast ? clamp(A.fast.to - A.from, 0, Math.max(0, A.ev[k] - A.from)) : 0; return Math.max(0, (A.ev[k] - A.from - q) / 30 / A.spd + (q ? q / 30 / A.spd / A.fast.r : 0)); };
@@ -731,9 +731,9 @@ function dunkFix(p, rim) {
     // 球越過籃圈後，手腕向下壓，球離手繼續向下，手順勢去抓框。
     const uu = (f - (e.rel - W)) / W, dk = p.dunk; if (dk && dt > 0) { const P = p.A.body.P, o = dk.pp; if (o) dk.pv = [(P[0] - o[0]) / dt, (P[1] - o[1]) / dt, (P[2] - o[2]) / dt]; dk.pp = [P[0], P[1], P[2]]; } if (dk && uu > 0.5 && dk.mk == null) { if (p.forceMake != null) dk.mk = p.forceMake; else { const cd = contest(p)[1]; let pr = shotProb(p, hyp(p.pos.x - rim.x, p.pos.z), cd, false, 'dunk'); if (p.team === 1) pr += (D().ai - 1) * 0.4 * (1 - openness(cd)); dk.mk = Math.random() < clamp(pr, 0.02, 0.99); } }   // 進不進在往下砸之前就決定（只記在這一次灌籃上，動作被打斷也不會留到下一次出手）
     const two = dk && dk.two, top = two ? .214 : .30;
-    const release = two ? .98 : .94, low = dk && dk.mk === false ? .155 : .122;
+    const release = two ? .98 : .94, low = dk && dk.mk === false ? .155 : two ? .14 : .165;
     const sl = clamp((uu - .5) / (release - .5), 0, 1);
-    const h = uu <= .5 ? .17 + (top - .17)*Math.sin(Math.PI*u) : top - (top - low)*Math.pow(sl, 4.2);
+    const h = uu <= .5 ? .17 + (top - .17)*Math.sin(Math.PI*u) : top - (top - low)*Math.pow(sl, 3.2);
     // Carry past the near edge before the wrist rolls over. A forward
     // elbow on the one-handed swing needs space for the forearm here.
     const diagonal=two ? smooth(.28,.65,Math.abs(dk.gripTurn||0)) : 0;
@@ -940,9 +940,14 @@ function hangPose(p, dt) {
   const d = p.dunk, H = d.H, an = p.A.an, L = an.over.L, u = d.t / d.T, sw = H.sw * d.amp, q = T => kfv(T, u);
   const tgt = { th: kfm([[0, 2], [0.15, sw * 0.46], [0.47, sw], [0.72, sw * 0.52], [1, -5]], u, sw * 3.3), fl: q([[0, -12], [0.13, -14], [0.42, H.fl], [0.66, H.fl * 0.82], [1, 12]]), kn: q([[0, 56], [0.13, 64], [0.42, H.kn], [0.70, H.kn * 0.9], [1, 24]]), ab: q([[0, 4], [0.12, 5], [0.42, H.ab], [0.74, H.ab * 0.85], [1, 7]]), aa: q([[0, d.aa0 ?? -26], [0.2, lerp(d.aa0 ?? -26, H.aa, 0.58)], [0.47, H.aa], [1, 0]]), ln: q([[0, 0.96], [0.2, 0.985], [0.44, H.pull], [0.74, H.pull * 0.45 + 0.54], [1, 0.99]]), sp: q([[0, -8], [0.16, -7], [0.45, H.sp], [1, -3]]), tw: q([[0, 0], [0.45, H.tw || 0], [1, (H.tw || 0) * 0.7]]), ro: q([[0, 0], [0.4, H.ro || 0], [1, (H.ro || 0) * 0.4]]) };
   let C = d.ch; if (!C) { C = d.ch = { v: {} }; for (const k in tgt) { C[k] = tgt[k]; C.v[k] = 0; } } if (dt > 0) for (const k in tgt) { const hl = k === 'fl' || k === 'kn' ? 0.085 : k === 'ab' ? 0.1 : 0.06, y = 1.3863 / hl, j0 = C[k] - tgt[k], j1 = C.v[k] + j0 * y, e = Math.exp(-y * dt); C[k] = e * (j0 + j1 * dt) + tgt[k]; C.v[k] = e * (C.v[k] - j1 * y * dt); }
-  const hs = d.hand ? -1 : 1, tw = d.two ? 0 : -C.tw * hs, ro = d.two ? 0 : C.ro * hs, yaw = an.root.yaw / D2R + tw * 0.65, as = H.as * d.ph, sh = Math.sin(d.t * 8.2 + d.ph) * 2.2 * Math.min(1, d.t * 5);
+  // 雙肩分擔下墜的負荷。骨盆先轉，胸廓反向，手上的兩個接觸點保持不動。
+  const load=smooth(.065,.26,d.t)*(1-smooth(.76,1,u));
+  const shift=load*d.ph*Math.sin((u-.16)*Math.PI*2);
+  const hs = d.hand ? -1 : 1, tw = d.two ? 6*shift : -C.tw * hs, ro = d.two ? 3.5*shift : C.ro * hs, yaw = an.root.yaw / D2R + tw * 0.65, as = H.as * d.ph, sh = Math.sin(d.t * 8.2 + d.ph) * 2.2 * Math.min(1, d.t * 5);
   hrot(L, BN.Hips, -C.th, yaw, ro); hrot(L, BN.Spine, C.sp * 0.9, tw * 0.10, -ro * 0.2); hrot(L, BN.Chest, C.sp, tw * 0.12, -ro * 0.25); hrot(L, BN.UpperChest, C.sp * 0.8, tw * 0.13, -ro * 0.3); hrot(L, BN.Neck, C.th * 0.22 + 4, 0, -ro * 0.2); hrot(L, BN.Head, C.th * 0.26 + 4, 0, -ro * 0.2);
-  for (let h = 0; h < 2; h++) { const g = h ? -1 : 1, a = 1 + as * g, iu = h ? BN.RUpLeg : BN.LUpLeg; hrot(L, iu, -(C.fl * (C.fl > 0 ? a : 1 + as * g * 0.5)) + sh * g, C.ab * 0.55 * g, C.ab * g); hrot(L, iu + 1, Math.max(6, C.kn * (1 - as * g * 0.35)), 0, 0); hrot(L, iu + 2, 30 - C.kn * 0.08 + sh * g * 0.6, 0, -C.ab * 0.15 * g); hrot(L, iu + 3, 6, 0, 0); const ia = h ? BN.RArm : BN.LArm; hrot(L, ia - 1, 0, 0, (d.two || h === d.hand ? 24 : 4) * g); hrot(L, ia, 0, -12 * g, (d.two || h === d.hand ? 66 : -52) * g); hrot(L, ia + 1, 0, -(d.two || h === d.hand ? 14 : 34) * g, 0); hrot(L, ia + 2, 0, 0, 0); }
+  for (let h = 0; h < 2; h++) { const g = h ? -1 : 1, a = 1 + as * g, iu = h ? BN.RUpLeg : BN.LUpLeg; hrot(L, iu, -(C.fl * (C.fl > 0 ? a : 1 + as * g * 0.5)) + sh * g, C.ab * 0.55 * g, C.ab * g); hrot(L, iu + 1, Math.max(6, C.kn * (1 - as * g * 0.35)), 0, 0); hrot(L, iu + 2, 30 - C.kn * 0.08 + sh * g * 0.6, 0, -C.ab * 0.15 * g); hrot(L, iu + 3, 6, 0, 0); const ia = h ? BN.RArm : BN.LArm; const active=d.two || h===d.hand;
+    const lift=active ? 20+6*smooth(.06,.225,d.t)-3.5*load*(1-C.ln)*3-2*shift*g : 4;
+    hrot(L, ia - 1, 0, 0, lift*g); hrot(L, ia, 0, -12 * g, (d.two || h === d.hand ? 66 : -52) * g); hrot(L, ia + 1, 0, -(d.two || h === d.hand ? 14 : 34) * g, 0); hrot(L, ia + 2, 0, 0, 0); }
 }
 // 由抓住的那隻手（或兩手中間）反推骨盆位置：肩膀吊在籃框下面
 function hangRoot(p, b) {
@@ -950,7 +955,19 @@ function hangRoot(p, b) {
   const tx = _g0.x + _g0.ux * 0.03 + d.F[0] * Math.sin(aa) * ln, ty = _g0.y - Math.cos(aa) * ln, tz = _g0.z + _g0.uz * 0.03 + d.F[1] * Math.sin(aa) * ln, f = d.from, v = d.v0, X = b.root[0] + tx - sx, Y = b.root[1] + ty - sy, Z = b.root[2] + tz - sz;
   if (!d.r0) { const gap = f[1] - Y, vy = Math.min(v[1], 0); d.r0 = [f[0] - X, f[2] - Z, clamp(gap > 0 ? (vy + Math.sqrt(vy * vy + 19.6 * gap)) / 9.8 : 0, 0.09, 0.3)]; }   // 起始誤差、掉到手臂拉直要幾秒（照當時的下墜速度與重力算）
   const tc = d.r0[2], q = smooth(0, 0.16, d.t), qv = smooth(Math.max(0, tc - 0.13), tc + 0.03, d.t), t = Math.min(d.t, tc + 0.03); b.root[0] = X + d.r0[0] * (1 - q); b.root[1] = lerp(f[1] + v[1] * t - 4.9 * t * t, Y, qv); b.root[2] = Z + d.r0[1] * (1 - q);
-  const n = A.an.pin; if (n) { n.x = b.root[0]; n.y = b.root[1]; n.z = b.root[2]; }
+  const n = A.an.pin;
+  if (n) {
+    // 記住最後幾格的骨盆速度。放手時不能又套用起跳片段的前衝速度。
+    const dt=d.t-(n.at||0);
+    if(dt>0 && dt<.1){
+      const mix=1-Math.exp(-dt/.055);
+      n.vx=lerp(n.vx||0,(b.root[0]-n.x)/dt,mix);
+      n.vy=lerp(n.vy||0,(b.root[1]-n.y)/dt,mix);
+      n.vz=lerp(n.vz||0,(b.root[2]-n.z)/dt,mix);
+    }
+    n.at=d.t;
+    n.x=b.root[0];n.y=b.root[1];n.z=b.root[2];
+  }
 }
 function updateHang(p, dt) {
   const d = p.dunk, A = p.A, an = A.an; if (!d || !an.pin || !an.over) return; d.t += dt;
@@ -965,10 +982,10 @@ function updateHang(p, dt) {
     else {
       // 沒抓框的手隨身體擺盪，肘部落後軀幹，回擺時手腕再收回。
       const P=A.body.P, i=(h?BN.RArm:BN.LArm)*3, r=(A.aA+A.aB)*.90;
-      const swing=Math.sin(d.ch.th * D2R), lift=smooth(.06,.4,d.t);
-      const out=.42+.16*swing, front=.14-.43*swing, down=.86-.20*swing;
+      const swing=Math.sin((d.ch.th-.065*d.ch.v.th)*D2R), lift=smooth(.025,.31,d.t);
+      const out=.48+.13*swing, front=.28-.66*swing, down=.85-.25*swing;
       A.reach[h]={x:P[i]+(lx*g*out+d.F[0]*front)*r, y:P[i+1]-down*r,
-        z:P[i+2]+(lz*g*out+d.F[1]*front)*r, w:.92*lift, hl:.084,
+        z:P[i+2]+(lz*g*out+d.F[1]*front)*r, w:.95*lift, hl:.066,
         n:[-lx*g,.10+.32*swing,-lz*g], pole:[lx*g*.7-d.F[0]*.7,-.2,lz*g*.7-d.F[1]*.7]};
     }
   }
@@ -2662,9 +2679,11 @@ function swayKit(p, dt) {
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   // Spot the landing as the player unwinds from a one-handed hang.
   A.landingSight=p.dunk?.grip && !p.dunk.two ? smooth(.12,.36,p.dunk.t) : 0;
-  A.update(dt);
-  if (p.dunk?.grip) A.finishAtRim(p.dunk, p.unhook?.t);
-  if(A.rim) A.steadyArms(dt,p.dunk);
+  // 先解抓框接觸，再記錄實際的肘腕方向。鬆手的第一步不可沿用未解算的手臂。
+  const grip=p.dunk?.grip && (!p.dunk.releasedGrip || !!p.unhook);
+  A.update(dt,grip);
+  if (grip) A.finishAtRim(p.dunk, p.unhook?.t);
+  if(A.rim || grip) A.steadyArms(dt,p.dunk,p.unhook?.t);
   p.pos.set(A.an.root.x, 0, A.an.root.z); p.facing = A.an.root.yaw; if (A.an.act) p.vel.set(A.an.vx, 0, A.an.vz); else p.vel.set(A.an.sim.vx, 0, A.an.sim.vz); p.jy = A.an.airH + (A.an.pin ? Math.max(0, A.an.pin.y - A.k) : 0);
   swayKit(p, dt);
   // 急停、變向時球鞋摩擦地板的聲音

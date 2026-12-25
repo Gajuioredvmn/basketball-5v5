@@ -12,8 +12,9 @@ import numpy as np
 
 # Maxima in degrees except the last column, a minimum clearance in mm.
 HEADERS = ['骨盆到上胸旋轉', '上胸到頭部旋轉', '大腿相對骨盆旋轉', '膝屈曲',
-           '膝相鄰格旋轉', '腳踝旋轉', '腳趾偏轉', '手肘屈曲', '手腕偏轉', '腳踝或腳趾最低餘量（毫米）']
-GUARDS = np.array([60, 85, 120, 145, 16, 68, 40, 155, 78])
+           '膝相鄰格旋轉', '腳踝旋轉', '腳趾偏轉', '手肘屈曲', '手腕偏轉',
+           '手掌相鄰格旋轉', '腳踝或腳趾最低餘量（毫米）']
+GUARDS = np.array([60, 85, 120, 145, 16, 68, 40, 155, 78, 75])
 
 
 def rotation(matrix):
@@ -48,13 +49,17 @@ def measure(path, bind, rest):
     for offset in (0, 4):
         arm, thigh = 7+offset, 14+offset
         knee = relative(thigh, thigh+1)
+        # A sudden flip around the forearm axis can leave wrist bend unchanged.
+        # Compare the full hand orientations, including roll, between 60 Hz samples.
+        palm = world[:, arm+2]
         sides.append([rotation(relative(0, thigh)),
                       angle(world[:, thigh, :, 1], world[:, thigh+1, :, 1]),
                       rotation(knee[:-1].swapaxes(-1, -2) @ knee[1:]),
                       rotation(relative(thigh+1, thigh+2)),
                       angle(world[:, thigh+2, :, 1], world[:, thigh+3, :, 1]),
                       angle(world[:, arm, :, 0], world[:, arm+1, :, 0]),
-                      angle(world[:, arm+1, :, 0], world[:, arm+2, :, 0])])
+                      angle(world[:, arm+1, :, 0], world[:, arm+2, :, 0]),
+                      rotation(palm[:-1].swapaxes(-1, -2) @ palm[1:])])
     metrics = np.array([rotation(relative(0, 3)), rotation(relative(3, 5)),
                         *np.max(sides, axis=0), 1000*height[:, [16, 17, 20, 21]].min()])
     return len(data), metrics

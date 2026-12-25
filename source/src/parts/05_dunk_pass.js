@@ -63,9 +63,9 @@ function dunkFix(p, rim) {
     // 球越過籃圈後，手腕向下壓，球離手繼續向下，手順勢去抓框。
     const uu = (f - (e.rel - W)) / W, dk = p.dunk; if (dk && dt > 0) { const P = p.A.body.P, o = dk.pp; if (o) dk.pv = [(P[0] - o[0]) / dt, (P[1] - o[1]) / dt, (P[2] - o[2]) / dt]; dk.pp = [P[0], P[1], P[2]]; } if (dk && uu > 0.5 && dk.mk == null) { if (p.forceMake != null) dk.mk = p.forceMake; else { const cd = contest(p)[1]; let pr = shotProb(p, hyp(p.pos.x - rim.x, p.pos.z), cd, false, 'dunk'); if (p.team === 1) pr += (D().ai - 1) * 0.4 * (1 - openness(cd)); dk.mk = Math.random() < clamp(pr, 0.02, 0.99); } }   // 進不進在往下砸之前就決定（只記在這一次灌籃上，動作被打斷也不會留到下一次出手）
     const two = dk && dk.two, top = two ? .214 : .30;
-    const release = two ? .98 : .94, low = dk && dk.mk === false ? .155 : .122;
+    const release = two ? .98 : .94, low = dk && dk.mk === false ? .155 : two ? .14 : .165;
     const sl = clamp((uu - .5) / (release - .5), 0, 1);
-    const h = uu <= .5 ? .17 + (top - .17)*Math.sin(Math.PI*u) : top - (top - low)*Math.pow(sl, 4.2);
+    const h = uu <= .5 ? .17 + (top - .17)*Math.sin(Math.PI*u) : top - (top - low)*Math.pow(sl, 3.2);
     // Carry past the near edge before the wrist rolls over. A forward
     // elbow on the one-handed swing needs space for the forearm here.
     const diagonal=two ? smooth(.28,.65,Math.abs(dk.gripTurn||0)) : 0;
