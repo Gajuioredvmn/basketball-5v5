@@ -204,7 +204,7 @@ function move(p, dt, tgt, ch, user) {
     if (mine && live && !p.drib && !p.action && !p.post && p.holdT > 0.12) v = 0;
     steer(p, inp.x / (inp.mag || 1) * v, inp.z / (inp.mag || 1) * v, yaw, 0.15);
   } else {
-    tgt = tgt || aiTarget(p, ch); const dx = tgt.x - p.pos.x, dz = tgt.z - p.pos.z, d = hyp(dx, dz), onBall = live && h && h.team !== p.team && guardOf(h) === p, man = teams[1 - p.team][p.idx], dMan = man ? hyp(man.pos.x - p.pos.x, man.pos.z - p.pos.z) : 9;
+    tgt = tgt || aiTarget(p, ch); const dx = tgt.x - p.pos.x, dz = tgt.z - p.pos.z, d = hyp(dx, dz), onBall = live && h && h.team !== p.team && guardOf(h) === p, man = manOf(p), dMan = man ? hyp(man.pos.x - p.pos.x, man.pos.z - p.pos.z) : 9;
     const tight = (ball.state === 'pass' && ball.pass && ball.pass.to === p) || ball.state === 'loose' || ball.state === 'shot' || !live || mine; let v = base * tgt.spd * slow * (mine ? 0.92 : 1), sprint = !!tgt.sprint && d > 1.2; if (sprint || p.burstT > 0) v = base * SPRINT * slow * (mine ? 0.92 : 1); p.sprint = sprint; if (live && S.poss === p.team && !mine && d < 3.5 && !sprint && !(p.cutting > 0) && !(p.vcutT > 0)) v = Math.min(v, 1.1 + d * 1.1); if (!live && S.phase !== 'inbound' && !sprint) v = Math.min(v, d > 5 ? 3.2 : 1.7); if (S.phase === 'inbound' && S.poss !== p.team && d < 5) v = Math.min(v, 3.4);
     let face = null, keep = false;
     if (S.phase === 'ft' && S.ft) face = dirTo(p, basketX(S.ft.team), 0);
@@ -224,7 +224,8 @@ function move(p, dt, tgt, ch, user) {
 function updatePlayers(dt) {
   S.dt = dt; const ch = (ball.state === 'loose' || ball.state === 'shot') ? chasers() : null; if (S.trans) { S.trans.t -= dt; if (S.trans.t <= 0 || S.poss !== S.trans.team || S.phase !== 'live') S.trans = null; }
   const hh=ball.holder;
-  const assignment=hh && S.phase==='live'?helpAssignment(hh):null;
+  userSwitch(hh, dt);   // 玩家操作的人自己上去防別人防的持球人：兩個人換防
+  const assignment=hh && S.phase==='live' && helpWanted(hh)?helpAssignment(hh):null;
   S.helpRot=[null,null];
   if(assignment)S.helpRot[1-hh.team]=assignment;
   bodyLang(dt); for (const p of players) think(p, dt, ch);
