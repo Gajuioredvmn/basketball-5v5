@@ -1462,6 +1462,9 @@ function stepBall(dt) {
     ball.sitT = (ball.sitT || 0) + dt;
     if (ball.sitT > 0.3) { const sx = Math.sign(ball.pos.x), sz = Math.abs(ball.pos.z) > 0.02 ? Math.sign(ball.pos.z) : (Math.random() < 0.5 ? -1 : 1); ball.vel.set(-sx * rand(0.6, 0.9), rand(0.6, 0.9), sz * rand(1.0, 1.3)); ball.sitT = 0; ball.sitN = (ball.sitN || 0) + 1; }
   } else ball.sitT = 0;
+  if (ball.state==='shot' && ball.freeT<.21 && ball.shot.kind!=='dunk') {
+    ball.shot.shooter?.A?.clearShot(ball.shot,ball.pos,dt);
+  }
   if (ball.state === 'shot' && ball.shot.kind !== 'ft') {
     const sh = ball.shot; sh.t += dt;
     if (sh.kind !== 'dunk') for (const q of opp(sh.shooter)) { if (!airborne(q) || sh.tried.has(q)) continue; const hd = topHand(q), dH = hd.distanceTo(ball.pos);   // 灌籃的結果在出手前就定了：進的不能再被拍掉，沒進的在出手那一刻就判定是被蓋還是砸框
