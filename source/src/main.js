@@ -779,8 +779,10 @@ function behindDelivery(p,side,release){
   };
 }
 // Clip, entry frame, release offset in degrees, playback rate.
+// The three fake and dead-ball clips have their own original release timings.
+const shortDeliveries=[['ps1',.5,-4,.95],['ps2',7.5,10,1.05],['ps3',7.5,-13,1.05]];
 const delivery={
-  passC:['ps2',7.5,10,1.05],passB:['ps3',6,-13,1.04],passH:['ps1',.5,-4,.95],
+  passC:shortDeliveries[1],passB:['ps3',6,-13,1.04],passH:shortDeliveries[0],
   passO:['gps1',14,18,1.38],high:['gps1',11,18,1.35],outlet:['gps3',13,22,1.25],
   lead:['gps3',15,22,1.42],lookaway:['gps3',14,22,1.36],oop:['ps1',.5,-4,1.04]
 };
@@ -1156,7 +1158,7 @@ function jabStep(p) {
 // 傳球假動作：照真的傳球起手，球送出去到一半又收回來（球沒離手）。盯著那條傳球路線的防守者可能跟著撲過去一步，露出空檔
 function passFake(p, to) {
   if (!to || !canAct(p) || ball.holder !== p || p.A.bl.fly || p.post || S.gameT - (p.pfT || -9) < 0.55) return false;
-  const pi = (p.num + 2) % 3, clip = 'pp' + (pi + 1), az = PS[pi][2], yaw = p.facing + clamp(wrap(dirTo(p, to.pos.x, to.pos.z) - az * D2R - p.facing), -0.55, 0.55);
+  const pi = (p.num + 2) % 3, clip = 'pp' + (pi + 1), az = shortDeliveries[pi][2], yaw = p.facing + clamp(wrap(dirTo(p, to.pos.x, to.pos.z) - az * D2R - p.facing), -0.55, 0.55);
   if (p.drib) pickUp(p); p.pfT = S.gameT; p.pfN = S.gameT - (p.pfL || -9) < 6 ? (p.pfN || 0) + 1 : 1; p.pfL = S.gameT;
   act(p, 'pfake', clip, { from: 0, key: 'top', tgt: { yaw }, gain: 2.2, rate: 1.05 }); cast(['pfake'], { pri: 2, ttl: 0.3, pr: 0.3, cd: 16 });
   const lx = to.pos.x - p.pos.x, lz = to.pos.z - p.pos.z, ll = hyp(lx, lz) || 1, ux = lx / ll, uz = lz / ll; let bit = false;
@@ -1210,7 +1212,7 @@ const _rbv = V3();
 function rbTake(p) { ball.state = 'held'; ball.holder = p; ball.lastTeam = p.team; ball.shot = null; ball.vel.set(0, 0, 0); p.drib = false; p.usedDrib = true; p.A.take(ball.pos.x, ball.pos.y, ball.pos.z, p.act && p.act.c.b != null ? 'act' : 'hold'); sfx.catch(0.4); S.rb.st = 'hold'; S.rb.t = 0.15; S.rb.f = null; }
 // 把球丟給裁判：站著的傳球動作，出手那一格球才離手
 function rbToss(h) {
-  const R = S.rb, r = R.r, [clip, from, az, prt] = PS[h.num % 3], yaw = () => dirTo(h, r.pos.x, r.pos.z) - az * D2R; R.st = 'pass'; R.t = 0; R.h = h; if (h.drib) pickUp(h);
+  const R = S.rb, r = R.r, [clip, from, az, prt] = shortDeliveries[h.num % 3], yaw = () => dirTo(h, r.pos.x, r.pos.z) - az * D2R; R.st = 'pass'; R.t = 0; R.h = h; if (h.drib) pickUp(h);
   const A = act(h, 'pass', clip, { from, key: 'rel', tgt: { yaw: yaw() }, gain: 1.8, rate: prt * 0.92, on: k => { if (k === 'rel' && S.rb === R && ball.holder === h) rbFly(chest(r), 8.2); } }); A.az = yaw; A.to = A.ev.rel + 9;
 }
 function rbFly(to, spd) { const R = S.rb, h = ball.holder; if (h) { const b = h.A.bl; ball.pos.set(b.x, b.y, b.z); h.A.drop(); h.drib = h.usedDrib = false; h.noGrabT = 0.6; } ball.holder = null; ball.state = 'dead'; ball.vel.set(0, 0, 0); R.from.copy(ball.pos); R.st = 'air'; R.t = 0; R.T = clamp(R.from.distanceTo(to) / spd, 0.32, 1.0); R.arc = 0.10 + R.T * R.T * 0.9; }

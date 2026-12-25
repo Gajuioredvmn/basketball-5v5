@@ -133,8 +133,10 @@ function behindDelivery(p,side,release){
   };
 }
 // Clip, entry frame, release offset in degrees, playback rate.
+// The three fake and dead-ball clips have their own original release timings.
+const shortDeliveries=[['ps1',.5,-4,.95],['ps2',7.5,10,1.05],['ps3',7.5,-13,1.05]];
 const delivery={
-  passC:['ps2',7.5,10,1.05],passB:['ps3',6,-13,1.04],passH:['ps1',.5,-4,.95],
+  passC:shortDeliveries[1],passB:['ps3',6,-13,1.04],passH:shortDeliveries[0],
   passO:['gps1',14,18,1.38],high:['gps1',11,18,1.35],outlet:['gps3',13,22,1.25],
   lead:['gps3',15,22,1.42],lookaway:['gps3',14,22,1.36],oop:['ps1',.5,-4,1.04]
 };
