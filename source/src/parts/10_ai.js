@@ -291,6 +291,8 @@ function aiTarget0(p, ch) {
     const gap = hyp(tx - p.pos.x, tz - p.pos.z);
     return { x: tx, z: tz, spd: gap < 1.6 ? 0.45 : 1, sprint: gap > 2.2, face: man };
   }
+  const safety=transitionSafety(p,ball.holder);
+  if(safety)return safety;
   let d = defenseSpot(p);
   const fbk = S.trans && S.trans.team !== p.team, sw = p.swAt != null && S.gameT - p.swAt < 2.2;   // sw：剛跟玩家換防（userSwitch）——用跑的去找新的對位，不要在持球人旁邊慢慢滑過去
   const far = hyp(d.x - p.pos.x, d.z - p.pos.z) > (ball.holder && guardOf(ball.holder) === p ? 1.8 : fbk || sw ? 1.5 : 4);
