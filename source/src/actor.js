@@ -18,9 +18,26 @@ const SET_ = globalThis.__actset || {};   // 測試時可以從外面調的參�
 // 手臂線段（上臂 j=0、前臂 j=1）方向的平順，走一步＝1/60 秒：往目標 (x,y,z) 跟過去，加速度與速度有上限，長度不變。
 // (a,b,c)＝目前的方向向量、(vx,vy,vz)＝上一步的位移；amount＝平順的比重（灌籃手鎖在框上時是 0）。結果寫進 out
 const N3 = new Float64Array(3);
-function armStep(j, len, x, y, z, a, b, c, vx, vy, vz, amount, out) {
-  const ax=(x-a)*.72-vx*.76, ay=(y-b)*.72-vy*.76, az=(z-c)*.72-vz*.76;
-  const gain=Math.min(1,(j?.126:.096)*len/(Math.hypot(ax,ay,az)||1));
+function armStep(j, len, x, y, z, a, b, c, vx, vy, vz, amount, out, follow, free) {
+  // Free arms need room to brake before the next pose. Resolve motion
+  // along the tangent to the arm's arc; a large radial error must not
+  // consume the entire acceleration budget. Contact targets retain their
+  // original solver so this never retimes the dribble or release.
+  const accel=(1-.29*follow)*(j?.126:.096)*len;
+  let ax,ay,az;
+  if(free){
+    const inv=1/(a*a+b*b+c*c||1),proj=(x*a+y*b+z*c)*inv;
+    const tx=x-proj*a,ty=y-proj*b,tz=z-proj*c;
+    const tangent=Math.hypot(tx,ty,tz),distance=len*Math.atan2(tangent,proj*len);
+    const speed=Math.min(distance*(.66-.22*follow),Math.sqrt(1.36*accel*distance));
+    const aim=speed/(tangent||1);
+    const radial=(vx*a+vy*b+vz*c)*inv;
+    vx-=radial*a;vy-=radial*b;vz-=radial*c;
+    ax=tx*aim-vx;ay=ty*aim-vy;az=tz*aim-vz;
+  }else{
+    ax=(x-a)*.72-vx*.76;ay=(y-b)*.72-vy*.76;az=(z-c)*.72-vz*.76;
+  }
+  const gain=Math.min(1,accel/(Math.hypot(ax,ay,az)||1));
   const sx=vx+ax*gain, sy=vy+ay*gain, sz=vz+az*gain;
   const step=Math.min(1,(j?.31:.245)*len/(Math.hypot(sx,sy,sz)||1));
   const pu=lerp(x,a+sx*step,amount), pv=lerp(y,b+sy*step,amount), pw=lerp(z,c+sz*step,amount);
@@ -770,6 +787,12 @@ export class Actor {
     let changed=false;
     for(let h=0;h<2;h++){
       const s=h?B.RArm:B.LArm;
+      // Delay only the free arm during a cut. A pass target, imminent
+      // catch, live dribble or rail grip must keep the original timing.
+      const free=!dunk && !this.receiveT && !this.fix && !this.reach[h] && !this.an.over &&
+        (!this.an.act || this.an.act.handleMove) && !this.fold && !this.seat &&
+        this.last[h][6]<.1 && this.rw[h]<.1 && !(bl.on && (bl.fly?bl.to:this.hand)===h);
+      const follow=free ? this.an.flow?.swing||0 : 0;
       const amount=reset ? 0 : !dunk || dunk.two || h===dunk.hand ? 1-lock : 1;
       if(amount>.99 && !this.fold && !this.seat){
         const held=this.last[h][6]>.3 || this.rw[h]>.4;
@@ -790,13 +813,13 @@ export class Actor {
           // 每 1/60 秒走一步（steps）：跟隨、煞車、加速度與速度上限都是原本 60 Hz 時的數值
           for(let q=0;q<steps;q++){
             let pu=x,pv=y,pw=z;
-            if(amount>0){ armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3); pu=N3[0];pv=N3[1];pw=N3[2]; }
+            if(amount>0){ armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3,follow,free); pu=N3[0];pv=N3[1];pw=N3[2]; }
             vx=pu-a;vy=pv-b;vz=pw-c;a=pu;b=pv;c=pw;
           }
           if(amount>0){
             // 兩步之間（更新率高於 60 Hz 的螢幕）：先算出「下一步會走到哪」，照已經過了幾分之幾步走過去。
             // 目標突然換位置（球剛回到手上）時這一格就開始反應，不用等到下一個 1/60 秒
-            armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3);
+            armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3,follow,free);
             u=lerp(x,a+(N3[0]-a)*frac,amount);
             v=lerp(y,b+(N3[1]-b)*frac,amount);
             w=lerp(z,c+(N3[2]-c)*frac,amount);

@@ -1,6 +1,6 @@
 // Constraints in the player's anatomical frame, in metres and radians.
 // Soft zones are tuned for the court rig. Keep the mocap inside each zone.
-import {B, clamp, smooth, qlog, qexp, qmul, qinvmul, qaxis, qrot, qnorm, qnlerp, qbetween} from './skel.js';
+import {B, clamp, smooth, wrap, qlog, qexp, qmul, qinvmul, qaxis, qrot, qnorm, qnlerp, qbetween} from './skel.js';
 
 const t=new Float64Array(32);
 const rad=Math.PI/180;
@@ -130,6 +130,7 @@ export function finishLeg(body,h,state,dt,track) {
       state.flex=angle+more;
     }
   }
+  state.braceBase=state.flex;state.rollUsed=0;
   return Math.max(0,body.c.jp[foot+1]-P[foot+1]+.032*swing,body.c.jp[foot+4]-P[foot+4]+.032*swing);
 }
 
@@ -261,41 +262,76 @@ export function clearKit(actor,h,held){
   return true;
 }
 
-// Contact separation happens after the pose has been solved. Re-target
-// a supporting ankle to its pre-contact point, rotating the two links
-// in their current bend plane. Preserve the shoe attitude and floor Y.
-// At the reach limit the shoe can yield rather than stretching the leg.
+// At the end of a stride the heel can still be several centimetres up.
+// Rotate the ankle around the toe before allowing the loaded shoe to slip.
+// The leg and foot keep their rest lengths. If both the knee and heel run
+// out of travel, the unabsorbed translation stays with the shoe.
 export function braceLeg(anim,h,dx,dz){
-  const {b,k}=anim,{P,D,c}=b,foot=anim.feet[h];
+  const {b,k}=anim,{P,D,c}=b,foot=anim.feet[h],m=foot.motion;
   if(!c.build?.parts || !foot.lock || foot.st || anim.act?.air ||
-     anim.pin || anim.fall || anim.hipY || !foot.motion)return false;
+     anim.pin || anim.fall || anim.hipY || !m || !Number.isFinite(m.flex))return false;
   const hip=h?B.RUpLeg:B.LUpLeg,i=hip*3,j=i+6;
   const height=Math.min(P[j+1]-c.ankleY,P[j+4]-c.toeY)/k;
-  const grip=(1-smooth(.012,.046,height))*Math.min(1,.052*k/Math.hypot(dx,dz));
+  const dt=anim.supportDt||1/60;
+  const grip=(1-smooth(.014,.05,height))*Math.min(1,5.2*k*dt/Math.hypot(dx,dz));
   if(grip<.001)return false;
   const x=P[j]-P[i],y=P[j+1]-P[i+1],z=P[j+2]-P[i+2];
-  const a=-c.off[i+4],bLen=-c.off[i+7];
-  const bend=foot.motion.flex;
-  let u=x-dx*grip,v=z-dz*grip;
-  if(!Number.isFinite(bend))return false;
-  const radius=theta=>Math.sqrt(Math.max(0,a*a+bLen*bLen+2*a*bLen*Math.cos(theta)-y*y));
+  const a=-c.off[i+4],bLen=-c.off[i+7],bend=m.flex;
+  let u=x-dx*grip,w=y,v=z-dz*grip;
+  // Share one flexion budget between all defenders in the same tick.
+  const travel=Math.min(.24,9*dt),start=m.braceBase??bend;
+  // Rest offsets on the two sides are not exactly vertical. In the
+  // thigh frame the shin rotates about X after axial twist. Expanding
+  // |upper + Rx(flex) * Ry(twist) * lower|² gives a shifted cosine.
+  const o=c.off,ax=o[i+3],ay=o[i+4],az=o[i+5];
+  qaxis(t,0,0,1,0,m.twist);
+  qrot(t,4,t,0,o[j],o[j+1],o[j+2]);
+  const bx=t[4],by=t[5],bz=t[6],cos=ay*by+az*bz,sin=az*by-ay*bz;
+  const zero=Math.atan2(sin,cos);
+  const base=(ax+bx)**2+ay*ay+az*az+by*by+bz*bz,links=2*Math.hypot(cos,sin);
+  const min2=base+links*Math.cos(Math.min(2.46,start+travel)-zero);
+  const max2=base+links*Math.cos(Math.max(0,zero,start-travel)-zero);
+  const d2=u*u+w*w+v*v,goal=clamp(d2,min2,max2);
+  const thigh=hip*4,shin=thigh+4,ankle=shin+4;
+  if(Math.abs(d2-goal)>.000001 && P[j+4]-c.toeY<.022*k){
+    const tx=P[j+3]-P[j],ty=P[j+4]-P[j+1],tz=P[j+5]-P[j+2];
+    const flat=Math.hypot(tx,tz),r=Math.hypot(ty,flat);
+    if(flat>.02 && r>.04){
+      const ax=tx/flat,az=tz/flat,p=(u+tx)*ax+(v+tz)*az,q=w+ty;
+      const pitch=Math.atan2(ty,flat),budget=Math.max(0,Math.min(.12,6.6*dt)-(m.rollUsed||0));
+      const floor=Math.asin(clamp((P[j+4]-c.ankleY)/r,-1,1));
+      // The squared hip-to-ankle length is a sinusoid in shoe pitch.
+      // Pick the nearest solution on the current side of its extremum.
+      const mid=Math.atan2(q,p);
+      const phase=pitch-mid;
+      const arc=Math.acos(clamp((p*flat+q*ty+(d2-goal)*.5)/(r*Math.hypot(p,q)||1),-1,1));
+      const delta=clamp(Math.sign(phase)*arc-phase,-budget,Math.max(0,Math.min(budget,floor-pitch)));
+      if(Math.abs(delta)>.00001){
+        const s=r*Math.cos(pitch+delta),nx=s*ax,ny=r*Math.sin(pitch+delta),nz=s*az;
+        u+=tx-nx;w+=ty-ny;v+=tz-nz;
+        qbetween(t,0,tx,ty,tz,nx,ny,nz);
+        qmul(D,ankle,t,0,D,ankle);qmul(D,ankle+4,t,0,D,ankle+4);
+        m.rollUsed=(m.rollUsed||0)+Math.abs(delta);
+      }
+    }
+  }
   const plane=Math.hypot(u,v);
-  if(plane<.0001)return false;
-  const scale=clamp(plane,radius(Math.min(2.45,bend+.15)),radius(Math.max(0,bend-.15)))/plane;
-  u*=scale;v*=scale;
-  const angle=Math.acos(clamp((u*u+y*y+v*v-a*a-bLen*bLen)/(2*a*bLen),-1,1));
-  const thigh=hip*4,shin=thigh+4;
-  // Local +X is the flexion axis used by finishLeg. Restore the
-  // original twist after changing flexion, then aim both links together.
+  const scale=clamp(plane,Math.sqrt(Math.max(0,min2-w*w)),Math.sqrt(Math.max(0,max2-w*w)));
+  if(plane>.00001){u*=scale/plane;v*=scale/plane;}
+  else {const dir=Math.hypot(x,z);u=dir?x*scale/dir:scale;v=dir?z*scale/dir:0;}
+  const angle=zero+Math.acos(clamp((u*u+w*w+v*v-base)/links,-1,1));
   const phase=r=>Math.atan2(bLen*Math.sin(r),a+bLen*Math.cos(r));
   qaxis(t,0,1,0,0,phase(bend)-phase(angle));
   qmul(D,thigh,D,thigh,t,0);
-  qaxis(t,0,1,0,0,angle);qaxis(t,4,0,1,0,foot.motion.twist);
+  qaxis(t,0,1,0,0,angle);qaxis(t,4,0,1,0,m.twist);
   qmul(t,8,t,0,t,4);qmul(D,shin,D,thigh,t,8);
-  qbetween(t,0,x,y,z,u,y,v);
+  qrot(t,0,D,thigh,ax,ay,az);
+  qrot(t,4,D,shin,o[j],o[j+1],o[j+2]);
+  qbetween(t,0,t[0]+t[4],t[1]+t[5],t[2]+t[6],u,w,v);
   qmul(D,thigh,t,0,D,thigh);qmul(D,shin,t,0,D,shin);
   child(b,hip+1);child(b,hip+2);child(b,hip+3);
-  foot.motion.flex=angle;
+  m.flex=angle;
+  qinvmul(m.ankle,0,D,shin,D,ankle);
   return true;
 }
 
@@ -450,6 +486,32 @@ function transfer(anim,dt,stop) {
   b.root[1]-=k*(.030*load.brake+.032*push*contact);
 }
 
+// Carry angular momentum through a cut. The hips turn with the controller,
+// the ribs lag, and the unloaded arm follows the shoulder. Use a critically
+// damped response so changing direction twice does not restart the motion.
+function carryTurn(anim,dt){
+  const {act,root,sim,hit}=anim;
+  const flow=anim.flow || (anim.flow={yaw:root.yaw,twist:0,velocity:0,swing:0});
+  const speed=Math.hypot(sim.vx,sim.vz);
+  const spin=wrap(root.yaw-flow.yaw)/dt;
+  flow.yaw=root.yaw;
+  // A crossover can start directly from triple threat, while the
+  // possession update still describes the old pivot foot.
+  const drive=!anim.over && !anim.air && !anim.airH &&
+    (act ? act.handleMove && !act.stationary : !anim.pvOn);
+  const moving=drive?Math.max(act?.handleMove ? .82 : 0,smooth(.38,2.7,speed)):0;
+  const goal=-.094*Math.tanh(spin*.27)*moving;
+  const rate=drive?21:36,e=Math.exp(-rate*dt);
+  const offset=flow.twist-goal,d=flow.velocity+rate*offset;
+  flow.twist=goal+(offset+dt*d)*e;
+  flow.velocity=(flow.velocity-dt*rate*d)*e;
+  const shock=hit?Math.min(1,Math.hypot(hit.x,hit.z)):0;
+  const swing=drive?Math.min(1,moving*(.48+.52*smooth(.4,3.8,Math.abs(spin)))+
+      .56*shock+.42*(anim.load?.brake||0)):0;
+  flow.swing+=(swing-flow.swing)*(1-Math.exp(-dt*(drive?24:42)));
+  return flow.twist;
+}
+
 // During a change of direction the centre of mass leads the next step.
 // Filter the load in court coordinates so a turn does not flip its sign.
 // The leg IK is evaluated after this offset and retains the planted feet.
@@ -457,10 +519,11 @@ export function shiftWeight(anim,dt) {
   const {sim,root,b,act}=anim;
   const q=anim.balance || (anim.balance=new Float32Array(3));
   if(anim.fresh || dt<=0 || dt>.08 || anim.pin || anim.hipY || anim.fall){
-    q.fill(0);anim.load=anim.hit=anim.contacts=anim.landing=null;return;
+    q.fill(0);anim.load=anim.hit=anim.contacts=anim.landing=anim.flow=null;return;
   }
   if(anim.hit)recover(anim,dt);
   settleLanding(anim,dt);
+  const twist=carryTurn(anim,dt);
   const support=!act && !anim.air && anim.airH<=.001 && !anim.over;
   const rate=support?1-Math.exp(-dt*15):1-Math.exp(-dt*24);
   const force=Math.hypot(sim.ax,sim.az);
@@ -491,14 +554,14 @@ export function shiftWeight(anim,dt) {
       z-=Math.cos(root.yaw)*lean;
     }
   }
-  if(Math.abs(x)+Math.abs(z)+q[2]<.00005)return;
+  if(Math.abs(x)+Math.abs(z)+q[2]+Math.abs(twist)<.00005)return;
   const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
   b.root[0]+=.22*x*anim.k;b.root[2]+=.22*z*anim.k;
   b.root[1]-=q[2]*anim.k;
   const pitch=z*cs+x*sn,roll=z*sn-x*cs,turn=.087*(hx*cs-hz*sn);
   for(let j=1;j<=3;j++){
     const w=j===1 ? .42 : j===2 ? .34 : .24;
-    qexp(t,0,pitch*w,turn*(j===1?.16:.42),roll*w);
+    qexp(t,0,pitch*w,turn*(j===1?.16:.42)+twist*(j===1?.22:.39),roll*w);
     qmul(b.L,4*j,t,0,b.L,4*j);
   }
 }

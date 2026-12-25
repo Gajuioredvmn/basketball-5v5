@@ -44,15 +44,16 @@ LAND = r"""([sid, kind])=>{
  return {release:mark.release,age,touch,plant,slip,shock,knee,low,peak};
 }"""
 
-# Put the same defender in the runner's path for one simulation tick.
+# Exercise both a single impact and a deeper, sustained contact.
 # Sample just before the collision and again after separation, then cut
 # both directions to test recovery and the return of normal footwork.
-HIT = r"""([sid,left])=>{
+HIT = r"""([sid,left,strong])=>{
  const g=__g,t=+(sid>=100),team=g.roster[t],j=team.findIndex(v=>v.num===sid%100);
  const p=team[j],original=g.roster[0][2],q=g.roster[1][t&&j===2?0:2],I=g.inp;
  const dir=sid%2?1:-1;
  let applied=false,age=0,peak=0,reset=false,last,err=0,yaw=0,slip=[],resume=0,steps=0,plant=0;
- let p0,preFlex,limit=0;
+ let p0,preFlex,limit=0,rebound=0,low=0;
+ const previous=[null,null];
  const a=p.A.an,update=p.A.update;
  try{
    g.roster[0][2]=p;team[j]=original;p.team=0;
@@ -71,14 +72,24 @@ HIT = r"""([sid,left])=>{
      if(!applied && i>=42 && a.feet.some((f,h)=>f.lock && P[h?64:52]-c.toeY<.018)){
        applied=true;
        g.players.push(q);q.hidden=false;q.onCourt=true;
-       g.setPos(q,p.pos.x+.59*dir,p.pos.z+.06,-dir*Math.PI/2);
+       g.setPos(q,p.pos.x+(strong ? .44 : .59)*dir,p.pos.z+(strong ? .155 : .06),-dir*Math.PI/2);
        q.scripted={x:q.pos.x,z:q.pos.z};
      }
-     if(applied&&age===1){g.players.pop();I.x=I.mag=0;}
+     if(applied&&age===(strong?6:1))g.players.pop();
+     if(applied&&age===1)I.x=I.mag=0;
      if(applied&&age===13){I.x=dir*.72;I.z=left ? .69 : -.69;I.mag=1}
      g.tick(1,1/60);
      if(!applied)continue;
      if(!P.every(Number.isFinite)||!D.every(Number.isFinite))throw Error('invalid skeleton');
+     // Track the same support into the next tick: a slipping shoe
+     // followed by a snap back is visible even if the net offset is zero.
+     for(let h=0;h<2;h++){
+       const t=h?63:51,gap=Math.min(P[t+1]-c.toeY,P[t-2]-c.ankleY);
+       low=Math.min(low,gap);
+       const down=a.feet[h].lock && gap<.019,prev=previous[h];
+       if(down && prev)rebound=Math.max(rebound,Math.hypot(P[t]-prev.x,P[t+2]-prev.z));
+       previous[h]=down?{x:P[t],z:P[t+2]}:null;
+     }
      if(!age){
        for(let h=0;h<2;h++){
          const t=h?63:51;
@@ -99,7 +110,7 @@ HIT = r"""([sid,left])=>{
      peak=Math.max(peak,Math.hypot(a.hit?.x||0,a.hit?.z||0));
      if(++age>64){reset=!a.hit;break;}
    }
-   return {applied,age,peak,reset,limit,err,yaw,slip,resume,steps,plant};
+   return {applied,age,peak,reset,limit,err,yaw,slip,resume,steps,plant,low,rebound};
  }finally{
    if(g.players.at(-1)===q)g.players.pop();
    p.A.update=update;q.hidden=true;q.scripted=null;q.onCourt=false;
@@ -115,19 +126,24 @@ async def main():
         ids=await game.ev('()=>__g.roster.flat().map(p=>p.num+100*p.team)')
         assert len(set(ids))==20
         errors=[]
-        slips=[]
-        for sid in ids:
-            for left in (True,False):
-                r=await game.ev(HIT,[sid,left])
-                slips.extend(r['slip'])
-                if not (r['applied'] and r['reset'] and r['age']==65 and r['peak']>.1 and
-                        r['limit']<=.15001 and r['err']<.00001 and r['yaw']<.19 and r['resume']>2 and r['plant']>0):
-                    errors.append((sid,left,r))
-        assert len(slips)>=len(ids), 'not enough planted contacts to measure'
-        print('contact samples / mean shift (mm) / max shift (mm)',len(slips),
-              round(1000*sum(slips)/len(slips),2),round(1000*max(slips),2),flush=True)
-        if sum(slips)/len(slips)>.005 or max(slips)>.03:
-            errors.append(('separation',slips))
+        for strong in (False,True):
+            slips=[]
+            rebound=0
+            for sid in ids:
+                for left in (True,False):
+                    r=await game.ev(HIT,[sid,left,strong])
+                    slips.extend(r['slip'])
+                    rebound=max(rebound,r['rebound'])
+                    if not (r['applied'] and r['reset'] and r['age']==65 and r['peak']>.1 and
+                            r['limit']<=.15001 and r['err']<.00001 and r['yaw']<.19 and
+                            r['resume']>2 and r['plant']>0 and r['low']>-.0001 and r['rebound']<.013):
+                        errors.append((sid,left,strong,r))
+            assert len(slips)>=len(ids), 'not enough planted contacts to measure'
+            print('sustained' if strong else 'single','samples / mean / max / rebound (mm)',
+                  len(slips),round(1000*sum(slips)/len(slips),2),round(1000*max(slips),2),
+                  round(1000*rebound,2),flush=True)
+            if sum(slips)/len(slips)>.002 or max(slips)>.008:
+                errors.append(('separation',strong,slips))
         for kind in ('pull','fade','set','reverse','tom','two',
                      'lay','euro','clutch','float','spin','free'):
             results=[]
