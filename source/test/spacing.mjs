@@ -18,8 +18,8 @@ const teams = [0,1].map(team => Array.from({length:5}, (_,idx) => ({
 })));
 const S = {phase:'live',fc:true,screen:[],defense:['man','man']};
 const ball = {};
-const {yieldLane,helpAssignment,cutTarget,canCut} = runInNewContext(source+'\n;({yieldLane,helpAssignment,cutTarget,canCut})', {
-  teams, S, ball, basketX, distB, hyp, smooth, clamp,
+const {yieldLane,helpAssignment,cutTarget,canCut,driveOutlet} = runInNewContext(source+'\n;({yieldLane,helpAssignment,cutTarget,canCut,driveOutlet})', {
+  teams, S, ball, basketX, distB, hyp, smooth, clamp, HZ:7.62,
   lerp:(a,b,t)=>a+(b-a)*t, toWorld:(t,u,z)=>({z}),
   guardOf:p=>teams[1-p.team][p.idx], solid:()=>true, downed:p=>p.down,
   isUser:p=>p.user, isThreeSpot:(x,z,t)=>hyp(x-basketX(t),z)>=7.24
@@ -51,6 +51,13 @@ for (const team of [0,1]) {
     h.passTo=cutter;
     assert.equal(cutTarget(cutter).z,cutter.cutSide);
     h.passTo=null;
+    cutter.keyT=1.4;
+    const exit=driveOutlet(cutter,h);
+    assert(exit.run && exit.z*side>2.7);
+    h.passTo=cutter;
+    assert.equal(driveOutlet(cutter,h),null);
+    h.passTo=null;
+    cutter.keyT=0;
     const drift=steer(cutter);
     assert(drift.vz*side>0 && drift.tx===null);
     assert.equal(steer(wing).vz,0);

@@ -24,6 +24,25 @@ function cutTarget(p) {
   return toWorld(p.team,1.1,lerp(p.cutSide,side*2.55,release));
 }
 
+// Choose the short corner on the runner's side of a diagonal drive.
+// A player exiting the paint must not double back to a formation spot
+// when the handler is coming straight down the middle.
+function driveOutlet(p, h) {
+  if (p===h || p.oop || p.screening || S.screen[p.team]?.screener===p ||
+      h.passTo || p.action || drivePressure(h)<.32) return null;
+  const dx=basketX(h.team)-h.pos.x, dz=-h.pos.z, d=distB(h);
+  const x=p.pos.x-h.pos.x, z=p.pos.z-h.pos.z;
+  const along=(x*dx+z*dz)/d, across=(z*dx-x*dz)/d;
+  if (along<.1 || along>d+.25 || Math.abs(across)>2.15 || Math.abs(dx)<1.25) return null;
+  const gap=across*Math.sign(dx);
+  const side=Math.abs(gap)>.24 ? Math.sign(gap) :
+    Math.sign(p.vel.z) || Math.sign(p.pos.z) || (p.idx%2?1:-1);
+  // Keep the outside foot moving out of the key on the three-second count.
+  const exit=p.keyT>1.3;
+  if (exit && Math.abs(p.pos.z)>1.25 && side*p.pos.z<0) return null;
+  return {x:p.pos.x, z:clamp(p.pos.z+side*Math.max(2.8,3.4-Math.abs(gap)), -HZ+.56,HZ-.56), run:true};
+}
+
 // 在戰術原位附近挑落點。把隊友正在去的位置也算進來，留出持球人到籃框的路和傳球角度。
 function spreadSpot(p, base) {
   const h = ball.holder, t = p.team, sc = S.screen[t], off = S.off && S.off[t];
@@ -142,7 +161,7 @@ function yieldLane(p,g) {
 
   // Brake a teammate's lateral step before he enters the lane. Preserve
   // his longitudinal run and leave screens, cuts and lob routes alone.
-  const drive=attack && !priority && !off ? drivePressure(h) : 0;
+  const drive=attack && !priority && off?.big!==p ? drivePressure(h) : 0;
   if(drive){
     const rx=basketX(t)-h.pos.x,rz=-h.pos.z,d=hyp(rx,rz);
     const ux=rx/d,uz=rz/d;

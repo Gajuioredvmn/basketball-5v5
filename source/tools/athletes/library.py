@@ -112,6 +112,8 @@ def bake(src):
         for shape in list(keys.key_blocks)[1:]:
             j=directions.index(shape.name)
             curve(keys,shape.path_from_id('value'),drape[:,j:j+1],'Fabric')
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from shoulders import bake_shoulders
     location=np.empty((count,3),np.float32)
     location[0]=[.64,0,.12]
     location[1:,0]=frames[:,837]-12.725
@@ -146,6 +148,7 @@ def bake(src):
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         from drape import bake_cloth
         bake_cloth(sc,src,clips,ORDER,count)
+    bake_shoulders(sc,transforms,meta['H'],curve)
     sc['Takes']=json.dumps(ranges,ensure_ascii=False)
     filename=ident+'-'+str(card['num'])+'-'+card['name']
     bpy.context.preferences.filepaths.save_version=0

@@ -80,8 +80,21 @@ float flex(const float*M){
     float u=clamp((M[4]*M[20]+M[5]*M[21]+M[6]*M[22]+.19f)/.99f,0.f,1.f);
     return 1-u*u*(3-2*u);
 }
+float playerScale=0;
+float smooth(float a,float b,float x){
+    float u=clamp((x-a)/(b-a),0.f,1.f);
+    return u*u*(3-2*u);
+}
+float shrug(const float* M,int side){
+    auto c=M+3*16,b=M+(side?10:6)*16;
+    float dot=0;
+    for(int j=0;j<3;j++)dot+=c[j+4]*(b[j]*(side?-.998f:.998f)-b[j+8]*.065f);
+    float u=clamp((dot-.025f)/.405f,0.f,1.f);
+    return u*u*(3-2*u);
+}
 void deform(float*M,int first,const signed char*c){
     const float*l=M+832;
+    float lift[2]={shrug(M,0),shrug(M,1)};
     float bend[2]={flex(M+14*16),flex(M+18*16)};
     for(int i=0;i<int(vert.size());i++){
         const Vert &v=vert[i];V p=v.p,pt={};
@@ -102,6 +115,26 @@ void deform(float*M,int first,const signed char*c){
             auto o=c+(i-first)*3;
             pt=pt+V{float(o[0]),float(o[1]),float(o[2])}*.0005f;
         }
+        if(playerScale && v.p.y>1.3054f*playerScale && abs(v.p.x)<.4708f*playerScale){
+            auto m=M+48;
+            V q=(pt-V{m[12],m[13],m[14]})*(1/playerScale);
+            V up={m[4],m[5],m[6]};
+            float y=q.dot(up),a=q.dot({m[0],m[1],m[2]}),x=abs(a);
+            if(x>.065f && x<.34f && y>1.65f && y<1.97f){
+                float h=lift[a<0],z=q.dot({m[8],m[9],m[10]});
+                if(i>=first){
+                    float ease=.011f*smooth(1.716f,1.782f,v.p.y/playerScale)*
+                        smooth(.077f,.126f,abs(v.p.x)/playerScale)*smooth(.33f,.64f,h);
+                    pt=pt+up*(playerScale*ease);
+                    y+=ease;
+                }
+                float w=smooth(.065f,.125f,x)*(1-smooth(.188f,.303f,x))*
+                    smooth(1.689f+.016f*h,1.768f+.018f*h,y)*
+                    (1-smooth(1.878f,1.958f,y))*(1-smooth(.087f,.165f,abs(z+.045f)));
+                float d=.71f*(1.791f+.058f*h-.012f*smooth(.16f,.264f,x)-y);
+                pt=pt+up*(playerScale*w*d);
+            }
+        }
         points[i]=pt;
     }
 }
@@ -111,7 +144,10 @@ int main(int argc,char**argv){
     assert(fread(&n,4,1,f)&&fread(&t,4,1,f)&&fread(&first,4,1,f));
     points.resize(n);vert.resize(n);tri.resize(t);
     assert(fread(vert.data(),sizeof(Vert),n,f)==size_t(n));
-    assert(fread(tri.data(),sizeof(Tri),t,f)==size_t(t));fclose(f);
+    assert(fread(tri.data(),sizeof(Tri),t,f)==size_t(t));
+    // Legacy captures stop at the end of the triangles.
+    if(fread(&playerScale,4,1,f)!=1)playerScale=0;
+    fclose(f);
     vector<int> by[8];int root[8]={};
     for(int i=0;i<t;i++)if(tri[i].g>0&&tri[i].g<=5)by[tri[i].g].push_back(i);
     for(int i=1;i<=5;i++){assert(!by[i].empty());root[i]=build(by[i],0,by[i].size());}
