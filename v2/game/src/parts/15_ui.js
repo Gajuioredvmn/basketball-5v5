@@ -55,13 +55,14 @@ function applyTeamColors() {
   if (stage) stage.setTeams(PALETTE[S.colors[0]], PALETTE[S.colors[1]]);
 }
 function newGame() {
+  endLobBreak();
   exitSolo(); S.attack = [1, -1]; S.score = [0, 0]; S.quarter = 1; S.clock = S.qlen; S.shotClock = 24; S.pendingEnd = false; S.pendingFT = null; S.ft = null; S.ib = null; S.replay = null;
   S.teamFouls = [0, 0]; S.timeouts = [7, 7]; S.gameT = 0; S.lastReplay = -99; S.run = [0, 0]; S.aiTOused = false; S.subQueue = []; S.highlight = null; S.keepAfterFT = null; S.play[1] = 'motion'; S.defense[1] = 'man'; S.runClock = false;
   S.shots = []; S.stats = [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 }));
   for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => { p.onCourt = i < 5; p.idx = i < 5 ? p.role : -1; p.chair = -1; p.walkTo = null; p.sta = 1; p.st = newStats(); p.ftSpot = null; p.scripted = null; p.oop = null; p.post = null; p.amb = null; if (p.A) { if (p.A.an.act) p.A.an.endAct(); p.A.an.hipY = 0; p.A.an.hipC = 0; p.A.an.ov = null; } });
   rebuildLists(); REC.f.length = 0; $('title').classList.remove('show'); $('brk').classList.remove('show'); $('hud').classList.add('show'); CAM.cut = true; for (const p of players) p.action = null; if (AUTO) startTipoff(); else { placeTeams(); startIntro(); }
 }
-function titleScene() { S.phase = 'title'; placeTeams(); for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? TX : -TX) + [-0.82, 0.84, 0, 1.58, -1.56][i] * (t ? -1 : 1), [2.25, 2.25, 2.55, 1.6, 1.6][i], [0.10, -0.08, 0, -0.16, 0.16][i] * (t ? -1 : 1)); p.facing0 = p.facing; p.intro = 'ui'; p.amb = null; }); ball.state = 'dead'; ball.holder = null; ball.pos.set(0, -5, 0); setPos(referee, 0, -5, 0); CAM.cut = true; }
+function titleScene() { endLobBreak(); S.phase = 'title'; placeTeams(); for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? TX : -TX) + [-0.84, 1.02, -0.04, 1.79, -1.59][i] * (t ? -1 : 1), [2.25, 2.25, 2.55, 1.6, 1.6][i], [0.10, -0.08, 0, -0.16, 0.16][i] * (t ? -1 : 1)); p.facing0 = p.facing; p.intro = 'ui'; p.amb = null; }); ball.state = 'dead'; ball.holder = null; ball.pos.set(0, -5, 0); setPos(referee, 0, -5, 0); CAM.cut = true; }
 function togglePause() {
   if (['title', 'over', 'break', 'timeout', 'intro', 'replay'].includes(S.phase)) return; S.paused = !S.paused; const solo = ['three', 'dunk', 'practice', 'tutorial'].includes(S.mode);
   $('callTO').style.display = $('lineup').style.display = $('boxBtn').style.display = solo ? 'none' : ''; $('pause').classList.toggle('show', S.paused); if (S.paused) { $('callTO').disabled = !canUserTimeout(); $('callTO').textContent = `叫暫停（剩 ${S.timeouts[0]} 次）`; }
@@ -142,7 +143,7 @@ $('resume').addEventListener('click', togglePause);
 $('callTO').addEventListener('click', () => { if (!canUserTimeout()) return; S.paused = false; $('pause').classList.remove('show'); callTimeout(0); });
 $('lineup').addEventListener('click', () => { $('pause').classList.remove('show'); openSubPanel(false); });
 $('boxBtn').addEventListener('click', () => { boxTab = 0; renderBox(); $('pause').classList.remove('show'); $('brkTitle').textContent = '比賽數據'; $('brkSub').textContent = `${TEAM_INFO[0].name} ${S.score[0]} : ${S.score[1]} ${TEAM_INFO[1].name}`; $('brkBtn').textContent = '回到比賽'; S.boxFromPause = true; $('brk').classList.add('show'); });
-$('restart').addEventListener('click', () => { S.paused = false; $('pause').classList.remove('show'); if (['three', 'dunk', 'practice', 'tutorial'].includes(S.mode)) { exitSolo(); rebuildAfterSolo(); $('title').classList.remove('show'); $('hud').classList.add('show'); startMode(); } else newGame(); });
+$('restart').addEventListener('click', () => { S.paused = false; $('pause').classList.remove('show'); if (['three', 'dunk', 'practice', 'tutorial'].includes(S.mode)) { exitSolo(); rebuildAfterSolo(); $('title').classList.remove('show'); $('hud').classList.add('show'); startMode(); } else if (!$('lobReset').hidden) startLobBreak(); else newGame(); });
 $('quit').addEventListener('click', () => { castReset(); S.paused = false; $('pause').classList.remove('show'); $('hud').classList.remove('show'); exitSolo(); S.phase = 'title'; $('title').classList.add('show'); rebuildAfterSolo(); });
 $('mute').addEventListener('click', () => { muted = !muted; setMuted(muted); $('mute').textContent = muted ? '音效：關' : '音效：開'; });
 document.addEventListener('visibilitychange', () => { audioSleep(document.hidden); if (document.hidden && !S.paused && !['title', 'over', 'break', 'timeout'].includes(S.phase)) togglePause(); });

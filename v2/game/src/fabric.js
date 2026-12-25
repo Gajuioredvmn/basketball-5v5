@@ -1,0 +1,336 @@
+import {SkinContact} from './skin-contact.js';
+// Position-based cloth on the moving player. Geometry and distances are in metres.
+// The solver's nodes are welded by panel, never across opposing trouser legs.
+// Rest seams, ribbing and small folds stay on the high resolution render mesh.
+const sat=x=>Math.max(0,Math.min(1,x));
+const smooth=(a,b,x)=>{x=sat((x-a)/(b-a));return x*x*(3-2*x)};
+const sq=x=>x*x;
+function point(out,o,M,i,x,y,z) {
+  out[o]=M[i]*x+M[i+4]*y+M[i+8]*z+M[i+12];
+  out[o+1]=M[i+1]*x+M[i+5]*y+M[i+9]*z+M[i+13];
+  out[o+2]=M[i+2]*x+M[i+6]*y+M[i+10]*z+M[i+14];
+}
+export class Fabric {
+  constructor(attr,index,jp,height) {
+    const p=attr.position.array,mask=attr.aCl.array,sw=attr.aDrape.array;
+    this.p=p;this.jp=jp;this.j=attr.skinIndex.array;this.w=attr.skinWeight.array;
+    this.k=height/2.14;
+    const k=this.k, map=new Map(), groups=[], nodes=[], links=new Set();
+    let first=0;
+    while(first<mask.length/4 && mask[first*4]!==192)first++;
+    const N=this.count=p.length/3-first;
+    this.first=first;
+    this.skinContact=new SkinContact(attr,first,k);
+    const ids=new Int32Array(N), regions=new Int8Array(N);
+    const free=this.free=new Float32Array(N);
+    // Meshy hair can extend behind the ears. The back binding needs
+    // extra clearance only on a wide, low hairline.
+    let nape=0;
+    for(let i=0;i<first;i++){
+      if(this.j[i*4]===5 && p[3*i+1]<1.90*k && p[3*i+2]<-.07*k)
+        nape=Math.max(nape,Math.abs(p[3*i])/k);
+    }
+    this.collarEase=smooth(.100,.116,nape);
+    // Pattern-space measurements are fixed, even while the player turns.
+    // Store them once, so only the bend and arm swing need work each tick.
+    this.cuff=new Float32Array(N);
+    this.gusset=new Float32Array(N);
+    this.underarm=new Float32Array(N);
+    for(let n=0;n<N;n++){
+      const i=n+first,x=p[3*i]/k,y=p[3*i+1]/k,z=p[3*i+2]/k;
+      const top=this.j[i*4]<14 && sw[4*i+1]===0 && (y>1.22 || sw[i*4]>0);
+      const part=regions[n]=top?0:x>=0?1:2;
+      const u=Math.abs(x);
+      if(top && u>.105 && y>1.43 && y<1.699){
+        const edge=z+.041;
+        const f=smooth(.105,.191,u)*smooth(1.43,1.565,y)*smooth(1.75,1.635,y);
+        this.gusset[n]=smooth(1.699,1.59,y)*.028*k*f*Math.max(-.28,Math.min(1,edge/.061));
+        this.underarm[n]=smooth(-.048,.015,edge)*.058*k*smooth(.149,.201,u)*
+          smooth(1.405,1.55,y)*smooth(1.68,1.55,y)*(1-smooth(.01,.096,Math.abs(edge)));
+      }else if(!top){
+        this.cuff[n]=.043*k*(sw[i*4+2]/255)*smooth(.046,.135,u);
+      }
+      // Pin the straps, waistband and stitched returns, release both panels
+      // below the chest and each leg progressively towards the hem.
+      const f=free[n]=top?smooth(1.146,1.208,y)*(1-smooth(1.36,1.68,y)) :
+        Math.max(sw[i*4+1]/255,.34*smooth(1.142,.87,y));
+      if(f<=.002){ids[n]=-1;continue}
+      const h=top?.038:.042;
+      const key=part+':'+Math.round(x/h)+':'+Math.round(y/h)+':'+Math.round(z/h);
+      let g=map.get(key);
+      if(g===undefined){
+        g=nodes.length;map.set(key,g);groups.push([]);nodes.push({id:n,mob:f,region:part,d:Infinity});
+      }
+      groups[g].push(n);ids[n]=g;
+      const d=sq(x/h-Math.round(x/h))+sq(y/h-Math.round(y/h))+sq(z/h-Math.round(z/h));
+      if(d<nodes[g].d)Object.assign(nodes[g],{d,id:n,mob:f});
+    }
+    const adj=nodes.map(()=>new Set());
+    for(let i=0;i<index.length;i+=3)for(let j=0;j<3;j++){
+      const a=ids[index[i+j]-first],b=ids[index[i+(j+1)%3]-first];
+      if(a>=0 && b>=0 && a!==b && nodes[a].region===nodes[b].region){
+        adj[a].add(b);adj[b].add(a);
+        links.add(Math.min(a,b)*65536+Math.max(a,b));
+      }
+    }
+    const dist=(n,m)=>{let l=3*(first+n),r=3*(first+m);
+      return Math.sqrt(sq(p[l]-p[r])+sq(p[l+1]-p[r+1])+sq(p[l+2]-p[r+2]))};
+    const E=[];
+    for(const key of links) {
+      const a=key>>>16,b=key&65535,l=dist(nodes[a].id,nodes[b].id);
+      if(l>.004*k)E.push(3*a,3*b,l,.38);
+    }
+    // Long diagonals resist a crease folding all the way back on itself.
+    for(let a=0;a<nodes.length;a++){
+      let b=-1,d=0;
+      for(const m of adj[a])for(const j of adj[m])if(j>a && !adj[a].has(j)){
+        const l=dist(nodes[a].id,nodes[j].id);
+        if(l>d && l<.115*k){d=l;b=j}
+      }
+      if(b>=0)E.push(3*a,3*b,d,.085);
+    }
+    this.edges=new Float32Array(E);
+    this.nodes=nodes;
+    this.mix=new Uint16Array(N*4);this.fac=new Float32Array(N*4);
+    for(let g=0;g<nodes.length;g++)for(const n of groups[g]){
+      const table=[g,...adj[g]].map(t=>[t,dist(nodes[t].id,n)]).sort((a,b)=>a[1]-b[1]).slice(0,4);
+      let sum=0;
+      for(let i=0;i<table.length;i++){
+        const [t,d]=table[i];
+        this.mix[4*n+i]=3*t;
+        sum+=(this.fac[4*n+i]=1/(.00018*k*k+d*d));
+      }
+      for(let i=0;i<4;i++)this.fac[4*n+i]*=free[n]/sum;
+    }
+    this.regions=regions;this.sw=sw;
+    const buf=()=>new Float32Array(3*nodes.length);
+    this.x=buf();this.prev=buf();this.target=buf();this.delta=buf();
+    this.lastRoot=new Float32Array(3);this.bones=new Float32Array(44*3);
+    this.offset=new Float32Array(N*3);this.active=false;
+    this.liningPrev=new Float32Array(3*N); this.centres=new Float32Array(3*N);
+  }
+  reset(){this.active=false}
+  // Keep the animated cut of each garment as a moving reference. This is
+  // also the pre-simulation surface in Blender and in the vertex shader.
+  pose(M,kit) {
+    const {p,j,w,sw,first,target,nodes,jp,bones}=this;
+    for(let i=0;i<44;i++)point(bones,3*i,M,16*i,jp[3*i],jp[3*i+1],jp[3*i+2]);
+    const flex=i=>1-smooth(-.19,.8,M[i+4]*M[i+20]+M[i+5]*M[i+21]+M[i+6]*M[i+22]);
+    const left=flex(14*16),right=flex(18*16);
+    const out=this.centres;
+    for(let a=0;a<this.count;a++){
+      const i=first+a,b=i*4;
+      const shirt=sw[b]/255, hem=sw[b+1]/255, amt=shirt+.65*hem;
+      const lag=p[3*i]>0?kit[3]:kit[4];
+      const kick=sw[b+2]/255*(p[3*i]>0?left:right);
+      const x=p[3*i]+kit[0]*amt;
+      const y=p[3*i+1]+kit[1]*shirt+Math.abs(lag)*hem*.55+.108*kick;
+      const z=p[3*i+2]+kit[2]*amt+lag*hem+.012*kick;
+      let xx=0,yy=0,zz=0;
+      for(let ii=b;ii<b+4;ii++){
+        const W=w[ii]/255;if(!W)break;
+        const t=j[ii]*16;
+        xx+=W*(M[t]*x+M[t+4]*y+M[t+8]*z+M[t+12]);
+        yy+=W*(M[t+1]*x+M[t+5]*y+M[t+9]*z+M[t+13]);
+        zz+=W*(M[t+2]*x+M[t+6]*y+M[t+10]*z+M[t+14]);
+      }
+      out[a*3]=xx;out[a*3+1]=yy;out[a*3+2]=zz;
+    }
+    for(let a=0;a<nodes.length;a++){
+      const i=3*nodes[a].id;
+      target[3*a]=out[i];target[3*a+1]=out[i+1];target[3*a+2]=out[i+2];
+    }
+    return target;
+  }
+  repel(i,a,b,r,R,limit,x=this.x){
+    const p=this.bones;
+    const ax=x[i]-p[a],ay=x[i+1]-p[a+1],az=x[i+2]-p[a+2];
+    const dx=p[b]-p[a],dy=p[b+1]-p[a+1],dz=p[b+2]-p[a+2];
+    const f=sat((ax*dx+ay*dy+az*dz)/(dx*dx+dy*dy+dz*dz+1e-10));
+    const nx=ax-f*dx,ny=ay-f*dy,nz=az-f*dz;
+    const d=nx*nx+ny*ny+nz*nz,rr=(r+(R-r)*f)*this.k;
+    if(d>=rr*rr || d<1e-9)return;
+    const l=Math.sqrt(d),push=Math.min(limit,rr-l)/l;
+    x[i]+=nx*push;x[i+1]+=ny*push;x[i+2]+=nz*push;
+  }
+  resolve(ball) {
+    const {x,target:t,k,nodes}=this;
+    for(let a=0;a<nodes.length;a++){
+      const i=a*3,f=nodes[a].mob,zone=nodes[a].region;
+      if(zone){
+        const hip=zone===1?42:54;
+        this.repel(i,hip,hip+3,.122,.088,.013*f);
+        this.repel(i,hip+3,hip+6,.087,.062,.014*f);
+        this.repel(i,96-hip,99-hip,.106,.078,.008*f);
+      }else{
+        this.repel(i,0,9,.136,.135,.009*f);
+        this.repel(i,21,24,.087,.056,.01*f);
+        this.repel(i,33,36,.087,.056,.01*f);
+      }
+      this.repel(i,24,27,.058,.046,.009*f);
+      this.repel(i,36,39,.058,.046,.009*f);
+      if(ball){
+        const ax=x[i]-ball[0],ay=x[i+1]-ball[1],az=x[i+2]-ball[2];
+        const d=ax*ax+ay*ay+az*az;
+        if(d<.015625 && d>1e-9){
+          const l=Math.sqrt(d),s=Math.min(.014*f,.125-l)/l;
+          x[i]+=ax*s;x[i+1]+=ay*s;x[i+2]+=az*s;
+        }
+      }
+      // Limit the distance from the sewn pattern. Waist and collars are fixed.
+      const dx=x[i]-t[i],dy=x[i+1]-t[i+1],dz=x[i+2]-t[i+2];
+      const m=(zone?.042:.029)*k*Math.sqrt(f);
+      const d=dx*dx+dy*dy+dz*dz;
+      if(d>m*m){
+        const w=m/Math.sqrt(d);
+        x[i]=t[i]+dx*w;x[i+1]=t[i+1]+dy*w;x[i+2]=t[i+2]+dz*w;
+      }
+    }
+  }
+  // Project the binding and hem after interpolation. Their small folds can
+  // lie inside a limb even if all the surrounding cage nodes are clear.
+  lining(M,reset,lim) {
+    const {k,count,regions,p,first,offset,liningPrev,bones}=this;
+    const v=this.centres;
+    this.skinContact.update(M,this.j,this.w);
+    // Measure each arm against the player's chest, not the floor. Keep
+    // the rear binding in place as the front yields to an adducted arm.
+    const closure=a=>{
+      const dx=bones[a]-bones[a+3],dy=bones[a+1]-bones[a+4],dz=bones[a+2]-bones[a+5];
+      return smooth(-.12,.22,(dx*M[52]+dy*M[53]+dz*M[54])/k);
+    };
+    const left=closure(21),right=closure(33);
+
+    const knee=b=>1-smooth(.05,.6,M[b+4]*M[b+20]+M[b+5]*M[b+21]+M[b+6]*M[b+22]);
+    const bendL=knee(14*16),bendR=knee(18*16);
+    for(let n=0;n<count;n++){
+      const i=n*3, r=regions[n], y=p[first*3+i+1]/k;
+      const x=v[i],h=v[i+1],z=v[i+2];
+      v[i]+=offset[i];v[i+1]+=offset[i+1];v[i+2]+=offset[i+2];
+      if(r){
+        if(y<1.084){
+          const hip=r===1?42:54,other=96-hip;
+          // Flexion draws the back of the cuff up the thigh. Do this
+          // before projecting against both shins on a crossover step.
+          if(this.cuff[n]){
+            const bone=(r===1?14:18)*16;
+            const lift=this.cuff[n]*(r===1?bendL:bendR);
+            for(let j=0;j<3;j++)v[i+j]+=lift*(M[bone+4+j]+.24*M[bone+8+j]);
+          }
+          this.repel(i,hip,hip+3,.139,.086,.054*k,v);
+          this.repel(i,hip+3,hip+6,.090,.088,.052*k,v);
+          this.repel(i,other+3,other+6,.091,.094,.040*k,v);
+          this.repel(i,other,other+3,.121,.083,.043*k,v);
+          this.repel(i,hip,hip+3,.117,.083,.048*k,v);
+          this.repel(i,hip+3,hip+6,.085,.093,.048*k,v);
+        }
+      }else{
+        if(y>1.53){
+          const g=smooth(1.53,1.655,y);
+          const side=p[first*3+i+2]/k+.043;
+          const nape=this.collarEase*k*smooth(1.675,1.776,y)*smooth(.012,-.048,side);
+          const lift=.012*k*g*smooth(1.71,1.80,y)-.018*nape;
+          if(nape>0){
+            const width=.013*nape*(p[first*3+i]<0?-1:1)*smooth(.02,.083,Math.abs(p[first*3+i]/k));
+            for(let j=0;j<3;j++)v[i+j]+=M[48+j]*width-M[56+j]*.011*nape;
+          }
+          const push=.012*k*g*Math.max(-1,Math.min(1,side/.05));
+          v[i]+=M[52]*lift+M[56]*push;
+          v[i+1]+=M[53]*lift+M[57]*push;
+          v[i+2]+=M[54]*lift+M[58]*push;
+          this.repel(i,9,12,.112,.105,.022*k,v);
+          this.repel(i,12,15,.109,.099,.031*k,v);
+          if(y>1.66){
+            const ax=v[i]-bones[15],ay=v[i+1]-bones[16],az=v[i+2]-bones[17];
+            const dy=(ax*M[84]+ay*M[85]+az*M[86])/k;
+            const amount=smooth(-.04,.02,dy)*smooth(1.66,1.78,y);
+            const u=ax*M[48]+ay*M[49]+az*M[50],w=ax*M[56]+ay*M[57]+az*M[58];
+            const radius=Math.hypot(u,w)||1;
+            const spread=amount*Math.max(0,(.13+.022*this.collarEase)*k-radius)/radius;
+            for(let j=0;j<3;j++)v[i+j]+=spread*(u*M[48+j]+w*M[56+j])+.006*k*amount*M[52+j];
+          }
+
+        }
+        if(this.gusset[n] || this.underarm[n]){
+          const drop=(.38+.62*(p[first*3+i]<0?right:left))*this.underarm[n];
+          for(let j=0;j<3;j++)v[i+j]+=M[56+j]*this.gusset[n]-M[52+j]*drop;
+        }
+        this.repel(i,21,24,.100,.067,.037*k,v);
+        this.repel(i,33,36,.100,.067,.037*k,v);
+      }
+      for(let a=24;a<=36;a+=12){
+        const finger=a===24?87:117;
+        const dx=v[i]-bones[finger],dy=v[i+1]-bones[finger+1],dz=v[i+2]-bones[finger+2];
+        const d=dx*dx+dy*dy+dz*dz;
+        if(d<.047){
+          if(r){
+            // The hand passes outside the leg. Press the loose fabric
+            // towards its own thigh before the fingertips reach the hem.
+            const hip=r===1?42:54;
+            const ax=bones[hip],ay=bones[hip+1],az=bones[hip+2];
+            const ex=bones[hip+3]-ax,ey=bones[hip+4]-ay,ez=bones[hip+5]-az;
+            const t=sat(((v[i]-ax)*ex+(v[i+1]-ay)*ey+(v[i+2]-az)*ez)/(ex*ex+ey*ey+ez*ez+1e-9));
+            const ux=v[i]-ax-ex*t,uy=v[i+1]-ay-ey*t,uz=v[i+2]-az-ez*t;
+            const l=Math.sqrt(ux*ux+uy*uy+uz*uz);
+            const spare=Math.max(0,l-k*(.126-.045*t));
+            const w=(1-smooth(.005,.032,d))*Math.min(.041*k,spare)/(l||1);
+            v[i]-=ux*w;v[i+1]-=uy*w;v[i+2]-=uz*w;
+          }
+          this.repel(i,a+3,finger,.064,.062,.024*k,v);
+          this.repel(i,finger-12,finger,.042,.059,.025*k,v);
+          this.repel(i,finger,finger+6,.065,.058,.024*k,v);
+        }
+        this.repel(i,a,a+3,.078,.061,.035*k,v);
+      }
+      this.skinContact.project(v,i);
+      if(!r && y>1.35)this.skinContact.project(v,i);
+      for(let j=0;j<3;j++){
+        const goal=Math.max(-.062,Math.min(.062,v[i+j]-(j===0?x:j===1?h:z)));
+        const prev=liningPrev[i+j];
+        liningPrev[i+j]=offset[i+j]=reset?goal:prev+Math.max(-lim,Math.min(lim,goal-prev));
+      }
+    }
+  }
+  step(M,kit,ball,dt=1/60) {
+    const {nodes,prev,x,edges,bones,lastRoot,delta,fac,mix,offset}=this;
+    const target=this.pose(M,kit);
+    const reset=!this.active || dt>.12 || sq(bones[0]-lastRoot[0])+sq(bones[1]-lastRoot[1])+sq(bones[2]-lastRoot[2])>.64;
+    lastRoot.set(bones.subarray(0,3));
+    const h=Math.max(.001,Math.min(dt,1/30));
+    if(reset){x.set(target);prev.set(target);this.active=true;this.h=h}
+    const drag=Math.exp(-h*17)*Math.min(2,h/this.h),gravity=h*h*9.81;
+    this.h=h;
+    for(let i=0;i<x.length;i+=3){
+      const mob=nodes[i/3].mob, response=1/(1+h*h*(1250+5600*(1-mob)));
+      for(let n=i;n<i+3;n++){
+        const now=x[n],predict=now+(now-prev[n])*drag-(n===i+1?gravity*mob:0);
+        prev[n]=now;x[n]=target[n]+(predict-target[n])*response;
+      }
+    }
+    for(let iter=0;iter<3;iter++){
+      for(let n=0;n<edges.length;n+=4){
+        const a=edges[n],b=edges[n+1];
+        const dx=x[a]-x[b],dy=x[a+1]-x[b+1],dz=x[a+2]-x[b+2];
+        const l=Math.sqrt(dx*dx+dy*dy+dz*dz+1e-12);
+        const rest=edges[n+2], at=Math.sqrt(sq(target[a]-target[b])+sq(target[a+1]-target[b+1])+sq(target[a+2]-target[b+2]));
+        const ref=rest+.74*(at-rest),v=(1-ref/l)*edges[n+3];
+        x[a]-=dx*v;x[a+1]-=dy*v;x[a+2]-=dz*v;
+        x[b]+=dx*v;x[b+1]+=dy*v;x[b+2]+=dz*v;
+      }
+      this.resolve(ball);
+    }
+    // Bound a single tick's deformation, including direction reversals when
+    // contact switches legs. The corrections are relative to the moving skin.
+    const blend=reset?1:1-Math.exp(-h*53),lim=1.05*h;
+    for(let n=0;n<x.length;n++){
+      const diff=(x[n]-target[n]-delta[n])*blend;
+      delta[n]+=reset?diff:Math.max(-lim,Math.min(lim,diff));
+    }
+    for(let i=0;i<this.count;i++){
+      const n=i*4,a=mix[n],b=mix[n+1],c=mix[n+2],d=mix[n+3];
+      for(let j=0;j<3;j++)offset[i*3+j]=delta[a+j]*fac[n]+delta[b+j]*fac[n+1]+delta[c+j]*fac[n+2]+delta[d+j]*fac[n+3];
+    }
+    this.lining(M,reset,lim);
+    return offset;
+  }
+}

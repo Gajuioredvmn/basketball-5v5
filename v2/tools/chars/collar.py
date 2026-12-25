@@ -130,9 +130,15 @@ def run(n, src, out):
             dev = np.abs(cur[sb] - md).max(1); th = dict(b=14 if not c else 20, n=22)[k]; ch = (cl0[sb] != cl[sb]) | old[sb]; bad = ((dev > th) | ch) & ~np.isnan(md[:, 0]); w = np.where(ch, 1, np.clip((dev - th) / th, 0, 1) * .5 + .5)[:, None]; new[sb[bad]] = (cur[sb] * (1 - w) + md * w)[bad]; fx += int(bad.sum())
         x = a.copy(); x[q] = new.clip(0, 255).astype(np.uint8); x[g['keep']] = a[g['keep']]; im[k] = fillnear(x, q); sl = sleeve(n, g, im[k]) if k == 'b' else 0; r.append(f'{k} 修 {fx}/{len(cur)}' + (f' 袖套補圈 {sl}' if sl else ''))
     im['m'][..., 1] = (im['m'][..., 1] // 8) * 8 + 4   # 遮罩要無失真存（邊緣斜坡被失真壓縮會歪掉一兩公分）；粗糙度分成 32 階，檔案才不會變大太多
-    # 腋下補的面在貼圖上只有一小塊純色（整塊算皮膚），沒辦法在貼圖裡畫出袖口的邊；袖口一帶貼圖島又很碎，有些三角形照貼圖畫會錯。
-    # 這些地方畫面上改看每個頂點記的「離袖口曲線多遠」——由 vsd.py 另外算（它用這裡同一條曲線、同一個算式），不在這裡輸出
-    g0 = G[im['m'].shape[0]]; r.append(f"補面頂點 {int(g0['fixc'][g0['lab']].sum())}")
+    # 腋下補的面在貼圖上只有一小塊純色（整塊算皮膚），沒辦法在貼圖裡畫出袖口的邊。改成每個補面頂點記下「離袖口曲線多遠」（跟遮罩裡的斜坡同一種編碼，1~255；0＝不是補面），
+    # 畫面上補面就照頂點之間內插出來的距離決定是球衣、滾邊還是皮膚，袖口的邊才會連續地繞過腋下
+    g0 = G[im['m'].shape[0]]; pv = np.where(g0['fixc'][g0['lab']])[0]; sdv = np.zeros(len(V), np.uint8)
+    if len(pv) and AW is not None and col.A[1][2] is not None:
+        for sg in (1, -1):
+            kk = pv[(V[pv, 0] * sg) > 0]
+            if not len(kk): continue
+            P4v = np.column_stack([V[kk, :3], AW[kk]]); a_, v_, _ = col.arm(P4v, sg, True); z_ = v_ - at_(col.A[sg][2], a_); z_ = np.where(AW[kk] > .5, np.minimum(z_, -.012), z_); sdv[kk] = np.clip(np.round((.5 + z_ / SDW) * 254) + 1, 1, 255)
+    sdv.tofile(f'{out}/{n}.sd'); r.append(f'補面頂點 {len(pv)}')
     for k in 'bnm': cv2.imwrite(f'{out}/{n}_{k}.webp', im[k], [cv2.IMWRITE_WEBP_QUALITY, dict(b=88, n=78, m=101)[k]])
     print(n, '褲管白邊', int(hm.sum()), '領口', col.n is not None, '袖口', col.A[1][2] is not None, ' | '.join(r), 'KB', sum(os.path.getsize(f'{out}/{n}_{k}.webp') for k in 'bnm') // 1024, flush=True)
 if __name__ == '__main__': os.makedirs(sys.argv[2], exist_ok=True); [run(n, sys.argv[1], sys.argv[2]) for n in sys.argv[3:]]

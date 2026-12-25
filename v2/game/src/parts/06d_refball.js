@@ -17,7 +17,7 @@ const _rbv = V3();
 function rbTake(p) { ball.state = 'held'; ball.holder = p; ball.lastTeam = p.team; ball.shot = null; ball.vel.set(0, 0, 0); p.drib = false; p.usedDrib = true; p.A.take(ball.pos.x, ball.pos.y, ball.pos.z, p.act && p.act.c.b != null ? 'act' : 'hold'); sfx.catch(0.4); S.rb.st = 'hold'; S.rb.t = 0.15; S.rb.f = null; }
 // 把球丟給裁判：站著的傳球動作，出手那一格球才離手
 function rbToss(h) {
-  const R = S.rb, r = R.r, [clip, from, az, prt] = PS[h.num % 3], yaw = () => dirTo(h, r.pos.x, r.pos.z) - az * D2R; R.st = 'pass'; R.t = 0; R.h = h; if (h.drib) pickUp(h);
+  const R = S.rb, r = R.r, [clip, from, az, prt] = shortDeliveries[h.num % 3], yaw = () => dirTo(h, r.pos.x, r.pos.z) - az * D2R; R.st = 'pass'; R.t = 0; R.h = h; if (h.drib) pickUp(h);
   const A = act(h, 'pass', clip, { from, key: 'rel', tgt: { yaw: yaw() }, gain: 1.8, rate: prt * 0.92, on: k => { if (k === 'rel' && S.rb === R && ball.holder === h) rbFly(chest(r), 8.2); } }); A.az = yaw; A.to = A.ev.rel + 9;
 }
 function rbFly(to, spd) { const R = S.rb, h = ball.holder; if (h) { const b = h.A.bl; ball.pos.set(b.x, b.y, b.z); h.A.drop(); h.drib = h.usedDrib = false; h.noGrabT = 0.6; } ball.holder = null; ball.state = 'dead'; ball.vel.set(0, 0, 0); R.from.copy(ball.pos); R.st = 'air'; R.t = 0; R.T = clamp(R.from.distanceTo(to) / spd, 0.32, 1.0); R.arc = 0.10 + R.T * R.T * 0.9; }

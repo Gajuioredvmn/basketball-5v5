@@ -16,7 +16,19 @@ export function buildShape(c, geo) {
     let mx = 0; for (const q of r) mx = Math.max(mx, q); return { b, u, e1, e2, L, t0, t1, r, mx, rr: mx + Math.max(Math.abs(t0), Math.abs(t1)) * L }; });
   // 手掌貼球時，掌心的肉不插進球裡：量出每隻手的厚度
   // 手掌厚度（手骨座標，掌心朝 −Y）、手指長度與指腹厚度
-  const hand = [0, 1].map(h => { const hb = h ? B.RHand : B.LHand, sg = h ? -1 : 1, k = c.k, vs = []; for (const i of by[hb]) { loc(hb, i, v); vs.push([v[0], v[1], v[2]]); } let py = -.010 * k; for (let q = 0; q < 14; q++) { const cx = .088 * k * sg, cy = py - .12, cz = .012 * k, ds = vs.map(p => .12 - Math.hypot(p[0] - cx, p[1] - cy, p[2] - cz)).filter(d => d > 0).sort((a, b) => b - a), m = ds.length ? ds[Math.min(ds.length - 1, Math.floor(vs.length * .012))] : 0; if (m < .003) break; py -= Math.max(.0015, m * .8); if (py < -.05 * k) { py = -.05 * k; break; } } const fg = []; for (let i = 0; i < 5; i++) { const kA = 24 + h * 10 + i * 2; let l2 = .03, t1 = .010, t2 = .010; for (const [j, q] of [[0, kA], [1, kA + 1]]) { const xs = [], yy = []; for (const m of by[q]) { loc(q, m, v); xs.push(v[0] * sg); yy.push(-v[1]); } if (xs.length > 5) { xs.sort((p, r) => p - r); yy.sort((p, r) => p - r); const e = xs[Math.floor(xs.length * .95)], th = clamp(yy[Math.floor(yy.length * .85)], .007, .015); if (j) { l2 = clamp(e, .018, .06); t2 = th; } else t1 = th; } } fg.push({ k: kA, l2, t1, t2 }); } return { py, fg }; });
+  const hand = [0, 1].map(h => { const hb = h ? B.RHand : B.LHand, sg = h ? -1 : 1, k = c.k, vs = []; for (const i of by[hb]) { loc(hb, i, v); vs.push([v[0], v[1], v[2]]); } let py = -.010 * k; for (let q = 0; q < 14; q++) { const cx = .088 * k * sg, cy = py - .12, cz = .012 * k, ds = vs.map(p => .12 - Math.hypot(p[0] - cx, p[1] - cy, p[2] - cz)).filter(d => d > 0).sort((a, b) => b - a), m = ds.length ? ds[Math.min(ds.length - 1, Math.floor(vs.length * .012))] : 0; if (m < .003) break; py -= Math.max(.0015, m * .8); if (py < -.05 * k) { py = -.05 * k; break; } } const fg = []; for (let i = 0; i < 5; i++) { const kA = 24 + h * 10 + i * 2; let l2 = .03, t1 = .010, t2 = .010; for (const [j, q] of [[0, kA], [1, kA + 1]]) { const xs = [], yy = []; for (const m of by[q]) { loc(q, m, v); xs.push(v[0] * sg); yy.push(-v[1]); } if (xs.length > 5) { xs.sort((p, r) => p - r); yy.sort((p, r) => p - r); const e = xs[Math.floor(xs.length * .95)], th = clamp(yy[Math.floor(yy.length * .85)], .007, .015); if (j) { l2 = clamp(e, .018, .06); t2 = th; } else t1 = th; } } fg.push({ k: kA, l2, t1, t2 }); } // 每隻手各自取掌緣、手背和虎口的支撐點，補足碰撞球之間的空隙。
+    const hull = new Set();
+    if (vs.length) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) {
+      if (!a && !b && !d) continue;
+      let best = -Infinity, v;
+      for (const pt of vs) {
+        const dot = a*pt[0] + b*pt[1] + d*pt[2];
+        if (dot > best) { best = dot; v = pt; }
+      }
+      hull.add(v);
+    }
+    const first = 24 + h*10, surface = by[hb].concat(...by.slice(first, first+10));
+    return { py, fg, hull: [...hull], surface, forearm: by[hb-1].concat(by[22+h]) }; });
   return { segs, hand };
 }
 // 點（半徑 R 的球）插進身體多深：把點往外推，回傳推了多少。idx＝檢查哪幾段；flat＝只往水平推

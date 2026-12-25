@@ -1,5 +1,5 @@
 # 投籃舉手那一刻，近拍兩邊的袖口與腋下（背後左、背後右、正面左下、正面右下）   python3 pitshot.py 輸出.jpg [球員序號=目前操控的人] [FOV=9]
-# PAGE=/basketball-5v5/index.html 可以拍上一個發佈版來對照
+# ROOT=儲存庫根目錄 可以拍正式版來對照（不給＝本機建置 dist）
 import sys, os, json
 from play import *
 SETUP = r'''(idx)=>{const g=__g,S=g.S,I=g.inp,b=g.ball;if(idx>=0)g.ctrl=g.players[idx];const p=g.ctrl;window.PV=p;
@@ -17,7 +17,7 @@ async def main():
         await g.ev('()=>{__g.newGame();}')
         await g.ev('''()=>{const g=__g,S=g.S;for(let i=0;i<600&&S.phase!=='live';i++){g.tick(1);if(S.phase==='intro')S.introT=99;}return S.phase;}''')
         print(await g.ev(SETUP, idx)); ims = []
-        # 除錯：DBG=trim 把滾邊改成綠色、主色改成藍色；DBG=nosd 腋下補面不看頂點距離；DBG=nopit 不上腋下陰影色
+        # 除錯：DBG=trim 把滾邊改成綠色、主色改成藍色；DBG=nosd 把頂點記的袖口距離清成 0（看沒有那個值時的樣子）；DBG=nopit 不上腋下陰影色
         dbg = os.environ.get('DBG', '')
         # DBG=flags（要配 INIT='globalThis.__shp={dbg:1}'）：紅＝布料旗標（亮＝布料、暗紅＝邊界附近照貼圖、沒有＝不是布料）、綠＝腋下權重、藍＝腋下補面
         if 'flags' in dbg: print(await g.ev('''()=>{const p=window.PV,b=p.A.body;let n=0;b.group.traverse(o=>{const ge=o.geometry;if(!ge||!ge.attributes.aDbg||!ge.attributes.aCl)return;const d=ge.attributes.aDbg,a=ge.attributes.aCl.array;for(let i=0;i<d.count;i++){const c=a[i*4];d.array[i*3]=c>250?1:c>150?.45:0;d.array[i*3+1]=a[i*4+1]/255;d.array[i*3+2]=a[i*4+2]>0?1:0;}d.needsUpdate=true;n++;});return n;}'''))

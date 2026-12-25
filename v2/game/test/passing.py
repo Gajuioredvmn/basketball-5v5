@@ -1,0 +1,103 @@
+"""Controlled 5v5 possessions. Exercise actual keyboard and HUD hit targets."""
+import asyncio
+import sys
+from play import G
+
+START = """()=>{const g=__g,S=g.S;g.newGame();S.introT=99;for(let i=0;i<2300&&!(S.phase==='live'&&g.ball.state==='held');i++)g.tick(1);return [g.S.phase,g.teams[0].map(p=>[p.num,p.canDunk,p.pass])]}"""
+SETUP = """kind=>{
+    const g=__g,S=g.S,I=g.inp;
+    if(g.CIN.p){g.CIN.skip=true;g.cineStep(1/60)}
+    Object.assign(S,{phase:'live',poss:0,fc:true,shotClock:22,clock:200,pendingFT:null});
+    let h=g.teams[0][0],q=g.teams[0][4];
+    const s=S.attack[0];
+    Object.assign(I,{x:0,z:0,mag:0,b1:false,b2Down:false,b3:false,lob:null,sprintHeld:false});
+    let j=0;
+    for(const p of g.players){
+      if(p.A.an.act)p.A.an.endAct();
+      if(p.A.bl.on)p.A.drop();
+      Object.assign(p,{action:null,oop:null,post:null,mv:null,act:null,queue:null,buf:null,drib:false,keyT:0,amb:null,jy:0,passTo:null,appr:null,sta:1,cutting:0,fallen:false,wantLob:false});
+      p.A.an.pin=null;p.A.rim=null;p.A.fix=null;p.A.an.ov=null;
+      p.vel.set(0,0,0);g.setPos(p,-s*(6+.38*j),-6+j*1.4,0);j++;
+    }
+    g.setPos(h,s*4.4,-2.6,s*1.57);g.setPos(q,s*9.65,1.24,s*1.57+.3);
+    g.giveBall(h,'pass');g.ctrl=h;
+    for(let i=0;i<12;i++)g.tick(1);
+    const args={key:[5.5,3.9],sprint:[5.5,3.9],button:[5.5,3.9],chest:[5,0],high:[5,0],passB:[5,0],lead:[5,0],lookaway:[1,5],behind:[-2,4],outlet:[-12,3],post:[5,0],near:[1,.25]};
+    const [x,z]=args[kind];
+    g.setPos(h,s*4.4,-2.6,s*1.57);g.setPos(q,h.pos.x+s*x,h.pos.z+z,-s*1.57);
+    q.vel.set(0,0,kind==='lead'?3:0);
+    if(kind==='post')h.post={};
+    if(kind==='high'||kind==='passB'){
+      const guard=g.teams[1][1];
+      g.setPos(guard,h.pos.x+s*2.5,h.pos.z+.2,0);
+      guard.vel.set(0,0,0);
+      for(const w of [27,39])guard.A.body.P.set([guard.pos.x,kind==='high'?.86:1.88,guard.pos.z],w);
+    }
+    g.hud();const btn=document.getElementById('callLob'),txt=btn.hidden?'':btn.textContent;
+
+    if(!['key','button','sprint'].includes(kind))g.doPass(h,q);
+    return txt;
+}"""
+PLAY = """([kind,txt])=>{
+    const g=__g,I=g.inp;
+
+    const q=g.teams[0][4],h=g.teams[0][0];
+    let release=-1,caught=-1,finish=-1,peak=-1,bounced=false,style='',state='',recipient=-1,jump=false,closest=100;
+    for(let i=0;i<225;i++){
+      g.tick(1);
+      if(g.CIN.p){g.CIN.skip=true;g.cineStep(1/60)}
+      const b=g.ball;
+      if(i===0)style=h.passKind;
+      if(b.state==='pass'&&b.pass){
+        if(release<0){release=i;recipient=b.pass.to.num;state=b.pass.kind}
+        peak=Math.max(peak,b.pos.y);bounced=bounced||!!b.pass.bounced;
+        closest=Math.min(closest,b.pos.y)
+      }
+      if(q.action==='dunkcatch')jump=true;
+      if(b.holder===q&&caught<0)caught=i;
+      if(q.dunk?.slam||q.action==='hang'){finish=i;break}
+      if(caught>=0&&state!=='oop')break;
+      if(release<0&&i>55)break;
+      if(!q.A.body.P.every(Number.isFinite)||!h.A.body.P.every(Number.isFinite))throw Error('pose')
+    }
+    return {txt,style,state,recipient,release,peak:+peak.toFixed(2),low:+closest.toFixed(2),bounced,jump,caught,finish}
+   }"""
+CASES = {
+    'key':'oop', 'button':'oop', 'sprint':'oop', 'chest':'passC', 'high':'high',
+    'passB':'passB', 'lead':'lead', 'lookaway':'lookaway', 'behind':'behind',
+    'outlet':'outlet', 'post':'passO', 'near':'passH'
+}
+
+
+async def run(game, kind):
+    text = await game.ev(SETUP, kind)
+    if kind == 'key':
+        await game.pg.keyboard.press('o')
+    elif kind == 'button':
+        await game.pg.locator('#callLob').click(timeout=8000)
+    elif kind == 'sprint':
+        await game.pg.keyboard.press('Shift+k')
+    return await game.ev(PLAY, [kind, text])
+
+
+async def main():
+    async with G(q='manual&fast&botinput&norender&seed=7', size=(900,450)) as game:
+        assert (await game.ev(START))[0] == 'live'
+        for kind in sys.argv[1:] or CASES:
+            result = await run(game, kind)
+            print(kind, result, flush=True)
+            assert result['state'] == CASES[kind] and result['recipient'] == 34
+            assert result['caught'] > result['release'] >= 0
+            assert result['bounced'] == (kind == 'passB')
+            if kind == 'passB':
+                assert result['low'] < .23
+            if kind == 'high':
+                assert result['peak'] >= 2.6
+            if CASES[kind] == 'oop':
+                assert result['txt'] == '空接 34 號'
+                assert result['jump'] and result['finish'] > result['caught']
+        assert not game.err
+
+
+if __name__ == '__main__':
+    asyncio.run(main())

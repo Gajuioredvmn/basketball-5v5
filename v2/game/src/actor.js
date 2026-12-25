@@ -1,27 +1,37 @@
+import {unfoldElbow,clearKit} from './body-motion.js';
 // 球員演出層：持球／運球的球路、手臂 IK、手指、視線，疊在動作核心之上
+import { overheadPole } from './arm-motion.js';
+import { BOARD_X, RIM_H, RIM_R } from "./const.js";
 import { B, clamp, lerp, smooth, wrap, damp, qmul, qinvmul, qmulinv, qrot, qnorm, qnlerp, qbetween } from './skel.js';
 import { buildShape, pushOut, depth, limitWrist, conform, TORSO_, LEGS_ } from './shape.js'; import { Body } from './chars.js'; import { Animator } from './animator.js';
 export const BR = .12; const G = 9.81, T = new Float32Array(16), PO = [[.088, -.022, .012], [-.088, -.022, .012]];
 const H1 = new Float32Array(8), H2 = new Float32Array(8), QID = new Float32Array([0, 0, 0, 1]);
 // 由骨頭方向 d 與本地 Y 軸方向 n 組出旋轉；sg：左手骨頭朝本地 +X、右手朝 −X
 function basis(o, i, sg, dx, dy, dz, nx, ny, nz) { const ax = dx * sg, ay = dy * sg, az = dz * sg; let q = ax*nx + ay*ny + az*nz; nx -= ax*q; ny -= ay*q; nz -= az*q; const l = 1 / (Math.hypot(nx, ny, nz) || 1); nx *= l; ny *= l; nz *= l; const cx = ay*nz - az*ny, cy = az*nx - ax*nz, cz = ax*ny - ay*nx, t = ax + ny + cz; let x, y, z, w; if (t > 0) { const s = Math.sqrt(t + 1) * 2; w = s / 4; x = (nz - cy) / s; y = (cx - az) / s; z = (ay - nx) / s; } else if (ax > ny && ax > cz) { const s = Math.sqrt(1 + ax - ny - cz) * 2; w = (nz - cy) / s; x = s / 4; y = (nx + ay) / s; z = (cx + az) / s; } else if (ny > cz) { const s = Math.sqrt(1 + ny - ax - cz) * 2; w = (cx - az) / s; x = (nx + ay) / s; y = s / 4; z = (cy + nz) / s; } else { const s = Math.sqrt(1 + cz - ax - ny) * 2; w = (ay - nx) / s; x = (cx + az) / s; y = (cy + nz) / s; z = s / 4; } o[i] = x; o[i+1] = y; o[i+2] = z; o[i+3] = w; }
-const BODY_ = [...LEGS_, ...TORSO_], SELF_ = [0, 1, 2, 3, 6, 7, 10, 11], ARM_ = [0, 1, 2, 3, 4, 5, 6, 10], UPA_ = [0, 1, 2], FT_ = [.30, .58, .86], FR_ = [.039, .035, .029], SW_ = [.2, -.2, .4, -.4, .65, -.65, .95, -.95, 1.35, -1.35, 1.8, -1.8], RC_ = [[0, 0, .012, .027], [0, 0, -.012, .027], [.04, -.003, .024, .022], [.04, -.003, -.020, .022], [.08, -.003, .032, .019], [.08, -.003, .004, .019], [.08, -.003, -.026, .019], [.115, 0, .028, .015], [.12, 0, 0, .015], [.11, 0, -.03, .015], [.155, .004, .018, .012], [.155, .004, -.012, .012]], WL = [.98, .87];   // 手腕：往手背最多 56 度、往掌心最多 50 度
+const BODY_ = [...LEGS_, ...TORSO_], SELF_ = [0, 1, 2, 3, 6, 7, 10, 11], ARM_ = [0, 1, 2, 3, 4, 5, 6, 10], UPA_ = [0, 1, 2], FT_ = [.30, .58, .86], FR_ = [.041, .037, .031], SW_ = [.2, -.2, .4, -.4, .65, -.65, .95, -.95, 1.35, -1.35, 1.8, -1.8], RC_ = [[0, 0, .012, .027], [0, 0, -.012, .027], [.04, -.003, .024, .022], [.04, -.003, -.020, .022], [.08, -.003, .032, .019], [.08, -.003, .004, .019], [.08, -.003, -.026, .019], [.115, 0, .028, .015], [.12, 0, 0, .015], [.11, 0, -.03, .015], [.155, .004, .018, .012], [.155, .004, -.012, .012]], WL = [.98, .87];   // 手腕：往手背最多 56 度、往掌心最多 50 度
 const AM_ = { rest: 3.6, ready: 6, low: 7, drib: 7.5, recv: 7, hold: 5, tri: 5, free: 5.5 };   // 各種狀態的加速度上限（公尺／秒平方），真人籃球員大約就這個範圍
 // 站直時胸腹前面離肩膀中心多遠（從身體表面的點量，抱胸時手臂才會貼著衣服）
 function chestZ(c, kk) { if (c.fz0 != null) return c.fz0; const J = c.jp, A = c.geo0.attributes.position, sy = (J[22] + J[34]) / 2 - .235 * kk, sz = (J[23] + J[35]) / 2, L = []; for (let i = 0; i < A.count; i++) if (Math.abs(A.getX(i)) < .11 * kk && Math.abs(A.getY(i) - sy) < .05 * kk) L.push(A.getZ(i) - sz); L.sort((a, b) => b - a); return c.fz0 = L.length ? L[Math.floor(L.length * .04)] / kk : .12; }
 const SET_ = globalThis.__actset || {};   // 測試時可以從外面調的參數
 export class Actor {
+  // 我以前為舊模型加的幾層手臂處理（放手時手掌淡出、換握法沿球面滑、手肘方向限速）：Blender 新球員（body.c.build.parts）已經有 steadyArms 做整隻手臂的平順，
+  // 兩層疊在一起手會跟不上球（運球時手掌離球 >6 公分的格從約 1% 變 2～3%），所以新球員不用；舊模型（工作人員、?legacyRoster）照舊。window.NOCS／NOPL：測試時強制關掉
+  get noCS() { return !!(window.NOCS || this.body.c.build?.parts); }
+  get noPL() { return !!(window.NOPL || this.body.c.build?.parts); }
   constructor(db, char, mat, sets, seed = 0) {
     this.db = db; this.body = new Body(char, mat); this.an = new Animator(db, this.body, sets, seed); this.k = this.an.k; this.sets = sets; this.hand = 1; this.mode = 'free';
-    this.bl = { on: false, m: 'none', x: 0, y: 1, z: 0, ox: 0, oy: 0, oz: 0, fly: false, up: false, spin: 0, h: 1 }; this.look = null; this.ly = 0; this.lp = 0; this.reach = [null, null]; this.rw = [0, 0]; this.rp = [new Float32Array(3), new Float32Array(3)]; this.ev = null; this.fp = ['relax', 'relax']; this.holdW = 0; this.last = [new Float32Array(8), new Float32Array(8)]; this.rn = [null, null]; this.ar = new Float32Array(24); this.arOK = false; this.hp = new Float32Array(3); this.time = 0; this.pe = [new Float32Array(12), new Float32Array(12)]; this.ho = [new Float32Array(3), new Float32Array(3)]; this.ro = [new Float32Array(3), new Float32Array(3)]; this.rq = [new Float32Array([0, 0, 0, 1]), new Float32Array([0, 0, 0, 1])]; this.hdq = [new Float32Array([0, 0, 0, 1]), new Float32Array([0, 0, 0, 1])]; this.rw0 = new Float32Array(14); this.roh = .06; this.hf = [0, 0]; this.hsrc = [null, null]; this.sid = '';
+    this.bl = { on: false, m: 'none', x: 0, y: 1, z: 0, ox: 0, oy: 0, oz: 0, fly: false, up: false, spin: 0, h: 1 }; this.look = null; this.ly = 0; this.lp = 0; this.reach = [null, null]; this.rw = [0, 0]; this.rp = [new Float32Array(3), new Float32Array(3)]; this.ev = null; this.fp = ['relax', 'relax']; this.holdW = 0; this.last = [new Float32Array(8), new Float32Array(8)]; this.rn = [null, null]; this.ar = new Float32Array(24); this.arOK = false; this.hp = new Float32Array(3); this.time = 0; this.pe = [new Float32Array(12), new Float32Array(12)]; this.ro = [new Float32Array(3), new Float32Array(3)]; this.rq = [new Float32Array([0, 0, 0, 1]), new Float32Array([0, 0, 0, 1])]; this.hdq = [new Float32Array([0, 0, 0, 1]), new Float32Array([0, 0, 0, 1])]; this.rw0 = new Float32Array(14); this.roh = .06; this.hf = [0, 0]; this.sid = '';
     const o = char.off; this.aA = Math.hypot(o[B.LForeArm*3], o[B.LForeArm*3+1], o[B.LForeArm*3+2]); this.aB = Math.hypot(o[B.LHand*3], o[B.LHand*3+1], o[B.LHand*3+2]); const S = this.S = char.shape || (char.shape = buildShape(char, char.geo0)); this.po = PO.map((p, h) => [p[0] * this.k, S.hand[h].py, p[2] * this.k]); this.tmp = {}; this.bo = [0, 0, 0]; this.cf = [0, 0]; this.wl = null; this.hv = [[0, 0, 0], [0, 0, 0]]; this.gw = [0, 0]; this.gn = [0, 0]; this.dt_ = 0;
   }
   get x() { return this.an.root.x; } get z() { return this.an.root.z; } get yaw() { return this.an.root.yaw; }
   setMode(m) { this.an.goal.am = AM_[m] || 6; const s = m === 'drib' ? (this.hand ? 'dribR' : 'dribL') : m; if (this.an.set !== this.sets[s]) { this.an.set = this.sets[s]; if (!this.an.act) this.an.want = true; } this.mode = m; }
   // ---- 球權 ----
-  take(x, y, z, m) { const b = this.bl; b.on = true; b.m = m; b.ox = b.oy = b.oz = 0; b.x = x; b.y = y; b.z = z; b.fly = false; b.fresh = .001; b.src = ''; b.h = -1; this.hq = 0; if (this.bsh) this.bsh.fill(0); this.gw[0] = Math.max(this.gw[0], this.rw[0]); this.gw[1] = Math.max(this.gw[1], this.rw[1]); this.rw[0] = this.rw[1] = 0; this.hsrc[0] = this.hsrc[1] = null; if (!window.NOCS && m === 'hold' && this.nearBall(x, y, z) === 2) this.holdW = 0; }   // 接到球：手改成跟著球走，不再停在剛剛伸手的位置。兩隻手本來就在球上（伸手接到的）→ 從手現在的位置握起，再慢慢換成標準的持球姿勢，不會接到的那一格手就跳到另一個位置
+  take(x, y, z, m) {
+    // 接傳球時先沿用迎球的掌心方向，約六格內再轉到雙手持球姿勢。
+    this.receiveT = m === 'hold' && (this.mode === 'recv' || Math.min(...this.rw) > .4) ? .20 : 0;
+    const b = this.bl; b.on = true; b.m = m; b.ox = b.oy = b.oz = 0; b.x = x; b.y = y; b.z = z; b.fly = false; b.fresh = .001; b.src = ''; b.h = -1; this.hq = 0; if (this.bsh) this.bsh.fill(0); this.gw[0] = Math.max(this.gw[0], this.rw[0]); this.gw[1] = Math.max(this.gw[1], this.rw[1]); this.rw[0] = this.rw[1] = 0; if (!this.noCS && m === 'hold' && this.nearBall(x, y, z) === 2) this.holdW = 0; }   // 接到球：手改成跟著球走，不再停在剛剛伸手的位置。兩隻手本來就在球上（伸手接到的）→ 從手現在的位置握起，再慢慢換成標準的持球姿勢，不會接到的那一格手就跳到另一個位置
   // 球離手：手先留在剛剛握球的位置再慢慢回到動作本身的姿勢（不然會彈一下）。但如果動作本身的手本來就在球上（L[7]＝這一格為了貼球把手掌移了多遠，很小），就不用留——直接照動作走，出手後手臂才會俐落地伸直、手腕才甩得下去
-  drop(shot, hl) { this.rhl = hl || .09; if (this.bl.on && !shot && !window.NOCS) { for (let h = 0; h < 2; h++) { const L = this.last[h]; if (L[6] > .3 && !this.reach[h]) this.letGo(h, hl ? Math.max(hl, .045) : .06); L[6] = 0; } } else if (this.bl.on) for (let h = 0; h < 2; h++) { const L = this.last[h], w = L[6] * clamp((L[7] - (shot ? .04 : .012)) / .05, 0, 1); if (L[6] > .3 && w > .06 && this.rw[h] < w) { this.rp[h][0] = L[0]; this.rp[h][1] = L[1]; this.rp[h][2] = L[2]; this.rw[h] = w; this.rn[h] = [L[3], L[4], L[5]]; } L[6] = 0; } this.bl.on = false; this.bl.m = 'none'; this.bl.fly = false; }
+  drop(shot, hl) { this.rhl = hl || .09; if (this.bl.on && !shot && !this.noCS) { for (let h = 0; h < 2; h++) { const L = this.last[h]; if (L[6] > .3 && !this.reach[h]) this.letGo(h, hl ? Math.max(hl, .045) : .06); L[6] = 0; } } else if (this.bl.on) for (let h = 0; h < 2; h++) { const L = this.last[h], w = L[6] * clamp((L[7] - (shot ? .04 : .012)) / .05, 0, 1); if (L[6] > .3 && w > .06 && this.rw[h] < w) { this.rp[h][0] = L[0]; this.rp[h][1] = L[1]; this.rp[h][2] = L[2]; this.rw[h] = w; this.rn[h] = [L[3], L[4], L[5]]; } L[6] = 0; } this.bl.on = false; this.bl.m = 'none'; this.bl.fly = false; }
   palm(h, o, i = 0) { const b = this.body, k = h ? B.RHand : B.LHand, p = this.po[h]; qrot(T, 0, b.D, k*4, p[0], p[1], p[2]); o[i] = b.P[k*3] + T[0]; o[i+1] = b.P[k*3+1] + T[1]; o[i+2] = b.P[k*3+2] + T[2]; return o; }
   inHand(h, o) { const p = this._p || (this._p = new Float32Array(3)); this.palm(h, p); qrot(T, 0, this.body.D, (h ? B.RHand : B.LHand) * 4, 0, -1, 0); let x = T[0] * .55, y = T[1] * .55 - .45, z = T[2] * .55; const l = Math.hypot(x, y, z) || 1; o[0] = p[0] + x / l * BR; o[1] = p[1] + y / l * BR; o[2] = p[2] + z / l * BR; return o; }
   // 球還在身上、但某隻手這一格不握了（運球把球拍下去的那隻手、開始運球時的另一隻手）：手本來被球帶離了動作本身的位置，這個差距用零點一秒左右慢慢歸零，手照著動作繼續走，不會一格彈回去
@@ -30,9 +40,151 @@ export class Actor {
       const k = h ? B.RHand : B.LHand, w = k * 3, k4 = k * 4, g = 1 - clamp(this.last[h][6]); if (g > .02) { if (O[0] || O[1] || O[2]) this.armIK(h, P[w] + (cs * O[0] + sn * O[2]) * g, P[w+1] + O[1] * g, P[w+2] + (-sn * O[0] + cs * O[2]) * g, 1); if (turned) { qnlerp(T, 0, QID, 0, Q, 0, g); T[4] = D[k4]; T[5] = D[k4+1]; T[6] = D[k4+2]; T[7] = D[k4+3]; qmul(D, k4, T, 0, T, 4); qnorm(D, k4); } }
       O[0] *= e; O[1] *= e; O[2] *= e; if (Math.abs(O[0]) + Math.abs(O[1]) + Math.abs(O[2]) < 2e-3) O[0] = O[1] = O[2] = 0; if (turned) { qnlerp(Q, 0, Q, 0, QID, 0, 1 - e); if (Math.abs(Q[3]) > .9998) { Q[0] = Q[1] = Q[2] = 0; Q[3] = 1; } } } }
   update(dt) {
-    const an = this.an, b = this.body, bl = this.bl, fresh = an.fresh, hx = b.P[0], hy = b.P[1], hz = b.P[2]; an.bq = bl.on && bl.m === 'drib' ? bl : null; an.update(dt); b.rhythm(dt, fresh); for (let h = 0; h < 2; h++) if (!this.reach[h] && this.rw[h] > .02) { const p = this.rp[h]; p[0] += b.P[0] - hx; p[1] += (b.P[1] - hy) * .9; p[2] += b.P[2] - hz; } if (this.seat || this.sl > .002) this.leanOn(dt); this.headLook(dt); if (!window.NOJT) this.neckLimit(); this.fp[0] = this.fp[1] = null; this.gr = [0, 0]; this.poleRaw();
-    const w6a = this.last[0][6], w6b = this.last[1][6], w7a = this.last[0][7], w7b = this.last[1][7]; this.last[0][6] = this.last[1][6] = 0; this.last[0][7] = this.last[1][7] = 0; if (this.snapT > 0) this.snapT -= dt; this.gn[0] = this.gn[1] = 0; this.dt_ = dt; this.fr_ = fresh; this.hf[0] = this.hf[1] = 0; { const e = fresh ? 0 : damp(SET_.hoh ?? .05, dt); for (let h = 0; h < 2; h++) { const O = this.ho[h]; O[0] *= e; O[1] *= e; O[2] *= e; if (Math.abs(O[0]) + Math.abs(O[1]) + Math.abs(O[2]) < 5e-4) O[0] = O[1] = O[2] = 0; } } if (bl.on) { this.inCarry = true; this.carry(dt); this.inCarry = false;
-      if (!fresh && !window.NOCS) { for (let h = 0; h < 2; h++) { if ((h ? w6b : w6a) > .5 && this.last[h][6] < .05 && !this.hf[h] && !this.reach[h] && this.rw[h] < .3) { this.letGo(h, .06); } } } } { const g = this.gw, n = this.gn; for (let h = 0; h < 2; h++) g[h] = fresh ? n[h] && 1 : Math.max(n[h], g[h] - dt * 9); } if (!window.NOCS) this.relFade(dt); this.reachArms(dt); if (this.fold || this.fw > .02) this.foldArms(dt); this.avoidArms(dt); this.selfClear(dt); if (!window.NOPL) this.poleLimit(dt, fresh || !!this.fold || this.fw > .02); this.armClear(dt); if (!window.NOJT) this.armBack(); this.limitArms(dt, fresh); if (this.rim) this.rimClear(); for (let h = 0; h < 2; h++) { const W = this.wl; limitWrist(b.D, h, W ? W[0] : WL[0], W ? W[1] : WL[1]); } if (bl.on && !window.NOBC) { this.ballFollow(dt); this.ballClear(); } for (let h = 0; h < 2; h++) { b.setFingers(h, this.fp[h] || (this.hands && this.hands[h]) || (this.rw[h] > .4 ? 'open' : 'relax'), 1 - damp(.045, dt)); } this.fingers(dt); this.handRec(); b.rhythmEnd(); b.skin();
+    const an = this.an, b = this.body, bl = this.bl, fresh = an.fresh, hx = b.P[0], hy = b.P[1], hz = b.P[2]; an.bq = bl.on && bl.m === 'drib' ? bl : null; an.update(dt); b.rhythm(dt, fresh); for (let h = 0; h < 2; h++) if (!this.reach[h] && this.rw[h] > .02) { const p = this.rp[h]; p[0] += b.P[0] - hx; p[1] += (b.P[1] - hy) * .9; p[2] += b.P[2] - hz; } if (this.seat || this.sl > .002) this.leanOn(dt); this.headLook(dt); if (!window.NOJT) this.neckLimit(); if(b.c.build?.parts)this.steadyGaze(dt,fresh); if (b.c.build?.parts && this.rim?.two) this.squareFinish(this.rim.square ?? 1); this.fp[0] = this.fp[1] = null; this.gr = [0, 0]; this.poleRaw();
+    const w6a = this.last[0][6], w6b = this.last[1][6], w7a = this.last[0][7], w7b = this.last[1][7]; this.last[0][6] = this.last[1][6] = 0; this.last[0][7] = this.last[1][7] = 0; if (this.snapT > 0) this.snapT -= dt; this.gn[0] = this.gn[1] = 0; this.dt_ = dt; this.fr_ = fresh; this.hf[0] = this.hf[1] = 0;
+    this.receiveT = !fresh && bl.on && (bl.m === 'hold' || bl.m === 'drib') ? Math.max(0, (this.receiveT || 0) - dt) : 0; if (bl.on) { this.inCarry = true; this.carry(dt); this.inCarry = false;
+      if (!fresh && !this.noCS) { for (let h = 0; h < 2; h++) { if ((h ? w6b : w6a) > .5 && this.last[h][6] < .05 && !this.hf[h] && !this.reach[h] && this.rw[h] < .3) { this.letGo(h, .06); } } } } { const g = this.gw, n = this.gn; for (let h = 0; h < 2; h++) g[h] = fresh ? n[h] && 1 : Math.max(n[h], g[h] - dt * 9); } if (!this.noCS) this.relFade(dt); this.reachArms(dt); if (this.fold || this.fw > .02) this.foldArms(dt); this.avoidArms(dt); this.selfClear(dt); if (!this.noPL) this.poleLimit(dt, fresh || !!this.fold || this.fw > .02); this.armClear(dt); if (!window.NOJT) this.armBack();
+    // 接球時，先解手掌和球的碰撞再限速，避免最後一次 IK 把手肘甩到另一側。
+    if (this.receiveT && !window.NOBC) this.ballClear();
+    this.limitArms(dt, fresh); if (this.rim) this.rimClear(); for (let h = 0; h < 2; h++) { const W = this.wl; limitWrist(b.D, h, W ? W[0] : WL[0], W ? W[1] : WL[1]); } if (bl.on && !window.NOBC) { this.ballFollow(dt); if (!this.receiveT) this.ballClear(); } for (let h = 0; h < 2; h++) { b.setFingers(h, this.fp[h] || (this.hands && this.hands[h]) || (this.rw[h] > .4 ? 'open' : 'relax'), 1 - damp(.045, dt)); } this.fingers(dt); this.handRec(); b.rhythmEnd(); b.skin();
+    if (bl.on && this.fix && this.rim && this.fixU>.32 && !window.NOBC) this.closeDunkGrip();
+    if(!this.rim)this.steadyArms(dt,null);
+    if (bl.on && !bl.fly && !this.fix && !this.rim && bl.m !== 'path' && !window.NOBC) this.contactBall();
+  }
+  // 單手和雙手分開解算。手腕始終從外側接近，手指先過框再內收。
+  // 位置、掌向與指節都在同一個會繞籃板鉸鏈轉動的座標系裡。
+  finishAtRim(d, exit) {
+    const {body,bl}=this, {D}=body, held=bl.on && !d.g;
+    if (!held && (!d.g || (exit==null && d.releasedGrip))) return;
+    const weight=held ? smooth(.075,.48,this.fixU) : 1-smooth(.115,.20,exit||0);
+    if (!weight) return;
+    const t=d.t, u=exit||0, s=Math.sign(d.rim.x);
+    const tilt=s*(d.tilt||0), c=Math.cos(tilt), n=Math.sin(tilt), hinge=s*(BOARD_X-.02);
+    const take=smooth(0,.104,t), close=held?0:smooth(.085,.167,t)*smooth(.01,.078,d.T-t);
+    const clear=smooth(0,.092,u), drop=smooth(.048,.18,u);
+    const carry=held?smooth(.65,.98,this.fixU):1;
+    let dir=Math.atan2(d.dir.z,d.dir.x);
+    // A diagonal gather can turn the torso long after take-off. Grip the
+    // sides of the ball relative to the chest, then retain that azimuth
+    // through release until the fingers reach the two rail contacts.
+    if(d.two){
+      if(held){
+        const M=body.sk.data, i=B.UpperChest*16;
+        const facing=Math.atan2(-M[i+10],-M[i+8]);
+        d.gripTurn=clamp(wrap(facing-dir),-.89,.89)*smooth(.09,.58,this.fixU);
+      }
+      dir+=d.gripTurn||0;
+    }
+    const fingersOpen=[.02,-.5,-.1,0,.08,.08,.08,.08,.12,.12,.12,.12,.03];
+    const fingersBall=[.05,-.37,.12,.15,.25,.2,.25,.14,.38,.34,.35,.3,.03];
+    for (let h=0;h<2;h++) {
+      if (!d.two && h!==d.hand) continue;
+      const sg=h?-1:1, k=h?B.RHand:B.LHand;
+      // Elevate the collar bone while the wrist is below the rim; keep
+      // the forearm length fixed and make room to roll onto the fingers.
+      const wind=held?smooth(.10,.39,this.fixU)*(1-smooth(.79,1,this.fixU)):0;
+      if (wind) this.liftShoulder(h,(d.two?.30:.78)*wind);
+      const rPitch=lerp(.52,.69,carry)-.30*wind, rDrop=(h?.083:.070)-(d.two?.026:0)*wind;
+      const a=dir+sg*(d.two?.99:.39), r=lerp(h?.222:.212,.254,carry)-.035*wind+(d.two?.008:0)*(held?smooth(.78,.97,this.fixU):1);
+      const ball=held?bl:d.gripBall;
+      const sx=ball.x+r*Math.cos(a), sy=ball.y-rDrop, sz=ball.z+r*Math.sin(a);
+      // 保留掌根的厚度。左右手的 Meshy 表面並不對稱。
+      const b=held?a:Math.atan2(d.g[1],d.g[0])+sg*(d.two?.81:.19);
+      const rx=Math.cos(b), rz=Math.sin(b);
+      const radius=RIM_R+.009+(h?.059:.057)+.109*clear;
+      const dx=d.rim.x+radius*rx-hinge, dy=-(h?.107:.114)+.019*clear-.24*drop;
+      // Follow the outside of the ring, including oblique and reverse finishes.
+      // A chord between two safe wrist positions can still cut the steel.
+      const polar=Math.atan2(sz,sx-d.rim.x);
+      const tangent=polar+wrap(b-polar)*take;
+      const arc=.055*4*take*(1-take);
+      const sweep=lerp(Math.hypot(sx-d.rim.x,sz),radius,take)+arc;
+      const x=d.rim.x+Math.cos(tangent)*sweep+take*((c-1)*dx-n*dy);
+      const y=lerp(sy,RIM_H+n*dx+c*dy,take);
+      const z=Math.sin(tangent)*sweep;
+      const angle=a+wrap(b-a)*take;
+      const angleX=Math.cos(angle), angleZ=Math.sin(angle);
+      const pitch=lerp(rPitch,.23,take)-.27*clear, v=Math.sin(pitch), w=Math.cos(pitch);
+      const cc=Math.cos(tilt*take), nn=Math.sin(tilt*take);
+      basis(H1,0,sg,-cc*v*angleX-nn*w,cc*w-nn*v*angleX,-v*angleZ,
+        cc*w*angleX-nn*v,nn*w*angleX+cc*v,w*angleZ);
+      qnlerp(D,k*4,D,k*4,H1,0,weight);
+      const fp=body.fp[h];
+      const curled=[.02,-.5,-.1,0,.82,.64,.83,.31,1.18,.95,1.22,.65,.03];
+      for(let i=0;i<13;i++) {
+        const grip=lerp(fingersOpen[i],curled[i],close);
+        fp[i]=lerp(fp[i],lerp(fingersBall[i],grip,smooth(0,.061,t)),weight);
+      }
+      // Keep grip orientation independent of the anatomical elbow plane.
+      const guide=this.overheadGuide || (this.overheadGuide=new Float32Array(3));
+      this.pole=body.c.build?.parts && overheadPole(body,h,x,y,z,guide) ? guide : [angleX,-.25,angleZ];
+      this.poleW=weight; this.rimBasis=weight;
+      this.armIK(h,x,y,z,weight);
+      if(held || take<.995)limitWrist(D,h,1.27,1.27,.56);
+      this.pole=null;this.poleW=undefined;this.rimBasis=null;
+    }
+    body.skin();
+    if(held) this.closeDunkGrip();
+    if (held && bl.y>RIM_H-.23 || !held && t<.11) this.protectForearms(d,held);
+  }
+  // The forearm twist bone bulges beyond the elbow/wrist capsule. Measure
+  // the skinned surface, then swing the arm from the shoulder. Project the
+  // correction onto the ball contact tangent so the fingers can stay put.
+  protectForearms(d,held) {
+    const {body,S,bl}=this,{P}=body,M=body.sk.data;
+    const {position,skinIndex,skinWeight}=body.c.geo0.attributes;
+    const pos=position.array, joints=skinIndex.array, weights=skinWeight.array;
+    const rx=d.rim.x, tilt=Math.sign(rx)*(d.tilt||0), c=Math.cos(tilt), n=Math.sin(tilt);
+    const hinge=Math.sign(rx)*(BOARD_X-.02), q=this._cp || (this._cp=[0,0,0]);
+    const passes=!d.two ? 12 : 4;
+    for(let it=0;it<passes;it++){
+      let moved=false;
+      for(let h=0;h<2;h++){
+        if(!d.two && h!==d.hand) continue;
+        const k=(h?B.RArm:B.LArm)*3;
+        if(P[k+7]<RIM_H-.09) continue;
+        let push=0,ax,ay,az;
+        const hand=S.hand[h];
+        const surface=!held && !d.two && d.t<.035 ?
+          (hand.contactHull ||= hand.forearm.concat(hand.surface)) : hand.forearm;
+        for(const i of surface){
+          const a=pos[i*3], b=pos[i*3+1], e=pos[i*3+2];
+          let x=0,y=0,z=0,w=0;
+          for(let j=i*4;j<i*4+4;j++){
+            const t=weights[j], m=joints[j]*16;
+            if(!t)continue;
+            x+=t*(M[m]*a+M[m+4]*b+M[m+8]*e+M[m+12]);
+            y+=t*(M[m+1]*a+M[m+5]*b+M[m+9]*e+M[m+13]);
+            z+=t*(M[m+2]*a+M[m+6]*b+M[m+10]*e+M[m+14]);w+=t;
+          }
+          x/=w;y/=w;z/=w;
+          const dy=(y-RIM_H)*c-(x-hinge)*n;
+          if(Math.abs(dy)>.016)continue;
+          const dx=(x-hinge)*c+(y-RIM_H)*n+hinge-rx;
+          const r=Math.hypot(dx,z);
+          if(r<RIM_R-.085)continue;
+          const depth=RIM_R+.009+Math.sqrt(.016**2-dy*dy)-r;
+          if(depth<=push)continue;
+          const nx=c*dx/r,ny=n*dx/r,nz=z/r;
+          x-=P[k];y-=P[k+1];z-=P[k+2];
+          ax=y*nz-z*ny;ay=z*nx-x*nz;az=x*ny-y*nx;push=depth;
+        }
+        if(push<.0003)continue;
+        if(held){
+          this.handContact(h,q);
+          const x=bl.x-P[k], y=bl.y-P[k+1], z=bl.z-P[k+2];
+          const i=y*q[2]-z*q[1],j=z*q[0]-x*q[2],l=x*q[1]-y*q[0];
+          const proj=(ax*i+ay*j+az*l)/(i*i+j*j+l*l+.00012);
+          ax-=proj*i;ay-=proj*j;az-=proj*l;
+        }
+        const len=Math.hypot(ax,ay,az)||1;
+        const gain=Math.min(.043,push/len)/len;
+        this.turnArm(h,ax*gain,ay*gain,az*gain); moved=true;
+      }
+      if(!moved)break;
+      body.skin();
+      if(held && it+1<passes)this.closeDunkGrip();
+    }
   }
   // 手指包住球：每一節彎到指腹剛好碰到球面，不插進去也不懸空
   fingers(dt) {
@@ -40,7 +192,7 @@ export class Actor {
       const G = this.hook && this.hook[h], hold = bl.on && this.last[h][6] > .5; this.cf[h] = lerp(hold || G ? 1 : 0, this.cf[h], damp(hold || G ? .02 : .05, dt)); if (!hold && !G || this.cf[h] < .3) continue; const k = h ? B.RHand : B.LHand, o = k * 4;
       if (G) { const L = this._lo || (this._lo = new Float32Array(3)); conform(S, c, h, body.fp[h], (x, y, z) => { qrot(L, 0, D, o, x, y, z); return G(P[k*3] + L[0], P[k*3+1] + L[1], P[k*3+2] + L[2]); }, { lo: -.1, h1: 1.5, h2: 2.0, scan: 20, nom: null, k: 1 - damp(.022, dt) }); continue; }
       const q = this._bc || (this._bc = new Float32Array(3)), ax = -D[o], ay = -D[o+1], az = -D[o+2], aw = D[o+3], x = bl.x - P[k*3], y = bl.y - P[k*3+1], z = bl.z - P[k*3+2], tx = 2 * (ay*z - az*y), ty = 2 * (az*x - ax*z), tz = 2 * (ax*y - ay*x); q[0] = x + aw*tx + ay*tz - az*ty; q[1] = y + aw*ty + az*tx - ax*tz; q[2] = z + aw*tz + ax*ty - ay*tx; if (Math.hypot(q[0], q[1], q[2]) > .3) continue;
-      conform(S, c, h, body.fp[h], (x, y, z) => Math.hypot(x - q[0], y - q[1], z - q[2]) - BR); } }
+      conform(S, c, h, body.fp[h], (x, y, z) => Math.hypot(x - q[0], y - q[1], z - q[2]) - BR - .003); } }
   // 球不插進自己的腿、身體：沿表面推出來，推的方向會記住，不會一格左一格右
   clearBall(x, y, z, dt) { const bl = this.bl, o = this.bo, e = dt > 0 ? damp(.06, dt) : 1, p = this._cp || (this._cp = [0, 0, 0]); p[0] = x + o[0] * e; p[1] = Math.max(BR, y); p[2] = z + o[2] * e; pushOut(this.S, this.body, p, BR + .014 + this.bm, BODY_, true, 3); o[0] = p[0] - x; o[2] = p[2] - z; bl.x = p[0]; bl.y = Math.max(BR, p[1]); bl.z = p[2]; }
   // 灌籃：手和前臂從籃框上面越過去，不從鐵管裡面穿過去
@@ -51,17 +203,87 @@ export class Actor {
   // 手臂有重量、一時跟不上的時候，球跟著真正的手走，不會手在這裡、球在那裡
   ballFollow(dt) {
     const bl = this.bl, L = this.last, p = this._bf || (this._bf = new Float32Array(3)); const fu = this.fix ? 1 - smooth(0, .4, this.fixU || 0) : 1; if (bl.fly || bl.m === 'path' || fu <= 0) { this.hq = 0; return; } this.hq = Math.min(1, (this.hq || 0) + dt); const sh = this.bsh || (this.bsh = [0, 0, 0]); let X = 0, Y = 0, Z = 0, W = 0; for (let h = 0; h < 2; h++) { const v = L[h][6]; if (v < .3) continue; this.palm(h, p); const x = p[0] - L[h][0], y = p[1] - L[h][1], z = p[2] - L[h][2], w = v * v / (.015 + Math.hypot(x, y, z)); X += w * x; Y += w * y; Z += w * z; W += w; }
-    if (!W) return; const l = Math.hypot(X, Y, Z) / W, g = fu * smooth(.02, .15, this.hq) * Math.min(1, .15 / (l || 1)) / W; sh[0] = X * g; sh[1] = Math.max(BR, bl.y + Y * g) - bl.y; sh[2] = Z * g; bl.x += sh[0]; bl.y += sh[1]; bl.z += sh[2];
+    if (!W) return; const l = Math.hypot(X, Y, Z) / W, recv = smooth(0, .10, this.receiveT), g = fu * lerp(smooth(.02, .15, this.hq), .72, recv) * Math.min(1, lerp(.15, .085, recv) / (l || 1)) / W; sh[0] = X * g; sh[1] = Math.max(BR, bl.y + Y * g) - bl.y; sh[2] = Z * g; bl.x += sh[0]; bl.y += sh[1]; bl.z += sh[2];
+  }
+  // 手指彎曲後量實際蒙皮的表面，out 是最近的指掌頂點指向球心的向量。
+  handContact(h, out) {
+    const { body, bl, S } = this, M = body.sk.data;
+    const { position, skinIndex, skinWeight } = body.c.geo0.attributes;
+    const pos = position.array, joints = skinIndex.array, weights = skinWeight.array;
+    let best = Infinity;
+    for (const i of S.hand[h].surface) {
+      const a = pos[i*3], b = pos[i*3+1], c = pos[i*3+2];
+      let x = 0, y = 0, z = 0, w = 0;
+      for (let j = i*4; j < i*4+4; j++) {
+        const q = weights[j], m = joints[j]*16;
+        if (!q) continue;
+        x += q*(M[m]*a + M[m+4]*b + M[m+8]*c + M[m+12]);
+        y += q*(M[m+1]*a + M[m+5]*b + M[m+9]*c + M[m+13]);
+        z += q*(M[m+2]*a + M[m+6]*b + M[m+10]*c + M[m+14]);
+        w += q;
+      }
+      x = bl.x-x/w; y = bl.y-y/w; z = bl.z-z/w;
+      const d = x*x+y*y+z*z;
+      if (d < best) { best = d; out[0] = x; out[1] = y; out[2] = z; }
+    }
+    return Math.sqrt(best);
+  }
+  // 扣球時球路已固定。用手臂繞肩膀的微量轉動消除指掌最後的間隙，肘角和手腕角保持不變。
+  closeDunkGrip() {
+    const {body, rim} = this, P=body.P;
+    const n=this._cp || (this._cp=[0,0,0]);
+    const limit=.083*smooth(.20,.49,this.fixU);
+    for (let i=0;i<3;i++) {
+      let moved=false;
+      for (let h=0;h<2;h++) {
+        if ((!rim.two && h!==rim.hand) || this.last[h][6]<.5) continue;
+        const r=this.handContact(h,n);
+        if (!(r>.03 && r<.22) || Math.abs(r-BR)<.0015) continue;
+        const k=(h?B.RArm:B.LArm)*3, x=this.bl.x-P[k], y=this.bl.y-P[k+1], z=this.bl.z-P[k+2];
+        const ax=(y*n[2]-z*n[1])/r, ay=(z*n[0]-x*n[2])/r, az=(x*n[1]-y*n[0])/r;
+        const l=Math.hypot(ax,ay,az);
+        if (l<.06) continue;
+        const t=clamp((r-BR)/l,-limit,limit)/l;
+        this.turnArm(h,ax*t,ay*t,az*t);
+        moved=true;
+      }
+      if (!moved) break;
+      body.skin();
+    }
+  }
+  contactBall() {
+    const {body,bl,S}=this, P=body.P;
+    const p = this._cp || (this._cp = [0, 0, 0]);
+    let dx = 0, dy = 0, dz = 0, count = 0;
+    for (let h = 0; h < 2; h++) {
+      const k = (h ? B.RHand : B.LHand)*3;
+      if (Math.hypot(P[k]-bl.x, P[k+1]-bl.y, P[k+2]-bl.z) > .38) continue;
+      const r=this.handContact(h,p);
+      if (r>=BR-.002 || !r) continue;
+      const [nx,ny,nz]=p, gain=(BR-.002-r)/r;
+      dx += nx*gain; dy += ny*gain; dz += nz*gain; count++;
+    }
+    const gain = Math.min(1/(count || 1), .028/(Math.hypot(dx,dy,dz) || 1));
+    p[0] = bl.x + dx*gain; p[1] = bl.y + dy*gain; p[2] = bl.z + dz*gain;
+    pushOut(S, body, p, BR + .005, BODY_, true, 2);
+    bl.x = p[0]; bl.y = Math.max(BR, p[1]); bl.z = p[2];
   }
   // 收球、換手、接球的瞬間手還沒到位時：手掌、手背、手腕貼著球面滑過去，不從球裡面穿過去
   ballPen(h, o) { const { body, bl } = this, P = body.P, D = body.D, kk = this.k, w = h ? B.RHand : B.LHand, w3 = w * 3, sg = h ? -1 : 1; let sx = 0, sy = 0, sz = 0; o[0] = o[1] = o[2] = 0; if (Math.hypot(P[w3] - bl.x, P[w3+1] - bl.y, P[w3+2] - bl.z) > .36) return 0;
-    for (let it = 0; it < 3; it++) { let m = .003, nx = 0, ny = 0, nz = 0; for (const [ex, ey, ez, r] of RC_) { qrot(T, 0, D, w * 4, ex * sg * kk, ey * kk, ez * kk); const x = P[w3] + T[0] + sx - bl.x, y = P[w3+1] + T[1] + sy - bl.y, z = P[w3+2] + T[2] + sz - bl.z, d = Math.hypot(x, y, z) || 1e-4, q = BR + r * kk * .92 - d; if (q > m) { m = q; nx = x / d; ny = y / d; nz = z / d; } } if (m <= .003) break; sx += nx * m; sy += ny * m; sz += nz * m; }
+    for (let it = 0; it < 3; it++) { let m = .003, nx = 0, ny = 0, nz = 0; for (const [ex, ey, ez, r] of RC_) { qrot(T, 0, D, w * 4, ex * sg * kk, ey * kk, ez * kk); const x = P[w3] + T[0] + sx - bl.x, y = P[w3+1] + T[1] + sy - bl.y, z = P[w3+2] + T[2] + sz - bl.z, d = Math.hypot(x, y, z) || 1e-4, q = BR + r * kk * .92 - d; if (q > m) { m = q; nx = x / d; ny = y / d; nz = z / d; } }
+        for (const v of this.S.hand[h].hull) {
+          qrot(T, 0, D, w*4, v[0], v[1], v[2]);
+          const x = P[w3]+T[0]+sx-bl.x, y = P[w3+1]+T[1]+sy-bl.y, z = P[w3+2]+T[2]+sz-bl.z;
+          const d = Math.hypot(x,y,z) || .0001;
+          if (BR - d > m) { m = BR - d; nx = x/d; ny = y/d; nz = z/d; }
+        }
+      if (m <= .003) break; sx += nx * m; sy += ny * m; sz += nz * m; }
     o[0] = sx; o[1] = sy; o[2] = sz; return Math.abs(sx) + Math.abs(sy) + Math.abs(sz); }
   ballClear() { const P = this.body.P, o = this._bp || (this._bp = [0, 0, 0]); for (let h = 0; h < 2; h++) { if (this.ballPen(h, o) > .001) { const w3 = (h ? B.RHand : B.LHand) * 3; this.armIK(h, P[w3] + o[0], P[w3+1] + o[1], P[w3+2] + o[2], 1); } } }
   // 空著的手：不插進自己的身體，也不插進正在飛的球
   selfClear(dt) { const { body, bl, S } = this, P = body.P, D = body.D; for (let h = 0; h < 2; h++) { const v = this.hv[h], w = h ? B.RHand : B.LHand, hold = this.last[h][6] > .3, sg = h ? -1 : 1, kk = this.k; let sx = 0, sy = 0, sz = 0;
       if (!hold) { for (const [ex, ey] of [[.02, -.008], [.09, -.012], [.165, -.012]]) { qrot(T, 0, D, w*4, ex * sg * kk, ey * kk, 0); const p = this._sp || (this._sp = [0, 0, 0]), x = P[w*3] + T[0] + sx, y = P[w*3+1] + T[1] + sy, z = P[w*3+2] + T[2] + sz; p[0] = x; p[1] = y; p[2] = z; pushOut(S, body, p, .020, SELF_, false, 1); if (bl.on) { const dx = p[0] - bl.x, dy = p[1] - bl.y, dz = p[2] - bl.z, d = Math.hypot(dx, dy, dz) || 1, pen = BR + .016 - d; if (pen > 0) { p[0] += dx / d * pen; p[1] += dy / d * pen; p[2] += dz / d * pen; } } sx += p[0] - x; sy += p[1] - y; sz += p[2] - z; } }
-      const l = Math.hypot(sx, sy, sz); if (l > .22) { sx *= .22 / l; sy *= .22 / l; sz *= .22 / l; } const k = 1 - damp(l > .004 ? .018 : .07, dt); v[0] += (sx - v[0]) * k; v[1] += (sy - v[1]) * k; v[2] += (sz - v[2]) * k; const g = window.NOCS ? (hold ? 0 : 1) : 1 - clamp(this.last[h][6]); if (g > .02 && Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .003) this.armIK(h, P[w*3] + v[0] * g, P[w*3+1] + v[1] * g, P[w*3+2] + v[2] * g, 1); } }
+      const l = Math.hypot(sx, sy, sz); if (l > .22) { sx *= .22 / l; sy *= .22 / l; sz *= .22 / l; } const k = 1 - damp(l > .004 ? .018 : .07, dt); v[0] += (sx - v[0]) * k; v[1] += (sy - v[1]) * k; v[2] += (sz - v[2]) * k; const g = this.noCS ? (hold ? 0 : 1) : 1 - clamp(this.last[h][6]); if (g > .02 && Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .003) this.armIK(h, P[w*3] + v[0] * g, P[w*3+1] + v[1] * g, P[w*3+2] + v[2] * g, 1); } }
   // 坐在椅子上：背碰到椅背就停住，不會躺進椅背裡（整個上半身繞著腰轉回來，頭少轉一點、眼睛仍看前面）
   leanOn(dt) {
     const { P, D } = this.body, Z = this.seat, k = this.k, py = P[4], pz = P[5]; let t = 0; if (Z) { const B_ = [[4, .112], [7, .128], [10, .138], [13, .085]]; for (let i = 0; i < 3; i++) for (const u of [0, .34, .67, 1]) { const [a, r] = B_[i], [b, q] = B_[i + 1], y = lerp(P[a], P[b], u), z = lerp(P[a + 1], P[b + 1], u) - lerp(r, q, u) * k; if (y > Z.y + .02 || y < py + .06 || z >= Z.z) continue; t = Math.max(t, Math.asin(clamp((Z.z - z) / Math.hypot(y - py, lerp(P[a + 1], P[b + 1], u) - pz), 0, .9))); } }
@@ -81,20 +303,26 @@ export class Actor {
   // 手肘、前臂、上臂不插進自己的身體和大腿：先把手肘繞著「肩膀到手腕」這條軸轉開（手的位置不動）；空著的手還不夠就整隻手臂往外張一點
   armClear(dt) {
     if (window.NOAC) return; const { body, S } = this, P = body.P, D = body.D, kk = this.k, st = this.ac || (this.ac = [{ a: 0, w: [0, 0, 0] }, { a: 0, w: [0, 0, 0] }]);
-    if (this.fold) return; const an = this.an, soft = !!(an.act && an.act.amb) || !!(an.ov && an.ov.w > .3 && an.ov.gs), tol = soft ? .030 : .006, mxT = soft ? .16 : .5;   // 抱胸、扶腰這種本來就貼著身體的姿勢：只修明顯插進去的，不把姿勢拆掉
+    if (this.fold) return; const an = this.an, soft = !!(an.act && an.act.amb) || !!(an.ov && an.ov.w > .3 && an.ov.gs), tol = soft ? .006 : .003, mxT = soft ? .40 : .5;   // 抱胸、扶腰這種本來就貼著身體的姿勢：只修明顯插進去的，不把姿勢拆掉
+    // Wider upper arms and separate jersey on the rebuilt player. Account
+    // for the deltoid and biceps, including the part near the armhole.
+    const fitted=body.c.build?.parts && !soft && !(this.rim && this.fixU>.2);
+    const size=body.c.H/2.14;
+    const elbowR=fitted ? .055*size : .045*kk, upperR=fitted ? .074*size : .050*kk;
     qrot(T, 0, D, B.UpperChest * 4, 1, 0, 0); const LX = T[0], LY = T[1], LZ = T[2];
     for (let h = 0; h < 2; h++) {
       const g = h ? -1 : 1, s = (h ? B.RArm : B.LArm) * 3, e = s + 3, w = s + 6, Q = st[h], sx = P[s], sy = P[s+1], sz = P[s+2]; let ux = P[w] - sx, uy = P[w+1] - sy, uz = P[w+2] - sz; const l = Math.hypot(ux, uy, uz) || 1; ux /= l; uy /= l; uz /= l;
       const ex = P[e] - sx, ey = P[e+1] - sy, ez = P[e+2] - sz, q = ex*ux + ey*uy + ez*uz, bx = ux*q, by = uy*q, bz = uz*q, vx = ex - bx, vy = ey - by, vz = ez - bz, cx = uy*vz - uz*vy, cy = uz*vx - ux*vz, cz = ux*vy - uy*vx, WX = P[w], WY = P[w+1], WZ = P[w+2];
-      const pen = a => { const c = Math.cos(a), n = Math.sin(a), X = sx + bx + vx*c + cx*n, Y = sy + by + vy*c + cy*n, Z = sz + bz + vz*c + cz*n; let m = depth(S, body, X, Y, Z, .041 * kk, ARM_); for (let i = 0; i < 3; i++) { const t = FT_[i]; m = Math.max(m, depth(S, body, X + (WX - X) * t, Y + (WY - Y) * t, Z + (WZ - Z) * t, FR_[i] * kk, ARM_)); } return Math.max(m, depth(S, body, sx + (X - sx) * .78, sy + (Y - sy) * .78, sz + (Z - sz) * .78, .045 * kk, UPA_)); };
+      const pen = a => { const c = Math.cos(a), n = Math.sin(a), X = sx + bx + vx*c + cx*n, Y = sy + by + vy*c + cy*n, Z = sz + bz + vz*c + cz*n; let m = depth(S, body, X, Y, Z, elbowR, ARM_); for (let i = 0; i < 3; i++) { const t = FT_[i]; m = Math.max(m, depth(S, body, X + (WX - X) * t, Y + (WY - Y) * t, Z + (WZ - Z) * t, FR_[i] * kk, ARM_)); } if(fitted)m=Math.max(m,depth(S,body,sx+(X-sx)*.47,sy+(Y-sy)*.47,sz+(Z-sz)*.47,.079,UPA_));
+        return Math.max(m, depth(S, body, sx + (X - sx) * .71, sy + (Y - sy) * .71, sz + (Z - sz) * .71, upperR, UPA_)); };
       const low = smooth(.02, .16, sy - WY), odd = a => { const c = Math.cos(a), n = Math.sin(a), X = bx + vx*c + cx*n, Y = by + vy*c + cy*n, Z = bz + vz*c + cz*n, out = (X*LX + Y*LY + Z*LZ) * g; return Math.max(0, .03 - out) * 2.2 + Math.max(0, Y + .13 * kk) * 2.6 * low; };   // 不自然的手肘位置（往內、抬高）多扣一點
-      let tgt = 0, m0 = pen(0); if (m0 > tol + .001) { const cur = Q.a, o0 = odd(0); let best = m0 * 14, tb = 0; for (const a of cur ? [cur, cur + .16, cur - .16, .3, -.3, .6, -.6, .95, -.95, 1.35, -1.35, 1.8, -1.8] : SW_) { if (soft && Math.abs(a) > .45) continue; const m = pen(a), c = Math.max(0, m - .005) * 14 + Math.max(0, odd(a) - o0) + Math.abs(a) * .10 + Math.abs(a - cur) * .05; if (c < best) { best = c; tb = a; } } tgt = tb; }
+      let tgt = 0, m0 = pen(0); if (m0 > tol + .001) { const cur = Q.a, o0 = odd(0); let best = m0 * 14, tb = 0; for (const a of cur ? [cur, cur + .16, cur - .16, .3, -.3, .6, -.6, .95, -.95, 1.35, -1.35, 1.8, -1.8] : SW_) { if (soft && Math.abs(a) > .72) continue; const m = pen(a), c = Math.max(0, m - .005) * 14 + Math.max(0, odd(a) - o0) + Math.abs(a) * .10 + Math.abs(a - cur) * .05; if (c < best) { best = c; tb = a; } } tgt = tb; }
       const lim = dt * 11; Q.a += clamp((tgt - Q.a) * (1 - damp(.03, dt)), -lim, lim); if (Math.abs(Q.a) > .004) this.swivel(h, Q.a, ux, uy, uz);
       // 空著的手：剩下的用整隻手臂往外張解決
-      const hold = this.last[h][6] > .3 || this.rw[h] > .4; let ax = 0, ay = 0, az = 0; if (!hold) for (let it = 0; it < 2; it++) { let bd = tol, rx = 0, ry = 0, rz = 0; for (let i = 0; i < 5; i++) { const up = i === 4, t = i === 0 ? 0 : up ? .78 : FT_[i-1], a = up ? s : e, b = up ? e : w, r = (i === 0 ? .041 : up ? .045 : FR_[i-1]) * kk; let x = P[a] + (P[b] - P[a]) * t - sx, y = P[a+1] + (P[b+1] - P[a+1]) * t - sy, z = P[a+2] + (P[b+2] - P[a+2]) * t - sz; if (it) { x += ay*z - az*y; y += az*x - ax*z; z += ax*y - ay*x; }
+      const hold = this.last[h][6] > .3 || this.rw[h] > .4; let ax = 0, ay = 0, az = 0; if (!hold) for (let it = 0; it < 2; it++) { let bd = tol, rx = 0, ry = 0, rz = 0; for (let i = 0; i < (fitted?6:5); i++) { const up = i >= 4, t = i === 0 ? 0 : i===5 ? .47 : up ? .71 : FT_[i-1], a = up ? s : e, b = up ? e : w, r = i === 0 ? elbowR : i===5 ? .079 : up ? upperR : FR_[i-1]*kk; let x = P[a] + (P[b] - P[a]) * t - sx, y = P[a+1] + (P[b+1] - P[a+1]) * t - sy, z = P[a+2] + (P[b+2] - P[a+2]) * t - sz; if (it) { x += ay*z - az*y; y += az*x - ax*z; z += ax*y - ay*x; }
           const p = this._ap || (this._ap = [0, 0, 0]); p[0] = sx + x; p[1] = sy + y; p[2] = sz + z; if (depth(S, body, p[0], p[1], p[2], r, up ? UPA_ : ARM_) < tol) continue; pushOut(S, body, p, r, up ? UPA_ : ARM_, false, 1); const dx = p[0] - sx - x, dy = p[1] - sy - y, dz = p[2] - sz - z, d = Math.hypot(dx, dy, dz), r2 = x*x + y*y + z*z || 1; if (d > bd) { bd = d; rx = (y*dz - z*dy) / r2; ry = (z*dx - x*dz) / r2; rz = (x*dy - y*dx) / r2; } }
         ax += rx; ay += ry; az += rz; if (!rx && !ry && !rz) break; }
-      { const m = Math.hypot(ax, ay, az), g = m > mxT ? mxT / m : 1, e2 = 1 - damp(m > .01 ? .025 : .08, dt), v = Q.w; v[0] += (ax * g - v[0]) * e2; v[1] += (ay * g - v[1]) * e2; v[2] += (az * g - v[2]) * e2; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .004) this.turnArm(h, v[0], v[1], v[2]); }
+      { const m = Math.hypot(ax, ay, az), g = m > mxT ? mxT / m : 1, e2 = 1 - damp(m > .01 ? .014 : .08, dt), v = Q.w; v[0] += (ax * g - v[0]) * e2; v[1] += (ay * g - v[1]) * e2; v[2] += (az * g - v[2]) * e2; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .004) this.turnArm(h, v[0], v[1], v[2]); }
     }
     this.armApart(dt);
   }
@@ -122,7 +350,7 @@ export class Actor {
     if (bl.m === 'path' && this.path) { this.sid = 'p'; const w = this.path(dt, q); if (bl.src !== 'p') { bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; bl.src = 'p'; } bl.fly = false; this.settle(q, dt, .035); const y = an.root.yaw, cs = Math.cos(y), sn = Math.sin(y);
       for (let h = 0; h < 2; h++) { const wt = h ? w.r : w.l; if (wt < .05) continue; const g = h ? -1 : 1, one = (h ? w.l : w.r) < .5; let dx, dy, dz; if (w.dir) { dx = w.dir[0]; dy = w.dir[1]; dz = w.dir[2]; if (!one) { dx += cs * g * .8; dz -= sn * g * .8; } } else { const u = w.up; dx = lerp(cs * g, one ? -sn * .5 : cs * g * .75 - sn * .4, u); dy = lerp(h ? .1 : -.1, one ? -.85 : -.45, u); dz = lerp(-sn * g, one ? -cs * .5 : -sn * g * .75 - cs * .4, u); } const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, this.gin(h, wt)); this.fp[h] = 'ball'; }
     } else if (bl.m === 'drib' && s) { this.sid = 'd'; if (s < 3 && an.mir) s = 3 - s;
-      if (s < 3 && bl.fly && bl.T > dt * 1.5) { const h = s - 1; this.inHand(h, q); bl.to = h; const T = Math.max(bl.T - dt, this.needT(bl.y, q[1], bl.up), Math.hypot(q[0] - bl.x, q[2] - bl.z) / 10); this.travel(dt, q[0] + (an.vx || 0) * T, q[1], q[2] + (an.vz || 0) * T, T, h); }   // 片段說接到了、球還在路上：球照自己的時間彈完，手等它
+      if (s < 3 && bl.fly && bl.T > Math.max(dt * 1.5, .025)) { const h = s - 1; this.inHand(h, q); bl.to = h; const T = Math.max(bl.T - dt, this.needT(bl.y, q[1], bl.up), Math.hypot(q[0] - bl.x, q[2] - bl.z) / 10); this.travel(dt, q[0] + (an.vx || 0) * T, q[1], q[2] + (an.vz || 0) * T, T, h); }   // 片段說接到了、球還在路上：球照自己的時間彈完，手等它（剩不到 0.025 秒就算到手——門檻是時間不是格數：往上的球最少還要 0.02 秒，一格比這短的高更新率手機上如果用「一格半」當門檻，球永遠到不了手）
       else if (s < 3) this.dribHand(s - 1, dt, q);
       else this.fly(dt, i, c, q);
     } else if ((an.act && c.b != null && bl.m !== 'hold2') || (bl.m === 'ov' && an.ov && an.ov.c.b != null)) { // 動作片段裡錄到的球
@@ -131,8 +359,76 @@ export class Actor {
     } else this.holdBall(dt, q);
     if (dt > 0) { bl.vx = (bl.x - px) / dt; bl.vy = (bl.y - py) / dt; bl.vz = (bl.z - pz) / dt; }
   }
+  // The source motion rolls the chest and shrugs the throwing shoulder.
+  // Align the two-handed reach before the palm IK. Preserve all link lengths.
+  squareFinish(mix) {
+    const {P,D}=this.body, an=this.an, ev=an.act?.ev;
+    if (ev?.rel==null) return;
+    const t=an.f-ev.rel, w=mix*smooth(-15,-6,t)*smooth(9,2,t);
+    if (!w) return;
+    const sn=Math.sin(an.root.yaw), cs=Math.cos(an.root.yaw);
+    const rotate=(k,ax,ay,az,bx,by,bz,u)=>{
+      qbetween(T,0,ax,ay,az,bx,by,bz);
+      T[0]*=u; T[1]*=u; T[2]*=u; T[3]=lerp(1,T[3],u); qnorm(T,0);
+      qmul(T,4,T,0,D,k*4); D.set(T.subarray(4,8),k*4);
+    };
+    const pivot=(k,child,last=child)=>{
+      const s=k*3, j=child*3, x=P[j]-P[s],y=P[j+1]-P[s+1],z=P[j+2]-P[s+2];
+      qrot(T,4,T,0,x,y,z);
+      for(let i=j;i<=last*3;i+=3) {
+        P[i]+=T[4]-x;P[i+1]+=T[5]-y;P[i+2]+=T[6]-z;
+      }
+    };
+    const c=B.UpperChest,n=B.Neck,h=B.Head;
+    const correctUp=(k,tilt,gain)=>{
+      qmul(T,4,D,4*k,this.body.c.Ai,4*k); qrot(T,8,T,4,0,1,0);
+      rotate(k,T[8],T[9],T[10],tilt*sn,1,tilt*cs,w*gain);
+    };
+    correctUp(c,.10,.88); pivot(c,n,h); pivot(c,B.LShoulder,B.LHand); pivot(c,B.RShoulder,B.RHand);
+    rotate(n,P[15]-P[12],P[16]-P[13],P[17]-P[14],-.22*sn,1,-.22*cs,w);
+    pivot(n,h); correctUp(h,-.33,.95);
+    for (const k of [B.LShoulder,B.RShoulder]) {
+      const s=k*3, j=s+3, x=P[j]-P[s], y=P[j+1]-P[s+1], z=P[j+2]-P[s+2];
+      const length=Math.hypot(x,y,z);
+      const lift=.39*length, ahead=.22*length;
+      const lateral=(k===B.LShoulder?1:-1)*Math.sqrt(Math.max(.01,x*x+y*y+z*z-lift*lift-ahead*ahead));
+      rotate(k,x,y,z,cs*lateral+sn*ahead,lift,-sn*lateral+cs*ahead,w);
+      pivot(k,k+1,k+3);
+    }
+  }
+  // 雙手扣籃時，兩側鎖骨各自配合上舉。轉動肩帶，保留鎖骨和手臂原長。
+  liftShoulder(h, weight) {
+    const {P,D}=this.body, bl=this.bl, k=h?B.RShoulder:B.LShoulder;
+    const s=k*3, j=s+3, x=P[j]-P[s], y=P[j+1]-P[s+1], z=P[j+2]-P[s+2];
+    const dx=bl.x-P[j], dy=bl.y-P[j+1], dz=bl.z-P[j+2];
+    const len=Math.hypot(dx,dy,dz), reach=this.aA+this.aB+.087*this.k;
+    if (len<=reach || dy<0) return;
+    const angle=weight*Math.min(.97,(len-reach)*5.8);
+    qbetween(T,0,x,y,z,dx,dy,dz);
+    const a=2*Math.acos(clamp(T[3],-1,1));
+    if (a<.01) return;
+    const half=.5*Math.min(angle,a*.82), sn=Math.sin(half)/Math.sin(a*.5);
+    T[0]*=sn; T[1]*=sn; T[2]*=sn; T[3]=Math.cos(half);
+    qmul(T,4,T,0,D,k*4);
+    for (let i=0;i<4;i++) D[k*4+i]=T[4+i];
+    qrot(T,4,T,0,x,y,z);
+    for (let i=0;i<3;i++) {
+      const delta=P[s+i]+T[4+i]-P[j+i];
+      P[j+i]+=delta; P[j+i+3]+=delta; P[j+i+6]+=delta;
+    }
+  }
   // 灌籃：球的位置被修正到籃框時，手掌跟著球平移（保持原本握球的方向），手臂用 IK 跟上
-  fixGrip(q, dt, o) { const a = this._fa || (this._fa = [new Float32Array(3), new Float32Array(3)]), bl = this.bl; for (let h = 0; h < 2; h++) { this.palm(h, a[h]); a[h][0] -= q[0]; a[h][1] -= q[1]; a[h][2] -= q[2]; } this.fix(q, dt); this.mark(q); this.settle(q, dt, .03); for (let h = 0; h < 2; h++) { const w = h ? o.wr : o.wl; if (w < .05) continue; const v = a[h], l = Math.hypot(v[0], v[1], v[2]) || 1, x = v[0] / l, y = v[1] / l, z = v[2] / l; this.palmTo(h, bl.x + x * BR, bl.y + y * BR, bl.z + z * BR, -x, -y, -z, this.gin(h, w)); } }
+  fixGrip(q, dt, o) { const a = this._fa || (this._fa = [new Float32Array(3), new Float32Array(3)]), bl = this.bl; for (let h = 0; h < 2; h++) { this.palm(h, a[h]); a[h][0] -= q[0]; a[h][1] -= q[1]; a[h][2] -= q[2]; } this.fix(q, dt);
+    if(this.body.c.build?.parts && this.rim?.two && this.an.act?.ev.rel!=null) {
+      // Lift the gather before the wind-up so the supporting wrist clears the crown.
+      const f=this.an.f-this.an.act.ev.rel, w=smooth(-14,-8,f)*smooth(-1.9,-5,f);
+      q[1]+=.125*w;
+      const side=this.an.mir?-1:1;
+      q[0]+=.082*w*side*Math.cos(this.an.root.yaw);
+      q[2]-=.082*w*side*Math.sin(this.an.root.yaw);
+    }
+    this.mark(q); this.settle(q, dt, .03); for (let h = 0; h < 2; h++) { const w = h ? o.wr : o.wl; if (w < .05) continue; if(this.rim?.two && !this.body.c.build?.parts && this.fixU>0) this.liftShoulder(h,smooth(0,.66,this.fixU)*w);
+      const v = a[h], l = Math.hypot(v[0], v[1], v[2]) || 1, x = v[0] / l, y = v[1] / l, z = v[2] / l; this.palmTo(h, bl.x + x * BR, bl.y + y * BR, bl.z + z * BR, -x, -y, -z, this.gin(h, w)); } }
   // V：{ r:[離手點], c:[接球點], fr, fc（幀） }，座標＝相對骨盆（左為正、前為正、離地高度），片段沒鏡像時的左右
   viaPos(V, h, q) { const an = this.an, m = an.mir, f = an.f, after = f > (V.fr + V.fc) / 2, w = after ? 1 - smooth(V.fc + 1, V.fc + 7, f) : smooth(V.fr - 7, V.fr - 1, f); if (w <= 0) return; const p = after ? V.c : V.r, k = this.k, y = an.root.yaw, cs = Math.cos(y), sn = Math.sin(y), x = p[0] * (m ? -1 : 1) * k, z = p[2] * k, P = this.body.P; q[0] = lerp(q[0], P[0] + cs * x + sn * z, w); q[1] = lerp(q[1], p[1] * k, w); q[2] = lerp(q[2], P[2] - sn * x + cs * z, w); }
   mark(q) { const bl = this.bl; if (bl.src !== 'g') { bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; bl.src = 'g'; } bl.fly = false; }
@@ -142,13 +438,18 @@ export class Actor {
   holdBall(dt, q) { this.sid = 'h'; const { an, bl, k, body } = this, set = an.set === this.sets.tri && !an.act, a = this._a || (this._a = new Float32Array(3)), c = this._c || (this._c = new Float32Array(3)); this.palm(0, a); this.palm(1, c); const y = an.root.yaw, sn = Math.sin(y), cs = Math.cos(y), P = body.P, u = B.UpperChest * 3; this.holdW = lerp(set ? 0 : 1, this.holdW, damp(.08, dt)); const hx = P[u] + sn * .34 * k - cs * .02, hy = P[u+1] - (this.hyS = this.fr_ || this.hyS == null ? (an.set === this.sets.hold && !an.act ? .30 : .22) : lerp(an.set === this.sets.hold && !an.act ? .30 : .22, this.hyS, damp(.08, dt))) * k + (this.holdY || 0) * k, hz = P[u+2] + cs * .34 * k + sn * .02, w = this.holdW;
     q[0] = lerp((a[0] + c[0]) / 2, hx, w); q[1] = lerp((a[1] + c[1]) / 2, hy, w); q[2] = lerp((a[2] + c[2]) / 2, hz, w); if (bl.src !== 'h') { bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; bl.src = 'h'; } bl.fly = false; this.settle(q, dt, .055); const sx = cs, sz = -sn;   // 角色左邊
     for (let h = 0; h < 2; h++) { const g = h ? -1 : 1, p = h ? c : a; let dx = lerp(p[0] - bl.x, sx * g, w), dy = lerp(p[1] - bl.y, h ? .15 : -.1, w), dz = lerp(p[2] - bl.z, sz * g, w); { const o = w * .16; dx -= sn * o; dy -= .10 * w; dz -= cs * o; } const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-      if (w > .05) { this.pole = [sx * g * .62 - sn * .34, -.72, sz * g * .62 - cs * .34]; this.poleW = smooth(.15, .85, w); } this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, this.gin(h, 1)); this.pole = null; this.poleW = 1; this.fp[h] = 'ball'; } }   // 兩手在球的左右偏後下方，手肘自然垂在身體兩側
+      const n = this.rn[h], recv = n ? smooth(.07, .20, this.receiveT) : 0;
+      if (recv > 0) {
+        dx = lerp(dx, -n[0], recv); dy = lerp(dy, -n[1], recv); dz = lerp(dz, -n[2], recv);
+        const len = Math.hypot(dx, dy, dz) || 1; dx /= len; dy /= len; dz /= len;
+      }
+      if (w > .05) { this.pole = [sx * g * .62 - sn * .34, -.72, sz * g * .62 - cs * .34]; this.poleW = smooth(.15, .85, w) * (1 - recv); } this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, this.gin(h, 1)); this.pole = null; this.poleW = 1; this.fp[h] = 'ball'; } }   // 兩手在球的左右偏後下方，手肘自然垂在身體兩側
   // 手伸過去握球要一點時間（約 0.11 秒從放開到完全貼住），不是一格就吸到球上
   gin(h, w, r = 9) { const g = this.gw[h]; if (w > g && !this.fr_) w = Math.min(w, g + Math.max(.02, this.dt_ * r)); this.gn[h] = w; return w; }
   // 手掌貼到球面
   grip(h, w, dt, r) { if (w >= .02) w = this.gin(h, w, r); if (w < .05) return; const bl = this.bl, p = this._g || (this._g = new Float32Array(3)); this.palm(h, p); let dx = p[0] - bl.x, dy = p[1] - bl.y, dz = p[2] - bl.z; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, w); }
   // 運球時球在手上。球彈回來時來晚了、離手還很遠（差二十幾公分），手不撲過去抓，等球自己進到手邊再貼上去（cw：這一拍手可以用幾成力道去貼球，只增不減；本來就拿在手上的球不受影響）
-  dribHand(h, dt, q) { const { an, bl } = this; this.inHand(h, q); const V = an.act && an.act.via; if (V) this.viaPos(V, h, q); if (bl.fly || bl.h !== h || bl.src !== 'd') { bl.cw = bl.fly && !window.NOCS ? 0 : 1; bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; bl.fly = false; bl.h = h; bl.src = 'd'; this.hand = h; this.ev && this.ev('catch', h); if (bl.cw === 0) { const o = this._bp || (this._bp = [0, 0, 0]); if (this.ballPen(h, o) > .004) { const m = Math.min(1, .09 / Math.hypot(o[0], o[1], o[2])); bl.x -= o[0] * m; bl.y = Math.max(BR, bl.y - o[1] * m); bl.z -= o[2] * m; bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; } } } this.settle(q, dt, bl.soft > 0 ? .075 : .035); if (bl.soft > 0) bl.soft -= dt; if (bl.cw < 1) bl.cw = Math.max(bl.cw, smooth(.24, .06, Math.hypot(bl.ox, bl.oy, bl.oz))); this.grip(h, bl.cw ?? 1, dt, 20); this.fp[h] = 'ball'; }
+  dribHand(h, dt, q) { const { an, bl } = this; this.inHand(h, q); const V = an.act && an.act.via; if (V) this.viaPos(V, h, q); if (bl.fly || bl.h !== h || bl.src !== 'd') { bl.cw = bl.fly && !this.noCS ? 0 : 1; bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; bl.fly = false; bl.h = h; bl.src = 'd'; this.hand = h; this.ev && this.ev('catch', h); if (bl.cw === 0) { const o = this._bp || (this._bp = [0, 0, 0]); if (this.ballPen(h, o) > .004) { const m = Math.min(1, .09 / Math.hypot(o[0], o[1], o[2])); bl.x -= o[0] * m; bl.y = Math.max(BR, bl.y - o[1] * m); bl.z -= o[2] * m; bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; } } } this.settle(q, dt, bl.soft > 0 ? .075 : .035); if (bl.soft > 0) bl.soft -= dt; if (bl.cw < 1) bl.cw = Math.max(bl.cw, smooth(.24, .06, Math.hypot(bl.ox, bl.oy, bl.oz))); this.grip(h, bl.cw ?? 1, dt, 20); this.fp[h] = 'ball'; }
   // 球從現在的高度用力拍到地上、再彈回手的高度，最快要幾秒
   needT(y, y1, up, v = 9.5) { if (up) return Math.max(.02, (y1 - y) / 6.5); const d = Math.max(0, y - BR), td = (Math.sqrt(v * v + 2 * G * d) - v) / G, u = .84 * (v + G * td), r = Math.max(.05, y1 - BR); return td + (u - Math.sqrt(Math.max(1, u * u - 2 * G * r))) / G; }
   // 球離手 → 彈地 → 回到（同一隻或另一隻）手：依物理算彈跳，時間對準真人接球的那一刻。球有自己的時間表，來不及的時候晚一點到，不會一格就跳到地上
@@ -157,7 +458,7 @@ export class Actor {
     const t = this.ahead(i, j, p, this._t1 || (this._t1 = [0, 0, 0])); let x1 = t[0], z1 = t[2], y1 = Math.max(BR + .1, t[1] - BR * .95); const Tm0 = (cf - an.f) / 30 / Math.max(.5, an.rate);
     if (!V && Tm0 < .2) { const w = smooth(.2, .06, Tm0), c0 = this.ahead(i, i, db.palmAt(i, an.mir, g, this._pb || (this._pb = new Float32Array(3))), this._t0 || (this._t0 = [0, 0, 0])), h = this.inHand(g, this._ih || (this._ih = new Float32Array(3))); x1 += (h[0] - c0[0]) * w; y1 = Math.max(BR + .1, y1 + (h[1] - (c0[1] - BR * .95)) * w); z1 += (h[2] - c0[2]) * w; }   // 快到手的時候對準「手現在真正的位置」（片段的位置＋這一刻姿勢的差），球到的那一點就是手掌，手不用再去追球
     const Tm = Math.max(dt * .5, (cf - an.f) / 30 / Math.max(.5, an.rate)), Tn = Math.max(this.needT(bl.y, y1, bl.fly && bl.up), Math.hypot(x1 - bl.x - (an.vx || 0) * Tm, z1 - bl.z - (an.vz || 0) * Tm) / 8);   // 橫向只算球相對於人要移多遠（人在跑，球本來就跟著往前）
-    if (!bl.fly) { if (Tm < Tn * .62 && (bl.h < 0 || bl.h === g || bl.src !== 'd')) return this.dribHand(g, dt, q); bl.fly = true; bl.up = false; bl.bo = 0; bl.tb0 = 0; bl.from = bl.h < 0 ? g : bl.h; this.ev && this.ev('push', bl.from); }   // 真人這一拍多快，球就多快；只有切進來時這一拍已經快結束、來不及拍一下，球才先留在手上
+    if (!bl.fly) { if (Tm < Tn * .62 && (bl.h < 0 || bl.h === g || bl.src !== 'd')) return this.dribHand(g, dt, q); bl.fly = true; bl.up = false; bl.bo = 0; bl.tb0 = 0; bl.pw = 0; bl.gu = 0; bl.bouncePt=null; bl.from = bl.h < 0 ? g : bl.h; this.ev && this.ev('push', bl.from); }   // 真人這一拍多快，球就多快；只有切進來時這一拍已經快結束、來不及拍一下，球才先留在手上
     bl.to = g; bl.src = 'f'; this.travel(dt, x1, y1, z1, Math.max(Tm, Tn), g, V ? null : { i, c, cross: bl.from !== g });
   }
   // 片段第 j 格的某個點（相對該格的根）換算成現在的世界位置：從目前這格 i 往後推
@@ -172,12 +473,19 @@ export class Actor {
   }
   travel(dt, x1, y1, z1, T, g, plan) {
     const bl = this.bl; bl.T = T; if (T <= dt) { bl.x = x1; bl.y = y1; bl.z = z1; bl.T = 0; return; }
-    if (!bl.up) { let a = .012, e = T * .85, tb; const R = BR, y = bl.y; for (let n = 0; n < 18; n++) { tb = (a + e) / 2; const vi = (y - R) / tb + .5 * G * tb, u = T - tb, yT = R + .84 * vi * u - .5 * G * u * u; if (yT > y1) a = tb; else e = tb; }
+    // 落地時間的下限要比這一格的時間短：螢幕更新率高於 83 Hz 的手機一格不到 0.012 秒，下限寫死 0.012 的話永遠等不到「這一格就落地」，球會一直趴在地上不彈起來
+    // 用力拍的球（bl.pw：換手、起跑、灌籃前最後一拍）砸得更快、彈回來也更快：同樣的時間內先衝上來、快到手時才慢下來（像被手接住），到手的時間不變。
+    // 做法是上升段用比較大的減速度 gu（最多四倍重力，而且不讓球衝過手的高度再掉下來）；落地速度跟著變快，壓扁的程度也就更大
+    if (!bl.up) { let a = dt >= .012 ? .012 : dt * .7, e = T * .85, tb, gu = G; const R = BR, y = bl.y, Gp = G * (1 + 3 * (bl.pw || 0)); for (let n = 0; n < 18; n++) { tb = (a + e) / 2; const vi = (y - R) / tb + .5 * G * tb, u = T - tb; gu = Math.max(G, Math.min(Gp, 1.8 * (y1 - R) / (u * u))); const yT = R + .84 * vi * u - .5 * gu * u * u; if (yT > y1) a = tb; else e = tb; }
       let bx = bl.x + (x1 - bl.x) * tb / T, bz = bl.z + (z1 - bl.z) * tb / T;
       // 跑動中運球是把球往前送：落地點比「手到手的直線」再往前（越快送越遠）、往運球手外側一點。不然球都落在腳邊，從轉播鏡頭看就像黏在腳上
-      if (plan) { if (!bl.tb0) { bl.tb0 = tb; const an = this.an, v = Math.hypot(an.vx || 0, an.vz || 0), yw = an.root.yaw, sg = (bl.from ?? g) ? -1 : 1, fw = clamp((v - 1) * (SET_.dfw ?? .1), 0, .38) * (plan.cross ? .6 : 1), lt = plan.cross ? 0 : (SET_.dlt ?? .04) + .02 * Math.min(v, 3), dx = v > .8 ? an.vx / v : Math.sin(yw), dz = v > .8 ? an.vz / v : Math.cos(yw); bl.gx = dx * fw + Math.cos(yw) * sg * lt; bl.gz = dz * fw - Math.sin(yw) * sg * lt; } const u = clamp(tb / bl.tb0, 0, 1); bx += bl.gx * u; bz += bl.gz * u; this.clearFeet(bx, bz, tb, g, plan); bx = plan.x; bz = plan.z; }   // 先到落地點、再到手上（落地點會避開腳）
-      if (tb <= dt) { bl.up = true; bl.y = R; bl.x = bx; bl.z = bz; this.ev && this.ev('bounce', bl.x, bl.z); } else { const vd = (y - R) / tb - .5 * G * tb; bl.y = Math.max(R, y - vd * dt - .5 * G * dt * dt); bl.x += (bx - bl.x) * dt / tb; bl.z += (bz - bl.z) * dt / tb; } }
-    else { bl.x += (x1 - bl.x) * dt / T; bl.z += (z1 - bl.z) * dt / T; const vu = (y1 - bl.y + .5 * G * T * T) / T; bl.y = Math.max(BR, bl.y + vu * dt - .5 * G * dt * dt); }
+      if (plan) { if (!bl.tb0) { bl.tb0 = tb; const an = this.an, v = Math.hypot(an.vx || 0, an.vz || 0), yw = an.root.yaw, sg = (bl.from ?? g) ? -1 : 1, fw = clamp((v - 1) * (SET_.dfw ?? .1), 0, .38) * (plan.cross ? .6 : 1), lt = plan.cross ? 0 : (SET_.dlt ?? .04) + .02 * Math.min(v, 3), dx = v > .8 ? an.vx / v : Math.sin(yw), dz = v > .8 ? an.vz / v : Math.cos(yw); bl.gx = dx * fw + Math.cos(yw) * sg * lt; bl.gz = dz * fw - Math.sin(yw) * sg * lt; } const u = clamp(tb / bl.tb0, 0, 1); bx += bl.gx * u; bz += bl.gz * u; if(!bl.bouncePt){
+          this.clearFeet(bx,bz,tb,g,plan);
+          bl.bouncePt=[plan.x,plan.z];
+        }
+        bx=bl.bouncePt[0]; bz=bl.bouncePt[1]; }   // 先到落地點、再到手上（落地點會避開腳）
+      if (tb <= dt || y <= R + 1e-4) { bl.up = true; bl.gu = gu; bl.y = R; bl.x = bx; bl.z = bz; this.ev && this.ev('bounce', bl.x, bl.z); } else { const vd = (y - R) / tb - .5 * G * tb; bl.y = Math.max(R, y - vd * dt - .5 * G * dt * dt); bl.x += (bx - bl.x) * dt / tb; bl.z += (bz - bl.z) * dt / tb; } }
+    else { bl.x += (x1 - bl.x) * dt / T; bl.z += (z1 - bl.z) * dt / T; const gU = bl.gu || G, vu = (y1 - bl.y + .5 * gU * T * T) / T; bl.y = Math.max(BR, bl.y + vu * dt - .5 * gU * dt * dt); }
     { const p = this._cp || (this._cp = [0, 0, 0]); p[0] = bl.x; p[1] = bl.y; p[2] = bl.z; if (pushOut(this.S, this.body, p, BR + .012, BODY_, true, 3) > 0) { const ex = p[0] - bl.x, ez = p[2] - bl.z, m = Math.min(1, .12 / (Math.hypot(ex, ez) || 1)); bl.x += ex * m; bl.z += ez * m; } this.bo[0] = this.bo[1] = this.bo[2] = 0; }   // 球從腿旁邊過，不從腿裡面過
     // 球快到手：接球手不往下去追球，也不特地轉手掌（球本來就是飛到手掌的位置；手去追的話，球一到手又彈回原位，手臂會抖一下），只把手指張開等球。
     // 例外是指定了接球點的招式（背後、胯下換手…）：球到的地方不是動作裡手的位置，手要提早零點三秒慢慢伸到「球會到的那一點」上方等它，不是球到了才伸過去
@@ -186,15 +494,12 @@ export class Actor {
   // ---- 手臂 ----
   // 手掌貼到指定位置與朝向。原本姿勢離目標不遠時沿用真人的手腕角度；差很多時改用「手腕打直」的自然方向，避免轉軸忽然翻面
   palmTo(h, x, y, z, nx, ny, nz, w = 1, orient = 1) {
-    if (this.inCarry && nx != null && this.pe && !window.NOCS) { const e = this.pe[h], O = this.ho[h], yw = this.an.root.yaw, cs = Math.cos(yw), sn = Math.sin(yw);
+    if (this.inCarry && nx != null && this.pe && !this.noCS) { const e = this.pe[h], yw = this.an.root.yaw, cs = Math.cos(yw), sn = Math.sin(yw);
       if (e[6] >= .4 && !this.fr_) {
         // (1) 上一格手掌朝的方向 → 這一格要朝的方向：差太多（從球的側面換到上面、換成另一種握法）就沿著球面滑過去，一格只轉一小段
-        if (e[7] > 0) { const fx = cs * e[3] + sn * e[5], fy = e[4], fz = -sn * e[3] + cs * e[5], dot = clamp(fx * nx + fy * ny + fz * nz, -1, 1), lim = (SET_.cs ?? 16) * Math.min(this.dt_, .034); if (dot < Math.cos(lim) && dot > -.97) { const ang = Math.acos(dot), si = Math.sin(ang), s0 = Math.sin(ang - lim) / si, s1 = Math.sin(lim) / si, mx = s0 * fx + s1 * nx, my = s0 * fy + s1 * ny, mz = s0 * fz + s1 * nz, cx = x + nx * BR, cy = y + ny * BR, cz = z + nz * BR; x = cx - mx * BR; y = cy - my * BR; z = cz - mz * BR; nx = mx; ny = my; nz = mz; this.csN = (this.csN || 0) + 1; } }
-        // (2) 上一格這隻手還沒握著球（伸手去接、剛接到）：手先留在上一格真正的位置，再用零點一秒左右合到球上，不是一格就跳到球上。本來就握著球的手不用這個——它只照 (1) 沿著球面滑，手掌一直貼著球
-        if (!this.hf[h] && this.hsrc[h] !== this.sid && e[11] < .5) { const P = this.body.P, jx = P[0] + cs * e[0] + sn * e[2] - x, jy = P[1] + e[1] - y, jz = P[2] - sn * e[0] + cs * e[2] - z; O[0] = cs * jx - sn * jz; O[1] = jy; O[2] = sn * jx + cs * jz; this.hoN = (this.hoN || 0) + 1; } }
-      if (!this.hf[h]) { this.hf[h] = 1; this.hsrc[h] = this.sid; }
-      if (O[0] || O[1] || O[2]) { const cx = x + nx * BR, cy = y + ny * BR, cz = z + nz * BR; x += cs * O[0] + sn * O[2]; y += O[1]; z += -sn * O[0] + cs * O[2]; let dx = x - cx, dy = y - cy, dz = z - cz, l = Math.hypot(dx, dy, dz); if (l < 1e-4) { dx = -nx; dy = -ny; dz = -nz; l = 1; } dx /= l; dy /= l; dz /= l;
-        if (l < BR) { x = cx + dx * BR; y = cy + dy * BR; z = cz + dz * BR; } const t = smooth(BR * 1.7, BR * 1.15, l); if (t > 0) { nx = lerp(nx, -dx, t); ny = lerp(ny, -dy, t); nz = lerp(nz, -dz, t); const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl; } } }
+        // 灌籃把球往框裡送的那一段不限：那一段手臂要一口氣伸直、手掌翻到球的上面，水墨定格也是等手臂伸直才拍
+        if (e[7] > 0 && !(this.fix && this.fixU > 0)) { const fx = cs * e[3] + sn * e[5], fy = e[4], fz = -sn * e[3] + cs * e[5], dot = clamp(fx * nx + fy * ny + fz * nz, -1, 1), lim = (SET_.cs ?? 16) * Math.min(this.dt_, .034); if (dot < Math.cos(lim) && dot > -.97) { const ang = Math.acos(dot), si = Math.sin(ang), s0 = Math.sin(ang - lim) / si, s1 = Math.sin(lim) / si, mx = s0 * fx + s1 * nx, my = s0 * fy + s1 * ny, mz = s0 * fz + s1 * nz, cx = x + nx * BR, cy = y + ny * BR, cz = z + nz * BR; x = cx - mx * BR; y = cy - my * BR; z = cz - mz * BR; nx = mx; ny = my; nz = mz; this.csN = (this.csN || 0) + 1; } } }
+      this.hf[h] = 1; }
     const L_ = this.last[h]; if (this.inCarry) { const q0 = this.palm(h, this._pp || (this._pp = new Float32Array(3))); L_[7] = Math.max(L_[7], Math.hypot(x - q0[0], y - q0[1], z - q0[2])); L_[0] = x; L_[1] = y; L_[2] = z; L_[3] = nx; L_[4] = ny; L_[5] = nz; L_[6] = w; } const b = this.body, D = b.D, P = b.P, k = h ? B.RHand : B.LHand, o4 = k * 4, p = this.po[h];
     if (orient > 0 && nx != null) {
       qrot(T, 0, D, o4, 0, -1, 0); const dt = clamp(T[0] * nx + T[1] * ny + T[2] * nz, -1, 1), u = smooth(.80, .25, dt), m = clamp(w * orient); T[12] = D[o4]; T[13] = D[o4+1]; T[14] = D[o4+2]; T[15] = D[o4+3];
@@ -206,7 +511,7 @@ export class Actor {
     const W = this.wl || WL; for (let it = 0; it < 3; it++) { if (!limitWrist(D, h, W[0], W[1])) break; let X = x, Y = y, Z = z; if (this.inCarry && nx != null) { qrot(T, 0, D, o4, 0, -1, 0); X = x + (nx - T[0]) * BR; Y = y + (ny - T[1]) * BR; Z = z + (nz - T[2]) * BR; } qrot(T, 0, D, o4, p[0], p[1], p[2]); this.armIK(h, lerp(rx, X - T[0], w), lerp(ry, Y - T[1], w), lerp(rz, Z - T[2], w), 1, w); } }
   armIK(h, tx, ty, tz, w = 1, pw = w) {
     const b = this.body, D = b.D, P = b.P, ia = h ? B.RArm : B.LArm, ie = ia + 1, iw = ia + 2, A = this.aA, C = this.aB, sx = P[ia*3], sy = P[ia*3+1], sz = P[ia*3+2]; if (w < 1) { tx = lerp(P[iw*3], tx, w); ty = lerp(P[iw*3+1], ty, w); tz = lerp(P[iw*3+2], tz, w); }
-    const far = smooth(.16, .42, Math.hypot(tx - P[iw*3], ty - P[iw*3+1], tz - P[iw*3+2]) / this.k); let dx = tx - sx, dy = ty - sy, dz = tz - sz; const d0 = Math.hypot(dx, dy, dz) || 1e-4, d = clamp(d0, .16, (A + C) * .995); dx /= d0; dy /= d0; dz /= d0; let ox = P[ie*3] - sx, oy = P[ie*3+1] - sy, oz = P[ie*3+2] - sz, q = ox*dx + oy*dy + oz*dz; const e0x = ox, e0y = oy, e0z = oz; ox -= dx*q; oy -= dy*q; oz -= dz*q; let ol = Math.hypot(ox, oy, oz);
+    const far = this.rimBasis ?? smooth(.16, .42, Math.hypot(tx - P[iw*3], ty - P[iw*3+1], tz - P[iw*3+2]) / this.k); let dx = tx - sx, dy = ty - sy, dz = tz - sz; const d0 = Math.hypot(dx, dy, dz) || 1e-4, d = clamp(d0, .16, (A + C) * .995); dx /= d0; dy /= d0; dz /= d0; let ox = P[ie*3] - sx, oy = P[ie*3+1] - sy, oz = P[ie*3+2] - sz, q = ox*dx + oy*dy + oz*dz; const e0x = ox, e0y = oy, e0z = oz; ox -= dx*q; oy -= dy*q; oz -= dz*q; let ol = Math.hypot(ox, oy, oz);
     // 目標那條線剛好從手肘旁邊過的時候，「手肘離線的方向」會亂跳（目標動幾公分就翻面）。這時改用「整隻手臂原樣轉到新方向」的手肘方向——只要手臂本身有彎，它就穩定
     let tx_ = 0, ty_ = 0, tz_ = 0, tl = 0; const lw = this.pole ? 1 : smooth(0, .35, pw); if (ol < .10 || lw < 1) { let ux = P[iw*3] - sx, uy = P[iw*3+1] - sy, uz = P[iw*3+2] - sz; const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul; q = e0x*ux + e0y*uy + e0z*uz; const px = e0x - ux*q, py = e0y - uy*q, pz = e0z - uz*q; tl = Math.hypot(px, py, pz); if (tl > 1e-4 && ux*dx + uy*dy + uz*dz > -.8) { qbetween(T, 0, ux, uy, uz, dx, dy, dz); qrot(T, 4, T, 0, px / tl, py / tl, pz / tl); tx_ = T[4]; ty_ = T[5]; tz_ = T[6]; } else tl = 0; }
     // 手肘方向：離原姿勢近就沿用原本手肘；太直或目標很遠時改用「往下往外」
@@ -224,20 +529,164 @@ export class Actor {
   // 旁邊有人時，前臂不要插進對方身體：沿著對方軀幹表面推開（拿著球的那隻手不動）
   avoidArms(dt) {
     const N = this.near, V = this.av || (this.av = [new Float32Array(3), new Float32Array(3)]), P = this.body.P; for (let h = 0; h < 2; h++) {
-      const v = V[h], w = h ? B.RHand : B.LHand, e = w - 1; let sx = 0, sy = 0, sz = 0; if (N && N.length && !(this.last[h][6] > .3)) for (const q of N) { const M = q.body.P, u = P[w*3] - P[e*3], uy = P[w*3+1] - P[e*3+1], uz = P[w*3+2] - P[e*3+2]; let bd = 9, bx = 0, by = 0, bz = 0; for (const t of [.35, .7, 1, 1.35]) { const x = P[e*3] + u * t, y = P[e*3+1] + uy * t, z = P[e*3+2] + uz * t, ax = M[3], ay = M[4], az = M[5], cx = M[12] - ax, cy = M[13] - ay, cz = M[14] - az, f = clamp(((x - ax) * cx + (y - ay) * cy + (z - az) * cz) / (cx*cx + cy*cy + cz*cz), 0, 1.15), dx = x - ax - cx * f, dy = y - ay - cy * f, dz = z - az - cz * f, d = Math.hypot(dx, dy, dz); if (d < bd) { bd = d; bx = dx; by = dy; bz = dz; } }
-        const pen = .145 * q.k + .05 * this.k - bd; if (pen > 0) { if (bd < .02) { bx = P[0] - M[0]; by = .1; bz = P[2] - M[2]; bd = Math.hypot(bx, by, bz) || 1; } const g = pen * 1.35 / bd; sx += bx * g; sy += by * g; sz += bz * g; } }
-      const l = Math.hypot(sx, sy, sz); if (l > .34) { sx *= .34 / l; sy *= .34 / l; sz *= .34 / l; } const k = 1 - damp(l > .01 ? .035 : .09, dt); v[0] += (sx - v[0]) * k; v[1] += (sy - v[1]) * k; v[2] += (sz - v[2]) * k; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .012) this.armIK(h, P[w*3] + v[0], P[w*3+1] + v[1], P[w*3+2] + v[2], 1); } }
+      const v = V[h], w = h ? B.RHand : B.LHand, e = w - 1; let sx = 0, sy = 0, sz = 0; if (N && N.length && !(this.last[h][6] > .3)) for (const q of N) { const M = q.body.P, u = P[w*3] - P[e*3], uy = P[w*3+1] - P[e*3+1], uz = P[w*3+2] - P[e*3+2]; let bd = 9, bx = 0, by = 0, bz = 0; for (const t of [0, .25, .5, .75, 1, 1.35, 1.55]) { const x = P[e*3] + u * t, y = P[e*3+1] + uy * t, z = P[e*3+2] + uz * t, ax = M[3], ay = M[4], az = M[5], cx = M[12] - ax, cy = M[13] - ay, cz = M[14] - az, f = clamp(((x - ax) * cx + (y - ay) * cy + (z - az) * cz) / (cx*cx + cy*cy + cz*cz), 0, 1.15), dx = x - ax - cx * f, dy = y - ay - cy * f, dz = z - az - cz * f, d = Math.hypot(dx, dy, dz); if (d < bd) { bd = d; bx = dx; by = dy; bz = dz; } }
+        const pen = .167 * q.k + .05 * this.k - bd; if (pen > 0) { if (bd < .02) { bx = P[0] - M[0]; by = .1; bz = P[2] - M[2]; bd = Math.hypot(bx, by, bz) || 1; } const g = pen * 1.35 / bd; sx += bx * g; sy += by * g; sz += bz * g; } }
+      const l = Math.hypot(sx, sy, sz); if (l > .34) { sx *= .34 / l; sy *= .34 / l; sz *= .34 / l; } const k = 1 - damp(l > .01 ? .020 : .09, dt); v[0] += (sx - v[0]) * k; v[1] += (sy - v[1]) * k; v[2] += (sz - v[2]) * k; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .012) this.armIK(h, P[w*3] + v[0], P[w*3+1] + v[1], P[w*3+2] + v[2], 1); } }
   // 手臂角速度上限：換動作、放球、舉手放手時不會一格就甩過去。沒拿球的手還要慢慢加速、快到位時減速（像真的有重量）；拿著球的手跟著球走，限制放寬
+  // Filter the final solved bone directions, including last-pass collision IK.
+  // Velocity lives in seconds, lengths come from the current pose. At the
+  // rim the exact contact solution takes over before the ball clears the steel.
+  // Stabilize the elbow as the ball travels over the shoulder. A swivel
+  // about the shoulder-wrist line keeps both endpoints, fingers and grip.
+  followElbow(h,dt,amount) {
+    const P=this.body.P,s=(h?B.RArm:B.LArm)*3;
+    const state=this.elbows || (this.elbows=[null,null]);
+    let ox=P[s+3]-P[s],oy=P[s+4]-P[s+1],oz=P[s+5]-P[s+2];
+    const prev=state[h];
+    if(!prev || this.fr_ || dt>.075){
+      state[h]=[ox,oy,oz,0,0,0];return;
+    }
+    if(amount>.001) {
+      let x=P[s+6]-P[s], y=P[s+7]-P[s+1],z=P[s+8]-P[s+2];
+      const len=Math.hypot(x,y,z)||1;x/=len;y/=len;z/=len;
+      const u=x*ox+y*oy+z*oz,a=ox-x*u,b=oy-y*u,c=oz-z*u;
+      const i=y*c-z*b,j=z*a-x*c,k=x*b-y*a;
+      const f=Math.min(.014,dt*.7);
+      const vx=prev[0]+prev[3]*f,vy=prev[1]+prev[4]*f,vz=prev[2]+prev[5]*f;
+      const arc=Math.atan2(i*vx+j*vy+k*vz,a*vx+b*vy+c*vz);
+      const angle=clamp(arc,-.96,.96)*amount*damp(.029,dt)*smooth(.018,.08,Math.hypot(a,b,c));
+      this.swivel(h,angle,x,y,z);
+      ox=P[s+3]-P[s];oy=P[s+4]-P[s+1];oz=P[s+5]-P[s+2];
+    }
+    prev[3]=(ox-prev[0])/dt;prev[4]=(oy-prev[1])/dt;prev[5]=(oz-prev[2])/dt;
+    prev[0]=ox;prev[1]=oy;prev[2]=oz;
+  }
+  steadyArms(dt,dunk) {
+    const {body,bl}=this, {D,P}=body;
+    if(!body.c.build?.parts || dt<=0)return;
+    const reset=this.fr_ || !this.motionHistory || dt>.08;
+    const history=this.motionHistory || (this.motionHistory=new Float32Array(24));
+    const n=clamp(dt*60,.15,2.5);
+    const lock=dunk?.grip ? (dunk.g?1:smooth(.17,.40,this.fixU||0)) : 0;
+    let changed=false;
+    for(let h=0;h<2;h++){
+      const s=h?B.RArm:B.LArm;
+      const amount=reset ? 0 : !dunk || dunk.two || h===dunk.hand ? 1-lock : 1;
+      if(amount>.99 && !this.fold && !this.seat){
+        const held=this.last[h][6]>.3 || this.rw[h]>.4;
+        if(clearKit(this,h,held))changed=true;
+      }
+      if(unfoldElbow(body,h))changed=true;
+      let dx=0,dy=0,dz=0;
+      for(let j=0;j<2;j++){
+        const k=s+j,o=k*3,r=(h*2+j)*6;
+        const x=P[o+3]-P[o],y=P[o+4]-P[o+1],z=P[o+5]-P[o+2];
+        const len=Math.hypot(x,y,z)||1;
+        const a=history[r],b=history[r+1],c=history[r+2];
+        let u=x,v=y,w=z;
+        if(amount>0){
+          const vx=history[r+3],vy=history[r+4],vz=history[r+5];
+          const follow=1-Math.pow(.28,n), lead=Math.pow(.24,n);
+          const ax=(x-a)*follow/n-vx*(1-lead);
+          const ay=(y-b)*follow/n-vy*(1-lead);
+          const az=(z-c)*follow/n-vz*(1-lead);
+          const gain=Math.min(1,(j?.126:.096)*len*n/(Math.hypot(ax,ay,az)||1));
+          const sx=vx+ax*gain,sy=vy+ay*gain,sz=vz+az*gain;
+          const step=n*Math.min(1,(j?.31:.245)*len/(Math.hypot(sx,sy,sz)||1));
+          u=lerp(x,a+sx*step,amount);
+          v=lerp(y,b+sy*step,amount);
+          w=lerp(z,c+sz*step,amount);
+          const m=len/(Math.hypot(u,v,w)||len);
+          u*=m;v*=m;w*=m;
+          if(Math.abs(u-x)+Math.abs(v-y)+Math.abs(w-z)>.00002){
+            qbetween(T,0,x/len,y/len,z/len,u/len,v/len,w/len);
+            qmul(T,4,T,0,D,k*4);
+            for(let i=0;i<4;i++)D[k*4+i]=T[4+i];
+            changed=true;
+          }
+        }
+        history[r]=u;history[r+1]=v;history[r+2]=w;
+        history[r+3]=reset?0:(u-a)/n;
+        history[r+4]=reset?0:(v-b)/n;
+        history[r+5]=reset?0:(w-c)/n;
+        P[o]+=dx;P[o+1]+=dy;P[o+2]+=dz;
+        dx+=u-x;dy+=v-y;dz+=w-z;
+      }
+      P[s*3+6]+=dx;P[s*3+7]+=dy;P[s*3+8]+=dz;
+      if(unfoldElbow(body,h)){
+        changed=true;
+        for(let j=0;j<2;j++){
+          const o=(s+j)*3,r=(h*2+j)*6;
+          for(let i=0;i<3;i++){
+            const actual=P[o+i+3]-P[o+i];
+            history[r+i+3]+=clamp((actual-history[r+i])/n,-.016,.016);
+            history[r+i]=actual;
+          }
+        }
+      }
+      if(amount>0)limitWrist(D,h,this.wl?.[0]??WL[0],this.wl?.[1]??WL[1]);
+    }
+    const turn=dunk?.grip && !dunk.g ? smooth(.035,.22,this.fixU)*(1-smooth(.42,.62,this.fixU)) : 0;
+    for(let h=0;h<2;h++)this.followElbow(h,dt,turn && (dunk.two || h===dunk.hand)?turn:0);
+    if(changed || turn)body.skin();
+  }
   limitArms(dt, fresh) {
     const { body, an } = this, D = body.D, P = body.P, R = this.ar, V = this.arV || (this.arV = new Float32Array(6)), W = this.arW || (this.arW = new Float32Array(6).fill(9)), off = body.c.off, c4 = B.UpperChest * 4, ok = this.arOK && !fresh, n = Math.min(1.6, dt * 60), act = !!an.act || !!(an.ov && an.ov.w > .3);
     for (let h = 0; h < 2; h++) { const i0 = h ? B.RArm : B.LArm, near = this.bl.on && Math.hypot(P[i0*3+6] - this.bl.x, P[i0*3+7] - this.bl.y, P[i0*3+8] - this.bl.z) < .30, ball = near || this.last[h][6] > .3 || this.snapT > 0; let hit = false;   // snapT：剛出手——手肘伸直、手腕下壓本來就是很快的動作，不能當成「甩太快」去拖慢
       for (let j = 0; j < 3; j++) { const k4 = (i0 + j) * 4, m = h * 3 + j, r = m * 4; qinvmul(T, 0, D, c4, D, k4);
-        if (ok) { const d = Math.abs(T[0] * R[r] + T[1] * R[r+1] + T[2] * R[r+2] + T[3] * R[r+3]), a = 2 * Math.acos(Math.min(1, d)); let lim; W[m] += dt; if (ball) lim = (this.fix && this.fixU > 0 ? .5 + a * .5 : .30 + a * .24) * n; else { lim = Math.min(act ? .27 + a * .17 : .20 + a * .09, V[m] * 1.5 + (act ? .13 : .065)) * n; if (a > lim) W[m] = 0; else if (W[m] < .25) lim = a * Math.min(1, (.45 + W[m] * 2.2) * n); }
+        if (ok) { const d = Math.abs(T[0] * R[r] + T[1] * R[r+1] + T[2] * R[r+2] + T[3] * R[r+3]), a = 2 * Math.acos(Math.min(1, d)); let lim; W[m] += dt; if (this.receiveT > 0) lim = Math.min(.32 + .12 * (1 - smooth(0, .05, this.receiveT)), V[m] + .14) * n;
+          else if (ball) lim = (this.fix && this.fixU > 0 ? .5 + a * .5 : .30 + a * .24) * n; else { lim = Math.min(act ? .27 + a * .17 : .20 + a * .09, V[m] * 1.5 + (act ? .13 : .065)) * n; if (a > lim) W[m] = 0; else if (W[m] < .25) lim = a * Math.min(1, (.45 + W[m] * 2.2) * n); }
+          // Keep the winding motion of a shot. Slow only the sudden change
+          // from one source pose to another. The final reach is solved below.
+          if (body.c.build?.parts && !this.rim && !this.hook && j<2) {
+            const ceiling = this.receiveT ? .19 : ball ? (j ? .345 : .255) : (j ? .29 : .215);
+            lim=Math.min(lim,ceiling*n,(V[m]+(this.receiveT?.060:.090)*n)*n);
+          }
           if (a > lim) { qnlerp(T, 0, R, r, T, 0, lim / a); qmul(D, k4, D, c4, T, 0); hit = true; V[m] = lim / n; } else V[m] = a / n; } else { V[m] = .1; W[m] = 9; }
         R[r] = T[0]; R[r+1] = T[1]; R[r+2] = T[2]; R[r+3] = T[3]; }
-      if (hit) for (let j = 1; j < 3; j++) { const k = i0 + j; qrot(T, 0, D, (k - 1) * 4, off[k*3], off[k*3+1], off[k*3+2]); P[k*3] = P[k*3-3] + T[0]; P[k*3+1] = P[k*3-2] + T[1]; P[k*3+2] = P[k*3-1] + T[2]; } } this.arOK = true; }
+      if (hit) for (let j = 1; j < 3; j++) { const k = i0 + j; qrot(T, 0, D, (k - 1) * 4, off[k*3], off[k*3+1], off[k*3+2]); P[k*3] = P[k*3-3] + T[0]; P[k*3+1] = P[k*3-2] + T[1]; P[k*3+2] = P[k*3-1] + T[2]; }
+      if (hit || this.fold || an.ov || an.act?.amb) this.clearTransition(h, dt);
+    }
+    this.arOK = true;
+  }
+  // 角速度限制會讓兩個本來安全的姿勢在中間穿過胸腹。沿肩關節的圓弧補正，
+  // 手肘和腕一起轉，並把實際姿勢存回下一格的起點。抓框、接球和持球交給原來的 IK。
+  clearTransition(h, dt) {
+    if (this.rim || this.fix || this.hook || this.last[h][6] > .2 ||
+        this.rw[h] > .15 || this.receiveT || this.snapT > 0 || window.NOAC) return;
+    const {body, S, k} = this, {P, D} = body;
+    const s = (h ? B.RArm : B.LArm)*3, e = s+3;
+    const p = this._ap || (this._ap = [0,0,0]);
+    let budget = Math.min(.15, dt*7), changed = false;
+    for (let it=0; it<3 && budget>.001; it++) {
+      let worst = .006, a, b, c;
+      for (let i=0; i<5; i++) {
+        const upper = i===4, seg = upper ? UPA_ : ARM_;
+        const f = upper ? s : e, t = upper ? .72 : i ? FT_[i-1] : 0;
+        const r = k*(upper ? .049 : i ? FR_[i-1] : .044);
+        for (let j=0; j<3; j++) p[j] = lerp(P[f+j],P[f+j+3],t);
+        const d = depth(S,body,p[0],p[1],p[2],r,seg);
+        if (d<=worst) continue;
+        const x=p[0]-P[s], y=p[1]-P[s+1], z=p[2]-P[s+2];
+        pushOut(S,body,p,r,seg,false,1);
+        const dx=p[0]-P[s]-x, dy=p[1]-P[s+1]-y, dz=p[2]-P[s+2]-z;
+        const scale=(1-.003/d)/Math.max(.01,x*x+y*y+z*z);
+        a=(y*dz-z*dy)*scale; b=(z*dx-x*dz)*scale; c=(x*dy-y*dx)*scale;
+        worst=d;
+      }
+      if (a==null) break;
+      const angle=Math.hypot(a,b,c);
+      if (!(angle>.001)) break;
+      const m=Math.min(1,budget/angle);
+      this.turnArm(h,a*m,b*m,c*m);
+      budget-=angle*m;
+      changed=true;
+    }
+    if (changed) for (let j=0;j<3;j++)
+      qinvmul(this.ar,(h*3+j)*4,D,B.UpperChest*4,D,(s/3+j)*4);
+  }
   // 每格最後記下：兩隻手掌真正的位置（相對骨盆、身體朝向）、這一格要它朝的方向、這一格有多少力道是被「握球／伸手」帶著走的
-  handRec() { const E = this.pe, P = this.body.P, yw = this.an.root.yaw, cs = Math.cos(yw), sn = Math.sin(yw), p = this._cr || (this._cr = new Float32Array(3)); for (let h = 0; h < 2; h++) { const e = E[h], L = this.last[h], R = this.rw[h] > L[6] ? this.rn[h] : null; this.palm(h, p); const dx = p[0] - P[0], dy = p[1] - P[1], dz = p[2] - P[2]; e[0] = cs * dx - sn * dz; e[1] = dy; e[2] = sn * dx + cs * dz; e[6] = Math.max(L[6], this.rw[h]); e[11] = L[6]; { const W = this.rw0, o = h * 7, ox = p[0] - W[o], oz = p[2] - W[o+2]; e[8] = cs * ox - sn * oz; e[9] = p[1] - W[o+1]; e[10] = sn * ox + cs * oz; qmulinv(this.hdq[h], 0, this.body.D, (h ? B.RHand : B.LHand) * 4, W, o + 3); } const nx = R ? R[0] : L[3], ny = R ? R[1] : L[4], nz = R ? R[2] : L[5], l = Math.hypot(nx, ny, nz); e[7] = (R || L[6] > 0) && l > .5 ? 1 : 0; if (e[7]) { e[3] = (cs * nx - sn * nz) / l; e[4] = ny / l; e[5] = (sn * nx + cs * nz) / l; } if (!this.hf[h]) this.hsrc[h] = null; } }
+  handRec() { const E = this.pe, P = this.body.P, yw = this.an.root.yaw, cs = Math.cos(yw), sn = Math.sin(yw), p = this._cr || (this._cr = new Float32Array(3)); for (let h = 0; h < 2; h++) { const e = E[h], L = this.last[h], R = this.rw[h] > L[6] ? this.rn[h] : null; this.palm(h, p); const dx = p[0] - P[0], dy = p[1] - P[1], dz = p[2] - P[2]; e[0] = cs * dx - sn * dz; e[1] = dy; e[2] = sn * dx + cs * dz; e[6] = Math.max(L[6], this.rw[h]); e[11] = L[6]; { const W = this.rw0, o = h * 7, ox = p[0] - W[o], oz = p[2] - W[o+2]; e[8] = cs * ox - sn * oz; e[9] = p[1] - W[o+1]; e[10] = sn * ox + cs * oz; qmulinv(this.hdq[h], 0, this.body.D, (h ? B.RHand : B.LHand) * 4, W, o + 3); } const nx = R ? R[0] : L[3], ny = R ? R[1] : L[4], nz = R ? R[2] : L[5], l = Math.hypot(nx, ny, nz); e[7] = (R || L[6] > 0) && l > .5 ? 1 : 0; if (e[7]) { e[3] = (cs * nx - sn * nz) / l; e[4] = ny / l; e[5] = (sn * nx + cs * nz) / l; } } }
   // 接到球的那一刻兩隻手掌是不是已經在球旁邊
   nearBall(x, y, z) { const p = this._cr || (this._cr = new Float32Array(3)); let n = 0; for (let h = 0; h < 2; h++) { this.palm(h, p); if (Math.abs(Math.hypot(p[0] - x, p[1] - y, p[2] - z) - BR) < .09) n++; } return n; }
   // 手肘繞「肩膀→手腕」那條線轉的角度：手掌要貼球、要伸出去時，手肘會被重新擺（換成往下往外、換成抱球的角度…），這個「比原始動作多轉的角度」一格最多只能變一點。
@@ -248,7 +697,7 @@ export class Actor {
     if (pl < m || el < m || ux*vx + uy*vy + uz*vz < -.6) return NaN;   // 手臂是直的（手肘方向沒有意義）或方向差太多：這一格不管
     qbetween(T, 0, ux, uy, uz, vx, vy, vz); qrot(T, 4, T, 0, px / pl, py / pl, pz / pl); const mx = T[4], my = T[5], mz = T[6]; return Math.atan2(vx * (my*ez - mz*ey) + vy * (mz*ex - mx*ez) + vz * (mx*ey - my*ex), mx*ex + my*ey + mz*ez); }
   // 這隻手臂（手肘、前臂三點、上臂靠手肘那一段）現在插進身體多深
-  armPen(h) { const { body, S } = this, P = body.P, kk = this.k, s = (h ? B.RArm : B.LArm) * 3, e = s + 3, w = s + 6, X = P[e], Y = P[e+1], Z = P[e+2]; let m = depth(S, body, X, Y, Z, .041 * kk, ARM_); for (let i = 0; i < 3; i++) { const t = FT_[i]; m = Math.max(m, depth(S, body, X + (P[w] - X) * t, Y + (P[w+1] - Y) * t, Z + (P[w+2] - Z) * t, FR_[i] * kk, ARM_)); } return Math.max(m, depth(S, body, P[s] + (X - P[s]) * .78, P[s+1] + (Y - P[s+1]) * .78, P[s+2] + (Z - P[s+2]) * .78, .045 * kk, UPA_)); }
+  armPen(h) { const { body, S } = this, P = body.P, kk = this.k, s = (h ? B.RArm : B.LArm) * 3, e = s + 3, w = s + 6, X = P[e], Y = P[e+1], Z = P[e+2]; let m = depth(S, body, X, Y, Z, .045 * kk, ARM_); for (let i = 0; i < 3; i++) { const t = FT_[i]; m = Math.max(m, depth(S, body, X + (P[w] - X) * t, Y + (P[w+1] - Y) * t, Z + (P[w+2] - Z) * t, FR_[i] * kk, ARM_)); } return Math.max(m, depth(S, body, P[s] + (X - P[s]) * .71, P[s+1] + (Y - P[s+1]) * .71, P[s+2] + (Z - P[s+2]) * .71, .050 * kk, UPA_)); }   // 量法和 selfClear 裡的 pen 相同（半徑、取樣位置要一起改）
   poleLimit(dt, fresh) {
     const k = this.k, lim0 = (SET_.pv ?? 12) * Math.min(dt, .034), ST = this.pa || (this.pa = new Float32Array(20).fill(NaN)), V = this._pv3 || (this._pv3 = [0, 0, 0, 0]), P = this.body.P, D = this.body.D, c4 = B.UpperChest * 4;
     for (let h = 0; h < 2; h++) { const o = h * 10, i = (h ? B.RArm : B.LArm) * 3; let a = this.poleAng(h, V); const vx = V[0], vy = V[1], vz = V[2]; let ex = P[i+3] - P[i], ey = P[i+4] - P[i+1], ez = P[i+5] - P[i+2]; const q = ex*vx + ey*vy + ez*vz; ex -= vx*q; ey -= vy*q; ez -= vz*q; const el = Math.hypot(ex, ey, ez);
@@ -262,6 +711,28 @@ export class Actor {
       if (c) { if (a === a) a += c; const cs = Math.cos(c), sn = Math.sin(c), cx = lvy*lpz - lvz*lpy, cy = lvz*lpx - lvx*lpz, cz = lvx*lpy - lvy*lpx; lpx = lpx*cs + cx*sn; lpy = lpy*cs + cy*sn; lpz = lpz*cs + cz*sn; }
       ST[o] = a; ST[o+1] = cR; ST[o+2] = cA; ST[o+3] = lvx; ST[o+4] = lvy; ST[o+5] = lvz; ST[o+6] = lpx; ST[o+7] = lpy; ST[o+8] = lpz; } }
   // 頭相對身體：左右轉、低頭仰頭、歪頭都不超過真人的範圍
+  // Limit isolated spikes in the captured neck and gaze rotations before
+  // attaching the head. Express these rotations relative to the upper chest.
+  steadyGaze(dt,fresh) {
+    const {body}=this,{P,D}=body;
+    const state=this.cervical || (this.cervical=new Float32Array(8));
+    const reset=fresh || !this.hasGaze || dt>.08;
+    for(let i=0;i<2;i++){
+      const index=(i?B.Head:B.Neck)*4,r=4*i;
+      qinvmul(T,0,D,B.UpperChest*4,D,index);
+      if(!reset){
+        const angle=2*Math.acos(Math.min(1,Math.abs(T[0]*state[r]+T[1]*state[r+1]+T[2]*state[r+2]+T[3]*state[r+3])));
+        const gain=Math.min(1-damp(i?.013:.019,dt),dt*(i?9:6)/Math.max(.001,angle));
+        qnlerp(T,0,state,r,T,0,gain);
+        qmul(D,index,D,B.UpperChest*4,T,0);
+      }
+      for(let j=0;j<4;j++)state[r+j]=T[j];
+    }
+    const o=body.c.off,h=B.Head*3;
+    qrot(T,0,D,B.Neck*4,o[h],o[h+1],o[h+2]);
+    for(let j=0;j<3;j++)P[h+j]=P[B.Neck*3+j]+T[j];
+    this.hasGaze=true;
+  }
   neckLimit() {
     const D = this.body.D, P = this.body.P, u = B.UpperChest * 4, h = B.Head * 4, n = B.Neck * 4; qinvmul(T, 0, D, u, D, h); qrot(T, 4, T, 0, 0, 0, 1); const fx = T[4], fy = T[5], fz = T[6], y = Math.atan2(fx, fz), p = Math.asin(clamp(fy, -1, 1)); qrot(T, 4, T, 0, 0, 1, 0); const cy = Math.cos(y), sy = Math.sin(y), ux = cy * T[4] - sy * T[6], cp = Math.cos(p), uy = T[5] * cp - (sy * T[4] + cy * T[6]) * Math.sin(p), r = Math.atan2(ux, uy);
     const y2 = clamp(y, -1.32, 1.32), p2 = clamp(p, -1.0, .95), r2 = clamp(r, -.62, .62); if (Math.abs(y - y2) + Math.abs(p - p2) + Math.abs(r - r2) < .004) return;

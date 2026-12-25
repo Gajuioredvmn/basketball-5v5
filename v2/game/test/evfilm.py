@@ -1,6 +1,6 @@
 # 自動比賽裡等某種事件發生，從那一格開始逐格拍那個球員   python3 evfilm.py 事件 輸出.jpg [張數=18] [每幾格一張=1] [第幾次事件=1] [種子=22]
 # 事件：catch（接到傳球）、dstart（持球→開始運球）、drib（跑動運球）、prel（傳球出手）、reb（搶到籃板）、shoot（投籃起手）、move（指定接球點的運球招式）、dunk、layup
-# 環境變數：SOLO=1 只畫那個人、FOV、LY（鏡頭看的高度）、LJ（改成看某個關節，例如 7＝左肩 11＝右肩）、SKIP（事件後先跑幾格再拍）、CAM（0 前側 1 後側 2 正後 3 俯視）、COLS、SZ、PORT；PAGE=/basketball-5v5/index.html 可以拍上一個發佈版來對照
+# 環境變數：SOLO=1 只畫那個人、FOV、LY（鏡頭看的高度）、LJ（改成看某個關節，例如 7＝左肩 11＝右肩）、SKIP（事件後先跑幾格再拍）、CAM（0 前側 1 後側 2 正後 3 俯視）、COLS、SZ、PORT；ROOT=儲存庫根目錄 可以拍正式版來對照（不給＝本機建置 dist）
 import sys, os, json
 from play import *
 WAIT = r'''([kind,nth,seed])=>{const g=__g,S=g.S;if(!window.__ef){let s=seed*7919+1;Math.random=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
