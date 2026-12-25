@@ -41,25 +41,34 @@ function makeHand(){
   // four loops which share their interdigital webs with the adjacent loop.
   const palm=[];
   const rowX=[-16,6,30,54,78,0,0];
-  const edgeX=[111,119,118,110,99],edgeZ=[48,24,-2,-26,-46];
+  const edgeX=[111,119,118,110,103],edgeZ=[48,24,-2,-26,-45.8];
+  // Palm half-width at the ulnar edge, tapering into the little finger.
+  // Follow the same tangent as its first ring (36 + 9.6 * 1.03 mm).
+  const ulnar=[37,38,40.8,43.0,44.6,45.3,45.8];
   for(let r=0;r<7;r++){
     const row=[];
     for(let j=0;j<28;j++){
-      const i=j===27?0:j<=12?j:26-j;
+      // The two side poles are the ends of the 12-interval grid. Letting
+      // the ulnar pole extrapolate by one interval adds a 7 mm ledge.
+      const i=j===27?0:Math.min(j,12,26-j);
       const k=Math.min(3,Math.floor(i/3)),u=i/3-k;
       const arc=Math.PI*((j+1)/14);
       const a=smooth(0,5,r);
       const side=j===13 || j===27;
-      const z=lerp([37,38,41,46,49,49,49][r]*Math.cos(arc),lerp(edgeZ[k],edgeZ[k+1],u),a);
+      const edge=Math.abs(j-13);
+      const z=edge===0 ? -ulnar[r] : edge===1 ? -ulnar[r]+lerp(1,2.05,a)
+        : lerp([37,38,41,46,49,49,49][r]*Math.cos(arc),lerp(edgeZ[k],edgeZ[k+1],u),a);
       const pad=Math.exp(-((z-26)**2)/310);
       const height=[32,32,25,21,18,15,13][r];
       const lobe=side?0:Math.sin(Math.PI*u);
       const arch=lerp(-2,1-.0021*(z-5)**2,a);
       const tendon=j<13 ? Math.cos((j-1.5)*Math.PI/1.5)*[0,0,.3,.54,.72,.66,0][r] : 0;
-      const y=arch+tendon+lerp(Math.sin(arc)*height,side?0:(j<13?1:-1)*(height-3+3*lobe),a)
+      const depth=edge===1 ? height*.52 : height-3+3*lobe;
+      const y=arch+tendon+lerp(Math.sin(arc)*height,side?0:(j<13?1:-1)*depth,a)
         -(j>13&&j<27?pad*[0,2,6,10,6,2,0][r]:0);
       const x=r<5?rowX[r]:lerp(edgeX[k],edgeX[k+1],u)-(r===5?17:0);
-      row.push(point(x,y,z,0,3+k*2,r===6?.36*lobe:0,239+Math.round(10*lobe)));
+      const flex=r===6 ? (edge<2?.26:.36*lobe) : 0;
+      row.push(point(x,y,z,0,3+k*2,flex,239+Math.round(10*lobe)));
     }
     if(r)bridge(palm[r-1],row,r===3||r===4);
     palm.push(row);

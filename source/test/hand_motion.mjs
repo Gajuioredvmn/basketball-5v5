@@ -40,6 +40,25 @@ for(const id of roster){
   }
   assert.equal(points[0].length,points[1].length);
   assert(points[0].every((x,i)=>Math.abs(x-points[1][i])<.00001),id+' wrist space');
+  // Inspect the outline in wrist coordinates on both sides. The palm
+  // should blend into the little finger, without a projecting shelf.
+  for(const hand of points){
+    const widths=[0,24,50,68,80,90,108].map((lo,n)=>{
+      const hi=[12,36,60,80,90,108,117][n];
+      let outer=0;
+      for(let i=0;i<hand.length;i+=3){
+        const x=hand[i]*1000;
+        if(x>=lo && x<hi)outer=Math.max(outer,-hand[i+2]*1000);
+      }
+      return outer;
+    });
+    assert(widths[0]>30 && widths.at(-1)>40);
+    for(let n=1;n<widths.length;n++){
+      const delta=widths[n]-widths[n-1];
+      assert(delta>=-.25 && delta<3.5,id+' palm edge '+widths.join(','));
+    }
+    assert(Math.abs(widths.at(-1)-widths.at(-2))<.6,id+' little finger base');
+  }
   for(let k=24;k<34;k++){
     const [x,y,z]=m.off[k],r=m.off[k+10];
     assert.deepEqual([-x,y,z],r,id+' mirrored joint '+k);
