@@ -45,14 +45,47 @@ function extendedArms(p) {
   };
   return two ? straight(BN.LArm) && straight(BN.RArm) : straight(hand ? BN.RArm : BN.LArm);
 }
+// Share the same visibility test between the ink shot and film room.
+// Use the actual skinned face axes. A forearm behind the ear should not
+// cost us the view of an eye. A wrist between the lens and eye should.
+function portraitSight(m,joint,scale,ballPos) {
+  const h=BN.Head*16, origin=joint(BN.Head);
+  const side=V3().fromArray(m,h),up=V3().fromArray(m,h+4),forward=V3().fromArray(m,h+8);
+  const at=(x,y,z)=>origin.clone().addScaledVector(side,x*scale)
+    .addScaledVector(up,y*scale).addScaledVector(forward,z*scale);
+  const center=at(0,.111,.055);
+  const features=[at(-.035,.12,.115),at(.035,.12,.115),at(0,.045,.117)];
+  const arms=[];
+  for(const j of [BN.LArm,BN.RArm]){
+    const elbow=joint(j+1),wrist=joint(j+2);
+    arms.push([joint(j),elbow,.086*scale],[elbow,wrist,.059*scale]);
+  }
+  const ray=new THREE.Ray();
+  function gap(cameraPos){
+    let space=1;
+    for(const feature of features){
+      ray.origin.copy(feature);
+      ray.direction.subVectors(cameraPos,feature).normalize();
+      for(const [a,b,r] of arms){
+        space=Math.min(space,Math.sqrt(Math.max(0,ray.distanceSqToSegment(a,b)))-r);
+      }
+      if(ballPos)space=Math.min(space,ray.distanceToPoint(ballPos)-BALL_R);
+    }
+    return space;
+  }
+  return {center,forward,gap};
+}
+function dunkSight(p){
+  const b=p.A.body;
+  return portraitSight(b.sk.data,j=>V3().fromArray(b.P,j*3),b.c.build.headScale||1,ball.pos);
+}
 // 沿著扣球方向的側面構圖。比較投影後的前臂長度、頭與網的間隔，避免手肘指向鏡頭。
 function frameDunk(p) {
   const {rim,dir,hand,two} = p.dunk, P = p.A.body.P;
   if (p.A.body.c.build?.parts && !params.has('originalCam')) {
     // Evaluate the actual pose in perspective. Keep the face clear of
     // both arms and the hanging net without changing either hand's grip.
-    const joint=i=>V3().fromArray(P,i*3), head=V3();
-    headOf(p,head);
+    const joint=i=>V3().fromArray(P,i*3),sight=dunkSight(p),head=sight.center;
     const shoulders=joint(BN.LArm).sub(joint(BN.RArm));
     const front=Math.atan2(-shoulders.z,shoulders.x);
     const arms=[BN.LArm,BN.RArm].map(i=>[joint(i),joint(i+1),joint(i+2)]);
@@ -75,6 +108,7 @@ function frameDunk(p) {
       const net=clearance(project(rim),project(bottom));
       const pts=arms.map(arm=>arm.map(project));
       let score=1.2*Math.cos(yaw-front)-.15*Math.abs(height-2.3)
+         +2.8*view.dot(sight.forward)-78*Math.max(0,.046-sight.gap(cameraPos))
          -45*Math.max(0,.356-net)-18*Math.max(0,.32-project(ball.pos).length());
       for(let h=0;h<2;h++){
         const [sh,el,wr]=pts[h];
@@ -138,12 +172,44 @@ function cineCam() {
   aim(); const sn_ = C.st === 'rise' && !first ? 1 - Math.exp(-realDt * 7) : C.st === 'back' ? 1 - Math.exp(-realDt * 6) : 1; for (let i = 0; i < (sn_ === 1 ? 3 : 1); i++) { const F = cineFit(P, rim), D_ = camera.position.distanceTo(C.look); _fr.set(1, 0, 0).applyQuaternion(camera.quaternion); _fu2.set(0, 1, 0).applyQuaternion(camera.quaternion); C.look.addScaledVector(_fr, F[0] * D_ * sn_).addScaledVector(_fu2, F[1] * D_ * sn_); const h = clamp(F[2] * (C.st === 'ink1' ? 1.23 : 1.22 + (1 - k) * 0.12), 0.5, 1.5); C.fh = first && !i ? h : lerp(C.fh, h, sn_); aim(); }
   const v = clamp(2 * Math.atan(C.fh / 2) / D2R, 20, 74), asp = innerWidth / Math.max(1, innerHeight); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } CAM.cut = true; return true;
 }
-// 臉部特寫：在胸口前方挑一個沒被手臂擋住的角度；頭轉過來對著鏡頭大吼（只有這張畫會這樣，畫完馬上還原）
+// Freeze the same pose for the close-up. Move the camera around the
+// face instead of turning the head into the raised arm for the cut.
+function portraitCam(p) {
+  const C=CIN;
+  if(!C.fc){
+    const {center,forward,gap}=dunkSight(p);
+    const front=Math.atan2(forward.x,forward.z),pitch=Math.asin(clamp(forward.y,-1,1));
+    let best=-Infinity;
+    const lens=V3();
+    for(let i=-10;i<=10;i++)for(let j=-6;j<=3;j++){
+      const az=i*.087,el=clamp(pitch+j*.09,-.55,.78),yaw=front+az;
+      lens.set(Math.sin(yaw)*Math.cos(el),Math.sin(el),Math.cos(yaw)*Math.cos(el));
+      const facing=lens.dot(forward);
+      lens.multiplyScalar(1.78).add(center);
+      const clear=gap(lens);
+      const score=1.5*facing+4*Math.min(.099,clear)-60*Math.max(0,.04-clear)
+        -Math.abs(Math.abs(az)-.31)-1.7*Math.abs(el-pitch+.13)+(C.sway*az>0?.075:0);
+      if(score>best){best=score;C.fc=[yaw,el,az]}
+    }
+    C.fs=Math.sign(C.fc[2])||C.sway||1;
+    C.portrait=center;
+  }
+  const [yaw,el]=C.fc,d=lerp(1.85,1.71,clamp(C.t/.48,0,1));
+  const sn=Math.sin(yaw),cs=Math.cos(yaw),roll=.10*C.fs;
+  camera.position.set(sn*Math.cos(el),Math.sin(el),cs*Math.cos(el)).multiplyScalar(d).add(C.portrait);
+  camera.up.set(cs*roll,1,-sn*roll).normalize();
+  camera.lookAt(C.portrait.x,C.portrait.y-.041,C.portrait.z);
+  camera.up.set(0,1,0);
+  camera.updateMatrixWorld();
+  setFov(.425,d,.50);
+  CAM.cut=true;
+}
 function faceCam(p) {
-  const C = CIN, D_ = p.A.body.D, P = p.A.body.P, h = BN.Head, o = BN.UpperChest * 4; headOf(p, _hd);
-  const hu=p.A.body.c.build?.parts && p.dunk?.two && !params.has('originalCam');
-  if (!C.fc) { _in.set(0, 0, 1).applyQuaternion(_q0.set(D_[o], D_[o + 1], D_[o + 2], D_[o + 3])); const y0 = Math.atan2(_in.x, _in.z); let bs = -1e9; for (const az of (hu ? [0,.06,-.06,.12,-.12,.18,-.18,.25,-.25] : [0.45, -0.45, 0.25, -0.25, 0.7, -0.7, 0, 1.0, -1.0, 1.35, -1.35])) for (const el of (hu ? [-.40,-.33,-.47,-.24] : [-0.12, -0.30, 0.05, 0.22])) { const y = (hu?p.A.an.root.yaw:y0) + az; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); let c = 9; for (const [a, b] of [[BN.LArm, BN.LForeArm], [BN.LForeArm, BN.LHand], [BN.RArm, BN.RForeArm], [BN.RForeArm, BN.RHand]]) for (let u = 0; u <= 1.25; u += 0.25) { const x = lerp(P[a * 3], P[b * 3], u) - _hd.x, yy = lerp(P[a * 3 + 1], P[b * 3 + 1], u) - _hd.y, z = lerp(P[a * 3 + 2], P[b * 3 + 2], u) - _hd.z, t = x * _in.x + yy * _in.y + z * _in.z; if (t > 0.0 && t < 1.1) c = Math.min(c, hyp(x - _in.x * t, yy - _in.y * t, z - _in.z * t) / (0.3 + 0.7 * (1 - t / 1.78))); } const s = Math.min(c, 0.32) * (hu?16:7) - Math.abs(Math.abs(az) - (hu?.06:.4)) * .5 - Math.abs(el + (hu?.40:.12)) * .7 + (az * C.sway > 0 ? 0.04 : 0); if (s > bs) { bs = s; C.fc = [y, el, az]; } } C.fs = Math.sign(C.fc[2]) || 1; }
-  const [y, el] = C.fc, u = C.t / 0.48, d = lerp(1.85, 1.71, u), sd = C.fs; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); _in2.set(_in.z, 0, -_in.x).normalize(); camera.position.set(_hd.x + _in.x * d, _hd.y + _in.y * d, _hd.z + _in.z * d); camera.up.set(_in2.x * 0.16 * sd, 1, _in2.z * 0.16 * sd).normalize(); camera.lookAt(_in3.set(_hd.x, _hd.y - (hu ? .012 : .046), _hd.z)); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); setFov(.39, d, hu ? .63 : p.dunk?.two ? .56 : .51); CAM.cut = true;
+  if(p.A.body.c.build?.parts && !params.has('originalCam'))return portraitCam(p);
+  const C=CIN,D_=p.A.body.D,P=p.A.body.P,o=BN.UpperChest*4;
+  headOf(p,_hd);
+  if (!C.fc) { _in.set(0, 0, 1).applyQuaternion(_q0.set(D_[o], D_[o + 1], D_[o + 2], D_[o + 3])); const y0 = Math.atan2(_in.x, _in.z); let bs = -1e9; for (const az of ([0.45, -0.45, 0.25, -0.25, 0.7, -0.7, 0, 1.0, -1.0, 1.35, -1.35])) for (const el of ([-0.12, -0.30, 0.05, 0.22])) { const y = y0 + az; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); let c = 9; for (const [a, b] of [[BN.LArm, BN.LForeArm], [BN.LForeArm, BN.LHand], [BN.RArm, BN.RForeArm], [BN.RForeArm, BN.RHand]]) for (let u = 0; u <= 1.25; u += 0.25) { const x = lerp(P[a * 3], P[b * 3], u) - _hd.x, yy = lerp(P[a * 3 + 1], P[b * 3 + 1], u) - _hd.y, z = lerp(P[a * 3 + 2], P[b * 3 + 2], u) - _hd.z, t = x * _in.x + yy * _in.y + z * _in.z; if (t > 0.0 && t < 1.1) c = Math.min(c, hyp(x - _in.x * t, yy - _in.y * t, z - _in.z * t) / (0.3 + 0.7 * (1 - t / 1.78))); } const s = Math.min(c, 0.32) * 7 - Math.abs(Math.abs(az) - .4) * .5 - Math.abs(el + .12) * .7 + (az * C.sway > 0 ? 0.04 : 0); if (s > bs) { bs = s; C.fc = [y, el, az]; } } C.fs = Math.sign(C.fc[2]) || 1; }
+  const [y, el] = C.fc, u = C.t / 0.48, d = lerp(1.85, 1.71, u), sd = C.fs; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); _in2.set(_in.z, 0, -_in.x).normalize(); camera.position.set(_hd.x + _in.x * d, _hd.y + _in.y * d, _hd.z + _in.z * d); camera.up.set(_in2.x * 0.16 * sd, 1, _in2.z * 0.16 * sd).normalize(); camera.lookAt(_in3.set(_hd.x, _hd.y - .046, _hd.z)); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); setFov(.39, d, p.dunk?.two ? .56 : .51); CAM.cut = true;
 }
 // 頭轉向鏡頭（留 20 度左右的側臉）：回傳還原用的函式
 const _m0 = new THREE.Matrix4();
@@ -173,7 +239,7 @@ function inkBody(p, warm) {
   ballMesh.layers.disable(5); if (bm) bm.value = 0; stage.ink.value = 0; for (const q of players) inkMark(q, 0); return id;
 }
 function inkFace(p) {
-  const back = faceTurn(p), E = p.face && p.face.E, saved = E && E.map(v => v.clone()); if (E) { E[2].x = CIN.fx === 'yell' ? .91 : 1.16; E[0].x = E[0].y = 0; E[3].x = -0.3 * CIN.fs; E[3].y = 0.05; E[0].z = .15; E[1].x = -.75; E[1].y = .18; E[4].x = .8; E[4].y = .50; E[5].w = 1; } faceCam(p); const C = CIN, asp = innerWidth / innerHeight, sd = C.fs || 1, sc = C.seed + 9, rr = k => { const x = Math.sin((sc + k) * 127.1) * 43758.5; return x - Math.floor(x); }, hoop = stage.hoops[p.dunk && p.dunk.rim.x < 0 ? 0 : 1]; for (const q of players) inkMark(q, q === p ? 3 : 0); hoop.g.visible = false; stage.hoops[0].g.visible = false; stage.hoops[1].g.visible = false; headOf(p, _hd); const H = scr(_hd.x, _hd.y, _hd.z, asp);
+  const back = p.A.body.c.build?.parts && !params.has('originalCam') ? null : faceTurn(p), E = p.face && p.face.E, saved = E && E.map(v => v.clone()); if (E) { E[2].x = CIN.fx === 'yell' ? .91 : 1.16; E[0].x = E[0].y = 0; E[3].x = -0.3 * CIN.fs; E[3].y = 0.05; E[0].z = .15; E[1].x = -.75; E[1].y = .18; E[4].x = .8; E[4].y = .50; E[5].w = 1; } faceCam(p); const C = CIN, asp = innerWidth / innerHeight, sd = C.fs || 1, sc = C.seed + 9, rr = k => { const x = Math.sin((sc + k) * 127.1) * 43758.5; return x - Math.floor(x); }, hoop = stage.hoops[p.dunk && p.dunk.rim.x < 0 ? 0 : 1]; for (const q of players) inkMark(q, q === p ? 3 : 0); hoop.g.visible = false; stage.hoops[0].g.visible = false; stage.hoops[1].g.visible = false; headOf(p, _hd); const H = scr(_hd.x, _hd.y, _hd.z, asp);
   const id = INKER.shot(camera, { light: inkLight, imp: [H[0] + sd * 0.3, 0.2], mv: [sd * 0.2, 0.05], seed: sc, face: 1, team: PALETTE[S.colors[p.team]].ui, exposure: 1.40, fine: 0.56, marks: I => {
     // 大筆從肩後帶過，另一側保留宣紙空間。
     const x = a => asp*.5 + sd*a;
@@ -184,7 +250,7 @@ function inkFace(p) {
     I.stamp('d2', x(.69), .49, .60, .72, rr(3)*6.28, 0, .78);
     I.stamp('d3', x(-.51), .2, .28, .43, rr(4)*6.28, 0, .74);
   } });
-  stage.hoops[0].g.visible = stage.hoops[1].g.visible = true; for (const q of players) inkMark(q, 0); back(); if (E) E.forEach((v, i) => v.copy(saved[i])); return id;
+  stage.hoops[0].g.visible = stage.hoops[1].g.visible = true; for (const q of players) inkMark(q, 0); back?.(); if (E) E.forEach((v, i) => v.copy(saved[i])); return id;
 }
 // 畫面最後一步：該作畫時作畫，再把水墨蓋上去
 function cineDraw() {

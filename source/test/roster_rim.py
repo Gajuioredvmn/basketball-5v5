@@ -1,5 +1,6 @@
 """Evaluate both power finishes per player with the live skin and moving rim."""
-from rim_contact import SCRIPT
+from pathlib import Path
+from rim_contact import SCRIPT, PROBE
 from play import G
 import asyncio,sys,json
 
@@ -33,6 +34,29 @@ async def run(g,ids=None,clips=('gd6','dD7'),hz=60,angle=2.4,side=1):
         out.append(result)
         if not ok:print(sid,clip,*(round(s[k]*1000,1) for k in ('arm','ball','gap')),s.get('at'),s.get('contact',{}).get('hands'),flush=True)
  return out
+# A straight-on tomahawk in the studio has a different approach and
+# release from the diagonal controller cases. Include the release frame
+# itself, before the first pendulum step, for both dominant arms.
+async def straight_release(g):
+ source=(Path(__file__).resolve().parents[1]/'tools/athletes/drills.js').read_text()
+ probe="""sid=>{
+ const g=__g,p=g.roster[1].find(v=>v.num===sid-100),b=g.ball.pos;
+ let rim,hang=false;
+ """+source+PROBE+"""
+ const take=drill(g,sid,'tom',player=>{
+   if(!player.dunk || player.dunk.t>.1)return;
+   rim=player.dunk.rim;
+   hang=player.action==='hang';
+   sample();
+ });
+ return [take,stats];
+ }"""
+ for sid in (102,125):
+    take,stats=await g.ev(probe,sid)
+    assert take['release']>0 and take['release']==take['hang'],take
+    assert 0<=stats['arm']<.03 and stats['ball']>0,stats
+    print(sid,take['clip'],'forearm clearance (mm)',round(1000*stats['arm'],2))
+
 async def main():
  async with G(q='manual&fast&pr=.45&botinput&norender&seed=7',size=(640,320)) as g:
     rows=await run(g)
@@ -45,6 +69,7 @@ async def main():
     if '--sweep' in sys.argv:
         for hz,z in [(30,2.4),(120,2.4),(60,0),(60,-3.6),(60,3.6)]:
             rows+=await run(g,ids=[0,7,150],clips=['gd6'],hz=hz,angle=z)
+        await straight_release(g)
     print(len(rows),'tested')
     assert all(r['ok'] for r in rows) and not g.err
 if __name__=='__main__':asyncio.run(main())

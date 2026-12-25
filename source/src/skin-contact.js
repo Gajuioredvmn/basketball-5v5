@@ -62,3 +62,27 @@ export class SkinContact {
     }
   }
 }
+
+// The Blender export omits the trunk hidden under the jersey. A loose
+// armhole can dip below that cut during a high reach. Continue the lower
+// ribs under the binding, tapering in toward the waist. Use the same rest
+// positions for both LODs, contact spheres and the triangle audit.
+export function extendFlanks(attrs,height){
+  const p=attrs.position.array, j=attrs.skinIndex.array, w=attrs.skinWeight.array;
+  const part=attrs.aCl.array, k=height/2.14;
+  // The first binding vertex (192) starts the garment section.
+  for(let i=0;i<part.length && part[i]!==192;i+=4){
+    const o=i/4*3,x=p[o]/k,y=p[o+1]/k,z=p[o+2]/k;
+    if(y<1.48 || y>=1.592 || Math.abs(x)>.209)continue;
+    // Distinguish the ribs from the inner arm by spine/chest weights.
+    let ribs=0;
+    for(let l=i;l<i+4;l++)if(j[l]>=1 && j[l]<=3)ribs+=w[l];
+    if(ribs<=105)continue;
+    const t=Math.min(1,(1.592-y)/.046);
+    const side=Math.min(1,Math.max(0,(Math.abs(x)-.066)/.073));
+    const f=side*t*t*(3-2*t)*Math.min(1,(ribs-105)/78);
+    p[o]*=1-.062*f;
+    p[o+1]-=.073*k*f;
+    p[o+2]-=.059*(z+.034)*k*f;
+  }
+}

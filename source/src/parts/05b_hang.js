@@ -20,7 +20,12 @@ const _hq = new Float32Array(16), hx_ = (o, i, a) => qaxis(o, i, 1, 0, 0, a * D2
 function hrot(L, b, x, y = 0, z = 0) { qaxis(_hq, 0, 0, 1, 0, y * D2R); hx_(_hq, 4, x); qmul(_hq, 8, _hq, 0, _hq, 4); qaxis(_hq, 4, 0, 0, 1, z * D2R); qmul(L, b * 4, _hq, 8, _hq, 4); }
 function startHang(p) {
   const A = p.A, an = A.an, d = p.dunk; if (!d || !an.act) return; const P = A.body.P, rim = d.rim, s = Math.sign(rim.x), vx = p.vel.x, vz = p.vel.z, sp = hyp(vx, vz); let gx = P[0] - rim.x, gz = P[2]; const gl = hyp(gx, gz); if (gl < 0.18) { gx = d.dir.x; gz = d.dir.z; } else { gx /= gl; gz /= gl; } if (gx * s > 0.12) { gx = 0.12 * s; gz = Math.sign(gz || 1) * Math.sqrt(1 - 0.0144); }
-  if (d.grip) d.gripBall = ball.pos.clone();
+  if (d.grip) {
+    d.gripBall = ball.pos.clone();
+    // The held-ball solve can only slide along the ball tangent. On
+    // release, clear the rail immediately, before the first swing step.
+    A.protectForearms(d, false, .012);
+  }
   const oh = (d.hand ? BN.LHand : BN.RHand) * 3, near2 = hyp(P[oh] - rim.x, P[oh + 2]) < 0.55 && P[oh + 1] > RIM_H - 0.5, two0 = !!d.two, two = d.two || (!d.grip && near2 && Math.random() < 0.3 && !d.rev), under = players.some(q => q !== p && q.team !== p.team && hyp(q.pos.x - P[0], q.pos.z - P[2]) < 1.0), sg = HANGSIG[p.sid ?? p.num], L0 = sg && !p.forceHang ? sg.filter(k => !!HANG[k].two === !!two) : []; let k = p.forceHang || (L0.length && Math.random() < 0.72 ? pick(L0) : pick(two ? (sp > 2.2 ? ['swing2', 'tuck2', 'dangle2'] : ['pull2', 'dangle2', 'tuck2']) : (sp > 1.8 ? ['wide1', 'swing1', 'swing1'] : ['twist1', 'swing1', 'wide1']))); if (!p.forceHang && (p.sta < 0.25 || Math.random() < 0.12) && S.mode !== 'dunk') k = two ? 'quick2' : 'quick1';
   const H = HANG[k], face = Math.sin(an.root.yaw) * -gx + Math.cos(an.root.yaw) * -gz, out = face < -0.15, fx = out ? gx : -gx, fz = out ? gz : -gz; // out＝背對籃框灌的，盪的方向是往外
   const pv = d.pv; Object.assign(d, { t: 0, T: H.T * rand(0.94, 1.08), H, hk: k, two: !!H.two, late: !two0 && H.two ? (d.hand ? 0 : 1) : -1, g: [gx, gz], F: [fx, fz], yaw: Math.atan2(fx, fz), from: [P[0], P[1], P[2]], v0: [vx, pv ? clamp(pv[1], -4.5, 0.3) : an.vy || -0.6, vz], amp: clamp(0.36 + sp * 0.22, 0.36, 1.18) * rand(0.94, 1.06), ph: Math.random() < 0.5 ? 1 : -1, ch: null, under });

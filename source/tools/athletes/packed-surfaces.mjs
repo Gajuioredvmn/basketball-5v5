@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {MeshoptDecoder as decoder} from 'meshoptimizer';
+import {extendFlanks} from '../../src/skin-contact.js';
 
 export async function courtRig(id,clips){
   if(!/^[cpqk][1-8]$/.test(id))throw Error('Unknown athlete '+id);
@@ -23,6 +24,7 @@ export async function courtRig(id,clips){
   const position={array:Float32Array.from(raw.filter((_,i)=>i%4!==3),x=>x/14000)};
   const attrs={position,skinIndex:attr('jnt'),skinWeight:attr('wgt'),aDrape:attr('sway'),
     aCl:attr('kit'),normal:attr('nor',4,Int8Array)};
+  if(m.atelier && m.parts)extendFlanks(attrs,m.H);
   const index=new Uint32Array(m.t0);
   decoder.decodeIndexBuffer(new Uint8Array(index.buffer),m.t0,4,section('i0'));
   if(!clips)return {attrs,index,rig:m};

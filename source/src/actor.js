@@ -3,7 +3,7 @@ import {unfoldElbow,clearKit,sweepSleeveless} from './body-motion.js';
 // 球員演出層：持球／運球的球路、手臂 IK、手指、視線，疊在動作核心之上
 import { overheadPole, gatherGuide } from './arm-motion.js';
 import { BOARD_X, RIM_H, RIM_R } from "./const.js";
-import { B, clamp, lerp, smooth, wrap, damp, qmul, qinvmul, qmulinv, qrot, qnorm, qnlerp, qbetween } from './skel.js';
+import { B, clamp, lerp, smooth, wrap, damp, qmul, qinvmul, qmulinv, qrot, qnorm, qnlerp, qbetween, qaxis } from './skel.js';
 import { buildShape, pushOut, depth, limitWrist, conform, TORSO_, LEGS_ } from './shape.js'; import { Body } from './chars.js'; import { Animator } from './animator.js';
 export const BR = .12; const G = 9.81, T = new Float32Array(16), PO = [[.088, -.022, .012], [-.088, -.022, .012]];
 const H1 = new Float32Array(8), H2 = new Float32Array(8), QID = new Float32Array([0, 0, 0, 1]);
@@ -74,7 +74,13 @@ export class Actor {
       const k = h ? B.RHand : B.LHand, w = k * 3, k4 = k * 4, g = 1 - clamp(this.last[h][6]); if (g > .02) { if (O[0] || O[1] || O[2]) this.armIK(h, P[w] + (cs * O[0] + sn * O[2]) * g, P[w+1] + O[1] * g, P[w+2] + (-sn * O[0] + cs * O[2]) * g, 1); if (turned) { qnlerp(T, 0, QID, 0, Q, 0, g); T[4] = D[k4]; T[5] = D[k4+1]; T[6] = D[k4+2]; T[7] = D[k4+3]; qmul(D, k4, T, 0, T, 4); qnorm(D, k4); } }
       O[0] *= e; O[1] *= e; O[2] *= e; if (Math.abs(O[0]) + Math.abs(O[1]) + Math.abs(O[2]) < 2e-3) O[0] = O[1] = O[2] = 0; if (turned) { qnlerp(Q, 0, Q, 0, QID, 0, 1 - e); if (Math.abs(Q[3]) > .9998) { Q[0] = Q[1] = Q[2] = 0; Q[3] = 1; } } } }
   update(dt, finish = false) {
-    const an = this.an, b = this.body, bl = this.bl, fresh = an.fresh, hx = b.P[0], hy = b.P[1], hz = b.P[2]; an.bq = bl.on && bl.m === 'drib' ? bl : null; an.update(dt); b.rhythm(dt, fresh); for (let h = 0; h < 2; h++) if (!this.reach[h] && this.rw[h] > .02) { const p = this.rp[h]; p[0] += b.P[0] - hx; p[1] += (b.P[1] - hy) * .9; p[2] += b.P[2] - hz; } if (this.seat || this.sl > .002) this.leanOn(dt); this.headLook(dt); if (!window.NOJT) this.neckLimit(); if(b.c.build?.parts)this.steadyGaze(dt,fresh); if (b.c.build?.parts && this.rim?.two) this.squareFinish(this.rim.square ?? 1); this.fp[0] = this.fp[1] = null; this.gr = [0, 0]; this.poleRaw();
+    const an = this.an, b = this.body, bl = this.bl, fresh = an.fresh, hx = b.P[0], hy = b.P[1], hz = b.P[2]; an.bq = bl.on && bl.m === 'drib' ? bl : null; an.update(dt); b.rhythm(dt, fresh); for (let h = 0; h < 2; h++) if (!this.reach[h] && this.rw[h] > .02) { const p = this.rp[h]; p[0] += b.P[0] - hx; p[1] += (b.P[1] - hy) * .9; p[2] += b.P[2] - hz; } if (this.seat || this.sl > .002) this.leanOn(dt); this.headLook(dt); if (!window.NOJT) this.neckLimit(); if (b.c.build?.parts) {
+      this.steadyGaze(dt,fresh);
+      // A rail contact has its own two-arm reach, including scapular lift.
+      if (this.rim?.two) this.squareFinish(this.rim.square ?? 1);
+      else if (!this.rim && !finish) this.easeShrug();
+    }
+    this.fp[0] = this.fp[1] = null; this.gr = [0, 0]; this.poleRaw();
     const w6a = this.last[0][6], w6b = this.last[1][6], w7a = this.last[0][7], w7b = this.last[1][7]; this.last[0][6] = this.last[1][6] = 0; this.last[0][7] = this.last[1][7] = 0; if (this.snapT > 0) this.snapT -= dt; this.gn[0] = this.gn[1] = 0; this.dt_ = dt; this.fr_ = fresh; this.hf[0] = this.hf[1] = 0;
     this.receiveT = !fresh && bl.on && (bl.m === 'hold' || bl.m === 'drib') ? Math.max(0, (this.receiveT || 0) - dt) : 0; if (bl.on) { this.inCarry = true; this.carry(dt); this.inCarry = false;
       if (!fresh && !this.noCS) { for (let h = 0; h < 2; h++) { if ((h ? w6b : w6a) > .5 && this.last[h][6] < .05 && !this.hf[h] && !this.reach[h] && this.rw[h] < .3) { this.letGo(h, .06); } } } } { const g = this.gw, n = this.gn; for (let h = 0; h < 2; h++) g[h] = fresh ? n[h] && 1 : Math.max(n[h], g[h] - dt * 9); } if (!this.noCS) this.relFade(dt); this.reachArms(dt); if (this.fold || this.fw > .02) this.foldArms(dt); this.avoidArms(dt); this.selfClear(dt); if (!this.noPL) this.poleLimit(dt, fresh || !!this.fold || this.fw > .02); this.armClear(dt); if (!window.NOJT) this.armBack();
@@ -170,7 +176,7 @@ export class Actor {
   // The forearm twist bone bulges beyond the elbow/wrist capsule. Measure
   // the skinned surface, then swing the arm from the shoulder. Project the
   // correction onto the ball contact tangent so the fingers can stay put.
-  protectForearms(d,held) {
+  protectForearms(d,held,clearance=.016) {
     const {body,S,bl}=this,{P}=body,M=body.sk.data;
     const {position,skinIndex,skinWeight}=body.c.geo0.attributes;
     const pos=position.array, joints=skinIndex.array, weights=skinWeight.array;
@@ -201,11 +207,11 @@ export class Actor {
           }
           x/=w;y/=w;z/=w;
           const dy=(y-RIM_H)*c-(x-hinge)*n;
-          if(Math.abs(dy)>.016)continue;
+          if(Math.abs(dy)>clearance)continue;
           const dx=(x-hinge)*c+(y-RIM_H)*n+hinge-rx;
           const r=Math.hypot(dx,z);
           if(r<RIM_R-.085)continue;
-          const depth=RIM_R+.009+Math.sqrt(.016**2-dy*dy)-r;
+          const depth=RIM_R+.009+Math.sqrt(clearance**2-dy*dy)-r;
           if(depth<=push)continue;
           const nx=c*dx/r,ny=n*dx/r,nz=z/r;
           x-=P[k];y-=P[k+1];z-=P[k+2];
@@ -898,7 +904,83 @@ export class Actor {
       if (c) { const d0 = Math.max(this.armPen(h), .006) + .004; this.swivel(h, c, vx, vy, vz); if (this.armPen(h) > d0) { this.swivel(h, -c / 2, vx, vy, vz); c /= 2; if (this.armPen(h) > d0) { this.swivel(h, -c, vx, vy, vz); c = 0; } } }
       if (c) { if (a === a) a += c; const cs = Math.cos(c), sn = Math.sin(c), cx = lvy*lpz - lvz*lpy, cy = lvz*lpx - lvx*lpz, cz = lvx*lpy - lvy*lpx; lpx = lpx*cs + cx*sn; lpy = lpy*cs + cy*sn; lpz = lpz*cs + cz*sn; }
       ST[o] = a; ST[o+1] = cR; ST[o+2] = cA; ST[o+3] = lvx; ST[o+4] = lvy; ST[o+5] = lvz; ST[o+6] = lpx; ST[o+7] = lpy; ST[o+8] = lpz; } }
-  // 頭相對身體：左右轉、低頭仰頭、歪頭都不超過真人的範圍
+  // Measure clavicle elevation against the moving ribs, not the floor.
+  // Keep the captured reach, but spend elbow extension before shrugging
+  // the shoulder all the way up to the ear on a bent-arm gather.
+  easeShrug() {
+    const {D,P,c}=this.body,ch=B.UpperChest*4;
+    qmul(T,0,D,ch,c.Ai,ch);
+    qrot(T,4,T,0,0,1,0);
+    const ux=T[4],uy=T[5],uz=T[6];
+    for(let side=0;side<2;side++){
+      const j=side?B.RShoulder:B.LShoulder,cl=j*3,s=cl+3,w=s+6;
+      const x=P[s]-P[cl],y=P[s+1]-P[cl+1],z=P[s+2]-P[cl+2];
+      const height=x*ux+y*uy+z*uz;
+      if(height<=0)continue;
+      const angle=Math.asin(clamp(height/(Math.hypot(x,y,z)||1)));
+      if(angle<=.26)continue;
+      const lift=((P[w]-P[s])*ux+(P[w+1]-P[s+1])*uy+(P[w+2]-P[s+2])*uz)/(this.aA+this.aB);
+      const start=.26+.14*smooth(.15,.96,lift);
+      if(angle<=start)continue;
+      const drop=angle-start-.20*(1-Math.exp((start-angle)/.20));
+      if(drop<.0001)continue;
+      const ax=uy*z-uz*y,ay=uz*x-ux*z,az=ux*y-uy*x,l=Math.hypot(ax,ay,az);
+      if(l<1e-6)continue;
+      qaxis(T,0,ax/l,ay/l,az/l,drop);
+      qmul(D,j*4,T,0,D,j*4);
+      qrot(T,4,T,0,x,y,z);
+      const wx=P[w],wy=P[w+1],wz=P[w+2];
+      for(let i=0;i<3;i++){
+        const delta=P[cl+i]+T[4+i]-P[s+i];
+        P[s+i]+=delta;P[s+3+i]+=delta;P[w+i]+=delta;
+      }
+      // Transport the elbow plane with the reach, retaining hand rotation.
+      this.armIK(side,wx,wy,wz,1,0,.999);
+    }
+  }
+  // Let the eyes take the last part of an overhead look. The captured
+  // extension, lean and target tracking can otherwise add up to a near
+  // vertical face, even when the neck alone passes its local limit.
+  easeUpwardLook() {
+    const {D,c}=this.body;
+    for(let i=0;i<2;i++){
+      const j=(i?B.Neck:B.Head)*4;
+      qmul(T,0,D,j,c.Ai,j);
+      qrot(T,4,T,0,0,0,1);
+      const pitch=Math.asin(clamp(T[5],-1,1)),start=i?.23:.46;
+      if(pitch<=start)continue;
+      const span=i?.23:.32,excess=pitch-start;
+      const correction=excess-span*(1-Math.exp(-excess/span));
+      // Project the face's right axis to handle a rolled torso as well.
+      const horizontal=Math.hypot(T[4],T[6]);
+      if(horizontal<1e-5)continue;
+      qaxis(T,8,T[6]/horizontal,0,-T[4]/horizontal,correction);
+      qmul(D,j,T,8,D,j);
+    }
+  }
+  // A cross-body wind-up can bring the deltoid across the eyes. Measure
+  // that corridor in the player's head frame. Let the neck lean towards
+  // the free side and share the remaining turn with the head before the
+  // normal cervical rate limit, leaving both hands and the ball untouched.
+  clearRaisedShoulder() {
+    const {D,P,c}=this.body,h=B.Head*4,n=B.Neck*4;
+    const arm=(this.rim.hand?B.RArm:B.LArm)*3,sg=this.rim.hand?1:-1;
+    const m=B.Neck*3,b=B.Head*3;
+    qmul(T,0,D,h,c.Ai,h);
+    qrot(T,4,D,n,c.off[b],c.off[b+1],c.off[b+2]);
+    const x=T[4],y=T[5],z=T[6],len=Math.hypot(x,y,z);
+    T[8]=-T[0];T[9]=-T[1];T[10]=-T[2];T[11]=T[3];
+    qrot(T,12,T,8,P[arm]-P[m]-x,P[arm+1]-P[m+1]-y,P[arm+2]-P[m+2]-z);
+    const w=smooth(.167,.05,-sg*T[12])*smooth(.02,.093,T[14])*smooth(-.094,.01,T[13]);
+    if(!w || len<1e-5)return;
+    qrot(T,4,T,0,.36*sg,.91,-.21);
+    qbetween(T,8,x,y,z,T[4],T[5],T[6]);
+    qnlerp(T,8,QID,0,T,8,w);
+    qmul(D,n,T,8,D,n);
+    qrot(T,4,T,0,0,1,0);
+    qaxis(T,8,T[4],T[5],T[6],sg*.35*w);
+    qmul(D,h,T,8,D,h);
+  }
   // Limit isolated spikes in the captured neck and gaze rotations before
   // attaching the head. Express these rotations relative to the upper chest.
   steadyGaze(dt,fresh) {
@@ -926,6 +1008,8 @@ export class Actor {
         }
       }
     }
+    this.easeUpwardLook();
+    if(this.rim && !this.rim.two)this.clearRaisedShoulder();
     const state=this.cervical || (this.cervical=new Float32Array(8));
     const reset=fresh || !this.hasGaze || dt>.08;
     for(let i=0;i<2;i++){
@@ -933,7 +1017,7 @@ export class Actor {
       qinvmul(T,0,D,B.UpperChest*4,D,index);
       if(!reset){
         const angle=2*Math.acos(Math.min(1,Math.abs(T[0]*state[r]+T[1]*state[r+1]+T[2]*state[r+2]+T[3]*state[r+3])));
-        const gain=Math.min(1-damp(i?.013:.019,dt),dt*(i?9:6)/Math.max(.001,angle));
+        const gain=Math.min(1-damp(i?.021:.026,dt),dt*(i?6.8:5)/Math.max(.001,angle));
         qnlerp(T,0,state,r,T,0,gain);
         qmul(D,index,D,B.UpperChest*4,T,0);
       }
@@ -953,7 +1037,11 @@ export class Actor {
   // 上臂往後擺最多到真人的極限（大約 55 度）
   armBack() { const { P, D } = this.body, u = B.UpperChest * 4; for (let h = 0; h < 2; h++) { if (this.last[h][6] > .3) continue; const s = (h ? B.RArm : B.LArm) * 3, e = s + 3, x = P[e] - P[s], y = P[e+1] - P[s+1], z = P[e+2] - P[s+2], l = Math.hypot(x, y, z) || 1; qrot(T, 0, D, u, 0, 0, 1); const fx = T[0], fy = T[1], fz = T[2], q = (x * fx + y * fy + z * fz) / l; if (q > -.80) continue; const a = Math.asin(-q) - Math.asin(.80), cx = y * fz - z * fy, cy = z * fx - x * fz, cz = x * fy - y * fx, c = Math.hypot(cx, cy, cz); if (c < 1e-4) continue; this.turnArm(h, cx / c * a, cy / c * a, cz / c * a); } }
   headLook(dt) {
-    const b = this.body, D = b.D, P = b.P, L = this.look, u = B.UpperChest, hd = B.Head, nk = B.Neck; let ty = 0, tp = 0; if (L) { const dx = L.x - P[hd*3], dy = L.y - P[hd*3+1] - .1, dz = L.z - P[hd*3+2], f = this._f || (this._f = new Float32Array(3)); qrot(f, 0, D, hd*4, 0, 0, 1); const cy = Math.atan2(f[0], f[2]), cp = Math.asin(clamp(f[1], -1, 1)); qrot(f, 0, D, u*4, 0, 0, 1); const by = Math.atan2(f[0], f[2]); let wy = Math.atan2(dx, dz); const rel = clamp(wrap(wy - by), -1.15, 1.15); const lw = (L.w ?? .9) * (this.lkw ?? 1); ty = wrap(by + rel - cy) * lw; tp = clamp(Math.atan2(dy, Math.hypot(dx, dz)) - cp, -.5, .55) * lw; }
+    const b = this.body, D = b.D, P = b.P, L = this.look, u = B.UpperChest, hd = B.Head, nk = B.Neck; let ty = 0, tp = 0; if (L) { const dx = L.x - P[hd*3], dy = L.y - P[hd*3+1] - .1, dz = L.z - P[hd*3+2], f = this._f || (this._f = new Float32Array(3)); qrot(f, 0, D, hd*4, 0, 0, 1); const cy = Math.atan2(f[0], f[2]), cp = Math.asin(clamp(f[1], -1, 1)); qrot(f, 0, D, u*4, 0, 0, 1); const by = Math.atan2(f[0], f[2]); let wy = Math.atan2(dx, dz); // Close to the vertical the target azimuth is poorly defined. Fade
+      // its influence instead of snapping across the body under the rim.
+      const range=Math.hypot(dx,dz);
+      const turn=b.c.build?.parts ? smooth(.09,.57,range/Math.max(.15,dy)) : 1;
+      const rel = clamp(wrap(wy - by), -1.15, 1.15)*turn; const lw = (L.w ?? .9) * (this.lkw ?? 1); ty = wrap(by + rel - cy) * lw; tp = clamp(Math.atan2(dy, range) - cp, -.5, .55) * lw; }
     const e = damp(.09, dt); this.ly = lerp(clamp(ty, -1.3, 1.3), this.ly, e); this.lp = lerp(tp, this.lp, e); let H = this.hd; { const h = this.hs || (this.hs = [0, 0, 0]), q = damp(.055, dt); for (let i = 0; i < 3; i++) h[i] = lerp(H ? H[i] : 0, h[i], q); H = Math.abs(h[0]) + Math.abs(h[1]) + Math.abs(h[2]) > .004 ? h : null; } if (Math.abs(this.ly) + Math.abs(this.lp) < .01 && !H) return;
     for (const [j, w] of [[nk, .42], [hd, .58]]) { const v_ = j === hd ? 1 : w, a = (this.ly + (H ? H[1] : 0)) * v_, pch = (-this.lp + (H ? H[0] : 0)) * v_; qrot(T, 0, D, hd*4, 1, 0, 0); const ax = T[0], az = T[2], l = Math.hypot(ax, az) || 1; T[0] = 0; T[1] = Math.sin(a / 2); T[2] = 0; T[3] = Math.cos(a / 2); const s = Math.sin(pch / 2); T[4] = ax / l * s; T[5] = 0; T[6] = az / l * s; T[7] = Math.cos(pch / 2); qmul(T, 8, T, 0, T, 4); if (H && H[2]) { qrot(T, 0, D, hd*4, 0, 0, 1); const s2 = Math.sin(-H[2] * v_ / 2); T[4] = T[0] * s2; T[5] = T[1] * s2; T[6] = T[2] * s2; T[7] = Math.cos(H[2] * v_ / 2); qmul(T, 0, T, 4, T, 8); T[8] = T[0]; T[9] = T[1]; T[10] = T[2]; T[11] = T[3]; } T[12] = D[j*4]; T[13] = D[j*4+1]; T[14] = D[j*4+2]; T[15] = D[j*4+3]; qmul(D, j*4, T, 8, T, 12); qnorm(D, j*4); if (j === nk) { const o = b.c.off; qrot(T, 0, D, nk*4, o[hd*3], o[hd*3+1], o[hd*3+2]); P[hd*3] = P[nk*3] + T[0]; P[hd*3+1] = P[nk*3+1] + T[1]; P[hd*3+2] = P[nk*3+2] + T[2]; } }
   }

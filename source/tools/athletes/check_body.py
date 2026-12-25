@@ -13,8 +13,9 @@ import numpy as np
 # Maxima in degrees except the last column, a minimum clearance in mm.
 HEADERS = ['骨盆到上胸旋轉', '上胸到頭部旋轉', '大腿相對骨盆旋轉', '膝屈曲',
            '膝相鄰格旋轉', '腳踝旋轉', '腳趾偏轉', '手肘屈曲', '手腕偏轉',
-           '手掌相鄰格旋轉', '腳踝或腳趾最低餘量（毫米）']
-GUARDS = np.array([60, 85, 120, 145, 16, 68, 40, 155, 78, 75])
+           '手掌相鄰格旋轉', '頭部對地最大仰角', '頭部相對胸口相鄰格旋轉',
+           '鎖骨相對胸口最大上抬', '腳踝或腳趾最低餘量（毫米）']
+GUARDS = np.array([60, 85, 120, 145, 16, 68, 40, 155, 78, 75, 48, 7, 35])
 
 
 def rotation(matrix):
@@ -60,8 +61,20 @@ def measure(path, bind, rest):
                       angle(world[:, arm, :, 0], world[:, arm+1, :, 0]),
                       angle(world[:, arm+1, :, 0], world[:, arm+2, :, 0]),
                       rotation(palm[:-1].swapaxes(-1, -2) @ palm[1:])])
+    # A local neck limit cannot detect a head tipped too far back by
+    # the combination of torso lean and overhead tracking. In the bind
+    # pose the face looks along +Z, and +Y is the court normal.
+    pitch = np.degrees(np.arcsin(skin[:, 5, 1, 2].clip(-1, 1))).max()
+    gaze = relative(3, 5)
+    gaze_step = rotation(gaze[:-1].swapaxes(1, 2) @ gaze[1:])
+    pos = (skin @ rest[..., None])[:, :, :3, 0]
+    clavicle = pos[:, [7, 11]] - pos[:, [6, 10]]
+    up = skin[:, 3:4, :3, 1]
+    lift = (clavicle * up).sum(-1) / np.linalg.norm(clavicle, axis=-1)
+    elevation = np.degrees(np.arcsin(lift.clip(-1, 1))).max()
     metrics = np.array([rotation(relative(0, 3)), rotation(relative(3, 5)),
-                        *np.max(sides, axis=0), 1000*height[:, [16, 17, 20, 21]].min()])
+                        *np.max(sides, axis=0), pitch, gaze_step, elevation,
+                        1000*height[:, [16, 17, 20, 21]].min()])
     return len(data), metrics
 
 
@@ -79,7 +92,11 @@ def scan(root, out):
             rest = np.c_[np.array(rig['jp'][:22]), np.ones(22)]
             for path in sorted(directory.glob('*.f32')):
                 n, values = measure(path, bind, rest)
-                ok = np.all(values[:-1] <= GUARDS) and values[-1] >= -1.0
+                # The rail reach solves shoulder elevation independently.
+                limits = GUARDS.copy()
+                if path.stem in ('tom', 'two'):
+                    limits[-1] = 60
+                ok = np.all(values[:-1] <= limits) and values[-1] >= -1.0
                 if not ok:
                     failures.append(str(path))
                 writer.writerow([directory.name, path.stem, n, *values.round(2), '通過' if ok else '覆查'])
