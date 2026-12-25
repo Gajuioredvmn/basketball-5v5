@@ -1,4 +1,5 @@
-import {unfoldElbow,clearKit} from './body-motion.js';
+import {shapeHand} from './expression-motion.js';
+import {unfoldElbow,clearKit,sweepSleeveless} from './body-motion.js';
 // 球員演出層：持球／運球的球路、手臂 IK、手指、視線，疊在動作核心之上
 import { overheadPole, gatherGuide } from './arm-motion.js';
 import { BOARD_X, RIM_H, RIM_R } from "./const.js";
@@ -46,7 +47,7 @@ export class Actor {
       if (!fresh && !this.noCS) { for (let h = 0; h < 2; h++) { if ((h ? w6b : w6a) > .5 && this.last[h][6] < .05 && !this.hf[h] && !this.reach[h] && this.rw[h] < .3) { this.letGo(h, .06); } } } } { const g = this.gw, n = this.gn; for (let h = 0; h < 2; h++) g[h] = fresh ? n[h] && 1 : Math.max(n[h], g[h] - dt * 9); } if (!this.noCS) this.relFade(dt); this.reachArms(dt); if (this.fold || this.fw > .02) this.foldArms(dt); this.avoidArms(dt); this.selfClear(dt); if (!this.noPL) this.poleLimit(dt, fresh || !!this.fold || this.fw > .02); this.armClear(dt); if (!window.NOJT) this.armBack();
     // 接球時，先解手掌和球的碰撞再限速，避免最後一次 IK 把手肘甩到另一側。
     if (this.receiveT && !window.NOBC) this.ballClear();
-    this.limitArms(dt, fresh); if (this.rim) this.rimClear(); for (let h = 0; h < 2; h++) { const W = this.wl; limitWrist(b.D, h, W ? W[0] : WL[0], W ? W[1] : WL[1]); } if (bl.on && !window.NOBC) { this.ballFollow(dt); if (!this.receiveT) this.ballClear(); } for (let h = 0; h < 2; h++) { b.setFingers(h, this.fp[h] || (this.hands && this.hands[h]) || (this.rw[h] > .4 ? 'open' : 'relax'), 1 - damp(.045, dt)); } this.fingers(dt); this.handRec(); b.rhythmEnd(); b.skin();
+    this.limitArms(dt, fresh); if (this.rim) this.rimClear(); for (let h = 0; h < 2; h++) { const W = this.wl; limitWrist(b.D, h, W ? W[0] : WL[0], W ? W[1] : WL[1]); } if (bl.on && !window.NOBC) { this.ballFollow(dt); if (!this.receiveT) this.ballClear(); } for(let h=0;h<2;h++)shapeHand(this,h,dt); this.fingers(dt); this.handRec(); b.rhythmEnd(); b.skin();
     if (bl.on && this.fix && this.rim && this.fixU>.32 && !window.NOBC) this.closeDunkGrip();
     if(!this.rim)this.steadyArms(dt,null);
     if (bl.on && !bl.fly && !this.fix && !this.rim && bl.m !== 'path' && !window.NOBC) this.contactBall();
@@ -629,6 +630,19 @@ export class Actor {
     }
     const turn=dunk?.grip && !dunk.g ? smooth(.035,.22,this.fixU)*(1-smooth(.42,.62,this.fixU)) : 0;
     for(let h=0;h<2;h++)this.followElbow(h,dt,turn && (dunk.two || h===dunk.hand)?turn:0);
+    for(let h=0;h<2;h++){
+      if(this.fold || this.seat || this.hook?.[h] || (dunk?.grip && (dunk.two||h===dunk.hand) && (dunk.g || this.fixU>.14)))continue;
+      if(!sweepSleeveless(this,h,this.last[h][6]>.15 || this.rw[h]>.4))continue;
+      changed=true;
+      // Feed the corrected direction back into the next frame. Storing
+      // the unresolved pose causes repeated spring-back on the next step.
+      for(let j=0;j<2;j++)for(let i=0;i<3;i++){
+        const a=(h*2+j)*6+i,b=((h?11:7)+j)*3+i;
+        const value=P[b+3]-P[b];
+        history[a+3]+=clamp((value-history[a])/n,-.015,.015);
+        history[a]=value;
+      }
+    }
     if(changed || turn)body.skin();
   }
   limitArms(dt, fresh) {

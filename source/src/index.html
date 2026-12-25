@@ -126,6 +126,71 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 @media (prefers-reduced-motion:reduce){#rot .ph,body.tiphint #b1{animation:none}}
 @media (max-width:720px){#tin .opt{padding-left:54px}#tin .opt button:not(.sw){padding:6px 6px}}@media (max-height:350px){#tin .opt{min-height:28px;margin:1px 0}#title .tag{margin-bottom:4px}}
 @media (max-width:800px){#tbtn{font-size:0!important}#tbtn::before{content:"戰術";font-size:12px}}
+/* Opening broadcast. Keep the right half of the frame clear of the lineup. */
+#title{
+  --pad:clamp(15px,3.4vw,76px);--deck:min(42vw,510px);
+  --edge:max(var(--sl),var(--pad));--small:clamp(12px,1.36vw,16px);
+  background:linear-gradient(90deg,#070b12 0%,#080d16f5 23%,#090e18db calc(var(--deck) - 6vw),#06091488 calc(var(--deck) + 3vw),transparent calc(var(--deck) + 15vw)),linear-gradient(0deg,#03070f99,transparent 23%,transparent 81%,#02060e80);
+}
+#tin{width:calc(var(--edge) + var(--deck) + 4px);padding:max(12px,var(--st)) 4px max(12px,var(--sb)) var(--edge);margin-block:auto;height:auto;max-height:100%}
+#title .league{display:flex;align-items:center;gap:9px;font:800 clamp(10px,1.15vw,14px)/1 Arial,sans-serif;letter-spacing:.2em;color:#ff874a}
+.league svg{width:1.65em;height:1.65em}
+.league:after{content:"";width:62px;height:2px;transform:skew(-25deg);background:repeating-linear-gradient(90deg,#ff7838 0 8px,transparent 8px 11px)}
+#title h1{font-size:clamp(31px,min(6.8vw,10.8vh),77px);margin:.16em 0 .17em;letter-spacing:-.035em;white-space:nowrap;transform:skew(-7deg);transform-origin:bottom left;text-shadow:0 4px 0 #344155,0 9px 24px #0008}
+#title h1 span{font:italic 1000 1.17em/.92 Arial,sans-serif;letter-spacing:-.065em;color:#ff7931;text-shadow:0 4px 0 #9d3611,0 9px 24px #0008}
+#title .tag{font-size:var(--small);color:#d9e2ef;letter-spacing:.14em;margin:0 0 clamp(10px,3vh,28px);display:flex;align-items:center;gap:.8em;font-weight:650}
+#title .tag b{font:italic 900 .94em Arial;color:#ff904f}
+#title .tag small{letter-spacing:.08em;color:#a7b3c8;border-left:1px solid #59677e;padding-left:1em}
+#title .opt{display:flex;padding:0 0 0 5.1em;gap:clamp(5px,.72vw,10px);align-items:center;margin:clamp(3px,.65vh,8px) 0;font-size:var(--small);min-height:0}
+#title .opt label{font-size:.96em;font-weight:600;top:50%;transform:translateY(-50%);color:#bac6d9;letter-spacing:.035em}
+#title .opt[data-k=m]{display:grid;grid-template-columns:repeat(3,1fr);padding:0;margin-top:0;margin-bottom:clamp(10px,2.4vh,23px)}
+#title .opt[data-k=m] label{display:none}
+#title button{cursor:pointer;transition:background-color .14s,transform .14s,border-color .14s}
+#title button:focus-visible,#title input:focus-visible,#title select:focus-visible{outline:2px solid #ffd188;outline-offset:2px}
+#title #tin .opt button:not(.sw),#tin .row .sm,#poseDeck button,#poseDeck select,#poseDeck input,#browsePoses{background:#1b2636eb;border:1px solid #97acc536;box-shadow:inset 0 1px 0 #ffffff0a,0 3px 5px #01030855;border-radius:6px;font-size:var(--small);color:#edf1f7;padding:.62em .44em;font-weight:650;line-height:1.26}
+#title #tin .opt button:not(.sw){flex:1}
+#title #tin .opt button.on:not(.sw){background:#fff6e9;color:#1a160f;border-color:#fffaf3;box-shadow:inset 0 -3px 0 #ff772d,0 3px 8px #0006}
+#title .opt .sw{width:clamp(19px,2.72vw,35px);height:auto;aspect-ratio:1;box-shadow:inset 0 -4px 7px #02061855,inset 0 3px 6px #ffffff26;margin:1px}
+#title .opt .sw.on{box-shadow:0 0 0 2px #ff772d,inset 0 -4px 7px #0003}
+#title .opt[data-k=q]{margin-top:clamp(9px,2.35vh,24px)}
+#title .row{gap:clamp(5px,.7vw,10px);margin:clamp(10px,2.6vh,26px) 0 5px}
+#tin .row .sm{padding-inline:.62em;background:#121c2b}
+#title #start{flex:1;padding:.62em .37em;font-size:clamp(15px,1.9vw,24px);letter-spacing:.04em;border-radius:6px;background:linear-gradient(#ff943f,#ff6b1c);color:#210f02;box-shadow:inset 0 1px 0 #ffc282,0 4px 0 #a83e0c,0 6px 21px #ff5e1730}
+#start:after{content:"";display:inline-block;width:.37em;height:.37em;border:solid currentColor;border-width:.14em .14em 0 0;transform:rotate(45deg);margin:0 0 .08em .56em}
+#title #browsePoses{position:absolute;right:max(var(--pad),var(--sr));bottom:max(5vh,var(--sb));display:flex;align-items:center;gap:.7em;padding:.72em 1em;background:#08101ee6;border-color:#c6d0e473}
+#browsePoses svg{width:1.34em;height:1.34em;color:#ff8538}
+#title #browsePoses span{font:italic 800 1.03em Arial;letter-spacing:.04em;color:#ff924f}
+#title button:hover:not(:disabled){filter:brightness(1.18)}
+#title button:active:not(:disabled){transform:translateY(2px)}
+#poseDeck{display:none}
+.posing #title{background:linear-gradient(90deg,#060a11f5,#090e18eb 26%,transparent 58%)}
+.posing #title #tin,.posing #title #browsePoses{display:none}
+.posing #poseDeck{display:flex;flex-direction:column;gap:clamp(6px,1.8vh,17px);margin-block:auto;padding:max(10px,var(--st)) 0 max(10px,var(--sb)) var(--edge);width:calc(var(--edge) + min(36vw,340px));max-height:100%;overflow-y:auto;touch-action:pan-y;font-size:var(--small)}
+#poseDeck h2{margin:0;font:900 2em/1.2 var(--cond);transform:skew(-6deg)}
+#poseDeck>div{display:flex;gap:.45em;align-items:center}
+#poseDeck button,#poseDeck input,#poseDeck select{min-width:0;font-size:1em;padding:.72em;flex:auto}
+#poseDeck button#poseExit{align-self:flex-start;background:transparent;border:0;padding-left:0;color:#ff9956;box-shadow:none;text-align:left}
+#poseDeck input{user-select:text;-webkit-user-select:text;width:4.7em;text-align:center;font:900 1.22em/1 Arial;color:#ffab6c;padding:.44em .1em;appearance:textfield}
+#poseDeck input::-webkit-inner-spin-button{appearance:none}
+#poseDeck output{color:#dce5f1;font-size:.94em}
+#poseDeck label{white-space:nowrap}
+#poseDeck input[type=range]{accent-color:#ff772d;width:100%;padding:0}
+@media(max-height:534px),(max-width:740px){
+ #title{--deck:min(45vw,470px);--pad:2.6vw;--small:clamp(10.5px,1.48vw,14px)}
+ #title h1{font-size:min(7.1vw,10.2vh);margin:.12em 0 .18em}
+ #title .tag{margin-bottom:2.1vh}
+ #title .league{font-size:9px}
+ #title .opt{margin:.69vh 0;gap:.65vw}
+ #title .opt[data-k=m]{margin-bottom:1.65vh;row-gap:1.15vh}
+ #title .opt .sw{width:min(3.2vw,6.3vh)}
+ #title .opt[data-k=q]{margin-top:1.5vh}
+ #title #tin .opt button:not(.sw),#tin .row .sm{padding:.47em .3em}
+ #title .row{margin:1.6vh 0 4px}
+ #title #start{padding:.52em .27em}
+}
+@media(max-height:389px){#title .league{display:none}#title .tag{margin-bottom:1.7vh}#title .opt .sw{width:min(3.3vw,6.75vh)}#title #tin .opt button:not(.sw){padding:.36em .2em}}
+@media(max-width:590px){#title{--deck:49vw;--small:10px}#title #start{font-size:13px}#title #tin .opt{gap:4px}#title .opt .sw{width:3.45vw}}
+@media(orientation:portrait){#title{--deck:min(88vw,430px);--small:13px;--edge:6vw;justify-content:flex-end;background:linear-gradient(0deg,#060a11 40%,transparent 95%)}#title #tin{margin:auto 0 0;max-height:68%}#title #browsePoses{top:var(--st);bottom:auto}#title h1{font-size:12vw}#title .opt .sw{width:6vw}.posing #poseDeck{width:90vw;margin:auto 0 0}}
 </style>
 </head>
 <body>
@@ -158,8 +223,9 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <div class="btn" id="b3" aria-label="腳：衝刺、招式、貼防"><svg viewBox="0 0 100 100"><circle class="dk" cx="50" cy="50" r="46"/><path d="M42.1 5.4C45.3 5.5 55.1 4.2 61.2 5.6C67.2 7.0 73.6 10.0 78.5 13.8C83.4 17.7 87.8 23.2 90.7 28.7C93.5 34.3 95.2 41.0 95.5 47.2C95.8 53.4 94.7 60.2 92.6 66.0C90.4 71.9 86.8 77.7 82.5 82.2C78.2 86.7 72.5 90.8 66.7 93.2C60.9 95.7 53.9 97.0 47.5 96.8C41.2 96.6 34.2 94.9 28.5 92.0C22.8 89.1 17.2 84.5 13.3 79.5C9.3 74.4 6.3 68.0 4.7 61.8C3.2 55.6 3.0 48.6 4.0 42.3C5.0 36.0 7.5 29.5 11.0 24.1C14.4 18.7 19.3 13.5 24.7 9.9C30.1 6.3 36.8 3.5 43.2 2.5C49.7 1.4 60.0 3.4 63.3 3.5" fill="none" stroke="#fff" stroke-opacity=".86" stroke-width="3.400" stroke-linecap="round"/><g class="ic"><g transform="translate(0 -3.500)"><path d="M35.500 21.500C39.500 23.300 45 23 49.300 20.800L53.600 34.500C60 39.800 68.500 41.800 76.300 44.300C82 46.200 84.300 50.200 83.900 55.500L83.600 58.500H31.500C30.500 51 33 45.500 33.600 39C34.100 33 33.600 27 35.500 21.500Z" fill="#fff" stroke="#10131f" stroke-width="1.800" stroke-linejoin="round"/><path class="tc" d="M31.200 59.500H84.200C84.300 64.300 82 66.800 77.800 66.800H36.200C32.500 66.800 31 64.300 31.200 59.500Z" stroke="#10131f" stroke-width="1.600" stroke-linejoin="round"/><path class="tc" d="M36.200 44.500C45 50.500 56 53 67.500 52.300C58 57.200 43.500 56.700 35.300 51.500Z"/><path d="M50.500 38.500L56.800 34.500M55.800 41.800L61.500 37.800M61.800 44.300L66.800 40.600" stroke="#10131f" stroke-width="2.200" stroke-linecap="round" fill="none"/><path d="M10.500 33H26M6.500 45.500H24.500M12 58H26" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/></g></g></svg><span id="b3t">招式</span></div>
 </div>
 <div id="title" class="ov show"><div id="tin" class="scrollable">
+  <div class="league"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><circle cx="14" cy="14" r="13"/><g fill="none" stroke="#0c111b" stroke-width="1.9" transform="rotate(-28 14 14)"><path d="M14 0v28M0 14h28M4 4q12 10 0 20M24 4q-12 10 0 20"/></g></svg>FULL COURT</div>
   <h1>全場 <span>5v5</span> 籃球</h1>
-  <p class="tag">台北對高雄，NBA 規格全場五打五</p>
+  <p class="tag">台北 <b>VS</b> 高雄 <small>NBA 規格全場賽</small></p>
   <div class="opt" data-k="m"><label>模式</label><button data-v="game" class="on">單場比賽</button><button data-v="series">季後賽搶四</button><button data-v="three">三分大賽</button><button data-v="dunk">灌籃大賽</button><button data-v="practice">練習</button><button data-v="tutorial">教學</button></div>
   <div class="opt" data-k="c0"><label>我的球衣</label></div>
   <div class="opt" data-k="c1"><label>對手球衣</label></div>
@@ -173,6 +239,16 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <b>中距離出手</b>　帶球加速後鬆開搖桿，立刻按住籃球做急停跳投。慢速時往後拉是後仰。離框約 3～6 公尺，往籃框推半格再按籃球做高拋。鍵盤可往前跑時按住 F 再投。<br>
   <b>切入終結</b>　連點球鞋轉身後接投籃可上籃。能扣籃的球員在空檔直線衝刺，離框約 4～5 公尺按籃球用戰斧，約 3 公尺出手偏向雙手扣籃。<br>
   <b>運球招式</b>（快點球鞋，方向照螢幕）：不推搖桿＝換手運球 Crossover・左／右＝換手往那邊切・左下／右下＝胯下運球・正下＝背後運球・正上＝猶豫步・左上／右上＝後撤步・連點兩下＝轉身。上籃跳起來後按球鞋＝空中拉桿。離籃框 4.5 公尺內、不推搖桿點球鞋＝背打，再點一下＝夢幻腳步；背打時投籃＝勾射（搖桿往側邊）或轉身後仰。<br><b>進階腳步</b>：投籃假動作之後馬上往籃框推＋籃球＝跨一步上籃・接到球還沒運球時點一下球鞋＝試探步・上籃時搖桿往旁邊推＝歐洲步・背打時往籃框推＋籃球＝轉身切入・搶進攻籃板跳起來後再按一次籃球＝補籃。<br><b>發界外球</b>：按手掌，或直接點要傳的隊友（5 秒內）。<br><b>時間規則</b>：進攻 3 秒・防守 3 秒（技術犯規罰 1 球）・背身運球 5 秒・發球 5 秒・過半場 8 秒・進攻 24 秒・罰球 10 秒。左上「戰術」可換打法；右上 ❚❚ 可叫暫停、換人、看數據。<br><small>真人動作：CMU Graphics Lab Motion Capture Database、SkillMimic BallPlay-M（Apache 2.0）、JLPM22/MotionMatching（MIT）、Meshy 動作庫。球員模型：Meshy。木紋：Poly Haven（CC0）。</small></div>
+</div>
+<button id="browsePoses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="5" r="2.4"/><path d="M3 5l4 5h10l4-5M12 10v5m-6 6 6-6 6 6"/></svg>慶祝動作<span>10,000</span></button>
+<div id="poseDeck" class="scrollable">
+  <button id="poseExit">‹　回主畫面</button>
+  <h2>慶祝動作</h2>
+  <select id="posePlayer" aria-label="球員"></select>
+  <div><button id="posePrev" aria-label="上一個動作">❮</button><input type="number" id="poseIndex" min="1" max="10000" value="1" aria-label="動作編號"><span>/ 10,000</span><button id="poseNext" aria-label="下一個動作">❯</button></div>
+  <output id="poseInfo"></output>
+  <div><button id="poseShuffle">換一組</button><button id="poseZoom">上身特寫</button></div>
+  <div><label for="poseOrbit">視角</label><input type="range" id="poseOrbit" min="-180" max="180" value="0"></div>
 </div></div>
 <div id="brk" class="ov"><h2 id="brkTitle"></h2><div id="brkSub"></div><div id="brkStats" class="scrollable"></div><div class="row"><button class="big" id="brkBtn">繼續</button><button class="sm" id="brkBtn2" style="display:none">回主畫面</button></div></div>
 <div id="pause" class="ov"><h2>暫停</h2><button class="big" id="resume">繼續比賽</button><div class="g"><button class="sm" id="callTO">叫暫停</button><button class="sm" id="lineup">陣容與換人</button><button class="sm" id="boxBtn">比賽數據</button><button class="sm" id="mute">音效：開</button><button class="sm" id="setBtn2">設定</button><button class="sm" id="restart">重新開始</button><button class="sm" id="quit">回主畫面</button></div></div>

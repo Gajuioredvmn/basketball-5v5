@@ -153,6 +153,7 @@
       }
       b.sk.boneTexture.needsUpdate=true;u.uHem.value.copy(h).lerp(next.h,t);u.uSway.value.copy(s).lerp(next.s,t);
       u.uE.value.forEach((v,n)=>v.fromArray(face,n*4));u.uBall.value.set(...ball.position.toArray(),.12);
+      b.resolveSeams(ball.position);
     }
     const focus=f.center.clone().lerp(z.center,t),hi=mark.hang>=0;
     const rel=mark.release,near=hi?T.MathUtils.smoothstep(k,rel-53,rel-4)*(1-T.MathUtils.smoothstep(k,mark.drop,mark.drop+35)):0;

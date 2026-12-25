@@ -1,6 +1,6 @@
 // Constraints in the player's anatomical frame, in metres and radians.
 // Soft zones are tuned for the court rig. Keep the mocap inside each zone.
-import {B, clamp, qlog, qexp, qmul, qinvmul, qaxis, qrot, qnorm, qnlerp, qbetween} from './skel.js';
+import {B, clamp, smooth, qlog, qexp, qmul, qinvmul, qaxis, qrot, qnorm, qnlerp, qbetween} from './skel.js';
 
 const t=new Float64Array(32);
 const rad=Math.PI/180;
@@ -254,5 +254,119 @@ export function shiftWeight(anim,dt) {
     const w=j===1 ? .42 : j===2 ? .34 : .24;
     qexp(t,0,pitch*w,0,roll*w);
     qmul(b.L,4*j,t,0,b.L,4*j);
+  }
+}
+
+// The inertial blend can send the inside arm through the ribcage when a
+// player turns quickly. Sweep the actual final pose against the moving trunk.
+// A swing at the shoulder keeps both link lengths and the wrist axis intact.
+export function sweepSleeveless(actor,h,held){
+  const {P,D,c}=actor.body, k=c.H/2.14, s=(h?11:7)*3, sign=h?-1:1;
+  const x0=P[s],y0=P[s+1],z0=P[s+2];
+  // When a tightly folded arm turns back into the chest, the wrist is
+  // almost at the shoulder pivot. A shoulder swing alone has no leverage.
+  // Open the hinge in its existing plane, keeping the wrist orientation
+  // relative to the forearm and the lengths of both links unchanged.
+  let opened=false;
+  for(let n=0;n<8;n++){
+    const x=P[s+3]-x0,y=P[s+4]-y0,z=P[s+5]-z0;
+    const u=P[s+6]-P[s+3],v=P[s+7]-P[s+4],w=P[s+8]-P[s+5];
+    if(x*u+y*v+z*w>=-.012*k*k)break;
+    let near=.24;
+    for(let m=0;m<4;m++){
+      qrot(t,0,D,(s/3+2)*4,sign*(m*.055)*k,0,0);
+      for(let j=0;j<=9;j+=3){
+        const a=P[s+6]+t[0]-P[j],b=P[s+7]+t[1]-P[j+1],c=P[s+8]+t[2]-P[j+2];
+        const i=P[j+3]-P[j],l=P[j+4]-P[j+1],r=P[j+5]-P[j+2];
+        const f=clamp((a*i+b*l+c*r)/(i*i+l*l+r*r+1e-9));
+        near=Math.min(near,Math.hypot(a-f*i,b-f*l,c-f*r)/k+m*.011);
+      }
+    }
+    if(near>=.217)break;
+    const X=v*z-w*y,Y=w*x-u*z,Z=u*y-v*x,len=Math.hypot(X,Y,Z);
+    if(len<1e-6)break;
+    qaxis(t,0,X/len,Y/len,Z/len,Math.min(.127,(.217-near)*2.7));
+    for(let j=s/3+1;j<=s/3+2;j++)qmul(D,j*4,t,0,D,j*4);
+    child(actor.body,s/3+2);
+    opened=true;
+  }
+  if(P[s+4]>y0+.08*k && P[s+7]>y0)return opened;
+  const ax=(x0-P[9])/(.24*k),ay=(y0-P[10])/(.24*k),az=(z0-P[11])/(.24*k);
+  let best,dx,dy,dz,used=0;
+  function test(x,y,z,r,upper){
+    const X=x-x0,Y=y-y0,Z=z-z0;
+    for(let i=0;i<(upper?3:5);i++){
+      const j=(i<3?i:i===3?14:18)*3;
+      const ex=P[j+3]-P[j],ey=P[j+4]-P[j+1],ez=P[j+5]-P[j+2];
+      const a=x-P[j],b=y-P[j+1],c=z-P[j+2];
+      const f=clamp((a*ex+b*ey+c*ez)/(ex*ex+ey*ey+ez*ez+1e-8));
+      let nx=a-f*ex,ny=b-f*ey,nz=c-f*ez;
+      const rr=k*(r+(i<3?.227+.006*i:.185-.027*f));
+      const d2=nx*nx+ny*ny+nz*nz;
+      if(d2>rr*rr)continue;
+      const distance=Math.sqrt(d2),depth=rr-distance;
+      // A crossing behind the waist cannot choose the opposite side.
+      if(upper||distance<rr*.66){
+        const w=.16*k*(upper?1:1-smooth(.26,.66,distance/rr));
+        nx+=ax*w;ny+=ay*w;nz+=az*w;
+      }
+      const u=Y*nz-Z*ny,v=Z*nx-X*nz,w=X*ny-Y*nx;
+      const len=Math.hypot(u,v,w);
+      if(len<1e-6)continue;
+      const angle=depth/Math.max(.16*k,len/(Math.hypot(nx,ny,nz)||1));
+      if(angle>best){best=angle;dx=u/len;dy=v/len;dz=w/len}
+    }
+  }
+  for(let n=0;n<8;n++){
+    best=.0015;
+    for(let j=1;j<=5;j++){
+      const a=s+(j<=2?0:3),u=j===1?.58:j===2?1:(j-2)/3;
+      test(P[a]+u*(P[a+3]-P[a]),P[a+1]+u*(P[a+4]-P[a+1]),P[a+2]+u*(P[a+5]-P[a+2]),
+        j<3?(j===1?.079:.063):.069-.019*u,j<3);
+    }
+    for(let i=0;i<3;i++){
+      qrot(t,0,D,(s/3+2)*4,sign*(i?.164:.09)*k,-.014*k,(i-1)*.036*k);
+      test(P[s+6]+t[0],P[s+7]+t[1],P[s+8]+t[2],i?.029:.05,false);
+    }
+    const angle=Math.min(.18,best,(held?.68:.94)-used);
+    if(angle<=.0015)break;
+    actor.turnArm(h,dx*angle,dy*angle,dz*angle);used+=angle;
+  }
+  return opened || used>0;
+}
+
+// Keep an airborne calf on its own side of the other cuff. Rotate both
+// links around the hip, leaving the planted foot and flexion angle alone.
+export function clearCuffs(body,feet,dt){
+  const {P,D,c}=body, k=c.H/2.14;
+  for(let side=0;side<2;side++){
+    const hip=side?18:14,alt=side?14:18,F=feet[side],o=hip*3;
+    const ground=P[o+7]-c.jp[o+7];
+    const free=F.lock?0:smooth(.015,.119,ground/k);
+    let pressure=0;
+    for(let i=0;i<4;i++){
+      const a=o+3,u=i*.21;
+      for(let j=0;j<4;j++){
+        const b=alt*3+3,v=(j-1)*.21;
+        let dd=0;
+        for(let d=0;d<3;d++){
+          const x=P[a+d]+(P[a+d+3]-P[a+d])*u;
+          const y=P[b+d]+(P[b+d+(v<0?-3:3)]-P[b+d])*Math.abs(v);
+          dd+=(x-y)**2;
+        }
+        pressure=Math.max(pressure, (.229-.033*(i+j)/4-Math.sqrt(dd)/k)/(.39+u*.40));
+      }
+    }
+    const prev=F.cuffTurn||0;
+    F.cuffTurn=free*clamp(Math.max(.98*pressure,prev*Math.exp(-17*dt)),0,.27);
+    if(F.cuffTurn<.0001)continue;
+    const dx=P[o]-P[3*alt],dz=P[o+2]-P[3*alt+2];
+    const inv=1/(Math.hypot(dx,dz)||1);
+    qaxis(t,0,-dz*inv,0,dx*inv,F.cuffTurn);
+    for(let j=hip;j<hip+2;j++){
+      qmul(D,j*4,t,0,D,j*4);
+      child(body,j+1);
+    }
+    child(body,hip+3);
   }
 }

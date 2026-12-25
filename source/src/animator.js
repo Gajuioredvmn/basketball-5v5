@@ -1,4 +1,5 @@
-import {shareLean, shiftWeight, legState, finishLeg} from './body-motion.js';
+import {articulate} from './expression-motion.js';
+import {shareLean, shiftWeight, legState, finishLeg, clearCuffs} from './body-motion.js';
 // 角色動作核心：模擬移動 → 動作匹配 → 慣性銜接 → 腳鎖地（IK）
 import { NB, B, PARENT, LEG, clamp, lerp, smooth, wrap, damp, qmul, qmulinv, qrot, qnlerp, qnorm, qlog, qexp, qbetween, qaxis } from './skel.js';
 import { FEAT } from './mocap.js';
@@ -119,6 +120,7 @@ export class Animator {
         const F=this.feet[h];
         lift=Math.max(lift,finishLeg(this.b,h,F.motion || (F.motion=legState()),dt,F.track));
       }
+      clearCuffs(this.b,this.feet,dt);
       if(lift>0 && !this.pin){
         this.b.root[1]+=lift;
         for(let i=1;i<NB*3;i+=3)this.b.P[i]+=lift;
@@ -177,6 +179,7 @@ export class Animator {
     for (let i = 0; i < NB * 3; i++) { const j = rv[i] + ro[i] * y; ro[i] = e * (ro[i] + j * dt); rv[i] = e * (rv[i] - j * y * dt); } for (let i = 0; i < 3; i++) { const yy = i === 1 ? y : 2.7726 / Math.max(this.hl, MM.hh) / 2, ee = i === 1 ? e : Math.exp(-yy * dt), j = hv[i] + ho[i] * yy; ho[i] = ee * (ho[i] + j * dt); hv[i] = ee * (hv[i] - j * yy * dt); }
     for (let i = 0; i < NB; i++) { qexp(T, 0, ro[i*3], ro[i*3+1], ro[i*3+2]); qmul(L, i*4, T, 0, a.L, i*4); }
     T[4] = 0; T[5] = Math.sin(r.yaw / 2); T[6] = 0; T[7] = Math.cos(r.yaw / 2); T[0] = L[0]; T[1] = L[1]; T[2] = L[2]; T[3] = L[3]; qmul(L, 0, T, 4, T, 0); this.stepOverlay(dt); if (this.ov && this.ov.w > .001) this.applyOverlay(); const X = this.extra; if (X) for (let i = 1; i <= 3; i++) { qexp(T, 0, (X.p || 0) / 3, (X.y || 0) / 3, (X.r || 0) / 3); T[4] = L[i*4]; T[5] = L[i*4+1]; T[6] = L[i*4+2]; T[7] = L[i*4+3]; qmul(L, i*4, T, 4, T, 0); } const OV = this.over; if (OV) { OV.w = clamp(OV.w + (OV.out ? -dt / OV.outT : dt / OV.inT)); if (OV.w <= 0 && OV.out) this.over = null; else { const w = OV.w * OV.w * (3 - 2 * OV.w); for (let i = 0; i < NB; i++) if (w > .999) { L[i*4] = OV.L[i*4]; L[i*4+1] = OV.L[i*4+1]; L[i*4+2] = OV.L[i*4+2]; L[i*4+3] = OV.L[i*4+3]; } else qnlerp(L, i*4, L, i*4, OV.L, i*4, w); } }
+    articulate(this,dt);
     const c = Math.cos(r.yaw), s = Math.sin(r.yaw), hx = (a.h[0] + ho[0]) * k, hz = (a.h[2] + ho[2]) * k; b.root[0] = r.x + c * hx + s * hz; b.root[2] = r.z - s * hx + c * hz; b.root[1] = (a.h[1] + ho[1]) * k + (b.c.ankleY - .145 * k) + this.lift - this.drop + (this.yo || 0) + (this.hipC || 0) + this.sinkY(dt); if (this.hipY || this.hipC) this.hipC = lerp(this.hipY || 0, this.hipC || 0, this.hipSnap ? 0 : damp(.1, dt)); if (this.yo) { this.yo *= damp(.09, dt); if (Math.abs(this.yo) < .002) this.yo = 0; } const F = this.fall; if (F) { F.t += dt; const y = F.y - 4.905 * F.t * F.t; if (F.t >= F.T || !this.act) { this.yo = F.y - 4.905 * F.T * F.T - (b.root[1] - (this.yo || 0)); b.root[1] += this.yo; this.fall = null; } else b.root[1] = y; } if (this.pin) { b.root[0] = this.pin.x; b.root[1] = this.pin.y; b.root[2] = this.pin.z; } if(b.c.build?.parts && !this.pin){shiftWeight(this,dt);shareLean(L);} b.fk(); if (this.pinFn) { this.pinFn(b); b.fk(); }
   }
   sinkY(dt) { let y = this.imp || 0, v = this.impV || 0; if (!y && !v) return 0; if (this.air || this.airH > 0) { this.imp = this.impV = 0; return 0; } const n = Math.max(1, Math.ceil(dt / .009)), h = dt / n; for (let i = 0; i < n; i++) { v += (-121 * y - 14.3 * v) * h; y += v * h; } if (Math.abs(y) < .001 && Math.abs(v) < .01) y = v = 0; this.imp = y; this.impV = v; return y * this.k; }

@@ -92,7 +92,7 @@ float shrug(const float* M,int side){
     float u=clamp((dot-.025f)/.405f,0.f,1.f);
     return u*u*(3-2*u);
 }
-void deform(float*M,int first,const signed char*c){
+template<class T> void deform(float*M,int first,const T*c){
     const float*l=M+832;
     float lift[2]={shrug(M,0),shrug(M,1)};
     float bend[2]={flex(M+14*16),flex(M+18*16)};
@@ -113,7 +113,7 @@ void deform(float*M,int first,const signed char*c){
         }
         if(c&&i>=first){
             auto o=c+(i-first)*3;
-            pt=pt+V{float(o[0]),float(o[1]),float(o[2])}*.0005f;
+            pt=pt+V{float(o[0]),float(o[1]),float(o[2])}*(sizeof(T)==1?.0005f:1.f/32767);
         }
         if(playerScale && v.p.y>1.3054f*playerScale && abs(v.p.x)<.4708f*playerScale){
             auto m=M+48;

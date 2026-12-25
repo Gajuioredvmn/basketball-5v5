@@ -1,4 +1,5 @@
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
+import { resolve } from './seams.js';
 import { Fabric } from './fabric.js';
 import { PORTRAIT } from './portrait.js';
 import { fitAthlete } from './proportions.js';
@@ -176,6 +177,7 @@ export async function loadChar(base, n, get) {
 const VP = `#include <common>
 #ifdef ATELIER
 attribute vec3 aFabric;
+attribute vec3 aContact;
 #endif
 #ifdef KIT
 attribute vec4 aPattern;
@@ -288,6 +290,9 @@ export function charMaterial(c, o = {}) {
           float push = clamp(uBall.w - d, 0., .018) * smoothstep(.035, .085, d);
           transformed += delta * (push / max(.001, d));
         }
+      #endif
+      #ifdef ATELIER
+        transformed += aContact;
       #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', FP + (fu ? FACE_FRAG + PORTRAIT : '') + (o.cut ? '\nuniform float uCut;' : '') + (o.nk ? '\nuniform vec3 uNk;' : '') + (o.legs ? '\nuniform float uLegY; uniform vec3 uLegC;' : '')).replace('#include <map_fragment>', `${fu ? FACE_UV : '#include <map_fragment>'}
       // 遮罩的紅（布料）、藍（滾邊）在領口、袖口附近存的是「離邊緣多遠」的斜坡：0.5 就是邊緣。用 0.5 當門檻、照畫面上一個像素的變化量做抗鋸齒，邊緣在貼圖很粗的地方（腋下）也是平滑的線
@@ -431,7 +436,8 @@ export class Body {
       const cloth=this.cloth=new Fabric(c.geo0.attributes,c.geo0.index.array,c.jp,c.H);
       const attr=this.clothAttr=new THREE.BufferAttribute(new Int16Array(c.geo0.attributes.position.count*3),3,true);
       attr.setUsage(THREE.DynamicDrawUsage);
-      for(const g of [c.geo0,c.geo1])g.setAttribute('aFabric',attr);
+      this.contactAttr=new THREE.BufferAttribute(new Int16Array(attr.array.length),3,true).setUsage(THREE.DynamicDrawUsage);
+      for(const g of [c.geo0,c.geo1])g.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
       this.clothKit=new Float32Array(5);this.clothBall=new Float32Array(3);
     }
     this.m0 = mk(c.geo0); this.m1 = mk(c.geo1); this.m1.visible = false; this.group.add(this.m0, this.m1);
@@ -445,8 +451,11 @@ export class Body {
     const out=cloth.step(this.sk.data,kit,ball.toArray(this.clothBall),dt);
     const start=3*cloth.first, a=clothAttr.array;
     for(let i=0;i<out.length;i++)a[start+i]=Math.round(out[i]*32767);
-    if(upload)this.uploadFabric();
+    if(upload){this.uploadFabric();this.resolveSeams(ball)}
     return a.subarray(start);
+  }
+  resolveSeams(ball){
+    if(this.cloth)resolve(this,ball);
   }
   uploadFabric(){
     const a=this.clothAttr;
@@ -481,7 +490,7 @@ export class Body {
       qinvmul(T, 0, D, fo*4, D, ha*4); let a = 2 * Math.atan2(T[0], T[3]); if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; qaxis(T, 4, 1, 0, 0, a * .55); qmul(D, tw*4, D, fo*4, T, 4);
       qrot(T, 0, D, fo*4, off[tw*3], off[tw*3+1], off[tw*3+2]); P[tw*3] = P[fo*3] + T[0]; P[tw*3+1] = P[fo*3+1] + T[1]; P[tw*3+2] = P[fo*3+2] + T[2];
       for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) { const k = 24 + h * 10 + i * 2 + j, p = j ? k - 1 : ha;
-        if (i === 0) { if (!j) qexp(T, 4, f[0], f[1] * sg, -f[2] * sg); else qexp(T, 4, 0, f[3] * .8 * sg, -f[3] * .5 * sg); } else if (!j) qexp(T, 4, 0, (1.5 - i + .7) * f[12] * sg * -1, -f[3 + i] * sg); else qexp(T, 4, 0, 0, -f[7 + i] * sg);
+        if (i === 0) { if (!j) qexp(T, 4, f[0], f[1] * sg, -f[2] * sg); else qexp(T, 4, 0, f[3] * .8 * sg, -f[3] * .5 * sg); } else if (!j) qexp(T, 4, 0, ((i - 2.2) * f[12] + (i === 2 ? 0 : f[i === 1 ? 13 : 11+i])) * sg, -f[3 + i] * sg); else qexp(T, 4, 0, 0, -f[7 + i] * sg);
         qmul(D, k*4, D, p*4, T, 4); qrot(T, 0, D, p*4, off[k*3], off[k*3+1], off[k*3+2]); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; } }
     for (let k = 0; k < NX; k++) { qmul(T, 0, D, k*4, Ai, k*4); const x = T[0], y = T[1], z = T[2], w = T[3], x2 = x+x, y2 = y+y, z2 = z+z, xx = x*x2, xy = x*y2, xz = x*z2, yy = y*y2, yz = y*z2, zz = z*z2, wx = w*x2, wy = w*y2, wz = w*z2, o = k * 16, jx = jp[k*3], jy = jp[k*3+1], jz = jp[k*3+2];
       const a = 1-(yy+zz), b = xy+wz, c = xz-wy, d = xy-wz, e = 1-(xx+zz), f = yz+wx, g = xz+wy, h = yz-wx, i = 1-(xx+yy); M[o] = a; M[o+1] = b; M[o+2] = c; M[o+4] = d; M[o+5] = e; M[o+6] = f; M[o+8] = g; M[o+9] = h; M[o+10] = i;
