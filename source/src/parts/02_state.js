@@ -18,6 +18,9 @@ function attach(p) {
   const c = CH[p.model]; if (!c || p.A) return; const j = jerseyOf(p); p.numTex = numberTexture(null, CITY[p.team], p.en, p.num, j.num, j.edge);
   const m = charMaterial(c, { pri: 0xffffff, trim: 0xffffff, num: p.numTex }); m.userData.u.uPri.value.copy(j.pri); m.userData.u.uTrim.value.copy(j.trim); m.envMapIntensity = 1; p.fc = FACEOF[p.team][p.num]; p.face = new Face(m, p.num);
   p.A = new Actor(db, c, m, sets, p.num + p.team * 50); p.A.body.group.visible = false; scene.add(p.A.body.group); if (p.lefty) p.A.hand = 0; p.A.ev = (k, a, b) => ballEvent(p, k, a, b); p.reach = c.jp[BN.LArm * 3 + 1] + p.A.aA + p.A.aB + .10 * p.A.k + .06; p.A.an.place(p.pos.x, p.pos.z, p.facing);
+  // 依實際摸高和助跑彈跳判定。後衛須在空檔全速切入才夠得著。
+  p.runLift = Math.min(1.055, .945*p.jmp + .084*smooth(2.5,2.14,p.reach));
+  p.canDunk = RIM_H+.155-p.reach <= p.runLift;
 }
 function ballEvent(p, k, a) { if (S.phase === 'title') return; if (k === 'bounce') { sfx.dribble(p === ctrl ? 0.8 : 0.42); stage.dust && stage.dust(a); } }
 function setPos(p, x, z, yaw) { p.pos.set(x, 0, z); p.vel.set(0, 0, 0); if (yaw != null) p.facing = yaw; if (p.A) p.A.an.place(x, z, p.facing); }

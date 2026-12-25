@@ -21,7 +21,7 @@ function cineStep(dt) {
     // 在持球手伸展、球已經高過籃圈的下壓階段定格。掛框是下一個動作。
     const dk = p.dunk, r = dk && dk.rim;
     if (p.action === 'dunk' && r && ball.holder === p && p.A.fixU >= .75 &&
-        ball.pos.y >= RIM_H + BALL_R && hyp(ball.pos.x-r.x,ball.pos.z-r.z) < RIM_R && extendedArms(p)) {
+        ball.pos.y >= RIM_H + BALL_R && hyp(ball.pos.x-r.x,ball.pos.z-r.z) < .194 && extendedArms(p)) {
       frameDunk(p);
        C.st = 'ink1'; C.t = 0; S.slowmo = 0; S.shake = 0; p.face && p.face.play(C.fx = pick(['roar', 'roar', 'roar', 'scream', 'yell']), 2.2, 9, 0.001); sfx.ink(); sfx.hush(0.75); buzz(90); C.need = 1; return 0; } if (!ok || p.action === 'hang' || C.t > 1.6) { cineEnd(); return dt; } return dt * 0.45; }
   if (C.st === 'ink1') { if (C.t > (C.full ? 0.50 : 0.36)) { C.t = 0; if (C.full) { C.st = 'ink2'; C.need = 2; } else { C.st = 'back'; sfx.hush(0); sfx.cheer(1); } } return 0; }
@@ -48,6 +48,12 @@ function extendedArms(p) {
 // 沿著扣球方向的側面構圖。比較投影後的前臂長度、頭與網的間隔，避免手肘指向鏡頭。
 function frameDunk(p) {
   const {rim,dir,hand,two} = p.dunk, P = p.A.body.P;
+  if (two && p.A.body.c.build?.parts && !params.has('originalCam')) {
+    const y=p.A.an.root.yaw-1.84;
+    CIN.shot = {k:'finish',x:rim.x+Math.sin(y)*3.45, y:5.99,z:rim.z+Math.cos(y)*3.45};
+    CIN.sway=-1; CIN.look=null;
+    return;
+  }
   const pos = k => V3().fromArray(P, k*3);
   const head = pos(BN.Head), v = head.clone().sub(rim); v.y = 0;
   if (v.length() < .18) v.copy(dir);
@@ -97,8 +103,13 @@ function cineCam() {
 // 臉部特寫：在胸口前方挑一個沒被手臂擋住的角度；頭轉過來對著鏡頭大吼（只有這張畫會這樣，畫完馬上還原）
 function faceCam(p) {
   const C = CIN, D_ = p.A.body.D, P = p.A.body.P, h = BN.Head, o = BN.UpperChest * 4; headOf(p, _hd);
+  const hu=p.A.body.c.build?.parts && p.dunk?.two && !params.has('originalCam');
+  if(hu) {
+    C.fc=[p.A.an.root.yaw-.177,-.425,-.177];
+    C.fs=1;
+  }
   if (!C.fc) { _in.set(0, 0, 1).applyQuaternion(_q0.set(D_[o], D_[o + 1], D_[o + 2], D_[o + 3])); const y0 = Math.atan2(_in.x, _in.z); let bs = -1e9; for (const az of [0.45, -0.45, 0.25, -0.25, 0.7, -0.7, 0, 1.0, -1.0, 1.35, -1.35]) for (const el of [-0.12, -0.30, 0.05, 0.22]) { const y = y0 + az; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); let c = 9; for (const [a, b] of [[BN.LArm, BN.LForeArm], [BN.LForeArm, BN.LHand], [BN.RArm, BN.RForeArm], [BN.RForeArm, BN.RHand]]) for (let u = 0; u <= 1.25; u += 0.25) { const x = lerp(P[a * 3], P[b * 3], u) - _hd.x, yy = lerp(P[a * 3 + 1], P[b * 3 + 1], u) - _hd.y, z = lerp(P[a * 3 + 2], P[b * 3 + 2], u) - _hd.z, t = x * _in.x + yy * _in.y + z * _in.z; if (t > 0.0 && t < 1.1) c = Math.min(c, hyp(x - _in.x * t, yy - _in.y * t, z - _in.z * t) / (0.3 + 0.7 * (1 - t / 1.78))); } const s = Math.min(c, 0.32) * 7 - Math.abs(Math.abs(az) - 0.4) * 0.5 - Math.abs(el + 0.12) * 0.7 + (az * C.sway > 0 ? 0.04 : 0); if (s > bs) { bs = s; C.fc = [y, el, az]; } } C.fs = Math.sign(C.fc[2]) || 1; }
-  const [y, el] = C.fc, u = C.t / 0.48, d = lerp(1.85, 1.71, u), sd = C.fs; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); _in2.set(_in.z, 0, -_in.x).normalize(); camera.position.set(_hd.x + _in.x * d, _hd.y + _in.y * d, _hd.z + _in.z * d); camera.up.set(_in2.x * 0.16 * sd, 1, _in2.z * 0.16 * sd).normalize(); camera.lookAt(_in3.set(_hd.x, _hd.y - .046, _hd.z)); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); setFov(.39, d, p.dunk?.two ? .56 : .51); CAM.cut = true;
+  const [y, el] = C.fc, u = C.t / 0.48, d = lerp(1.85, 1.71, u), sd = C.fs; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); _in2.set(_in.z, 0, -_in.x).normalize(); camera.position.set(_hd.x + _in.x * d, _hd.y + _in.y * d, _hd.z + _in.z * d); camera.up.set(_in2.x * 0.16 * sd, 1, _in2.z * 0.16 * sd).normalize(); camera.lookAt(_in3.set(_hd.x, _hd.y - (hu ? .012 : .046), _hd.z)); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); setFov(.39, d, hu ? .63 : p.dunk?.two ? .56 : .51); CAM.cut = true;
 }
 // 頭轉向鏡頭（留 20 度左右的側臉）：回傳還原用的函式
 const _m0 = new THREE.Matrix4();

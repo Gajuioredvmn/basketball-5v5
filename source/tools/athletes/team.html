@@ -1,0 +1,49 @@
+<style>
+body> :not(#filmroom){display:none!important}
+#filmroom{font:15px/1.4 system-ui,"Noto Sans TC",sans-serif;position:fixed;inset:0;display:flex;flex-direction:column;background:#101720;color:#fafafa;letter-spacing:.015em;user-select:none}
+#filmroom *{box-sizing:border-box}
+#filmroom header,#filmroom footer,#toolsFilm,#filmSeek,#filmPoint{display:flex;align-items:center;justify-content:center;gap:12px}
+#filmroom header,#filmroom footer{padding:15px clamp(12px,4vw,80px);background:#101720;flex-wrap:wrap}
+#filmroom header{justify-content:space-between;border-bottom:1px solid #344050}
+#filmroom b{font-weight:750;font-size:19px;letter-spacing:.08em}
+#filmroom b i{color:#ffbc50;font-weight:950;margin-right:9px;letter-spacing:-.07em}
+#filmroom small{font-size:12px;letter-spacing:.07em;color:#acbbce}
+#filmroom select,#filmroom button{font:inherit;line-height:1.25;appearance:auto;color:#f7f9fd;background:#222e3c;padding:9px 13px;margin:0;border:1px solid #374557;box-shadow:none;border-radius:7px;cursor:pointer;outline-offset:3px;touch-action:manipulation}
+#filmroom button:hover,#filmroom select:hover{border-color:#eaeef7}
+#filmroom button.active,#filmroom #filmPlay{background:#ffbe56;color:#171d26;border-color:transparent;font-weight:750}
+#filmroom #filmSeek{width:min(100%,1200px)}
+#filmroom footer{border-top:1px solid #344050;gap:14px;padding-bottom:max(env(safe-area-inset-bottom),15px)}
+#filmroom #filmStore{position:relative;flex:1;min-height:55px;overflow:hidden}
+#filmStore canvas{width:100%!important;height:100%!important;touch-action:none;position:absolute;inset:0;display:block}
+#filmroom #filmName,#filmroom #filmLabel{position:absolute;top:6%;pointer-events:none;left:4%;color:white;display:grid;gap:5px;font-size:16px;text-shadow:0 1px 6px #0f172d80}
+#filmroom #filmLabel{left:auto;right:4%;text-align:right;color:#ffcb79;letter-spacing:.08em;font-size:14px}
+#filmroom #filmName strong{font-size:clamp(24px,3vw,44px);font-weight:800;line-height:1.12}
+#filmroom #filmName span{color:#dbe7f8;font-weight:550}
+#filmroom #filmName i{font-size:13px;font-style:normal;color:#b2c2d9}
+#filmroom #filmProgress{flex:1;min-width:55px;cursor:pointer;accent-color:#ffc163;touch-action:none}
+#filmroom output{font-variant-numeric:tabular-nums;font-size:14px;color:#dce3eb;min-width:74px}
+#filmroom #filmLoading{position:absolute;inset:0;display:grid;place-content:center;gap:8px;text-align:center;background:#121e2b;z-index:6;color:#ffbf57}
+#filmroom #filmLoading[hidden]{display:none}
+@media(max-width:810px){
+ #filmroom header,#filmroom footer,#toolsFilm,#filmPoint,#filmSeek{gap:6px}
+ #filmroom header,#filmroom footer{padding:10px}
+ #filmroom header small,#filmroom #filmName i{display:none}
+ #filmroom button,#filmroom select{font-size:13px;padding:8px}
+ #filmPoint{width:100%;flex-wrap:wrap}
+ #filmroom #filmName,#filmroom #filmLabel{top:4%;font-size:13px}
+ #filmroom #filmName span{font-size:12px}
+ #filmroom #filmName strong{font-size:22px}
+ #filmroom #filmName{gap:2px}
+ #toolsFilm{width:100%}
+ #toolsFilm select{min-width:0;flex:1}
+ #filmroom b{display:none}
+}
+@media(max-height:520px){#filmroom header,#filmroom footer{padding:5px}#filmroom #filmName i,#filmroom header small,#filmroom b{display:none}#filmroom #filmSeek{width:51%}#filmroom #filmPoint{width:auto}#toolsFilm{width:100%;justify-content:center}#filmroom select,#filmroom button{font-size:12px;padding:5px 7px}}
+</style>
+<div id="filmroom">
+<header><b><i>5v5</i>動作室</b><div id="toolsFilm"><select aria-label="球員" id="filmWho"></select><select aria-label="動作" id="filmMove"></select><button id="filmNext">下一招</button></div><small>拖曳旋轉　滾輪縮放</small></header>
+<div id="filmStore"><div id="filmName"><strong></strong><span></span><i></i></div><div id="filmLabel"></div></div>
+<footer><div id="filmSeek"><button id="filmPlay">播放</button><button id="filmPrev" aria-label="上一格">‹</button><input type="range" min="0" id="filmProgress" aria-label="動作格"><button id="filmAfter" aria-label="下一格">›</button><output></output><select id="filmRate" aria-label="播放速度"><option value="1">1×</option><option value=".5" selected>0.5×</option><option value=".25">0.25×</option></select></div>
+<div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
+<div id="filmLoading"><b>5v5　動作室</b><div>載入兩隊球員…</div></div>
+</div>

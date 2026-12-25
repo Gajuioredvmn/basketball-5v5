@@ -104,10 +104,10 @@ function defenseSpot(p) {
     const bp = h ? h.pos : ball.pos;
     // 外線射手只放半步，弱側長人才縮進禁區。
     const shooter = isThreeSpot(man.pos.x, man.pos.z, man.team) && man.three >= .95;
-    const sag = shooter ? .14 : .24;
+    const sag = shooter ? .105 : .205;
     x = man.pos.x + (bx - man.pos.x) * sag; z = man.pos.z * (1 - sag);
     const tb = hyp(bp.x - x, bp.z - z) || 1;
-    const help = Math.min(shooter ? .65 : 1.05, tb * .15);
+    const help = Math.min(shooter ? .48 : .87, tb * .13);
     x += (bp.x - x) / tb * help; z += (bp.z - z) / tb * help;
     // 無球側若有隊友即將補到同一點，往自己的對位靠回，讓出協防路線。
     if (S.fc && h && h.team !== p.team) {
@@ -126,6 +126,22 @@ function defenseSpot(p) {
       const lane = toRim(h), side = Math.sign((p.pos.z-h.pos.z)*lane.x - (p.pos.x-h.pos.x)*lane.z) || 1;
       x = h.pos.x + lane.x*.87 - lane.z*side*1.15; z = h.pos.z + lane.z*.87 + lane.x*side*1.15;
     }
+    // The second line stays in its passing lane. Do not send a third
+    // defender into a double-team or pull the on-ball defender away.
+    if (h && S.fc && h.team!==p.team && p!==helper(h)) {
+      let sx=0,sz=0;
+      for(const q of teams[p.team]){
+        if(q===p || !solid(q) || downed(q))continue;
+        const dx=x-q.pos.x-.18*q.vel.x,dz=z-q.pos.z-.18*q.vel.z;
+        const dist=hyp(dx,dz),w=1-smooth(.95,2.55,dist);
+        const tangent=(-toB.z*dx+toB.x*dz)/(dist||1);
+        const sign=Math.abs(tangent)>.16?Math.sign(tangent):Math.sign(p.idx-q.idx);
+        sx-=toB.z*w*sign;sz+=toB.x*w*sign;
+      }
+      const gain=Math.min(.60,.72/(hyp(sx,sz)||1));
+      x=clamp(x+sx*gain,-HX+.48,HX-.48);
+      z=clamp(z+sz*gain,-HZ+.48,HZ-.48);
+    }
     // 輪轉：有人去協防時，離得最近的隊友補到協防者原本盯的人和籃框之間
     const hs = S.helpRot && S.helpRot[p.team];
     if (hs && hs.rot === p) { const m = hs.man; x = m.pos.x + (bx - m.pos.x) * 0.4; z = m.pos.z * 0.6; }
@@ -137,7 +153,7 @@ function defenseSpot(p) {
 }
 function helper(h) {
   let best = null, bd = 1e9;
-  for (const q of teams[1 - h.team]) { if (q === guardOf(h)) continue; const d = hyp(q.pos.x - h.pos.x, q.pos.z - h.pos.z); if (d < bd) { bd = d; best = q; } }
+  for (const q of teams[1 - h.team]) { if (q === guardOf(h) || downed(q) || !solid(q)) continue; const d = hyp(q.pos.x + .16*q.vel.x - h.pos.x, q.pos.z + .16*q.vel.z - h.pos.z); if (d < bd) { bd = d; best = q; } }
   return best;
 }
 function predictLanding() {

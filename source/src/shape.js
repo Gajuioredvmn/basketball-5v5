@@ -28,7 +28,7 @@ export function buildShape(c, geo) {
       hull.add(v);
     }
     const first = 24 + h*10, surface = by[hb].concat(...by.slice(first, first+10));
-    return { py, fg, hull: [...hull], surface }; });
+    return { py, fg, hull: [...hull], surface, forearm: by[hb-1].concat(by[22+h]) }; });
   return { segs, hand };
 }
 // 點（半徑 R 的球）插進身體多深：把點往外推，回傳推了多少。idx＝檢查哪幾段；flat＝只往水平推

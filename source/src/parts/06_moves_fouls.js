@@ -30,7 +30,7 @@ function userMove(p, dt) {
   p.tapT = (p.tapT || 0) - dt;
   p.spinQ = (p.spinQ || 0) - dt;
   // 兩下可能橫跨第一拍的起步、飛球和收球，第二下記到下一個適合轉身的接觸點。
-  if (inp.b4Down && p.tapT > 0 && (p.mv || p.pre || p.queue?.move || p.drib && !p.action)) p.spinQ = .5;
+  if (inp.b4Down && p.tapT > 0 && (p.mv || p.pre || p.queue?.move || p.drib && !p.action)) p.spinQ = .75;
   if (p.spinQ > 0) {
     if (p.A.bl.fly || airborne(p) || (p.action && p.action !== 'move')) return;
     if (p.mv?.kind === 'spin') { p.spinQ = 0; return; }

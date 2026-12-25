@@ -111,7 +111,11 @@ function stepBall(dt) {
   ball.rimT -= dt; ball.boardT -= dt;
   if (ball.state === 'held') { ball.lastH = ball.holder; ball.freeT = 0; const b = ball.holder.A.bl; ball.pos.set(b.x, b.y, b.z); ball.vel.set(b.vx || 0, b.vy || 0, b.vz || 0); if (ball.holder.pathRel) { ball.holder.pathRel = false; if (!ball.holder.released) releaseShot(ball.holder); } return; }
   if (ball.state === 'toss' && ball.pos.y < 1.75 && ball.vel.y <= 0) { ball.vel.set(0, 0, 0); return; }
-  ball.freeT = (ball.freeT || 0) + dt; const n = 4, h = dt / n, free = (ball.state === 'dead' || ball.state === 'loose') && (!S.rb || S.rb.st === 'loose') && !(S.pr && S.pr.ret);
+  // Practice retains the shot for its shot chart even after a make. Once the
+  // pilot clears the rim, the returning ball must still hit his swinging body.
+  const madePilotDunk = S.phase === 'practice' && ball.state === 'shot' &&
+    ball.shot?.kind === 'dunk' && S.pr.counted === ball.shot && ball.shot.shooter?.A?.body.c.build?.parts;
+  ball.freeT = (ball.freeT || 0) + dt; const n = 4, h = dt / n, free = (madePilotDunk || ball.state === 'dead' || ball.state === 'loose') && (!S.rb || S.rb.st === 'loose') && !(S.pr && S.pr.ret);
   for (let i = 0; i < n; i++) {
     ball.prevY = ball.pos.y; ball.vel.y -= G * h; ball.pos.addScaledVector(ball.vel, h); collideRims(); if (free && !window.NOBB) collideBodies();
     if (ball.prevY >= RIM_H && ball.pos.y < RIM_H && ball.vel.y < 0) for (const s of [-1, 1]) if (hyp(ball.pos.x - s * BASKET_X, ball.pos.z) < RIM_R - 0.035) scored(s);

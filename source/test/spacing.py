@@ -14,6 +14,7 @@ MEASURE = r"""([seconds, seed]) => {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
   let n = 0;
+  const limbs=new Map(), catches={count:0,frames:0,peak:0,change:0};
   const avg = [0,0], cl = [0,0], pack = [0,0], act = {}, mov = {}, last = new Map();
   for (let i = 0; i < seconds * 60; i++) {
     g.tick(1);
@@ -22,6 +23,24 @@ MEASURE = r"""([seconds, seed]) => {
     if (S.phase !== 'live') continue;
     for (const p of g.players) {
       const {goal, act: action} = p.A.an;
+      const J=p.A.body.P, lastPose=limbs.get(p);
+      const wrists=[27,28,29,39,40,41].map(k=>J[k]-J[k%3]);
+      const speed=lastPose?.frame===i-1?wrists.map((v,k)=>v-lastPose.wrists[k]):null;
+      const recv=p.A.receiveT>0;
+      if(recv && !lastPose?.recv)catches.count++;
+      if(recv && speed && lastPose?.speed && lastPose.frame===i-1){
+        catches.frames++;
+        for(const h of [0,3]){
+          const norm=t=>Math.hypot(...t.slice(h,h+3));
+          catches.peak=Math.max(catches.peak,norm(speed));
+          const change=norm(speed.map((v,k)=>v-lastPose.speed[k]));
+          if(change>catches.change){
+            catches.change=change;
+            catches.worst={frame:i,number:p.num,previous:norm(lastPose.speed),current:norm(speed),first:!lastPose.recv};
+          }
+        }
+      }
+      limbs.set(p,{wrists,speed,recv,frame:i});
       if (![goal.vx, goal.vz, p.pos.x, p.pos.z, p.vel.x, p.vel.z].every(Number.isFinite)) {
         throw Error('Invalid movement at frame ' + i + ' #' + p.num);
       }
@@ -54,7 +73,7 @@ MEASURE = r"""([seconds, seed]) => {
   }
   if (!n) throw Error('No live frontcourt possessions');
   return {n, avg:avg.map(x=>x/n), cl:cl.map(x=>x/n), pack:pack.map(x=>x/n),
-          act, mov, score:S.score, nan:window.__nanIK || 0};
+          act, mov, catches, score:S.score, nan:window.__nanIK || 0};
 }"""
 
 

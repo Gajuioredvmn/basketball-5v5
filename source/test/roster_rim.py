@@ -1,0 +1,45 @@
+"""Evaluate both power finishes per player with the live skin and moving rim."""
+from rim_contact import SCRIPT
+from play import G
+import asyncio,sys,json
+
+TEST=(SCRIPT.replace('([hz,angle,style]) => { const n=150;', '([n,clip,hz,angle,style,side]) => {')
+ .replace('g.startPractice(false);','g.startPractice(false);g.S.attack=[side,-side];')
+ .replace('delete p.sid;', 'delete p.sid;delete p.forceDK;delete p.forceMake;delete p.forceHang;')
+ .replace("p.forceDK='dD'","p.forceDK=clip")
+ .replace('const stats={arm','const stats={samples:[],arm')
+ .replace('Math.max(stats.gap,...d)','Math.max(stats.gap,dk.two?Math.max(...d):d[dk.hand])')
+ .replace('if(Math.min(...d)<.01)',"""if(dk && !stats.contact && !dk.hk && p.A.fixU>.71){
+     const v=vec=>[vec.x-rim.x,vec.y-rim.y,vec.z];
+     const q=k=>v(point(k));
+     const vec=A=>A.map(x=>+x.toFixed(3));
+     stats.contact={hands:(dk.two?[0,1]:[dk.hand]).map(skinGap),arm:[elbow(7),elbow(11)],p:vec([dk.dir.x,dk.dir.z,...v(b),...q(7),...q(9),...q(11),...q(13)])};
+    }
+    if(dk && ((Math.min(...d)<0 || gap(b.x,b.y,b.z)<.12) && stats.samples.length<5))stats.samples.push([p.A.fixU,dk.t,b.y-rim.y,b.x-rim.x,b.z,...d]);
+    if(Math.min(...d)<.01)"""))
+async def run(g,ids=None,clips=('gd6','dD7'),hz=60,angle=2.4,side=1):
+ if ids is None:ids=await g.ev('()=>__g.roster.flat().map(p=>p.num+100*p.team)')
+ out=[]
+ for sid in ids:
+    for clip in clips:
+        style='swing2' if clip=='gd6' else 'swing1'
+        if clip=='dD':
+            style=await g.ev("id=>__g.db.by['dD'+id].j.two?'swing2':'swing1'",sid)
+        result=await g.ev(TEST,[sid,clip,hz,angle,style,side])
+        s=result['stats']
+        ok=(result['through'] and result['hang'] and not result['nan'] and s['arm']>=0 and
+            s['ball']>0 and s['grip'] and s['gap']<.006)
+        result.update(sid=sid,clip=clip,ok=bool(ok))
+        out.append(result)
+        if not ok:print(sid,clip,*(round(s[k]*1000,1) for k in ('arm','ball','gap')),s.get('at'),s.get('contact',{}).get('hands'),flush=True)
+ return out
+async def main():
+ async with G(q='manual&fast&pr=.45&botinput&norender&seed=7',size=(640,320)) as g:
+    rows=await run(g)
+    if '--both' in sys.argv:
+        from dunk_frame import CLIPS
+        rows+=await run(g,clips=['dD'],ids=CLIPS)
+        rows+=await run(g,angle=-2.4,side=-1)
+    print(len(rows),'tested')
+    assert all(r['ok'] for r in rows) and not g.err
+if __name__=='__main__':asyncio.run(main())

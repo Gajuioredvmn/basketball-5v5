@@ -1,0 +1,194 @@
+(async function filmroom(){
+ const $=s=>document.querySelector('#filmroom '+s);
+ const busy=$('#filmLoading'),who=$('#filmWho'),what=$('#filmMove'),bar=$('#filmProgress'),play=$('#filmPlay');
+ while (!window.__loaded){
+   await new Promise(r=>setTimeout(r,180));
+   const msg=document.getElementById('ldtxt')?.textContent;
+   if(msg)$('#filmLoading div').textContent=msg;
+   if(msg?.includes('失敗'))return;
+ }
+ const g=window.__g,T=g.THREE,scene=new T.Scene(),stage=$('#filmStore');
+ const cam=new T.PerspectiveCamera(33,1,.045,55),renderer=g.renderer,canvas=renderer.domElement;
+ const V=(x,y,z)=>new T.Vector3(x,y,z), rimX=12.725,rimY=3.048,dt=1/60;
+ const people=new Map();
+ g.roster.forEach((list,t)=>{
+   const group=document.createElement('optgroup');group.label=['臺北','高雄'][t];who.append(group);
+   for(const p of list){
+     const sid=100*t+p.num;
+     people.set(sid,p);group.append(new Option(group.label+'　'+p.num+' '+p.name,sid));
+     const body=p.A.body;scene.add(body.group);body.lod(0);body.group.visible=false;
+     body.m0.castShadow=body.m0.receiveShadow=true;
+   }
+ });
+ for(const k in drills)what.add(new Option(drills[k],k));
+ who.value='150';what.value='two';
+ stage.prepend(canvas);
+ const fit=()=>{
+   const w=stage.clientWidth,h=stage.clientHeight;
+   renderer.setPixelRatio(Math.min(1.65,devicePixelRatio));renderer.setSize(w,h,false);
+   cam.aspect=w/h;cam.updateProjectionMatrix();dirty=true;
+ };
+ const light=(x,y,z,c,v)=>{const l=new T.DirectionalLight(c,v);l.position.set(x,y,z);scene.add(l);return l};
+ const key=light(4,5,3,0xfff4e9,2.5);light(2,1,-4,0xcfe4ff,1.18);light(-3,3,-2,0xffedd0,2.64);
+ scene.add(new T.HemisphereLight(0xe4ebff,0xf3c19c,1.34),key.target);
+ scene.background=new T.Color(0x2b3c54);scene.fog=new T.FogExp2(0x2b3c54,.046);
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
+ key.castShadow=true;key.shadow.mapSize.set(1024,1024);
+ Object.assign(key.shadow.camera,{left:-2.8,right:2.8,bottom:-2.8,top:2.8,near:.1,far:17});
+ key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00025;key.shadow.normalBias=.005;
+ const plane=new T.Mesh(new T.PlaneGeometry(80,80),new T.MeshStandardMaterial({color:0x25374f,roughness:.96}));
+ plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;scene.add(plane);
+ const paint=new T.MeshBasicMaterial({color:0x64809e,transparent:true,opacity:.46});
+ const line=(x,z,w,d)=>{const o=new T.Mesh(new T.PlaneGeometry(w,d),paint);o.rotation.x=-Math.PI/2;o.position.set(x,.002,z);scene.add(o)};
+ for(const z of [-2.44,2.44])line(11.43,z,5.79,.035);
+ line(8.535,0,.035,4.88);line(14.325,0,.04,15.24);
+ for(const [x,r,a,l] of [[8.535,1.83,0,2*Math.PI],[rimX,1.22,Math.PI/2,Math.PI],[rimX,7.24,1.27,3.75]]){
+   const o=new T.Mesh(new T.RingGeometry(r-.018,r+.018,140,1,a,l),paint);
+   o.rotation.x=-Math.PI/2;o.position.set(x,.002,0);scene.add(o)
+ }
+ const rim=new T.Group(),hinge=13.086;
+ scene.add(rim);rim.position.set(hinge,rimY,0);
+ const orange=new T.MeshStandardMaterial({color:0xec5023});
+ const hoop=new T.Mesh(new T.TorusGeometry(.2376,.0095,12,64).rotateX(Math.PI/2),orange);
+ hoop.position.x=rimX-hinge;rim.add(hoop);
+ const block=new T.Mesh(new T.BoxGeometry(.16,.035,.13),orange);block.position.set(-.058,-.014,0);rim.add(block);
+ const board=new T.Mesh(new T.BoxGeometry(.021,1.067,1.829),new T.MeshStandardMaterial({color:0xcae3ff,transparent:true,opacity:.095,depthWrite:false}));
+ board.position.set(13.124,3.429,0);scene.add(board);
+ for(const [h,w,y] of [[1.067,1.829,3.429],[.46,.61,3.285]]){
+   const edges=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(.006,h,w)),new T.LineBasicMaterial({color:0xcde3ff,transparent:true,opacity:.47}));
+   edges.position.set(13.109,y,0);scene.add(edges)
+ }
+ const net=new g.Net(1,scene),ball=g.ballMesh;scene.add(ball);ball.castShadow=true;
+ let frames=[],bestView=[.58,.11],mark,at=0,prev=performance.now(),running=false,dirty=true,orbit=.54,pitch=.11,scale=1,view=0;
+ fit();addEventListener('resize',fit);
+ const seek=n=>{at=T.MathUtils.clamp(n,0,frames.length-1);dirty=true};
+ const run=v=>{running=v;play.textContent=v?'暫停':'播放'};
+ function camera(c){
+    view=+c;scale=1;
+    orbit=[bestView[0],-.17,.15,-.53][view];pitch=[bestView[1],.085,1.36,.28][view];
+    for(const b of document.querySelectorAll('#filmPoint [data-c]'))b.classList.toggle('active',+b.dataset.c===view);
+    dirty=true;
+ }
+ // Score several key frames, then keep a single azimuth for the shot.
+ // A stable camera lets the viewer see the entire gather and the landing.
+ function chooseCamera(k){
+    let best=-Infinity,pair=[.69,.13];
+    for(const pitch of [-.14,.08,.24,.42])for(let i=0;i<60;i++){
+      const yaw=i*Math.PI/30,cs=Math.cos(yaw),sn=Math.sin(yaw);
+      const ray=V(sn*Math.cos(pitch),Math.sin(pitch),cs*Math.cos(pitch));
+      const right=V(cs,0,-sn),up=ray.clone().cross(right);
+      let score=0;
+      for(const f of [k-14,k-5,k,k+4]){
+        const frame=frames[T.MathUtils.clamp(f,0,frames.length-1)],a=frame.actors[0],P=a.j;
+        const head=P[5].clone();head.y+=.118;
+        const screen=p=>{const v=p.clone().sub(head);return new T.Vector2(v.dot(right),v.dot(up))};
+        const lineDist=(p,q)=>{
+           const u=screen(p),d=screen(q).sub(u);
+           return u.addScaledVector(d,T.MathUtils.clamp(-u.dot(d)/(d.lengthSq()||1),0,1)).length()
+        };
+        const span=P[7].clone().sub(P[11]),front=V(-span.z,0,span.x).normalize();
+        score+=1.6*ray.dot(front)+.68*sn-1.8*Math.abs(pitch);
+        for(const n of [7,11]){
+           const space=Math.min(lineDist(P[n],P[n+1]),lineDist(P[n+1],P[n+2]));
+           score+=6*Math.min(.27,space)-36*Math.max(0,.195-space);
+        }
+        score+=1.3*Math.min(.52,screen(P[9]).distanceTo(screen(P[13])));
+        score-=16*Math.max(0,.285-screen(frame.pos).length());
+        if(mark.hang>=0){
+           const netDistance=lineDist(V(rimX,rimY,0),V(rimX,2.63,0));
+           score-=Math.max(0,.52-netDistance)*13+Math.max(0,.342-netDistance)*44;
+           score+=.95*Math.abs(cs);
+        }
+        if(frame.actors[1])score+=5*Math.min(1.3,screen(frame.actors[1].hip).distanceTo(screen(a.hip)));
+      }
+      if(score>best){pair=[yaw,pitch];best=score}
+    }
+    return pair;
+ }
+ function take(active){
+   const id=+who.value,p=people.get(id),kind=what.value;
+   for(const q of people.values())q.A.body.group.visible=false;
+   frames=[];const sim=new g.Net(1,new T.Group());
+   const capture=q=>{
+     const b=q.A.body,u=b.mat.userData.u;
+     q.face.update(dt,b,q.A.look,true);
+     b.group.visible=true;b.lod(0);
+     return {b,j:Array.from({length:14},(_,i)=>V().fromArray(b.P,i*3)),m:b.sk.data.slice(),f:q.face.E.flatMap(e=>e.toArray()),h:u.uHem.value.clone(),s:u.uSway.value.clone(),hip:V().fromArray(b.P),w:V().fromArray(b.P,27).lerp(V().fromArray(b.P,39),.5)};
+   };
+   mark=drill(g,id,kind,(a,b)=>{
+      const tilt=a.dunk?.tilt||0;
+      sim.step(dt,g.ball,tilt,[]);
+      const actors=b?[capture(a),capture(b)]:[capture(a)];
+      frames.push({actors,tilt,net:sim.p.slice(),pos:g.ball.pos.clone(),pivot:actors[0].hip.clone()});
+   });
+   for(let i=0;i<frames.length;i++){
+     const f=frames[i];f.center=V();
+     for(let j=-6;j<=6;j++)f.center.addScaledVector(frames[T.MathUtils.clamp(i+j,0,frames.length-1)].pivot,(7-Math.abs(j))/49);
+     if(f.actors[1])f.center.lerp(f.actors[1].hip,.44);
+   }
+   $('#filmName strong').textContent=drills[kind];
+   $('#filmName span').textContent=(id>=100?'高雄':'臺北')+'　'+p.name+'　#'+p.num;
+   $('#filmName i').textContent=p.hcm+' cm　／　'+(p.lefty?'左手':'右手')+'　／　'+p.arch;
+   $('#filmGrip').hidden=mark.finish<0;
+   bestView=chooseCamera(mark.fall>0?mark.fall+14:mark.release>0?mark.release-3:Math.floor(frames.length*.42));
+   bar.max=frames.length-1;camera(0);
+   seek(active?0:Math.max(0,mark.release-3));run(active);
+ }
+ function draw(){
+    const k=Math.floor(at),f=frames[k],z=frames[Math.min(k+1,frames.length-1)],t=at-k;
+    bar.value=k;$('output').textContent=(k+1)+' / '+frames.length;
+    $('#filmLabel').textContent=mark.drop>=0&&k>=mark.drop?'鬆手落地':
+     mark.hang>=0&&k>=mark.hang?'掛框':mark.release>=0&&k>=mark.release?'出手':
+     mark.fall>=0&&k>=mark.fall?'重心偏移':mark.spin?'轉身切入':'';
+    rim.rotation.z=T.MathUtils.lerp(f.tilt,z.tilt,t);
+    net.p.set(f.net);net.dirty=true;net.draw(.0025);
+    ball.visible=true;ball.position.copy(f.pos).lerp(z.pos,t);ball.rotation.set(0,at*.023,at*.061);
+    for(let i=0;i<f.actors.length;i++){
+      const {b,m,h,s,f:face}=f.actors[i],u=b.mat.userData.u,next=z.actors[i];
+      for(let a=0;a<m.length;a++)b.sk.data[a]=m[a]+(next.m[a]-m[a])*t;
+      b.sk.boneTexture.needsUpdate=true;u.uHem.value.copy(h).lerp(next.h,t);u.uSway.value.copy(s).lerp(next.s,t);
+      u.uE.value.forEach((v,n)=>v.fromArray(face,n*4));u.uBall.value.set(...ball.position.toArray(),.12);
+    }
+    const focus=f.center.clone().lerp(z.center,t),hi=mark.hang>=0;
+    const rel=mark.release,near=hi?T.MathUtils.smoothstep(k,rel-53,rel-4)*(1-T.MathUtils.smoothstep(k,mark.drop,mark.drop+35)):0;
+    key.target.position.copy(focus);key.position.set(4,5,3).add(focus);
+    let d=5.17+.7*near;
+    focus.y=Math.max(1.1,focus.y*.64+.47)+.20*near;
+    if(hi)focus.lerp(V(rimX,2.67,0),.23*near);
+    else if(rel>0)focus.y+=.21*T.MathUtils.smoothstep(k,rel-28,rel)*(1-T.MathUtils.smoothstep(k,rel+10,rel+36));
+    else if(f.actors[1]){d=6.25;focus.y=1.05}
+    if(view===3 || view===2){
+       if(hi)focus.set(rimX-.13,rimY-.09,0);
+       else if(view===3)focus.copy(f.actors[0].w).lerp(z.actors[0].w,t);
+       d=view===3?(hi?1.85:2.6):(hi?3.5:5.1);
+    }
+    if(cam.aspect<.86)d*=Math.max(1,(f.actors[1]?1.07:.69)/cam.aspect);
+    cam.position.set(Math.sin(orbit)*Math.cos(pitch),Math.sin(pitch),Math.cos(orbit)*Math.cos(pitch)).multiplyScalar(d*scale).add(focus);
+    cam.lookAt(focus);renderer.render(scene,cam);
+ }
+ let mouse;
+ canvas.onpointerdown=e=>{mouse=e;canvas.setPointerCapture(e.pointerId)};
+ canvas.onpointermove=e=>{if(!mouse)return;orbit-=(e.clientX-mouse.clientX)*.009;pitch=T.MathUtils.clamp(pitch+(e.clientY-mouse.clientY)*.007,-1.25,1.53);mouse=e;dirty=true};
+ canvas.onlostpointercapture=()=>mouse=null;
+ canvas.onwheel=e=>{e.preventDefault();scale=T.MathUtils.clamp(scale*Math.exp(e.deltaY*.001),.38,2.45);dirty=true};
+ who.onchange=what.onchange=()=>take(true);
+ $('#filmNext').onclick=()=>{what.selectedIndex=(what.selectedIndex+1)%what.options.length;take(true)};
+ const jump=n=>{run(false);seek(n)};
+ $('#filmPeak').onclick=()=>jump(mark.fall>0?mark.fall+15:mark.release>0?mark.release-2:frames.length*.42);
+ $('#filmGrip').onclick=()=>{camera(3);jump(mark.finish)};
+ for(const b of document.querySelectorAll('#filmPoint [data-c]'))b.onclick=()=>camera(b.dataset.c);
+ bar.oninput=()=>jump(+bar.value);$('#filmPrev').onclick=()=>jump(Math.floor(at)-1);$('#filmAfter').onclick=()=>jump(Math.floor(at)+1);
+ play.onclick=()=>{if(at>=frames.length-1)seek(0);run(!running)};
+ addEventListener('keydown',e=>{
+   if(['SELECT','INPUT','BUTTON'].includes(e.target.tagName))return;
+   if(e.key==='ArrowRight'||e.key==='ArrowLeft')jump(Math.floor(at)+(e.key==='ArrowRight'?1:-1));
+   if(e.code==='Space'){e.preventDefault();play.click()}
+ });
+ function animate(now){
+    const elapsed=Math.min(.075,(now-prev)/1000);prev=now;
+    if(running){seek(at+elapsed*60*Number($('#filmRate').value));if(at>=frames.length-1)run(false)}
+    if(dirty){draw();dirty=false}
+    requestAnimationFrame(animate)
+ }
+ take(false);draw();busy.hidden=true;requestAnimationFrame(animate);
+})().catch(e=>{document.querySelector('#filmLoading div').textContent='載入失敗　'+e.message;console.error(e)});
