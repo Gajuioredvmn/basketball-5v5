@@ -26,7 +26,9 @@ function separateBody(p, dx, dz) {
   shift(p, dx, dz);
   const b = p.A.body, P = b.P, M = b.sk.data, ball = p.A.bl;
   for (let i = 0; i < P.length; i += 3) { P[i] += dx; P[i+2] += dz; }
-  for (let i = 0; i < RBN; i += 16) { M[i+12] += dx; M[i+14] += dz; }
+  const left=braceLeg(p.A.an,0,dx,dz),right=braceLeg(p.A.an,1,dx,dz);
+  if(left || right)b.skin();
+  else for (let i = 0; i < RBN; i += 16) { M[i+12] += dx; M[i+14] += dz; }
   if (ball.on && !ball.fly && !(p.dunk && p.A.fixU > 0)) { ball.x += dx; ball.z += dz; }
 }
 // 每一格：兩兩檢查身體有沒有疊到，疊到就沿著接觸方向推開；衝得快的停下來、站著的往後退，空中的人也算。

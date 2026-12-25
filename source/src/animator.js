@@ -1,5 +1,5 @@
 import {articulate} from './expression-motion.js';
-import {shareLean, shiftWeight, legState, finishLeg, steadySole, clearCuffs} from './body-motion.js';
+import {shareLean, shiftWeight, legState, finishLeg, steadySole, clearCuffs, startLanding} from './body-motion.js';
 // 角色動作核心：模擬移動 → 動作匹配 → 慣性銜接 → 腳鎖地（IK）
 import { NB, B, PARENT, LEG, clamp, lerp, smooth, wrap, damp, qmul, qmulinv, qrot, qnlerp, qnorm, qlog, qexp, qbetween, qaxis } from './skel.js';
 import { FEAT } from './mocap.js';
@@ -23,7 +23,7 @@ export class Animator {
     this.feet = [0, 1].map(() => ({ lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, block: false, px: 0, pz: 0 })); this.drop = 0; this.dropV = 0; this.hl = .1; this.air = 0; this.lift = 0; this.act = null; this.switches = 0; this.airH = 0; this.lift = 0; this.ov = null; this.lock = null;
     const c = body.c, o = c.off; this.rightA=Math.abs(o[B.RLeg*3+1]); this.rightB=Math.abs(o[B.RFoot*3+1]); this.lenA = Math.hypot(o[B.LLeg*3], o[B.LLeg*3+1], o[B.LLeg*3+2]); this.lenB = Math.hypot(o[B.LFoot*3], o[B.LFoot*3+1], o[B.LFoot*3+2]); this.db.sample(this.f, this.mir, this.a);
   }
-  place(x, z, yaw) { this.balance?.fill(0); this.load=this.hit=this.contacts=null; this.bx=this.bz=0; for(const f of this.feet){f.pole=f.track=f.motion=f.sole=null;f.swingRate=0;} Object.assign(this.root, { x, z, yaw }); Object.assign(this.sim, { x, z, yaw, vx: 0, vz: 0, ax: 0, az: 0, yr: 0 }); for (const f of this.feet) { f.lock = false; f.st = null; f.ox = f.oy = f.oz = f.vx = f.vy = f.vz = 0; } this.ro.fill(0); this.rv.fill(0); this.ho.fill(0); this.hv.fill(0); this.rvo.fill(0); this.dvx = this.dvz = 0; this.vx = this.vz = 0; this.fresh = true; this.want = true; }
+  place(x, z, yaw) { this.balance?.fill(0); this.load=this.hit=this.contacts=this.landing=null; this.imp=this.impV=0; this.bx=this.bz=0; for(const f of this.feet){f.pole=f.track=f.motion=f.sole=null;f.swingRate=0;} Object.assign(this.root, { x, z, yaw }); Object.assign(this.sim, { x, z, yaw, vx: 0, vz: 0, ax: 0, az: 0, yr: 0 }); for (const f of this.feet) { f.lock = false; f.st = null; f.ox = f.oy = f.oz = f.vx = f.vy = f.vz = 0; } this.ro.fill(0); this.rv.fill(0); this.ho.fill(0); this.hv.fill(0); this.rvo.fill(0); this.dvx = this.dvz = 0; this.vx = this.vz = 0; this.fresh = true; this.want = true; }
   // ---- 模擬：把目標速度變成平順的移動軌跡 ----
   stepSim(s, dt, pred) { const g = this.goal; let vx = g.vx, vz = g.vz;
     if (g.tx != null) { const dx = g.tx - s.x, dz = g.tz - s.z, d = Math.hypot(dx, dz), sp = Math.min(Math.hypot(vx, vz), Math.sqrt(2 * (g.brk || 5.5) * Math.max(0, d - .04)), d * 3.2); if (d > .02) { vx = dx / d * sp; vz = dz / d * sp; } else vx = vz = 0; }
@@ -190,6 +190,7 @@ export class Animator {
   }
   // 落地：依掉下來的速度把膝蓋彎下去吸收衝擊，再撐起來
   touch(A) { const e = A.ev, db = this.db, X = db.X, C = db.C, h = f => X[f*C+67] / 4000, T = (e.land - e.off) / 30 / A.spd * Math.sqrt(A.hs), v = A.landingSpeed || 4.905 * T, l = Math.round(e.land); let m = h(l); for (let f = l; f < Math.min(l + 9, A.c.e - 1); f++) m = Math.min(m, h(f)); // 片段已有屈膝，只有不足的部分交給阻尼彈簧，避免兩次下沉。
+    startLanding(this,v);
     const sink=A.landingSpeed ? .056 : MM.sink;
     const need=sink*v-(h(l)-m)*this.k;
     this.impV=-Math.max(0,need)*23.4; if (A.bal) { this.clipVel(clamp(l, 0, db.N - 3), this.mir, 1, V2); this.dvx = this.vx - V2[0]; this.dvz = this.vz - V2[1]; A.bal = null; } }
@@ -207,12 +208,26 @@ export class Animator {
     articulate(this,dt);
     const c = Math.cos(r.yaw), s = Math.sin(r.yaw), hx = (a.h[0] + ho[0]) * k, hz = (a.h[2] + ho[2]) * k; b.root[0] = r.x + c * hx + s * hz; b.root[2] = r.z - s * hx + c * hz; b.root[1] = (a.h[1] + ho[1]) * k + (b.c.ankleY - .145 * k) + this.lift - this.drop + (this.yo || 0) + (this.hipC || 0) + this.sinkY(dt); if (this.hipY || this.hipC) this.hipC = lerp(this.hipY || 0, this.hipC || 0, this.hipSnap ? 0 : damp(.1, dt)); if (this.yo) { this.yo *= damp(.09, dt); if (Math.abs(this.yo) < .002) this.yo = 0; } const F = this.fall; if (F) { F.t += dt; const y = F.y + F.vy * F.t - 4.905 * F.t * F.t; if (F.t >= F.T || !this.act) { this.yo = F.y + F.vy * F.T - 4.905 * F.T * F.T - (b.root[1] - (this.yo || 0)); b.root[1] += this.yo; this.fall = null; } else b.root[1] = y; } if (this.pin) { b.root[0] = this.pin.x; b.root[1] = this.pin.y; b.root[2] = this.pin.z; } if(b.c.build?.parts){shiftWeight(this,dt);if(!this.pin)shareLean(L);} b.fk(); if (this.pinFn) { this.pinFn(b); b.fk(); }
   }
-  sinkY(dt) { let y = this.imp || 0, v = this.impV || 0; if (!y && !v) return 0; if (this.air || this.airH > 0) { this.imp = this.impV = 0; return 0; } const n = Math.max(1, Math.ceil(dt / .009)), h = dt / n; for (let i = 0; i < n; i++) { v += (-121 * y - 14.3 * v) * h; y += v * h; } if (Math.abs(y) < .001 && Math.abs(v) < .01) y = v = 0; this.imp = y; this.impV = v; return y * this.k; }
+  // Exact damped spring response for the portion of a landing the
+  // recorded knee bend cannot absorb. Keep the timing across refresh rates.
+  sinkY(dt) {
+    const y=this.imp||0,v=this.impV||0;
+    if(!y && !v)return 0;
+    if(this.air || this.airH>0 || this.pin){this.imp=this.impV=0;return 0;}
+    const decay=7.15,omega=Math.sqrt(121-decay*decay);
+    const e=Math.exp(-decay*dt),s=Math.sin(omega*dt)/omega,c=Math.cos(omega*dt);
+    this.imp=e*((c+decay*s)*y+s*v);
+    this.impV=e*((c-decay*s)*v-121*s*y);
+    if(Math.abs(this.imp)<.001 && Math.abs(this.impV)<.01)this.imp=this.impV=0;
+    return this.imp*this.k;
+  }
   legs(dt, st) {
     const { b, a, feet, k } = this, P = b.P, D = b.D, r = this.root, off = b.c.off, toeY = b.c.toeY, ground = 0; let need = 0; const sp = Math.hypot(this.vx, this.vz), dxs = sp > .3 ? this.vx / sp : 0, dzs = sp > .3 ? this.vz / sp : 0, tg = this._tg || (this._tg = [new Float32Array(3), new Float32Array(3)]);
     // 兩腳都踩著、但踩的位置跟片段不一樣時：骨盆跟著移過去，重心留在兩腳中間，不會歪著站
     { let wx = 0, wz = 0; if (feet[0].lock && feet[1].lock && !(this.act && this.act.air) && !this.pin) { for (let h = 0; h < 2; h++) { this.clipToe(h, V3); const left=this.load?.left ?? .5, w=h?1-left:left; wx += (feet[h].lx - V3[0]) * w; wz += (feet[h].lz - V3[1]) * w; } const l = Math.hypot(wx, wz), m = Math.max(0, l - .02 * k), q = l > 1e-4 ? Math.min(m * .85, .10 * k) / l : 0; wx *= q; wz *= q; } const e = damp(.13, dt); this.bx = lerp(wx, this.bx || 0, e); this.bz = lerp(wz, this.bz || 0, e); if (Math.abs(this.bx) + Math.abs(this.bz) > .001) { b.root[0] += this.bx; b.root[2] += this.bz; for (let i = 0; i < NB; i++) { P[i*3] += this.bx; P[i*3+2] += this.bz; } } }
-    for (let h = 0; h < 2; h++) { const F = feet[h], kf = h ? B.RFoot : B.LFoot, kt = kf + 1, con = ((h ? a.c1 : a.c0) || (this.act && this.act.flat && P[kt*3+1] < .22 * k)) && this.lift < .03 || (this.pvOn && !this.act && !this.pin && h === this.pvH && F.lock && this.lift < .03); let tx = P[kt*3], ty = P[kt*3+1], tz = P[kt*3+2]; if (!con && this.hipC) ty -= this.hipC * smooth(.34 * k, .16 * k, ty - this.hipC);   // 坐高調整只動屁股，靠近地面的腳留在原本的高度
+    for (let h = 0; h < 2; h++) { const F = feet[h], kf = h ? B.RFoot : B.LFoot, kt = kf + 1;
+      const landing=this.landing?.foot===h && this.landing.hold>0;
+      const con = landing || ((h ? a.c1 : a.c0) || (this.act && this.act.flat && P[kt*3+1] < .22 * k)) && this.lift < .03 || (this.pvOn && !this.act && !this.pin && h === this.pvH && F.lock && this.lift < .03); let tx = P[kt*3], ty = P[kt*3+1], tz = P[kt*3+2]; if (!con && this.hipC) ty -= this.hipC * smooth(.34 * k, .16 * k, ty - this.hipC);   // 坐高調整只動屁股，靠近地面的腳留在原本的高度
       { const q = (tx - P[0]) * dxs + (tz - P[2]) * dzs, sp0 = this.stP ?? st; if (Math.abs(st - sp0) > .02) { F.ox += dxs * q * (sp0 - st); F.oz += dzs * q * (sp0 - st); } if (st !== 1) { tx += dxs * q * (st - 1); tz += dzs * q * (st - 1); } }   // 步幅縮放（換動作時縮放比例突然不同：差的那段先留著慢慢消掉）
       // 片段本身（不含銜接偏移）的腳尖位置：踩地時的落點目標
       this.clipToe(h, V3); let gx = V3[0], gz = V3[1]; if (st !== 1) { const w = ((gx - P[0]) * dxs + (gz - P[2]) * dzs) * (st - 1); gx += dxs * w; gz += dzs * w; }
@@ -224,8 +239,15 @@ export class Animator {
       let ov = 0; { const q = this.apart(h, gx, gz); ov = q[2]; gx = q[0]; gz = q[1]; }
       const gy = ground + toeY; let cx = F.on ? F.px + 0 : tx + F.ox, cz = F.on ? F.pz + 0 : tz + F.oz, lift = 0;   // 目前顯示的位置
       if (con) {
+        // Set down the approaching foot where it actually arrived.
+        // The recorded toe may already be travelling into the next step.
+        if(landing && !F.lock && !F.st){
+          const x=cx-F.px,z=cz-F.pz;
+          const q=Math.min(.55,.032*k/(Math.hypot(x,z)||1));
+          F.lock=true;F.held=0;F.lx=F.px+x*q;F.lz=F.pz+z*q;
+        }
         const O = feet[1 - h]; if (F.lock) { const l = Math.hypot(F.lx - gx, F.lz - gz), pvk = this.pvOn && !this.act && h === this.pvH;   // 軸心腳：不抬（腿真的搆不到才放，見下面）
-          if (!pvk && (l > MM.hold * k || F.held > .12 && l > .02 * k && !O.st && this.apart(h, F.lx, F.lz)[2] > .018 * k) && F.held > .05 && (!O.st || l > .36 * k)) { if (this.pvOn && !(this.pvH >= 0) && O.lock) this.pvH = 1 - h;   /* 先抬的那隻是自由腳，另一隻從此就是軸心腳 */ F.lock = false; F.st = { x: F.lx, z: F.lz, t: 0, T: clamp(.13 + l * .34, .15, .26), h: clamp(.030 + l * .17, .04, .095) * k }; } else { cx = F.lx; cz = F.lz; F.held += dt; } }
+          if (!pvk && (!landing || l>.385*k) && (l > MM.hold * k || F.held > .12 && l > .02 * k && !O.st && this.apart(h, F.lx, F.lz)[2] > .018 * k) && F.held > .05 && (!O.st || l > .36 * k)) { if (this.pvOn && !(this.pvH >= 0) && O.lock) this.pvH = 1 - h;   /* 先抬的那隻是自由腳，另一隻從此就是軸心腳 */ F.lock = false; F.st = { x: F.lx, z: F.lz, t: 0, T: clamp(.13 + l * .34, .15, .26), h: clamp(.030 + l * .17, .04, .095) * k }; } else { cx = F.lx; cz = F.lz; F.held += dt; } }
         else if (!F.st) { const d = Math.hypot(gx - cx, gz - cz); if (d < MM.land * k) { F.lock = true; F.held = 0; F.lx = cx; F.lz = cz; } else F.st = { x: cx, z: cz, t: 0, T: clamp(.13 + d * .34, .15, .26), h: clamp(.030 + d * .17, .04, .095) * k }; }   // 落點差不多就直接踩住；差太多就真的抬腳跨一步過去，不在地上拖
         // Set down a short recovery step sooner when braking without
         // a support. Leave long strides and contact steps to their arcs.
@@ -241,12 +263,20 @@ export class Animator {
         if (ttc > 0 && ttc < .3 && !this.pin && !(this.act && this.act.air)) { const ex = gx - cx, ez = gz - cz, q = Math.min(1, dt / Math.max(dt, ttc)), l = Math.hypot(ex, ez) * q, lm = 5 * dt, m = l > lm ? lm / l : 1; cx += ex * q * m; cz += ez * q * m; F.ox = cx - tx; F.oz = cz - tz; }
         if (!this.pin) { const q = this.apart(h, cx, cz), w = Math.min(1, dt * 22); cx += (q[0] - cx) * w; cz += (q[1] - cz) * w; F.ox = cx - tx; F.oz = cz - tz; }   // 快落地時把腳帶到該踩的位置，落地剛好踩實，不用再補一步
         const len = ttc + tsl; lift = Math.min(.022, vs * .012) * k; if (len > .15 && len < 1.2 && !(this.act && this.act.air)) lift = Math.max(lift, MM.clr * k * clamp(.35 + vs * .28) * Math.sin(Math.PI * clamp(tsl / len)) * smooth(.15, .3, len)); }   // 跨步中段腳要真的離地，不貼著地板掃過去
-      F.lift = lerp(lift, F.lift || 0, damp(lift > (F.lift || 0) ? .022 : .035, dt)); const wy = con ? gy + F.lift - ty : Math.max(0, gy + F.lift - ty); { const o0 = F.oy, o1 = lerp(wy, o0, damp(con ? .03 : .025, dt)), m = (con ? 3.2 : 5) * dt; F.oy = clamp(o1, o0 - m, o0 + m); } if (ty + F.oy < gy) F.oy = gy - ty; tx = cx; ty += F.oy; tz = cz; F.px = tx; F.pz = tz; F.con = con;
+      F.lift = lerp(lift, F.lift || 0, damp(landing ? .012 : lift > (F.lift || 0) ? .022 : .035, dt)); const wy = con ? gy + F.lift - ty : Math.max(0, gy + F.lift - ty); { const o0 = F.oy, o1 = lerp(wy, o0, damp(landing ? .012 : con ? .03 : .025, dt)), m = (con ? 3.2 : 5) * dt; F.oy = clamp(o1, o0 - m, o0 + m); } if (ty + F.oy < gy) F.oy = gy - ty; tx = cx; ty += F.oy; tz = cz; F.px = tx; F.pz = tz; F.con = con;
       // 腳跟、腳尖不穿地
       const fk = kf * 4; if (con && this.act && this.act.flat) { qrot(T, 0, D, fk, off[kt*3], 0, off[kt*3+2]); const yw = Math.atan2(T[0], T[2]) - Math.atan2(off[kt*3], off[kt*3+2]); D[fk] = D[fk+2] = 0; D[fk+1] = Math.sin(yw / 2); D[fk+3] = Math.cos(yw / 2); for (let i = 0; i < 4; i++) D[kt*4+i] = D[fk+i]; }   // 坐著、腳平放
       for (let it = 0; it < 2; it++) { qrot(T, 0, D, kt*4 - 4, -off[kt*3], -off[kt*3+1], -off[kt*3+2]); const ay = ty + T[1]; qrot(T, 0, D, fk, 0, -b.c.ankleY, -.075 * k); const hy = ay + T[1] - ground; if (hy < 0) { const L_ = Math.hypot(b.c.ankleY + off[kt*3+1], .075 * k + off[kt*3+2]), an = Math.asin(clamp(-hy / L_, 0, .7)); T[4] = Math.sin(an / 2); T[5] = T[6] = 0; T[7] = Math.cos(an / 2); T[8] = D[fk]; T[9] = D[fk+1]; T[10] = D[fk+2]; T[11] = D[fk+3]; qmul(D, fk, T, 8, T, 4); } }
       qrot(T, 0, D, fk, off[kt*3], off[kt*3+1], off[kt*3+2]); const t = tg[h]; t[0] = tx - T[0]; t[1] = ty - T[1]; t[2] = tz - T[2];
-      const hk = (h ? B.RUpLeg : B.LUpLeg) * 3, dx = t[0] - P[hk], dz = t[2] - P[hk+2], dy = P[hk+1] - t[1], mx = (this.lenA + this.lenB) * .986, hd2 = dx*dx + dz*dz, reach = Math.sqrt(Math.max(.01, mx*mx - hd2)), nd_ = dy - reach; if (con) { if (nd_ > .055 * k && F.lock && !(this.pvOn && !this.act && h === this.pvH && nd_ < .075 * k)) { F.lock = false; F.held = 0; } need = Math.max(need, nd_); } }
+      const hk = (h ? B.RUpLeg : B.LUpLeg) * 3, dx = t[0] - P[hk], dz = t[2] - P[hk+2], dy = P[hk+1] - t[1], mx = (this.lenA + this.lenB) * .986, hd2 = dx*dx + dz*dz, reach = Math.sqrt(Math.max(.01, mx*mx - hd2)), nd_ = dy - reach;
+      // At toe-off the trunk may already be past the supporting leg.
+      // Give the heel room to rise instead of pulling the pelvis down
+      // a second time to reach a stale mark behind the athlete.
+      if(this.landing && con && nd_>0 && (F.held>.034 || F.st)){
+        if(this.landing.foot===h)this.landing.hold=0;
+        if(nd_>.017*k){F.lock=false;F.held=0;}
+        t[1]+=Math.min(nd_,.12*k);
+      }else if (con) { if (nd_ > .055 * k && F.lock && !(this.pvOn && !this.act && h === this.pvH && nd_ < .075 * k)) { F.lock = false; F.held = 0; } need = Math.max(need, nd_); } }
     // 腿不夠長就把骨盆放低一點（平順）
     let nd = clamp(need, 0, .07 * k); nd = Math.min(nd, Math.max(0, .075 * k - this.drop), .9 * k * dt + nd * .25); this.drop += nd; if (nd <= 0) this.drop *= damp(.10, dt); if (nd > 0) { b.root[1] -= nd; for (let i = 0; i < NB; i++) P[i*3+1] -= nd; }
     this.supportDt=clamp(dt,.001,.05);
@@ -317,8 +347,12 @@ export class Animator {
     // A damped tracking filter keeps the landing point fixed when the
     // tagged support foot stops. Avoid a distance-triggered snap.
     const retain=Math.exp(-dt*49),lead=retain*.35;
-    const tx=lerp(x,a[0],retain)+a[3]*lead*n;
-    const tz=lerp(z,a[2],retain)+a[5]*lead*n;
+    // At foot strike, brake the incoming horizontal swing faster than
+    // the vertical one. The knee can still flex as the heel comes down.
+    const strike=F.lock && this.landing && !this.act?.air;
+    const drag=strike?Math.exp(-dt*88):retain,carry=strike?drag*.14:lead;
+    const tx=lerp(x,a[0],drag)+a[3]*carry*n;
+    const tz=lerp(z,a[2],drag)+a[5]*carry*n;
     // During a cut an outgoing contact tag can be metres away from
     // the next one. Ease the swing in world space before applying IK.
     const dx=tx-a[0],dz=tz-a[2],d=Math.hypot(dx,dz);

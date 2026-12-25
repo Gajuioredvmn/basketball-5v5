@@ -141,7 +141,7 @@ export function steadySole(anim,h,dt) {
   const hip=h?B.RUpLeg:B.LUpLeg,i=hip*3,foot=i+6,toe=i+9;
   const toeHeight=P[toe+1]-c.jp[toe+1],heelHeight=P[foot+1]-c.jp[foot+1];
   const loaded=F.lock && !F.st && !anim.act?.air && !anim.pin && !anim.fall &&
-    (anim.load?.brake>.045 || anim.hit || anim.act?.gatherVelocity) &&
+    (anim.load?.brake>.045 || anim.hit || anim.act?.gatherVelocity || anim.landing) &&
     Math.min(toeHeight,heelHeight)<.035*k && dt>0 && dt<=.08;
   let anchor=F.sole;
   if(!anchor){
@@ -261,6 +261,94 @@ export function clearKit(actor,h,held){
   return true;
 }
 
+// Contact separation happens after the pose has been solved. Re-target
+// a supporting ankle to its pre-contact point, rotating the two links
+// in their current bend plane. Preserve the shoe attitude and floor Y.
+// At the reach limit the shoe can yield rather than stretching the leg.
+export function braceLeg(anim,h,dx,dz){
+  const {b,k}=anim,{P,D,c}=b,foot=anim.feet[h];
+  if(!c.build?.parts || !foot.lock || foot.st || anim.act?.air ||
+     anim.pin || anim.fall || anim.hipY || !foot.motion)return false;
+  const hip=h?B.RUpLeg:B.LUpLeg,i=hip*3,j=i+6;
+  const height=Math.min(P[j+1]-c.ankleY,P[j+4]-c.toeY)/k;
+  const grip=(1-smooth(.012,.046,height))*Math.min(1,.052*k/Math.hypot(dx,dz));
+  if(grip<.001)return false;
+  const x=P[j]-P[i],y=P[j+1]-P[i+1],z=P[j+2]-P[i+2];
+  const a=-c.off[i+4],bLen=-c.off[i+7];
+  const bend=foot.motion.flex;
+  let u=x-dx*grip,v=z-dz*grip;
+  if(!Number.isFinite(bend))return false;
+  const radius=theta=>Math.sqrt(Math.max(0,a*a+bLen*bLen+2*a*bLen*Math.cos(theta)-y*y));
+  const plane=Math.hypot(u,v);
+  if(plane<.0001)return false;
+  const scale=clamp(plane,radius(Math.min(2.45,bend+.15)),radius(Math.max(0,bend-.15)))/plane;
+  u*=scale;v*=scale;
+  const angle=Math.acos(clamp((u*u+y*y+v*v-a*a-bLen*bLen)/(2*a*bLen),-1,1));
+  const thigh=hip*4,shin=thigh+4;
+  // Local +X is the flexion axis used by finishLeg. Restore the
+  // original twist after changing flexion, then aim both links together.
+  const phase=r=>Math.atan2(bLen*Math.sin(r),a+bLen*Math.cos(r));
+  qaxis(t,0,1,0,0,phase(bend)-phase(angle));
+  qmul(D,thigh,D,thigh,t,0);
+  qaxis(t,0,1,0,0,angle);qaxis(t,4,0,1,0,foot.motion.twist);
+  qmul(t,8,t,0,t,4);qmul(D,shin,D,thigh,t,8);
+  qbetween(t,0,x,y,z,u,y,v);
+  qmul(D,thigh,t,0,D,thigh);qmul(D,shin,t,0,D,shin);
+  child(b,hip+1);child(b,hip+2);child(b,hip+3);
+  foot.motion.flex=angle;
+  return true;
+}
+
+// The end of a flight is a time marker, not necessarily a tagged step.
+// Find the first reachable sole under the descending pelvis. Leave the
+// trailing leg free for the next stride rather than pinning both shoes.
+export function startLanding(anim,speed) {
+  if(!anim.b.c.build?.parts || anim.pin || anim.hipY)return;
+  // A shot may finish on the landing tick, before the next possession
+  // update. Its pre-jump pivot cannot still be a support constraint.
+  anim.pvOn=false;
+  anim.pvH=-1;
+  const travel=Math.hypot(anim.vx,anim.vz);
+  const weight=smooth(.65,3.7,speed);
+  anim.landing={age:0,foot:-1,hold:0,load:0,weight,
+    x:anim.vx/Math.max(2.4,travel),z:anim.vz/Math.max(2.4,travel)};
+}
+
+function settleLanding(anim,dt){
+  const l=anim.landing;
+  if(!l)return;
+  if(anim.act?.air || (anim.pvOn && !anim.act) || anim.fall || l.age>.38){
+    anim.landing=null;return;
+  }
+  const {P,c}=anim.b,k=anim.k;
+  l.age+=dt;
+  if(l.foot<0 && l.age<.145){
+    let best=-Infinity,choice=-1;
+    for(let h=0;h<2;h++){
+      const i=(h?B.RFoot:B.LFoot)*3,F=anim.feet[h];
+      const height=Math.min(P[i+1]-c.ankleY,P[i+4]-c.toeY)/k;
+      const tagged=h?anim.a.c1:anim.a.c0;
+      if(F.st || !F.track || height>(tagged ? .13 : .063))continue;
+      const lead=((P[i]-P[0])*l.x+(P[i+2]-P[2])*l.z)/k;
+      const score=(tagged ? .11 : 0)+clamp(lead,-.35,.35)*.07-height;
+      if(score>best){best=score;choice=h;}
+    }
+    if(choice>=0){
+      l.foot=choice;
+      l.hold=.152-.046*Math.hypot(l.x,l.z);
+    }
+  }
+  if(l.foot<0)return;
+  const foot=anim.feet[l.foot];
+  if(foot.st || (l.hold>0 && foot.lock && foot.held>.055 &&
+      Math.hypot(foot.lx-P[0],foot.lz-P[2])>.62*k))l.hold=0;
+  else l.hold=Math.max(0,l.hold-dt);
+  const contact=planted(anim,l.foot);
+  const envelope=smooth(0,.058,l.age)*(1-smooth(.085,.32,l.age));
+  const target=contact*envelope*l.weight;
+  l.load+=(target-l.load)*(1-Math.exp(-dt*(target>l.load?35:21)));
+}
+
 // Only a new closing impulse excites the body. Resting contact or two
 // players running together must not act like a fresh hit every frame.
 export function absorbContact(anim,other,nx,nz,closing,share) {
@@ -295,12 +383,14 @@ function recover(anim,dt) {
   const m=Math.hypot(h.x,h.z);
   if(m<.001 && Math.hypot(h.vx,h.vz)<.015){anim.hit=null;return;}
   if(!h.step || m<.16)return;
-  h.step=false;
   // A strong blow against a set stance can open the base. Let the
   // regular step solver handle lift, separation, swing and replant.
   const [l,r]=anim.feet;
-  if(anim.act || anim.pvOn || anim.over || !l.lock || !r.lock ||
-     Math.hypot(anim.sim.vx,anim.sim.vz)>1.8)return;
+  if(anim.act || anim.pvOn || anim.over || h.x*h.vx+h.z*h.vz<=0){h.step=false;return;}
+  // Contact can arrive a frame or two before the second foot. Allow
+  // a catch step on the rising impulse only, never on the rebound.
+  if(!l.lock || !r.lock || Math.hypot(anim.sim.vx,anim.sim.vz)>1.8)return;
+  h.step=false;
   const dx=h.x/m,dz=h.z/m,k=anim.k;
   const spread=(l.lx-r.lx)*dx+(l.lz-r.lz)*dz;
   const foot=spread>0?l:r;
@@ -348,7 +438,9 @@ function transfer(anim,dt,stop) {
   const tx=vx/den*load.brake+(hit?.x||0),tz=vz/den*load.brake+(hit?.z||0);
   const dx=P[B.LFoot*3]-P[B.RFoot*3],dz=P[B.LFoot*3+2]-P[B.RFoot*3+2];
   const leading=clamp((dx*tx+dz*tz)/(.42*k),-1,1);
-  const bias=(left-right)*.45*Math.min(1,load.brake+push)+.29*leading*Math.min(left,right);
+  const land=anim.landing;
+  const bias=clamp((left-right)*.45*Math.min(1,load.brake+push)+.29*leading*Math.min(left,right)
+    +(land?(land.foot===0 ? .30 : -.30)*land.load:0),-.45,.45);
   const rate=1-Math.exp(-dt*(air?32:22));
   load.left+=(.5+bias-load.left)*rate;
   const w=clamp(load.left-.5,-.45,.45)*contact*.21/Math.max(1,Math.hypot(dx,dz)/(.58*k));
@@ -365,9 +457,10 @@ export function shiftWeight(anim,dt) {
   const {sim,root,b,act}=anim;
   const q=anim.balance || (anim.balance=new Float32Array(3));
   if(anim.fresh || dt<=0 || dt>.08 || anim.pin || anim.hipY || anim.fall){
-    q.fill(0);anim.load=anim.hit=anim.contacts=null;return;
+    q.fill(0);anim.load=anim.hit=anim.contacts=anim.landing=null;return;
   }
   if(anim.hit)recover(anim,dt);
+  settleLanding(anim,dt);
   const support=!act && !anim.air && anim.airH<=.001 && !anim.over;
   const rate=support?1-Math.exp(-dt*15):1-Math.exp(-dt*24);
   const force=Math.hypot(sim.ax,sim.az);
@@ -384,6 +477,12 @@ export function shiftWeight(anim,dt) {
   const hit=anim.hit;
   const hx=hit?.x||0,hz=hit?.z||0;
   let x=q[0]+.119*hx,z=q[1]+.119*hz;
+  if(anim.landing){
+    // The pelvis accepts load on the first foot, the chest carries on
+    // in the direction of travel, then unwinds as the second foot lands.
+    const l=anim.landing;
+    x+=.068*l.load*l.x;z+=.068*l.load*l.z;
+  }
   if(act?.fadeAway){
     const {off,rel,land}=act.ev;
     if(off<rel && rel<land){

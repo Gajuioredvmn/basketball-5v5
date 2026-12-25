@@ -1,6 +1,7 @@
 // Controlled contact histories, independent of AI and collision iteration order.
 import assert from 'node:assert/strict';
-import {absorbContact,shiftWeight} from '../src/body-motion.js';
+import {Animator} from '../src/animator.js';
+import {absorbContact,shiftWeight,startLanding} from '../src/body-motion.js';
 import {B} from '../src/skel.js';
 
 function stance(){
@@ -18,7 +19,28 @@ function sample(a,dt){
   assert.ok(a.b.L.every(Number.isFinite));
 }
 
+// A stationary jump shot can complete on its first landing tick.
+{
+  const a=Object.assign(stance(),{pvOn:true,pvH:1,vx:0,vz:0});
+  a.feet[0].track=a.feet[1].track=true;
+  startLanding(a,2);
+  assert.equal(a.pvOn,false);
+  assert.equal(a.pvH,-1);
+  sample(a,1/60);
+  assert.ok(a.landing.foot>=0 && a.landing.hold>0);
+}
+// Compare the same physical instant after a drop at six refresh rates.
+let reference;
 for(const hz of [30,60,90,120,144,240]){
+  const drop={k:1,impV:-2,imp:0};
+  for(let i=0;i<hz/2;i++)Animator.prototype.sinkY.call(drop,1/hz);
+  assert.ok(Math.abs(drop.imp)>.001);
+  reference??={...drop};
+  assert.ok(Math.abs(drop.imp-reference.imp)<1e-12);
+  assert.ok(Math.abs(drop.impV-reference.impV)<1e-12);
+  drop.pin={};
+  assert.equal(Animator.prototype.sinkY.call(drop,1/hz),0);
+  assert.equal(drop.impV,0);
   for(const direction of [-1,1]){
     const a=stance(),other={},dt=1/hz;
     const near=direction===1?0:1;
