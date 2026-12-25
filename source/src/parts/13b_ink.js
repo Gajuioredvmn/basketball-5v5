@@ -48,10 +48,48 @@ function extendedArms(p) {
 // 沿著扣球方向的側面構圖。比較投影後的前臂長度、頭與網的間隔，避免手肘指向鏡頭。
 function frameDunk(p) {
   const {rim,dir,hand,two} = p.dunk, P = p.A.body.P;
-  if (two && p.A.body.c.build?.parts && !params.has('originalCam')) {
-    const y=p.A.an.root.yaw-1.84;
-    CIN.shot = {k:'finish',x:rim.x+Math.sin(y)*3.45, y:5.99,z:rim.z+Math.cos(y)*3.45};
-    CIN.sway=-1; CIN.look=null;
+  if (p.A.body.c.build?.parts && !params.has('originalCam')) {
+    // Evaluate the actual pose in perspective. Keep the face clear of
+    // both arms and the hanging net without changing either hand's grip.
+    const joint=i=>V3().fromArray(P,i*3), head=V3();
+    headOf(p,head);
+    const shoulders=joint(BN.LArm).sub(joint(BN.RArm));
+    const front=Math.atan2(-shoulders.z,shoulders.x);
+    const arms=[BN.LArm,BN.RArm].map(i=>[joint(i),joint(i+1),joint(i+2)]);
+    const bottom=V3().copy(rim).add(V3(0,-.43,0));
+    let best=-Infinity;
+    for(const sd of [-1,1])for(let i=0;i<=16;i++)for(const height of [1.12,1.94,2.82,3.8,4.48]){
+      const yaw=front+sd*i*.075;
+      const cameraPos=V3(rim.x+Math.sin(yaw)*4.2,height,rim.z+Math.cos(yaw)*4.2);
+      const view=cameraPos.clone().sub(head),distance=view.length();
+      view.normalize();
+      const right=V3(view.z,0,-view.x).normalize(),up=view.clone().cross(right);
+      const project=pt=>{
+        const v=pt.clone().sub(head);
+        return new THREE.Vector2(v.dot(right),v.dot(up)).multiplyScalar(distance/(distance-v.dot(view)));
+      };
+      const clearance=(a,b)=>{
+        const d=b.clone().sub(a);
+        return a.clone().addScaledVector(d,clamp(-a.dot(d)/(d.lengthSq()||1),0,1)).length();
+      };
+      const net=clearance(project(rim),project(bottom));
+      const pts=arms.map(arm=>arm.map(project));
+      let score=1.2*Math.cos(yaw-front)-.15*Math.abs(height-2.3)
+         -45*Math.max(0,.356-net)-18*Math.max(0,.32-project(ball.pos).length());
+      for(let h=0;h<2;h++){
+        const [sh,el,wr]=pts[h];
+        const gap=Math.min(clearance(sh,el),clearance(el,wr));
+        score+=5*Math.min(gap,.255)-48*Math.max(0,.197-gap);
+        if(two || hand===h)score+=1.7*sh.distanceTo(wr);
+      }
+      score+=2.3*Math.min(.41,pts[0][2].distanceTo(pts[1][2]));
+      score+=.75*Math.min(.8,project(joint(BN.LFoot)).distanceTo(project(joint(BN.RFoot))));
+      if(score>best){
+        best=score;
+        CIN.shot={k:'finish',x:cameraPos.x,y:height,z:cameraPos.z};
+        CIN.sway=sd; CIN.look=null;
+      }
+    }
     return;
   }
   const pos = k => V3().fromArray(P, k*3);
@@ -104,11 +142,7 @@ function cineCam() {
 function faceCam(p) {
   const C = CIN, D_ = p.A.body.D, P = p.A.body.P, h = BN.Head, o = BN.UpperChest * 4; headOf(p, _hd);
   const hu=p.A.body.c.build?.parts && p.dunk?.two && !params.has('originalCam');
-  if(hu) {
-    C.fc=[p.A.an.root.yaw-.177,-.425,-.177];
-    C.fs=1;
-  }
-  if (!C.fc) { _in.set(0, 0, 1).applyQuaternion(_q0.set(D_[o], D_[o + 1], D_[o + 2], D_[o + 3])); const y0 = Math.atan2(_in.x, _in.z); let bs = -1e9; for (const az of [0.45, -0.45, 0.25, -0.25, 0.7, -0.7, 0, 1.0, -1.0, 1.35, -1.35]) for (const el of [-0.12, -0.30, 0.05, 0.22]) { const y = y0 + az; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); let c = 9; for (const [a, b] of [[BN.LArm, BN.LForeArm], [BN.LForeArm, BN.LHand], [BN.RArm, BN.RForeArm], [BN.RForeArm, BN.RHand]]) for (let u = 0; u <= 1.25; u += 0.25) { const x = lerp(P[a * 3], P[b * 3], u) - _hd.x, yy = lerp(P[a * 3 + 1], P[b * 3 + 1], u) - _hd.y, z = lerp(P[a * 3 + 2], P[b * 3 + 2], u) - _hd.z, t = x * _in.x + yy * _in.y + z * _in.z; if (t > 0.0 && t < 1.1) c = Math.min(c, hyp(x - _in.x * t, yy - _in.y * t, z - _in.z * t) / (0.3 + 0.7 * (1 - t / 1.78))); } const s = Math.min(c, 0.32) * 7 - Math.abs(Math.abs(az) - 0.4) * 0.5 - Math.abs(el + 0.12) * 0.7 + (az * C.sway > 0 ? 0.04 : 0); if (s > bs) { bs = s; C.fc = [y, el, az]; } } C.fs = Math.sign(C.fc[2]) || 1; }
+  if (!C.fc) { _in.set(0, 0, 1).applyQuaternion(_q0.set(D_[o], D_[o + 1], D_[o + 2], D_[o + 3])); const y0 = Math.atan2(_in.x, _in.z); let bs = -1e9; for (const az of (hu ? [0,.06,-.06,.12,-.12,.18,-.18,.25,-.25] : [0.45, -0.45, 0.25, -0.25, 0.7, -0.7, 0, 1.0, -1.0, 1.35, -1.35])) for (const el of (hu ? [-.40,-.33,-.47,-.24] : [-0.12, -0.30, 0.05, 0.22])) { const y = (hu?p.A.an.root.yaw:y0) + az; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); let c = 9; for (const [a, b] of [[BN.LArm, BN.LForeArm], [BN.LForeArm, BN.LHand], [BN.RArm, BN.RForeArm], [BN.RForeArm, BN.RHand]]) for (let u = 0; u <= 1.25; u += 0.25) { const x = lerp(P[a * 3], P[b * 3], u) - _hd.x, yy = lerp(P[a * 3 + 1], P[b * 3 + 1], u) - _hd.y, z = lerp(P[a * 3 + 2], P[b * 3 + 2], u) - _hd.z, t = x * _in.x + yy * _in.y + z * _in.z; if (t > 0.0 && t < 1.1) c = Math.min(c, hyp(x - _in.x * t, yy - _in.y * t, z - _in.z * t) / (0.3 + 0.7 * (1 - t / 1.78))); } const s = Math.min(c, 0.32) * (hu?16:7) - Math.abs(Math.abs(az) - (hu?.06:.4)) * .5 - Math.abs(el + (hu?.40:.12)) * .7 + (az * C.sway > 0 ? 0.04 : 0); if (s > bs) { bs = s; C.fc = [y, el, az]; } } C.fs = Math.sign(C.fc[2]) || 1; }
   const [y, el] = C.fc, u = C.t / 0.48, d = lerp(1.85, 1.71, u), sd = C.fs; _in.set(Math.sin(y) * Math.cos(el), Math.sin(el), Math.cos(y) * Math.cos(el)); _in2.set(_in.z, 0, -_in.x).normalize(); camera.position.set(_hd.x + _in.x * d, _hd.y + _in.y * d, _hd.z + _in.z * d); camera.up.set(_in2.x * 0.16 * sd, 1, _in2.z * 0.16 * sd).normalize(); camera.lookAt(_in3.set(_hd.x, _hd.y - (hu ? .012 : .046), _hd.z)); camera.up.set(0, 1, 0); camera.updateMatrixWorld(); setFov(.39, d, hu ? .63 : p.dunk?.two ? .56 : .51); CAM.cut = true;
 }
 // 頭轉向鏡頭（留 20 度左右的側臉）：回傳還原用的函式

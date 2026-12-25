@@ -20,10 +20,17 @@ def verify(base,folder):
         assert np.isfinite(a).all() and len(a)==mark['count']
         mat=a[:,:832].reshape(len(a),52,4,4).transpose(0,1,3,2)
         joints=np.einsum('tbxy,by->tbx',mat[:,:22],bind)[:,:,:3]
+        feet=[16,17,20,21]
+        heights=joints[:,feet,1]-bind[feet,1]
+        low=(heights[:-1]<.018)&(heights[1:]<.018)
+        travel=np.linalg.norm(np.diff(joints[:,feet][:,:,[0,2]],axis=0),axis=2)
         joints-=joints[:,:1]
         deltas=np.linalg.norm(np.diff(joints[:,[5,7,8,9,11,12,13]],axis=0),axis=2)
         accel=np.linalg.norm(np.diff(joints[:,[8,9,12,13]],n=2,axis=0),axis=2)
         report=dict(player=p.name,key=f.stem,clip=mark['clip'],frames=len(a),peak=round(float(deltas.max()),3),change=round(float(accel.max()),3),at=int(accel.max(axis=1).argmax())+1)
+        head=np.linalg.norm(np.diff(joints[:,5],n=2,axis=0),axis=1)
+        report.update(near_floor_m=round(float(travel[low].max(initial=0)),4),
+                      head_change_m=round(float(head.max()),4))
         if f.stem in ('two','tom'):
             # Test all hand/arm vertices at game resolution using the same tilted ring.
             m=mat[:,:,:3,:].transpose(0,2,1,3).reshape(-1,208)

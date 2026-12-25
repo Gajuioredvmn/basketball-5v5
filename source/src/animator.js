@@ -21,7 +21,7 @@ export class Animator {
     this.feet = [0, 1].map(() => ({ lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, block: false, px: 0, pz: 0 })); this.drop = 0; this.dropV = 0; this.hl = .1; this.air = 0; this.lift = 0; this.act = null; this.switches = 0; this.airH = 0; this.lift = 0; this.ov = null; this.lock = null;
     const c = body.c, o = c.off; this.lenA = Math.hypot(o[B.LLeg*3], o[B.LLeg*3+1], o[B.LLeg*3+2]); this.lenB = Math.hypot(o[B.LFoot*3], o[B.LFoot*3+1], o[B.LFoot*3+2]); this.db.sample(this.f, this.mir, this.a);
   }
-  place(x, z, yaw) { Object.assign(this.root, { x, z, yaw }); Object.assign(this.sim, { x, z, yaw, vx: 0, vz: 0, ax: 0, az: 0, yr: 0 }); for (const f of this.feet) { f.lock = false; f.st = null; f.ox = f.oy = f.oz = f.vx = f.vy = f.vz = 0; } this.ro.fill(0); this.rv.fill(0); this.ho.fill(0); this.hv.fill(0); this.rvo.fill(0); this.dvx = this.dvz = 0; this.vx = this.vz = 0; this.fresh = true; this.want = true; }
+  place(x, z, yaw) { for(const f of this.feet){f.pole=f.track=null;f.swingRate=0;} Object.assign(this.root, { x, z, yaw }); Object.assign(this.sim, { x, z, yaw, vx: 0, vz: 0, ax: 0, az: 0, yr: 0 }); for (const f of this.feet) { f.lock = false; f.st = null; f.ox = f.oy = f.oz = f.vx = f.vy = f.vz = 0; } this.ro.fill(0); this.rv.fill(0); this.ho.fill(0); this.hv.fill(0); this.rvo.fill(0); this.dvx = this.dvz = 0; this.vx = this.vz = 0; this.fresh = true; this.want = true; }
   // ---- 模擬：把目標速度變成平順的移動軌跡 ----
   stepSim(s, dt, pred) { const g = this.goal; let vx = g.vx, vz = g.vz;
     if (g.tx != null) { const dx = g.tx - s.x, dz = g.tz - s.z, d = Math.hypot(dx, dz), sp = Math.min(Math.hypot(vx, vz), Math.sqrt(2 * (g.brk || 5.5) * Math.max(0, d - .04)), d * 3.2); if (d > .02) { vx = dx / d * sp; vz = dz / d * sp; } else vx = vz = 0; }
@@ -192,6 +192,8 @@ export class Animator {
       const hk = (h ? B.RUpLeg : B.LUpLeg) * 3, dx = t[0] - P[hk], dz = t[2] - P[hk+2], dy = P[hk+1] - t[1], mx = (this.lenA + this.lenB) * .986, hd2 = dx*dx + dz*dz, reach = Math.sqrt(Math.max(.01, mx*mx - hd2)), nd_ = dy - reach; if (con) { if (nd_ > .055 * k && F.lock && !(this.pvOn && !this.act && h === this.pvH && nd_ < .075 * k)) { F.lock = false; F.held = 0; } need = Math.max(need, nd_); } }
     // 腿不夠長就把骨盆放低一點（平順）
     let nd = clamp(need, 0, .07 * k); nd = Math.min(nd, Math.max(0, .075 * k - this.drop), .9 * k * dt + nd * .25); this.drop += nd; if (nd <= 0) this.drop *= damp(.10, dt); if (nd > 0) { b.root[1] -= nd; for (let i = 0; i < NB; i++) P[i*3+1] -= nd; }
+    this.supportDt=clamp(dt,.001,.05);
+    if(this.b.c.build?.parts)for(let h=0;h<2;h++)this.swingFoot(h,tg[h],dt);
     this.stP = st; for (let h = 0; h < 2; h++) this.legIK(h, tg[h]); this.knees(dt); if (!window.NOJT) for (let h = 0; h < 2; h++) this.joints(h);
   }
   // 腳踝、膝蓋不超過真人的活動範圍：勾腳背太多就把腳跟踮起來、側翻太多就讓腳跟著小腿斜；膝蓋骨永遠朝著彎的方向
@@ -220,11 +222,67 @@ export class Animator {
     for (let h = 0; h < 2; h++) { const u = h ? B.RUpLeg : B.LUpLeg, il = u + 1, f = u + 2; let x = P[f*3] - P[u*3], y = P[f*3+1] - P[u*3+1], z = P[f*3+2] - P[u*3+2]; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; const kx = P[il*3] - P[u*3], ky = P[il*3+1] - P[u*3+1], kz = P[il*3+2] - P[u*3+2], q = kx*x + ky*y + kz*z, ox = kx - x*q, oy = ky - y*q, oz = kz - z*q, r = Math.hypot(ox, oy, oz); if (r < .025) continue;
       const cx = y*oz - z*oy, cy = z*ox - x*oz, cz = x*oy - y*ox, sg = h ? -1 : 1, s = (cx * dx + cy * dy + cz * dz) * sg / (d || 1) / r, an = Math.sign(s || 1) * Math.min(.5, this.kn / r) * smooth(0, .5, Math.abs(s)), sn = Math.sin(an / 2); if (Math.abs(an) < .004) continue; T[0] = x * sn; T[1] = y * sn; T[2] = z * sn; T[3] = Math.cos(an / 2); for (const j of [u, il]) { T[4] = D[j*4]; T[5] = D[j*4+1]; T[6] = D[j*4+2]; T[7] = D[j*4+3]; qmul(D, j*4, T, 0, T, 4); qnorm(D, j*4); } qrot(T, 8, T, 0, kx, ky, kz); P[il*3] = P[u*3] + T[8]; P[il*3+1] = P[u*3+1] + T[9]; P[il*3+2] = P[u*3+2] + T[10]; }
   }
+  // Keep the direction of flexion continuous around the hip-ankle axis.
+  // Near a straight leg, the pole from the source animation is ill-defined.
+  bendPlane(h,dx,dy,dz,ox,oy,oz) {
+    const F=this.feet[h], prev=F.pole;
+    const length=Math.hypot(ox,oy,oz)||1;
+    ox/=length;oy/=length;oz/=length;
+    if(prev){
+      const q=prev[0]*dx+prev[1]*dy+prev[2]*dz;
+      let a=prev[0]-q*dx,b=prev[1]-q*dy,c=prev[2]-q*dz;
+      const scale=Math.hypot(a,b,c);
+      if(scale>.15){
+        a/=scale;b/=scale;c/=scale;
+        const i=dy*c-dz*b,j=dz*a-dx*c,l=dx*b-dy*a;
+        const error=Math.atan2(i*ox+j*oy+l*oz,a*ox+b*oy+c*oz);
+        const dt=this.supportDt, v=clamp(error*32,-9,9);
+        const limit=dt*255;
+        const rate=F.swingRate=clamp(v,(F.swingRate||0)-limit,(F.swingRate||0)+limit);
+        const angle=rate*dt, s=Math.sin(angle), t=Math.cos(angle);
+        ox=a*t+i*s;oy=b*t+j*s;oz=c*t+l*s;
+      }
+    }
+    const out=prev || (F.pole=new Float32Array(3));
+    out[0]=ox;out[1]=oy;out[2]=oz;
+    return out;
+  }
+  // A foot travelling past the body is in swing phase, even if the mocap
+  // contact tag belongs to the previous clip. Clear the floor before landing.
+  swingFoot(h,t,dt){
+    const F=this.feet[h],{b,k}=this,P=b.P;
+    const f=h?B.RFoot:B.LFoot, toe=f+1;
+    const x=t[0],z=t[2],n=dt*60;
+    if(!F.track || dt<=0 || dt>.075){
+      F.track=[x,t[1],z,0,0,0,0];return;
+    }
+    const a=F.track;
+    // A damped tracking filter keeps the landing point fixed when the
+    // tagged support foot stops. Avoid a distance-triggered snap.
+    const retain=Math.exp(-dt*49),lead=retain*.35;
+    const tx=lerp(x,a[0],retain)+a[3]*lead*n;
+    const tz=lerp(z,a[2],retain)+a[5]*lead*n;
+    t[0]=tx;t[2]=tz;
+    a[3]=(t[0]-a[0])/n;a[5]=(t[2]-a[2])/n;
+    a[0]=t[0];a[2]=t[2];
+    const v=Math.hypot(a[3],a[5])/k;
+    const clearance=.089*k*smooth(.02,.146,v);
+    a[6]=lerp(clearance,a[6],damp(clearance>a[6]?.011:.022,dt));
+    qrot(T,0,b.D,f*4,b.c.off[toe*3],b.c.off[toe*3+1],b.c.off[toe*3+2]);
+    const floor=Math.max(b.c.ankleY,b.c.toeY-T[1]);
+    const goal=Math.max(t[1],floor+a[6]);
+    t[1]=Math.max(floor,goal-.049*k,lerp(goal,a[1],retain*.8)+a[4]*lead*n);
+    a[4]=(t[1]-a[1])/n;a[1]=t[1];
+  }
   legIK(h, t) {
     const { b } = this, P = b.P, D = b.D, iu = h ? B.RUpLeg : B.LUpLeg, il = iu + 1, ift = iu + 2, A = this.lenA, C = this.lenB, hx = P[iu*3], hy = P[iu*3+1], hz = P[iu*3+2]; let dx = t[0] - hx, dy = t[1] - hy, dz = t[2] - hz; const d0 = Math.hypot(dx, dy, dz), Lm = A + C, da = Lm * .965, d = d0 < da ? Math.max(.2, d0) : da + Lm * .033 * (1 - Math.exp(-(d0 - da) / (Lm * .033))); dx /= d0; dy /= d0; dz /= d0;
     // 膝蓋朝向：看片段原本「髖→踝」那條線，膝蓋偏向哪邊，再跟著目標方向一起轉（腳被移開很多時膝蓋也不會翻面）；腿快打直時改用大腿正前方
     let ax = P[ift*3] - hx, ay = P[ift*3+1] - hy, az = P[ift*3+2] - hz; const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al; let ox = P[il*3] - hx, oy = P[il*3+1] - hy, oz = P[il*3+2] - hz, q = ox*ax + oy*ay + oz*az; ox -= ax*q; oy -= ay*q; oz -= az*q; const m0 = Math.hypot(ox, oy, oz) || 1e-6, w = smooth(.14, .42, m0 / A) / m0;
     qrot(T, 0, D, iu*4, 0, 0, 1); let zx = T[0], zy = T[1], zz = T[2]; q = zx*ax + zy*ay + zz*az; zx -= ax*q; zy -= ay*q; zz -= az*q; const zl = (1 - w * m0) / (Math.hypot(zx, zy, zz) || 1); ox = ox * w + zx * zl; oy = oy * w + zy * zl; oz = oz * w + zz * zl; qbetween(T, 4, ax, ay, az, dx, dy, dz); qrot(T, 0, T, 4, ox, oy, oz); ox = T[0]; oy = T[1]; oz = T[2]; q = ox*dx + oy*dy + oz*dz; ox -= dx*q; oy -= dy*q; oz -= dz*q; const ol = Math.hypot(ox, oy, oz) || 1;
+    if(b.c.build?.parts) {
+      const pole=this.bendPlane(h,dx,dy,dz,ox,oy,oz);
+      ox=pole[0]*ol;oy=pole[1]*ol;oz=pole[2]*ol;
+    }
     const x = (A*A - C*C + d*d) / (2*d), hh = Math.sqrt(Math.max(0, A*A - x*x)) / ol, kx = dx*x + ox*hh, ky = dy*x + oy*hh, kz = dz*x + oz*hh; qrot(T, 0, D, iu*4, 0, -1, 0); qbetween(T, 4, T[0], T[1], T[2], kx, ky, kz); T[8] = D[iu*4]; T[9] = D[iu*4+1]; T[10] = D[iu*4+2]; T[11] = D[iu*4+3]; qmul(D, iu*4, T, 4, T, 8); qnorm(D, iu*4);
     qrot(T, 0, D, il*4, 0, -1, 0); qbetween(T, 4, T[0], T[1], T[2], dx*d - kx, dy*d - ky, dz*d - kz); T[8] = D[il*4]; T[9] = D[il*4+1]; T[10] = D[il*4+2]; T[11] = D[il*4+3]; qmul(D, il*4, T, 4, T, 8); qnorm(D, il*4);
     P[il*3] = hx + kx; P[il*3+1] = hy + ky; P[il*3+2] = hz + kz; P[ift*3] = hx + dx*d; P[ift*3+1] = hy + dy*d; P[ift*3+2] = hz + dz*d; const kt = ift + 1, o = b.c.off; qrot(T, 0, D, ift*4, o[kt*3], o[kt*3+1], o[kt*3+2]); P[kt*3] = P[ift*3] + T[0]; P[kt*3+1] = P[ift*3+1] + T[1]; P[kt*3+2] = P[ift*3+2] + T[2];

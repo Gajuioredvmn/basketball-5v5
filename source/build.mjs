@@ -11,5 +11,15 @@ await build({ entryPoints: [D + 'src/main.js'], bundle: true, format: 'iife', mi
 let html = fs.readFileSync(D + 'src/index.html', 'utf8');
 if (rel) html = html.replace('src="game.js"', `src="game.js?v=${hash(fs.readFileSync(O + 'game.js'))}"`).replace('</title>', '</title>\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-192.png">\n<link rel="icon" href="icon-192.png">');
 fs.writeFileSync(O + 'index.html', html);
+// Use the same cache-busted game and athlete assets for the online inspector.
+if (!art) {
+  const read = file => fs.readFileSync(D + 'tools/athletes/' + file, 'utf8');
+  const scripts = read('drills.js') + '\n' + read('team.js');
+  const room = html.replace('<title>全場 5v5 籃球</title>', '<title>全場 5v5｜動作室</title>')
+    .replace(/<script src="game\.js[^"]*"><\/script>/, tag =>
+      read('team.html') + tag + '<script>\n' + scripts.replace(/<\/script/gi, '<\\/script') + '\n</script>');
+  if (!room.includes('id="filmroom"')) throw new Error('Missing film room entry point');
+  fs.writeFileSync(O + 'studio.html', room);
+}
 if (!rel) { try { fs.rmSync(O + 'assets', { recursive: true, force: true }); } catch (e) {} fs.symlinkSync(A, O + 'assets'); }
 console.log('ok', (fs.statSync(O + 'game.js').size / 1024 | 0) + ' KB');

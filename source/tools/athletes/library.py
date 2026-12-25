@@ -142,6 +142,10 @@ def bake(src):
     assert worst<.0001,(ident,worst)
     sc.frame_set(1)
     assert max((obj.pose.bones[n].head-r.translation).length for n,r in zip(names,rest))<.0001
+    if (clips/'two.cloth').exists():
+        sys.path.insert(0,str(Path(__file__).resolve().parent))
+        from drape import bake_cloth
+        bake_cloth(sc,src,clips,ORDER,count)
     sc['Takes']=json.dumps(ranges,ensure_ascii=False)
     filename=ident+'-'+str(card['num'])+'-'+card['name']
     bpy.context.preferences.filepaths.save_version=0

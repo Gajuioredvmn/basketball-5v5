@@ -1,4 +1,5 @@
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
+import { Fabric } from './fabric.js';
 import { PORTRAIT } from './portrait.js';
 import { fitAthlete } from './proportions.js';
 import sleeves from './sleeves.json';
@@ -170,6 +171,9 @@ export async function loadChar(base, n, get) {
 }
 // ---------- 材質 ----------
 const VP = `#include <common>
+#ifdef ATELIER
+attribute vec3 aFabric;
+#endif
 #ifdef KIT
 attribute vec4 aPattern;
 #define REST_POS (aPattern.xyz / 14000.)
@@ -221,6 +225,9 @@ export function charMaterial(c, o = {}) {
     if (c.build?.parts) s.vertexShader = s.vertexShader.replace('step(.4, aCl.x)', '1.');
     // 掌心和指腹最後幾毫米的形變在蒙皮後處理。只推近球面的手部，並限制最大位移。
     s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
+      #ifdef ATELIER
+        transformed += aFabric;
+      #endif
       #ifdef KIT
         if (abs(position.x) > .42 && uBall.w > 0.) {
           vec3 delta = transformed - uBall.xyz;
@@ -327,7 +334,31 @@ export class Body {
     this.c = c; this.L = new Float32Array(NB * 4); for (let i = 0; i < NB; i++) this.L[i*4+3] = 1; this.root = new Float32Array(3); this.D = new Float32Array(NX * 4); this.P = new Float32Array(NX * 3); this.sk = new Skel(); this.tw = [0, 0];
     this.fp = [new Float32Array(16), new Float32Array(16)]; this.setFingers(0, 'relax', 1); this.setFingers(1, 'relax', 1);
     this.group = new THREE.Group(); this.mat = mat; const mk = g => { const m = new THREE.SkinnedMesh(g, mat); m.bind(this.sk, I4); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = true; m.receiveShadow = true; m.layers.enable(1); return m; };
+    if(c.build?.parts){
+      const cloth=this.cloth=new Fabric(c.geo0.attributes,c.geo0.index.array,c.jp,c.H);
+      const attr=this.clothAttr=new THREE.BufferAttribute(new Int16Array(c.geo0.attributes.position.count*3),3,true);
+      attr.setUsage(THREE.DynamicDrawUsage);
+      for(const g of [c.geo0,c.geo1])g.setAttribute('aFabric',attr);
+      this.clothKit=new Float32Array(5);this.clothBall=new Float32Array(3);
+    }
     this.m0 = mk(c.geo0); this.m1 = mk(c.geo1); this.m1.visible = false; this.group.add(this.m0, this.m1);
+  }
+  // Compact signed offsets in metres, shared by both levels of detail.
+  updateFabric(dt,ball,upload=true){
+    if(!this.cloth)return;
+    const {uSway,uHem}=this.mat.userData.u,kit=this.clothKit;
+    uSway.value.toArray(kit);kit[3]=uHem.value.z;kit[4]=uHem.value.w;
+    const {cloth,clothAttr}=this;
+    const out=cloth.step(this.sk.data,kit,ball.toArray(this.clothBall),dt);
+    const start=3*cloth.first, a=clothAttr.array;
+    for(let i=0;i<out.length;i++)a[start+i]=Math.round(out[i]*32767);
+    if(upload)this.uploadFabric();
+    return a.subarray(start);
+  }
+  uploadFabric(){
+    const a=this.clothAttr;
+    a.clearUpdateRanges();a.addUpdateRange(3*this.cloth.first,3*this.cloth.count);
+    a.needsUpdate=true;
   }
   lod(k) { this.m0.visible = k === 0; this.m1.visible = k === 1; if (this.hair) this.hair.lod(k); }
   setFingers(h, name, t) { const p = FPOSE[name], a = this.fp[h], v = [...p.th, p.t2, ...p.c1, ...p.c2, p.sp]; for (let i = 0; i < 13; i++) a[i] += (v[i] - a[i]) * t; }

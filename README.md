@@ -3,6 +3,7 @@
 手機瀏覽器就能玩的 3D 全場 5 對 5 籃球（NBA 規格場地與規則），台北對高雄。
 
 - 線上玩：<https://gajuioredvmn.github.io/basketball-5v5/>（橫放手機）
+- [動作室](https://gajuioredvmn.github.io/basketball-5v5/studio.html) 可選兩隊 20 名球員和 19 招，支援慢放、轉視角及逐格檢查。
 - 全螢幕：iPhone 用 Safari 開 →「分享」→「加入主畫面」；Android 用 Chrome 開 → 按遊戲裡的「全螢幕」或「加到主畫面」。
 
 ## 這一版（全部重做）
@@ -56,7 +57,7 @@
 
 ### 球員比例
 
-載入球員時，`source/src/proportions.js` 用髮頂到下巴的距離估算頭身比，依各自的身高調整頭頸、肩線和臂長。髮型會影響數值。遠近模型共用同一組頂點，肩、肘、腕的位置也會跟著更新。手掌維持原尺寸，指根異常靠近手腕時，取同一人另一手的指節位置作為參考。
+兩隊球員使用 Blender 建立的身體、球衣、球褲及個別 Meshy 頭部。動作會配合骨架調整視線、肘彎、膝蓋方向與腳步。布料以重力、慣性和肢體位置計算，遠景分批更新，近景每次繪製都更新。詳見[重建、動作室與碰撞測試](source/tools/athletes/README.md)。
 
 ## 操作
 
@@ -82,7 +83,7 @@
 
 | 路徑 | 說明 |
 |---|---|
-| `index.html`、`game.js` | 打包好的遊戲，GitHub Pages 直接提供 |
+| `index.html`、`studio.html`、`game.js` | 打包好的遊戲，GitHub Pages 直接提供 |
 | `assets/` | 每個人物一個檔（模型＋貼圖，由 `source/pack.mjs` 包起來）、動作資料庫 `mo.bin`、球館與觀眾貼圖 |
 | `source/src/parts/*.js` | 遊戲主程式，依編號分段：啟動、狀態、介面與操控、出手、灌籃與傳球、運球招式與犯規、球物理、比賽流程、數據、AI、更新、規則與裁判、場邊表演、單人模式、選單、鏡頭與繪圖、主迴圈 |
 | `source/src/shape.js`、`shade.js` | 身體表面的形狀（算接觸與穿模用）、皮膚與布料的光影 |
@@ -108,7 +109,7 @@ npm install
 node build.mjs .. --release     # 輸出 ../index.html 與 ../game.js
 ```
 
-改的是 `source/src/`，不要直接改根目錄的 `index.html`、`game.js`（會被打包覆蓋）。素材來源與授權見 `THIRD_PARTY.md`。
+改的是 `source/src/`，不要直接改根目錄的 `index.html`、`studio.html`、`game.js`（會被打包覆蓋）。素材來源與授權見 `THIRD_PARTY.md`。
 
 ## 離線版與測試
 
@@ -119,6 +120,7 @@ node build.mjs
 python -m pip install playwright Pillow
 python -m playwright install chromium
 python test/proportions.py
+python test/filmroom.py
 python test/situations.py
 python test/dunk_frame.py
 python test/sim.py 30 40

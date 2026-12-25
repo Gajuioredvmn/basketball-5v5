@@ -107,13 +107,13 @@
  }
  function take(active){
    const id=+who.value,p=people.get(id),kind=what.value;
-   for(const q of people.values())q.A.body.group.visible=false;
+   for(const q of people.values()){q.A.body.group.visible=false;q.A.body.cloth?.reset()}
    frames=[];const sim=new g.Net(1,new T.Group());
    const capture=q=>{
      const b=q.A.body,u=b.mat.userData.u;
      q.face.update(dt,b,q.A.look,true);
      b.group.visible=true;b.lod(0);
-     return {b,j:Array.from({length:14},(_,i)=>V().fromArray(b.P,i*3)),m:b.sk.data.slice(),f:q.face.E.flatMap(e=>e.toArray()),h:u.uHem.value.clone(),s:u.uSway.value.clone(),hip:V().fromArray(b.P),w:V().fromArray(b.P,27).lerp(V().fromArray(b.P,39),.5)};
+     return {b,fabric:b.updateFabric(dt,g.ball.pos,false)?.slice(),j:Array.from({length:14},(_,i)=>V().fromArray(b.P,i*3)),m:b.sk.data.slice(),f:q.face.E.flatMap(e=>e.toArray()),h:u.uHem.value.clone(),s:u.uSway.value.clone(),hip:V().fromArray(b.P),w:V().fromArray(b.P,27).lerp(V().fromArray(b.P,39),.5)};
    };
    mark=drill(g,id,kind,(a,b)=>{
       const tilt=a.dunk?.tilt||0;
@@ -146,6 +146,11 @@
     for(let i=0;i<f.actors.length;i++){
       const {b,m,h,s,f:face}=f.actors[i],u=b.mat.userData.u,next=z.actors[i];
       for(let a=0;a<m.length;a++)b.sk.data[a]=m[a]+(next.m[a]-m[a])*t;
+      if(b.cloth){
+        const a=b.clothAttr.array,o=b.cloth.first*3,lo=f.actors[i].fabric,hi=next.fabric;
+        for(let j=0;j<lo.length;j++)a[o+j]=lo[j]+(hi[j]-lo[j])*t;
+        b.uploadFabric();
+      }
       b.sk.boneTexture.needsUpdate=true;u.uHem.value.copy(h).lerp(next.h,t);u.uSway.value.copy(s).lerp(next.s,t);
       u.uE.value.forEach((v,n)=>v.fromArray(face,n*4));u.uBall.value.set(...ball.position.toArray(),.12);
     }

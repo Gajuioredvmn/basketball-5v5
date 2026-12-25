@@ -4,7 +4,7 @@
 
 ## 在動作室檢查
 
-開啟 FullCourt-Studio.html。上排可選球員和動作，換招會從頭播放。按空白鍵可暫停或繼續，左右方向鍵逐格移動，滑鼠拖曳可轉動視角，滾輪可調整遠近。灌籃可用「掛框」查看手指和籃圈的接觸。正式 5 對 5 在 FullCourt-5v5.html。
+線上開啟 [動作室](https://gajuioredvmn.github.io/basketball-5v5/studio.html)，離線開啟 FullCourt-Studio.html。上排可選球員和動作，換招會從頭播放。按空白鍵可暫停或繼續，左右方向鍵逐格移動，滑鼠拖曳可轉動視角，滾輪可調整遠近。灌籃可用「掛框」查看手指和籃圈的接觸。正式 5 對 5 在 FullCourt-5v5.html。
 
 19 招包含定點投籃、罰球、急停跳投、後仰跳投、交叉運球、晃倒防守者、背後運球、轉身上籃、背打、中距離高拋、反手上籃、拉桿上籃、飛身戰斧扣籃、雙手爆扣、切入上籃、歐洲步、遲疑步、換手變向、後撤步。示範使用相同的遊戲骨架和操控流程，指定進球條件及防守者重心失衡的情境。比賽會考慮位置、速度、攻框角度、體力、防守和球員能力。
 
@@ -14,11 +14,13 @@
 
 每個檔案對應一名球員。第 1 格為綁定姿勢，第 2 格開始每秒 60 格。時間軸有 19 個獨立片段，片段邊界會直接切換動作。依照隨附的 CSV 設定預覽範圍，可只循環其中一招。切到攝影機視角可跟隨球員移動。球、籃圈和球衣形態鍵都有同步關鍵格。晃倒的片段保留持球人的動作，雙方互動可在動作室查看。
 
-球衣和球褲以骨架及形態鍵控制擺動、褲腳和膝彎。用全身視角或側面檢查鬆量，近距離可檢查腋下、肩膀和手肘。球衣有獨立表面，未啟用逐三角面布料碰撞。
+球衣與球褲各自保留骨架和形態鍵。遊戲用連結布料節點的距離約束、慣性、重力、球體與肢體碰撞來計算擺動，再依手臂、胸頸和腿部位置修正布邊。遠景會分批更新衣物。動作室按每秒 60 格模擬，暫停和倒轉時讀取各格結果。
+
+Blender 用幾何節點在蒙皮後套用同一段布料模擬。兩張位移貼圖以 0.5 毫米為單位，已封裝在檔案中。改動骨架、重排時間軸或編輯衣物頂點後，請先停用對應的幾何節點修改器，重新計算後再開啟。觀察鬆量可切到側面，檢查領口、腋下、褲腳及換手時的手指可用近景。
 
 ## 重建
 
-在 source 目錄執行，需 Node.js、套件依賴、Blender 4.3、Python、NumPy、Playwright、Chromium 和 Pillow。工具會覆寫輸出目錄及對應的遊戲資產。完成的專案已附資產，只要重新打包時可從 node build.mjs .. --release 開始。
+在 source 目錄執行，需 Node.js、套件依賴、Blender 4.3、Python、NumPy、Playwright、Chromium、Pillow 和支援 C++17 的編譯器。工具會覆寫輸出目錄及對應的遊戲資產。完成的專案已附資產，只要重新打包時可從 node build.mjs .. --release 開始。
 
 ```sh
 export PYTHONPATH=test
@@ -32,6 +34,14 @@ node build.mjs
 python tools/athletes/poses.py "$R"
 bash tools/athletes/takes.sh "$R"
 python tools/athletes/record_library.py "$R"
+node tools/athletes/cloth.mjs "$R"
+python tools/athletes/surfaces.py "$R"
+g++ -O3 -std=c++17 tools/athletes/contact.cpp -o "$R/contact"
+mkdir -p "$R/measure"
+for p in "$R"/clips/*/; do
+  "$R/contact" "$p" > "$R/measure/$(basename "$p").csv"
+done
+python tools/athletes/gallery.py "$R"
 blender -b --factory-startup --python-exit-code 1 -P tools/athletes/library.py -- "$R" "$R/exports"
 OPENBLAS_NUM_THREADS=1 python tools/athletes/verify_library.py "$R" > "$R/verified"
 node build.mjs .. --release
@@ -44,6 +54,7 @@ node tools/offline.mjs "$R/FullCourt-5v5.html"
 ```sh
 node build.mjs
 python test/proportions.py
+python test/filmroom.py
 python test/drills.py "$R/drills.json"
 python test/roster_moves.py
 python test/situations.py
@@ -54,3 +65,6 @@ python test/spacing.py 120 17
 ```
 
 drills.py 驗證選招及觸發事件，roster_moves.py 另以練習場輸入驗證。verify_library.py 量測每格手肘和腕部相對髖部的位置及位移變化，灌籃另量手臂、手掌和手指的蒙皮頂點以及球體至傾斜籃圈的間距。負值為檢出的穿透。library.py 在每段選兩個時間點對照 52 個關節，確認 Blender 與遊戲一致。這些檢查未覆蓋任意對抗、衣褲和人體的所有三角面組合。
+
+
+contact.cpp 以每格的骨架、布料位移與高細節網格檢查三角面相交。CSV 各欄依序是動作、從零開始的格數、上身與球衣、腿與球褲、手與球衣、手與球褲、上身與球褲的相交面對數。滾邊內折和接縫也會計入。這項檢查無法判斷交叉處在鏡頭中是否可見，也不含其他球員、遮擋或片段之間的任意插值。gallery.py 另用遊戲材質繪製每段一格，方便比對兩隊的姿勢。
