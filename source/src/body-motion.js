@@ -159,48 +159,100 @@ export function clearKit(actor,h,held){
   const {body}=actor,{P,D}=body,k=body.c.H/2.14;
   const a=h?11:7,s=3*a,w=s+6,sg=h?-1:1;
   const sx=P[s],sy=P[s+1],sz=P[s+2];
-  const fx=P[s+3]-sx,fy=P[s+4]-sy,fz=P[s+5]-sz;
+  const fy=P[s+4]-sy;
   // Don't move an overhead grip or an arm already high above the armhole.
   if(fy>.02*k && P[w+1]>sy)return;
   let turn=0,rx=0,ry=0,rz=0;
+  const low=P[w+1] < P[1]+.21*k || P[s+4] < P[1]+.2*k;
+  // When the hand is returning from a low dribble, its elbow can approach
+  // the thigh from behind. Route the arm on the same side of the knee as
+  // the previous pose, even if the raw target has already crossed the leg.
+  const prior=actor.motionHistory;
+  const pi=h*12;
+  const tx0=prior[pi]+prior[pi+6],ty0=prior[pi+1]+prior[pi+7],tz0=prior[pi+2]+prior[pi+8];
+  let thigh=false;
   function sample(x,y,z,r,upper){
     const X=x-sx,Y=y-sy,Z=z-sz;
-    for(let i=0;i<=4;i++){
+    for(let i=0;i<=(low?4:2);i++){
       if(upper && i>=3)break;
       const j=(i<3?i:i===3?14:18)*3;
       const ax=x-P[j],ay=y-P[j+1],az=z-P[j+2];
       const dx=P[j+3]-P[j],dy=P[j+4]-P[j+1],dz=P[j+5]-P[j+2];
       const u=clamp((ax*dx+ay*dy+az*dz)/(dx*dx+dy*dy+dz*dz+1e-8));
-      const nx=ax-u*dx,ny=ay-u*dy,nz=az-u*dz;
-      const R=k*(r+(i<3?.203+.008*i:.163-.026*u));
+      let nx=ax-u*dx,ny=ay-u*dy,nz=az-u*dz;
+      const R=k*(r+(i<3?.210+.008*i:.182-.012*u));
       const d=nx*nx+ny*ny+nz*nz;
       if(d>=R*R || d<1e-9)continue;
       const l=Math.sqrt(d);
+      if(i>=3 && l<R*.76 && tx0*tx0+ty0*ty0+tz0*tz0>.05){
+        const px=sx+tx0-P[j],py=sy+ty0-P[j+1],pz=sz+tz0-P[j+2];
+        const t0=clamp((px*dx+py*dy+pz*dz)/(dx*dx+dy*dy+dz*dz+1e-8));
+        const qx=px-t0*dx,qy=py-t0*dy,qz=pz-t0*dz;
+        const wl=clamp(1-l/(.76*R))*.84;
+        const blend=wl*l/(Math.hypot(qx,qy,qz)||1);
+        nx=(1-wl)*nx+blend*qx;ny=(1-wl)*ny+blend*qy;nz=(1-wl)*nz+blend*qz;
+      }
       const tx=Y*nz-Z*ny,ty=Z*nx-X*nz,tz=X*ny-Y*nx;
       const gain=Math.hypot(tx,ty,tz);
       if(gain<1e-5)continue;
-      const weight=upper?1:held?.57:1.12;
+      const weight=upper?1:held?(i>=3?.97:.72):1.14;
       const theta=weight*(R-l)/Math.max(.19*k,gain/l);
       if(theta>turn){
+        thigh=i>=3;
         turn=theta;rx=tx/gain;ry=ty/gain;rz=tz/gain;
       }
     }
   }
-  sample(sx+fx*.56,sy+fy*.56,sz+fz*.56,.088,true);
-  sample(sx+fx,sy+fy,sz+fz,.063,false);
-  for(let i=1;i<=3;i++){
-    const u=i/3;
-    sample(P[s+3]+u*(P[w]-P[s+3]),P[s+4]+u*(P[w+1]-P[s+4]),P[s+5]+u*(P[w+2]-P[s+5]),.065-.019*u,false);
-  }
-  for(let i=0;i<5;i++){
-    const d=i===0?.075:i<=2?.13:.183;
-    qrot(t,0,D,4*(a+2),sg*d*k,-.014*k,i===0?0:(i%2?.031:-.031)*k);
-    sample(P[w]+t[0],P[w+1]+t[1],P[w+2]+t[2],i<3?.036:.024,false);
-  }
-  if(turn>.001){
-    turn=soft(turn,held?.105:.31,.035);
+  for(let iter=0;iter<3;iter++){
+    turn=0;
+    const fx=P[s+3]-sx,fy=P[s+4]-sy,fz=P[s+5]-sz;
+    sample(sx+fx*.56,sy+fy*.56,sz+fz*.56,.088,true);
+    sample(sx+fx,sy+fy,sz+fz,.063,false);
+    for(let i=1;i<=3;i++){
+      const u=i/3;
+      sample(P[s+3]+u*(P[w]-P[s+3]),P[s+4]+u*(P[w+1]-P[s+4]),P[s+5]+u*(P[w+2]-P[s+5]),.065-.019*u,false);
+    }
+    for(let i=0;i<5;i++){
+      const d=i===0?.075:i<=2?.13:.183;
+      qrot(t,0,D,4*(a+2),sg*d*k,-.014*k,i===0?0:(i%2?.031:-.031)*k);
+      sample(P[w]+t[0],P[w+1]+t[1],P[w+2]+t[2],i<3?.036:.024,false);
+    }
+    if(turn<.002)return iter>0;
+    turn=soft(turn,thigh?(held?.21:.24):(held?.095:.19),.03);
     actor.turnArm(h,rx*turn,ry*turn,rz*turn);
-    return true;
+    if(!thigh && (held || iter))break;
   }
-  return false;
+  return true;
+}
+
+// During a change of direction the centre of mass leads the next step.
+// Filter the load in court coordinates so a turn does not flip its sign.
+// The leg IK is evaluated after this offset and retains the planted feet.
+export function shiftWeight(anim,dt) {
+  const {sim,root,b,act}=anim;
+  const q=anim.balance || (anim.balance=new Float32Array(3));
+  if(anim.fresh || dt<=0 || dt>.08 || anim.pin || anim.hipY || anim.fall){
+    q.fill(0);return;
+  }
+  const support=!act && !anim.air && anim.airH<=.001 && !anim.over;
+  const rate=support?1-Math.exp(-dt*15):1-Math.exp(-dt*24);
+  const force=Math.hypot(sim.ax,sim.az);
+  const weight=support ? .083/Math.max(force,9) : 0;
+  q[0]+=(sim.ax*weight-q[0])*rate;
+  q[1]+=(sim.az*weight-q[1])*rate;
+  const speed=Math.hypot(sim.vx,sim.vz);
+  const stop=clamp(-(sim.ax*sim.vx+sim.az*sim.vz)/(Math.max(1.2,speed)*10));
+  const dip=support?Math.min(.027,.019*stop+.009*clamp(force/10)):0;
+  q[2]+=(dip-q[2])*(1-Math.exp(-dt*(dip>q[2]?18:10)));
+  const x=q[0],z=q[1];
+  if(Math.abs(x)+Math.abs(z)+q[2]<.00005)return;
+  const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
+  b.root[0]+=.22*x*anim.k;b.root[2]+=.22*z*anim.k;
+  b.root[1]-=q[2]*anim.k;
+  const pitch=z*cs+x*sn,roll=z*sn-x*cs;
+  for(let j=1;j<=3;j++){
+    const w=j===1 ? .42 : j===2 ? .34 : .24;
+    qexp(t,0,pitch*w,0,roll*w);
+    qmul(b.L,4*j,t,0,b.L,4*j);
+  }
 }

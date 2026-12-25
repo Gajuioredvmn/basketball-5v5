@@ -256,7 +256,19 @@ export function charMaterial(c, o = {}) {
           float throat=neck*smoothstep(1.74,1.856,p.y);
           diffuseColor.rgb*=vec3(1.,.973,.956)-vec3(.035,.095,.119)*elbow;
           diffuseColor.rgb*=1.-.115*hollow-.12*throat;
-          mk.g=.76+.05*elbow;
+          // Pigment varies in bind space. Low-pass the fine texture before
+          // the silhouette becomes smaller than one screen pixel.
+          float scalePx=max(max(footprint.x,footprint.y),footprint.z);
+          float fine=1.-smoothstep(.00042,.00165,scalePx);
+          vec2 cell=floor(vec2(vBP.x+.61*vBP.z,vBP.y-.39*vBP.z)*645.);
+          vec3 seed=fract(cell.xyx*vec3(.1031,.11369,.13787));
+          seed+=dot(seed,seed.yzx+19.19);
+          float pore=(fract((seed.x+seed.y)*seed.z)-.5)*fine;
+          float pigment=sin(p.x*48.+p.y*31.)*sin(p.z*58.-p.y*16.);
+          float knee=exp(-110.*(p.y-.587)*(p.y-.587));
+          diffuseColor.rgb*=1.+.038*pore+vec3(.016,.026,.031)*pigment;
+          diffuseColor.rgb*=1.-vec3(.012,.053,.075)*knee;
+          mk.g=.813+.039*elbow+.072*pore+.02*pigment;
         } else {
           // A staggered mesh knit and a closer rib on the athletic tape.
           // Fade the weave before the stitches get smaller than a pixel.
@@ -305,8 +317,14 @@ export function charMaterial(c, o = {}) {
      ${o.legs ? 'if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));' : ''}${fu ? FACE_PAINT : ''}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       reflectedLight.indirectDiffuse *= 1. + .50 * vArm * (1. - clo);
       #ifdef ATELIER
-      if (vCl>.12 && vCl<.4)
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * vArm * vec3(.039,.031,.028);
+      if (vCl>.12 && vCl<.4) {
+        // Soft fill on the shadow side of the arm. Keep the direct
+        // lighting and the Meshy face atlas independent of the fill.
+        float shade=1.-smoothstep(.09,.59,dot(reflectedLight.directDiffuse,vec3(.27,.57,.16)));
+        reflectedLight.indirectDiffuse += diffuseColor.rgb *
+          (vArm*vec3(.039,.031,.028)+shade*vec3(.031,.019,.015));
+        reflectedLight.directSpecular*=.76;
+      }
       #endif`).replace('#include <opaque_fragment>', `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;
       ${fu ? 'if (uInk > 2.5 && fOn && clo < .1) gl_FragColor = portrait(gl_FragColor.rgb);' : ''}${SH.dbg ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);' : ''}`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1. - vFw);') + `

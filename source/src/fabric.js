@@ -33,6 +33,7 @@ export class Fabric {
     this.collarEase=smooth(.100,.116,nape);
     // Pattern-space measurements are fixed, even while the player turns.
     // Store them once, so only the bend and arm swing need work each tick.
+    this.drape=new Float32Array(3*N);
     this.cuff=new Float32Array(N);
     this.gusset=new Float32Array(N);
     this.underarm=new Float32Array(N);
@@ -44,16 +45,28 @@ export class Fabric {
       if(top && u>.105 && y>1.43 && y<1.699){
         const edge=z+.041;
         const f=smooth(.105,.191,u)*smooth(1.43,1.565,y)*smooth(1.75,1.635,y);
-        this.gusset[n]=smooth(1.699,1.59,y)*.028*k*f*Math.max(-.28,Math.min(1,edge/.061));
+        this.gusset[n]=smooth(1.699,1.59,y)*.033*k*f*Math.max(-.28,Math.min(1,edge/.061));
         this.underarm[n]=smooth(-.048,.015,edge)*.058*k*smooth(.149,.201,u)*
           smooth(1.405,1.55,y)*smooth(1.68,1.55,y)*(1-smooth(.01,.096,Math.abs(edge)));
       }else if(!top){
-        this.cuff[n]=.043*k*(sw[i*4+2]/255)*smooth(.046,.135,u);
+        this.cuff[n]=.058*k*(sw[i*4+2]/255)*smooth(.046,.135,u);
       }
       // Pin the straps, waistband and stitched returns, release both panels
       // below the chest and each leg progressively towards the hem.
       const f=free[n]=top?smooth(1.146,1.208,y)*(1-smooth(1.36,1.68,y)) :
         Math.max(sw[i*4+1]/255,.34*smooth(1.142,.87,y));
+      // Long folds follow the grain from the waistband. Both sides of
+      // a stitched return use the same profile, including during a stride.
+      if(f>.002){
+        const dx=top?x:x-(x>0?.122:-.122),dz=z+(top?.037:.015);
+        const phi=Math.atan2(dx,dz), len=Math.hypot(dx,dz)||1;
+        const fold=top?Math.sin(8*phi+3.6*y)+.53*Math.sin(13*phi-6*y):
+          Math.sin(6*phi-3*y)+.43*Math.sin(9*phi+5.4*y);
+        const width=k*f*((top ? .0038 : .0052)+.0034*fold)/len;
+        this.drape[n*3]=dx*width;
+        this.drape[n*3+1]=-k*f*((top ? .004 : .001)+.001*fold);
+        this.drape[n*3+2]=dz*width;
+      }
       if(f<=.002){ids[n]=-1;continue}
       const h=top?.038:.042;
       const key=part+':'+Math.round(x/h)+':'+Math.round(y/h)+':'+Math.round(z/h);
@@ -189,7 +202,7 @@ export class Fabric {
   }
   // Project the binding and hem after interpolation. Their small folds can
   // lie inside a limb even if all the surrounding cage nodes are clear.
-  lining(M,reset,lim) {
+  lining(M,reset,lim,kit) {
     const {k,count,regions,p,first,offset,liningPrev,bones}=this;
     const v=this.centres;
     this.skinContact.update(M,this.j,this.w);
@@ -207,6 +220,13 @@ export class Fabric {
       const i=n*3, r=regions[n], y=p[first*3+i+1]/k;
       const x=v[i],h=v[i+1],z=v[i+2];
       v[i]+=offset[i];v[i+1]+=offset[i+1];v[i+2]+=offset[i+2];
+      if(this.drape[i+1]){
+        const b=r ? (r===1?14:18)*16 : 32;
+        const lag=r ? kit[2+r] : kit[0]+kit[2];
+        const billow=1+Math.min(.56,Math.abs(lag)*32);
+        for(let j=0;j<3;j++)v[i+j]+=billow*(M[b+j]*this.drape[i]+
+          M[b+4+j]*this.drape[i+1]+M[b+8+j]*this.drape[i+2]);
+      }
       if(r){
         if(y<1.084){
           const hip=r===1?42:54,other=96-hip;
@@ -217,10 +237,10 @@ export class Fabric {
             const lift=this.cuff[n]*(r===1?bendL:bendR);
             for(let j=0;j<3;j++)v[i+j]+=lift*(M[bone+4+j]+.24*M[bone+8+j]);
           }
-          this.repel(i,hip,hip+3,.139,.086,.054*k,v);
-          this.repel(i,hip+3,hip+6,.090,.088,.052*k,v);
-          this.repel(i,other+3,other+6,.091,.094,.040*k,v);
-          this.repel(i,other,other+3,.121,.083,.043*k,v);
+          this.repel(i,hip,hip+3,.143,.094,.058*k,v);
+          this.repel(i,hip+3,hip+6,.096,.090,.056*k,v);
+          this.repel(i,other+3,other+6,.095,.094,.042*k,v);
+          this.repel(i,other,other+3,.126,.089,.045*k,v);
           this.repel(i,hip,hip+3,.117,.083,.048*k,v);
           this.repel(i,hip+3,hip+6,.085,.093,.048*k,v);
         }
@@ -234,7 +254,7 @@ export class Fabric {
             const width=.013*nape*(p[first*3+i]<0?-1:1)*smooth(.02,.083,Math.abs(p[first*3+i]/k));
             for(let j=0;j<3;j++)v[i+j]+=M[48+j]*width-M[56+j]*.011*nape;
           }
-          const push=.012*k*g*Math.max(-1,Math.min(1,side/.05));
+          const push=.014*k*g*Math.max(-1,Math.min(1,side/.047));
           v[i]+=M[52]*lift+M[56]*push;
           v[i+1]+=M[53]*lift+M[57]*push;
           v[i+2]+=M[54]*lift+M[58]*push;
@@ -252,11 +272,11 @@ export class Fabric {
 
         }
         if(this.gusset[n] || this.underarm[n]){
-          const drop=(.38+.62*(p[first*3+i]<0?right:left))*this.underarm[n];
+          const drop=(.79+.51*(p[first*3+i]<0?right:left))*this.underarm[n];
           for(let j=0;j<3;j++)v[i+j]+=M[56+j]*this.gusset[n]-M[52+j]*drop;
         }
-        this.repel(i,21,24,.100,.067,.037*k,v);
-        this.repel(i,33,36,.100,.067,.037*k,v);
+        this.repel(i,21,24,.106,.070,.041*k,v);
+        this.repel(i,33,36,.106,.070,.041*k,v);
       }
       for(let a=24;a<=36;a+=12){
         const finger=a===24?87:117;
@@ -330,7 +350,7 @@ export class Fabric {
       const n=i*4,a=mix[n],b=mix[n+1],c=mix[n+2],d=mix[n+3];
       for(let j=0;j<3;j++)offset[i*3+j]=delta[a+j]*fac[n]+delta[b+j]*fac[n+1]+delta[c+j]*fac[n+2]+delta[d+j]*fac[n+3];
     }
-    this.lining(M,reset,lim);
+    this.lining(M,reset,lim,kit);
     return offset;
   }
 }

@@ -5,7 +5,7 @@ const SPOTS = [[7.9, 0], [6.1, 5.0], [6.1, -5.0], [1.0, 7.05], [1.6, -2.95]];
 function toWorld(team, u, v) { const s = S.attack[team]; return { x: s * BASKET_X - s * u, z: v }; }
 function offenseSpot(p) {
   if (p.keyT > 1.35 && ball.holder !== p && ball.state !== 'shot') { const sd = Math.abs(p.pos.z) > 0.3 ? Math.sign(p.pos.z) : p.cutSide > 0 || p.idx % 2 ? 1 : -1; if (p.cutting > 0) p.cutting = 0; return { x: p.pos.x, z: sd * (KEY_HALF + 0.75), run: true }; } // 3 秒：不管在跑什麼戰術，在禁區待太久就先出來
-  if (p.cutting > 0) return toWorld(p.team, 1.1, p.cutSide);
+  if (p.cutting > 0) return cutTarget(p);
   // 快攻：兩翼沿邊線衝到底角／側翼，大個子一個衝籃下、一個在後面跟
   const tr = S.trans;
   if (tr && tr.team === p.team && ball.holder !== p) {
@@ -122,13 +122,14 @@ function defenseSpot(p) {
       x += (man.pos.x-x)*back; z += (man.pos.z-z)*back;
     }
     // 協防與包夾：持球者切入禁區，或在低位持球太久
-    if (h && h.team !== p.team && guardOf(h) !== p && p === helper(h) && (distB(h) < 4 || (distB(h) < 5 && h.holdT > 1.2) || (downed(guardOf(h)) && distB(h) < 8.6))) {
+    const hs=S.helpRot?.[p.team];
+    if(hs?.helper===p){
       const lane = toRim(h), side = Math.sign((p.pos.z-h.pos.z)*lane.x - (p.pos.x-h.pos.x)*lane.z) || 1;
       x = h.pos.x + lane.x*.87 - lane.z*side*1.15; z = h.pos.z + lane.z*.87 + lane.x*side*1.15;
     }
     // The second line stays in its passing lane. Do not send a third
     // defender into a double-team or pull the on-ball defender away.
-    if (h && S.fc && h.team!==p.team && p!==helper(h)) {
+    if (h && S.fc && h.team!==p.team && p!==hs?.helper) {
       let sx=0,sz=0;
       for(const q of teams[p.team]){
         if(q===p || !solid(q) || downed(q))continue;
@@ -143,18 +144,15 @@ function defenseSpot(p) {
       z=clamp(z+sz*gain,-HZ+.48,HZ-.48);
     }
     // 輪轉：有人去協防時，離得最近的隊友補到協防者原本盯的人和籃框之間
-    const hs = S.helpRot && S.helpRot[p.team];
-    if (hs && hs.rot === p) { const m = hs.man; x = m.pos.x + (bx - m.pos.x) * 0.4; z = m.pos.z * 0.6; }
+    if(hs?.rot===p){
+      const m=hs.man, a=distB(m)<3?.7:.45;
+      x=lerp(x,m.pos.x*.84+bx*.16,a);z=lerp(z,m.pos.z*.84,a);
+    }
   }
   // 防守 3 秒：沒貼人就別一直待在禁區
   if (p.dkeyT > 1.7 && (inKey(x, z, S.attack[1 - p.team]) || inKey(p.pos.x, p.pos.z, S.attack[1 - p.team]))) { z = (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.6); x = p.pos.x; return { x, z, face: h || null, run: p.dkeyT > 2.2 }; }
   if ((x - bx) * -s > 15) x = bx - s * 15;
   return { x, z, face: h || null };
-}
-function helper(h) {
-  let best = null, bd = 1e9;
-  for (const q of teams[1 - h.team]) { if (q === guardOf(h) || downed(q) || !solid(q)) continue; const d = hyp(q.pos.x + .16*q.vel.x - h.pos.x, q.pos.z + .16*q.vel.z - h.pos.z); if (d < bd) { bd = d; best = q; } }
-  return best;
 }
 function predictLanding() {
   const p = ball.pos.clone(), v = ball.vel.clone();

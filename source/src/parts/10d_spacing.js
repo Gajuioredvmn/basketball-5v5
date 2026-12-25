@@ -2,7 +2,26 @@
 function canCut(p) {
   const h = ball.holder, t = p.team, sc = S.screen[t], off = S.off && S.off[t];
   if (!h || h.team !== t || !S.fc || distB(h) < 4.6 || sc || off || S.trans || p.action || p.oop) return false;
+  if(drivePressure(h)>.35)return false;
   return !teams[t].some(q => q !== p && q !== h && (q.cutting > 0 || q.oop || distB(q) < 2.6));
+}
+
+// When a downhill drive starts, finish an existing cut alongside the
+// basket. Preserve the target once the passer commits or the lob starts.
+function drivePressure(h) {
+  if(!h || h.post || h.passTo || S.trans)return 0;
+  const d=distB(h);
+  if(d<.3 || d>8.35)return 0;
+  const speed=((basketX(h.team)-h.pos.x)*h.vel.x-h.pos.z*h.vel.z)/d;
+  return smooth(.7,2.2,speed);
+}
+function cutTarget(p) {
+  const h=ball.holder;
+  const release=h && h.team===p.team && !p.oop ? drivePressure(h) : 0;
+  if(!release)return toWorld(p.team,1.1,p.cutSide);
+  const side=Math.abs(p.pos.z)>.65 ? Math.sign(p.pos.z) :
+    Math.sign(p.cutSide) || (p.idx%2?1:-1);
+  return toWorld(p.team,1.1,lerp(p.cutSide,side*2.55,release));
 }
 
 // 在戰術原位附近挑落點。把隊友正在去的位置也算進來，留出持球人到籃框的路和傳球角度。
@@ -71,4 +90,101 @@ function dribbleRead(p, nd, cd, d) {
   else kind = p.lastMove === 'xover' ? 'dbl' : 'xover';
   doMove(p, kind, null, dir);
   if (kind !== 'stepback') p.plan = { k: 'drive', t: 1.3, sp: true };
+}
+
+// Predict where two teammates will meet before the overlap happens.
+// The caller supplies desired velocity. Movement still goes through the
+// normal acceleration, braking and foot-placement system.
+function yieldLane(p,g) {
+  const h=ball.holder;
+  if(S.phase!=='live' || !S.fc || !h || isUser(p) || p===h || p.action ||
+     p.oop || p.screening || p.scripted || downed(p) || p.keyT>1.3 || p.dkeyT>1.65)return;
+  const t=p.team, attack=t===h.team, sc=S.screen[t], off=S.off?.[t];
+  const priority=attack ? p.cutting>0 || sc?.screener===p || off?.run===p : guardOf(h)===p || S.helpRot?.[t]?.helper===p;
+  let dx=0,dz=0;
+  for(const q of teams[t]){
+    if(q===p || !solid(q) || downed(q) || q.boxing===p || p.boxing===q)continue;
+    // Partners in a screen, curl or handoff need to get shoulder to shoulder.
+    if(attack && ((sc?.screener===p && sc.handler===q) ||
+       (off && ((p===off.run && q===off.big) || (p===off.big && q===off.run))) ||
+       (q===h && h.passTo===p)))continue;
+    if(priority && (attack || guardOf(h)!==q))continue;
+    const x=p.pos.x-q.pos.x,z=p.pos.z-q.pos.z,r2=x*x+z*z;
+    if(r2>14)continue;
+    const vx=g.vx-q.vel.x,vz=g.vz-q.vel.z;
+    const eta=clamp(-(x*vx+z*vz)/(vx*vx+vz*vz+.01),0,.47);
+    let nx=x+eta*vx,nz=z+eta*vz;
+    const dist=hyp(nx,nz),min=attack?(q===h?2.45:2.18):1.5;
+    if(dist>=min)continue;
+    // For a head-on crossing choose opposite shoulders, with a stable tie.
+    if(dist<.52 && eta>0){
+      const sign=nx*vz-nz*vx<-.05?-1:1;
+      nx+=vz*sign*.16;nz-=vx*sign*.16;
+    }
+    const w=(min-dist)*(1-eta*.85)*(attack?2.7:2.05)/(hyp(nx,nz)||1);
+    dx+=nx*w;dz+=nz*w;
+  }
+  // Keep a clear path from the driver to the rim. Anticipate a crossing,
+  // but never redirect the intended cutter or a fast-break receiver.
+  if(attack && !priority && !h.post && !S.trans && !off && !h.passTo){
+    const rx=basketX(t)-h.pos.x,rz=-h.pos.z,d=hyp(rx,rz);
+    if(d>2 && d<8.35){
+      const ux=rx/d,uz=rz/d;
+      const drive=h.vel.x*ux+h.vel.z*uz;
+      const x=p.pos.x-h.pos.x,z=p.pos.z-h.pos.z;
+      const along=x*ux+z*uz;
+      if(drive>.8 && along>0 && along<d+.4){
+        const across=z*ux-x*uz;
+        const next=across+.3*(g.vz*ux-g.vx*uz);
+        const side=Math.abs(across)>.18?Math.sign(across):Math.sign(next) || (p.idx%2?1:-1);
+        const room=Math.min(across*side,next*side);
+        const width=Math.min(2.22,1.38+.47*along);
+        const drift=4.6*smooth(.7,2.2,drive)*smooth(0,1.36,width-room)*side;
+        dx-=uz*drift;dz+=ux*drift;
+      }
+    }
+  }
+  const m=hyp(dx,dz);
+  if(m<.045)return;
+  const speed=hyp(g.vx,g.vz),limit=attack?3.5:2.4;
+  const gain=Math.min(1,limit/m);
+  const x=g.vx+gain*dx,z=g.vz+gain*dz;
+  const scale=Math.min(1,Math.max(speed,limit)/(hyp(x,z)||1));
+  g.vx=x*scale;g.vz=z*scale;g.tx=g.tz=null;
+}
+
+// Select help and the next rotation together. The primary defender owns
+// the ball. A weak-side big can step in without leaving a corner shooter
+// if the next closest defender can still split the two passing lanes.
+function helpAssignment(h){
+  const team=1-h.team,primary=guardOf(h);
+  if(!primary || S.defense[team]==='zone' || !S.fc)return null;
+  const d=distB(h),bx=basketX(h.team);
+  const attack=((bx-h.pos.x)*h.vel.x-h.pos.z*h.vel.z)/Math.max(.2,d);
+  const beaten=downed(primary) || distB(primary,h.team)>d+.6;
+  const old=S.helpRot?.[team];
+  if(d>4.2 && !(d<5 && (attack>1.65 || h.holdT>1.2)) && !(beaten && d<7.5) &&
+      !(old?.handler===h && d<4.75))return null;
+  let choice=null,best=Infinity;
+  for(const q of teams[team]){
+    if(q===primary || !solid(q) || downed(q) || isUser(q))continue;
+    const man=teams[h.team][q.idx];
+    const travel=hyp(q.pos.x+.19*q.vel.x-(h.pos.x*.63+bx*.37),q.pos.z+.19*q.vel.z-h.pos.z*.63);
+    const shooter=isThreeSpot(man.pos.x,man.pos.z,h.team) && man.three>.95;
+    const guardRim=distB(man)<2.5 && man.canDunk;
+    const stay=old?.handler===h && old.helper===q ? .9 : 0;
+    const value=travel+(shooter?1.55:0)+(guardRim ? .82 : 0)-(q.role>=3 ? .45 : 0)-stay;
+    if(value<best){choice=q;best=value}
+  }
+  if(!choice)return null;
+  const man=teams[h.team][choice.idx];
+  let rot=null,dist=Infinity;
+  for(const q of teams[team]){
+    if(q===primary || q===choice || !solid(q) || downed(q) || isUser(q))continue;
+    const own=teams[h.team][q.idx];
+    const cost=hyp(q.pos.x-man.pos.x,q.pos.z-man.pos.z)+.48*hyp(own.pos.x-man.pos.x,own.pos.z-man.pos.z)
+      -(old?.rot===q ? .75 : 0);
+    if(cost<dist){dist=cost;rot=q}
+  }
+  return {helper:choice,man,rot,handler:h};
 }

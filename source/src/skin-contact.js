@@ -10,19 +10,19 @@ export class SkinContact {
       if(y<.53 || y>1.976 || b>=14 && b<22)continue;
       // Coarsen the hair and face. Preserve the silhouette at the nape.
       const head=b===5,hand=b===9 || b===13 || b>=24 && b<44;
-      const grid=head?.012:hand?.011:.014;
+      const grid=head?.011:hand?.011:.012;
       const key=(Math.round(x/grid)+90)*65536+Math.round(y/grid)*256+Math.round(z/grid)+70;
       if(seen.has(key))continue;
       seen.add(key);
-      const r=(hand?.010:head?.016:.023)*k/127;
+      const r=(hand?.010:head?.025:.026)*k/127;
       anchors.push(i,x*k-normal[4*i]*r,y*k-normal[4*i+1]*r,z*k-normal[4*i+2]*r,
-        (hand?.016:head?.023:.030)*k);
+        (hand?.016:head?.034:.035)*k);
     }
     this.base=new Float32Array(anchors);
     this.xyzr=new Float32Array(anchors.length/5*4);
     this.next=new Int32Array(anchors.length/5);
     this.cells=new Int32Array(32768);
-    this.scale=1/(.0601*k);
+    this.scale=1/(.0701*k);
   }
   update(M,J,W){
     const {cells,next,base,xyzr,scale}=this;
