@@ -25,6 +25,7 @@ export async function courtRig(id,clips){
     aCl:attr('kit'),normal:attr('nor',4,Int8Array)};
   const index=new Uint32Array(m.t0);
   decoder.decodeIndexBuffer(new Uint8Array(index.buffer),m.t0,4,section('i0'));
+  if(!clips)return {attrs,index,rig:m};
   const header=new Uint32Array([m.n,m.t0/3,attrs.aCl.array.findIndex((x,k)=>k%4===0&&x===192)/4]);
   const v=new Float32Array(m.n*14),faces=new Uint32Array(header[1]*4);
   for(let i=0;i<m.n;i++){

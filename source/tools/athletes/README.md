@@ -114,3 +114,45 @@ python tools/athletes/check_body.py "$R" "$R/body.csv"
 在 Blender 中，`Shoulder frame` 記錄胸廓，`Clavicle lift` 的 X、Y 分別對應左右抬肩量。上身和球衣共用 `Shoulder contour` 節點群組。核對時先看手臂自然垂下的肩峰，再看後仰跳投時肩帶有沒有下陷，最後檢查抬手屈肘時腋窩與前臂的輪廓。
 
 在 `source` 執行 `node test/booth_balance.mjs` 可檢查雅琪在不同幀率的嘴角差、開口及閉唇，`node test/spacing.mjs` 可檢查兩側籃框前的直線和斜向切入。後者使用固定跑位，實際比賽的切入與傳球情境另以 `python test/teamplay.py 65 7 18 35` 檢查。
+
+## 開場、手指與慶祝動作
+
+主選單的「慶祝動作」可選先發或替補，輸入 1 到 10,000，切換全身、上身或拖曳視角。球員模型在背景載入時，還沒載好的選項會暫時停用。回主畫面會還原陣容。
+
+每 500 組使用同一段上身動作。每 100 組切換重心、肩膀和前臂的動作幅度及時機，最後兩位分別控制左右手。20 段基礎動作、5 組身體變化、雙手各 10 種手勢，共 10,000 種組合。兩手進入手勢的時間錯開，持球、接球和抓框優先。一般站姿的四指分開彎曲，靠近小指的指節收得較多。
+
+在 source 目錄可執行以下檢查。
+
+```sh
+node test/celebrations.mjs
+export ROOT="$(git rev-parse --show-toplevel)"
+python test/opening.py
+python test/finger_spin.py
+python test/filmroom.py
+```
+
+第一項檢查所有編號的片段、肩肘腕旋轉和左右手勢組合。第二項會讓每位球員各展示一組動作，確認操作按鈕和輪替陣容，並播到跳球。後兩項會檢查轉球及動作室操作。
+
+## 衣料與身體的交界
+
+手臂平順處理完畢後，先保持上臂、前臂長度並展開過度內收的手肘，避免手掌繞進胸口。騰空時另檢查小腿與另一側褲管。原有的布料模擬繼續處理衣褶和飄動。最後的表面修正在蒙皮、肩部輪廓和球面位移之後套用，與布料彈簧的狀態分開。比賽與動作室使用同一份 WebAssembly 模組。動作室會在插值後計算，場上遠處球員的衣料則交錯更新。
+
+修改 seams.cpp 後需先執行 `ZIG=zig bash tools/athletes/build-seams.sh` 並提交產生的 src/seam-kernel.js。一般建置直接使用已提交的模組。以下命令用發布版的壓縮模型與 60 Hz 的動作錄製檔重做檢查。錄製需有 Playwright 和 Chromium，請預留約 2.5 GB 暫存空間。
+
+```sh
+set -eu
+export ROOT="$(git rev-parse --show-toplevel)"
+R="$(mktemp -d)"
+export PYTHONPATH=test
+python tools/athletes/record_library.py "$R/clips"
+g++ -std=c++17 -O3 -ffp-contract=off tools/athletes/verify_seams.cpp -o "$R/check"
+for d in "$R"/clips/*; do
+  id="$(basename "$d")"
+  AUDIT_SEAMS=1 node tools/athletes/cloth.mjs "$R" "$id"
+  "$R/check" "$d" > "$R/$id.csv"
+done
+awk -F, '$3+$4+$5+$6+$7>0 || $8<0 {bad++} END{print NR,bad+0; exit (bad>0 || NR==0)}' "$R"/*.csv
+node tools/athletes/check_kernel.mjs "$R"
+```
+
+每列依序是動作、格號、上身與球衣、腿與球褲、手與球衣、手與球褲、上身與球褲的相交數，接著是迭代次數、身體和衣料最大位移（毫米）。負次數表示迭代用盡。獨立量測會重新計算每個三角形，包含領口和褲管內側。範圍限於這 19 組動作的離散取樣，沒有涵蓋任意兩幀之間的路徑、布料自相交、所有多人接觸或每個慶祝組合。
