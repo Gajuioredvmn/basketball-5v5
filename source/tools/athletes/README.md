@@ -10,6 +10,11 @@
 
 從 `source/` 執行 `node test/hand_motion.mjs` 可檢查 20 位球員的左右手、網格封閉性、換手勢時序與接球中斷。若重做素材，請同步檢查手部在頂點緩衝區的位置及三角面範圍。`packed-surfaces.mjs` 會使用與遊戲相同的手部幾何重算衣褲交疊。
 
+在同一目錄設定 `export ROOT="$(git rev-parse --show-toplevel)"` 後，還可執行兩項球員模型測試。
+
+- `python test/finger_lengths.py` 量測雙手伸直時各指尖相對手腕的高度。切換手勢時，另在三維空間逐段量測指根到中節、中節到指尖的距離，檢查手指是否被拉長或壓短。比例範圍用於這套遊戲模型。
+- `python test/release_hands.py` 檢查 20 位球員的 10 種出手。每次從離手開始追蹤 8 格，檢查手部表面和飛行中的球之間的距離。程式先在肩部旋轉手臂，最後由頂點著色器處理剩餘的球面接觸。
+
 ## 在動作室檢查
 
 線上開啟 [動作室](https://gajuioredvmn.github.io/basketball-5v5/studio.html)，離線開啟 FullCourt-Studio.html。上排可選球員和動作，換招會從頭播放。按空白鍵可暫停或繼續，左右方向鍵逐格移動，滑鼠拖曳可轉動視角，滾輪可調整遠近。灌籃可用「掛框」查看手指和籃圈的接觸。正式 5 對 5 在 FullCourt-5v5.html。
