@@ -26,6 +26,25 @@ function armStep(j, len, x, y, z, a, b, c, vx, vy, vz, amount, out) {
   const m=len/(Math.hypot(pu,pv,pw)||len);
   out[0]=pu*m; out[1]=pv*m; out[2]=pw*m;
 }
+// 同一根手指先屈掌指關節，再屈指間關節。指尖越過鐵圈才合攏，
+// 完全承重時維持既有的接觸解，鬆手清框後再回到微彎的手形。
+const DUNK_CUP=[.12,-.49,.22,.25,.32,.30,.38,.35,.44,.46,.51,.55,.078];
+const DUNK_ROLL=[.05,-.37,.12,.15,.25,.20,.25,.14,.38,.34,.35,.30,.03];
+const DUNK_CLEAR=[.02,-.5,-.1,0,.08,.08,.08,.08,.12,.12,.12,.12,.03];
+const DUNK_RAIL=[.02,-.5,-.1,0,.82,.64,.83,.31,1.18,.95,1.22,.65,.03];
+const DUNK_REST=[.1,-.39,.12,.18,.18,.22,.29,.37,.26,.31,.40,.49,.057];
+function dunkFingers(fp, roll, t, left, exit, weight, trail) {
+  for (let i=0;i<13;i++) {
+    const finger = (i-4)&3;
+    const delay = i<4 || i===12 ? 0 : .004*finger + (i>=8 ? .008 : 0);
+    const open = smooth(delay, .061+delay, t);
+    const close = smooth(.081+delay, .154+delay, t) * smooth(.013+delay, .072+delay, left);
+    const cup = lerp(DUNK_CUP[i], DUNK_ROLL[i], smooth(.24, .9, roll-delay*4+trail*.04));
+    const rail = lerp(DUNK_CLEAR[i], DUNK_RAIL[i], close);
+    const relax = smooth(.062+delay, .154+delay, exit);
+    fp[i]=lerp(fp[i],lerp(lerp(cup,rail,open), DUNK_REST[i],relax),weight);
+  }
+}
 export class Actor {
   // 我以前為舊模型加的幾層手臂處理（放手時手掌淡出、換握法沿球面滑、手肘方向限速）：Blender 新球員（body.c.build.parts）已經有 steadyArms 做整隻手臂的平順，
   // 兩層疊在一起手會跟不上球（運球時手掌離球 >6 公分的格從約 1% 變 2～3%），所以新球員不用；舊模型（工作人員、?legacyRoster）照舊。window.NOCS／NOPL：測試時強制關掉
@@ -73,7 +92,7 @@ export class Actor {
     if (!weight) return;
     const t=d.t, u=exit||0, s=Math.sign(d.rim.x);
     const tilt=s*(d.tilt||0), c=Math.cos(tilt), n=Math.sin(tilt), hinge=s*(BOARD_X-.02);
-    const take=smooth(0,.104,t), close=held?0:smooth(.085,.167,t)*smooth(.01,.078,d.T-t);
+    const take=smooth(0,.104,t);
     const clear=smooth(0,.092,u), drop=smooth(.048,.18,u);
     const carry=held?smooth(.65,.98,this.fixU):1;
     let dir=Math.atan2(d.dir.z,d.dir.x);
@@ -88,16 +107,16 @@ export class Actor {
       }
       dir+=d.gripTurn||0;
     }
-    const fingersOpen=[.02,-.5,-.1,0,.08,.08,.08,.08,.12,.12,.12,.12,.03];
-    const fingersBall=[.05,-.37,.12,.15,.25,.2,.25,.14,.38,.34,.35,.3,.03];
     for (let h=0;h<2;h++) {
       if (!d.two && h!==d.hand) continue;
       const sg=h?-1:1, k=h?B.RHand:B.LHand;
       // Elevate the collar bone while the wrist is below the rim; keep
       // the forearm length fixed and make room to roll onto the fingers.
-      const wind=held?smooth(.10,.39,this.fixU)*(1-smooth(.79,1,this.fixU)):0;
-      if (wind) this.liftShoulder(h,(d.two?.30:.78)*wind);
-      const rPitch=lerp(.52,.69,carry)-.30*wind, rDrop=(h?.083:.070)-(d.two?.026:0)*wind;
+      const trail=+(h!==d.hand);
+      const phase=held ? this.fixU : 1;
+      const wind=smooth(.055,.38,phase)*(1-smooth(.74,1,phase));
+      if (wind) this.liftShoulder(h,(d.two?.49:.83)*wind);
+      const rPitch=lerp(.52,.69,carry)-.30*wind+.105*smooth(.28,.71,phase)*(1-carry), rDrop=(h?.083:.070)-(d.two?.026:0)*wind;
       const a=dir+sg*(d.two?.99:.39), r=lerp(h?.222:.212,.254,carry)-.035*wind+(d.two?.008:0)*(held?smooth(.78,.97,this.fixU):1);
       const ball=held?bl:d.gripBall;
       const sx=ball.x+r*Math.cos(a), sy=ball.y-rDrop, sz=ball.z+r*Math.sin(a);
@@ -122,17 +141,17 @@ export class Actor {
       basis(H1,0,sg,-cc*v*angleX-nn*w,cc*w-nn*v*angleX,-v*angleZ,
         cc*w*angleX-nn*v,nn*w*angleX+cc*v,w*angleZ);
       qnlerp(D,k*4,D,k*4,H1,0,weight);
-      const fp=body.fp[h];
-      const curled=[.02,-.5,-.1,0,.82,.64,.83,.31,1.18,.95,1.22,.65,.03];
-      for(let i=0;i<13;i++) {
-        const grip=lerp(fingersOpen[i],curled[i],close);
-        fp[i]=lerp(fp[i],lerp(fingersBall[i],grip,smooth(0,.061,t)),weight);
-      }
+      dunkFingers(body.fp[h],phase,t,held ? 0 : d.T-t,u,weight,trail);
       // Keep grip orientation independent of the anatomical elbow plane.
       const guide=this.overheadGuide || (this.overheadGuide=new Float32Array(3));
       this.pole=body.c.build?.parts && overheadPole(body,h,x,y,z,guide) ? guide : [angleX,-.25,angleZ];
       this.poleW=weight; this.rimBasis=weight;
-      this.armIK(h,x,y,z,weight);
+      // Keep some flex during the gather. The driving arm extends just
+      // before the guide arm. Once loaded, the rim determines the reach.
+      const drive=smooth(.2,.94,phase-.05*trail);
+      const reserve=held ? (.044+.005*trail)*(1-drive)*smooth(.01,.175,phase)
+        : .029*smooth(.035,.108,u)*(1-smooth(.109,.19,u));
+      this.armIK(h,x,y,z,weight,weight,.995-reserve);
       if(held || take<.995)limitWrist(D,h,1.27,1.27,.56);
       this.pole=null;this.poleW=undefined;this.rimBasis=null;
     }
@@ -522,9 +541,9 @@ export class Actor {
     const k3 = k * 3, rx = P[k3], ry = P[k3+1], rz = P[k3+2]; qrot(T, 0, D, o4, p[0], p[1], p[2]); this.armIK(h, lerp(rx, x - T[0], w), lerp(ry, y - T[1], w), lerp(rz, z - T[2], w), 1, w);
     // 手腕彎太多就讓手掌換到球的另一個位置去貼。力道不到十成時，每一輪修正的目標都是「原本手腕位置和目標之間同一個比例的那一點」——不能每修一輪就再往目標靠一次（那樣修正輪數一變，手就跳一下）
     const W = this.wl || WL; for (let it = 0; it < 3; it++) { if (!limitWrist(D, h, W[0], W[1])) break; let X = x, Y = y, Z = z; if (this.inCarry && nx != null) { qrot(T, 0, D, o4, 0, -1, 0); X = x + (nx - T[0]) * BR; Y = y + (ny - T[1]) * BR; Z = z + (nz - T[2]) * BR; } qrot(T, 0, D, o4, p[0], p[1], p[2]); this.armIK(h, lerp(rx, X - T[0], w), lerp(ry, Y - T[1], w), lerp(rz, Z - T[2], w), 1, w); } }
-  armIK(h, tx, ty, tz, w = 1, pw = w) {
+  armIK(h, tx, ty, tz, w = 1, pw = w, reach = .995) {
     const b = this.body, D = b.D, P = b.P, ia = h ? B.RArm : B.LArm, ie = ia + 1, iw = ia + 2, A = this.aA, C = this.aB, sx = P[ia*3], sy = P[ia*3+1], sz = P[ia*3+2]; if (w < 1) { tx = lerp(P[iw*3], tx, w); ty = lerp(P[iw*3+1], ty, w); tz = lerp(P[iw*3+2], tz, w); }
-    const far = this.rimBasis ?? smooth(.16, .42, Math.hypot(tx - P[iw*3], ty - P[iw*3+1], tz - P[iw*3+2]) / this.k); let dx = tx - sx, dy = ty - sy, dz = tz - sz; const d0 = Math.hypot(dx, dy, dz) || 1e-4, d = clamp(d0, .16, (A + C) * .995); dx /= d0; dy /= d0; dz /= d0; let ox = P[ie*3] - sx, oy = P[ie*3+1] - sy, oz = P[ie*3+2] - sz, q = ox*dx + oy*dy + oz*dz; const e0x = ox, e0y = oy, e0z = oz; ox -= dx*q; oy -= dy*q; oz -= dz*q; let ol = Math.hypot(ox, oy, oz);
+    const far = this.rimBasis ?? smooth(.16, .42, Math.hypot(tx - P[iw*3], ty - P[iw*3+1], tz - P[iw*3+2]) / this.k); let dx = tx - sx, dy = ty - sy, dz = tz - sz; const d0 = Math.hypot(dx, dy, dz) || 1e-4, d = clamp(d0, .16, (A + C) * reach); dx /= d0; dy /= d0; dz /= d0; let ox = P[ie*3] - sx, oy = P[ie*3+1] - sy, oz = P[ie*3+2] - sz, q = ox*dx + oy*dy + oz*dz; const e0x = ox, e0y = oy, e0z = oz; ox -= dx*q; oy -= dy*q; oz -= dz*q; let ol = Math.hypot(ox, oy, oz);
     // 目標那條線剛好從手肘旁邊過的時候，「手肘離線的方向」會亂跳（目標動幾公分就翻面）。這時改用「整隻手臂原樣轉到新方向」的手肘方向——只要手臂本身有彎，它就穩定
     let tx_ = 0, ty_ = 0, tz_ = 0, tl = 0; const lw = this.pole ? 1 : smooth(0, .35, pw); if (ol < .10 || lw < 1) { let ux = P[iw*3] - sx, uy = P[iw*3+1] - sy, uz = P[iw*3+2] - sz; const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul; q = e0x*ux + e0y*uy + e0z*uz; const px = e0x - ux*q, py = e0y - uy*q, pz = e0z - uz*q; tl = Math.hypot(px, py, pz); if (tl > 1e-4 && ux*dx + uy*dy + uz*dz > -.8) { qbetween(T, 0, ux, uy, uz, dx, dy, dz); qrot(T, 4, T, 0, px / tl, py / tl, pz / tl); tx_ = T[4]; ty_ = T[5]; tz_ = T[6]; } else tl = 0; }
     // 手肘方向：離原姿勢近就沿用原本手肘；太直或目標很遠時改用「往下往外」

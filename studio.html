@@ -47,6 +47,7 @@ body.ready #load{opacity:0;pointer-events:none}
 #helpBox{display:none;font-size:12px;line-height:1.75;color:rgba(244,241,234,.82);margin-top:8px;max-width:500px}#helpBox.show{display:block}#helpBox b{color:var(--gold);font-weight:700}#helpBox small{color:var(--dim)}.hk{display:flex;gap:9px;align-items:flex-start;margin:7px 0}.hk p{margin:0;flex:1}.hk i{flex:0 0 34px;height:34px;position:relative}.hk svg{position:absolute;inset:0;width:100%;height:100%}.hk .dk{fill:rgba(12,15,26,.60)}.hk .tc{fill:var(--c0,#d92b2f)}
 /* ---- 比分牌 ---- */
 #hud{position:fixed;inset:0;display:none;z-index:10;pointer-events:none}#hud.show{display:block}
+#rimPoints{position:absolute;left:0;top:0;padding:.14em .39em .17em .31em;border-radius:.35em;background:#131723e8;color:#ffe295;font:italic 900 clamp(16px,3.6vh,28px)/1.05 system-ui,sans-serif;letter-spacing:-.04em;box-shadow:0 2px 8px #0004;pointer-events:none}
 #callLob{pointer-events:auto;position:absolute;right:calc(max(18px, env(safe-area-inset-right)) + 122px);bottom:125px;min-width:86px;min-height:44px;padding:8px 12px;background:#ffb44c;color:#241705;border:1px solid #ffda99;border-radius:22px;font-size:15px;font-weight:800;box-shadow:0 2px 6px #0006;touch-action:none}
 .lobReady #board,.lobPractice #tbtn{display:none}
 #lobStart{position:absolute;top:var(--st);left:50%;transform:translateX(-50%);padding:10px 14px;border-radius:10px;background:#10131cea;white-space:nowrap;font-size:clamp(12px,2.4vw,16px);color:#fff}
@@ -200,6 +201,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 <div id="game"></div>
 <div id="letterbox"></div><div id="skip">點一下跳過</div>
 <div id="hud">
+  <div id="rimPoints" hidden></div>
   <div id="lobStart" hidden>快攻練習　點 <b>空接 34 號</b> 或按 <b>O</b></div>
   <button type="button" id="lobReset" hidden>再練一次</button>
   <button type="button" id="callLob" hidden aria-keyshortcuts="O">空接</button>
@@ -320,7 +322,7 @@ body> :not(#filmroom){display:none!important}
 <div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
 <div id="filmLoading"><b>5v5　動作室</b><div>載入兩隊球員…</div></div>
 </div>
-<script src="game.js?v=7ace0ce0"></script><script>
+<script src="game.js?v=fbc6b268"></script><script>
 // The inspector records actual 60 Hz controller input. Store only one take at
 // a time, so a new selection has the same cost on mobile as on desktop.
 const drills={
