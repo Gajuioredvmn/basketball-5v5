@@ -25,11 +25,11 @@ function attach(p) {
 // 這一拍拍得多用力（0～1）：換手類的招式（體前、胯下、背後）和灌籃前助跑的那一兩拍最用力，從慢到快起跑的頭幾拍次之；其他只看球速
 const POW = { xover: 1, dbl: 1, cross: 1, behind: 0.9, spin: 0.5, hesi: 0.55, stepback: 0.6 };
 function dribPower(p) { let w = 0; const k = p.mv ? p.mv.kind : p.lastMoveT > 0.35 ? p.lastMove : null; if (k) w = POW[k] ?? 0.5; if (p.appr && p.dkpick) w = 1; /* 灌籃前助跑的最後一兩拍 */ else if (p.canDunk && distB(p) < 6.6 && speedOf(p) > 3.6) { const B = toRim(p); if ((p.vel.x * B.x + p.vel.z * B.z) / speedOf(p) > 0.8) w = 1; } /* 會灌籃的人全速殺向籃框：這幾拍就是灌籃前的最後幾拍 */ if ((p.sprint || p.burstT > 0 || speedOf(p) > 3) && S.gameT - (p.slowAt ?? -9) < 1.0) w = Math.max(w, 0.8); return w; }
-function ballEvent(p, k, a) {
+function ballEvent(p, k, a, b) {
   if (S.phase === 'title') return; const bl = p.A.bl;
   if (k === 'push') { BSH.pw = bl.pw = dribPower(p); BSH.pt = 0; }   // bl.pw：球的軌跡也跟著變（砸得快、彈得快）
   else if (k === 'catch') BSH.pw = bl.pw = 0;
-  else if (k === 'bounce') { BSH.pw = Math.max(BSH.pw, dribPower(p)); /* 球在半空中時才按下灌籃：這一拍照樣算用力 */ sfx.dribble((p === ctrl ? 0.8 : 0.42) * (1 + 0.3 * BSH.pw)); stage.dust && stage.dust(a); ballSquash(-(bl.vy || 0), BSH.pw); }
+  else if (k === 'bounce') { BSH.pw = Math.max(BSH.pw, dribPower(p)); /* 球在半空中時才按下灌籃：這一拍照樣算用力 */ sfx.dribble((p === ctrl ? 0.8 : 0.42) * (1 + 0.3 * BSH.pw)); stage.dust && stage.dust(a); ballSquash(-(bl.vy || 0), BSH.pw, a, b); }
 }
 function setPos(p, x, z, yaw) { p.pos.set(x, 0, z); p.vel.set(0, 0, 0); if (yaw != null) p.facing = yaw; if (p.A) p.A.an.place(x, z, p.facing); }
 // 推開（碰撞、出界修正）：模擬位置和顯示位置一起移，踩地的腳由 IK 吃掉小位移

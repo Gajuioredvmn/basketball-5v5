@@ -32,7 +32,7 @@ function updateReferee(dt) {
     else if (r.role === 1) { const adm = ft && S.ft.stage !== 'aim' && S.ft.stage !== 'flight'; tx = adm ? fs * (HX - 0.75) : fs * (HX + 0.62); tz = adm ? 0.7 : ft ? 3.2 : clamp(bz * 0.5 + 2.6, -1.4, 5.2); if (S.phase === 'inbound' && S.ib && Math.abs(S.ib.spot.x - tx) < 1.5 && Math.abs(S.ib.spot.z - tz) < 1.8) tz = S.ib.spot.z + 2.2; }
     else if (r.role === 0) { tx = ft ? fs * (HX - 8.6) : S.fc ? fs * (HX - 9.4) + clamp((bx - fs * 7) * 0.3, -1.4, 1.4) : clamp(bx - s * 3.2, -12.6, 12.6); tz = -HZ - 0.32; if (S.ib && S.phase === 'inbound' && hyp(S.ib.spot.x - tx, S.ib.spot.z - tz) < 1.6) tx += (tx < S.ib.spot.x ? -1 : 1) * 1.8; }
     else { tx = ft ? fs * (HX - 6) : S.fc ? fs * (HX - 5.6) : clamp(bx + s * 1.4, -8.5, 8.5); tz = HZ + 0.42; if (S.ib && S.phase === 'inbound' && hyp(S.ib.spot.x - tx, S.ib.spot.z - tz) < 1.6) tx += 1.9; }
-    const rs = rbSpot(r); if (rs) { tx = rs[0]; tz = rs[1]; }
+    const rs = rbSpot(r); if (rs) { tx = rs[0]; tz = rs[1]; } else if (S.refCut) { r.sig = r.argue = r.arm = null; amb(r, null); setPos(r, tx, tz, dirTo({ pos: { x: tx, z: tz } }, bx, bz)); }   /* 畫面切回球場：另外兩位裁判也直接在自己的位置上，不會從記錄台邊穿過球場跑過去 */
     // 手勢
     const g = r.sig; if (g && !w) { const C = refClips(r); if (!ambOn(r) || (g.n === 0 && !g.on)) { if (g.n < C.length) { g.on = true; const n = C[g.n++], mir = (n === 'rOut' || n === 'rTravel') && sigMir(r, g.dir); seq(r, n, { hl: 0.13, mir, start: n === 'rThree' ? 66 : n[0] === 's' ? 6 : 0 }); } else { r.sig = null; amb(r, null); } } w = 'sig'; }
     else if (!w && shot3 && r.role !== 1 && !r.amb && (r.role === 0) === (shot3.shooter.pos.z < 1.5)) { seq(r, 'rThree', { hl: 0.14, start: 8, hold: { f: db.by.rThree.s + 32, r: 0.02 } }); r.arm = shot3; }
@@ -43,6 +43,7 @@ function updateReferee(dt) {
     if (!w) { let dodge = false; for (const p of players) { if (rs || dodge || !p.onCourt) continue; const dx = tx - p.pos.x, dz = tz - p.pos.z, ex = dx - p.vel.x * 0.45, ez = dz - p.vel.z * 0.45; if (hyp(dx, dz) < 0.9 || hyp(ex, ez) < 1.15 || hyp(r.pos.x - p.pos.x - p.vel.x * 0.3, r.pos.z - p.pos.z - p.vel.z * 0.3) < 0.95) { tz += tz > 0 || r.role === 1 ? 0.8 : -0.5; dodge = true; } }   /* 有球員衝過來（救球、撲球、踩出界）：提早往外讓開，不會被穿過去 */
       const d = hyp(tx - r.pos.x, tz - r.pos.z), v = dodge && d > 0.15 ? 3.4 : d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, !(dodge && d > 0.15) && d < 1.0 && !(r.going && d > 0.3) ? 0 : v, S.phase === 'timeout' || S.phase === 'break' ? [0.35, 0.5, -0.9][i] : dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
     r.A.look = w === 'talk' && r.argue ? headOf(r.argue.q, _hd).clone() : w === 'sig' || S.phase === 'timeout' ? null : ball.pos; stepActor(r, dt); if (w === 'talk' && r.argue) turnTo(r, dirTo(r, r.argue.q.pos.x, r.argue.q.pos.z), dt * 2); else if (w === 'sig' || w === 'arm') turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5); });
+  S.refCut = false; refBodies(dt);
 }
 
 // ---- 板凳球員：前傾看球、靠著椅背、拍手、聊天、擦汗、喝水；好球跳起來慶祝再坐下 ----
@@ -138,6 +139,8 @@ function updateCaster(p, dt) {
 }
 let danceNo = 0; const DANCE = ['kRout1', 'dn1', 'kRout2', 'dn6', 'dn2', 'dn3'];
 const extras = {
+  // 節間表演結束、畫面切回比賽：啦啦隊和吉祥物直接回到底線外。用走的離場的話，新的一節都開打了人還在場上，發球的人會跟吉祥物疊在一起
+  clear() { for (const d of [...dancers, mascot]) { if (!d || !d.A || d.hidden) continue; amb(d, null); if (d.A.an.act) d.A.an.endAct(); d.ch = null; d.big = null; setPos(d, d.home.x, d.home.z, d.homeYaw); } this.go = this.was = false; this.cut = true; },
   cheerT: 0, cheer(big) { this.cheerT = big ? 4 : 2; this.big = big; if (big && mascot.A) mascot.big = Math.random() < 0.5 ? 'flip' : 'cheer1'; },
   update(dt, show) {
     this.cheerT -= dt; if (show && !this.was) { danceNo = (danceNo + 1) % DANCE.length; this.showT = 0; } this.was = show; this.showT = (this.showT || 0) + dt; this.n = (this.n || 0) + 1;
@@ -145,11 +148,12 @@ const extras = {
     dancers.forEach((d, i) => { if (!d.A || d.hidden) return; const tg = show ? d.spot : d.home, far = hyp(d.pos.x - tg.x, d.pos.z - tg.z), ch = this.cheerT > 0 ? (this.big ? 'kJump' : 'kShake') : def ? 'kDef' : null;
       if (show && this.go) amb(d, DANCE[danceNo], { from0: true, sync: true }); else if (far > (d.amb ? 1.6 : 0.3)) { amb(d, null); walkTo(d, tg.x, tg.z, far > 3 ? 4.0 : 1.7, show ? 0 : d.homeYaw, true); d.A.setMode('free'); }
       else if (ch && d.ch !== ch) { d.ch = ch; seq(d, ch, { start: ch === 'kJump' ? 4 : ch === 'kShake' ? 8 : 0, sync: true }); } else if (!ambOn(d) || (!ch && d.ch)) { d.ch = ch; seq(d, ch || (Math.random() < 0.75 ? 'kIdle' : 'kShake'), { start: ch ? 4 : Math.floor(rand(0, 40)) }); }
-      d.A.look = d.amb && (d.amb.startsWith('dn') || d.amb.startsWith('kR')) ? null : ball.pos; if ((this.n + i) % 2 === 0) { stepActor(d, dt * 2); if (d.amb && !show && far < 0.5) turnTo(d, d.homeYaw, dt * 2); if (d.amb && show) turnTo(d, 0, dt); } });
+      d.A.look = d.amb && (d.amb.startsWith('dn') || d.amb.startsWith('kR')) ? null : ball.pos; if (this.cut || (this.n + i) % 2 === 0) { stepActor(d, dt * 2); if (d.amb && !show && far < 0.5) turnTo(d, d.homeYaw, dt * 2); if (d.amb && show) turnTo(d, 0, dt); } });
+    this.cut = false;   // 平常啦啦隊一人隔一格算一次；剛換位置的那一格每個人都要算，不然有一半的人在原地多留一格
     const m = mascot; if (m.A && !m.hidden) { const tg = show ? m.spot : m.home, far = hyp(m.pos.x - tg.x, m.pos.z - tg.z); m.wT = (m.wT || 0) - dt;
       if (far > (m.amb ? 1.6 : 0.3)) { amb(m, null); walkTo(m, tg.x, tg.z, far > 3 ? 3.2 : 1.5, show ? 0 : m.homeYaw, true); m.A.setMode('free'); m.big = null; } else if (m.big) { amb(m, m.big, { from0: true }); if (m.A.an.act && m.A.an.f > m.A.an.act.to - 2) m.big = null; } else { if (m.wT < 0) { m.wT = rand(5, 9); m.cur = show ? pick(['fun', 'cheer4', 'flip', 'flex']) : pick(['wave', 'id1', 'cheer5', 'id2', 'fun']); m.new = true; } amb(m, m.cur || 'wave', { from0: true }); }
       m.A.look = ball.pos; stepActor(m, dt); if (m.amb && far < 1.5) turnTo(m, show ? 0 : m.homeYaw, dt); }
-    coaches.forEach((c, i) => { if (c.A && !c.hidden) updateCoach(c, i, dt); });
+    coaches.forEach((c, i) => { if (c.A && !c.hidden) updateCoach(c, i, dt); }); if (!show) sideBodies(dt);
     photogs.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 2 === 0) updatePhoto(p, dt * 2); }); desk.forEach((p, i) => { if (p.A && !p.hidden && (this.n + i) % 3 === 0) updateDesk(p, dt * 3); }); if (!deskChairs.done && this.n > 1) deskChairs(); crew.forEach((p, i) => { if (!p.A || p.hidden) return; const k = S.boothOn ? 1 : 2; if ((this.n + i) % k === 0) updateCaster(p, dt * k); });
   } };
 

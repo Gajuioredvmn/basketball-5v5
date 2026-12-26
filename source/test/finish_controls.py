@@ -43,8 +43,9 @@ CASE = r"""([id,kind,hz,sign])=>{
      if(!P.every(Number.isFinite))throw Error('non-finite joint');
      if(neutral){
        out.drift=Math.max(out.drift,pos.distanceTo(p.pos));
-       if(bl.y<.17&&!bottom)out.bounces++;
-       bottom=bl.y<.17;
+       /* 球在兩格之間落地彈起（30 Hz 常見）時，取樣高度看不到最低點，改看落地事件 */
+       if(bl.impact&&bl.impact!==bottom)out.bounces++;
+       bottom=bl.impact;
        if(p.A.hand!==last){last=p.A.hand;out.changes++}
        if(p.action==='move'&&(!a?.stationary||p.lastMove!=='cross')||p.post||p.burstT>0){
          throw Error('unwanted drive '+JSON.stringify({id,hz,sign,i,action:p.action,move:p.lastMove,
