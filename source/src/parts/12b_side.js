@@ -23,8 +23,20 @@ function refSignal(k, o = {}) { if (S.phase === 'contest3') return; let best = r
 // 裁判伸手指的方向：dir＝接下來進攻的方向（世界座標 x 正負）；clip 本身用右手指
 const sigMir = (r, dir) => dir != null && Math.sign(-Math.cos(r.facing) || 1) !== dir;
 function refClips(r) { const g = r.sig, k = g.k; if (SIG2[k]) return ['rFoul', SIG2[k]]; if (k === 'travel') return ['rTravel']; if (k === 'goal3') return ['rThree']; if (k === 'goal') return ['rTwo']; return ['rOut']; }
+// 裁判走線外：從邊線到底線、從底線到邊線都繞過轉角，不斜穿球場（人已經在場內時直接走出去）
+function refWay(r, tx, tz) {
+  const x = r.pos.x, z = r.pos.z, side = Math.abs(z) > HZ - 0.6, base = Math.abs(x) > HX - 0.6;
+  if (Math.abs(tx) > HX && side && Math.abs(x - tx) > 1.6) return [Math.sign(tx) * (HX + 0.5), Math.sign(z) * (HZ + 0.42)];
+  if (Math.abs(tz) > HZ && base && Math.abs(z) < HZ - 1.2) return [Math.sign(x) * (HX + 0.6), Math.sign(tz) * (HZ + 0.6)];
+  return null;
+}
 function updateReferee(dt) {
-  const s = S.poss >= 0 ? S.attack[S.poss] : S.refS || 1, bx = ball.pos.x, bz = ball.pos.z; if (s !== S.refS && S.phase !== 'ft' && !(S.rb && S.rb.ft)) { if (S.refS) for (const r of refs) if (r.role < 2) r.role = 1 - r.role; S.refS = s; }
+  const s = S.poss >= 0 ? S.attack[S.poss] : S.refS || 1, bx = ball.pos.x, bz = ball.pos.z; if (s !== S.refS && S.phase !== 'ft' && !(S.rb && S.rb.ft)) { if (S.refS) for (const r of refs) if (r.role > 0) r.role = 3 - r.role; S.refS = s; }   // 換邊：底線裁判變成同一側邊線的追蹤裁判、那一側邊線的裁判跑去另一頭底線，對面邊線的裁判留在自己那條線（NBA 三人制的走法）
+  // 跳球結束：三位裁判各自去最近的位置（底線、兩條邊線），拋球的人不會從人群裡一路跑到底線
+  if (S.phase === 'tipoff') S.refTip = true; else if (S.refTip && S.poss >= 0) {
+    S.refTip = false; const at = [[s * (HX - 9.4), -HZ - 0.3], [s * (HX + 0.6), 2], [s * (HX - 5.6), HZ + 0.4]], cost = q => q.reduce((c, role, i) => c + hyp(refs[i].pos.x - at[role][0], refs[i].pos.z - at[role][1]) ** 2, 0);
+    let b = null; for (const q of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) if (!b || cost(q) < cost(b)) b = q; b.forEach((role, i) => { refs[i].role = role; });
+  }
   const tip = S.phase === 'tipoff', ft = S.phase === 'ft' && S.ft, fs = ft ? S.attack[S.ft.team] : s, shot3 = ball.state === 'shot' && ball.shot && ball.shot.three && !ball.missed ? ball.shot : null;
   refs.forEach((r, i) => { if (!r.A || r.hidden) return; let tx, tz, w = null; const an = r.A.an;
     if (S.phase === 'timeout' || S.phase === 'break') { tx = [-2.75, 2.35, 3.15][i]; tz = -HZ - 0.5 - (i === 2 ? 0.2 : 0); } /* 站在記錄台兩側，不擋到轉播台 */
@@ -41,7 +53,8 @@ function updateReferee(dt) {
     if (r.amb === 'rThree' && ambOn(r)) w = w || 'arm'; if (r.amb && !ambOn(r) && !r.sig) amb(r, null);
     if (r.A.bl.on && !(ft && S.ft.b && S.ft.b.has && r.role === 1) && !(S.rb && S.rb.r === r)) r.A.drop(); if (!(S.rb && S.rb.r === r && S.rb.st === 'air')) r.A.reach[0] = r.A.reach[1] = null;
     if (!w) { let dodge = false; for (const p of players) { if (rs || dodge || !p.onCourt) continue; const dx = tx - p.pos.x, dz = tz - p.pos.z, ex = dx - p.vel.x * 0.45, ez = dz - p.vel.z * 0.45; if (hyp(dx, dz) < 0.9 || hyp(ex, ez) < 1.15 || hyp(r.pos.x - p.pos.x - p.vel.x * 0.3, r.pos.z - p.pos.z - p.vel.z * 0.3) < 0.95) { tz += tz > 0 || r.role === 1 ? 0.8 : -0.5; dodge = true; } }   /* 有球員衝過來（救球、撲球、踩出界）：提早往外讓開，不會被穿過去 */
-      const d = hyp(tx - r.pos.x, tz - r.pos.z), v = dodge && d > 0.15 ? 3.4 : d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, !(dodge && d > 0.15) && d < 1.0 && !(r.going && d > 0.3) ? 0 : v, S.phase === 'timeout' || S.phase === 'break' ? [0.35, 0.5, -0.9][i] : dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
+      const via = !rs && !dodge && S.phase !== 'timeout' && S.phase !== 'break' ? refWay(r, tx, tz) : null; if (via) { tx = via[0]; tz = via[1]; }
+      const d = hyp(tx - r.pos.x, tz - r.pos.z) + (via ? 6 : 0), v = dodge && d > 0.15 ? 3.4 : d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, !(dodge && d > 0.15) && d < 1.0 && !(r.going && d > 0.3) ? 0 : v, S.phase === 'timeout' || S.phase === 'break' ? [0.35, 0.5, -0.9][i] : dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
     r.A.look = w === 'talk' && r.argue ? headOf(r.argue.q, _hd).clone() : w === 'sig' || S.phase === 'timeout' ? null : ball.pos; stepActor(r, dt); if (w === 'talk' && r.argue) turnTo(r, dirTo(r, r.argue.q.pos.x, r.argue.q.pos.z), dt * 2); else if (w === 'sig' || w === 'arm') turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5); });
   S.refCut = false; refBodies(dt);
 }
