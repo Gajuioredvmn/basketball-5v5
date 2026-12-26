@@ -9,7 +9,7 @@ export class Shade {
   constructor(scene, max = 26) {
     this.max = max; this.data = new Float32Array(max * NJ * 4); this.tex = new THREE.DataTexture(this.data, NJ, max, THREE.RGBAFormat, THREE.FloatType); this.L = [new THREE.Vector3(-.32, 1, -.44).normalize(), new THREE.Vector3(.50, 1, -.20).normalize()]; this.n = 2; this.k = 1;
     const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), N = max * 2; this.id = new Float32Array(N * 2); g.setAttribute('aI', new THREE.InstancedBufferAttribute(this.id, 2).setUsage(THREE.DynamicDrawUsage));
-    this.U = { uJ: { value: this.tex }, uL: { value: this.L }, uA: { value: new THREE.Vector2(.58, .40) }, uC: { value: new THREE.Color(0x170c05) } };
+    this.U = { uJ: { value: this.tex }, uL: { value: this.L }, uA: { value: new THREE.Vector2(.41, .26) }, uC: { value: new THREE.Color(0x170c05) } };
     const f = SEG.map(([a, b]) => `o *= 1. - cap(p, L, q[${a}], q[${b}]);`).join('\n  ');
     const m = new THREE.ShaderMaterial({ uniforms: this.U, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false,
       vertexShader: 'attribute vec2 aI; varying vec3 vP; flat varying ivec2 vI; void main(){ vec4 w = instanceMatrix * vec4(position, 1.); vP = w.xyz; vI = ivec2(aI + .5); gl_Position = projectionMatrix * viewMatrix * w; }',

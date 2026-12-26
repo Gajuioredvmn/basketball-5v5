@@ -732,6 +732,16 @@ export class Actor {
           bl.bouncePt=[plan.x,plan.z];
         }
         bx=bl.bouncePt[0]; bz=bl.bouncePt[1]; }   // 先到落地點、再到手上（落地點會避開腳）
+      if (this.an.act?.stationary) {
+        // Aim between the planted ankles. Lock the spot once on release,
+        // keeping the ball independent of the next hip rotation.
+        if (!bl.bouncePt) {
+          const P=this.body.P, l=B.LFoot*3, r=B.RFoot*3, yaw=this.an.root.yaw;
+          bl.bouncePt=[(P[l]+P[r])*.5+Math.sin(yaw)*.082*this.k,
+                       (P[l+2]+P[r+2])*.5+Math.cos(yaw)*.082*this.k];
+        }
+        [bx,bz]=bl.bouncePt;
+      }
       if (tb <= dt || y <= R + 1e-4) { bl.up = true; bl.gu = gu; bl.y = R; bl.x = bx; bl.z = bz; this.ev && this.ev('bounce', bl.x, bl.z); } else { const vd = (y - R) / tb - .5 * G * tb; bl.y = Math.max(R, y - vd * dt - .5 * G * dt * dt); bl.x += (bx - bl.x) * dt / tb; bl.z += (bz - bl.z) * dt / tb; } }
     else { bl.x += (x1 - bl.x) * dt / T; bl.z += (z1 - bl.z) * dt / T; const gU = bl.gu || G, vu = (y1 - bl.y + .5 * gU * T * T) / T; bl.y = Math.max(BR, bl.y + vu * dt - .5 * gU * dt * dt); }
     { const p = this._cp || (this._cp = [0, 0, 0]); p[0] = bl.x; p[1] = bl.y; p[2] = bl.z; if (pushOut(this.S, this.body, p, BR + .012, BODY_, true, 3) > 0) { const ex = p[0] - bl.x, ez = p[2] - bl.z, m = Math.min(1, .12 / (Math.hypot(ex, ez) || 1)); bl.x += ex * m; bl.z += ez * m; } this.bo[0] = this.bo[1] = this.bo[2] = 0; }   // 球從腿旁邊過，不從腿裡面過

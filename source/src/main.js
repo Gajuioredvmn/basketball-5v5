@@ -208,6 +208,7 @@ $('callLob').addEventListener('pointerdown',e=>{
 });
 const clearInp = () => { inp.lob=null; inp.passLob=inp.footHold=false; inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = inp.dashNew = false; };
 const keys = {};
+addEventListener('blur', () => { keys.KeyI = keys.KeyQ = false; });
 function pressPass() {
   inp.b2Down = true;
   // Remember the chord even when both keys are released within one frame.
@@ -1166,9 +1167,10 @@ function userMove(p, dt) {
   // 原地連拍只在另一手接穩後續拍。連招意圖綁在本次動作，失去球權即失效。
   if (inp.b4Down && inp.mag < .3 && !p.post) {
     p.tapT = p.spinQ = 0;
-    if (p.queue?.stationary) p.queue.repeat = true;
-    else if (p.pre?.stationary) p.pre.repeat = true;
-    else if (p.mv?.A.stationary && p.action === 'move') p.mv.repeat = true;
+    // 保留下一次換腳和一次提早按下的連拍，避免一口氣排好幾秒的招式。
+    const chain = p.queue?.stationary ? p.queue : p.pre?.stationary ? p.pre :
+      p.mv?.A.stationary && p.A.an.act === p.mv.A ? p.mv : null;
+    if (chain) chain.repeat = Math.min(2, chain.repeat + 1);
     else if (!p.queue && !p.pre && !p.appr) doMove(p, 'cross');
     return;
   }
@@ -1216,14 +1218,16 @@ function clipSpeed(m, f) { const c = db.by[m.n], D_ = db.rootDelta(c.s + f, Math
 function pickMove(p, kind, h0, stationary) {
   const an = p.A.an, k = p.A.k, v = speedOf(p) / k, bl = p.A.bl, fly = bl.fly; let best = null;
   for (const m of MOVES[kind]) {
-    if (stationary && (m.n !== '044_006pickle_lleg_2' || m.h !== h0)) continue;
+    // 原片第二拍是從同一條腿後方送回。左右手都用由前往後的第一拍，
+    // 由持球手決定整套骨架的鏡像，接球手同側的腳輪流向前跨。
+    if (stationary && (m.n !== '044_006pickle_lleg_2' || m.h !== 1)) continue;
     if (m.run && (isUser(p) || v < m.v[0])) continue; // 跑動中順勢換手只給電腦快攻用；玩家按了就先急停、壓低，看得出來是 crossover
     const c = db.by[m.n], mir = m.h !== h0, brk = m.v[1] < 2 && v > m.v[1], ve = brk ? m.v[1] : v, out = (brk ? 0.3 : Math.max(0, m.v[0] - v, v - m.v[1]) * 1.3) + (p.lastClip === m.n + m.h ? 0.45 : 0) + Math.random() * 0.3;
     for (let f = m.f[0]; f <= m.f[1]; f++) { const i = c.s + f, cv = clipSpeed(m, f) * m.sp, inAir = db.bs[i] === 3; let sync = !fly; if (inAir && fly) { const e = c.ev[db.be[i]], rem = (c.s + e[2] - i) / 30 / m.sp, to = (e[3] === 'R' ? 1 : 0) ^ (mir ? 1 : 0); sync = to === bl.to && Math.abs(rem - bl.T) < 0.09; } const cost = out + an.poseCost(i, mir) * 0.045 + Math.abs(ve - cv) * 0.22 + (inAir === fly ? (sync ? 0 : 0.5) : fly ? 0.25 : 0.6); if (!best || cost < best.cost) best = { cost, m, f, mir, cv, sync }; }   // sync：球在半空中時，切進去的那一格球也剛好在半空中、差不多同時回到同一隻手
   }
   best.s0 = clamp(v / Math.max(0.6, best.cv), 0.7, 1.4); return best;
 }
-function doMove(p, kind, side, dir, repeat = false) {
+function doMove(p, kind, side, dir, repeat = 0) {
   if (p.moveCD > 0 || !canAct(p) || ball.holder !== p || p.post) return; if (!p.drib && !startDribble(p)) return;
   const bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), h0 = p.A.hand, lf = V3(Math.cos(p.facing), 0, -Math.sin(p.facing)), fw = V3(Math.sin(p.facing), 0, Math.cos(p.facing)), v = speedOf(p); let toSide = h0 ? 1 : -1; // 換手後往另一隻手那一側（+1＝往左）
   if (kind === 'xover' && dir && (dir.x * lf.x + dir.z * lf.z) * toSide < -0.45) kind = 'dbl'; // 想往運球手那一側切：連續換手兩次再過去
@@ -1267,8 +1271,9 @@ function doMove(p, kind, side, dir, repeat = false) {
     // Send the bounce through the stance. The receiving hand waits just
     // outside the hip instead of reaching down through the leading thigh.
     const side=m.h?-1:1;
-    const back = stationary && !m.h;
-    A.via={r:[side*.36,.66,back ? -.22 : .29],c:[-side*.41,.72,back ? .29 : -.22],fr:c.s+m.r,fc:c.s+m.c};
+    A.via=stationary
+      ? {r:[side*.315,.685,.435],c:[-side*.425,.74,-.25],fr:c.s+m.r,fc:c.s+m.c}
+      : {r:[side*.36,.66,.29],c:[-side*.41,.72,-.22],fr:c.s+m.r,fc:c.s+m.c};
   }
   if (m.via) A.via = { ...m.via, fr: c.s + m.r, fc: c.s + m.c }; if (kind === 'spin' && turnAll < 1.4) A.gain = 1.1;
   p.action = 'move'; p.actT = 0; p.act = A; p.A.bl.soft = 0.25; p.mv = { A, c: c.s + m.c + 1.5, kind, Dv, toSide, same, repeat, hit: false }; p.moveCD = 0.12; p.moveOn = 0; p.queue = null;
@@ -1281,11 +1286,18 @@ function updateMove(p, dt) {
   if (on && p.action === 'move' && an.f >= M.c && !(M.A.stationary && p.A.bl.fly)) {
     p.action = null; p.A.setMode('drib'); p.burstT = M.A.stationary ? 0 : .55;
   }
-  if (M.repeat && ball.holder === p && !p.buf && !p.queue && isUser(p) &&
-      !inp.b1Down && !inp.b2Down && !p.A.bl.fly && (!on || an.f >= M.A.to - 1) && (!p.action || p.action === 'move')) {
-    p.mv = p.action = null;
-    doMove(p, 'cross');
-    return;
+  if (M.A.stationary) {
+    // 跑動、出手、傳球或失去控制時，剩下的連拍即作廢。鍵盤招式鍵
+    // 可以按住，球鞋長按仍留給衝刺、試探步和背打。
+    const free = ball.holder === p && isUser(p) && inp.mag < .3 && !p.buf && !p.queue &&
+      !inp.b1Down && !inp.b2Down && !p.post && (!p.action || p.action === 'move');
+    const held = !inp.b4Down && (keys.KeyI || keys.KeyQ);
+    if (!free) M.repeat = 0;
+    else if ((M.repeat || held) && !p.A.bl.fly && (on ? an.f >= M.A.to - 1 : !an.act)) {
+      p.mv = p.action = null;
+      doMove(p, 'cross', null, null, Math.max(0, M.repeat - 1));
+      return;
+    }
   }
   if (!on || ball.holder !== p) { if (p.action === 'move') p.action = null; p.mv = null; p.burstT = ball.holder === p && !M.A.stationary ? 0.55 : 0; if (ball.holder !== p && on) an.endAct(); }
 }
@@ -4151,7 +4163,7 @@ const tutRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 40), new THREE
 const TUT = [
   { v: 0, text: '歡迎來到教學。用左下角的搖桿移動，走到地上的綠色圈圈。', ring: [6.0, 3.5], done: (p, t) => t.atRing },
   { v: 1, text: '很好！右邊只有三顆按鍵。按住「球鞋」再推搖桿，可以跑得更快。加速跑到下一個圈圈。', ring: [9.5, -4.0], done: (p, t) => t.atRing && t.sprinted },
-  { v: 2, text: '放開搖桿，點一下「球鞋」做原地胯下換手。連點能換回來。', done: (p, t) => t.ev.xover },
+  { v: 2, text: '放開搖桿，點一下「球鞋」做原地胯下換手。連點讓左右腳輪流跨前，球從胯下換到另一手。', done: (p, t) => t.ev.xover },
   { v: 3, text: '快點「球鞋」時的搖桿方向（照螢幕）：左右＝換手往那邊切、左下右下＝胯下、正下＝背後、正上＝猶豫步、左上右上＝後撤步；推方向連點兩下＝轉身。做一次任何招式。', done: (p, t) => t.ev.move },
   { v: 4, text: '練跳投：按住「籃球」，力道條會往上跑，在綠色區放開就是完美出手。投一次完美出手。', ring: [4.6, 0], done: (p, t) => t.ev.perfect },
   { v: 5, text: '綠色區會變寬變窄：離籃框越遠、被防守越緊就越窄。到三分線外投進一球。', ring: [8.0, 0], done: (p, t) => t.ev.three },
@@ -4515,7 +4527,7 @@ function updateCamera(dt) {
     w = (ph==='practice'?9.65:10.45) + .84*Math.max(0,d-2.3) + .46*Math.max(0,bz-1.4);
     CAM.lead = 0;
   } else if (soloHandle) {
-    tx = bx; tz = bz; w = 8.2;
+    tx = bx; tz = bz; w = 5.95;
   } else if (focus) {
     const basket = goal ? goal.side * BASKET_X : basketX(gather ? h.team : ball.shot.team);
     const distance = goal ? 0 : hyp(bx - basket, bz);
@@ -4536,15 +4548,25 @@ function updateCamera(dt) {
   }
   const follow = focus && !gather && !attack;
   CAM.x = lerp(CAM.x, tx, ease(follow ? 5.4 : w < 11 ? 4 : 2.5));
-  CAM.z = lerp(CAM.z, clamp(tz, -2.4, 2.2), ease(follow ? 4 : 2));
+  CAM.z = lerp(CAM.z, soloHandle ? tz : clamp(tz, -2.4, 2.2), ease(soloHandle ? 4.5 : follow ? 4 : 2));
   CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : w < 11 ? 3.4 : 1.5));
   // 拋物線頂點先留上緣空間，落下時讓視線回到籃網。高度和縮放分開緩動。
   if (fly && ball.vel.y > 0) CAM.apex = up;
   const height = fly || (ball.missed && ball.pos.y > 3.6) ? clamp((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
   CAM.up = lerp(CAM.up || 0, height, ease(fly ? 3.6 : 1.8));
-  const lift = goal ? .48 : inside ? .09 : soloHandle ? -.53 : gather ? .43 : jump ? .68 + clamp((up-3.65)*.38, 0, 1.1) : 0;
+  const lift = goal ? .48 : inside ? .09 : soloHandle ? -.8 : gather ? .43 : jump ? .68 + clamp((up-3.65)*.38, 0, 1.1) : 0;
   CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
-  const Y = 7.9, Zc = 19.8, px = CAM.x * 0.74, zoomY = smooth(16, 10, CAM.w); _cp.set(px, Y - zoomY * 2.2, Zc - zoomY * 1.4); _cl.set(CAM.x, 0.95 + CAM.lift + zoomY * 0.85 + CAM.up * clamp(0.44 - ball.pos.z * 0.035, 0.18, 0.7), CAM.z - 0.15 + zoomY * 0.1); camera.position.copy(_cp); camLook.copy(_cl); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; } camera.lookAt(_cl); setFov(CAM.w + CAM.up * 0.9, _cp.distanceTo(_cl), 6.9 * (CAM.w + CAM.up * 1.3) / 17); CAM.yaw = Math.atan2(_cp.x - _cl.x, _cp.z - _cl.z);
+  const zoomY = smooth(16, 10, CAM.w);
+  _cp.set(CAM.x * .74, 7.9 - zoomY * 2.2, 19.8 - zoomY * 1.4);
+  // 練習原地控球時從斜前方看兩腳。方向依進攻籃框固定，避免隨換手左右搖擺。
+  CAM.handle = ph === 'practice' ? lerp(CAM.handle || 0, soloHandle ? 1 : 0, ease(soloHandle ? 3.4 : 6)) : 0;
+  if (CAM.handle > .001) {
+    const u = CAM.handle;
+    _cp.x = lerp(_cp.x, CAM.x + S.attack[0]*8.5, u);
+    _cp.y = lerp(_cp.y, 3.8, u);
+    _cp.z = lerp(_cp.z, CAM.z + 11.2, u);
+  }
+  _cl.set(CAM.x, 0.95 + CAM.lift + zoomY * 0.85 + CAM.up * clamp(0.44 - ball.pos.z * 0.035, 0.18, 0.7), CAM.z - 0.15 + zoomY * 0.1); camera.position.copy(_cp); camLook.copy(_cl); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; } camera.lookAt(_cl); setFov(CAM.w + CAM.up * 0.9, _cp.distanceTo(_cl), 6.9 * (CAM.w + CAM.up * 1.3) / 17); CAM.yaw = Math.atan2(_cp.x - _cl.x, _cp.z - _cl.z);
 }
 const camLook = V3(0, 1, 0);
 
@@ -4605,7 +4627,7 @@ let realDt = 1 / 60, lodT = 0;
 // 籃網附近的手、前臂、頭：給籃網碰撞用
 const NETB = [], NB_S = [[BN.LHand, 0.07, 0], [BN.RHand, 0.07, 0], [BN.LHand, 0.058, 0.5], [BN.RHand, 0.058, 0.5], [BN.LForeArm, 0.062, 0], [BN.RForeArm, 0.062, 0], [BN.Head, 0.125, -1]];
 function netBodies() { let n = 0; for (const p of players) { if (!p.A || Math.abs(Math.abs(p.pos.x) - BASKET_X) > 1.5 || Math.abs(p.pos.z) > 1.4) continue; const P = p.A.body.P, k = p.A.k; for (const [b, r, m] of NB_S) { let x = P[b*3], y = P[b*3+1], z = P[b*3+2]; if (m > 0) { const e = b - 1; x = lerp(x, P[e*3], m); y = lerp(y, P[e*3+1], m); z = lerp(z, P[e*3+2], m); } else if (m < 0) y += 0.09 * k; if (y < RIM_H - 0.65 || y > RIM_H + 0.15) continue; const q = NETB[n] || (NETB[n] = [0, 0, 0, 0]); q[0] = x; q[1] = y; q[2] = z; q[3] = r * k; n++; } } NETB.length = n; return NETB; }
-function stageStep(dt) { stage.cam = camera; stage.update(dt, { grip: players.find(p=>p.dunk?.grip && (p.action==="hang" || p.unhook))?.dunk, near: netBodies(), ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, crowdFade: CAM.crowdFade, focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt); }
+function stageStep(dt) { stage.cam = camera; stage.update(dt, { grip: players.find(p=>p.dunk?.grip && (p.action==="hang" || p.unhook))?.dunk, near: netBodies(), ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, crowdFade: Math.max(CAM.crowdFade, S.phase==='practice' ? .8*(CAM.handle || 0) : 0), focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt); }
 // Isolate the moving lineup and its basketballs on the close-up layer.
 // Leave the floor, shadows and crowd at the broadcast camera's focus falloff.
 function renderLineup(){
