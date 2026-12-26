@@ -1,3 +1,4 @@
+import {len2} from './skel.js';
 // 身體表面有多粗：從每個人的模型量出來（每段骨頭周圍 12 個方向、沿骨頭 7 段），
 // 用來判斷球、手有沒有插進身體；插進去就沿表面推出來。也負責手指貼著球或籃框彎曲、手腕角度不超過真人範圍。
 import {fingerSpread} from './hand-poses.js';
@@ -35,13 +36,17 @@ export function buildShape(c, geo) {
 // 點（半徑 R 的球）插進身體多深：把點往外推，回傳推了多少。idx＝檢查哪幾段；flat＝只往水平推
 const q3 = [0, 0, 0], w3 = new Float32Array(3);
 export function pushOut(S, body, p, R, idx, flat = false, it = 2) {
-  const { P, D } = body; let tot = 0; for (let n = 0; n < it; n++) { let any = false; for (const s of idx) { const G = S.segs[s]; if (!G) continue; const b = G.b; const dx = p[0] - P[b*3], dy = p[1] - P[b*3+1], dz = p[2] - P[b*3+2], rr = G.mx + R + Math.max(Math.abs(G.t0), Math.abs(G.t1)) * G.L; if (dx*dx + dy*dy + dz*dz > rr * rr) continue; irot(q3, D, b*4, dx, dy, dz);
-    const t = (q3[0]*G.u[0] + q3[1]*G.u[1] + q3[2]*G.u[2]) / G.L, tc = clamp(t, G.t0, G.t1), ax = q3[0] - G.u[0]*tc*G.L, ay = q3[1] - G.u[1]*tc*G.L, az = q3[2] - G.u[2]*tc*G.L, d = Math.hypot(ax, ay, az) || 1e-5, x = ax*G.e1[0] + ay*G.e1[1] + az*G.e1[2], y = ax*G.e2[0] + ay*G.e2[1] + az*G.e2[2], u = clamp((tc - G.t0) / (G.t1 - G.t0 || 1)) * (NT - 1), v = (Math.atan2(y, x) / 6.2832 + 1) % 1 * NP, i = Math.min(NT - 2, Math.floor(u)), j = Math.floor(v) % NP, j2 = (j + 1) % NP, f = u - i, g = v - Math.floor(v), r = (G.r[i*NP+j] * (1-g) + G.r[i*NP+j2] * g) * (1-f) + (G.r[(i+1)*NP+j] * (1-g) + G.r[(i+1)*NP+j2] * g) * f, pen = r + R - d;
-    if (pen <= 0) continue; qrot(w3, 0, D, b*4, ax / d, ay / d, az / d); let nx = w3[0], ny = w3[1], nz = w3[2]; if (flat) { const h = Math.hypot(nx, nz); if (h > .25) { const q = Math.min(1 / h, 1.7); nx *= q; nz *= q; ny = 0; } } p[0] += nx * pen; p[1] += ny * pen; p[2] += nz * pen; tot += pen; any = true; } if (!any) break; } return tot; }
+  const { P, D } = body; let tot = 0; for (let n = 0; n < it; n++) { let any = false; for (let nSeg=0;nSeg<idx.length;nSeg++) { const G = S.segs[idx[nSeg]]; if (!G) continue; const b = G.b; const dx = p[0] - P[b*3], dy = p[1] - P[b*3+1], dz = p[2] - P[b*3+2], rr = G.rr + R; if (dx*dx + dy*dy + dz*dz > rr * rr) continue; irot(q3, D, b*4, dx, dy, dz);
+    const t = (q3[0]*G.u[0] + q3[1]*G.u[1] + q3[2]*G.u[2]) / G.L, tc = clamp(t, G.t0, G.t1), ax = q3[0] - G.u[0]*tc*G.L, ay = q3[1] - G.u[1]*tc*G.L, az = q3[2] - G.u[2]*tc*G.L;
+    const bound=G.mx+R, d2=ax*ax+ay*ay+az*az; if(d2>bound*bound)continue;
+    const d = Math.sqrt(d2) || 1e-5, x = ax*G.e1[0] + ay*G.e1[1] + az*G.e1[2], y = ax*G.e2[0] + ay*G.e2[1] + az*G.e2[2], u = clamp((tc - G.t0) / (G.t1 - G.t0 || 1)) * (NT - 1), v = (Math.atan2(y, x) / 6.2832 + 1) % 1 * NP, i = Math.min(NT - 2, Math.floor(u)), j = Math.floor(v) % NP, j2 = (j + 1) % NP, f = u - i, g = v - Math.floor(v), r = (G.r[i*NP+j] * (1-g) + G.r[i*NP+j2] * g) * (1-f) + (G.r[(i+1)*NP+j] * (1-g) + G.r[(i+1)*NP+j2] * g) * f, pen = r + R - d;
+    if (pen <= 0) continue; qrot(w3, 0, D, b*4, ax / d, ay / d, az / d); let nx = w3[0], ny = w3[1], nz = w3[2]; if (flat) { const h = len2(nx, nz); if (h > .25) { const q = Math.min(1 / h, 1.7); nx *= q; nz *= q; ny = 0; } } p[0] += nx * pen; p[1] += ny * pen; p[2] += nz * pen; tot += pen; any = true; } if (!any) break; } return tot; }
 // 點（半徑 R）離身體表面多深（只量、不推）；沒插進去回傳 0 或負值不計
 export function depth(S, body, px, py, pz, R, idx) {
-  const { P, D } = body; let m = 0; for (const s of idx) { const G = S.segs[s]; if (!G) continue; const b = G.b, dx = px - P[b*3], dy = py - P[b*3+1], dz = pz - P[b*3+2], rr = G.rr + R; if (dx*dx + dy*dy + dz*dz > rr * rr) continue; irot(q3, D, b*4, dx, dy, dz);
-    const t = (q3[0]*G.u[0] + q3[1]*G.u[1] + q3[2]*G.u[2]) / G.L, tc = clamp(t, G.t0, G.t1), ax = q3[0] - G.u[0]*tc*G.L, ay = q3[1] - G.u[1]*tc*G.L, az = q3[2] - G.u[2]*tc*G.L, d = Math.hypot(ax, ay, az); if (d > G.mx + R) continue;
+  const { P, D } = body; let m = 0; for (let nSeg=0;nSeg<idx.length;nSeg++) { const G = S.segs[idx[nSeg]]; if (!G) continue; const b = G.b, dx = px - P[b*3], dy = py - P[b*3+1], dz = pz - P[b*3+2], rr = G.rr + R; if (dx*dx + dy*dy + dz*dz > rr * rr) continue; irot(q3, D, b*4, dx, dy, dz);
+    const t = (q3[0]*G.u[0] + q3[1]*G.u[1] + q3[2]*G.u[2]) / G.L, tc = clamp(t, G.t0, G.t1), ax = q3[0] - G.u[0]*tc*G.L, ay = q3[1] - G.u[1]*tc*G.L, az = q3[2] - G.u[2]*tc*G.L;
+    const bound=G.mx+R, d2=ax*ax+ay*ay+az*az; if(d2>bound*bound)continue;
+    const d = Math.sqrt(d2);
     const x = ax*G.e1[0] + ay*G.e1[1] + az*G.e1[2], y = ax*G.e2[0] + ay*G.e2[1] + az*G.e2[2], u = clamp((tc - G.t0) / (G.t1 - G.t0 || 1)) * (NT - 1), v = (Math.atan2(y, x) / 6.2832 + 1) % 1 * NP, i = Math.min(NT - 2, Math.floor(u)), j = Math.floor(v) % NP, j2 = (j + 1) % NP, f = u - i, g = v - Math.floor(v), r = (G.r[i*NP+j] * (1-g) + G.r[i*NP+j2] * g) * (1-f) + (G.r[(i+1)*NP+j] * (1-g) + G.r[(i+1)*NP+j2] * g) * f, pen = r + R - d; if (pen > m) m = pen; } return m; }
 // 手腕：相對前臂的彎曲（往掌心＋／往手背−）與左右偏，超過真人範圍就收回來
 // 手腕角度不超過真人範圍。用「手掌自己的座標」看前臂在哪個方向：沿手背／掌心那個面彎＝背屈（往手背，最多 ext）與掌屈（往掌心，最多 flex），往旁邊歪＝側偏（最多 dev）。

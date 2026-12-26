@@ -81,7 +81,9 @@ function ibTake(th) { const ib = S.ib; ball.state = 'held'; ball.holder = th; ba
 function ibPass(th, to) { th.usedDrib = false; doPass(th, to, 10); S.ib.step = 'passed'; S.ib.t = 0; th.noGrabT = 0.8; }
 
 // ================= 換人與體力 =================
-const CHAIRS = t => Array.from({ length: 8 }, (_, i) => V3((t === 0 ? -1 : 1) * (4.2 + i * 0.78), 0, -(HZ + 2.25)));
+// Fixed, read-only seat locations shared by substitutions and bench poses.
+const seats=[-1,1].map(side=>Array.from({length:8},(_,i)=>V3(side*(4.2+i*.78),0,-(HZ+2.25))));
+const CHAIRS=t=>seats[t];
 function benchSeat(p) { const used = new Set(roster[p.team].filter(q => !q.onCourt && q !== p).map(q => q.chair)), chairs = CHAIRS(p.team); for (let i = 0; i < chairs.length; i++) if (!used.has(i)) { p.chair = i; return chairs[i]; } p.chair = 0; return chairs[0]; }
 function doSub(out, inn) {
   if (!out.onCourt || inn.onCourt || inn.st.pf >= 6 || !inn.A) return false; inn.onCourt = true; inn.idx = out.idx; inn.chair = -1; inn.walkTo = null; if (inn.amb) amb(inn, null); inn.action = null; inn.cheerT = 0;

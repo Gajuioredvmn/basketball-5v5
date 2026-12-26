@@ -1,3 +1,4 @@
+import {len3} from './skel.js';
 import {fitNeck} from './neck.js';
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
 import { resolve } from './seams.js';
@@ -614,13 +615,10 @@ export class Body {
     const {uSway,uHem}=this.mat.userData.u,kit=this.clothKit;
     uSway.value.toArray(kit);kit[3]=uHem.value.z;kit[4]=uHem.value.w;
     const {cloth,clothAttr}=this;
-    const out=cloth.step(this.sk.data,kit,ball.toArray(this.clothBall),dt);
+    cloth.step(this.sk.data,kit,ball.toArray(this.clothBall),dt);
     this.mat.userData.u.uStrain.value.fromArray(cloth.strain);
     const start=3*cloth.first, a=clothAttr.array;
-    if(coarse){
-      const {few}=cloth;
-      for(let q=0;q<few.length;q++){const i=3*few[q];a[start+i]=Math.round(out[i]*32767);a[start+i+1]=Math.round(out[i+1]*32767);a[start+i+2]=Math.round(out[i+2]*32767)}
-    }else for(let i=0;i<out.length;i++)a[start+i]=Math.round(out[i]*32767);
+    a.set(cloth.packed,start);
     if(upload){this.uploadFabric();if(detail===2)this.resolveSeams(ball)}
     return a.subarray(start);
   }
@@ -646,17 +644,17 @@ export class Body {
     if (!RH.on) return; const { D, P } = this, c = this.c, off = c.off, Ai = c.Ai, R = this.rh || (this.rh = { a: new Float32Array(6), on: false, e: [0, 0], p: [0, 0] }), uc = B.UpperChest * 4;
     qmul(RT, 0, D, uc, Ai, uc); qrot(RT, 4, RT, 0, 0, 1, 0); qrot(RT, 7, RT, 0, 0, 0, 1); qrot(RT, 10, RT, 0, 1, 0, 0); const ux = RT[4], uy = RT[5], uz = RT[6], fx = RT[7], fy = RT[8], fz = RT[9], lx = RT[10], ly = RT[11], lz = RT[12], k = fresh || !(dt > 0) ? 1 : 1 - Math.exp(-dt * .693 / RH.hl);
     for (let s = 0; s < 2; s++) { const cl = s ? B.RShoulder : B.LShoulder, arm = cl + 1, fo = arm + 1, sx = s ? -1 : 1; let eu, ef, el;
-      if (R.on && !fresh) { eu = R.a[s*3]; ef = R.a[s*3+1]; el = R.a[s*3+2]; } else { let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; eu = x*ux + y*uy + z*uz; ef = x*fx + y*fy + z*fz; el = (x*lx + y*ly + z*lz) * sx; }
+      if (R.on && !fresh) { eu = R.a[s*3]; ef = R.a[s*3+1]; el = R.a[s*3+2]; } else { let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = len3(x, y, z) || 1; x /= l; y /= l; z /= l; eu = x*ux + y*uy + z*uz; ef = x*fx + y*fy + z*fz; el = (x*lx + y*ly + z*lz) * sx; }
       const ang = Math.acos(clamp(-eu, -1, 1)), E = RH.E * Math.pow(clamp((ang - RH.A0) / (Math.PI - RH.A0), 0, 1), .9), pr = RH.F * clamp(ef, 0, 1) * (1 - .5 * Math.max(0, eu)) + RH.X * clamp(-el, 0, 1) - RH.Bk * clamp(-ef, 0, 1);
-      let cx = P[arm*3] - P[cl*3], cy = P[arm*3+1] - P[cl*3+1], cz = P[arm*3+2] - P[cl*3+2]; const L = Math.hypot(cx, cy, cz) || 1; cx /= L; cy /= L; cz /= L; const Ecur = Math.asin(clamp(cx*ux + cy*uy + cz*uz, -1, 1)) - c.cl0[s*2], Pcur = Math.asin(clamp(cx*fx + cy*fy + cz*fz, -1, 1)) - c.cl0[s*2+1];
+      let cx = P[arm*3] - P[cl*3], cy = P[arm*3+1] - P[cl*3+1], cz = P[arm*3+2] - P[cl*3+2]; const L = len3(cx, cy, cz) || 1; cx /= L; cy /= L; cz /= L; const Ecur = Math.asin(clamp(cx*ux + cy*uy + cz*uz, -1, 1)) - c.cl0[s*2], Pcur = Math.asin(clamp(cx*fx + cy*fy + cz*fz, -1, 1)) - c.cl0[s*2+1];
       // 這一格算不出來（手臂位置還沒準備好）就跳過，不把壞掉的數字留到下一格
       const de = clamp(E - Ecur, 0, .6), dp = pr > 0 ? clamp(pr - Pcur, 0, .4) : clamp(pr - Pcur, -.3, 0); if (!isFinite(de + dp)) { R.on = false; continue; } if (!isFinite(R.e[s] + R.p[s])) R.e[s] = R.p[s] = 0; R.e[s] += (de - R.e[s]) * k; R.p[s] += (dp - R.p[s]) * k; const e = R.e[s], q = R.p[s]; if (Math.abs(e) < .004 && Math.abs(q) < .004) continue;
-      let nx = cy*uz - cz*uy, ny = cz*ux - cx*uz, nz = cx*uy - cy*ux; const nl = Math.hypot(nx, ny, nz) || 1; qaxis(RT, 16, nx / nl, ny / nl, nz / nl, e); qaxis(RT, 20, ux, uy, uz, -sx * q); qmul(RT, 24, RT, 20, RT, 16); qmul(D, cl*4, RT, 24, D, cl*4); qnorm(D, cl*4);
+      let nx = cy*uz - cz*uy, ny = cz*ux - cx*uz, nz = cx*uy - cy*ux; const nl = len3(nx, ny, nz) || 1; qaxis(RT, 16, nx / nl, ny / nl, nz / nl, e); qaxis(RT, 20, ux, uy, uz, -sx * q); qmul(RT, 24, RT, 20, RT, 16); qmul(D, cl*4, RT, 24, D, cl*4); qnorm(D, cl*4);
       qrot(RT, 28, D, cl*4, off[arm*3], off[arm*3+1], off[arm*3+2]); const dx = P[cl*3] + RT[28] - P[arm*3], dy = P[cl*3+1] + RT[29] - P[arm*3+1], dz = P[cl*3+2] + RT[30] - P[arm*3+2]; for (let b = arm; b <= arm + 2; b++) { P[b*3] += dx; P[b*3+1] += dy; P[b*3+2] += dz; } }
   }
   // 記下這一格手臂最後的方向（含程式做的伸手、拿球），下一格的肩胛節律用它
   rhythmEnd() { if (!RH.on) return; const { D, P } = this, c = this.c, R = this.rh; if (!R) return; const uc = B.UpperChest * 4; qmul(RT, 0, D, uc, c.Ai, uc); qrot(RT, 4, RT, 0, 0, 1, 0); qrot(RT, 7, RT, 0, 0, 0, 1); qrot(RT, 10, RT, 0, 1, 0, 0);
-    for (let s = 0; s < 2; s++) { const arm = (s ? B.RShoulder : B.LShoulder) + 1, fo = arm + 1; let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = Math.hypot(x, y, z); if (!(l > 1e-5) || !isFinite(l + RT[4] + RT[7] + RT[10])) { R.on = false; return; } x /= l; y /= l; z /= l; R.a[s*3] = x*RT[4] + y*RT[5] + z*RT[6]; R.a[s*3+1] = x*RT[7] + y*RT[8] + z*RT[9]; R.a[s*3+2] = (x*RT[10] + y*RT[11] + z*RT[12]) * (s ? -1 : 1); } R.on = true; }
+    for (let s = 0; s < 2; s++) { const arm = (s ? B.RShoulder : B.LShoulder) + 1, fo = arm + 1; let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = len3(x, y, z); if (!(l > 1e-5) || !isFinite(l + RT[4] + RT[7] + RT[10])) { R.on = false; return; } x /= l; y /= l; z /= l; R.a[s*3] = x*RT[4] + y*RT[5] + z*RT[6]; R.a[s*3+1] = x*RT[7] + y*RT[8] + z*RT[9]; R.a[s*3+2] = (x*RT[10] + y*RT[11] + z*RT[12]) * (s ? -1 : 1); } R.on = true; }
   // 手指、前臂扭轉 → 寫入骨頭矩陣
   skin() {
     const { D, P } = this, off = this.c.off, jp = this.c.jp, Ai = this.c.Ai, M = this.sk.data;

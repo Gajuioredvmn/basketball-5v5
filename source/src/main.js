@@ -28,7 +28,7 @@ const AUTO = params.has('auto'), MANUAL = params.has('manual'), NORENDER = param
 const $ = id => document.getElementById(id);
 const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const hyp = Math.hypot, pick = a => a[(Math.random() * a.length) | 0], V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const hyp = (x,y,z=0)=>Math.sqrt(x*x+y*y+z*z), pick = a => a[(Math.random() * a.length) | 0], V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const D2R = Math.PI / 180;
 
 // ================= 載入（進度條） =================
@@ -1812,7 +1812,9 @@ function ibTake(th) { const ib = S.ib; ball.state = 'held'; ball.holder = th; ba
 function ibPass(th, to) { th.usedDrib = false; doPass(th, to, 10); S.ib.step = 'passed'; S.ib.t = 0; th.noGrabT = 0.8; }
 
 // ================= 換人與體力 =================
-const CHAIRS = t => Array.from({ length: 8 }, (_, i) => V3((t === 0 ? -1 : 1) * (4.2 + i * 0.78), 0, -(HZ + 2.25)));
+// Fixed, read-only seat locations shared by substitutions and bench poses.
+const seats=[-1,1].map(side=>Array.from({length:8},(_,i)=>V3(side*(4.2+i*.78),0,-(HZ+2.25))));
+const CHAIRS=t=>seats[t];
 function benchSeat(p) { const used = new Set(roster[p.team].filter(q => !q.onCourt && q !== p).map(q => q.chair)), chairs = CHAIRS(p.team); for (let i = 0; i < chairs.length; i++) if (!used.has(i)) { p.chair = i; return chairs[i]; } p.chair = 0; return chairs[0]; }
 function doSub(out, inn) {
   if (!out.onCourt || inn.onCourt || inn.st.pf >= 6 || !inn.A) return false; inn.onCourt = true; inn.idx = out.idx; inn.chair = -1; inn.walkTo = null; if (inn.amb) amb(inn, null); inn.action = null; inn.cheerT = 0;
@@ -4966,9 +4968,14 @@ function render(dt) {
   ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); }
   cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
   stageStep(dt);
-  $('letterbox').className = replay || ph === 'intro' ? 'on' : ''; document.body.classList.toggle('cine', replay || ph === 'intro'); $('skip').className = ph === 'intro' || replay || (ph === 'timeout' && S.showT > 0) || (ph === 'break' && S.brkT > 0) ? 'on' : '';
+  // Changing a class, even to the same value, invalidates the HUD layout.
+  const letter=$('letterbox'),skip=$('skip'),cine=replay || ph==='intro';
+  const boxClass=cine?'on':'',skipClass=cine || (ph==='timeout' && S.showT>0) || (ph==='break' && S.brkT>0)?'on':'';
+  if(letter.className!==boxClass)letter.className=boxClass;
+  document.body.classList.toggle('cine',cine);
+  if(skip.className!==skipClass)skip.className=skipClass;
   const m = $('meter'); S.meterHold = (S.meterHold || 0) - realDt; const sh = ctrl && ctrl.sh; const metering = ctrl && isUser(ctrl) && ((sh && !sh.tap && !ctrl.released && ['shoot', 'ftshoot'].includes(ctrl.action)) || S.meterHold > 0);
-  if (metering) { const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * innerHeight - y), k = clamp(hp * 1.95 / 128, 0.72, 1.35); m.style.transform = `translate(${(x + hp * 0.42 - 14 * k).toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`; m.style.display = 'block'; if (sh && !ctrl.released) setMeter((sh.up != null ? sh.up : sh.t) / sh.T / METER); } else m.style.display = 'none';
+  if (metering) { const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * innerHeight - y), k = clamp(hp * 1.95 / 128, 0.72, 1.35); m.style.transform = `translate(${(x + hp * 0.42 - 14 * k).toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`; if(m.style.display!=='block')m.style.display='block'; if (sh && !ctrl.released) setMeter((sh.up != null ? sh.up : sh.t) / sh.T / METER); } else if(m.style.display!=='none')m.style.display='none';
   if (ph !== 'title') stage.setScore({ names: [TEAM_INFO[0].name, TEAM_INFO[1].name], score: S.score, q: S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT', clock: fmtClock(S.clock), colors: [PALETTE[S.colors[0]].ui, PALETTE[S.colors[1]].ui] });
   let look; if (ph === 'timeout' || ph === 'break') look = [0, 1.7, 7.5, 0, 1.2, 0]; else { const f = ball.holder ? ball.holder.pos : ball.pos; look = [clamp(f.x, -11, 11) * 0.85, 2.4, f.z + 6.5, f.x, 1.3, f.z]; } stage.feed(look); if (!CIN.cover) { if(ph==='title' && SET.quality!=='low')renderLineup();else stage.render(camera); } cineDraw();
 }

@@ -1,3 +1,4 @@
+import {len3} from './skel.js';
 // Replacement for the fused K2 scan shared by the fitted roster. Keep the
 // original vertex slots so clothing, tape, face and seam indices stay valid.
 // Measurements in mm, +Y dorsal, +Z radial. Only the long axis is mirrored.
@@ -171,7 +172,7 @@ export function fitHands(m,at){
     }
   }
   for(let i=0;i<slots;i++){
-    const s=127/(Math.hypot(normals[i*3],normals[i*3+1],normals[i*3+2])||1);
+    const s=127/(len3(normals[i*3],normals[i*3+1],normals[i*3+2])||1);
     for(let a=0;a<3;a++)nor[i*4+a]=Math.round(normals[i*3+a]*s);
   }
   for(const part of Object.values(m.parts))if(part!==range)part[0]+=index.length/3-range[1];

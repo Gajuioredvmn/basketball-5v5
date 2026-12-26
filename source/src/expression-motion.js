@@ -1,3 +1,4 @@
+import {len2} from './skel.js';
 // Gesture indices are stable across teams and devices. The five accents
 // affect the path of the trunk and both shoulders, not the playback speed.
 import {clamp, smooth, qexp, qmul} from './skel.js';
@@ -65,7 +66,7 @@ export function articulate(anim,dt){
   }
   if(anim.act && !anim.act.amb || anim.pin || anim.fall || anim.bq)return;
   const u=Math.sin(t*1.96+seed),w=Math.sin(t*2.85+.78*seed);
-  const k=anim.act?.amb ? 1 : .46/(1+Math.hypot(anim.sim.vx,anim.sim.vz));
+  const k=anim.act?.amb ? 1 : .46/(1+len2(anim.sim.vx,anim.sim.vz));
   for(let j=1;j<=3;j++)bend(L,j,k*.006*u,k*.012*w,k*.008*Math.sin(seed+t*1.64));
   if(anim.act?.c?.b!=null)return;
   for(let h=0;h<2;h++){
@@ -106,7 +107,7 @@ export function shapeHand(actor,h,dt){
   }
   const t=an.handClock||0,seed=(an.handSeed||0)+h*4.28;
   const side=h?-1:1;
-  const speed=Math.min(1,Math.hypot(an.sim.vx,an.sim.vz)/5);
+  const speed=Math.min(1,len2(an.sim.vx,an.sim.vz)/5);
   const pose=b.fp[h];
   const hands=actor.gestureState ||= [];
   const state=hands[h] ||= {from:new Float32Array(16),old:new Float32Array(16),age:0};

@@ -56,13 +56,19 @@ export function seatShoe(body,h,foot,lift,dt){
   const pitch=Math.atan2(-tmp[10],tmp[9]);
   const budget=clamp(flex-(foot.motion.toePitch??flex)+13*dt,0,limit);
   let angle=clamp((pitch+.08)*prepare,0,budget),low=0;
-  for(let j=0;j<points.length;j+=12){
-    let fixed=tmp[8]*points[j+8]+tmp[11]*points[j+11];
-    for(let k=0;k<8;k++)fixed+=tmp[k]*points[j+k];
+  // The shin and ankle rows do not change when the toes flex. Keep their
+  // partial dot product for the second pass, in the original vertex order.
+  const cache=foot.baseHeight?.length===points.length/12 ? foot.baseHeight :
+    (foot.baseHeight=new Float64Array(points.length/12));
+  const [a0,a1,a2,a3,b0,b1,b2,b3,t0,t1,t2,t3]=tmp;
+  for(let j=0,n=0;j<points.length;j+=12,n++){
+    const base=cache[n]=a0*points[j]+a1*points[j+1]+a2*points[j+2]+a3*points[j+3]+
+      b0*points[j+4]+b1*points[j+5]+b2*points[j+6]+b3*points[j+7];
+    const fixed=t0*points[j+8]+t3*points[j+11]+base;
     // y(t) = fixed + a cos(t) + b sin(t). Use the first upward
     // crossing, in tan(t/2), or stop at the joint's safe limit.
     const y=points[j+9],z=points[j+10];
-    const a=tmp[9]*y+tmp[10]*z,b=tmp[9]*z-tmp[10]*y;
+    const a=t1*y+t2*z,b=t1*z-t2*y;
     low=Math.min(low,fixed+a);
     const gap=fixed+a+lift;
     if(gap>=0 || b<.003)continue;
@@ -75,9 +81,8 @@ export function seatShoe(body,h,foot,lift,dt){
   qinvmul(foot.motion.toe,0,D,q,D,q+4);
   row(P,D,f+1,8);
   let raise=lift;
-  for(let j=0;j<points.length;j+=12){
-    let y=0;
-    for(let k=0;k<12;k++)y+=tmp[k]*points[j+k];
+  for(let j=0,n=0;j<points.length;j+=12,n++){
+    const y=cache[n]+tmp[8]*points[j+8]+tmp[9]*points[j+9]+tmp[10]*points[j+10]+tmp[11]*points[j+11];
     raise=Math.max(raise,-y);
   }
   return raise;
