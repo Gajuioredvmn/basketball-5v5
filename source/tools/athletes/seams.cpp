@@ -186,6 +186,9 @@ void addPair(Tri a, Tri b){
    if(h)part=70+h;
    else if(jnt==5)part=60;
    else if(a.g==3)part=vert[a.i].p.x>0?31:32;
+   // Keep a cuff hitting the opposite thigh separate from contacts
+   // with its own thigh. The two panels need different release directions.
+   if((part==31 && vert[b.i].j[0]==18)||(part==32 && vert[b.i].j[0]==14))part+=10;
    V no=unit(d);
    if(no.dot(no)<.01f)return;
    // A lifted clavicle can fold the skin back under the top binding.
@@ -262,15 +265,22 @@ void relax(int n,int first,int iter){
         }
         continue;
       }
-      bool leg=m.side==31||m.side==32;
+      const bool other=m.side==41||m.side==42;
+      const int side=other?m.side-10:m.side;
+      bool leg=side==31||side==32;
       // Creases between the thighs can give neighbouring triangles
       // opposing normals. After three unsuccessful local corrections,
       // push out from the nearest thigh axis, leaving shin contacts alone.
-      if(leg && iter>=3){
-        const int hip=m.side==31?14:18;
+      if(leg && (other || iter>=3)){
+        const int hip=side==31?14:18;
         const V radial=away(m.p,hip),shin=away(m.p,hip+1);
         const float d2=radial.dot(radial);
-        if(d2>.0004f && d2<shin.dot(shin))norm=unit(radial);
+        if(d2>.0004f && d2<shin.dot(shin)){
+          // A trapped panel must slide back towards its own leg. The
+          // difference of radial offsets joins the closest axis points.
+          V direction=other?radial-away(m.p,hip==14?18:14):radial;
+          if(direction.dot(direction)>1.e-8f)norm=unit(direction);
+        }
       }
       bool collar=m.side==60;
       float r=collar?.108f:leg?.118f:.108f;
@@ -283,7 +293,7 @@ void relax(int n,int first,int iter){
         int joint=vert[i].j[0];
         if(i<first){
           if(collar && joint!=5)continue;
-          if(leg && ((vert[i].p.x>0?31:32)!=m.side||joint<14||joint>=22))continue;
+          if(leg && ((vert[i].p.x>0?31:32)!=side||joint<14||joint>=22))continue;
           if(!leg && !collar && joint==5)continue;
         }
         points[i]=points[i]+norm*((i<first?-share:1-share)*l*w*w);
