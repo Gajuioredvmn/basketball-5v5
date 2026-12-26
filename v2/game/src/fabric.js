@@ -161,6 +161,26 @@ export class Fabric {
     this.lastRoot=new Float32Array(3);this.bones=new Float32Array(44*3);
     this.offset=new Float32Array(N*3);this.active=false;
     this.liningPrev=new Float32Array(3*N); this.centres=new Float32Array(3*N);
+    this.list=this.all=Int32Array.from({length:N},(_,n)=>n);
+    this.fresh=new Uint8Array(N);
+  }
+  // Vertices of the court model (the lower level of detail), plus the ones
+  // that carry the cage. A distant jersey only needs these.
+  court(index){
+    const use=new Uint8Array(this.count);
+    for(const i of index)if(i>=this.first)use[i-this.first]=1;
+    this.few=this.all.filter(n=>use[n]);
+    this.pins=this.all.filter(n=>use[n] || this.nodes.some(a=>a.id===n));
+  }
+  // Switch between the court and the close-up set of vertices. Those that
+  // were not simulated take their pose directly, without a lag from old data.
+  detail(coarse){
+    const list=coarse && this.few || this.all;
+    if(list===this.list)return;
+    this.fresh.fill(0);
+    if(list===this.all)for(const n of this.few)this.fresh[n]=1;
+    this.catchUp=list===this.all;
+    this.list=list;
   }
   reset(){this.active=false}
   // Keep the animated cut of each garment as a moving reference. This is
@@ -170,9 +190,9 @@ export class Fabric {
     for(let i=0;i<44;i++)point(bones,3*i,M,16*i,jp[3*i],jp[3*i+1],jp[3*i+2]);
     const flex=i=>1-smooth(-.19,.8,M[i+4]*M[i+20]+M[i+5]*M[i+21]+M[i+6]*M[i+22]);
     const left=flex(14*16),right=flex(18*16);
-    const out=this.centres;
-    for(let a=0;a<this.count;a++){
-      const i=first+a,b=i*4;
+    const out=this.centres,list=this.list===this.all?this.all:this.pins;
+    for(let q=0;q<list.length;q++){
+      const a=list[q],i=first+a,b=i*4;
       const shirt=sw[b]/255, hem=sw[b+1]/255, amt=shirt+.65*hem;
       const lag=p[3*i]>0?kit[3]:kit[4];
       const kick=sw[b+2]/255*(p[3*i]>0?left:right);
@@ -287,8 +307,8 @@ export class Fabric {
   // Project the binding and hem after interpolation. Their small folds can
   // lie inside a limb even if all the surrounding cage nodes are clear.
   lining(M,reset,lim,kit) {
-    const {k,count,regions,p,first,offset,liningPrev,bones}=this;
-    const v=this.centres;
+    const {k,list,regions,p,first,offset,liningPrev,bones}=this;
+    const v=this.centres,close=list===this.all;
     this.skinContact.update(M,this.j,this.w);
     // Measure each arm against the player's chest, not the floor. Keep
     // the rear binding in place as the front yields to an adducted arm.
@@ -311,8 +331,8 @@ export class Fabric {
     load[0]=sat(.14+.49*left+.34*lean+.43*twist);
     load[1]=sat(.14+.49*right+.34*lean-.43*twist);
     load[2]=.18+.82*bendL;load[3]=.18+.82*bendR;
-    for(let n=0;n<count;n++){
-      const i=n*3, r=regions[n], y=p[first*3+i+1]/k;
+    for(let q=0;q<list.length;q++){
+      const n=list[q],i=n*3, r=regions[n], y=p[first*3+i+1]/k;
       const x=v[i],h=v[i+1],z=v[i+2];
       v[i]+=offset[i];v[i+1]+=offset[i+1];v[i+2]+=offset[i+2];
       if(this.drape[i+1]){
@@ -435,11 +455,12 @@ export class Fabric {
         this.repel(i,a,a+3,.078,.061,.035*k,v);
       }
       this.skinContact.project(v,i);
-      if(!r && y>1.35)this.skinContact.project(v,i);
+      if(close && !r && y>1.35)this.skinContact.project(v,i);
+      const jump=reset || this.catchUp && !this.fresh[n];
       for(let j=0;j<3;j++){
         const goal=Math.max(-.062,Math.min(.062,v[i+j]-(j===0?x:j===1?h:z)));
         const prev=liningPrev[i+j];
-        liningPrev[i+j]=offset[i+j]=reset?goal:prev+Math.max(-lim,Math.min(lim,goal-prev));
+        liningPrev[i+j]=offset[i+j]=jump?goal:prev+Math.max(-lim,Math.min(lim,goal-prev));
       }
     }
   }
@@ -478,13 +499,15 @@ export class Fabric {
       const diff=(x[n]-target[n]-delta[n])*blend;
       delta[n]+=reset?diff:Math.max(-lim,Math.min(lim,diff));
     }
-    for(let i=0;i<this.count;i++){
-      const n=i*4,a=mix[n],b=mix[n+1],c=mix[n+2],d=mix[n+3];
+    const list=this.list;
+    for(let q=0;q<list.length;q++){
+      const i=list[q],n=i*4,a=mix[n],b=mix[n+1],c=mix[n+2],d=mix[n+3];
       for(let j=0;j<3;j++)offset[i*3+j]=delta[a+j]*fac[n]+delta[b+j]*fac[n+1]+delta[c+j]*fac[n+2]+delta[d+j]*fac[n+3];
     }
     this.suspend(M,h,reset);
     this.suspendCollar(M,Math.min(.12,Math.max(.001,dt)),reset);
     this.lining(M,reset,lim,kit);
+    this.catchUp=false;
     return offset;
   }
 }

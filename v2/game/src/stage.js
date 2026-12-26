@@ -21,11 +21,11 @@ function floorDecals() { // 中圈標誌、底線與邊線外的字；A 色版�
     g.font = `900 176px ${FONT}`; g.save(); g.translate(512, 1408); g.scale(1.2, 1); g.fillText('HOME COURT', 0, 8, 780); g.restore(); g.save(); g.translate(1536, 1408); g.scale(1.2, 1); g.fillText('DEFENSE', 0, 8, 780); g.restore(); }, false); }
 function buildFloor(scene, tex, U) {
   const maple = new THREE.Texture(tex); maple.wrapS = maple.wrapT = THREE.RepeatWrapping; maple.anisotropy = 8; maple.colorSpace = THREE.NoColorSpace; maple.needsUpdate = true; const dec = floorDecals(); dec.generateMipmaps = true;
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .34, metalness: 0, envMapIntensity: 0 }); Object.assign(U, { uMaple: { value: maple }, uDecal: { value: dec }, uKey: { value: new THREE.Color() }, uApron: { value: new THREE.Color() }, uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uReflK: { value: 1 }, uReflPx: { value: new THREE.Vector2(1 / 512, 1 / 256) } });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .34, metalness: 0, envMapIntensity: 0 }); Object.assign(U, { uMaple: { value: maple }, uDecal: { value: dec }, uKey: { value: new THREE.Color() }, uApron: { value: new THREE.Color() }, uRefl: { value: null }, uMirrorZ: { value: null }, uClip: {value:new THREE.Vector2()}, uReflM: { value: new THREE.Matrix4() }, uReflK: { value: 1 }, uReflPx: { value: new THREE.Vector2(1 / 512, 1 / 256) } });
   const xEnd = BASKET_X - Math.sqrt(THREE_R ** 2 - THREE_SIDE ** 2), hw = .0254;
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec4 vR; uniform mat4 uReflM;').replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vR = uReflM * vec4(vW, 1.);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vW; varying vec4 vR; uniform sampler2D uMaple, uDecal, uRefl; uniform vec3 uKey, uApron; uniform float uReflK; uniform vec2 uReflPx; float gRough;
+varying vec3 vW; varying vec4 vR; uniform sampler2D uMaple, uDecal, uRefl, uMirrorZ; uniform vec2 uClip; uniform vec3 uKey, uApron; uniform float uReflK; uniform vec2 uReflPx; float gRough;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float ln(float v, float w, float fw){ return smoothstep(w + fw, max(0., w - fw), abs(v)) * min(1., w * 2.2 / fw); }
 vec3 wood(vec2 p, vec2 dx, vec2 dy, float px){
@@ -65,7 +65,30 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   vec3 glint = reflectedLight.directSpecular;
   float peak = max(max(glint.r, glint.g), glint.b);
   reflectedLight.directSpecular = glint / (1. + 7.5 * peak);`)
-      .replace('#include <opaque_fragment>', `{ vec3 Vd = normalize(vViewPosition); float cs = clamp(dot(Vd, normalize(vNormal)), 0., 1.), fr = .045 + .72 * pow(1. - cs, 3.8); vec2 ru = vR.xy / vR.w; vec3 rf = vec3(0.); rf += textureLod(uRefl, ru, .7).rgb * .34; rf += textureLod(uRefl, ru + vec2(0., uReflPx.y * 5.), 2.).rgb * .24; rf += textureLod(uRefl, ru - vec2(0., uReflPx.y * 5.), 2.).rgb * .24; rf += textureLod(uRefl, ru + vec2(uReflPx.x * 2.5, 0.), 2.).rgb * .09; rf += textureLod(uRefl, ru - vec2(uReflPx.x * 2.5, 0.), 2.).rgb * .09; outgoingLight = outgoingLight * (1. - fr * .55 * uReflK) + rf * fr * uReflK; }
+      .replace('#include <opaque_fragment>', `if(uReflK>0. && vR.w>0.){
+    vec2 uv=vR.xy/vR.w;
+    float cosEye=clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
+    // The mirrored ray passes through the varnish before reaching a player.
+    // Convert its excess view depth back to height in metres. Shoe soles
+    // retain sharp edges while raised limbs have a broader reflection.
+    float raw=texture2D(uMirrorZ,uv).x;
+    float z=(uClip.x*uClip.y)/max(.0001,uClip.y-raw*(uClip.y-uClip.x));
+    float gap=max(0.,z-vR.w)*cosEye*length(vViewPosition)/vR.w;
+    float spread=smoothstep(.012,1.65,gap);
+    float polish=1.-smoothstep(.296,.343,gRough);
+    float lod=mix(.10,1.65,spread)-.15*polish;
+    vec2 blur=uReflPx*mix(vec2(.58,.85),vec2(1.9,4.8),spread)*(1.-.13*polish);
+    vec2 along=vec2(0.,blur.y),across=vec2(blur.x,0.);
+    vec3 mirror=textureLod(uRefl,uv,lod).rgb*.42;
+    mirror+=.18*(textureLod(uRefl,uv+along,lod+.46).rgb+textureLod(uRefl,uv-along,lod+.46).rgb);
+    mirror+=.11*(textureLod(uRefl,uv+across,lod+.30).rgb+textureLod(uRefl,uv-across,lod+.30).rgb);
+    float edge=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
+    float fresnel=.117+.58*pow(1.-cosEye,3.4);
+    float sheen=fresnel*(1.+.15*polish)*(1.-.22*spread)*smoothstep(0.,.012,edge);
+    // White court paint remains readable even at a glancing angle.
+    sheen*=1.-.54*smoothstep(.48,.695,diffuseColor.g);
+    outgoingLight=outgoingLight*(1.-.69*sheen)+mirror*sheen*1.27;
+  }
 #include <opaque_fragment>`); };
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(FXX * 2, FZZ * 2).rotateX(-Math.PI / 2), m); fl.receiveShadow = true; scene.add(fl);
   const dark = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: .85, envMapIntensity: .3 }); for (const [w, d, x, z] of [[90, 14, 0, FZZ + 7], [90, 14, 0, -FZZ - 7], [14, FZZ * 2, FXX + 7, 0], [14, FZZ * 2, -FXX - 7, 0]]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), dark); o.position.set(x, -.004, z); o.receiveShadow = true; scene.add(o); }
@@ -166,15 +189,20 @@ function buildJumbo(scene) {
     feed(r, camera, look) { tick++; mm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fru.setFromProjectionMatrix(mm); if (!fru.intersectsBox(box) || tick % 3) return; cam.position.set(look[0], look[1], look[2]); cam.lookAt(look[3], look[4], look[5]); g.visible = false; const p = r.getRenderTarget(), a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.setRenderTarget(rt); r.render(scene, cam); r.setRenderTarget(p); r.shadowMap.autoUpdate = a; g.visible = true; } };
 }
 
+// Phones draw the mirrored court at half size: it is a whole second pass.
+const PHONE=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').matches;
 export function buildStage({ scene, renderer, tex, quality }) {
   const U = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, uBlur: { value: 0 }, leds: [], pad: new THREE.MeshStandardMaterial({ color: 0x14244d, roughness: .62 }) }, FU = {}; scene.background = new THREE.Color(0x040507);
   const floor = buildFloor(scene, tex['st_maple.webp'], FU); buildStands(scene, U, tex['st_crowd.webp']); buildSides(scene, U, tex['st_crowd.webp']); buildRoof(scene, U); const hoops = [buildHoop(-1, U), buildHoop(1, U)]; hoops.forEach(h => scene.add(h.g)); const jumbo = buildJumbo(scene), env = envMap(renderer);
   // 燈光
-  const hemi = new THREE.HemisphereLight(0xfff6ea, 0xa9805a, .46), key = new THREE.DirectionalLight(0xfff3e1, 2.93), back = new THREE.DirectionalLight(0xd6e6ff, 1.61), side = new THREE.DirectionalLight(0xffead8, .39); scene.add(hemi, key, key.target, back, back.target, side, side.target); key.castShadow = true; Object.assign(key.shadow.camera, { left: -13, right: 13, top: 11.5, bottom: -10.5, near: 4, far: 40 }); key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0005; key.shadow.normalBias = .018; key.shadow.radius = 2.05; key.shadow.intensity = .79; back.position.set(-5, 13, -13); side.position.set(-14, 9, 6); scene.environmentIntensity = .48;
+  const hemi = new THREE.HemisphereLight(0xfff6ea, 0xa9805a, .46), key = new THREE.DirectionalLight(0xfff3e1, 2.93), back = new THREE.DirectionalLight(0xd6e6ff, 1.61), side = new THREE.DirectionalLight(0xffead8, .39); scene.add(hemi, key, key.target, back, back.target, side, side.target); key.castShadow = true; Object.assign(key.shadow.camera, { left: -13, right: 13, top: 11.5, bottom: -10.5, near: 4, far: 40 }); key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0005; key.shadow.normalBias = .011; key.shadow.radius = 1.82; key.shadow.intensity = .79; back.position.set(-5, 13, -13); side.position.set(-14, 9, 6); scene.environmentIntensity = .48;
   // 腳下接觸陰影
   const bt = canvasTex(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(.35, 'rgba(0,0,0,.62)'); r.addColorStop(.7, 'rgba(0,0,0,.18)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }, false), NB_ = 120, ba = new Float32Array(NB_), bg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); bg.setAttribute('aA', new THREE.InstancedBufferAttribute(ba, 1).setUsage(THREE.DynamicDrawUsage)); const bm = new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, color: 0x120a04 }); bm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aA; varying float vA;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = aA;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vA;').replace('#include <opaque_fragment>', 'diffuseColor.a *= vA;\n#include <opaque_fragment>'); }; const blobs = new THREE.InstancedMesh(bg, bm, NB_); blobs.frustumCulled = false; blobs.position.y = .006; blobs.renderOrder = 1; blobs.count = 0; scene.add(blobs); const o = new THREE.Object3D(), shade = new Shade(scene);
   // 倒影用有範圍限制的 RGBA8，避免半浮點亮度在縮小取樣時出現整塊黑白雜訊。
-  const rt = new THREE.WebGLRenderTarget(512, 256, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, samples: 0, type: THREE.UnsignedByteType }), mc = new THREE.PerspectiveCamera(), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), up = new THREE.Vector3(); FU.uRefl.value = rt.texture; mc.layers.set(1); for (const l of [hemi, key, back, side]) { l.layers.enable(1); l.layers.enable(3); l.layers.enable(4); l.layers.enable(5); } let q = quality;
+  const rt = new THREE.WebGLRenderTarget(512, 256, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, samples: 0, type: THREE.UnsignedByteType }), mc = new THREE.PerspectiveCamera(), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), up = new THREE.Vector3(); FU.uRefl.value = rt.texture;
+  rt.depthTexture = new THREE.DepthTexture(512,256,THREE.UnsignedIntType);
+  FU.uMirrorZ.value = rt.depthTexture;
+  mc.layers.set(1); for (const l of [hemi, key, back, side]) { l.layers.enable(1); l.layers.enable(3); l.layers.enable(4); l.layers.enable(5); } let q = quality;
   // 陰影與倒影用較低面數的模型
   const lod = []; const sr = renderer.shadowMap.render; renderer.shadowMap.render = function (a, b, c) { lod.length = 0; for (const B of S.bodies) if (B.m0.visible) { B.m0.visible = false; B.m1.visible = true; lod.push(B); } sr.call(this, a, b, c); for (const B of lod) { B.m0.visible = true; B.m1.visible = false; } };
   const drawScore = (h, t) => { if (h.last === t) return; h.last = t; const c = h.sc.g, [a, b, r] = t.split('|'); c.fillStyle = '#050505'; c.fillRect(0, 0, 256, 192); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ff2b18'; c.font = `900 132px ${FONT}`; c.fillText(a, 128, 74); c.fillStyle = '#ffb21a'; c.font = `900 48px ${FONT}`; c.fillText(b, 128, 162); h.sc.needsUpdate = true; h.red.color.set(+r ? 0xff1408 : 0x2a0606); };
@@ -183,7 +211,7 @@ export function buildStage({ scene, renderer, tex, quality }) {
     setTeams(a, b) { const c = new THREE.Color(a.color), dk = c.clone().lerp(new THREE.Color(0x05060a), .35); FU.uKey.value.copy(c).multiplyScalar(.62); FU.uApron.value.copy(new THREE.Color(a.dark)).lerp(c, .35).multiplyScalar(.75); U.pad.color.copy(dk); tc = [a.ui, b.ui]; U.chairs[0].material.color.set(a.dark).lerp(new THREE.Color(a.color), .4); U.chairs[1].material.color.set(b.dark).lerp(new THREE.Color(b.color), .4); const { mesh, list } = U.seats, k = new THREE.Color(); list.forEach((s, i) => mesh.setColorAt(i, k.copy(dk).multiplyScalar(Math.max(.07, .30 - s[5] * .012)))); mesh.instanceColor.needsUpdate = true; ribT = 0; },
     setClock(shot, clock) { const t = (shot == null ? '' : shot < 5 && shot > 0 ? shot.toFixed(1) : String(Math.ceil(Math.max(0, shot)))) + '|' + (clock < 60 ? Math.max(0, clock).toFixed(1) : Math.floor(clock / 60) + ':' + String(Math.floor(clock % 60)).padStart(2, '0')) + '|' + ((shot != null && shot <= 0) || clock <= 0 ? 1 : 0); for (const h of hoops) drawScore(h, t); },
     setScore(d) { jumbo.score(d); }, fg: U.fg, dof: 0, blur(v) { S.dof = v; }, cheer(l) { cheerTo = Math.max(cheerTo, l); S.hold = Math.max(S.hold || 0, .9 + l * 1.4); }, net(i, u = 0) { hoops[i].net.kick(u); }, dust() { },
-    feed(look) { S.look = look; }, quality(k) { q = k; S.resize(); }, resize() { const v = renderer.getDrawingBufferSize(new THREE.Vector2()), k = q === 'high' ? .5 : .34; rt.setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k))); FU.uReflPx.value.set(1 / rt.width, 1 / rt.height); FU.uReflK.value = q === 'low' ? 0 : 1; key.castShadow = q !== 'low'; const ms = q === 'high' ? 2048 : 1024; if (key.shadow.mapSize.x !== ms) { key.shadow.mapSize.set(ms, ms); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } } },
+    feed(look) { S.look = look; }, quality(k) { q = k; S.resize(); }, resize() { const v = renderer.getDrawingBufferSize(new THREE.Vector2()), k = q === 'high' ? Math.min(PHONE?.5:.69,Math.sqrt(1250000/(v.x*v.y))) : PHONE?.34:.40; rt.setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k))); FU.uReflPx.value.set(1 / rt.width, 1 / rt.height); FU.uReflK.value = q === 'low' ? 0 : 1; key.castShadow = q !== 'low'; const ms = q === 'high' ? Math.min(3072,renderer.capabilities.maxTextureSize) : 1024; if (key.shadow.mapSize.x !== ms) { key.shadow.mapSize.set(ms, ms); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } } },
     update(dt, I) {
       // Bias the existing crowd mipmaps without an extra render pass.
       const fade = I.crowdFade || 0;
@@ -212,13 +240,13 @@ export function buildStage({ scene, renderer, tex, quality }) {
             o.position.set(P[a]+dx*u,0,P[a+2]+dz*u);
             o.scale.set(((j ? .21 : .19)+h*.75)*k,1,((j ? .32 : .29)+h*.7)*k);
             o.updateMatrix();blobs.setMatrixAt(n,o.matrix);
-            ba[n++]=.76*(1-h/.24)**2;
+            ba[n++]=.71*(1-h/.24)**2;
           }
         }
         const rise=Math.max(0,P[1]-k);
         o.position.set(P[0],0,P[2]);o.rotation.y=0;
         o.scale.setScalar(1.25*k*(1+rise*.5));o.updateMatrix();
-        blobs.setMatrixAt(n,o.matrix);ba[n++]=.24/(1+rise*1.6);
+        blobs.setMatrixAt(n,o.matrix);ba[n++]=.17/(1+rise*2.6);
       }
       if(I.ball.pos.y>-1){
         const {x,y,z}=I.ball.pos, gap=Math.max(0,y-BALL_R);
@@ -231,7 +259,7 @@ export function buildStage({ scene, renderer, tex, quality }) {
       if (S.dof > 0) { renderDof(camera); return; }
       U.near(camera.position.z < 11.3);
       if (S.look) jumbo.feed(renderer, camera, S.look);
-      if (FU.uReflK.value > 0) { camera.getWorldPosition(v1); mc.fov = camera.fov; mc.aspect = camera.aspect; mc.near = camera.near; mc.far = 90; mc.updateProjectionMatrix(); v2.set(0, 0, -1).applyQuaternion(camera.quaternion).add(v1); up.set(0, 1, 0).applyQuaternion(camera.quaternion); mc.position.set(v1.x, -v1.y, v1.z); mc.up.set(up.x, -up.y, up.z); mc.lookAt(v2.x, -v2.y, v2.z); mc.updateMatrixWorld(); FU.uReflM.value.copy(bias).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
+      if (FU.uReflK.value > 0) { camera.getWorldPosition(v1); mc.fov = camera.fov; mc.aspect = camera.aspect; mc.near = camera.near; mc.far = 90; FU.uClip.value.set(mc.near,mc.far); mc.updateProjectionMatrix(); v2.set(0, 0, -1).applyQuaternion(camera.quaternion).add(v1); up.set(0, 1, 0).applyQuaternion(camera.quaternion); mc.position.set(v1.x, -v1.y, v1.z); mc.up.set(up.x, -up.y, up.z); mc.lookAt(v2.x, -v2.y, v2.z); mc.updateMatrixWorld(); FU.uReflM.value.copy(bias).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
         const hid = []; for (const B of S.bodies) if (B.m0.visible) { B.m0.visible = false; B.m1.visible = true; hid.push(B); } const au = renderer.shadowMap.autoUpdate, en = renderer.shadowMap.enabled; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.render(scene, mc); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = au; for (const B of hid) { B.m0.visible = true; B.m1.visible = false; } }
       renderer.render(scene, camera);
     } };

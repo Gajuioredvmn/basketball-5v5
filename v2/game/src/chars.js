@@ -234,7 +234,7 @@ varying float vCl; varying float vPit; varying float vSd; varying float vArm; va
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
-  vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv, -.36); }`;
+  vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv, -.57); }`;
 export function charMaterial(c, o = {}) {
   const m = new THREE.MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 }); m.normalScale.set(.9, .9);
   m.userData.boothSpeech = c.name === 'ca3';
@@ -454,7 +454,7 @@ export function charMaterial(c, o = {}) {
             float micro=sin(phase*2.7-1.2)*(1.-smoothstep(.005,.018,pixelSpan));
             float wave=load*edge*(ridge+.13*micro);
             relief=.0046*wave;
-            diffuseColor.rgb*=1.+.087*wave;
+            diffuseColor.rgb*=1.+.124*wave;
             mk.g-=.046*wave;
             // Rolled binding: a soft ridge and a narrow shadow along
             // the seam. Filter the ribs at game-camera distances.
@@ -467,7 +467,7 @@ export function charMaterial(c, o = {}) {
             float ripple=(sin(crease)+.375*sin(1.63*crease+.9))*
               spread*ridgeY*(.63+load)*abs(2.*smoothstep(-.04,.061,p.z)-1.);
             relief+=.0042*ripple;
-            diffuseColor.rgb*=1.+.072*ripple;
+            diffuseColor.rgb*=1.+.095*ripple;
             float seam=(vPit-.5)*.038;
             float tape=1.-pr;
             float rim=exp(-58000.*(seam-.004)*(seam-.004));
@@ -539,7 +539,14 @@ export function charMaterial(c, o = {}) {
       // at inward-facing folds. Keep highlights on the outer shoulders.
       if(vCl>.65){
         float down=clamp(-(vec4(normal,0.)*viewMatrix).y,0.,1.);
-        float occlusion=1.-.30*down;
+        float occlusion=1.-.38*down;
+        // Grazing bounce from the opposite stands. The fabric is more
+        // diffuse than skin, and shadows at inward folds stay coloured.
+        vec3 wn=(vec4(normal,0.)*viewMatrix).xyz;
+        float facing=max(0.,dot(normal,geometryViewDir));
+        float gloss=(1.-smoothstep(.04,.5,facing))*smoothstep(.06,.78,dot(wn,vec3(-.36,.52,-.77)));
+        reflectedLight.indirectSpecular+=vec3(.061,.078,.103)*gloss;
+        reflectedLight.indirectDiffuse*=1.-.115*smoothstep(.0001,.0042,-relief);
         reflectedLight.indirectDiffuse*=occlusion;
         reflectedLight.indirectSpecular*=occlusion;
       }
@@ -589,6 +596,7 @@ export class Body {
       attr.setUsage(THREE.DynamicDrawUsage);
       this.contactAttr=new THREE.BufferAttribute(new Int16Array(attr.array.length),3,true).setUsage(THREE.DynamicDrawUsage);
       for(const g of [c.geo0,c.geo1])g.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
+      cloth.court(c.geo1.index.array);
       this.clothKit=new Float32Array(5);this.clothBall=new Float32Array(3);
     }
     this.m0 = mk(c.geo0); this.m1 = mk(c.geo1);
@@ -596,20 +604,33 @@ export class Body {
     this.m1.visible = false; this.group.add(this.m0, this.m1);
   }
   // Compact signed offsets in metres, shared by both levels of detail.
-  updateFabric(dt,ball,upload=true){
+  // detail 2: close-up, all vertices and the triangle-exact seam pass.
+  // 1: all vertices, no seam pass. 0: broadcast distance, only the vertices
+  // of the court model (the seam corrections are below a pixel there).
+  updateFabric(dt,ball,upload=true,detail=2){
     if(!this.cloth)return;
+    const coarse=detail===0;
+    this.cloth.detail(coarse);
     const {uSway,uHem}=this.mat.userData.u,kit=this.clothKit;
     uSway.value.toArray(kit);kit[3]=uHem.value.z;kit[4]=uHem.value.w;
     const {cloth,clothAttr}=this;
     const out=cloth.step(this.sk.data,kit,ball.toArray(this.clothBall),dt);
     this.mat.userData.u.uStrain.value.fromArray(cloth.strain);
     const start=3*cloth.first, a=clothAttr.array;
-    for(let i=0;i<out.length;i++)a[start+i]=Math.round(out[i]*32767);
-    if(upload){this.uploadFabric();this.resolveSeams(ball)}
+    if(coarse){
+      const {few}=cloth;
+      for(let q=0;q<few.length;q++){const i=3*few[q];a[start+i]=Math.round(out[i]*32767);a[start+i+1]=Math.round(out[i+1]*32767);a[start+i+2]=Math.round(out[i+2]*32767)}
+    }else for(let i=0;i<out.length;i++)a[start+i]=Math.round(out[i]*32767);
+    if(upload){this.uploadFabric();if(detail===2)this.resolveSeams(ball)}
     return a.subarray(start);
   }
   resolveSeams(ball){
     if(this.cloth)resolve(this,ball);
+  }
+  // Leave the close-up: the corrections of an old pose must not remain.
+  clearSeams(){
+    if(!this.contact?.active)return;
+    this.contact.active=0;this.contactAttr.array.fill(0);this.contactAttr.needsUpdate=true;
   }
   uploadFabric(){
     const a=this.clothAttr;

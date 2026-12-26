@@ -1,4 +1,5 @@
-import {courtRatio,nextScale} from './display.js';
+import {kitGap,spaceRebounds} from './court-contact.js';
+import {courtRatio,nextScale,skipRefresh} from './display.js';
 import {absorbContact,braceLeg} from './body-motion.js';
 import {celebration, nextCelebration, signAt, POSE_COUNT} from './expression-motion.js';
 import * as THREE from 'three';
@@ -45,7 +46,7 @@ function progress() { const p = Math.min(100, Math.round(LOAD.done / LOAD.total 
 
 // ================= 渲染 =================
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-const PR = () => courtRatio(SET.quality,window.devicePixelRatio,innerWidth,innerHeight);
+const PR = () => courtRatio(SET.quality,window.devicePixelRatio,innerWidth,innerHeight,matchMedia('(pointer: coarse)').matches);
 renderer.setPixelRatio(params.has('pr') ? +params.get('pr') : PR());
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = SET.quality !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;

@@ -36,6 +36,67 @@ function separateBody(p, dx, dz) {
 }
 // 每一格：兩兩檢查身體有沒有疊到，疊到就沿著接觸方向推開；衝得快的停下來、站著的往後退，空中的人也算。
 // 拿著球站定（只能用軸心腳轉身）的人幾乎不會被擠動——貼上來的防守者自己退開；不然他被一路擠著走，軸心腳就得離地，看起來像走步
+const separation={};
+// Follow the clothes and moving limbs after the primary torso response.
+// Project the contact onto the court, sharing displacement according to
+// support. Protect the ball handler, the pivot foot and the hanging player.
+function clearUniforms(dt){
+  const n=players.length;
+  // A correction between two players may push one of them straight
+  // back into a third. Identify just those groups, without adding
+  // another impulse or changing the response of isolated pairs.
+  let near=0,crowd=0;
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+    const a=players[i],b=players[j];
+    if(!solid(a)||!solid(b))continue;
+    const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z;
+    if(dx*dx+dz*dz>1.35*1.35)continue;
+    const pair=(1<<i)|(1<<j);
+    crowd|=near&pair;
+    near|=pair;
+  }
+  for(let k=0;k<(crowd?7:3);k++){
+    let pending=false;
+    const reverse=k>=3 && k%2;
+    for(let u=0;u<n;u++)for(let v=u+1;v<n;v++){
+      const i=reverse?n-1-u:u,j=reverse?n-1-v:v;
+      const cluster=crowd&((1<<i)|(1<<j));
+      if(k>=3&&!cluster)continue;
+      const a=players[i],b=players[j];
+      if(!solid(a)||!solid(b))continue;
+      const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z,d2=dx*dx+dz*dz;
+      if(d2>2.25)continue;
+      const d=Math.sqrt(d2),nx=d>.0001?dx/d:1,nz=d>.0001?dz/d:0;
+      const gap=kitGap(b.A,a.A,separation,nx,nz,cluster);
+      if(gap<.0006)continue;
+      const fixedA=a.A.an.pin||a.action==='hang',fixedB=b.A.an.pin||b.action==='hang';
+      if(fixedA&&fixedB)continue;
+      const wa=fixedA ? 0 : fixedB ? 1 : a===ball.holder ? .14 : b===ball.holder ? .86 :
+        a.screening ? .18 : b.screening ? .82 : a.action&&!b.action ? .24 : b.action&&!a.action ? .76 : .5;
+      if(!k){
+        // Only the closing component loads the stance. Brushing past an
+        // outstretched hand must not cancel the other player's stride.
+        const speed=(a.vel.x-b.vel.x)*nx+(a.vel.z-b.vel.z)*nz;
+        const load=smooth(.004,.047,gap)*smooth(1.16,.75,d);
+        if(speed>.65 && load>0){
+          const hit=speed*(.32+.54*load);
+          absorbContact(a.A.an,b.A.an,-nx,-nz,hit,wa);
+          absorbContact(b.A.an,a.A.an,nx,nz,hit,1-wa);
+          const brake=speed*load*(1-Math.exp(-dt*17));
+          const ma=a.A.an.sim,mb=b.A.an.sim;
+          if(!a.A.an.act){ma.vx-=nx*wa*brake;ma.vz-=nz*wa*brake;}
+          if(!b.A.an.act){mb.vx+=nx*(1-wa)*brake;mb.vz+=nz*(1-wa)*brake;}
+        }
+      }
+      const dist=Math.min(gap+.001,dt*(k===0?2.45:k<3?1.35:.85));
+      const x=separation.x*dist,z=separation.z*dist;
+      separateBody(a,-x*wa,-z*wa);
+      separateBody(b,x*(1-wa),z*(1-wa));
+      pending=true;
+    }
+    if(!pending)break;
+  }
+}
 function bodies(dt) {
   S.chargeCD -= dt; const n = players.length;
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
@@ -56,6 +117,7 @@ function bodies(dt) {
     for (const [p, v, s] of [[a, va, 1], [b, vb, -1]]) { const A = p.A.an.act; if (A && A.tgt && A.tgt.x != null && p.action !== 'dunk' && p.action !== 'pickup') { A.tgt.x -= nx * s * ov * 0.6; A.tgt.z -= nz * s * ov * 0.6; } }
     if (S.phase === 'live' && pen > 0.03 && cl > 1.2) { if (fa && !fb) shoved(b, nx, nz, 1.3 + cl * 0.3); else if (fb && !fa) shoved(a, -nx, -nz, 1.3 + cl * 0.3); if (cl > 3 && (a.bumpS || 0) < S.gameT) { a.bumpS = b.bumpS = S.gameT + 0.7; sfx.bump && sfx.bump(clamp(cl / 7, 0.2, 0.7)); } }
   }
+  clearUniforms(dt);
   for (const p of players) { if (!p.A) continue; const N = p.A.near || (p.A.near = []); N.length = 0; if (!solid(p)) continue; for (const q of players) if (q !== p && solid(q) && hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.5) N.push(q.A); }
 }
 // 裁判和球員（或另一位裁判）疊到：裁判讓開；正拿著球等著遞給發球的人時站得穩一點，兩個人各退一些

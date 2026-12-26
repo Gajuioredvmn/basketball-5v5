@@ -6,6 +6,7 @@ import {shapeHand} from '../src/expression-motion.js';
 import {fittedPoses, fingerSpread} from '../src/hand-poses.js';
 import {B,qrot,qaxis} from '../src/skel.js';
 import {followPalm} from '../src/arm-motion.js';
+import {softenWrist} from '../src/finish-motion.js';
 
 // A half-turn target during the transfer must not turn the hand over
 // in a single tick. Flipping the quaternion sign is the same physical
@@ -27,6 +28,33 @@ for(const hz of [30,60,90,120,144,165,240]){
     assert.ok(Math.abs(Math.sin(arc/2)*D[i]+Math.cos(arc/2)*D[i+3])>.999999);
     qaxis(D,i,1,0,0,arc+dt);
     assert.equal(followPalm(D,h,last,dt,contact,[.98,.87]),false);
+  }
+}
+
+// Both sides should relax at the same rate even when the previous
+// frame is only a few milliseconds old. Grip and catch always win.
+for(const h of [0,1])for(const hz of [30,60,90,120,144,165,240]){
+  const dt=1/hz,i=(h?B.RHand:B.LHand)*4,j=h*4;
+  const D=new Float64Array(88),history=new Float64Array(8);
+  const a={body:{D,P:new Float32Array(66)},an:{handSeed:.4},k:1,scoreAge:.3,
+    bl:{on:false},last:[[],[]],reach:[],looseArm:h,dunkPose:{balanceWeight:1,balanceOpen:.45}};
+  D[i-1]=history[j+3]=1;
+  for(let n=0;n<hz;n++){
+    // A large twist in the source clip must not snap a free wrist
+    // through half a turn, even if the forearm hasn't moved.
+    qaxis(D,i,1,0,0,2.85);
+    assert(softenWrist(a,h,history,dt,false));
+    const dot=D.subarray(i,i+4).reduce((d,v,k)=>d+v*history[j+k],0);
+    assert(2*Math.acos(Math.min(1,Math.abs(dot)))<10*dt,'free wrist twist '+hz);
+    history.set(D.subarray(i,i+4),j);
+  }
+  for(const state of ['hold','catch','rim']){
+    a.last[h][6]=state==='hold'?1:0;
+    a.receiveT=state==='catch'?.1:0;
+    a.hook=[false,false];a.hook[h]=state==='rim';
+    const saved=D.slice();
+    assert.equal(softenWrist(a,h,history,dt,false),false);
+    assert.deepEqual(D,saved);
   }
 }
 

@@ -226,11 +226,11 @@ function layup(p, read = null) {
   } else if (user && !p.forceLU && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 4.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(inp.z) > 0.35 && Math.abs(p.pos.z) > 0.8) { p.reverse = true; const n = sig(p, 'lR') || 'gl3', U = luOf(n), j = db.by[n].j, mir = j && j.rvs ? lat > 0 : lat < 0; K = { n, mir, U, rev: true, P: layPlan(p, n, mir, rim, U, cd) }; }
   else if (!K) { K = pickLayup(p, rim, lat, user, cd); if (!K) { p.appr = p.lupick = null; return jumpShot(p, false); } if (K.euro) cast(['eurom'], { pri: 3, ttl: 0.5, pr: 0.6, cd: 10 }); K.rev = !!(K.U && db.by[K.n].j && db.by[K.n].j.rvs); p.reverse = K.rev; } else { if (K.U.float) K.U = floatU(p, K.n, d); K.P = layPlan(p, K.n, K.mir, rim, K.U, cd); } // 還在靠近：沿用一開始選的方式
   const { n: name, mir, U, P } = K; p.lupick = K; if (approach(p, P, () => layup(p, read))) return; p.lupick = null; if (P.sc > 1.9) return jumpShot(p, false); if (p.reverse) { tutEv('reverse');  } if (p.drib) pickUp(p); p.released = false; p.shotKind = 'layup'; p.floater = !!U.float; if (p.floater) cast(['floatm'], { pri: 3, ttl: 0.4, pr: 0.5, cd: 12 }); p.sh = null;
-  const A = act(p, 'layup', name, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, gain: 1.5, scale: clamp(P.sc, 0.74, 1.3), rate: P.rate, hs: P.hs, on: k => { if (k === 'rel' && !p.released && (!p.clutched || (name===sig(p,'lC') && !A.scoop)) && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
+  const A = act(p, 'layup', name, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, gain: 1.5, scale: clamp(P.sc, 0.74, 1.3), rate: P.rate, hs: P.hs, on: k => { if (k === 'rel' && !p.released && !A.scoop && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
   A.leap = 1.8; if (P.tk) { A.fast = { to: A.ev.off, r: P.fast }; A.steer = 3.5; }
   A.maxWarp = 4;
-  A.clutch = user && name===sig(p,'lC');
-  p.clutched = !user && name===sig(p,'lC');
+  A.clutch = name===sig(p,'lC');
+  p.clutched = false;
   A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; notifyShot(p);
 }
 // 籃下：不跑動，雙腳起跳直接放進（或雙手灌籃）
@@ -263,19 +263,38 @@ function resumeGather(p, q) {
 }
 // 拉桿沿胸廓移動。先在持球側收低，另一手接穩才往外上方挑出。
 // 使用剩餘滯空時間，晚按時縮短收球幅度，避免落地才出手。
-function scoopLayup(p) {
+function clutchLayup(p) {
   const A=p.A, {an,bl,body,k}=A, a=an.act, P=body.P, u=3*BN.UpperChest;
   const left=an.airLeft(a,an.f);
   if (!(left>.21)) return;
   const sn=Math.sin(an.root.yaw), cs=Math.cos(an.root.yaw);
   const x0=bl.x-P[u], y0=bl.y-P[u+1], z0=bl.z-P[u+2];
   const side=x0*cs-z0*sn, front=x0*sn+z0*cs;
-  const hand = Math.abs(side)>.08 ? +(side>0) : +an.mir;
-  const sign=hand?-1:1, sh=3*(hand?BN.RArm:BN.LArm);
-  const T=Math.min(.52,left*.77), depth=smooth(.19,.45,T);
-  // 低手收球的片段要先做出佯攻。球已在肩上時直接下拉。
-  const load=.205*depth*(1-smooth(.30,.48,y0/k));
-  const high=lerp(y0,Math.max(y0,.45*k),smooth(0,.10,load));
+  const start=[0,1].map(h=>{
+    const v=A.palm(h,[0,0,0]);
+    const x=v[0]-bl.x,y=v[1]-bl.y,z=v[2]-bl.z,d=Math.max(.001,Math.hypot(x,y,z));
+    return {x:(x*cs-z*sn)/d,y:y/d,z:(x*sn+z*cs)/d,d};
+  });
+  // The first palm is selected once, from the real take-off grip. A
+  // late change of mind leaves time for a same-hand scoop only.
+  const source=Math.abs(start[0].d-start[1].d)>.03 ? +(start[1].d<start[0].d) :
+    Math.abs(side)>.08 ? +(side<0) : A.hand;
+  const T=Math.min(.54,left*.80),depth=smooth(.19,.44,T);
+  const hand=T<.32?source:1-source;
+  const sign=hand?-1:1,sh=3*(hand?BN.RArm:BN.LArm);
+  const lift=depth*clamp(.33*k-y0,0,.14*k);
+  const bottom=lerp(y0,Math.min(y0,-.085*k),depth);
+  const load=.20*smooth(0,.06,lift);
+  a.scoopHand=source;
+  a.finishHand=hand;
+  const grips=a.scoopGrip=[{},{}];
+  a.palms ||= new Float32Array(8);
+  a.palmsReady=true;
+  for(let h=0;h<2;h++){
+    const i=h?39:27;
+    a.palms.set(body.D.subarray(i/3*4,i/3*4+4),h*4);
+    grips[h].offset=[P[i]-P[i-6],P[i+1]-P[i-5],P[i+2]-P[i-4]];
+  }
   const bx=basketX(p.team);
   let elapsed=0;
   p.clutched=a.scoop=true;
@@ -284,17 +303,21 @@ function scoopLayup(p) {
   bl.m='path'; bl.src='p'; bl.ox=bl.oy=bl.oz=0;
   A.path=(dt,q)=>{
     elapsed+=dt;
-    const t=clamp(elapsed/T,0,1), peak=smooth(0,Math.max(.01,load),t);
-    const down=smooth(load,.46,t), across=smooth(.19,.75,t), up=smooth(.47,1,t);
-    const s=Math.sin(an.root.yaw), c=Math.cos(an.root.yaw);
-    const lateral=lerp(side,sign*.16*k,across);
-    const reach=lerp(front,.405*k,down)+.058*k*Math.sin(t*Math.PI);
-    const pocket=lerp(lerp(y0,high,peak),lerp(.20,-.11,depth)*k,down);
+    const t=a.scoopT=clamp(elapsed/T,0,1);
+    const peak=smooth(0,Math.max(.01,load),t);
+    const down=smooth(load,.49,t),across=smooth(.12,.78,t);
+    // Leave the fingertips on a rising tangent, without freezing at
+    // either end of the pump. Keep the path in the rotating chest frame.
+    const v=clamp((t-.49)/.51,0,1),up=v*v*(2.33-1.33*v);
+    const s=Math.sin(an.root.yaw),c=Math.cos(an.root.yaw);
+    const lateral=lerp(side,sign*.148*k,across);
+    const reach=lerp(front,.42*k,smooth(0,.42,t))+.026*k*Math.sin(t*Math.PI);
+    const pocket=lerp(y0+lift*peak,bottom,down);
     const dx=s*reach+c*lateral,dz=c*reach-s*lateral;
-    const drive=.305*k, rise=.60*k;
-    q[0]=lerp(P[u]+lerp(x0,dx,down),P[sh]+s*drive+c*sign*.088*k,up);
+    const drive=.313*k,rise=.604*k;
+    q[0]=lerp(P[u]+dx,P[sh]+s*drive+c*sign*.078*k,up);
     q[1]=lerp(P[u+1]+pocket,P[sh+1]+rise,up);
-    q[2]=lerp(P[u+2]+lerp(z0,dz,down),P[sh+2]+c*drive-s*sign*.088*k,up);
+    q[2]=lerp(P[u+2]+dz,P[sh+2]+c*drive-s*sign*.078*k,up);
     const r=hyp(q[0]-bx,q[2]);
     if (r<.40 && q[1]>RIM_H-.52 && q[1]<RIM_H+.14) {
       const back=toRim(p);
@@ -302,16 +325,18 @@ function scoopLayup(p) {
       q[0]-=back.x*pull;q[2]-=back.z*pull;
     }
     if (t>=1 && ball.holder===p && !p.released) p.pathRel=true;
-    const receive=smooth(.03,.36,t), guide=1-smooth(.42,.72,t);
-    return {l:hand?guide:receive,r:hand?receive:guide,up};
+    for(let h=0;h<2;h++){
+      const g=grips[h],a0=start[h],finish=h===hand;
+      const entry=smooth(0,.30,t),roll=finish?smooth(.33,.87,t):0;
+      const turn=finish && source===hand ? smooth(0,.62,t):roll;
+      const side=lerp(a0.x,(h?-1:1)*(.85-.65*turn),entry);
+      const under=lerp(a0.y,-.43-.49*turn,entry);
+      const back=lerp(a0.z,-.32-.10*turn,entry);
+      const len=Math.max(.001,Math.hypot(side,under,back));
+      g.x=(c*side+s*back)/len;g.y=under/len;g.z=(c*back-s*side)/len;
+      g.w=h===source?1:smooth(0,.32,t);
+      if(!finish)g.w*=1-smooth(.49,.73,t);
+    }
+    return {grips};
   };
-}
-function clutchLayup(p) {
-  if (isUser(p)) return scoopLayup(p);
-  const n0 = sig(p, 'lC'), a0 = p.A.an.act; if (n0 && a0 && a0.air && !p.clutched && !p.released && a0.ev.land && p.A.an.f < a0.ev.land - 6) {
-    const A = p.A, an = A.an, i = db.by[n0].i, left = an.airLeft(a0, an.f) * 1.07 - 0.07, from = i.off + 1.5, rate = clamp((i.rel - from) / 30 / Math.max(0.12, left), 0.9, 2.4); p.clutched = true; tutEv('clutch'); a0.to = Math.max(a0.to, a0.ev.land + 11); A.bl.m = 'ov';
-    an.overlay(n0, { from, to: i.rel + 6, rate, mir: an.mir, arms: true, inT: 0.05, outT: 0.2, on: e => { if (e === 'rel' && !p.released && ball.holder === p) releaseShot(p); } }); return;
-  }
-  const A = p.A, an = A.an, e = an.act && an.act.ev; if (p.clutched || p.released || !e || !an.act.air || an.f > e.land - 7) return; p.clutched = true; tutEv('clutch'); const hand = an.mir ? 1 : 0, P0 = [A.bl.x, A.bl.y, A.bl.z], c = V3(), left = (e.land - an.f) / 30 / an.act.r, k0 = clamp(left / 0.46, 0.6, 1.15); let t = 0; A.bl.m = 'path'; A.bl.src = 'p'; A.bl.ox = A.bl.oy = A.bl.oz = 0;
-  A.path = (dt, q) => { t += dt / k0; const y = an.root.yaw, sn = Math.sin(y), cs = Math.cos(y), k = A.k, P = A.body.P, U = BN.UpperChest * 3, sh = (hand ? BN.RArm : BN.LArm) * 3, sd = hand ? -1 : 1, dn = smooth(0, 0.14, t), up = smooth(0.17, 0.36, t), L = (A.aA + A.aB) * 0.95 + 0.06 * k, bx = basketX(p.team); c.set(P[sh] + sn * 0.2 * k + cs * sd * 0.05, P[sh + 1] + L, P[sh + 2] + cs * 0.2 * k - sn * sd * 0.05); const lx = P[U] + sn * 0.3 * k, ly = P[U + 1] - 0.22 * k, lz = P[U + 2] + cs * 0.3 * k; q[0] = lerp(lerp(P0[0], lx, dn), c.x, up); q[1] = lerp(lerp(P0[1], ly, dn), c.y, up); q[2] = lerp(lerp(P0[2], lz, dn), c.z, up); if (t > 0.37 && !p.released && ball.holder === p) p.pathRel = true; const o = 1 - smooth(0.17, 0.24, t); return { l: hand ? o : 1, r: hand ? 1 : o, up }; };
 }

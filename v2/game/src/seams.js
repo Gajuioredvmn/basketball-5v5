@@ -43,7 +43,27 @@ export function resolve(body,ball){
   s.frame[835]=uHem.value.z;s.frame[836]=uHem.value.w;
   ball.toArray(s.frame,837);
   s.cloth.set(body.clothAttr.array.subarray(3*body.cloth.first));
-  const step=s.solve(),a=body.contactAttr;
+  const a=body.contactAttr;
+  let step=s.solve();
+  if(step<0){
+    // A fold can be caught between the thigh and a moving wrist. Let
+    // the cloth give a little before sacrificing more arm clearance.
+    // Keep the simulated fabric state intact and upload only a verified
+    // correction. If neither amount clears the seam, retain the first fit.
+    const start=3*body.cloth.first,raw=body.clothAttr.array;
+    const saved=s.saved ||= new Int16Array(s.output.length);
+    saved.set(s.output);
+    for(const amount of [.83,.56]){
+      for(let i=0;i<s.cloth.length;i++)s.cloth[i]=Math.round(raw[start+i]*amount);
+      step=s.solve();
+      if(step>=0){
+        raw.set(s.cloth,start);
+        body.uploadFabric();
+        break;
+      }
+    }
+    if(step<0)s.output.set(saved);
+  }
   if(step || s.active){
     if(step)a.array.set(s.output);
     else a.array.fill(0);
