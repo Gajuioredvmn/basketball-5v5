@@ -596,6 +596,7 @@ export class Body {
       attr.setUsage(THREE.DynamicDrawUsage);
       this.contactAttr=new THREE.BufferAttribute(new Int16Array(attr.array.length),3,true).setUsage(THREE.DynamicDrawUsage);
       for(const g of [c.geo0,c.geo1])g.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
+      cloth.court(c.geo1.index.array);
       this.clothKit=new Float32Array(5);this.clothBall=new Float32Array(3);
     }
     this.m0 = mk(c.geo0); this.m1 = mk(c.geo1);
@@ -603,20 +604,33 @@ export class Body {
     this.m1.visible = false; this.group.add(this.m0, this.m1);
   }
   // Compact signed offsets in metres, shared by both levels of detail.
-  updateFabric(dt,ball,upload=true){
+  // detail 2: close-up, all vertices and the triangle-exact seam pass.
+  // 1: all vertices, no seam pass. 0: broadcast distance, only the vertices
+  // of the court model (the seam corrections are below a pixel there).
+  updateFabric(dt,ball,upload=true,detail=2){
     if(!this.cloth)return;
+    const coarse=detail===0;
+    this.cloth.detail(coarse);
     const {uSway,uHem}=this.mat.userData.u,kit=this.clothKit;
     uSway.value.toArray(kit);kit[3]=uHem.value.z;kit[4]=uHem.value.w;
     const {cloth,clothAttr}=this;
     const out=cloth.step(this.sk.data,kit,ball.toArray(this.clothBall),dt);
     this.mat.userData.u.uStrain.value.fromArray(cloth.strain);
     const start=3*cloth.first, a=clothAttr.array;
-    for(let i=0;i<out.length;i++)a[start+i]=Math.round(out[i]*32767);
-    if(upload){this.uploadFabric();this.resolveSeams(ball)}
+    if(coarse){
+      const {few}=cloth;
+      for(let q=0;q<few.length;q++){const i=3*few[q];a[start+i]=Math.round(out[i]*32767);a[start+i+1]=Math.round(out[i+1]*32767);a[start+i+2]=Math.round(out[i+2]*32767)}
+    }else for(let i=0;i<out.length;i++)a[start+i]=Math.round(out[i]*32767);
+    if(upload){this.uploadFabric();if(detail===2)this.resolveSeams(ball)}
     return a.subarray(start);
   }
   resolveSeams(ball){
     if(this.cloth)resolve(this,ball);
+  }
+  // Leave the close-up: the corrections of an old pose must not remain.
+  clearSeams(){
+    if(!this.contact?.active)return;
+    this.contact.active=0;this.contactAttr.array.fill(0);this.contactAttr.needsUpdate=true;
   }
   uploadFabric(){
     const a=this.clothAttr;
