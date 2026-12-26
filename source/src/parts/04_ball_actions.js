@@ -103,11 +103,15 @@ function jumpShot(p, fade, turn, pullUp = false) {
   if (A.pullUp || tag === 'l' || tag === 'r') A.gatherVelocity = {x:p.vel.x,z:p.vel.z};
   A.fadeAway = tag === 'f' && isUser(p);
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
-  const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh.win / p.sh.T); notifyShot(p); if (S.phase === 'live') pbpShotUp(p, three);
+  const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh); notifyShot(p); if (S.phase === 'live') pbpShotUp(p, three);
 }
 const METER = 1.18; // 力道條全長＝理想放開時間的 1.18 倍。動作照自己的速度做完、不等手指：條跑滿的那一刻球離手，綠色區在那之前一點（手開始往上推的時候）
 // 弧形力道條：小籃球沿著弧線往上跑，在綠色區放開
-function setZone(w) { $('meter').classList.remove('flash'); setMeter(0); $('mz').setAttribute('stroke-dasharray', `0 ${((1 - w) / METER * 100).toFixed(2)} ${(2 * w / METER * 100).toFixed(2)} 200`); }
+function setZone(q){
+  const [a,b]=meterRange(q);
+  $('meter').classList.remove('flash');setMeter(0);
+  $('mz').setAttribute('stroke-dasharray',`0 ${a*100} ${(b-a)*100} 200`);
+}
 function setMeter(u) { u = clamp(u, 0, 1); $('mf').setAttribute('stroke-dasharray', `${(u * 100).toFixed(2)} 200`); const a = (-38 + 76 * u) * D2R; $('mb').setAttribute('transform', `translate(${(-40 + 84 * Math.cos(a)).toFixed(2)} ${(64 - 84 * Math.sin(a)).toFixed(2)}) rotate(${(u * 300).toFixed(0)})`); }
 // 上籃片段：along／right＝出手時身體相對籃框的位置（沿路線方向／路線右側）、yaw＝出手時身體朝向相對路線
 const LU = { lu1: { from: [15, 32], along: -0.10, right: 0.58, yaw: 91, rate: 1.14, smax: 1.4 }, lu2: { from: [12, 34], along: -0.74, right: 0.10, yaw: 44, rate: 1.32, smax: 1.45 }, lu3: { from: [13, 40], along: 0.42, right: 0.30, yaw: -51, rate: 1.2, smax: 1.35 } };

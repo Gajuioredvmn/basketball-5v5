@@ -241,11 +241,18 @@ function updateFT(dt) {
 // 罰球習慣：[拍球幾秒, 小動作（frA 深呼吸、frB 拋一下、frC 比劃、frD 左右轉）, 停多久]
 const FTR = { 3: [1.0, 'frB', 0.2], 11: [1.6, 'frA', 0.25], 7: [0.6, 'frC', 0.3], 23: [0, 'frA', 0.2], 34: [1.0, null, 0.6], 0: [0.6, 'frB', 0.15], 8: [1.6, null, 0.35], 15: [1.0, 'frD', 0.25], 20: [0, 'frC', 0.3], 42: [2.1, 'frA', 0.2], 101: [0.6, 'frD', 0.15], 105: [1.6, 'frC', 0.25], 109: [1.0, 'frB', 0.3], 121: [0, 'frB', 0.4], 133: [1.6, 'frA', 0.35], 102: [2.1, 'frD', 0.15], 110: [1.0, 'frA', 0.2], 114: [0.6, 'frB', 0.3], 125: [1.6, 'frD', 0.3], 150: [0, 'frA', 0.6] };
 const FTS = [['ss1', -15, 8], ['ss2', -21, 8], ['ss3', -27, 16], ['ss4', -27, 8]];
-function ftShoot(sh) { if (sh.A.bl.fly) return; if (sh.A.an.ov) sh.A.an.ov = null; if (sh.drib) pickUp(sh); const own = sig(sh, 'h'), J = own && jsOf(own), [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4], mir = !!(own && sh.lefty), yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R; sh.shotKind = 'ft'; sh.released = false; const A = act(sh, 'ftshoot', clip, { freeThrow:true, mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1, on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); }, end: () => { sh.sh = null; } }); { const rT = secTo(A, 'rel'); sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 }; } if (isUser(sh)) setZone(sh.sh.win / sh.sh.T); }
+function ftShoot(sh) { if (sh.A.bl.fly) return; if (sh.A.an.ov) sh.A.an.ov = null; if (sh.drib) pickUp(sh); const own = sig(sh, 'h'), J = own && jsOf(own), [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4], mir = !!(own && sh.lefty), yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R; sh.shotKind = 'ft'; sh.released = false; const A = act(sh, 'ftshoot', clip, { freeThrow:true, mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1, on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); }, end: () => { sh.sh = null; } }); { const rT = secTo(A, 'rel'); sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 }; } if (isUser(sh)) setZone(sh.sh); }
 function releaseFT(sh) {
   const ft = S.ft; sh.released = true; followThrough(sh); if (!ft) return; let prob = 0.77 * sh.ft * (0.92 + 0.08 * sh.sta); const q = sh.sh;
-  if (isUser(sh) && q) { const e = Math.abs((q.up ?? q.t) - q.T); if (e <= q.win) { prob = 0.97; meterFlash('perfect'); } else if (e <= q.win * 2.3) meterFlash('good'); else { prob -= 0.3; meterFlash('bad'); } } else prob += (D().ai - 1) * 0.5;
-  const make = Math.random() < clamp(prob, 0.05, 0.97), bx = basketX(sh.team), tgt = V3(bx, RIM_H, 0), toS = V3(sh.pos.x - bx, 0, sh.pos.z).normalize(); if (make) { tgt.x += rand(-0.02, 0.02); tgt.z += rand(-0.02, 0.02); } else tgt.addScaledVector(toS, (Math.random() < 0.5 ? 1 : -1) * rand(0.2, 0.28));
-  releaseBall(sh, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: sh.team, shooter: sh, three: false, t: 0, tried: new Set(), kind: 'ft' }; ball.vel.copy(launch(ball.pos, tgt, 1.2)); S.stats[sh.team].fta++; sh.st.fta++;
+  const mark=isUser(sh) && q?releaseReading(q):null;
+  if(mark){
+    if(mark.grade==='perfect')prob=1;
+    else if(mark.grade==='bad')prob-=.3;
+  }else prob+=(D().ai-1)*.5;
+  const make=Math.random()<clamp(prob,.05,mark?.grade==='perfect'?1:.97);
+  releaseBall(sh,'shot');ball.rimTouched=false;ball.missed=false;ball.netV=2.4;
+  ball.shot={team:sh.team,shooter:sh,three:false,t:0,tried:new Set(),kind:'ft',make};
+  shootFlight(ball.pos,S.attack[sh.team],'ft',make,mark);
+  S.stats[sh.team].fta++;sh.st.fta++;
   const last = ft.k >= ft.n - 1; if (last && !ft.keep) { S.phase = 'live'; S.ft = null; for (const p of players) p.ftSpot = null; sh.noGrabT = 0.8; } else { ft.stage = 'flight'; ft.t = 0; }
 }
