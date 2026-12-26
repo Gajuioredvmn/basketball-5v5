@@ -154,8 +154,10 @@ export function steadySole(anim,h,dt) {
     anchor=F.sole={x:P[toe],z:P[toe+2],dx:0,dz:0};
   }
   const dx=anchor.x-P[toe],dz=anchor.z-P[toe+2],len=Math.hypot(dx,dz);
-  if(loaded && len<.025*k){
-    const scale=Math.min(.99,.015*k/(len||1));
+  if(loaded){
+    // Hold the toe through weight transfer. Allow gradual yield near the
+    // end of the leg's reach, then blend out as the step actually lifts.
+    const scale=soft(len,.034*k,.009*k)/(len||1);
     anchor.dx=dx*scale;anchor.dz=dz*scale;
   }else{
     const retain=Math.exp(-dt*42);
@@ -302,7 +304,7 @@ export function braceLeg(anim,h,dx,dz){
     const flat=Math.hypot(tx,tz),r=Math.hypot(ty,flat);
     if(flat>.02 && r>.04){
       const ax=tx/flat,az=tz/flat,p=(u+tx)*ax+(v+tz)*az,q=w+ty;
-      const pitch=Math.atan2(ty,flat),budget=Math.max(0,Math.min(.12,6.6*dt)-(m.rollUsed||0));
+      const pitch=Math.atan2(ty,flat),budget=Math.max(0,Math.min(.13,7.5*dt)-(m.rollUsed||0));
       const floor=Math.asin(clamp((P[j+4]-c.ankleY)/r,-1,1));
       // The squared hip-to-ankle length is a sinusoid in shoe pitch.
       // Pick the nearest solution on the current side of its extremum.

@@ -52,7 +52,7 @@ HIT = r"""([sid,left,strong])=>{
  const p=team[j],original=g.roster[0][2],q=g.roster[1][t&&j===2?0:2],I=g.inp;
  const dir=sid%2?1:-1;
  let applied=false,age=0,peak=0,reset=false,last,err=0,yaw=0,slip=[],resume=0,steps=0,plant=0;
- let p0,preFlex,limit=0,rebound=0,low=0;
+ let p0,preFlex,limit=0,rebound=0,low=0,roll=0;
  const previous=[null,null];
  const a=p.A.an,update=p.A.update;
  try{
@@ -86,6 +86,7 @@ HIT = r"""([sid,left,strong])=>{
      for(let h=0;h<2;h++){
        const t=h?63:51,gap=Math.min(P[t+1]-c.toeY,P[t-2]-c.ankleY);
        low=Math.min(low,gap);
+       roll=Math.max(roll,a.feet[h].motion.rollUsed);
        const down=a.feet[h].lock && gap<.019,prev=previous[h];
        if(down && prev)rebound=Math.max(rebound,Math.hypot(P[t]-prev.x,P[t+2]-prev.z));
        previous[h]=down?{x:P[t],z:P[t+2]}:null;
@@ -110,7 +111,7 @@ HIT = r"""([sid,left,strong])=>{
      peak=Math.max(peak,Math.hypot(a.hit?.x||0,a.hit?.z||0));
      if(++age>64){reset=!a.hit;break;}
    }
-   return {applied,age,peak,reset,limit,err,yaw,slip,resume,steps,plant,low,rebound};
+   return {applied,age,peak,reset,limit,err,yaw,slip,resume,steps,plant,low,rebound,roll};
  }finally{
    if(g.players.at(-1)===q)g.players.pop();
    p.A.update=update;q.hidden=true;q.scripted=null;q.onCourt=false;
@@ -135,14 +136,14 @@ async def main():
                     slips.extend(r['slip'])
                     rebound=max(rebound,r['rebound'])
                     if not (r['applied'] and r['reset'] and r['age']==65 and r['peak']>.1 and
-                            r['limit']<=.15001 and r['err']<.00001 and r['yaw']<.19 and
-                            r['resume']>2 and r['plant']>0 and r['low']>-.0001 and r['rebound']<(.009 if strong else .007)):
+                            r['limit']<=.15001 and r['roll']<=.12501 and r['err']<.00001 and r['yaw']<.19 and
+                            r['resume']>2 and r['plant']>0 and r['low']>-.0001 and r['rebound']<.003):
                         errors.append((sid,left,strong,r))
             assert len(slips)>=len(ids), 'not enough planted contacts to measure'
             print('sustained' if strong else 'single','samples / mean / max / rebound (mm)',
                   len(slips),round(1000*sum(slips)/len(slips),2),round(1000*max(slips),2),
                   round(1000*rebound,2),flush=True)
-            if sum(slips)/len(slips)>.002 or max(slips)>.008:
+            if sum(slips)/len(slips)>.0005 or max(slips)>.002:
                 errors.append(('separation',strong,slips))
         for kind in ('pull','fade','set','reverse','tom','two',
                      'lay','euro','clutch','float','spin','free'):

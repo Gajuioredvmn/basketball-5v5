@@ -7,7 +7,42 @@ CHAIN=r"""([id,sign])=>{
  const old=g.roster[0][2],p=team[j],dt=1/60,sid=p.sid,a=p.A.an;
  const moves=[];let last=null,prev=null,release=false,shot='',n=0,peak=0,wrist=0,mean=0,chest=0,arm=0,samples=0;
  const prior=new Float32Array(8),nearest=[0,0,0];
- let roll=0,contacts=0,gap=0,depth=0;
+ let roll=0,contacts=0,gap=0,depth=0,faceDepth=0,faceGap=0;
+ // The ball may clear every vertex but still intersect the interior of
+ // a triangle. Test both index buffers, which share the skinned vertices.
+ const T=g.THREE,origin=new T.Vector3(),point=new T.Vector3(),tri=new T.Triangle();
+ const hands=p.A.S.hand.map(({surface})=>{
+   const indices=new Map(surface.map((key,i)=>[key,i*3]));
+   const meshes=[a.b.c.geo0,a.b.c.geo1].map(geo=>{
+     const faces=[],idx=geo.index.array;
+     for(let i=0;i<idx.length;i+=3){
+       const x=indices.get(idx[i]),y=indices.get(idx[i+1]),z=indices.get(idx[i+2]);
+       if(x!=null && y!=null && z!=null)faces.push(x,y,z);
+     }
+     if(!faces.length)throw Error('missing hand faces');
+     return faces;
+   });
+   return {meshes,offsets:new Float64Array(3*surface.length)};
+ });
+ function measureHand(h){
+   const {meshes,offsets}=hands[h];
+   const separation=p.A.handContact(h,nearest,offsets)-.12;
+   gap=Math.max(gap,separation);
+   depth=Math.max(depth,-separation);
+   for(const faces of meshes){
+     let best=Infinity;
+     for(let i=0;i<faces.length;i+=3){
+       tri.a.fromArray(offsets,faces[i]);
+       tri.b.fromArray(offsets,faces[i+1]);
+       tri.c.fromArray(offsets,faces[i+2]);
+       best=Math.min(best,tri.closestPointToPoint(origin,point).lengthSq());
+     }
+     const d=Math.sqrt(best)-.12;
+     faceDepth=Math.max(faceDepth,-d);
+     faceGap=Math.max(faceGap,d);
+   }
+   contacts++;
+ }
  const orig=Math.random;let rnd=id+514;
  Math.random=()=>((rnd=Math.imul(rnd,1664525)+1013904223>>>0)/4294967296);
  try{
@@ -39,10 +74,7 @@ CHAIN=r"""([id,sign])=>{
        // Compare the ball with the posed fingers, excluding flight.
        if(bl.on && !bl.fly && bl.m==='drib' && bl.src==='d' &&
           bl.h===h && p.A.last[h][6]>.3 && (!a.act || a.act.handleMove)){
-         const separation=p.A.handContact(h,nearest)-.12;
-         gap=Math.max(gap,separation);
-         depth=Math.max(depth,-separation);
-         contacts++;
+         measureHand(h);
        }
        if(p.A.last[h][6]<.1 && p.A.rw[h]<.1 && p.A.bl.to!==h){
          local=Math.max(local,delta(w,w-6));
@@ -78,7 +110,7 @@ CHAIN=r"""([id,sign])=>{
      if(release)I.mag=I.x=0;
      step();I.b1Up=false;if(release && !p.action)break;
    }
-   return {id,sign,moves,shot,release,n,peak,wrist,mean:Math.sqrt(mean/samples),samples,chest,arm,roll,gap,depth,contacts,front};
+   return {id,sign,moves,shot,release,n,peak,wrist,mean:Math.sqrt(mean/samples),samples,chest,arm,roll,gap,depth,faceDepth,faceGap,contacts,front};
  }finally{
    Math.random=orig;g.roster[0][2]=old;team[j]=p;p.team=t;p.sid=sid;
  }
@@ -100,6 +132,9 @@ async def main():
               'contacts',sum(r['contacts'] for r in results),
               'max gap / penetration (mm)',round(1000*max(r['gap'] for r in results),2),
               round(1000*max(r['depth'] for r in results),2))
+        print('both hand meshes, max gap / penetration (mm)',
+              round(1000*max(r['faceGap'] for r in results),3),
+              round(1000*max(r['faceDepth'] for r in results),3))
         for r in results:
             assert r['moves']==['xover','behind' if r['sign']==1 else 'hesi'],r
             assert r['shot'].startswith('f') and r['release'],r
@@ -107,7 +142,8 @@ async def main():
             assert r['arm']<.004 and r['chest']<.05,r
             assert r['wrist']<.085 and r['mean']<.026,r
             assert r['roll']<.74 and r['front']>.09,r
-            assert r['contacts']>30 and r['gap']<.03 and r['depth']<.01,r
+            assert r['contacts']>30 and r['gap']<.003 and r['depth']<.0001,r
+            assert r['faceGap']<.003 and r['faceDepth']<.0001,r
         assert not game.err,game.err
 
 if __name__=='__main__':

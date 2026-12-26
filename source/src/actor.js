@@ -453,8 +453,11 @@ export class Actor {
           if(j && Math.hypot(P[i]-bl.x,P[i+1]-bl.y,P[i+2]-bl.z)>.38)continue;
           const d=this.handContact(h,p);
           const gap=d-BR;
-          if(d<.001 || (gap>=-.003 && (j || pass || gap<=.002 || gap>=.21)))continue;
-          const offset=gap<0 ? -gap-.002 : -Math.min(.068,gap-.002)*(1-smooth(.10,.21,gap));
+          // The flat facets between finger vertices sit slightly inside
+          // their contact radius. Leave room for them at either mesh LOD.
+          const target=.0008;
+          if(d<.001 || (gap>=.0006 && (j || pass || gap<=.001 || gap>=.21)))continue;
+          const offset=gap<target ? target-gap : -Math.min(.088,gap-target)*(1-smooth(.10,.21,gap));
           bl.x+=p[0]*offset/d;bl.y+=p[1]*offset/d;bl.z+=p[2]*offset/d;
           moved=true;
         }
