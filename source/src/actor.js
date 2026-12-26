@@ -308,7 +308,9 @@ export class Actor {
     if(!this.contactOffsets || this.contactOffsets.length<size)this.contactOffsets=new Float32Array(size);
     const points=this.contactOffsets;
     const start=this.handContact(h,p,points,bl);
-    if(start>=BR-.012)return false;
+    // Clear the fingertip before the ball travels into its next flight
+    // sample. Keep a submillimetre allowance for the flat finger facets.
+    if(start>=BR+.0002)return false;
     // 基底沿手腕往球心的切線。試算時保留骨長、屈肘角及腕關節的相對旋轉。
     const a=x/len,b=y/len,c=z/len,d=a*wx+b*wy+c*wz;
     let u=wx-a*d,v=wy-b*d,w=wz-c*d;
@@ -325,8 +327,7 @@ export class Actor {
       }
       return r;
     };
-    // 小於一公分的餘量由既有的球面接觸著色器處理。
-    const target=(BR-.009)**2;
+    const target=(BR+.0007)**2;
     let best=start*start,angle=0,tx=0,ty=0,tz=0;
     search: for(const t of [.015,.03,.05,.07,.092,.12,.15,.18,.22,.26,.30,.335,.37,.40]){
       const cr=Math.cos(t)-1,sr=len*Math.sin(t);
@@ -943,7 +944,7 @@ export class Actor {
         history[a]+=shift;
       }
     }
-    if((this.an.act?.layup || this.an.act?.freeThrow) && this.rollShotHands(dt,reset))changed=true;
+    if((this.an.act?.jumpShot || this.an.act?.layup || this.an.act?.freeThrow) && this.rollShotHands(dt,reset))changed=true;
     for(let i=0;i<4;i++){
       palms[i]=D[B.LHand*4+i];
       palms[i+4]=D[B.RHand*4+i];

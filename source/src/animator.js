@@ -1,3 +1,4 @@
+import {seatShoe} from './sole.js';
 import {articulate} from './expression-motion.js';
 import {shareLean, shiftWeight, legState, finishLeg, steadySole, clearCuffs, startLanding} from './body-motion.js';
 // 角色動作核心：模擬移動 → 動作匹配 → 慣性銜接 → 腳鎖地（IK）
@@ -143,6 +144,10 @@ export class Animator {
       const {P,c}=this.b;
       for(const i of [B.LFoot*3,B.RFoot*3]){
         lift=Math.max(lift,c.ankleY-P[i+1],c.toeY-P[i+4]);
+      }
+      if(!this.pin){
+        const floor=lift;
+        for(let h=0;h<2;h++)lift=Math.max(lift,seatShoe(this.b,h,this.feet[h],floor,dt));
       }
       if(lift>0 && !this.pin){
         this.b.root[1]+=lift;
@@ -379,8 +384,11 @@ export class Animator {
     a[3]=(t[0]-a[0])/n;a[5]=(t[2]-a[2])/n;
     a[0]=t[0];a[2]=t[2];
     const v=Math.hypot(a[3],a[5])/k;
-    const clearance=.099*k*smooth(.017,.14,v);
-    a[6]=lerp(clearance,a[6],damp(clearance>a[6]?.011:.022,dt));
+    // Braking a moving foot over its landing mark still has horizontal
+    // speed. Shed the old swing clearance instead of lifting it again.
+    const plant=strike && this.landing.foot===h && this.landing.hold>0;
+    const clearance=plant ? 0 : .099*k*smooth(.017,.14,v);
+    a[6]=lerp(clearance,a[6],damp(plant ? .009 : clearance>a[6] ? .011 : .022,dt));
     qrot(T,0,b.D,f*4,b.c.off[toe*3],b.c.off[toe*3+1],b.c.off[toe*3+2]);
     const floor=Math.max(b.c.ankleY,b.c.toeY-T[1]);
     const goal=Math.max(t[1],floor+a[6]);

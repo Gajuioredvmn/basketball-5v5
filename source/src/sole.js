@@ -1,0 +1,84 @@
+// The shoe extends beyond the toe joint. Cache the lower part of each
+// player's actual shoe in shin, ankle and toe coordinates. The two LODs
+// share the vertex weights. Keep this out of the per-frame skinning loop.
+import {B,clamp,smooth,qrot,qmul,qinvmul,qaxis,qnorm} from './skel.js';
+
+const tmp=new Float64Array(16);
+function buildSoles(c){
+  const {position,skinIndex,skinWeight}=c.geo0.attributes;
+  const p=position.array,j=skinIndex.array,w=skinWeight.array,points=[[],[]];
+  for(let i=0;i<position.count;i++){
+    const m=i*4,v=i*3,b=j[m],h=+(b>=B.RFoot),f=h?B.RFoot:B.LFoot;
+    if((b!==f && b!==f+1) || p[v+1]>.68*c.ankleY)continue;
+    const dst=points[h],start=dst.length;
+    // Weighted homogeneous coordinates, three sets of (x,y,z,w).
+    for(let k=0;k<12;k++)dst.push(0);
+    const sum=w[m]+w[m+1]+w[m+2]+w[m+3];
+    for(let k=m;k<m+4;k++){
+      const a=j[k],o=3*a,t=w[k]/sum;
+      if(!t || a<f-1 || a>f+1)continue;
+      qrot(tmp,0,c.Ai,4*a,p[v]-c.jp[o],p[v+1]-c.jp[o+1],p[v+2]-c.jp[o+2]);
+      const idx=start+4*(a-f+1);
+      for(let n=0;n<3;n++)dst[idx+n]+=t*tmp[n];
+      dst[idx+3]+=t;
+    }
+  }
+  return points.map(p=>new Float32Array(p));
+}
+
+// World height as a linear function of a point in the joint's local frame.
+function row(P,D,b,i){
+  const o=4*b,x=D[o],y=D[o+1],z=D[o+2],w=D[o+3];
+  tmp[i]=2*(x*y+w*z);
+  tmp[i+1]=1-2*(x*x+z*z);
+  tmp[i+2]=2*(y*z-w*x);
+  tmp[i+3]=P[b*3+1];
+}
+
+// Dorsiflex the forefoot around the ball of the foot before using the
+// pelvis lift for any remaining heel or outside-edge contact. The ankle,
+// toe pivot and planted XZ coordinates stay fixed.
+export function seatShoe(body,h,foot,lift,dt){
+  const {P,D,c}=body,f=h?B.RFoot:B.LFoot,i=3*f;
+  const height=(P[i+4]-c.toeY+lift)/body.c.H;
+  if(!c.build?.parts || !c.geo0 || (height>.11 && P[i+1]-c.ankleY+lift>.14))return lift;
+  const points=(c.soles??=buildSoles(c))[h];
+  row(P,D,f-1,0);row(P,D,f,4);row(P,D,f+1,8);
+  const q=4*f;
+  qinvmul(tmp,12,D,q,D,q+4);
+  const flex=2*Math.atan2(tmp[12]*Math.sign(tmp[15]),Math.abs(tmp[15]));
+  const limit=clamp(38*Math.PI/180+flex,0,.63);
+  // As a jumping foot descends, roll the front of the shoe towards
+  // level before the toe box reaches the court. Track uses metres per
+  // 60 Hz reference step, independent of the display refresh rate.
+  const descent=-(foot.track?.[4]??0)/c.H;
+  const prepare=smooth(.11,.009,height)*smooth(.001,.013,descent);
+  const pitch=Math.atan2(-tmp[10],tmp[9]);
+  const budget=clamp(flex-(foot.motion.toePitch??flex)+13*dt,0,limit);
+  let angle=clamp((pitch+.08)*prepare,0,budget),low=0;
+  for(let j=0;j<points.length;j+=12){
+    let fixed=tmp[8]*points[j+8]+tmp[11]*points[j+11];
+    for(let k=0;k<8;k++)fixed+=tmp[k]*points[j+k];
+    // y(t) = fixed + a cos(t) + b sin(t). Use the first upward
+    // crossing, in tan(t/2), or stop at the joint's safe limit.
+    const y=points[j+9],z=points[j+10];
+    const a=tmp[9]*y+tmp[10]*z,b=tmp[9]*z-tmp[10]*y;
+    low=Math.min(low,fixed+a);
+    const gap=fixed+a+lift;
+    if(gap>=0 || b<.003)continue;
+    const root=Math.sqrt(Math.max(0,b*b-gap*(gap-2*a)));
+    angle=Math.max(angle,Math.min(limit,2*Math.atan(-gap/(b+root))));
+  }
+  if(!angle)return Math.max(lift,-low);
+  qaxis(tmp,12,1,0,0,-angle);
+  qmul(D,q+4,D,q+4,tmp,12);qnorm(D,q+4);
+  qinvmul(foot.motion.toe,0,D,q,D,q+4);
+  row(P,D,f+1,8);
+  let raise=lift;
+  for(let j=0;j<points.length;j+=12){
+    let y=0;
+    for(let k=0;k<12;k++)y+=tmp[k]*points[j+k];
+    raise=Math.max(raise,-y);
+  }
+  return raise;
+}

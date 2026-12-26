@@ -29,6 +29,25 @@ function sample(a,dt){
   sample(a,1/60);
   assert.ok(a.landing.foot>=0 && a.landing.hold>0);
 }
+// Untagged spin landings. The track velocity is already expressed per
+// reference step. A descending foot can prepare before the next sample,
+// but a foot already within reach has priority, even when trailing.
+for(const hz of [30,60,90,120,144,165,240]){
+  for(const side of [0,1])for(const other of [.058,.09]){
+    const a=Object.assign(stance(),{vx:side?-3:3,vz:0});
+    a.a.c0=a.a.c1=false;
+    for(const h of [0,1]){
+      const i=3*(h?B.RFoot:B.LFoot),height=h===side ? .082 : other;
+      a.b.P[i+1]=a.b.c.ankleY+height;
+      a.b.P[i+4]=a.b.c.toeY+height;
+      a.feet[h].lock=false;
+      a.feet[h].track=[0,0,0,0,h===side?-.038:.039,0,0];
+    }
+    startLanding(a,3);
+    sample(a,1/hz);
+    assert.equal(a.landing.foot,other<.063?1-side:side);
+  }
+}
 // Compare the same physical instant after a drop at six refresh rates.
 let reference;
 for(const hz of [30,60,90,120,144,240]){

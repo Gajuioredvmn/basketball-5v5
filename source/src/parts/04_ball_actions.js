@@ -96,6 +96,7 @@ function jumpShot(p, fade, turn, pullUp = false) {
     if (k === 'rel' && !p.released && ball.holder === p) releaseShot(p);
     if (k === 'land') { A.push = null; p.landT = 0.2; }
   }, end: () => { p.sh = null; } });
+  A.jumpShot = true;
   A.pullUp = tag === 'p';
   if (A.pullUp || tag === 'l' || tag === 'r') A.gatherVelocity = {x:p.vel.x,z:p.vel.z};
   A.fadeAway = tag === 'f' && isUser(p);
