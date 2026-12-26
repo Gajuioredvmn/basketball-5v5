@@ -665,6 +665,37 @@ export function sweepSleeveless(actor,h,held){
   return opened || used>0;
 }
 
+// The inbound and outbound arm swings can be on opposite sides of the
+// waist during a two-hand gather. A spherical blend between them can pass
+// through the pelvis even after the normal sleeve sweep reaches its limit.
+// Use the player's own side as the escape direction at the centreline.
+export function clearWaist(actor,h){
+  const {P,D,c}=actor.body,k=c.H/2.14;
+  const a=(h?B.RArm:B.LArm)*3,w=a+6;
+  const x=P[w]-P[0],y=P[w+1]-P[1],z=P[w+2]-P[2];
+  if(x*x+y*y+z*z>.11*k*k)return false;
+  qmul(t,0,D,4,c.Ai,4);
+  qrot(t,4,t,0,0,1,0);
+  const up=x*t[4]+y*t[5]+z*t[6];
+  const radius=Math.sqrt(Math.max(0,x*x+y*y+z*z-up*up))/k;
+  if(radius>=.205 || Math.abs(up)>.218*k)return false;
+  qrot(t,4,t,0,h?-1:1,0,0);
+  const dx=P[w]-P[a],dy=P[w+1]-P[a+1],dz=P[w+2]-P[a+2];
+  const nx=dy*t[6]-dz*t[5],ny=dz*t[4]-dx*t[6],nz=dx*t[5]-dy*t[4];
+  const len=Math.hypot(nx,ny,nz);
+  if(len<1e-6)return false;
+  const outward=dx*t[4]+dy*t[5]+dz*t[6];
+  const side=x*t[4]+y*t[5]+z*t[6];
+  // Arc about the shoulder so the elbow, wrist and fingers all describe
+  // the same rotation. Neither bone is stretched to meet a point.
+  const reach=Math.hypot(outward,len);
+  const turn=Math.asin(clamp((outward+.328*k-side)/reach,-1,1))-Math.atan2(outward,len);
+  const gain=Math.min(.69,Math.max(0,turn))*smooth(.205,.153,radius)*
+    smooth(.218,.139,Math.abs(up)/k)/len;
+  actor.turnArm(h,gain*nx,gain*ny,gain*nz);
+  return true;
+}
+
 // Keep an airborne calf on its own side of the other cuff. Rotate both
 // links around the hip, leaving the planted foot and flexion angle alone.
 export function clearCuffs(body,feet,dt){

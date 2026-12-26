@@ -70,7 +70,7 @@ function refBodies(dt) {
   for (let i = 0; i < refs.length; i++) {
     const r = refs[i]; if (!solid(r)) continue; const busy = S.rb && S.rb.r === r && S.rb.st === 'ref';
     for (let j = 0; j < players.length + i; j++) {
-      const q = j < players.length ? players[j] : refs[j - players.length]; if (!solid(q)) continue; const dx = r.pos.x - q.pos.x, dz = r.pos.z - q.pos.z, d = hyp(dx, dz), pen = 0.33 * (r.scale + q.scale) - d; if (pen <= 0 || q.jy > 0.6) continue;
+      const q = j < players.length ? players[j] : refs[j - players.length]; if (!solid(q)) continue; const dx = r.pos.x - q.pos.x, dz = r.pos.z - q.pos.z, d = hyp(dx, dz), pen = 0.4 * (r.scale + q.scale) - d; if (pen <= 0 || q.jy > 0.6) continue;   /* 比球員之間多留一點，手臂擺動時才不會擦進裁判身體 */
       const nx = d < 1e-3 ? 1 : dx / d, nz = d < 1e-3 ? 0 : dz / d, cl = Math.max(0, q.vel.x * nx + q.vel.z * nz) + Math.max(0, -r.vel.x * nx - r.vel.z * nz), ov = Math.min(pen, (2.2 + Math.min(5, pen * 24) + cl * 0.35) * dt), w = q.team < 0 || busy && q !== ball.holder && !q.A.an.act ? 0.5 : 1;
       separateBody(r, nx * ov * w, nz * ov * w); r.A.an.pushT = 0.12; if (w < 1) { separateBody(q, -nx * ov * (1 - w), -nz * ov * (1 - w)); q.A.an.pushT = 0.12; }
     }

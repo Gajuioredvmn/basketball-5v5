@@ -156,7 +156,7 @@ export async function loadChar(base, n, get) {
   let replaceHands;
   if(m.atelier){
     q8.set(new Uint8Array(dv(m.n, 4, sec('kit'))));
-    if(m.parts)extendFlanks(at,m.H);
+    if(m.parts)extendFlanks(at,m.H,m.jp);
     at.aDrape = new THREE.BufferAttribute(new Uint8Array(dv(m.n,4,sec('sway'))),4,true);
     at.aPattern=new THREE.BufferAttribute(new Int16Array(dv(m.n,8,sec('ref'))),4);
     fitNeck(m,at);
@@ -234,7 +234,7 @@ varying float vCl; varying float vPit; varying float vSd; varying float vArm; va
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
-  vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv); }`;
+  vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv, -.36); }`;
 export function charMaterial(c, o = {}) {
   const m = new THREE.MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 }); m.normalScale.set(.9, .9);
   m.userData.boothSpeech = c.name === 'ca3';
@@ -456,6 +456,28 @@ export function charMaterial(c, o = {}) {
             relief=.0046*wave;
             diffuseColor.rgb*=1.+.087*wave;
             mk.g-=.046*wave;
+            // Rolled binding: a soft ridge and a narrow shadow along
+            // the seam. Filter the ribs at game-camera distances.
+            float yoke=smoothstep(1.4,1.58,p.y);
+            // Match the two ridges from Fabric.yoke in continuous
+            // pattern space so the triangles never read as flat facets.
+            float spread=smoothstep(.011,.074,u)*(1.-smoothstep(.128,.203,u));
+            float ridgeY=smoothstep(1.38,1.615,p.y)*(1.-smoothstep(1.682,1.807,p.y));
+            float crease=88.*(u-.34*(p.y-1.56))+(p.x<0.?.6:0.);
+            float ripple=(sin(crease)+.375*sin(1.63*crease+.9))*
+              spread*ridgeY*(.63+load)*abs(2.*smoothstep(-.04,.061,p.z)-1.);
+            relief+=.0042*ripple;
+            diffuseColor.rgb*=1.+.072*ripple;
+            float seam=(vPit-.5)*.038;
+            float tape=1.-pr;
+            float rim=exp(-58000.*(seam-.004)*(seam-.004));
+            float stitch=exp(-156000.*(seam+.0016)*(seam+.0016));
+            float grain=.5+.5*sin(1740.*(p.y+.72*p.x+.45*p.z));
+            float nearEdge=yoke*(1.-smoothstep(.004,.018,pixelSpan));
+            relief+=nearEdge*(.0016*rim-.0005*stitch);
+            diffuseColor.rgb*=1.-yoke*tape*(.105+.15*grain*f)-.24*nearEdge*stitch;
+            if(!gl_FrontFacing)diffuseColor.rgb*=.69;
+            mk.g+=.055*tape;
           }
         }
       }else{
@@ -487,7 +509,10 @@ export function charMaterial(c, o = {}) {
       #endif
       vec3 cc = mix(uTrim, uPri, pr);
       #ifdef HASNUM
-      vec4 nm = jerseyNum(vBP, vBN); cc = mix(cc, nm.rgb, nm.a * pr);
+      vec4 nm = jerseyNum(vBP, vBN);
+      // Restore local print contrast lost to mipmapping at game distance.
+      float printMask=clamp((nm.a-.5)*1.18+.5,0.,1.);
+      cc = mix(cc, nm.rgb, printMask * pr);
       #endif
       ${o.cut ? 'if (clo > .5 && vBP.y > uCut) discard;' : ''}${o.nk && fu ? 'if (vBP.y < uF[5].z - .006) diffuseColor.rgb = mix(uNk, diffuseColor.rgb, smoothstep(.05, .13, diffuseColor.r - diffuseColor.b) * smoothstep(.12, .24, diffuseColor.r) * .45);' : ''}
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);
@@ -510,6 +535,14 @@ export function charMaterial(c, o = {}) {
         reflectedLight.directSpecular*=1.-.37*fill;
         reflectedLight.indirectSpecular*=1.-.26*fill;
       }
+      // Reflected light from the floor is occluded under the hem and
+      // at inward-facing folds. Keep highlights on the outer shoulders.
+      if(vCl>.65){
+        float down=clamp(-(vec4(normal,0.)*viewMatrix).y,0.,1.);
+        float occlusion=1.-.30*down;
+        reflectedLight.indirectDiffuse*=occlusion;
+        reflectedLight.indirectSpecular*=occlusion;
+      }
       if(vCl<.12 && vFw>0.) {
         // Suppress one-pixel Fresnel streaks along the jaw and nostrils.
         float edge=vFw*(1.-smoothstep(.015,.36,abs(dot(normal,geometryViewDir))));
@@ -531,8 +564,10 @@ export function charMaterial(c, o = {}) {
         vec3 tx=cross(py,normal),ty=cross(normal,px);
         float area=dot(px,tx);
         vec3 slope=sign(area)*(tx*dh.x+ty*dh.y)/max(1.e-10,abs(area));
-        float vis=1.-smoothstep(.014,.046,pixelSpan);
-        normal=normalize(normal-slope*vis*min(1.,.32/max(.001,length(slope))));
+        float vis=1.-smoothstep(.018,.052,pixelSpan);
+        float clothRelief=smoothstep(.6,.8,vCl);
+        float bump=min(1.+.24*clothRelief,(.32+.10*clothRelief)/max(.001,length(slope)));
+        normal=normalize(normal-slope*vis*bump);
       }
       else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
       #else

@@ -29,6 +29,17 @@ for(const id of ids){
   const fabric=new Fabric(attrs,index,rig.jp.flat(),rig.H);
   const skin=edgeVertices(rig,index,'Upper body'),trim=edgeVertices(rig,index,'Jersey');
   const p=attrs.position.array,k=rig.H/2.14;
+  // From above the front binding must cover the cropped sternum.
+  // Under a two-hand dunk this extension must follow the waist, not
+  // the elevated shoulders and upper chest.
+  const sternum=Array.from(skin).filter(i=>Math.abs(p[3*i])<.11*k &&
+    p[3*i+2]>.037*k && p[3*i+1]<1.38*k);
+  assert(sternum.length>=8,id+' short sternum');
+  for(const i of sternum){
+    const b=4*i,w=attrs.skinWeight.array,j=attrs.skinIndex.array;
+    assert.equal(w[b]+w[b+1]+w[b+2]+w[b+3],255);
+    assert(j[b]===1 && w[b]>=128 && !w[b+2] && !w[b+3],id+' chest pulled by shoulder');
+  }
   for(const side of [-1,1]){
     const flank=Array.from(skin).filter(i=>side*p[3*i]>.13*k && side*p[3*i]<.22*k
       && Math.abs(p[3*i+2]+.034*k)<.04*k && p[3*i+1]<1.6*k);
