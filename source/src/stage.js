@@ -1,4 +1,5 @@
 // 球館：楓木地板（線條用數學算、倒影）、籃架、看台觀眾、LED 看板、燈光、大螢幕
+import { join } from './join.js';
 import * as THREE from 'three';
 import { Net } from './net.js'; import { Shade } from './shade.js';
 import { HX, HZ, RIM_H, RIM_R, BASKET_X, BOARD_X, BOARD_BOTTOM, BOARD_W, BOARD_H, THREE_R, THREE_SIDE, KEY_HALF, FT_X, CIRCLE_R, RA_R, BALL_R } from './const.js';
@@ -194,6 +195,8 @@ const PHONE=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').ma
 export function buildStage({ scene, renderer, tex, quality }) {
   const U = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, uBlur: { value: 0 }, leds: [], pad: new THREE.MeshStandardMaterial({ color: 0x14244d, roughness: .62 }) }, FU = {}; scene.background = new THREE.Color(0x040507);
   const floor = buildFloor(scene, tex['st_maple.webp'], FU); buildStands(scene, U, tex['st_crowd.webp']); buildSides(scene, U, tex['st_crowd.webp']); buildRoof(scene, U); const hoops = [buildHoop(-1, U), buildHoop(1, U)]; hoops.forEach(h => scene.add(h.g)); const jumbo = buildJumbo(scene), env = envMap(renderer);
+  // 不會各自動的零件合併，少送幾次給顯示卡（轉播台那組要能單獨切換，另外合）
+  const kept = new Set(U.fg); U.fg = join(scene, U.fg); join(scene, scene.children.filter(o => !kept.has(o) && !U.fg.includes(o))); for (const h of hoops) { join(h.rim); join(h.g); }
   // 燈光
   const hemi = new THREE.HemisphereLight(0xfff6ea, 0xa9805a, .46), key = new THREE.DirectionalLight(0xfff3e1, 2.93), back = new THREE.DirectionalLight(0xd6e6ff, 1.61), side = new THREE.DirectionalLight(0xffead8, .39); scene.add(hemi, key, key.target, back, back.target, side, side.target); key.castShadow = true; Object.assign(key.shadow.camera, { left: -13, right: 13, top: 11.5, bottom: -10.5, near: 4, far: 40 }); key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0005; key.shadow.normalBias = .011; key.shadow.radius = 1.82; key.shadow.intensity = .79; back.position.set(-5, 13, -13); side.position.set(-14, 9, 6); scene.environmentIntensity = .48;
   // 腳下接觸陰影
@@ -204,14 +207,14 @@ export function buildStage({ scene, renderer, tex, quality }) {
   FU.uMirrorZ.value = rt.depthTexture;
   mc.layers.set(1); for (const l of [hemi, key, back, side]) { l.layers.enable(1); l.layers.enable(3); l.layers.enable(4); l.layers.enable(5); } let q = quality;
   // 陰影與倒影用較低面數的模型
-  const lod = []; const sr = renderer.shadowMap.render; renderer.shadowMap.render = function (a, b, c) { lod.length = 0; for (const B of S.bodies) if (B.m0.visible) { B.m0.visible = false; B.m1.visible = true; lod.push(B); } sr.call(this, a, b, c); for (const B of lod) { B.m0.visible = true; B.m1.visible = false; } };
+  const sr = renderer.shadowMap.render; renderer.shadowMap.render = function (a, b, c) { if (!this.enabled || !this.autoUpdate && !this.needsUpdate) return; for (const B of S.bodies) B.thin(true); sr.call(this, a, b, c); for (const B of S.bodies) B.thin(false); };
   const drawScore = (h, t) => { if (h.last === t) return; h.last = t; const c = h.sc.g, [a, b, r] = t.split('|'); c.fillStyle = '#050505'; c.fillRect(0, 0, 256, 192); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ff2b18'; c.font = `900 132px ${FONT}`; c.fillText(a, 128, 74); c.fillStyle = '#ffb21a'; c.font = `900 48px ${FONT}`; c.fillText(b, 128, 162); h.sc.needsUpdate = true; h.red.color.set(+r ? 0xff1408 : 0x2a0606); };
   let ribT = 0, tc = ['#c62828', '#1d3f91'], cheerTo = 0;
   const S = { ink: U.ink, shade, env, hoops, bodies: [], lights: { hemi, key, back, side }, jumbo,
     setTeams(a, b) { const c = new THREE.Color(a.color), dk = c.clone().lerp(new THREE.Color(0x05060a), .35); FU.uKey.value.copy(c).multiplyScalar(.62); FU.uApron.value.copy(new THREE.Color(a.dark)).lerp(c, .35).multiplyScalar(.75); U.pad.color.copy(dk); tc = [a.ui, b.ui]; U.chairs[0].material.color.set(a.dark).lerp(new THREE.Color(a.color), .4); U.chairs[1].material.color.set(b.dark).lerp(new THREE.Color(b.color), .4); const { mesh, list } = U.seats, k = new THREE.Color(); list.forEach((s, i) => mesh.setColorAt(i, k.copy(dk).multiplyScalar(Math.max(.07, .30 - s[5] * .012)))); mesh.instanceColor.needsUpdate = true; ribT = 0; },
     setClock(shot, clock) { const t = (shot == null ? '' : shot < 5 && shot > 0 ? shot.toFixed(1) : String(Math.ceil(Math.max(0, shot)))) + '|' + (clock < 60 ? Math.max(0, clock).toFixed(1) : Math.floor(clock / 60) + ':' + String(Math.floor(clock % 60)).padStart(2, '0')) + '|' + ((shot != null && shot <= 0) || clock <= 0 ? 1 : 0); for (const h of hoops) drawScore(h, t); },
     setScore(d) { jumbo.score(d); }, fg: U.fg, dof: 0, blur(v) { S.dof = v; }, cheer(l) { cheerTo = Math.max(cheerTo, l); S.hold = Math.max(S.hold || 0, .9 + l * 1.4); }, net(i, u = 0) { hoops[i].net.kick(u); }, dust() { },
-    feed(look) { S.look = look; }, quality(k) { q = k; S.resize(); }, resize() { const v = renderer.getDrawingBufferSize(new THREE.Vector2()), k = q === 'high' ? Math.min(PHONE?.5:.69,Math.sqrt(1250000/(v.x*v.y))) : PHONE?.34:.40; rt.setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k))); FU.uReflPx.value.set(1 / rt.width, 1 / rt.height); FU.uReflK.value = q === 'low' ? 0 : 1; key.castShadow = q !== 'low'; const ms = q === 'high' ? Math.min(3072,renderer.capabilities.maxTextureSize) : 1024; if (key.shadow.mapSize.x !== ms) { key.shadow.mapSize.set(ms, ms); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } } },
+    feed(look) { S.look = look; }, quality(k) { q = k; S.resize(); }, resize() { const v = renderer.getDrawingBufferSize(new THREE.Vector2()), k = q === 'high' ? Math.min(PHONE?.5:.69,Math.sqrt(1250000/(v.x*v.y))) : PHONE?.34:.40; rt.setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k))); FU.uReflPx.value.set(1 / rt.width, 1 / rt.height); FU.uReflK.value = q === 'low' ? 0 : 1; key.castShadow = q !== 'low'; const ms = q === 'high' ? Math.min(PHONE?2048:3072,renderer.capabilities.maxTextureSize) : 1024; if (key.shadow.mapSize.x !== ms) { key.shadow.mapSize.set(ms, ms); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } } },
     update(dt, I) {
       // Bias the existing crowd mipmaps without an extra render pass.
       const fade = I.crowdFade || 0;
@@ -260,7 +263,7 @@ export function buildStage({ scene, renderer, tex, quality }) {
       U.near(camera.position.z < 11.3);
       if (S.look) jumbo.feed(renderer, camera, S.look);
       if (FU.uReflK.value > 0) { camera.getWorldPosition(v1); mc.fov = camera.fov; mc.aspect = camera.aspect; mc.near = camera.near; mc.far = 90; FU.uClip.value.set(mc.near,mc.far); mc.updateProjectionMatrix(); v2.set(0, 0, -1).applyQuaternion(camera.quaternion).add(v1); up.set(0, 1, 0).applyQuaternion(camera.quaternion); mc.position.set(v1.x, -v1.y, v1.z); mc.up.set(up.x, -up.y, up.z); mc.lookAt(v2.x, -v2.y, v2.z); mc.updateMatrixWorld(); FU.uReflM.value.copy(bias).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
-        const hid = []; for (const B of S.bodies) if (B.m0.visible) { B.m0.visible = false; B.m1.visible = true; hid.push(B); } const au = renderer.shadowMap.autoUpdate, en = renderer.shadowMap.enabled; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.render(scene, mc); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = au; for (const B of hid) { B.m0.visible = true; B.m1.visible = false; } }
+        for (const B of S.bodies) B.thin(true); const au = renderer.shadowMap.autoUpdate, en = renderer.shadowMap.enabled; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.render(scene, mc); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = au; for (const B of S.bodies) B.thin(false); }
       renderer.render(scene, camera);
     } };
   // 轉播台鏡頭：背景先畫小張、做圓形散景，再把主播與桌子清楚地畫在上面（像大光圈鏡頭）
