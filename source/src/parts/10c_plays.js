@@ -120,7 +120,8 @@ function ballRoom(p, w) {
 // 玩家操作的隊友（不是照對位防持球人的那個）自己跑上去貼住持球人超過 0.3 秒：兩個人換防——玩家防持球人，原本防他的電腦隊友改去顧玩家丟下的那個人。
 // 不換的話就是兩個人擠在持球人身邊、另一個對手沒人防。換了之後維持到這一波防守結束（球權轉換或死球），之後球傳到誰手上都照新的對位；只是路過（不到 0.3 秒）不算
 function userSwitch(h, dt) {
-  if (S.dmap && (AUTO || S.phase !== 'live' || S.poss !== 1)) S.dmap = null;
+  if (S.dmap && (S.phase !== 'live' || S.poss !== 1)) S.dmap = null;
+  if (S.dmapB && (S.phase !== 'live' || S.poss !== 0)) S.dmapB = null;   // 球權轉換或死球：回到照位置對位
   if (AUTO || !h || h.team !== 1 || !ctrl || ctrl.team !== 0 || S.phase !== 'live' || !solid(ctrl)) { S.swT = 0; return; }
   const g = guardOf(h); if (!g || g === ctrl || hyp(ctrl.pos.x - h.pos.x, ctrl.pos.z - h.pos.z) > 1.9) { S.swT = 0; return; }
   S.swT = (S.swT || 0) + dt; if (S.swT < 0.3) return;
@@ -140,7 +141,7 @@ function helpWanted(h) {
 // 他防的人一接到球、或球正傳向他，就撲回去（closeT）；籃下本來就有人（有人防的對象在裡面、或玩家自己站在那裡）就不用
 function pickLow(h0) {
   const h = h0 || (ball.state === 'pass' && ball.pass && !ball.pass.lob ? ball.pass.to : null), cur = S.lowMan;
-  if (S.phase !== 'live' || !S.fc || !h || h.team < 0 || S.poss !== h.team || (S.trans && S.trans.team === h.team) || distB(h) > 12.5) return null;
+  if (S.phase !== 'live' || !S.fc || !h || h.team < 0 || S.poss !== h.team || (S.back && S.back.team === h.team) || distB(h) > 12.5) return null;   // 回防中另外有人守籃下（10e_rotate.js 的 transSpot）
   const t = 1 - h.team; if (S.defense[t] === 'zone') return null;
   const bx = basketX(h.team), prim = guardOf(h), sc = S.screen[h.team];
   const ok = q => q !== prim && !isUser(q) && solid(q) && !downed(q) && !(q.closeT > 0) && manOf(q) !== h && distB(manOf(q)) >= 4.8 && !(sc && sc.screener === manOf(q));
@@ -148,7 +149,7 @@ function pickLow(h0) {
   for (const q of teams[t]) {
     if (q !== prim && solid(q) && !downed(q) && hyp(q.pos.x - bx, q.pos.z) < 3.5 && (isUser(q) || distB(manOf(q)) < 4.8)) inside = true;   // 籃下已經有人
     if (!ok(q)) continue; const m = manOf(q), far = hyp(m.pos.x - h.pos.x, m.pos.z - h.pos.z); if (far < 5.5) continue;
-    const v = far + (q.role >= 3 ? 1.2 : 0) - (m.three >= 0.95 && isThreeSpot(m.pos.x, m.pos.z, m.team) ? 1 : 0) + (cur && cur.p === q ? 1.5 : 0); if (v > bs) { bs = v; best = q; }
+    const v = far + (q.role >= 3 ? 1.2 : 0) - (m.three >= 0.95 && isThreeSpot(m.pos.x, m.pos.z, m.team) ? 1 : 0) + (cur && cur.p === q ? 1.5 : 0) + (hyp(q.pos.x - bx, q.pos.z) < 3.5 ? 1.2 : 0); if (v > bs) { bs = v; best = q; }
   }
   if (inside || !best) { if (cur && S.gameT - cur.at < 0.9 && ok(cur.p)) return cur; return null; }   // 有人穿過禁區一下、或球剛轉到另一邊：晚一點才撤，不要一進一退
   const m = manOf(best), s = S.attack[h.team], same = cur && cur.p === best;
@@ -164,10 +165,15 @@ function helpSpot(h) { const lane = toRim(h), off = clamp(distB(h) - 1.9, 0.9, 1
 function helpingNow(p) { const hs = S.helpRot && S.helpRot[p.team]; return p.rimT > 0 || !!(hs && hs.helper === p && hs.handler === ball.holder); }
 // 補防的人可以留在禁區裡等：只到他的防守三秒數到 2 秒為止。協防一開一關很多次時，沒在協防的那幾段會一直累計、人卻始終沒離開禁區，
 // 數到 2 秒還不走就會被吹——所以過了 2 秒不管是不是在補防都先走出去
-function helpStay(p) { return helpingNow(p) && !(p.dkeyT > 2); }
+// 快攻回防時守籃下的那個人也可以留，但球沒有正在往裡攻的話只留 1.2 秒：從籃下走到禁區外要一秒半，等到 2 秒才走一定超時
+function helpStay(p) {
+  if (p.dkeyT > 2) return false; if (helpingNow(p)) return true;
+  const B = S.back; if (!B || B.rim !== p || B.team === p.team) return false; if (!(p.dkeyT > 1.2)) return true;
+  const h = ball.holder; if (!h || h.team !== B.team) return false; const d = distB(h) || 1; return d < 9.5 && ((basketX(h.team) - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / d > 2;
+}
 // 籃下的補防：持球人正往籃框切，本來就站在籃框附近（3.6 公尺內）的防守者裡離補防站位最近的那個去擋。不是照對位防他的人、也不是玩家操作的人
 function rimHelper(h) {
   const t = 1 - h.team, prim = guardOf(h), bx = basketX(h.team); if (S.defense[t] === 'zone' || !S.fc) return null;
   const hp = helpSpot(h); let best = null, bd = 9; for (const q of teams[t]) { if (q === prim || isUser(q) || !solid(q) || downed(q) || hyp(q.pos.x - bx, q.pos.z) > 3.6) continue; const d = hyp(q.pos.x + 0.19 * q.vel.x - hp.x, q.pos.z + 0.19 * q.vel.z - hp.z); if (d < bd) { bd = d; best = q; } }
-  return best ? { helper: best, man: manOf(best), rot: null, handler: h } : null;
+  return best ? { helper: best, man: manOf(best), rot: rotFor(h, best, S.helpRot && S.helpRot[t]), handler: h } : null;
 }

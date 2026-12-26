@@ -21,7 +21,7 @@ async def check():
         await page.wait_for_function("document.querySelector('#filmLoading').hidden || document.querySelector('#filmLoading div').textContent.includes('失敗')")
         assert await page.locator('#filmLoading').is_hidden(),await page.locator('#filmLoading').text_content()
         assert await page.locator('#filmWho option').count()==20
-        assert await page.locator('#filmMove option').count()==19
+        assert await page.locator('#filmMove option').count()==20
         async def snap(name):
             await page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(1))))')
             assert not errors,errors

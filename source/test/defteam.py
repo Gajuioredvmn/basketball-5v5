@@ -4,7 +4,7 @@ defteam.py [秒數=300] [種子=1] [idle|chase|guard]   環境變數 ROOT（要�
 idle＝玩家不碰搖桿；chase＝玩家操作的人一直追著持球人跑；guard＝玩家操作的人站到持球人和籃框之間。
 分外線（離框 5.5 公尺以上）、中距離、禁區三區統計，列出多出來的人是誰（協防、輪轉、掩護者的防守者、他防的人就在旁邊、玩家自己…），
 以及持球人當時有沒有在往籃框切。對方只是站著運球就有一堆人圍過去＝不正常：
-  外線「自己防的人在 4 公尺外，卻站在持球人 2.5 公尺內」的格要少於 12%（剛換防 1.5 秒內、正要離開的人不算；掩護者的防守者、協防另外列）；
+  外線「自己防的人在 4 公尺外，卻站在持球人 2.5 公尺內」的格要少於 12%（剛換防 1.5 秒內、正要離開的人不算；對方快攻、大家正往回跑的時候也不算；掩護者的防守者、協防另外列）；
   中距離「對方沒在切、協防的人卻在他身邊」的格要少於一成。
 """
 import sys, asyncio, collections
@@ -31,14 +31,14 @@ JS = r'''([T,seed,mode])=>{const g=__g,S=g.S,I=g.inp;let s=seed*7919+1;Math.rand
   if(zone==='外線'&&near.some(q=>q!==g.ctrl))add(out.flags,'外線·有電腦隊友在 2.5m 內');let stray=false;if(zone==='中距離'&&drv==='沒在切'&&hr&&near.includes(hr.helper))add(out.flags,'中距離·沒在切卻有協防的人在身邊');
   for(const q of near){const man=g.teams[1][dm?dm[q.idx]:q.idx],md=Math.hypot(man.pos.x-h.pos.x,man.pos.z-h.pos.z);
     const tag=q===g.ctrl?'玩家操作的人':hr&&hr.helper===q?'協防的人':hr&&hr.rot===q?'輪轉補位的人':sc&&sc.screener===man?'掩護者的防守者('+sc.stage+')':md<2.5?'他防的人就在持球人旁邊':md<4?'他防的人離持球人 2.5~4m':'他防的人在 4m 外';
-    add(out.tags,zone+'｜'+drv+'｜'+tag);if(zone==='外線'&&tag==='他防的人在 4m 外'&&S.gameT-swapAt>1.5)stray=true;
+    add(out.tags,zone+'｜'+drv+'｜'+tag);if(zone==='外線'&&tag==='他防的人在 4m 外'&&S.gameT-swapAt>1.5&&!S.back&&!S.trans)stray=true;
     if(zone==='外線'&&out.ex.length<4&&tag.startsWith('他防的人在 4m')&&(!out.ex.length||S.gameT-out.ex[out.ex.length-1].t>2)){const t=g.aiTarget?g.aiTarget(q,null):null;out.ex.push({t:+S.gameT.toFixed(1),h:[+h.pos.x.toFixed(1),+h.pos.z.toFixed(1)],dB:+dB.toFixed(1),q:q.num,qp:[+q.pos.x.toFixed(1),+q.pos.z.toFixed(1)],man:[+man.pos.x.toFixed(1),+man.pos.z.toFixed(1)],tgt:t?[+t.x.toFixed(1),+t.z.toFixed(1)]:null,dk:+(q.dkeyT||0).toFixed(1),act:q.action||'',ctrlIsPrim:g.ctrl===prim,pd:+pd.toFixed(1)});}}
   if(stray)add(out.flags,'外線·有人丟下遠處的對位跑來持球人身邊');
  }
  return out;}'''
 async def main():
     T = int(sys.argv[1]) if len(sys.argv) > 1 else 300; sd = int(sys.argv[2]) if len(sys.argv) > 2 else 1; mode = sys.argv[3] if len(sys.argv) > 3 else 'idle'
-    async with G(port=8320, q='manual&fast&pr=.4&norender&botinput&q=300', size=(400, 240)) as g:
+    async with G(port=8320 + sd * 3 + len(mode), q='manual&fast&pr=.4&norender&botinput&q=300', size=(400, 240)) as g:
         await g.pg.click('#start'); r = await g.ev(JS, [T, sd, mode])
         print('模式', mode, '｜對方前場持球的格', r['n'])
         for z, v in r['zone'].items(): print('  %s %d 格｜另外在 2.5m 內的防守者 %s' % (z, v['n'], ' '.join('%d人:%.0f%%' % (k, 100 * c / max(1, v['n'])) for k, c in enumerate(v['k']) if c)))

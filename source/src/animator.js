@@ -4,7 +4,7 @@ import {shareLean, shiftWeight, legState, finishLeg, steadySole, clearCuffs, sta
 import { NB, B, PARENT, LEG, clamp, lerp, smooth, wrap, damp, qmul, qmulinv, qrot, qnlerp, qnorm, qlog, qexp, qbetween, qaxis } from './skel.js';
 import { FEAT } from './mocap.js';
 const _A = [0, 0, 0, 0], T = new Float32Array(16), Q = new Float32Array(FEAT), Q1 = new Float32Array(FEAT), V3 = new Float32Array(3), V2 = new Float32Array(2);
-export const MM = { yr: 9.5, tail: 12, dwell: .30, k: .60, b: 1.5, op: 1.5, or: 12, land: .15, hold: .20, am: 8, dec: 7, sw: 1, rh: .18, min: .13, sv: .5, hh: .18, pa: 6, fq: 1, ph: .28, pl: .20, clr: .045, bk: .55, aw: 20, bal: 1, sink: .052, W: [1, 1.2, 1.2, 1.4, 1.4, 0, 0, 0], dbg: typeof location !== 'undefined' && /[?&]manual/.test(location.search) }; if (typeof window !== 'undefined') window.MM = Object.assign(MM, window.MM0 || {});
+export const MM = { yr: 9.5, tail: 12, dwell: .30, k: .60, b: 1.5, op: 1.5, or: 12, land: .15, hold: .20, am: 8, dec: 7, sw: 1, rh: .18, min: .13, sv: .5, hh: .18, pa: 6, fq: 1, ph: .28, pl: .20, clr: .045, bk: .55, aw: 20, bal: 1, wake: .18, hurry: .42, sink: .052, W: [1, 1.2, 1.2, 1.4, 1.4, 0, 0, 0], dbg: typeof location !== 'undefined' && /[?&]manual/.test(location.search) }; if (typeof window !== 'undefined') window.MM = Object.assign(MM, window.MM0 || {});
 // 騰空的時間分配：動作捕捉裡很多上籃、灌籃是「人已經往下掉了才出手」（出手在滯空的七八成處，那時只剩最高點五六成的高度），
 // 照搬的話要跳得離譜地高、在空中飄很久，手才搆得到。這裡把出手那一格往最高點拉近：出手前的格子播快一點、出手後（收手、準備落地）播慢一點，
 // 整段滯空時間與重力都不變。回傳 [出手在片段進度的哪裡, 改成在時間進度的哪裡]；一般出手早於六成二就不調整。灌籃還要留時間往下壓球，提前到最高點剛過。
@@ -50,12 +50,25 @@ export class Animator {
     if (!end && !this.fresh) { const young = age < MM.dwell; let own; if (at != null) own = db.cost(S, Q, at); else { db.feat(me, mm, Q1, 0); db.norm(S, Q1); own = 0; for (let d = 0; d < FEAT; d++) { const x = Q1[d] - Q[d]; own += x * x; } } base = own * (young ? MM.k * .6 : MM.k) - (young ? MM.b * 2 : MM.b); if (at == null) base += MM.op + (this.t - this.outT) * MM.or; }   // 不在目前這組裡（例如剛停下來、剛轉成防守）：不硬切，等到有順的銜接點再換，越久越想換
     const g = this.goal, still = g.vx * g.vx + g.vz * g.vz < .02 && this.sim.vx * this.sim.vx + this.sim.vz * this.sim.vz < .2, cm = this.sets.calm;   // 要站定時，只挑「接下來也站著」的格子，才不會剛停又被帶著走
     const bq = this.bq && !this.fresh && (S === this.sets.dribL || S === this.sets.dribR) ? this.bq : null, rt = clamp(this.rate, .85, 1.3), myRel = bq && !bq.fly && db.bs[me] > 0 && db.bs[me] < 3 && db.be[me] >= 0 ? c.s + c.ev[db.be[me]][0] - me : -1, clash = bq && ((m, f, lax) => { const b = db.bs[f], c = db.clips[db.cid[f]]; if (b < 3) { const h = (m ? 3 - b : b) - 1; if (!bq.fly && myRel >= 0 && !end) { const k2 = db.be[f]; if (k2 < 0 || c.s + c.ev[k2][0] - f > myRel + 2) return true; } return bq.fly ? bq.T > (lax ? .16 : .09) || h !== bq.to : bq.h >= 0 && h !== bq.h; } const v = c.ev[db.be[f]], rem = (c.s + v[2] - f) / 30 / rt, to = (v[3] === 'R' ? 1 : 0) ^ (m ? 1 : 0), fr = (v[1] === 'R' ? 1 : 0) ^ (m ? 1 : 0); return bq.fly ? to !== bq.to || (lax ? rem < bq.T - .12 : Math.abs(rem - bq.T) > .07) : rem < (lax ? .16 : .22) || bq.h >= 0 && fr !== bq.h; });   // 運球：換過去的那一格，球要在同一隻手上（或同樣在半空中、差不多時間會回到手上），球才不會突然跳
+    // 反過來：想走、目前這格接下來卻都站著，而且身體已經落後目標 0.1 公尺以上（等於在原地等）超過 0.18 秒（要快跑時 0.08 秒）：不再等「更合適」的，
+    // 直接在會走的格子裡挑一個真的往那個方向去、姿勢又最接近的。不然慢慢走、往斜的方向走時，站著的格子分數一直比較好，人就卡在原地
+    const gs = Math.hypot(g.vx, g.vz), lagging = !still && !force && MM.wake && gs > .8 && !this.lock && Math.hypot(this.sim.x - this.root.x, this.sim.z - this.root.z) > .1 && !(this.pushT > 0) && (cm[me] || this.astray(me, mm, g.vx / gs, g.vz / gs));
+    if (!lagging) this.waitT = null; else if (this.waitT == null) this.waitT = this.t; else if (this.t - this.waitT > (gs > 2.2 ? MM.wake * .45 : MM.wake)) {   // 要快跑的時候少等一點
+     
+      const cy = Math.cos(this.root.yaw), sy = Math.sin(this.root.yaw), ux = g.vx / gs, uz = g.vz / gs, D = this._wd || (this._wd = {}), away = id2 => { const m = id2 >= N, f = m ? id2 - N : id2; if (cm[f]) return true; if (clash && clash(m, f, true)) return true; db.rootDelta(f, Math.min(f + 14, db.clips[db.cid[f]].e - 1), m, D); const d = (cy * D.x + sy * D.z) * ux + (-sy * D.x + cy * D.z) * uz; return d < .1 || d < .7 * Math.hypot(D.x, D.z); };
+      const [w, wc] = db.search(S, Q, 1e9, away); if (w >= 0) { const d = S.id[w]; if (MM.dbg) this.why = ['該走了', c.n, 0, +wc.toFixed(1)]; this.waitT = null; this.swT = this.t; this.outT = null; this.jump(d % N, d >= N); return; }
+    }
     const calmSkip = (end || this.fresh) && !still ? null : id2 => { const m = id2 >= N, f = m ? id2 - N : id2; return still && !cm[f] || !end && !this.fresh && m === mm && Math.abs(f - me) < 9; }; let [k, cost] = db.search(S, Q, base, !clash ? calmSkip : id2 => clash(id2 >= N, id2 % N) || !!calmSkip && calmSkip(id2)); if (clash && k < 0 && end) { [k, cost] = db.search(S, Q, base, id2 => clash(id2 >= N, id2 % N, true) || !!calmSkip && calmSkip(id2)); if (k < 0) [k, cost] = db.search(S, Q, base, calmSkip); }   // 找不到球剛好對得上的：先放寬時間（球可以快一點慢一點），真的沒有才不管球 this.cost = cost;
     // 要站定了卻還在播會走的片段、又找不到更合適的：不等它播完（也不接到另一段會走的），直接換到站著的片段——球對不上手就放寬，真的沒有才不管球。
     // 不然搖桿放開後人還會被動作帶著一直往前走（站著運球時最明顯：一路走到禁區、頂著防守者擠）
     if (k < 0 && still && !cm[me] && (end || age > .3)) { const calmOnly = id2 => !cm[id2 % N]; let r2 = clash ? db.search(S, Q, 1e9, id2 => clash(id2 >= N, id2 % N, true) || calmOnly(id2)) : db.search(S, Q, 1e9, calmOnly); if (r2[0] < 0 && clash) r2 = db.search(S, Q, 1e9, calmOnly); if (r2[0] >= 0) { const d = S.id[r2[0]]; if (MM.dbg) this.why = ['要站定', c.n, 0, +r2[1].toFixed(1)]; this.swT = this.t; this.outT = null; this.jump(d % N, d >= N); return; } }
     if (k < 0 && still && end) { this.f = Math.min(this.f, c.e - 2); const r2 = db.search(S, Q, 1e9); if (r2[0] >= 0) { const d = S.id[r2[0]]; this.swT = this.t; this.jump(d % N, d >= N); } return; }
     if (k >= 0) { const d = S.id[k]; if (MM.dbg) this.why = [this.fresh ? '剛開始' : end ? '片段播完' : at == null ? '換狀態' : '更合適', c.n, +(base).toFixed(1), +cost.toFixed(1)]; this.swT = this.t; this.outT = null; this.jump(d % N, d >= N); } else if (end) this.f = Math.min(this.f, c.e - 2);
+  }
+  // 目前這段接下來 0.7 秒（22 格）會把人帶到哪：往目標方向走不到 0.25 公尺、或大半是往旁邊走，就算走錯了。原地轉身再跨步出去的片段看得到後半段的跨步，不會被誤判
+  astray(f, m, ux, uz) {
+    const db = this.db, D = this._wd || (this._wd = {}), cy = Math.cos(this.root.yaw), sy = Math.sin(this.root.yaw); db.rootDelta(f, Math.min(f + 22, db.clips[db.cid[f]].e - 1), m, D);
+    const d = (cy * D.x + sy * D.z) * ux + (-sy * D.x + cy * D.z) * uz; return d < .25 || d < .5 * Math.hypot(D.x, D.z);
   }
   // 運球招式：type＝x 體前換手、l 胯下、b 背後、s 轉身；hand＝目前運球手（0 左 1 右）
   move(type, hand) { const S = this.sets.mv[type][hand]; if (!S || !S.n) return false; const q = this.query(S), [k] = this.db.search(S, q, 1e9); if (k < 0) return false; const N = this.db.N, d = S.id[k], f = d % N, c = this.db.clips[this.db.cid[f]], v = c.ev.find(e => c.s + e[0] > f && e[1] !== e[3]); this.jump(f, d >= N); this.lock = { to: Math.min(c.s + (v ? v[2] : 20) + 5, c.e - 3), c, spin: type === 's' }; this.srch = .1; return v ? (c.s + v[2] - f) / 30 : .5; }
@@ -74,6 +87,15 @@ export class Animator {
     if (this.fresh) this.dvx = this.dvz = 0; else { this.clipVel(f, mir, this.act || o ? 1 : this.rate * this.stride, V2); this.dvx = this.vx - V2[0]; this.dvz = this.vz - V2[1]; }   // 身體有慣性：速度差慢慢追上
     this.fresh = false; this.f = f; this.mir = mir; if (o) this.rate = 1; this.ref = null;
   }
+  // 起步的急迫程度（0～MM.hurry）：身體已經落後該到的位置一截、片段往目標方向的速度又不夠，表示正在原地轉身或還在起步。錄到的轉身是一般人慢慢轉的節奏（約 0.6 秒），
+  // 球員要走的時候照比例播快，同樣的腳步大約 0.4 秒完成。i～j＝片段最近幾格，看它往目標方向走多快。運球時球的節拍跟著片段走，不加快
+  hurry(i, j, k) {
+    const g = this.goal, gs = Math.hypot(g.vx, g.vz); if (!MM.hurry || gs < 1.2 || this.lock || this.pvOn || this.pushT > 0 || this.set === this.sets.dribL || this.set === this.sets.dribR) return 0;
+    const lag = Math.hypot(this.sim.x - this.root.x, this.sim.z - this.root.z); if (lag < .08) return 0;
+    const D = this._wd || (this._wd = {}), c = Math.cos(this.root.yaw), n = Math.sin(this.root.yaw); this.db.rootDelta(i, j, this.mir, D);
+    const v = ((c * D.x + n * D.z) * g.vx + (-n * D.x + c * D.z) * g.vz) / gs * 30 / Math.max(1, j - i) * k;
+    return MM.hurry * smooth(.08, .14, lag) * smooth(.3, 1.6, Math.min(gs, 3.2) - v);
+  }
   update(dt) {
     const { db, a, b } = this, k = this.k, g = this.goal, s = this.sim, r = this.root; this.t += dt; if (!this.act) this.stepSim(s, dt);
     if (this.pushT > 0) this.pushT -= dt;
@@ -83,7 +105,7 @@ export class Animator {
     if (!this.act && !this.lock && (this.want || this.fresh || this.srch <= 0 || this.f > c.e - 3 || gch > 1.4)) { this.trySearch(this.want || this.fresh); this.srch = .1; this.want = false; this.lg = [g.vx, g.vz]; }
     // 播放速度：讓片段速度貼近目標速度（小範圍），不夠的用步幅補
     const c2 = db.clips[db.cid[this.f | 0]], f0 = this.f, fA = Math.min(f0 + 4, c2.e - 1), fB = Math.max(c2.s, fA - 6); const X = db.X, C = db.C, rx = f => X[f*C+69] / 2000, rz = f => X[f*C+70] / 2000, iA = Math.round(fA), iB = Math.round(fB); const cv = Math.hypot(rx(iA) - rx(iB), rz(iA) - rz(iB)) * 30 / Math.max(1, iA - iB) * k, tv = Math.hypot(s.vx, s.vz);
-    if (!this.act) { const bk = this.brk && cv > .8, sy = this.stay && !bk && tv < .3 && cv > .1, ratio = sy ? clamp(tv / cv, .15, 1) : bk ? clamp(tv / cv, .45, 1) : cv > .8 && tv > .8 ? clamp(tv / cv, .72, 1.4) : 1, wr = clamp(Math.sqrt(ratio), .88, 1.15); this.rate = lerp(wr, this.rate, damp(MM.rh, dt)); this.stride = lerp(clamp(ratio / wr, sy ? .15 : bk ? .5 : .84, 1.22), this.stride, damp(bk || sy ? .09 : MM.rh, dt)); }   // 拿著球要停下來（不能帶球走）：步子踩小、急煞，兩步內停住
+    if (!this.act) { const bk = this.brk && cv > .8, sy = this.stay && !bk && tv < .3 && cv > .1, ratio = sy ? clamp(tv / cv, .15, 1) : bk ? clamp(tv / cv, .45, 1) : cv > .8 && tv > .8 ? clamp(tv / cv, .72, 1.4) : 1, wr = clamp(Math.sqrt(ratio), .88, 1.15), hu = bk || sy ? 0 : this.hurry(iB, iA, k); this.rate = lerp(wr * (1 + hu), this.rate, damp(hu > .02 ? .07 : MM.rh, dt)); this.stride = lerp(clamp(ratio / wr, sy ? .15 : bk ? .5 : .84, 1.22), this.stride, damp(bk || sy ? .09 : MM.rh, dt)); }   // 拿著球要停下來（不能帶球走）：步子踩小、急煞，兩步內停住
     // 站著運球（搖桿放開）：片段裡慢慢往前挪的小碎步也照比例縮小，腳在原地踩，人不會自己一直往前走（不然放開搖桿後還會被動作帶著走一兩公尺、頂著防守者往籃下擠）
     if (this.act) { this.actStep(dt); if (this.act) this.rate = this.act.r; }
     const f1 = Math.min(this.f + dt * 30 * this.rate, c2.e - 1.001); db.sample(f0, this.mir, this.p0); db.sample(f1, this.mir, a); this.f = f1; const AS = this.act, st = this.st = AS && AS.s0 ? 1 + (AS.s0 - 1) * Math.exp(-AS.t / .18) : AS && AS.scale ? AS.scale : this.stride;
