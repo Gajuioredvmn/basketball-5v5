@@ -1745,12 +1745,13 @@ function scored(s) {
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
 }
-function relaxAfterScore(){
+function relaxAfterScore(shooter=ball.shot?.shooter){
   // A scored shot can no longer be contested. Fade only the matching
   // shooting overlay, leaving a live rim grip or new gesture untouched.
   for(const p of players){
     if(!p.A)continue;
     p.A.scoreAge=0;
+    p.A.scoreHand=p===shooter ? (p.dunk?.hand??p.A.hand) : -1;
     p.contestT=0;p.contestOf=null;
     if(p.handsUp>0)p.handsUp=Math.min(p.handsUp,.18);
     const o=p.follow?.O;
@@ -1759,7 +1760,7 @@ function relaxAfterScore(){
   }
 }
 function celebrate(team, shooter, big, o = {}) {
-  relaxAfterScore();
+  relaxAfterScore(shooter);
   faceEvent('score', shooter, { team, big, ...o });
   if (shooter) { shooter.celebT = 1.8; if (big) emote(shooter, 'sig', 0.45); else if (Math.random() < 0.22) emote(shooter, 'fist', 0.5); } for (const q of teams[team]) if (q !== shooter && shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, 'clap', rand(0.4, 0.9)); for (const q of teams[1 - team]) if (shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3; benchReact(team, big); coachReact(team, big ? pick(['cFist', 'gPump', 'gPump2', 'gClap2']) : pick(['cClap', 'gClap', 'gThumb']), big ? 0.9 : 0.35); coachReact(1 - team, big ? pick(['cHead', 'cYell', 'gDrop', 'aThrow', 'gPalm']) : pick(['cYell', 'aChop', 'dThere']), big ? 0.7 : 0.25); if (team === 0) extras.cheer(big); photoFlash(big);
 }
@@ -2463,15 +2464,32 @@ const separation={};
 // support. Protect the ball handler, the pivot foot and the hanging player.
 function clearUniforms(dt){
   const n=players.length;
-  for(let k=0;k<3;k++){
+  // A correction between two players may push one of them straight
+  // back into a third. Identify just those groups, without adding
+  // another impulse or changing the response of isolated pairs.
+  let near=0,crowd=0;
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+    const a=players[i],b=players[j];
+    if(!solid(a)||!solid(b))continue;
+    const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z;
+    if(dx*dx+dz*dz>1.35*1.35)continue;
+    const pair=(1<<i)|(1<<j);
+    crowd|=near&pair;
+    near|=pair;
+  }
+  for(let k=0;k<(crowd?7:3);k++){
     let pending=false;
-    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+    const reverse=k>=3 && k%2;
+    for(let u=0;u<n;u++)for(let v=u+1;v<n;v++){
+      const i=reverse?n-1-u:u,j=reverse?n-1-v:v;
+      const cluster=crowd&((1<<i)|(1<<j));
+      if(k>=3&&!cluster)continue;
       const a=players[i],b=players[j];
       if(!solid(a)||!solid(b))continue;
       const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z,d2=dx*dx+dz*dz;
       if(d2>2.25)continue;
       const d=Math.sqrt(d2),nx=d>.0001?dx/d:1,nz=d>.0001?dz/d:0;
-      const gap=kitGap(b.A,a.A,separation,nx,nz);
+      const gap=kitGap(b.A,a.A,separation,nx,nz,cluster);
       if(gap<.0006)continue;
       const fixedA=a.A.an.pin||a.action==='hang',fixedB=b.A.an.pin||b.action==='hang';
       if(fixedA&&fixedB)continue;
@@ -2492,7 +2510,7 @@ function clearUniforms(dt){
           if(!b.A.an.act){mb.vx+=nx*(1-wa)*brake;mb.vz+=nz*(1-wa)*brake;}
         }
       }
-      const dist=Math.min(gap+.001,dt*(k===0?2.45:1.35));
+      const dist=Math.min(gap+.001,dt*(k===0?2.45:k<3?1.35:.85));
       const x=separation.x*dist,z=separation.z*dist;
       separateBody(a,-x*wa,-z*wa);
       separateBody(b,x*(1-wa),z*(1-wa));

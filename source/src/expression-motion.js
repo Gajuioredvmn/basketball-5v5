@@ -141,6 +141,31 @@ export function shapeHand(actor,h,dt){
     const outer=smooth(.38,1,Math.sin(t*2.11+seed));
     pose[6]+=.061*outer;pose[7]+=.137*outer;
     pose[10]+=.079*outer;pose[11]+=.174*outer;
+    // Spread on the backswing, then let the little and ring fingers
+    // settle first. A made basket has its own short unloading phase.
+    // Explicit signs, a live reach and the hand on the rim have priority.
+    const off=actor.looseArm===h;
+    const age=actor.scoreAge;
+    const rest=age!=null && !an.act && !actor.bl.on && !actor.reach[h] && !actor.receiveT && !actor.fold;
+    if(off || rest){
+      const d=actor.dunkPose,phase=off?d.t:age;
+      // Only the shooting hand completes the full release. A dropped
+      // off-ball arm keeps its gait rather than mirroring the shooter.
+      const shooting=actor.scoreHand===h;
+      const onset=.067+.042*Math.sin(seed);
+      const intensity=shooting?1:actor.scoreHand>=0?.43:.61*raised;
+      const w=off?d.balanceWeight:intensity*smooth(0,onset+.063,age)*(1-smooth(.64,1.16,age));
+      const fan=off?d.balanceOpen:1-smooth(onset,.46+onset,age);
+      for(let i=0;i<4;i++){
+        const release=smooth(onset+.035*(3-i),onset+.26+.035*(3-i),phase);
+        const curl=(.24+.082*i+.07*release)*(1-.69*fan);
+        pose[4+i]+=w*(curl-pose[4+i]);
+        pose[8+i]+=w*(.065+1.18*curl-pose[8+i]);
+      }
+      pose[1]+=w*(-.065-.23*fan-pose[1]);
+      pose[3]+=w*(.24-.17*fan-pose[3]);
+      pose[12]+=w*(.029+.087*fan-pose[12]);
+    }
   }else if(name==='open'&&!grip){
     for(let i=0;i<4;i++){
       const u=.05+.03*Math.sin(t*4.2+seed-i*.33);

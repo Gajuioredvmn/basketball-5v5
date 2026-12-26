@@ -14,12 +14,13 @@ function scored(s) {
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
 }
-function relaxAfterScore(){
+function relaxAfterScore(shooter=ball.shot?.shooter){
   // A scored shot can no longer be contested. Fade only the matching
   // shooting overlay, leaving a live rim grip or new gesture untouched.
   for(const p of players){
     if(!p.A)continue;
     p.A.scoreAge=0;
+    p.A.scoreHand=p===shooter ? (p.dunk?.hand??p.A.hand) : -1;
     p.contestT=0;p.contestOf=null;
     if(p.handsUp>0)p.handsUp=Math.min(p.handsUp,.18);
     const o=p.follow?.O;
@@ -28,7 +29,7 @@ function relaxAfterScore(){
   }
 }
 function celebrate(team, shooter, big, o = {}) {
-  relaxAfterScore();
+  relaxAfterScore(shooter);
   faceEvent('score', shooter, { team, big, ...o });
   if (shooter) { shooter.celebT = 1.8; if (big) emote(shooter, 'sig', 0.45); else if (Math.random() < 0.22) emote(shooter, 'fist', 0.5); } for (const q of teams[team]) if (q !== shooter && shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, 'clap', rand(0.4, 0.9)); for (const q of teams[1 - team]) if (shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3; benchReact(team, big); coachReact(team, big ? pick(['cFist', 'gPump', 'gPump2', 'gClap2']) : pick(['cClap', 'gClap', 'gThumb']), big ? 0.9 : 0.35); coachReact(1 - team, big ? pick(['cHead', 'cYell', 'gDrop', 'aThrow', 'gPalm']) : pick(['cYell', 'aChop', 'dThere']), big ? 0.7 : 0.25); if (team === 0) extras.cheer(big); photoFlash(big);
 }

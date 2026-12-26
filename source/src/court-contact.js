@@ -29,7 +29,7 @@ function check(a,b,parts,out,sign){
       // Reserve that travel at the two shorts only, never at the ball
       // hand or the defender's chest.
       const cuff=parts===kit && s[0]>=14 && t[0]>=14 ? out.cuff : 0;
-      const r=a.k*s[2]+b.k*t[2]+cuff;
+      const r=a.k*s[2]+b.k*t[2]+cuff+out.drape;
       const vx=B[w]-B[z],vy=B[w+1]-B[z+1],vz=B[w+2]-B[z+2];
       const dx=A[x]-B[z],dy=A[x+1]-B[z+1],dz=A[x+2]-B[z+2];
       if(Math.abs(dx)>.001+r+Math.abs(ux)+Math.abs(vx) ||
@@ -53,7 +53,10 @@ function check(a,b,parts,out,sign){
     }
   }
 }
-export function kitGap(a,b,out,nx,nz){
+export function kitGap(a,b,out,nx,nz,crowd=false){
+  // In a double team both shoulders can pivot into a sleeve opening
+  // in one step. Leave room for the side panel to move independently.
+  out.drape=crowd?.014*Math.max(a.k,b.k):0;
   out.nx=nx;out.nz=nz;out.pen=0;
   // Cloth keeps moving during ordinary strides, too. Each thigh needs
   // room for the hanging side panel even outside a named action.
@@ -73,8 +76,9 @@ export function yieldArm(actor,h,dt){
   const v=state[h],arm=actor.body.P,elbow=h?36:24,w=elbow+3;
   if(actor.fr_ || actor.rim || actor.last[h][6]>.30){v.fill(0);return}
   const a=actor.an.sim;
-  let bx=0,by=0,bz=0,depth=0;
+  let bx=0,by=0,bz=0,weight=0,peak=0;
   if(actor.near)for(const other of actor.near){
+    let xBest=0,yBest=0,zBest=0,depth=0;
     const M=other.beforeContact || other.body.P,b=other.an.sim;
     const rx=a.vx-b.vx,rz=a.vz-b.vz;
     const lead=Math.min(.046,.19/(.01+Math.hypot(rx,rz)));
@@ -95,12 +99,27 @@ export function yieldArm(actor,h,dt){
         const extra=Math.max(.04,.22-d);
         const nx=ox+extra*(arm[0]-M[0]),nz=oz+extra*(arm[2]-M[2]);
         const m=Math.min(.23,depth*1.2)/Math.max(.025,Math.hypot(nx,oy,nz));
-        bx=nx*m;by=oy*m;bz=nz*m;
+        xBest=nx*m;yBest=oy*m;zBest=nz*m;
       }
     }
+    if(!depth)continue;
+    // Give each opponent one vote. If two normals cancel, bring
+    // the wrist up towards the same shoulder instead of flipping sides.
+    if(!weight){bx=xBest;by=yBest;bz=zBest}
+    else {
+      const share=depth/(weight+depth);
+      bx+=(xBest-bx)*share;by+=(yBest-by)*share;bz+=(zBest-bz)*share;
+    }
+    weight+=depth;peak=Math.max(peak,depth);
+  }
+  if(weight>peak){
+    const tuck=Math.min(.32,(weight-peak)*1.8);
+    bx+=(arm[elbow-3]-arm[w])*tuck;
+    by+=Math.max(.12,arm[elbow-2]-arm[w+1])*tuck;
+    bz+=(arm[elbow-1]-arm[w+2])*tuck;
   }
   const x=bx-v[0],y=by-v[1],z=bz-v[2];
-  const f=Math.min(1-Math.exp(-dt*(depth>0?32:14)),dt*2.6/(.00001+Math.hypot(x,y,z)));
+  const f=Math.min(1-Math.exp(-dt*(peak>0?32:14)),dt*2.6/(.00001+Math.hypot(x,y,z)));
   v[0]+=f*x;v[1]+=f*y;v[2]+=f*z;
   const l=Math.hypot(...v);
   if(l>.001)actor.armIK(h,arm[w]+v[0],arm[w+1]+v[1],arm[w+2]+v[2],Math.min(1,l/.018));

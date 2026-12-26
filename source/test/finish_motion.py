@@ -13,13 +13,13 @@ SCRIPT="""sid=>{
      palm=new T.Quaternion().fromArray(D,4*(i+2)),
      fingers=new T.Vector3(h?-1:1,0,0).applyQuaternion(palm);
    const wrist=v(i+2).sub(v(i));
-   return {elbow:upper.angleTo(arm)*180/Math.PI,bend:arm.angleTo(fingers)*180/Math.PI,
+   return {fp:[...fp[h]],elbow:upper.angleTo(arm)*180/Math.PI,bend:arm.angleTo(fingers)*180/Math.PI,
      curl:[...fp[h].slice(4,8)],wrist:wrist.toArray(),q:palm.toArray()};
  }
  const rows=[],celebrations=[],score=[];
  const shot=drill(g,sid,'set',(p,q,k)=>{
     if(p.A.scoreAge==null)return;
-    score.push({k,age:p.A.scoreAge,follow:!!p.follow,bend:[angles(0).bend,angles(1).bend]});
+    score.push({k,hand:p.A.scoreHand,age:p.A.scoreAge,follow:!!p.follow,hands:[angles(0),angles(1)],bend:[angles(0).bend,angles(1).bend]});
  });
  const mark=drill(g,sid,'tom',(p,q,k)=>{
     if(!p.dunk||p.dunk.two)return;
@@ -63,11 +63,22 @@ def verify(r):
     for key in ('elbow','curl'):
         values=[v[key] if key=='elbow' else v[key][-1] for v in arms]
         assert max(values)-min(values)>(12 if key=='elbow' else .05),sid
+    # Fingers fan during the backswing, then recover independent of
+    # arm orientation. Catch rapid twists even with a straight wrist.
+    fan=[v['fp'][12] for v in arms]
+    assert max(fan)-min(fan)>.04,sid
     for a,b in zip(arms,arms[1:]):
         dot=sum(x*y for x,y in zip(a['q'],b['q']))
-        assert 2*math.degrees(math.acos(min(1,abs(dot))))<55,sid
+        assert 2*math.degrees(math.acos(min(1,abs(dot))))<25,sid
     assert r['score'] and all(not v['follow'] for v in r['score']),sid
     assert all(max(v['bend'])<33 for v in r['score'] if .3<v['age']<1.2),sid
+    hand=r['score'][0]['hand']
+    assert hand in (0,1),sid
+    near=[v['hands'][hand]['fp'] for v in r['score'] if .12<v['age']<.38]
+    late=[v['hands'][hand]['fp'] for v in r['score'] if .56<v['age']<.89]
+    assert max(f[12] for f in near)>min(f[12] for f in late)+.025,sid
+    for i in (4,7,8,11):
+        assert min(f[i] for f in near)+.08<max(f[i] for f in late),sid
     assert len(r['celebrations'])>30,sid
     raised=[v for pair in r['celebrations'][14:-15] for v in pair if v['wrist'][1]>0]
     assert all(v['bend']<44 for v in raised),sid
