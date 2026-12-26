@@ -59,10 +59,9 @@ function update(dt) {
 const DYN = { t: 0, n: 0, wait: 3, prev: 0, bad: 0, off: MANUAL || params.has('pr') };
 function dynRes(raw) {
   if (DYN.off || S.phase === 'title' || S.paused || document.hidden || raw > 0.3) { DYN.t = DYN.n = 0; return; }
-  DYN.t += raw; DYN.n++; if (DYN.t < 1.5) return; const fps = DYN.n / DYN.t; DYN.t = DYN.n = 0; if (DYN.wait-- > 0) return;
-  if (fps >= 51) { DYN.prev = 0; DYN.bad = 0; return; }
-  if (DYN.prev && fps < DYN.prev * 1.05) { if (++DYN.bad >= 2) { DYN.off = true; if (Math.abs(fps - 30) < 1.6) { resK = 1; applyQuality(); } return; } } else DYN.bad = 0;
-  DYN.prev = fps; if (resK > 0.6) { resK = Math.max(0.6, resK - (fps < 38 ? 0.2 : 0.12)); applyQuality(); DYN.wait = 1; } else { DYN.off = true; stage.quality('mid'); }
+  DYN.t += raw; DYN.n++; if (DYN.t < 1.5) return; const fps = DYN.n / DYN.t; DYN.t = DYN.n = 0;
+  const next=nextScale(DYN,SET.quality,resK,fps);
+  if(next!==resK){resK=next;applyQuality()}
 }
 let last = performance.now(), hudT = 0;
 function advance(dt) { const n = Math.max(1, Math.ceil(dt / 0.0225)); for (let i = 0; i < n; i++) update(dt / n); }

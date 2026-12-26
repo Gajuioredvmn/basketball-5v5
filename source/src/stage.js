@@ -58,7 +58,14 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   float sx = sign(P.x); vec2 bg = vec2(-P.y * sx / 7.2 + .5, (q.x - ${F(HX + .42)}) / 1.5); if (bg.x > 0. && bg.x < 1. && bg.y > 0. && bg.y < 1.) { vec2 u = vec2((bg.x + (sx > 0. ? 0. : 1.)) * .5, .25 + .125 - bg.y * .125); a = max(a, textureGrad(uDecal, u, vec2(-dx_.y * sx / 14.4, -dx_.x * sx / 12.), vec2(-dy_.y * sx / 14.4, -dy_.x * sx / 12.)).a); }
   col = mix(col, vec3(.72), a); col = mix(col, vec3(.74, .735, .72), line); float paint = max(max(keyA, cenA), out1); gRough = mix(.30, .26, paint) + grain.g * .03; diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gRough, .1, 1.);')
-      .replace('#include <opaque_fragment>', `{ vec3 Vd = normalize(vViewPosition); float cs = clamp(dot(Vd, normalize(vNormal)), 0., 1.), fr = .055 + .85 * pow(1. - cs, 3.6); vec2 ru = vR.xy / vR.w; vec3 rf = vec3(0.); rf += textureLod(uRefl, ru, .7).rgb * .34; rf += textureLod(uRefl, ru + vec2(0., uReflPx.y * 5.), 2.).rgb * .24; rf += textureLod(uRefl, ru - vec2(0., uReflPx.y * 5.), 2.).rgb * .24; rf += textureLod(uRefl, ru + vec2(uReflPx.x * 2.5, 0.), 2.).rgb * .09; rf += textureLod(uRefl, ru - vec2(uReflPx.x * 2.5, 0.), 2.).rgb * .09; outgoingLight = outgoingLight * (1. - fr * .55 * uReflK) + rf * fr * uReflK; }
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  // Directional arena lights are effectively point-sized in the BRDF.
+  // Compress only their specular peaks, preserving the painted lines,
+  // wood grain, player reflections and the colour of the light.
+  vec3 glint = reflectedLight.directSpecular;
+  float peak = max(max(glint.r, glint.g), glint.b);
+  reflectedLight.directSpecular = glint / (1. + 7.5 * peak);`)
+      .replace('#include <opaque_fragment>', `{ vec3 Vd = normalize(vViewPosition); float cs = clamp(dot(Vd, normalize(vNormal)), 0., 1.), fr = .045 + .72 * pow(1. - cs, 3.8); vec2 ru = vR.xy / vR.w; vec3 rf = vec3(0.); rf += textureLod(uRefl, ru, .7).rgb * .34; rf += textureLod(uRefl, ru + vec2(0., uReflPx.y * 5.), 2.).rgb * .24; rf += textureLod(uRefl, ru - vec2(0., uReflPx.y * 5.), 2.).rgb * .24; rf += textureLod(uRefl, ru + vec2(uReflPx.x * 2.5, 0.), 2.).rgb * .09; rf += textureLod(uRefl, ru - vec2(uReflPx.x * 2.5, 0.), 2.).rgb * .09; outgoingLight = outgoingLight * (1. - fr * .55 * uReflK) + rf * fr * uReflK; }
 #include <opaque_fragment>`); };
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(FXX * 2, FZZ * 2).rotateX(-Math.PI / 2), m); fl.receiveShadow = true; scene.add(fl);
   const dark = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: .85, envMapIntensity: .3 }); for (const [w, d, x, z] of [[90, 14, 0, FZZ + 7], [90, 14, 0, -FZZ - 7], [14, FZZ * 2, FXX + 7, 0], [14, FZZ * 2, -FXX - 7, 0]]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), dark); o.position.set(x, -.004, z); o.receiveShadow = true; scene.add(o); }
@@ -163,7 +170,7 @@ export function buildStage({ scene, renderer, tex, quality }) {
   const U = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, uBlur: { value: 0 }, leds: [], pad: new THREE.MeshStandardMaterial({ color: 0x14244d, roughness: .62 }) }, FU = {}; scene.background = new THREE.Color(0x040507);
   const floor = buildFloor(scene, tex['st_maple.webp'], FU); buildStands(scene, U, tex['st_crowd.webp']); buildSides(scene, U, tex['st_crowd.webp']); buildRoof(scene, U); const hoops = [buildHoop(-1, U), buildHoop(1, U)]; hoops.forEach(h => scene.add(h.g)); const jumbo = buildJumbo(scene), env = envMap(renderer);
   // 燈光
-  const hemi = new THREE.HemisphereLight(0xfff6ea, 0xa9805a, .62), key = new THREE.DirectionalLight(0xfff1de, 2.35), back = new THREE.DirectionalLight(0xe4ecff, 1.15), side = new THREE.DirectionalLight(0xfff0dc, .5); scene.add(hemi, key, key.target, back, back.target, side, side.target); key.castShadow = true; Object.assign(key.shadow.camera, { left: -13, right: 13, top: 11.5, bottom: -10.5, near: 4, far: 40 }); key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0005; key.shadow.normalBias = .018; key.shadow.radius = 3.2; key.shadow.intensity = .72; back.position.set(-5, 13, -13); side.position.set(-14, 9, 6); scene.environmentIntensity = .62;
+  const hemi = new THREE.HemisphereLight(0xfff6ea, 0xa9805a, .46), key = new THREE.DirectionalLight(0xfff3e1, 2.93), back = new THREE.DirectionalLight(0xd6e6ff, 1.61), side = new THREE.DirectionalLight(0xffead8, .39); scene.add(hemi, key, key.target, back, back.target, side, side.target); key.castShadow = true; Object.assign(key.shadow.camera, { left: -13, right: 13, top: 11.5, bottom: -10.5, near: 4, far: 40 }); key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0005; key.shadow.normalBias = .018; key.shadow.radius = 2.05; key.shadow.intensity = .79; back.position.set(-5, 13, -13); side.position.set(-14, 9, 6); scene.environmentIntensity = .48;
   // 腳下接觸陰影
   const bt = canvasTex(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(.35, 'rgba(0,0,0,.62)'); r.addColorStop(.7, 'rgba(0,0,0,.18)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }, false), NB_ = 120, ba = new Float32Array(NB_), bg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); bg.setAttribute('aA', new THREE.InstancedBufferAttribute(ba, 1).setUsage(THREE.DynamicDrawUsage)); const bm = new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, color: 0x120a04 }); bm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aA; varying float vA;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = aA;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vA;').replace('#include <opaque_fragment>', 'diffuseColor.a *= vA;\n#include <opaque_fragment>'); }; const blobs = new THREE.InstancedMesh(bg, bm, NB_); blobs.frustumCulled = false; blobs.position.y = .006; blobs.renderOrder = 1; blobs.count = 0; scene.add(blobs); const o = new THREE.Object3D(), shade = new Shade(scene);
   // 倒影用有範圍限制的 RGBA8，避免半浮點亮度在縮小取樣時出現整塊黑白雜訊。
@@ -180,12 +187,15 @@ export function buildStage({ scene, renderer, tex, quality }) {
     update(dt, I) {
       // Bias the existing crowd mipmaps without an extra render pass.
       const fade = I.crowdFade || 0;
-      U.uBlur.value = 1.45 * fade;
-      U.crowdTint.setRGB(1 - .42 * fade, .97 - .34 * fade, .93 - .24 * fade);
+      U.uBlur.value = S.lineup ? .84 : 1.12 * fade;
+      // Keep the stands below court luminance. A small cool shift
+      // separates the warm floor and uniforms without blurring either.
+      const stands = S.lineup ? .58 : .74;
+      U.crowdTint.setRGB(stands*(1-.32*fade),stands*(1-.27*fade),stands*(1.025-.21*fade));
       U.uT.value += dt; S.hold = (S.hold || 0) - dt; if (S.hold < 0) cheerTo = Math.max(0, cheerTo - dt * .8); U.uCheer.value += (cheerTo - U.uCheer.value) * Math.min(1, dt * (cheerTo > U.uCheer.value ? 5 : 1.6)); for (const t of U.leds) t.offset.x = (t.offset.x + dt * .02) % 1;
       ribT -= dt; if (ribT <= 0) { ribT = 9; const c = U.ribbon.g, W = 4096, hot = cheerTo > .5; c.fillStyle = tc[0]; c.fillRect(0, 0, W, 64); c.fillStyle = 'rgba(0,0,0,.35)'; for (let x = 0; x < W; x += 512) c.fillRect(x, 0, 256, 64); c.fillStyle = '#fff'; c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; const w = hot ? ['MAKE SOME NOISE', '加油！加油！'] : ['FORMOSA HOOPS', 'DEFENSE!', '全場 5v5', 'LET’S GO!']; for (let i = 0; i < 8; i++) c.fillText(w[i % w.length], i * 512 + 256, 34); U.ribbon.needsUpdate = true; } U.ribbon.offset.x = (U.ribbon.offset.x + dt * .008) % 1;
       hoops.forEach((h, i) => { const hang = I.hang && (I.basketX(I.hang.team) > 0 ? 1 : 0) === i, f = I.rimFlex[i], k = hang ? .10 + .055 * Math.sin((I.hang.actT || 0) * 9) * Math.exp(-(I.hang.actT || 0) * 2.2) + .05 * Math.max(0, 1 - (I.hang.actT || 0) * 5) : f * Math.sin(f * 40) * .17; h.rk = I.grip && I.grip.rim.x*h.s>0 ? I.grip.tilt||0 : (h.rk || 0) + (k - (h.rk || 0)) * Math.min(1, dt * 34); h.rim.rotation.z = h.s * h.rk; h.net.step(dt, I.ball, h.s * h.rk, I.near); h.net.draw(cordR(h.s)); });
-      const fx = I.focus; key.position.set(fx + 5.5, 21, 9.5); key.target.position.set(fx, 0, -.6); back.position.set(fx - 5, 13, -13); back.target.position.set(fx, 1, 0); side.position.set(fx - 14, 8, 7); side.target.position.set(fx, 1, 0);
+      const fx = I.focus; key.position.set(fx + 9.2, 17, 8.1); key.target.position.set(fx, 0, -.6); back.position.set(fx - 6, 9, -15); back.target.position.set(fx, 1, 0); side.position.set(fx - 14, 8, 7); side.target.position.set(fx, 1, 0);
       let n = 0;
       for (const B of S.bodies) {
         const {P,c}=B, k=c.k;
@@ -202,13 +212,13 @@ export function buildStage({ scene, renderer, tex, quality }) {
             o.position.set(P[a]+dx*u,0,P[a+2]+dz*u);
             o.scale.set(((j ? .21 : .19)+h*.75)*k,1,((j ? .32 : .29)+h*.7)*k);
             o.updateMatrix();blobs.setMatrixAt(n,o.matrix);
-            ba[n++]=.62*(1-h/.24)**2;
+            ba[n++]=.76*(1-h/.24)**2;
           }
         }
         const rise=Math.max(0,P[1]-k);
         o.position.set(P[0],0,P[2]);o.rotation.y=0;
         o.scale.setScalar(1.25*k*(1+rise*.5));o.updateMatrix();
-        blobs.setMatrixAt(n,o.matrix);ba[n++]=.20/(1+rise*1.6);
+        blobs.setMatrixAt(n,o.matrix);ba[n++]=.24/(1+rise*1.6);
       }
       if(I.ball.pos.y>-1){
         const {x,y,z}=I.ball.pos, gap=Math.max(0,y-BALL_R);
