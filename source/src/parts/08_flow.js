@@ -43,7 +43,7 @@ function deadBall(next, t) {
   if (ball.holder) { const h = ball.holder; if (h.A.an.act && h.jy < 0.05 && ['shoot', 'ftshoot', 'pass', 'move', 'layup', 'fake', 'jab'].includes(h.action)) h.A.an.endAct(); if (S.rb) { h.drib = false; h.usedDrib = true; h.passTo = null; if (h.action === 'pass') h.action = null; if (h.A.bl.on) h.A.bl.m = 'hold'; ball.vel.set(0, 0, 0); } else { releaseBall(h, 'dead'); ball.vel.set(h.vel.x * 0.4, 0, h.vel.z * 0.4); } } if (!ball.holder) { ball.vel.y = Math.min(0, ball.vel.y); ball.state = 'dead'; } ball.shot = null; ball.pass = null; for (const p of players) { if (p.action === 'move') p.action = null; p.queue = null; p.appr = null; p.moveOn = 0; p.mv = null; p.sbk = null; p.post = null; p.oop = null; p.biteT = p.breakT = 0; }
 }
 function startInbound(n) {
-  if (S.rb && S.rb.ft) rbShift(n); if (!n.live && !S.rb) rbReady(n, n.cut); S.phase = 'inbound'; const tm = teams[n.team]; let thrower; if (n.kind === 'baseline') thrower = tm.slice().sort((a, b) => (a.role >= 3 ? 0 : 3) + hyp(a.pos.x - ball.pos.x, a.pos.z - ball.pos.z) - ((b.role >= 3 ? 0 : 3) + hyp(b.pos.x - ball.pos.x, b.pos.z - ball.pos.z)))[0]; else { let bd = 1e9; for (const p of tm) { const d = hyp(p.pos.x - n.x, p.pos.z - n.z); if (d < bd && p.idx !== 0) { bd = d; thrower = p; } } } if (!thrower) thrower = tm[tm.length > 1 ? 1 : 0];
+  if (S.rb && S.rb.ft) rbShift(n); if (!n.live && !S.rb) rbReady(n, n.cut); S.phase = 'inbound'; const tm = teams[n.team]; let thrower; if (n.kind === 'baseline') { const gx = n.live ? ball.pos.x : n.x, gz = n.live ? ball.pos.z : n.z, cost = p => (p.role >= 3 ? 0 : 3) + hyp(p.pos.x - gx, p.pos.z - gz); thrower = tm.slice().sort((a, b) => cost(a) - cost(b))[0]; }   /* 進球後：離球近的去撿；裁判遞球的：離發球點近的去發 */ else { let bd = 1e9; for (const p of tm) { const d = hyp(p.pos.x - n.x, p.pos.z - n.z); if (d < bd && p.idx !== 0) { bd = d; thrower = p; } } } if (!thrower) thrower = tm[tm.length > 1 ? 1 : 0];
   const receiver = thrower.idx === 0 ? tm[1] : tm[0], spot = V3(n.x, 0, n.z), inward = V3(-Math.sign(n.x) * (Math.abs(n.x) > HX ? 1 : 0), 0, -Math.sign(n.z) * (Math.abs(n.z) > HZ ? 1 : 0)).normalize(); if (!S.rb) { ball.state = 'dead'; ball.holder = null; } ball.shot = null;
   if (!n.live && !S.rb) { ball.vel.set(0, 0, 0); ball.pos.set(n.x + inward.x * 0.1, BALL_R, n.z + inward.z * 0.1); CAM.cut = true; }
   S.ib = { thrower, receiver, spot, inward, t: 0, step: S.rb ? 'ref' : 'fetch', kind: n.kind, team: n.team }; const keep = n.keepClock && S.poss === n.team; if (S.poss !== n.team || !keep) S.shotClock = n.keepClock ? Math.max(S.shotClock, 14) : 24;
@@ -53,7 +53,7 @@ function updateInbound(dt) {
   const ib = S.ib; ib.t += dt; const th = ib.thrower;
   if (ib.step === 'ref') { if (!S.rb && ib.step === 'ref') { ib.step = 'fetch'; ib.t = 0; } }
   else if (ib.step === 'fetch') {
-    const d = hyp(th.pos.x - ball.pos.x, th.pos.z - ball.pos.z); if (!th.action && ball.pos.y < 1.3 && d < 1.5 && ib.t > 0.15) startPickup(th, true); if (th.action === 'pickup' && th.act && th.A.an.f >= th.act.ev.grab - 0.3) ibTake(th); else if (ib.t > 5 && !th.action) { ball.pos.set(th.pos.x + Math.sin(th.facing) * 0.35, 0.9, th.pos.z + Math.cos(th.facing) * 0.35); ibTake(th); } else if (d < 0.9 && ball.pos.y > 0.7 && ball.pos.y < 1.7 && !th.action) ibTake(th);
+    const d = hyp(th.pos.x - ball.pos.x, th.pos.z - ball.pos.z); if (!th.action && ball.pos.y < 1.3 && d < 1.5 && ib.t > 0.15) startPickup(th, true); if (th.action === 'pickup' && th.act && th.A.an.f >= th.act.ev.grab - 0.3) ibTake(th); else if (ib.t > 5 && !th.action) { ball.pos.set(th.pos.x + Math.sin(th.facing) * 0.35, 0.9, th.pos.z + Math.cos(th.facing) * 0.35); ibTake(th); } else if (d < 0.9 && ball.pos.y > 0.55 && ball.pos.y < 1.8 && !th.action && handsOn(th, ib.nb = (ib.nb || 0) + dt)) ibTake(th);
   } else if (ib.step === 'wait' && ib.t > 5) { sfx.whistle(); pbpViolation('發球 5 秒'); S.stats[ib.team].tov++; ib.thrower.st.tov++; releaseBall(th, 'dead'); S.ib = null; deadBall({ team: 1 - ib.team, kind: ib.kind, x: ib.spot.x, z: ib.spot.z }, 1.3); return; }
   else if (ib.step === 'wait') {
     if (th.action) { ib.t = Math.min(ib.t, 0.1); return; } const at = hyp(th.pos.x - ib.spot.x, th.pos.z - ib.spot.z) < 0.55; if (!at && !ib.at && ib.t < 4) { ib.w = (ib.w || 0) + dt; if (ib.w < 4) ib.t = 0.05; return; } ib.at = true;
@@ -93,7 +93,21 @@ function updateHuddle(dt) {
   for (const p of players) { if (!p.huddle) continue; const c = (p.team === 0 ? -1 : 1) * 6.4; walkTo(p, p.huddle.x, Math.abs(p.huddle.x - p.pos.x) > 2.8 ? Math.max(p.huddle.z, -4.8) : p.huddle.z, hyp(p.huddle.x - p.pos.x, p.huddle.z - p.pos.z) > 3 ? 4.3 : 2.2, Math.atan2(c - p.pos.x, -(HZ + 0.6) - p.pos.z)); p.A.look = null; p.A.setMode('rest'); stepActor(p, dt); }
 }
 addEventListener('pointerdown', () => { if (S.phase === 'timeout' && S.showT > 0) { S.showT = 0; openSubPanel(true); document.body.classList.remove('tshow'); } }, true);
-function endTimeout() { cast(['to_end'], { pri: 4, ttl: 1.5 }); $('subp').classList.remove('show'); S.showT = 0; for (const p of [...roster[0], ...roster[1]]) p.huddle = null; autoSubs(); const r = S.toResume; S.toResume = null; if (r && r.ft) startFT(r.shooter, r.n, r.keep); else if (r === 'end') endQuarter(); else startInbound(r || { team: S.poss, kind: 'side', x: 0, z: -(HZ + 0.45) }); }
+// 暫停結束、轉播切回球場：兩隊已經站好等裁判遞球（發球的人在線外、控球後衛在前面接、其他人在自己的位置、防守的人各自顧著對位）。
+// 原本十個人從板凳前圍圈的地方走過來，發球點在對面邊線時要等四秒多，裁判等不及就把球丟到場內
+function setForInbound(n) {
+  const t = n.team, s = S.attack[t], front = inFront(t, n.x), base = n.kind === 'baseline', th = teams[t][base ? 4 : 2], ix = Math.abs(n.x) > HX ? -Math.sign(n.x) : 0, iz = Math.abs(n.z) > HZ ? -Math.sign(n.z) : 0;
+  const put = (p, x, z, fx, fz) => { p.fallen = false; p.action = null; if (p.A.an.act) p.A.an.endAct(); p.walkTo = null; p.jy = 0; setPos(p, x, z, Math.atan2(fx - x, fz - z)); };
+  teams[t].forEach((p, i) => {
+    let x, z; if (p === th) { x = n.x; z = n.z; }
+    else if (i === 0) { x = clamp(n.x + ix * 4.2 + (ix ? 0 : front ? -s * 1.2 : s * 0.8), 1 - HX, HX - 1); z = clamp(n.z + iz * 4.0 + (iz ? 0 : (n.z > 0 ? 1.6 : -1.6)), 1 - HZ, HZ - 1); }
+    else { const w = toWorld(t, SPOTS[i][0], SPOTS[i][1]); x = front ? w.x : lerp(w.x, n.x, 0.45); z = w.z; const dx = x - n.x, dz = z - n.z, d = hyp(dx, dz); if (d < 4) { x = clamp(n.x + dx / (d || 1) * 4, 1 - HX, HX - 1); z = clamp(n.z + dz / (d || 1) * 4, 1 - HZ, HZ - 1); } }
+    put(p, x, z, p === th ? x + ix : n.x, p === th ? z + iz : n.z);
+  });
+  const bx = basketX(t); teams[1 - t].forEach((q, i) => { const m = teams[t][i], thr = m === th, dx = thr ? ix : bx - m.pos.x, dz = thr ? iz : -m.pos.z, d = hyp(dx, dz) || 1, r = thr ? 1.5 : 1.5; put(q, m.pos.x + dx / d * r, m.pos.z + dz / d * r, m.pos.x, m.pos.z); });
+  settle('ready');
+}
+function endTimeout() { cast(['to_end'], { pri: 4, ttl: 1.5 }); $('subp').classList.remove('show'); S.showT = 0; for (const p of [...roster[0], ...roster[1]]) p.huddle = null; extras.clear(); /* 啦啦隊和吉祥物直接回底線外：畫面切回球場時不能還在球員中間 */ autoSubs(); const r = S.toResume; S.toResume = null; if (r && r.ft) startFT(r.shooter, r.n, r.keep); else if (r === 'end') endQuarter(); else { const n = { ...(r || { team: S.poss, kind: 'side', x: 0, z: -(HZ + 0.45) }), live: false, cut: true }; setForInbound(n); startInbound(n); } }
 let subSel = null;
 function openSubPanel(isTO) { const el = $('subp'); el.classList.add('show'); $('subTitle').textContent = isTO ? `暫停　剩 ${S.timeouts[0]} 次` : '陣容與換人'; $('subGo').textContent = isTO ? '回到比賽' : '關閉'; subSel = null; renderSubPanel(); }
 function renderSubPanel() {
@@ -131,7 +145,9 @@ function tipJump(c) { const n = c.team ? 'gt2' : 'gt1', off = db.by[n].i.off; ac
 function startQuarter() {
   placeTeams(); S.teamFouls = [0, 0]; S.pendingEnd = false; autoSubs(); if (S.quarter >= 5) { S.clock = Math.max(60, Math.round(S.qlen * 5 / 12)); startTipoff(true); cast(['ot'], { pri: 7.5, ttl: 2 }); return; }
   const team = S.quarter === 4 ? 1 - S.arrow : S.arrow; for (const p of players) { const dir = S.attack[p.team], sp = SPOTS[p.idx], w = toWorld(p.team, sp[0], sp[1]); setPos(p, p.team === team ? w.x * 0.3 : -dir * (3 + p.idx * 1.2), p.team === team ? w.z : (p.idx - 2) * 2.3, p.team === team ? Math.atan2(dir, 0) : Math.atan2(-dir, 0)); }
-  settle('ready'); S.clock = S.qlen; { const q = S.quarter; if (!(TK.d = null, talk('pq' + q, { pri: 3, gap: 60, wait: 0.2 }))) cast(['q' + q], { pri: 7, ttl: 2, flush: true }); } startInbound({ team, kind: 'baseline', x: -S.attack[team] * (HX + 0.45), z: 1.9, cut: true });
+  // 發底線球的長人直接站在線外、接球的控球後衛站在前面幾公尺：原本五個人都從中線附近開始，發球的人要走十八公尺，裁判等不及就把球丟到場內給他
+  { const dir = S.attack[team]; setPos(teams[team][4], -dir * (HX + 0.42), 1.9, Math.atan2(dir, 0)); setPos(teams[team][0], -dir * (HX - 4.4), 3.1, Math.atan2(-dir, -0.4)); }
+  extras.clear(); settle('ready'); S.clock = S.qlen; { const q = S.quarter; if (!(TK.d = null, talk('pq' + q, { pri: 3, gap: 60, wait: 0.2 }))) cast(['q' + q], { pri: 7, ttl: 2, flush: true }); } startInbound({ team, kind: 'baseline', x: -S.attack[team] * (HX + 0.45), z: 1.9, cut: true });
 }
 function endQuarter() {
   sfx.buzzer(); S.pendingEnd = false; S.pendingFT = null; S.phase = 'break'; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; ball.shot = null; const q = S.quarter, over = q >= 4 && S.score[0] !== S.score[1]; if (over) {

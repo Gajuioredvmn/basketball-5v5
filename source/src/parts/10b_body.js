@@ -7,14 +7,17 @@ function segGap(P, a, b, M, c, d) {
   _sg.x = rx + ux * s - vx * t; _sg.y = ry + uy * s - vy * t; _sg.z = rz + uz * s - vz * t; return _sg.d = Math.hypot(_sg.x, _sg.y, _sg.z);
 }
 const solid = q => q.A && !q.hidden && (!downed(q) || q.action === 'dive');
+let _side = null; const sideFolk = () => _side || (_side = [...dancers, mascot, ...coaches].filter(Boolean));   // 站在線外、會讓路的人
 // 移動前先看路：照目前的方向再走 0.85 秒會撞到誰，就提早往旁邊繞（腳步自己踩出來，不是被推著滑）
 function avoid(p, g) {
   const sp = hyp(g.vx, g.vz); if (sp < 0.5 || p.action || p.scripted) return; const nx = -g.vz / sp, nz = g.vx / sp, user = isUser(p), sc0 = S.screen[p.team], scr = sc0 && sc0.screener === p && sc0.stage === 'set' ? sc0 : null; /* 要去擋人的不用閃開他要擋的那個防守者（持球的隊友還是要繞開，不能把他撞開） */ let side = 0, brake = 1; p.avT = (p.avT || 0) - S.dt;
-  for (const q of players) {
+  const out = Math.abs(p.pos.x) > HX - 1.5 || Math.abs(p.pos.z) > HZ - 1.5, M = players.length, N = M + refs.length;   // 跑到線外附近：啦啦隊、吉祥物、教練也要繞開
+  for (let i = 0; i < (out ? N + sideFolk().length : N); i++) {
+    const q = i < M ? players[i] : i < N ? refs[i - M] : _side[i - N];   /* 場上的裁判也要繞開，裁判自己走路也會繞開球員 */
     if (q === p || !solid(q) || q.boxing === p || p.boxing === q || q.action === 'hang' || (scr && q === guardOf(scr.handler))) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, D = hyp(dx, dz); if (D > 3.4 || D < 1e-3) continue;
     const rx = g.vx - q.vel.x, rz = g.vz - q.vel.z, a = rx * rx + rz * rz; if (a < 0.2) continue; const t = clamp((dx * rx + dz * rz) / a, 0, 0.85); if (t <= 0) continue; const cx = dx - rx * t, cz = dz - rz * t, m = hyp(cx, cz), R = 0.37 * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0); if (m >= R) continue;
     const lat = cx * nx + cz * nz; let sd = lat > 0 ? -1 : 1; if (Math.abs(lat) < 0.16 && p.avT > 0) sd = p.avS; p.avS = sd; p.avT = 0.45; // 一旦決定從哪邊繞就不要反覆
-    const mine = guardOf(q) === p && ball.holder === q, k = (1 - m / R) * (1 - t / 0.9) * (user ? 0.45 : mine ? 0.35 : ball.holder === p ? 0.85 : 1.15); side += sd * k; if (D < R * 1.25 && (dx * g.vx + dz * g.vz) / (D * sp) > 0.75) brake = Math.min(brake, user ? 0.8 : 0.55);
+    const mine = ball.holder === q && q.team >= 0 && guardOf(q) === p, k = (1 - m / R) * (1 - t / 0.9) * (user ? 0.45 : mine ? 0.35 : ball.holder === p ? 0.85 : 1.15); side += sd * k; if (D < R * 1.25 && (dx * g.vx + dz * g.vz) / (D * sp) > 0.75) brake = Math.min(brake, user ? 0.8 : 0.55);
   }
   if (!side && brake === 1) return; side = clamp(side, -1.1, 1.1); const f = Math.max(0.15, 1 - Math.abs(side) * 0.55) * brake; g.vx = g.vx * f + nx * side * sp * 0.85; g.vz = g.vz * f + nz * side * sp * 0.85; const l = hyp(g.vx, g.vz); if (l > sp) { g.vx *= sp / l; g.vz *= sp / l; } g.tx = g.tz = null;
 }
@@ -54,6 +57,24 @@ function bodies(dt) {
     if (S.phase === 'live' && pen > 0.03 && cl > 1.2) { if (fa && !fb) shoved(b, nx, nz, 1.3 + cl * 0.3); else if (fb && !fa) shoved(a, -nx, -nz, 1.3 + cl * 0.3); if (cl > 3 && (a.bumpS || 0) < S.gameT) { a.bumpS = b.bumpS = S.gameT + 0.7; sfx.bump && sfx.bump(clamp(cl / 7, 0.2, 0.7)); } }
   }
   for (const p of players) { if (!p.A) continue; const N = p.A.near || (p.A.near = []); N.length = 0; if (!solid(p)) continue; for (const q of players) if (q !== p && solid(q) && hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1.5) N.push(q.A); }
+}
+// 裁判和球員（或另一位裁判）疊到：裁判讓開；正拿著球等著遞給發球的人時站得穩一點，兩個人各退一些
+// 啦啦隊、吉祥物、教練站在線外：球員衝出界時他們往後讓
+function sideBodies(dt) {
+  for (const p of players) {
+    if (!solid(p) || Math.abs(p.pos.x) < HX - 0.6 && Math.abs(p.pos.z) < HZ - 0.2) continue;
+    for (const d of sideFolk()) { if (!solid(d)) continue; const dx = d.pos.x - p.pos.x, dz = d.pos.z - p.pos.z, l = hyp(dx, dz), pen = 0.33 * (p.scale + d.scale) + (d === mascot ? 0.12 : 0) - l; if (pen <= 0) continue; const ov = Math.min(pen, (2.6 + Math.min(5, pen * 24)) * dt); separateBody(d, (l < 1e-3 ? 1 : dx / l) * ov, (l < 1e-3 ? 0 : dz / l) * ov); d.A.an.pushT = 0.12; }
+  }
+}
+function refBodies(dt) {
+  for (let i = 0; i < refs.length; i++) {
+    const r = refs[i]; if (!solid(r)) continue; const busy = S.rb && S.rb.r === r && S.rb.st === 'ref';
+    for (let j = 0; j < players.length + i; j++) {
+      const q = j < players.length ? players[j] : refs[j - players.length]; if (!solid(q)) continue; const dx = r.pos.x - q.pos.x, dz = r.pos.z - q.pos.z, d = hyp(dx, dz), pen = 0.33 * (r.scale + q.scale) - d; if (pen <= 0 || q.jy > 0.6) continue;
+      const nx = d < 1e-3 ? 1 : dx / d, nz = d < 1e-3 ? 0 : dz / d, cl = Math.max(0, q.vel.x * nx + q.vel.z * nz) + Math.max(0, -r.vel.x * nx - r.vel.z * nz), ov = Math.min(pen, (2.2 + Math.min(5, pen * 24) + cl * 0.35) * dt), w = q.team < 0 || busy && q !== ball.holder && !q.A.an.act ? 0.5 : 1;
+      separateBody(r, nx * ov * w, nz * ov * w); r.A.an.pushT = 0.12; if (w < 1) { separateBody(q, -nx * ov * (1 - w), -nz * ov * (1 - w)); q.A.an.pushT = 0.12; }
+    }
+  }
 }
 // 帶球撞人、阻擋犯規
 function contactFoul(a, b, nx, nz) {

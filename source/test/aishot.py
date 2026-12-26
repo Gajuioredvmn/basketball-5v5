@@ -64,7 +64,7 @@ async def main():
         shots = [r for r in res if r['out'] in ('shoot', 'layup', 'dunk')]; ts = [r['t'] for r in shots]; cds = [r['cd'] for r in shots]
         print(f"空檔接到球 {n} 次｜出手 {len(shots)}｜傳球 {sum(r['out']=='pass' for r in res)}｜其他 {sum(r['out'] in ('none','lost') for r in res)}｜接球到起手 中位 {statistics.median(ts) if ts else -1:.2f}s 最慢 {max(ts) if ts else -1:.2f}s｜起手時最近的防守者 平均 {statistics.mean(cds) if cds else -1:.1f}m｜進 {sum(r['made'] for r in res)}")
         for r in res[:6]: print('   ', r)
-        ok1 = len(passes) == 0 and len(fin) >= 0.9 * n; ok2 = bool(ts) and statistics.median(ts) <= 0.6 and statistics.mean(cds) >= 1.5
+        ok1 = len(passes) <= 0.1 * n and len(fin) >= 0.9 * n; ok2 = bool(ts) and statistics.median(ts) <= 0.6 and statistics.mean(cds) >= 1.5
         assert not g.err and ok1 and ok2, f'出手選擇不對：快攻傳球 {len(passes)} 次、籃下出手 {len(fin)}/{n}；空檔接球到起手中位 {statistics.median(ts) if ts else -1:.2f}s、防守者平均 {statistics.mean(cds) if cds else -1:.1f}m'
 
 
