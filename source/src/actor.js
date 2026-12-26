@@ -236,6 +236,11 @@ export class Actor {
     // 離球後到手指越過鐵圈前，雙手也有掌根掃過鐵圈的可能。
     const crossing=held ? this.fixU>.7 : d.t<.038;
     const passes=crossing || !d.two ? 12 : 4;
+    // Only skin near the tube matters, a few dozen of some thousand vertices.
+    // Scan everything once, then keep to that list. Every 12th vertex is a
+    // marker: when one has moved half the margin, scan everything again.
+    const NEAR=.06, scan=this.railScan ||= [0,1].map(()=>({list:[],n:0,at:[]}));
+    scan[0].n=scan[1].n=-1;
     for(let it=0;it<passes;it++){
       let moved=false;
       for(let h=0;h<2;h++){
@@ -246,7 +251,24 @@ export class Actor {
         const hand=S.hand[h];
         const surface=crossing ?
           (hand.contactHull ||= hand.forearm.concat(hand.surface)) : hand.forearm;
-        for(const i of surface){
+        const J=scan[h], at=J.at;
+        let far=J.n<0;
+        for(let v=0,o=0;v<surface.length && !far;v+=12,o+=3){
+          const i=surface[v],a=pos[i*3],b=pos[i*3+1],e=pos[i*3+2];
+          let x=0,y=0,z=0,w=0;
+          for(let j=i*4;j<i*4+4;j++){
+            const t=weights[j], m=joints[j]*16;
+            if(!t)continue;
+            x+=t*(M[m]*a+M[m+4]*b+M[m+8]*e+M[m+12]);
+            y+=t*(M[m+1]*a+M[m+5]*b+M[m+9]*e+M[m+13]);
+            z+=t*(M[m+2]*a+M[m+6]*b+M[m+10]*e+M[m+14]);w+=t;
+          }
+          far=len3(x/w-at[o],y/w-at[o+1],z/w-at[o+2])>NEAR*.5;
+        }
+        if(far)J.n=0;
+        const total=far?surface.length:J.n;
+        for(let v=0;v<total;v++){
+          const i=far?surface[v]:J.list[v];
           const a=pos[i*3], b=pos[i*3+1], e=pos[i*3+2];
           let x=0,y=0,z=0,w=0;
           for(let j=i*4;j<i*4+4;j++){
@@ -257,7 +279,10 @@ export class Actor {
             z+=t*(M[m+2]*a+M[m+6]*b+M[m+10]*e+M[m+14]);w+=t;
           }
           x/=w;y/=w;z/=w;
+          if(far && v%12===0){const o=v/4;at[o]=x;at[o+1]=y;at[o+2]=z;}
           const dy=(y-RIM_H)*c-(x-hinge)*n;
+          if(Math.abs(dy)>clearance+NEAR)continue;
+          if(far)J.list[J.n++]=i;
           if(Math.abs(dy)>clearance)continue;
           const dx=(x-hinge)*c+(y-RIM_H)*n+hinge-rx;
           const r=len2(dx,z);
