@@ -25,13 +25,25 @@ export class MoDB {
     }
     this.X = X; this.K = K; this.cid = cid; this.N = N + add;
   }
+  // The previous sample only supplies translation and heading for the
+  // root delta. The full pose (including contact bits) is still evaluated
+  // at the new time and at both ends of every motion transition.
+  sampleRoot(f, mir, o) {
+    const { C } = this, c = this.clips[this.cid[clamp(f | 0, 0, this.N - 1)]], i = clamp(Math.floor(f), c.s, c.e - 1), j = Math.min(i + 1, c.e - 1), t = clamp(f - i), a = i * C, b = j * C, sg = mir ? -1 : 1;
+    this.readRoot(a,b,t,sg,o);
+    return o;
+  }
+  readRoot(a,b,t,sg,o) {
+    const X=this.X;
+    const ra = X[a+71] / 10000, rb = X[b+71] / 10000; o.rx = (X[a+69] * (1-t) + X[b+69] * t) / 2000 * sg; o.rz = (X[a+70] * (1-t) + X[b+70] * t) / 2000; o.ry = (ra + wrap(rb - ra) * t) * sg;
+  }
   // 取樣：f 為小數幀，mir 為鏡像；輸出 22 個本地旋轉、骨盆相對根的位移、根的位置與方向
   sample(f, mir, o) {
     const { X, C } = this, c = this.clips[this.cid[clamp(f | 0, 0, this.N - 1)]], i = clamp(Math.floor(f), c.s, c.e - 1), j = Math.min(i + 1, c.e - 1), t = clamp(f - i), a = i * C, b = j * C, L = o.L, sg = mir ? -1 : 1;
     for (let k = 0; k < NB; k++) { const m = (mir ? MIRROR[k] : k) * 3, p = k * 4; let x = X[a+m] / 8192, y = X[a+m+1] / 8192, z = X[a+m+2] / 8192, w = Math.sqrt(Math.max(0, 1 - x*x - y*y - z*z)); const x2 = X[b+m] / 8192, y2 = X[b+m+1] / 8192, z2 = X[b+m+2] / 8192, w2 = Math.sqrt(Math.max(0, 1 - x2*x2 - y2*y2 - z2*z2)), s = x*x2 + y*y2 + z*z2 + w*w2 < 0 ? -t : t, u = 1 - t;
       x = x*u + x2*s; y = y*u + y2*s; z = z*u + z2*s; w = w*u + w2*s; const l = 1 / len4(x, y, z, w); L[p] = x*l; L[p+1] = y*l*sg; L[p+2] = z*l*sg; L[p+3] = w*l; }
     const h = 66; o.h[0] = (X[a+h] * (1-t) + X[b+h] * t) / 4000 * sg; o.h[1] = (X[a+h+1] * (1-t) + X[b+h+1] * t) / 4000; o.h[2] = (X[a+h+2] * (1-t) + X[b+h+2] * t) / 4000;
-    const ra = X[a+71] / 10000, rb = X[b+71] / 10000; o.rx = (X[a+69] * (1-t) + X[b+69] * t) / 2000 * sg; o.rz = (X[a+70] * (1-t) + X[b+70] * t) / 2000; o.ry = (ra + wrap(rb - ra) * t) * sg;
+    this.readRoot(a,b,t,sg,o);
     const kc = this.K[t < .5 ? i : j]; o.c0 = mir ? kc >> 1 & 1 : kc & 1; o.c1 = mir ? kc & 1 : kc >> 1 & 1; return o;
   }
   // 動作片段裡的球：根座標位置與左右手持球比重
