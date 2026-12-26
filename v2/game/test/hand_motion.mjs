@@ -6,7 +6,7 @@ import {shapeHand} from '../src/expression-motion.js';
 import {fittedPoses, fingerSpread} from '../src/hand-poses.js';
 import {B,qrot,qaxis} from '../src/skel.js';
 import {followPalm} from '../src/arm-motion.js';
-import {softenWrist} from '../src/finish-motion.js';
+import {releaseWeight,softenWrist} from '../src/wrist-control.js';
 
 // A half-turn target during the transfer must not turn the hand over
 // in a single tick. Flipping the quaternion sign is the same physical
@@ -56,6 +56,45 @@ for(const h of [0,1])for(const hz of [30,60,90,120,144,165,240]){
     assert.equal(softenWrist(a,h,history,dt,false),false);
     assert.deepEqual(D,saved);
   }
+}
+
+// The reach target and fix callback can outlive contact with the
+// rail. Their presence must not leave a hole in the wrist guard.
+for(const h of [0,1])for(const two of [false,true]){
+  const D=new Float64Array(88),history=new Float64Array(8);
+  const i=(h?B.RHand:B.LHand)*4,j=h*4,sg=h?-1:1;
+  const p={body:{P:new Float32Array(66),D},an:{act:{}},k:1,
+    last:[[],[]],bl:{on:false},rw:[0,0],reach:[],fix:()=>{},
+    dunkPose:{hand:h,two,g:[1,0],grip:true,releasedGrip:true}};
+  p.reach[h]={w:1};D[i-1]=history[j+3]=1;
+  qaxis(D,i,0,0,1,sg*Math.PI/2);
+  const rail=D.slice();
+  for(const t of [0,.05,.105]){
+    p.unhookAge=t;
+    assert.equal(releaseWeight(p,h),0);
+    assert.equal(releaseWeight(p,1-h),two?0:1);
+    assert.equal(softenWrist(p,h,history,1/60,false),false);
+    assert.deepEqual(D,rail);
+  }
+  for(const hz of [30,60,90,120,144,165,240]){
+    history.fill(0);history[j+3]=1;
+    for(let frame=1;frame<=hz;frame++){
+      p.unhookAge=frame/hz;
+      D.set(rail);
+      softenWrist(p,h,history,1/hz,false);
+      history.set(D.subarray(i,i+4),j);
+      if(p.unhookAge<.2)continue;
+      const v=new Float64Array(3);
+      qrot(v,0,D,i,sg,0,0);
+      assert(v[0]*sg>Math.cos(22*Math.PI/180),'release gap '+hz);
+    }
+  }
+  p.dunkPose=null;p.fix=null;p.an.act=null;p.reach[h]=null;
+  D.set(rail);
+  assert(softenWrist(p,h,history,1/60,false));
+  const v=new Float64Array(3);
+  qrot(v,0,D,i,sg,0,0);
+  assert(v[0]*sg>Math.cos(30*Math.PI/180),'unowned wrist');
 }
 
 const roster=['c1','c2','k1','k2'];

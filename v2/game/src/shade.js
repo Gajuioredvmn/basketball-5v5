@@ -24,7 +24,7 @@ void main(){ for (int i = 0; i < ${NJ}; i++) q[i] = texelFetch(uJ, ivec2(i, vI.x
   update(bodies) {
     const { data, L, o, id, mesh } = this; let c = 0, n = 0;
     for (const b of bodies) {
-      if (c >= this.max) break; if (!(b.m0.visible || b.m1.visible) || !b.group.visible) continue; const P = b.P, k = b.c.k, r0 = c * NJ * 4; if (P[1] < .6 * k) { let up = 0; for (const j of [B.LFoot, B.RFoot]) up = Math.max(up, P[j*3+1]); if (up < .3 && P[1] > .3) continue; }   // 坐在椅子上的人不用
+      if (c >= this.max) break; if (!b.shown || !b.group.visible) continue; const P = b.P, k = b.c.k, r0 = c * NJ * 4; if (P[1] < .6 * k) { let up = 0; for (const j of [B.LFoot, B.RFoot]) up = Math.max(up, P[j*3+1]); if (up < .3 && P[1] > .3) continue; }   // 坐在椅子上的人不用
       for (let i = 0; i < NJ; i++) { const j = J[i][0] * 3, q = r0 + i * 4; data[q] = P[j]; data[q+1] = P[j+1] + (i === 2 ? .07 * k : 0); data[q+2] = P[j+2]; data[q+3] = J[i][1] * k; }
       for (let h = 0; h < this.n; h++) { const l = L[h], sx = -l.x / l.y, sz = -l.z / l.y, sl = Math.hypot(sx, sz), ux = sx / sl, uz = sz / sl; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
         for (let i = 0; i < NJ; i++) { const q = r0 + i * 4, y = data[q+1], x = data[q] + sx * y, z = data[q+2] + sz * y, rr = data[q+3] + .135 * y * 1.15 + .03, u = x * ux + z * uz, v = -x * uz + z * ux; a0 = Math.min(a0, u - rr); a1 = Math.max(a1, u + rr); b0 = Math.min(b0, v - rr); b1 = Math.max(b1, v + rr); }

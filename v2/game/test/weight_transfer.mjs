@@ -174,4 +174,27 @@ for(const hz of [30,60,120,240]){
     assert.equal(braceLeg(a,h,0,-.01),false);
   }
 }
+// A free swing can cross the midline on a cut. A stale target more
+// than two hip widths across the pelvis must not drag a knee through
+// the other thigh. Check both sides after turning the whole player.
+for(const h of [0,1])for(const k of [.865,1.04])for(const angle of [0,1.2,-2.3]){
+  const u=Math.cos(angle),v=-Math.sin(angle),side=h?-1:1;
+  for(const lock of [false,true])for(const cross of [.23,.78]){
+    const a=stance(),P=a.b.P;
+    a.k=k;
+    for(const [i,sg] of [[B.LUpLeg,1],[B.RUpLeg,-1]]){
+      P[i*3]=1+sg*.11*k*u;P[i*3+2]=2+sg*.11*k*v;
+    }
+    a.feet[h].lock=lock;
+    const x=1+(.11-cross)*k*u*side,z=2+(.11-cross)*k*v*side,t=[x,.29,z];
+    Animator.prototype.swingFoot.call(a,h,t,1/60);
+    if(lock || cross<.3)assert.deepEqual(t,[x,.29,z]);
+    else{
+      const inward=.11-side*((t[0]-1)*u+(t[2]-2)*v)/k;
+      assert(inward>.31 && inward<.401);
+      assert(Math.abs((t[0]-x)*v-(t[2]-z)*u)<1e-9);
+      assert.equal(t[1],.29);
+    }
+  }
+}
 console.log('Support, mirrored hits, recovery, pivots and airborne contacts passed at 30–240 Hz');

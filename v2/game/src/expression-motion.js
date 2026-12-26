@@ -1,6 +1,8 @@
+import {len2} from './skel.js';
 // Gesture indices are stable across teams and devices. The five accents
 // affect the path of the trunk and both shoulders, not the playback speed.
 import {clamp, smooth, qexp, qmul} from './skel.js';
+import {releaseWeight} from './wrist-control.js';
 const clips = [3,11,7,23,34,0,8,15,20,42,101,105,109,121,133,102,110,114,125,150];
 const accents = [
   // pitch, turn, roll, arm elevation, forearm roll, time of peak
@@ -64,7 +66,7 @@ export function articulate(anim,dt){
   }
   if(anim.act && !anim.act.amb || anim.pin || anim.fall || anim.bq)return;
   const u=Math.sin(t*1.96+seed),w=Math.sin(t*2.85+.78*seed);
-  const k=anim.act?.amb ? 1 : .46/(1+Math.hypot(anim.sim.vx,anim.sim.vz));
+  const k=anim.act?.amb ? 1 : .46/(1+len2(anim.sim.vx,anim.sim.vz));
   for(let j=1;j<=3;j++)bend(L,j,k*.006*u,k*.012*w,k*.008*Math.sin(seed+t*1.64));
   if(anim.act?.c?.b!=null)return;
   for(let h=0;h<2;h++){
@@ -97,20 +99,22 @@ function gestureBlend(t,i,closing,littleFirst){
 export function shapeHand(actor,h,dt){
   const b=actor.body,an=actor.an,explicit=actor.fp[h];
   const gesture=actor.hands?.[h];
-  const name=explicit || gesture || (actor.rw[h]>.4?'open':'relax');
+  const landing=releaseWeight(actor,h);
+  const released=landing>0 && !explicit && (!gesture || gesture==='relax' || gesture==='open');
+  const name=released?'relax':explicit || gesture || (actor.rw[h]>.4?'open':'relax');
   if(!b.c.build?.parts){
     b.setFingers(h,name,1-Math.pow(.5,dt/.045));return;
   }
   const t=an.handClock||0,seed=(an.handSeed||0)+h*4.28;
   const side=h?-1:1;
-  const speed=Math.min(1,Math.hypot(an.sim.vx,an.sim.vz)/5);
+  const speed=Math.min(1,len2(an.sim.vx,an.sim.vz)/5);
   const pose=b.fp[h];
   const hands=actor.gestureState ||= [];
   const state=hands[h] ||= {from:new Float32Array(16),old:new Float32Array(16),age:0};
   const old=state.old;
   old.set(pose);
   const grip=actor.last[h][6]>.15 || actor.hook?.[h] || (actor.rim && (actor.rim.two || actor.rim.hand===h));
-  const free=!grip && (actor.looseArm===h || !explicit && (!gesture||gesture==='relax') && actor.rw[h]<.25);
+  const free=!grip && (released || actor.looseArm===h || !explicit && (!gesture||gesture==='relax') && actor.rw[h]<.25);
   const tracked=grip || explicit==='ball';
   const timed=!tracked && !explicit && (gesture || actor.rw[h]<.25);
   if(!timed)state.name=null;
@@ -147,15 +151,17 @@ export function shapeHand(actor,h,dt){
     const off=actor.looseArm===h;
     const age=actor.scoreAge;
     const rest=age!=null && !an.act && !actor.bl.on && !actor.reach[h] && !actor.receiveT && !actor.fold;
-    if(off || rest){
-      const d=actor.dunkPose,phase=off?d.t:age;
+    if(off || rest || released){
+      const d=actor.dunkPose;
+      const phase=released?actor.unhookAge:off?d.t:age;
       // Only the shooting hand completes the full release. A dropped
       // off-ball arm keeps its gait rather than mirroring the shooter.
       const shooting=actor.scoreHand===h;
       const onset=.067+.042*Math.sin(seed);
       const intensity=shooting?1:actor.scoreHand>=0?.43:.61*raised;
-      const w=off?d.balanceWeight:intensity*smooth(0,onset+.063,age)*(1-smooth(.64,1.16,age));
-      const fan=off?d.balanceOpen:1-smooth(onset,.46+onset,age);
+      const w=released?landing:off?d.balanceWeight:intensity*smooth(0,onset+.063,age)*(1-smooth(.64,1.16,age));
+      const fan=released ? ((d.two || h===d.hand) ? .72 : .34)*raised :
+        off?d.balanceOpen:1-smooth(onset,.46+onset,age);
       for(let i=0;i<4;i++){
         const release=smooth(onset+.035*(3-i),onset+.26+.035*(3-i),phase);
         const curl=(.24+.082*i+.07*release)*(1-.69*fan);

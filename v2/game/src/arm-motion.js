@@ -1,3 +1,4 @@
+import {len3} from './skel.js';
 // A flexion plane for an overhead reach. The hand can pronate to catch the
 // ball without folding the elbow behind the shoulder. Work in thorax space
 // so this also follows a turn, a left-handed takeoff or the opposite basket.
@@ -8,7 +9,7 @@ export function overheadPole(body, hand, x, y, z, out) {
   const {P}=body, m=body.sk.data;
   const c=B.UpperChest*16, shoulder=3*(hand?B.RArm:B.LArm);
   const dx=x-P[shoulder],dy=y-P[shoulder+1],dz=z-P[shoulder+2];
-  const reach=Math.hypot(dx,dy,dz);
+  const reach=len3(dx,dy,dz);
   if(reach<1e-5)return false;
   const up=(dx*m[c+4]+dy*m[c+5]+dz*m[c+6])/reach;
   const high=smooth(.24,.92,up);

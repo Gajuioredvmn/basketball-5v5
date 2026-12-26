@@ -1,7 +1,9 @@
+import {len3} from './skel.js';
 import {fitNeck} from './neck.js';
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
 import { resolve } from './seams.js';
 import { Fabric } from './fabric.js';
+import { courtLevels } from './court-lod.js';
 import {FPOSE, fittedPoses, fingerSpread} from './hand-poses.js';
 export {FPOSE};
 import {fitHands} from './hand-rig.js';
@@ -180,7 +182,13 @@ export async function loadChar(base, n, get) {
   const leg = Math.hypot(off[B.LLeg*3], off[B.LLeg*3+1], off[B.LLeg*3+2]) + Math.hypot(off[B.LFoot*3], off[B.LFoot*3+1], off[B.LFoot*3+2]);
   // 鞋底高度：腳踝、腳尖關節離地
   const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV*2] / 65535, uvA[skinV*2+1] / 65535], jp: jp0, geo0: geo('i0', m.t0), geo1: geo('i1', m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY };
-  c.tris=[c.geo0.index.count/3,c.geo1.index.count/3];
+  // Players only: the crew is small already.
+  if(m.parts){
+    const [a,b]=await courtLevels(c.geo0.index.array,at);
+    const level=u=>{const g=new THREE.BufferGeometry();for(const k in at)g.setAttribute(k,at[k]);g.setIndex(new THREE.BufferAttribute(m.n<65536?new Uint16Array(u):u,1));g.boundingSphere=c.geo1.boundingSphere;return g};
+    c.geo2=level(a);c.geo3=level(b);
+  }
+  c.tris=[c.geo0,c.geo1,c.geo2,c.geo3].filter(Boolean).map(g=>g.index.count/3);
   c.ankleY = c.jp[B.LFoot*3+1]; c.toeY = c.jp[B.LToe*3+1];
   c.cl0 = new Float32Array(4); for (let s = 0; s < 2; s++) { const cl = s ? B.RShoulder : B.LShoulder, x = jp0[(cl+1)*3] - jp0[cl*3], y = jp0[(cl+1)*3+1] - jp0[cl*3+1], z = jp0[(cl+1)*3+2] - jp0[cl*3+2], l = Math.hypot(x, y, z) || 1; c.cl0[s*2] = Math.asin(y / l); c.cl0[s*2+1] = Math.asin(z / l); }   // 原始姿勢時鎖骨的上提角、前引角
   c.sh = new Float32Array(10); for (let s = 0; s < 2; s++) { qmulinv(T, 0, Ai, (s ? B.RShoulder : B.LShoulder) * 4, Ai, (s ? B.RArm : B.LArm) * 4); c.sh[s*5+4] = swingTwist(T, 0, T8); c.sh.set(T8.subarray(0, 4), s * 5); }   // 原始姿勢時上臂相對鎖骨的擺動與扭轉
@@ -595,13 +603,19 @@ export class Body {
       const attr=this.clothAttr=new THREE.BufferAttribute(new Int16Array(c.geo0.attributes.position.count*3),3,true);
       attr.setUsage(THREE.DynamicDrawUsage);
       this.contactAttr=new THREE.BufferAttribute(new Int16Array(attr.array.length),3,true).setUsage(THREE.DynamicDrawUsage);
-      for(const g of [c.geo0,c.geo1])g.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
-      cloth.court(c.geo1.index.array);
+      for(const g of [c.geo0,c.geo1,c.geo2,c.geo3])g?.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
+      cloth.court((c.geo2||c.geo1).index.array);
       this.clothKit=new Float32Array(5);this.clothBall=new Float32Array(3);
     }
     this.m0 = mk(c.geo0); this.m1 = mk(c.geo1);
     if(mat.playerDepth)this.m0.customDepthMaterial=this.m1.customDepthMaterial=mat.playerDepth;
     this.m1.visible = false; this.group.add(this.m0, this.m1);
+    // m2: the match camera. m3: shadow map and floor reflection only (thin).
+    if(c.geo2){
+      this.m2=mk(c.geo2);this.m3=mk(c.geo3);
+      this.m2.customDepthMaterial=this.m3.customDepthMaterial=this.m0.customDepthMaterial;
+      this.m2.visible=this.m3.visible=false;this.group.add(this.m2,this.m3);
+    }
   }
   // Compact signed offsets in metres, shared by both levels of detail.
   // detail 2: close-up, all vertices and the triangle-exact seam pass.
@@ -614,13 +628,10 @@ export class Body {
     const {uSway,uHem}=this.mat.userData.u,kit=this.clothKit;
     uSway.value.toArray(kit);kit[3]=uHem.value.z;kit[4]=uHem.value.w;
     const {cloth,clothAttr}=this;
-    const out=cloth.step(this.sk.data,kit,ball.toArray(this.clothBall),dt);
+    cloth.step(this.sk.data,kit,ball.toArray(this.clothBall),dt);
     this.mat.userData.u.uStrain.value.fromArray(cloth.strain);
     const start=3*cloth.first, a=clothAttr.array;
-    if(coarse){
-      const {few}=cloth;
-      for(let q=0;q<few.length;q++){const i=3*few[q];a[start+i]=Math.round(out[i]*32767);a[start+i+1]=Math.round(out[i+1]*32767);a[start+i+2]=Math.round(out[i+2]*32767)}
-    }else for(let i=0;i<out.length;i++)a[start+i]=Math.round(out[i]*32767);
+    a.set(cloth.packed,start);
     if(upload){this.uploadFabric();if(detail===2)this.resolveSeams(ball)}
     return a.subarray(start);
   }
@@ -637,7 +648,23 @@ export class Body {
     a.clearUpdateRanges();a.addUpdateRange(3*this.cloth.first,3*this.cloth.count);
     a.needsUpdate=true;
   }
-  lod(k) { this.m0.visible = k === 0; this.m1.visible = k === 1; if (this.hair) this.hair.lod(k); }
+  // 0 close-up, 1 half, 2 broadcast camera (crew: same as 1).
+  lod(k) {
+    if (k === 2 && !this.m2) k = 1;
+    this.m0.visible = k === 0; this.m1.visible = k === 1;
+    if (this.m2) this.m2.visible = k === 2;
+    if (this.hair) this.hair.lod(Math.min(k, 1));
+  }
+  get shown() { return this.m0.visible || this.m1.visible || !!this.m2?.visible; }
+  // Swap in the light model while the shadow map or the reflection is drawn.
+  thin(on) {
+    const light = this.m3 || this.m1;
+    if (on) {
+      this.kept = [this.m0, this.m1, this.m2].find(m => m?.visible) || null;
+      if (!this.kept) return;
+      this.kept.visible = false; light.visible = true;
+    } else if (this.kept) { light.visible = false; this.kept.visible = true; this.kept = null; }
+  }
   setFingers(h, name, t) { const p = FPOSE[name], a = this.fp[h], v = this.c.build?.hands ? fittedPoses[name] : [...p.th, p.t2, ...p.c1, ...p.c2, p.sp]; for (let i = 0; i < 13; i++) a[i] += (v[i] - a[i]) * t; }
   fk(from = 0) { const { L, D, P, root } = this, off = this.c.off; if (from === 0) { D[0] = L[0]; D[1] = L[1]; D[2] = L[2]; D[3] = L[3]; P[0] = root[0]; P[1] = root[1]; P[2] = root[2]; from = 1; }
     for (let k = from; k < NB; k++) { const p = XP[k]; qmul(D, k*4, D, p*4, L, k*4); qrot(T, 0, D, p*4, off[k*3], off[k*3+1], off[k*3+2]); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; } }
@@ -646,17 +673,17 @@ export class Body {
     if (!RH.on) return; const { D, P } = this, c = this.c, off = c.off, Ai = c.Ai, R = this.rh || (this.rh = { a: new Float32Array(6), on: false, e: [0, 0], p: [0, 0] }), uc = B.UpperChest * 4;
     qmul(RT, 0, D, uc, Ai, uc); qrot(RT, 4, RT, 0, 0, 1, 0); qrot(RT, 7, RT, 0, 0, 0, 1); qrot(RT, 10, RT, 0, 1, 0, 0); const ux = RT[4], uy = RT[5], uz = RT[6], fx = RT[7], fy = RT[8], fz = RT[9], lx = RT[10], ly = RT[11], lz = RT[12], k = fresh || !(dt > 0) ? 1 : 1 - Math.exp(-dt * .693 / RH.hl);
     for (let s = 0; s < 2; s++) { const cl = s ? B.RShoulder : B.LShoulder, arm = cl + 1, fo = arm + 1, sx = s ? -1 : 1; let eu, ef, el;
-      if (R.on && !fresh) { eu = R.a[s*3]; ef = R.a[s*3+1]; el = R.a[s*3+2]; } else { let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; eu = x*ux + y*uy + z*uz; ef = x*fx + y*fy + z*fz; el = (x*lx + y*ly + z*lz) * sx; }
+      if (R.on && !fresh) { eu = R.a[s*3]; ef = R.a[s*3+1]; el = R.a[s*3+2]; } else { let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = len3(x, y, z) || 1; x /= l; y /= l; z /= l; eu = x*ux + y*uy + z*uz; ef = x*fx + y*fy + z*fz; el = (x*lx + y*ly + z*lz) * sx; }
       const ang = Math.acos(clamp(-eu, -1, 1)), E = RH.E * Math.pow(clamp((ang - RH.A0) / (Math.PI - RH.A0), 0, 1), .9), pr = RH.F * clamp(ef, 0, 1) * (1 - .5 * Math.max(0, eu)) + RH.X * clamp(-el, 0, 1) - RH.Bk * clamp(-ef, 0, 1);
-      let cx = P[arm*3] - P[cl*3], cy = P[arm*3+1] - P[cl*3+1], cz = P[arm*3+2] - P[cl*3+2]; const L = Math.hypot(cx, cy, cz) || 1; cx /= L; cy /= L; cz /= L; const Ecur = Math.asin(clamp(cx*ux + cy*uy + cz*uz, -1, 1)) - c.cl0[s*2], Pcur = Math.asin(clamp(cx*fx + cy*fy + cz*fz, -1, 1)) - c.cl0[s*2+1];
+      let cx = P[arm*3] - P[cl*3], cy = P[arm*3+1] - P[cl*3+1], cz = P[arm*3+2] - P[cl*3+2]; const L = len3(cx, cy, cz) || 1; cx /= L; cy /= L; cz /= L; const Ecur = Math.asin(clamp(cx*ux + cy*uy + cz*uz, -1, 1)) - c.cl0[s*2], Pcur = Math.asin(clamp(cx*fx + cy*fy + cz*fz, -1, 1)) - c.cl0[s*2+1];
       // 這一格算不出來（手臂位置還沒準備好）就跳過，不把壞掉的數字留到下一格
       const de = clamp(E - Ecur, 0, .6), dp = pr > 0 ? clamp(pr - Pcur, 0, .4) : clamp(pr - Pcur, -.3, 0); if (!isFinite(de + dp)) { R.on = false; continue; } if (!isFinite(R.e[s] + R.p[s])) R.e[s] = R.p[s] = 0; R.e[s] += (de - R.e[s]) * k; R.p[s] += (dp - R.p[s]) * k; const e = R.e[s], q = R.p[s]; if (Math.abs(e) < .004 && Math.abs(q) < .004) continue;
-      let nx = cy*uz - cz*uy, ny = cz*ux - cx*uz, nz = cx*uy - cy*ux; const nl = Math.hypot(nx, ny, nz) || 1; qaxis(RT, 16, nx / nl, ny / nl, nz / nl, e); qaxis(RT, 20, ux, uy, uz, -sx * q); qmul(RT, 24, RT, 20, RT, 16); qmul(D, cl*4, RT, 24, D, cl*4); qnorm(D, cl*4);
+      let nx = cy*uz - cz*uy, ny = cz*ux - cx*uz, nz = cx*uy - cy*ux; const nl = len3(nx, ny, nz) || 1; qaxis(RT, 16, nx / nl, ny / nl, nz / nl, e); qaxis(RT, 20, ux, uy, uz, -sx * q); qmul(RT, 24, RT, 20, RT, 16); qmul(D, cl*4, RT, 24, D, cl*4); qnorm(D, cl*4);
       qrot(RT, 28, D, cl*4, off[arm*3], off[arm*3+1], off[arm*3+2]); const dx = P[cl*3] + RT[28] - P[arm*3], dy = P[cl*3+1] + RT[29] - P[arm*3+1], dz = P[cl*3+2] + RT[30] - P[arm*3+2]; for (let b = arm; b <= arm + 2; b++) { P[b*3] += dx; P[b*3+1] += dy; P[b*3+2] += dz; } }
   }
   // 記下這一格手臂最後的方向（含程式做的伸手、拿球），下一格的肩胛節律用它
   rhythmEnd() { if (!RH.on) return; const { D, P } = this, c = this.c, R = this.rh; if (!R) return; const uc = B.UpperChest * 4; qmul(RT, 0, D, uc, c.Ai, uc); qrot(RT, 4, RT, 0, 0, 1, 0); qrot(RT, 7, RT, 0, 0, 0, 1); qrot(RT, 10, RT, 0, 1, 0, 0);
-    for (let s = 0; s < 2; s++) { const arm = (s ? B.RShoulder : B.LShoulder) + 1, fo = arm + 1; let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = Math.hypot(x, y, z); if (!(l > 1e-5) || !isFinite(l + RT[4] + RT[7] + RT[10])) { R.on = false; return; } x /= l; y /= l; z /= l; R.a[s*3] = x*RT[4] + y*RT[5] + z*RT[6]; R.a[s*3+1] = x*RT[7] + y*RT[8] + z*RT[9]; R.a[s*3+2] = (x*RT[10] + y*RT[11] + z*RT[12]) * (s ? -1 : 1); } R.on = true; }
+    for (let s = 0; s < 2; s++) { const arm = (s ? B.RShoulder : B.LShoulder) + 1, fo = arm + 1; let x = P[fo*3] - P[arm*3], y = P[fo*3+1] - P[arm*3+1], z = P[fo*3+2] - P[arm*3+2]; const l = len3(x, y, z); if (!(l > 1e-5) || !isFinite(l + RT[4] + RT[7] + RT[10])) { R.on = false; return; } x /= l; y /= l; z /= l; R.a[s*3] = x*RT[4] + y*RT[5] + z*RT[6]; R.a[s*3+1] = x*RT[7] + y*RT[8] + z*RT[9]; R.a[s*3+2] = (x*RT[10] + y*RT[11] + z*RT[12]) * (s ? -1 : 1); } R.on = true; }
   // 手指、前臂扭轉 → 寫入骨頭矩陣
   skin() {
     const { D, P } = this, off = this.c.off, jp = this.c.jp, Ai = this.c.Ai, M = this.sk.data;

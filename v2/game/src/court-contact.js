@@ -1,3 +1,4 @@
+import {len2,len3} from './skel.js';
 // Contact zones in the fitted 2.14 m rest rig, before scaling by the player.
 // Follow both shorts legs independently. The waist, chest and shoulder seams
 // are much narrower front-to-back than a single shoulder-width cylinder.
@@ -26,9 +27,11 @@ function check(a,b,parts,out,sign){
     for(let j=0;j<kit.length;j++){
       const t=kit[j],z=t[0]*3,w=t[1]*3;
       // The loose cuffs trail the knees through a change of direction.
-      // Reserve that travel at the two shorts only, never at the ball
-      // hand or the defender's chest.
-      const cuff=parts===kit && s[0]>=14 && t[0]>=14 ? out.cuff : 0;
+      // Both cuffs can swing at once. Against a low hand only one
+      // panel moves. Keep the ball grip intact and separate the bodies.
+      const finger=parts===limbs && (s[0]===9 || s[0]===13 || s[0]>=24);
+      const cuff=t[0]<14 ? 0 : parts===kit && s[0]>=14 ? out.cuff :
+        finger ? out.cuff*.5 : 0;
       const r=a.k*s[2]+b.k*t[2]+cuff+out.drape;
       const vx=B[w]-B[z],vy=B[w+1]-B[z+1],vz=B[w+2]-B[z+2];
       const dx=A[x]-B[z],dy=A[x+1]-B[z+1],dz=A[x+2]-B[z+2];
@@ -48,7 +51,7 @@ function check(a,b,parts,out,sign){
       const approach=out.nx*gx+out.nz*gz;
       // Deeply folded or crossed limbs must separate on the entry side.
       const blend=Math.max(0,.65*d-approach)+.003;
-      const u=gx+out.nx*blend,v=gz+out.nz*blend,k=1/Math.hypot(u,v);
+      const u=gx+out.nx*blend,v=gz+out.nz*blend,k=1/len2(u,v);
       out.x=u*k;out.z=v*k;out.pen=pen;
     }
   }
@@ -81,7 +84,7 @@ export function yieldArm(actor,h,dt){
     let xBest=0,yBest=0,zBest=0,depth=0;
     const M=other.beforeContact || other.body.P,b=other.an.sim;
     const rx=a.vx-b.vx,rz=a.vz-b.vz;
-    const lead=Math.min(.046,.19/(.01+Math.hypot(rx,rz)));
+    const lead=Math.min(.046,.19/(.01+len2(rx,rz)));
     const dx=rx*lead-b.vx*dt,dz=rz*lead-b.vz*dt;
     for(let sample=0;sample<7;sample++){
       const f=sample*.255,x=arm[elbow]+f*(arm[w]-arm[elbow])+dx,
@@ -98,7 +101,7 @@ export function yieldArm(actor,h,dt){
         depth=r-d;
         const extra=Math.max(.04,.22-d);
         const nx=ox+extra*(arm[0]-M[0]),nz=oz+extra*(arm[2]-M[2]);
-        const m=Math.min(.23,depth*1.2)/Math.max(.025,Math.hypot(nx,oy,nz));
+        const m=Math.min(.23,depth*1.2)/Math.max(.025,len3(nx,oy,nz));
         xBest=nx*m;yBest=oy*m;zBest=nz*m;
       }
     }
@@ -119,7 +122,7 @@ export function yieldArm(actor,h,dt){
     bz+=(arm[elbow-1]-arm[w+2])*tuck;
   }
   const x=bx-v[0],y=by-v[1],z=bz-v[2];
-  const f=Math.min(1-Math.exp(-dt*(peak>0?32:14)),dt*2.6/(.00001+Math.hypot(x,y,z)));
+  const f=Math.min(1-Math.exp(-dt*(peak>0?32:14)),dt*2.6/(.00001+len3(x,y,z)));
   v[0]+=f*x;v[1]+=f*y;v[2]+=f*z;
   const l=Math.hypot(...v);
   if(l>.001)actor.armIK(h,arm[w]+v[0],arm[w+1]+v[1],arm[w+2]+v[2],Math.min(1,l/.018));
@@ -140,7 +143,7 @@ export function spaceRebounds(players){
       const B=b.A.an.act;
       if(!B || b.A.an.f>=B.key || B.tgt?.x==null)continue;
       const u=A.tgt,v=B.tgt;
-      const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z,d=Math.hypot(dx,dz);
+      const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z,d=len2(dx,dz);
       const x=d>.001?dx/d:1,z=d>.001?dz/d:0;
       const gap=.395*(a.A.k+b.A.k);
       const along=x*(v.x-u.x)+z*(v.z-u.z),side=z*(v.x-u.x)-x*(v.z-u.z);

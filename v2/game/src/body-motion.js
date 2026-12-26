@@ -1,3 +1,4 @@
+import {len2,len3} from './skel.js';
 // Constraints in the player's anatomical frame, in metres and radians.
 // Soft zones are tuned for the court rig. Keep the mocap inside each zone.
 import {B, clamp, smooth, wrap, qlog, qexp, qmul, qinvmul, qaxis, qrot, qnorm, qnlerp, qbetween} from './skel.js';
@@ -25,7 +26,7 @@ export function shareLean(L){
   qmul(t,0,L,4,L,8);qmul(t,0,t,0,L,12);
   qlog(t,4,t,0);
   const pitch=t[4],yaw=t[5],roll=t[6];
-  const usage=Math.hypot(pitch/(pitch>0?1.01:.52),yaw/.96,roll/.68);
+  const usage=len3(pitch/(pitch>0?1.01:.52),yaw/.96,roll/.68);
   if(usage<=.79)return;
   const f=1-soft(usage,1,.21)/usage;
   qexp(t,8,pitch*f,yaw*f,roll*f);
@@ -73,12 +74,12 @@ export function finishLeg(body,h,state,dt,track) {
   const thigh=4*hip,shin=thigh+4;
   qinvmul(t,0,D,thigh,D,shin);
   qrot(t,4,t,0,0,1,0);
-  const bend=Math.atan2(Math.hypot(t[4],t[6]),t[5]);
+  const bend=Math.atan2(len2(t[4],t[6]),t[5]);
   const foot=(hip+2)*3,base=3*hip;
   const dx=P[foot]-P[base],dy=P[foot+1]-P[base+1],dz=P[foot+2]-P[base+2];
-  const length=Math.hypot(dx,dy,dz)||1;
+  const length=len3(dx,dy,dz)||1;
   const a=-body.c.off[base+4],b=-body.c.off[base+7];
-  const speed=track?Math.hypot(track[3],track[5]):0;
+  const speed=track?len2(track[3],track[5]):0;
   const swing=clamp((speed-.034)/.084);
   const goal=soft(Math.max(bend,.85*swing),141*rad,.11);
   let angle=stepAngle(goal,state.flex,14,dt);
@@ -156,7 +157,7 @@ export function steadySole(anim,h,dt) {
     if(!loaded)return 0;
     anchor=F.sole={x:P[toe],z:P[toe+2],dx:0,dz:0};
   }
-  const dx=anchor.x-P[toe],dz=anchor.z-P[toe+2],len=Math.hypot(dx,dz);
+  const dx=anchor.x-P[toe],dz=anchor.z-P[toe+2],len=len2(dx,dz);
   if(loaded){
     // Hold the toe through weight transfer. Allow gradual yield near the
     // end of the leg's reach, then blend out as the step actually lifts.
@@ -187,7 +188,7 @@ export function unfoldElbow(body,h){
   const u=P[j+3]-P[j],v=P[j+4]-P[j+1],w=P[j+5]-P[j+2];
   const dot=x*u+y*v+z*w;
   if(dot>=0)return false;
-  const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u,len=Math.hypot(nx,ny,nz);
+  const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u,len=len3(nx,ny,nz);
   const angle=Math.atan2(len,dot),excess=angle-soft(angle,151*rad,.15);
   if(excess<1e-6 || len<1e-8)return false;
   for(let k=0;k<2;k++){
@@ -235,11 +236,11 @@ export function clearKit(actor,h,held){
         const t0=clamp((px*dx+py*dy+pz*dz)/(dx*dx+dy*dy+dz*dz+1e-8));
         const qx=px-t0*dx,qy=py-t0*dy,qz=pz-t0*dz;
         const wl=clamp(1-l/(.76*R))*.84;
-        const blend=wl*l/(Math.hypot(qx,qy,qz)||1);
+        const blend=wl*l/(len3(qx,qy,qz)||1);
         nx=(1-wl)*nx+blend*qx;ny=(1-wl)*ny+blend*qy;nz=(1-wl)*nz+blend*qz;
       }
       const tx=Y*nz-Z*ny,ty=Z*nx-X*nz,tz=X*ny-Y*nx;
-      const gain=Math.hypot(tx,ty,tz);
+      const gain=len3(tx,ty,tz);
       if(gain<1e-5)continue;
       const weight=upper?1:held?(i>=3?.97:.72):1.14;
       const theta=weight*(R-l)/Math.max(.19*k,gain/l);
@@ -282,7 +283,7 @@ export function braceLeg(anim,h,dx,dz){
   const hip=h?B.RUpLeg:B.LUpLeg,i=hip*3,j=i+6;
   const height=Math.min(P[j+1]-c.ankleY,P[j+4]-c.toeY)/k;
   const dt=anim.supportDt||1/60;
-  const grip=(1-smooth(.014,.05,height))*Math.min(1,5.2*k*dt/Math.hypot(dx,dz));
+  const grip=(1-smooth(.014,.05,height))*Math.min(1,5.2*k*dt/len2(dx,dz));
   if(grip<.001)return false;
   const x=P[j]-P[i],y=P[j+1]-P[i+1],z=P[j+2]-P[i+2];
   const a=-c.off[i+4],bLen=-c.off[i+7],bend=m.flex;
@@ -297,14 +298,14 @@ export function braceLeg(anim,h,dx,dz){
   qrot(t,4,t,0,o[j],o[j+1],o[j+2]);
   const bx=t[4],by=t[5],bz=t[6],cos=ay*by+az*bz,sin=az*by-ay*bz;
   const zero=Math.atan2(sin,cos);
-  const base=(ax+bx)**2+ay*ay+az*az+by*by+bz*bz,links=2*Math.hypot(cos,sin);
+  const base=(ax+bx)**2+ay*ay+az*az+by*by+bz*bz,links=2*len2(cos,sin);
   const min2=base+links*Math.cos(Math.min(2.46,start+travel)-zero);
   const max2=base+links*Math.cos(Math.max(0,zero,start-travel)-zero);
   const d2=u*u+w*w+v*v,goal=clamp(d2,min2,max2);
   const thigh=hip*4,shin=thigh+4,ankle=shin+4;
   if(Math.abs(d2-goal)>.000001 && P[j+4]-c.toeY<.022*k){
     const tx=P[j+3]-P[j],ty=P[j+4]-P[j+1],tz=P[j+5]-P[j+2];
-    const flat=Math.hypot(tx,tz),r=Math.hypot(ty,flat);
+    const flat=len2(tx,tz),r=len2(ty,flat);
     if(flat>.02 && r>.04){
       const ax=tx/flat,az=tz/flat,p=(u+tx)*ax+(v+tz)*az,q=w+ty;
       const pitch=Math.atan2(ty,flat),budget=Math.max(0,Math.min(.13,7.5*dt)-(m.rollUsed||0));
@@ -313,7 +314,7 @@ export function braceLeg(anim,h,dx,dz){
       // Pick the nearest solution on the current side of its extremum.
       const mid=Math.atan2(q,p);
       const phase=pitch-mid;
-      const arc=Math.acos(clamp((p*flat+q*ty+(d2-goal)*.5)/(r*Math.hypot(p,q)||1),-1,1));
+      const arc=Math.acos(clamp((p*flat+q*ty+(d2-goal)*.5)/(r*len2(p,q)||1),-1,1));
       const delta=clamp(Math.sign(phase)*arc-phase,-budget,Math.max(0,Math.min(budget,floor-pitch)));
       if(Math.abs(delta)>.00001){
         const s=r*Math.cos(pitch+delta),nx=s*ax,ny=r*Math.sin(pitch+delta),nz=s*az;
@@ -324,10 +325,10 @@ export function braceLeg(anim,h,dx,dz){
       }
     }
   }
-  const plane=Math.hypot(u,v);
+  const plane=len2(u,v);
   const scale=clamp(plane,Math.sqrt(Math.max(0,min2-w*w)),Math.sqrt(Math.max(0,max2-w*w)));
   if(plane>.00001){u*=scale/plane;v*=scale/plane;}
-  else {const dir=Math.hypot(x,z);u=dir?x*scale/dir:scale;v=dir?z*scale/dir:0;}
+  else {const dir=len2(x,z);u=dir?x*scale/dir:scale;v=dir?z*scale/dir:0;}
   const angle=zero+Math.acos(clamp((u*u+w*w+v*v-base)/links,-1,1));
   const phase=r=>Math.atan2(bLen*Math.sin(r),a+bLen*Math.cos(r));
   qaxis(t,0,1,0,0,phase(bend)-phase(angle));
@@ -357,7 +358,7 @@ export function startLanding(anim,speed) {
   // update. Its pre-jump pivot cannot still be a support constraint.
   anim.pvOn=false;
   anim.pvH=-1;
-  const travel=Math.hypot(anim.vx,anim.vz);
+  const travel=len2(anim.vx,anim.vz);
   const weight=smooth(.65,3.7,speed);
   anim.landing={age:0,foot:-1,hold:0,load:0,weight,
     x:anim.vx/Math.max(2.4,travel),z:anim.vz/Math.max(2.4,travel)};
@@ -390,13 +391,13 @@ function settleLanding(anim,dt){
     }
     if(choice>=0){
       l.foot=choice;
-      l.hold=.152-.046*Math.hypot(l.x,l.z);
+      l.hold=.152-.046*len2(l.x,l.z);
     }
   }
   if(l.foot<0)return;
   const foot=anim.feet[l.foot];
   if(foot.st || (l.hold>0 && foot.lock && foot.held>.055 &&
-      Math.hypot(foot.lx-P[0],foot.lz-P[2])>.62*k))l.hold=0;
+      len2(foot.lx-P[0],foot.lz-P[2])>.62*k))l.hold=0;
   else l.hold=Math.max(0,l.hold-dt);
   const contact=planted(anim,l.foot);
   const envelope=smooth(0,.058,l.age)*(1-smooth(.085,.32,l.age));
@@ -420,7 +421,7 @@ export function absorbContact(anim,other,nx,nz,closing,share) {
   const hit=anim.hit || (anim.hit={x:0,z:0,vx:0,vz:0,step:false});
   const force=add*(anim.act?.air ? .28 : anim.act ? .55 : 1);
   hit.vx+=nx*force*30; hit.vz+=nz*force*30;
-  const scale=30/Math.max(30,Math.hypot(hit.vx,hit.vz));
+  const scale=30/Math.max(30,len2(hit.vx,hit.vz));
   hit.vx*=scale; hit.vz*=scale;
   if(force>.46)hit.step=true;
 }
@@ -435,8 +436,8 @@ function recover(anim,dt) {
   h.z=e*((c+9*s)*z+s*h.vz);
   h.vx=e*((c-9*s)*h.vx-181*s*x);
   h.vz=e*((c-9*s)*h.vz-181*s*z);
-  const m=Math.hypot(h.x,h.z);
-  if(m<.001 && Math.hypot(h.vx,h.vz)<.015){anim.hit=null;return;}
+  const m=len2(h.x,h.z);
+  if(m<.001 && len2(h.vx,h.vz)<.015){anim.hit=null;return;}
   if(!h.step || m<.16)return;
   // A strong blow against a set stance can open the base. Let the
   // regular step solver handle lift, separation, swing and replant.
@@ -444,7 +445,7 @@ function recover(anim,dt) {
   if(anim.act || anim.pvOn || anim.over || h.x*h.vx+h.z*h.vz<=0){h.step=false;return;}
   // Contact can arrive a frame or two before the second foot. Allow
   // a catch step on the rising impulse only, never on the rebound.
-  if(!l.lock || !r.lock || Math.hypot(anim.sim.vx,anim.sim.vz)>1.8)return;
+  if(!l.lock || !r.lock || len2(anim.sim.vx,anim.sim.vz)>1.8)return;
   h.step=false;
   const dx=h.x/m,dz=h.z/m,k=anim.k;
   const spread=(l.lx-r.lx)*dx+(l.lz-r.lz)*dz;
@@ -469,7 +470,7 @@ function transfer(anim,dt,stop) {
   const load=anim.load || (anim.load={brake:0,left:.5,x:0,z:0,pending:0});
   const shot=act?.gatherVelocity;
   const vx=shot?shot.x:sim.vx,vz=shot?shot.z:sim.vz;
-  const speed=Math.hypot(vx,vz),den=Math.max(.5,speed);
+  const speed=len2(vx,vz),den=Math.max(.5,speed);
   let demand=stop*smooth(.45,2.8,speed);
   if(shot && act.ev.off!=null && anim.f<act.ev.off){
     // Preserve the approach speed through the gather. Unload before
@@ -479,12 +480,12 @@ function transfer(anim,dt,stop) {
   const air=act?.air || anim.airH>.001;
   const left=air?0:planted(anim,0),right=air?0:planted(anim,1);
   const contact=Math.max(left,right);
-  const push=hit?Math.min(1,Math.hypot(hit.x,hit.z)):0;
+  const push=hit?Math.min(1,len2(hit.x,hit.z)):0;
   // The stick may be released between footfalls. Keep the missed
   // braking demand until a support arrives, even if the horizontal
   // simulation has slowed by then. Spend it only while grounded.
   if(!act && !air && !anim.pvOn && !anim.over && anim.goal &&
-     Math.hypot(anim.goal.vx,anim.goal.vz)<.45){
+     len2(anim.goal.vx,anim.goal.vz)<.45){
     load.pending=Math.max(demand*(1-contact),load.pending*Math.exp(-dt*(3+12*contact)));
     demand=Math.max(demand,load.pending);
   }else load.pending=0;
@@ -500,7 +501,7 @@ function transfer(anim,dt,stop) {
     +(land?(land.foot===0 ? .30 : -.30)*land.load:0),-.45,.45);
   const rate=1-Math.exp(-dt*(air?32:22));
   load.left+=(.5+bias-load.left)*rate;
-  const w=clamp(load.left-.5,-.45,.45)*contact*.21/Math.max(1,Math.hypot(dx,dz)/(.58*k));
+  const w=clamp(load.left-.5,-.45,.45)*contact*.21/Math.max(1,len2(dx,dz)/(.58*k));
   load.x+=(dx*w-load.x)*rate;
   load.z+=(dz*w-load.z)*rate;
   b.root[0]+=load.x; b.root[2]+=load.z;
@@ -513,7 +514,7 @@ function transfer(anim,dt,stop) {
 function carryTurn(anim,dt){
   const {act,root,sim,hit}=anim;
   const flow=anim.flow || (anim.flow={yaw:root.yaw,twist:0,velocity:0,swing:0});
-  const speed=Math.hypot(sim.vx,sim.vz);
+  const speed=len2(sim.vx,sim.vz);
   const spin=wrap(root.yaw-flow.yaw)/dt;
   flow.yaw=root.yaw;
   // A crossover can start directly from triple threat, while the
@@ -526,7 +527,7 @@ function carryTurn(anim,dt){
   const offset=flow.twist-goal,d=flow.velocity+rate*offset;
   flow.twist=goal+(offset+dt*d)*e;
   flow.velocity=(flow.velocity-dt*rate*d)*e;
-  const shock=hit?Math.min(1,Math.hypot(hit.x,hit.z)):0;
+  const shock=hit?Math.min(1,len2(hit.x,hit.z)):0;
   const swing=drive?Math.min(1,moving*(.48+.52*smooth(.4,3.8,Math.abs(spin)))+
       .56*shock+.42*(anim.load?.brake||0)):0;
   flow.swing+=(swing-flow.swing)*(1-Math.exp(-dt*(drive?24:42)));
@@ -547,11 +548,11 @@ export function shiftWeight(anim,dt) {
   const twist=carryTurn(anim,dt);
   const support=!act && !anim.air && anim.airH<=.001 && !anim.over;
   const rate=support?1-Math.exp(-dt*15):1-Math.exp(-dt*24);
-  const force=Math.hypot(sim.ax,sim.az);
+  const force=len2(sim.ax,sim.az);
   const weight=support ? .083/Math.max(force,9) : 0;
   q[0]+=(sim.ax*weight-q[0])*rate;
   q[1]+=(sim.az*weight-q[1])*rate;
-  const speed=Math.hypot(sim.vx,sim.vz);
+  const speed=len2(sim.vx,sim.vz);
   const stop=clamp(-(sim.ax*sim.vx+sim.az*sim.vz)/(Math.max(1.2,speed)*10));
   transfer(anim,dt,support?stop:0);
   const dip=support?Math.min(.027,.019*stop+.009*clamp(force/10)):0;
@@ -609,11 +610,11 @@ export function sweepSleeveless(actor,h,held){
         const a=P[s+6]+t[0]-P[j],b=P[s+7]+t[1]-P[j+1],c=P[s+8]+t[2]-P[j+2];
         const i=P[j+3]-P[j],l=P[j+4]-P[j+1],r=P[j+5]-P[j+2];
         const f=clamp((a*i+b*l+c*r)/(i*i+l*l+r*r+1e-9));
-        near=Math.min(near,Math.hypot(a-f*i,b-f*l,c-f*r)/k+m*.011);
+        near=Math.min(near,len3(a-f*i,b-f*l,c-f*r)/k+m*.011);
       }
     }
     if(near>=.217)break;
-    const X=v*z-w*y,Y=w*x-u*z,Z=u*y-v*x,len=Math.hypot(X,Y,Z);
+    const X=v*z-w*y,Y=w*x-u*z,Z=u*y-v*x,len=len3(X,Y,Z);
     if(len<1e-6)break;
     qaxis(t,0,X/len,Y/len,Z/len,Math.min(.127,(.217-near)*2.7));
     for(let j=s/3+1;j<=s/3+2;j++)qmul(D,j*4,t,0,D,j*4);
@@ -641,9 +642,9 @@ export function sweepSleeveless(actor,h,held){
         nx+=ax*w;ny+=ay*w;nz+=az*w;
       }
       const u=Y*nz-Z*ny,v=Z*nx-X*nz,w=X*ny-Y*nx;
-      const len=Math.hypot(u,v,w);
+      const len=len3(u,v,w);
       if(len<1e-6)continue;
-      const angle=depth/Math.max(.16*k,len/(Math.hypot(nx,ny,nz)||1));
+      const angle=depth/Math.max(.16*k,len/(len3(nx,ny,nz)||1));
       if(angle>best){best=angle;dx=u/len;dy=v/len;dz=w/len}
     }
   }
@@ -682,13 +683,13 @@ export function clearWaist(actor,h){
   qrot(t,4,t,0,h?-1:1,0,0);
   const dx=P[w]-P[a],dy=P[w+1]-P[a+1],dz=P[w+2]-P[a+2];
   const nx=dy*t[6]-dz*t[5],ny=dz*t[4]-dx*t[6],nz=dx*t[5]-dy*t[4];
-  const len=Math.hypot(nx,ny,nz);
+  const len=len3(nx,ny,nz);
   if(len<1e-6)return false;
   const outward=dx*t[4]+dy*t[5]+dz*t[6];
   const side=x*t[4]+y*t[5]+z*t[6];
   // Arc about the shoulder so the elbow, wrist and fingers all describe
   // the same rotation. Neither bone is stretched to meet a point.
-  const reach=Math.hypot(outward,len);
+  const reach=len2(outward,len);
   const turn=Math.asin(clamp((outward+.328*k-side)/reach,-1,1))-Math.atan2(outward,len);
   const gain=Math.min(.69,Math.max(0,turn))*smooth(.205,.153,radius)*
     smooth(.218,.139,Math.abs(up)/k)/len;
@@ -722,7 +723,7 @@ export function clearCuffs(body,feet,dt){
     F.cuffTurn=free*clamp(Math.max(.98*pressure,prev*Math.exp(-17*dt)),0,.27);
     if(F.cuffTurn<.0001)continue;
     const dx=P[o]-P[3*alt],dz=P[o+2]-P[3*alt+2];
-    const inv=1/(Math.hypot(dx,dz)||1);
+    const inv=1/(len2(dx,dz)||1);
     qaxis(t,0,-dz*inv,0,dx*inv,F.cuffTurn);
     for(let j=hip;j<hip+2;j++){
       qmul(D,j*4,t,0,D,j*4);

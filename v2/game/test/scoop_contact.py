@@ -1,4 +1,4 @@
-"""Measure support on both skinned hands, including the airborne exchange."""
+"""Measure support through the airborne exchange. Add --mesh for garment contact."""
 from play import G
 from hand_surface import HAND_SURFACE
 import asyncio,sys,json,math
@@ -7,8 +7,14 @@ DRILL=(Path(__file__).resolve().parents[1]/'tools/athletes/drills.js').read_text
 JS="""sid=>{
  const g=__g,p=g.roster[+(sid>=100)].find(q=>q.num===sid%100),rows=[];
  """+DRILL+HAND_SURFACE+"""
- let first=-1;
+ let first=-1,checked=0;const hits=[];
  const mark=drill(g,sid,'clutch',(p,guard,f)=>{
+   if(typeof sample==='function' && (p.action==='layup'||p.A.an.act?.layup||p.jy>.03)){
+     g.render(1/60);
+     checked++;
+     const n=sample(p).self;
+     if(n)hits.push([f,n]);
+   }
    if(!p.clutched||p.released||!p.A.an.act?.scoop)return;
    const A=p.A,b=A.body,ball=g.ball.pos,P=b.P;
    if(first<0)first=f;
@@ -24,20 +30,29 @@ JS="""sid=>{
    const body=ball.clone().sub(new T.Vector3().fromArray(P,9));
    rows.push({f:f-first,body:body.toArray(),ball:ball.toArray(),support,hand:A.an.act.scoopHand});
  });
- return {sid,mark,rows}
+ return {sid,mark,rows,checked,hits}
 }"""
 async def main():
     async with G(port=8764,q='manual&fast&norender&botinput&seed=7',size=(580,320)) as game:
         reports=[]
+        mesh='--mesh' in sys.argv
+        if mesh:
+            from pair_court import JS as probe_js,probe
+            await game.ev(probe_js.replace('window.live=N=>{','window.scoopTest='+JS+';window.live=N=>{'),probe())
         for sid in await game.ev('()=>__g.roster.flat().map(p=>p.num+100*p.team)'):
-            r=await game.ev(JS,sid);rows=r['rows']
+            r=await game.ev('sid=>scoopTest(sid)' if mesh else JS,sid);rows=r['rows']
             assert rows and r['mark']['release']>0 and not game.err
             reports.append(r)
             verify(r)
             gaps=[min(v['gap'] for v in q['support']) for q in rows]
             print(sid,len(rows),round(min(gaps),2),round(max(gaps),2),flush=True)
-            if len(sys.argv)>1:Path(sys.argv[1]).write_text(json.dumps(reports))
+            if mesh:print('mesh',sid,r['checked'],r['hits'],flush=True)
+            if len(sys.argv)>1 and not sys.argv[1].startswith('--'):
+                Path(sys.argv[1]).write_text(json.dumps(reports))
         assert len(reports)==20
+        if mesh:
+            for r in reports:
+                assert r['checked']>=len(r['rows']) and not r['hits'],(r['sid'],r['hits'])
 
 def verify(report):
     rows=report['rows']

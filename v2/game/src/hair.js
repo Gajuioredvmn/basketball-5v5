@@ -1,3 +1,4 @@
+import {len3} from './skel.js';
 // 會飄的頭髮（做法跟排球專案一樣）：髮型檔存「頭皮＋每一束的導引線」，載入時一束一束長出來。
 // 垂下來的長髮、馬尾跟著幾節小骨鏈甩：有重量、慢半拍、停下來會甩過去再回來，每一節有彎曲上限，不會折也不會穿進頭、脖子、肩膀、背。
 // 貼著頭長的（瀏海、鬢角、髮尾）分成十二束，各自像彈簧跟著頭晃。
@@ -15,7 +16,7 @@ const DBG = globalThis.__hp || {};
 
 // 把一點推出一段圓滾滾、略扁的身體（a→b，半徑 R；X＝左右方向，flat＝左右加寬的程度）
 function keepOut(p, a, b, R, X, flat) {
-  const ax = b.x - a.x, ay = b.y - a.y, az = b.z - a.z, u = clamp(((p.x - a.x) * ax + (p.y - a.y) * ay + (p.z - a.z) * az) / (ax * ax + ay * ay + az * az + 1e-9), 0, 1), cx = a.x + ax * u, cy = a.y + ay * u, cz = a.z + az * u, x = p.x - cx, y = p.y - cy, z = p.z - cz, l = (x * X.x + y * X.y + z * X.z) * flat, qx = x - X.x * l, qy = y - X.y * l, qz = z - X.z * l, d = Math.hypot(qx, qy, qz);
+  const ax = b.x - a.x, ay = b.y - a.y, az = b.z - a.z, u = clamp(((p.x - a.x) * ax + (p.y - a.y) * ay + (p.z - a.z) * az) / (ax * ax + ay * ay + az * az + 1e-9), 0, 1), cx = a.x + ax * u, cy = a.y + ay * u, cz = a.z + az * u, x = p.x - cx, y = p.y - cy, z = p.z - cz, l = (x * X.x + y * X.y + z * X.z) * flat, qx = x - X.x * l, qy = y - X.y * l, qz = z - X.z * l, d = len3(qx, qy, qz);
   if (d >= R || d < 1e-5) return false; const m = R / d; p.set(cx + x * m, cy + y * m, cz + z * m); return true;
 }
 
@@ -45,11 +46,11 @@ export function fitBody(c) {
   const TOR = new Set([B.Hips, B.Spine, B.Chest, B.UpperChest, B.Neck, B.LShoulder, B.RShoulder]), wOf = (i, set) => { let w = 0, t = 0; for (let q = 0; q < 4; q++) { t += W[i*4+q]; if (set.has ? set.has(J[i*4+q]) : J[i*4+q] === set) w += W[i*4+q]; } return t ? w / t : 0; };
   const seg = (a, b, i) => { const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], u = clamp(((P[i*3] - a[0]) * ax + (P[i*3+1] - a[1]) * ay + (P[i*3+2] - a[2]) * az) / (ax * ax + ay * ay + az * az), 0, 1); return [u, P[i*3] - a[0] - ax * u, P[i*3+1] - a[1] - ay * u, P[i*3+2] - a[2] - az * u]; };
   // 脖子：頭關節→脖子關節 這一段，離軸的距離取偏大的值
-  const dn = []; for (let i = 0; i < n; i++) { if (P[i*3+1] < Nk[1] - .01 || P[i*3+1] > Hd[1] + .01 || wOf(i, B.Neck) < .4) continue; const [u, x, y, z] = seg(Hd, Nk, i); if (u > .15 && z < .012) dn.push(Math.hypot(x, y, z)); } dn.sort((a, b) => a - b);   // 只看脖子的側面和後面（頭髮碰得到的地方），下巴不算
+  const dn = []; for (let i = 0; i < n; i++) { if (P[i*3+1] < Nk[1] - .01 || P[i*3+1] > Hd[1] + .01 || wOf(i, B.Neck) < .4) continue; const [u, x, y, z] = seg(Hd, Nk, i); if (u > .15 && z < .012) dn.push(len3(x, y, z)); } dn.sort((a, b) => a - b);   // 只看脖子的側面和後面（頭髮碰得到的地方），下巴不算
   // 胸背：脖子關節→脊椎關節 分兩段量（上：肩膀那一圈；下：胸口到腰）
   const band = (u0, u1) => { let zb = 0, zf = 0, xs = 0; for (let i = 0; i < n; i++) { if (wOf(i, TOR) < .6) continue; const [u, x, y, z] = seg(Nk, Sp, i); if (u < u0 || u > u1) continue; if (Math.abs(x) < .07 * k) { if (-z > zb) zb = -z; if (z > zf) zf = z; } if (Math.abs(x) > xs) xs = Math.abs(x); } return { zb, zf, xs }; }, up = band(.12, .5), lo = band(.5, 1);
   // 肩線：脖子關節→肩關節，後上方的厚度
-  const ds = []; for (let i = 0; i < n; i++) { if (wOf(i, TOR) < .5) continue; for (const A of [LA, RA]) { const [u, x, y, z] = seg(Nk, A, i), d = Math.hypot(x, y, z); if (u > .2 && u < .95 && y > -.012 && d < .10 * k) ds.push(d); } } ds.sort((a, b) => a - b);   // 肩線上面那一層（斜方肌、肩頭）
+  const ds = []; for (let i = 0; i < n; i++) { if (wOf(i, TOR) < .5) continue; for (const A of [LA, RA]) { const [u, x, y, z] = seg(Nk, A, i), d = len3(x, y, z); if (u > .2 && u < .95 && y > -.012 && d < .10 * k) ds.push(d); } } ds.sort((a, b) => a - b);   // 肩線上面那一層（斜方肌、肩頭）
   const q = (a, f, d) => a.length > 20 ? a[Math.floor(a.length * f)] : d, rz = v => (v.zb + v.zf) / 2, f = { k, neck: clamp(q(dn, .85, .052 * k), .040 * k, .070 * k), sh: clamp(q(ds, .85, .055 * k), .035 * k, .075 * k), up: { r: rz(up) || .10 * k, rx: up.xs || .19 * k, oz: (up.zf - up.zb) / 2 }, lo: { r: rz(lo) || .11 * k, rx: lo.xs || .17 * k, oz: (lo.zf - lo.zb) / 2 } };
   f.up.rx = Math.max(f.up.rx, f.up.r * 1.05); f.lo.rx = Math.max(f.lo.rx, f.lo.r * 1.05); return f;
 }
@@ -95,7 +96,7 @@ export class Hair {
     const m = grow(file), h = m.h, fit = this.fit = fitHead(c, o.fit || {}), S = fit.s, T = fit.t, nv = h.nv, sa = (S[0] + S[1] + S[2]) / 3; this.c = c; this.body = body; this.sa = sa;
     const tr = (a, i = 0) => V(S[0] * a[i] + T[0], S[1] * a[i+1] + T[1], S[2] * a[i+2] + T[2]);
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), tan = new Float32Array(nv * 3), sw = new Float32Array(nv * 2), hx = new Uint8Array(nv * 4), ji = new Uint8Array(nv * 4);
-    for (let i = 0; i < nv; i++) { for (let q = 0; q < 3; q++) pos[i*3+q] = S[q] * m.p[i*3+q] + T[q]; let x = m.n[i*4] / S[0], y = m.n[i*4+1] / S[1], z = m.n[i*4+2] / S[2], l = Math.hypot(x, y, z) || 1; nor[i*3] = x / l; nor[i*3+1] = y / l; nor[i*3+2] = z / l; x = m.t[i*4] * S[0]; y = m.t[i*4+1] * S[1]; z = m.t[i*4+2] * S[2]; l = Math.hypot(x, y, z) || 1; tan[i*3] = x / l; tan[i*3+1] = y / l; tan[i*3+2] = z / l;
+    for (let i = 0; i < nv; i++) { for (let q = 0; q < 3; q++) pos[i*3+q] = S[q] * m.p[i*3+q] + T[q]; let x = m.n[i*4] / S[0], y = m.n[i*4+1] / S[1], z = m.n[i*4+2] / S[2], l = len3(x, y, z) || 1; nor[i*3] = x / l; nor[i*3+1] = y / l; nor[i*3+2] = z / l; x = m.t[i*4] * S[0]; y = m.t[i*4+1] * S[1]; z = m.t[i*4+2] * S[2]; l = len3(x, y, z) || 1; tan[i*3] = x / l; tan[i*3+1] = y / l; tan[i*3+2] = z / l;
       sw[i*2] = m.n[i*4+3] / 63.5 * sa; sw[i*2+1] = m.t[i*4+3]; for (let q = 0; q < 4; q++) { hx[i*4+q] = m.x[i*4+q]; const b = m.j[i*4+q]; ji[i*4+q] = b >= 28 ? HB0 + b - 28 : B.Head; } }
     const at = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), aTan: new THREE.BufferAttribute(tan, 3), uv: new THREE.BufferAttribute(m.uv, 2, true), aSw: new THREE.BufferAttribute(sw, 2), aHx: new THREE.BufferAttribute(hx, 4, true), skinIndex: new THREE.BufferAttribute(ji, 4), skinWeight: new THREE.BufferAttribute(m.w, 4, true) };
     const mk = ix => { const g = new THREE.BufferGeometry(); for (const k in at) g.setAttribute(k, at[k]); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3); return g; }; this.gH = mk(m.ix); this.gL = mk(m.lo);
@@ -104,7 +105,7 @@ export class Hair {
     const mesh = this.mesh = new THREE.SkinnedMesh(this.gH, this.mat); mesh.bind(body.sk, new THREE.Matrix4()); mesh.bindMode = 'detached'; mesh.frustumCulled = false; mesh.boundingSphere = new THREE.Sphere(V(), 1e5); mesh.matrixAutoUpdate = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.layers.enable(1); body.group.add(mesh); body.hair = this;
     // 頭髮蓋住的範圍（每個方位蓋到多低）→ 交給身體的材質，把底下的頭皮塗成髮色
     if (body.mat && body.mat.userData.u && body.mat.userData.u.uScH) { const bu = body.mat.userData.u, hl = new Float32Array(24).fill(2), rx = u.uHr.value.x, ry = u.uHr.value.y, rz = u.uHr.value.w;
-      for (let i = 0; i < nv; i++) { if (m.x[i*4] !== 7 || m.x[i*4+3] !== 6) continue; const x = (pos[i*3] - fit.C[0]) / rx, y = (pos[i*3+1] - fit.C[1]) / ry, z = (pos[i*3+2] - fit.C[2]) / rz, l = Math.hypot(x, y, z) || 1, a = (Math.atan2(x, z) / 6.2831853 + .5) * 24 - .5, b = ((Math.round(a) % 24) + 24) % 24; if (y / l < hl[b]) hl[b] = y / l; }
+      for (let i = 0; i < nv; i++) { if (m.x[i*4] !== 7 || m.x[i*4+3] !== 6) continue; const x = (pos[i*3] - fit.C[0]) / rx, y = (pos[i*3+1] - fit.C[1]) / ry, z = (pos[i*3+2] - fit.C[2]) / rz, l = len3(x, y, z) || 1, a = (Math.atan2(x, z) / 6.2831853 + .5) * 24 - .5, b = ((Math.round(a) % 24) + 24) % 24; if (y / l < hl[b]) hl[b] = y / l; }
       const sm = hl.map((v, i) => Math.max(hl[(i + 23) % 24], v, hl[(i + 1) % 24])); bu.uScH.value.set(sm.map(v => v > 1 ? 2 : v)); bu.uScC.value.set(fit.C[0], fit.C[1], fit.C[2]); bu.uScR.value.set(rx, ry, rz); bu.uScCol.value.set(o.base ?? 0x1b1411).multiplyScalar(.8); body.mat.defines = { ...(body.mat.defines || {}), SCALP: 1 }; body.mat.needsUpdate = true; this.hl = sm; }
     // 骨鏈
     const jb = h.j.map(a => tr(a)), JN = V(c.jp[B.Neck*3], c.jp[B.Neck*3+1], c.jp[B.Neck*3+2]), JH = V(c.jp[0], c.jp[1], c.jp[2]); this.jb = jb; this.chains = [];
@@ -117,8 +118,8 @@ export class Hair {
         const dx = en.x - a.x, dy = en.y - a.y, dz = en.z - a.z, u = clamp(((pos[i*3] - a.x) * dx + (pos[i*3+1] - a.y) * dy + (pos[i*3+2] - a.z) * dz) / (dx * dx + dy * dy + dz * dz + 1e-9), 0, 1); acc[ci][q].push([pos[i*3] - a.x - dx * u, pos[i*3+1] - a.y - dy * u, pos[i*3+2] - a.z - dz * u]); }
       this.chains.forEach((ch, ci) => { ch.mg = acc[ci].map(a => { if (a.length < 8) return .012; let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0; for (const [x, y, z] of a) { xx += x * x; xy += x * y; xz += x * z; yy += y * y; yz += y * z; zz += z * z; }
           // 截面上變化最大的方向（長軸）用幾次乘冪法求出來，短軸＝扣掉長軸後剩下的
-          let vx = 1, vy = .3, vz = .5; for (let it = 0; it < 12; it++) { const nx = xx * vx + xy * vy + xz * vz, ny = xy * vx + yy * vy + yz * vz, nz = xz * vx + yz * vy + zz * vz, l = Math.hypot(nx, ny, nz) || 1; vx = nx / l; vy = ny / l; vz = nz / l; }
-          const r = a.map(([x, y, z]) => { const t = x * vx + y * vy + z * vz; return Math.hypot(x - vx * t, y - vy * t, z - vz * t); }).sort((p, q) => p - q); return clamp(r[Math.floor(r.length * .85)], .004, .034) + .005; }); }); }
+          let vx = 1, vy = .3, vz = .5; for (let it = 0; it < 12; it++) { const nx = xx * vx + xy * vy + xz * vz, ny = xy * vx + yy * vy + yz * vz, nz = xz * vx + yz * vy + zz * vz, l = len3(nx, ny, nz) || 1; vx = nx / l; vy = ny / l; vz = nz / l; }
+          const r = a.map(([x, y, z]) => { const t = x * vx + y * vy + z * vz; return len3(x - vx * t, y - vy * t, z - vz * t); }).sort((p, q) => p - q); return clamp(r[Math.floor(r.length * .85)], .004, .034) + .005; }); }); }
     // 貼頭的十二束
     const rr = [u.uHr.value.x ** 2, ((u.uHr.value.y + u.uHr.value.z) / 2) ** 2, u.uHr.value.w ** 2], W12 = [1, 1.09, .93, 1.05, .96, 1.11, 1, 1.07, .92, 1.10, .95, 1.04], L12 = [.50, .58, .85, 1, 1, 1, 1, 1, 1, 1, .85, .58];
     this.tufts = (m.sway || []).map((g, i) => { if (!g) return null; const t = tr(g.t), r = tr(g.r), e = t.clone().sub(r).normalize(), n = V((t.x - fit.C[0]) / rr[0], (t.y - fit.C[1]) / rr[1], (t.z - fit.C[2]) / rr[2]).normalize(); n.addScaledVector(e, -n.dot(e)).normalize(); const L = clamp(g.L, .07, .42), w = Math.sqrt(225 * .10 / L) * W12[i];
@@ -147,11 +148,11 @@ export class Hair {
       for (let it = 0; it < n; it++) { const lag = 1 - (it + 1) / n, B0 = t5.set(base.x - Dx * F * lag, base.y - Dy * F * lag, base.z - Dz * F * lag); qb.copy(HQ);
         for (let q = 0; q < c.p.length; q++) { const p = c.p[q], v = c.v[q], a = q ? c.p[q - 1] : B0, r = t4.copy(c.dir[q]).applyQuaternion(qb), rest = t1.copy(r).multiplyScalar(c.L[q]).add(a), stiff = (q === 0 ? 150 : q === 1 ? 64 : q === 2 ? 38 : 28) * c.kk, damp = 2 * .34 * Math.sqrt(stiff), uu = q ? c.v[q - 1] : null;
           v.x += ((rest.x - p.x) * stiff + gx - (v.x - (uu ? uu.x : bx)) * damp + (ax - v.x)) * h; v.y += ((rest.y - p.y) * stiff + gy - (v.y - (uu ? uu.y : by)) * damp + (ay - v.y)) * h; v.z += ((rest.z - p.z) * stiff + gz - (v.z - (uu ? uu.z : bz)) * damp + (az - v.z)) * h; const ox = p.x, oy = p.y, oz = p.z; p.addScaledVector(v, h);
-          if (q) { const dx = p.x - hx, dy = p.y - hy, dz = p.z - hz, d = Math.hypot(dx, dy, dz); if (d < cr && d > 1e-5) { const m = cr / d; p.set(hx + dx * m, hy + dy * m, hz + dz * m); } } body(p, c.mg[q]);
-          let dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z; const d = Math.hypot(dx, dy, dz) || 1; dx /= d; dy /= d; dz /= d; const L = c.L[q], co = dx * r.x + dy * r.y + dz * r.z, lim = c.lim || (q ? .58 : .66), cl = Math.cos(lim);
-          if (co < cl) { let ux = dx - r.x * co, uy = dy - r.y * co, uz = dz - r.z * co; const ul = Math.hypot(ux, uy, uz) || 1, sl = Math.sin(lim) / ul; dx = r.x * cl + ux * sl; dy = r.y * cl + uy * sl; dz = r.z * cl + uz * sl; }
+          if (q) { const dx = p.x - hx, dy = p.y - hy, dz = p.z - hz, d = len3(dx, dy, dz); if (d < cr && d > 1e-5) { const m = cr / d; p.set(hx + dx * m, hy + dy * m, hz + dz * m); } } body(p, c.mg[q]);
+          let dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z; const d = len3(dx, dy, dz) || 1; dx /= d; dy /= d; dz /= d; const L = c.L[q], co = dx * r.x + dy * r.y + dz * r.z, lim = c.lim || (q ? .58 : .66), cl = Math.cos(lim);
+          if (co < cl) { let ux = dx - r.x * co, uy = dy - r.y * co, uz = dz - r.z * co; const ul = len3(ux, uy, uz) || 1, sl = Math.sin(lim) / ul; dx = r.x * cl + ux * sl; dy = r.y * cl + uy * sl; dz = r.z * cl + uz * sl; }
           p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); body(p, c.mg[q]); t7m.set((a.x + p.x) / 2, (a.y + p.y) / 2, (a.z + p.z) / 2); const mx = t7m.x, my = t7m.y, mz = t7m.z; body(t7m, c.mg[q]); p.x += (t7m.x - mx) * 2; p.y += (t7m.y - my) * 2; p.z += (t7m.z - mz) * 2;   // 這一節的中段也不能陷進身體（肩膀、背是圓的，兩端在外面中間還是會切進去）
-          dx = p.x - a.x; dy = p.y - a.y; dz = p.z - a.z; const mm = 1 / (Math.hypot(dx, dy, dz) || 1); dx *= mm; dy *= mm; dz *= mm; p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); v.set((p.x - ox) / h, (p.y - oy) / h, (p.z - oz) / h); const sp = v.length(); if (sp > 7) v.multiplyScalar(7 / sp); qa.setFromUnitVectors(r, t2.set(dx, dy, dz)); qb.premultiply(qa); } }
+          dx = p.x - a.x; dy = p.y - a.y; dz = p.z - a.z; const mm = 1 / (len3(dx, dy, dz) || 1); dx *= mm; dy *= mm; dz *= mm; p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); v.set((p.x - ox) / h, (p.y - oy) / h, (p.z - oz) / h); const sp = v.length(); if (sp > 7) v.multiplyScalar(7 / sp); qa.setFromUnitVectors(r, t2.set(dx, dy, dz)); qb.premultiply(qa); } }
       // 每一節的轉動：從原本的方向轉到現在的方向（接在上一節後面）
       for (let q = 0; q < c.b.length; q++) { const a = q ? c.p[q - 1] : base, par = q ? c.wq[q - 1] : HQ, d = t1.copy(c.p[q]).sub(a).normalize(), r = t2.copy(c.dir[q]).applyQuaternion(par); qa.setFromUnitVectors(r, d); c.wq[q].copy(qa).multiply(par); }
     }

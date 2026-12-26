@@ -1,3 +1,4 @@
+import {timing,meterRange,planShot,hoopImpact,through,newFlight,SHOT_STEP,shotFinish} from './shot-flight.js';
 import {kitGap,spaceRebounds} from './court-contact.js';
 import {courtRatio,nextScale,skipRefresh} from './display.js';
 import {absorbContact,braceLeg} from './body-motion.js';
@@ -28,7 +29,7 @@ const AUTO = params.has('auto'), MANUAL = params.has('manual'), NORENDER = param
 const $ = id => document.getElementById(id);
 const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const hyp = Math.hypot, pick = a => a[(Math.random() * a.length) | 0], V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const hyp = (x,y,z=0)=>Math.sqrt(x*x+y*y+z*z), pick = a => a[(Math.random() * a.length) | 0], V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const D2R = Math.PI / 180;
 
 // ================= 載入（進度條） =================

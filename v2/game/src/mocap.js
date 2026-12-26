@@ -1,6 +1,6 @@
 // 動作資料庫：解碼、取樣（含左右鏡像）、動作匹配（motion matching）搜尋
 import { inflateSync } from 'fflate';
-import { NB, B, PARENT, MIRROR, LEG, qmul, qrot, clamp, wrap } from './skel.js';
+import { len4, NB, B, PARENT, MIRROR, LEG, qmul, qrot, clamp, wrap } from './skel.js';
 export const OFF = new Float32Array([0,0,0, 0,.125,0, 0,.125,0, 0,.129,0, 0,.088,0, 0,.075,0, .038,.037,0, .152,0,-.018, .270,0,0, .274,0,0, -.038,.037,0, -.152,0,-.018, -.270,0,0, -.274,0,0, .099,-.100,0, 0,-.407,0, 0,-.376,0, 0,-.106,.100, -.099,-.100,0, 0,-.407,0, 0,-.376,0, 0,-.106,.100]);
 const T = new Float32Array(8), HZ = [10, 20, 30], FD = 31;   // 未來 0.33／0.67／1.0 秒
 // 每格特徵：軌跡位置 6、軌跡方向 6、左右腳位置 6、左右腳速度 6、骨盆速度 3、運球手高度與速度 2、球的節奏 2
@@ -29,7 +29,7 @@ export class MoDB {
   sample(f, mir, o) {
     const { X, C } = this, c = this.clips[this.cid[clamp(f | 0, 0, this.N - 1)]], i = clamp(Math.floor(f), c.s, c.e - 1), j = Math.min(i + 1, c.e - 1), t = clamp(f - i), a = i * C, b = j * C, L = o.L, sg = mir ? -1 : 1;
     for (let k = 0; k < NB; k++) { const m = (mir ? MIRROR[k] : k) * 3, p = k * 4; let x = X[a+m] / 8192, y = X[a+m+1] / 8192, z = X[a+m+2] / 8192, w = Math.sqrt(Math.max(0, 1 - x*x - y*y - z*z)); const x2 = X[b+m] / 8192, y2 = X[b+m+1] / 8192, z2 = X[b+m+2] / 8192, w2 = Math.sqrt(Math.max(0, 1 - x2*x2 - y2*y2 - z2*z2)), s = x*x2 + y*y2 + z*z2 + w*w2 < 0 ? -t : t, u = 1 - t;
-      x = x*u + x2*s; y = y*u + y2*s; z = z*u + z2*s; w = w*u + w2*s; const l = 1 / Math.hypot(x, y, z, w); L[p] = x*l; L[p+1] = y*l*sg; L[p+2] = z*l*sg; L[p+3] = w*l; }
+      x = x*u + x2*s; y = y*u + y2*s; z = z*u + z2*s; w = w*u + w2*s; const l = 1 / len4(x, y, z, w); L[p] = x*l; L[p+1] = y*l*sg; L[p+2] = z*l*sg; L[p+3] = w*l; }
     const h = 66; o.h[0] = (X[a+h] * (1-t) + X[b+h] * t) / 4000 * sg; o.h[1] = (X[a+h+1] * (1-t) + X[b+h+1] * t) / 4000; o.h[2] = (X[a+h+2] * (1-t) + X[b+h+2] * t) / 4000;
     const ra = X[a+71] / 10000, rb = X[b+71] / 10000; o.rx = (X[a+69] * (1-t) + X[b+69] * t) / 2000 * sg; o.rz = (X[a+70] * (1-t) + X[b+70] * t) / 2000; o.ry = (ra + wrap(rb - ra) * t) * sg;
     const kc = this.K[t < .5 ? i : j]; o.c0 = mir ? kc >> 1 & 1 : kc & 1; o.c1 = mir ? kc & 1 : kc >> 1 & 1; return o;
@@ -79,7 +79,7 @@ export class MoDB {
   cost(S, q, k) { let s = 0; const F = S.F, o = k * FD; for (let d = 0; d < FD; d++) { const x = F[o+d] - q[d]; s += x * x; } return s; }
   search(S, q, best = 1e9, skip = null) {   // q 已正規化；回傳 [索引, 分數]
     const { F, mn, mx, nb, n } = S; let bi = -1;
-    for (let b = 0; b < nb; b++) { let s = 0; const o = b * FD; for (let d = 0; d < FD; d++) { const v = q[d], a = mn[o+d], c = mx[o+d]; if (v < a) s += (a - v) * (a - v); else if (v > c) s += (v - c) * (v - c); if (d === 11 && s >= best) break; } if (s >= best) continue;
+    for (let b = 0; b < nb; b++) { let s = 0; const o = b * FD; for (let d = 0; d < FD; d++) { const v = q[d], a = mn[o+d], c = mx[o+d]; if (v < a) s += (a - v) * (a - v); else if (v > c) s += (v - c) * (v - c); if (s >= best) break; } if (s >= best) continue;
       for (let k = b * 16, e = Math.min(n, k + 16); k < e; k++) { let t = 0; const p = k * FD; for (let d = 0; d < 12; d++) { const x = F[p+d] - q[d]; t += x * x; } if (t >= best) continue; for (let d = 12; d < FD; d++) { const x = F[p+d] - q[d]; t += x * x; } if (t < best && !(skip && skip(S.id[k]))) { best = t; bi = k; } } }
     return [bi, best];
   }

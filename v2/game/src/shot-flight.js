@@ -1,0 +1,163 @@
+// Plan only the release. From then on, the same rim and glass response
+// applies to makes, misses, live tips and blocks. Distances are in metres.
+import {G,RIM_R,RIM_H,BALL_R,BASKET_X,BOARD_X,BOARD_BOTTOM,BOARD_H,BOARD_W,HX} from './const.js';
+export const SHOT_STEP=1/480;
+const tube=BALL_R+.009,plane=BOARD_X-BALL_R;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+
+export function meterRange(q){
+  return [Math.max(0,(q.T-q.win)/q.R),Math.min(1,(q.T+q.win)/q.R)];
+}
+
+export function timing(q){
+  const time=clamp(q.up??q.t,0,q.R),err=time-q.T,offset=err/q.win;
+  const grade=Math.abs(offset)<=1+1e-10?'perfect':Math.abs(offset)<=2.3?'good':'bad';
+  return {time,err,offset,grade,fill:time/q.R};
+}
+
+export function newFlight(){
+  return {remainder:0,rims:0,boards:0,firstX:0,firstZ:0,peak:0,rimSpeed:0,boardSpeed:0};
+}
+
+// The normal points from the closest point on the hoop to the ball centre.
+// Preserve the tangential component apart from surface friction.
+function bounce(p,v,x,y,z,r,restitution,drag,s){
+  let a=p.x-x,b=p.y-y,c=p.z-z;
+  const d2=a*a+b*b+c*c;
+  if(d2>=r*r)return 0;
+  if(d2<1e-12){a=-s;b=c=0}
+  else {const f=1/Math.sqrt(d2);a*=f;b*=f;c*=f}
+  p.x=x+r*a;p.y=y+r*b;p.z=z+r*c;
+  const speed=-(v.x*a+v.y*b+v.z*c);
+  if(speed<=0)return 0;
+  const j=(1+restitution)*speed;
+  v.x=(v.x+j*a)*drag;v.y=(v.y+j*b)*drag;v.z=(v.z+j*c)*drag;
+  return speed;
+}
+
+export function hoopImpact(p,v,s,f,skipRim=false){
+  f.rimSpeed=f.boardSpeed=0;
+  const cx=s*BASKET_X,x=p.x-cx,z=p.z;
+  if(!skipRim && Math.abs(p.y-RIM_H)<tube && x*x+z*z<(RIM_R+tube)**2){
+    const d=Math.sqrt(x*x+z*z);
+    if(d>1e-5){
+      const hit=bounce(p,v,cx+x/d*RIM_R,RIM_H,z/d*RIM_R,tube,.55,.9,s);
+      if(hit){
+        f.rimSpeed=hit;
+        if(!f.rims){f.firstX=x/d;f.firstZ=z/d}
+        // Sustained rolling contact is a single sound, not a new bounce
+        // at each solver sample.
+        if(!f.rims || hit>.35)f.rims++;
+        f.peak=Math.max(f.peak,hit);
+      }
+    }
+  }
+  if(s*p.x>=plane && s*p.x<=BOARD_X+.03+BALL_R){
+    const hit=bounce(p,v,s*clamp(s*p.x,BOARD_X,BOARD_X+.03),
+      clamp(p.y,BOARD_BOTTOM,BOARD_BOTTOM+BOARD_H),clamp(p.z,-BOARD_W/2,BOARD_W/2),BALL_R,.6,.92,s);
+    if(hit){f.boardSpeed=hit;f.boards++}
+  }
+  if(Math.abs(p.z)<.25 && s*p.x>BOARD_X && s*p.x<HX+2.9 &&
+    Math.abs(p.y-(BOARD_BOTTOM+BOARD_H/2+.1))<.22)v.y=-Math.abs(v.y)*.5;
+}
+
+export function through(p,vy,previousY,s){
+  return previousY>=RIM_H && p.y<RIM_H && vy<0 &&
+    (p.x-s*BASKET_X)**2+p.z*p.z<(RIM_R-.035)**2;
+}
+
+export function traceShot(from,velocity,s){
+  const h=SHOT_STEP,f=newFlight(),p={x:from.x,y:from.y,z:from.z},v={x:velocity.x,y:velocity.y,z:velocity.z};
+  // Advance the empty stretch analytically using the same semi-implicit
+  // integration as live play. No rim or board extends 1.3 m from the basket.
+  const d=Math.hypot(p.x-s*BASKET_X,p.z),speed=Math.hypot(v.x,v.z);
+  const n=speed>0?Math.max(0,Math.floor((d-1.3)/(speed*h))):0;
+  p.x+=v.x*n*h;p.z+=v.z*n*h;p.y+=v.y*n*h-G*h*h*n*(n+1)/2;v.y-=G*h*n;
+  f.made=false;
+  for(let i=n;i<3/h;i++){
+    const prev=p.y;
+    v.y-=G*h;p.x+=v.x*h;p.y+=v.y*h;p.z+=v.z*h;
+    hoopImpact(p,v,s,f);
+    if(through(p,v.y,prev,s)){f.made=true;f.time=(i+1)*h;break}
+    if(p.y<RIM_H-.5 && v.y<0)break;
+  }
+  return f;
+}
+
+export function shotFinish(f){
+  if(f.boards)return f.rims?'bank-rim':'bank';
+  if(f.rims>1)return 'rattle';
+  if(f.rims)return f.peak<1.65?'graze':'bounce';
+  return 'clean';
+}
+
+// Signed timing error is measured in half-widths of the actual green zone.
+// A little short loads the front lip. A long release meets the back iron.
+// Choose a reachable trajectory, never pull the moving ball into the hoop.
+export function planShot(from,s,kind,make,reading,random=Math.random,soft=false){
+  const dx=s*BASKET_X-from.x,dz=-from.z,d=Math.sqrt(dx*dx+dz*dz);
+  if(d<1e-5)return null;
+  const ux=dx/d,uz=dz/d,front=dx*s;
+  const ft=kind==='ft',jump=kind==='jump',hook=kind==='hook',lay=kind==='layup';
+  const arc=ft ? 1.2 : jump ? .95+.115*d : hook ? .75 : lay ? (soft ? .6 : .46) : clamp(.85+.42*d,1.4,2.7);
+  const r=random(),side=random()*2-1;
+  const error=reading?.offset??(random()-.5)*3.5,off=Math.abs(error);
+  const bankable=!ft && front>.32 && d<5.45 && Math.abs(uz)>.29 && Math.abs(uz)<.91;
+  const bank=bankable && (lay ? r<(soft ? .84 : .64) : (!reading || off>.55 && off<1) && r<.31);
+  const clean=reading ? off<.4 || off<=1 && r<.58 : r<(lay ? .72 : .56);
+  const long=error>=0;
+  const desired=!make?'miss':bank?'bank':clean?'clean':r>.9?'rattle':'rim';
+  let best=null,penalty=Infinity;
+  for(let i=0;i<16;i++){
+    const glass=make && bank && i<6;
+    const height=Math.max(RIM_H,from.y)+arc*(1+((i%5)-2)*.035+side*.04);
+    const vy=Math.sqrt(2*G*(height-from.y));
+    const T=vy/G+Math.sqrt(2*(height-RIM_H)/G);
+    const slope=d/T/Math.sqrt(2*G*(height-RIM_H));
+    const lip=tube*Math.sqrt(1+slope*slope)-RIM_R;
+    const u=(i*.61803398875+Math.abs(side))%1;
+    let along,across;
+    if(glass){
+      along=(u-.45)*.13;across=.035*side;
+    }else if(!make){
+      const amount=.16+.055*Math.min(3,off)+.09*(u-.5);
+      along=long?amount:-amount;across=side*(.04+.045*u);
+      // A close shot aimed long can bank back in on every attempt. Try
+      // the outside lip or the near side before abandoning the launch.
+      if(i>=12 && !reading){
+        along=i===12?-.24:i===13?-.33:0;
+        across=i<14?side*.04:i===14?.25:-.25;
+      }
+    }else if(desired==='clean' || i>=13){
+      along=.016+(i>=13 ? .015 : clamp(error,-1,1)*.032);across=side*.018;
+    }else{
+      along=long ? .107+.079*u : lip-.002-.046*u;
+      across=side*(.017+.052*u);
+    }
+    const x=dx+ux*along-uz*across,z=dz+uz*along+ux*across;
+    let velocity;
+    if(glass){
+      // Solve the two flights either side of the glass impact. The board
+      // reverses the normal speed and damps vertical and sideways velocity.
+      const first=plane-s*from.x,back=plane-(from.x+x)*s;
+      const vx=(first+back/(.6*.92))/T;
+      if(vx<=0)continue;
+      const a=first/vx,b=T-a;
+      if(a<=0 || b<=0)continue;
+      const time=a+.92*b;
+      velocity={x:s*vx,y:(RIM_H-from.y+G*(a*a*.5+.92*a*b+b*b*.5))/time+G*SHOT_STEP*.5,z:z/time};
+    }else velocity={x:x/T,y:vy+G*SHOT_STEP*.5,z:z/T};
+    const f=traceShot(from,velocity,s);
+    if(f.made!==make)continue;
+    const contact=f.firstX*ux+f.firstZ*uz;
+    const wrong=f.rims && (long?contact<-.15:contact>.15);
+    let cost=desired==='bank'?+!f.boards:desired==='clean'?+(f.boards+f.rims>0):
+      desired==='miss'?+(f.rims+f.boards===0):desired==='rattle'?+(f.rims<2):+(f.rims!==1);
+    if(reading && off>1 && wrong)cost+=2;
+    if(cost===1 && f.rims>1 && desired==='rim')cost=.5;
+    if(f.made && f.time>T+.72)cost+=2;
+    if(cost<penalty){best=velocity;penalty=cost}
+    if(cost===0)break;
+  }
+  return best;
+}

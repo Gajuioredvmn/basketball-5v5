@@ -31,7 +31,9 @@ function swayKit(p, dt) {
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   // Spot the landing as the player unwinds from a one-handed hang.
   A.dunkPose=p.dunk;
-  A.unhookAge=p.unhook?.t??1;
+  // The reach target is discarded at 0.20 s. Let the fingers finish
+  // relaxing on the same clock without skipping straight to one second.
+  A.unhookAge=p.unhook?.t??(p.dunk?.releasedGrip?Math.min(1,(A.unhookAge??0)+dt):1);
   if(A.scoreAge!=null){
     A.scoreAge+=dt;
     if(A.scoreAge>=3 || A.bl.on)A.scoreAge=null;
@@ -148,7 +150,21 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   if (p.appr) { const q = p.appr; q.t += dt; if (ball.holder !== p || p.action || p.post) p.appr = null; else if (!A.bl.fly) resumeGather(p,q); }
   // 力道條：放開投籃鍵的時間
   // 投籃動作照自己的速度做完，不會停在空中等手指放開（那樣整個人會懸在半空、出手前頓一下）。放開的時間只拿來評分：太早＝球照樣在動作的出手點離手，只是準度差；一直按著＝球離手那一刻算最晚
-  if (p.sh && user && !p.released && p.act) { const h = p.act; if (inp.b1Up && p.sh.up == null) { if (p.sh.t+(p.sh.held||0) < 0.17 && p.action === 'shoot') { if (S.phase === 'contest3' || h.fadeAway || p.fade && p.shotKind !== 'jump') { p.sh.tap = true; p.sh.up = p.sh.T; } else pumpFake(p); } else { p.sh.up = p.sh.t; const left = p.sh.T - p.sh.t; if (left > 0.12) h.rush = clamp(1 + (left - 0.12) * 1.5, 1, 1.22); } } } // 輕點＝投籃假動作（三分大賽輕點＝自動出手）；很早就放開＝動作稍微快一點點（還是正常的投籃樣子）
+  if(p.sh && user && !p.released && p.act && inp.b1Up && p.sh.up==null){
+    const h=p.act,q=p.sh;
+    // Score the marker actually displayed before this input tick. In a
+    // suspended tab a stale marker is no longer a useful release time.
+    const seen=q.shown!=null && q.t-q.shown<.08 ? q.shown : q.t;
+    if(q.t+(q.held||0)<.17 && p.action==='shoot' && seen<q.T-q.win){
+      if(S.phase==='contest3' || h.fadeAway || p.fade && p.shotKind!=='jump'){
+        q.tap=true;q.up=q.T;
+      }else pumpFake(p);
+    }else{
+      q.up=seen;
+      const left=q.T-q.up;
+      if(left>.12)h.rush=clamp(1+(left-.12)*1.5,1,1.22);
+    }
+  }
   if (an.act && an.act.az) an.act.tgt.yaw = an.act.az(); if (an.ov && p.passYaw && p.action === 'pass') an.ov.yaw = p.passYaw();
   if (p.action === 'hang') updateHang(p, dt); else if (p.unhook) unhooking(p, dt); if (p.mv) updateMove(p, dt); if (p.sbk) updateStepBack(p, dt); if (p.post || (an.act && an.act.post)) updatePost(p, dt); if (p.follow) updateFollow(p, dt); if (p.pre) { p.pre.t += dt; const Q = p.pre; if (ball.holder !== p || p.action) p.pre = null; else if ((speedOf(p) < Q.max && Q.t > 0.05) || Q.t > 0.3) { Q.done = true; p.moveCD = 0; doMove(p, Q.kind, null, Q.dir, Q.repeat); p.pre = null; } } if (p.fallen) updateFallen(p);
   if (p.breakT > 0) { p.breakT -= dt; if (p.breakT <= 0 && canAct(p) && live) { const h = ball.holder; fallDown(p, h ? dirTo(p, h.pos.x, h.pos.z) : null); cast(['ankle'], { pri: 6, ttl: 0.6, yell: 'wow', ypr: 1, then: [pbpAfter(null, 'aank', 0.85, { side: ['kx', 'wow'] })] }); sfx.oh(); stage.cheer(p.team === 1 ? 0.8 : 0.4); } }
