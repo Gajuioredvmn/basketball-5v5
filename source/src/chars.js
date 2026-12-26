@@ -187,8 +187,30 @@ export async function loadChar(base, n, get) {
   return c;
 }
 // ---------- 材質 ----------
+// Rest-space relief shared by the silhouette and the lighting pass.
+// Axes match the two sections of the Blender arm. The cuff, inside of
+// the sleeve opening and elbow hinge keep their original clearance.
+const ARM_RELIEF = `
+float armRelief(vec3 ref,float flex,float lift){
+  vec3 p=vec3(abs(ref.x),ref.yz)-vec3(.356,1.414,-.067);
+  float s=dot(p,vec3(.35,-.935,-.05));
+  float lateral=p.x-.35*s;
+  float front=smoothstep(-.012,.069,p.z+.05*s);
+  float outer=smoothstep(-.044,.028,lateral);
+  float peak=s+.142+.032*flex;
+  float biceps=exp(-185.*peak*peak)*front*front;
+  float triceps=exp(-113.*(s+.166)*(s+.166))*(1.-front);
+  float shoulder=s+.275-.27*lateral;
+  float cap=exp(-216.*shoulder*shoulder)*outer;
+  float radius=s-.079;
+  float forearm=exp(-232.*radius*radius)*smoothstep(.004,.041,lateral-.19*s);
+  return (.0069*flex*biceps+.0024*(1.-flex)*triceps+
+    .0036*lift*cap+.0025*flex*forearm)*smoothstep(-.395,-.315,s)*
+    (1.-smoothstep(.136,.202,s))*smoothstep(-.061,-.008,lateral);
+}`;
 const VP = `#include <common>
 #ifdef ATELIER
+${ARM_RELIEF}
 attribute vec3 aFabric;
 varying vec3 vNeck;
 attribute vec3 aContact;
@@ -203,7 +225,9 @@ uniform float uHeadScale;
 attribute vec4 aDrape; attribute vec4 aCl; varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; uniform vec4 uJer; varying float vFw; varying vec3 vBP; varying vec3 vBN; uniform vec3 uSway; uniform vec4 uBall; uniform vec4 uHem;` + (SH.dbg ? '\nattribute vec3 aDbg; varying vec3 vDbg;' : '');
 const FP = `#include <common>
 #ifdef ATELIER
+${ARM_RELIEF}
 uniform vec3 uBodyTint;
+uniform vec4 uStrain;
 varying vec3 vNeck;
 #endif
 varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec4 uTone; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
@@ -220,11 +244,16 @@ export function charMaterial(c, o = {}) {
   const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new THREE.Vector4(0, -10, 0, 0) }, uShoulder: { value: new THREE.Vector2(ref[B.LArm*3+1], ref[B.RArm*3+1]) }, uMask: { value: c.msk }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, ref[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 }, uSkin: { value: new THREE.Vector2(...(c.skinUV || [.5, .5])) }, uTone: { value: tones[c.name] ? new THREE.Vector4(...new THREE.Color().setRGB(tones[c.name][0] / 255, tones[c.name][1] / 255, tones[c.name][2] / 255, THREE.SRGBColorSpace).toArray(), 1) : new THREE.Vector4(0, 0, 0, 0) }, uScC: { value: new THREE.Vector3() }, uScR: { value: new THREE.Vector3(1, 1, 1) }, uScCol: { value: new THREE.Color(0x15100d) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut }; if (o.nk) u.uNk = { value: new THREE.Color(o.nk) }; if (o.legs) { u.uLegY = { value: o.legs[0] }; u.uLegC = { value: new THREE.Color(o.legs[1]) }; }   // legs：[高度, 顏色]＝這個高度以下一律當深色長褲與皮鞋
   if (c.build?.parts) {
     u.uBodyTint = {value:c.build.tint};
+    u.uStrain = {value:new THREE.Vector4(0,0,0,0)};
     u.uJer.value.y=1.438*c.H/2.14;
     u.uJer.value.z=.445*c.H/2.14;
     m.side=THREE.DoubleSide;
+    // Keep the visible face of a thin knit from shadowing itself.
+    m.shadowSide=THREE.BackSide;
   }
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
+  // Depth must see the same cloth offsets, cuff lift and seam corrections
+  // as colour. Otherwise the original shorts cast stripes on the bent leg.
+  const deform = s => { Object.assign(s.uniforms, u);
     // 臉的打光用「圓順的頭」的法線：貼圖本身已經有五官的明暗，低面數網格上的小凹凸和法線貼圖再打一次光，臉會髒、嘴邊多出一圈紋路。眉毛上面一點到下巴、臉的正面才套用，往耳朵、髮際淡出
     const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${c.build?.parts?".36":SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
     s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT + '\nvarying vec3 vJaw;' : '')).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FSM).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.w;
@@ -254,7 +283,8 @@ export function charMaterial(c, o = {}) {
           float sg=sign(position.x);
           vec3 up=mat3(getBoneMatrix(upper))*vec3(.35*sg,-.935,-.05);
           vec3 fore=mat3(getBoneMatrix(upper+1.))*vec3(.547*sg,-.827,.131);
-          vBend=aCl.w*(1.-smoothstep(-.32,.925,dot(up,fore)));
+          vBend=aCl.w*(1.-smoothstep(-.45,.965,dot(up,fore)));
+          transformed+=normal*(uJer.x/2.14)*aCl.w*armRelief(ref,vBend,vLift);
         }
       #endif
       #ifdef KIT
@@ -273,7 +303,10 @@ export function charMaterial(c, o = {}) {
         #endif
       #endif
       // 蒙皮矩陣的 Y 軸轉到接近水平時，上臂內側開始吃到場地反光。
-      vArm = aCl.w * (1. - smoothstep(-.25, .75, skinMatrix[1].y)) * step(.4, aCl.x);${SH.dbg ? 'vDbg = aDbg;' : ''}` + (fu ? 'vJaw = faceMove(REST_POS); transformed += (vJaw - REST_POS) * uHeadScale;' : ''));
+      #ifndef PLAYER_DEPTH
+      vArm = aCl.w * (1. - smoothstep(-.25, .75, skinMatrix[1].y)) * step(.4, aCl.x);${SH.dbg ? 'vDbg = aDbg;' : ''}
+      #endif
+      ` + (fu ? 'vJaw = faceMove(REST_POS); transformed += (vJaw - REST_POS) * uHeadScale;' : ''));
     if (c.build?.parts) s.vertexShader = s.vertexShader.replace('step(.4, aCl.x)', '1.');
     // 掌心和指腹最後幾毫米的形變在蒙皮後處理。只推近球面的手部，並限制最大位移。
     s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
@@ -320,6 +353,16 @@ export function charMaterial(c, o = {}) {
       #ifdef ATELIER
         transformed += aContact;
       #endif`);
+  };
+  if(c.build?.parts){
+    const depth=m.playerDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+    depth.defines={ATELIER:1,PLAYER_DEPTH:1,...(sleeves[c.name]?{KIT:1}:{})};
+    depth.onBeforeCompile=deform;
+    depth.customProgramCacheKey=()=>fu?'playerJaw':'player';
+    m.addEventListener('dispose',()=>depth.dispose());
+  }
+  m.onBeforeCompile = s => {
+    deform(s);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', FP + (fu ? FACE_FRAG + PORTRAIT : '') + (o.cut ? '\nuniform float uCut;' : '') + (o.nk ? '\nuniform vec3 uNk;' : '') + (o.legs ? '\nuniform float uLegY; uniform vec3 uLegC;' : '')).replace('#include <map_fragment>', `${fu ? FACE_UV : '#include <map_fragment>'}
       // 遮罩的紅（布料）、藍（滾邊）在領口、袖口附近存的是「離邊緣多遠」的斜坡：0.5 就是邊緣。用 0.5 當門檻、照畫面上一個像素的變化量做抗鋸齒，邊緣在貼圖很粗的地方（腋下）也是平滑的線
       #ifdef ATELIER
@@ -332,6 +375,8 @@ export function charMaterial(c, o = {}) {
       float vJoin=max(vNeck.z,smoothstep(1.74,1.835,vNeck.x)*
         (1.-smoothstep(1.862,1.92,vNeck.x+.017*smoothstep(.035,.077,vNeck.y))));
       vec3 footprint = fwidth(vBP);
+      float relief=0.;
+      float pixelSpan=max(footprint.x,max(footprint.y,footprint.z));
       if(vCl>.12) {
         diffuseColor.rgb = (vCl<.4 ? uBodyTint : vec3(.91))*vSd;
         if(vCl<.4) {
@@ -356,12 +401,16 @@ export function charMaterial(c, o = {}) {
           diffuseColor.rgb*=1.+.073*front*exp(-4720.*cord*cord-370.*(p.y-1.799)*(p.y-1.799));
           // Pigment varies in bind space. Low-pass the fine texture before
           // the silhouette becomes smaller than one screen pixel.
-          float scalePx=max(max(footprint.x,footprint.y),footprint.z);
-          float fine=1.-smoothstep(.00042,.00165,scalePx);
-          vec2 cell=floor(vec2(vBP.x+.61*vBP.z,vBP.y-.39*vBP.z)*645.);
-          vec3 seed=fract(cell.xyx*vec3(.1031,.11369,.13787));
-          seed+=dot(seed,seed.yzx+19.19);
-          float pore=(fract((seed.x+seed.y)*seed.z)-.5)*fine;
+          float fine=1.-smoothstep(.00045,.0024,pixelSpan);
+          // Continuous, body-locked texture avoids glitter on moving wrists.
+          vec2 cell=vec2(vBP.x+.61*vBP.z,vBP.y-.39*vBP.z);
+          vec2 seed=cell*vec2(1592.,1861.)+sin(cell.yx*748.)*1.35;
+          float pore=sin(seed.x)*sin(seed.y)*fine;
+          float tissue=sin(134.*cell.x+49.*cell.y)*sin(126.*cell.y-28.*cell.x);
+          float bodyMask=(1.-vJoin)*(1.-vPit);
+          relief=bodyMask*(.000033*pore+.00011*tissue);
+          if(vAw>.01)relief+=vAw*armRelief(p,vBend,vLift);
+          diffuseColor.rgb*=1.+bodyMask*vec3(.012,.021,.025)*tissue;
           float pigment=sin(p.x*48.+p.y*31.)*sin(p.z*58.-p.y*16.);
           float knee=exp(-110.*(p.y-.587)*(p.y-.587));
           diffuseColor.rgb*=1.+.038*pore+vec3(.016,.026,.031)*pigment;
@@ -375,7 +424,10 @@ export function charMaterial(c, o = {}) {
           diffuseColor.rgb*=1.-vBend*joint*(vec3(.155,.19,.21)*pit+vec3(.003,.019,.023));
           float warmth=sin(38.*p.x+21.*p.z)*sin(9.*p.y-15.*p.x);
           diffuseColor.rgb*=1.+vec3(.027,.020,.014)*warmth;
-          mk.g=.824+.036*elbow+.070*pore+.02*pigment;
+          // A subtle sheen on the loaded shoulder and forearm.
+          float load=vAw*(.45*vBend+.55*vLift);
+          mk.g=.786+.036*elbow+.045*pore+.031*pigment-.074*load;
+          diffuseColor.rgb*=1.+vAw*vec3(.041,.017,.009)*vBend;
         } else {
           // A staggered mesh knit and a closer rib on the athletic tape.
           // Fade the weave before the stitches get smaller than a pixel.
@@ -386,6 +438,25 @@ export function charMaterial(c, o = {}) {
           float rib=.5+.5*cos(vBP.x*1480.+vBP.z*617.);
           diffuseColor.rgb*=1.-f*mix(.085*rib,.23*(1.-knit),clo*pr);
           mk.g=.85;
+          if(vCl>.65){
+            // The large ridges use the same pattern and per-side loads as
+            // Fabric.lining. Resolve the finer crease in the pixel shader.
+            vec3 p=vBP*(2.14/uJer.x);
+            float u=abs(p.x);
+            bool shirt=p.y>1.13;
+            vec2 pair=shirt?uStrain.xy:uStrain.zw;
+            float load=p.x>0.?pair.x:pair.y;
+            float phase=shirt?54.*(p.y-1.14)-24.*u+9.*p.z:
+              48.*(p.y-.69)+20.*(u-.12)-14.*p.z;
+            float edge=shirt?smoothstep(1.153,1.22,p.y)*(1.-smoothstep(1.27,1.48,p.y))*smoothstep(.03,.17,u):
+              smoothstep(.72,.82,p.y)*(1.-smoothstep(.96,1.11,p.y))*smoothstep(.013,.071,u);
+            float ridge=sin(phase)+.32*sin(phase*1.89+.6);
+            float micro=sin(phase*2.7-1.2)*(1.-smoothstep(.005,.018,pixelSpan));
+            float wave=load*edge*(ridge+.13*micro);
+            relief=.0046*wave;
+            diffuseColor.rgb*=1.+.087*wave;
+            mk.g-=.046*wave;
+          }
         }
       }else{
         diffuseColor.rgb=mix(vec3(.85),diffuseColor.rgb,vSd);
@@ -449,10 +520,19 @@ export function charMaterial(c, o = {}) {
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;
       ${fu ? 'if (uInk > 2.5 && fOn && clo < .1) gl_FragColor = portrait(gl_FragColor.rgb);' : ''}${SH.dbg ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);' : ''}`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1. - vFw);') + `
       #ifdef ATELIER
+      // Project the continuous relief gradient into the deformed surface
+      // frame. Derivatives must run before branching at a material edge.
+      vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);
+      vec2 dh=vec2(dFdx(relief),dFdy(relief))*(uJer.x/2.14);
       if(vCl>.12) {
         // The skin has a single exterior. A compressed axillary fold should
         // retain this normal when its triangles briefly turn edge-on.
         normal=normalize(vNormal)*(vCl<.4?1.:faceDirection);
+        vec3 tx=cross(py,normal),ty=cross(normal,px);
+        float area=dot(px,tx);
+        vec3 slope=sign(area)*(tx*dh.x+ty*dh.y)/max(1.e-10,abs(area));
+        float vis=1.-smoothstep(.014,.046,pixelSpan);
+        normal=normalize(normal-slope*vis*min(1.,.32/max(.001,length(slope))));
       }
       else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
       #else
@@ -476,7 +556,9 @@ export class Body {
       for(const g of [c.geo0,c.geo1])g.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
       this.clothKit=new Float32Array(5);this.clothBall=new Float32Array(3);
     }
-    this.m0 = mk(c.geo0); this.m1 = mk(c.geo1); this.m1.visible = false; this.group.add(this.m0, this.m1);
+    this.m0 = mk(c.geo0); this.m1 = mk(c.geo1);
+    if(mat.playerDepth)this.m0.customDepthMaterial=this.m1.customDepthMaterial=mat.playerDepth;
+    this.m1.visible = false; this.group.add(this.m0, this.m1);
   }
   // Compact signed offsets in metres, shared by both levels of detail.
   updateFabric(dt,ball,upload=true){
@@ -485,6 +567,7 @@ export class Body {
     uSway.value.toArray(kit);kit[3]=uHem.value.z;kit[4]=uHem.value.w;
     const {cloth,clothAttr}=this;
     const out=cloth.step(this.sk.data,kit,ball.toArray(this.clothBall),dt);
+    this.mat.userData.u.uStrain.value.fromArray(cloth.strain);
     const start=3*cloth.first, a=clothAttr.array;
     for(let i=0;i<out.length;i++)a[start+i]=Math.round(out[i]*32767);
     if(upload){this.uploadFabric();this.resolveSeams(ball)}

@@ -146,7 +146,23 @@ const camLook = V3(0, 1, 0);
 import {ballMaterial} from './ball-material.js';
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 40, 28), ballMaterial()); ballMesh.castShadow = true; ballMesh.receiveShadow = true; ballMesh.layers.enable(1); scene.add(ballMesh); const _q = new THREE.Quaternion(), _ax = V3();
 function spinBall(dt) {
-  const b = ball; if (b.state === 'held') { const h = b.holder, A = h.A.bl; if (h._by != null) { _q.setFromAxisAngle(_ax.set(0, 1, 0), wrap(h.facing - h._by)); ballMesh.quaternion.premultiply(_q); } h._by = h.facing; if (A.m === 'drib') { const a = h.facing; _q.setFromAxisAngle(_ax.set(Math.cos(a), 0, -Math.sin(a)), dt * (A.fly ? 7 : 2)); ballMesh.quaternion.premultiply(_q); } return; } if (b.holder == null && ctrl) ctrl._by = null;
+  const b=ball;
+  if(b.state==='held'){
+    const h=b.holder,A=h.A.bl;
+    if(A.m==='drib'){
+      const x=A.rollX||0,z=A.rollZ||0,speed=hyp(x,z);
+      if(speed>.001){
+        _q.setFromAxisAngle(_ax.set(x/speed,0,z/speed),dt*speed);
+        ballMesh.quaternion.premultiply(_q);
+      }
+    }else if(h._by!=null){
+      _q.setFromAxisAngle(_ax.set(0,1,0),wrap(h.facing-h._by));
+      ballMesh.quaternion.premultiply(_q);
+    }
+    h._by=h.facing;
+    return;
+  }
+  if(!b.holder && ctrl)ctrl._by=null;
   const v = hyp(b.vel.x, b.vel.z); if (b.state === 'shot' && !b.missed) { if (v > 0.1) { _q.setFromAxisAngle(_ax.set(-b.vel.z / v, 0, b.vel.x / v), dt * 13); ballMesh.quaternion.premultiply(_q); } } else if (v > 0.05) { _q.setFromAxisAngle(_ax.set(b.vel.z / v, 0, -b.vel.x / v), dt * Math.min(v / BALL_R, 22) * (b.pos.y < 0.2 ? 1 : 0.35)); ballMesh.quaternion.premultiply(_q); }
 }
 // ================= 球有彈性：落地壓扁、用力拍出去時沿著飛的方向拉長 =================

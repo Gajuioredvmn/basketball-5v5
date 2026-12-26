@@ -34,6 +34,11 @@ export class Fabric {
     // Pattern-space measurements are fixed, even while the player turns.
     // Store them once, so only the bend and arm swing need work each tick.
     this.drape=new Float32Array(3*N);
+    this.pleat=new Float32Array(3*N);
+    this.slack=new Float32Array(N);
+    this.hang=new Float32Array(9);
+    this.swing=new Float32Array(9);
+    this.strain=new Float32Array(4);
     this.cuff=new Float32Array(N);
     this.gusset=new Float32Array(N);
     this.underarm=new Float32Array(N);
@@ -53,8 +58,15 @@ export class Fabric {
       }
       // Pin the straps, waistband and stitched returns, release both panels
       // below the chest and each leg progressively towards the hem.
-      const f=free[n]=top?smooth(1.146,1.208,y)*(1-smooth(1.36,1.68,y)) :
-        Math.max(sw[i*4+1]/255,.34*smooth(1.142,.87,y));
+      const hem=sw[i*4+1]/255;
+      const f=free[n]=top?(.46+.54*smooth(1.145,1.202,y))*(1-smooth(1.36,1.68,y)) :
+        Math.max(hem,.49*smooth(1.142,.87,y));
+      // Blouse the jersey just above the waistband, with less spare
+      // fabric along the centre of the tucked edge. The return of each
+      // shorts leg should follow its own cuff, even on a one-foot plant.
+      this.slack[n]=top ? (1-smooth(1.23,1.53,y))*
+        (.33+.67*smooth(1.143,1.193,y)+.15*smooth(.09,.19,u)) :
+        (.32*smooth(1.086,.78,y)+.68*hem)*smooth(.002,.048,u);
       // Long folds follow the grain from the waistband. Both sides of
       // a stitched return use the same profile, including during a stride.
       if(f>.002){
@@ -66,6 +78,16 @@ export class Fabric {
         this.drape[n*3]=dx*width;
         this.drape[n*3+1]=-k*f*((top ? .004 : .001)+.001*fold);
         this.drape[n*3+2]=dz*width;
+        // A side seam takes load from the near shoulder. The folds on
+        // either leg soften to zero at the waistband and double hem.
+        const rise=top?y-1.14:y-.69;
+        const phase=top?54*rise-24*u+9*z:48*rise+20*(u-.12)-14*z;
+        const edge=top?smooth(1.153,1.22,y)*smooth(1.48,1.27,y)*smooth(.03,.17,u):
+          smooth(.72,.82,y)*smooth(1.11,.96,y)*smooth(.013,.071,u);
+        const wave=.0046*k*edge*(Math.sin(phase)+.32*Math.sin(phase*1.89+.6));
+        this.pleat[n*3]=dx*wave/len;
+        this.pleat[n*3+1]=wave*-.22;
+        this.pleat[n*3+2]=dz*wave/len;
       }
       if(f<=.002){ids[n]=-1;continue}
       const h=top?.038:.042;
@@ -192,11 +214,31 @@ export class Fabric {
       }
       // Limit the distance from the sewn pattern. Waist and collars are fixed.
       const dx=x[i]-t[i],dy=x[i+1]-t[i+1],dz=x[i+2]-t[i+2];
-      const m=(zone?.042:.029)*k*Math.sqrt(f);
+      const m=(zone?.048:.041)*k*Math.sqrt(f);
       const d=dx*dx+dy*dy+dz*dz;
       if(d>m*m){
         const w=m/Math.sqrt(d);
         x[i]=t[i]+dx*w;x[i+1]=t[i+1]+dy*w;x[i+2]=t[i+2]+dz*w;
+      }
+    }
+  }
+  // Project world gravity across each panel, orthogonal to its support.
+  // A bent chest releases the front of the jersey. Raised legs release
+  // the underside of the cuffs. A damped response keeps some momentum
+  // after a stop. The subsequent contact pass still has the last word.
+  suspend(M,dt,reset){
+    const x=this.hang,v=this.swing;
+    for(let panel=0;panel<3;panel++){
+      const m=(panel===0?2:panel===1?14:18)*16+4;
+      const lean=M[m+1],length=this.k*(panel===0?.062:.049);
+      const rate=panel===0?18:22;
+      const fade=Math.exp(-rate*dt);
+      for(let i=0;i<3;i++){
+        const n=panel*3+i;
+        const goal=length*(lean*M[m+i]-(i===1?1:0));
+        const gap=x[n]-goal,vel=v[n]+rate*gap;
+        x[n]=reset?goal:goal+fade*(gap+dt*vel);
+        v[n]=reset?0:fade*(v[n]-rate*dt*vel);
       }
     }
   }
@@ -220,6 +262,13 @@ export class Fabric {
 
     const knee=b=>1-smooth(.05,.6,M[b+4]*M[b+20]+M[b+5]*M[b+21]+M[b+6]*M[b+22]);
     const bendL=knee(14*16),bendR=knee(18*16);
+    // Relative chest/pelvis rotation is invariant under a court turn.
+    const twist=M[0]*M[56]+M[1]*M[57]+M[2]*M[58];
+    const lean=1-smooth(.68,1,M[4]*M[52]+M[5]*M[53]+M[6]*M[54]);
+    const load=this.strain;
+    load[0]=sat(.14+.49*left+.34*lean+.43*twist);
+    load[1]=sat(.14+.49*right+.34*lean-.43*twist);
+    load[2]=.18+.82*bendL;load[3]=.18+.82*bendR;
     for(let n=0;n<count;n++){
       const i=n*3, r=regions[n], y=p[first*3+i+1]/k;
       const x=v[i],h=v[i+1],z=v[i+2];
@@ -228,8 +277,25 @@ export class Fabric {
         const b=r ? (r===1?14:18)*16 : 32;
         const lag=r ? kit[2+r] : kit[0]+kit[2];
         const billow=1+Math.min(.56,Math.abs(lag)*32);
-        for(let j=0;j<3;j++)v[i+j]+=billow*(M[b+j]*this.drape[i]+
-          M[b+4+j]*this.drape[i+1]+M[b+8+j]*this.drape[i+2]);
+        const w=load[r ? r+1 : p[first*3+i]>0?0:1];
+        const dx=billow*this.drape[i]+w*this.pleat[i];
+        const dy=billow*this.drape[i+1]+w*this.pleat[i+1];
+        const dz=billow*this.drape[i+2]+w*this.pleat[i+2];
+        for(let j=0;j<3;j++)v[i+j]+=M[b+j]*dx+M[b+4+j]*dy+M[b+8+j]*dz;
+      }
+      const slack=this.slack[n];
+      if(slack){
+        const t=r*3;
+        v[i]+=slack*this.hang[t];
+        v[i+1]+=slack*(this.hang[t+1]-.006*k);
+        v[i+2]+=slack*this.hang[t+2];
+        if(!r && y<1.35){
+          // Gather the slack out over the waistband instead of pushing
+          // the front panel flat against the stomach as it drops.
+          const m=.016*k*slack*smooth(1.148,1.194,y)*smooth(1.35,1.205,y);
+          const side=p[first*3+i]/k,front=p[first*3+i+2]/k+.037;
+          for(let j=0;j<3;j++)v[i+j]+=m*(M[32+j]*side/.215+M[40+j]*front/.155);
+        }
       }
       if(r){
         if(y<1.084){
@@ -326,10 +392,10 @@ export class Fabric {
     lastRoot.set(bones.subarray(0,3));
     const h=Math.max(.001,Math.min(dt,1/30));
     if(reset){x.set(target);prev.set(target);this.active=true;this.h=h}
-    const drag=Math.exp(-h*17)*Math.min(2,h/this.h),gravity=h*h*9.81;
+    const drag=Math.exp(-h*14)*Math.min(2,h/this.h),gravity=h*h*9.81;
     this.h=h;
     for(let i=0;i<x.length;i+=3){
-      const mob=nodes[i/3].mob, response=1/(1+h*h*(1250+5600*(1-mob)));
+      const mob=nodes[i/3].mob, response=1/(1+h*h*(365+4600*(1-mob)));
       for(let n=i;n<i+3;n++){
         const now=x[n],predict=now+(now-prev[n])*drag-(n===i+1?gravity*mob:0);
         prev[n]=now;x[n]=target[n]+(predict-target[n])*response;
@@ -358,6 +424,7 @@ export class Fabric {
       const n=i*4,a=mix[n],b=mix[n+1],c=mix[n+2],d=mix[n+3];
       for(let j=0;j<3;j++)offset[i*3+j]=delta[a+j]*fac[n]+delta[b+j]*fac[n+1]+delta[c+j]*fac[n+2]+delta[d+j]*fac[n+3];
     }
+    this.suspend(M,h,reset);
     this.lining(M,reset,lim,kit);
     return offset;
   }
