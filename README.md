@@ -194,6 +194,7 @@ python test/perf.py
 node test/shot_flight.mjs
 node test/net_motion.mjs
 node test/cuff_clearance.mjs
+node test/shorts_fold.mjs
 python test/replay_frames.py
 python test/shot_meter.py
 python test/free_throw_meter.py

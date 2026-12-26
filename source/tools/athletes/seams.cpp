@@ -263,6 +263,15 @@ void relax(int n,int first,int iter){
         continue;
       }
       bool leg=m.side==31||m.side==32;
+      // Creases between the thighs can give neighbouring triangles
+      // opposing normals. After three unsuccessful local corrections,
+      // push out from the nearest thigh axis, leaving shin contacts alone.
+      if(leg && iter>=3){
+        const int hip=m.side==31?14:18;
+        const V radial=away(m.p,hip),shin=away(m.p,hip+1);
+        const float d2=radial.dot(radial);
+        if(d2>.0004f && d2<shin.dot(shin))norm=unit(radial);
+      }
       bool collar=m.side==60;
       float r=collar?.108f:leg?.118f:.108f;
       float l=.002f+.00031f*min(22.f,m.weight);
