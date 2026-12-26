@@ -131,6 +131,8 @@
    frames=[];ball.quaternion.identity();const sim=new g.Net(1,new T.Group());
    const capture=q=>{
      const b=q.A.body,u=b.mat.userData.u;
+     q.face.base=q.face.actionExpression(q,g.ball.holder,false)??(q.guard?'focus':'calm');
+     q.face.amt=1;
      q.face.update(dt,b,q.A.look,true);
      b.group.visible=true;b.lod(0);
      return {b,fabric:b.updateFabric(dt,g.ball.pos,false)?.slice(),strain:u.uStrain?.value.clone(),j:Array.from({length:14},(_,i)=>V().fromArray(b.P,i*3)),m:b.sk.data.slice(),f:q.face.E.flatMap(e=>e.toArray()),h:u.uHem.value.clone(),s:u.uSway.value.clone(),hip:V().fromArray(b.P),w:V().fromArray(b.P,27).lerp(V().fromArray(b.P,39),.5)};
@@ -186,7 +188,17 @@
         b.uploadFabric();
       }
       b.sk.boneTexture.needsUpdate=true;u.uHem.value.copy(h).lerp(next.h,t);u.uSway.value.copy(s).lerp(next.s,t);
-      u.uE.value.forEach((v,n)=>v.fromArray(face,n*4));u.uBall.value.set(...ball.position.toArray(),.12);
+      // Interpolate the same two samples as the skeleton, including
+      // when the inspector is paused, reversed or scrubbing in slow motion.
+      for(let n=0;n<u.uE.value.length;n++){
+        const a=4*n;
+        u.uE.value[n].set(
+          T.MathUtils.lerp(face[a],next.f[a],t),
+          T.MathUtils.lerp(face[a+1],next.f[a+1],t),
+          T.MathUtils.lerp(face[a+2],next.f[a+2],t),
+          T.MathUtils.lerp(face[a+3],next.f[a+3],t));
+      }
+      u.uBall.value.set(...ball.position.toArray(),.12);
       b.resolveSeams(ball.position);
     }
     const focus=f.center.clone().lerp(z.center,t),hi=mark.hang>=0;

@@ -47,7 +47,7 @@ for(const s of [-1,1])for(const [kind,d] of [['jump',4],['jump',7.6],['ft',4.2],
       const f=fly(from,v,s,hz);
       assert.equal(f.made,pred.made);
       assert.equal(shotFinish(f),shotFinish(pred));
-      if(mark && off===0)assert.equal(shotFinish(f),'clean');
+      if(mark && off===0)assert.ok(f.made && !f.boards,'central release must not need the glass');
       if(mark && Math.abs(off)>1 && f.rims){
         const axis=s*Math.cos(a)*f.firstX-Math.sin(a)*f.firstZ;
         assert(axis*off>0);
@@ -60,3 +60,29 @@ for(const s of [-1,1])for(const [kind,d] of [['jump',4],['jump',7.6],['ft',4.2],
 }
 for(const k of ['clean','graze','bounce','rattle','bank','bank-rim','miss'])assert(outcomes[k]>0,k);
 console.log(shots,'flights',outcomes);
+
+// Hold the release and shot origin still. Actual contact varies with launch
+// dispersion. Good timing should make clean shots more common, not mandatory.
+for(const [kind,d] of [['jump',7.6],['jump',4.6],['ft',4.2]]){
+  const from={x:BASKET_X-d,y:2.33,z:0};
+  const counts=[];
+  for(const offset of [0,-.72,.72]){
+    seed=15946;
+    const styles={};
+    for(let i=0;i<200;i++){
+      const mark={offset};
+      const v=planShot(from,1,kind,true,mark,rnd);
+      const f=traceShot(from,v,1);
+      assert.ok(f.made && !f.boards);
+      if(offset && f.rims)assert.ok(f.firstX*offset>0);
+      const finish=shotFinish(f);
+      styles[finish]=(styles[finish]||0)+1;
+    }
+    counts.push(styles.clean);
+    if(!offset){
+      assert.ok(styles.clean>140 && styles.clean<195 && styles.graze && styles.bounce);
+      console.log(kind,d,styles);
+    }
+  }
+  assert.ok(counts[0]>counts[1]+15 && counts[0]>counts[2]+15);
+}

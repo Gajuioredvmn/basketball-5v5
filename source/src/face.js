@@ -1,7 +1,7 @@
 // 臉部表情：依每個人臉上的特徵點（眼睛、眉毛、嘴角、下巴…，faces.json）在著色器裡推動皮膚，再畫上眼皮、口腔、牙齒與皺紋
 import * as THREE from 'three';
 import FACES from './faces.json';
-import { clamp, lerp, damp, qrot, B } from './skel.js';
+import { clamp, smooth, lerp, damp, qrot, B } from './skel.js';
 // uF 固定（每張臉）：0 起算高度,尺寸,本來就露齒的高度,鼻尖z｜1 2 左右眼 中心xy,半寬,傾斜｜3 上下眼瞼高｜4 嘴 中心xy,半寬,嘴角高低｜5 上唇,下唇厚,下巴y,傾斜｜6 7 左右眉 內xy,外xy｜8 鼻翼,鼻尖y,鼻樑y｜9 臉頰xy,下顎角xy｜10 瞳孔
 // uE 變動（每個人）：0 左右眼閉合,瞇眼,瞪大｜1 眉頭,眉尾,皺眉,不對稱｜2 下巴張開,−,嘴角上揚,嘴角往外（負＝嘟嘴）｜3 眼神xy,臉頰抬,鼓嘴｜4 上唇抬,下唇拉,歪嘴,皺鼻｜5 合嘴（露齒的臉）,−,−,開關
 export const FACE_VERT = `
@@ -155,18 +155,84 @@ const VIS = { a: { jw: .52, ur: .18, ll: .22, co: .05 }, o: { jw: .34, co: -.55,
 const T = new Float32Array(4), N = KEYS.length, IXK = Object.fromEntries(KEYS.map((k, i) => [k, i])), VEC = {}; for (const k in EX) { VEC[k] = new Float32Array(N); for (const q in EX[k]) VEC[k][IXK[q]] = EX[k][q]; }
 export class Face {
   constructor(mat, seed = 0) { this.boothSpeech = mat.userData.boothSpeech; this.E = mat.userData.u.uE && mat.userData.u.uE.value; this.teeth = this.E ? mat.userData.u.uF.value[0].z > .0005 : false; this.v = new Float32Array(N); this.t = Math.random() * 99; this.base = 'calm'; this.amt = 1; this.ev = null; this.bk = 1 + Math.random() * 3; this.bt = 9; this.sx = this.sy = 0; this.st = 0; this.on = false; this.seed = seed * 1.7 + Math.random() * 9; this.br = Math.random() * 6; this.talk = null; this.ph = 0; this.ex = 1; }
+  // This part of the performance is shared by live play and the film
+  // room. It must not sample random moods while recording a drill.
+  actionExpression(p,holder,contested){
+    const a=p.action;
+    if(a==='dunk'||a==='dunkcatch')return p.dunk?.slam||p.released?'roar':'strain';
+    if(a==='hang')return 'roar';
+    if(a==='fall')return 'pain';
+    if(a==='shoot'||a==='ftshoot')return p.released?'aim':p.fc?.[2]??'aim';
+    if(a==='layup')return p.released?'aim':contested?'strain':'focus';
+    if(a==='block'||a==='pickup'||a==='steal')return 'grit';
+    if(a==='rebound')return holder===p?'fierce':'strain';
+    if(a==='pass')return 'focus';
+    if(p.post)return 'grit';
+    if(p.biteT>0)return 'shock';
+    return null;
+  }
   // 事件表情：維持 sec 秒，之後回到平常；pri 高的蓋掉低的
   play(name, sec = 1, pri = 1, hl = .055) { if (!VEC[name]) return; const e = this.ev; if (e && e.pri > pri && e.t < e.sec) return; this.ev = { name, sec, pri, t: 0, hl }; }
   // talk：{ s 嘴型字串, t 已講幾秒, d 總長, a 音量 0–1 }
   update(dt, body, look, on, calc = on) {
     const E = this.E; if (!E) return; E[5].w = on ? 1 : 0; if (!calc) { this.on = false; return; } const first = !this.on; this.on = true; this.t += dt; const v = this.v, t = this.t, q = this.seed; let ev = this.ev, tg = VEC[this.base] || VEC.calm, amt = this.amt, hl = .16;
-    if (ev) { ev.t += dt; if (ev.t > ev.sec) this.ev = ev = null; else { tg = VEC[ev.name]; amt = 1; hl = ev.hl; } } const k = first ? 1 : 1 - damp(hl, dt); for (let i = 0; i < N; i++) v[i] += (tg[i] * amt * this.ex - v[i]) * k;
-    const cn = ev ? ev.name : this.base; if (cn !== this.cn) { this.cn = cn; this.dt0 = t; } const dy = DYN[cn]; this.dw = lerp(dy ? 1 : 0, this.dw || 0, damp(.05, dt)); const dv = dy ? this.dv = dy(t - this.dt0) : this.dw > .02 ? this.dv : null, dw = this.dw * (ev ? 1 : amt); const g = i => v[IXK[i]] + (dv && dv[i] ? dv[i] * dw : 0), nz = (a, b) => Math.sin(t * a + q) * .5 + Math.sin(t * b + q * 2.3) * .5; let jw = g('jw'), ur = g('ur'), ll = g('ll'), co = g('co'), bi = g('bi') + nz(.9, .37) * .07, bo = g('bo') + nz(.7, .43) * .06, cu = g('cu') + nz(.31, .83) * .04, sm = g('sm') + nz(.23, .61) * .05, pf = g('pf');
+    if (ev) {
+      ev.t+=dt;
+      if(ev.t>ev.sec)this.ev=ev=null;
+      else {tg=VEC[ev.name];amt=1;hl=ev.hl}
+    }
+    const cn=ev?ev.name:this.base;
+    if(cn!==this.cn){this.cn=cn;this.dt0=t}
+    const r=this.reaction;
+    const elapsed=ev?ev.t:t-this.dt0;
+    // Attack and release are separate. A cue may last until the close-up
+    // ends, but a shout, a wink or a wince should finish much earlier.
+    if(r){
+      const brief=cn==='roar'||cn==='scream'||cn==='shout'||cn==='yell'||
+        cn==='holler'||cn==='wink'||cn==='winkL'||cn==='pain'||cn==='shock';
+      if(ev){
+        const f=elapsed/ev.sec;
+        amt*=(1-.68*smooth(.32,.92,f))*(1-smooth(.88,1,f));
+        if(brief)amt*=1-.90*smooth(.26,.77,elapsed);
+      }else if(r.intro){
+        amt*=(brief ? .035 : .27)+(brief ? .96 : .68)*r.accent;
+        hl=.067;
+      }else if(brief){
+        amt*=1-.90*smooth(.28,.82,elapsed);
+        hl=.062;
+      }else if(r.press>.001 || r.release>.001){
+        amt*=.69+.31*r.press;
+        hl=.075;
+      }
+    }
+    const k=first?1:1-damp(hl,dt);
+    for(let i=0;i<N;i++)v[i]+=(tg[i]*amt*this.ex-v[i])*k;
+    const dy = DYN[cn]; this.dw = lerp(dy ? 1 : 0, this.dw || 0, damp(.05, dt)); const dv = dy ? this.dv = dy(t - this.dt0) : this.dw > .02 ? this.dv : null, dw = this.dw * (ev ? 1 : amt); const g = i => v[IXK[i]] + (dv && dv[i] ? dv[i] * dw : 0), nz = (a, b) => Math.sin(t * a + q) * .5 + Math.sin(t * b + q * 2.3) * .5; let jw = g('jw'), ur = g('ur'), ll = g('ll'), co = g('co'), bi = g('bi') + nz(.9, .37) * .07, bo = g('bo') + nz(.7, .43) * .06, cu = g('cu') + nz(.31, .83) * .04, sm = g('sm') + nz(.23, .61) * .05, pf = g('pf');
     const br = g('br'); if (br > .02) { this.br += dt * (4.2 + br * 3.4); const s = Math.sin(this.br); jw += br * (s * .13 + .04); pf += br * Math.max(0, -s) * .10; bi += br * s * .05; }
     const tk = g('tk'); if (tk > .02) { this.ph += dt * 13; jw *= 1 - tk * .55 * (.5 + .5 * Math.sin(this.ph + Math.sin(this.ph * .37) * 2)); co += tk * .22 * Math.sin(this.ph * .53); }
+    // A short compression precedes push-off. The mouth releases on
+    // the exhale, while the eyes remain on the target. Never layer this
+    // on top of the booth phonemes or override a speaking player's lips.
+    let tension=0,cheek=0;
+    if(r && !this.talk && !this.boothSpeech){
+      const weight=1-.73*clamp(jw+Math.abs(cu)*.65);
+      const exert=clamp(r.load+.5*(this.breath||0));
+      const air=(.027+.14*exert)*r.airflow;
+      const out=(air+.23*r.release)*weight;
+      tension=(.11*r.focus+.21*r.press+.16*r.dip)*weight;
+      bi+=.088*r.inhale-.74*tension+.085*r.release;
+      bo+=.067*r.inhale-.28*tension+.104*r.release;
+      jw+=out;
+      ur+=.33*out-.22*tension;
+      ll+=.51*out-.19*tension;
+      co-=.36*out;
+      cheek=.15*r.dip+.10*r.press;
+    }
     const K = this.talk; if (K) { const n = K.s.length, f = clamp(K.t / K.d, 0, .9999) * n, i = Math.floor(f), u = f - i, ch = K.s[i] || 'e', M = VIS[ch.toLowerCase()] || VIS.e, nx = VIS[(K.s[i + 1] || 'm').toLowerCase()] || VIS.e, w = u > .72 ? (u - .72) / .28 * .5 : 0, P = ch !== ch.toLowerCase() && u < .24 ? VIS.m : null, a = clamp(K.a * 1.15, 0, 1.15), mk = x => P ? P[x] || 0 : lerp(M[x] || 0, nx[x] || 0, w); jw = Math.max(jw * .35, mk('jw') * (.35 + .85 * a)); ur = ur * .6 + mk('ur') * a; ll = ll * .5 + mk('ll') * a; co = co * .55 + mk('co') * (.35 + .65 * a); bo += (a - .5) * .28; bi += Math.max(0, a - .6) * .25; }
     // 眨眼：每 2–6 秒一次，累的時候更常；眼神：會飄，看到的方向跟頭有差就轉眼球
-    this.bk -= dt * (1 + g('lid')); this.bt += dt; if (this.bk < 0) { this.bk = Math.random() < .14 ? .22 : 1.7 + Math.random() * 4.3; this.bt = 0; } const bt = this.bt, bl = bt < .06 ? bt / .06 : bt < .10 ? 1 : bt < .20 ? 1 - (bt - .10) / .10 : 0; this.st -= dt; if (this.st < 0) { this.st = .35 + Math.random() * 1.5; this.sx = (Math.random() - .5) * .55; this.sy = (Math.random() - .5) * .35; }
+    this.bk -= dt * (1 + g('lid')); this.bt += dt; if (this.bk < 0) { this.bk = Math.random() < .14 ? .22 : 1.7 + Math.random() * 4.3; this.bt = 0; } const bt=this.bt;
+    const bl=r?smooth(0,.052,bt)*(1-smooth(.078,.192,bt)):
+      bt<.06?bt/.06:bt<.10?1:bt<.20?1-(bt-.10)/.10:0; this.st -= dt; if (this.st < 0) { this.st = .35 + Math.random() * 1.5; this.sx = (Math.random() - .5) * .55; this.sy = (Math.random() - .5) * .35; }
     let gx = this.sx * .55, gy = this.sy * .5; if (look && body) { const P = body.P, h = B.Head, x = look.x - P[h*3], y = look.y - P[h*3+1] - .09, z = look.z - P[h*3+2], D = body.D, o = h * 4; T[0] = -D[o]; T[1] = -D[o+1]; T[2] = -D[o+2]; T[3] = D[o+3]; const l = Math.hypot(x, y, z) || 1, R = this._r || (this._r = new Float32Array(4)); qrot(R, 0, T, 0, x / l, y / l, z / l); if (R[2] > 0) { gx = clamp(R[0] * 2.1, -1, 1) + this.sx * .25; gy = clamp(R[1] * 2.0, -1, 1) + this.sy * .2; } } const gk = 1 - damp(.022, dt); this.gx = lerp(this.gx || 0, clamp(gx + g('gx'), -1.1, 1.1), gk); this.gy = lerp(this.gy || 0, clamp(gy + g('gy'), -1, 1), gk);
     if (this.teeth) { const op = clamp((jw * .55 + Math.max(0, cu) * .62 + Math.max(0, ur) * .45 + Math.max(0, ll) * .15) * (1 - .65 * Math.max(0, -co)), 0, 1); E[5].x = 1 - op; jw = Math.max(0, jw - .16) * .72; cu = cu < 0 ? cu * .8 : cu * .16; co *= co < 0 ? .75 : .25; ur *= ur > 0 ? .12 : 1; ll *= ll > 0 ? .25 : 1; }   // 原本就笑開的臉：平常合起來，笑或講話才張開
     let sideways = g('mx');
@@ -186,6 +252,6 @@ export class Face {
       for(let j=0;j<5;j++)lips[j]+=w*(targets[j]-lips[j]);
       [jw,ur,ll,cu,co]=lips;
     }
-    const lid = clamp(g('lid') + Math.max(0, -this.gy) * .22, 0, 1), cl = Math.max(lid, bl); if (!(jw + ur + ll + co + bi + bo + cu + sm + pf + this.gx + this.gy + cl < 99)) { v.fill(0); this.gx = this.gy = 0; this.talk = null; for (const q of E) q.set(0, 0, 0, 0); return; } E[0].set(Math.max(cl, g('wl')), Math.max(cl, g('wk')), clamp(g('sq') + nz(.4, .9) * .04, 0, 1), clamp(g('wd') - bl, 0, 1)); E[1].set(bi, bo, clamp(g('fu'), 0, 1.2), g('as')); E[2].set(clamp(jw, 0, 1.1), clamp(sideways, -1.1, 1.1), cu, co); E[5].y = clamp(g('tg'), 0, 1); E[5].z = clamp(g('cr') + nz(.27, .51) * .03, 0, 1.1); E[3].set(this.gx, this.gy, clamp(g('ck'), 0, 1.1), clamp(pf, 0, 1.1)); E[4].set(ur, ll, sm, g('nw'));
+    const lid = clamp(g('lid') + Math.max(0, -this.gy) * .22, 0, 1), cl = Math.max(lid, bl); if (!(jw + ur + ll + co + bi + bo + cu + sm + pf + this.gx + this.gy + cl < 99)) { v.fill(0); this.gx = this.gy = 0; this.talk = null; for (const q of E) q.set(0, 0, 0, 0); return; } E[0].set(Math.max(cl, g('wl')), Math.max(cl, g('wk')), clamp(g('sq') + nz(.4, .9) * .04 + tension*.76, 0, 1), clamp(g('wd') - bl, 0, 1)); E[1].set(bi, bo, clamp(g('fu')+tension*.66, 0, 1.2), g('as')); E[2].set(clamp(jw, 0, 1.1), clamp(sideways, -1.1, 1.1), cu, co); E[5].y = clamp(g('tg'), 0, 1); E[5].z = clamp(g('cr') + nz(.27, .51) * .03, 0, 1.1); E[3].set(this.gx, this.gy, clamp(g('ck')+cheek, 0, 1.1), clamp(pf, 0, 1.1)); E[4].set(ur, ll, sm, g('nw'));
   }
 }

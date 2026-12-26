@@ -104,9 +104,14 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
   const error=reading?.offset??(random()-.5)*3.5,off=Math.abs(error);
   const bankable=!ft && front>.32 && d<5.45 && Math.abs(uz)>.29 && Math.abs(uz)<.91;
   const bank=bankable && (lay ? r<(soft ? .84 : .64) : (!reading || off>.55 && off<1) && r<.31);
-  const clean=reading ? off<.4 || off<=1 && r<.58 : r<(lay ? .72 : .56);
+  // On a made green release sample the entry point, not a finish type.
+  // Keep the same two random draws as the unmetered shot. More range
+  // leaves slightly more depth variation even with impeccable timing.
+  const green=reading && off<=1+1e-10;
+  const depth=green ? error*1.23+(2*r-1)*(1.06+.11*clamp((d-3)/5,0,1)) : 0;
+  const clean=!reading && r<(lay ? .72 : .56);
   const long=error>=0;
-  const desired=!make?'miss':bank?'bank':clean?'clean':r>.9?'rattle':'rim';
+  const desired=!make?'miss':bank?'bank':green?'entry':clean?'clean':r>.9?'rattle':'rim';
   let best=null,penalty=Infinity;
   for(let i=0;i<16;i++){
     const glass=make && bank && i<6;
@@ -128,6 +133,15 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
         along=i===12?-.24:i===13?-.33:0;
         across=i<14?side*.04:i===14?.25:-.25;
       }
+    }else if(desired==='entry'){
+      // At a shallow angle the ball must clear more of the near rim.
+      // The far lip can be contacted up to the downward crossing. Ease
+      // excess depth past either lip so a precise release grazes it.
+      // If the preflight misses, narrow the spread before launch only.
+      const aim=depth*Math.max(0,1-i*.14), inside=clamp(aim,-1,1);
+      const clearance=aim<0 ? Math.max(.005,-lip) : RIM_R-tube;
+      along=inside*clearance+(aim-inside)*.065;
+      across=side*.035;
     }else if(desired==='clean' || i>=13){
       along=.016+(i>=13 ? .015 : clamp(error,-1,1)*.032);across=side*.018;
     }else{
@@ -149,6 +163,13 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
     }else velocity={x:x/T,y:vy+G*SHOT_STEP*.5,z:z/T};
     const f=traceShot(from,velocity,s);
     if(f.made!==make)continue;
+    // A straight, well timed shot should not need a kick off the glass
+    // or a long roll. Retry a shallower launch error in those cases.
+    if(desired==='entry'){
+      if(!f.boards && f.time<=T+.72)return velocity;
+      best??=velocity;
+      continue;
+    }
     const contact=f.firstX*ux+f.firstZ*uz;
     const wrong=f.rims && (long?contact<-.15:contact>.15);
     let cost=desired==='bank'?+!f.boards:desired==='clean'?+(f.boards+f.rims>0):

@@ -33,8 +33,10 @@ function faceEvent(k, p, o = {}) {
 // 平常的表情：看他正在做什麼
 function faceMood(p, dt) {
   const F = p.face, a = p.action, live = S.phase === 'live', T = temper(p), sp = speedOf(p); p.fmT = (p.fmT || 0) - dt; let b = null; F.breath = S.phase === 'title' ? 0 : clamp((0.72 - (p.sta ?? 1)) * 1.7, 0, 1) * (p.onCourt ? 1 : 0.3); const ov = p.A.an.ov && p.A.an.ov.name || '';
-  if (a === 'dunk' || a === 'dunkcatch') b = p.dunk && p.dunk.slam || p.released ? 'roar' : 'strain'; else if (a === 'hang') b = 'roar'; else if (a === 'fall') b = 'pain'; else if (a === 'shoot' || a === 'ftshoot') b = p.released ? 'aim' : p.fc ? p.fc[2] : 'aim'; else if (a === 'layup') b = p.released ? 'aim' : nearestOpp(p)[1] < 1.1 ? 'strain' : 'focus'; else if (a === 'block') b = 'grit'; else if (a === 'rebound') b = ball.holder === p ? 'fierce' : 'strain'; else if (a === 'pickup' || a === 'steal') b = 'grit'; else if (a === 'pass') b = 'focus'; else if (p.post) b = 'grit'; else if (p.biteT > 0) b = 'shock';
-  else if (ov.startsWith('sg')) b = 'call'; else if (S.phase === 'ft' && S.ft && S.ft.shooter === p) b = S.ft.stage === 'between' ? 'blow' : 'focus'; else if (S.phase === 'title' || p.intro) b = p.fc ? p.fc[1] : 'calm';
+  b=F.actionExpression(p,ball.holder,a==='layup' && !p.released && nearestOpp(p)[1]<1.1);
+  if(!b){
+    if (ov.startsWith('sg')) b = 'call'; else if (S.phase === 'ft' && S.ft && S.ft.shooter === p) b = S.ft.stage === 'between' ? 'blow' : 'focus'; else if (S.phase === 'title' || p.intro) b = p.fc ? p.fc[1] : 'calm';
+  }
   if (b) { F.base = b; F.amt = 1; p.fmT = 0; return; } if (p.fmT > 0) return; p.fmT = rand(1.6, 4.2); F.amt = rand(0.75, 1);
   if (!p.onCourt) F.base = S.phase === 'timeout' ? pick(['focus', 'nod', 'stern', 'calm']) : pick(['calm', 'soft', 'smile', 'focus', 'think', 'awe', 'laugh', 'worry', 'nod', 'chew', 'mutter', 'yawn', 'hmm', 'giggle', 'sideEye', 'lick', 'content', 'chant', 'bite', 'eyeRoll']); else if (live && ball.holder === p) F.base = p.drib ? pick(sp > 3.4 ? ['focus', 'run', 'fierce'] : ['focus', 'call', 'calm', 'think', 'press', 'shout']) : pick(['focus', 'glare', 'think']); else if (live && p.guard) F.base = pick(T.def); else if (live && sp > 3.2) F.base = pick(['run', 'run', 'focus', 'shout', 'grit', 'resolve', 'pant', 'holler']); else if (live) F.base = pick(['focus', 'call', 'run', 'mutter'].concat(T.idle)); else F.base = pick(T.idle.concat(p.sta < 0.45 ? ['pant', 'tired', 'exhale', 'blow', 'relief', 'doze'] : ['calm', 'sigh', 'exhale', 'press', 'chew', 'sniff', 'yawn', 'sideEye', 'mutter']));
 }

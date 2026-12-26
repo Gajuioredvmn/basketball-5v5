@@ -18,16 +18,20 @@ function boothCam(dt) {
 function jumpGoal() {
   return S.goal?.phase === S.phase && S.goal;
 }
+const finishLabel = {clean:'空心', graze:'擦框', bounce:'彈框', rattle:'連彈', bank:'擦板', 'bank-rim':'框＋板'};
 function rimPoints() {
   const el = $('rimPoints'), goal = jumpGoal(), age = goal?.age;
   el.hidden = !goal || age < .05 || age >= .74 || !!CU.p;
   if (el.hidden) return;
   const v = _cl.set(goal.side * BASKET_X, RIM_H, 0).project(camera);
-  const x = (v.x + 1) * viewWidth / 2 + goal.side * Math.max(48, viewHeight * .14);
-  const y = (1 - v.y) * viewHeight / 2 - 15 * smooth(.05,.6,age);
-  const text = '+' + goal.pts;
-  if (el.textContent !== text) el.textContent = text;
-  el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+  const rimX=(v.x+1)*viewWidth/2, gap=Math.max(54,viewHeight*.15);
+  const x=rimX+goal.side*gap;
+  const y=clamp((1-v.y)*viewHeight/2-15*smooth(.05,.6,age),36,viewHeight-36);
+  const text='+'+goal.pts, detail=finishLabel[goal.finish]||'';
+  if(el.firstElementChild.textContent!==text)el.firstElementChild.textContent=text;
+  if(el.lastElementChild.textContent!==detail)el.lastElementChild.textContent=detail;
+  const anchor=x<42 || x>viewWidth-42 ? rimX-goal.side*gap : x;
+  el.style.transform = `translate(${anchor}px,${y}px) translate(-50%,-50%)`;
   el.style.opacity = smooth(.05,.14,age) * (1 - smooth(.53,.74,age));
 }
 function updateCamera(dt) {

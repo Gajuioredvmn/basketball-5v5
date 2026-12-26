@@ -28,7 +28,16 @@ function swayKit(p, dt) {
   h.w = lerp(h.w, lag((q.r - r)*.006/dt, .014), w);
   q.l = l; q.r = r; q.y = P[1]; q.x = lerp(q.x, p.vel.x, w); q.z = lerp(q.z, p.vel.z, w);
 }
+import { PlayerReaction } from './player-reaction.js';
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
+  if(!p.kind && p.face && A.body.c.build?.parts){
+    const r=A.an.reaction ??= new PlayerReaction(p.num+100*p.team);
+    p.face.reaction=r;
+    const opposite=1-p.team;
+    const mark=S.phase==='live' && ball.holder?.team===opposite && p.onCourt
+      ? teams[opposite][dmapOf(p.team)?.[p.idx]??p.idx] : null;
+    r.step(p,dt,S.phase,ball,mark);
+  }
   // Spot the landing as the player unwinds from a one-handed hang.
   A.dunkPose=p.dunk;
   // The reach target is discarded at 0.20 s. Let the fingers finish

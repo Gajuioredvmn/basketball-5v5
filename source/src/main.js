@@ -1630,7 +1630,9 @@ function collideRims(){
   if(Math.abs(p.x)<BASKET_X-1.3)return;
   const s=p.x<0?-1:1,cx=s*BASKET_X;
   const live=ball.state==='shot',shot=live && ball.shot;
-  const f=shot?.flight || looseContact;
+  // Practice keeps the scored ball in play. Still resolve collisions
+  // under the rim, but don't add them to a completed shot's history.
+  const f=shot?.flight && !shot.finish ? shot.flight : looseContact;
   hoopImpact(p,v,s,f,shot?.kind==='dunk' && !ball.missed && v.y< -3);
   if(f.rimSpeed){
     if(ball.rimT<=0){
@@ -1646,7 +1648,7 @@ function collideRims(){
   const dx=p.x-cx,near=dx*dx+p.z*p.z<RIM_R*RIM_R;
   // A rim touch is not a miss. Wait until the ball falls outside the
   // cylinder or rebounds away, keeping the camera on a rolling shot.
-  if(shot?.flight && !near && v.y<0 && (p.y<RIM_H-.03 ||
+  if(shot?.flight && !shot.finish && !near && v.y<0 && (p.y<RIM_H-.03 ||
     (f.rims && dx*dx+p.z*p.z>.25 && dx*v.x+p.z*v.z>0)))ball.missed=true;
   if(near && p.y<RIM_H-.05 && p.y>RIM_H-.5){
     const nv=-(ball.netV||2.4),ratio=shot?.flight ? .5 : 1;
@@ -1685,7 +1687,10 @@ function stepBall(dt) {
     ball.prevY = ball.pos.y; ball.vel.y -= G * h; ball.pos.addScaledVector(ball.vel, h); collideRims(); if (free && !window.NOBB) collideBodies();
     const side=ball.pos.x<0?-1:1;
     if(through(ball.pos,ball.vel.y,ball.prevY,side)){
-      if(flight && ball.shotRec && ball.shot?.kind!=='ft')ball.shotRec.finish=shotFinish(flight);
+      if(flight && ball.shot && !ball.shot.finish){
+        ball.shot.finish=shotFinish(flight);
+        if(ball.shotRec && ball.shot.kind!=='ft')ball.shotRec.finish=ball.shot.finish;
+      }
       scored(side);
     }
     if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; if (ball.vel.y < -0.6) { sfx.bounce(clamp(-ball.vel.y / 6, 0.1, 0.8)); ballSquash(-ball.vel.y, 0); } ball.vel.y = -ball.vel.y * 0.76; ball.vel.x *= 0.88; ball.vel.z *= 0.88; if (Math.abs(ball.vel.y) < 0.4) ball.vel.y = 0; if (ball.state === 'shot') { ball.missed = true; ball.state = 'loose'; } if (ball.state === 'pass') { if (ball.pass && ball.pass.bounce && !ball.pass.bounced) ball.pass.bounced = true; else ball.state = 'loose'; } if (S.phase === 'live' && (Math.abs(ball.pos.x) > HX || Math.abs(ball.pos.z) > HZ)) outOfBounds(ball.pos.x, ball.pos.z, ball.lastTeam); }
@@ -1768,8 +1773,8 @@ function scored(s) {
   const team = S.attack[0] === s ? 0 : 1, sh = ball.shot;
   if (sh && sh.kind === 'ft') {
     relaxAfterScore();
-    faceEvent('ft', sh.shooter, { made: true }); S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.swish(netKind(sh)); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; return; }
-    ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
+    faceEvent('ft', sh.shooter, { made: true }); S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.swish(netKind(sh)); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; showJumpGoal(s, 1, sh); return; }
+    ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; showJumpGoal(s, 1, sh); S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
 }
@@ -1794,8 +1799,9 @@ function celebrate(team, shooter, big, o = {}) {
 }
 function emote(p, kind, delay = 0) { p.emo = { kind, t: -delay }; }
 // Keep presentation tied to a confirmed basket, independent of the next possession.
-function showJumpGoal(side, pts) {
-  S.goal = { side, pts, phase:S.phase, age:0 };
+function showJumpGoal(side, pts, shot=ball.shot) {
+  // Snapshot the confirmed contact history before the next possession.
+  S.goal = { side, pts, finish:shot?.finish, phase:S.phase, age:0 };
 }
 function creditBasket(team, shooter, pts, s) {
   if (ball.shotRec) ball.shotRec.res = 'in'; let asst = null; const sh = ball.shot; if (ball.hRec && sh && sh.kind !== 'ft') ball.hRec.made = true; S.score[team] += pts;
@@ -1806,7 +1812,7 @@ function creditBasket(team, shooter, pts, s) {
   if (pts === 3) refSignal('goal3'); else if (andOne) refSignal('goal'); const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big, { three: pts === 3, asst });
   if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) { S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three }; S.lastReplay = S.gameT; }
   ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.75; S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
-  if (k === 'jump') showJumpGoal(s, pts);
+  if (k === 'jump') showJumpGoal(s, pts, sh);
   if (andOne) { S.next = { ft: true, shooter, n: 1 }; S.pendingFT = null; S.timer = 1.8; } else if (S.pendingEnd) { S.next = 'end'; S.timer = 1.8; } else S.next = { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true };
 }
 function outOfBounds(x, z, lastTeam) {
@@ -3241,7 +3247,16 @@ function swayKit(p, dt) {
   h.w = lerp(h.w, lag((q.r - r)*.006/dt, .014), w);
   q.l = l; q.r = r; q.y = P[1]; q.x = lerp(q.x, p.vel.x, w); q.z = lerp(q.z, p.vel.z, w);
 }
+import { PlayerReaction } from './player-reaction.js';
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
+  if(!p.kind && p.face && A.body.c.build?.parts){
+    const r=A.an.reaction ??= new PlayerReaction(p.num+100*p.team);
+    p.face.reaction=r;
+    const opposite=1-p.team;
+    const mark=S.phase==='live' && ball.holder?.team===opposite && p.onCourt
+      ? teams[opposite][dmapOf(p.team)?.[p.idx]??p.idx] : null;
+    r.step(p,dt,S.phase,ball,mark);
+  }
   // Spot the landing as the player unwinds from a one-handed hang.
   A.dunkPose=p.dunk;
   // The reach target is discarded at 0.20 s. Let the fingers finish
@@ -3939,8 +3954,10 @@ function faceEvent(k, p, o = {}) {
 // 平常的表情：看他正在做什麼
 function faceMood(p, dt) {
   const F = p.face, a = p.action, live = S.phase === 'live', T = temper(p), sp = speedOf(p); p.fmT = (p.fmT || 0) - dt; let b = null; F.breath = S.phase === 'title' ? 0 : clamp((0.72 - (p.sta ?? 1)) * 1.7, 0, 1) * (p.onCourt ? 1 : 0.3); const ov = p.A.an.ov && p.A.an.ov.name || '';
-  if (a === 'dunk' || a === 'dunkcatch') b = p.dunk && p.dunk.slam || p.released ? 'roar' : 'strain'; else if (a === 'hang') b = 'roar'; else if (a === 'fall') b = 'pain'; else if (a === 'shoot' || a === 'ftshoot') b = p.released ? 'aim' : p.fc ? p.fc[2] : 'aim'; else if (a === 'layup') b = p.released ? 'aim' : nearestOpp(p)[1] < 1.1 ? 'strain' : 'focus'; else if (a === 'block') b = 'grit'; else if (a === 'rebound') b = ball.holder === p ? 'fierce' : 'strain'; else if (a === 'pickup' || a === 'steal') b = 'grit'; else if (a === 'pass') b = 'focus'; else if (p.post) b = 'grit'; else if (p.biteT > 0) b = 'shock';
-  else if (ov.startsWith('sg')) b = 'call'; else if (S.phase === 'ft' && S.ft && S.ft.shooter === p) b = S.ft.stage === 'between' ? 'blow' : 'focus'; else if (S.phase === 'title' || p.intro) b = p.fc ? p.fc[1] : 'calm';
+  b=F.actionExpression(p,ball.holder,a==='layup' && !p.released && nearestOpp(p)[1]<1.1);
+  if(!b){
+    if (ov.startsWith('sg')) b = 'call'; else if (S.phase === 'ft' && S.ft && S.ft.shooter === p) b = S.ft.stage === 'between' ? 'blow' : 'focus'; else if (S.phase === 'title' || p.intro) b = p.fc ? p.fc[1] : 'calm';
+  }
   if (b) { F.base = b; F.amt = 1; p.fmT = 0; return; } if (p.fmT > 0) return; p.fmT = rand(1.6, 4.2); F.amt = rand(0.75, 1);
   if (!p.onCourt) F.base = S.phase === 'timeout' ? pick(['focus', 'nod', 'stern', 'calm']) : pick(['calm', 'soft', 'smile', 'focus', 'think', 'awe', 'laugh', 'worry', 'nod', 'chew', 'mutter', 'yawn', 'hmm', 'giggle', 'sideEye', 'lick', 'content', 'chant', 'bite', 'eyeRoll']); else if (live && ball.holder === p) F.base = p.drib ? pick(sp > 3.4 ? ['focus', 'run', 'fierce'] : ['focus', 'call', 'calm', 'think', 'press', 'shout']) : pick(['focus', 'glare', 'think']); else if (live && p.guard) F.base = pick(T.def); else if (live && sp > 3.2) F.base = pick(['run', 'run', 'focus', 'shout', 'grit', 'resolve', 'pant', 'holler']); else if (live) F.base = pick(['focus', 'call', 'run', 'mutter'].concat(T.idle)); else F.base = pick(T.idle.concat(p.sta < 0.45 ? ['pant', 'tired', 'exhale', 'blow', 'relief', 'doze'] : ['calm', 'sigh', 'exhale', 'press', 'chew', 'sniff', 'yawn', 'sideEye', 'mutter']));
 }
@@ -4741,16 +4758,20 @@ function boothCam(dt) {
 function jumpGoal() {
   return S.goal?.phase === S.phase && S.goal;
 }
+const finishLabel = {clean:'空心', graze:'擦框', bounce:'彈框', rattle:'連彈', bank:'擦板', 'bank-rim':'框＋板'};
 function rimPoints() {
   const el = $('rimPoints'), goal = jumpGoal(), age = goal?.age;
   el.hidden = !goal || age < .05 || age >= .74 || !!CU.p;
   if (el.hidden) return;
   const v = _cl.set(goal.side * BASKET_X, RIM_H, 0).project(camera);
-  const x = (v.x + 1) * viewWidth / 2 + goal.side * Math.max(48, viewHeight * .14);
-  const y = (1 - v.y) * viewHeight / 2 - 15 * smooth(.05,.6,age);
-  const text = '+' + goal.pts;
-  if (el.textContent !== text) el.textContent = text;
-  el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+  const rimX=(v.x+1)*viewWidth/2, gap=Math.max(54,viewHeight*.15);
+  const x=rimX+goal.side*gap;
+  const y=clamp((1-v.y)*viewHeight/2-15*smooth(.05,.6,age),36,viewHeight-36);
+  const text='+'+goal.pts, detail=finishLabel[goal.finish]||'';
+  if(el.firstElementChild.textContent!==text)el.firstElementChild.textContent=text;
+  if(el.lastElementChild.textContent!==detail)el.lastElementChild.textContent=detail;
+  const anchor=x<42 || x>viewWidth-42 ? rimX-goal.side*gap : x;
+  el.style.transform = `translate(${anchor}px,${y}px) translate(-50%,-50%)`;
   el.style.opacity = smooth(.05,.14,age) * (1 - smooth(.53,.74,age));
 }
 function updateCamera(dt) {
