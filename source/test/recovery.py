@@ -136,7 +136,7 @@ async def main():
                     rebound=max(rebound,r['rebound'])
                     if not (r['applied'] and r['reset'] and r['age']==65 and r['peak']>.1 and
                             r['limit']<=.15001 and r['err']<.00001 and r['yaw']<.19 and
-                            r['resume']>2 and r['plant']>0 and r['low']>-.0001 and r['rebound']<.013):
+                            r['resume']>2 and r['plant']>0 and r['low']>-.0001 and r['rebound']<(.009 if strong else .007)):
                         errors.append((sid,left,strong,r))
             assert len(slips)>=len(ids), 'not enough planted contacts to measure'
             print('sustained' if strong else 'single','samples / mean / max / rebound (mm)',

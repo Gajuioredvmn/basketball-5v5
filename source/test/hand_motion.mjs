@@ -4,7 +4,31 @@ import assert from 'node:assert/strict';
 import {courtRig} from '../tools/athletes/packed-surfaces.mjs';
 import {shapeHand} from '../src/expression-motion.js';
 import {fittedPoses, fingerSpread} from '../src/hand-poses.js';
-import {qrot} from '../src/skel.js';
+import {B,qrot,qaxis} from '../src/skel.js';
+import {followPalm} from '../src/arm-motion.js';
+
+// A half-turn target during the transfer must not turn the hand over
+// in a single tick. Flipping the quaternion sign is the same physical
+// pose. Both hands should reach the target at every tested update rate.
+for(const hz of [30,60,90,120,144,165,240]){
+  for(const h of [0,1])for(const contact of [true,false]){
+    const D=new Float64Array(88),last=new Float64Array(8),j=h*4;
+    const i=(h?B.RHand:B.LHand)*4;
+    const arc=2.72*(h?1:-1),dt=1/hz;
+    D[i-1]=last[j+3]=1;
+    for(let n=0;n<Math.ceil(hz*.2);n++){
+      qaxis(D,i,1,0,0,arc);
+      if(n%2)for(let k=0;k<4;k++)D[i+k]*=-1;
+      followPalm(D,h,last,dt,contact,[.98,.87]);
+      const dot=Math.abs(last[j]*D[i]+last[j+3]*D[i+3]);
+      assert.ok(2*Math.acos(Math.min(1,dot))<=(contact?38:32)*dt+1e-6);
+      last.set(D.subarray(i,i+4),j);
+    }
+    assert.ok(Math.abs(Math.sin(arc/2)*D[i]+Math.cos(arc/2)*D[i+3])>.999999);
+    qaxis(D,i,1,0,0,arc+dt);
+    assert.equal(followPalm(D,h,last,dt,contact,[.98,.87]),false);
+  }
+}
 
 const roster=['c1','c2','k1','k2'];
 for(let j=1;j<=8;j++)roster.push('p'+j,'q'+j);

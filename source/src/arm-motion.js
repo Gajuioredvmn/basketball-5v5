@@ -1,7 +1,8 @@
 // A flexion plane for an overhead reach. The hand can pronate to catch the
 // ball without folding the elbow behind the shoulder. Work in thorax space
 // so this also follows a turn, a left-handed takeoff or the opposite basket.
-import {B, smooth} from './skel.js';
+import {B, smooth, qnlerp} from './skel.js';
+import {limitWrist} from './shape.js';
 
 export function overheadPole(body, hand, x, y, z, out) {
   const {P}=body, m=body.sk.data;
@@ -49,5 +50,24 @@ export function gatherGuide(actor,h) {
   actor.pole=pole;actor.poleW=.91*low*wn;
   actor.armIK(h,goal(0),goal(1),goal(2));
   actor.pole=previous;actor.poleW=weight;
+  return true;
+}
+
+// The final arm IK can leave the hand pointing back along the forearm.
+// Choosing a fresh wrist limit from that pose every frame can alternate
+// between opposite sides of the joint. Approach the requested orientation
+// from the last *visible* hand, then fit to the current forearm. Small
+// tracking changes pass through exactly, including at high refresh rates.
+export function followPalm(D,h,prior,dt,contact,limits) {
+  const i=(h?B.RHand:B.LHand)*4,j=h*4;
+  const dot=Math.abs(D[i]*prior[j]+D[i+1]*prior[j+1]+D[i+2]*prior[j+2]+D[i+3]*prior[j+3]);
+  // Quaternion arc angles are half the physical rotation.
+  const start=(contact?13:12)*dt;
+  if(dot>=Math.cos(start))return false;
+  const angle=Math.acos(dot),zone=(contact?6:4)*dt;
+  const step=start+zone*(1-Math.exp((start-angle)/zone));
+  const w=Math.sin(step);
+  qnlerp(D,i,prior,j,D,i,w/(w+Math.sin(angle-step)));
+  limitWrist(D,h,limits[0],limits[1]);
   return true;
 }

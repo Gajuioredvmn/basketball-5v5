@@ -192,7 +192,18 @@ export class Animator {
   actStep(dt) {
     const A = this.act, e = A.ev, db = this.db; if (A.lp) { if (A.hold2 > 0) { A.hold2 -= dt; if (this.f >= A.lp[1]) this.f -= A.lp[1] - A.lp[0]; } else if (this.f >= A.lp[0] && this.f < A.lp[1]) this.f = A.lp[1]; } const f = this.f; A.t += dt; A.r = A.spd; const air = e.off != null && e.land != null && f > e.off && f < e.land; A.air = air; if (air) { if (A.hs !== 1) A.r = A.spd / Math.sqrt(A.hs); const w = airWarp(e, A.dunk); if (w) A.r *= f < e.rel ? w[0] / w[1] : (1 - w[0]) / (1 - w[1]); } if (A.hold && f >= A.hold.f) A.r = A.spd * A.hold.r; if (A.fast && f < A.fast.to) A.r *= A.fast.r; if (A.rush && e.rel != null && f < e.rel) A.r *= A.rush; if (this.fall) A.r = this.fall.r;
     if (air) { this.lift = this.hopY(e, f, A.hs, A.spd, A.dunk); this.airH = this._up; } else { if (A.was) this.touch(A); this.lift *= damp(.03, dt); this.airH = 0; } A.was = air;
-    for (const k in e) if (!A.done.has(k) && f >= e[k]) { A.done.add(k); A.on && A.on(k, A); } if (f >= A.to - .01 || f >= A.c.e - 1.6) this.endAct();
+    for (const k in e) if (!A.done.has(k) && f >= e[k]) { A.done.add(k); A.on && A.on(k, A); }
+    const end=Math.min(A.to-.01,A.c.e-1.6);
+    // In a stationary between-the-legs dribble a late bounce can outlast
+    // the receiving pose. Stretch only its follow-through, leaving the
+    // ball on its physical clock and keeping a queued second tap alive.
+    if(A.stationary && this.bq?.fly && f>=A.via.fc && db.bs[Math.round(f)]!==3){
+      const remaining=Math.max(0,end-f);
+      const catchTime=Math.max(dt,this.bq.T+.02);
+      A.r=Math.min(A.r,remaining/(30*catchTime));
+      return;
+    }
+    if(f>=end)this.endAct();
   }
   // 落地：依掉下來的速度把膝蓋彎下去吸收衝擊，再撐起來
   touch(A) { const e = A.ev, db = this.db, X = db.X, C = db.C, h = f => X[f*C+67] / 4000, T = (e.land - e.off) / 30 / A.spd * Math.sqrt(A.hs), v = A.landingSpeed || 4.905 * T, l = Math.round(e.land); let m = h(l); for (let f = l; f < Math.min(l + 9, A.c.e - 1); f++) m = Math.min(m, h(f)); // 片段已有屈膝，只有不足的部分交給阻尼彈簧，避免兩次下沉。

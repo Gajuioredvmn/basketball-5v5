@@ -141,8 +141,12 @@ export function steadySole(anim,h,dt) {
   const {P,D,c}=anim.b,F=anim.feet[h],k=anim.k;
   const hip=h?B.RUpLeg:B.LUpLeg,i=hip*3,foot=i+6,toe=i+9;
   const toeHeight=P[toe+1]-c.jp[toe+1],heelHeight=P[foot+1]-c.jp[foot+1];
+  // As the player accelerates out of a stop the brake weight vanishes
+  // before the first running step. Keep the sole steady through that
+  // stance, up to toe-off. A deliberate pivot uses its own contact point.
+  const stride=anim.load?.replant>0 && !anim.act && !anim.pvOn && !anim.air;
   const loaded=F.lock && !F.st && !anim.act?.air && !anim.pin && !anim.fall &&
-    (anim.load?.brake>.045 || anim.hit || anim.act?.gatherVelocity || anim.landing) &&
+    (stride || anim.load?.brake>.045 || anim.hit || anim.act?.gatherVelocity || anim.landing) &&
     Math.min(toeHeight,heelHeight)<.035*k && dt>0 && dt<=.08;
   let anchor=F.sole;
   if(!anchor){
@@ -330,6 +334,10 @@ export function braceLeg(anim,h,dx,dz){
   qbetween(t,0,t[0]+t[4],t[1]+t[5],t[2]+t[6],u,w,v);
   qmul(D,thigh,t,0,D,thigh);qmul(D,shin,t,0,D,shin);
   child(b,hip+1);child(b,hip+2);child(b,hip+3);
+  // Separation happens after steadySole. Reuse the actual point of
+  // support, including any unavoidable yield, on the next simulation tick.
+  const anchor=foot.sole || (foot.sole={dx:0,dz:0});
+  anchor.x=P[j+3];anchor.z=P[j+5];
   m.flex=angle;
   qinvmul(m.ankle,0,D,shin,D,ankle);
   return true;
@@ -471,6 +479,8 @@ function transfer(anim,dt,stop) {
   }else load.pending=0;
   const target=demand*contact;
   load.brake+=(target-load.brake)*(1-Math.exp(-dt*(target>load.brake?24:act?32:13)));
+  // Allow one more running step after the torso has settled.
+  load.replant=air ? 0 : hit || load.brake>.12 ? .44 : Math.max(0,(load.replant||0)-dt);
   const tx=vx/den*load.brake+(hit?.x||0),tz=vz/den*load.brake+(hit?.z||0);
   const dx=P[B.LFoot*3]-P[B.RFoot*3],dz=P[B.LFoot*3+2]-P[B.RFoot*3+2];
   const leading=clamp((dx*tx+dz*tz)/(.42*k),-1,1);

@@ -1,4 +1,7 @@
-"""Joystick and tap regressions, including early releases and delayed gathers."""
+"""Joystick and tap regressions, including early releases and delayed gathers.
+
+Use --stationary to exercise double taps for every player, direction and rate.
+"""
 import asyncio
 import sys
 from play import G
@@ -43,7 +46,10 @@ CASE = r"""([id,kind,hz,sign])=>{
        if(bl.y<.17&&!bottom)out.bounces++;
        bottom=bl.y<.17;
        if(p.A.hand!==last){last=p.A.hand;out.changes++}
-       if(p.action==='move'&&(!a?.stationary||p.lastMove!=='cross')||p.post||p.burstT>0)throw Error('unwanted drive');
+       if(p.action==='move'&&(!a?.stationary||p.lastMove!=='cross')||p.post||p.burstT>0){
+         throw Error('unwanted drive '+JSON.stringify({id,hz,sign,i,action:p.action,move:p.lastMove,
+             clip:a?.name,stationary:a?.stationary,burst:p.burstT,fly:bl.fly,time:bl.T}));
+       }
        if(!p.action&&!a&&out.changes>=2)break;
        continue;
      }
@@ -71,9 +77,29 @@ CASE = r"""([id,kind,hz,sign])=>{
 }"""
 
 
+def stationary_ok(result):
+    return result['changes'] == result['bounces'] == 2 and result['drift'] < .16
+
+
+async def check_stationary(game, roster):
+    assert len(set(roster)) == 20
+    for hz in (240, 30, 60, 120, 90, 144, 165):
+        drift = 0
+        for sign in (-1, 1):
+            for sid in roster:
+                result = await game.ev(CASE, [sid, 'still', hz, sign])
+                assert stationary_ok(result), (sid, result)
+                drift = max(drift, result['drift'])
+        print(hz, 'Hz, both baskets, max drift (m)', round(drift, 5), flush=True)
+    assert not game.err, game.err
+
+
 async def main():
     async with G(port=8498, q='manual&norender&fast&botinput&seed=92', size=(844, 390)) as game:
         roster = await game.ev("()=>__g.roster.flat().map(p=>p.num+100*p.team)")
+        if sys.argv[1:] == ['--stationary']:
+            await check_stationary(game, roster)
+            return
         failures = []
         for index, sid in enumerate([int(x) for x in sys.argv[1:]] or roster):
             cases = []
@@ -82,7 +108,7 @@ async def main():
                 s = await game.ev(CASE, [sid, kind, hz, -1 if index % 2 else 1])
                 ok = s.get('released') and s['edge'] < .98
                 if kind == 'still':
-                    ok = s['changes'] == s['bounces'] == 2 and s['drift'] < .16
+                    ok = stationary_ok(s)
                 elif kind == 'fade':
                     ok = ok and s['retreat'] > .45 and s['hint'] == '後仰'
                 elif kind in ('double', 'shoe'):
