@@ -58,6 +58,38 @@ const ball = { pos: V3(0, BALL_R, 0), vel: V3(), state: 'dead', holder: null, la
 
 
 // ================= 球員（每隊 10 人：5 先發 + 5 替補） =================
+// 同一份名單內先保留各種回合共用的欄位，避免球員依照首次觸球、
+// 投籃或搶板的先後順序改變物件布局。尚未觸發的狀態仍為 undefined。
+class PlayerState {
+  constructor(profile) {
+    this.numTex = this.fc = this.face = this.reach = this.runLift = this.fallen = this.mv = undefined;
+    this.breakT = this.biteT = this.ftSpot = this.queue = this.appr = this.post = this.moveOn = undefined;
+    this.facing0 = this.intro = this.amb = this.hidden = this.scripted = this.forceStyle = this.forceMake = undefined;
+    this.oop = this.tipYaw = undefined;
+    // 運球、投籃和接傳球
+    this.act = this.evs = this.sh = this.shotX = this.shotZ = this.shotKind = this.shotGrade = undefined;
+    this.timingErr = this.released = this.reachBall = undefined;
+    this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = undefined;
+    this.pre = undefined;
+    this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = undefined;
+    this.triT = undefined;
+    this.pumpCD = this.pumpT = this.rimT = this.follow = this.fade = this.reverse = this.floater = undefined;
+    this.euro = this.lupick = this.clutched = undefined;
+    // 跑位、掩護和碰撞
+    this.space = this.guard = this.drive = this.plan = this.sprint = this.acc = this.pvx = undefined;
+    this.pvz = this._arr = this._cl = this._ps = this._by = undefined;
+    this.vcutT = this.relocT = this.reloc = this.cutSide = this.screenHitT = this.screening = this.lane = undefined;
+    this.avT = this.avS = this.hipT = this.hipS = this.brT = this.brA = this.bumpS = undefined;
+    this.burstT = this.sqT = this.fmT = this.freeT = this.closeT = this.svCD = undefined;
+    // 防守、籃板與表情
+    this.stealHand = this.contestOf = this.handsUp = this.tipped = this.prevDistB = this.blT = this.blh = undefined;
+    this.blOn = this.blq = this.swAt = this.slowAt = this.d3o = undefined;
+    this.rbT = this.beatBoxT = this.boxedT = this.boxing = this.pk_rb1 = this.pk_rb2 = this.pk_rb3 = undefined;
+    this.pk_rb4 = this.pk_rb5 = this.pk_rb6 = this.pk_rb7 = this.pk_gr1 = this.pk_gr2 = undefined;
+    this.chat = this.fabric = this.cel = this.celebT = this.dejT = this.emo = this.emq = undefined;
+    Object.assign(this, profile);
+  }
+}
 const roster = [[], []], teams = [[], []]; let players = [], ctrl = null;
 const newStats = () => ({ pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pf: 0, tov: 0, sec: 0 });
 const FLOAT_SK = { 11: 1.35, 110: 1.28, 3: 1.2, 0: 1.12, 101: 1.12, 121: 1.1, 20: 1.06, 109: 1.05 }; // 拋投的能力（後衛、射手最會）
@@ -66,8 +98,8 @@ for (let t = 0; t < 2; t++) for (let i = 0; i < 10; i++) {
   for (const [k, v] of Object.entries(ar.m)) a[k] = k === 'slash' ? 1 : a[k] * v; if (ar === ARCH.slasher) a.canDunk = true;
   if (bench) for (const k of ['spd', 'shoot', 'three', 'ft', 'def', 'blk', 'reb', 'handle']) a[k] *= 0.97;
   const H = { p1: 1.83, p2: 1.85, p3: 1.90, p4: 1.92, p5: 1.98, p6: 1.96, p7: 2.03, p8: 2.05, c1: 2.11, c2: 2.13, q1: 1.80, q2: 1.88, q3: 1.93, q4: 1.91, q5: 1.99, q6: 1.97, q7: 2.04, q8: 2.06, k1: 2.10, k2: 2.14 }[model];
-  roster[t].push({ team: t, role, idx: bench ? -1 : role, num, name, en, model, ...a, H, scale: H / 1.96, hcm: Math.round(H * 100), A: null, pos: V3(), vel: V3(), facing: 0, jy: 0, action: null, actT: 0, slowT: 0, stealCD: 0, moveCD: 0, openT: 0, noGrabT: 0, holdT: 0, decT: 0, contestT: -1, cutT: rand(3, 8), cutting: 0, landT: 0, keyT: 0, dkeyT: 0,
-    dunk: null, drib: false, usedDrib: false, sta: 1, st: newStats(), onCourt: !bench, chair: -1, walkTo: null, style: (num * 7 + t * 3) % 6, lefty: [0, 109, 125].includes(num + t * 100), floatSk: FLOAT_SK[num + t * 100] || (role >= 4 ? 0.8 : 0.95) });
+  roster[t].push(new PlayerState({ team: t, role, idx: bench ? -1 : role, num, name, en, model, ...a, H, scale: H / 1.96, hcm: Math.round(H * 100), A: null, pos: V3(), vel: V3(), facing: 0, jy: 0, action: null, actT: 0, slowT: 0, stealCD: 0, moveCD: 0, openT: 0, noGrabT: 0, holdT: 0, decT: 0, contestT: -1, cutT: rand(3, 8), cutting: 0, landT: 0, keyT: 0, dkeyT: 0,
+    dunk: null, drib: false, usedDrib: false, sta: 1, st: newStats(), onCourt: !bench, chair: -1, walkTo: null, style: (num * 7 + t * 3) % 6, lefty: [0, 109, 125].includes(num + t * 100), floatSk: FLOAT_SK[num + t * 100] || (role >= 4 ? 0.8 : 0.95) }));
 }
 function rebuildLists() { for (let t = 0; t < 2; t++) { teams[t] = [null, null, null, null, null]; for (const p of roster[t]) if (p.onCourt) teams[t][p.idx] = p; } players = [...teams[0], ...teams[1]].filter(Boolean); }
 rebuildLists();
@@ -3280,7 +3312,9 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   if (p.sqT <= 0 && p.acc > 7.5 && p.jy < 0.02 && S.phase === 'live') { p.sqT = rand(0.35, 0.9); const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (Math.random() < 0.55) sfx.squeak(clamp(1.1 - d * 0.09, 0.25, 1)); }
 }
 // 換場景瞬間移位後，先在幕後站個兩三秒，畫面切過來時已經是自然站姿（不會看到剛擺好的怪姿勢）
-function settle(mode) { for (const p of players) { if (!p.A) continue; const x = p.pos.x, z = p.pos.z, yaw = p.facing, an = p.A.an, r = an.root, n = 16 + (Math.random() * 18 | 0); for (let i = 0; i < n; i++) { steer(p, 0, 0, yaw); p.A.setMode(mode); p.A.update(0.066); } const dx = x - r.x, dz = z - r.z; r.x = an.sim.x = x; r.z = an.sim.z = z; an.sim.yaw = r.yaw; for (const f of an.feet) { if (f.x != null) { f.x += dx; f.z += dz; } f.lock = false; } p.pos.set(x, 0, z); p.facing = r.yaw; p.vel.set(0, 0, 0); } }
+// 換節、暫停回來直接站好：在一格裡先跑一兩秒的動作。前面只算骨架、只找三次片段（最後一次要等人停穩，不然會停在還在移重心的片段，接著多挪幾公分），最後三步才加上手臂、手指和視線；
+// 十個人全部照平常那樣算要 35～55 毫秒，手機會頓一下（test/tick_spikes.py）
+function settle(mode) { for (const p of players) { if (!p.A) continue; const x = p.pos.x, z = p.pos.z, yaw = p.facing, an = p.A.an, r = an.root, n = 9 + (Math.random() * 9 | 0); for (let i = 0; i < n; i++) { steer(p, 0, 0, yaw); p.A.setMode(mode); if (i && i !== 4 && i !== n - 3) { an.srch = 1; an.want = false; } else an.srch = 0; if (i < n - 3) an.update(0.066); else p.A.update(0.066); } an.srch = Math.random() * 0.1; const dx = x - r.x, dz = z - r.z; r.x = an.sim.x = x; r.z = an.sim.z = z; an.sim.yaw = r.yaw; for (const f of an.feet) { if (f.x != null) { f.x += dx; f.z += dz; } f.lock = false; } p.pos.set(x, 0, z); p.facing = r.yaw; p.vel.set(0, 0, 0); } }
 // 依真人籃板片段推算：從哪一格開始跳、站到哪裡，手剛好在最高處碰到球
 const RB = [['rb1'], ['rb2'], ['rb3'], ['rb4'], ['rb5'], ['rb6'], ['rb7'], ['rb8'], ['rb9'], ['gr1'], ['gr2']].map(x => x[0]), PK = ['pk1', 'pk2', 'pk3', 'pk4', 'pk5', 'pk6', 'pk7'], _B = V3(), _o = {};
 // 要跳的動作一定從起跳前至少零點一秒（先蹲再跳）開始；不會一開始人就已經在半空中

@@ -84,6 +84,14 @@ function dunkFingers(fp, roll, t, left, exit, weight, trail) {
   }
 }
 export class Actor {
+  // Reserve the same slots for both teams and the bench, regardless of
+  // which action runs first. Keep the scratch buffers themselves lazy.
+  av; near; lkw; hd; hands; fix; fixU; fold; hook; maxWarp; path; rim; seat;
+  beforeContact; contactPose; contactOffsets; preStep; dunkPose; unhookAge;
+  landingSight; scoreAge; scoreHand; snapT; rimBasis; overheadGuide;
+  bm; bsh; csN; fs; fw; fz; hq; hyS; inCarry; pa; pole; poleW; sl;
+  _a; _bc; _bf; _bp; _c; _cf3; _cp; _d; _f; _fa; _ff; _fg; _fold12; _fq;
+  _g; _ih; _lo; _nq; _p; _pa; _pb; _pp; _pv3; _q; _r; _t0; _t1;
   // 我以前為舊模型加的幾層手臂處理（放手時手掌淡出、換握法沿球面滑、手肘方向限速）：Blender 新球員（body.c.build.parts）已經有 steadyArms 做整隻手臂的平順，
   // 兩層疊在一起手會跟不上球（運球時手掌離球 >6 公分的格從約 1% 變 2～3%），所以新球員不用；舊模型（工作人員、?legacyRoster）照舊。window.NOCS／NOPL：測試時強制關掉
   get noCS() { return !!(window.NOCS || this.body.c.build?.parts); }
@@ -228,6 +236,11 @@ export class Actor {
     // 離球後到手指越過鐵圈前，雙手也有掌根掃過鐵圈的可能。
     const crossing=held ? this.fixU>.7 : d.t<.038;
     const passes=crossing || !d.two ? 12 : 4;
+    // Only skin near the tube matters, a few dozen of some thousand vertices.
+    // Scan everything once, then keep to that list. Every 12th vertex is a
+    // marker: when one has moved half the margin, scan everything again.
+    const NEAR=.06, scan=this.railScan ||= [0,1].map(()=>({list:[],n:0,at:[]}));
+    scan[0].n=scan[1].n=-1;
     for(let it=0;it<passes;it++){
       let moved=false;
       for(let h=0;h<2;h++){
@@ -238,7 +251,24 @@ export class Actor {
         const hand=S.hand[h];
         const surface=crossing ?
           (hand.contactHull ||= hand.forearm.concat(hand.surface)) : hand.forearm;
-        for(const i of surface){
+        const J=scan[h], at=J.at;
+        let far=J.n<0;
+        for(let v=0,o=0;v<surface.length && !far;v+=12,o+=3){
+          const i=surface[v],a=pos[i*3],b=pos[i*3+1],e=pos[i*3+2];
+          let x=0,y=0,z=0,w=0;
+          for(let j=i*4;j<i*4+4;j++){
+            const t=weights[j], m=joints[j]*16;
+            if(!t)continue;
+            x+=t*(M[m]*a+M[m+4]*b+M[m+8]*e+M[m+12]);
+            y+=t*(M[m+1]*a+M[m+5]*b+M[m+9]*e+M[m+13]);
+            z+=t*(M[m+2]*a+M[m+6]*b+M[m+10]*e+M[m+14]);w+=t;
+          }
+          far=len3(x/w-at[o],y/w-at[o+1],z/w-at[o+2])>NEAR*.5;
+        }
+        if(far)J.n=0;
+        const total=far?surface.length:J.n;
+        for(let v=0;v<total;v++){
+          const i=far?surface[v]:J.list[v];
           const a=pos[i*3], b=pos[i*3+1], e=pos[i*3+2];
           let x=0,y=0,z=0,w=0;
           for(let j=i*4;j<i*4+4;j++){
@@ -249,7 +279,10 @@ export class Actor {
             z+=t*(M[m+2]*a+M[m+6]*b+M[m+10]*e+M[m+14]);w+=t;
           }
           x/=w;y/=w;z/=w;
+          if(far && v%12===0){const o=v/4;at[o]=x;at[o+1]=y;at[o+2]=z;}
           const dy=(y-RIM_H)*c-(x-hinge)*n;
+          if(Math.abs(dy)>clearance+NEAR)continue;
+          if(far)J.list[J.n++]=i;
           if(Math.abs(dy)>clearance)continue;
           const dx=(x-hinge)*c+(y-RIM_H)*n+hinge-rx;
           const r=len2(dx,z);
@@ -733,7 +766,10 @@ export class Actor {
       { const x = P[A] + ux*s - P[21], y = P[A+1] + uy*s - P[22], z = P[A+2] + uz*s - P[23], r2 = x*x + y*y + z*z || 1, w = Q * hl / r2; al += (y*nz - z*ny) * w; bl += (z*nx - x*nz) * w; cl += (x*ny - y*nx) * w; }
       { const x = P[C] + vx*t - P[33], y = P[C+1] + vy*t - P[34], z = P[C+2] + vz*t - P[35], r2 = x*x + y*y + z*z || 1, w = -Q * hr / r2; ar += (y*nz - z*ny) * w; br += (z*nx - x*nz) * w; cr += (x*ny - y*nx) * w; } }
     else st.s = 0;
-    const e1 = 1 - damp(.05, dt); for (const [v, x, y, z, h] of [[st.l, al, bl, cl, 0], [st.r, ar, br, cr, 1]]) { const m = len3(x, y, z), g = m > .30 ? .30 / m : 1; v[0] += (x * g - v[0]) * e1; v[1] += (y * g - v[1]) * e1; v[2] += (z * g - v[2]) * e1; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .003) this.turnArm(h, v[0], v[1], v[2]); }
+    const e1 = 1 - damp(.05, dt);
+    for (let h = 0; h < 2; h++) {
+      const v = h ? st.r : st.l, x = h ? ar : al, y = h ? br : bl, z = h ? cr : cl;
+      const m = len3(x, y, z), g = m > .30 ? .30 / m : 1; v[0] += (x * g - v[0]) * e1; v[1] += (y * g - v[1]) * e1; v[2] += (z * g - v[2]) * e1; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .003) this.turnArm(h, v[0], v[1], v[2]); }
   }
   swivel(h, a, ux, uy, uz) { const { P, D } = this.body, s = h ? B.RArm : B.LArm, e = s + 1, sn = Math.sin(a / 2); T[0] = ux * sn; T[1] = uy * sn; T[2] = uz * sn; T[3] = Math.cos(a / 2); for (const b of [s, e]) { T[4] = D[b*4]; T[5] = D[b*4+1]; T[6] = D[b*4+2]; T[7] = D[b*4+3]; qmul(D, b*4, T, 0, T, 4); qnorm(D, b*4); } qrot(T, 8, T, 0, P[e*3] - P[s*3], P[e*3+1] - P[s*3+1], P[e*3+2] - P[s*3+2]); P[e*3] = P[s*3] + T[8]; P[e*3+1] = P[s*3+1] + T[9]; P[e*3+2] = P[s*3+2] + T[10]; }
   turnArm(h, x, y, z) { const { P, D } = this.body, s = h ? B.RArm : B.LArm, a = len3(x, y, z) || 1e-6, sn = Math.sin(a / 2) / a; T[0] = x * sn; T[1] = y * sn; T[2] = z * sn; T[3] = Math.cos(a / 2); for (let i = 0; i < 3; i++) { const b = s + i; if (i) { qrot(T, 8, T, 0, P[b*3] - P[s*3], P[b*3+1] - P[s*3+1], P[b*3+2] - P[s*3+2]); P[b*3] = P[s*3] + T[8]; P[b*3+1] = P[s*3+1] + T[9]; P[b*3+2] = P[s*3+2] + T[10]; } T[4] = D[b*4]; T[5] = D[b*4+1]; T[6] = D[b*4+2]; T[7] = D[b*4+3]; qmul(D, b*4, T, 0, T, 4); qnorm(D, b*4); } }

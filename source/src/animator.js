@@ -17,6 +17,11 @@ export const airPhi = (w, u) => !w ? u : u <= w[0] ? u * w[1] / w[0] : w[1] + (u
 export function spring(s, x, v, goal, hl, dt) { const y = 2.7726 / hl / 2, j0 = s[x] - goal, j1 = s[v] + j0 * y, e = Math.exp(-y * dt); s[x] = e * (j0 + j1 * dt) + goal; s[v] = e * (s[v] - j1 * y * dt); }
 const PVD = new Float32Array(2);
 export class Animator {
+  // Optional state used by transitions and action overlays. Allocate
+  // scratch arrays on demand without changing the animator's shape.
+  brk; cost; dribGo; fall; over; pinFn; poseQ; pushT; pvH; pvObs; pvOn;
+  pvS; reaction; startDrib; stay; yo;
+  _d; _d2; _od; _os; _overlayParent; _pc; _pd; _up; _wd;
   constructor(db, body, sets, seed = 0) {
     this.db = db; this.b = body; this.sets = sets; this.k = body.c.k; this.t = seed * .013; this.root = { x: 0, z: 0, yaw: 0 }; this.vx = 0; this.vz = 0; this.vy = 0; if (MM.dbg) this.dbg = new Float64Array(8);
     this.sim = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0, yaw: 0, yr: 0 }; this.goal = { vx: 0, vz: 0, yaw: null, tx: null, tz: null, hl: .2, acc: 1 };
@@ -31,7 +36,11 @@ export class Animator {
   stepSim(s, dt, pred) { const g = this.goal; let vx = g.vx, vz = g.vz;
     if (g.tx != null) { const dx = g.tx - s.x, dz = g.tz - s.z, d = len2(dx, dz), sp = Math.min(len2(vx, vz), Math.sqrt(2 * (g.brk || 5.5) * Math.max(0, d - .04)), d * 3.2); if (d > .02) { vx = dx / d * sp; vz = dz / d * sp; } else vx = vz = 0; }
     const hl = g.hl, y = 2.7726 / hl / 2, e = Math.exp(-y * dt);
-    for (const [v, a, p, gv] of [['vx', 'ax', 'x', vx], ['vz', 'az', 'z', vz]]) { const j0 = s[v] - gv, j1 = s[a] + j0 * y; const nv = e * (j0 + j1 * dt) + gv, na = e * (s[a] - j1 * y * dt); _A[p === 'x' ? 0 : 1] = nv; _A[p === 'x' ? 2 : 3] = na; }
+    const x0 = s.vx - vx, x1 = s.ax + x0 * y, z0 = s.vz - vz, z1 = s.az + z0 * y;
+    _A[0] = e * (x0 + x1 * dt) + vx;
+    _A[2] = e * (s.ax - x1 * y * dt);
+    _A[1] = e * (z0 + z1 * dt) + vz;
+    _A[3] = e * (s.az - z1 * y * dt);
     const ux = _A[0] - s.vx, uz = _A[1] - s.vz, um = len2(ux, uz), sv = len2(s.vx, s.vz), bk = um > 1e-6 && sv > .3 ? Math.max(0, -(ux * s.vx + uz * s.vz) / (um * sv)) : 0, lim = (g.am || MM.am) * (1 + MM.bk * bk) * dt, q = um > lim ? lim / um : 1; const nvx = s.vx + ux * q, nvz = s.vz + uz * q; s.x += (s.vx + nvx) * .5 * dt; s.z += (s.vz + nvz) * .5 * dt; s.vx = nvx; s.vz = nvz; if (q < 1) { s.ax = ux * q / dt; s.az = uz * q / dt; } else { s.ax = _A[2]; s.az = _A[3]; }   // 真人加減速有極限，不會瞬間起步、瞬間停
     const sp = len2(s.vx, s.vz); let gy = g.yaw; if (gy == null) gy = sp > .5 ? Math.atan2(s.vx, s.vz) : s.yaw; if (len2(g.vx, g.vz) > .5 && g.yaw == null && sp > .25) gy = Math.atan2(s.vx * .6 + g.vx * .4, s.vz * .6 + g.vz * .4);
     const yh = g.yhl || .17, yy = 2.7726 / yh / 2, d0 = wrap(s.yaw - gy), d1 = s.yr + d0 * yy, ey = Math.exp(-yy * dt); s.yaw = gy + ey * (d0 + d1 * dt); s.yr = ey * (s.yr - d1 * yy * dt); }
@@ -118,7 +127,7 @@ export class Animator {
     if (!this.act) { const bk = this.brk && cv > .8, sy = this.stay && !bk && tv < .3 && cv > .1, ratio = sy ? clamp(tv / cv, .15, 1) : bk ? clamp(tv / cv, .45, 1) : cv > .8 && tv > .8 ? clamp(tv / cv, .72, 1.4) : 1, wr = clamp(Math.sqrt(ratio), .88, 1.15), hu = bk || sy ? 0 : this.hurry(iB, iA, k); this.rate = lerp(wr * (1 + hu), this.rate, damp(hu > .02 ? .07 : MM.rh, dt)); this.stride = lerp(clamp(ratio / wr, sy ? .15 : bk ? .5 : .84, 1.22), this.stride, damp(bk || sy ? .09 : MM.rh, dt)); }   // 拿著球要停下來（不能帶球走）：步子踩小、急煞，兩步內停住
     // 站著運球（搖桿放開）：片段裡慢慢往前挪的小碎步也照比例縮小，腳在原地踩，人不會自己一直往前走（不然放開搖桿後還會被動作帶著走一兩公尺、頂著防守者往籃下擠）
     if (this.act) { this.actStep(dt); if (this.act) this.rate = this.act.r; }
-    const f1 = Math.min(this.f + dt * 30 * this.rate, c2.e - 1.001); db.sample(f0, this.mir, this.p0); db.sample(f1, this.mir, a); this.f = f1; const AS = this.act, st = this.st = AS && AS.s0 ? 1 + (AS.s0 - 1) * Math.exp(-AS.t / .18) : AS && AS.scale ? AS.scale : this.stride;
+    const f1 = Math.min(this.f + dt * 30 * this.rate, c2.e - 1.001); db.sampleRoot(f0, this.mir, this.p0); db.sample(f1, this.mir, a); this.f = f1; const AS = this.act, st = this.st = AS && AS.s0 ? 1 + (AS.s0 - 1) * Math.exp(-AS.t / .18) : AS && AS.scale ? AS.scale : this.stride;
     // 根的位移：片段本身的位移（不滑步的根本）
     const cy = Math.cos(this.p0.ry), sy = Math.sin(this.p0.ry), dx = a.rx - this.p0.rx, dz = a.rz - this.p0.rz, lx = cy * dx - sy * dz, lz = sy * dx + cy * dz, dy = wrap(a.ry - this.p0.ry); const c3 = Math.cos(r.yaw), s3 = Math.sin(r.yaw); let mx = (c3 * lx + s3 * lz) * k * st, mz = (-s3 * lx + c3 * lz) * k * st;
     const DB = this.dbg; if (DB) { DB[0] = mx; DB[1] = mz; DB[2] = DB[3] = DB[4] = DB[5] = DB[6] = DB[7] = 0; }
@@ -337,7 +346,13 @@ export class Animator {
         }
         if (F.st) { const s = F.st; if (s.gx != null && F.px != null && len2(gx - s.gx, gz - s.gz) > .09 * k) { const d = len2(gx - F.px, gz - F.pz); s.x = F.px; s.z = F.pz; s.t = 0; s.T = clamp(.13 + d * .34, .15, .28); s.h = clamp(.030 + d * .17, .04, .095) * k; } s.gx = gx; s.gz = gz; s.t += dt / s.T; const u = Math.min(1, s.t), e = u * u * (3 - 2 * u); cx = s.x + (gx - s.x) * e; cz = s.z + (gz - s.z) * e; lift = s.h * Math.sin(Math.PI * Math.min(1, u * 1.04)); if (s.t >= 1) { F.st = null; F.lock = true; F.held = 0; F.lx = cx; F.lz = cz; lift = 0; } else F.lift = Math.max(F.lift || 0, lift); if (F.st) { const q = this.apart(h, cx, cz); cx += (q[0] - cx) * .4; cz += (q[1] - cz) * .4; } }
         F.ox = cx - tx; F.oz = cz - tz; F.vx = F.vz = 0; F.on = true;
-      } else { if (this.pvOn && !this.act && !(this.pvH >= 0) && F.lock && feet[1 - h].lock) this.pvH = 1 - h; F.lock = false; F.st = null; F.on = false; const y = 2.7726 / .12 / 2, e = Math.exp(-y * dt); for (const [o, v] of [['ox', 'vx'], ['oz', 'vz']]) { const j = F[v] + F[o] * y; F[o] = e * (F[o] + j * dt); F[v] = e * (F[v] - j * y * dt); } cx = tx + F.ox; cz = tz + F.oz; const vs = len2(cx - F.px, cz - F.pz) / Math.max(dt, 1e-4), w = clamp(Math.round(this.f), 0, this.db.N - 1) * 2 + (h ^ (this.mir ? 1 : 0)), ttc = this.db.tc[w] / 30 / Math.max(.5, this.rate), tsl = this.db.tl[w] / 30 / Math.max(.5, this.rate);
+      } else { if (this.pvOn && !this.act && !(this.pvH >= 0) && F.lock && feet[1 - h].lock) this.pvH = 1 - h; F.lock = false; F.st = null; F.on = false; const y = 2.7726 / .12 / 2, e = Math.exp(-y * dt);
+        const jx = F.vx + F.ox * y, jz = F.vz + F.oz * y;
+        F.ox = e * (F.ox + jx * dt);
+        F.vx = e * (F.vx - jx * y * dt);
+        F.oz = e * (F.oz + jz * dt);
+        F.vz = e * (F.vz - jz * y * dt);
+        cx = tx + F.ox; cz = tz + F.oz; const vs = len2(cx - F.px, cz - F.pz) / Math.max(dt, 1e-4), w = clamp(Math.round(this.f), 0, this.db.N - 1) * 2 + (h ^ (this.mir ? 1 : 0)), ttc = this.db.tc[w] / 30 / Math.max(.5, this.rate), tsl = this.db.tl[w] / 30 / Math.max(.5, this.rate);
         if (ttc > 0 && ttc < .3 && !this.pin && !(this.act && this.act.air)) { const ex = gx - cx, ez = gz - cz, q = Math.min(1, dt / Math.max(dt, ttc)), l = len2(ex, ez) * q, lm = 5 * dt, m = l > lm ? lm / l : 1; cx += ex * q * m; cz += ez * q * m; F.ox = cx - tx; F.oz = cz - tz; }
         if (!this.pin) { const q = this.apart(h, cx, cz), w = Math.min(1, dt * 22); cx += (q[0] - cx) * w; cz += (q[1] - cz) * w; F.ox = cx - tx; F.oz = cz - tz; }   // 快落地時把腳帶到該踩的位置，落地剛好踩實，不用再補一步
         const len = ttc + tsl; lift = Math.min(.022, vs * .012) * k; if (len > .15 && len < 1.2 && !(this.act && this.act.air)) lift = Math.max(lift, MM.clr * k * clamp(.35 + vs * .28) * Math.sin(Math.PI * clamp(tsl / len)) * smooth(.15, .3, len)); }   // 跨步中段腳要真的離地，不貼著地板掃過去
@@ -370,7 +385,10 @@ export class Animator {
       const ax = ep * .8, ay = ey * .9, az = -er * .8, a = len3(ax, ay, az) || 1e-6, sn = Math.sin(a / 2) / a; Q[8] = ax * sn; Q[9] = ay * sn; Q[10] = az * sn; Q[11] = Math.cos(a / 2); Q[4] = D[f4]; Q[5] = D[f4+1]; Q[6] = D[f4+2]; Q[7] = D[f4+3]; const tx = P[kt*3], ty = P[kt*3+1], tz = P[kt*3+2]; qmul(D, f4, Q, 4, Q, 8); qnorm(D, f4); qrot(T, 0, D, f4, off[kt*3], off[kt*3+1], off[kt*3+2]); t[0] = tx - T[0]; t[1] = ty - T[1]; t[2] = tz - T[2]; this.legIK(h, t); }
     // 膝蓋的彎曲軸
     const ux = P[il*3] - P[iu*3], uy = P[il*3+1] - P[iu*3+1], uz = P[il*3+2] - P[iu*3+2], vx = P[ift*3] - P[il*3], vy = P[ift*3+1] - P[il*3+1], vz = P[ift*3+2] - P[il*3+2]; let cx = uy*vz - uz*vy, cy = uz*vx - ux*vz, cz = ux*vy - uy*vx; const cl = len3(cx, cy, cz), sf = cl / (len3(ux, uy, uz) * len3(vx, vy, vz) || 1), w = smooth(.14, .42, sf); if (w < .02) return; cx /= cl; cy /= cl; cz /= cl;
-    for (const [i, dx, dy, dz, g] of [[iu, ux, uy, uz, 1], [il, vx, vy, vz, .85]]) { const l = len3(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l; qrot(T, 0, D, i*4, 1, 0, 0); let ax = T[0], ay = T[1], az = T[2]; const q = ax*nx + ay*ny + az*nz; ax -= nx*q; ay -= ny*q; az -= nz*q; const sn = (ay*cz - az*cy) * nx + (az*cx - ax*cz) * ny + (ax*cy - ay*cx) * nz, cs = ax*cx + ay*cy + az*cz; let a = Math.atan2(sn, cs); a *= w * g * (1 - smooth(1.2, 2.7, Math.abs(a))); if (Math.abs(a) < .01) continue; const s = Math.sin(a / 2); T[0] = nx * s; T[1] = ny * s; T[2] = nz * s; T[3] = Math.cos(a / 2); T[4] = D[i*4]; T[5] = D[i*4+1]; T[6] = D[i*4+2]; T[7] = D[i*4+3]; qmul(D, i*4, T, 0, T, 4); qnorm(D, i*4); }
+    for (let lower = 0; lower < 2; lower++) {
+      const i = lower ? il : iu, g = lower ? .85 : 1;
+      const dx = lower ? vx : ux, dy = lower ? vy : uy, dz = lower ? vz : uz;
+      const l = len3(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l; qrot(T, 0, D, i*4, 1, 0, 0); let ax = T[0], ay = T[1], az = T[2]; const q = ax*nx + ay*ny + az*nz; ax -= nx*q; ay -= ny*q; az -= nz*q; const sn = (ay*cz - az*cy) * nx + (az*cx - ax*cz) * ny + (ax*cy - ay*cx) * nz, cs = ax*cx + ay*cy + az*cz; let a = Math.atan2(sn, cs); a *= w * g * (1 - smooth(1.2, 2.7, Math.abs(a))); if (Math.abs(a) < .01) continue; const s = Math.sin(a / 2); T[0] = nx * s; T[1] = ny * s; T[2] = nz * s; T[3] = Math.cos(a / 2); T[4] = D[i*4]; T[5] = D[i*4+1]; T[6] = D[i*4+2]; T[7] = D[i*4+3]; qmul(D, i*4, T, 0, T, 4); qnorm(D, i*4); }
   }
   // 這隻腳要放在 (x, z)：跟另一隻腳左右至少隔一個鞋寬。回傳 [x, z, 原本重疊多少]
   // 站著不動時兩腳不可以左右交叉（左腳跑到右腳右邊）：兩條小腿會交叉成 X 穿過去；交叉了就把這隻腳挪回自己那一側（走動中的交叉步不管）
