@@ -281,15 +281,16 @@ function renderLineup(){
 // near＝特寫、重播、灌籃特寫、練習近看、標題（人高超過畫面的一半；比賽進行中的轉播鏡頭一律不算，推近籃框時也不會突然變重）：完整模型、完整布料、縫合檢查。
 // 比賽轉播鏡頭（人高約畫面的三成，手機上兩百多個像素）：輕量模型＋只算輕量模型用到的頂點，不做縫合檢查（修正量不到一個像素）。
 // 大螢幕上人比較大：完整模型、布料全算、不做縫合檢查。test/perf.py 會量每一格的運算時間，超過就不過
-const CLOTH = { due: [], full: false };   // full：測試用，不管多遠都用完整版（test/pair_court.py 查近身布料時打開）
+const CLOTH = { due: [], full: false, slow: 1 };   // slow：測試用，當成慢幾倍的手機；full：測試用，不管多遠都用完整版（test/pair_court.py 查近身布料時打開）
 function bodyDetail(ph) {
   const t = 2 * Math.tan(camera.fov * D2R / 2), h = renderer.domElement.height, play = ['live', 'inbound', 'dead', 'ft', 'tipoff'].includes(ph) && !CIN.p && !CU.p && !S.boothOn;
+  const next = !CU.p && CU.q.length && cuOK() ? CU.q[0][0] : null;   // 下一個要特寫的人：球衣先開始完整計算，鏡頭切過去時已經穩定
   for (const p of courtPeople) if (p.A) {
     const b = p.A.body, d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), tall = b.c.H / (t * d), px = tall * h;
     // 比賽中不在畫面裡的人不送去畫（陰影、倒影也一起省），留兩成多的邊；板凳和場邊的人看不到時動作也算得比較疏（seen，見 12b_side.js）
     b.seen = true; if (play) { const c = _cl.copy(p.pos); c.y = 1; c.project(camera); if (Math.abs(c.x) > 1.25 || Math.abs(c.y) > 1.6 || c.z > 1) { b.seen = false; b.group.visible = false; } }
-    if (p.staff || !p.onCourt || !b.cloth) { if (b.cloth && b.cloth.active) { b.cloth.reset(); b.clothAttr.array.fill(0); b.uploadFabric(); b.clearSeams(); b.near = false; } b.lod(px > 330 ? 0 : 1); continue; }
-    b.near = CLOTH.full || !play && (!CU.p || CU.p === p) && (ph === 'title' || tall > (b.near ? 0.46 : 0.52)); b.fine = b.near ? 2 : px > (b.fine ? 390 : 430) ? 1 : 0; b.lod(b.fine ? 0 : 1); if (!b.near) b.clearSeams();
+    if (p.staff || !p.onCourt || !b.cloth) { if (b.cloth && b.cloth.active) { b.cloth.reset(); b.clothAttr.array.fill(0); b.uploadFabric(); b.clearSeams(); b.near = false; } b.lod(px > 330 ? 0 : 2); continue; }
+    b.near = CLOTH.full || p === next || !play && (!CU.p || CU.p === p) && (ph === 'title' || tall > (b.near ? 0.46 : 0.52)); b.fine = b.near ? 2 : px > (b.fine ? 390 : 430) ? 1 : 0; b.lod(b.fine ? 0 : 2); if (!b.near) b.clearSeams();
   }
 }
 // 布料排隊算：拿球、跳起來、正在做動作的人約每 1/30 秒一次，其他人約每 1/16 秒一次，近拍每一格都算；一格最多算固定的量，不會突然卡一下
@@ -305,9 +306,11 @@ function stepCloth(dt, ph) {
   }
   Q.sort((a, b) => b.clothDue - a.clothDue); let room = ['live', 'inbound', 'dead', 'ft'].includes(ph) && !CU.p && !CIN.p && !CLOTH.full ? 3 : CLOTH.full ? 99 : 4; const full = room;   // 額度：近拍算 3、完整不縫合算 2、比賽距離算 1
   for (const b of Q) {
-    const cost = b.near ? 3 : b.fine ? 2 : 1; if (room < cost && room < full) continue; room -= cost;
-    let f = b.near ? 2 : b.fine; if (f === 2 && b.seamRest > 0 && !CLOTH.full) { b.seamRest--; f = 1; }   // 上一次縫合檢查花太久（手腳夾進衣服裡要重算很多次）：休息幾格，先留著上次的修正
-    const t0 = f === 2 ? performance.now() : 0; b.updateFabric(b.fabricTime, ball.pos, true, f); b.fabricTime = 0; if (f === 2 && performance.now() - t0 > 14) b.seamRest = 6;
+    const cost = b.near ? 3 : b.fine ? 2 : 1; if (room < cost && room < full) continue;
+    // 近拍的縫合檢查算太久（手腳壓著衣服要重算很多次）：整件衣服晚幾格再算。布料和修正一定要同一刻一起更新，只停修正的話皮膚會透出來（test/skin_poke.py）
+    if (b.near && b.clothRest > 0 && !CLOTH.full) { b.clothRest--; continue; }
+    room -= cost; const t0 = b.near ? performance.now() : 0; b.updateFabric(b.fabricTime, ball.pos, true, b.near ? 2 : b.fine); b.fabricTime = 0;
+    if (b.near) b.clothRest = Math.min(3, Math.floor((performance.now() - t0) * CLOTH.slow / 14));
   }
 }
 function render(dt) {

@@ -3,6 +3,7 @@ import {fitNeck} from './neck.js';
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
 import { resolve } from './seams.js';
 import { Fabric } from './fabric.js';
+import { courtLevels } from './court-lod.js';
 import {FPOSE, fittedPoses, fingerSpread} from './hand-poses.js';
 export {FPOSE};
 import {fitHands} from './hand-rig.js';
@@ -181,7 +182,13 @@ export async function loadChar(base, n, get) {
   const leg = Math.hypot(off[B.LLeg*3], off[B.LLeg*3+1], off[B.LLeg*3+2]) + Math.hypot(off[B.LFoot*3], off[B.LFoot*3+1], off[B.LFoot*3+2]);
   // 鞋底高度：腳踝、腳尖關節離地
   const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV*2] / 65535, uvA[skinV*2+1] / 65535], jp: jp0, geo0: geo('i0', m.t0), geo1: geo('i1', m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY };
-  c.tris=[c.geo0.index.count/3,c.geo1.index.count/3];
+  // Players only: the crew is small already.
+  if(m.parts){
+    const [a,b]=await courtLevels(c.geo0.index.array,at);
+    const level=u=>{const g=new THREE.BufferGeometry();for(const k in at)g.setAttribute(k,at[k]);g.setIndex(new THREE.BufferAttribute(m.n<65536?new Uint16Array(u):u,1));g.boundingSphere=c.geo1.boundingSphere;return g};
+    c.geo2=level(a);c.geo3=level(b);
+  }
+  c.tris=[c.geo0,c.geo1,c.geo2,c.geo3].filter(Boolean).map(g=>g.index.count/3);
   c.ankleY = c.jp[B.LFoot*3+1]; c.toeY = c.jp[B.LToe*3+1];
   c.cl0 = new Float32Array(4); for (let s = 0; s < 2; s++) { const cl = s ? B.RShoulder : B.LShoulder, x = jp0[(cl+1)*3] - jp0[cl*3], y = jp0[(cl+1)*3+1] - jp0[cl*3+1], z = jp0[(cl+1)*3+2] - jp0[cl*3+2], l = Math.hypot(x, y, z) || 1; c.cl0[s*2] = Math.asin(y / l); c.cl0[s*2+1] = Math.asin(z / l); }   // 原始姿勢時鎖骨的上提角、前引角
   c.sh = new Float32Array(10); for (let s = 0; s < 2; s++) { qmulinv(T, 0, Ai, (s ? B.RShoulder : B.LShoulder) * 4, Ai, (s ? B.RArm : B.LArm) * 4); c.sh[s*5+4] = swingTwist(T, 0, T8); c.sh.set(T8.subarray(0, 4), s * 5); }   // 原始姿勢時上臂相對鎖骨的擺動與扭轉
@@ -596,13 +603,19 @@ export class Body {
       const attr=this.clothAttr=new THREE.BufferAttribute(new Int16Array(c.geo0.attributes.position.count*3),3,true);
       attr.setUsage(THREE.DynamicDrawUsage);
       this.contactAttr=new THREE.BufferAttribute(new Int16Array(attr.array.length),3,true).setUsage(THREE.DynamicDrawUsage);
-      for(const g of [c.geo0,c.geo1])g.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
-      cloth.court(c.geo1.index.array);
+      for(const g of [c.geo0,c.geo1,c.geo2,c.geo3])g?.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
+      cloth.court((c.geo2||c.geo1).index.array);
       this.clothKit=new Float32Array(5);this.clothBall=new Float32Array(3);
     }
     this.m0 = mk(c.geo0); this.m1 = mk(c.geo1);
     if(mat.playerDepth)this.m0.customDepthMaterial=this.m1.customDepthMaterial=mat.playerDepth;
     this.m1.visible = false; this.group.add(this.m0, this.m1);
+    // m2: the match camera. m3: shadow map and floor reflection only (thin).
+    if(c.geo2){
+      this.m2=mk(c.geo2);this.m3=mk(c.geo3);
+      this.m2.customDepthMaterial=this.m3.customDepthMaterial=this.m0.customDepthMaterial;
+      this.m2.visible=this.m3.visible=false;this.group.add(this.m2,this.m3);
+    }
   }
   // Compact signed offsets in metres, shared by both levels of detail.
   // detail 2: close-up, all vertices and the triangle-exact seam pass.
@@ -635,7 +648,23 @@ export class Body {
     a.clearUpdateRanges();a.addUpdateRange(3*this.cloth.first,3*this.cloth.count);
     a.needsUpdate=true;
   }
-  lod(k) { this.m0.visible = k === 0; this.m1.visible = k === 1; if (this.hair) this.hair.lod(k); }
+  // 0 close-up, 1 half, 2 broadcast camera (crew: same as 1).
+  lod(k) {
+    if (k === 2 && !this.m2) k = 1;
+    this.m0.visible = k === 0; this.m1.visible = k === 1;
+    if (this.m2) this.m2.visible = k === 2;
+    if (this.hair) this.hair.lod(Math.min(k, 1));
+  }
+  get shown() { return this.m0.visible || this.m1.visible || !!this.m2?.visible; }
+  // Swap in the light model while the shadow map or the reflection is drawn.
+  thin(on) {
+    const light = this.m3 || this.m1;
+    if (on) {
+      this.kept = [this.m0, this.m1, this.m2].find(m => m?.visible) || null;
+      if (!this.kept) return;
+      this.kept.visible = false; light.visible = true;
+    } else if (this.kept) { light.visible = false; this.kept.visible = true; this.kept = null; }
+  }
   setFingers(h, name, t) { const p = FPOSE[name], a = this.fp[h], v = this.c.build?.hands ? fittedPoses[name] : [...p.th, p.t2, ...p.c1, ...p.c2, p.sp]; for (let i = 0; i < 13; i++) a[i] += (v[i] - a[i]) * t; }
   fk(from = 0) { const { L, D, P, root } = this, off = this.c.off; if (from === 0) { D[0] = L[0]; D[1] = L[1]; D[2] = L[2]; D[3] = L[3]; P[0] = root[0]; P[1] = root[1]; P[2] = root[2]; from = 1; }
     for (let k = from; k < NB; k++) { const p = XP[k]; qmul(D, k*4, D, p*4, L, k*4); qrot(T, 0, D, p*4, off[k*3], off[k*3+1], off[k*3+2]); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; } }
