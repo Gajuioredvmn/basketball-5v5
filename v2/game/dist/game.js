@@ -71148,7 +71148,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         b.lod(px2 > 330 ? 0 : 1);
         continue;
       }
-      b.near = CLOTH.full || !play2 && (ph === "title" || tall > (b.near ? 0.46 : 0.52));
+      b.near = CLOTH.full || !play2 && (!CU.p || CU.p === p) && (ph === "title" || tall > (b.near ? 0.46 : 0.52));
       b.fine = b.near ? 2 : px2 > (b.fine ? 390 : 430) ? 1 : 0;
       b.lod(b.fine ? 0 : 1);
       if (!b.near) b.clearSeams();
