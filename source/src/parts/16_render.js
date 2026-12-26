@@ -289,6 +289,17 @@ function render(dt) {
       [back.intensity,side.intensity]=stage.lineup;stage.lineup=null;
     }
   }
+  // Never reuse last frame's contact correction across a moving shoulder
+  // or hem. Replay interpolation also updates the skinned matrices directly.
+  for(const p of players)if(p.A)p.A.body.contested=false;
+  if(ph!=='title' && ph!=='intro'){
+    for(let i=0;i<players.length;i++)for(let j=0;j<i;j++){
+      const a=players[i].A?.body,b=players[j].A?.body;
+      if(!a?.group.visible||!b?.group.visible)continue;
+      const x=a.P[0]-b.P[0],z=a.P[2]-b.P[2];
+      if(x*x+z*z<2.25)a.contested=b.contested=true;
+    }
+  }
   for (const p of (ph==='title' && showcase?[showcase.player]:players)) if (p.A) {
     const b=p.A.body;
     if(b.cloth && b.group.visible && !S.paused && dt>0){
@@ -298,7 +309,7 @@ function render(dt) {
       const distance2=camera.position.distanceToSquared(p.pos);
       const presenting=ph==='intro'||ph==='title';
       const active=!presenting && (p.A.bl.on||p.action||p.jy>.04||p===ctrl);
-      const cadence=active||distance2<21?1:distance2<90?2:3;
+      const cadence=b.contested||active||distance2<21?1:distance2<90?2:3;
       // The camera pans across two separate teams. Skip out-of-shot
       // fabric, then initialise it again before the player enters frame.
       if(ph==='title' && !showcase && camera.position.z>5){
@@ -314,7 +325,7 @@ function render(dt) {
     u.set(ball.pos.x, ball.pos.y, ball.pos.z, ballMesh.visible ? BALL_R : 0);
   }
   updateCamera(realDt); camera.updateMatrixWorld(); rimPoints(); updateTrail(S.paused ? 0 : dt);
-  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) { const d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), px = 2 * p.A.body.c.H / (2 * Math.tan(camera.fov * D2R / 2) * d) * renderer.domElement.height * 0.5; p.A.body.lod((p.A.body.contact?.active || px > (p.staff || !p.onCourt ? 330 : SET.quality==='high' ? 138 : 190)) ? 0 : 1); }
+  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) { const d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), px = 2 * p.A.body.c.H / (2 * Math.tan(camera.fov * D2R / 2) * d) * renderer.domElement.height * 0.5; p.A.body.lod((p.A.body.contested || p.A.body.contact?.active || px > (p.staff || !p.onCourt ? 330 : SET.quality==='high' ? 138 : 190)) ? 0 : 1); }
   ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); }
   cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
   stageStep(dt);

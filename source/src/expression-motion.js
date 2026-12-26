@@ -109,8 +109,8 @@ export function shapeHand(actor,h,dt){
   const state=hands[h] ||= {from:new Float32Array(16),old:new Float32Array(16),age:0};
   const old=state.old;
   old.set(pose);
-  const grip=actor.last[h][6]>.15 || actor.hook?.[h] || actor.rim;
-  const free=!grip && !explicit && (!gesture||gesture==='relax') && actor.rw[h]<.25;
+  const grip=actor.last[h][6]>.15 || actor.hook?.[h] || (actor.rim && (actor.rim.two || actor.rim.hand===h));
+  const free=!grip && (actor.looseArm===h || !explicit && (!gesture||gesture==='relax') && actor.rw[h]<.25);
   const tracked=grip || explicit==='ball';
   const timed=!tracked && !explicit && (gesture || actor.rw[h]<.25);
   if(!timed)state.name=null;

@@ -8,12 +8,27 @@ function scored(s) {
   if (S.phase === 'contest3') return contest3Scored(); if (S.phase === 'contestD') return contestDScored(); if (S.phase === 'practice') return practiceScored(); if (S.phase !== 'live' && S.phase !== 'ft') return;
   const team = S.attack[0] === s ? 0 : 1, sh = ball.shot;
   if (sh && sh.kind === 'ft') {
+    relaxAfterScore();
     faceEvent('ft', sh.shooter, { made: true }); S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.swish(netKind(sh)); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; return; }
     ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
 }
+function relaxAfterScore(){
+  // A scored shot can no longer be contested. Fade only the matching
+  // shooting overlay, leaving a live rim grip or new gesture untouched.
+  for(const p of players){
+    if(!p.A)continue;
+    p.A.scoreAge=0;
+    p.contestT=0;p.contestOf=null;
+    if(p.handsUp>0)p.handsUp=Math.min(p.handsUp,.18);
+    const o=p.follow?.O;
+    if(o && o===p.A.an.ov){o.out=true;o.outT=.19;}
+    p.follow=null;
+  }
+}
 function celebrate(team, shooter, big, o = {}) {
+  relaxAfterScore();
   faceEvent('score', shooter, { team, big, ...o });
   if (shooter) { shooter.celebT = 1.8; if (big) emote(shooter, 'sig', 0.45); else if (Math.random() < 0.22) emote(shooter, 'fist', 0.5); } for (const q of teams[team]) if (q !== shooter && shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 6 && big) emote(q, 'clap', rand(0.4, 0.9)); for (const q of teams[1 - team]) if (shooter && hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z) < 3.5) q.dejT = 1.3; benchReact(team, big); coachReact(team, big ? pick(['cFist', 'gPump', 'gPump2', 'gClap2']) : pick(['cClap', 'gClap', 'gThumb']), big ? 0.9 : 0.35); coachReact(1 - team, big ? pick(['cHead', 'cYell', 'gDrop', 'aThrow', 'gPalm']) : pick(['cYell', 'aChop', 'dThere']), big ? 0.7 : 0.25); if (team === 0) extras.cheer(big); photoFlash(big);
 }
@@ -123,7 +138,7 @@ function placeTeams() { S.rb = null; for (const p of players) { if (p.A && p.A.a
 function startTipoff(ot) {
   S.phase = 'tipoff'; S.timer = 0; placeTeams();
   // 其他八個人圍在中圈（半徑 1.83 m）外面，兩隊交錯站、壓低重心等球；跳球的兩個人側身，右肩（撥球的手）靠中線
-  const ring = [[2.16, 0.14], [2.14, 0.74], [2.16, -2.05], [2.7, -0.84]]; // 靠鏡頭的正前方留空，看得到跳球的人
+  const ring = [[2.16, 0.14], [2.14, 0.74], [2.16, -1.84], [2.7, -0.84]]; // 靠鏡頭的正前方留空，看得到跳球的人
   for (const p of players) {
     const side = -S.attack[p.team]; p.tipYaw = null; if (p.idx === 4) { setPos(p, side * 0.52, 0, 0); p.facing = p.tipYaw = Math.atan2(-side, 0) + 1.1; } else { const [r, a] = ring[p.idx], th = a + (side < 0 ? Math.PI : 0); setPos(p, Math.cos(th) * r, Math.sin(th) * r, 0); p.facing = Math.atan2(-p.pos.x, -p.pos.z); }
     p.A.an.place(p.pos.x, p.pos.z, p.facing);

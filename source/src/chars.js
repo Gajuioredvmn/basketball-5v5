@@ -234,7 +234,7 @@ varying float vCl; varying float vPit; varying float vSd; varying float vArm; va
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
-  vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv, -.36); }`;
+  vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv, -.57); }`;
 export function charMaterial(c, o = {}) {
   const m = new THREE.MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 }); m.normalScale.set(.9, .9);
   m.userData.boothSpeech = c.name === 'ca3';
@@ -454,7 +454,7 @@ export function charMaterial(c, o = {}) {
             float micro=sin(phase*2.7-1.2)*(1.-smoothstep(.005,.018,pixelSpan));
             float wave=load*edge*(ridge+.13*micro);
             relief=.0046*wave;
-            diffuseColor.rgb*=1.+.087*wave;
+            diffuseColor.rgb*=1.+.124*wave;
             mk.g-=.046*wave;
             // Rolled binding: a soft ridge and a narrow shadow along
             // the seam. Filter the ribs at game-camera distances.
@@ -467,7 +467,7 @@ export function charMaterial(c, o = {}) {
             float ripple=(sin(crease)+.375*sin(1.63*crease+.9))*
               spread*ridgeY*(.63+load)*abs(2.*smoothstep(-.04,.061,p.z)-1.);
             relief+=.0042*ripple;
-            diffuseColor.rgb*=1.+.072*ripple;
+            diffuseColor.rgb*=1.+.095*ripple;
             float seam=(vPit-.5)*.038;
             float tape=1.-pr;
             float rim=exp(-58000.*(seam-.004)*(seam-.004));
@@ -539,7 +539,14 @@ export function charMaterial(c, o = {}) {
       // at inward-facing folds. Keep highlights on the outer shoulders.
       if(vCl>.65){
         float down=clamp(-(vec4(normal,0.)*viewMatrix).y,0.,1.);
-        float occlusion=1.-.30*down;
+        float occlusion=1.-.38*down;
+        // Grazing bounce from the opposite stands. The fabric is more
+        // diffuse than skin, and shadows at inward folds stay coloured.
+        vec3 wn=(vec4(normal,0.)*viewMatrix).xyz;
+        float facing=max(0.,dot(normal,geometryViewDir));
+        float gloss=(1.-smoothstep(.04,.5,facing))*smoothstep(.06,.78,dot(wn,vec3(-.36,.52,-.77)));
+        reflectedLight.indirectSpecular+=vec3(.061,.078,.103)*gloss;
+        reflectedLight.indirectDiffuse*=1.-.115*smoothstep(.0001,.0042,-relief);
         reflectedLight.indirectDiffuse*=occlusion;
         reflectedLight.indirectSpecular*=occlusion;
       }

@@ -5,7 +5,7 @@ export function courtRatio(quality,dpr,width,height){
   if(quality==='low')return Math.min(native,1.1);
   const high=quality==='high',pixels=Math.max(1,width*height);
   const cap=Math.sqrt((high?3900000:2300000)/pixels);
-  const target=high?Math.max(1.2,Math.min(2.35,native)):Math.min(1.6,native);
+  const target=high?Math.max(1.32,Math.min(2.60,native)):Math.min(1.6,native);
   return Math.min(target,Math.max(1,cap));
 }
 

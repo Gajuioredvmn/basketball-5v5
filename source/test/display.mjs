@@ -27,7 +27,9 @@ for(const [quality,min] of [['high',.82],['mid',.76],['low',.60]]){
   assert.equal(r,1);
 }
 const high=courtRatio('high',3,864,396);
-assert(high>2 && high<=2.4);
+assert.equal(high,2.60);
+assert.equal(courtRatio('high',1,1280,720),1.32);
+assert.equal(courtRatio('high',3,396,864),high);
 assert(courtRatio('high',2,1920,1080)**2*1920*1080<=3900001);
 assert.equal(courtRatio('high',1,3840,2160),1);
 assert.equal(courtRatio('low',3,864,396),1.1);
