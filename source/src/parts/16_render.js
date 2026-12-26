@@ -270,9 +270,41 @@ function renderLineup(){
     for(const m of mask)m.layers.disable(4);
   }
 }
-let clothFrame=0;
+// ================= 模型與布料的精細度：看人在畫面裡有多大 =================
+// 布料是整個遊戲最吃 CPU 的東西：完整版（全部頂點＋三角形級的縫合檢查）一個人一次要 8 毫秒，一格 60 張只有 16 毫秒。
+// near＝特寫、重播、灌籃特寫、練習近看、標題（人高超過畫面的一半；比賽進行中的轉播鏡頭一律不算，推近籃框時也不會突然變重）：完整模型、完整布料、縫合檢查。
+// 比賽轉播鏡頭（人高約畫面的三成，手機上兩百多個像素）：輕量模型＋只算輕量模型用到的頂點，不做縫合檢查（修正量不到一個像素）。
+// 大螢幕上人比較大：完整模型、布料全算、不做縫合檢查。test/perf.py 會量每一格的運算時間，超過就不過
+const CLOTH = { due: [], full: false };   // full：測試用，不管多遠都用完整版（test/pair_court.py 查近身布料時打開）
+function bodyDetail(ph) {
+  const t = 2 * Math.tan(camera.fov * D2R / 2), h = renderer.domElement.height, play = ['live', 'inbound', 'dead', 'ft', 'tipoff'].includes(ph) && !CIN.p && !CU.p && !S.boothOn;
+  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) {
+    const b = p.A.body, d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), tall = b.c.H / (t * d), px = tall * h;
+    // 比賽中不在畫面裡的人不送去畫（陰影、倒影也一起省），留兩成多的邊；板凳和場邊的人看不到時動作也算得比較疏（seen，見 12b_side.js）
+    b.seen = true; if (play) { const c = _cl.copy(p.pos); c.y = 1; c.project(camera); if (Math.abs(c.x) > 1.25 || Math.abs(c.y) > 1.6 || c.z > 1) { b.seen = false; b.group.visible = false; } }
+    if (p.staff || !p.onCourt || !b.cloth) { if (b.cloth && b.cloth.active) { b.cloth.reset(); b.clothAttr.array.fill(0); b.uploadFabric(); b.clearSeams(); b.near = false; } b.lod(px > 330 ? 0 : 1); continue; }
+    b.near = CLOTH.full || !play && (ph === 'title' || tall > (b.near ? 0.46 : 0.52)); b.fine = b.near ? 2 : px > (b.fine ? 390 : 430) ? 1 : 0; b.lod(b.fine ? 0 : 1); if (!b.near) b.clearSeams();
+  }
+}
+// 布料排隊算：拿球、跳起來、正在做動作的人約每 1/30 秒一次，其他人約每 1/16 秒一次，近拍每一格都算；一格最多算固定的量，不會突然卡一下
+function stepCloth(dt, ph) {
+  const L = ph === 'title' && showcase ? [showcase.player] : players, Q = CLOTH.due; Q.length = 0;
+  for (const p of L) if (p.A) {
+    const b = p.A.body, u = b.mat.userData.u.uBall.value; u.set(ball.pos.x, ball.pos.y, ball.pos.z, ballMesh.visible ? BALL_R : 0); if (!b.cloth || !b.group.visible || S.paused || !(dt > 0)) continue;
+    b.fabricTime = (b.fabricTime || 0) + dt;
+    // 標題畫面鏡頭在兩隊之間平移：畫面外的先不算，進畫面前重新開始
+    if (ph === 'title' && !showcase && camera.position.z > 5) { const c = _cl.copy(p.pos); c.y = 1; c.project(camera); if (Math.abs(c.x) > 1.31 || c.z > 1) { b.fabricTime = 0; b.cloth.reset(); continue; } }
+    const busy = p.A.bl.on || p.action || p.jy > 0.04 || p === ctrl, gap = b.near ? (ph === 'title' && !showcase || ph === 'intro' ? 0.045 : 0.001) : busy ? 0.030 : 0.060;
+    b.clothDue = !b.cloth.active ? 99 : b.fabricTime / gap + (b.near ? 9 : 0); if (b.clothDue >= 1) Q.push(b);
+  }
+  Q.sort((a, b) => b.clothDue - a.clothDue); let room = ['live', 'inbound', 'dead', 'ft'].includes(ph) && !CU.p && !CIN.p && !CLOTH.full ? 3 : CLOTH.full ? 99 : 4; const full = room;   // 額度：近拍算 3、完整不縫合算 2、比賽距離算 1
+  for (const b of Q) {
+    const cost = b.near ? 3 : b.fine ? 2 : 1; if (room < cost && room < full) continue; room -= cost;
+    let f = b.near ? 2 : b.fine; if (f === 2 && b.seamRest > 0 && !CLOTH.full) { b.seamRest--; f = 1; }   // 上一次縫合檢查花太久（手腳夾進衣服裡要重算很多次）：休息幾格，先留著上次的修正
+    const t0 = f === 2 ? performance.now() : 0; b.updateFabric(b.fabricTime, ball.pos, true, f); b.fabricTime = 0; if (f === 2 && performance.now() - t0 > 14) b.seamRest = 6;
+  }
+}
 function render(dt) {
-  if(dt>0 && !S.paused)clothFrame++;
   const ph = S.phase, replay = ph === 'replay'; if (!replay && !S.paused) { spinBall(dt); ballShape(dt); } ballMesh.position.copy(ball.pos); ballMatrix(); ballMesh.visible = ball.pos.y > -1; if (['live', 'inbound', 'tipoff', 'dead'].includes(ph) && !S.paused) recordFrame(dt);
   for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && !(replay && S.replay && (S.replay.hide && S.replay.hide.has(p) || tooClose(p))) && (ph !== 'title' || p.onCourt);
   if(ph==='title' && showcase){
@@ -289,43 +321,8 @@ function render(dt) {
       [back.intensity,side.intensity]=stage.lineup;stage.lineup=null;
     }
   }
-  // Never reuse last frame's contact correction across a moving shoulder
-  // or hem. Replay interpolation also updates the skinned matrices directly.
-  for(const p of players)if(p.A)p.A.body.contested=false;
-  if(ph!=='title' && ph!=='intro'){
-    for(let i=0;i<players.length;i++)for(let j=0;j<i;j++){
-      const a=players[i].A?.body,b=players[j].A?.body;
-      if(!a?.group.visible||!b?.group.visible)continue;
-      const x=a.P[0]-b.P[0],z=a.P[2]-b.P[2];
-      if(x*x+z*z<2.25)a.contested=b.contested=true;
-    }
-  }
-  for (const p of (ph==='title' && showcase?[showcase.player]:players)) if (p.A) {
-    const b=p.A.body;
-    if(b.cloth && b.group.visible && !S.paused && dt>0){
-      b.fabricTime=(b.fabricTime||0)+dt;
-      // Maintain the full physics rate for close shots. Stagger distant
-      // jerseys across frames, even when both teams enter the shot together.
-      const distance2=camera.position.distanceToSquared(p.pos);
-      const presenting=ph==='intro'||ph==='title';
-      const active=!presenting && (p.A.bl.on||p.action||p.jy>.04||p===ctrl);
-      const cadence=b.contested||active||distance2<21?1:distance2<90?2:3;
-      // The camera pans across two separate teams. Skip out-of-shot
-      // fabric, then initialise it again before the player enters frame.
-      if(ph==='title' && !showcase && camera.position.z>5){
-        const clip=_cl.copy(p.pos);clip.y=1;clip.project(camera);
-        if(Math.abs(clip.x)>1.31 || clip.z>1){b.fabricTime=0;b.cloth.reset();continue}
-      }
-      if(!b.cloth.active || b.fabricTime>=.06 || (clothFrame+5*p.team+p.idx)%cadence===0){
-        b.updateFabric(b.fabricTime,ball.pos);
-        b.fabricTime=0;
-      }
-    }
-    const u = p.A.body.mat.userData.u.uBall.value;
-    u.set(ball.pos.x, ball.pos.y, ball.pos.z, ballMesh.visible ? BALL_R : 0);
-  }
   updateCamera(realDt); camera.updateMatrixWorld(); rimPoints(); updateTrail(S.paused ? 0 : dt);
-  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) { const d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), px = 2 * p.A.body.c.H / (2 * Math.tan(camera.fov * D2R / 2) * d) * renderer.domElement.height * 0.5; p.A.body.lod((p.A.body.contested || p.A.body.contact?.active || px > (p.staff || !p.onCourt ? 330 : SET.quality==='high' ? 138 : 190)) ? 0 : 1); }
+  bodyDetail(ph); stepCloth(dt, ph);
   ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); }
   cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
   stageStep(dt);

@@ -13,6 +13,8 @@ def probe():
 
 JS=r"""encoded=>{
 const g=__g;
+// The broadcast camera uses the light cloth (see README, phones). Audit the full one.
+if(g.CLOTH)g.CLOTH.full=true;
 const cache=new WeakMap(), types=['upper','shirt','legs','shorts','hands'];
 const kernel=new WebAssembly.Module(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)));
 function sample(p){
