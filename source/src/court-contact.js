@@ -26,9 +26,11 @@ function check(a,b,parts,out,sign){
     for(let j=0;j<kit.length;j++){
       const t=kit[j],z=t[0]*3,w=t[1]*3;
       // The loose cuffs trail the knees through a change of direction.
-      // Reserve that travel at the two shorts only, never at the ball
-      // hand or the defender's chest.
-      const cuff=parts===kit && s[0]>=14 && t[0]>=14 ? out.cuff : 0;
+      // Both cuffs can swing at once. Against a low hand only one
+      // panel moves. Keep the ball grip intact and separate the bodies.
+      const finger=parts===limbs && (s[0]===9 || s[0]===13 || s[0]>=24);
+      const cuff=t[0]<14 ? 0 : parts===kit && s[0]>=14 ? out.cuff :
+        finger ? out.cuff*.5 : 0;
       const r=a.k*s[2]+b.k*t[2]+cuff+out.drape;
       const vx=B[w]-B[z],vy=B[w+1]-B[z+1],vz=B[w+2]-B[z+2];
       const dx=A[x]-B[z],dy=A[x+1]-B[z+1],dz=A[x+2]-B[z+2];

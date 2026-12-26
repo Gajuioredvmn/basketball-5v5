@@ -429,7 +429,15 @@ export class Actor {
         const rise=.46+.70*smooth(.55,.93,t);
         const r=BR+.015*this.k;
         const pole=g.pole ||= [0,0,0];
-        pole[0]=.51*c*sg-.85*s;pole[1]=-.91;pole[2]=-.51*s*sg-.85*c;
+        // During a handoff the far arm reaches across the ribs. Roll
+        // its elbow forward with the ball, then let it drop under the
+        // wrist as the ball returns to that side of the chest.
+        const across=sg*((bl.x-P[w-6])*c-(bl.z-P[w-4])*s)/this.k;
+        const wrap=smooth(.08,.34,-across);
+        const flare=.88+.25*wrap,forward=-.32+1.01*wrap;
+        pole[0]=flare*c*sg+forward*s;
+        pole[1]=-.91;
+        pole[2]=-flare*s*sg+forward*c;
         this.pole=pole;
         this.rimBasis=1;
         let nx=g.x,ny=g.y,nz=g.z;
