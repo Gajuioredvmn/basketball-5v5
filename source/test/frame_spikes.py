@@ -106,6 +106,63 @@ class Scheduler:
         return [None]*4
 
 
+class ThreadClock:
+    """Chromium trace timestamps measure renderer thread CPU at each boundary.
+
+    Mark *outside* perf.py's timers. The two small differences between trace
+    span and benchmark span expose marker overhead or interruptions there.
+    A wall/CPU gap alone does not identify the reason for a wait.
+    """
+    fields = ('thread_tick_ms', 'thread_prep_ms', 'thread_cpu_ms',
+              'tick_marker_extra_ms', 'prep_marker_extra_ms')
+
+    def __init__(self):
+        self.points = {}
+        self.done = asyncio.Event()
+
+    def collect(self, event):
+        for p in event['value']:
+            name = p['name']
+            if name.startswith('court-frame-') and p['ph'] == 'I' and 'tts' in p:
+                self.points[name] = (p['tid'], p['ts'], p['tts'])
+
+    async def start(self, page, script):
+        self.session = await page.context.new_cdp_session(page)
+        self.session.on('Tracing.dataCollected', self.collect)
+        self.session.on('Tracing.tracingComplete', lambda _: self.done.set())
+        for marker, letter, before in (
+            ('const a=performance.now();', 'a', True),
+            ('const b=performance.now();', 'b', False),
+            ('const c=performance.now();', 'c', True),
+            ('const d=performance.now();', 'd', False),
+        ):
+            if script.count(marker) != 1:
+                raise ValueError(f'Unexpected timing boundary {marker}')
+            mark = f"if(i>=120)performance.mark('court-frame-{letter}'+i);"
+            script = script.replace(marker, mark+marker if before else marker+mark)
+        await self.session.send('Tracing.start', {
+            'categories': '-*,blink.user_timing',
+            'options': 'record-as-much-as-possible',
+        })
+        return script
+
+    async def finish(self):
+        await self.session.send('Tracing.end')
+        await asyncio.wait_for(self.done.wait(), 30)
+        await self.session.detach()
+
+    def values(self, row):
+        try:
+            a,b,c,d = [self.points[f'court-frame-{letter}{row[0]}'] for letter in 'abcd']
+        except KeyError as e:
+            raise RuntimeError('Missing Chromium thread clock or truncated trace') from e
+        if not a[0] == b[0] == c[0] == d[0]:
+            raise RuntimeError('Trace marks did not stay on a single thread')
+        tick, prep = b[2]-a[2], d[2]-c[2]
+        return [tick/1000, prep/1000, (tick+prep)/1000,
+                round((b[1]-a[1])/1000-row[3],3), round((d[1]-c[1])/1000-row[4],3)]
+
+
 async def run(args):
     # perf.py seeds the measured simulation. Seed the lineup and tipoff too
     # so that two reports on the same build can follow the same possession.
@@ -116,6 +173,10 @@ async def run(args):
             '((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)}'
         )
     async with G(port=8866, q='auto&manual&fast&pr=2', size=(844, 390)) as game:
+        script = instrument(JS)
+        clock = ThreadClock() if args.thread_time else None
+        if clock:
+            script = await clock.start(game.pg, script)
         monitor = None
         if args.scheduler:
             client = await game.b.new_browser_cdp_session()
@@ -126,10 +187,12 @@ async def run(args):
             monitor = Scheduler(task['id'])
             monitor.thread.start()
         try:
-            result = await game.ev(instrument(JS), [args.seconds])
+            result = await game.ev(script, [args.seconds])
         finally:
             if monitor:
                 monitor.finish()
+            if clock:
+                await clock.finish()
         if game.err:
             raise RuntimeError(game.err)
     data = result['frames']
@@ -140,6 +203,10 @@ async def run(args):
         columns += ('cpu_est_ms', 'run_queue_est_ms', 'vcpu_steal_est_ms', 'max_sample_gap_ms')
         for row in data:
             row.extend(monitor.estimate(result['origin'],row))
+    if clock:
+        columns += clock.fields
+        for row in data:
+            row.extend(clock.values(row))
     if args.csv:
         with open(args.csv, 'w', newline='', encoding='utf-8-sig') as out:
             writer = csv.writer(out)
@@ -156,10 +223,16 @@ async def run(args):
         i, _, total, tick, prep, phase, ball, actions, cloth, close = row[:10]
         print(f'{i:5} {total:8.2f} {tick:7.2f} {prep:8.2f} {cloth:6}/{close}   {phase} {ball} {actions}')
     if monitor:
-        run, wait, steal, gap = ordered[-1][-4:]
+        run, wait, steal, gap = ordered[-1][len(FIELDS):len(FIELDS)+4]
         print(f'最慢格主執行緒估計 CPU {run} ms，排隊 {wait} ms，最大取樣間隔 {gap} ms')
         if steal is not None:
             print(f'同時段 CPU {monitor.core} 被主機占用約 {steal} ms，計數精度 {monitor.tick_ms} ms。各項會重疊。')
+    if clock:
+        tick, prep, cpu, left, right = ordered[-1][-5:]
+        print(f'最慢格主執行緒 CPU {cpu} ms（遊戲 {tick}、準備畫面 {prep}），'
+              f'標記額外涵蓋 {left} 和 {right} ms')
+        print(f'主執行緒 CPU 中位數 {statistics.median(r[-3] for r in data):.2f} ms，'
+              f'超過 12 ms 共 {sum(r[-3]>12 for r in data)} 格')
     if args.strict and slow:
         raise SystemExit(1)
 
@@ -170,6 +243,7 @@ if __name__ == '__main__':
     parser.add_argument('--csv', help='寫出暖身後的逐格資料')
     parser.add_argument('--seed', type=int, help='固定開賽前的隨機種子')
     parser.add_argument('--scheduler', action='store_true', help='Linux 額外記錄主執行緒排程取樣')
+    parser.add_argument('--thread-time', action='store_true', help='使用 Chromium 追蹤各段主執行緒 CPU 時間')
     parser.add_argument('--strict', action='store_true', help='只要有一格超過 12 ms 就失敗')
     opts = parser.parse_args()
     if opts.seconds <= 2:
