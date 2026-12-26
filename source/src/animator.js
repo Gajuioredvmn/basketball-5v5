@@ -389,6 +389,21 @@ export class Animator {
   swingFoot(h,t,dt){
     const F=this.feet[h],{b,k}=this,P=b.P;
     const f=h?B.RFoot:B.LFoot, toe=f+1;
+    // A turning pelvis can leave an old swing target behind the
+    // opposite thigh. Stop the free leg crossing through that cuff.
+    // Correct the goal before velocity filtering and two-bone IK.
+    if(!F.lock){
+      const i=3*(f-2),j=h?42:54;
+      const dx=P[i]-P[j],dz=P[i+2]-P[j+2],span=Math.hypot(dx,dz);
+      if(span>.09*k){
+        const inside=((P[i]-t[0])*dx+(P[i+2]-t[2])*dz)/span;
+        const surplus=inside-.315*k;
+        if(surplus>0){
+          const move=surplus-.085*k*(1-Math.exp(-surplus/(.085*k)));
+          t[0]+=move*dx/span;t[2]+=move*dz/span;
+        }
+      }
+    }
     const x=t[0],z=t[2],n=dt*60;
     if(!F.track || dt<=0 || dt>.075){
       F.track=[x,t[1],z,0,0,0,0];return;
