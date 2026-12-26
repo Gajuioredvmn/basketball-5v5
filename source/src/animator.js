@@ -243,8 +243,8 @@ export class Animator {
   endAct() { const A = this.act; this.act = null; this.lift = 0; this.airH = 0; this.want = true; A && A.end && A.end(A); }
   applyOverlay() { const O = this.ov, L = this.b.L, db = this.db, S = this._os || (this._os = { L: new Float32Array(NB * 4), h: new Float32Array(3) }), D = this._od || (this._od = new Float32Array(16)); db.sample(O.f, O.mir, S); const w = O.w * O.w * (3 - 2 * O.w), yp = this.root.yaw, d1 = O.yaw == null ? 0 : O.d0 == null ? wrap(O.yaw - yp) : O.d0 + wrap(O.yaw - yp - O.d0); O.d0 = O.d0 == null ? d1 : O.d0 + clamp(d1 - O.d0, -.12, .12); const dy = clamp(O.d0, -.95, .95);
     // 脊椎三節：把片段的上身朝向轉到指定方向，由下往上逐節轉過去
-    qmul(D, 0, [1, 0, 0, 0], 0, [0, 0, 0, 1], 0); D[0] = S.L[0]; D[1] = S.L[1]; D[2] = S.L[2]; D[3] = S.L[3]; let pv = T.slice(0, 4); pv[0] = L[0]; pv[1] = L[1]; pv[2] = L[2]; pv[3] = L[3];
-    if (!O.arms) for (let k = 1; k <= 3; k++) { qmul(D, k*4, D, k*4 - 4, S.L, k*4); const a = (yp + dy * k / 3) / 2; T[0] = 0; T[1] = Math.sin(a); T[2] = 0; T[3] = Math.cos(a); qmul(T, 4, T, 0, D, k*4); T[8] = -pv[0]; T[9] = -pv[1]; T[10] = -pv[2]; T[11] = pv[3]; qmul(T, 0, T, 8, T, 4); pv = [T[4], T[5], T[6], T[7]]; T[12] = T[0]; T[13] = T[1]; T[14] = T[2]; T[15] = T[3]; qnlerp(L, k*4, L, k*4, T, 12, w); }
+    D[0] = S.L[0]; D[1] = S.L[1]; D[2] = S.L[2]; D[3] = S.L[3]; const pv = this._overlayParent ??= new Float32Array(4); pv[0] = L[0]; pv[1] = L[1]; pv[2] = L[2]; pv[3] = L[3];
+    if (!O.arms) for (let k = 1; k <= 3; k++) { qmul(D, k*4, D, k*4 - 4, S.L, k*4); const a = (yp + dy * k / 3) / 2; T[0] = 0; T[1] = Math.sin(a); T[2] = 0; T[3] = Math.cos(a); qmul(T, 4, T, 0, D, k*4); T[8] = -pv[0]; T[9] = -pv[1]; T[10] = -pv[2]; T[11] = pv[3]; qmul(T, 0, T, 8, T, 4); pv[0]=T[4]; pv[1]=T[5]; pv[2]=T[6]; pv[3]=T[7]; T[12] = T[0]; T[13] = T[1]; T[14] = T[2]; T[15] = T[3]; qnlerp(L, k*4, L, k*4, T, 12, w); }
     for (let k = O.arms ? 6 : 4; k <= O.bones; k++) if (!(O.skip && O.skip.includes(k))) qnlerp(L, k*4, L, k*4, S.L, k*4, w); }
   compose(dt, st) {   // 姿勢＝片段姿勢＋衰減中的偏移
     const { a, b, ro, rv, ho, hv, k } = this, r = this.root, y = 2.7726 / this.hl / 2, e = Math.exp(-y * dt), L = b.L;

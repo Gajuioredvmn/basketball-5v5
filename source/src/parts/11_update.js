@@ -293,7 +293,10 @@ function updatePlayers(dt) {
   spaceRebounds(players);
   for(const p of players)if(p.A){
     const A=p.A;
-    (A.beforeContact??=new Float32Array(66)).set(A.body.P.subarray(0,66));
+    const pose=A.body.P;
+    if(A.contactPose?.buffer!==pose.buffer || A.contactPose.byteOffset!==pose.byteOffset)
+      A.contactPose=pose.subarray(0,66);
+    (A.beforeContact??=new Float32Array(66)).set(A.contactPose);
   }
   for (const p of players) { arms(p, dt); lookAt(p); emotes(p, dt); stepActor(p, dt); }
   // 卡位接觸

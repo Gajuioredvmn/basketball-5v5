@@ -96,6 +96,19 @@ node test/gravity_drape.mjs
 - 手機解析度最高 2 倍，跑不動時自動降（`display.js` 的 `nextScale`，最低 0.6，會先試著降再判斷是不是省電模式鎖 30 張）；倒影在手機上是一半大小。
 - 120 Hz 以上的螢幕每兩次更新畫一次（60～90 張），不讓手機一直滿載發燙降速。
 
+### 追查偶發慢格
+
+在 `source/` 執行下列指令。指定 `ROOT` 可直接量測根目錄的發布檔。逐格診斷沿用 `perf.py` 的比賽與兩秒暖身期，另存下每格當時的球員動作、比賽狀態、布料更新人數、遊戲運算與畫面準備時間。
+
+```sh
+export ROOT="$(git rev-parse --show-toplevel)"
+python test/frame_spikes.py --seed 612 --csv /tmp/frames.csv
+```
+
+加上 `--strict` 可檢查暖身後是否每一格都在 12 毫秒內。Linux 的 `--scheduler` 會額外對 Chromium 遊戲執行緒取樣，記錄 CPU 使用時間、排隊等待時間與最大取樣間隔。如果瀏覽器執行緒綁定單一處理器，還會記錄該核心的虛擬機等待時間（steal）。各項可能重疊，取樣間隔大時估計誤差也可能很大。診斷開銷和虛擬機器的排程會影響數字，不能把等待時間扣掉當作實測成績。發布前仍需單獨執行原本的 `python test/perf.py`。兩種測試都不含顯示卡實際繪製時間。
+
+布料碰撞會先標記有接觸點的格子，按原順序解算。球網保留每一步的五輪繩長約束。重播保留最近 170 個取樣的完整骨架、表情、布料擺動與球的動態，換人後重用空間，避免混用不同陣容。
+
 ## 操作
 
 左邊搖桿移動；右邊只有三顆按鍵，進攻、防守都是同樣的三顆、同樣的位置：
@@ -179,6 +192,9 @@ python test/ballsquash.py
 python test/refgap.py 240 3
 python test/perf.py
 node test/shot_flight.mjs
+node test/net_motion.mjs
+node test/cuff_clearance.mjs
+python test/replay_frames.py
 python test/shot_meter.py
 python test/free_throw_meter.py
 python test/shot_camera.py

@@ -23,6 +23,18 @@ const SET_ = globalThis.__actset || {};   // 測試時可以從外面調的參�
 // 手臂線段（上臂 j=0、前臂 j=1）方向的平順，走一步＝1/60 秒：往目標 (x,y,z) 跟過去，加速度與速度有上限，長度不變。
 // (a,b,c)＝目前的方向向量、(vx,vy,vz)＝上一步的位移；amount＝平順的比重（灌籃手鎖在框上時是 0）。結果寫進 out
 const N3 = new Float64Array(3);
+const bentAngles=[0,0,0,.3,-.3,.6,-.6,.95,-.95,1.35,-1.35,1.8,-1.8];
+function armDepth(S,body,fitted,kk,elbowR,upperR,sx,sy,sz,WX,WY,WZ,X,Y,Z,limit){
+  let m=depth(S,body,X,Y,Z,elbowR,ARM_);
+  for(let i=0;i<3 && m<limit;i++){
+    const t=FT_[i];
+    m=Math.max(m,depth(S,body,X+(WX-X)*t,Y+(WY-Y)*t,Z+(WZ-Z)*t,FR_[i]*kk,ARM_));
+  }
+  if(fitted && m<limit)m=Math.max(m,depth(S,body,sx+(X-sx)*.47,sy+(Y-sy)*.47,sz+(Z-sz)*.47,.079,UPA_));
+  if(m<limit)m=Math.max(m,depth(S,body,sx+(X-sx)*.71,sy+(Y-sy)*.71,sz+(Z-sz)*.71,upperR,UPA_));
+  return m;
+}
+
 function armStep(j, len, x, y, z, a, b, c, vx, vy, vz, amount, out, follow, free) {
   // Free arms need room to brake before the next pose. Resolve motion
   // along the tangent to the arm's arc; a large radial error must not
@@ -669,37 +681,37 @@ export class Actor {
       // Every term in the score is nonnegative. Stop testing an elbow
       // candidate as soon as its lower bound cannot beat the best pose.
       const low=smooth(.02,.16,sy-WY);
-      const odd=(x,y,z)=>Math.max(0,.03-(x*LX+y*LY+z*LZ)*g)*2.2+Math.max(0,y+.13*kk)*2.6*low;
-      const pen=(X,Y,Z,limit)=>{
-        let m=depth(S,body,X,Y,Z,elbowR,ARM_);
-        for(let i=0;i<3 && m<limit;i++){
-          const t=FT_[i];
-          m=Math.max(m,depth(S,body,X+(WX-X)*t,Y+(WY-Y)*t,Z+(WZ-Z)*t,FR_[i]*kk,ARM_));
-        }
-        if(fitted && m<limit)m=Math.max(m,depth(S,body,sx+(X-sx)*.47,sy+(Y-sy)*.47,sz+(Z-sz)*.47,.079,UPA_));
-        if(m<limit)m=Math.max(m,depth(S,body,sx+(X-sx)*.71,sy+(Y-sy)*.71,sz+(Z-sz)*.71,upperR,UPA_));
-        return m;
-      };
+
       let tgt=0;
-      const m0=pen(sx+bx+vx,sy+by+vy,sz+bz+vz,Infinity);
+      const m0=armDepth(S,body,fitted,kk,elbowR,upperR,sx,sy,sz,WX,WY,WZ,sx+bx+vx,sy+by+vy,sz+bz+vz,Infinity);
       if(m0>tol+.001){
-        const cur=Q.a,o0=odd(bx+vx,by+vy,bz+vz);
+        const cur=Q.a;
+        const o0=Math.max(0,.03-((bx+vx)*LX+(by+vy)*LY+(bz+vz)*LZ)*g)*2.2+
+          Math.max(0,by+vy+.13*kk)*2.6*low;
         let best=m0*14;
-        for(const a of cur?[cur,cur+.16,cur-.16,.3,-.3,.6,-.6,.95,-.95,1.35,-1.35,1.8,-1.8]:SW_){
+        const angles=cur?bentAngles:SW_;
+        for(let i=0;i<angles.length;i++){
+          const a=cur && i<3 ? (i===0?cur:i===1?cur+.16:cur-.16) : angles[i];
           if(soft && Math.abs(a)>.72)continue;
           const cost=Math.abs(a)*.10,shift=Math.abs(a-cur)*.05;
           if(cost+shift>=best)continue;
           const c=Math.cos(a),n=Math.sin(a),x=vx*c,y=vy*c,z=vz*c,u=cx*n,v=cy*n,w=cz*n;
-          const bias=Math.max(0,odd(bx+x+u,by+y+v,bz+z+w)-o0);
+          const odd=Math.max(0,.03-((bx+x+u)*LX+(by+y+v)*LY+(bz+z+w)*LZ)*g)*2.2+
+            Math.max(0,by+y+v+.13*kk)*2.6*low;
+          const bias=Math.max(0,odd-o0);
           if(bias+cost+shift>=best)continue;
-          const m=pen(sx+bx+x+u,sy+by+y+v,sz+bz+z+w,.005+(best-bias-cost-shift)/14+1e-12);
+          const m=armDepth(S,body,fitted,kk,elbowR,upperR,sx,sy,sz,WX,WY,WZ,sx+bx+x+u,sy+by+y+v,sz+bz+z+w,.005+(best-bias-cost-shift)/14+1e-12);
           const score=Math.max(0,m-.005)*14+bias+cost+shift;
           if(score<best){best=score;tgt=a}
         }
       }
       const lim = dt * 11; Q.a += clamp((tgt - Q.a) * (1 - damp(.03, dt)), -lim, lim); if (Math.abs(Q.a) > .004) this.swivel(h, Q.a, ux, uy, uz);
+      // The second pass tests the same elbow, forearm and biceps points
+      // in the same pose unless the swivel just changed the joints.
+      // Retest near the threshold to cover roundoff in the decomposition.
+      const clear=Math.abs(Q.a)<=.004 && m0<tol-1e-7;
       // 空著的手：剩下的用整隻手臂往外張解決
-      const hold = this.last[h][6] > .3 || this.rw[h] > .4; let ax = 0, ay = 0, az = 0; if (!hold) for (let it = 0; it < 2; it++) { let bd = tol, rx = 0, ry = 0, rz = 0; for (let i = 0; i < (fitted?6:5); i++) { const up = i >= 4, t = i === 0 ? 0 : i===5 ? .47 : up ? .71 : FT_[i-1], a = up ? s : e, b = up ? e : w, r = i === 0 ? elbowR : i===5 ? .079 : up ? upperR : FR_[i-1]*kk; let x = P[a] + (P[b] - P[a]) * t - sx, y = P[a+1] + (P[b+1] - P[a+1]) * t - sy, z = P[a+2] + (P[b+2] - P[a+2]) * t - sz; if (it) { x += ay*z - az*y; y += az*x - ax*z; z += ax*y - ay*x; }
+      const hold = this.last[h][6] > .3 || this.rw[h] > .4; let ax = 0, ay = 0, az = 0; if (!hold && !clear) for (let it = 0; it < 2; it++) { let bd = tol, rx = 0, ry = 0, rz = 0; for (let i = 0; i < (fitted?6:5); i++) { const up = i >= 4, t = i === 0 ? 0 : i===5 ? .47 : up ? .71 : FT_[i-1], a = up ? s : e, b = up ? e : w, r = i === 0 ? elbowR : i===5 ? .079 : up ? upperR : FR_[i-1]*kk; let x = P[a] + (P[b] - P[a]) * t - sx, y = P[a+1] + (P[b+1] - P[a+1]) * t - sy, z = P[a+2] + (P[b+2] - P[a+2]) * t - sz; if (it) { x += ay*z - az*y; y += az*x - ax*z; z += ax*y - ay*x; }
           const p = this._ap || (this._ap = [0, 0, 0]); p[0] = sx + x; p[1] = sy + y; p[2] = sz + z; if (depth(S, body, p[0], p[1], p[2], r, up ? UPA_ : ARM_) < tol) continue; pushOut(S, body, p, r, up ? UPA_ : ARM_, false, 1); const dx = p[0] - sx - x, dy = p[1] - sy - y, dz = p[2] - sz - z, d = len3(dx, dy, dz), r2 = x*x + y*y + z*z || 1; if (d > bd) { bd = d; rx = (y*dz - z*dy) / r2; ry = (z*dx - x*dz) / r2; rz = (x*dy - y*dx) / r2; } }
         ax += rx; ay += ry; az += rz; if (!rx && !ry && !rz) break; }
       { const m = len3(ax, ay, az), g = m > mxT ? mxT / m : 1, e2 = 1 - damp(m > .01 ? .014 : .08, dt), v = Q.w; v[0] += (ax * g - v[0]) * e2; v[1] += (ay * g - v[1]) * e2; v[2] += (az * g - v[2]) * e2; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .004) this.turnArm(h, v[0], v[1], v[2]); }
@@ -1200,10 +1212,14 @@ export class Actor {
           if(amount>0){
             // 兩步之間（更新率高於 60 Hz 的螢幕）：先算出「下一步會走到哪」，照已經過了幾分之幾步走過去。
             // 目標突然換位置（球剛回到手上）時這一格就開始反應，不用等到下一個 1/60 秒
-            armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3,follow,free);
-            u=lerp(x,a+(N3[0]-a)*frac,amount);
-            v=lerp(y,b+(N3[1]-b)*frac,amount);
-            w=lerp(z,c+(N3[2]-c)*frac,amount);
+            if(frac>0){
+              armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3,follow,free);
+              u=lerp(x,a+(N3[0]-a)*frac,amount);
+              v=lerp(y,b+(N3[1]-b)*frac,amount);
+              w=lerp(z,c+(N3[2]-c)*frac,amount);
+            }else{
+              u=lerp(x,a,amount);v=lerp(y,b,amount);w=lerp(z,c,amount);
+            }
             const m=len/(len3(u,v,w)||len);
             u*=m;v*=m;w*=m;
             if(Math.abs(u-x)+Math.abs(v-y)+Math.abs(w-z)>.00002){

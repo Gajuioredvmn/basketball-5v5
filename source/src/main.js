@@ -76,6 +76,9 @@ function attach(p) {
   const c = CH[p.model]; if (!c || p.A) return; const j = jerseyOf(p); p.numTex = numberTexture(null, CITY[p.team], p.en, p.num, j.num, j.edge);
   const m = charMaterial(c, { pri: 0xffffff, trim: 0xffffff, num: p.numTex }); m.userData.u.uPri.value.copy(j.pri); m.userData.u.uTrim.value.copy(j.trim); m.envMapIntensity = 1; p.fc = FACEOF[p.team][p.num]; p.face = new Face(m, p.num);
   p.A = new Actor(db, c, m, sets, p.num + p.team * 50); p.A.body.group.visible = false; scene.add(p.A.body.group); if (p.lefty) p.A.hand = 0; p.A.ev = (k, a, b) => ballEvent(p, k, a, b); p.reach = c.jp[BN.LArm * 3 + 1] + p.A.aA + p.A.aB + .10 * p.A.k + .06; p.A.an.place(p.pos.x, p.pos.z, p.facing);
+  // Set up the starting lineup's buffers during model loading. No module
+  // compilation or rest-mesh copy on the first dribble after tip-off.
+  if(p.onCourt)p.A.body.cloth?.prepare();
   // 依實際摸高和助跑彈跳判定。後衛須在空檔全速切入才夠得著。
   p.runLift = Math.min(1.055, .945*p.jmp + .084*smooth(2.5,2.14,p.reach));
   p.canDunk = RIM_H+.155-p.reach <= p.runLift;
@@ -3503,7 +3506,10 @@ function updatePlayers(dt) {
   spaceRebounds(players);
   for(const p of players)if(p.A){
     const A=p.A;
-    (A.beforeContact??=new Float32Array(66)).set(A.body.P.subarray(0,66));
+    const pose=A.body.P;
+    if(A.contactPose?.buffer!==pose.buffer || A.contactPose.byteOffset!==pose.byteOffset)
+      A.contactPose=pose.subarray(0,66);
+    (A.beforeContact??=new Float32Array(66)).set(A.contactPose);
   }
   for (const p of players) { arms(p, dt); lookAt(p); emotes(p, dt); stepActor(p, dt); }
   // 卡位接觸
@@ -3948,9 +3954,11 @@ function faceCaster(p, dt) {
   const F = p.face, s = speaking(p.v); if (s) { const t = VTXT[s.key] || (s.key.startsWith('Tb') ? (TD.B[p.v] || [])[+s.key.slice(3)] : '') || ''; if (s !== p.fsaid) { p.fsaid = s; p.lip = mouthOf(t); const y = s.key.startsWith('Ty'); F.ev = null; const lf = !y && LAUGH.test(t); emo(p, y ? pick(['wow', 'scream', 'shock', 'joy', 'laugh']) : lf ? 'laugh' : TALKFACE(t), lf ? Math.min(1.5, s.dur) : Math.max(0.7, s.dur), y ? 3 : 2); F.base = lf ? 'smile' : pick(['soft', 'calm', 'smile']); F.amt = 1; p.fmT = s.dur; } const E = s.h && s.h.env, tt = CA.t - s.t0 + 0.04, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round(tt * 40)))] : 0.45 + 0.4 * Math.sin(tt * 9); F.talk = { s: p.lip, t: tt, d: s.dur, a: clamp((q - 0.06) * 1.7, 0, 1) }; return; }
   F.talk = null; if (p.fmT > 0) return; p.fmT = rand(1.4, 3.4); const o = crew.find(q => q !== p && speaking(q.v)); F.base = o ? pick(['soft', 'nod', 'smile', 'think', 'awe', 'smirk', 'content', 'hmm', 'doubt', 'giggle', 'ooh', 'browUp', 'sideEye']) : S.phase === 'live' && ball.state === 'shot' ? pick(['awe', 'aim']) : pick(['soft', 'calm', 'focus', 'smile', 'think']); F.amt = rand(0.8, 1);
 }
-const FACES_ = () => [...roster[0], ...roster[1], ...staff];
+// Substitutions change onCourt, never membership. Staff slots are
+// populated before play, and later model loads fill their existing A.
+const courtPeople = [...roster[0], ...roster[1], ...staff];
 function updateFaces(dt) {
-  const ppm = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position; for (const p of FACES_()) { const F = p.face; if (!F) continue; const b = p.A.body, P = b.P, h = BN.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15; if (p.emq) { for (let i = p.emq.length - 1; i >= 0; i--) if ((p.emq[i][0] -= dt) <= 0) { const [, n, s, q] = p.emq.splice(i, 1)[0]; emo(p, n, s, q); } } if (S.phase === 'replay' && (!p.kind && p.onCourt || p.kind === 'ref')) continue; const calc = on || !p.kind && p.onCourt && vis; if (calc) { if (p.kind) faceStaff(p, dt); else faceMood(p, dt); } F.update(dt, b, p.A.look, on, calc); }
+  const ppm = viewHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position; for (const p of courtPeople) { const F = p.face; if (!F) continue; const b = p.A.body, P = b.P, h = BN.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15; if (p.emq) { for (let i = p.emq.length - 1; i >= 0; i--) if ((p.emq[i][0] -= dt) <= 0) { const [, n, s, q] = p.emq.splice(i, 1)[0]; emo(p, n, s, q); } } if (S.phase === 'replay' && (!p.kind && p.onCourt || p.kind === 'ref')) continue; const calc = on || !p.kind && p.onCourt && vis; if (calc) { if (p.kind) faceStaff(p, dt); else faceMood(p, dt); } F.update(dt, b, p.A.look, on, calc); }
 }
 
 // ================= 特寫鏡頭 =================
@@ -3968,7 +3976,7 @@ import {spinOnFinger} from './finger-spin.js';
 
 // ================= 重播 =================
 // 直接錄下每個人的骨架矩陣（每秒 30 格），重播時兩格之間內插，慢動作也很順
-const REC = { f: [], max: 170, acc: 0, who: '' }, RBN = 56 * 16;   // 44 根骨頭＋12 根輔助骨（肩、腋下、手肘、膝蓋）
+const REC = { f: [], pool: [], list: [], max: 170, acc: 0 }, RBN = 56 * 16;   // 44 根骨頭＋12 根輔助骨（肩、腋下、手肘、膝蓋）
 // Store the actual floor contact between samples. Straight interpolation
 // from a falling ball to a rising ball cuts across the bottom of the arc.
 function bounceKey(dt){
@@ -3983,14 +3991,48 @@ function replayPoint(out,a,b,u,hit){
 }
 const replaySpin=new THREE.Quaternion();
 function recordFrame(dt) {
-  if (!(dt > 0)) return; REC.acc += dt; if (REC.acc < 0.0333) return; const t = REC.acc; REC.acc = 0; const L = [...players, ...refs].filter(p => p.A && !p.hidden), who = L.map(p => p.model).join(); if (who !== REC.who) { REC.who = who; REC.f.length = 0; }
-  const f = REC.f.length >= REC.max ? REC.f.shift() : { m: null }; if (!f.m || f.m.length !== L.length * RBN) f.m = new Float32Array(L.length * RBN); f.L = L; f.dt = t;
-  if (!f.kit || f.kit.length !== L.length*5) f.kit = new Float32Array(L.length*5);
-  L.forEach((p, i) => {
-    const u = p.A.body.mat.userData.u, o = i*5;
-    u.uSway.value.toArray(f.kit, o); f.kit[o+3] = u.uHem.value.z; f.kit[o+4] = u.uHem.value.w;
-  });
-  if (!f.e || f.e.length !== L.length * 24) f.e = new Float32Array(L.length * 24); L.forEach((p, i) => { const E = p.face && p.face.E; if (E) for (let k = 0; k < 6; k++) { const o = i * 24 + k * 4, q = E[k]; f.e[o] = q.x; f.e[o + 1] = q.y; f.e[o + 2] = q.z; f.e[o + 3] = q.w; } }); L.forEach((p, i) => f.m.set(p.A.body.sk.data.subarray(0, RBN), i * RBN)); f.b = [ball.pos.x, ball.pos.y, ball.pos.z]; f.hit=bounceKey(t); f.q = ballMesh.quaternion.toArray(); f.sq = Array.from(BSH.d); REC.f.push(f);
+  if(!(dt>0))return;
+  REC.acc+=dt;
+  if(REC.acc<.0333)return;
+  const t=REC.acc,L=REC.list;
+  REC.acc=0;
+  // Keep the live roster in one slot table. Never interpolate across a
+  // substitution or a change of visible officials, even for identical kits.
+  let count=0,changed=false;
+  for(let group=0;group<2;group++){
+    const people=group?refs:players;
+    for(const p of people){
+      if(!p.A || p.hidden)continue;
+      if(L[count]!==p){L[count]=p;changed=true}
+      count++;
+    }
+  }
+  if(changed || count!==L.length){L.length=count;REC.f.length=0}
+  // Reuse the same 170 slots after a lineup reset as well as on wrap.
+  // All samples retain full-precision matrices, kit motion and face weights.
+  const slot=REC.f.length;
+  const f=slot===REC.max ? REC.f.shift() :
+    (REC.pool[slot]??={b:[],q:[],sq:new Float32Array(BSH.d.length)});
+  if(!f.m || f.m.length<count*RBN){
+    const cap=Math.max(count,10+refs.length);
+    f.m=new Float32Array(cap*RBN);
+    f.e=new Float32Array(cap*24);
+    f.kit=new Float32Array(cap*5);
+  }
+  f.L=L;f.dt=t;
+  for(let i=0;i<count;i++){
+    const p=L[i],body=p.A.body,u=body.mat.userData.u,o=i*5;
+    u.uSway.value.toArray(f.kit,o);
+    f.kit[o+3]=u.uHem.value.z;f.kit[o+4]=u.uHem.value.w;
+    const E=p.face?.E;
+    if(E)for(let k=0;k<6;k++)E[k].toArray(f.e,i*24+k*4);
+    else f.e.fill(0,i*24,i*24+24);
+    const sk=body.sk;
+    f.m.set(sk.replayBones??=sk.data.subarray(0,RBN),i*RBN);
+  }
+  ball.pos.toArray(f.b);f.hit=bounceKey(t);
+  ballMesh.quaternion.toArray(f.q);f.sq.set(BSH.d);
+  REC.f.push(f);
 }
 function startReplay() {
   const hl = S.highlight; S.highlight = null; if (REC.f.length < 45) return false; let acc = 0, i = REC.f.length - 1; const back = hl.kind === 'jump' ? 4.2 : 3.4; while (i > 0 && acc < back) acc += REC.f[i--].dt; const F = REC.f.slice(i); let T = 0; for (const f of F) { f.t = T; T += f.dt; }
@@ -4682,8 +4724,10 @@ document.addEventListener('visibilitychange', () => { audioSleep(document.hidden
 
 // ================= 鏡頭 =================
 // 電視轉播視角：場邊高處、長焦鏡頭，跟著球平移並小角度轉動
+// Sample the viewport once, before any HUD mutations in the frame.
+let viewWidth=innerWidth,viewHeight=innerHeight;
 const CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0 }, _cp = V3(), _cl = V3();
-function setFov(w, dist, minH) { const asp = innerWidth / Math.max(1, innerHeight), h = Math.max(w / asp, minH), v = clamp(2 * Math.atan(h / 2 / dist) / D2R, 8, 62); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } }
+function setFov(w, dist, minH) { const asp = viewWidth / Math.max(1, viewHeight), h = Math.max(w / asp, minH), v = clamp(2 * Math.atan(h / 2 / dist) / D2R, 8, 62); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } }
 // 轉播台鏡頭：先拍三個人，之後誰講話就切到誰（近景、兩人、三人輪流用）
 const TX = 4.4;   // 標題畫面兩隊各站在場中央左右
 const BC = { k: 'all', t: 0, v: null };
@@ -4702,8 +4746,8 @@ function rimPoints() {
   el.hidden = !goal || age < .05 || age >= .74 || !!CU.p;
   if (el.hidden) return;
   const v = _cl.set(goal.side * BASKET_X, RIM_H, 0).project(camera);
-  const x = (v.x + 1) * innerWidth / 2 + goal.side * Math.max(48, innerHeight * .14);
-  const y = (1 - v.y) * innerHeight / 2 - 15 * smooth(.05,.6,age);
+  const x = (v.x + 1) * viewWidth / 2 + goal.side * Math.max(48, viewHeight * .14);
+  const y = (1 - v.y) * viewHeight / 2 - 15 * smooth(.05,.6,age);
   const text = '+' + goal.pts;
   if (el.textContent !== text) el.textContent = text;
   el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
@@ -4723,7 +4767,7 @@ function updateCamera(dt) {
       const h=(v.close?.95:1.42)*H, y=H*(v.close?.817:.568);
       v.angle=lerp(v.angle,+$('poseOrbit').value*D2R,1-Math.exp(-12*dt));
       const sn=Math.sin(v.angle),cs=Math.cos(v.angle);
-      const dx=Math.min(innerWidth/innerHeight,2.65)*h*.18;
+      const dx=Math.min(viewWidth/viewHeight,2.65)*h*.18;
       const x=v.player.pos.x-dx*cs,z=v.player.pos.z+dx*sn;
       camera.position.set(x+sn*r,y+.03,z+cs*r);camera.lookAt(x,y,z);
       setFov(2.44,r,h);return;
@@ -4731,9 +4775,9 @@ function updateCamera(dt) {
     CAM.t=(CAM.t||0)+dt;
     const H=4.8,P=1.34,T=CAM.t%(2*(H+P));
     const k=smooth(H,H+P,T)-smooth(2*H+P,2*(H+P),T);
-    const w=8.66,asp=innerWidth/innerHeight;
+    const w=8.66,asp=viewWidth/viewHeight;
     const a=Math.sin(CAM.t*.52)*.065,r=6.42+Math.sin(CAM.t*.74)*.16;
-    const shift=asp<1?0:Math.min(.247, .102+154/innerWidth);
+    const shift=asp<1?0:Math.min(.247, .102+154/viewWidth);
     const sh=lerp(-TX,TX,k)-Math.max(w,asp*2.95)*shift;
     camera.position.set(sh+Math.sin(a)*r,1.22+Math.sin(CAM.t*.42)*.09,2+Math.cos(a)*r);
     camera.lookAt(sh,asp<1?-1.12:1.09,2);setFov(w,r,2.95);return;
@@ -4959,7 +5003,7 @@ function renderLineup(){
 const CLOTH = { due: [], full: false };   // full：測試用，不管多遠都用完整版（test/pair_court.py 查近身布料時打開）
 function bodyDetail(ph) {
   const t = 2 * Math.tan(camera.fov * D2R / 2), h = renderer.domElement.height, play = ['live', 'inbound', 'dead', 'ft', 'tipoff'].includes(ph) && !CIN.p && !CU.p && !S.boothOn;
-  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) {
+  for (const p of courtPeople) if (p.A) {
     const b = p.A.body, d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), tall = b.c.H / (t * d), px = tall * h;
     // 比賽中不在畫面裡的人不送去畫（陰影、倒影也一起省），留兩成多的邊；板凳和場邊的人看不到時動作也算得比較疏（seen，見 12b_side.js）
     b.seen = true; if (play) { const c = _cl.copy(p.pos); c.y = 1; c.project(camera); if (Math.abs(c.x) > 1.25 || Math.abs(c.y) > 1.6 || c.z > 1) { b.seen = false; b.group.visible = false; } }
@@ -4986,8 +5030,9 @@ function stepCloth(dt, ph) {
   }
 }
 function render(dt) {
+  viewWidth=innerWidth;viewHeight=innerHeight;
   const ph = S.phase, replay = ph === 'replay'; if (!replay && !S.paused) { spinBall(dt); ballShape(dt); } ballMesh.position.copy(ball.pos); ballMatrix(); ballMesh.visible = ball.pos.y > -1; if (['live', 'inbound', 'tipoff', 'dead'].includes(ph) && !S.paused) recordFrame(dt);
-  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && !(replay && S.replay && (S.replay.hide && S.replay.hide.has(p) || tooClose(p))) && (ph !== 'title' || p.onCourt);
+  for (const p of courtPeople) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && !(replay && S.replay && (S.replay.hide && S.replay.hide.has(p) || tooClose(p))) && (ph !== 'title' || p.onCourt);
   if(ph==='title' && showcase){
     for(const team of roster)for(const p of team)if(p.A)p.A.body.group.visible=p===showcase.player;
   }
@@ -5005,7 +5050,7 @@ function render(dt) {
   updateCamera(realDt); camera.updateMatrixWorld(); rimPoints(); updateTrail(S.paused ? 0 : dt);
   bodyDetail(ph); stepCloth(dt, ph);
   ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); }
-  cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
+  cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of courtPeople) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
   stageStep(dt);
   // Changing a class, even to the same value, invalidates the HUD layout.
   const letter=$('letterbox'),skip=$('skip'),cine=replay || ph==='intro';
@@ -5014,7 +5059,7 @@ function render(dt) {
   document.body.classList.toggle('cine',cine);
   if(skip.className!==skipClass)skip.className=skipClass;
   const m = $('meter'); S.meterHold = (S.meterHold || 0) - realDt; const sh = ctrl && ctrl.sh; const metering = ctrl && isUser(ctrl) && ((sh && !sh.tap && !ctrl.released && ['shoot', 'ftshoot'].includes(ctrl.action)) || S.meterHold > 0);
-  if (metering) { const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * innerHeight - y), k = clamp(hp * 1.95 / 128, 0.72, 1.35); m.style.transform = `translate(${(x + hp * 0.42 - 14 * k).toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`; if(m.style.display!=='block')m.style.display='block'; if(sh && !ctrl.released){
+  if (metering) { const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x = (v.x + 1) / 2 * viewWidth, y = (1 - v.y) / 2 * viewHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * viewHeight - y), k = clamp(hp * 1.95 / 128, 0.72, 1.35); m.style.transform = `translate(${(x + hp * 0.42 - 14 * k).toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`; if(m.style.display!=='block')m.style.display='block'; if(sh && !ctrl.released){
     sh.shown=Math.min(sh.R,sh.up??sh.t);setMeter(sh.shown/sh.R);
   } } else if(m.style.display!=='none')m.style.display='none';
   if (ph !== 'title') stage.setScore({ names: [TEAM_INFO[0].name, TEAM_INFO[1].name], score: S.score, q: S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT', clock: fmtClock(S.clock), colors: [PALETTE[S.colors[0]].ui, PALETTE[S.colors[1]].ui] });
@@ -5023,9 +5068,10 @@ function render(dt) {
 let resK = 1; // 動態解析度倍率（主迴圈依流暢度調整）
 function applyQuality() { renderer.shadowMap.enabled = SET.quality !== 'low'; if (stage) stage.quality(SET.quality); resize(); }
 function resize() {
+  viewWidth=innerWidth;viewHeight=innerHeight;
   const ratio=params.has('pr') ? +params.get('pr') : PR()*resK;
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
-  renderer.setSize(innerWidth,innerHeight);
+  renderer.setSize(viewWidth,viewHeight);
   if(stage)stage.resize();
 }
 addEventListener('resize', resize);

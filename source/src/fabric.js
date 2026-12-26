@@ -168,7 +168,10 @@ export class Fabric {
     const use=new Uint8Array(this.count);
     for(const i of index)if(i>=this.first)use[i-this.first]=1;
     this.few=this.all.filter(n=>use[n]);
-    this.pins=this.all.filter(n=>use[n] || this.nodes.some(a=>a.id===n));
+    // Add the simulation nodes after taking the display subset. One
+    // bitmap pass preserves vertex order even for shared bindings.
+    for(const node of this.nodes)use[node.id]=1;
+    this.pins=this.all.filter(n=>use[n]);
     if(this.solve){this.fewFrame.set(this.few);this.pinFrame.set(this.pins)}
   }
   // Switch between the court and the close-up set of vertices. Those that
@@ -278,7 +281,7 @@ export class Fabric {
     const flexL=flex(14*16),flexR=flex(18*16);
     this.boneFrame.set(bones);
     const reset=!this.active || dt>.12 || sq(bones[0]-lastRoot[0])+sq(bones[1]-lastRoot[1])+sq(bones[2]-lastRoot[2])>.64;
-    lastRoot.set(bones.subarray(0,3));
+    lastRoot[0]=bones[0];lastRoot[1]=bones[1];lastRoot[2]=bones[2];
     const h=Math.max(.001,Math.min(dt,1/30));
     if(reset){this.active=true;this.h=h}
     const drag=Math.exp(-h*14)*Math.min(2,h/this.h),gravity=h*h*9.81;

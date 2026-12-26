@@ -227,7 +227,9 @@ export function clearKit(actor,h,held){
       const dx=P[j+3]-P[j],dy=P[j+4]-P[j+1],dz=P[j+5]-P[j+2];
       const u=clamp((ax*dx+ay*dy+az*dz)/(dx*dx+dy*dy+dz*dz+1e-8));
       let nx=ax-u*dx,ny=ay-u*dy,nz=az-u*dz;
-      const R=k*(r+(i<3?.210+.008*i:.182-.012*u));
+      // Leave room for the flared hem as a free hand swings past the knee.
+      const hem=!held && i>=3 && r<=.036 ? .014*u : 0;
+      const R=k*(r+(i<3?.210+.008*i:.182-.012*u+hem));
       const d=nx*nx+ny*ny+nz*nz;
       if(d>=R*R || d<1e-9)continue;
       const l=Math.sqrt(d);
@@ -730,5 +732,30 @@ export function clearCuffs(body,feet,dt){
       child(body,j+1);
     }
     child(body,hip+3);
+  }
+  // The final foot and cuff rotations can bring both knees back together,
+  // especially when the feet cross on a turn. Swivel about each hip-ankle
+  // axis, so neither the sole nor the knee's flexion angle has to change.
+  const dx=P[45]-P[57],dy=P[46]-P[58],dz=P[47]-P[59];
+  const gap=len3(dx,dy,dz), clearance=.172*k;
+  if(gap>=clearance || gap<1e-6)return;
+  for(let side=0;side<2;side++){
+    const i=side?54:42, q=side?72:56;
+    let x=P[i+6]-P[i],y=P[i+7]-P[i+1],z=P[i+8]-P[i+2];
+    const axis=len3(x,y,z);
+    if(axis<.1*k)continue;
+    x/=axis;y/=axis;z/=axis;
+    const a=P[i+3]-P[i],b=P[i+4]-P[i+1],c=P[i+5]-P[i+2];
+    const u=y*c-z*b,v=z*a-x*c,w=x*b-y*a;
+    const radius=len3(u,v,w);
+    if(radius<.025*k)continue;
+    const gain=(side?-1:1)*(u*dx+v*dy+w*dz)/(gap*radius);
+    const angle=soft(.55*(clearance-gap)/radius,.27,.07)*gain*smooth(.025,.07,radius/k);
+    if(Math.abs(angle)<1e-5)continue;
+    qaxis(t,0,x,y,z,angle);
+    qmul(D,q,t,0,D,q);qnorm(D,q);
+    qmul(D,q+4,t,0,D,q+4);qnorm(D,q+4);
+    qrot(t,4,t,0,a,b,c);
+    P[i+3]=P[i]+t[4];P[i+4]=P[i+1]+t[5];P[i+5]=P[i+2]+t[6];
   }
 }

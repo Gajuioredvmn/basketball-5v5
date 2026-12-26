@@ -61,10 +61,21 @@ struct Bucket {u16 first,end;};
 static Bucket bins[32768];
 static u16 keys[A],occupied[A];
 static int used;
+// A vertex tests the eight cells around it. Mark the populated neighbours
+// once per occupied cell. Bit order is the original xyz traversal order,
+// including wraps on any of the three five-bit coordinates.
+static byte neighbours[32768];
+static inline int origin(int h,int j){
+  return ((h-(j&1))&31) | ((h-((j&2)<<4))&992) | ((h-((j&4)<<8))&31744);
+}
+static inline int around(int h,int j){
+  return ((h+(j&1))&31) | ((h+((j&2)<<4))&992) | ((h+((j&4)<<8))&31744);
+}
 static inline int cell(double v){return int(__builtin_floor(v))&31;}
 static void grid(){
   // Sparse reset and prefix sum: only visit cells occupied by this player.
   for(int n=0;n<used;n++)bins[occupied[n]]={0,0};
+  for(int n=0;n<used;n++)for(int j=0;j<8;j++)neighbours[origin(occupied[n],j)]=0;
   used=0;
   for(int n=0;n<anchors;n++){
     const Sphere &s=base[n];
@@ -76,7 +87,9 @@ static void grid(){
   }
   int end=0;
   for(int n=0;n<used;n++){
-    Bucket &b=bins[occupied[n]];
+    int h=occupied[n];
+    for(int j=0;j<8;j++)neighbours[origin(h,j)]|=1<<j;
+    Bucket &b=bins[h];
     end+=b.end;b.first=b.end=end;
   }
   for(int n=0;n<anchors;n++)sorted[--bins[keys[n]].first]=posed[n];
@@ -85,8 +98,10 @@ static inline void project(float *v,int i){
   double x=v[i],y=v[i+1],z=v[i+2];
   int a=cell(x*scale-.5),b=cell(y*scale-.5),c=cell(z*scale-.5);
   double rx=0,ry=0,rz=0,sum=0;
-  for(int j=0;j<8;j++){
-    int h=((a+(j&1))&31)+32*((b+((j>>1)&1))&31)+1024*((c+(j>>2))&31);
+  int id=a+32*b+1024*c;
+  for(unsigned mask=neighbours[id];mask;mask&=mask-1){
+    int j=__builtin_ctz(mask);
+    int h=around(id,j);
     const Bucket bin=bins[h];
     for(int n=bin.first;n<bin.end;n++){
       const Sphere &s=sorted[n];
