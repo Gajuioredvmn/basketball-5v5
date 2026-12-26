@@ -1,3 +1,4 @@
+import { PlayerReaction, reactToPlay } from './player-reaction.js';
 
 // ================= 球員（每隊 10 人：5 先發 + 5 替補） =================
 // 同一份名單內先保留各種回合共用的欄位，避免球員依照首次觸球、
@@ -50,6 +51,7 @@ function attach(p) {
   const c = CH[p.model]; if (!c || p.A) return; const j = jerseyOf(p); p.numTex = numberTexture(null, CITY[p.team], p.en, p.num, j.num, j.edge);
   const m = charMaterial(c, { pri: 0xffffff, trim: 0xffffff, num: p.numTex }); m.userData.u.uPri.value.copy(j.pri); m.userData.u.uTrim.value.copy(j.trim); m.envMapIntensity = 1; p.fc = FACEOF[p.team][p.num]; p.face = new Face(m, p.num);
   p.A = new Actor(db, c, m, sets, p.num + p.team * 50); p.A.body.group.visible = false; scene.add(p.A.body.group); if (p.lefty) p.A.hand = 0; p.A.ev = (k, a, b) => ballEvent(p, k, a, b); p.reach = c.jp[BN.LArm * 3 + 1] + p.A.aA + p.A.aB + .10 * p.A.k + .06; p.A.an.place(p.pos.x, p.pos.z, p.facing);
+  p.face.reaction = p.A.an.reaction = new PlayerReaction(p.num+100*p.team, p.fc?.[0]);
   // Set up the starting lineup's buffers during model loading. No module
   // compilation or rest-mesh copy on the first dribble after tip-off.
   if(p.onCourt)p.A.body.cloth?.prepare();

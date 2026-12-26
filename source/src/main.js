@@ -56,6 +56,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(26, 2, 0.1
 let stage = null, db = null, sets = null; const CH = {}, HAIRF = {};   // HAIRF：髮型檔
 const ball = { pos: V3(0, BALL_R, 0), vel: V3(), state: 'dead', holder: null, lastTeam: 0, shot: null, pass: null, prevY: 0, rimT: 0, boardT: 0, rimTouched: false, missed: false };
 
+import { PlayerReaction, reactToPlay } from './player-reaction.js';
 
 // ================= 球員（每隊 10 人：5 先發 + 5 替補） =================
 // 同一份名單內先保留各種回合共用的欄位，避免球員依照首次觸球、
@@ -108,6 +109,7 @@ function attach(p) {
   const c = CH[p.model]; if (!c || p.A) return; const j = jerseyOf(p); p.numTex = numberTexture(null, CITY[p.team], p.en, p.num, j.num, j.edge);
   const m = charMaterial(c, { pri: 0xffffff, trim: 0xffffff, num: p.numTex }); m.userData.u.uPri.value.copy(j.pri); m.userData.u.uTrim.value.copy(j.trim); m.envMapIntensity = 1; p.fc = FACEOF[p.team][p.num]; p.face = new Face(m, p.num);
   p.A = new Actor(db, c, m, sets, p.num + p.team * 50); p.A.body.group.visible = false; scene.add(p.A.body.group); if (p.lefty) p.A.hand = 0; p.A.ev = (k, a, b) => ballEvent(p, k, a, b); p.reach = c.jp[BN.LArm * 3 + 1] + p.A.aA + p.A.aB + .10 * p.A.k + .06; p.A.an.place(p.pos.x, p.pos.z, p.facing);
+  p.face.reaction = p.A.an.reaction = new PlayerReaction(p.num+100*p.team, p.fc?.[0]);
   // Set up the starting lineup's buffers during model loading. No module
   // compilation or rest-mesh copy on the first dribble after tip-off.
   if(p.onCourt)p.A.body.cloth?.prepare();
@@ -1811,6 +1813,9 @@ function scored(s) {
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
 }
 function relaxAfterScore(shooter=ball.shot?.shooter){
+  if(S.phase==='practice'||S.phase==='contest3'||S.phase==='contestD'){
+    shooter?.A?.an.reaction?.react(.85,.42,.02,1.2);
+  }
   // A scored shot can no longer be contested. Fade only the matching
   // shooting overlay, leaving a live rim grip or new gesture untouched.
   for(const p of players){
@@ -3272,18 +3277,24 @@ function swayKit(p, dt) {
   const vx = q.x - p.vel.x, vz = q.z - p.vel.z, w = 1 - Math.exp(-dt * 15), k = .004;
   const lag = (v, limit) => clamp(v, -limit, limit);
   const a = u.uSway.value, h = u.uHem.value;
-  a.x = lerp(a.x, lag((vx*cs - vz*sn)*k, .012), w);
-  a.z = lerp(a.z, lag((vz*cs + vx*sn)*k, .012), w);
+  // A body check can rotate the chest without changing running speed.
+  // Cloth trails the recoil, then swings back as the player braces. Feed
+  // it through the existing garment solver and keep the usual travel caps.
+  const hit = p.A.an.hit;
+  const dx = vx*k - (hit ? hit.vx*.00038 : 0);
+  const dz = vz*k - (hit ? hit.vz*.00038 : 0);
+  a.x = lerp(a.x, lag(dx*cs - dz*sn, .012), w);
+  a.z = lerp(a.z, lag(dz*cs + dx*sn, .012), w);
   a.y = lerp(a.y, lag((q.y - P[1])*.004/dt, .012), w);
-  h.z = lerp(h.z, lag((q.l - l)*.006/dt, .014), w);
-  h.w = lerp(h.w, lag((q.r - r)*.006/dt, .014), w);
+  // The left and right cuffs move in opposite directions on a hip turn.
+  const twist = hit ? .0022*hit.spin : 0;
+  h.z = lerp(h.z, lag((q.l - l)*.006/dt + twist, .014), w);
+  h.w = lerp(h.w, lag((q.r - r)*.006/dt - twist, .014), w);
   q.l = l; q.r = r; q.y = P[1]; q.x = lerp(q.x, p.vel.x, w); q.z = lerp(q.z, p.vel.z, w);
 }
-import { PlayerReaction } from './player-reaction.js';
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
-  if(!p.kind && p.face && A.body.c.build?.parts){
-    const r=A.an.reaction ??= new PlayerReaction(p.num+100*p.team);
-    p.face.reaction=r;
+  const r=A.an.reaction;
+  if(r){
     const opposite=1-p.team;
     const mark=S.phase==='live' && ball.holder?.team===opposite && p.onCourt
       ? teams[opposite][dmapOf(p.team)?.[p.idx]??p.idx] : null;
@@ -3302,6 +3313,12 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   // 先解抓框接觸，再記錄實際的肘腕方向。鬆手的第一步不可沿用未解算的手臂。
   const grip=p.dunk?.grip && (!p.dunk.releasedGrip || !!p.unhook);
   A.update(dt,grip);
+  // The collision spring advances inside A.update. Latch the solved
+  // impulse before this frame's face uniforms and garment pass.
+  if(r){
+    r.impact=A.an.hit?.impact??0;
+    r.impactSide=A.an.hit?.side??0;
+  }
   // update 的動作結束回呼可能在這一格已清掉空接灌籃。仍要更新手臂歷史。
   if (grip && p.dunk?.grip) A.finishAtRim(p.dunk, p.unhook?.t);
   if(A.rim || grip) A.steadyArms(dt,p.dunk,p.unhook?.t);
@@ -3974,6 +3991,7 @@ const benchOf = t => roster[t].filter(p => !p.onCourt && p.face);
 // 場上發生的事 → 大家的反應
 function faceEvent(k, p, o = {}) {
   langEvent(k, p, o);
+  reactToPlay(roster,k,p,o);
   if (k === 'score') { const T = o.team; if (p) { const n = p.A && p.A.an.ov && /^ce(\d+)/.exec(p.A.an.ov.name || ''); emo(p, n && CEFACE[n[1]] || temper(p).score, rand(1.8, 2.6), 3, 0.12); } for (const q of teams[T]) if (q !== p && Math.random() < 0.55) emo(q, pick(['smile', 'joy', 'shout', 'nod', 'grin']), rand(1, 1.8), 2, rand(0.1, 0.6)); for (const q of teams[1 - T]) if (Math.random() < 0.6) emo(q, pick(temper(q).miss.concat('press', 'sigh')), rand(1, 1.8), 1, rand(0.2, 0.8)); for (const q of benchOf(T)) emo(q, o.big ? pick(['scream', 'wow', 'laugh', 'joy', 'roar']) : pick(['smile', 'joy', 'grin', 'shout']), rand(1.2, 2.6), 2, rand(0, 0.4)); for (const q of benchOf(1 - T)) emo(q, pick(['press', 'sigh', 'worry', 'disbelief', 'bored']), rand(1, 2), 1, rand(0.2, 0.7)); emo(coaches[T], pick(['nod', 'joy', 'shout', 'proud']), 1.6, 2, 0.2); emo(coaches[1 - T], pick(['yell', 'frust', 'worry', 'disbelief', 'glare']), 1.8, 2, 0.3); for (const d of dancers) emo(d, pick(['joy', 'laugh', 'grin', 'scream']), rand(1.2, 2.4), 2, rand(0, 0.4)); }
   else if (k === 'miss') { emo(p, temper(p).miss, rand(1, 1.7), 2, 0.05); }
   else if (k === 'block') { emo(p, pick(['roar', 'yell', 'glare', 'tease', 'fierce']), rand(1.4, 2.2), 3, 0.08); emo(o.on, pick(['shock', 'disbelief', 'frust', 'gasp', 'blink2', 'grimace']), 1.3, 3); for (const q of benchOf(p.team)) emo(q, pick(['wow', 'scream', 'laugh', 'roar']), rand(1.4, 2.4), 2, rand(0, 0.3)); }
@@ -4493,6 +4511,7 @@ function buildRacks() {
     const balls = []; for (let k = 0; k < 5; k++) { const b = new THREE.Mesh(ballMesh.geometry, k === 4 ? money : ballMesh.material); b.position.set(-0.54 + k * 0.27, 0.87, 0); b.rotation.set(k, k * 2, 0); b.castShadow = true; g.add(b); balls.push(b); } g.userData.balls = balls; g.visible = false; g.traverse(o => o.castShadow = true); scene.add(g); racks.push(g); }
 }
 function soloSetup(p) {
+  p.A.an.reaction?.reset();
   S.goal = null;
   for (const q of [...roster[0], ...roster[1]]) { q.hidden = q !== p; q.onCourt = q === p; q.walkTo = null; q.action = null; q.post = null; q.oop = null; q.queue = null; if (q.A) { if (q.A.an.act) q.A.an.endAct(); q.A.drop(); q.A.an.pin = null; q.amb = null; q.A.an.hipY = 0; } } for (const s of staff) s.hidden = true;
   p.dunk = p.unhook = p.A.an.pinFn = p.A.hook = p.A.rim = p.A.fix = null;
@@ -4677,6 +4696,7 @@ function applyTeamColors() {
   if (stage) stage.setTeams(PALETTE[S.colors[0]], PALETTE[S.colors[1]]);
 }
 function newGame() {
+  for(const squad of roster)for(const p of squad)p.A?.an.reaction?.reset();
   endLobBreak();
   exitSolo(); S.attack = [1, -1]; S.score = [0, 0]; S.quarter = 1; S.clock = S.qlen; S.shotClock = 24; S.pendingEnd = false; S.pendingFT = null; S.ft = null; S.ib = null; S.replay = null;
   S.teamFouls = [0, 0]; S.timeouts = [7, 7]; S.gameT = 0; S.lastReplay = -99; S.run = [0, 0]; S.aiTOused = false; S.subQueue = []; S.highlight = null; S.keepAfterFT = null; S.play[1] = 'motion'; S.defense[1] = 'man'; S.runClock = false;

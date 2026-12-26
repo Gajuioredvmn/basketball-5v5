@@ -21,18 +21,24 @@ function swayKit(p, dt) {
   const vx = q.x - p.vel.x, vz = q.z - p.vel.z, w = 1 - Math.exp(-dt * 15), k = .004;
   const lag = (v, limit) => clamp(v, -limit, limit);
   const a = u.uSway.value, h = u.uHem.value;
-  a.x = lerp(a.x, lag((vx*cs - vz*sn)*k, .012), w);
-  a.z = lerp(a.z, lag((vz*cs + vx*sn)*k, .012), w);
+  // A body check can rotate the chest without changing running speed.
+  // Cloth trails the recoil, then swings back as the player braces. Feed
+  // it through the existing garment solver and keep the usual travel caps.
+  const hit = p.A.an.hit;
+  const dx = vx*k - (hit ? hit.vx*.00038 : 0);
+  const dz = vz*k - (hit ? hit.vz*.00038 : 0);
+  a.x = lerp(a.x, lag(dx*cs - dz*sn, .012), w);
+  a.z = lerp(a.z, lag(dz*cs + dx*sn, .012), w);
   a.y = lerp(a.y, lag((q.y - P[1])*.004/dt, .012), w);
-  h.z = lerp(h.z, lag((q.l - l)*.006/dt, .014), w);
-  h.w = lerp(h.w, lag((q.r - r)*.006/dt, .014), w);
+  // The left and right cuffs move in opposite directions on a hip turn.
+  const twist = hit ? .0022*hit.spin : 0;
+  h.z = lerp(h.z, lag((q.l - l)*.006/dt + twist, .014), w);
+  h.w = lerp(h.w, lag((q.r - r)*.006/dt - twist, .014), w);
   q.l = l; q.r = r; q.y = P[1]; q.x = lerp(q.x, p.vel.x, w); q.z = lerp(q.z, p.vel.z, w);
 }
-import { PlayerReaction } from './player-reaction.js';
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
-  if(!p.kind && p.face && A.body.c.build?.parts){
-    const r=A.an.reaction ??= new PlayerReaction(p.num+100*p.team);
-    p.face.reaction=r;
+  const r=A.an.reaction;
+  if(r){
     const opposite=1-p.team;
     const mark=S.phase==='live' && ball.holder?.team===opposite && p.onCourt
       ? teams[opposite][dmapOf(p.team)?.[p.idx]??p.idx] : null;
@@ -51,6 +57,12 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   // 先解抓框接觸，再記錄實際的肘腕方向。鬆手的第一步不可沿用未解算的手臂。
   const grip=p.dunk?.grip && (!p.dunk.releasedGrip || !!p.unhook);
   A.update(dt,grip);
+  // The collision spring advances inside A.update. Latch the solved
+  // impulse before this frame's face uniforms and garment pass.
+  if(r){
+    r.impact=A.an.hit?.impact??0;
+    r.impactSide=A.an.hit?.side??0;
+  }
   // update 的動作結束回呼可能在這一格已清掉空接灌籃。仍要更新手臂歷史。
   if (grip && p.dunk?.grip) A.finishAtRim(p.dunk, p.unhook?.t);
   if(A.rim || grip) A.steadyArms(dt,p.dunk,p.unhook?.t);

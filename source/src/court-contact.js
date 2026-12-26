@@ -7,6 +7,9 @@ const kit=[
   [14,15,.17],[18,19,.17]
 ];
 const limbs=[
+  // A ducking cutter can put his chin in another player's shoulder
+  // opening while both torsos still clear. Cover the neck and jaw.
+  [4,5,.132],
   [7,8,.09],[11,12,.09],[8,9,.066],[12,13,.066],
   [9,29,.069],[13,39,.069],[28,29,.064],[38,39,.064],[30,31,.060],[40,41,.060],[9,25,.034],[13,35,.034],
   [9,27,.063],[13,37,.063],[9,33,.047],[13,43,.047],
@@ -28,7 +31,9 @@ function check(a,b,parts,out,sign){
     // the underlying thigh. Keep the arm pose and move the pair together.
     const hand=parts===limbs && (s[0]===9 || s[0]===13 || s[0]>=24);
     const cuff=hand || (parts===kit && s[0]>=14) ? out.cuff : 0;
-    const radius=a.k*s[2]+out.drape;
+    // The finger capsules already include the hand's sweep. A second
+    // blanket margin at the fingertips pushes apart even a soft brush.
+    const radius=a.k*s[2]+(hand ? 0 : out.drape);
     const mx=ux*.5,my=uy*.5,mz=uz*.5;
     const ex=Math.abs(mx)+.001,ey=Math.abs(my)+.001,ez=Math.abs(mz)+.001;
     for(let j=0;j<kit.length;j++){
@@ -94,7 +99,8 @@ export function yieldArm(actor,h,dt){
         y=arm[elbow+1]+f*(arm[w+1]-arm[elbow+1]),
         z=arm[elbow+2]+f*(arm[w+2]-arm[elbow+2])+dz;
       for(const band of kit){
-        const i=band[0]*3,j=band[1]*3,r=other.k*band[2]+.095*actor.k;
+        const i=band[0]*3,j=band[1]*3;
+        const r=other.k*band[2]+(actor.near.length>1 ? .121 : .095)*actor.k;
         const px=x-M[i],py=y-M[i+1],pz=z-M[i+2];
         const u=M[j]-M[i],vy=M[j+1]-M[i+1],t=M[j+2]-M[i+2];
         const k=clamp01((px*u+py*vy+pz*t)/(u*u+vy*vy+t*t+1e-9));

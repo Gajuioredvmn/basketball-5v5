@@ -3,15 +3,23 @@ import {clamp, smooth, wrap} from './skel.js';
 // One clock per player. Advance on simulation steps so an extra draw (a
 // portrait, a reflection or a paused frame) cannot replay an effort cue.
 export class PlayerReaction {
-  constructor(id){
+  constructor(id,temperament){
+    // Match the player's existing character sheet. Timing and intensity
+    // are independent of the RNG that decides passes and shot outcomes.
+    this.signature=temperament==='hot'?1:temperament==='joker'?2:
+      temperament==='young'||temperament==='heart'?3:0;
+    this.flair=(this.signature===0 ? .28 : .55)+.42*((id*37+13)%101)/100;
+    this.notice=.042+.142*((id*23+7)%53)/52;
     this.phase=(id*.618033989%1)*6.283;
     this.period=3.32+(id*13%17)*.063;
     this.side=id%2?1:-1;
     this.delay=(id*17%11)*.043;
     this.target={x:0,y:0,z:0};
+    this.intro=false;this.fresh=false;
     this.reset();
   }
   reset(){
+    this.vx=this.vz=0;
     this.time=this.effort=this.load=this.press=this.release=this.focus=0;
     this.turn=this.lean=this.sway=this.raise=this.chest=this.nod=0;
     this.inhale=this.airflow=this.lag=this.dip=0;
@@ -19,6 +27,36 @@ export class PlayerReaction {
     this.breath=this.phase;
     this.mode=null;
     this.age=this.accent=0;
+    this.intent=this.ready=this.relax=this.impact=this.impactSide=0;
+    this.stance=null;
+    this.freePose=this.seated=false;
+    this.clearPlay();
+  }
+  clearPlay(){
+    this.joy=this.regret=this.surprise=0;
+    this.playTime=this.playLife=this.valence=this.startle=0;
+    this.acknowledge=null;
+  }
+  // A quick recognition, then a longer response. A second play can
+  // interrupt one in progress without snapping back through a neutral face.
+  react(value,startle,delay,life,teammate=null){
+    this.valence=value;
+    this.startle=startle;
+    this.playTime=-delay;
+    this.playLife=life;
+    this.acknowledge=teammate;
+  }
+  respond(dt){
+    if(!this.playLife)return;
+    const t=this.playTime+=dt, span=this.playLife;
+    if(t<0)return;
+    const start=smooth(0,.085,t)*(1-smooth(.10,.41,t));
+    const hold=smooth(.045,.23,t)*(1-smooth(.34*span,span,t));
+    const k=1-Math.exp(-dt*20);
+    this.surprise+=(start*this.startle-this.surprise)*k;
+    this.joy+=(hold*Math.max(0,this.valence)-this.joy)*k;
+    this.regret+=(hold*Math.max(0,-this.valence)-this.regret)*k;
+    if(t>span+.28)this.clearPlay();
   }
   step(p,dt,phase,ball,assignment){
     const A=p.A,an=A.an;
@@ -26,7 +64,11 @@ export class PlayerReaction {
     // An ambient clip can keep "fresh" set until the next clip switch.
     // Reset only on the leading edge, otherwise breathing never advances.
     if((an.fresh && !this.fresh) || intro!==this.intro || dt>.25){
-      this.reset();
+      if(intro!==this.intro || dt>.25)this.reset();
+      else {
+        this.dip=this.lag=this.impact=this.impactSide=0;
+        this.release=0;this.wasReleased=false;
+      }
       this.intro=intro;
       this.vx=p.vel.x;this.vz=p.vel.z;
     }
@@ -65,6 +107,28 @@ export class PlayerReaction {
     this.mode=mode;
     const t=this.age-this.delay;
     this.accent=smooth(.035,.26,t)*(1-smooth(.34,.95,t));
+    this.respond(dt);
+    this.impact=an.hit?.impact??0;
+    this.impactSide=an.hit?.side??0;
+    const live=phase==='live'||phase==='inbound';
+    const receiving=ball.state==='pass' && ball.pass?.to===p;
+    const chase=ball.state==='shot'||ball.state==='loose';
+    const offBall=live && !A.bl.on && p.onCourt!==false && !p.fallen;
+    const active=offBall?(receiving?1:chase ? .83 : p.guard ? .72 : p.cutting ? .66 : assignment ? .51 : .26):0;
+    this.ready+=(active-this.ready)*(active>this.ready?fast:soft);
+    const attention=Math.max(active,this.press,this.focus*.87,this.dip*.7,this.impact);
+    this.intent+=(attention-this.intent)*(attention>this.intent?fast:soft);
+    this.seated=!!A.seat;
+    // Opening clips carry look metadata even when their hands are free.
+    const ambient=intro && p.cel?.full && an.act?.amb;
+    this.freePose=!(A.bl.on || A.rim || A.fold || A.fw>.02 || A.hook?.[0] || A.hook?.[1] ||
+      A.reach?.[0] || A.reach?.[1] || A.rw?.[0]>.05 || A.rw?.[1]>.05 || A.hd ||
+      p.dunk || p.unhook || p.post || p.follow || (p.cel && !ambient) || p.fallen || p.pairing || act ||
+      an.act && (!an.act.amb || an.act.c?.b!=null) || an.pin || an.fall || an.airH>.02 ||
+      an.bq || receiving);
+    const quiet=this.freePose && (intro || phase==='dead' || phase==='timeout' ||
+      phase==='break' || phase==='over' || this.seated);
+    this.relax+=((quiet?1-smooth(.12,1.5,speed):0)-this.relax)*(quiet?soft:fast);
     const gaze=A.look;
     let turn=0;
     if(gaze && !act && !p.post && !p.cel){
@@ -79,6 +143,20 @@ export class PlayerReaction {
         point.z=h.pos.z+.31*(gaze.z-h.pos.z)+scan*(watch?assignment.pos.z-h.pos.z:0);
         point.y=1.37+(gaze.y-1.1)*.14+scan*.14;
         A.look=point;
+      }
+      // Acknowledge the shooter or the passer just after a score.
+      // Explicit conversation partners and active play retain their gaze.
+      const mate=this.acknowledge;
+      if(mate && phase==='dead' && this.joy>.01 && this.freePose && !p.chat && !p.lookQ){
+        const dx=mate.pos.x-p.pos.x,dz=mate.pos.z-p.pos.z;
+        const front=dx*Math.sin(an.root.yaw)+dz*Math.cos(an.root.yaw);
+        if(front>.2 && dx*dx+dz*dz<81){
+          const w=smooth(.06,.43,this.joy),point=this.target;
+          point.x=gaze.x+(mate.pos.x-gaze.x)*w;
+          point.z=gaze.z+(mate.pos.z-gaze.z)*w;
+          point.y=gaze.y+((mate.H??1.93)*.93-gaze.y)*w;
+          A.look=point;
+        }
       }
       if(intro && !A.bl.on && !A.hd){
         // Briefly acknowledge the adjacent player between introductions.
@@ -111,5 +189,38 @@ export class PlayerReaction {
     this.sway=this.lean*(.026*Math.sin(this.breath*.72+this.phase)+.025*this.turn);
     this.nod=.057*(this.lag-this.dip)+.012*this.inhale*this.lean;
     if(intro)this.nod+=.062*(this.accent-smooth(.37,.64,t)*(1-smooth(.68,.99,t)));
+  }
+}
+
+// Dispatch from the actual referee / scoring event. The bench reacts later,
+// while a defender and the passer read the result almost immediately.
+export function reactToPlay(roster,kind,player,info){
+  const goal=kind==='score', end=kind==='end', ft=kind==='ft';
+  const team=end?info.win:info.team??player?.team;
+  if(team==null)return;
+  const big=end || info.big;
+  for(const squad of roster)for(const p of squad){
+    const r=p.A?.an?.reaction;
+    if(!r || p.hidden)continue;
+    const mine=p===player, same=p.team===team, bench=!p.onCourt;
+    const wait=mine ? .014:r.notice+(bench ? .115:0);
+    if(goal || end || ft && info.made){
+      const assist=p===info.asst;
+      const gain=(ft ? .62:big?1:.87)*(.76+.24*r.flair);
+      const value=same?(mine||end?1:assist ? .88:bench ? .8:.62):end?-.94:bench?-.32:-.51;
+      const partner=goal && same?(mine?info.asst:player):null;
+      r.react(value*gain,(big ? .85:.43)*gain,wait,ft ? .87:end?2.5:big?1.76:1.28,partner);
+    }else if(kind==='miss'||ft){
+      // The rebound is live. A miss is most visible on the shooter.
+      if(mine)r.react(-.92,.39,.045,1.28);
+      else if(same && bench)r.react(-.42,.22,wait,.89);
+    }else if(kind==='steal'||kind==='block'){
+      if(mine)r.react(.64,.54,.015,.98);
+      else if(p===info.on)r.react(-.73,1,.01,.99);
+      else if(bench)r.react(same ? .48:-.24,.51,wait,1.09);
+    }else if(kind==='foul'||kind==='viol'){
+      if(mine)r.react(-.8,.88,.034,1.57);
+      else if(p===info.on)r.react(-.36,.67,.026,1.05);
+    }
   }
 }

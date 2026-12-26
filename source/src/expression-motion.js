@@ -1,7 +1,7 @@
-import {len2} from './skel.js';
 // Gesture indices are stable across teams and devices. The five accents
 // affect the path of the trunk and both shoulders, not the playback speed.
-import {clamp, smooth, qexp, qmul} from './skel.js';
+import {clamp, smooth, qexp, qmul, len2} from './skel.js';
+import {fittedPoses} from './hand-poses.js';
 import {releaseWeight} from './wrist-control.js';
 const clips = [3,11,7,23,34,0,8,15,20,42,101,105,109,121,133,102,110,114,125,150];
 const accents = [
@@ -40,6 +40,72 @@ function bend(L,b,x,y,z){
   qexp(tmp,0,x,y,z);
   qmul(L,b*4,L,b*4,tmp,0);
 }
+// Stand differently while watching a play. Each player settles over the
+// support side and counter-rotates the rib cage. This only adds upper-body
+// rotations, before FK, the arm clearance pass and the wrist limits.
+function stance(anim,r,dt,speed){
+  const active=r.freePose && !anim.pin && !anim.fall && !anim.bq && !anim.air &&
+    !anim.over && !anim.ov && (!anim.act || anim.act.amb && anim.act.c?.b==null);
+  const prev=r.stance;
+  if(!active){
+    if(prev){
+      // A signature gesture fades in over the outgoing reaction. A
+      // grab, fall or new play must never inherit a raised elbow.
+      if(prev.active)prev.outgoing=anim.ov?.variant;
+      prev.active=false;
+    }
+    return null;
+  }
+  const a=prev ?? (r.stance={});
+  if(!a.active || r.time<a.time || dt>.25){
+    a.ready=a.lift=a.loss=a.arm=a.open=a.lag=a.pump=0;
+    a.outgoing=null;
+    a.active=true;
+  }
+  a.time=r.time;
+  const w=(1-smooth(.45,4.2,speed))*(.72+.28*r.flair)*(1-.85*r.impact);
+  const fast=1-Math.exp(-18*dt),slow=1-Math.exp(-10*dt);
+  a.ready+=(w*r.ready-a.ready)*fast;
+  a.lift+=(w*r.joy-a.lift)*fast;
+  a.loss+=(w*r.regret-a.loss)*slow;
+  // Elbows trail the sternum, and fingers open in anticipation of a
+  // catch. A quick accent rebounds once as the shoulder comes to rest.
+  a.arm+=(a.lift-a.arm)*slow;
+  a.open+=(a.ready-a.open)*slow;
+  const left=anim.feet?.[0].lock,right=anim.feet?.[1].lock;
+  const planted=left===right?0:left?1:-1;
+  const shift=Math.sin(r.breath*.69+r.phase);
+  const weight=.55*r.side+.45*shift;
+  const weightShift=w*r.relax*(planted || weight);
+  a.lag+=(weightShift-a.lag)*(1-Math.exp(-dt*4.6));
+  const fiery=r.signature===1,playful=r.signature===2,quiet=r.signature===0;
+  const stir=w*r.surprise;
+  const show=w*(r.intro?r.accent:0);
+  const ease=r.seated ? .65 : 1;
+  const lift=a.lift+.44*(a.lift-a.arm);
+  a.pitch=ease*((quiet ? -.072 : -.115)*lift+(.159+.036*r.load)*a.loss+
+    .066*a.ready+.044*w*r.load*r.relax-.058*stir-.065*show);
+  a.roll=ease*(-.078*a.lag+(playful ? .106 : .046)*r.side*(lift+show)-.035*r.side*a.loss);
+  a.yaw=ease*(.087*w*r.intent*r.turn+.054*a.lag+.072*r.side*(lift+show));
+  a.nod=.131*a.loss-(quiet ? .09 : .05)*lift-.045*stir;
+  // Claps and seated reactions already have recorded hand contact.
+  // Keep these palms, and the recorded gesture clips, on their own paths.
+  const choreographed=r.seated || anim.act?.amb && !r.intro;
+  const loose=choreographed ? 0 : anim.act?.amb ? .47 : 1;
+  a.shoulder=loose*(.045*stir+.044*show+.049*a.ready+(fiery ? .104 : .063)*lift-.071*a.loss);
+  a.forward=loose*(.070*a.ready+.072*a.loss-.052*lift);
+  a.flex=loose*((fiery ? .40 : quiet ? .19 : .30)*a.arm+.15*show);
+  // One beat of the leading fist, then let it fall before the smile
+  // fades. Stay compact while running or waiting for the next rebound.
+  const beat=smooth(.08,.35,r.playTime)*(1-smooth(.46,.94,r.playTime));
+  const emphatic=loose*beat*a.lift*(fiery ? 1.19 : playful ? .85 : quiet ? .51 : .76);
+  a.pump+=(emphatic-a.pump)*fast;
+  a.question=loose*a.loss*(fiery || playful ? .52 : .23);
+  a.invite=loose*(.17*a.open+.08*stir);
+  a.fan=loose*clamp(.69*a.ready+.38*a.loss+.26*stir+(playful ? .60 : 0)*a.arm);
+  a.squeeze=clamp(loose*(fiery ? 1.18 : playful ? 0 : quiet ? .54 : .39)*a.lift+.27*a.pump);
+  return a;
+}
 // Local rotations before FK keep bone lengths intact. The planted feet
 // and the free arm in a carry continue to use the normal IK constraints.
 export function articulate(anim,dt){
@@ -48,23 +114,32 @@ export function articulate(anim,dt){
   const t=anim.handClock=(anim.handClock||0)+dt;
   const seed=anim.handSeed ??= [...anim.b.c.name].reduce((a,c)=>(a*31+c.charCodeAt(0))%97,1)*.73;
   const r=anim.reaction;
+  const speed=anim.sim && !v && (!anim.act || anim.act.amb) ? len2(anim.sim.vx,anim.sim.vz) : 0;
+  let a=r && stance(anim,r,dt,speed);
+  let mix=1;
+  if(v && !o.out && o.w<1 && r?.stance?.outgoing===v && !anim.act && !anim.pin && !anim.fall && !anim.bq){
+    mix=1-smooth(0,1,o.w);
+    a=r.stance;
+  }
   if(r && !anim.pin && !anim.fall && !anim.bq && (!anim.act || anim.act.amb)){
-    const turn=r.turn*r.lean*.115;
-    bend(L,2,r.chest*.51,turn*.45,r.sway*.42);
-    bend(L,3,r.chest*.49,turn*.55,r.sway*.58);
-    bend(L,4,r.nod-r.chest*.4,0,-r.sway*.38);
+    const turn=r.turn*r.lean*.115+(a ? mix*a.yaw : 0);
+    const pitch=r.chest+(a ? mix*a.pitch : 0),roll=r.sway+(a ? mix*a.roll : 0);
+    bend(L,2,pitch*.51,turn*.45,roll*.42);
+    bend(L,3,pitch*.49,turn*.55,roll*.58);
+    bend(L,4,r.nod+(a ? mix*a.nod : 0)-pitch*.4,-.27*(a ? mix*a.yaw : 0),-roll*.38);
     // Small differences in shoulder timing avoid a bilateral shrug.
-    const offset=r.side*r.sway*.28;
-    bend(L,6,0,0,r.raise+offset);
-    bend(L,10,0,0,-r.raise+offset);
+    const offset=r.side*(r.sway*.28+.39*(a ? mix*a.shoulder : 0));
+    const raise=r.raise+(a ? mix*a.shoulder : 0),front=a ? mix*a.forward : 0;
+    bend(L,6,0,-front,raise+offset);
+    bend(L,10,0,front,-raise+offset);
   }
   if(v){
     const [pitch,yaw,roll,up,turn,peak]=accents[v.style];
     const f=(o.f-o.c.s)/(o.c.l-1);
     const pulse=d=>smooth(peak-.29,peak,f-d)*(1-smooth(peak+.055,peak+.35,f-d));
-    const a=o.w*(pulse(-.047)-.24*pulse(.18));
-    for(let j=1;j<=3;j++)bend(L,j,pitch*a/3,yaw*a/3,roll*a/3);
-    bend(L,4,-pitch*a*.36,-yaw*a*.39,roll*a*.25);
+    const accent=o.w*(pulse(-.047)-.24*pulse(.18));
+    for(let j=1;j<=3;j++)bend(L,j,pitch*accent/3,yaw*accent/3,roll*accent/3);
+    bend(L,4,-pitch*accent*.36,-yaw*accent*.39,roll*accent*.25);
     for(let h=0;h<2;h++){
       const s=h?-1:1,b=h?10:6,w=o.w*pulse(h?.04:0);
       const index=h?v.r:v.l;
@@ -73,19 +148,26 @@ export function articulate(anim,dt){
       bend(L,b+2,turn*s*w*.46,0,-s*w*.032*(index%4));
       bend(L,b+3,turn*s*w,.034*s*w*(index%3-1),s*.10*o.w*(pulse(.072)-pulse(-.075)));
     }
-    return;
+    if(!a)return;
   }
   if(anim.act && !anim.act.amb || anim.pin || anim.fall || anim.bq)return;
   const u=Math.sin(t*1.96+seed),w=Math.sin(t*2.85+.78*seed);
-  const k=anim.act?.amb ? 1 : .46/(1+len2(anim.sim.vx,anim.sim.vz));
+  const k=anim.act?.amb ? 1 : .46*mix/(1+speed);
   for(let j=1;j<=3;j++)bend(L,j,k*.006*u,k*.012*w,k*.008*Math.sin(seed+t*1.64));
   if(anim.act?.c?.b!=null)return;
   for(let h=0;h<2;h++){
     const i=h?10:6,s=h?-1:1,q=t*(1.73+h*.35)+seed+2.1*h;
     bend(L,i,k*.016*u,0,s*k*.022*Math.sin(q));
-    bend(L,i+1,k*.035*Math.cos(q),k*.036*Math.sin(q+.23),s*k*.023*u);
-    bend(L,i+2,k*.054*Math.sin(q-.34),0,-s*k*.042*Math.cos(q-.32));
-    bend(L,i+3,s*k*.10*Math.sin(q-.58),k*.05*Math.sin(q-.36),s*k*.082*Math.cos(q-.57));
+    // On the lead side the shoulder comes up first, the elbow folds,
+    // then the palm rolls. Stop adding flexion to an already folded arm.
+    const lead=a && r.side===s;
+    const curl=a ? mix*(a.flex*(lead?1:.31)+a.invite*(lead ? .78 : 1)) : 0;
+    const pump=a ? mix*a.pump*(lead?1:.11) : 0;
+    const ask=a ? mix*a.question*(lead ? .63 : 1) : 0;
+    const elbow=(curl+pump+ask)*(1-smooth(.66,.88,Math.abs(L[(i+2)*4+1])));
+    bend(L,i+1,k*.035*Math.cos(q),k*.036*Math.sin(q+.23)-s*(.32*curl+.12*pump+.28*ask),s*(k*.023*u+.36*curl+.04*pump+.29*ask));
+    bend(L,i+2,k*.054*Math.sin(q-.34),-s*elbow,-s*k*.042*Math.cos(q-.32));
+    bend(L,i+3,s*(k*.10*Math.sin(q-.58)-.35*curl-.18*pump+.51*ask),k*.05*Math.sin(q-.36),s*k*.082*Math.cos(q-.57));
   }
 }
 
@@ -156,6 +238,24 @@ export function shapeHand(actor,h,dt){
     const outer=smooth(.38,1,Math.sin(t*2.11+seed));
     pose[6]+=.061*outer;pose[7]+=.137*outer;
     pose[10]+=.079*outer;pose[11]+=.174*outer;
+    const r=an.reaction,a=r?.stance;
+    if(a?.active && !actor.bl.on && !actor.reach[h] && !actor.receiveT &&
+      !actor.fold && actor.looseArm!==h && !explicit && !released){
+      const lead=r.side===side;
+      const fan=a.fan*(lead ? .75 : 1),close=a.squeeze*(lead?1:.25);
+      // Use the fitted fist, including thumb opposition and adduction.
+      // The thumb follows the other fingers on the way in.
+      const fist=fittedPoses.fist;
+      const thumb=smooth(.17,1,close);
+      for(let i=0;i<4;i++){
+        pose[i]+=thumb*(fist[i]-pose[i]);
+        const open=fan*(1-.085*i);
+        pose[4+i]+=close*(fist[4+i]-pose[4+i])-open*(pose[4+i]-.072);
+        pose[8+i]+=close*(fist[8+i]-pose[8+i])-open*(pose[8+i]-.12);
+      }
+      pose[1]-=.24*fan;
+      pose[12]+=.085*fan-close*pose[12];
+    }
     // Spread on the backswing, then let the little and ring fingers
     // settle first. A made basket has its own short unloading phase.
     // Explicit signs, a live reach and the hand on the rim have priority.
@@ -170,7 +270,10 @@ export function shapeHand(actor,h,dt){
       const shooting=actor.scoreHand===h;
       const onset=.067+.042*Math.sin(seed);
       const intensity=shooting?1:actor.scoreHand>=0?.43:.61*raised;
-      const w=released?landing:off?d.balanceWeight:intensity*smooth(0,onset+.063,age)*(1-smooth(.64,1.16,age));
+      // The release cue relaxes a raised shooting hand. Once a new
+      // fist closes, preserve its thumb and finger targets instead.
+      const ease=a?.active && r.side===side ? 1-smooth(.04,.67,a.squeeze) : 1;
+      const w=released?landing:off?d.balanceWeight:ease*intensity*smooth(0,onset+.063,age)*(1-smooth(.64,1.16,age));
       const fan=released ? ((d.two || h===d.hand) ? .72 : .34)*raised :
         off?d.balanceOpen:1-smooth(onset,.46+onset,age);
       for(let i=0;i<4;i++){

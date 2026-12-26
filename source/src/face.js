@@ -1,6 +1,7 @@
 // 臉部表情：依每個人臉上的特徵點（眼睛、眉毛、嘴角、下巴…，faces.json）在著色器裡推動皮膚，再畫上眼皮、口腔、牙齒與皺紋
 import * as THREE from 'three';
 import FACES from './faces.json';
+import {FacePerformance} from './face-performance.js';
 import { clamp, smooth, lerp, damp, qrot, B } from './skel.js';
 // uF 固定（每張臉）：0 起算高度,尺寸,本來就露齒的高度,鼻尖z｜1 2 左右眼 中心xy,半寬,傾斜｜3 上下眼瞼高｜4 嘴 中心xy,半寬,嘴角高低｜5 上唇,下唇厚,下巴y,傾斜｜6 7 左右眉 內xy,外xy｜8 鼻翼,鼻尖y,鼻樑y｜9 臉頰xy,下顎角xy｜10 瞳孔
 // uE 變動（每個人）：0 左右眼閉合,瞇眼,瞪大｜1 眉頭,眉尾,皺眉,不對稱｜2 下巴張開,−,嘴角上揚,嘴角往外（負＝嘟嘴）｜3 眼神xy,臉頰抬,鼓嘴｜4 上唇抬,下唇拉,歪嘴,皺鼻｜5 合嘴（露齒的臉）,−,−,開關
@@ -154,6 +155,7 @@ const DYN = {
 const VIS = { a: { jw: .52, ur: .18, ll: .22, co: .05 }, o: { jw: .34, co: -.55, ur: .1 }, e: { jw: .24, co: .30, ur: .20, ll: .25 }, i: { jw: .10, co: .50, ur: .25, ll: .38 }, u: { jw: .14, co: -.90 }, v: { jw: .10, co: -1 }, m: { jw: 0, ll: -.35, ur: -.35 } };
 const T = new Float32Array(4), N = KEYS.length, IXK = Object.fromEntries(KEYS.map((k, i) => [k, i])), VEC = {}; for (const k in EX) { VEC[k] = new Float32Array(N); for (const q in EX[k]) VEC[k][IXK[q]] = EX[k][q]; }
 export class Face {
+  performance = null;
   constructor(mat, seed = 0) { this.boothSpeech = mat.userData.boothSpeech; this.E = mat.userData.u.uE && mat.userData.u.uE.value; this.teeth = this.E ? mat.userData.u.uF.value[0].z > .0005 : false; this.v = new Float32Array(N); this.t = Math.random() * 99; this.base = 'calm'; this.amt = 1; this.ev = null; this.bk = 1 + Math.random() * 3; this.bt = 9; this.sx = this.sy = 0; this.st = 0; this.on = false; this.seed = seed * 1.7 + Math.random() * 9; this.br = Math.random() * 6; this.talk = null; this.ph = 0; this.ex = 1; }
   // This part of the performance is shared by live play and the film
   // room. It must not sample random moods while recording a drill.
@@ -184,6 +186,7 @@ export class Face {
     const cn=ev?ev.name:this.base;
     if(cn!==this.cn){this.cn=cn;this.dt0=t}
     const r=this.reaction;
+    const perform=r && !this.talk && !this.boothSpeech;
     const elapsed=ev?ev.t:t-this.dt0;
     // Attack and release are separate. A cue may last until the close-up
     // ends, but a shout, a wink or a wince should finish much earlier.
@@ -214,7 +217,7 @@ export class Face {
     // the exhale, while the eyes remain on the target. Never layer this
     // on top of the booth phonemes or override a speaking player's lips.
     let tension=0,cheek=0;
-    if(r && !this.talk && !this.boothSpeech){
+    if(perform){
       const weight=1-.73*clamp(jw+Math.abs(cu)*.65);
       const exert=clamp(r.load+.5*(this.breath||0));
       const air=(.027+.14*exert)*r.airflow;
@@ -233,7 +236,10 @@ export class Face {
     this.bk -= dt * (1 + g('lid')); this.bt += dt; if (this.bk < 0) { this.bk = Math.random() < .14 ? .22 : 1.7 + Math.random() * 4.3; this.bt = 0; } const bt=this.bt;
     const bl=r?smooth(0,.052,bt)*(1-smooth(.078,.192,bt)):
       bt<.06?bt/.06:bt<.10?1:bt<.20?1-(bt-.10)/.10:0; this.st -= dt; if (this.st < 0) { this.st = .35 + Math.random() * 1.5; this.sx = (Math.random() - .5) * .55; this.sy = (Math.random() - .5) * .35; }
-    let gx = this.sx * .55, gy = this.sy * .5; if (look && body) { const P = body.P, h = B.Head, x = look.x - P[h*3], y = look.y - P[h*3+1] - .09, z = look.z - P[h*3+2], D = body.D, o = h * 4; T[0] = -D[o]; T[1] = -D[o+1]; T[2] = -D[o+2]; T[3] = D[o+3]; const l = Math.hypot(x, y, z) || 1, R = this._r || (this._r = new Float32Array(4)); qrot(R, 0, T, 0, x / l, y / l, z / l); if (R[2] > 0) { gx = clamp(R[0] * 2.1, -1, 1) + this.sx * .25; gy = clamp(R[1] * 2.0, -1, 1) + this.sy * .2; } } const gk = 1 - damp(.022, dt); this.gx = lerp(this.gx || 0, clamp(gx + g('gx'), -1.1, 1.1), gk); this.gy = lerp(this.gy || 0, clamp(gy + g('gy'), -1, 1), gk);
+    // Retain the normal saccade schedule. Tighten fixation once the
+    // player commits to an opponent, a passing lane or the rim.
+    const drift=perform?1-.78*clamp(r.intent??0):1;
+    let gx = this.sx * .55*drift, gy = this.sy * .5*drift; if (look && body) { const P = body.P, h = B.Head, x = look.x - P[h*3], y = look.y - P[h*3+1] - .09, z = look.z - P[h*3+2], D = body.D, o = h * 4; T[0] = -D[o]; T[1] = -D[o+1]; T[2] = -D[o+2]; T[3] = D[o+3]; const l = Math.hypot(x, y, z) || 1, R = this._r || (this._r = new Float32Array(4)); qrot(R, 0, T, 0, x / l, y / l, z / l); if (R[2] > 0) { gx = clamp(R[0] * 2.1, -1, 1) + this.sx * .25*drift; gy = clamp(R[1] * 2.0, -1, 1) + this.sy * .2*drift; } } const gk = 1 - damp(.022, dt); this.gx = lerp(this.gx || 0, clamp(gx + g('gx'), -1.1, 1.1), gk); this.gy = lerp(this.gy || 0, clamp(gy + g('gy'), -1, 1), gk);
     if (this.teeth) { const op = clamp((jw * .55 + Math.max(0, cu) * .62 + Math.max(0, ur) * .45 + Math.max(0, ll) * .15) * (1 - .65 * Math.max(0, -co)), 0, 1); E[5].x = 1 - op; jw = Math.max(0, jw - .16) * .72; cu = cu < 0 ? cu * .8 : cu * .16; co *= co < 0 ? .75 : .25; ur *= ur > 0 ? .12 : 1; ll *= ll > 0 ? .25 : 1; }   // 原本就笑開的臉：平常合起來，笑或講話才張開
     let sideways = g('mx');
     if (this.boothSpeech) {
@@ -253,5 +259,7 @@ export class Face {
       [jw,ur,ll,cu,co]=lips;
     }
     const lid = clamp(g('lid') + Math.max(0, -this.gy) * .22, 0, 1), cl = Math.max(lid, bl); if (!(jw + ur + ll + co + bi + bo + cu + sm + pf + this.gx + this.gy + cl < 99)) { v.fill(0); this.gx = this.gy = 0; this.talk = null; for (const q of E) q.set(0, 0, 0, 0); return; } E[0].set(Math.max(cl, g('wl')), Math.max(cl, g('wk')), clamp(g('sq') + nz(.4, .9) * .04 + tension*.76, 0, 1), clamp(g('wd') - bl, 0, 1)); E[1].set(bi, bo, clamp(g('fu')+tension*.66, 0, 1.2), g('as')); E[2].set(clamp(jw, 0, 1.1), clamp(sideways, -1.1, 1.1), cu, co); E[5].y = clamp(g('tg'), 0, 1); E[5].z = clamp(g('cr') + nz(.27, .51) * .03, 0, 1.1); E[3].set(this.gx, this.gy, clamp(g('ck')+cheek, 0, 1.1), clamp(pf, 0, 1.1)); E[4].set(ur, ll, sm, g('nw'));
+    if(perform)(this.performance??=new FacePerformance()).apply(E,r,dt,first);
+    else if(this.performance)this.performance.reset();
   }
 }
