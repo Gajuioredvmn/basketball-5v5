@@ -186,8 +186,36 @@ export function buildStage({ scene, renderer, tex, quality }) {
       ribT -= dt; if (ribT <= 0) { ribT = 9; const c = U.ribbon.g, W = 4096, hot = cheerTo > .5; c.fillStyle = tc[0]; c.fillRect(0, 0, W, 64); c.fillStyle = 'rgba(0,0,0,.35)'; for (let x = 0; x < W; x += 512) c.fillRect(x, 0, 256, 64); c.fillStyle = '#fff'; c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; const w = hot ? ['MAKE SOME NOISE', '加油！加油！'] : ['FORMOSA HOOPS', 'DEFENSE!', '全場 5v5', 'LET’S GO!']; for (let i = 0; i < 8; i++) c.fillText(w[i % w.length], i * 512 + 256, 34); U.ribbon.needsUpdate = true; } U.ribbon.offset.x = (U.ribbon.offset.x + dt * .008) % 1;
       hoops.forEach((h, i) => { const hang = I.hang && (I.basketX(I.hang.team) > 0 ? 1 : 0) === i, f = I.rimFlex[i], k = hang ? .10 + .055 * Math.sin((I.hang.actT || 0) * 9) * Math.exp(-(I.hang.actT || 0) * 2.2) + .05 * Math.max(0, 1 - (I.hang.actT || 0) * 5) : f * Math.sin(f * 40) * .17; h.rk = I.grip && I.grip.rim.x*h.s>0 ? I.grip.tilt||0 : (h.rk || 0) + (k - (h.rk || 0)) * Math.min(1, dt * 34); h.rim.rotation.z = h.s * h.rk; h.net.step(dt, I.ball, h.s * h.rk, I.near); h.net.draw(cordR(h.s)); });
       const fx = I.focus; key.position.set(fx + 5.5, 21, 9.5); key.target.position.set(fx, 0, -.6); back.position.set(fx - 5, 13, -13); back.target.position.set(fx, 1, 0); side.position.set(fx - 14, 8, 7); side.target.position.set(fx, 1, 0);
-      let n = 0; for (const B of S.bodies) { const P = B.P, k = B.c.k; for (const [a, t] of [[16, 17], [20, 21]]) { if (n >= NB_ - 3) break; const x = P[a*3] * .35 + P[t*3] * .65, z = P[a*3+2] * .35 + P[t*3+2] * .65, y = Math.min(P[a*3+1] - B.c.ankleY, P[t*3+1] - B.c.toeY), al = Math.max(0, 1 - Math.max(0, y) * 4.5); if (al > .02) { o.position.set(x, 0, z); o.rotation.y = Math.atan2(P[t*3] - P[a*3], P[t*3+2] - P[a*3+2]); o.scale.set(.24 * k, 1, .5 * k); o.updateMatrix(); blobs.setMatrixAt(n, o.matrix); ba[n++] = al * .62; } } const hy = P[1]; o.position.set(P[0], 0, P[2]); o.rotation.y = 0; const r = 1.25 * k * (1 + Math.max(0, hy - k) * .5); o.scale.set(r, 1, r); o.updateMatrix(); blobs.setMatrixAt(n, o.matrix); ba[n++] = .34 / (1 + Math.max(0, hy - k) * 1.6); }
-      if (I.ball.pos.y > -1) { const y = I.ball.pos.y; o.position.set(I.ball.pos.x, 0, I.ball.pos.z); o.scale.setScalar(.3 + y * .12); o.updateMatrix(); blobs.setMatrixAt(n, o.matrix); ba[n++] = .55 / (1 + y * 2.2); } shade.update(S.bodies); blobs.count = n; blobs.instanceMatrix.needsUpdate = true; bg.attributes.aA.needsUpdate = true;
+      let n = 0;
+      for (const B of S.bodies) {
+        const {P,c}=B, k=c.k;
+        if(n>NB_-6)break; // four shoe patches, body, and one reserved for the ball
+        for(const a of [48,60]){
+          const dx=P[a+3]-P[a],dz=P[a+5]-P[a+2];
+          o.rotation.y=Math.atan2(dx,dz);
+          // Separate heel and forefoot. A planted toe keeps its shadow
+          // as the heel rolls up, and a lifted shoe casts a softer edge.
+          for(let j=0;j<2;j++){
+            const h=Math.max(0,(P[a+1+j*3]-(j?c.toeY:c.ankleY))/k);
+            if(h>.24)continue;
+            const u=j ? .98 : .08;
+            o.position.set(P[a]+dx*u,0,P[a+2]+dz*u);
+            o.scale.set(((j ? .21 : .19)+h*.75)*k,1,((j ? .32 : .29)+h*.7)*k);
+            o.updateMatrix();blobs.setMatrixAt(n,o.matrix);
+            ba[n++]=.62*(1-h/.24)**2;
+          }
+        }
+        const rise=Math.max(0,P[1]-k);
+        o.position.set(P[0],0,P[2]);o.rotation.y=0;
+        o.scale.setScalar(1.25*k*(1+rise*.5));o.updateMatrix();
+        blobs.setMatrixAt(n,o.matrix);ba[n++]=.20/(1+rise*1.6);
+      }
+      if(I.ball.pos.y>-1){
+        const {x,y,z}=I.ball.pos, gap=Math.max(0,y-BALL_R);
+        o.position.set(x,0,z);o.scale.setScalar(.27+.21*gap);o.updateMatrix();
+        blobs.setMatrixAt(n,o.matrix);ba[n++]=.64/(1+gap*3.6);
+      }
+      shade.update(S.bodies); blobs.count = n; blobs.instanceMatrix.needsUpdate = true; bg.attributes.aA.needsUpdate = true;
     },
     render(camera) {
       if (S.dof > 0) { renderDof(camera); return; }

@@ -38,9 +38,10 @@ function userMove(p, dt) {
   // 原地連拍只在另一手接穩後續拍。連招意圖綁在本次動作，失去球權即失效。
   if (inp.b4Down && inp.mag < .3 && !p.post) {
     p.tapT = p.spinQ = 0;
-    if (p.queue?.stationary) p.queue.repeat = true;
-    else if (p.pre?.stationary) p.pre.repeat = true;
-    else if (p.mv?.A.stationary && p.action === 'move') p.mv.repeat = true;
+    // 保留下一次換腳和一次提早按下的連拍，避免一口氣排好幾秒的招式。
+    const chain = p.queue?.stationary ? p.queue : p.pre?.stationary ? p.pre :
+      p.mv?.A.stationary && p.A.an.act === p.mv.A ? p.mv : null;
+    if (chain) chain.repeat = Math.min(2, chain.repeat + 1);
     else if (!p.queue && !p.pre && !p.appr) doMove(p, 'cross');
     return;
   }
@@ -88,14 +89,16 @@ function clipSpeed(m, f) { const c = db.by[m.n], D_ = db.rootDelta(c.s + f, Math
 function pickMove(p, kind, h0, stationary) {
   const an = p.A.an, k = p.A.k, v = speedOf(p) / k, bl = p.A.bl, fly = bl.fly; let best = null;
   for (const m of MOVES[kind]) {
-    if (stationary && (m.n !== '044_006pickle_lleg_2' || m.h !== h0)) continue;
+    // 原片第二拍是從同一條腿後方送回。左右手都用由前往後的第一拍，
+    // 由持球手決定整套骨架的鏡像，接球手同側的腳輪流向前跨。
+    if (stationary && (m.n !== '044_006pickle_lleg_2' || m.h !== 1)) continue;
     if (m.run && (isUser(p) || v < m.v[0])) continue; // 跑動中順勢換手只給電腦快攻用；玩家按了就先急停、壓低，看得出來是 crossover
     const c = db.by[m.n], mir = m.h !== h0, brk = m.v[1] < 2 && v > m.v[1], ve = brk ? m.v[1] : v, out = (brk ? 0.3 : Math.max(0, m.v[0] - v, v - m.v[1]) * 1.3) + (p.lastClip === m.n + m.h ? 0.45 : 0) + Math.random() * 0.3;
     for (let f = m.f[0]; f <= m.f[1]; f++) { const i = c.s + f, cv = clipSpeed(m, f) * m.sp, inAir = db.bs[i] === 3; let sync = !fly; if (inAir && fly) { const e = c.ev[db.be[i]], rem = (c.s + e[2] - i) / 30 / m.sp, to = (e[3] === 'R' ? 1 : 0) ^ (mir ? 1 : 0); sync = to === bl.to && Math.abs(rem - bl.T) < 0.09; } const cost = out + an.poseCost(i, mir) * 0.045 + Math.abs(ve - cv) * 0.22 + (inAir === fly ? (sync ? 0 : 0.5) : fly ? 0.25 : 0.6); if (!best || cost < best.cost) best = { cost, m, f, mir, cv, sync }; }   // sync：球在半空中時，切進去的那一格球也剛好在半空中、差不多同時回到同一隻手
   }
   best.s0 = clamp(v / Math.max(0.6, best.cv), 0.7, 1.4); return best;
 }
-function doMove(p, kind, side, dir, repeat = false) {
+function doMove(p, kind, side, dir, repeat = 0) {
   if (p.moveCD > 0 || !canAct(p) || ball.holder !== p || p.post) return; if (!p.drib && !startDribble(p)) return;
   const bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), h0 = p.A.hand, lf = V3(Math.cos(p.facing), 0, -Math.sin(p.facing)), fw = V3(Math.sin(p.facing), 0, Math.cos(p.facing)), v = speedOf(p); let toSide = h0 ? 1 : -1; // 換手後往另一隻手那一側（+1＝往左）
   if (kind === 'xover' && dir && (dir.x * lf.x + dir.z * lf.z) * toSide < -0.45) kind = 'dbl'; // 想往運球手那一側切：連續換手兩次再過去
@@ -139,8 +142,9 @@ function doMove(p, kind, side, dir, repeat = false) {
     // Send the bounce through the stance. The receiving hand waits just
     // outside the hip instead of reaching down through the leading thigh.
     const side=m.h?-1:1;
-    const back = stationary && !m.h;
-    A.via={r:[side*.36,.66,back ? -.22 : .29],c:[-side*.41,.72,back ? .29 : -.22],fr:c.s+m.r,fc:c.s+m.c};
+    A.via=stationary
+      ? {r:[side*.315,.685,.435],c:[-side*.425,.74,-.25],fr:c.s+m.r,fc:c.s+m.c}
+      : {r:[side*.36,.66,.29],c:[-side*.41,.72,-.22],fr:c.s+m.r,fc:c.s+m.c};
   }
   if (m.via) A.via = { ...m.via, fr: c.s + m.r, fc: c.s + m.c }; if (kind === 'spin' && turnAll < 1.4) A.gain = 1.1;
   p.action = 'move'; p.actT = 0; p.act = A; p.A.bl.soft = 0.25; p.mv = { A, c: c.s + m.c + 1.5, kind, Dv, toSide, same, repeat, hit: false }; p.moveCD = 0.12; p.moveOn = 0; p.queue = null;
@@ -153,11 +157,18 @@ function updateMove(p, dt) {
   if (on && p.action === 'move' && an.f >= M.c && !(M.A.stationary && p.A.bl.fly)) {
     p.action = null; p.A.setMode('drib'); p.burstT = M.A.stationary ? 0 : .55;
   }
-  if (M.repeat && ball.holder === p && !p.buf && !p.queue && isUser(p) &&
-      !inp.b1Down && !inp.b2Down && !p.A.bl.fly && (!on || an.f >= M.A.to - 1) && (!p.action || p.action === 'move')) {
-    p.mv = p.action = null;
-    doMove(p, 'cross');
-    return;
+  if (M.A.stationary) {
+    // 跑動、出手、傳球或失去控制時，剩下的連拍即作廢。鍵盤招式鍵
+    // 可以按住，球鞋長按仍留給衝刺、試探步和背打。
+    const free = ball.holder === p && isUser(p) && inp.mag < .3 && !p.buf && !p.queue &&
+      !inp.b1Down && !inp.b2Down && !p.post && (!p.action || p.action === 'move');
+    const held = !inp.b4Down && (keys.KeyI || keys.KeyQ);
+    if (!free) M.repeat = 0;
+    else if ((M.repeat || held) && !p.A.bl.fly && (on ? an.f >= M.A.to - 1 : !an.act)) {
+      p.mv = p.action = null;
+      doMove(p, 'cross', null, null, Math.max(0, M.repeat - 1));
+      return;
+    }
   }
   if (!on || ball.holder !== p) { if (p.action === 'move') p.action = null; p.mv = null; p.burstT = ball.holder === p && !M.A.stationary ? 0.55 : 0; if (ball.holder !== p && on) an.endAct(); }
 }

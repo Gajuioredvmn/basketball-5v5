@@ -99,7 +99,7 @@ function updateCamera(dt) {
     w = (ph==='practice'?9.65:10.45) + .84*Math.max(0,d-2.3) + .46*Math.max(0,bz-1.4);
     CAM.lead = 0;
   } else if (soloHandle) {
-    tx = bx; tz = bz; w = 8.2;
+    tx = bx; tz = bz; w = 5.95;
   } else if (focus) {
     const basket = goal ? goal.side * BASKET_X : basketX(gather ? h.team : ball.shot.team);
     const distance = goal ? 0 : hyp(bx - basket, bz);
@@ -120,15 +120,25 @@ function updateCamera(dt) {
   }
   const follow = focus && !gather && !attack;
   CAM.x = lerp(CAM.x, tx, ease(follow ? 5.4 : w < 11 ? 4 : 2.5));
-  CAM.z = lerp(CAM.z, clamp(tz, -2.4, 2.2), ease(follow ? 4 : 2));
+  CAM.z = lerp(CAM.z, soloHandle ? tz : clamp(tz, -2.4, 2.2), ease(soloHandle ? 4.5 : follow ? 4 : 2));
   CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : w < 11 ? 3.4 : 1.5));
   // 拋物線頂點先留上緣空間，落下時讓視線回到籃網。高度和縮放分開緩動。
   if (fly && ball.vel.y > 0) CAM.apex = up;
   const height = fly || (ball.missed && ball.pos.y > 3.6) ? clamp((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
   CAM.up = lerp(CAM.up || 0, height, ease(fly ? 3.6 : 1.8));
-  const lift = goal ? .48 : inside ? .09 : soloHandle ? -.53 : gather ? .43 : jump ? .68 + clamp((up-3.65)*.38, 0, 1.1) : 0;
+  const lift = goal ? .48 : inside ? .09 : soloHandle ? -.8 : gather ? .43 : jump ? .68 + clamp((up-3.65)*.38, 0, 1.1) : 0;
   CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
-  const Y = 7.9, Zc = 19.8, px = CAM.x * 0.74, zoomY = smooth(16, 10, CAM.w); _cp.set(px, Y - zoomY * 2.2, Zc - zoomY * 1.4); _cl.set(CAM.x, 0.95 + CAM.lift + zoomY * 0.85 + CAM.up * clamp(0.44 - ball.pos.z * 0.035, 0.18, 0.7), CAM.z - 0.15 + zoomY * 0.1); camera.position.copy(_cp); camLook.copy(_cl); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; } camera.lookAt(_cl); setFov(CAM.w + CAM.up * 0.9, _cp.distanceTo(_cl), 6.9 * (CAM.w + CAM.up * 1.3) / 17); CAM.yaw = Math.atan2(_cp.x - _cl.x, _cp.z - _cl.z);
+  const zoomY = smooth(16, 10, CAM.w);
+  _cp.set(CAM.x * .74, 7.9 - zoomY * 2.2, 19.8 - zoomY * 1.4);
+  // 練習原地控球時從斜前方看兩腳。方向依進攻籃框固定，避免隨換手左右搖擺。
+  CAM.handle = ph === 'practice' ? lerp(CAM.handle || 0, soloHandle ? 1 : 0, ease(soloHandle ? 3.4 : 6)) : 0;
+  if (CAM.handle > .001) {
+    const u = CAM.handle;
+    _cp.x = lerp(_cp.x, CAM.x + S.attack[0]*8.5, u);
+    _cp.y = lerp(_cp.y, 3.8, u);
+    _cp.z = lerp(_cp.z, CAM.z + 11.2, u);
+  }
+  _cl.set(CAM.x, 0.95 + CAM.lift + zoomY * 0.85 + CAM.up * clamp(0.44 - ball.pos.z * 0.035, 0.18, 0.7), CAM.z - 0.15 + zoomY * 0.1); camera.position.copy(_cp); camLook.copy(_cl); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; } camera.lookAt(_cl); setFov(CAM.w + CAM.up * 0.9, _cp.distanceTo(_cl), 6.9 * (CAM.w + CAM.up * 1.3) / 17); CAM.yaw = Math.atan2(_cp.x - _cl.x, _cp.z - _cl.z);
 }
 const camLook = V3(0, 1, 0);
 
@@ -136,40 +146,84 @@ const camLook = V3(0, 1, 0);
 import {ballMaterial} from './ball-material.js';
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 40, 28), ballMaterial()); ballMesh.castShadow = true; ballMesh.receiveShadow = true; ballMesh.layers.enable(1); scene.add(ballMesh); const _q = new THREE.Quaternion(), _ax = V3();
 function spinBall(dt) {
-  const b = ball; if (b.state === 'held') { const h = b.holder, A = h.A.bl; if (h._by != null) { _q.setFromAxisAngle(_ax.set(0, 1, 0), wrap(h.facing - h._by)); ballMesh.quaternion.premultiply(_q); } h._by = h.facing; if (A.m === 'drib') { const a = h.facing; _q.setFromAxisAngle(_ax.set(Math.cos(a), 0, -Math.sin(a)), dt * (A.fly ? 7 : 2)); ballMesh.quaternion.premultiply(_q); } return; } if (b.holder == null && ctrl) ctrl._by = null;
+  const b=ball;
+  if(b.state==='held'){
+    const h=b.holder,A=h.A.bl;
+    if(A.m==='drib'){
+      const x=A.rollX||0,z=A.rollZ||0,speed=hyp(x,z);
+      if(speed>.001){
+        _q.setFromAxisAngle(_ax.set(x/speed,0,z/speed),dt*speed);
+        ballMesh.quaternion.premultiply(_q);
+      }
+    }else if(h._by!=null){
+      _q.setFromAxisAngle(_ax.set(0,1,0),wrap(h.facing-h._by));
+      ballMesh.quaternion.premultiply(_q);
+    }
+    h._by=h.facing;
+    return;
+  }
+  if(!b.holder && ctrl)ctrl._by=null;
   const v = hyp(b.vel.x, b.vel.z); if (b.state === 'shot' && !b.missed) { if (v > 0.1) { _q.setFromAxisAngle(_ax.set(-b.vel.z / v, 0, b.vel.x / v), dt * 13); ballMesh.quaternion.premultiply(_q); } } else if (v > 0.05) { _q.setFromAxisAngle(_ax.set(b.vel.z / v, 0, -b.vel.x / v), dt * Math.min(v / BALL_R, 22) * (b.pos.y < 0.2 ? 1 : 0.35)); ballMesh.quaternion.premultiply(_q); }
 }
 // ================= 球有彈性：落地壓扁、用力拍出去時沿著飛的方向拉長 =================
-// 落地：往下的速度越快壓得越扁（旁邊鼓出來，體積不變），之後像彈簧一樣彈回來、稍微過頭往上拉長一點再變圓；快落地的前一格就開始扁、離地後還扁著一兩格，
-// 所以每秒 60 格也看得到「壓在地上」那一下。換手類的招式和起跑的頭幾拍（BSH.pw）壓得特別扁，球在飛的時候沿著前進方向拉長，像子彈。
-// d＝畫面上的形變：對稱矩陣的六個數（xx yy zz xy xz yz）＋球心往下移多少（壓扁時球底要貼著地板）
-const BSH = { k: 0, kv: 0, pw: 0, pt: 9, d: new Float32Array([1, 1, 1, 0, 0, 0, 0]), t: new Float32Array(7) }, _bm = new THREE.Matrix4();
-const squashOf = (v, pw) => clamp(.008 * v + .046 * pw, 0, .135);   // 往下的速度（公尺／秒）與這一拍的力道 → 壓扁幾成
-function ballSquash(v, pw = 0) { const a = squashOf(v, pw); if (a > BSH.k) { BSH.k = a; BSH.kv = 0; BSH.hit = true; } }
+// 使用者指定的效果（2026-12-25）：球落地要看得出被壓扁；crossover 壓得像子彈；運球起跑的第一拍、灌籃前的最後一拍要壓得很扁；壓得越扁，反彈越快越有力。
+// 「看得出來」是以手機上的比賽鏡頭為準（球只有四十個像素左右），所以量不能小。test/ballsquash.py 會檢查，調小就不會過；要改請先問使用者。
+// 做法：往下的速度越快、這一拍越用力，壓得越扁（旁邊鼓出來，體積不變），而且貼在地上的時間越長（0.03～0.07 秒，60 Hz 的手機也有兩到四格）；
+// 放開之後在 0.05 秒內追回真正的球路，看起來就是「啪」一下射出去，沿著前進方向拉長，像子彈。只改畫面，球的判定和拍子完全不變。
+// d＝畫面上的形變：對稱矩陣的六個數（xx yy zz xy xz yz）＋畫出來的位置跟真正位置差多少（y、x、z）
+const BSH = { k: 0, kv: 0, pw: 0, pt: 9, a: 0, ct: 9, hold: 0, cx: 0, cz: 0, d: new Float32Array([1, 1, 1, 0, 0, 0, 0, 0, 0]), t: new Float32Array(9), last: new Float32Array(3) }, _bm = new THREE.Matrix4();
+const squashOf = (v, pw) => clamp(0.03 * v + 0.22 * pw, 0, 0.5);   // 往下的速度（公尺／秒）與這一拍的力道 → 壓扁幾成
+const SNAP = 0.05;   // 放開之後幾秒追回真正的球路
+function ballSquash(v, pw = 0, x = ball.pos.x, z = ball.pos.z) { const a = squashOf(v, pw); if (a > BSH.k) Object.assign(BSH, { k: a, kv: 0, a, ct: 0, hold: 0.02 + 0.1 * a, cx: x, cz: z, hit: true }); }
 function ballShape(dt) {
   const b = ball, T = BSH.t, held = b.state === 'held' && b.holder && b.holder.A, bl = held ? b.holder.A.bl : null, drib = bl && bl.m === 'drib' && bl.fly, R = BALL_R;
-  // 收球和長幀跳過彈地時，不把上一拍的壓縮帶到手上。
-  if ((held && !drib) || b.pos.y > R+.38) {
-    BSH.hit=false; BSH.k=BSH.kv=0;
-  }
-  // 彈簧：週期約 0.17 秒，回彈過頭兩成多
-  if (BSH.hit) BSH.hit = false;   // 剛落地的這一格畫最扁的樣子，下一格才開始回彈
-  else { const w = 38, z = 0.4, n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n; for (let i = 0; i < n; i++) { BSH.kv += (-w * w * BSH.k - 2 * z * w * BSH.kv) * h; BSH.k += BSH.kv * h; } if (Math.abs(BSH.k) < 0.002 && Math.abs(BSH.kv) < 0.05) BSH.k = BSH.kv = 0; }
+  // 收球：不把上一拍的壓縮帶到手上
+  if (held && !drib) { BSH.hit = false; BSH.k = BSH.kv = 0; BSH.ct = 9; }
+  // 剛落地的這一格畫最扁的樣子；貼地的那段時間維持壓扁，之後彈簧彈回（週期約 0.17 秒，回彈過頭兩成多，往上拉長一點再變圓）
+  if (BSH.hit) BSH.hit = false; else BSH.ct += dt;
+  if (hyp(BSH.cx - ball.pos.x, BSH.cz - ball.pos.z) > 0.9) BSH.ct = 9;   // 球已經不在那附近（換人拿、畫面跳過）：不再貼著上一個落點
+  const gone = BSH.ct - BSH.hold;
+  if (gone > 0) { const w = 38, z = 0.4, e = Math.min(dt, gone), n = Math.max(1, Math.ceil(e / 0.004)), h = e / n; for (let i = 0; i < n; i++) { BSH.kv += (-w * w * BSH.k - 2 * z * w * BSH.kv) * h; BSH.k += BSH.kv * h; } if (Math.abs(BSH.k) < 0.002 && Math.abs(BSH.kv) < 0.05) BSH.k = BSH.kv = 0; }
   BSH.pt += dt; if (!drib && !(bl && bl.m === 'drib')) BSH.pw = 0;
   const vx = bl ? bl.vx || 0 : b.vel.x, vy = bl ? bl.vy || 0 : b.vel.y, vz = bl ? bl.vz || 0 : b.vel.z, sp = Math.hypot(vx, vy, vz), y = b.pos.y, free = !held && (b.state === 'loose' || b.state === 'pass' || b.state === 'shot' || b.state === 'dead');
   // 快落地的最後零點零二秒先扁一點
   let pre = 0; if ((drib || free) && vy < -2.5 && y > R) { const t = (y - R) / -vy; if (t < 0.024) pre = squashOf(-vy, drib ? BSH.pw : 0) * smooth(0.024, 0.003, t); }
-  const sq = Math.max(BSH.k, pre); let s = 1, nx = 0, ny = 1, nz = 0, off = 0;
-  if (sq > 0.012 || BSH.k < -0.012) { s = 1 - (sq > 0.012 ? sq : BSH.k); if (s < 1 && y - R < 0.2) off = (R * s - y) * clamp(sq / 0.08, 0, 1) * smooth(0.2, 0.02, y - R); }
-  else if (drib && sp > 1) { const st = (clamp((sp - 6) * .009, 0, .036) + .024 * BSH.pw) * smooth(0, 0.04, BSH.pt) * (bl.up ? smooth(0.015, 0.07, bl.T ?? 1) : 1); s = 1 + st; nx = vx / sp; ny = vy / sp; nz = vz / sp; }
-  const q = 1 / Math.sqrt(s), e = s - q; T[0] = q + e * nx * nx; T[1] = q + e * ny * ny; T[2] = q + e * nz * nz; T[3] = e * nx * ny; T[4] = e * nx * nz; T[5] = e * ny * nz; T[6] = Math.min(0, off);
-  const D = BSH.d, f = sq > 0.012 && T[1] < D[1] ? 1 : 1 - Math.exp(-dt / 0.008); for (let i = 0; i < 7; i++) D[i] += (T[i] - D[i]) * f;   // 壓下去是立刻的，其他變化稍微平滑（換方向時不會跳一下）
+  // 還貼在地上多少：貼地時 1，放開後 SNAP 秒內回到 0（先慢後快：球先在原地彈回圓形，再射出去）；快回到手上時一定已經是 0，球不會離開手
+  const stick = drib || free ? (gone > 0 ? 1 - Math.min(1, gone / SNAP) ** 2.5 : 1) * (bl && bl.up ? smooth(0.012, 0.045, bl.T ?? 1) : 1) : 0;
+  // 一離開地面就很快變回圓的、再拉長（用力的那種 0.03 秒內），不會扁扁地飛上來
+  const sq = Math.max(BSH.k * (BSH.pw > 0.3 ? 1 - smooth(0, 0.03, gone) : 1), pre); let s = 1, nx = 0, ny = 1, nz = 0;
+  // 放開後的拉長：沿著飛的方向，力道越大越長
+  const st = drib && sp > 1 ? (clamp((sp - 6) * 0.03, 0, 0.12) + 0.42 * BSH.pw) * smooth(0, 0.04, BSH.pt) * (bl.up ? smooth(0.015, 0.07, bl.T ?? 1) * smooth(0, 0.02, gone) : 1) : 0;
+  if (sq > 0.012 && (gone < 0.004 || pre > 0 || sq > st * 0.6)) s = 1 - sq;
+  else if (st > 0.01) { s = 1 + st; nx = vx / sp; ny = vy / sp; nz = vz / sp; }
+  else if (BSH.k < -0.012) s = 1 - BSH.k;
+  const q = 1 / Math.sqrt(s), e = s - q; T[0] = q + e * nx * nx; T[1] = q + e * ny * ny; T[2] = q + e * nz * nz; T[3] = e * nx * ny; T[4] = e * nx * nz; T[5] = e * ny * nz;
+  const D = BSH.d, f = T[1] < D[1] && sq > 0.012 ? 1 : 1 - Math.exp(-dt / 0.008); for (let i = 0; i < 6; i++) D[i] += (T[i] - D[i]) * f;   // 壓下去是立刻的，其他變化稍微平滑（換方向時不會跳一下）
+  const low = R * D[1]; D[6] = stick > 0 ? (low - y) * stick : pre > 0 ? Math.min(0, low - y) * smooth(0.12, 0.01, y - R) : 0; D[7] = (BSH.cx - b.pos.x) * stick; D[8] = (BSH.cz - b.pos.z) * stick;   // 壓扁時球底貼著地板
+  // 球底離開地板多少，形狀就一定跟著彈回多少：不會有扁扁的球飛在半空中（球心高度 ÷ 球半徑＝最扁只能到這樣）
+  { const need = clamp((y + D[6]) / R, 0, 1); if (D[1] < need - 0.01) { const m = Math.min(1, need + 0.02), h = 1 / Math.sqrt(m); D[0] = D[2] = h; D[1] = m; D[3] = D[4] = D[5] = 0; } }
+  // 放開後追回球路的那一兩格飛得最快：照畫面上真正移動的方向拉長，看起來就是一顆子彈射出去（離地板太近時不拉長，免得插進地板）
+  const L = BSH.last, px = b.pos.x + D[7], py = y + D[6], pz = b.pos.z + D[8];
+  if (drib && bl.up && gone > 0 && gone < SNAP + dt && dt > 0) {
+    const ux = px - L[0], uy = py - L[1], uz = pz - L[2], u = Math.hypot(ux, uy, uz), k = Math.min(clamp((u / dt - 6) * 0.025, 0, 0.12 + 0.5 * BSH.a), Math.max(0, py / R - 1) * 2);
+    if (u < 1.2 && k > 0.03) { const s1 = 1 + k, q1 = 1 / Math.sqrt(s1), e1 = s1 - q1, ax = ux / u, ay = uy / u, az = uz / u; D[0] = q1 + e1 * ax * ax; D[1] = q1 + e1 * ay * ay; D[2] = q1 + e1 * az * az; D[3] = e1 * ax * ay; D[4] = e1 * ax * az; D[5] = e1 * ay * az; }
+  }
+  L[0] = px; L[1] = py; L[2] = pz;
+  if (drib && (stick > 0 || s < 0.98)) clearShoes(b.holder.A, D);
+}
+// 壓扁的球比較寬、又在地上多貼一下，會碰到運球的人自己的鞋子：把畫出來的球往旁邊讓開（只讓比平常多出來的那一段）
+function clearShoes(A, D) {
+  const P = A.body.P, b = ball.pos, rv = BALL_R * D[1], rh = BALL_R * Math.max(D[0], D[2]);
+  for (let k = 0; k < 2; k++) for (const f of [BN.LFoot, BN.RFoot]) {
+    const a = f * 3, c = a + 3, x = b.x + D[7], y = b.y + D[6], z = b.z + D[8], dx = P[c] - P[a], dz = P[c + 2] - P[a + 2], l = dx * dx + dz * dz || 1, t = clamp(((x - P[a]) * dx + (z - P[a + 2]) * dz) / l, -0.35, 1.5), h = y - Math.min(P[a + 1], P[c + 1] + 0.03) + 0.03, r = rv + 0.055; if (Math.abs(h) > r) continue;
+    const ex = x - P[a] - dx * t, ez = z - P[a + 2] - dz * t, d = Math.hypot(ex, ez) || 1e-4, need = rh * Math.sqrt(1 - h * h / (r * r)) + 0.05 - d; if (need > 0) { D[7] += ex / d * need; D[8] += ez / d * need; }
+  }
 }
 // 把形變套到球上：位置 × 形變 × 自轉
 function ballMatrix() {
   const D = BSH.d, m = _bm.makeRotationFromQuaternion(ballMesh.quaternion).elements, o = ballMesh.matrix.elements, p = ball.pos;
   for (let c = 0; c < 3; c++) { const x = m[c * 4], y = m[c * 4 + 1], z = m[c * 4 + 2]; o[c * 4] = D[0] * x + D[3] * y + D[4] * z; o[c * 4 + 1] = D[3] * x + D[1] * y + D[5] * z; o[c * 4 + 2] = D[4] * x + D[5] * y + D[2] * z; o[c * 4 + 3] = 0; }
-  o[12] = p.x; o[13] = p.y + D[6]; o[14] = p.z; o[15] = 1; ballMesh.matrixAutoUpdate = false; ballMesh.matrixWorldNeedsUpdate = true;   // 只有遊戲自己畫圖時才接手球的矩陣；動作室（tools/athletes/team.js）不經過這裡，照舊用 position／rotation 擺球
+  o[12] = p.x + D[7]; o[13] = p.y + D[6]; o[14] = p.z + D[8]; o[15] = 1; ballMesh.matrixAutoUpdate = false; ballMesh.matrixWorldNeedsUpdate = true;   // 只有遊戲自己畫圖時才接手球的矩陣；動作室（tools/athletes/team.js）不經過這裡，照舊用 position／rotation 擺球
 }
 const ringTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.translate(128, 128); g.lineWidth = 12; g.strokeStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(0, 0, 92, 0, 7); g.stroke(); g.lineWidth = 26; g.strokeStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.arc(0, 0, 92, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, 126); g.lineTo(-17, 101); g.lineTo(17, 101); g.fill(); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t; })();
 const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, color: 0xffd23a, toneMapped: false })); ring.position.y = 0.012; ring.renderOrder = 3; scene.add(ring);
@@ -189,7 +243,7 @@ let realDt = 1 / 60, lodT = 0;
 // 籃網附近的手、前臂、頭：給籃網碰撞用
 const NETB = [], NB_S = [[BN.LHand, 0.07, 0], [BN.RHand, 0.07, 0], [BN.LHand, 0.058, 0.5], [BN.RHand, 0.058, 0.5], [BN.LForeArm, 0.062, 0], [BN.RForeArm, 0.062, 0], [BN.Head, 0.125, -1]];
 function netBodies() { let n = 0; for (const p of players) { if (!p.A || Math.abs(Math.abs(p.pos.x) - BASKET_X) > 1.5 || Math.abs(p.pos.z) > 1.4) continue; const P = p.A.body.P, k = p.A.k; for (const [b, r, m] of NB_S) { let x = P[b*3], y = P[b*3+1], z = P[b*3+2]; if (m > 0) { const e = b - 1; x = lerp(x, P[e*3], m); y = lerp(y, P[e*3+1], m); z = lerp(z, P[e*3+2], m); } else if (m < 0) y += 0.09 * k; if (y < RIM_H - 0.65 || y > RIM_H + 0.15) continue; const q = NETB[n] || (NETB[n] = [0, 0, 0, 0]); q[0] = x; q[1] = y; q[2] = z; q[3] = r * k; n++; } } NETB.length = n; return NETB; }
-function stageStep(dt) { stage.cam = camera; stage.update(dt, { grip: players.find(p=>p.dunk?.grip && (p.action==="hang" || p.unhook))?.dunk, near: netBodies(), ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, crowdFade: CAM.crowdFade, focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt); }
+function stageStep(dt) { stage.cam = camera; stage.update(dt, { grip: players.find(p=>p.dunk?.grip && (p.action==="hang" || p.unhook))?.dunk, near: netBodies(), ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, crowdFade: Math.max(CAM.crowdFade, S.phase==='practice' ? .8*(CAM.handle || 0) : 0), focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt); }
 // Isolate the moving lineup and its basketballs on the close-up layer.
 // Leave the floor, shadows and crowd at the broadcast camera's focus falloff.
 function renderLineup(){

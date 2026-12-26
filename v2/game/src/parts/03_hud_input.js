@@ -92,6 +92,7 @@ $('callLob').addEventListener('pointerdown',e=>{
 });
 const clearInp = () => { inp.lob=null; inp.passLob=inp.footHold=false; inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = inp.dashNew = false; };
 const keys = {};
+addEventListener('blur', () => { keys.KeyI = keys.KeyQ = false; });
 function pressPass() {
   inp.b2Down = true;
   // Remember the chord even when both keys are released within one frame.

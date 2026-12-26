@@ -2,45 +2,21 @@
 import asyncio
 from math import degrees
 from play import G
+from hand_surface import HAND_SURFACE
+
 CHAIN=r"""([id,sign])=>{
  const g=__g,I=g.inp,t=+(id>=100),team=g.roster[t],j=team.findIndex(p=>p.num===id%100);
  const old=g.roster[0][2],p=team[j],dt=1/60,sid=p.sid,a=p.A.an;
  const moves=[];let last=null,prev=null,release=false,shot='',n=0,peak=0,wrist=0,mean=0,chest=0,arm=0,samples=0;
- const prior=new Float32Array(8),nearest=[0,0,0];
+ const prior=new Float32Array(8);
  let roll=0,contacts=0,gap=0,depth=0,faceDepth=0,faceGap=0;
- // The ball may clear every vertex but still intersect the interior of
- // a triangle. Test both index buffers, which share the skinned vertices.
- const T=g.THREE,origin=new T.Vector3(),point=new T.Vector3(),tri=new T.Triangle();
- const hands=p.A.S.hand.map(({surface})=>{
-   const indices=new Map(surface.map((key,i)=>[key,i*3]));
-   const meshes=[a.b.c.geo0,a.b.c.geo1].map(geo=>{
-     const faces=[],idx=geo.index.array;
-     for(let i=0;i<idx.length;i+=3){
-       const x=indices.get(idx[i]),y=indices.get(idx[i+1]),z=indices.get(idx[i+2]);
-       if(x!=null && y!=null && z!=null)faces.push(x,y,z);
-     }
-     if(!faces.length)throw Error('missing hand faces');
-     return faces;
-   });
-   return {meshes,offsets:new Float64Array(3*surface.length)};
- });
+ """ + HAND_SURFACE + r"""
  function measureHand(h){
-   const {meshes,offsets}=hands[h];
-   const separation=p.A.handContact(h,nearest,offsets)-.12;
+   const {separation,near,far}=fingerDistance(h);
    gap=Math.max(gap,separation);
    depth=Math.max(depth,-separation);
-   for(const faces of meshes){
-     let best=Infinity;
-     for(let i=0;i<faces.length;i+=3){
-       tri.a.fromArray(offsets,faces[i]);
-       tri.b.fromArray(offsets,faces[i+1]);
-       tri.c.fromArray(offsets,faces[i+2]);
-       best=Math.min(best,tri.closestPointToPoint(origin,point).lengthSq());
-     }
-     const d=Math.sqrt(best)-.12;
-     faceDepth=Math.max(faceDepth,-d);
-     faceGap=Math.max(faceGap,d);
-   }
+   faceDepth=Math.max(faceDepth,-near);
+   faceGap=Math.max(faceGap,far);
    contacts++;
  }
  const orig=Math.random;let rnd=id+514;

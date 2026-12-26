@@ -7,6 +7,32 @@ from play import G
 LAND = r"""([sid, kind])=>{
  const g=__g;
  let wasAir=false,age=-1,last,hipDelta=null;
+ // Check the final skin matrices independently from ankle and toe height.
+ // Include both feet, even the trailing shoe which is not bearing weight.
+ const body=g.roster[+(sid>=100)].find(p=>p.num===sid%100).A.body;
+ const {position,skinIndex,skinWeight}=body.c.geo0.attributes;
+ const pos=position.array,J=skinIndex.array,W=skinWeight.array,shoes=[[],[]];
+ for(let i=0;i<position.count;i++){
+   const bone=J[i*4];
+   if(bone===16||bone===17)shoes[0].push(i);
+   if(bone===20||bone===21)shoes[1].push(i);
+ }
+ function lowest(h){
+   const M=body.sk.data;
+   let height=Infinity;
+   for(const i of shoes[h]){
+     let y=0,w=0;
+     for(let j=i*4;j<i*4+4;j++){
+       if(!W[j])continue;
+       const m=16*J[j];
+       y+=W[j]*(pos[i*3]*M[m+1]+pos[i*3+1]*M[m+5]+pos[i*3+2]*M[m+9]+M[m+13]);
+       w+=W[j];
+     }
+     height=Math.min(height,y/w);
+   }
+   return height;
+ }
+ let sole=Infinity,contact=Infinity;
  let touch=Infinity,plant=0,slip=0,shock=0,knee=0,low=0,peak=0;
  const mark=drill(g,sid,kind,p=>{
    const a=p.A.an,{c,D,P}=a.b;
@@ -24,7 +50,10 @@ LAND = r"""([sid, kind])=>{
    for(let h=0;h<2;h++){
      const i=h?63:51,F=a.feet[h];
      const gap=Math.min(P[i+1]-c.toeY,P[i-2]-c.ankleY);
+     const shoe=lowest(h);
+     sole=Math.min(sole,shoe);
      const down=F.lock && gap<.019;
+     if(down && shoe<.019)contact=Math.min(contact,age);
      low=Math.min(low,gap);
      const prev=last?.feet[h];
      if(down){
@@ -41,7 +70,7 @@ LAND = r"""([sid, kind])=>{
    peak=Math.max(peak,a.landing?.load||0);
    last=sample;age++;
  });
- return {release:mark.release,age,touch,plant,slip,shock,knee,low,peak};
+ return {release:mark.release,age,touch,plant,slip,shock,knee,low,peak,sole,contact};
 }"""
 
 # Exercise both a single impact and a deeper, sustained contact.
@@ -152,13 +181,24 @@ async def main():
                 r=await game.ev(LAND,[sid,kind])
                 results.append(r)
                 # Regression bounds for the 60 Hz sample, not medical limits.
-                if not (r['release']>=0 and r['age']>8 and r['touch']<=3 and
+                if not (r['release']>=0 and r['age']>8 and r['touch']<=2 and
+                        r['sole']>-.0001 and r['contact']<=2 and
                         r['plant'] and r['slip']<.014 and r['low']>-.002 and
                         r['shock']<.038 and r['knee']<.29 and r['peak']>.04):
                     errors.append((sid,kind,r))
             print(kind,'max ticks to plant',max(r['touch'] for r in results),
+                  'lowest shoe (mm)',round(min(r['sole'] for r in results)*1000,3),
                   'max planted slip (mm)',round(max(r['slip'] for r in results)*1000,2),flush=True)
         assert not errors and not game.err,(errors,game.err)
+    # A fresh spin used to land later than the same input after other drills.
+    async with G(port=8641,q='manual&fast&botinput&norender&seed=7',size=(520,330)) as game:
+        await game.ev('()=>{'+drills.read_text()+';window.drill=drill}')
+        spins={sid:await game.ev(LAND,[sid,'spin']) for sid in ids}
+        for sid,r in spins.items():
+            assert r['release']>=0 and r['plant'] and r['touch']<=2 and r['contact']<=2,(sid,r)
+            assert r['sole']>-.0001 and r['shock']<.038 and r['knee']<.29,(sid,r)
+        print('fresh spin, max ticks to contact',max(r['contact'] for r in spins.values()))
+        assert not game.err,game.err
 
 if __name__=='__main__':
     asyncio.run(main())

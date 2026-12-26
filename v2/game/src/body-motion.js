@@ -107,6 +107,9 @@ export function finishLeg(body,h,state,dt,track) {
   qmul(D,thigh,t,12,D,thigh);qmul(D,shin,t,12,D,shin);
   child(body,hip+1);child(body,hip+2);
   joint(D,hip+2,hip+1,ankle,state.ankle,dt,13);
+  // Include the ordinary joint update in the toe's approach budget.
+  const prev=state.toe;
+  state.toePitch=prev[4] ? 2*Math.atan2(prev[0]*Math.sign(prev[3]),Math.abs(prev[3])) : null;
   joint(D,hip+3,hip+2,toe,state.toe,dt,10);
   child(body,hip+3);
   // A moving foot must clear the court all the way to the toe. Use
@@ -374,9 +377,15 @@ function settleLanding(anim,dt){
       const i=(h?B.RFoot:B.LFoot)*3,F=anim.feet[h];
       const height=Math.min(P[i+1]-c.ankleY,P[i+4]-c.toeY)/k;
       const tagged=h?anim.a.c1:anim.a.c0;
-      if(F.st || !F.track || height>(tagged ? .13 : .063))continue;
+      if(F.st || !F.track)continue;
+      // P is still the preceding pose. Anticipate one 60 Hz sample of
+      // descent from the filtered ankle velocity, never a rising foot.
+      const descent=clamp(-(F.track[4]??0)/k,0,.043);
+      if(height>(tagged ? .13 : .063+descent))continue;
       const lead=((P[i]-P[0])*l.x+(P[i+2]-P[2])*l.z)/k;
-      const score=(tagged ? .11 : 0)+clamp(lead,-.35,.35)*.07-height;
+      // A predicted reach must not steal support from the closer foot.
+      const priority=tagged ? .11 : height<=.063 ? 0 : -.06;
+      const score=priority+clamp(lead,-.35,.35)*.07-height+descent*.5;
       if(score>best){best=score;choice=h;}
     }
     if(choice>=0){
