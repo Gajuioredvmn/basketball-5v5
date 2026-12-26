@@ -1,4 +1,4 @@
-import {kitGap} from './court-contact.js';
+import {kitGap,spaceRebounds} from './court-contact.js';
 import {courtRatio,nextScale} from './display.js';
 import {absorbContact,braceLeg} from './body-motion.js';
 import {celebration, nextCelebration, signAt, POSE_COUNT} from './expression-motion.js';
@@ -3439,6 +3439,7 @@ function updatePlayers(dt) {
   S.helpRot=[null,null];
   if(assignment)S.helpRot[1-hh.team]=assignment;
   bodyLang(dt); for (const p of players) think(p, dt, ch);
+  spaceRebounds(players);
   for(const p of players)if(p.A){
     const A=p.A;
     (A.beforeContact??=new Float32Array(66)).set(A.body.P.subarray(0,66));

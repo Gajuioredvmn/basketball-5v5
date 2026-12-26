@@ -55,7 +55,11 @@ function check(a,b,parts,out,sign){
 }
 export function kitGap(a,b,out,nx,nz){
   out.nx=nx;out.nz=nz;out.pen=0;
-  out.cuff=a.an.act?.handleMove || b.an.act?.handleMove ? .052*Math.max(a.k,b.k) : 0;
+  // Cloth keeps moving during ordinary strides, too. Each thigh needs
+  // room for the hanging side panel even outside a named action.
+  const gathering=a.an.act?.gw && b.an.act?.gw;
+  const cutting=a.an.act?.handleMove || b.an.act?.handleMove;
+  out.cuff=(gathering?.062:cutting?.052:.042)*Math.max(a.k,b.k);
   check(a,b,kit,out,1);
   check(a,b,limbs,out,1);
   check(b,a,limbs,out,-1);
@@ -100,4 +104,36 @@ export function yieldArm(actor,h,dt){
   v[0]+=f*x;v[1]+=f*y;v[2]+=f*z;
   const l=Math.hypot(...v);
   if(l>.001)actor.armIK(h,arm[w]+v[0],arm[w+1]+v[1],arm[w+2]+v[2],Math.min(1,l/.018));
+}
+
+// Two rebounders can reach for one ball, but the animation's steering
+// targets must stay on their respective sides of the contest. Project
+// only the shared approach axis and retain tangential travel and height.
+export function spaceRebounds(players){
+  for(let i=0;i<players.length;i++){
+    const a=players[i];
+    if(a.action!=='rebound' || a.hidden || !a.A)continue;
+    const A=a.A.an.act;
+    if(!A || a.A.an.f>=A.key || A.tgt?.x==null)continue;
+    for(let j=i+1;j<players.length;j++){
+      const b=players[j];
+      if(b.action!=='rebound' || b.hidden || !b.A)continue;
+      const B=b.A.an.act;
+      if(!B || b.A.an.f>=B.key || B.tgt?.x==null)continue;
+      const u=A.tgt,v=B.tgt;
+      const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z,d=Math.hypot(dx,dz);
+      const x=d>.001?dx/d:1,z=d>.001?dz/d:0;
+      const gap=.395*(a.A.k+b.A.k);
+      const along=x*(v.x-u.x)+z*(v.z-u.z),side=z*(v.x-u.x)-x*(v.z-u.z);
+      if(Math.abs(side)>=gap || along>=gap)continue;
+      const missing=Math.sqrt(gap*gap-side*side)-along;
+      if(missing<=0)continue;
+      // Prefer the player already closer to the grab frame. Adjust the
+      // body destinations, leaving the common hand target on the ball.
+      const ta=Math.max(0,A.key-a.A.an.f),tb=Math.max(0,B.key-b.A.an.f);
+      const share=.22+.56*ta/(ta+tb+.00001);
+      u.x-=x*missing*share;u.z-=z*missing*share;
+      v.x+=x*missing*(1-share);v.z+=z*missing*(1-share);
+    }
+  }
 }

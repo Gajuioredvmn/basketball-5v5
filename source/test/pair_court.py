@@ -140,6 +140,9 @@ window.live=N=>{
 }"""
 async def main():
     live=sys.argv[1:2]==['live']
+    # Seed player setup as well as controller input. Appearance and the
+    # initial animation phase are chosen before the manual tick starts.
+    os.environ.setdefault('INIT', '''{let n=612;Math.random=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)}''')
     async with G(port=8777 if live else 8778,q=('auto&' if live else '')+'manual&fast&pr=1&norender&botinput&seed=7',size=(720,336)) as game:
         await game.ev(JS,probe())
         rows=[]
