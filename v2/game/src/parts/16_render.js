@@ -32,7 +32,7 @@ function updateCamera(dt) {
   const goal = jumpGoal();
   // 球從觀眾席前方飛過時，只調整看台貼圖，球、網和球員保留原本的細節。
   const finish = goal || CIN.p || S.phase === 'replay' || ball.state === 'shot' ||
-    ball.holder?.action === 'shoot' || ball.holder?.action === 'dunk';
+    ball.holder?.action === 'shoot' || ball.holder?.action === 'dunk' || ball.holder?.action === 'layup';
   CAM.crowdFade = lerp(CAM.crowdFade || 0, finish ? 1 : 0, 1 - Math.exp(-dt * (finish ? 4.6 : 2.8)));
   if (cineCam()) return; if (boothTime()) { boothCam(dt); S.boothOn = true; return; } if (S.boothOn) { S.boothOn = false; stage.blur(0); } if ((!goal || goal.age > .74) && (CU.p || CU.q.length) && cuCam(dt)) return;
   const ph = S.phase, cut = CAM.cut; CAM.cut = false; const ease = r => cut ? 1 : 1 - Math.exp(-dt * r);
@@ -70,11 +70,10 @@ function updateCamera(dt) {
     camera.lookAt(camLook); setFov(CAM.tw, camera.position.distanceTo(camLook), seg === 1 ? 2.6 : 6.2); CAM.yaw = 0; CAM.cut = true; return; }
   if (ph === 'replay' && S.replay) { const R = S.replay, s = R.side, b = ball.pos, w = R.who && R.who.A ? R.who.A.body.sk.data : null, near = R.kind !== 'jump'; if (R.cp) _cp.set(R.cp[0], R.cp[1], R.cp[2]); if (near && R.base) { if (!R.cp) _cp.set(s * (HX + 1.5), 1.5, 4.4); _cl.set(lerp(b.x, s * BASKET_X, 0.35), clamp(b.y * 0.7 + 0.3, 1.2, 2.6), b.z * 0.6); setFov(6.2, 6, 3.4); } else if (near) { if (!R.cp) _cp.set(s * (BASKET_X - 5.4), 1.3, 7.2); _cl.set(lerp(b.x, s * BASKET_X, 0.45), clamp(b.y * 0.62 + 0.4, 1.2, 2.5), b.z * 0.5); setFov(6.8, 8, 3.7); } else { if (!R.cp) _cp.set(s * 3.0, 2.1, 9.6); _cl.set(lerp(b.x, s * BASKET_X, 0.3), clamp(b.y * 0.6 + 0.3, 1.3, 3.0), b.z * 0.7); setFov(9.5, 11, 4.8); } const first = R.t < 0.02 || cut; camera.position.copy(_cp); if (first) camLook.copy(_cl); else camLook.lerp(_cl, 1 - Math.exp(-dt * 7)); camera.lookAt(camLook); return; }
   const h = ball.holder, bx = h ? h.pos.x : ball.pos.x, bz = h ? h.pos.z : ball.pos.z, live = ['live', 'dead', 'inbound'].includes(ph); let tx = bx, tz = bz * 0.35, w = 15.8;
-  if (ph === 'ft' && S.ft) { tx = basketX(S.ft.team) * 0.74; tz = 0.2; w = 12.5; } else if (ph === 'tipoff') { tx = 0; tz = 0; w = 10.2; } else if (ph === 'contestD') { tx = lerp(bx, BASKET_X, 0.5); tz = 0; w = 12.5; } else if (ph === 'practice') { tx = lerp(bx, BASKET_X, 0.45); w = 14.5; }
+  if (ph === 'ft' && S.ft) { tx = basketX(S.ft.team) * 0.74; tz = 0.2; w = 12.5; } else if (ph === 'tipoff') { tx = 0; tz = 0; w = 10.2; } else if (ph === 'contestD') { tx = lerp(bx, BASKET_X, 0.5); tz = 0; w = 12.5; } else if (ph === 'practice') { tx = lerp(bx, basketX(0), 0.45); w = 14.5; }
   else if (live) {
     const at = S.poss >= 0 ? S.attack[S.poss] : 0, shot = ball.state === 'shot' || (ball.state === 'loose' && ball.missed);
     if (shot && ball.shot) { const b = basketX(ball.shot.team); tx = lerp(bx, b * 0.74, 0.62); w = 13.4; } else if (S.fc && at) { tx = lerp(bx, at * 7.9, 0.62); w = h && distB(h) < 5.4 ? 13.0 : 15.0; } else if (at) { CAM.lead = lerp(CAM.lead, clamp((h ? h.vel.x : 0) * 0.75, -4, 4), ease(1.6)); tx = bx + at * 1.6 + CAM.lead; w = 17.0; } else tx = bx;
-    const dk = players.find(p => p.action === 'dunk' || p.action === 'hang'); if (dk) { tx = basketX(dk.team) * 0.86; w = 10.6; tz = 0; }
   }
   if (live || ph === 'practice') w += clamp(((ball.shot && ball.state === 'shot' ? ball.shot.shooter.pos.z : bz) - 4.2) * 0.5, 0, 1.5); // 近側底角拉遠一點，腳不會被切掉
   // 起手時留住射手和籃框。出手後依剩餘距離推近，底角球也要算縱深。
@@ -82,9 +81,26 @@ function updateCamera(dt) {
   const gather = inPlay && h?.action === 'shoot' && h.shotKind === 'jump';
   const fly = ball.state === 'shot' && !ball.missed && ball.shot;
   const jump = inPlay && !h && ball.shot?.kind === 'jump' && (fly || ball.missed) && (ph !== 'practice' || !S.pr.ret);
-  const focus = goal || gather || jump;
+  // 上籃和扣籃從最後兩步開始推近。跟身體到離手，接著留住球、框和網。
+  const attack = inPlay && h && (h.action==='layup' || h.action==='dunk' || h.appr);
+  const closeFlight = inPlay && fly && !h && (fly.kind==='layup' || fly.kind==='dunk');
+  const hang = !h && !goal && live && players.find(p=>p.action==='hang');
+  const inside = attack || closeFlight || hang;
+  const focus = goal || gather || jump || inside;
+  const soloHandle = ph==='practice' && h && !S.tut && !focus && !h.post &&
+    (h.mv?.A.stationary || (h.drib && inp.mag<.3 && speedOf(h)<1.25));
   const up = fly ? ball.pos.y + Math.max(0, ball.vel.y) ** 2 / (2 * 9.81) : ball.pos.y;
-  if (focus) {
+  if (inside && !goal) {
+    const basket = basketX(attack ? h.team : closeFlight ? fly.team : hang.team);
+    const d = hyp(bx-basket,bz);
+    const lead = attack ? .4 : .68;
+    tx = lerp(bx,basket,lead);
+    tz = bz*(1-lead);
+    w = (ph==='practice'?9.65:10.45) + .84*Math.max(0,d-2.3) + .46*Math.max(0,bz-1.4);
+    CAM.lead = 0;
+  } else if (soloHandle) {
+    tx = bx; tz = bz; w = 8.2;
+  } else if (focus) {
     const basket = goal ? goal.side * BASKET_X : basketX(gather ? h.team : ball.shot.team);
     const distance = goal ? 0 : hyp(bx - basket, bz);
     const near = 1 - smooth(.55, 6.5, distance);
@@ -95,13 +111,14 @@ function updateCamera(dt) {
     tz = goal ? 0 : bz * (1 - lead);
     w = 10.1 + 4.8 * (1 - near) + Math.max(0, distance - 8) * 1.35;
     if (rebound) w = Math.max(w, 12.6);
+    if (gather && h.act?.fadeAway) w -= .85;
     if (gather) w += clamp((bz - 4.2) * .7, 0, 2.3);
     CAM.lead = 0;
   } else {
     const lim = Math.max(2, HX - w * .40);
     tx = clamp(tx, -lim, lim);
   }
-  const follow = focus && !gather;
+  const follow = focus && !gather && !attack;
   CAM.x = lerp(CAM.x, tx, ease(follow ? 5.4 : w < 11 ? 4 : 2.5));
   CAM.z = lerp(CAM.z, clamp(tz, -2.4, 2.2), ease(follow ? 4 : 2));
   CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : w < 11 ? 3.4 : 1.5));
@@ -109,7 +126,7 @@ function updateCamera(dt) {
   if (fly && ball.vel.y > 0) CAM.apex = up;
   const height = fly || (ball.missed && ball.pos.y > 3.6) ? clamp((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
   CAM.up = lerp(CAM.up || 0, height, ease(fly ? 3.6 : 1.8));
-  const lift = goal ? .48 : gather ? .43 : jump ? .68 + clamp((up-3.65)*.38, 0, 1.1) : 0;
+  const lift = goal ? .48 : inside ? .09 : soloHandle ? -.53 : gather ? .43 : jump ? .68 + clamp((up-3.65)*.38, 0, 1.1) : 0;
   CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
   const Y = 7.9, Zc = 19.8, px = CAM.x * 0.74, zoomY = smooth(16, 10, CAM.w); _cp.set(px, Y - zoomY * 2.2, Zc - zoomY * 1.4); _cl.set(CAM.x, 0.95 + CAM.lift + zoomY * 0.85 + CAM.up * clamp(0.44 - ball.pos.z * 0.035, 0.18, 0.7), CAM.z - 0.15 + zoomY * 0.1); camera.position.copy(_cp); camLook.copy(_cl); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; } camera.lookAt(_cl); setFov(CAM.w + CAM.up * 0.9, _cp.distanceTo(_cl), 6.9 * (CAM.w + CAM.up * 1.3) / 17); CAM.yaw = Math.atan2(_cp.x - _cl.x, _cp.z - _cl.z);
 }
@@ -127,10 +144,14 @@ function spinBall(dt) {
 // 所以每秒 60 格也看得到「壓在地上」那一下。換手類的招式和起跑的頭幾拍（BSH.pw）壓得特別扁，球在飛的時候沿著前進方向拉長，像子彈。
 // d＝畫面上的形變：對稱矩陣的六個數（xx yy zz xy xz yz）＋球心往下移多少（壓扁時球底要貼著地板）
 const BSH = { k: 0, kv: 0, pw: 0, pt: 9, d: new Float32Array([1, 1, 1, 0, 0, 0, 0]), t: new Float32Array(7) }, _bm = new THREE.Matrix4();
-const squashOf = (v, pw) => clamp(0.024 * v + 0.2 * pw, 0, 0.46);   // 往下的速度（公尺／秒）與這一拍的力道 → 壓扁幾成
+const squashOf = (v, pw) => clamp(.008 * v + .046 * pw, 0, .135);   // 往下的速度（公尺／秒）與這一拍的力道 → 壓扁幾成
 function ballSquash(v, pw = 0) { const a = squashOf(v, pw); if (a > BSH.k) { BSH.k = a; BSH.kv = 0; BSH.hit = true; } }
 function ballShape(dt) {
   const b = ball, T = BSH.t, held = b.state === 'held' && b.holder && b.holder.A, bl = held ? b.holder.A.bl : null, drib = bl && bl.m === 'drib' && bl.fly, R = BALL_R;
+  // 收球和長幀跳過彈地時，不把上一拍的壓縮帶到手上。
+  if ((held && !drib) || b.pos.y > R+.38) {
+    BSH.hit=false; BSH.k=BSH.kv=0;
+  }
   // 彈簧：週期約 0.17 秒，回彈過頭兩成多
   if (BSH.hit) BSH.hit = false;   // 剛落地的這一格畫最扁的樣子，下一格才開始回彈
   else { const w = 38, z = 0.4, n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n; for (let i = 0; i < n; i++) { BSH.kv += (-w * w * BSH.k - 2 * z * w * BSH.kv) * h; BSH.k += BSH.kv * h; } if (Math.abs(BSH.k) < 0.002 && Math.abs(BSH.kv) < 0.05) BSH.k = BSH.kv = 0; }
@@ -140,7 +161,7 @@ function ballShape(dt) {
   let pre = 0; if ((drib || free) && vy < -2.5 && y > R) { const t = (y - R) / -vy; if (t < 0.024) pre = squashOf(-vy, drib ? BSH.pw : 0) * smooth(0.024, 0.003, t); }
   const sq = Math.max(BSH.k, pre); let s = 1, nx = 0, ny = 1, nz = 0, off = 0;
   if (sq > 0.012 || BSH.k < -0.012) { s = 1 - (sq > 0.012 ? sq : BSH.k); if (s < 1 && y - R < 0.2) off = (R * s - y) * clamp(sq / 0.08, 0, 1) * smooth(0.2, 0.02, y - R); }
-  else if (drib && sp > 1) { const st = (clamp((sp - 6) * 0.03, 0, 0.12) + 0.26 * BSH.pw) * smooth(0, 0.04, BSH.pt) * (bl.up ? smooth(0.015, 0.07, bl.T ?? 1) : 1); s = 1 + st; nx = vx / sp; ny = vy / sp; nz = vz / sp; }
+  else if (drib && sp > 1) { const st = (clamp((sp - 6) * .009, 0, .036) + .024 * BSH.pw) * smooth(0, 0.04, BSH.pt) * (bl.up ? smooth(0.015, 0.07, bl.T ?? 1) : 1); s = 1 + st; nx = vx / sp; ny = vy / sp; nz = vz / sp; }
   const q = 1 / Math.sqrt(s), e = s - q; T[0] = q + e * nx * nx; T[1] = q + e * ny * ny; T[2] = q + e * nz * nz; T[3] = e * nx * ny; T[4] = e * nx * nz; T[5] = e * ny * nz; T[6] = Math.min(0, off);
   const D = BSH.d, f = sq > 0.012 && T[1] < D[1] ? 1 : 1 - Math.exp(-dt / 0.008); for (let i = 0; i < 7; i++) D[i] += (T[i] - D[i]) * f;   // 壓下去是立刻的，其他變化稍微平滑（換方向時不會跳一下）
 }

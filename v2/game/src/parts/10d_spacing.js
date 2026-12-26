@@ -123,7 +123,25 @@ function dribbleRead(p, nd, cd, d) {
   if (kind !== 'stepback') p.plan = { k: 'drive', t: 1.3, sp: true };
 }
 
-// Predict where two teammates will meet before the overlap happens.
+// 過半場時原本退到最後的防守者若立刻折返追拖後的對位，會迎面
+// 撞進持球人和主防者。先守罰球線內側，等隊友退回或對位跟上。
+function transitionSafety(p,h) {
+  const t=p.team;
+  if(!h || h.team===t || !S.fc || S.trans?.team!==h.team || S.poss!==h.team ||
+     S.defense[t]!=='man' || guardOf(h)===p || p.closeT>0 || p.rimT>0 ||
+     p.dkeyT>1.4 || S.helpRot?.[t] || S.lowMan?.p===p || h.passTo)return null;
+  const man=manOf(p), d=distB(h), depth=distB(p,h.team);
+  if(!man || d<7 || depth>d-1.8 || distB(man)<d+2 ||
+     S.screen[h.team]?.screener===man)return null;
+  for(const q of teams[t]){
+    if(q===p || !solid(q) || downed(q))continue;
+    const r=distB(q,h.team);
+    if(r<depth || (r===depth && q.idx<p.idx))return null;
+  }
+  const w=toWorld(h.team,3.4,clamp(.38*h.pos.z+.18*man.pos.z,-2,2));
+  return {x:w.x,z:w.z,spd:1,sprint:depth>5,face:h};
+}
+
 // 回防時持球人和側翼會一起跑過中線。即使落點分開，沿直線追人也會
 // 暫時擠在一起。先往自己負責的側翼斜跑，再轉回原路線，不改變跑速。
 function wingRecovery(p,h,g) {
@@ -133,11 +151,40 @@ function wingRecovery(p,h,g) {
   const help=S.helpRot?.[t];
   if(help?.helper===p || help?.rot===p)return;
   const x=p.pos.x-h.pos.x,z=p.pos.z-h.pos.z;
-  if(x*x+z*z>20 || distB(h)<6)return;
+  const depth=distB(h);
+  if(x*x+z*z>20 || depth<5)return;
   const man=manOf(p);
   if(!man || man===S.screen[h.team]?.screener)return;
   const side=Math.sign(man.pos.z-h.pos.z);
-  const width=side*(man.pos.z-h.pos.z),offset=side*z;
+  const retreat=S.trans?.team===h.team;
+
+  // On the sideline the ball can run into a stationary off-ball defender.
+  // The formation target is already clear, but braking for that target
+  // leaves him beside the primary. Follow his assignment out of the lane.
+  if(S.fc && !retreat && !h.passTo && !p.rimT && S.lowMan?.p!==p &&
+     Math.abs(h.pos.z)>3.25 && x*x+z*z<14){
+    const mx=man.pos.x-h.pos.x,mz=man.pos.z-h.pos.z,d=hyp(mx,mz);
+    const nx=mx/(d||1),nz=mz/(d||1),along=x*nx+z*nz;
+    const ahead=along+.29*((p.vel.x-h.vel.x)*nx+(p.vel.z-h.vel.z)*nz);
+    const room=Math.min(3.24,d-.80);
+    const weight=smooth(3.25,4.8,Math.abs(h.pos.z))*smooth(5,5.9,depth)*
+      smooth(3,4.2,d)*smooth(.2,1.2,along)*smooth(3.7,2.8,hyp(x,z))*
+      smooth(room+.15,room-.58,Math.min(along,ahead));
+    const gap=hyp(mx-x,mz-z);
+    if(weight>.01 && gap>.78){
+      const speed=hyp(g.vx,g.vz);
+      const stride=Math.max(speed,Math.min(4.4,(gap-.52)*3.9));
+      const a=weight*smooth(.78,1.24,gap);
+      g.vx=lerp(g.vx,(mx-x)*stride/gap,a);
+      g.vz=lerp(g.vz,(mz-z)*stride/gap,a);
+      g.hl=lerp(g.hl||.24,.14,a);
+      g.tx=g.tz=null;
+      return;
+    }
+  }
+  if(depth<6)return;
+  // 用半步後的跑位判斷對手是否正往底角拉開。
+  const width=side*(man.pos.z-h.pos.z)+(retreat ? clamp((man.vel.z-h.vel.z)*side*.28,0,1.2) : 0),offset=side*z;
   if(width<3 || offset<-.7 || offset>3.2)return;
   // 保留退守籃下的最後一人，及正在繞開碰撞的急煞。
   const speed=hyp(g.vx,g.vz);
@@ -147,10 +194,18 @@ function wingRecovery(p,h,g) {
     smooth(4.45,2.7,hyp(x,z))*smooth(6,8.5,distB(h));
   const extra=(speed*.86-g.vz*side)*need;
   if(extra<.04)return;
-  const vz=g.vz+side*extra, scale=speed/hyp(g.vx,vz);
+  const vz=g.vz+side*extra;
+  if(retreat){
+    // 分配既有跑速給側向，避免再正規化把要跨出去的半步吃掉。
+    g.vx=Math.sign(g.vx)*Math.sqrt(Math.max(0,speed*speed-vz*vz));
+    g.vz=vz;g.tx=g.tz=null;
+    return;
+  }
+  const scale=speed/hyp(g.vx,vz);
   g.vx*=scale;g.vz=vz*scale;g.tx=g.tz=null;
 }
 
+// Predict where two teammates will meet before the overlap happens.
 // The caller supplies desired velocity. Movement still goes through the
 // normal acceleration, braking and foot-placement system.
 function yieldLane(p,g) {

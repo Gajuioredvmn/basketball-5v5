@@ -76,22 +76,51 @@ export function articulate(anim,dt){
   }
 }
 
+// Delays are measured from the last cue, in seconds. A new cue starts
+// from the actual pose, even if a gesture was interrupted midway through.
+function gestureBlend(t,i,closing,littleFirst){
+  if(i===12)return smooth(closing?0:.049,closing?.10:.205,t);
+  if(i<4){
+    // On release clear the thumb before unfolding the index. On closing
+    // let the distal thumb settle across already flexed fingers.
+    const delay=(closing?.058:0)+(i===3?.024:0);
+    return smooth(delay,delay+(closing?.132:.103),t);
+  }
+  const d=(i-4)%4;
+  const lead=closing && littleFirst?3-d:d;
+  const delay=(closing?0:.037)+lead*.023+(i>=8?.024:0);
+  return smooth(delay,delay+.122,t);
+}
+
 // Free hands form a relaxed cascade. The leading bend is at the knuckle,
 // with lag at the second joint and progressively more closure on the ulnar side.
 export function shapeHand(actor,h,dt){
   const b=actor.body,an=actor.an,explicit=actor.fp[h];
   const gesture=actor.hands?.[h];
-  let name=explicit || gesture || (actor.rw[h]>.4?'open':'relax');
+  const name=explicit || gesture || (actor.rw[h]>.4?'open':'relax');
   if(!b.c.build?.parts){
     b.setFingers(h,name,1-Math.pow(.5,dt/.045));return;
   }
   const t=an.handClock||0,seed=(an.handSeed||0)+h*4.28;
   const side=h?-1:1;
   const speed=Math.min(1,Math.hypot(an.sim.vx,an.sim.vz)/5);
-  const pose=b.fp[h], old=actor.handPrevious ||= new Float32Array(13);
-  old.set(pose.subarray(0,13));
+  const pose=b.fp[h];
+  const hands=actor.gestureState ||= [];
+  const state=hands[h] ||= {from:new Float32Array(16),old:new Float32Array(16),age:0};
+  const old=state.old;
+  old.set(pose);
   const grip=actor.last[h][6]>.15 || actor.hook?.[h] || actor.rim;
   const free=!grip && !explicit && (!gesture||gesture==='relax') && actor.rw[h]<.25;
+  const tracked=grip || explicit==='ball';
+  const timed=!tracked && !explicit && (gesture || actor.rw[h]<.25);
+  if(!timed)state.name=null;
+  else if(state.name!==name){
+    state.from.set(pose);
+    state.age=state.name==null && free?.3:0;
+    state.name=name;
+    state.littleFirst=Math.sin(seed+1.7*t)>.28;
+  }
+  state.age+=dt;
   b.setFingers(h,name,1);
   if(free){
     const e=(h?12:8)*3, P=b.P;
@@ -107,21 +136,52 @@ export function shapeHand(actor,h,dt){
       pose[8+i]=(.27+.067*i+1.22*curl+.024*Math.sin(seed+i+t*2.3))*(1-.31*raised);
     }
     pose[12]=.036+.016*Math.sin(t*1.6+seed)+.017*raised;
+    // Mild, asynchronous tightening of the two outer fingers as the
+    // hand swings. The thumb keeps its own opposition rhythm.
+    const outer=smooth(.38,1,Math.sin(t*2.11+seed));
+    pose[6]+=.061*outer;pose[7]+=.137*outer;
+    pose[10]+=.079*outer;pose[11]+=.174*outer;
   }else if(name==='open'&&!grip){
     for(let i=0;i<4;i++){
       const u=.05+.03*Math.sin(t*4.2+seed-i*.33);
       pose[4+i]+=(1+i*.38)*u;pose[8+i]+=(1+i*.24)*u;
     }
-    pose[12]+=.012*Math.sin(t*3.3+seed);
+    if(gesture && !explicit && actor.rw[h]<.25){
+      // Spread and adduction are independent of flexion. A flat palm
+      // can gather all four fingers, then fan out in two pairs.
+      const gather=smooth(-.38,.78,Math.sin(4.36*t+seed));
+      pose[12]=.17-.166*gather;
+      pose[1]+=.42*smooth(-.41,.82,Math.sin(4.36*t+seed-.56));
+      pose[2]+=.12*gather;
+      pose[3]+=.19*gather;
+    }else pose[12]+=.012*Math.sin(t*3.3+seed);
   }
-  const tracked=grip || explicit==='ball';
-  for(let i=0;i<13;i++){
-    const lag=tracked?.045:i<4?.056:i<8?.031+.006*(i-4):i<12?.047+.006*(i-8):.041;
-    pose[i]=old[i]+(pose[i]-old[i])*(1-Math.pow(.5,dt/lag));
+  const scale=.92+.12*Math.sin(seed);
+  const cue=timed && state.age<.27*scale;
+  // Avoid an extra frame-dependent filter on a cue.
+  if(cue){
+    const a=state.from;
+    const closing=pose[4]+pose[5]+pose[6]+pose[7]>a[4]+a[5]+a[6]+a[7];
+    for(let i=0;i<13;i++){
+      const w=gestureBlend(state.age/scale,i,closing,state.littleFirst);
+      pose[i]=a[i]+(pose[i]-a[i])*w;
+    }
+    // Clear the path of the curling fingertips before the thumb crosses.
+    const arc=smooth(.26,1.1,Math.abs(a[4]-pose[4])+Math.abs(a[5]-pose[5]));
+    pose[1]-=.32*arc*Math.sin(Math.PI*clamp(state.age/(.21*scale)));
+  }else{
+    for(let i=0;i<13;i++){
+      const lag=tracked?.045:i<4?.056:i<8?.031+.006*(i-4):i<12?.047+.006*(i-8):.041;
+      pose[i]=old[i]+(pose[i]-old[i])*(1-Math.pow(.5,dt/lag));
+    }
   }
-  // Independent finger fan, converging again on a closed grasp.
+  // Limit independent splay to extended fingers. Paired adduction keeps
+  // ring and little fingers together while the middle/index pair opens.
+  const split=name==='open' && timed ? .105*smooth(.22,1,Math.sin(5.2*t+seed)) : 0;
   for(let i=0;i<3;i++){
-    const f=tracked?0:.022*Math.sin(2.3*t+seed+side*i)*clamp(1-pose[4+i]);
-    pose[13+i]+=(f-pose[13+i])*(1-Math.exp(-30*dt));
+    const d=i===0?0:i+1;
+    const wobble=.022*Math.sin(2.3*t+seed+side*i);
+    const fan=tracked?0:(wobble+(i?split:0))*clamp(1-pose[4+d])*clamp(pose[12]/.04);
+    pose[13+i]=old[13+i]+(fan-old[13+i])*(1-Math.exp(-30*dt));
   }
 }

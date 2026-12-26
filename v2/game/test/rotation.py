@@ -2,7 +2,7 @@
 
 rotation.py [次數=16] [種子=1]   環境變數 ROOT（要測的版本）
 看被放掉的人接到球的時候、接到後 0.3 秒，最近的防守者離他多遠；有沒有兩個人一起撲過去；之後那一投被干擾到什麼程度。
-外圍的人接到球 0.3 秒後，防守者離他超過 2.6 公尺的不能超過三成；也不能常常兩個人撲同一個。
+外圍的人接到球 0.3 秒後，防守者離他超過 2.6 公尺的不能超過三成；也不能常常兩個人撲同一個（他接到球就往籃下切、離框 4 公尺內的不算，那時籃下的人本來就該過來）。
 """
 import asyncio
 import statistics
@@ -38,7 +38,7 @@ RUN = r"""([seed])=>{ let s=seed*7919+1;Math.random=()=>{s=(s+0x6D2B79F5)|0;let 
  const near=()=>{const v=def.map(q=>D(q,M)),k=v.indexOf(Math.min(...v));return {d:r2(v[k]),k,n2:v.filter(x=>x<2).length};};
  o.air=r2((t0-rel)/60); o.c0=near(); let shot=null;
  for(let i=1;i<=150;i++){ T(); if(!shot&&g.ball.state==='shot'&&g.ball.shot&&g.ball.shot.shooter===M){const n=near();shot={t:r2(i/60),cd:n.d,k:M.shotKind||'',d:r2(Math.hypot(bx-M.pos.x,M.pos.z))};}
-   if(i===18)o.c3=near(); if(i===36)o.c6=near(); if(S.phase!=='live'&&!shot)break; if(shot&&(S.score[1]!==sc0||g.ball.holder||S.phase!=='live'))break; }
+   if(i===18)o.c3=near(); if(i===36){o.c6=near();o.r6=r2(Math.hypot(bx-M.pos.x,M.pos.z));} if(S.phase!=='live'&&!shot)break; if(shot&&(S.score[1]!==sc0||g.ball.holder||S.phase!=='live'))break; }
  if(shot){shot.made=S.score[1]>sc0;o.shot=shot;}
  return o; }"""
 
@@ -49,9 +49,9 @@ async def main():
         await g.ev("()=>{const g=__g,S=g.S;for(let i=0;i<900&&S.phase!=='live';i++){if(S.phase==='intro')S.introT=99;g.tick(1);}return S.phase}")
         rows = [await g.ev(RUN, [seed * 100 + k]) for k in range(n)]
         K = [r for r in rows if r['out'] == 'pass']; md = lambda a: statistics.median(a) if a else -1
-        c3 = [r['c3']['d'] for r in K if r.get('c3')]; two = sum(r['c6']['n2'] >= 2 for r in K if r.get('c6')); sh = [r['shot'] for r in K if r.get('shot')]
+        c3 = [r['c3']['d'] for r in K if r.get('c3')]; two = sum(r['c6']['n2'] >= 2 and r['r6'] > 4 for r in K if r.get('c6')); sh = [r['shot'] for r in K if r.get('shot')]
         print(f"切入 {n} 次｜分給被放掉的人 {len(K)}（其他 { {o: sum(r['out'] == o for r in rows) for o in sorted(set(r['out'] for r in rows) - {'pass'})} }）｜補防的人離他 {md([r['dHelp'] for r in K]):.1f}m、球飛 {md([r['air'] for r in K]):.2f} 秒"
-              f"｜接到時最近的防守者 {md([r['c0']['d'] for r in K]):.1f}m、0.3 秒後 {md(c3):.1f}m（>2.6m {sum(x > 2.6 for x in c3)}/{len(c3)}）、是別的隊友來頂的 {sum(r['c3']['k'] != r['helper'] for r in K if r.get('c3'))}｜0.6 秒後兩個人都在他 2m 內 {two}"
+              f"｜接到時最近的防守者 {md([r['c0']['d'] for r in K]):.1f}m、0.3 秒後 {md(c3):.1f}m（>2.6m {sum(x > 2.6 for x in c3)}/{len(c3)}）、是別的隊友來頂的 {sum(r['c3']['k'] != r['helper'] for r in K if r.get('c3'))}｜0.6 秒後他還在外圍、兩個人都在他 2m 內 {two}"
               f"｜直接出手 {len(sh)}：防守者 {md([s['cd'] for s in sh]):.1f}m、進 {sum(s['made'] for s in sh)}")
         for r in rows[:6]: print('   ', r)
         assert not g.err and len(K) >= n * 0.5 and sum(x > 2.6 for x in c3) <= 0.3 * len(c3), f'分球之後沒人頂：{sum(x > 2.6 for x in c3)}/{len(c3)} 次接到 0.3 秒後防守者還在 2.6 公尺外'

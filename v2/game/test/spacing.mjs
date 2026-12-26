@@ -18,9 +18,9 @@ const teams = [0,1].map(team => Array.from({length:5}, (_,idx) => ({
 })));
 const S = {phase:'live',fc:true,screen:[],defense:['man','man']};
 const ball = {};
-const {yieldLane,helpAssignment,cutTarget,canCut,driveOutlet} = runInNewContext(source+'\n;({yieldLane,helpAssignment,cutTarget,canCut,driveOutlet})', {
+const {yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety} = runInNewContext(source+'\n;({yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety})', {
   teams, S, ball, basketX, distB, hyp, smooth, clamp, HZ:7.62,
-  lerp:(a,b,t)=>a+(b-a)*t, toWorld:(t,u,z)=>({z}),
+  lerp:(a,b,t)=>a+(b-a)*t, toWorld:(t,u,z)=>({x:basketX(t)-(t?-1:1)*u,z}),
   guardOf:p=>S.dmap && p.team===1?teams[0][S.dmap.indexOf(p.idx)]:teams[1-p.team][p.idx],
   manOf:p=>teams[1-p.team][S.dmap && p.team===0?S.dmap[p.idx]:p.idx],
   solid:()=>true, downed:p=>p.down,
@@ -166,6 +166,69 @@ for (const team of [0,1]) {
     place(q,2,4);
     assert.equal(route(def[0]).tz,3.9*side);
   }
-  S.fc=true;S.trans=null;
+  S.fc=true;
+  // After a loose-ball recovery the primary meets the dribbler. The
+  // deepest defender sees a trailing assignment on the other side.
+  const last=def[3], trailer=atk[3];
+  for(const side of [-1,1]){
+    for(const q of def)place(q,13,2*q.idx-4);
+    place(h,12.4,side,4);
+    place(last,6.1,-1.4*side);
+    place(trailer,15,1.9*side);
+    const spot=transitionSafety(last,h);
+    assert(spot && spot.face===h && (spot.x-h.pos.x)*s>6);
+    assert.equal(transitionSafety(def[0],h),null);
+    const released=()=>assert.equal(transitionSafety(last,h),null);
+    h.passTo=trailer;released();h.passTo=null;
+    S.helpRot=[];S.helpRot[1-team]={helper:def[2]};released();S.helpRot=null;
+    S.screen[team]={screener:trailer};released();S.screen[team]=null;
+    S.defense[1-team]='zone';released();S.defense[1-team]='man';
+    if(team===1){
+      S.dmap=[3,1,2,0,4]; // A switch put the deepest player on the ball.
+      released();
+      S.dmap=null;
+    }
+    place(trailer,12.7,side);released();
+    place(trailer,15,side);place(def[4],5,0);released();
+    place(def[4],13,4);place(h,6.5,side);released();
+
+    // A wing opening toward the corner has not yet reached three metres
+    // of separation. Anticipate the run without increasing sprint speed.
+    place(h,13,0,4);
+    S.fc=false;
+    place(wing,9,2.9*side,4,4*side);
+    place(def[2],11,.3*side,4,.1*side);
+    const run=()=>{
+      const g={vx:5*s,vz:2*side,tx:wing.pos.x,tz:wing.pos.z};
+      yieldLane(def[2],g);
+      return g;
+    };
+    const g=run();
+    assert(g.vz*side>3.6 && g.vx*s>0 && Math.abs(hyp(g.vx,g.vz)-Math.sqrt(29))<1e-6);
+    wing.vel.z=-4*side;
+    assert.equal(run().vz,2*side);
+    S.fc=true;
+  }
+  S.trans=null;
+  // Two sideline recoveries. Slow shuffles and a stale arrival flag both
+  // used to leave an extra defender standing in front of the dribbler.
+  for(const side of [-1,1]){
+    for(const p of def)place(p,13,2*p.idx-4);
+    const q=def[2];
+    for(const [hx,hz,qx,qz,wx,wz] of [[9.1,7.1,8.4,4.9,7.1,3.6],[9.7,5.6,7.9,4.7,6,4.1]]){
+      place(h,12.725-hx,side*hz);
+      place(q,12.725-qx,side*qz);
+      place(wing,12.725-wx,side*wz);
+      const g=steer(q);
+      assert(g.vx*s<0 && g.vz*side<0 && hyp(g.vx,g.vz)>2.5);
+      assert(hyp(g.vx,g.vz)<=4.401);
+      const stay=()=>assert.equal(hyp(steer(q).vx,steer(q).vz),0);
+      S.lowMan={p:q};stay();S.lowMan=null;
+      S.screen[team]={screener:wing};stay();S.screen[team]=null;
+      S.helpRot=[];S.helpRot[1-team]={helper:q};stay();S.helpRot=null;
+      h.passTo=wing;stay();h.passTo=null;
+      q.user=true;stay();q.user=false;
+    }
+  }
 }
 console.log('Spacing and help rotations passed at both baskets');

@@ -1,3 +1,4 @@
+import {absorbContact,braceLeg} from './body-motion.js';
 import {celebration, nextCelebration, signAt, POSE_COUNT} from './expression-motion.js';
 import * as THREE from 'three';
 import { Net } from './net.js';

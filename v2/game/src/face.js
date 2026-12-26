@@ -42,6 +42,61 @@ export const FACE_UV = `
   vec4 sampledDiffuseColor = texture2D(map, fUv); diffuseColor *= sampledDiffuseColor;`;
 // 上色後：眼皮、睫毛、口腔、牙齒、舌頭、皺紋
 export const FACE_PAINT = `
+  #ifdef ATELIER
+  // Grafted heads use their original atlas and landmark space. Filter the
+  // close-up shading out before the arena camera can resolve individual texels.
+  vec2 du=dFdx(fUv), dv=dFdy(fUv);
+  float mm=max(footprint.x,footprint.y)/fs;
+  if (fOn && vCl<.12 && mm<.0048 && uInk<.5) {
+    vec2 p=vBP.xy;
+    float closeUp=(1.-smoothstep(.0012,.0048,mm))*smoothstep(.024,.069,vBP.z/fs)*(1.-vJoin);
+    vec3 coarse=textureGrad(map,fUv,du*5.0,dv*5.0).rgb;
+    vec3 albedo=diffuseColor.rgb;
+    vec3 relief=clamp(albedo-coarse,-.28*albedo,.23*albedo);
+    albedo+=.60*relief;
+    float skin=smoothstep(.055,.20,albedo.r)*(1.-fEye);
+    vec2 cheek=(vec2(abs(p.x-uF[4].x),p.y)-uF[9].xy)/(fs*vec2(.024,.019));
+    vec2 nose=(p-vec2(uF[4].x,uF[8].z))/(fs*vec2(.013,.023));
+    float flush=exp(-dot(cheek,cheek)), tip=exp(-dot(nose,nose));
+    // Stable fine pigment in skin space. No screen-space grain on moving faces.
+    vec2 cell=floor((p+vec2(.32,-.23)*vBP.z)*(814./fs));
+    vec3 h=fract(cell.xyx*vec3(.1031,.11369,.13787));
+    h+=dot(h,h.yzx+19.19);
+    float micro=(fract((h.x+h.y)*h.z)-.5)*(1.-smoothstep(.00044,.0012,mm));
+    albedo*=1.+skin*(vec3(.058,-.065,-.051)*(flush+.63*tip)+.063*micro);
+    float gloss=mix(mk.g,.69-.138*tip-.053*flush+.124*micro,.64*skin);
+    // Track the iris through the same gaze displacement as the source UVs.
+    bool leftEye=p.x>.5*(uF[1].x+uF[2].x);
+    vec4 eye=leftEye?uF[1]:uF[2];
+    vec2 local=(p-eye.xy)/fs;
+    float x=local.x*fs/eye.z;
+    if (abs(x)<1.15 && abs(local.y)<.012) {
+      vec2 lid=(leftEye?uF[3].xy:uF[3].zw)/fs;
+      float arch=pow(max(0.,1.-x*x),.55);
+      float y=local.y-eye.w*local.x;
+      float w=pow(max(0.,1.-x*x),1.4)*(1.-smoothstep(.55,1.25,abs(y)/max(lid.x,lid.y)));
+      vec2 iris=local-uF[10].xy/fs-uE[3].xy*vec2(.004,.0022)*w;
+      float radius=clamp(uF[10].z/fs,.0048,.0065);
+      float d=length(iris), aa=max(mm*.65,.00028);
+      float opened=1.-smoothstep(.16,.86,leftEye?uE[0].x:uE[0].y);
+      float top=lid.x*arch-y, bottom=y+lid.y*arch;
+      float wet=smoothstep(-aa,aa,min(top,bottom))*opened*(1.-fLid)*arch;
+      float dark=1.-smoothstep(radius-aa,radius+aa,d);
+      float pupil=1.-smoothstep(.0023-aa,.0023+aa,d);
+      float rim=1.-smoothstep(.0,aa+.00067,abs(d-radius+.00032));
+      vec3 hue=vec3(.064,.030,.014)*(.77-.36*clamp(iris.y/radius,-1.,1.));
+      vec3 cornea=mix(albedo*vec3(.96,1.07,1.12),mix(hue,vec3(.006,.004,.003),pupil),dark*.74);
+      cornea*=(1.-.48*rim)*(1.-.33*exp(-max(top,0.)*580.));
+      vec2 shine=(iris-vec2(.00155,.00124))/vec2(1.,.78);
+      cornea+=vec3(.71,.77,.80)*exp(-dot(shine,shine)/(.00000080+aa*aa))*(1.-smoothstep(.0006,.002,mm));
+      albedo=mix(albedo,cornea,wet);
+      albedo*=1.-.26*arch*exp(-top*top/.0000012)*opened;
+      gloss=mix(gloss,.39,wet);
+    }
+    diffuseColor.rgb=mix(diffuseColor.rgb,albedo,closeUp);
+    mk.g=mix(mk.g,gloss,closeUp);
+  }
+  #endif
   if (fOn) { vec3 P = vBP; diffuseColor.rgb = mix(diffuseColor.rgb, uLid, fLid * .94); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.018, .011, .010), clamp(fLash, 0., 1.) * .88);
     float dx = P.x - uF[4].x, u = dx / uF[4].z, ym = uF[4].y + uF[4].w * u * u + uF[5].w * dx, sh = 1.;
     if (abs(u) < 1.03 && abs(P.y - ym) < .02 * fs) { float pr = sqrt(max(0., 1. - u * u)), H = (uE[2].x * .27 * .098 + (uE[4].x * .0062 + uE[4].y * .0070) * fs) * pr, S = (ym - P.y) / (.0076 * fs) + .5, m = (S - .5) * (.0076 * fs + H) / max(H, 1e-5);

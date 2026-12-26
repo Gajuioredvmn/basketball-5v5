@@ -1,6 +1,10 @@
+import {fitNeck} from './neck.js';
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
 import { resolve } from './seams.js';
 import { Fabric } from './fabric.js';
+import {FPOSE, fittedPoses, fingerSpread} from './hand-poses.js';
+export {FPOSE};
+import {fitHands} from './hand-rig.js';
 import { extendFlanks } from './skin-contact.js';
 import { PORTRAIT } from './portrait.js';
 import { fitAthlete } from './proportions.js';
@@ -149,6 +153,15 @@ export async function loadChar(base, n, get) {
   const at = { position: new THREE.BufferAttribute(new Int16Array(dv(m.n, 8, sec('pos'))), 4), normal: new THREE.BufferAttribute(new Int8Array(dv(m.n, 4, sec('nor'))), 4, true), uv: new THREE.BufferAttribute(new Uint16Array(dv(m.n, 4, sec('uv'))), 2, true), skinIndex: new THREE.BufferAttribute(new Uint8Array(dv(m.n, 4, sec('jnt'))), 4), skinWeight: new THREE.BufferAttribute(new Uint8Array(dv(m.n, 4, sec('wgt'))), 4, true) };
   const pf = new Float32Array(m.n * 3), ps = at.position.array; for (let i = 0; i < m.n; i++) { pf[i*3] = ps[i*4] / 14000; pf[i*3+1] = ps[i*4+1] / 14000; pf[i*3+2] = ps[i*4+2] / 14000; } at.position = new THREE.BufferAttribute(pf, 3);
   const nf = new Int8Array(at.normal.array), q8 = new Uint8Array(m.n * 4); at.normal = new THREE.BufferAttribute(nf, 4, true); if (m.cl) for (let i = 0; i < m.n; i++) { q8[i*4] = nf[i*4+3] > 110 ? 255 : nf[i*4+3] > 20 ? 192 : 128; q8[i*4+2] = Math.max(0, Math.min(255, ps[i*4+3])); } at.aCl = new THREE.BufferAttribute(q8, 4, true);   // 頂點是不是球衣布料（1＝布料、0.75＝邊界穿過這附近，照貼圖畫、0.5＝不是、0＝沒標）
+  let replaceHands;
+  if(m.atelier){
+    q8.set(new Uint8Array(dv(m.n, 4, sec('kit'))));
+    if(m.parts)extendFlanks(at,m.H);
+    at.aDrape = new THREE.BufferAttribute(new Uint8Array(dv(m.n,4,sec('sway'))),4,true);
+    at.aPattern=new THREE.BufferAttribute(new Int16Array(dv(m.n,8,sec('ref'))),4);
+    fitNeck(m,at);
+    replaceHands=fitHands(m,at);
+  }
   const J0 = at.skinIndex.array.slice(), W0 = at.skinWeight.array.slice(), jp0 = new Float32Array(m.jp.flat()); let skinV = -1; const t0_ = performance.now(); if (!m.atelier && SH.on) { const t = new Uint8Array(m.t0 * 4); MD.decodeIndexBuffer(t, m.t0, 4, sec('i0')); skinV = reskin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, new Uint32Array(t.buffer), m.H / 1.9, m.cl ? nf : null, SH.dbg ? (at.aDbg = new THREE.BufferAttribute(new Float32Array(m.n * 3), 3)).array : null, q8, sleeves[n]); if (globalThis.__shlog) globalThis.__shlog.push(n + ' ' + (performance.now() - t0_).toFixed(1) + 'ms'); } if (!m.atelier && m.cl && SH.col !== false) collarSkin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, m.H / 1.9, nf);   // J0、W0：原本的權重（算碰撞外形、裁西裝用）
   if (m.atelier) {
     // Shoulder helpers affect deformation. The collision hull belongs to the parent arm.
@@ -156,20 +169,18 @@ export async function loadChar(base, n, get) {
       if (J0[i]===50 || (J0[i]>=44 && J0[i]<47)) J0[i]=B.LArm;
       if (J0[i]===51 || (J0[i]>=47 && J0[i]<50)) J0[i]=B.RArm;
     }
-    q8.set(new Uint8Array(dv(m.n, 4, sec('kit'))));
-    if(m.parts)extendFlanks(at,m.H);
-    at.aDrape = new THREE.BufferAttribute(new Uint8Array(dv(m.n,4,sec('sway'))),4,true);
   } else if (sleeves[n]) at.aDrape = new THREE.BufferAttribute(fitKit(n, pf, jp0, m.H / 1.9, m.hemY, nf, q8), 4, true);
-  const geo = (k, c) => { const t = new Uint8Array(c * 4); MD.decodeIndexBuffer(t, c, 4, sec(k)); const g = new THREE.BufferGeometry(); for (const a in at) g.setAttribute(a, at[a]); const u = new Uint32Array(t.buffer); g.setIndex(new THREE.BufferAttribute(m.n < 65536 ? new Uint16Array(u) : u, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3); return g; };
+  const geo = (k, c) => { const t = new Uint8Array(c * 4); MD.decodeIndexBuffer(t, c, 4, sec(k)); const g = new THREE.BufferGeometry(); for (const a in at) g.setAttribute(a, at[a]); const raw=new Uint32Array(t.buffer), u=replaceHands?replaceHands(raw):raw; g.setIndex(new THREE.BufferAttribute(m.n < 65536 ? new Uint16Array(u) : u, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3); return g; };
   const tex = (img, srgb) => { const t = new THREE.Texture(img); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; if (img.close) img.close(); }; return t; };   // 上傳到顯示卡後就把原圖釋放，省記憶體
   const off = new Float32Array(m.off.flat()), Ai = new Float32Array(NX * 4); m.bind.forEach((q, i) => { Ai[i*4] = -q[0]; Ai[i*4+1] = -q[1]; Ai[i*4+2] = -q[2]; Ai[i*4+3] = q[3]; });
   // 保留貼圖、臉部定位點和球衣滾邊的原始座標。
-  const build = m.atelier ? {base:new Float32Array(m.base.flat()), headScale:m.headScale,
+  const build = m.atelier ? {hands:!!replaceHands,base:new Float32Array(m.base.flat()), headScale:m.headScale,
     parts:m.parts, tint:new THREE.Color().setRGB(...m.tint.map(v=>v/255), THREE.SRGBColorSpace)} : sleeves[n] ? fitAthlete(n, m.H, pf, jp0, off, Ai, J0, W0, at.skinIndex.array) : null;
-  if (build) at.aPattern = new THREE.BufferAttribute(m.atelier ? new Int16Array(dv(m.n,8,sec('ref'))) : ps,4);
+  if (build && !m.atelier) at.aPattern = new THREE.BufferAttribute(ps,4);
   const leg = Math.hypot(off[B.LLeg*3], off[B.LLeg*3+1], off[B.LLeg*3+2]) + Math.hypot(off[B.LFoot*3], off[B.LFoot*3+1], off[B.LFoot*3+2]);
   // 鞋底高度：腳踝、腳尖關節離地
-  const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV*2] / 65535, uvA[skinV*2+1] / 65535], jp: jp0, geo0: geo('i0', m.t0), geo1: geo('i1', m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY, tris: [m.t0 / 3, m.t1 / 3] };
+  const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV*2] / 65535, uvA[skinV*2+1] / 65535], jp: jp0, geo0: geo('i0', m.t0), geo1: geo('i1', m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY };
+  c.tris=[c.geo0.index.count/3,c.geo1.index.count/3];
   c.ankleY = c.jp[B.LFoot*3+1]; c.toeY = c.jp[B.LToe*3+1];
   c.cl0 = new Float32Array(4); for (let s = 0; s < 2; s++) { const cl = s ? B.RShoulder : B.LShoulder, x = jp0[(cl+1)*3] - jp0[cl*3], y = jp0[(cl+1)*3+1] - jp0[cl*3+1], z = jp0[(cl+1)*3+2] - jp0[cl*3+2], l = Math.hypot(x, y, z) || 1; c.cl0[s*2] = Math.asin(y / l); c.cl0[s*2+1] = Math.asin(z / l); }   // 原始姿勢時鎖骨的上提角、前引角
   c.sh = new Float32Array(10); for (let s = 0; s < 2; s++) { qmulinv(T, 0, Ai, (s ? B.RShoulder : B.LShoulder) * 4, Ai, (s ? B.RArm : B.LArm) * 4); c.sh[s*5+4] = swingTwist(T, 0, T8); c.sh.set(T8.subarray(0, 4), s * 5); }   // 原始姿勢時上臂相對鎖骨的擺動與扭轉
@@ -179,6 +190,7 @@ export async function loadChar(base, n, get) {
 const VP = `#include <common>
 #ifdef ATELIER
 attribute vec3 aFabric;
+varying vec3 vNeck;
 attribute vec3 aContact;
 #endif
 #ifdef KIT
@@ -192,6 +204,7 @@ attribute vec4 aDrape; attribute vec4 aCl; varying float vCl; varying float vPit
 const FP = `#include <common>
 #ifdef ATELIER
 uniform vec3 uBodyTint;
+varying vec3 vNeck;
 #endif
 varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec4 uTone; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
@@ -213,11 +226,20 @@ export function charMaterial(c, o = {}) {
   }
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     // 臉的打光用「圓順的頭」的法線：貼圖本身已經有五官的明暗，低面數網格上的小凹凸和法線貼圖再打一次光，臉會髒、嘴邊多出一圈紋路。眉毛上面一點到下巴、臉的正面才套用，往耳朵、髮際淡出
-    const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
+    const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${c.build?.parts?".36":SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
     s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT + '\nvarying vec3 vJaw;' : '')).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FSM).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.w;
       vBend = 0.;
       vLift = 0.;
       #ifdef ATELIER
+        // Both UV islands share the same rest-space band below the jaw.
+        vec3 ref=position*(2.14/uJer.x);
+        // The stitch flag shares a channel with the nail tint. Separate
+        // these before interpolation, including the higher cuts under hair.
+        vNeck=vec3(ref.yz,0.);
+        if(ref.y>1.74 && aCl.x<.4){
+          vNeck.z=aCl.y;
+          vPit=0.;
+        }
         // Project the left and right clavicles into the rib cage frame.
         // A shrug fills in the hollow even with the elbow still down.
         if(aCl.x>.12 && aCl.x<.4 && position.y>uJer.x*.66) {
@@ -276,10 +298,12 @@ export function charMaterial(c, o = {}) {
               transformed+=chest[1].xyz*(sizeK*ease);
               q.y+=ease;
             }
-            float bridge=smoothstep(.065,.125,x)*(1.-smoothstep(.188,.303,x))*
+            // A hand-raised shoulder can pass below the chin. Exclude
+            // cranial vertices even when the head turns into this box.
+            float bridge=(1.-smoothstep(1.79,1.843,position.y/sizeK))*smoothstep(.065,.125,x)*(1.-smoothstep(.188,.303,x))*
               smoothstep(1.689+.016*lift,1.768+.018*lift,q.y)*
               (1.-smoothstep(1.878,1.958,q.y))*(1.-smoothstep(.087,.165,abs(q.z+.045)));
-            float ridge=1.791+.058*lift-.012*smoothstep(.16,.264,x);
+            float ridge=1.815+.046*lift-.012*smoothstep(.16,.264,x);
             float delta=.71*(ridge-q.y);
             transformed+=chest[1].xyz*(sizeK*bridge*delta);
           }
@@ -303,10 +327,15 @@ export function charMaterial(c, o = {}) {
       vec4 mk=texture2D(uMask,vMapUv);
       float aa=max(.038,fwidth(vPit)*.6);
       float clo=step(.65,vCl), pr=1.-smoothstep(.5-aa,.5+aa,vPit);
+      // Blend in physical space per fragment. A vertex-only gradient
+      // follows the diagonal edges of the low-poly triangles below the jaw.
+      float vJoin=max(vNeck.z,smoothstep(1.74,1.835,vNeck.x)*
+        (1.-smoothstep(1.862,1.92,vNeck.x+.017*smoothstep(.035,.077,vNeck.y))));
       vec3 footprint = fwidth(vBP);
       if(vCl>.12) {
         diffuseColor.rgb = (vCl<.4 ? uBodyTint : vec3(.91))*vSd;
         if(vCl<.4) {
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.74,.63),.22*vPit);
           // Warmth over joints, clavicle ridge, crease beneath the jaw.
           vec3 p=vec3(abs(vBP.x),vBP.y,vBP.z)*(2.14/uJer.x);
           float elbow=exp(-170.*dot(p-vec3(.357,1.416,-.068),p-vec3(.357,1.416,-.068)));
@@ -359,11 +388,13 @@ export function charMaterial(c, o = {}) {
           mk.g=.85;
         }
       }else{
-        float nape=smoothstep(1.79,1.83,vBP.y*2.14/uJer.x);
-        vec3 tone=mix(uBodyTint,uBodyTint*vec3(.845,.822,.808),nape);
-        diffuseColor.rgb=mix(diffuseColor.rgb,tone,vPit);
-        mk.g=mix(mk.g,.76,nape*vPit);
         diffuseColor.rgb=mix(vec3(.85),diffuseColor.rgb,vSd);
+      }
+      if(vCl<.4 && vJoin>0.) {
+        float jaw=smoothstep(-.048,.043,vNeck.y)*smoothstep(1.78,1.88,vNeck.x);
+        vec3 tone=uBodyTint*vec3(.843,.811,.792)*(1.-.18*jaw);
+        diffuseColor.rgb=mix(diffuseColor.rgb,tone,vJoin);
+        mk.g=mix(mk.g,.815,vJoin);
       }
       #else
       vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // 整片都是布料的地方不受貼圖接縫影響
@@ -398,14 +429,21 @@ export function charMaterial(c, o = {}) {
      ${o.legs ? 'if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));' : ''}${fu ? FACE_PAINT : ''}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       reflectedLight.indirectDiffuse *= 1. + .50 * vArm * (1. - clo);
       #ifdef ATELIER
-      if (vCl>.12 && vCl<.4) {
+      if (vCl<.4 && (vCl>.12 || vJoin>0.)) {
         // Soft fill on the shadow side of the arm. Keep the direct
         // lighting and the Meshy face atlas independent of the fill.
         float shade=1.-smoothstep(.09,.59,dot(reflectedLight.directDiffuse,vec3(.27,.57,.16)));
-        reflectedLight.indirectDiffuse += diffuseColor.rgb *
+        float fill=vCl>.12?1.:vJoin;
+        reflectedLight.indirectDiffuse += fill*diffuseColor.rgb *
           (vArm*vec3(.039,.031,.028)+shade*vec3(.031,.019,.015));
-        reflectedLight.directSpecular*=.63;
-        reflectedLight.indirectSpecular*=.74;
+        reflectedLight.directSpecular*=1.-.37*fill;
+        reflectedLight.indirectSpecular*=1.-.26*fill;
+      }
+      if(vCl<.12 && vFw>0.) {
+        // Suppress one-pixel Fresnel streaks along the jaw and nostrils.
+        float edge=vFw*(1.-smoothstep(.015,.36,abs(dot(normal,geometryViewDir))));
+        reflectedLight.indirectSpecular*=1.-.94*edge;
+        reflectedLight.directSpecular*=1.-.93*edge;
       }
       #endif`).replace('#include <opaque_fragment>', `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;
@@ -416,7 +454,7 @@ export function charMaterial(c, o = {}) {
         // retain this normal when its triangles briefly turn edge-on.
         normal=normalize(vNormal)*(vCl<.4?1.:faceDirection);
       }
-      else normal=normalize(mix(normal,normalize(vNormal)*faceDirection,max(vPit,1.-vSd)));
+      else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
       #else
       if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));
       #endif`).replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`); };
@@ -425,10 +463,6 @@ export function charMaterial(c, o = {}) {
 // ---------- 骨架（直接寫骨頭矩陣貼圖） ----------
 class Skel { constructor() { this.data = new Float32Array(16 * 16 * 4); this.boneTexture = new THREE.DataTexture(this.data, 16, 16, THREE.RGBAFormat, THREE.FloatType); this.boneTexture.needsUpdate = true; this.bones = []; this.boneInverses = []; } update() {} computeBoneTexture() {} dispose() {} }
 const I4 = new THREE.Matrix4();
-export const FPOSE = {  // 手指姿勢：[拇指1xyz, 拇指2z, 四指根節彎, 四指中節彎, 張開]
-  relax: { th: [.05, .10, .10], t2: .15, c1: [.22, .28, .34, .40], c2: [.25, .32, .38, .45], sp: .02 }, open: { th: [0, -.15, 0], t2: 0, c1: [-.02, 0, 0, .02], c2: [.05, .05, .05, .08], sp: .10 },
-  ball: { th: [.10, -.30, .15], t2: .15, c1: [.12, .10, .12, .16], c2: [.22, .22, .24, .28], sp: .17 }, fist: { th: [.5, .5, .5], t2: .7, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 }, point: { th: [.45, .4, .5], t2: .6, c1: [.02, 1.3, 1.35, 1.4], c2: [.06, 1.55, 1.6, 1.6], sp: 0 }, three: { th: [.5, .5, .5], t2: .7, c1: [1.2, .02, 0, .02], c2: [1.4, .06, .05, .08], sp: .1 }, ok: { th: [.55, .30, .35], t2: .35, c1: [.70, .06, .02, .04], c2: [.95, .10, .08, .10], sp: .12 }, thumb: { th: [-.55, -.55, -.35], t2: -.1, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 }, flick: { th: [.1, .1, .1], t2: .2, c1: [.55, .5, .55, .6], c2: [.35, .35, .4, .45], sp: .05 },
-  two: { th: [.5, .5, .5], t2: .7, c1: [0, 0, 1.35, 1.4], c2: [.04, .04, 1.6, 1.6], sp: .13 }, four: { th: [.5, .55, .5], t2: .8, c1: [0, 0, 0, .02], c2: [.05, .05, .05, .08], sp: .09 }, horns: { th: [.5, .5, .5], t2: .7, c1: [0, 1.35, 1.35, .02], c2: [.05, 1.55, 1.6, .06], sp: .06 }, phone: { th: [-.45, -.55, -.3], t2: -.05, c1: [1.25, 1.3, 1.35, .05], c2: [1.5, 1.55, 1.6, .08], sp: .10 }, pinch: { th: [.42, .30, .25], t2: .35, c1: [.72, .62, .68, .75], c2: [.62, .55, .6, .65], sp: .02 }, hook: { th: [.15, .12, .15], t2: .3, c1: [.62, .66, .70, .74], c2: [.95, 1.0, 1.0, 1.0], sp: .02 }, beak: { th: [.35, .55, .25], t2: .25, c1: [.55, .55, .58, .62], c2: [.18, .18, .2, .22], sp: 0 }, grip: { th: [.30, .30, .25], t2: .45, c1: [1.12, 1.16, 1.16, 1.12], c2: [1.55, 1.6, 1.6, 1.55], sp: .03 }, clasp: { th: [.1, .2, .1], t2: .3, c1: [.75, .8, .85, .9], c2: [.55, .6, .6, .65], sp: .08 } };
 export class Body {
   constructor(c, mat) {
     this.c = c; this.L = new Float32Array(NB * 4); for (let i = 0; i < NB; i++) this.L[i*4+3] = 1; this.root = new Float32Array(3); this.D = new Float32Array(NX * 4); this.P = new Float32Array(NX * 3); this.sk = new Skel(); this.tw = [0, 0];
@@ -465,7 +499,7 @@ export class Body {
     a.needsUpdate=true;
   }
   lod(k) { this.m0.visible = k === 0; this.m1.visible = k === 1; if (this.hair) this.hair.lod(k); }
-  setFingers(h, name, t) { const p = FPOSE[name], a = this.fp[h], v = [...p.th, p.t2, ...p.c1, ...p.c2, p.sp]; for (let i = 0; i < 13; i++) a[i] += (v[i] - a[i]) * t; }
+  setFingers(h, name, t) { const p = FPOSE[name], a = this.fp[h], v = this.c.build?.hands ? fittedPoses[name] : [...p.th, p.t2, ...p.c1, ...p.c2, p.sp]; for (let i = 0; i < 13; i++) a[i] += (v[i] - a[i]) * t; }
   fk(from = 0) { const { L, D, P, root } = this, off = this.c.off; if (from === 0) { D[0] = L[0]; D[1] = L[1]; D[2] = L[2]; D[3] = L[3]; P[0] = root[0]; P[1] = root[1]; P[2] = root[2]; from = 1; }
     for (let k = from; k < NB; k++) { const p = XP[k]; qmul(D, k*4, D, p*4, L, k*4); qrot(T, 0, D, p*4, off[k*3], off[k*3+1], off[k*3+2]); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; } }
   // 肩胛節律（說明見上面 RH）：照上臂的方向補上鎖骨該有的上提、前引；上臂、前臂、手整條跟著肩關節平移，方向不變。在手臂的各種修正（拿球、伸手）之前做，手才會從新的肩膀位置去搆目標
@@ -492,8 +526,11 @@ export class Body {
       qinvmul(T, 0, D, fo*4, D, ha*4); let a = 2 * Math.atan2(T[0], T[3]); if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; qaxis(T, 4, 1, 0, 0, a * .55); qmul(D, tw*4, D, fo*4, T, 4);
       qrot(T, 0, D, fo*4, off[tw*3], off[tw*3+1], off[tw*3+2]); P[tw*3] = P[fo*3] + T[0]; P[tw*3+1] = P[fo*3+1] + T[1]; P[tw*3+2] = P[fo*3+2] + T[2];
       for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) { const k = 24 + h * 10 + i * 2 + j, p = j ? k - 1 : ha;
-        if (i === 0) { if (!j) qexp(T, 4, f[0], f[1] * sg, -f[2] * sg); else qexp(T, 4, 0, f[3] * .8 * sg, -f[3] * .5 * sg); } else if (!j) qexp(T, 4, 0, ((i - 2.2) * f[12] + (i === 2 ? 0 : f[i === 1 ? 13 : 11+i])) * sg, -f[3 + i] * sg); else qexp(T, 4, 0, 0, -f[7 + i] * sg);
-        qmul(D, k*4, D, p*4, T, 4); qrot(T, 0, D, p*4, off[k*3], off[k*3+1], off[k*3+2]); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; } }
+        if (i === 0) { if (!j) qexp(T, 4, f[0], f[1] * sg, -f[2] * sg); else qexp(T, 4, 0, f[3] * .8 * sg, -f[3] * .5 * sg); } else if (!j) qexp(T, 4, 0, fingerSpread(f,i) * sg, -f[3 + i] * sg); else qexp(T, 4, 0, 0, -f[7 + i] * sg);
+        qmul(D, k*4, D, p*4, T, 4);
+        // Roll the first metacarpal over the thenar pad during opposition.
+        const roll=!i && !j && this.c.build?.hands ? smooth(.36,.78,f[0]) : 0;
+        qrot(T, 0, D, p*4, off[k*3], off[k*3+1]-.011*roll, off[k*3+2]+.009*roll); P[k*3] = P[p*3] + T[0]; P[k*3+1] = P[p*3+1] + T[1]; P[k*3+2] = P[p*3+2] + T[2]; } }
     for (let k = 0; k < NX; k++) { qmul(T, 0, D, k*4, Ai, k*4); const x = T[0], y = T[1], z = T[2], w = T[3], x2 = x+x, y2 = y+y, z2 = z+z, xx = x*x2, xy = x*y2, xz = x*z2, yy = y*y2, yz = y*z2, zz = z*z2, wx = w*x2, wy = w*y2, wz = w*z2, o = k * 16, jx = jp[k*3], jy = jp[k*3+1], jz = jp[k*3+2];
       const a = 1-(yy+zz), b = xy+wz, c = xz-wy, d = xy-wz, e = 1-(xx+zz), f = yz+wx, g = xz+wy, h = yz-wx, i = 1-(xx+yy); M[o] = a; M[o+1] = b; M[o+2] = c; M[o+4] = d; M[o+5] = e; M[o+6] = f; M[o+8] = g; M[o+9] = h; M[o+10] = i;
       M[o+12] = P[k*3] - (a*jx + d*jy + g*jz); M[o+13] = P[k*3+1] - (b*jx + e*jy + h*jz); M[o+14] = P[k*3+2] - (c*jx + f*jy + i*jz); M[o+15] = 1; }

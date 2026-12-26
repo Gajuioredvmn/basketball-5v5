@@ -18,7 +18,8 @@ JS=r'''kind=>{
  }
  if(['post','behind','xover','hesi','cross','spin','stepback'].includes(kind)){
    if(kind!=='post'){[I.x,I.z]={behind:[0,1],xover:[1,0],hesi:[0,-1],cross:[.71,.71],stepback:[.71,-.71],spin:[1,0]}[kind];I.mag=1}
-   I.b4Down=true;g.tick(1);I.b4Down=false;
+   if(kind==='post') I.footHold=true;else I.b4Down=true;
+   g.tick(1);I.b4Down=false;
    if(kind==='spin'){for(let i=0;i<6;i++)g.tick(1);I.b4Down=true;g.tick(1);I.b4Down=false}
    for(let i=0;i<135;i++){g.tick(1);if(kind==='post'&&p.A.an.act?.post)return p.A.an.act.name;
     if(kind!=='post'&&kind!=='spin'&&p.action==='move')return p.lastMove;
@@ -36,7 +37,12 @@ JS=r'''kind=>{
    if(i===16){I.b1=false;I.b1Up=true}
    g.tick(1); I.b1Up=I.b4Down=false;
    if(['layup','shoot','dunk'].includes(p.action)){name=p.A.an.act?.name;peak=Math.max(peak,p.A.an.airH||0);clutch||=!!p.clutched;
-    if(p.action==='dunk'&&p.dunk&&p.A.fixU>.4&&p.A.bl.on){let b=p.A.bl;gap=Math.max(gap,Math.min(...[0,1].map(h=>{let [x,y,z]=p.A.palm(h,[]);return Math.hypot(x-b.x,y-b.y,z-b.z)-.12})))}
+    // A wrist-relative palm marker lifts off as the ball rolls onto the fingers.
+    // Measure the actual skin on each required hand, including penetration.
+    if(p.action==='dunk'&&p.dunk&&p.A.fixU>.4&&p.A.bl.on){
+      for(const h of p.dunk.two?[0,1]:[p.dunk.hand])
+        gap=Math.max(gap,Math.abs(p.A.handContact(h,[])-.12));
+    }
    }
    if(p.released)release=true;if(p.action==='hang'){hang=true;break}
  }
@@ -61,7 +67,7 @@ async def main():
                 if kind == 'clutch':
                     assert clutch
                 if kind in ('tom', 'two'):
-                    assert 0 < peak < 1.1 and gap < .05
+                    assert 0 < peak < 1.1 and gap < .012
             elif kind == 'post':
                 assert result == 'poI'
             elif kind == 'xover':

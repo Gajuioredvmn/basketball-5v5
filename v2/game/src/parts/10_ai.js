@@ -168,7 +168,7 @@ function defenseSpot(p) {
     }
   }
   // 防守 3 秒：沒貼人就別一直待在禁區
-  if (!(hurry && helpStay(p)) && p.dkeyT > 1.7 && (inKey(x, z, S.attack[1 - p.team]) || inKey(p.pos.x, p.pos.z, S.attack[1 - p.team]))) { z = (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.6); x = p.pos.x; return { x, z, face: h || null, run: p.dkeyT > 2.2 }; }
+  if (!(hurry && helpStay(p)) && p.dkeyT > 1.4 && (inKey(x, z, S.attack[1 - p.team]) || inKey(p.pos.x, p.pos.z, S.attack[1 - p.team]))) { z = (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.6); x = p.pos.x; return { x, z, face: h || null, run: p.dkeyT > 2.2 }; }
   if ((x - bx) * -s > 15) x = bx - s * 15;
   return { x, z, face: h || null, run: hurry, jog };
 }
@@ -223,10 +223,11 @@ function keyExit(p) {
   const x = p.pos.x, z = p.pos.z, inn = inKey(x, z, s), outX = s * (FT_X - 0.5), lz = clamp(z + p.vel.z * 0.45, -KEY_HALF, KEY_HALF), lx = x + p.vel.x * 0.45, eZ = KEY_HALF + 0.45 - Math.abs(lz), eX = Math.abs(outX - lx) + 0.3; let o = p.d3o;
   if (o && (S.gameT > o.until || (o.q ? !(p.dkeyT > 0) && S.gameT > o.t0 + 0.5 : !inn && hyp(o.x - x, o.z - z) < 0.35))) o = p.d3o = null;
   if (o && o.q) { const q = o.q, dx = x - q.pos.x, dz = z - q.pos.z, d = hyp(dx, dz) || 1; if (d > 3.8 || airborne(q) || (q === ball.holder && guardOf(q) !== p)) o = p.d3o = null; else { o.x = q.pos.x + q.vel.x * 0.3 + dx / d * 1.15; o.z = q.pos.z + q.vel.z * 0.3 + dz / d * 1.15; } }   // 選定了就走到底，不要左右搖擺
-  // 走了 0.35 秒還在原地：有人擋在路上，兩個人頂著原地踏步的話會一直數到三秒。換一個方向
-  if (o && S.gameT - o.ct > 0.35) { if (hyp(x - o.cx, z - o.cz) < 0.25 && !(o.q && hyp(o.x - x, o.z - z) < 0.5)) { p.d3bad = { a: Math.atan2(o.x - x, o.z - z), t: S.gameT }; o = p.d3o = null; } else { o.ct = S.gameT; o.cx = x; o.cz = z; } }
+  // 走了一下還在原地：有人擋在前面（0.35 秒）、或怎麼都走不動（0.75 秒），兩個人頂著原地踏步的話會一直數到三秒。換一個方向。
+  // 前面沒人就多等一下：從站著到走起來本來就要半秒，0.35 秒就換方向的話會一直在起步、哪邊都沒走成
+  if (o && S.gameT - o.ct > (players.some(q => { if (q === p || q === o.q || !q.onCourt || !solid(q)) return false; const ex = q.pos.x - x, ez = q.pos.z - z, l = hyp(ex, ez), m = hyp(o.x - x, o.z - z) || 1; return l < 1 && ex * (o.x - x) + ez * (o.z - z) > 0.4 * l * m; }) ? 0.35 : 0.75)) { if (hyp(x - o.cx, z - o.cz) < 0.25 && !(o.q && hyp(o.x - x, o.z - z) < 0.5)) { p.d3bad = { a: Math.atan2(o.x - x, o.z - z), t: S.gameT }; o = p.d3o = null; } else { o.ct = S.gameT; o.cx = x; o.cz = z; } }
   if (!o) {
-    if (!(p.dkeyT > clamp(2.5 - Math.min(eZ, eX) / 2.3, 0.8, 1.7))) return null;   // 站得越裡面越早開始往外走
+    if (!(p.dkeyT > clamp(2.2 - Math.min(eZ, eX) / 2.1, 0.6, 1.35))) return null;   // 站得越裡面越早開始往外走。從站著到走起來要半秒，方向也不一定一次就對，留一秒半的餘裕
     const side = lz < 0 ? -1 : 1, C = [{ x, z: side * (KEY_HALF + 0.45), d: eZ }, { x, z: -side * (KEY_HALF + 0.45), d: 2 * KEY_HALF + 0.9 - eZ }, { x: outX, z, d: eX }];
     for (const q of teams[1 - p.team]) { if (q === ball.holder && guardOf(q) !== p) continue; /* 不去貼持球的人：那等於包夾 */ const dx = x - q.pos.x - q.vel.x * 0.4, dz = z - q.pos.z - q.vel.z * 0.4, d = hyp(dx, dz) || 1; if (d < 3.4 && !airborne(q)) C.push({ x: q.pos.x + dx / d * 1.15, z: q.pos.z + dz / d * 1.15, d: Math.max(0.1, d - 1.35) + speedOf(q) * 0.25, q }); }
     for (const c of C) {   // 出去的路上一公尺半內站了別人（隊友也算）：這個方向比較不划算；剛剛走不動的方向也是
@@ -235,7 +236,7 @@ function keyExit(p) {
     }
     C.sort((a, b) => a.d - b.d); o = p.d3o = { ...C[0], t0: S.gameT, until: S.gameT + 2.4, ct: S.gameT, cx: x, cz: z };
   }
-  const d = hyp(o.x - x, o.z - z); if (d > 0.2) p._arr = false; return { x: o.x, z: o.z, spd: 1, face: ball.holder || null, out: clamp(d / Math.max(0.3, 2.65 - p.dkeyT) + 0.6, 2.0, 5.2) };
+  const d = hyp(o.x - x, o.z - z); if (d > 0.2) p._arr = false; return { x: o.x, z: o.z, spd: 1, face: ball.holder || null, out: clamp(d / Math.max(0.3, 2.4 - p.dkeyT) + 0.6, 2.6, 5.2) };
 }
 function aiTarget(p, ch) {
   // 正在協防切入的人、或對方起步上籃時負責封的人：先顧球，不去管防守三秒（那是在防持球的人，規則上不算）。
@@ -296,6 +297,9 @@ function aiTarget0(p, ch) {
   }
   // 對方快攻：先退回來再說（10e_rotate.js）。放在撲防後面：球傳給自己防的人就出去撲，籃下換下一個離得最近的人守
   { const tb = transSpot(p); if (tb) return tb; }
+  // 回防結束之後、自己防的人還沒過半場時，最後面的人先在罰球線內側多留一下（10d_spacing.js）
+  const safety=transitionSafety(p,ball.holder);
+  if(safety)return safety;
   let d = defenseSpot(p);
   const fbk = S.trans && S.trans.team !== p.team, sw = p.swAt != null && S.gameT - p.swAt < 2.2;   // sw：剛跟玩家換防（userSwitch）——用跑的去找新的對位，不要在持球人旁邊慢慢滑過去
   const far = hyp(d.x - p.pos.x, d.z - p.pos.z) > (ball.holder && guardOf(ball.holder) === p ? 1.8 : fbk || sw ? 1.5 : 4);
