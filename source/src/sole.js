@@ -60,7 +60,9 @@ export function seatShoe(body,h,foot,lift,dt){
   // partial dot product for the second pass, in the original vertex order.
   const cache=foot.baseHeight?.length===points.length/12 ? foot.baseHeight :
     (foot.baseHeight=new Float64Array(points.length/12));
-  const [a0,a1,a2,a3,b0,b1,b2,b3,t0,t1,t2,t3]=tmp;
+  const a0=tmp[0],a1=tmp[1],a2=tmp[2],a3=tmp[3];
+  const b0=tmp[4],b1=tmp[5],b2=tmp[6],b3=tmp[7];
+  const t0=tmp[8],t1=tmp[9],t2=tmp[10],t3=tmp[11];
   for(let j=0,n=0;j<points.length;j+=12,n++){
     const base=cache[n]=a0*points[j]+a1*points[j+1]+a2*points[j+2]+a3*points[j+3]+
       b0*points[j+4]+b1*points[j+5]+b2*points[j+6]+b3*points[j+7];

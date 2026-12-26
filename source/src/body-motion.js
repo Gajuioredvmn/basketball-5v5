@@ -612,7 +612,10 @@ export function sweepSleeveless(actor,h,held){
         const a=P[s+6]+t[0]-P[j],b=P[s+7]+t[1]-P[j+1],c=P[s+8]+t[2]-P[j+2];
         const i=P[j+3]-P[j],l=P[j+4]-P[j+1],r=P[j+5]-P[j+2];
         const f=clamp((a*i+b*l+c*r)/(i*i+l*l+r*r+1e-9));
-        near=Math.min(near,len3(a-f*i,b-f*l,c-f*r)/k+m*.011);
+        const dx=a-f*i,dy=b-f*l,dz=c-f*r,d2=dx*dx+dy*dy+dz*dz;
+        const reach=(near-m*.011)*k;
+        if(reach>0 && d2<=reach*reach+1e-10)
+          near=Math.min(near,Math.sqrt(d2)/k+m*.011);
       }
     }
     if(near>=.217)break;
@@ -701,24 +704,33 @@ export function clearWaist(actor,h){
 
 // Keep an airborne calf on its own side of the other cuff. Rotate both
 // links around the hip, leaving the planted foot and flexion angle alone.
+const cuffPoints=new Float64Array(12);
 export function clearCuffs(body,feet,dt){
   const {P,D,c}=body, k=c.H/2.14;
   for(let side=0;side<2;side++){
     const hip=side?18:14,alt=side?14:18,F=feet[side],o=hip*3;
     const ground=P[o+7]-c.jp[o+7];
     const free=F.lock?0:smooth(.015,.119,ground/k);
+    // This turn is multiplied by free. Reset it for a planted leg, but
+    // still handle the two-knee clearance below after both sides.
+    if(free===0){F.cuffTurn=0;continue}
+    const a=o+3,b=alt*3+3;
+    for(let j=0;j<4;j++){
+      const v=Math.abs((j-1)*.21),n=j===0?b-3:b+3;
+      for(let d=0;d<3;d++)cuffPoints[j*3+d]=P[b+d]+(P[n+d]-P[b+d])*v;
+    }
     let pressure=0;
     for(let i=0;i<4;i++){
-      const a=o+3,u=i*.21;
+      const u=i*.21,arm=.39+u*.40;
+      const x=P[a]+(P[a+3]-P[a])*u;
+      const y=P[a+1]+(P[a+4]-P[a+1])*u;
+      const z=P[a+2]+(P[a+5]-P[a+2])*u;
       for(let j=0;j<4;j++){
-        const b=alt*3+3,v=(j-1)*.21;
-        let dd=0;
-        for(let d=0;d<3;d++){
-          const x=P[a+d]+(P[a+d+3]-P[a+d])*u;
-          const y=P[b+d]+(P[b+d+(v<0?-3:3)]-P[b+d])*Math.abs(v);
-          dd+=(x-y)**2;
-        }
-        pressure=Math.max(pressure, (.229-.033*(i+j)/4-Math.sqrt(dd)/k)/(.39+u*.40));
+        const dx=x-cuffPoints[j*3],dy=y-cuffPoints[j*3+1],dz=z-cuffPoints[j*3+2];
+        const dd=dx*dx+dy*dy+dz*dz;
+        const width=.229-.033*(i+j)/4;
+        if(dd>width*width*k*k+1e-10)continue;
+        pressure=Math.max(pressure,(width-Math.sqrt(dd)/k)/arm);
       }
     }
     const prev=F.cuffTurn||0;

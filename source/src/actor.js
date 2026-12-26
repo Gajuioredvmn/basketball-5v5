@@ -12,6 +12,7 @@ import { B, clamp, lerp, smooth, wrap, damp, qmul, qinvmul, qmulinv, qrot, qnorm
 import { buildShape, pushOut, depth, limitWrist, conform, TORSO_, LEGS_ } from './shape.js'; import { Body } from './chars.js'; import { Animator } from './animator.js';
 export const BR = .12; const G = 9.81, T = new Float32Array(16), PO = [[.088, -.022, .012], [-.088, -.022, .012]];
 const H1 = new Float32Array(8), H2 = new Float32Array(8), QID = new Float32Array([0, 0, 0, 1]);
+const handQuat=H2.subarray(0,4),turnQuat=T.subarray(4,8),swingQuat=T.subarray(8,12);
 // 由骨頭方向 d 與本地 Y 軸方向 n 組出旋轉；sg：左手骨頭朝本地 +X、右手朝 −X
 function basis(o, i, sg, dx, dy, dz, nx, ny, nz) { const ax = dx * sg, ay = dy * sg, az = dz * sg; let q = ax*nx + ay*ny + az*nz; nx -= ax*q; ny -= ay*q; nz -= az*q; const l = 1 / (len3(nx, ny, nz) || 1); nx *= l; ny *= l; nz *= l; const cx = ay*nz - az*ny, cy = az*nx - ax*nz, cz = ax*ny - ay*nx, t = ax + ny + cz; let x, y, z, w; if (t > 0) { const s = Math.sqrt(t + 1) * 2; w = s / 4; x = (nz - cy) / s; y = (cx - az) / s; z = (ay - nx) / s; } else if (ax > ny && ax > cz) { const s = Math.sqrt(1 + ax - ny - cz) * 2; w = (nz - cy) / s; x = s / 4; y = (nx + ay) / s; z = (cx + az) / s; } else if (ny > cz) { const s = Math.sqrt(1 + ny - ax - cz) * 2; w = (cx - az) / s; x = (nx + ay) / s; y = s / 4; z = (cy + nz) / s; } else { const s = Math.sqrt(1 + cz - ax - ny) * 2; w = (ay - nx) / s; x = (cx + az) / s; y = (cy + nz) / s; z = s / 4; } o[i] = x; o[i+1] = y; o[i+2] = z; o[i+3] = w; }
 const handProbes=[[.02,-.008],[.09,-.012],[.165,-.012]];
@@ -470,7 +471,7 @@ export class Actor {
           x-=proj*nx;y-=proj*ny;z-=proj*nz;
           const scale=1/(len3(x,y,z)||1);
           basis(H2,0,sg,x*scale,y*scale,z*scale,nx,ny,nz);
-          D.set(H2.subarray(0,4),j);
+          D.set(handQuat,j);
           if(n){
             limitWrist(D,h,.91,.81);
             qrot(T,0,D,j,0,1,0);
@@ -792,7 +793,7 @@ export class Actor {
     const rotate=(k,ax,ay,az,bx,by,bz,u)=>{
       qbetween(T,0,ax,ay,az,bx,by,bz);
       T[0]*=u; T[1]*=u; T[2]*=u; T[3]=lerp(1,T[3],u); qnorm(T,0);
-      qmul(T,4,T,0,D,k*4); D.set(T.subarray(4,8),k*4);
+      qmul(T,4,T,0,D,k*4); D.set(turnQuat,k*4);
     };
     const pivot=(k,child,last=child)=>{
       const s=k*3, j=child*3, x=P[j]-P[s],y=P[j+1]-P[s+1],z=P[j+2]-P[s+2];
@@ -1070,7 +1071,7 @@ export class Actor {
     if (orient > 0 && nx != null) {
       qrot(T, 0, D, o4, 0, -1, 0); const dt = clamp(T[0] * nx + T[1] * ny + T[2] * nz, -1, 1), u = smooth(.80, .25, dt), m = clamp(w * orient); T[12] = D[o4]; T[13] = D[o4+1]; T[14] = D[o4+2]; T[15] = D[o4+3];
       if (u < 1) { qbetween(T, 4, T[0], T[1], T[2], nx, ny, nz); qmul(H1, 0, T, 4, T, 12); }
-      if (u > 0) { const ie = (h ? B.RForeArm : B.LForeArm) * 3, is = ie - 3; let fx = x - P[ie] * .6 - P[is] * .4, fy = y - P[ie+1] * .6 - P[is+1] * .4, fz = z - P[ie+2] * .6 - P[is+2] * .4; const l = len3(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l; const a = Math.abs(fx * nx + fy * ny + fz * nz), up = smooth(.55, .95, a) * 1.6; fy += up; let q = fx * nx + fy * ny + fz * nz; fx -= nx * q; fy -= ny * q; fz -= nz * q; const e = len3(fx, fy, fz) || 1; basis(H2, 0, h ? -1 : 1, fx / e, fy / e, fz / e, -nx, -ny, -nz); if (u < 1) qnlerp(H1, 0, H1, 0, H2, 0, u); else H1.set(H2.subarray(0, 4)); }
+      if (u > 0) { const ie = (h ? B.RForeArm : B.LForeArm) * 3, is = ie - 3; let fx = x - P[ie] * .6 - P[is] * .4, fy = y - P[ie+1] * .6 - P[is+1] * .4, fz = z - P[ie+2] * .6 - P[is+2] * .4; const l = len3(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l; const a = Math.abs(fx * nx + fy * ny + fz * nz), up = smooth(.55, .95, a) * 1.6; fy += up; let q = fx * nx + fy * ny + fz * nz; fx -= nx * q; fy -= ny * q; fz -= nz * q; const e = len3(fx, fy, fz) || 1; basis(H2, 0, h ? -1 : 1, fx / e, fy / e, fz / e, -nx, -ny, -nz); if (u < 1) qnlerp(H1, 0, H1, 0, H2, 0, u); else H1.set(handQuat); }
       qnlerp(D, o4, T, 12, H1, 0, m); }
     const k3 = k * 3, rx = P[k3], ry = P[k3+1], rz = P[k3+2]; qrot(T, 0, D, o4, p[0], p[1], p[2]); this.armIK(h, lerp(rx, x - T[0], w), lerp(ry, y - T[1], w), lerp(rz, z - T[2], w), 1, w);
     // 手腕彎太多就讓手掌換到球的另一個位置去貼。力道不到十成時，每一輪修正的目標都是「原本手腕位置和目標之間同一個比例的那一點」——不能每修一輪就再往目標靠一次（那樣修正輪數一變，手就跳一下）
@@ -1479,7 +1480,7 @@ export class Actor {
           const a=-lift*(j===B.Head?.5:.18),s=Math.sin(a);
           T[0]=T[4]*s;T[1]=T[5]*s;T[2]=T[6]*s;T[3]=Math.cos(a);
           qmul(T,8,T,0,D,j*4);
-          D.set(T.subarray(8,12),j*4);
+          D.set(swingQuat,j*4);
         }
       }
     }

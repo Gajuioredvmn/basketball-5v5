@@ -83,11 +83,18 @@ export class Animator {
   // 換到另一格：把目前姿勢與新姿勢的差（含速度差）記成偏移，之後快速衰減
   jump(f, mir, o) {
     const { db, a, n, p0, p1 } = this, c0 = db.clips[db.cid[clamp(this.f | 0, 0, db.N - 1)]], c1 = db.clips[db.cid[f]], h = 1; this.switches++;
-    db.sample(this.f, this.mir, p0); db.sample(Math.min(this.f + h, c0.e - 1), this.mir, p1); db.sample(f, mir, a); db.sample(Math.min(f + h, c1.e - 1), mir, n); const fps = 30 * this.rate;
-    for (let k = 0; k < NB; k++) { const q = k*4, v = k*3; qexp(T, 0, this.ro[v], this.ro[v+1], this.ro[v+2]); qmul(T, 4, T, 0, p0.L, q); if (this.fresh) { this.ro[v] = this.ro[v+1] = this.ro[v+2] = this.rv[v] = this.rv[v+1] = this.rv[v+2] = 0; continue; } qmulinv(T, 0, T, 4, a.L, q); qlog(this.ro, v, T, 0);
-      qmulinv(T, 0, p1.L, q, p0.L, q); qlog(V3, 0, T, 0); for (let i = 0; i < 3; i++) this.rv[v+i] += V3[i] * fps; qmulinv(T, 0, n.L, q, a.L, q); qlog(V3, 0, T, 0); for (let i = 0; i < 3; i++) this.rv[v+i] = clamp(this.rv[v+i] - V3[i] * 30, -12, 12); }
-    for (let i = 0; i < 3; i++) if (this.fresh) this.ho[i] = this.hv[i] = 0; else { this.hv[i] += (p1.h[i] - p0.h[i]) * fps - (n.h[i] - a.h[i]) * 30; this.ho[i] += p0.h[i] - a.h[i]; }
-    if (this.fresh) this.dvx = this.dvz = 0; else { this.clipVel(f, mir, this.act || o ? 1 : this.rate * this.stride, V2); this.dvx = this.vx - V2[0]; this.dvz = this.vz - V2[1]; }   // 身體有慣性：速度差慢慢追上
+    db.sample(f,mir,a);
+    if(this.fresh){
+      // A placement has no outgoing clip to blend or differentiate.
+      this.ro.fill(0);this.rv.fill(0);this.ho.fill(0);this.hv.fill(0);
+      this.dvx=this.dvz=0;
+    }else{
+      db.sample(this.f, this.mir, p0); db.sample(Math.min(this.f + h, c0.e - 1), this.mir, p1); db.sample(Math.min(f + h, c1.e - 1), mir, n); const fps = 30 * this.rate;
+      for (let k = 0; k < NB; k++) { const q = k*4, v = k*3; qexp(T, 0, this.ro[v], this.ro[v+1], this.ro[v+2]); qmul(T, 4, T, 0, p0.L, q); qmulinv(T, 0, T, 4, a.L, q); qlog(this.ro, v, T, 0);
+        qmulinv(T, 0, p1.L, q, p0.L, q); qlog(V3, 0, T, 0); for (let i = 0; i < 3; i++) this.rv[v+i] += V3[i] * fps; qmulinv(T, 0, n.L, q, a.L, q); qlog(V3, 0, T, 0); for (let i = 0; i < 3; i++) this.rv[v+i] = clamp(this.rv[v+i] - V3[i] * 30, -12, 12); }
+      for (let i = 0; i < 3; i++) { this.hv[i] += (p1.h[i] - p0.h[i]) * fps - (n.h[i] - a.h[i]) * 30; this.ho[i] += p0.h[i] - a.h[i]; }
+      this.clipVel(f, mir, this.act || o ? 1 : this.rate * this.stride, V2); this.dvx = this.vx - V2[0]; this.dvz = this.vz - V2[1];   // 身體有慣性：速度差慢慢追上
+    }
     this.fresh = false; this.f = f; this.mir = mir; if (o) this.rate = 1; this.ref = null;
   }
   // 起步的急迫程度（0～MM.hurry）：身體已經落後該到的位置一截、片段往目標方向的速度又不夠，表示正在原地轉身或還在起步。錄到的轉身是一般人慢慢轉的節奏（約 0.6 秒），
@@ -248,8 +255,28 @@ export class Animator {
     for (let k = O.arms ? 6 : 4; k <= O.bones; k++) if (!(O.skip && O.skip.includes(k))) qnlerp(L, k*4, L, k*4, S.L, k*4, w); }
   compose(dt, st) {   // 姿勢＝片段姿勢＋衰減中的偏移
     const { a, b, ro, rv, ho, hv, k } = this, r = this.root, y = 2.7726 / this.hl / 2, e = Math.exp(-y * dt), L = b.L;
-    for (let i = 0; i < NB * 3; i++) { const j = rv[i] + ro[i] * y; ro[i] = e * (ro[i] + j * dt); rv[i] = e * (rv[i] - j * y * dt); } for (let i = 0; i < 3; i++) { const yy = i === 1 ? y : 2.7726 / Math.max(this.hl, MM.hh) / 2, ee = i === 1 ? e : Math.exp(-yy * dt), j = hv[i] + ho[i] * yy; ho[i] = ee * (ho[i] + j * dt); hv[i] = ee * (hv[i] - j * yy * dt); }
-    for (let i = 0; i < NB; i++) { qexp(T, 0, ro[i*3], ro[i*3+1], ro[i*3+2]); qmul(L, i*4, T, 0, a.L, i*4); }
+    // Keep float32 writes between the spring and rotation, as in jump().
+    // An identity correction needs no trig or quaternion multiply.
+    for(let i=0;i<NB;i++){
+      const v=i*3,q=i*4;
+      for(let m=v;m<v+3;m++){
+        const j=rv[m]+ro[m]*y;
+        ro[m]=e*(ro[m]+j*dt);
+        rv[m]=e*(rv[m]-j*y*dt);
+      }
+      const x=ro[v],dy=ro[v+1],z=ro[v+2];
+      if(x===0 && dy===0 && z===0){
+        L[q]=a.L[q];L[q+1]=a.L[q+1];L[q+2]=a.L[q+2];L[q+3]=a.L[q+3];
+      }else{
+        qexp(T,0,x,dy,z);
+        qmul(L,q,T,0,a.L,q);
+      }
+    }
+    const horiz=2.7726/Math.max(this.hl,MM.hh)/2,fade=Math.exp(-horiz*dt);
+    for(let i=0;i<3;i++){
+      const yy=i===1?y:horiz,ee=i===1?e:fade,j=hv[i]+ho[i]*yy;
+      ho[i]=ee*(ho[i]+j*dt);hv[i]=ee*(hv[i]-j*yy*dt);
+    }
     T[4] = 0; T[5] = Math.sin(r.yaw / 2); T[6] = 0; T[7] = Math.cos(r.yaw / 2); T[0] = L[0]; T[1] = L[1]; T[2] = L[2]; T[3] = L[3]; qmul(L, 0, T, 4, T, 0); this.stepOverlay(dt); if (this.ov && this.ov.w > .001) this.applyOverlay(); const X = this.extra; if (X) for (let i = 1; i <= 3; i++) { qexp(T, 0, (X.p || 0) / 3, (X.y || 0) / 3, (X.r || 0) / 3); T[4] = L[i*4]; T[5] = L[i*4+1]; T[6] = L[i*4+2]; T[7] = L[i*4+3]; qmul(L, i*4, T, 4, T, 0); } const OV = this.over; if (OV) { OV.w = clamp(OV.w + (OV.out ? -dt / OV.outT : dt / OV.inT)); if (OV.w <= 0 && OV.out) this.over = null; else { const w = OV.w * OV.w * (3 - 2 * OV.w); for (let i = 0; i < NB; i++) if (w > .999) { L[i*4] = OV.L[i*4]; L[i*4+1] = OV.L[i*4+1]; L[i*4+2] = OV.L[i*4+2]; L[i*4+3] = OV.L[i*4+3]; } else qnlerp(L, i*4, L, i*4, OV.L, i*4, w); } }
     articulate(this,dt);
     const c = Math.cos(r.yaw), s = Math.sin(r.yaw), hx = (a.h[0] + ho[0]) * k, hz = (a.h[2] + ho[2]) * k; b.root[0] = r.x + c * hx + s * hz; b.root[2] = r.z - s * hx + c * hz; b.root[1] = (a.h[1] + ho[1]) * k + (b.c.ankleY - .145 * k) + this.lift - this.drop + (this.yo || 0) + (this.hipC || 0) + this.sinkY(dt); if (this.hipY || this.hipC) this.hipC = lerp(this.hipY || 0, this.hipC || 0, this.hipSnap ? 0 : damp(.1, dt)); if (this.yo) { this.yo *= damp(.09, dt); if (Math.abs(this.yo) < .002) this.yo = 0; } const F = this.fall; if (F) { F.t += dt; const y = F.y + F.vy * F.t - 4.905 * F.t * F.t; if (F.t >= F.T || !this.act) { this.yo = F.y + F.vy * F.T - 4.905 * F.T * F.T - (b.root[1] - (this.yo || 0)); b.root[1] += this.yo; this.fall = null; } else b.root[1] = y; } if (this.pin) { b.root[0] = this.pin.x; b.root[1] = this.pin.y; b.root[2] = this.pin.z; } if(b.c.build?.parts){shiftWeight(this,dt);footwork(this,dt);if(!this.pin)shareLean(L);} b.fk(); if (this.pinFn) { this.pinFn(b); b.fk(); }

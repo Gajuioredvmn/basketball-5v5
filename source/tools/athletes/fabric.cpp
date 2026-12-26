@@ -1,3 +1,7 @@
+#ifdef __wasm_simd128__
+#include <wasm_simd128.h>
+#endif
+
 // World-space PBD and lining projection, one instance per uniform.
 // The buffers mirror the JS solver: double arithmetic, round to float at
 // each write, never fuse a multiply-add or reorder a constraint.
@@ -20,7 +24,7 @@ static double mobility[C],reference[E],radius[C];
 static float x[3*C],prev[3*C],target[3*C],delta[3*C];
 static float centres[3*N],offset[3*N],liningPrev[3*N];
 static short packed[3*N];
-static int anchors,nodes,links;
+static int vertices,anchors,nodes,links;
 static double k,scale,collarEase;
 extern "C" void *ptr(int i){
   static void *const arrays[]={M,bones,hang,neckline,load,kit,ball,p,drape,pleat,slack,
@@ -31,7 +35,7 @@ extern "C" void *ptr(int i){
 extern "C" bool init(int n,int a,int c,int e,double size,double ease){
   if(n>N || a>A || c>C || e>E)return false;
   for(int i=0;i<256;i++)factor[i]=i/255.;
-  anchors=a;nodes=c;links=e;k=size;scale=1/(.0701*k);collarEase=ease;
+  vertices=n;anchors=a;nodes=c;links=e;k=size;scale=1/(.0701*k);collarEase=ease;
   return true;
 }
 static inline double min(double a,double b){return a<b?a:b;}
@@ -56,7 +60,14 @@ static inline void pose(const Skin &s,double x,double y,double z,double &u,doubl
 }
 // Bucket the posed anchors in contiguous runs. The reverse insertion order
 // preserves the old linked-list accumulation order, including wrapped cells.
-static Sphere posed[A],sorted[A];
+static Sphere posed[A];
+#ifdef __wasm_simd128__
+// Unaligned loads at the tail of a bucket can read up to three extra
+// lanes. Storage includes these lanes, and the mask excludes them.
+static float px[A+3],py[A+3],pz[A+3],pr[A+3];
+#else
+static Sphere sorted[A];
+#endif
 struct Bucket {u16 first,end;};
 static Bucket bins[32768];
 static u16 keys[A],occupied[A];
@@ -92,7 +103,22 @@ static void grid(){
     Bucket &b=bins[h];
     end+=b.end;b.first=b.end=end;
   }
-  for(int n=0;n<anchors;n++)sorted[--bins[keys[n]].first]=posed[n];
+  for(int n=0;n<anchors;n++){
+    const int i=--bins[keys[n]].first;
+#ifdef __wasm_simd128__
+    const Sphere &s=posed[n];
+    px[i]=s.x;py[i]=s.y;pz[i]=s.z;pr[i]=s.r;
+#else
+    sorted[i]=posed[n];
+#endif
+  }
+}
+static inline void accumulate(double dx,double dy,double dz,double r,
+                              double &rx,double &ry,double &rz,double &sum){
+  double d2=dx*dx+dy*dy+dz*dz;
+  if(d2>=r*r || d2<1e-12)return;
+  double d=sqrt(d2),depth=r-d,weight=depth*depth,q=weight*depth/d;
+  rx+=dx*q;ry+=dy*q;rz+=dz*q;sum+=weight;
 }
 static inline void project(float *v,int i){
   double x=v[i],y=v[i+1],z=v[i+2];
@@ -103,18 +129,53 @@ static inline void project(float *v,int i){
     int j=__builtin_ctz(mask);
     int h=around(id,j);
     const Bucket bin=bins[h];
+#ifdef __wasm_simd128__
+    // Only reject clearly separated anchors in float32. The inputs are
+    // already floats. The 1e-5 guard exceeds rounding in the differences,
+    // products and two sums. Recheck all candidates in the original order
+    // in double, including near tangencies and coincident points.
+    for(int start=bin.first;start<bin.end;start+=4){
+      const v128_t dx4=wasm_f32x4_sub(wasm_f32x4_splat(x),wasm_v128_load(px+start));
+      const v128_t dy4=wasm_f32x4_sub(wasm_f32x4_splat(y),wasm_v128_load(py+start));
+      const v128_t dz4=wasm_f32x4_sub(wasm_f32x4_splat(z),wasm_v128_load(pz+start));
+      const v128_t r4=wasm_v128_load(pr+start);
+      v128_t d4=wasm_f32x4_add(wasm_f32x4_mul(dx4,dx4),wasm_f32x4_mul(dy4,dy4));
+      d4=wasm_f32x4_add(d4,wasm_f32x4_mul(dz4,dz4));
+      const v128_t limit=wasm_f32x4_mul(wasm_f32x4_mul(r4,r4),wasm_f32x4_splat(1.00001f));
+      unsigned hits=wasm_i32x4_bitmask(wasm_f32x4_le(d4,limit));
+      for(;hits;hits&=hits-1){
+        const int n=start+__builtin_ctz(hits);
+        if(n>=bin.end)break;
+        accumulate(x-px[n],y-py[n],z-pz[n],pr[n],rx,ry,rz,sum);
+      }
+    }
+#else
     for(int n=bin.first;n<bin.end;n++){
       const Sphere &s=sorted[n];
-      double dx=x-s.x,dy=y-s.y,dz=z-s.z,r=s.r;
-      double d2=dx*dx+dy*dy+dz*dz;
-      if(d2>=r*r || d2<1e-12)continue;
-      double d=sqrt(d2),depth=r-d,weight=depth*depth,q=weight*depth/d;
-      rx+=dx*q;ry+=dy*q;rz+=dz*q;sum+=weight;
+      accumulate(x-s.x,y-s.y,z-s.z,s.r,rx,ry,rz,sum);
     }
+#endif
   }
   if(sum>0){
     double gain=1.22/sum;
     v[i]+=rx*gain;v[i+1]+=ry*gain;v[i+2]+=rz*gain;
+  }
+}
+// Rest-pose weights do not change with the player pose or level of
+// detail. Compute them once when the JS loader has copied the mesh.
+struct Cut { double belly,strap,nape,push; };
+static Cut cuts[N];
+extern "C" void bind(){
+  for(int n=0;n<vertices;n++){
+    if(regions[n])continue;
+    int i=n*3;
+    double y=p[i+1]/k,px=abs(p[i]/k),side=p[i+2]/k+.043;
+    Cut &c=cuts[n];
+    c.belly=.016*k*slack[n]*smooth(1.148,1.194,y)*smooth(1.35,1.205,y);
+    c.strap=.002+.006*smooth(.103,.166,px);
+    c.nape=collarEase*k*smooth(1.675,1.776,y)*smooth(.012,-.048,side);
+    c.push=.014*k*smooth(1.53,1.655,y)*max(-1,min(1,side/.047))*
+      smooth(.106,.183,abs(p[i])/k)*smooth(1.77,1.635,y);
   }
 }
 static void pattern(bool close,int size,double left,double right){
@@ -264,7 +325,7 @@ extern "C" void step(int size,int npose,int close,int reset,int catchUp,int hasB
       if(!r && y<1.35){
         // Gather the slack out over the waistband instead of pushing
         // the front panel flat against the stomach as it drops.
-        const double m=.016*k*dropWeight*smooth(1.148,1.194,y)*smooth(1.35,1.205,y);
+        const double m=cuts[n].belly;
         const double side=p[i]/k,front=p[i+2]/k+.037;
         for(int j=0;j<3;j++)v[i+j]+=m*(M[32+j]*side/.215+M[40+j]*front/.155);
       }
@@ -296,16 +357,15 @@ extern "C" void step(int size,int npose,int close,int reset,int catchUp,int hasB
         // projections below provide the support for each player's build.
         const double dx=front*(drop[0]-side*(.004+.24*drop[2]));
         const double dy=front*(drop[1]+side*drop[3])-
-          strap*(.002+.006*smooth(.103,.166,abs(px)))+back*(.34*side*drop[3]-.006+.005*side*side);
+          strap*cuts[n].strap+back*(.34*side*drop[3]-.006+.005*side*side);
         const double dz=front*(drop[2]-.34*side*drop[3])+
           back*(.002-.008*collarEase)-strap*.035*pz+
           yoke[a+3]*(.63+load[px>0?0:1]);
         for(int j=0;j<3;j++)v[i+j]+=M[48+j]*dx+M[52+j]*dy+M[56+j]*dz;
       }
       if(y>1.53){
-        const double g=smooth(1.53,1.655,y);
         const double side=p[i+2]/k+.043;
-        const double nape=collarEase*k*smooth(1.675,1.776,y)*smooth(.012,-.048,side);
+        const double nape=cuts[n].nape;
         const double sx=p[i]<0?-1:1;
         const double ease=roll*k*smooth(1.696,1.772,y)*smooth(.056,.106,abs(p[i])/k)*
           smooth(.07,.015,side)*(tilt*sx>0?1:0);
@@ -315,8 +375,7 @@ extern "C" void step(int size,int npose,int close,int reset,int catchUp,int hasB
           const double width=.013*nape*(p[i]<0?-1:1)*smooth(.02,.083,abs(p[i]/k));
           for(int j=0;j<3;j++)v[i+j]+=M[48+j]*width-M[56+j]*.011*nape;
         }
-        const double push=.014*k*g*max(-1,min(1,side/.047))*
-          smooth(.106,.183,abs(p[i])/k)*smooth(1.77,1.635,y);
+        const double push=cuts[n].push;
         v[i]+=M[52]*lift+M[56]*push;
         v[i+1]+=M[53]*lift+M[57]*push;
         v[i+2]+=M[54]*lift+M[58]*push;

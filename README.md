@@ -82,10 +82,16 @@
 ```sh
 bash tools/athletes/build-fabric.sh
 node test/fabric_parity.mjs
+node test/fabric_engines.mjs
 node test/gravity_drape.mjs
+node test/motion_search.mjs
 ```
 
 `fabric_parity.mjs` 用 20 名球員跑固定的骨架旋轉、平移、布料擺動、重設及遠近切換，逐格核對送給顯示卡的位移，並與原本 JavaScript 版本的結果比對。若改動球衣網格或物理規則，需要另行檢查新結果。
+
+支援 WebAssembly SIMD 的裝置每次可先排除四個取樣點中距離明顯過遠的點。可能接觸的點仍照原順序以雙精度計算，其他裝置沿用逐點計算。`fabric_engines.mjs` 會比對兩條路徑的浮點位移和壓縮結果。
+
+動作搜尋累計 31 項特徵的距離平方，當部分總和已經不可能勝出就略過後續項目。`motion_search.mjs` 以完整搜尋逐一核對動作影格、分數及排除順序。
 
 ## 手機跑得順是底線
 
@@ -106,6 +112,8 @@ python test/frame_spikes.py --seed 612 --csv /tmp/frames.csv
 ```
 
 加上 `--strict` 可檢查暖身後是否每一格都在 12 毫秒內。Linux 的 `--scheduler` 會額外對 Chromium 遊戲執行緒取樣，記錄 CPU 使用時間、排隊等待時間與最大取樣間隔。如果瀏覽器執行緒綁定單一處理器，還會記錄該核心的虛擬機等待時間（steal）。各項可能重疊，取樣間隔大時估計誤差也可能很大。診斷開銷和虛擬機器的排程會影響數字，不能把等待時間扣掉當作實測成績。發布前仍需單獨執行原本的 `python test/perf.py`。兩種測試都不含顯示卡實際繪製時間。
+
+可加上 `--thread-time` 用 Chromium 追蹤遊戲主執行緒實際使用 CPU 的時間。標記放在兩段計時的起點前和終點後，`tick_marker_extra_ms` 與 `prep_marker_extra_ms` 顯示各段多涵蓋的時間，可能因時鐘精度而略為負值。若標記跨到較長的停頓，判讀時要連同這兩欄一起看。經過時間和 CPU 時間之差可以幫助找出停頓，單靠差值無法分辨等待的原因。
 
 布料碰撞會先標記有接觸點的格子，按原順序解算。球網保留每一步的五輪繩長約束。重播保留最近 170 個取樣的完整骨架、表情、布料擺動與球的動態，換人後重用空間，避免混用不同陣容。
 

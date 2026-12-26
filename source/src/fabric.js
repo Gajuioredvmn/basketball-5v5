@@ -1,6 +1,17 @@
-import encoded from './fabric-kernel.js';
-let kernel;
+import encoded,{vector} from './fabric-kernel.js';
 import {SkinContact} from './skin-contact.js';
+
+let kernel;
+function compileFabric(){
+  const unpack=text=>Uint8Array.from(atob(text),s=>s.charCodeAt(0));
+  try{
+    return new WebAssembly.Module(unpack(vector));
+  }catch(error){
+    // The baseline kernel supports browsers without WebAssembly SIMD.
+    if(!(error instanceof WebAssembly.CompileError))throw error;
+    return new WebAssembly.Module(unpack(encoded));
+  }
+}
 // Position-based cloth on the moving player. Geometry and distances are in metres.
 // The solver's nodes are welded by panel, never across opposing trouser legs.
 // Rest seams, ribbing and small folds stay on the high resolution render mesh.
@@ -187,9 +198,8 @@ export class Fabric {
   reset(){this.active=false}
   // One private solver instance per active garment, one shared compiled module.
   // The rest mesh, skin influences and constraint graph cross the boundary once.
-  prepare(){
-    kernel ??= new WebAssembly.Module(Uint8Array.from(atob(encoded),s=>s.charCodeAt(0)));
-    const e=new WebAssembly.Instance(kernel).exports, {base}=this.skinContact;
+  prepare(program=kernel ??= compileFabric()){
+    const e=new WebAssembly.Instance(program).exports, {base}=this.skinContact;
     const {count:n,first,nodes}=this, a=base.length/5;
     if(!e.init(n,a,nodes.length,this.edges.length/4,this.k,this.collarEase))
       throw Error('Unsupported uniform size');
@@ -226,6 +236,7 @@ export class Fabric {
     put(25,this.fac);put(26,this.edges);put(27,nodes.map(x=>x.mob),Float64Array);
     this.offset=view(33,Float32Array,n*3);
     this.packed=view(35,Int16Array,n*3);
+    e.bind();
     this.solve=e.step;
   }
   // Project world gravity across each panel, orthogonal to its support.

@@ -80,7 +80,39 @@ export class MoDB {
   search(S, q, best = 1e9, skip = null) {   // q 已正規化；回傳 [索引, 分數]
     const { F, mn, mx, nb, n } = S; let bi = -1;
     for (let b = 0; b < nb; b++) { let s = 0; const o = b * FD; for (let d = 0; d < FD; d++) { const v = q[d], a = mn[o+d], c = mx[o+d]; if (v < a) s += (a - v) * (a - v); else if (v > c) s += (v - c) * (v - c); if (s >= best) break; } if (s >= best) continue;
-      for (let k = b * 16, e = Math.min(n, k + 16); k < e; k++) { let t = 0; const p = k * FD; for (let d = 0; d < 12; d++) { const x = F[p+d] - q[d]; t += x * x; } if (t >= best) continue; for (let d = 12; d < FD; d++) { const x = F[p+d] - q[d]; t += x * x; } if (t < best && !(skip && skip(S.id[k]))) { best = t; bi = k; } } }
+      // Features are contiguous in six-value groups. A partial sum is a
+      // lower bound, so an eliminated frame cannot win or trigger skip().
+      // Keep the addition order and first-match tie break of cost().
+      for(let k=b*16,end=Math.min(n,k+16);k<end;k++){
+        const p=k*FD;
+        let x,t=0;
+        // Trajectory
+        x=F[p+0]-q[0];t+=x*x;  x=F[p+1]-q[1];t+=x*x;
+        x=F[p+2]-q[2];t+=x*x;  x=F[p+3]-q[3];t+=x*x;
+        x=F[p+4]-q[4];t+=x*x;  x=F[p+5]-q[5];t+=x*x;
+        if(t>=best)continue;
+        // Facing
+        x=F[p+6]-q[6];t+=x*x;  x=F[p+7]-q[7];t+=x*x;
+        x=F[p+8]-q[8];t+=x*x;  x=F[p+9]-q[9];t+=x*x;
+        x=F[p+10]-q[10];t+=x*x;  x=F[p+11]-q[11];t+=x*x;
+        if(t>=best)continue;
+        // Foot positions
+        x=F[p+12]-q[12];t+=x*x;  x=F[p+13]-q[13];t+=x*x;
+        x=F[p+14]-q[14];t+=x*x;  x=F[p+15]-q[15];t+=x*x;
+        x=F[p+16]-q[16];t+=x*x;  x=F[p+17]-q[17];t+=x*x;
+        if(t>=best)continue;
+        // Foot velocities
+        x=F[p+18]-q[18];t+=x*x;  x=F[p+19]-q[19];t+=x*x;
+        x=F[p+20]-q[20];t+=x*x;  x=F[p+21]-q[21];t+=x*x;
+        x=F[p+22]-q[22];t+=x*x;  x=F[p+23]-q[23];t+=x*x;
+        // Pelvis velocity and dribble phase
+        x=F[p+24]-q[24];t+=x*x;  x=F[p+25]-q[25];t+=x*x;
+        x=F[p+26]-q[26];t+=x*x;  x=F[p+27]-q[27];t+=x*x;
+        x=F[p+28]-q[28];t+=x*x;  x=F[p+29]-q[29];t+=x*x;
+        x=F[p+30]-q[30];t+=x*x;
+        if(t<best && !(skip && skip(S.id[k]))){best=t;bi=k}
+      }
+    }
     return [bi, best];
   }
 }

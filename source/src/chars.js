@@ -620,7 +620,7 @@ export class Body {
     const start=3*cloth.first, a=clothAttr.array;
     a.set(cloth.packed,start);
     if(upload){this.uploadFabric();if(detail===2)this.resolveSeams(ball)}
-    return a.subarray(start);
+    return this.clothOutput??=a.subarray(start);
   }
   resolveSeams(ball){
     if(this.cloth)resolve(this,ball);
