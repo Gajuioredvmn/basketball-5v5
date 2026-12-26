@@ -21,7 +21,7 @@ async def check():
         await page.wait_for_function("document.querySelector('#filmLoading').hidden || document.querySelector('#filmLoading div').textContent.includes('失敗')")
         assert await page.locator('#filmLoading').is_hidden(),await page.locator('#filmLoading').text_content()
         assert await page.locator('#filmWho option').count()==20
-        assert await page.locator('#filmMove option').count()==20
+        assert await page.locator('#filmMove option').count()==21
         async def snap(name):
             await page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(1))))')
             assert not errors,errors
@@ -42,7 +42,7 @@ async def check():
         await snap('grip')
         await page.evaluate('()=>{filmPrev.click()}')
         await snap('back')
-        for sid,key in [(7,'free'),(3,'xover'),(101,'ankle'),(0,'tom')]:
+        for sid,key in [(7,'free'),(3,'xover'),(101,'ankle'),(11,'retreat'),(0,'tom')]:
             await page.evaluate('''([a,b])=>{filmWho.value=a;filmMove.value=b;filmMove.onchange();filmPeak.click()}''',[sid,key])
             await snap('u'+key)
         await page.set_viewport_size({'width':390,'height':820})

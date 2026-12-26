@@ -1,3 +1,4 @@
+import {footwork,swingStep} from './footwork.js';
 import {seatShoe} from './sole.js';
 import {articulate} from './expression-motion.js';
 import {shareLean, shiftWeight, legState, finishLeg, steadySole, clearCuffs, startLanding} from './body-motion.js';
@@ -24,7 +25,7 @@ export class Animator {
     this.feet = [0, 1].map(() => ({ lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, block: false, px: 0, pz: 0 })); this.drop = 0; this.dropV = 0; this.hl = .1; this.air = 0; this.lift = 0; this.act = null; this.switches = 0; this.airH = 0; this.lift = 0; this.ov = null; this.lock = null;
     const c = body.c, o = c.off; this.rightA=Math.abs(o[B.RLeg*3+1]); this.rightB=Math.abs(o[B.RFoot*3+1]); this.lenA = Math.hypot(o[B.LLeg*3], o[B.LLeg*3+1], o[B.LLeg*3+2]); this.lenB = Math.hypot(o[B.LFoot*3], o[B.LFoot*3+1], o[B.LFoot*3+2]); this.db.sample(this.f, this.mir, this.a);
   }
-  place(x, z, yaw) { this.balance?.fill(0); this.load=this.hit=this.contacts=this.landing=this.flow=null; this.imp=this.impV=0; this.bx=this.bz=0; for(const f of this.feet){f.pole=f.track=f.motion=f.sole=null;f.swingRate=0;} Object.assign(this.root, { x, z, yaw }); Object.assign(this.sim, { x, z, yaw, vx: 0, vz: 0, ax: 0, az: 0, yr: 0 }); for (const f of this.feet) { f.lock = false; f.st = null; f.ox = f.oy = f.oz = f.vx = f.vy = f.vz = 0; } this.ro.fill(0); this.rv.fill(0); this.ho.fill(0); this.hv.fill(0); this.rvo.fill(0); this.dvx = this.dvz = 0; this.vx = this.vz = 0; this.fresh = true; this.want = true; }
+  place(x, z, yaw) { this.stepLayer=null; this.balance?.fill(0); this.load=this.hit=this.contacts=this.landing=this.flow=null; this.imp=this.impV=0; this.bx=this.bz=0; for(const f of this.feet){f.pole=f.track=f.motion=f.sole=null;f.swingRate=0;} Object.assign(this.root, { x, z, yaw }); Object.assign(this.sim, { x, z, yaw, vx: 0, vz: 0, ax: 0, az: 0, yr: 0 }); for (const f of this.feet) { f.lock = false; f.st = null; f.ox = f.oy = f.oz = f.vx = f.vy = f.vz = 0; } this.ro.fill(0); this.rv.fill(0); this.ho.fill(0); this.hv.fill(0); this.rvo.fill(0); this.dvx = this.dvz = 0; this.vx = this.vz = 0; this.fresh = true; this.want = true; }
   // ---- 模擬：把目標速度變成平順的移動軌跡 ----
   stepSim(s, dt, pred) { const g = this.goal; let vx = g.vx, vz = g.vz;
     if (g.tx != null) { const dx = g.tx - s.x, dz = g.tz - s.z, d = Math.hypot(dx, dz), sp = Math.min(Math.hypot(vx, vz), Math.sqrt(2 * (g.brk || 5.5) * Math.max(0, d - .04)), d * 3.2); if (d > .02) { vx = dx / d * sp; vz = dz / d * sp; } else vx = vz = 0; }
@@ -250,7 +251,7 @@ export class Animator {
     for (let i = 0; i < NB; i++) { qexp(T, 0, ro[i*3], ro[i*3+1], ro[i*3+2]); qmul(L, i*4, T, 0, a.L, i*4); }
     T[4] = 0; T[5] = Math.sin(r.yaw / 2); T[6] = 0; T[7] = Math.cos(r.yaw / 2); T[0] = L[0]; T[1] = L[1]; T[2] = L[2]; T[3] = L[3]; qmul(L, 0, T, 4, T, 0); this.stepOverlay(dt); if (this.ov && this.ov.w > .001) this.applyOverlay(); const X = this.extra; if (X) for (let i = 1; i <= 3; i++) { qexp(T, 0, (X.p || 0) / 3, (X.y || 0) / 3, (X.r || 0) / 3); T[4] = L[i*4]; T[5] = L[i*4+1]; T[6] = L[i*4+2]; T[7] = L[i*4+3]; qmul(L, i*4, T, 4, T, 0); } const OV = this.over; if (OV) { OV.w = clamp(OV.w + (OV.out ? -dt / OV.outT : dt / OV.inT)); if (OV.w <= 0 && OV.out) this.over = null; else { const w = OV.w * OV.w * (3 - 2 * OV.w); for (let i = 0; i < NB; i++) if (w > .999) { L[i*4] = OV.L[i*4]; L[i*4+1] = OV.L[i*4+1]; L[i*4+2] = OV.L[i*4+2]; L[i*4+3] = OV.L[i*4+3]; } else qnlerp(L, i*4, L, i*4, OV.L, i*4, w); } }
     articulate(this,dt);
-    const c = Math.cos(r.yaw), s = Math.sin(r.yaw), hx = (a.h[0] + ho[0]) * k, hz = (a.h[2] + ho[2]) * k; b.root[0] = r.x + c * hx + s * hz; b.root[2] = r.z - s * hx + c * hz; b.root[1] = (a.h[1] + ho[1]) * k + (b.c.ankleY - .145 * k) + this.lift - this.drop + (this.yo || 0) + (this.hipC || 0) + this.sinkY(dt); if (this.hipY || this.hipC) this.hipC = lerp(this.hipY || 0, this.hipC || 0, this.hipSnap ? 0 : damp(.1, dt)); if (this.yo) { this.yo *= damp(.09, dt); if (Math.abs(this.yo) < .002) this.yo = 0; } const F = this.fall; if (F) { F.t += dt; const y = F.y + F.vy * F.t - 4.905 * F.t * F.t; if (F.t >= F.T || !this.act) { this.yo = F.y + F.vy * F.T - 4.905 * F.T * F.T - (b.root[1] - (this.yo || 0)); b.root[1] += this.yo; this.fall = null; } else b.root[1] = y; } if (this.pin) { b.root[0] = this.pin.x; b.root[1] = this.pin.y; b.root[2] = this.pin.z; } if(b.c.build?.parts){shiftWeight(this,dt);if(!this.pin)shareLean(L);} b.fk(); if (this.pinFn) { this.pinFn(b); b.fk(); }
+    const c = Math.cos(r.yaw), s = Math.sin(r.yaw), hx = (a.h[0] + ho[0]) * k, hz = (a.h[2] + ho[2]) * k; b.root[0] = r.x + c * hx + s * hz; b.root[2] = r.z - s * hx + c * hz; b.root[1] = (a.h[1] + ho[1]) * k + (b.c.ankleY - .145 * k) + this.lift - this.drop + (this.yo || 0) + (this.hipC || 0) + this.sinkY(dt); if (this.hipY || this.hipC) this.hipC = lerp(this.hipY || 0, this.hipC || 0, this.hipSnap ? 0 : damp(.1, dt)); if (this.yo) { this.yo *= damp(.09, dt); if (Math.abs(this.yo) < .002) this.yo = 0; } const F = this.fall; if (F) { F.t += dt; const y = F.y + F.vy * F.t - 4.905 * F.t * F.t; if (F.t >= F.T || !this.act) { this.yo = F.y + F.vy * F.T - 4.905 * F.T * F.T - (b.root[1] - (this.yo || 0)); b.root[1] += this.yo; this.fall = null; } else b.root[1] = y; } if (this.pin) { b.root[0] = this.pin.x; b.root[1] = this.pin.y; b.root[2] = this.pin.z; } if(b.c.build?.parts){shiftWeight(this,dt);footwork(this,dt);if(!this.pin)shareLean(L);} b.fk(); if (this.pinFn) { this.pinFn(b); b.fk(); }
   }
   // Exact damped spring response for the portion of a landing the
   // recorded knee bend cannot absorb. Keep the timing across refresh rates.
@@ -273,6 +274,11 @@ export class Animator {
       const landing=this.landing?.foot===h && this.landing.hold>0;
       const con = landing || ((h ? a.c1 : a.c0) || (this.act && this.act.flat && P[kt*3+1] < .22 * k)) && this.lift < .03 || (this.pvOn && !this.act && !this.pin && h === this.pvH && F.lock && this.lift < .03); let tx = P[kt*3], ty = P[kt*3+1], tz = P[kt*3+2]; if (!con && this.hipC) ty -= this.hipC * smooth(.34 * k, .16 * k, ty - this.hipC);   // 坐高調整只動屁股，靠近地面的腳留在原本的高度
       { const q = (tx - P[0]) * dxs + (tz - P[2]) * dzs, sp0 = this.stP ?? st; if (Math.abs(st - sp0) > .02) { F.ox += dxs * q * (sp0 - st); F.oz += dzs * q * (sp0 - st); } if (st !== 1) { tx += dxs * q * (st - 1); tz += dzs * q * (st - 1); } }   // 步幅縮放（換動作時縮放比例突然不同：差的那段先留著慢慢消掉）
+      if(!con && this.stepLayer){
+        V3[0]=tx;V3[1]=ty;V3[2]=tz;
+        swingStep(this,h,V3);
+        tx=V3[0];ty=V3[1];tz=V3[2];
+      }
       // 片段本身（不含銜接偏移）的腳尖位置：踩地時的落點目標
       this.clipToe(h, V3); let gx = V3[0], gz = V3[1]; if (st !== 1) { const w = ((gx - P[0]) * dxs + (gz - P[2]) * dzs) * (st - 1); gx += dxs * w; gz += dzs * w; }
       if(F.st?.catchX!=null){

@@ -1,6 +1,6 @@
 import {balanceGaze} from './neck.js';
 import {shapeHand} from './expression-motion.js';
-import {unfoldElbow,clearKit,sweepSleeveless} from './body-motion.js';
+import {unfoldElbow,clearKit,sweepSleeveless,clearWaist} from './body-motion.js';
 // 球員演出層：持球／運球的球路、手臂 IK、手指、視線，疊在動作核心之上
 import { overheadPole, gatherGuide, followPalm } from './arm-motion.js';
 import { BOARD_X, RIM_H, RIM_R } from "./const.js";
@@ -1103,7 +1103,9 @@ export class Actor {
       // arm step. Feed back only the sweep, preserving the fractional step.
       const start=(h?11:7)*3;
       for(let i=0;i<6;i++)this.armOut[h*6+i]=P[start+i+3]-P[start+i];
-      if(!sweepSleeveless(this,h,this.last[h][6]>.15 || this.rw[h]>.4))continue;
+      const swept=sweepSleeveless(this,h,this.last[h][6]>.15 || this.rw[h]>.4);
+      const escape=dunk?.two && !dunk.g && clearWaist(this,h);
+      if(!swept && !escape)continue;
       changed=true;
       // Feed the corrected direction back into the next frame. Storing
       // the unresolved pose causes repeated spring-back on the next step.

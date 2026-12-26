@@ -229,12 +229,31 @@ void collect(int a,int b){
    collect(x.l,b);collect(x.r,b);
  }else{collect(a,y.l);collect(a,y.r);}
 }
+static bool pivot[3];
 void relax(int n,int first,int iter){
     for(int j=0;j<patches;j++){
       Patch &m=list[j];V norm=unit(m.normal);
       if(m.side>70){
         int side=m.side-70;
         float l=.009f+min(1.f,m.weight/30.f)*.018f;
+        // A folded arm can bring the fingertips back inside the binding
+        // even at the projection limit. Roll the whole forearm out about
+        // the elbow. Use one rotation for the palm and all five fingers.
+        if(iter>=4){
+          V elbow=B[side==1?8:12],r=m.p-elbow;
+          V axis=unit(norm.cross(r));
+          float sn=min(.024f,l/(__builtin_sqrtf(r.dot(r))+.001f));
+          float cs=__builtin_sqrtf(1-sn*sn);
+          for(int i=0;i<first;i++){
+            if(arm(vert[i].j[0])!=side)continue;
+            V d=points[i]-elbow;
+            float w=smooth(.0004f,.0081f,d.dot(d));
+            V delta=axis.cross(d)*sn+(axis*axis.dot(d)-d)*(1-cs);
+            points[i]=points[i]+delta*w;
+          }
+          pivot[side]=true;
+          continue;
+        }
         for(int i=0;i<first;i++){
           int joint=vert[i].j[0];
           if(arm(joint)!=side)continue;
@@ -289,6 +308,7 @@ int solve(){
  setup(frame);
  deform(frame,split,cloth);
  int step=0;
+ pivot[1]=pivot[2]=false;
  for(;;){
    refit();patches=0;
    collect(root[1],root[2]);collect(root[3],root[4]);
@@ -299,7 +319,13 @@ int solve(){
    // rounded contact near the hem can re-enter a neighbouring triangle.
    for(int i=0;i<size;i++){
     V d=points[i]-base[i];float len=__builtin_sqrtf(d.dot(d));
-    float gain=32767*min(1.f,.041f/(len+1e-9f));
+    float limit=(i<split && pivot[arm(vert[i].j[0])])?.087f:.041f;
+    // At full overhead extension the deltoid can still press through
+    // the strap. Let the knit yield further locally without compressing
+    // the shoulder joint or changing the limits at the waist and cuffs.
+    if(step>10 && i>=split)
+      limit+=.013f*smooth(1.69f,1.79f,vert[i].p.y/playerScale)*smooth(10,15,step);
+    float gain=32767*min(1.f,limit/(len+1e-9f));
     for(int k=0;k<3;k++)output[i*3+k]=short(__builtin_nearbyintf(d.at(k)*gain));
     const short* q=output+3*i;
     points[i]=base[i]+V{float(q[0]),float(q[1]),float(q[2])}*(1.f/32767);

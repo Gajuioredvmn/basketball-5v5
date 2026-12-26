@@ -3,7 +3,7 @@
 const drills={
  set:'定點投籃',free:'罰球',pull:'急停跳投',fade:'後仰跳投',xover:'交叉運球',ankle:'晃倒防守者',behind:'背後運球',
  spin:'轉身上籃',post:'背打',float:'中距離高拋',reverse:'反手上籃',clutch:'拉桿上籃',tom:'飛身戰斧扣籃',two:'雙手爆扣',
- lay:'切入上籃',euro:'歐洲步',hesi:'遲疑步',cross:'換手變向',stepback:'後撤步'
+ lay:'切入上籃',euro:'歐洲步',hesi:'遲疑步',cross:'換手變向',stepback:'後撤步',retreat:'退運護球'
 };
 function drill(g,sid,kind,emit){
  const I=g.inp,S=g.S,t=+(sid>=100),team=g.roster[t],j=team.findIndex(q=>q.num===sid%100);
@@ -59,6 +59,19 @@ function drill(g,sid,kind,emit){
      for(let i=0;i<165 && dist()>target;i++)step();
    }
    const stick={behind:[0,1],xover:[1,0],hesi:[0,-1],cross:[.71,.71],stepback:[.71,-.71],spin:[1,0],ankle:[1,0]};
+   if(kind==='retreat'){
+     const start=p.pos.x;
+     let loaded=0;
+     for(let i=0;i<112;i++){
+       I.mag=i<72?.48:i<96?.56:0;
+       I.x=i<72?-I.mag:I.mag;
+       step();
+       if(i<72 && p.A.an.stepLayer?.clip && p.drib && Math.sin(p.facing)>.5)loaded++;
+       if(i===71)mark.distance=start-p.pos.x;
+     }
+     if(loaded>8 && mark.distance>.65)mark.clip='retreat';
+     return {...mark,loaded,count:k};
+   }
    if(kind==='still'){
      for(let i=0;i<96;i++){
        I.b4Down=i===0 || i===15;

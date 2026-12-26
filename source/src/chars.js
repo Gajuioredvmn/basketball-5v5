@@ -156,7 +156,7 @@ export async function loadChar(base, n, get) {
   let replaceHands;
   if(m.atelier){
     q8.set(new Uint8Array(dv(m.n, 4, sec('kit'))));
-    if(m.parts)extendFlanks(at,m.H);
+    if(m.parts)extendFlanks(at,m.H,m.jp);
     at.aDrape = new THREE.BufferAttribute(new Uint8Array(dv(m.n,4,sec('sway'))),4,true);
     at.aPattern=new THREE.BufferAttribute(new Int16Array(dv(m.n,8,sec('ref'))),4);
     fitNeck(m,at);
@@ -456,6 +456,28 @@ export function charMaterial(c, o = {}) {
             relief=.0046*wave;
             diffuseColor.rgb*=1.+.087*wave;
             mk.g-=.046*wave;
+            // Rolled binding: a soft ridge and a narrow shadow along
+            // the seam. Filter the ribs at game-camera distances.
+            float yoke=smoothstep(1.4,1.58,p.y);
+            // Match the two ridges from Fabric.yoke in continuous
+            // pattern space so the triangles never read as flat facets.
+            float spread=smoothstep(.011,.074,u)*(1.-smoothstep(.128,.203,u));
+            float ridgeY=smoothstep(1.38,1.615,p.y)*(1.-smoothstep(1.682,1.807,p.y));
+            float crease=88.*(u-.34*(p.y-1.56))+(p.x<0.?.6:0.);
+            float ripple=(sin(crease)+.375*sin(1.63*crease+.9))*
+              spread*ridgeY*(.63+load)*abs(2.*smoothstep(-.04,.061,p.z)-1.);
+            relief+=.0042*ripple;
+            diffuseColor.rgb*=1.+.072*ripple;
+            float seam=(vPit-.5)*.038;
+            float tape=1.-pr;
+            float rim=exp(-58000.*(seam-.004)*(seam-.004));
+            float stitch=exp(-156000.*(seam+.0016)*(seam+.0016));
+            float grain=.5+.5*sin(1740.*(p.y+.72*p.x+.45*p.z));
+            float nearEdge=yoke*(1.-smoothstep(.004,.018,pixelSpan));
+            relief+=nearEdge*(.0016*rim-.0005*stitch);
+            diffuseColor.rgb*=1.-yoke*tape*(.105+.15*grain*f)-.24*nearEdge*stitch;
+            if(!gl_FrontFacing)diffuseColor.rgb*=.69;
+            mk.g+=.055*tape;
           }
         }
       }else{

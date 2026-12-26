@@ -39,6 +39,11 @@ export class Fabric {
     this.hang=new Float32Array(9);
     this.swing=new Float32Array(9);
     this.strain=new Float32Array(4);
+    // The collar hangs between the two straps. Its binding and turned-in
+    // edge share the motion of the yoke, independent of the waist cage.
+    this.yoke=new Float32Array(4*N);
+    this.neckline=new Float32Array(4);
+    this.neckVelocity=new Float32Array(4);
     this.cuff=new Float32Array(N);
     this.gusset=new Float32Array(N);
     this.underarm=new Float32Array(N);
@@ -47,6 +52,19 @@ export class Fabric {
       const top=this.j[i*4]<14 && sw[4*i+1]===0 && (y>1.22 || sw[i*4]>0);
       const part=regions[n]=top?0:x>=0?1:2;
       const u=Math.abs(x);
+      if(top && y>1.38){
+        const panel=smooth(1.38,1.615,y)*smooth(.203,.128,u);
+        // Transfer the load along the grain. Keep the print away from the
+        // steepest part of the falloff and fade out over the shoulder seam.
+        const front=smooth(-.04,.061,z),width=smooth(.172,.055,u);
+        const loose=panel*smooth(1.807,1.682,y);
+        this.yoke[4*n]=k*front*loose*width;
+        this.yoke[4*n+1]=k*panel*smooth(1.637,1.77,y);
+        this.yoke[4*n+2]=k*(1-front)*panel*smooth(1.49,1.724,y);
+        const crease=88*(u-.34*(y-1.56))+(x<0?.6:0);
+        this.yoke[4*n+3]=k*loose*smooth(.011,.074,u)*
+          (.0056*Math.sin(crease)+.0021*Math.sin(1.63*crease+.9))*(2*front-1);
+      }
       if(top && u>.105 && y>1.43 && y<1.699){
         const edge=z+.041;
         const f=smooth(.105,.191,u)*smooth(1.43,1.565,y)*smooth(1.75,1.635,y);
@@ -212,7 +230,7 @@ export class Fabric {
           x[i]+=ax*s;x[i+1]+=ay*s;x[i+2]+=az*s;
         }
       }
-      // Limit the distance from the sewn pattern. Waist and collars are fixed.
+      // Limit the distance from the sewn pattern. The yoke is solved separately.
       const dx=x[i]-t[i],dy=x[i+1]-t[i+1],dz=x[i+2]-t[i+2];
       const m=(zone?.048:.041)*k*Math.sqrt(f);
       const d=dx*dx+dy*dy+dz*dz;
@@ -241,6 +259,30 @@ export class Fabric {
         v[n]=reset?0:fade*(v[n]-rate*dt*vel);
       }
     }
+  }
+  // Damped modes of the neck opening in chest space. Gravity pulls the
+  // band off the sternum on a deep lean. Each reaching arm draws its own
+  // strap taut. Keep the lag in the cloth, never in the player's joints.
+  suspendCollar(M,dt,reset){
+    const b=this.bones,x=this.neckline,v=this.neckVelocity;
+    const pull=a=>{
+      const dx=b[a+3]-b[a],dy=b[a+4]-b[a+1],dz=b[a+5]-b[a+2];
+      const up=(dx*M[52]+dy*M[53]+dz*M[54])/this.k;
+      const reach=(dx*M[56]+dy*M[57]+dz*M[58])/this.k;
+      return .72*smooth(-.31,.255,up)+.28*smooth(-.17,.29,reach);
+    };
+    const l=pull(21),r=pull(33),tension=(l+r)*.5;
+    const open=sat(-M[57]),side=-M[49];
+    const follow=(i,goal,rate)=>{
+      // Analytic critically damped step, also for the reduced court LOD.
+      const d=x[i]-goal,w=v[i]+rate*d,decay=Math.exp(-rate*dt);
+      x[i]=reset?goal:goal+decay*(d+w*dt);
+      v[i]=reset?0:decay*(v[i]-rate*dt*w);
+    };
+    follow(0,.057*side+.021*(l-r),18);
+    follow(1,.006+.038*tension-.024*open,22);
+    follow(2,-.006+.042*open-.013*smooth(.56,.90,open)*(1-.32*tension),15);
+    follow(3,.034*(l-r)-.016*side,26);
   }
   // Project the binding and hem after interpolation. Their small folds can
   // lie inside a limb even if all the surrounding cage nodes are clear.
@@ -315,6 +357,21 @@ export class Fabric {
           this.repel(i,hip+3,hip+6,.085,.093,.048*k,v);
         }
       }else{
+        if(y>1.38){
+          const a=4*n,front=this.yoke[a],strap=this.yoke[a+1],back=this.yoke[a+2];
+          const drop=this.neckline,px=p[first*3+i]/k,pz=p[first*3+i+2]/k+.043;
+          const side=Math.max(-1,Math.min(1,px/.091));
+          // The sides of the scoop draw in as its centre falls forward.
+          // Let the outer edges roll down over the clavicle. The skin
+          // projections below provide the support for each player's build.
+          const dx=front*(drop[0]-side*(.004+.24*drop[2]));
+          const dy=front*(drop[1]+side*drop[3])-
+            strap*(.002+.006*smooth(.103,.166,Math.abs(px)))+back*(.34*side*drop[3]-.006+.005*side*side);
+          const dz=front*(drop[2]-.34*side*drop[3])+
+            back*(.002-.008*this.collarEase)-strap*.035*pz+
+            this.yoke[a+3]*(.63+load[px>0?0:1]);
+          for(let j=0;j<3;j++)v[i+j]+=M[48+j]*dx+M[52+j]*dy+M[56+j]*dz;
+        }
         if(y>1.53){
           const g=smooth(1.53,1.655,y);
           const side=p[first*3+i+2]/k+.043;
@@ -322,13 +379,14 @@ export class Fabric {
           const sx=p[first*3+i]<0?-1:1;
           const ease=roll*k*smooth(1.696,1.772,y)*smooth(.056,.106,Math.abs(p[first*3+i])/k)*
             smooth(.07,.015,side)*(tilt*sx>0?1:0);
-          const lift=.012*k*g*smooth(1.71,1.80,y)-.018*nape-.008*ease;
+          const lift=-.018*nape-.008*ease;
           if(ease>0)for(let j=0;j<3;j++)v[i+j]+=M[48+j]*sx*.021*ease;
           if(nape>0){
             const width=.013*nape*(p[first*3+i]<0?-1:1)*smooth(.02,.083,Math.abs(p[first*3+i]/k));
             for(let j=0;j<3;j++)v[i+j]+=M[48+j]*width-M[56+j]*.011*nape;
           }
-          const push=.014*k*g*Math.max(-1,Math.min(1,side/.047));
+          const push=.014*k*g*Math.max(-1,Math.min(1,side/.047))*
+            smooth(.106,.183,Math.abs(p[first*3+i])/k)*smooth(1.77,1.635,y);
           v[i]+=M[52]*lift+M[56]*push;
           v[i+1]+=M[53]*lift+M[57]*push;
           v[i+2]+=M[54]*lift+M[58]*push;
@@ -425,6 +483,7 @@ export class Fabric {
       for(let j=0;j<3;j++)offset[i*3+j]=delta[a+j]*fac[n]+delta[b+j]*fac[n+1]+delta[c+j]*fac[n+2]+delta[d+j]*fac[n+3];
     }
     this.suspend(M,h,reset);
+    this.suspendCollar(M,Math.min(.12,Math.max(.001,dt)),reset);
     this.lining(M,reset,lim,kit);
     return offset;
   }

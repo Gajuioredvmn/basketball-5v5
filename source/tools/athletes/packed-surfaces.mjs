@@ -27,7 +27,7 @@ export async function courtRig(id,clips){
   const attrs={position,skinIndex:attr('jnt'),skinWeight:attr('wgt'),aDrape:attr('sway'),
     aCl:attr('kit'),normal:attr('nor',4,Int8Array)};
   if(m.atelier && m.parts){
-    extendFlanks(attrs,m.H);
+    extendFlanks(attrs,m.H,m.jp);
     attrs.aPattern=attr('ref',8,Int16Array);
   }
   let index=new Uint32Array(m.t0);

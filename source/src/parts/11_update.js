@@ -203,6 +203,16 @@ function move(p, dt, tgt, ch, user) {
     if (S.phase === 'tipoff') { v = 0; yaw = p.tipYaw ?? by; }
     if (p.post) { v = Math.min(v, 1.35); yaw = dirTo(p, basketX(p.team), 0) + Math.PI; const B = V3(basketX(p.team) - p.pos.x, 0, -p.pos.z).normalize(); if (m > 0.2 && inp.x * B.x + inp.z * B.z < -0.5) p.post.away += dt; else p.post.away = 0; if (p.post.away > 0.35 || distB(p) > 5.8 || !mine) p.post = null; }
     else if (mine) { if (m === 0) yaw = dirTo(p, basketX(p.team), 0); if (!p.drib && !p.usedDrib && m > 0 && (live || S.phase === 'practice' || S.phase === 'contestD') && !p.action) startDribble(p); }
+    // 輕推後退運球時面向籃框，持球側肩膀略向後收。推滿、衝刺、背打
+    // 以及招式、投籃沿用原本的轉向和出手判定。
+    if(mine && p.drib && !p.post && !p.action && !sprint && m>.12 && m<.72 &&
+       (live || S.phase==='practice')){
+      const aim=dirTo(p,basketX(p.team),0);
+      if((inp.x*Math.sin(aim)+inp.z*Math.cos(aim))<-.74*m){
+        yaw=aim+(A.hand?-.34:.34);
+        v=Math.min(v,2.24);
+      }
+    }
     // 已經收球（運過球、或做了投籃假動作）還拿著球：不能再走，只能原地轉身（軸心腳），不然就是抱著球跑＝走步
     const piv = mine && !p.drib && p.usedDrib && !p.action && !p.post && (live || S.phase === 'practice' || S.phase === 'contestD'); if (!piv) p.pvYaw = null;
     if (piv) { v = 0; if (m > 0.2) p.pvYaw = Math.atan2(inp.x, inp.z); if (p.pvYaw != null) yaw = p.pvYaw;

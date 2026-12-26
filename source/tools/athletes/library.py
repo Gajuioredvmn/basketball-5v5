@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from mathutils import Matrix, Vector
 
-ORDER='two tom set free pull fade xover ankle behind spin post float reverse clutch lay euro hesi cross stepback'.split()
+ORDER='two tom set free pull fade xover ankle behind spin post float reverse clutch lay euro hesi cross stepback retreat'.split()
 root,out,*selected=sys.argv[sys.argv.index('--')+1:]
 root,out=Path(root).absolute(),Path(out).absolute()
 out.mkdir(exist_ok=True,parents=True)
@@ -60,7 +60,7 @@ def bake(src):
     co[:,0]=np.arange(1,count+1)
     def curve(owner,path,values,group,scalar=False):
         if owner not in actions:
-            a=bpy.data.actions.new(name=card['name']+' • '+owner.name+' • 19')
+            a=bpy.data.actions.new(name=card['name']+' • '+owner.name+' • '+str(len(ORDER)))
             owner.animation_data_create().action=a
             actions[owner]=a
         a=actions[owner]

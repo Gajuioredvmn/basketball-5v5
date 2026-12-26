@@ -21,8 +21,9 @@ async def run(g,ids=None):
             'reverse':clip.startswith(('lR','gl3')),'post':clip.startswith('po'),
             'behind':clip=='behind','cross':clip=='cross','xover':clip in ('xover','dbl'),
             'hesi':clip=='hesi','stepback':clip=='stepback','set':clip.startswith('j'),
+            'retreat':clip=='retreat' and r.get('loaded',0)>8 and r.get('distance',0)>.65,
             'pull':clip.startswith('p'),'fade':clip.startswith('f')}
-        r['pass']=bool(clip and cond.get(k,True) and (k in ('ankle','post','behind','cross','xover','hesi','stepback') or r['release']>=0))
+        r['pass']=bool(clip and cond.get(k,True) and (k in ('ankle','post','behind','cross','xover','hesi','stepback','retreat') or r['release']>=0))
     print(n,{k:r for k,r in cases.items() if not r['pass']},flush=True)
  return report
 async def main():
