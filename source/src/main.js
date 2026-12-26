@@ -3214,7 +3214,9 @@ function swayKit(p, dt) {
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   // Spot the landing as the player unwinds from a one-handed hang.
   A.dunkPose=p.dunk;
-  A.unhookAge=p.unhook?.t??1;
+  // The reach target is discarded at 0.20 s. Let the fingers finish
+  // relaxing on the same clock without skipping straight to one second.
+  A.unhookAge=p.unhook?.t??(p.dunk?.releasedGrip?Math.min(1,(A.unhookAge??0)+dt):1);
   if(A.scoreAge!=null){
     A.scoreAge+=dt;
     if(A.scoreAge>=3 || A.bl.on)A.scoreAge=null;

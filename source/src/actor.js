@@ -1,4 +1,5 @@
-import {counterSwing,softenWrist} from './finish-motion.js';
+import {counterSwing} from './finish-motion.js';
+import {softenWrist} from './wrist-control.js';
 import {yieldArm} from './court-contact.js';
 import {balanceGaze} from './neck.js';
 import {shapeHand} from './expression-motion.js';
@@ -1196,13 +1197,15 @@ export class Actor {
     const turn=dunk?.grip && !dunk.g ? smooth(.035,.22,this.fixU)*(1-smooth(.42,.62,this.fixU)) : 0;
     for(let h=0;h<2;h++)this.followElbow(h,dt,turn && (dunk.two || h===dunk.hand)?turn:0);
     for(let h=0;h<2;h++){
-      if(this.fold || this.seat || this.hook?.[h] || (dunk?.grip && (dunk.two||h===dunk.hand) && (dunk.g || this.fixU>.14)))continue;
+      const rimHand=dunk?.grip && (dunk.two||h===dunk.hand) && (dunk.g || this.fixU>.14);
+      if(this.fold || this.seat || this.hook?.[h])continue;
       // Resolve palm roll before sweeping fingers around the jersey.
       if(guide && !this.reach[h] && this.rw[h]<.1){
         const contact=this.last[h][6]>.1 || (bl.on && (bl.fly?bl.to:this.hand)===h);
         if(followPalm(D,h,palms,dt,contact,this.wl||WL))changed=true;
       }
       if(softenWrist(this,h,palms,dt,reset))changed=true;
+      if(rimHand)continue;
       // At 90–240 Hz the displayed pose can be partway through a fixed
       // arm step. Feed back only the sweep, preserving the fractional step.
       const start=(h?11:7)*3;
