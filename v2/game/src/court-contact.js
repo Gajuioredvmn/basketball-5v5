@@ -24,20 +24,23 @@ function check(a,b,parts,out,sign){
     const s=parts[i],x=s[0]*3,y=s[1]*3;
     const ux=A[y]-A[x],uy=A[y+1]-A[x+1],uz=A[y+2]-A[x+2];
     const U=ux*ux+uy*uy+uz*uz;
+    // A swinging cuff can reach a fingertip even when the wrist clears
+    // the underlying thigh. Keep the arm pose and move the pair together.
+    const hand=parts===limbs && (s[0]===9 || s[0]===13 || s[0]>=24);
+    const cuff=hand || (parts===kit && s[0]>=14) ? out.cuff : 0;
+    const radius=a.k*s[2]+out.drape;
+    const mx=ux*.5,my=uy*.5,mz=uz*.5;
+    const ex=Math.abs(mx)+.001,ey=Math.abs(my)+.001,ez=Math.abs(mz)+.001;
     for(let j=0;j<kit.length;j++){
       const t=kit[j],z=t[0]*3,w=t[1]*3;
-      // The loose cuffs trail the knees through a change of direction.
-      // Both cuffs can swing at once. Against a low hand only one
-      // panel moves. Keep the ball grip intact and separate the bodies.
-      const finger=parts===limbs && (s[0]===9 || s[0]===13 || s[0]>=24);
-      const cuff=t[0]<14 ? 0 : parts===kit && s[0]>=14 ? out.cuff :
-        finger ? out.cuff*.5 : 0;
-      const r=a.k*s[2]+b.k*t[2]+cuff+out.drape;
-      const vx=B[w]-B[z],vy=B[w+1]-B[z+1],vz=B[w+2]-B[z+2];
-      const dx=A[x]-B[z],dy=A[x+1]-B[z+1],dz=A[x+2]-B[z+2];
-      if(Math.abs(dx)>.001+r+Math.abs(ux)+Math.abs(vx) ||
-         Math.abs(dy)>.001+r+Math.abs(uy)+Math.abs(vy) ||
-         Math.abs(dz)>.001+r+Math.abs(uz)+Math.abs(vz))continue;
+      const r=radius+b.k*t[2]+(t[0]<14 ? 0 : cuff);
+      // Midpoint bounds reject separated axes before the closest-pair solve.
+      const dx=A[x]-B[z],vx=B[w]-B[z];
+      if(Math.abs(dx+mx-.5*vx)>r+ex+.5*Math.abs(vx))continue;
+      const dz=A[x+2]-B[z+2],vz=B[w+2]-B[z+2];
+      if(Math.abs(dz+mz-.5*vz)>r+ez+.5*Math.abs(vz))continue;
+      const dy=A[x+1]-B[z+1],vy=B[w+1]-B[z+1];
+      if(Math.abs(dy+my-.5*vy)>r+ey+.5*Math.abs(vy))continue;
       const V=vx*vx+vy*vy+vz*vz,C=ux*vx+uy*vy+uz*vz;
       const L=ux*dx+uy*dy+uz*dz,H=vx*dx+vy*dy+vz*dz,D=U*V-C*C;
       let p=D>1e-10?clamp01((C*H-V*L)/D):0;
@@ -96,8 +99,9 @@ export function yieldArm(actor,h,dt){
         const u=M[j]-M[i],vy=M[j+1]-M[i+1],t=M[j+2]-M[i+2];
         const k=clamp01((px*u+py*vy+pz*t)/(u*u+vy*vy+t*t+1e-9));
         const ox=px-u*k,oy=py-vy*k,oz=pz-t*k;
-        const d=Math.sqrt(ox*ox+oy*oy+oz*oz);
-        if(r-d<=depth)continue;
+        const d2=ox*ox+oy*oy+oz*oz,limit=r-depth;
+        if(limit<=0 || d2>=limit*limit)continue;
+        const d=Math.sqrt(d2);
         depth=r-d;
         const extra=Math.max(.04,.22-d);
         const nx=ox+extra*(arm[0]-M[0]),nz=oz+extra*(arm[2]-M[2]);

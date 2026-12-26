@@ -23,11 +23,20 @@ SHOT=r"""([hz,error,d])=>{
    if(b.state==='shot' && b.shot?.mark){
      f=b.shot.flight;grade=p.shotGrade;mark=b.shot.mark;
      if(g.S.pr.counted===b.shot){scored=true;break}
+     if(b.shot.finish || g.S.goal)throw Error('finish displayed before crossing');
    }
  }
  if(!mark||!stopped||!f)throw Error(JSON.stringify({stopped,mark,grade,hz,error}));
+ const {boards,rims,peak,firstX}=f;
+ const expected=boards?(rims?'框＋板':'擦板'):rims>1?'連彈':rims?(peak<1.65?'擦框':'彈框'):'空心';
+ for(let n=0;n<.18*hz;n++)g.tick(1,dt);
+ g.render(dt);
+ const el=document.getElementById('rimPoints'),box=el.getBoundingClientRect();
+ if(el.hidden || box.width===0 || box.left<0 || box.right>innerWidth || box.bottom>innerHeight ||
+    el.lastElementChild.textContent!==expected || el.firstElementChild.textContent!==(d>7?'+3':'+2'))
+   throw Error(JSON.stringify({hz,d,expected,box,text:el.textContent,goal:g.S.goal}));
  return {hz,stopped,fill:mark.fill*100,green:stopped>=zone[1] && stopped<=zone[1]+zone[2],
-   grade,offset:mark.offset,contacts:f.rims,first:f.firstX,scored};
+   grade,offset:mark.offset,contacts:rims,first:firstX,scored,expected};
 }"""
 
 async def main():
@@ -42,7 +51,7 @@ async def main():
                 if abs(offset)>1:
                     assert r['contacts'] and r['first']*offset>0
                 else:
-                    assert r['green'] and not r['contacts']
+                    assert r['green'] and r['scored'] and r['expected'] in ('空心','擦框','彈框','連彈')
         assert not g.err,g.err
 
 if __name__=='__main__':asyncio.run(main())

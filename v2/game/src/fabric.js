@@ -1,6 +1,17 @@
-import encoded from './fabric-kernel.js';
-let kernel;
+import encoded,{vector} from './fabric-kernel.js';
 import {SkinContact} from './skin-contact.js';
+
+let kernel;
+function compileFabric(){
+  const unpack=text=>Uint8Array.from(atob(text),s=>s.charCodeAt(0));
+  try{
+    return new WebAssembly.Module(unpack(vector));
+  }catch(error){
+    // The baseline kernel supports browsers without WebAssembly SIMD.
+    if(!(error instanceof WebAssembly.CompileError))throw error;
+    return new WebAssembly.Module(unpack(encoded));
+  }
+}
 // Position-based cloth on the moving player. Geometry and distances are in metres.
 // The solver's nodes are welded by panel, never across opposing trouser legs.
 // Rest seams, ribbing and small folds stay on the high resolution render mesh.
@@ -168,7 +179,10 @@ export class Fabric {
     const use=new Uint8Array(this.count);
     for(const i of index)if(i>=this.first)use[i-this.first]=1;
     this.few=this.all.filter(n=>use[n]);
-    this.pins=this.all.filter(n=>use[n] || this.nodes.some(a=>a.id===n));
+    // Add the simulation nodes after taking the display subset. One
+    // bitmap pass preserves vertex order even for shared bindings.
+    for(const node of this.nodes)use[node.id]=1;
+    this.pins=this.all.filter(n=>use[n]);
     if(this.solve){this.fewFrame.set(this.few);this.pinFrame.set(this.pins)}
   }
   // Switch between the court and the close-up set of vertices. Those that
@@ -184,9 +198,8 @@ export class Fabric {
   reset(){this.active=false}
   // One private solver instance per active garment, one shared compiled module.
   // The rest mesh, skin influences and constraint graph cross the boundary once.
-  prepare(){
-    kernel ??= new WebAssembly.Module(Uint8Array.from(atob(encoded),s=>s.charCodeAt(0)));
-    const e=new WebAssembly.Instance(kernel).exports, {base}=this.skinContact;
+  prepare(program=kernel ??= compileFabric()){
+    const e=new WebAssembly.Instance(program).exports, {base}=this.skinContact;
     const {count:n,first,nodes}=this, a=base.length/5;
     if(!e.init(n,a,nodes.length,this.edges.length/4,this.k,this.collarEase))
       throw Error('Unsupported uniform size');
@@ -223,6 +236,7 @@ export class Fabric {
     put(25,this.fac);put(26,this.edges);put(27,nodes.map(x=>x.mob),Float64Array);
     this.offset=view(33,Float32Array,n*3);
     this.packed=view(35,Int16Array,n*3);
+    e.bind();
     this.solve=e.step;
   }
   // Project world gravity across each panel, orthogonal to its support.
@@ -278,7 +292,7 @@ export class Fabric {
     const flexL=flex(14*16),flexR=flex(18*16);
     this.boneFrame.set(bones);
     const reset=!this.active || dt>.12 || sq(bones[0]-lastRoot[0])+sq(bones[1]-lastRoot[1])+sq(bones[2]-lastRoot[2])>.64;
-    lastRoot.set(bones.subarray(0,3));
+    lastRoot[0]=bones[0];lastRoot[1]=bones[1];lastRoot[2]=bones[2];
     const h=Math.max(.001,Math.min(dt,1/30));
     if(reset){this.active=true;this.h=h}
     const drag=Math.exp(-h*14)*Math.min(2,h/this.h),gravity=h*h*9.81;

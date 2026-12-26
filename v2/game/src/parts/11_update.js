@@ -28,7 +28,16 @@ function swayKit(p, dt) {
   h.w = lerp(h.w, lag((q.r - r)*.006/dt, .014), w);
   q.l = l; q.r = r; q.y = P[1]; q.x = lerp(q.x, p.vel.x, w); q.z = lerp(q.z, p.vel.z, w);
 }
+import { PlayerReaction } from './player-reaction.js';
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
+  if(!p.kind && p.face && A.body.c.build?.parts){
+    const r=A.an.reaction ??= new PlayerReaction(p.num+100*p.team);
+    p.face.reaction=r;
+    const opposite=1-p.team;
+    const mark=S.phase==='live' && ball.holder?.team===opposite && p.onCourt
+      ? teams[opposite][dmapOf(p.team)?.[p.idx]??p.idx] : null;
+    r.step(p,dt,S.phase,ball,mark);
+  }
   // Spot the landing as the player unwinds from a one-handed hang.
   A.dunkPose=p.dunk;
   // The reach target is discarded at 0.20 s. Let the fingers finish
@@ -52,7 +61,9 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   if (p.sqT <= 0 && p.acc > 7.5 && p.jy < 0.02 && S.phase === 'live') { p.sqT = rand(0.35, 0.9); const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (Math.random() < 0.55) sfx.squeak(clamp(1.1 - d * 0.09, 0.25, 1)); }
 }
 // 換場景瞬間移位後，先在幕後站個兩三秒，畫面切過來時已經是自然站姿（不會看到剛擺好的怪姿勢）
-function settle(mode) { for (const p of players) { if (!p.A) continue; const x = p.pos.x, z = p.pos.z, yaw = p.facing, an = p.A.an, r = an.root, n = 16 + (Math.random() * 18 | 0); for (let i = 0; i < n; i++) { steer(p, 0, 0, yaw); p.A.setMode(mode); p.A.update(0.066); } const dx = x - r.x, dz = z - r.z; r.x = an.sim.x = x; r.z = an.sim.z = z; an.sim.yaw = r.yaw; for (const f of an.feet) { if (f.x != null) { f.x += dx; f.z += dz; } f.lock = false; } p.pos.set(x, 0, z); p.facing = r.yaw; p.vel.set(0, 0, 0); } }
+// 換節、暫停回來直接站好：在一格裡先跑一兩秒的動作。前面只算骨架、只找三次片段（最後一次要等人停穩，不然會停在還在移重心的片段，接著多挪幾公分），最後三步才加上手臂、手指和視線；
+// 十個人全部照平常那樣算要 35～55 毫秒，手機會頓一下（test/tick_spikes.py）
+function settle(mode) { for (const p of players) { if (!p.A) continue; const x = p.pos.x, z = p.pos.z, yaw = p.facing, an = p.A.an, r = an.root, n = 9 + (Math.random() * 9 | 0); for (let i = 0; i < n; i++) { steer(p, 0, 0, yaw); p.A.setMode(mode); if (i && i !== 4 && i !== n - 3) { an.srch = 1; an.want = false; } else an.srch = 0; if (i < n - 3) an.update(0.066); else p.A.update(0.066); } an.srch = Math.random() * 0.1; const dx = x - r.x, dz = z - r.z; r.x = an.sim.x = x; r.z = an.sim.z = z; an.sim.yaw = r.yaw; for (const f of an.feet) { if (f.x != null) { f.x += dx; f.z += dz; } f.lock = false; } p.pos.set(x, 0, z); p.facing = r.yaw; p.vel.set(0, 0, 0); } }
 // 依真人籃板片段推算：從哪一格開始跳、站到哪裡，手剛好在最高處碰到球
 const RB = [['rb1'], ['rb2'], ['rb3'], ['rb4'], ['rb5'], ['rb6'], ['rb7'], ['rb8'], ['rb9'], ['gr1'], ['gr2']].map(x => x[0]), PK = ['pk1', 'pk2', 'pk3', 'pk4', 'pk5', 'pk6', 'pk7'], _B = V3(), _o = {};
 // 要跳的動作一定從起跳前至少零點一秒（先蹲再跳）開始；不會一開始人就已經在半空中
@@ -293,7 +304,10 @@ function updatePlayers(dt) {
   spaceRebounds(players);
   for(const p of players)if(p.A){
     const A=p.A;
-    (A.beforeContact??=new Float32Array(66)).set(A.body.P.subarray(0,66));
+    const pose=A.body.P;
+    if(A.contactPose?.buffer!==pose.buffer || A.contactPose.byteOffset!==pose.byteOffset)
+      A.contactPose=pose.subarray(0,66);
+    (A.beforeContact??=new Float32Array(66)).set(A.contactPose);
   }
   for (const p of players) { arms(p, dt); lookAt(p); emotes(p, dt); stepActor(p, dt); }
   // 卡位接觸

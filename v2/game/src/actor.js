@@ -12,6 +12,7 @@ import { B, clamp, lerp, smooth, wrap, damp, qmul, qinvmul, qmulinv, qrot, qnorm
 import { buildShape, pushOut, depth, limitWrist, conform, TORSO_, LEGS_ } from './shape.js'; import { Body } from './chars.js'; import { Animator } from './animator.js';
 export const BR = .12; const G = 9.81, T = new Float32Array(16), PO = [[.088, -.022, .012], [-.088, -.022, .012]];
 const H1 = new Float32Array(8), H2 = new Float32Array(8), QID = new Float32Array([0, 0, 0, 1]);
+const handQuat=H2.subarray(0,4),turnQuat=T.subarray(4,8),swingQuat=T.subarray(8,12);
 // 由骨頭方向 d 與本地 Y 軸方向 n 組出旋轉；sg：左手骨頭朝本地 +X、右手朝 −X
 function basis(o, i, sg, dx, dy, dz, nx, ny, nz) { const ax = dx * sg, ay = dy * sg, az = dz * sg; let q = ax*nx + ay*ny + az*nz; nx -= ax*q; ny -= ay*q; nz -= az*q; const l = 1 / (len3(nx, ny, nz) || 1); nx *= l; ny *= l; nz *= l; const cx = ay*nz - az*ny, cy = az*nx - ax*nz, cz = ax*ny - ay*nx, t = ax + ny + cz; let x, y, z, w; if (t > 0) { const s = Math.sqrt(t + 1) * 2; w = s / 4; x = (nz - cy) / s; y = (cx - az) / s; z = (ay - nx) / s; } else if (ax > ny && ax > cz) { const s = Math.sqrt(1 + ax - ny - cz) * 2; w = (nz - cy) / s; x = s / 4; y = (nx + ay) / s; z = (cx + az) / s; } else if (ny > cz) { const s = Math.sqrt(1 + ny - ax - cz) * 2; w = (cx - az) / s; x = (nx + ay) / s; y = s / 4; z = (cy + nz) / s; } else { const s = Math.sqrt(1 + cz - ax - ny) * 2; w = (ay - nx) / s; x = (cx + az) / s; y = (cy + nz) / s; z = s / 4; } o[i] = x; o[i+1] = y; o[i+2] = z; o[i+3] = w; }
 const handProbes=[[.02,-.008],[.09,-.012],[.165,-.012]];
@@ -23,6 +24,18 @@ const SET_ = globalThis.__actset || {};   // 測試時可以從外面調的參�
 // 手臂線段（上臂 j=0、前臂 j=1）方向的平順，走一步＝1/60 秒：往目標 (x,y,z) 跟過去，加速度與速度有上限，長度不變。
 // (a,b,c)＝目前的方向向量、(vx,vy,vz)＝上一步的位移；amount＝平順的比重（灌籃手鎖在框上時是 0）。結果寫進 out
 const N3 = new Float64Array(3);
+const bentAngles=[0,0,0,.3,-.3,.6,-.6,.95,-.95,1.35,-1.35,1.8,-1.8];
+function armDepth(S,body,fitted,kk,elbowR,upperR,sx,sy,sz,WX,WY,WZ,X,Y,Z,limit){
+  let m=depth(S,body,X,Y,Z,elbowR,ARM_);
+  for(let i=0;i<3 && m<limit;i++){
+    const t=FT_[i];
+    m=Math.max(m,depth(S,body,X+(WX-X)*t,Y+(WY-Y)*t,Z+(WZ-Z)*t,FR_[i]*kk,ARM_));
+  }
+  if(fitted && m<limit)m=Math.max(m,depth(S,body,sx+(X-sx)*.47,sy+(Y-sy)*.47,sz+(Z-sz)*.47,.079,UPA_));
+  if(m<limit)m=Math.max(m,depth(S,body,sx+(X-sx)*.71,sy+(Y-sy)*.71,sz+(Z-sz)*.71,upperR,UPA_));
+  return m;
+}
+
 function armStep(j, len, x, y, z, a, b, c, vx, vy, vz, amount, out, follow, free) {
   // Free arms need room to brake before the next pose. Resolve motion
   // along the tangent to the arm's arc; a large radial error must not
@@ -71,6 +84,14 @@ function dunkFingers(fp, roll, t, left, exit, weight, trail) {
   }
 }
 export class Actor {
+  // Reserve the same slots for both teams and the bench, regardless of
+  // which action runs first. Keep the scratch buffers themselves lazy.
+  av; near; lkw; hd; hands; fix; fixU; fold; hook; maxWarp; path; rim; seat;
+  beforeContact; contactPose; contactOffsets; preStep; dunkPose; unhookAge;
+  landingSight; scoreAge; scoreHand; snapT; rimBasis; overheadGuide;
+  bm; bsh; csN; fs; fw; fz; hq; hyS; inCarry; pa; pole; poleW; sl;
+  _a; _bc; _bf; _bp; _c; _cf3; _cp; _d; _f; _fa; _ff; _fg; _fold12; _fq;
+  _g; _ih; _lo; _nq; _p; _pa; _pb; _pp; _pv3; _q; _r; _t0; _t1;
   // 我以前為舊模型加的幾層手臂處理（放手時手掌淡出、換握法沿球面滑、手肘方向限速）：Blender 新球員（body.c.build.parts）已經有 steadyArms 做整隻手臂的平順，
   // 兩層疊在一起手會跟不上球（運球時手掌離球 >6 公分的格從約 1% 變 2～3%），所以新球員不用；舊模型（工作人員、?legacyRoster）照舊。window.NOCS／NOPL：測試時強制關掉
   get noCS() { return !!(window.NOCS || this.body.c.build?.parts); }
@@ -215,6 +236,11 @@ export class Actor {
     // 離球後到手指越過鐵圈前，雙手也有掌根掃過鐵圈的可能。
     const crossing=held ? this.fixU>.7 : d.t<.038;
     const passes=crossing || !d.two ? 12 : 4;
+    // Only skin near the tube matters, a few dozen of some thousand vertices.
+    // Scan everything once, then keep to that list. Every 12th vertex is a
+    // marker: when one has moved half the margin, scan everything again.
+    const NEAR=.06, scan=this.railScan ||= [0,1].map(()=>({list:[],n:0,at:[]}));
+    scan[0].n=scan[1].n=-1;
     for(let it=0;it<passes;it++){
       let moved=false;
       for(let h=0;h<2;h++){
@@ -225,7 +251,24 @@ export class Actor {
         const hand=S.hand[h];
         const surface=crossing ?
           (hand.contactHull ||= hand.forearm.concat(hand.surface)) : hand.forearm;
-        for(const i of surface){
+        const J=scan[h], at=J.at;
+        let far=J.n<0;
+        for(let v=0,o=0;v<surface.length && !far;v+=12,o+=3){
+          const i=surface[v],a=pos[i*3],b=pos[i*3+1],e=pos[i*3+2];
+          let x=0,y=0,z=0,w=0;
+          for(let j=i*4;j<i*4+4;j++){
+            const t=weights[j], m=joints[j]*16;
+            if(!t)continue;
+            x+=t*(M[m]*a+M[m+4]*b+M[m+8]*e+M[m+12]);
+            y+=t*(M[m+1]*a+M[m+5]*b+M[m+9]*e+M[m+13]);
+            z+=t*(M[m+2]*a+M[m+6]*b+M[m+10]*e+M[m+14]);w+=t;
+          }
+          far=len3(x/w-at[o],y/w-at[o+1],z/w-at[o+2])>NEAR*.5;
+        }
+        if(far)J.n=0;
+        const total=far?surface.length:J.n;
+        for(let v=0;v<total;v++){
+          const i=far?surface[v]:J.list[v];
           const a=pos[i*3], b=pos[i*3+1], e=pos[i*3+2];
           let x=0,y=0,z=0,w=0;
           for(let j=i*4;j<i*4+4;j++){
@@ -236,7 +279,10 @@ export class Actor {
             z+=t*(M[m+2]*a+M[m+6]*b+M[m+10]*e+M[m+14]);w+=t;
           }
           x/=w;y/=w;z/=w;
+          if(far && v%12===0){const o=v/4;at[o]=x;at[o+1]=y;at[o+2]=z;}
           const dy=(y-RIM_H)*c-(x-hinge)*n;
+          if(Math.abs(dy)>clearance+NEAR)continue;
+          if(far)J.list[J.n++]=i;
           if(Math.abs(dy)>clearance)continue;
           const dx=(x-hinge)*c+(y-RIM_H)*n+hinge-rx;
           const r=len2(dx,z);
@@ -458,7 +504,7 @@ export class Actor {
           x-=proj*nx;y-=proj*ny;z-=proj*nz;
           const scale=1/(len3(x,y,z)||1);
           basis(H2,0,sg,x*scale,y*scale,z*scale,nx,ny,nz);
-          D.set(H2.subarray(0,4),j);
+          D.set(handQuat,j);
           if(n){
             limitWrist(D,h,.91,.81);
             qrot(T,0,D,j,0,1,0);
@@ -669,37 +715,37 @@ export class Actor {
       // Every term in the score is nonnegative. Stop testing an elbow
       // candidate as soon as its lower bound cannot beat the best pose.
       const low=smooth(.02,.16,sy-WY);
-      const odd=(x,y,z)=>Math.max(0,.03-(x*LX+y*LY+z*LZ)*g)*2.2+Math.max(0,y+.13*kk)*2.6*low;
-      const pen=(X,Y,Z,limit)=>{
-        let m=depth(S,body,X,Y,Z,elbowR,ARM_);
-        for(let i=0;i<3 && m<limit;i++){
-          const t=FT_[i];
-          m=Math.max(m,depth(S,body,X+(WX-X)*t,Y+(WY-Y)*t,Z+(WZ-Z)*t,FR_[i]*kk,ARM_));
-        }
-        if(fitted && m<limit)m=Math.max(m,depth(S,body,sx+(X-sx)*.47,sy+(Y-sy)*.47,sz+(Z-sz)*.47,.079,UPA_));
-        if(m<limit)m=Math.max(m,depth(S,body,sx+(X-sx)*.71,sy+(Y-sy)*.71,sz+(Z-sz)*.71,upperR,UPA_));
-        return m;
-      };
+
       let tgt=0;
-      const m0=pen(sx+bx+vx,sy+by+vy,sz+bz+vz,Infinity);
+      const m0=armDepth(S,body,fitted,kk,elbowR,upperR,sx,sy,sz,WX,WY,WZ,sx+bx+vx,sy+by+vy,sz+bz+vz,Infinity);
       if(m0>tol+.001){
-        const cur=Q.a,o0=odd(bx+vx,by+vy,bz+vz);
+        const cur=Q.a;
+        const o0=Math.max(0,.03-((bx+vx)*LX+(by+vy)*LY+(bz+vz)*LZ)*g)*2.2+
+          Math.max(0,by+vy+.13*kk)*2.6*low;
         let best=m0*14;
-        for(const a of cur?[cur,cur+.16,cur-.16,.3,-.3,.6,-.6,.95,-.95,1.35,-1.35,1.8,-1.8]:SW_){
+        const angles=cur?bentAngles:SW_;
+        for(let i=0;i<angles.length;i++){
+          const a=cur && i<3 ? (i===0?cur:i===1?cur+.16:cur-.16) : angles[i];
           if(soft && Math.abs(a)>.72)continue;
           const cost=Math.abs(a)*.10,shift=Math.abs(a-cur)*.05;
           if(cost+shift>=best)continue;
           const c=Math.cos(a),n=Math.sin(a),x=vx*c,y=vy*c,z=vz*c,u=cx*n,v=cy*n,w=cz*n;
-          const bias=Math.max(0,odd(bx+x+u,by+y+v,bz+z+w)-o0);
+          const odd=Math.max(0,.03-((bx+x+u)*LX+(by+y+v)*LY+(bz+z+w)*LZ)*g)*2.2+
+            Math.max(0,by+y+v+.13*kk)*2.6*low;
+          const bias=Math.max(0,odd-o0);
           if(bias+cost+shift>=best)continue;
-          const m=pen(sx+bx+x+u,sy+by+y+v,sz+bz+z+w,.005+(best-bias-cost-shift)/14+1e-12);
+          const m=armDepth(S,body,fitted,kk,elbowR,upperR,sx,sy,sz,WX,WY,WZ,sx+bx+x+u,sy+by+y+v,sz+bz+z+w,.005+(best-bias-cost-shift)/14+1e-12);
           const score=Math.max(0,m-.005)*14+bias+cost+shift;
           if(score<best){best=score;tgt=a}
         }
       }
       const lim = dt * 11; Q.a += clamp((tgt - Q.a) * (1 - damp(.03, dt)), -lim, lim); if (Math.abs(Q.a) > .004) this.swivel(h, Q.a, ux, uy, uz);
+      // The second pass tests the same elbow, forearm and biceps points
+      // in the same pose unless the swivel just changed the joints.
+      // Retest near the threshold to cover roundoff in the decomposition.
+      const clear=Math.abs(Q.a)<=.004 && m0<tol-1e-7;
       // 空著的手：剩下的用整隻手臂往外張解決
-      const hold = this.last[h][6] > .3 || this.rw[h] > .4; let ax = 0, ay = 0, az = 0; if (!hold) for (let it = 0; it < 2; it++) { let bd = tol, rx = 0, ry = 0, rz = 0; for (let i = 0; i < (fitted?6:5); i++) { const up = i >= 4, t = i === 0 ? 0 : i===5 ? .47 : up ? .71 : FT_[i-1], a = up ? s : e, b = up ? e : w, r = i === 0 ? elbowR : i===5 ? .079 : up ? upperR : FR_[i-1]*kk; let x = P[a] + (P[b] - P[a]) * t - sx, y = P[a+1] + (P[b+1] - P[a+1]) * t - sy, z = P[a+2] + (P[b+2] - P[a+2]) * t - sz; if (it) { x += ay*z - az*y; y += az*x - ax*z; z += ax*y - ay*x; }
+      const hold = this.last[h][6] > .3 || this.rw[h] > .4; let ax = 0, ay = 0, az = 0; if (!hold && !clear) for (let it = 0; it < 2; it++) { let bd = tol, rx = 0, ry = 0, rz = 0; for (let i = 0; i < (fitted?6:5); i++) { const up = i >= 4, t = i === 0 ? 0 : i===5 ? .47 : up ? .71 : FT_[i-1], a = up ? s : e, b = up ? e : w, r = i === 0 ? elbowR : i===5 ? .079 : up ? upperR : FR_[i-1]*kk; let x = P[a] + (P[b] - P[a]) * t - sx, y = P[a+1] + (P[b+1] - P[a+1]) * t - sy, z = P[a+2] + (P[b+2] - P[a+2]) * t - sz; if (it) { x += ay*z - az*y; y += az*x - ax*z; z += ax*y - ay*x; }
           const p = this._ap || (this._ap = [0, 0, 0]); p[0] = sx + x; p[1] = sy + y; p[2] = sz + z; if (depth(S, body, p[0], p[1], p[2], r, up ? UPA_ : ARM_) < tol) continue; pushOut(S, body, p, r, up ? UPA_ : ARM_, false, 1); const dx = p[0] - sx - x, dy = p[1] - sy - y, dz = p[2] - sz - z, d = len3(dx, dy, dz), r2 = x*x + y*y + z*z || 1; if (d > bd) { bd = d; rx = (y*dz - z*dy) / r2; ry = (z*dx - x*dz) / r2; rz = (x*dy - y*dx) / r2; } }
         ax += rx; ay += ry; az += rz; if (!rx && !ry && !rz) break; }
       { const m = len3(ax, ay, az), g = m > mxT ? mxT / m : 1, e2 = 1 - damp(m > .01 ? .014 : .08, dt), v = Q.w; v[0] += (ax * g - v[0]) * e2; v[1] += (ay * g - v[1]) * e2; v[2] += (az * g - v[2]) * e2; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .004) this.turnArm(h, v[0], v[1], v[2]); }
@@ -720,7 +766,10 @@ export class Actor {
       { const x = P[A] + ux*s - P[21], y = P[A+1] + uy*s - P[22], z = P[A+2] + uz*s - P[23], r2 = x*x + y*y + z*z || 1, w = Q * hl / r2; al += (y*nz - z*ny) * w; bl += (z*nx - x*nz) * w; cl += (x*ny - y*nx) * w; }
       { const x = P[C] + vx*t - P[33], y = P[C+1] + vy*t - P[34], z = P[C+2] + vz*t - P[35], r2 = x*x + y*y + z*z || 1, w = -Q * hr / r2; ar += (y*nz - z*ny) * w; br += (z*nx - x*nz) * w; cr += (x*ny - y*nx) * w; } }
     else st.s = 0;
-    const e1 = 1 - damp(.05, dt); for (const [v, x, y, z, h] of [[st.l, al, bl, cl, 0], [st.r, ar, br, cr, 1]]) { const m = len3(x, y, z), g = m > .30 ? .30 / m : 1; v[0] += (x * g - v[0]) * e1; v[1] += (y * g - v[1]) * e1; v[2] += (z * g - v[2]) * e1; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .003) this.turnArm(h, v[0], v[1], v[2]); }
+    const e1 = 1 - damp(.05, dt);
+    for (let h = 0; h < 2; h++) {
+      const v = h ? st.r : st.l, x = h ? ar : al, y = h ? br : bl, z = h ? cr : cl;
+      const m = len3(x, y, z), g = m > .30 ? .30 / m : 1; v[0] += (x * g - v[0]) * e1; v[1] += (y * g - v[1]) * e1; v[2] += (z * g - v[2]) * e1; if (Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .003) this.turnArm(h, v[0], v[1], v[2]); }
   }
   swivel(h, a, ux, uy, uz) { const { P, D } = this.body, s = h ? B.RArm : B.LArm, e = s + 1, sn = Math.sin(a / 2); T[0] = ux * sn; T[1] = uy * sn; T[2] = uz * sn; T[3] = Math.cos(a / 2); for (const b of [s, e]) { T[4] = D[b*4]; T[5] = D[b*4+1]; T[6] = D[b*4+2]; T[7] = D[b*4+3]; qmul(D, b*4, T, 0, T, 4); qnorm(D, b*4); } qrot(T, 8, T, 0, P[e*3] - P[s*3], P[e*3+1] - P[s*3+1], P[e*3+2] - P[s*3+2]); P[e*3] = P[s*3] + T[8]; P[e*3+1] = P[s*3+1] + T[9]; P[e*3+2] = P[s*3+2] + T[10]; }
   turnArm(h, x, y, z) { const { P, D } = this.body, s = h ? B.RArm : B.LArm, a = len3(x, y, z) || 1e-6, sn = Math.sin(a / 2) / a; T[0] = x * sn; T[1] = y * sn; T[2] = z * sn; T[3] = Math.cos(a / 2); for (let i = 0; i < 3; i++) { const b = s + i; if (i) { qrot(T, 8, T, 0, P[b*3] - P[s*3], P[b*3+1] - P[s*3+1], P[b*3+2] - P[s*3+2]); P[b*3] = P[s*3] + T[8]; P[b*3+1] = P[s*3+1] + T[9]; P[b*3+2] = P[s*3+2] + T[10]; } T[4] = D[b*4]; T[5] = D[b*4+1]; T[6] = D[b*4+2]; T[7] = D[b*4+3]; qmul(D, b*4, T, 0, T, 4); qnorm(D, b*4); } }
@@ -780,7 +829,7 @@ export class Actor {
     const rotate=(k,ax,ay,az,bx,by,bz,u)=>{
       qbetween(T,0,ax,ay,az,bx,by,bz);
       T[0]*=u; T[1]*=u; T[2]*=u; T[3]=lerp(1,T[3],u); qnorm(T,0);
-      qmul(T,4,T,0,D,k*4); D.set(T.subarray(4,8),k*4);
+      qmul(T,4,T,0,D,k*4); D.set(turnQuat,k*4);
     };
     const pivot=(k,child,last=child)=>{
       const s=k*3, j=child*3, x=P[j]-P[s],y=P[j+1]-P[s+1],z=P[j+2]-P[s+2];
@@ -1058,7 +1107,7 @@ export class Actor {
     if (orient > 0 && nx != null) {
       qrot(T, 0, D, o4, 0, -1, 0); const dt = clamp(T[0] * nx + T[1] * ny + T[2] * nz, -1, 1), u = smooth(.80, .25, dt), m = clamp(w * orient); T[12] = D[o4]; T[13] = D[o4+1]; T[14] = D[o4+2]; T[15] = D[o4+3];
       if (u < 1) { qbetween(T, 4, T[0], T[1], T[2], nx, ny, nz); qmul(H1, 0, T, 4, T, 12); }
-      if (u > 0) { const ie = (h ? B.RForeArm : B.LForeArm) * 3, is = ie - 3; let fx = x - P[ie] * .6 - P[is] * .4, fy = y - P[ie+1] * .6 - P[is+1] * .4, fz = z - P[ie+2] * .6 - P[is+2] * .4; const l = len3(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l; const a = Math.abs(fx * nx + fy * ny + fz * nz), up = smooth(.55, .95, a) * 1.6; fy += up; let q = fx * nx + fy * ny + fz * nz; fx -= nx * q; fy -= ny * q; fz -= nz * q; const e = len3(fx, fy, fz) || 1; basis(H2, 0, h ? -1 : 1, fx / e, fy / e, fz / e, -nx, -ny, -nz); if (u < 1) qnlerp(H1, 0, H1, 0, H2, 0, u); else H1.set(H2.subarray(0, 4)); }
+      if (u > 0) { const ie = (h ? B.RForeArm : B.LForeArm) * 3, is = ie - 3; let fx = x - P[ie] * .6 - P[is] * .4, fy = y - P[ie+1] * .6 - P[is+1] * .4, fz = z - P[ie+2] * .6 - P[is+2] * .4; const l = len3(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l; const a = Math.abs(fx * nx + fy * ny + fz * nz), up = smooth(.55, .95, a) * 1.6; fy += up; let q = fx * nx + fy * ny + fz * nz; fx -= nx * q; fy -= ny * q; fz -= nz * q; const e = len3(fx, fy, fz) || 1; basis(H2, 0, h ? -1 : 1, fx / e, fy / e, fz / e, -nx, -ny, -nz); if (u < 1) qnlerp(H1, 0, H1, 0, H2, 0, u); else H1.set(handQuat); }
       qnlerp(D, o4, T, 12, H1, 0, m); }
     const k3 = k * 3, rx = P[k3], ry = P[k3+1], rz = P[k3+2]; qrot(T, 0, D, o4, p[0], p[1], p[2]); this.armIK(h, lerp(rx, x - T[0], w), lerp(ry, y - T[1], w), lerp(rz, z - T[2], w), 1, w);
     // 手腕彎太多就讓手掌換到球的另一個位置去貼。力道不到十成時，每一輪修正的目標都是「原本手腕位置和目標之間同一個比例的那一點」——不能每修一輪就再往目標靠一次（那樣修正輪數一變，手就跳一下）
@@ -1200,10 +1249,14 @@ export class Actor {
           if(amount>0){
             // 兩步之間（更新率高於 60 Hz 的螢幕）：先算出「下一步會走到哪」，照已經過了幾分之幾步走過去。
             // 目標突然換位置（球剛回到手上）時這一格就開始反應，不用等到下一個 1/60 秒
-            armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3,follow,free);
-            u=lerp(x,a+(N3[0]-a)*frac,amount);
-            v=lerp(y,b+(N3[1]-b)*frac,amount);
-            w=lerp(z,c+(N3[2]-c)*frac,amount);
+            if(frac>0){
+              armStep(j,len,x,y,z,a,b,c,vx,vy,vz,amount,N3,follow,free);
+              u=lerp(x,a+(N3[0]-a)*frac,amount);
+              v=lerp(y,b+(N3[1]-b)*frac,amount);
+              w=lerp(z,c+(N3[2]-c)*frac,amount);
+            }else{
+              u=lerp(x,a,amount);v=lerp(y,b,amount);w=lerp(z,c,amount);
+            }
             const m=len/(len3(u,v,w)||len);
             u*=m;v*=m;w*=m;
             if(Math.abs(u-x)+Math.abs(v-y)+Math.abs(w-z)>.00002){
@@ -1463,7 +1516,7 @@ export class Actor {
           const a=-lift*(j===B.Head?.5:.18),s=Math.sin(a);
           T[0]=T[4]*s;T[1]=T[5]*s;T[2]=T[6]*s;T[3]=Math.cos(a);
           qmul(T,8,T,0,D,j*4);
-          D.set(T.subarray(8,12),j*4);
+          D.set(swingQuat,j*4);
         }
       }
     }

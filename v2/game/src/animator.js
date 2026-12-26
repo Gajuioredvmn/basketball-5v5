@@ -17,6 +17,11 @@ export const airPhi = (w, u) => !w ? u : u <= w[0] ? u * w[1] / w[0] : w[1] + (u
 export function spring(s, x, v, goal, hl, dt) { const y = 2.7726 / hl / 2, j0 = s[x] - goal, j1 = s[v] + j0 * y, e = Math.exp(-y * dt); s[x] = e * (j0 + j1 * dt) + goal; s[v] = e * (s[v] - j1 * y * dt); }
 const PVD = new Float32Array(2);
 export class Animator {
+  // Optional state used by transitions and action overlays. Allocate
+  // scratch arrays on demand without changing the animator's shape.
+  brk; cost; dribGo; fall; over; pinFn; poseQ; pushT; pvH; pvObs; pvOn;
+  pvS; reaction; startDrib; stay; yo;
+  _d; _d2; _od; _os; _overlayParent; _pc; _pd; _up; _wd;
   constructor(db, body, sets, seed = 0) {
     this.db = db; this.b = body; this.sets = sets; this.k = body.c.k; this.t = seed * .013; this.root = { x: 0, z: 0, yaw: 0 }; this.vx = 0; this.vz = 0; this.vy = 0; if (MM.dbg) this.dbg = new Float64Array(8);
     this.sim = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0, yaw: 0, yr: 0 }; this.goal = { vx: 0, vz: 0, yaw: null, tx: null, tz: null, hl: .2, acc: 1 };
@@ -31,7 +36,11 @@ export class Animator {
   stepSim(s, dt, pred) { const g = this.goal; let vx = g.vx, vz = g.vz;
     if (g.tx != null) { const dx = g.tx - s.x, dz = g.tz - s.z, d = len2(dx, dz), sp = Math.min(len2(vx, vz), Math.sqrt(2 * (g.brk || 5.5) * Math.max(0, d - .04)), d * 3.2); if (d > .02) { vx = dx / d * sp; vz = dz / d * sp; } else vx = vz = 0; }
     const hl = g.hl, y = 2.7726 / hl / 2, e = Math.exp(-y * dt);
-    for (const [v, a, p, gv] of [['vx', 'ax', 'x', vx], ['vz', 'az', 'z', vz]]) { const j0 = s[v] - gv, j1 = s[a] + j0 * y; const nv = e * (j0 + j1 * dt) + gv, na = e * (s[a] - j1 * y * dt); _A[p === 'x' ? 0 : 1] = nv; _A[p === 'x' ? 2 : 3] = na; }
+    const x0 = s.vx - vx, x1 = s.ax + x0 * y, z0 = s.vz - vz, z1 = s.az + z0 * y;
+    _A[0] = e * (x0 + x1 * dt) + vx;
+    _A[2] = e * (s.ax - x1 * y * dt);
+    _A[1] = e * (z0 + z1 * dt) + vz;
+    _A[3] = e * (s.az - z1 * y * dt);
     const ux = _A[0] - s.vx, uz = _A[1] - s.vz, um = len2(ux, uz), sv = len2(s.vx, s.vz), bk = um > 1e-6 && sv > .3 ? Math.max(0, -(ux * s.vx + uz * s.vz) / (um * sv)) : 0, lim = (g.am || MM.am) * (1 + MM.bk * bk) * dt, q = um > lim ? lim / um : 1; const nvx = s.vx + ux * q, nvz = s.vz + uz * q; s.x += (s.vx + nvx) * .5 * dt; s.z += (s.vz + nvz) * .5 * dt; s.vx = nvx; s.vz = nvz; if (q < 1) { s.ax = ux * q / dt; s.az = uz * q / dt; } else { s.ax = _A[2]; s.az = _A[3]; }   // 真人加減速有極限，不會瞬間起步、瞬間停
     const sp = len2(s.vx, s.vz); let gy = g.yaw; if (gy == null) gy = sp > .5 ? Math.atan2(s.vx, s.vz) : s.yaw; if (len2(g.vx, g.vz) > .5 && g.yaw == null && sp > .25) gy = Math.atan2(s.vx * .6 + g.vx * .4, s.vz * .6 + g.vz * .4);
     const yh = g.yhl || .17, yy = 2.7726 / yh / 2, d0 = wrap(s.yaw - gy), d1 = s.yr + d0 * yy, ey = Math.exp(-yy * dt); s.yaw = gy + ey * (d0 + d1 * dt); s.yr = ey * (s.yr - d1 * yy * dt); }
@@ -83,11 +92,18 @@ export class Animator {
   // 換到另一格：把目前姿勢與新姿勢的差（含速度差）記成偏移，之後快速衰減
   jump(f, mir, o) {
     const { db, a, n, p0, p1 } = this, c0 = db.clips[db.cid[clamp(this.f | 0, 0, db.N - 1)]], c1 = db.clips[db.cid[f]], h = 1; this.switches++;
-    db.sample(this.f, this.mir, p0); db.sample(Math.min(this.f + h, c0.e - 1), this.mir, p1); db.sample(f, mir, a); db.sample(Math.min(f + h, c1.e - 1), mir, n); const fps = 30 * this.rate;
-    for (let k = 0; k < NB; k++) { const q = k*4, v = k*3; qexp(T, 0, this.ro[v], this.ro[v+1], this.ro[v+2]); qmul(T, 4, T, 0, p0.L, q); if (this.fresh) { this.ro[v] = this.ro[v+1] = this.ro[v+2] = this.rv[v] = this.rv[v+1] = this.rv[v+2] = 0; continue; } qmulinv(T, 0, T, 4, a.L, q); qlog(this.ro, v, T, 0);
-      qmulinv(T, 0, p1.L, q, p0.L, q); qlog(V3, 0, T, 0); for (let i = 0; i < 3; i++) this.rv[v+i] += V3[i] * fps; qmulinv(T, 0, n.L, q, a.L, q); qlog(V3, 0, T, 0); for (let i = 0; i < 3; i++) this.rv[v+i] = clamp(this.rv[v+i] - V3[i] * 30, -12, 12); }
-    for (let i = 0; i < 3; i++) if (this.fresh) this.ho[i] = this.hv[i] = 0; else { this.hv[i] += (p1.h[i] - p0.h[i]) * fps - (n.h[i] - a.h[i]) * 30; this.ho[i] += p0.h[i] - a.h[i]; }
-    if (this.fresh) this.dvx = this.dvz = 0; else { this.clipVel(f, mir, this.act || o ? 1 : this.rate * this.stride, V2); this.dvx = this.vx - V2[0]; this.dvz = this.vz - V2[1]; }   // 身體有慣性：速度差慢慢追上
+    db.sample(f,mir,a);
+    if(this.fresh){
+      // A placement has no outgoing clip to blend or differentiate.
+      this.ro.fill(0);this.rv.fill(0);this.ho.fill(0);this.hv.fill(0);
+      this.dvx=this.dvz=0;
+    }else{
+      db.sample(this.f, this.mir, p0); db.sample(Math.min(this.f + h, c0.e - 1), this.mir, p1); db.sample(Math.min(f + h, c1.e - 1), mir, n); const fps = 30 * this.rate;
+      for (let k = 0; k < NB; k++) { const q = k*4, v = k*3; qexp(T, 0, this.ro[v], this.ro[v+1], this.ro[v+2]); qmul(T, 4, T, 0, p0.L, q); qmulinv(T, 0, T, 4, a.L, q); qlog(this.ro, v, T, 0);
+        qmulinv(T, 0, p1.L, q, p0.L, q); qlog(V3, 0, T, 0); for (let i = 0; i < 3; i++) this.rv[v+i] += V3[i] * fps; qmulinv(T, 0, n.L, q, a.L, q); qlog(V3, 0, T, 0); for (let i = 0; i < 3; i++) this.rv[v+i] = clamp(this.rv[v+i] - V3[i] * 30, -12, 12); }
+      for (let i = 0; i < 3; i++) { this.hv[i] += (p1.h[i] - p0.h[i]) * fps - (n.h[i] - a.h[i]) * 30; this.ho[i] += p0.h[i] - a.h[i]; }
+      this.clipVel(f, mir, this.act || o ? 1 : this.rate * this.stride, V2); this.dvx = this.vx - V2[0]; this.dvz = this.vz - V2[1];   // 身體有慣性：速度差慢慢追上
+    }
     this.fresh = false; this.f = f; this.mir = mir; if (o) this.rate = 1; this.ref = null;
   }
   // 起步的急迫程度（0～MM.hurry）：身體已經落後該到的位置一截、片段往目標方向的速度又不夠，表示正在原地轉身或還在起步。錄到的轉身是一般人慢慢轉的節奏（約 0.6 秒），
@@ -111,7 +127,7 @@ export class Animator {
     if (!this.act) { const bk = this.brk && cv > .8, sy = this.stay && !bk && tv < .3 && cv > .1, ratio = sy ? clamp(tv / cv, .15, 1) : bk ? clamp(tv / cv, .45, 1) : cv > .8 && tv > .8 ? clamp(tv / cv, .72, 1.4) : 1, wr = clamp(Math.sqrt(ratio), .88, 1.15), hu = bk || sy ? 0 : this.hurry(iB, iA, k); this.rate = lerp(wr * (1 + hu), this.rate, damp(hu > .02 ? .07 : MM.rh, dt)); this.stride = lerp(clamp(ratio / wr, sy ? .15 : bk ? .5 : .84, 1.22), this.stride, damp(bk || sy ? .09 : MM.rh, dt)); }   // 拿著球要停下來（不能帶球走）：步子踩小、急煞，兩步內停住
     // 站著運球（搖桿放開）：片段裡慢慢往前挪的小碎步也照比例縮小，腳在原地踩，人不會自己一直往前走（不然放開搖桿後還會被動作帶著走一兩公尺、頂著防守者往籃下擠）
     if (this.act) { this.actStep(dt); if (this.act) this.rate = this.act.r; }
-    const f1 = Math.min(this.f + dt * 30 * this.rate, c2.e - 1.001); db.sample(f0, this.mir, this.p0); db.sample(f1, this.mir, a); this.f = f1; const AS = this.act, st = this.st = AS && AS.s0 ? 1 + (AS.s0 - 1) * Math.exp(-AS.t / .18) : AS && AS.scale ? AS.scale : this.stride;
+    const f1 = Math.min(this.f + dt * 30 * this.rate, c2.e - 1.001); db.sampleRoot(f0, this.mir, this.p0); db.sample(f1, this.mir, a); this.f = f1; const AS = this.act, st = this.st = AS && AS.s0 ? 1 + (AS.s0 - 1) * Math.exp(-AS.t / .18) : AS && AS.scale ? AS.scale : this.stride;
     // 根的位移：片段本身的位移（不滑步的根本）
     const cy = Math.cos(this.p0.ry), sy = Math.sin(this.p0.ry), dx = a.rx - this.p0.rx, dz = a.rz - this.p0.rz, lx = cy * dx - sy * dz, lz = sy * dx + cy * dz, dy = wrap(a.ry - this.p0.ry); const c3 = Math.cos(r.yaw), s3 = Math.sin(r.yaw); let mx = (c3 * lx + s3 * lz) * k * st, mz = (-s3 * lx + c3 * lz) * k * st;
     const DB = this.dbg; if (DB) { DB[0] = mx; DB[1] = mz; DB[2] = DB[3] = DB[4] = DB[5] = DB[6] = DB[7] = 0; }
@@ -243,13 +259,33 @@ export class Animator {
   endAct() { const A = this.act; this.act = null; this.lift = 0; this.airH = 0; this.want = true; A && A.end && A.end(A); }
   applyOverlay() { const O = this.ov, L = this.b.L, db = this.db, S = this._os || (this._os = { L: new Float32Array(NB * 4), h: new Float32Array(3) }), D = this._od || (this._od = new Float32Array(16)); db.sample(O.f, O.mir, S); const w = O.w * O.w * (3 - 2 * O.w), yp = this.root.yaw, d1 = O.yaw == null ? 0 : O.d0 == null ? wrap(O.yaw - yp) : O.d0 + wrap(O.yaw - yp - O.d0); O.d0 = O.d0 == null ? d1 : O.d0 + clamp(d1 - O.d0, -.12, .12); const dy = clamp(O.d0, -.95, .95);
     // 脊椎三節：把片段的上身朝向轉到指定方向，由下往上逐節轉過去
-    qmul(D, 0, [1, 0, 0, 0], 0, [0, 0, 0, 1], 0); D[0] = S.L[0]; D[1] = S.L[1]; D[2] = S.L[2]; D[3] = S.L[3]; let pv = T.slice(0, 4); pv[0] = L[0]; pv[1] = L[1]; pv[2] = L[2]; pv[3] = L[3];
-    if (!O.arms) for (let k = 1; k <= 3; k++) { qmul(D, k*4, D, k*4 - 4, S.L, k*4); const a = (yp + dy * k / 3) / 2; T[0] = 0; T[1] = Math.sin(a); T[2] = 0; T[3] = Math.cos(a); qmul(T, 4, T, 0, D, k*4); T[8] = -pv[0]; T[9] = -pv[1]; T[10] = -pv[2]; T[11] = pv[3]; qmul(T, 0, T, 8, T, 4); pv = [T[4], T[5], T[6], T[7]]; T[12] = T[0]; T[13] = T[1]; T[14] = T[2]; T[15] = T[3]; qnlerp(L, k*4, L, k*4, T, 12, w); }
+    D[0] = S.L[0]; D[1] = S.L[1]; D[2] = S.L[2]; D[3] = S.L[3]; const pv = this._overlayParent ??= new Float32Array(4); pv[0] = L[0]; pv[1] = L[1]; pv[2] = L[2]; pv[3] = L[3];
+    if (!O.arms) for (let k = 1; k <= 3; k++) { qmul(D, k*4, D, k*4 - 4, S.L, k*4); const a = (yp + dy * k / 3) / 2; T[0] = 0; T[1] = Math.sin(a); T[2] = 0; T[3] = Math.cos(a); qmul(T, 4, T, 0, D, k*4); T[8] = -pv[0]; T[9] = -pv[1]; T[10] = -pv[2]; T[11] = pv[3]; qmul(T, 0, T, 8, T, 4); pv[0]=T[4]; pv[1]=T[5]; pv[2]=T[6]; pv[3]=T[7]; T[12] = T[0]; T[13] = T[1]; T[14] = T[2]; T[15] = T[3]; qnlerp(L, k*4, L, k*4, T, 12, w); }
     for (let k = O.arms ? 6 : 4; k <= O.bones; k++) if (!(O.skip && O.skip.includes(k))) qnlerp(L, k*4, L, k*4, S.L, k*4, w); }
   compose(dt, st) {   // 姿勢＝片段姿勢＋衰減中的偏移
     const { a, b, ro, rv, ho, hv, k } = this, r = this.root, y = 2.7726 / this.hl / 2, e = Math.exp(-y * dt), L = b.L;
-    for (let i = 0; i < NB * 3; i++) { const j = rv[i] + ro[i] * y; ro[i] = e * (ro[i] + j * dt); rv[i] = e * (rv[i] - j * y * dt); } for (let i = 0; i < 3; i++) { const yy = i === 1 ? y : 2.7726 / Math.max(this.hl, MM.hh) / 2, ee = i === 1 ? e : Math.exp(-yy * dt), j = hv[i] + ho[i] * yy; ho[i] = ee * (ho[i] + j * dt); hv[i] = ee * (hv[i] - j * yy * dt); }
-    for (let i = 0; i < NB; i++) { qexp(T, 0, ro[i*3], ro[i*3+1], ro[i*3+2]); qmul(L, i*4, T, 0, a.L, i*4); }
+    // Keep float32 writes between the spring and rotation, as in jump().
+    // An identity correction needs no trig or quaternion multiply.
+    for(let i=0;i<NB;i++){
+      const v=i*3,q=i*4;
+      for(let m=v;m<v+3;m++){
+        const j=rv[m]+ro[m]*y;
+        ro[m]=e*(ro[m]+j*dt);
+        rv[m]=e*(rv[m]-j*y*dt);
+      }
+      const x=ro[v],dy=ro[v+1],z=ro[v+2];
+      if(x===0 && dy===0 && z===0){
+        L[q]=a.L[q];L[q+1]=a.L[q+1];L[q+2]=a.L[q+2];L[q+3]=a.L[q+3];
+      }else{
+        qexp(T,0,x,dy,z);
+        qmul(L,q,T,0,a.L,q);
+      }
+    }
+    const horiz=2.7726/Math.max(this.hl,MM.hh)/2,fade=Math.exp(-horiz*dt);
+    for(let i=0;i<3;i++){
+      const yy=i===1?y:horiz,ee=i===1?e:fade,j=hv[i]+ho[i]*yy;
+      ho[i]=ee*(ho[i]+j*dt);hv[i]=ee*(hv[i]-j*yy*dt);
+    }
     T[4] = 0; T[5] = Math.sin(r.yaw / 2); T[6] = 0; T[7] = Math.cos(r.yaw / 2); T[0] = L[0]; T[1] = L[1]; T[2] = L[2]; T[3] = L[3]; qmul(L, 0, T, 4, T, 0); this.stepOverlay(dt); if (this.ov && this.ov.w > .001) this.applyOverlay(); const X = this.extra; if (X) for (let i = 1; i <= 3; i++) { qexp(T, 0, (X.p || 0) / 3, (X.y || 0) / 3, (X.r || 0) / 3); T[4] = L[i*4]; T[5] = L[i*4+1]; T[6] = L[i*4+2]; T[7] = L[i*4+3]; qmul(L, i*4, T, 4, T, 0); } const OV = this.over; if (OV) { OV.w = clamp(OV.w + (OV.out ? -dt / OV.outT : dt / OV.inT)); if (OV.w <= 0 && OV.out) this.over = null; else { const w = OV.w * OV.w * (3 - 2 * OV.w); for (let i = 0; i < NB; i++) if (w > .999) { L[i*4] = OV.L[i*4]; L[i*4+1] = OV.L[i*4+1]; L[i*4+2] = OV.L[i*4+2]; L[i*4+3] = OV.L[i*4+3]; } else qnlerp(L, i*4, L, i*4, OV.L, i*4, w); } }
     articulate(this,dt);
     const c = Math.cos(r.yaw), s = Math.sin(r.yaw), hx = (a.h[0] + ho[0]) * k, hz = (a.h[2] + ho[2]) * k; b.root[0] = r.x + c * hx + s * hz; b.root[2] = r.z - s * hx + c * hz; b.root[1] = (a.h[1] + ho[1]) * k + (b.c.ankleY - .145 * k) + this.lift - this.drop + (this.yo || 0) + (this.hipC || 0) + this.sinkY(dt); if (this.hipY || this.hipC) this.hipC = lerp(this.hipY || 0, this.hipC || 0, this.hipSnap ? 0 : damp(.1, dt)); if (this.yo) { this.yo *= damp(.09, dt); if (Math.abs(this.yo) < .002) this.yo = 0; } const F = this.fall; if (F) { F.t += dt; const y = F.y + F.vy * F.t - 4.905 * F.t * F.t; if (F.t >= F.T || !this.act) { this.yo = F.y + F.vy * F.T - 4.905 * F.T * F.T - (b.root[1] - (this.yo || 0)); b.root[1] += this.yo; this.fall = null; } else b.root[1] = y; } if (this.pin) { b.root[0] = this.pin.x; b.root[1] = this.pin.y; b.root[2] = this.pin.z; } if(b.c.build?.parts){shiftWeight(this,dt);footwork(this,dt);if(!this.pin)shareLean(L);} b.fk(); if (this.pinFn) { this.pinFn(b); b.fk(); }
@@ -310,7 +346,13 @@ export class Animator {
         }
         if (F.st) { const s = F.st; if (s.gx != null && F.px != null && len2(gx - s.gx, gz - s.gz) > .09 * k) { const d = len2(gx - F.px, gz - F.pz); s.x = F.px; s.z = F.pz; s.t = 0; s.T = clamp(.13 + d * .34, .15, .28); s.h = clamp(.030 + d * .17, .04, .095) * k; } s.gx = gx; s.gz = gz; s.t += dt / s.T; const u = Math.min(1, s.t), e = u * u * (3 - 2 * u); cx = s.x + (gx - s.x) * e; cz = s.z + (gz - s.z) * e; lift = s.h * Math.sin(Math.PI * Math.min(1, u * 1.04)); if (s.t >= 1) { F.st = null; F.lock = true; F.held = 0; F.lx = cx; F.lz = cz; lift = 0; } else F.lift = Math.max(F.lift || 0, lift); if (F.st) { const q = this.apart(h, cx, cz); cx += (q[0] - cx) * .4; cz += (q[1] - cz) * .4; } }
         F.ox = cx - tx; F.oz = cz - tz; F.vx = F.vz = 0; F.on = true;
-      } else { if (this.pvOn && !this.act && !(this.pvH >= 0) && F.lock && feet[1 - h].lock) this.pvH = 1 - h; F.lock = false; F.st = null; F.on = false; const y = 2.7726 / .12 / 2, e = Math.exp(-y * dt); for (const [o, v] of [['ox', 'vx'], ['oz', 'vz']]) { const j = F[v] + F[o] * y; F[o] = e * (F[o] + j * dt); F[v] = e * (F[v] - j * y * dt); } cx = tx + F.ox; cz = tz + F.oz; const vs = len2(cx - F.px, cz - F.pz) / Math.max(dt, 1e-4), w = clamp(Math.round(this.f), 0, this.db.N - 1) * 2 + (h ^ (this.mir ? 1 : 0)), ttc = this.db.tc[w] / 30 / Math.max(.5, this.rate), tsl = this.db.tl[w] / 30 / Math.max(.5, this.rate);
+      } else { if (this.pvOn && !this.act && !(this.pvH >= 0) && F.lock && feet[1 - h].lock) this.pvH = 1 - h; F.lock = false; F.st = null; F.on = false; const y = 2.7726 / .12 / 2, e = Math.exp(-y * dt);
+        const jx = F.vx + F.ox * y, jz = F.vz + F.oz * y;
+        F.ox = e * (F.ox + jx * dt);
+        F.vx = e * (F.vx - jx * y * dt);
+        F.oz = e * (F.oz + jz * dt);
+        F.vz = e * (F.vz - jz * y * dt);
+        cx = tx + F.ox; cz = tz + F.oz; const vs = len2(cx - F.px, cz - F.pz) / Math.max(dt, 1e-4), w = clamp(Math.round(this.f), 0, this.db.N - 1) * 2 + (h ^ (this.mir ? 1 : 0)), ttc = this.db.tc[w] / 30 / Math.max(.5, this.rate), tsl = this.db.tl[w] / 30 / Math.max(.5, this.rate);
         if (ttc > 0 && ttc < .3 && !this.pin && !(this.act && this.act.air)) { const ex = gx - cx, ez = gz - cz, q = Math.min(1, dt / Math.max(dt, ttc)), l = len2(ex, ez) * q, lm = 5 * dt, m = l > lm ? lm / l : 1; cx += ex * q * m; cz += ez * q * m; F.ox = cx - tx; F.oz = cz - tz; }
         if (!this.pin) { const q = this.apart(h, cx, cz), w = Math.min(1, dt * 22); cx += (q[0] - cx) * w; cz += (q[1] - cz) * w; F.ox = cx - tx; F.oz = cz - tz; }   // 快落地時把腳帶到該踩的位置，落地剛好踩實，不用再補一步
         const len = ttc + tsl; lift = Math.min(.022, vs * .012) * k; if (len > .15 && len < 1.2 && !(this.act && this.act.air)) lift = Math.max(lift, MM.clr * k * clamp(.35 + vs * .28) * Math.sin(Math.PI * clamp(tsl / len)) * smooth(.15, .3, len)); }   // 跨步中段腳要真的離地，不貼著地板掃過去
@@ -343,7 +385,10 @@ export class Animator {
       const ax = ep * .8, ay = ey * .9, az = -er * .8, a = len3(ax, ay, az) || 1e-6, sn = Math.sin(a / 2) / a; Q[8] = ax * sn; Q[9] = ay * sn; Q[10] = az * sn; Q[11] = Math.cos(a / 2); Q[4] = D[f4]; Q[5] = D[f4+1]; Q[6] = D[f4+2]; Q[7] = D[f4+3]; const tx = P[kt*3], ty = P[kt*3+1], tz = P[kt*3+2]; qmul(D, f4, Q, 4, Q, 8); qnorm(D, f4); qrot(T, 0, D, f4, off[kt*3], off[kt*3+1], off[kt*3+2]); t[0] = tx - T[0]; t[1] = ty - T[1]; t[2] = tz - T[2]; this.legIK(h, t); }
     // 膝蓋的彎曲軸
     const ux = P[il*3] - P[iu*3], uy = P[il*3+1] - P[iu*3+1], uz = P[il*3+2] - P[iu*3+2], vx = P[ift*3] - P[il*3], vy = P[ift*3+1] - P[il*3+1], vz = P[ift*3+2] - P[il*3+2]; let cx = uy*vz - uz*vy, cy = uz*vx - ux*vz, cz = ux*vy - uy*vx; const cl = len3(cx, cy, cz), sf = cl / (len3(ux, uy, uz) * len3(vx, vy, vz) || 1), w = smooth(.14, .42, sf); if (w < .02) return; cx /= cl; cy /= cl; cz /= cl;
-    for (const [i, dx, dy, dz, g] of [[iu, ux, uy, uz, 1], [il, vx, vy, vz, .85]]) { const l = len3(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l; qrot(T, 0, D, i*4, 1, 0, 0); let ax = T[0], ay = T[1], az = T[2]; const q = ax*nx + ay*ny + az*nz; ax -= nx*q; ay -= ny*q; az -= nz*q; const sn = (ay*cz - az*cy) * nx + (az*cx - ax*cz) * ny + (ax*cy - ay*cx) * nz, cs = ax*cx + ay*cy + az*cz; let a = Math.atan2(sn, cs); a *= w * g * (1 - smooth(1.2, 2.7, Math.abs(a))); if (Math.abs(a) < .01) continue; const s = Math.sin(a / 2); T[0] = nx * s; T[1] = ny * s; T[2] = nz * s; T[3] = Math.cos(a / 2); T[4] = D[i*4]; T[5] = D[i*4+1]; T[6] = D[i*4+2]; T[7] = D[i*4+3]; qmul(D, i*4, T, 0, T, 4); qnorm(D, i*4); }
+    for (let lower = 0; lower < 2; lower++) {
+      const i = lower ? il : iu, g = lower ? .85 : 1;
+      const dx = lower ? vx : ux, dy = lower ? vy : uy, dz = lower ? vz : uz;
+      const l = len3(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l; qrot(T, 0, D, i*4, 1, 0, 0); let ax = T[0], ay = T[1], az = T[2]; const q = ax*nx + ay*ny + az*nz; ax -= nx*q; ay -= ny*q; az -= nz*q; const sn = (ay*cz - az*cy) * nx + (az*cx - ax*cz) * ny + (ax*cy - ay*cx) * nz, cs = ax*cx + ay*cy + az*cz; let a = Math.atan2(sn, cs); a *= w * g * (1 - smooth(1.2, 2.7, Math.abs(a))); if (Math.abs(a) < .01) continue; const s = Math.sin(a / 2); T[0] = nx * s; T[1] = ny * s; T[2] = nz * s; T[3] = Math.cos(a / 2); T[4] = D[i*4]; T[5] = D[i*4+1]; T[6] = D[i*4+2]; T[7] = D[i*4+3]; qmul(D, i*4, T, 0, T, 4); qnorm(D, i*4); }
   }
   // 這隻腳要放在 (x, z)：跟另一隻腳左右至少隔一個鞋寬。回傳 [x, z, 原本重疊多少]
   // 站著不動時兩腳不可以左右交叉（左腳跑到右腳右邊）：兩條小腿會交叉成 X 穿過去；交叉了就把這隻腳挪回自己那一側（走動中的交叉步不管）

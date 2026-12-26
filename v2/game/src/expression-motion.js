@@ -47,6 +47,17 @@ export function articulate(anim,dt){
   const L=anim.b.L,o=anim.ov,v=o?.variant;
   const t=anim.handClock=(anim.handClock||0)+dt;
   const seed=anim.handSeed ??= [...anim.b.c.name].reduce((a,c)=>(a*31+c.charCodeAt(0))%97,1)*.73;
+  const r=anim.reaction;
+  if(r && !anim.pin && !anim.fall && !anim.bq && (!anim.act || anim.act.amb)){
+    const turn=r.turn*r.lean*.115;
+    bend(L,2,r.chest*.51,turn*.45,r.sway*.42);
+    bend(L,3,r.chest*.49,turn*.55,r.sway*.58);
+    bend(L,4,r.nod-r.chest*.4,0,-r.sway*.38);
+    // Small differences in shoulder timing avoid a bilateral shrug.
+    const offset=r.side*r.sway*.28;
+    bend(L,6,0,0,r.raise+offset);
+    bend(L,10,0,0,-r.raise+offset);
+  }
   if(v){
     const [pitch,yaw,roll,up,turn,peak]=accents[v.style];
     const f=(o.f-o.c.s)/(o.c.l-1);

@@ -2,7 +2,7 @@ import {spinOnFinger} from './finger-spin.js';
 
 // ================= 重播 =================
 // 直接錄下每個人的骨架矩陣（每秒 30 格），重播時兩格之間內插，慢動作也很順
-const REC = { f: [], max: 170, acc: 0, who: '' }, RBN = 56 * 16;   // 44 根骨頭＋12 根輔助骨（肩、腋下、手肘、膝蓋）
+const REC = { f: [], pool: [], list: [], max: 170, acc: 0 }, RBN = 56 * 16;   // 44 根骨頭＋12 根輔助骨（肩、腋下、手肘、膝蓋）
 // Store the actual floor contact between samples. Straight interpolation
 // from a falling ball to a rising ball cuts across the bottom of the arc.
 function bounceKey(dt){
@@ -17,14 +17,48 @@ function replayPoint(out,a,b,u,hit){
 }
 const replaySpin=new THREE.Quaternion();
 function recordFrame(dt) {
-  if (!(dt > 0)) return; REC.acc += dt; if (REC.acc < 0.0333) return; const t = REC.acc; REC.acc = 0; const L = [...players, ...refs].filter(p => p.A && !p.hidden), who = L.map(p => p.model).join(); if (who !== REC.who) { REC.who = who; REC.f.length = 0; }
-  const f = REC.f.length >= REC.max ? REC.f.shift() : { m: null }; if (!f.m || f.m.length !== L.length * RBN) f.m = new Float32Array(L.length * RBN); f.L = L; f.dt = t;
-  if (!f.kit || f.kit.length !== L.length*5) f.kit = new Float32Array(L.length*5);
-  L.forEach((p, i) => {
-    const u = p.A.body.mat.userData.u, o = i*5;
-    u.uSway.value.toArray(f.kit, o); f.kit[o+3] = u.uHem.value.z; f.kit[o+4] = u.uHem.value.w;
-  });
-  if (!f.e || f.e.length !== L.length * 24) f.e = new Float32Array(L.length * 24); L.forEach((p, i) => { const E = p.face && p.face.E; if (E) for (let k = 0; k < 6; k++) { const o = i * 24 + k * 4, q = E[k]; f.e[o] = q.x; f.e[o + 1] = q.y; f.e[o + 2] = q.z; f.e[o + 3] = q.w; } }); L.forEach((p, i) => f.m.set(p.A.body.sk.data.subarray(0, RBN), i * RBN)); f.b = [ball.pos.x, ball.pos.y, ball.pos.z]; f.hit=bounceKey(t); f.q = ballMesh.quaternion.toArray(); f.sq = Array.from(BSH.d); REC.f.push(f);
+  if(!(dt>0))return;
+  REC.acc+=dt;
+  if(REC.acc<.0333)return;
+  const t=REC.acc,L=REC.list;
+  REC.acc=0;
+  // Keep the live roster in one slot table. Never interpolate across a
+  // substitution or a change of visible officials, even for identical kits.
+  let count=0,changed=false;
+  for(let group=0;group<2;group++){
+    const people=group?refs:players;
+    for(const p of people){
+      if(!p.A || p.hidden)continue;
+      if(L[count]!==p){L[count]=p;changed=true}
+      count++;
+    }
+  }
+  if(changed || count!==L.length){L.length=count;REC.f.length=0}
+  // Reuse the same 170 slots after a lineup reset as well as on wrap.
+  // All samples retain full-precision matrices, kit motion and face weights.
+  const slot=REC.f.length;
+  const f=slot===REC.max ? REC.f.shift() :
+    (REC.pool[slot]??={b:[],q:[],sq:new Float32Array(BSH.d.length)});
+  if(!f.m || f.m.length<count*RBN){
+    const cap=Math.max(count,10+refs.length);
+    f.m=new Float32Array(cap*RBN);
+    f.e=new Float32Array(cap*24);
+    f.kit=new Float32Array(cap*5);
+  }
+  f.L=L;f.dt=t;
+  for(let i=0;i<count;i++){
+    const p=L[i],body=p.A.body,u=body.mat.userData.u,o=i*5;
+    u.uSway.value.toArray(f.kit,o);
+    f.kit[o+3]=u.uHem.value.z;f.kit[o+4]=u.uHem.value.w;
+    const E=p.face?.E;
+    if(E)for(let k=0;k<6;k++)E[k].toArray(f.e,i*24+k*4);
+    else f.e.fill(0,i*24,i*24+24);
+    const sk=body.sk;
+    f.m.set(sk.replayBones??=sk.data.subarray(0,RBN),i*RBN);
+  }
+  ball.pos.toArray(f.b);f.hit=bounceKey(t);
+  ballMesh.quaternion.toArray(f.q);f.sq.set(BSH.d);
+  REC.f.push(f);
 }
 function startReplay() {
   const hl = S.highlight; S.highlight = null; if (REC.f.length < 45) return false; let acc = 0, i = REC.f.length - 1; const back = hl.kind === 'jump' ? 4.2 : 3.4; while (i > 0 && acc < back) acc += REC.f[i--].dt; const F = REC.f.slice(i); let T = 0; for (const f of F) { f.t = T; T += f.dt; }

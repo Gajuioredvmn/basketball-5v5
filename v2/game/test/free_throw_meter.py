@@ -30,7 +30,7 @@ SERIES=r"""()=>{
      if(b.shot?.kind==='ft' && b.shot.mark)({mark,make,flight:f}=b.shot);
      if(mark && (S.score[0]!==score || b.missed || b.state!=='shot'))break;
    }
-   log.push({off,fill,grade:mark?.grade,got:mark?.fill,first:f?.firstX,make,points:S.score[0]-score});
+   log.push({off,fill,grade:mark?.grade,got:mark?.fill,first:f?.firstX,finish:S.goal?.finish,rims:f?.rims,boards:f?.boards,make,points:S.score[0]-score});
  }
  return log;
 }"""
@@ -41,7 +41,12 @@ async def main():
         print(r,flush=True)
         assert len(r)==3 and all(abs(q['fill']-q['got'])<.001 and q['points']==int(q['make']) for q in r)
         assert [q['grade'] for q in r]==['good','perfect','good']
-        assert r[1]['points']==1 and not r[1]['first']
+        assert r[1]['points']==1 and not r[1]['boards']
+        for shot in r:
+            if shot['points']:
+                assert shot['finish'] and (shot['finish']=='clean') == (not shot['rims'] and not shot['boards'])
+            else:
+                assert shot.get('finish') is None
         assert not g.err,g.err
 
 if __name__=='__main__':asyncio.run(main())

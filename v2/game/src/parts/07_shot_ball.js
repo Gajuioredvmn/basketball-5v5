@@ -82,7 +82,9 @@ function collideRims(){
   if(Math.abs(p.x)<BASKET_X-1.3)return;
   const s=p.x<0?-1:1,cx=s*BASKET_X;
   const live=ball.state==='shot',shot=live && ball.shot;
-  const f=shot?.flight || looseContact;
+  // Practice keeps the scored ball in play. Still resolve collisions
+  // under the rim, but don't add them to a completed shot's history.
+  const f=shot?.flight && !shot.finish ? shot.flight : looseContact;
   hoopImpact(p,v,s,f,shot?.kind==='dunk' && !ball.missed && v.y< -3);
   if(f.rimSpeed){
     if(ball.rimT<=0){
@@ -98,7 +100,7 @@ function collideRims(){
   const dx=p.x-cx,near=dx*dx+p.z*p.z<RIM_R*RIM_R;
   // A rim touch is not a miss. Wait until the ball falls outside the
   // cylinder or rebounds away, keeping the camera on a rolling shot.
-  if(shot?.flight && !near && v.y<0 && (p.y<RIM_H-.03 ||
+  if(shot?.flight && !shot.finish && !near && v.y<0 && (p.y<RIM_H-.03 ||
     (f.rims && dx*dx+p.z*p.z>.25 && dx*v.x+p.z*v.z>0)))ball.missed=true;
   if(near && p.y<RIM_H-.05 && p.y>RIM_H-.5){
     const nv=-(ball.netV||2.4),ratio=shot?.flight ? .5 : 1;
@@ -137,7 +139,10 @@ function stepBall(dt) {
     ball.prevY = ball.pos.y; ball.vel.y -= G * h; ball.pos.addScaledVector(ball.vel, h); collideRims(); if (free && !window.NOBB) collideBodies();
     const side=ball.pos.x<0?-1:1;
     if(through(ball.pos,ball.vel.y,ball.prevY,side)){
-      if(flight && ball.shotRec && ball.shot?.kind!=='ft')ball.shotRec.finish=shotFinish(flight);
+      if(flight && ball.shot && !ball.shot.finish){
+        ball.shot.finish=shotFinish(flight);
+        if(ball.shotRec && ball.shot.kind!=='ft')ball.shotRec.finish=ball.shot.finish;
+      }
       scored(side);
     }
     if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; if (ball.vel.y < -0.6) { sfx.bounce(clamp(-ball.vel.y / 6, 0.1, 0.8)); ballSquash(-ball.vel.y, 0); } ball.vel.y = -ball.vel.y * 0.76; ball.vel.x *= 0.88; ball.vel.z *= 0.88; if (Math.abs(ball.vel.y) < 0.4) ball.vel.y = 0; if (ball.state === 'shot') { ball.missed = true; ball.state = 'loose'; } if (ball.state === 'pass') { if (ball.pass && ball.pass.bounce && !ball.pass.bounced) ball.pass.bounced = true; else ball.state = 'loose'; } if (S.phase === 'live' && (Math.abs(ball.pos.x) > HX || Math.abs(ball.pos.z) > HZ)) outOfBounds(ball.pos.x, ball.pos.z, ball.lastTeam); }

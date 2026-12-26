@@ -227,7 +227,9 @@ export function clearKit(actor,h,held){
       const dx=P[j+3]-P[j],dy=P[j+4]-P[j+1],dz=P[j+5]-P[j+2];
       const u=clamp((ax*dx+ay*dy+az*dz)/(dx*dx+dy*dy+dz*dz+1e-8));
       let nx=ax-u*dx,ny=ay-u*dy,nz=az-u*dz;
-      const R=k*(r+(i<3?.210+.008*i:.182-.012*u));
+      // Leave room for the flared hem as a free hand swings past the knee.
+      const hem=!held && i>=3 && r<=.036 ? .014*u : 0;
+      const R=k*(r+(i<3?.210+.008*i:.182-.012*u+hem));
       const d=nx*nx+ny*ny+nz*nz;
       if(d>=R*R || d<1e-9)continue;
       const l=Math.sqrt(d);
@@ -610,7 +612,10 @@ export function sweepSleeveless(actor,h,held){
         const a=P[s+6]+t[0]-P[j],b=P[s+7]+t[1]-P[j+1],c=P[s+8]+t[2]-P[j+2];
         const i=P[j+3]-P[j],l=P[j+4]-P[j+1],r=P[j+5]-P[j+2];
         const f=clamp((a*i+b*l+c*r)/(i*i+l*l+r*r+1e-9));
-        near=Math.min(near,len3(a-f*i,b-f*l,c-f*r)/k+m*.011);
+        const dx=a-f*i,dy=b-f*l,dz=c-f*r,d2=dx*dx+dy*dy+dz*dz;
+        const reach=(near-m*.011)*k;
+        if(reach>0 && d2<=reach*reach+1e-10)
+          near=Math.min(near,Math.sqrt(d2)/k+m*.011);
       }
     }
     if(near>=.217)break;
@@ -699,24 +704,33 @@ export function clearWaist(actor,h){
 
 // Keep an airborne calf on its own side of the other cuff. Rotate both
 // links around the hip, leaving the planted foot and flexion angle alone.
+const cuffPoints=new Float64Array(12);
 export function clearCuffs(body,feet,dt){
   const {P,D,c}=body, k=c.H/2.14;
   for(let side=0;side<2;side++){
     const hip=side?18:14,alt=side?14:18,F=feet[side],o=hip*3;
     const ground=P[o+7]-c.jp[o+7];
     const free=F.lock?0:smooth(.015,.119,ground/k);
+    // This turn is multiplied by free. Reset it for a planted leg, but
+    // still handle the two-knee clearance below after both sides.
+    if(free===0){F.cuffTurn=0;continue}
+    const a=o+3,b=alt*3+3;
+    for(let j=0;j<4;j++){
+      const v=Math.abs((j-1)*.21),n=j===0?b-3:b+3;
+      for(let d=0;d<3;d++)cuffPoints[j*3+d]=P[b+d]+(P[n+d]-P[b+d])*v;
+    }
     let pressure=0;
     for(let i=0;i<4;i++){
-      const a=o+3,u=i*.21;
+      const u=i*.21,arm=.39+u*.40;
+      const x=P[a]+(P[a+3]-P[a])*u;
+      const y=P[a+1]+(P[a+4]-P[a+1])*u;
+      const z=P[a+2]+(P[a+5]-P[a+2])*u;
       for(let j=0;j<4;j++){
-        const b=alt*3+3,v=(j-1)*.21;
-        let dd=0;
-        for(let d=0;d<3;d++){
-          const x=P[a+d]+(P[a+d+3]-P[a+d])*u;
-          const y=P[b+d]+(P[b+d+(v<0?-3:3)]-P[b+d])*Math.abs(v);
-          dd+=(x-y)**2;
-        }
-        pressure=Math.max(pressure, (.229-.033*(i+j)/4-Math.sqrt(dd)/k)/(.39+u*.40));
+        const dx=x-cuffPoints[j*3],dy=y-cuffPoints[j*3+1],dz=z-cuffPoints[j*3+2];
+        const dd=dx*dx+dy*dy+dz*dz;
+        const width=.229-.033*(i+j)/4;
+        if(dd>width*width*k*k+1e-10)continue;
+        pressure=Math.max(pressure,(width-Math.sqrt(dd)/k)/arm);
       }
     }
     const prev=F.cuffTurn||0;
@@ -730,5 +744,30 @@ export function clearCuffs(body,feet,dt){
       child(body,j+1);
     }
     child(body,hip+3);
+  }
+  // The final foot and cuff rotations can bring both knees back together,
+  // especially when the feet cross on a turn. Swivel about each hip-ankle
+  // axis, so neither the sole nor the knee's flexion angle has to change.
+  const dx=P[45]-P[57],dy=P[46]-P[58],dz=P[47]-P[59];
+  const gap=len3(dx,dy,dz), clearance=.172*k;
+  if(gap>=clearance || gap<1e-6)return;
+  for(let side=0;side<2;side++){
+    const i=side?54:42, q=side?72:56;
+    let x=P[i+6]-P[i],y=P[i+7]-P[i+1],z=P[i+8]-P[i+2];
+    const axis=len3(x,y,z);
+    if(axis<.1*k)continue;
+    x/=axis;y/=axis;z/=axis;
+    const a=P[i+3]-P[i],b=P[i+4]-P[i+1],c=P[i+5]-P[i+2];
+    const u=y*c-z*b,v=z*a-x*c,w=x*b-y*a;
+    const radius=len3(u,v,w);
+    if(radius<.025*k)continue;
+    const gain=(side?-1:1)*(u*dx+v*dy+w*dz)/(gap*radius);
+    const angle=soft(.55*(clearance-gap)/radius,.27,.07)*gain*smooth(.025,.07,radius/k);
+    if(Math.abs(angle)<1e-5)continue;
+    qaxis(t,0,x,y,z,angle);
+    qmul(D,q,t,0,D,q);qnorm(D,q);
+    qmul(D,q+4,t,0,D,q+4);qnorm(D,q+4);
+    qrot(t,4,t,0,a,b,c);
+    P[i+3]=P[i]+t[4];P[i+4]=P[i+1]+t[5];P[i+5]=P[i+2]+t[6];
   }
 }

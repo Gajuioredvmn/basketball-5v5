@@ -1,5 +1,37 @@
 
 // ================= 球員（每隊 10 人：5 先發 + 5 替補） =================
+// 同一份名單內先保留各種回合共用的欄位，避免球員依照首次觸球、
+// 投籃或搶板的先後順序改變物件布局。尚未觸發的狀態仍為 undefined。
+class PlayerState {
+  constructor(profile) {
+    this.numTex = this.fc = this.face = this.reach = this.runLift = this.fallen = this.mv = undefined;
+    this.breakT = this.biteT = this.ftSpot = this.queue = this.appr = this.post = this.moveOn = undefined;
+    this.facing0 = this.intro = this.amb = this.hidden = this.scripted = this.forceStyle = this.forceMake = undefined;
+    this.oop = this.tipYaw = undefined;
+    // 運球、投籃和接傳球
+    this.act = this.evs = this.sh = this.shotX = this.shotZ = this.shotKind = this.shotGrade = undefined;
+    this.timingErr = this.released = this.reachBall = undefined;
+    this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = undefined;
+    this.pre = undefined;
+    this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = undefined;
+    this.triT = undefined;
+    this.pumpCD = this.pumpT = this.rimT = this.follow = this.fade = this.reverse = this.floater = undefined;
+    this.euro = this.lupick = this.clutched = undefined;
+    // 跑位、掩護和碰撞
+    this.space = this.guard = this.drive = this.plan = this.sprint = this.acc = this.pvx = undefined;
+    this.pvz = this._arr = this._cl = this._ps = this._by = undefined;
+    this.vcutT = this.relocT = this.reloc = this.cutSide = this.screenHitT = this.screening = this.lane = undefined;
+    this.avT = this.avS = this.hipT = this.hipS = this.brT = this.brA = this.bumpS = undefined;
+    this.burstT = this.sqT = this.fmT = this.freeT = this.closeT = this.svCD = undefined;
+    // 防守、籃板與表情
+    this.stealHand = this.contestOf = this.handsUp = this.tipped = this.prevDistB = this.blT = this.blh = undefined;
+    this.blOn = this.blq = this.swAt = this.slowAt = this.d3o = undefined;
+    this.rbT = this.beatBoxT = this.boxedT = this.boxing = this.pk_rb1 = this.pk_rb2 = this.pk_rb3 = undefined;
+    this.pk_rb4 = this.pk_rb5 = this.pk_rb6 = this.pk_rb7 = this.pk_gr1 = this.pk_gr2 = undefined;
+    this.chat = this.fabric = this.cel = this.celebT = this.dejT = this.emo = this.emq = undefined;
+    Object.assign(this, profile);
+  }
+}
 const roster = [[], []], teams = [[], []]; let players = [], ctrl = null;
 const newStats = () => ({ pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pf: 0, tov: 0, sec: 0 });
 const FLOAT_SK = { 11: 1.35, 110: 1.28, 3: 1.2, 0: 1.12, 101: 1.12, 121: 1.1, 20: 1.06, 109: 1.05 }; // 拋投的能力（後衛、射手最會）
@@ -8,8 +40,8 @@ for (let t = 0; t < 2; t++) for (let i = 0; i < 10; i++) {
   for (const [k, v] of Object.entries(ar.m)) a[k] = k === 'slash' ? 1 : a[k] * v; if (ar === ARCH.slasher) a.canDunk = true;
   if (bench) for (const k of ['spd', 'shoot', 'three', 'ft', 'def', 'blk', 'reb', 'handle']) a[k] *= 0.97;
   const H = { p1: 1.83, p2: 1.85, p3: 1.90, p4: 1.92, p5: 1.98, p6: 1.96, p7: 2.03, p8: 2.05, c1: 2.11, c2: 2.13, q1: 1.80, q2: 1.88, q3: 1.93, q4: 1.91, q5: 1.99, q6: 1.97, q7: 2.04, q8: 2.06, k1: 2.10, k2: 2.14 }[model];
-  roster[t].push({ team: t, role, idx: bench ? -1 : role, num, name, en, model, ...a, H, scale: H / 1.96, hcm: Math.round(H * 100), A: null, pos: V3(), vel: V3(), facing: 0, jy: 0, action: null, actT: 0, slowT: 0, stealCD: 0, moveCD: 0, openT: 0, noGrabT: 0, holdT: 0, decT: 0, contestT: -1, cutT: rand(3, 8), cutting: 0, landT: 0, keyT: 0, dkeyT: 0,
-    dunk: null, drib: false, usedDrib: false, sta: 1, st: newStats(), onCourt: !bench, chair: -1, walkTo: null, style: (num * 7 + t * 3) % 6, lefty: [0, 109, 125].includes(num + t * 100), floatSk: FLOAT_SK[num + t * 100] || (role >= 4 ? 0.8 : 0.95) });
+  roster[t].push(new PlayerState({ team: t, role, idx: bench ? -1 : role, num, name, en, model, ...a, H, scale: H / 1.96, hcm: Math.round(H * 100), A: null, pos: V3(), vel: V3(), facing: 0, jy: 0, action: null, actT: 0, slowT: 0, stealCD: 0, moveCD: 0, openT: 0, noGrabT: 0, holdT: 0, decT: 0, contestT: -1, cutT: rand(3, 8), cutting: 0, landT: 0, keyT: 0, dkeyT: 0,
+    dunk: null, drib: false, usedDrib: false, sta: 1, st: newStats(), onCourt: !bench, chair: -1, walkTo: null, style: (num * 7 + t * 3) % 6, lefty: [0, 109, 125].includes(num + t * 100), floatSk: FLOAT_SK[num + t * 100] || (role >= 4 ? 0.8 : 0.95) }));
 }
 function rebuildLists() { for (let t = 0; t < 2; t++) { teams[t] = [null, null, null, null, null]; for (const p of roster[t]) if (p.onCourt) teams[t][p.idx] = p; } players = [...teams[0], ...teams[1]].filter(Boolean); }
 rebuildLists();
@@ -18,6 +50,9 @@ function attach(p) {
   const c = CH[p.model]; if (!c || p.A) return; const j = jerseyOf(p); p.numTex = numberTexture(null, CITY[p.team], p.en, p.num, j.num, j.edge);
   const m = charMaterial(c, { pri: 0xffffff, trim: 0xffffff, num: p.numTex }); m.userData.u.uPri.value.copy(j.pri); m.userData.u.uTrim.value.copy(j.trim); m.envMapIntensity = 1; p.fc = FACEOF[p.team][p.num]; p.face = new Face(m, p.num);
   p.A = new Actor(db, c, m, sets, p.num + p.team * 50); p.A.body.group.visible = false; scene.add(p.A.body.group); if (p.lefty) p.A.hand = 0; p.A.ev = (k, a, b) => ballEvent(p, k, a, b); p.reach = c.jp[BN.LArm * 3 + 1] + p.A.aA + p.A.aB + .10 * p.A.k + .06; p.A.an.place(p.pos.x, p.pos.z, p.facing);
+  // Set up the starting lineup's buffers during model loading. No module
+  // compilation or rest-mesh copy on the first dribble after tip-off.
+  if(p.onCourt)p.A.body.cloth?.prepare();
   // 依實際摸高和助跑彈跳判定。後衛須在空檔全速切入才夠得著。
   p.runLift = Math.min(1.055, .945*p.jmp + .084*smooth(2.5,2.14,p.reach));
   p.canDunk = RIM_H+.155-p.reach <= p.runLift;

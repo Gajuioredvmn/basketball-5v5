@@ -25,9 +25,38 @@ export class Net {
       if (this.kick_ > 0 && !inside && !this.inn) { const u = this.kick_; this.kick_ = 0; for (let k = 1; k < K; k++) { const w = Math.pow(k / (K - 1), 1.5); for (let i = 0; i < N; i++) { const o = idx(k, i) * 3, rn = .82 + Math.random() * .36, l = Math.hypot(p[o], p[o+2]) || 1; v[o+1] += u * w * rn; v[o] -= p[o] / l * u * w * .16 * rn; v[o+2] -= p[o+2] / l * u * w * .16 * rn; } } }
       for (let a = N; a < CNT; a++) { const o = a * 3, k = a / N | 0, ks = 46 + (K - k) * 9, cd = 2.3; q[o] = p[o]; q[o+1] = p[o+1]; q[o+2] = p[o+2]; v[o] += ((r0[o] - p[o]) * ks - v[o] * cd) * h; v[o+1] += ((r0[o+1] - p[o+1]) * ks * .55 - 2.6 - v[o+1] * cd) * h; v[o+2] += ((r0[o+2] - p[o+2]) * ks - v[o+2] * cd) * h; p[o] += v[o] * h; p[o+1] += v[o+1] * h; p[o+2] += v[o+2] * h; }
       for (let it = 0; it < 5; it++) {
-        for (let e = 0; e < CORD.length; e++) { const a = CORD[e][0], b = CORD[e][1], i = a * 3, j = b * 3, dx = p[j] - p[i], dy = p[j+1] - p[i+1], dz = p[j+2] - p[i+2], d = Math.hypot(dx, dy, dz) || 1e-6, L = this.L[e]; if (d <= L) continue; const f = (d - L) / d * (a < N ? .92 : .46); if (a >= N) { p[i] += dx * f; p[i+1] += dy * f; p[i+2] += dz * f; } p[j] -= dx * f; p[j+1] -= dy * f; p[j+2] -= dz * f; }
-        if (near) for (let a = N; a < CNT; a++) { const o = a * 3, dx = p[o] - X, dy = p[o+1] - Y, dz = p[o+2] - Z, d = Math.hypot(dx, dy, dz); if (d < RB && d > 1e-5) { const f = (RB - d) / d; p[o] += dx * f; p[o+1] += dy * f; p[o+2] += dz * f; if (it === 0) { p[o] += (dX - (p[o] - q[o])) * .20; p[o+1] += (dY - (p[o+1] - q[o+1])) * .34; p[o+2] += (dZ - (p[o+2] - q[o+2])) * .20; } } } }
-      for (const b of H) for (let a = N; a < CNT; a++) { const o = a * 3, dx = p[o] - b[0], dy = p[o+1] - b[1], dz = p[o+2] - b[2], d = Math.hypot(dx, dy, dz); if (d < b[3] && d > 1e-5) { const f = (b[3] - d) / d; p[o] += dx * f; p[o+1] += dy * f * .6; p[o+2] += dz * f; } }
+        // All coordinates here are local to a hoop. Compare squared
+        // distances first, then solve only taut cords and penetrating knots.
+        for(let e=0;e<CORD.length;e++){
+          const i=CORD[e][0]*3,j=CORD[e][1]*3;
+          const dx=p[j]-p[i],dy=p[j+1]-p[i+1],dz=p[j+2]-p[i+2];
+          const d2=dx*dx+dy*dy+dz*dz,L=this.L[e];
+          if(d2<=L*L)continue;
+          const d=Math.sqrt(d2),f=(d-L)/d*(i<N*3?.92:.46);
+          if(i>=N*3){p[i]+=dx*f;p[i+1]+=dy*f;p[i+2]+=dz*f}
+          p[j]-=dx*f;p[j+1]-=dy*f;p[j+2]-=dz*f;
+        }
+        if(near)for(let o=N*3;o<CNT*3;o+=3){
+          const dx=p[o]-X,dy=p[o+1]-Y,dz=p[o+2]-Z,d2=dx*dx+dy*dy+dz*dz;
+          if(d2>=RB*RB || d2<=1e-10)continue;
+          const d=Math.sqrt(d2),f=(RB-d)/d;
+          p[o]+=dx*f;p[o+1]+=dy*f;p[o+2]+=dz*f;
+          if(it===0){
+            p[o]+=(dX-(p[o]-q[o]))*.20;
+            p[o+1]+=(dY-(p[o+1]-q[o+1]))*.34;
+            p[o+2]+=(dZ-(p[o+2]-q[o+2]))*.20;
+          }
+        }
+      }
+      for(let i=0;i<H.length;i++){
+        const b=H[i],r=b[3];
+        for(let o=N*3;o<CNT*3;o+=3){
+          const dx=p[o]-b[0],dy=p[o+1]-b[1],dz=p[o+2]-b[2],d2=dx*dx+dy*dy+dz*dz;
+          if(d2>=r*r || d2<=1e-10)continue;
+          const d=Math.sqrt(d2),f=(r-d)/d;
+          p[o]+=dx*f;p[o+1]+=dy*f*.6;p[o+2]+=dz*f;
+        }
+      }
       for (let o = N * 3; o < CNT * 3; o++) { v[o] = Math.max(-7, Math.min(7, (p[o] - q[o]) / h)); }
     } B[0] = bx; B[1] = by; B[2] = bz; this.dirty = true;
     if (this.on <= 0) { let e = 0; for (let o = N * 3; o < CNT * 3; o++) e = Math.max(e, Math.abs(v[o])); if (e > .06) this.on = .3; else v.fill(0); }

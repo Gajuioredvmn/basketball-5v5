@@ -1,8 +1,10 @@
 
 // ================= 鏡頭 =================
 // 電視轉播視角：場邊高處、長焦鏡頭，跟著球平移並小角度轉動
+// Sample the viewport once, before any HUD mutations in the frame.
+let viewWidth=innerWidth,viewHeight=innerHeight;
 const CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0 }, _cp = V3(), _cl = V3();
-function setFov(w, dist, minH) { const asp = innerWidth / Math.max(1, innerHeight), h = Math.max(w / asp, minH), v = clamp(2 * Math.atan(h / 2 / dist) / D2R, 8, 62); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } }
+function setFov(w, dist, minH) { const asp = viewWidth / Math.max(1, viewHeight), h = Math.max(w / asp, minH), v = clamp(2 * Math.atan(h / 2 / dist) / D2R, 8, 62); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } }
 // 轉播台鏡頭：先拍三個人，之後誰講話就切到誰（近景、兩人、三人輪流用）
 const TX = 4.4;   // 標題畫面兩隊各站在場中央左右
 const BC = { k: 'all', t: 0, v: null };
@@ -16,16 +18,20 @@ function boothCam(dt) {
 function jumpGoal() {
   return S.goal?.phase === S.phase && S.goal;
 }
+const finishLabel = {clean:'空心', graze:'擦框', bounce:'彈框', rattle:'連彈', bank:'擦板', 'bank-rim':'框＋板'};
 function rimPoints() {
   const el = $('rimPoints'), goal = jumpGoal(), age = goal?.age;
   el.hidden = !goal || age < .05 || age >= .74 || !!CU.p;
   if (el.hidden) return;
   const v = _cl.set(goal.side * BASKET_X, RIM_H, 0).project(camera);
-  const x = (v.x + 1) * innerWidth / 2 + goal.side * Math.max(48, innerHeight * .14);
-  const y = (1 - v.y) * innerHeight / 2 - 15 * smooth(.05,.6,age);
-  const text = '+' + goal.pts;
-  if (el.textContent !== text) el.textContent = text;
-  el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+  const rimX=(v.x+1)*viewWidth/2, gap=Math.max(54,viewHeight*.15);
+  const x=rimX+goal.side*gap;
+  const y=clamp((1-v.y)*viewHeight/2-15*smooth(.05,.6,age),36,viewHeight-36);
+  const text='+'+goal.pts, detail=finishLabel[goal.finish]||'';
+  if(el.firstElementChild.textContent!==text)el.firstElementChild.textContent=text;
+  if(el.lastElementChild.textContent!==detail)el.lastElementChild.textContent=detail;
+  const anchor=x<42 || x>viewWidth-42 ? rimX-goal.side*gap : x;
+  el.style.transform = `translate(${anchor}px,${y}px) translate(-50%,-50%)`;
   el.style.opacity = smooth(.05,.14,age) * (1 - smooth(.53,.74,age));
 }
 function updateCamera(dt) {
@@ -42,7 +48,7 @@ function updateCamera(dt) {
       const h=(v.close?.95:1.42)*H, y=H*(v.close?.817:.568);
       v.angle=lerp(v.angle,+$('poseOrbit').value*D2R,1-Math.exp(-12*dt));
       const sn=Math.sin(v.angle),cs=Math.cos(v.angle);
-      const dx=Math.min(innerWidth/innerHeight,2.65)*h*.18;
+      const dx=Math.min(viewWidth/viewHeight,2.65)*h*.18;
       const x=v.player.pos.x-dx*cs,z=v.player.pos.z+dx*sn;
       camera.position.set(x+sn*r,y+.03,z+cs*r);camera.lookAt(x,y,z);
       setFov(2.44,r,h);return;
@@ -50,9 +56,9 @@ function updateCamera(dt) {
     CAM.t=(CAM.t||0)+dt;
     const H=4.8,P=1.34,T=CAM.t%(2*(H+P));
     const k=smooth(H,H+P,T)-smooth(2*H+P,2*(H+P),T);
-    const w=8.66,asp=innerWidth/innerHeight;
+    const w=8.66,asp=viewWidth/viewHeight;
     const a=Math.sin(CAM.t*.52)*.065,r=6.42+Math.sin(CAM.t*.74)*.16;
-    const shift=asp<1?0:Math.min(.247, .102+154/innerWidth);
+    const shift=asp<1?0:Math.min(.247, .102+154/viewWidth);
     const sh=lerp(-TX,TX,k)-Math.max(w,asp*2.95)*shift;
     camera.position.set(sh+Math.sin(a)*r,1.22+Math.sin(CAM.t*.42)*.09,2+Math.cos(a)*r);
     camera.lookAt(sh,asp<1?-1.12:1.09,2);setFov(w,r,2.95);return;
@@ -279,7 +285,7 @@ const CLOTH = { due: [], full: false, slow: 1 };   // slow：測試用，當成�
 function bodyDetail(ph) {
   const t = 2 * Math.tan(camera.fov * D2R / 2), h = renderer.domElement.height, play = ['live', 'inbound', 'dead', 'ft', 'tipoff'].includes(ph) && !CIN.p && !CU.p && !S.boothOn;
   const next = !CU.p && CU.q.length && cuOK() ? CU.q[0][0] : null;   // 下一個要特寫的人：球衣先開始完整計算，鏡頭切過去時已經穩定
-  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) {
+  for (const p of courtPeople) if (p.A) {
     const b = p.A.body, d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), tall = b.c.H / (t * d), px = tall * h;
     // 比賽中不在畫面裡的人不送去畫（陰影、倒影也一起省），留兩成多的邊；板凳和場邊的人看不到時動作也算得比較疏（seen，見 12b_side.js）
     b.seen = true; if (play) { const c = _cl.copy(p.pos); c.y = 1; c.project(camera); if (Math.abs(c.x) > 1.25 || Math.abs(c.y) > 1.6 || c.z > 1) { b.seen = false; b.group.visible = false; } }
@@ -308,8 +314,9 @@ function stepCloth(dt, ph) {
   }
 }
 function render(dt) {
+  viewWidth=innerWidth;viewHeight=innerHeight;
   const ph = S.phase, replay = ph === 'replay'; if (!replay && !S.paused) { spinBall(dt); ballShape(dt); } ballMesh.position.copy(ball.pos); ballMatrix(); ballMesh.visible = ball.pos.y > -1; if (['live', 'inbound', 'tipoff', 'dead'].includes(ph) && !S.paused) recordFrame(dt);
-  for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && !(replay && S.replay && (S.replay.hide && S.replay.hide.has(p) || tooClose(p))) && (ph !== 'title' || p.onCourt);
+  for (const p of courtPeople) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && !(replay && S.replay && (S.replay.hide && S.replay.hide.has(p) || tooClose(p))) && (ph !== 'title' || p.onCourt);
   if(ph==='title' && showcase){
     for(const team of roster)for(const p of team)if(p.A)p.A.body.group.visible=p===showcase.player;
   }
@@ -327,7 +334,7 @@ function render(dt) {
   updateCamera(realDt); camera.updateMatrixWorld(); rimPoints(); updateTrail(S.paused ? 0 : dt);
   bodyDetail(ph); stepCloth(dt, ph);
   ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); }
-  cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
+  cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of courtPeople) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
   stageStep(dt);
   // Changing a class, even to the same value, invalidates the HUD layout.
   const letter=$('letterbox'),skip=$('skip'),cine=replay || ph==='intro';
@@ -336,7 +343,7 @@ function render(dt) {
   document.body.classList.toggle('cine',cine);
   if(skip.className!==skipClass)skip.className=skipClass;
   const m = $('meter'); S.meterHold = (S.meterHold || 0) - realDt; const sh = ctrl && ctrl.sh; const metering = ctrl && isUser(ctrl) && ((sh && !sh.tap && !ctrl.released && ['shoot', 'ftshoot'].includes(ctrl.action)) || S.meterHold > 0);
-  if (metering) { const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * innerHeight - y), k = clamp(hp * 1.95 / 128, 0.72, 1.35); m.style.transform = `translate(${(x + hp * 0.42 - 14 * k).toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`; if(m.style.display!=='block')m.style.display='block'; if(sh && !ctrl.released){
+  if (metering) { const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x = (v.x + 1) / 2 * viewWidth, y = (1 - v.y) / 2 * viewHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * viewHeight - y), k = clamp(hp * 1.95 / 128, 0.72, 1.35); m.style.transform = `translate(${(x + hp * 0.42 - 14 * k).toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`; if(m.style.display!=='block')m.style.display='block'; if(sh && !ctrl.released){
     sh.shown=Math.min(sh.R,sh.up??sh.t);setMeter(sh.shown/sh.R);
   } } else if(m.style.display!=='none')m.style.display='none';
   if (ph !== 'title') stage.setScore({ names: [TEAM_INFO[0].name, TEAM_INFO[1].name], score: S.score, q: S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT', clock: fmtClock(S.clock), colors: [PALETTE[S.colors[0]].ui, PALETTE[S.colors[1]].ui] });
@@ -345,9 +352,10 @@ function render(dt) {
 let resK = 1; // 動態解析度倍率（主迴圈依流暢度調整）
 function applyQuality() { renderer.shadowMap.enabled = SET.quality !== 'low'; if (stage) stage.quality(SET.quality); resize(); }
 function resize() {
+  viewWidth=innerWidth;viewHeight=innerHeight;
   const ratio=params.has('pr') ? +params.get('pr') : PR()*resK;
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
-  renderer.setSize(innerWidth,innerHeight);
+  renderer.setSize(viewWidth,viewHeight);
   if(stage)stage.resize();
 }
 addEventListener('resize', resize);

@@ -1,9 +1,11 @@
 (() => {
   var __defProp = Object.defineProperty;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
   var __export = (target, all) => {
     for (var name in all)
       __defProp(target, name, { get: all[name], enumerable: true });
   };
+  var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
   // <define:__VER__>
   var define_VER_default = {};
@@ -165,9 +167,11 @@
     const error2 = reading?.offset ?? (random() - 0.5) * 3.5, off = Math.abs(error2);
     const bankable = !ft && front > 0.32 && d < 5.45 && Math.abs(uz) > 0.29 && Math.abs(uz) < 0.91;
     const bank = bankable && (lay ? r < (soft2 ? 0.84 : 0.64) : (!reading || off > 0.55 && off < 1) && r < 0.31);
-    const clean = reading ? off < 0.4 || off <= 1 && r < 0.58 : r < (lay ? 0.72 : 0.56);
+    const green = reading && off <= 1 + 1e-10;
+    const depth2 = green ? error2 * 1.23 + (2 * r - 1) * (1.06 + 0.11 * clamp((d - 3) / 5, 0, 1)) : 0;
+    const clean = !reading && r < (lay ? 0.72 : 0.56);
     const long = error2 >= 0;
-    const desired = !make ? "miss" : bank ? "bank" : clean ? "clean" : r > 0.9 ? "rattle" : "rim";
+    const desired = !make ? "miss" : bank ? "bank" : green ? "entry" : clean ? "clean" : r > 0.9 ? "rattle" : "rim";
     let best = null, penalty = Infinity;
     for (let i2 = 0; i2 < 16; i2++) {
       const glass = make && bank && i2 < 6;
@@ -189,6 +193,11 @@
           along = i2 === 12 ? -0.24 : i2 === 13 ? -0.33 : 0;
           across = i2 < 14 ? side * 0.04 : i2 === 14 ? 0.25 : -0.25;
         }
+      } else if (desired === "entry") {
+        const aim = depth2 * Math.max(0, 1 - i2 * 0.14), inside = clamp(aim, -1, 1);
+        const clearance = aim < 0 ? Math.max(5e-3, -lip) : RIM_R - tube;
+        along = inside * clearance + (aim - inside) * 0.065;
+        across = side * 0.035;
       } else if (desired === "clean" || i2 >= 13) {
         along = 0.016 + (i2 >= 13 ? 0.015 : clamp(error2, -1, 1) * 0.032);
         across = side * 0.018;
@@ -209,6 +218,11 @@
       } else velocity = { x: x2 / T9, y: vy + G * SHOT_STEP * 0.5, z: z / T9 };
       const f = traceShot(from, velocity, s);
       if (f.made !== make) continue;
+      if (desired === "entry") {
+        if (!f.boards && f.time <= T9 + 0.72) return velocity;
+        best ?? (best = velocity);
+        continue;
+      }
       const contact = f.firstX * ux + f.firstZ * uz;
       const wrong = f.rims && (long ? contact < -0.15 : contact > 0.15);
       let cost = desired === "bank" ? +!f.boards : desired === "clean" ? +(f.boards + f.rims > 0) : desired === "miss" ? +(f.rims + f.boards === 0) : desired === "rattle" ? +(f.rims < 2) : +(f.rims !== 1);
@@ -375,14 +389,20 @@
       const s = parts[i2], x2 = s[0] * 3, y = s[1] * 3;
       const ux = A[y] - A[x2], uy = A[y + 1] - A[x2 + 1], uz = A[y + 2] - A[x2 + 2];
       const U2 = ux * ux + uy * uy + uz * uz;
+      const hand = parts === limbs && (s[0] === 9 || s[0] === 13 || s[0] >= 24);
+      const cuff = hand || parts === kit && s[0] >= 14 ? out.cuff : 0;
+      const radius = a.k * s[2] + out.drape;
+      const mx = ux * 0.5, my = uy * 0.5, mz = uz * 0.5;
+      const ex = Math.abs(mx) + 1e-3, ey = Math.abs(my) + 1e-3, ez = Math.abs(mz) + 1e-3;
       for (let j = 0; j < kit.length; j++) {
         const t9 = kit[j], z = t9[0] * 3, w = t9[1] * 3;
-        const finger = parts === limbs && (s[0] === 9 || s[0] === 13 || s[0] >= 24);
-        const cuff = t9[0] < 14 ? 0 : parts === kit && s[0] >= 14 ? out.cuff : finger ? out.cuff * 0.5 : 0;
-        const r = a.k * s[2] + b.k * t9[2] + cuff + out.drape;
-        const vx = B2[w] - B2[z], vy = B2[w + 1] - B2[z + 1], vz = B2[w + 2] - B2[z + 2];
-        const dx = A[x2] - B2[z], dy = A[x2 + 1] - B2[z + 1], dz = A[x2 + 2] - B2[z + 2];
-        if (Math.abs(dx) > 1e-3 + r + Math.abs(ux) + Math.abs(vx) || Math.abs(dy) > 1e-3 + r + Math.abs(uy) + Math.abs(vy) || Math.abs(dz) > 1e-3 + r + Math.abs(uz) + Math.abs(vz)) continue;
+        const r = radius + b.k * t9[2] + (t9[0] < 14 ? 0 : cuff);
+        const dx = A[x2] - B2[z], vx = B2[w] - B2[z];
+        if (Math.abs(dx + mx - 0.5 * vx) > r + ex + 0.5 * Math.abs(vx)) continue;
+        const dz = A[x2 + 2] - B2[z + 2], vz = B2[w + 2] - B2[z + 2];
+        if (Math.abs(dz + mz - 0.5 * vz) > r + ez + 0.5 * Math.abs(vz)) continue;
+        const dy = A[x2 + 1] - B2[z + 1], vy = B2[w + 1] - B2[z + 1];
+        if (Math.abs(dy + my - 0.5 * vy) > r + ey + 0.5 * Math.abs(vy)) continue;
         const V6 = vx * vx + vy * vy + vz * vz, C = ux * vx + uy * vy + uz * vz;
         const L = ux * dx + uy * dy + uz * dz, H = vx * dx + vy * dy + vz * dz, D2 = U2 * V6 - C * C;
         let p = D2 > 1e-10 ? clamp01((C * H - V6 * L) / D2) : 0;
@@ -438,8 +458,9 @@
           const u = M2[j] - M2[i2], vy = M2[j + 1] - M2[i2 + 1], t9 = M2[j + 2] - M2[i2 + 2];
           const k = clamp01((px2 * u + py2 * vy + pz2 * t9) / (u * u + vy * vy + t9 * t9 + 1e-9));
           const ox = px2 - u * k, oy = py2 - vy * k, oz = pz2 - t9 * k;
-          const d = Math.sqrt(ox * ox + oy * oy + oz * oz);
-          if (r - d <= depth2) continue;
+          const d2 = ox * ox + oy * oy + oz * oz, limit = r - depth2;
+          if (limit <= 0 || d2 >= limit * limit) continue;
+          const d = Math.sqrt(d2);
           depth2 = r - d;
           const extra = Math.max(0.04, 0.22 - d);
           const nx = ox + extra * (arm[0] - M2[0]), nz = oz + extra * (arm[2] - M2[2]);
@@ -772,7 +793,8 @@
         const dx = P[j + 3] - P[j], dy = P[j + 4] - P[j + 1], dz = P[j + 5] - P[j + 2];
         const u = clamp2((ax * dx + ay * dy + az * dz) / (dx * dx + dy * dy + dz * dz + 1e-8));
         let nx = ax - u * dx, ny = ay - u * dy, nz = az - u * dz;
-        const R = k * (r + (i2 < 3 ? 0.21 + 8e-3 * i2 : 0.182 - 0.012 * u));
+        const hem = !held && i2 >= 3 && r <= 0.036 ? 0.014 * u : 0;
+        const R = k * (r + (i2 < 3 ? 0.21 + 8e-3 * i2 : 0.182 - 0.012 * u + hem));
         const d = nx * nx + ny * ny + nz * nz;
         if (d >= R * R || d < 1e-9) continue;
         const l = Math.sqrt(d);
@@ -1131,7 +1153,10 @@
           const a = P[s + 6] + t[0] - P[j], b = P[s + 7] + t[1] - P[j + 1], c2 = P[s + 8] + t[2] - P[j + 2];
           const i2 = P[j + 3] - P[j], l = P[j + 4] - P[j + 1], r = P[j + 5] - P[j + 2];
           const f = clamp2((a * i2 + b * l + c2 * r) / (i2 * i2 + l * l + r * r + 1e-9));
-          near = Math.min(near, len3(a - f * i2, b - f * l, c2 - f * r) / k + m * 0.011);
+          const dx2 = a - f * i2, dy2 = b - f * l, dz2 = c2 - f * r, d2 = dx2 * dx2 + dy2 * dy2 + dz2 * dz2;
+          const reach = (near - m * 0.011) * k;
+          if (reach > 0 && d2 <= reach * reach + 1e-10)
+            near = Math.min(near, Math.sqrt(d2) / k + m * 0.011);
         }
       }
       if (near >= 0.217) break;
@@ -1221,37 +1246,75 @@
     actor.turnArm(h, gain * nx, gain * ny, gain * nz);
     return true;
   }
+  var cuffPoints = new Float64Array(12);
   function clearCuffs(body, feet, dt) {
     const { P, D: D2, c } = body, k = c.H / 2.14;
     for (let side = 0; side < 2; side++) {
       const hip = side ? 18 : 14, alt = side ? 14 : 18, F2 = feet[side], o = hip * 3;
       const ground = P[o + 7] - c.jp[o + 7];
       const free = F2.lock ? 0 : smooth(0.015, 0.119, ground / k);
+      if (free === 0) {
+        F2.cuffTurn = 0;
+        continue;
+      }
+      const a = o + 3, b = alt * 3 + 3;
+      for (let j = 0; j < 4; j++) {
+        const v = Math.abs((j - 1) * 0.21), n = j === 0 ? b - 3 : b + 3;
+        for (let d = 0; d < 3; d++) cuffPoints[j * 3 + d] = P[b + d] + (P[n + d] - P[b + d]) * v;
+      }
       let pressure = 0;
       for (let i2 = 0; i2 < 4; i2++) {
-        const a = o + 3, u = i2 * 0.21;
+        const u = i2 * 0.21, arm = 0.39 + u * 0.4;
+        const x2 = P[a] + (P[a + 3] - P[a]) * u;
+        const y = P[a + 1] + (P[a + 4] - P[a + 1]) * u;
+        const z = P[a + 2] + (P[a + 5] - P[a + 2]) * u;
         for (let j = 0; j < 4; j++) {
-          const b = alt * 3 + 3, v = (j - 1) * 0.21;
-          let dd = 0;
-          for (let d = 0; d < 3; d++) {
-            const x2 = P[a + d] + (P[a + d + 3] - P[a + d]) * u;
-            const y = P[b + d] + (P[b + d + (v < 0 ? -3 : 3)] - P[b + d]) * Math.abs(v);
-            dd += (x2 - y) ** 2;
-          }
-          pressure = Math.max(pressure, (0.229 - 0.033 * (i2 + j) / 4 - Math.sqrt(dd) / k) / (0.39 + u * 0.4));
+          const dx3 = x2 - cuffPoints[j * 3], dy2 = y - cuffPoints[j * 3 + 1], dz3 = z - cuffPoints[j * 3 + 2];
+          const dd = dx3 * dx3 + dy2 * dy2 + dz3 * dz3;
+          const width = 0.229 - 0.033 * (i2 + j) / 4;
+          if (dd > width * width * k * k + 1e-10) continue;
+          pressure = Math.max(pressure, (width - Math.sqrt(dd) / k) / arm);
         }
       }
       const prev = F2.cuffTurn || 0;
       F2.cuffTurn = free * clamp2(Math.max(0.98 * pressure, prev * Math.exp(-17 * dt)), 0, 0.27);
       if (F2.cuffTurn < 1e-4) continue;
-      const dx = P[o] - P[3 * alt], dz = P[o + 2] - P[3 * alt + 2];
-      const inv = 1 / (len2(dx, dz) || 1);
-      qaxis(t, 0, -dz * inv, 0, dx * inv, F2.cuffTurn);
+      const dx2 = P[o] - P[3 * alt], dz2 = P[o + 2] - P[3 * alt + 2];
+      const inv = 1 / (len2(dx2, dz2) || 1);
+      qaxis(t, 0, -dz2 * inv, 0, dx2 * inv, F2.cuffTurn);
       for (let j = hip; j < hip + 2; j++) {
         qmul(D2, j * 4, t, 0, D2, j * 4);
         child(body, j + 1);
       }
       child(body, hip + 3);
+    }
+    const dx = P[45] - P[57], dy = P[46] - P[58], dz = P[47] - P[59];
+    const gap = len3(dx, dy, dz), clearance = 0.172 * k;
+    if (gap >= clearance || gap < 1e-6) return;
+    for (let side = 0; side < 2; side++) {
+      const i2 = side ? 54 : 42, q2 = side ? 72 : 56;
+      let x2 = P[i2 + 6] - P[i2], y = P[i2 + 7] - P[i2 + 1], z = P[i2 + 8] - P[i2 + 2];
+      const axis = len3(x2, y, z);
+      if (axis < 0.1 * k) continue;
+      x2 /= axis;
+      y /= axis;
+      z /= axis;
+      const a = P[i2 + 3] - P[i2], b = P[i2 + 4] - P[i2 + 1], c2 = P[i2 + 5] - P[i2 + 2];
+      const u = y * c2 - z * b, v = z * a - x2 * c2, w = x2 * b - y * a;
+      const radius = len3(u, v, w);
+      if (radius < 0.025 * k) continue;
+      const gain = (side ? -1 : 1) * (u * dx + v * dy + w * dz) / (gap * radius);
+      const angle = soft(0.55 * (clearance - gap) / radius, 0.27, 0.07) * gain * smooth(0.025, 0.07, radius / k);
+      if (Math.abs(angle) < 1e-5) continue;
+      qaxis(t, 0, x2, y, z, angle);
+      qmul(D2, q2, t, 0, D2, q2);
+      qnorm(D2, q2);
+      qmul(D2, q2 + 4, t, 0, D2, q2 + 4);
+      qnorm(D2, q2 + 4);
+      qrot(t, 4, t, 0, a, b, c2);
+      P[i2 + 3] = P[i2] + t[4];
+      P[i2 + 4] = P[i2 + 1] + t[5];
+      P[i2 + 5] = P[i2 + 2] + t[6];
     }
   }
 
@@ -1746,6 +1809,16 @@
     const L = anim.b.L, o = anim.ov, v = o?.variant;
     const t9 = anim.handClock = (anim.handClock || 0) + dt;
     const seed = anim.handSeed ?? (anim.handSeed = [...anim.b.c.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 97, 1) * 0.73);
+    const r = anim.reaction;
+    if (r && !anim.pin && !anim.fall && !anim.bq && (!anim.act || anim.act.amb)) {
+      const turn = r.turn * r.lean * 0.115;
+      bend(L, 2, r.chest * 0.51, turn * 0.45, r.sway * 0.42);
+      bend(L, 3, r.chest * 0.49, turn * 0.55, r.sway * 0.58);
+      bend(L, 4, r.nod - r.chest * 0.4, 0, -r.sway * 0.38);
+      const offset = r.side * r.sway * 0.28;
+      bend(L, 6, 0, 0, r.raise + offset);
+      bend(L, 10, 0, 0, -r.raise + offset);
+    }
     if (v) {
       const [pitch, yaw, roll, up, turn, peak] = accents[v.style];
       const f = (o.f - o.c.s) / (o.c.l - 1);
@@ -9333,9 +9406,9 @@
      * @param {Vector3} vector - The vector to convert.
      * @return {Vector3} The converted vector.
      */
-    localToWorld(vector) {
+    localToWorld(vector2) {
       this.updateWorldMatrix(true, false);
-      return vector.applyMatrix4(this.matrixWorld);
+      return vector2.applyMatrix4(this.matrixWorld);
     }
     /**
      * Converts the given vector from this 3D object's world space to local space.
@@ -9343,9 +9416,9 @@
      * @param {Vector3} vector - The vector to convert.
      * @return {Vector3} The converted vector.
      */
-    worldToLocal(vector) {
+    worldToLocal(vector2) {
       this.updateWorldMatrix(true, false);
-      return vector.applyMatrix4(_m1$1.copy(this.matrixWorld).invert());
+      return vector2.applyMatrix4(_m1$1.copy(this.matrixWorld).invert());
     }
     /**
      * Rotates the object to face a point in world space.
@@ -11657,9 +11730,9 @@
      * @param {Vector3} vector - The vector that should expand the bounding box.
      * @return {Box3} A reference to this bounding box.
      */
-    expandByVector(vector) {
-      this.min.sub(vector);
-      this.max.add(vector);
+    expandByVector(vector2) {
+      this.min.sub(vector2);
+      this.max.add(vector2);
       return this;
     }
     /**
@@ -13294,8 +13367,8 @@
      * @param {Vector3} vector - The target point.
      * @return {BufferGeometry} A reference to this instance.
      */
-    lookAt(vector) {
-      _obj.lookAt(vector);
+    lookAt(vector2) {
+      _obj.lookAt(vector2);
       _obj.updateMatrix();
       this.applyMatrix4(_obj.matrix);
       return this;
@@ -16411,17 +16484,17 @@
      * in the skinned mesh's geometry.
      */
     normalizeSkinWeights() {
-      const vector = new Vector4();
+      const vector2 = new Vector4();
       const skinWeight = this.geometry.attributes.skinWeight;
       for (let i2 = 0, l = skinWeight.count; i2 < l; i2++) {
-        vector.fromBufferAttribute(skinWeight, i2);
-        const scale = 1 / vector.manhattanLength();
+        vector2.fromBufferAttribute(skinWeight, i2);
+        const scale = 1 / vector2.manhattanLength();
         if (scale !== Infinity) {
-          vector.multiplyScalar(scale);
+          vector2.multiplyScalar(scale);
         } else {
-          vector.set(1, 0, 0, 0);
+          vector2.set(1, 0, 0, 0);
         }
-        skinWeight.setXYZW(i2, vector.x, vector.y, vector.z, vector.w);
+        skinWeight.setXYZW(i2, vector2.x, vector2.y, vector2.z, vector2.w);
       }
     }
     updateMatrixWorld(force) {
@@ -19198,19 +19271,19 @@
         const gridY1 = gridY + 1;
         let vertexCounter = 0;
         let groupCount = 0;
-        const vector = new Vector3();
+        const vector2 = new Vector3();
         for (let iy = 0; iy < gridY1; iy++) {
           const y = iy * segmentHeight - heightHalf;
           for (let ix = 0; ix < gridX1; ix++) {
             const x2 = ix * segmentWidth - widthHalf;
-            vector[u] = x2 * udir;
-            vector[v] = y * vdir;
-            vector[w] = depthHalf;
-            vertices.push(vector.x, vector.y, vector.z);
-            vector[u] = 0;
-            vector[v] = 0;
-            vector[w] = depth3 > 0 ? 1 : -1;
-            normals.push(vector.x, vector.y, vector.z);
+            vector2[u] = x2 * udir;
+            vector2[v] = y * vdir;
+            vector2[w] = depthHalf;
+            vertices.push(vector2.x, vector2.y, vector2.z);
+            vector2[u] = 0;
+            vector2[v] = 0;
+            vector2[w] = depth3 > 0 ? 1 : -1;
+            normals.push(vector2.x, vector2.y, vector2.z);
             uvs.push(ix / gridX);
             uvs.push(1 - iy / gridY);
             vertexCounter += 1;
@@ -19761,19 +19834,19 @@
           correctUV(uvC, j + 4, c, azi);
         }
       }
-      function correctUV(uv, stride, vector, azimuth2) {
+      function correctUV(uv, stride, vector2, azimuth2) {
         if (azimuth2 < 0 && uv.x === 1) {
           uvBuffer[stride] = uv.x - 1;
         }
-        if (vector.x === 0 && vector.z === 0) {
+        if (vector2.x === 0 && vector2.z === 0) {
           uvBuffer[stride] = azimuth2 / 2 / Math.PI + 0.5;
         }
       }
-      function azimuth(vector) {
-        return Math.atan2(vector.z, -vector.x);
+      function azimuth(vector2) {
+        return Math.atan2(vector2.z, -vector2.x);
       }
-      function inclination(vector) {
-        return Math.atan2(-vector.y, Math.sqrt(vector.x * vector.x + vector.z * vector.z));
+      function inclination(vector2) {
+        return Math.atan2(-vector2.y, Math.sqrt(vector2.x * vector2.x + vector2.z * vector2.z));
       }
     }
     copy(source) {
@@ -32834,9 +32907,9 @@
      * @param {Vector2} vector - The vector that should expand the bounding box.
      * @return {Box2} A reference to this bounding box.
      */
-    expandByVector(vector) {
-      this.min.sub(vector);
-      this.max.add(vector);
+    expandByVector(vector2) {
+      this.min.sub(vector2);
+      this.max.add(vector2);
       return this;
     }
     /**
@@ -46143,10 +46216,12 @@ void main() {
         }
         for (let it = 0; it < 5; it++) {
           for (let e = 0; e < CORD.length; e++) {
-            const a = CORD[e][0], b = CORD[e][1], i2 = a * 3, j = b * 3, dx = p[j] - p[i2], dy = p[j + 1] - p[i2 + 1], dz = p[j + 2] - p[i2 + 2], d = Math.hypot(dx, dy, dz) || 1e-6, L = this.L[e];
-            if (d <= L) continue;
-            const f = (d - L) / d * (a < N ? 0.92 : 0.46);
-            if (a >= N) {
+            const i2 = CORD[e][0] * 3, j = CORD[e][1] * 3;
+            const dx = p[j] - p[i2], dy = p[j + 1] - p[i2 + 1], dz = p[j + 2] - p[i2 + 2];
+            const d2 = dx * dx + dy * dy + dz * dz, L = this.L[e];
+            if (d2 <= L * L) continue;
+            const d = Math.sqrt(d2), f = (d - L) / d * (i2 < N * 3 ? 0.92 : 0.46);
+            if (i2 >= N * 3) {
               p[i2] += dx * f;
               p[i2 + 1] += dy * f;
               p[i2 + 2] += dz * f;
@@ -46155,25 +46230,26 @@ void main() {
             p[j + 1] -= dy * f;
             p[j + 2] -= dz * f;
           }
-          if (near) for (let a = N; a < CNT; a++) {
-            const o = a * 3, dx = p[o] - X, dy = p[o + 1] - Y2, dz = p[o + 2] - Z, d = Math.hypot(dx, dy, dz);
-            if (d < RB && d > 1e-5) {
-              const f = (RB - d) / d;
-              p[o] += dx * f;
-              p[o + 1] += dy * f;
-              p[o + 2] += dz * f;
-              if (it === 0) {
-                p[o] += (dX - (p[o] - q2[o])) * 0.2;
-                p[o + 1] += (dY - (p[o + 1] - q2[o + 1])) * 0.34;
-                p[o + 2] += (dZ - (p[o + 2] - q2[o + 2])) * 0.2;
-              }
+          if (near) for (let o = N * 3; o < CNT * 3; o += 3) {
+            const dx = p[o] - X, dy = p[o + 1] - Y2, dz = p[o + 2] - Z, d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 >= RB * RB || d2 <= 1e-10) continue;
+            const d = Math.sqrt(d2), f = (RB - d) / d;
+            p[o] += dx * f;
+            p[o + 1] += dy * f;
+            p[o + 2] += dz * f;
+            if (it === 0) {
+              p[o] += (dX - (p[o] - q2[o])) * 0.2;
+              p[o + 1] += (dY - (p[o + 1] - q2[o + 1])) * 0.34;
+              p[o + 2] += (dZ - (p[o + 2] - q2[o + 2])) * 0.2;
             }
           }
         }
-        for (const b of H) for (let a = N; a < CNT; a++) {
-          const o = a * 3, dx = p[o] - b[0], dy = p[o + 1] - b[1], dz = p[o + 2] - b[2], d = Math.hypot(dx, dy, dz);
-          if (d < b[3] && d > 1e-5) {
-            const f = (b[3] - d) / d;
+        for (let i2 = 0; i2 < H.length; i2++) {
+          const b = H[i2], r = b[3];
+          for (let o = N * 3; o < CNT * 3; o += 3) {
+            const dx = p[o] - b[0], dy = p[o + 1] - b[1], dz = p[o + 2] - b[2], d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 >= r * r || d2 <= 1e-10) continue;
+            const d = Math.sqrt(d2), f = (r - d) / d;
             p[o] += dx * f;
             p[o + 1] += dy * f * 0.6;
             p[o + 2] += dz * f;
@@ -46668,6 +46744,21 @@ void main() {
       this.cid = cid;
       this.N = N4 + add2;
     }
+    // The previous sample only supplies translation and heading for the
+    // root delta. The full pose (including contact bits) is still evaluated
+    // at the new time and at both ends of every motion transition.
+    sampleRoot(f, mir, o) {
+      const { C } = this, c = this.clips[this.cid[clamp2(f | 0, 0, this.N - 1)]], i2 = clamp2(Math.floor(f), c.s, c.e - 1), j = Math.min(i2 + 1, c.e - 1), t9 = clamp2(f - i2), a = i2 * C, b = j * C, sg = mir ? -1 : 1;
+      this.readRoot(a, b, t9, sg, o);
+      return o;
+    }
+    readRoot(a, b, t9, sg, o) {
+      const X = this.X;
+      const ra = X[a + 71] / 1e4, rb = X[b + 71] / 1e4;
+      o.rx = (X[a + 69] * (1 - t9) + X[b + 69] * t9) / 2e3 * sg;
+      o.rz = (X[a + 70] * (1 - t9) + X[b + 70] * t9) / 2e3;
+      o.ry = (ra + wrap(rb - ra) * t9) * sg;
+    }
     // 取樣：f 為小數幀，mir 為鏡像；輸出 22 個本地旋轉、骨盆相對根的位移、根的位置與方向
     sample(f, mir, o) {
       const { X, C } = this, c = this.clips[this.cid[clamp2(f | 0, 0, this.N - 1)]], i2 = clamp2(Math.floor(f), c.s, c.e - 1), j = Math.min(i2 + 1, c.e - 1), t9 = clamp2(f - i2), a = i2 * C, b = j * C, L = o.L, sg = mir ? -1 : 1;
@@ -46689,10 +46780,7 @@ void main() {
       o.h[0] = (X[a + h] * (1 - t9) + X[b + h] * t9) / 4e3 * sg;
       o.h[1] = (X[a + h + 1] * (1 - t9) + X[b + h + 1] * t9) / 4e3;
       o.h[2] = (X[a + h + 2] * (1 - t9) + X[b + h + 2] * t9) / 4e3;
-      const ra = X[a + 71] / 1e4, rb = X[b + 71] / 1e4;
-      o.rx = (X[a + 69] * (1 - t9) + X[b + 69] * t9) / 2e3 * sg;
-      o.rz = (X[a + 70] * (1 - t9) + X[b + 70] * t9) / 2e3;
-      o.ry = (ra + wrap(rb - ra) * t9) * sg;
+      this.readRoot(a, b, t9, sg, o);
       const kc = this.K[t9 < 0.5 ? i2 : j];
       o.c0 = mir ? kc >> 1 & 1 : kc & 1;
       o.c1 = mir ? kc & 1 : kc >> 1 & 1;
@@ -46939,18 +47027,74 @@ void main() {
           if (s >= best) break;
         }
         if (s >= best) continue;
-        for (let k = b * 16, e = Math.min(n, k + 16); k < e; k++) {
-          let t9 = 0;
+        for (let k = b * 16, end = Math.min(n, k + 16); k < end; k++) {
           const p = k * FD;
-          for (let d = 0; d < 12; d++) {
-            const x2 = F2[p + d] - q2[d];
-            t9 += x2 * x2;
-          }
+          let x2, t9 = 0;
+          x2 = F2[p + 0] - q2[0];
+          t9 += x2 * x2;
+          x2 = F2[p + 1] - q2[1];
+          t9 += x2 * x2;
+          x2 = F2[p + 2] - q2[2];
+          t9 += x2 * x2;
+          x2 = F2[p + 3] - q2[3];
+          t9 += x2 * x2;
+          x2 = F2[p + 4] - q2[4];
+          t9 += x2 * x2;
+          x2 = F2[p + 5] - q2[5];
+          t9 += x2 * x2;
           if (t9 >= best) continue;
-          for (let d = 12; d < FD; d++) {
-            const x2 = F2[p + d] - q2[d];
-            t9 += x2 * x2;
-          }
+          x2 = F2[p + 6] - q2[6];
+          t9 += x2 * x2;
+          x2 = F2[p + 7] - q2[7];
+          t9 += x2 * x2;
+          x2 = F2[p + 8] - q2[8];
+          t9 += x2 * x2;
+          x2 = F2[p + 9] - q2[9];
+          t9 += x2 * x2;
+          x2 = F2[p + 10] - q2[10];
+          t9 += x2 * x2;
+          x2 = F2[p + 11] - q2[11];
+          t9 += x2 * x2;
+          if (t9 >= best) continue;
+          x2 = F2[p + 12] - q2[12];
+          t9 += x2 * x2;
+          x2 = F2[p + 13] - q2[13];
+          t9 += x2 * x2;
+          x2 = F2[p + 14] - q2[14];
+          t9 += x2 * x2;
+          x2 = F2[p + 15] - q2[15];
+          t9 += x2 * x2;
+          x2 = F2[p + 16] - q2[16];
+          t9 += x2 * x2;
+          x2 = F2[p + 17] - q2[17];
+          t9 += x2 * x2;
+          if (t9 >= best) continue;
+          x2 = F2[p + 18] - q2[18];
+          t9 += x2 * x2;
+          x2 = F2[p + 19] - q2[19];
+          t9 += x2 * x2;
+          x2 = F2[p + 20] - q2[20];
+          t9 += x2 * x2;
+          x2 = F2[p + 21] - q2[21];
+          t9 += x2 * x2;
+          x2 = F2[p + 22] - q2[22];
+          t9 += x2 * x2;
+          x2 = F2[p + 23] - q2[23];
+          t9 += x2 * x2;
+          x2 = F2[p + 24] - q2[24];
+          t9 += x2 * x2;
+          x2 = F2[p + 25] - q2[25];
+          t9 += x2 * x2;
+          x2 = F2[p + 26] - q2[26];
+          t9 += x2 * x2;
+          x2 = F2[p + 27] - q2[27];
+          t9 += x2 * x2;
+          x2 = F2[p + 28] - q2[28];
+          t9 += x2 * x2;
+          x2 = F2[p + 29] - q2[29];
+          t9 += x2 * x2;
+          x2 = F2[p + 30] - q2[30];
+          t9 += x2 * x2;
           if (t9 < best && !(skip && skip(S2.id[k]))) {
             best = t9;
             bi = k;
@@ -47143,7 +47287,9 @@ void main() {
     const budget = clamp2(flex - (foot.motion.toePitch ?? flex) + 13 * dt, 0, limit);
     let angle = clamp2((pitch + 0.08) * prepare, 0, budget), low = 0;
     const cache = foot.baseHeight?.length === points.length / 12 ? foot.baseHeight : foot.baseHeight = new Float64Array(points.length / 12);
-    const [a0, a1, a2, a3, b0, b1, b2, b3, t0, t12, t22, t32] = tmp3;
+    const a0 = tmp3[0], a1 = tmp3[1], a2 = tmp3[2], a3 = tmp3[3];
+    const b0 = tmp3[4], b1 = tmp3[5], b2 = tmp3[6], b3 = tmp3[7];
+    const t0 = tmp3[8], t12 = tmp3[9], t22 = tmp3[10], t32 = tmp3[11];
     for (let j = 0, n = 0; j < points.length; j += 12, n++) {
       const base = cache[n] = a0 * points[j] + a1 * points[j + 1] + a2 * points[j + 2] + a3 * points[j + 3] + b0 * points[j + 4] + b1 * points[j + 5] + b2 * points[j + 6] + b3 * points[j + 7];
       const fixed = t0 * points[j + 8] + t32 * points[j + 11] + base;
@@ -47188,6 +47334,33 @@ void main() {
   var PVD = new Float32Array(2);
   var Animator = class {
     constructor(db2, body, sets2, seed = 0) {
+      // Optional state used by transitions and action overlays. Allocate
+      // scratch arrays on demand without changing the animator's shape.
+      __publicField(this, "brk");
+      __publicField(this, "cost");
+      __publicField(this, "dribGo");
+      __publicField(this, "fall");
+      __publicField(this, "over");
+      __publicField(this, "pinFn");
+      __publicField(this, "poseQ");
+      __publicField(this, "pushT");
+      __publicField(this, "pvH");
+      __publicField(this, "pvObs");
+      __publicField(this, "pvOn");
+      __publicField(this, "pvS");
+      __publicField(this, "reaction");
+      __publicField(this, "startDrib");
+      __publicField(this, "stay");
+      __publicField(this, "yo");
+      __publicField(this, "_d");
+      __publicField(this, "_d2");
+      __publicField(this, "_od");
+      __publicField(this, "_os");
+      __publicField(this, "_overlayParent");
+      __publicField(this, "_pc");
+      __publicField(this, "_pd");
+      __publicField(this, "_up");
+      __publicField(this, "_wd");
       this.db = db2;
       this.b = body;
       this.sets = sets2;
@@ -47278,12 +47451,11 @@ void main() {
         } else vx = vz = 0;
       }
       const hl = g.hl, y = 2.7726 / hl / 2, e = Math.exp(-y * dt);
-      for (const [v, a, p, gv] of [["vx", "ax", "x", vx], ["vz", "az", "z", vz]]) {
-        const j0 = s[v] - gv, j1 = s[a] + j0 * y;
-        const nv = e * (j0 + j1 * dt) + gv, na = e * (s[a] - j1 * y * dt);
-        _A[p === "x" ? 0 : 1] = nv;
-        _A[p === "x" ? 2 : 3] = na;
-      }
+      const x0 = s.vx - vx, x1 = s.ax + x0 * y, z0 = s.vz - vz, z1 = s.az + z0 * y;
+      _A[0] = e * (x0 + x1 * dt) + vx;
+      _A[2] = e * (s.ax - x1 * y * dt);
+      _A[1] = e * (z0 + z1 * dt) + vz;
+      _A[3] = e * (s.az - z1 * y * dt);
       const ux = _A[0] - s.vx, uz = _A[1] - s.vz, um = len2(ux, uz), sv = len2(s.vx, s.vz), bk = um > 1e-6 && sv > 0.3 ? Math.max(0, -(ux * s.vx + uz * s.vz) / (um * sv)) : 0, lim = (g.am || MM.am) * (1 + MM.bk * bk) * dt, q2 = um > lim ? lim / um : 1;
       const nvx = s.vx + ux * q2, nvz = s.vz + uz * q2;
       s.x += (s.vx + nvx) * 0.5 * dt;
@@ -47552,35 +47724,35 @@ void main() {
     jump(f, mir, o) {
       const { db: db2, a, n, p0, p1 } = this, c0 = db2.clips[db2.cid[clamp2(this.f | 0, 0, db2.N - 1)]], c1 = db2.clips[db2.cid[f]], h = 1;
       this.switches++;
-      db2.sample(this.f, this.mir, p0);
-      db2.sample(Math.min(this.f + h, c0.e - 1), this.mir, p1);
       db2.sample(f, mir, a);
-      db2.sample(Math.min(f + h, c1.e - 1), mir, n);
-      const fps = 30 * this.rate;
-      for (let k = 0; k < NB; k++) {
-        const q2 = k * 4, v = k * 3;
-        qexp(T4, 0, this.ro[v], this.ro[v + 1], this.ro[v + 2]);
-        qmul(T4, 4, T4, 0, p0.L, q2);
-        if (this.fresh) {
-          this.ro[v] = this.ro[v + 1] = this.ro[v + 2] = this.rv[v] = this.rv[v + 1] = this.rv[v + 2] = 0;
-          continue;
+      if (this.fresh) {
+        this.ro.fill(0);
+        this.rv.fill(0);
+        this.ho.fill(0);
+        this.hv.fill(0);
+        this.dvx = this.dvz = 0;
+      } else {
+        db2.sample(this.f, this.mir, p0);
+        db2.sample(Math.min(this.f + h, c0.e - 1), this.mir, p1);
+        db2.sample(Math.min(f + h, c1.e - 1), mir, n);
+        const fps = 30 * this.rate;
+        for (let k = 0; k < NB; k++) {
+          const q2 = k * 4, v = k * 3;
+          qexp(T4, 0, this.ro[v], this.ro[v + 1], this.ro[v + 2]);
+          qmul(T4, 4, T4, 0, p0.L, q2);
+          qmulinv(T4, 0, T4, 4, a.L, q2);
+          qlog(this.ro, v, T4, 0);
+          qmulinv(T4, 0, p1.L, q2, p0.L, q2);
+          qlog(V3, 0, T4, 0);
+          for (let i2 = 0; i2 < 3; i2++) this.rv[v + i2] += V3[i2] * fps;
+          qmulinv(T4, 0, n.L, q2, a.L, q2);
+          qlog(V3, 0, T4, 0);
+          for (let i2 = 0; i2 < 3; i2++) this.rv[v + i2] = clamp2(this.rv[v + i2] - V3[i2] * 30, -12, 12);
         }
-        qmulinv(T4, 0, T4, 4, a.L, q2);
-        qlog(this.ro, v, T4, 0);
-        qmulinv(T4, 0, p1.L, q2, p0.L, q2);
-        qlog(V3, 0, T4, 0);
-        for (let i2 = 0; i2 < 3; i2++) this.rv[v + i2] += V3[i2] * fps;
-        qmulinv(T4, 0, n.L, q2, a.L, q2);
-        qlog(V3, 0, T4, 0);
-        for (let i2 = 0; i2 < 3; i2++) this.rv[v + i2] = clamp2(this.rv[v + i2] - V3[i2] * 30, -12, 12);
-      }
-      for (let i2 = 0; i2 < 3; i2++) if (this.fresh) this.ho[i2] = this.hv[i2] = 0;
-      else {
-        this.hv[i2] += (p1.h[i2] - p0.h[i2]) * fps - (n.h[i2] - a.h[i2]) * 30;
-        this.ho[i2] += p0.h[i2] - a.h[i2];
-      }
-      if (this.fresh) this.dvx = this.dvz = 0;
-      else {
+        for (let i2 = 0; i2 < 3; i2++) {
+          this.hv[i2] += (p1.h[i2] - p0.h[i2]) * fps - (n.h[i2] - a.h[i2]) * 30;
+          this.ho[i2] += p0.h[i2] - a.h[i2];
+        }
         this.clipVel(f, mir, this.act || o ? 1 : this.rate * this.stride, V2);
         this.dvx = this.vx - V2[0];
         this.dvz = this.vz - V2[1];
@@ -47638,7 +47810,7 @@ void main() {
         if (this.act) this.rate = this.act.r;
       }
       const f1 = Math.min(this.f + dt * 30 * this.rate, c2.e - 1.001);
-      db2.sample(f0, this.mir, this.p0);
+      db2.sampleRoot(f0, this.mir, this.p0);
       db2.sample(f1, this.mir, a);
       this.f = f1;
       const AS = this.act, st = this.st = AS && AS.s0 ? 1 + (AS.s0 - 1) * Math.exp(-AS.t / 0.18) : AS && AS.scale ? AS.scale : this.stride;
@@ -48099,12 +48271,11 @@ void main() {
       const w = O.w * O.w * (3 - 2 * O.w), yp = this.root.yaw, d1 = O.yaw == null ? 0 : O.d0 == null ? wrap(O.yaw - yp) : O.d0 + wrap(O.yaw - yp - O.d0);
       O.d0 = O.d0 == null ? d1 : O.d0 + clamp2(d1 - O.d0, -0.12, 0.12);
       const dy = clamp2(O.d0, -0.95, 0.95);
-      qmul(D2, 0, [1, 0, 0, 0], 0, [0, 0, 0, 1], 0);
       D2[0] = S2.L[0];
       D2[1] = S2.L[1];
       D2[2] = S2.L[2];
       D2[3] = S2.L[3];
-      let pv = T4.slice(0, 4);
+      const pv = this._overlayParent ?? (this._overlayParent = new Float32Array(4));
       pv[0] = L[0];
       pv[1] = L[1];
       pv[2] = L[2];
@@ -48122,7 +48293,10 @@ void main() {
         T4[10] = -pv[2];
         T4[11] = pv[3];
         qmul(T4, 0, T4, 8, T4, 4);
-        pv = [T4[4], T4[5], T4[6], T4[7]];
+        pv[0] = T4[4];
+        pv[1] = T4[5];
+        pv[2] = T4[6];
+        pv[3] = T4[7];
         T4[12] = T4[0];
         T4[13] = T4[1];
         T4[14] = T4[2];
@@ -48133,19 +48307,29 @@ void main() {
     }
     compose(dt, st) {
       const { a, b, ro, rv, ho, hv, k } = this, r = this.root, y = 2.7726 / this.hl / 2, e = Math.exp(-y * dt), L = b.L;
-      for (let i2 = 0; i2 < NB * 3; i2++) {
-        const j = rv[i2] + ro[i2] * y;
-        ro[i2] = e * (ro[i2] + j * dt);
-        rv[i2] = e * (rv[i2] - j * y * dt);
+      for (let i2 = 0; i2 < NB; i2++) {
+        const v = i2 * 3, q2 = i2 * 4;
+        for (let m = v; m < v + 3; m++) {
+          const j = rv[m] + ro[m] * y;
+          ro[m] = e * (ro[m] + j * dt);
+          rv[m] = e * (rv[m] - j * y * dt);
+        }
+        const x2 = ro[v], dy = ro[v + 1], z = ro[v + 2];
+        if (x2 === 0 && dy === 0 && z === 0) {
+          L[q2] = a.L[q2];
+          L[q2 + 1] = a.L[q2 + 1];
+          L[q2 + 2] = a.L[q2 + 2];
+          L[q2 + 3] = a.L[q2 + 3];
+        } else {
+          qexp(T4, 0, x2, dy, z);
+          qmul(L, q2, T4, 0, a.L, q2);
+        }
       }
+      const horiz = 2.7726 / Math.max(this.hl, MM.hh) / 2, fade = Math.exp(-horiz * dt);
       for (let i2 = 0; i2 < 3; i2++) {
-        const yy = i2 === 1 ? y : 2.7726 / Math.max(this.hl, MM.hh) / 2, ee = i2 === 1 ? e : Math.exp(-yy * dt), j = hv[i2] + ho[i2] * yy;
+        const yy = i2 === 1 ? y : horiz, ee = i2 === 1 ? e : fade, j = hv[i2] + ho[i2] * yy;
         ho[i2] = ee * (ho[i2] + j * dt);
         hv[i2] = ee * (hv[i2] - j * yy * dt);
-      }
-      for (let i2 = 0; i2 < NB; i2++) {
-        qexp(T4, 0, ro[i2 * 3], ro[i2 * 3 + 1], ro[i2 * 3 + 2]);
-        qmul(L, i2 * 4, T4, 0, a.L, i2 * 4);
       }
       T4[4] = 0;
       T4[5] = Math.sin(r.yaw / 2);
@@ -48390,11 +48574,11 @@ void main() {
           F2.st = null;
           F2.on = false;
           const y = 2.7726 / 0.12 / 2, e = Math.exp(-y * dt);
-          for (const [o, v] of [["ox", "vx"], ["oz", "vz"]]) {
-            const j = F2[v] + F2[o] * y;
-            F2[o] = e * (F2[o] + j * dt);
-            F2[v] = e * (F2[v] - j * y * dt);
-          }
+          const jx = F2.vx + F2.ox * y, jz = F2.vz + F2.oz * y;
+          F2.ox = e * (F2.ox + jx * dt);
+          F2.vx = e * (F2.vx - jx * y * dt);
+          F2.oz = e * (F2.oz + jz * dt);
+          F2.vz = e * (F2.vz - jz * y * dt);
           cx = tx + F2.ox;
           cz = tz + F2.oz;
           const vs = len2(cx - F2.px, cz - F2.pz) / Math.max(dt, 1e-4), w = clamp2(Math.round(this.f), 0, this.db.N - 1) * 2 + (h ^ (this.mir ? 1 : 0)), ttc = this.db.tc[w] / 30 / Math.max(0.5, this.rate), tsl = this.db.tl[w] / 30 / Math.max(0.5, this.rate);
@@ -48531,7 +48715,9 @@ void main() {
       cx /= cl2;
       cy /= cl2;
       cz /= cl2;
-      for (const [i2, dx, dy, dz, g] of [[iu, ux, uy, uz, 1], [il, vx, vy, vz, 0.85]]) {
+      for (let lower = 0; lower < 2; lower++) {
+        const i2 = lower ? il : iu, g = lower ? 0.85 : 1;
+        const dx = lower ? vx : ux, dy = lower ? vy : uy, dz = lower ? vz : uz;
         const l = len3(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l;
         qrot(T4, 0, D2, i2 * 4, 1, 0, 0);
         let ax = T4[0], ay = T4[1], az = T4[2];
@@ -49006,7 +49192,7 @@ void main() {
   }
 
   // src/seam-kernel.js
-  var seam_kernel_default = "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";
+  var seam_kernel_default = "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ACABQcDY84EAaiICICQ4AgAgAUHI2POBAGoiJyAmOAIAIAFBsIKvggBqIAIpAgA3AgAgAUG4gq+CAGogJygCADYCACAgQRhqISAgDUEBaiINIAlHDQALQQAqAuC7h4IAIQhBACgC5LuHggAhCQtBAEEAOwClkMOCAEEAKALQ89aCACEqQQAoApD01oIAIStBACgCgPTWggAhLEEAKALw89aCACEtQQAoAujz1oIAIS5BACgC4PPWggAhL0EAKAKwgMCAACIwQQFIITFBACEyA0AgMiEzAkAgMQ0AIDAhNANAIDQiNUF/aiI0QQV0IgFBwIDAgABqIQICQAJAIAFB2IDAgABqKAIAIjJBf0oNACABQdyAwIAAaigCACI2IDJBf3MiDUwNAUG47JmBACAyQQN0ayEnIDJBaGxBqKewgQBqIQEDQCABQRRqIiMgJy8BAEEMbCIgQcjY84EAaigCACIGNgIAIAEgIEHA2POBAGopAgAiNzcCACABQQhqIiAgBjYCACABQQxqIgYgNzcCACABQQRqIjgqAgAhCiAgKgIAIRAgJ0EEai8BAEEMbCI5QcDY84EAaioCACEDICdBAmovAQBBDGwiOkHA2POBAGoqAgAhBCAGKgIAISEgOUHE2POBAGoqAgAhBSA6QcTY84EAaioCACEHIAFBEGoiOyoCACEiIAEqAgAhKCAjICMqAgAiJSA6QcjY84EAaioCACIkICUgJF4bIiYgOUHI2POBAGoqAgAiJSAmICVeGyImOAIAIDsgIiAHICIgB14bIiIgBSAiIAVeGyIiOAIAIAYgISAEICEgBF4bIiEgAyAhIANeGyIhOAIAICAgECAkIBAgJF0bIiQgJSAkICVdGyIkOAIAIDggCiAHIAogB10bIgcgBSAHIAVdGyIFOAIAIAEgKCAEICggBF0bIgQgAyAEIANdGyIDOAIAAkACQCAyIA1zQX9HDQAgAiABKQMANwMAIAJBEGogOykDADcDACACQQhqICApAwA3AwAMAQsgAiACKgIUIgQgJCAEICReGyIEICYgBCAmXhs4AhQgAiACKgIQIgQgBSAEIAVeGyIEICIgBCAiXhs4AhAgAiACKgIMIgQgAyAEIANeGyIEICEgBCAhXhs4AgwgAiACKgIIIgQgJCAEICRdGyIEICYgBCAmXRs4AgggAiACKgIEIgQgBSAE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";
 
   // src/seams.js
   var kernel;
@@ -49082,7 +49268,8 @@ void main() {
   }
 
   // src/fabric-kernel.js
-  var fabric_kernel_default = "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";
+  var fabric_kernel_default = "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";
+  var vector = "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";
 
   // src/skin-contact.js
   var SkinContact = class {
@@ -49146,6 +49333,15 @@ void main() {
 
   // src/fabric.js
   var kernel2;
+  function compileFabric() {
+    const unpack = (text) => Uint8Array.from(atob(text), (s) => s.charCodeAt(0));
+    try {
+      return new WebAssembly.Module(unpack(vector));
+    } catch (error2) {
+      if (!(error2 instanceof WebAssembly.CompileError)) throw error2;
+      return new WebAssembly.Module(unpack(fabric_kernel_default));
+    }
+  }
   var sat = (x2) => Math.max(0, Math.min(1, x2));
   var smooth2 = (a, b, x2) => {
     x2 = sat((x2 - a) / (b - a));
@@ -49308,7 +49504,8 @@ void main() {
       const use = new Uint8Array(this.count);
       for (const i2 of index) if (i2 >= this.first) use[i2 - this.first] = 1;
       this.few = this.all.filter((n) => use[n]);
-      this.pins = this.all.filter((n) => use[n] || this.nodes.some((a) => a.id === n));
+      for (const node of this.nodes) use[node.id] = 1;
+      this.pins = this.all.filter((n) => use[n]);
       if (this.solve) {
         this.fewFrame.set(this.few);
         this.pinFrame.set(this.pins);
@@ -49329,9 +49526,8 @@ void main() {
     }
     // One private solver instance per active garment, one shared compiled module.
     // The rest mesh, skin influences and constraint graph cross the boundary once.
-    prepare() {
-      kernel2 ?? (kernel2 = new WebAssembly.Module(Uint8Array.from(atob(fabric_kernel_default), (s) => s.charCodeAt(0))));
-      const e = new WebAssembly.Instance(kernel2).exports, { base } = this.skinContact;
+    prepare(program = kernel2 ?? (kernel2 = compileFabric())) {
+      const e = new WebAssembly.Instance(program).exports, { base } = this.skinContact;
       const { count: n, first, nodes } = this, a = base.length / 5;
       if (!e.init(n, a, nodes.length, this.edges.length / 4, this.k, this.collarEase))
         throw Error("Unsupported uniform size");
@@ -49385,6 +49581,7 @@ void main() {
       put(27, nodes.map((x2) => x2.mob), Float64Array);
       this.offset = view(33, Float32Array, n * 3);
       this.packed = view(35, Int16Array, n * 3);
+      e.bind();
       this.solve = e.step;
     }
     // Project world gravity across each panel, orthogonal to its support.
@@ -49441,7 +49638,9 @@ void main() {
       const flexL = flex(14 * 16), flexR = flex(18 * 16);
       this.boneFrame.set(bones);
       const reset = !this.active || dt > 0.12 || sq(bones[0] - lastRoot[0]) + sq(bones[1] - lastRoot[1]) + sq(bones[2] - lastRoot[2]) > 0.64;
-      lastRoot.set(bones.subarray(0, 3));
+      lastRoot[0] = bones[0];
+      lastRoot[1] = bones[1];
+      lastRoot[2] = bones[2];
       const h = Math.max(1e-3, Math.min(dt, 1 / 30));
       if (reset) {
         this.active = true;
@@ -51214,6 +51413,22 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       this.ph = 0;
       this.ex = 1;
     }
+    // This part of the performance is shared by live play and the film
+    // room. It must not sample random moods while recording a drill.
+    actionExpression(p, holder, contested) {
+      const a = p.action;
+      if (a === "dunk" || a === "dunkcatch") return p.dunk?.slam || p.released ? "roar" : "strain";
+      if (a === "hang") return "roar";
+      if (a === "fall") return "pain";
+      if (a === "shoot" || a === "ftshoot") return p.released ? "aim" : p.fc?.[2] ?? "aim";
+      if (a === "layup") return p.released ? "aim" : contested ? "strain" : "focus";
+      if (a === "block" || a === "pickup" || a === "steal") return "grit";
+      if (a === "rebound") return holder === p ? "fierce" : "strain";
+      if (a === "pass") return "focus";
+      if (p.post) return "grit";
+      if (p.biteT > 0) return "shock";
+      return null;
+    }
     // 事件表情：維持 sec 秒，之後回到平常；pri 高的蓋掉低的
     play(name, sec = 1, pri = 1, hl = 0.055) {
       if (!VEC[name]) return;
@@ -51244,13 +51459,32 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
           hl = ev.hl;
         }
       }
-      const k = first ? 1 : 1 - damp(hl, dt);
-      for (let i2 = 0; i2 < N2; i2++) v[i2] += (tg[i2] * amt * this.ex - v[i2]) * k;
       const cn = ev ? ev.name : this.base;
       if (cn !== this.cn) {
         this.cn = cn;
         this.dt0 = t9;
       }
+      const r = this.reaction;
+      const elapsed = ev ? ev.t : t9 - this.dt0;
+      if (r) {
+        const brief = cn === "roar" || cn === "scream" || cn === "shout" || cn === "yell" || cn === "holler" || cn === "wink" || cn === "winkL" || cn === "pain" || cn === "shock";
+        if (ev) {
+          const f = elapsed / ev.sec;
+          amt *= (1 - 0.68 * smooth(0.32, 0.92, f)) * (1 - smooth(0.88, 1, f));
+          if (brief) amt *= 1 - 0.9 * smooth(0.26, 0.77, elapsed);
+        } else if (r.intro) {
+          amt *= (brief ? 0.035 : 0.27) + (brief ? 0.96 : 0.68) * r.accent;
+          hl = 0.067;
+        } else if (brief) {
+          amt *= 1 - 0.9 * smooth(0.28, 0.82, elapsed);
+          hl = 0.062;
+        } else if (r.press > 1e-3 || r.release > 1e-3) {
+          amt *= 0.69 + 0.31 * r.press;
+          hl = 0.075;
+        }
+      }
+      const k = first ? 1 : 1 - damp(hl, dt);
+      for (let i2 = 0; i2 < N2; i2++) v[i2] += (tg[i2] * amt * this.ex - v[i2]) * k;
       const dy = DYN[cn];
       this.dw = lerp(dy ? 1 : 0, this.dw || 0, damp(0.05, dt));
       const dv2 = dy ? this.dv = dy(t9 - this.dt0) : this.dw > 0.02 ? this.dv : null, dw = this.dw * (ev ? 1 : amt);
@@ -51270,6 +51504,21 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         jw *= 1 - tk * 0.55 * (0.5 + 0.5 * Math.sin(this.ph + Math.sin(this.ph * 0.37) * 2));
         co += tk * 0.22 * Math.sin(this.ph * 0.53);
       }
+      let tension = 0, cheek = 0;
+      if (r && !this.talk && !this.boothSpeech) {
+        const weight = 1 - 0.73 * clamp2(jw + Math.abs(cu) * 0.65);
+        const exert = clamp2(r.load + 0.5 * (this.breath || 0));
+        const air = (0.027 + 0.14 * exert) * r.airflow;
+        const out = (air + 0.23 * r.release) * weight;
+        tension = (0.11 * r.focus + 0.21 * r.press + 0.16 * r.dip) * weight;
+        bi += 0.088 * r.inhale - 0.74 * tension + 0.085 * r.release;
+        bo += 0.067 * r.inhale - 0.28 * tension + 0.104 * r.release;
+        jw += out;
+        ur += 0.33 * out - 0.22 * tension;
+        ll += 0.51 * out - 0.19 * tension;
+        co -= 0.36 * out;
+        cheek = 0.15 * r.dip + 0.1 * r.press;
+      }
       const K2 = this.talk;
       if (K2) {
         const n = K2.s.length, f = clamp2(K2.t / K2.d, 0, 0.9999) * n, i2 = Math.floor(f), u = f - i2, ch = K2.s[i2] || "e", M2 = VIS[ch.toLowerCase()] || VIS.e, nx = VIS[(K2.s[i2 + 1] || "m").toLowerCase()] || VIS.e, w = u > 0.72 ? (u - 0.72) / 0.28 * 0.5 : 0, P = ch !== ch.toLowerCase() && u < 0.24 ? VIS.m : null, a = clamp2(K2.a * 1.15, 0, 1.15), mk = (x2) => P ? P[x2] || 0 : lerp(M2[x2] || 0, nx[x2] || 0, w);
@@ -51286,7 +51535,8 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         this.bk = Math.random() < 0.14 ? 0.22 : 1.7 + Math.random() * 4.3;
         this.bt = 0;
       }
-      const bt = this.bt, bl = bt < 0.06 ? bt / 0.06 : bt < 0.1 ? 1 : bt < 0.2 ? 1 - (bt - 0.1) / 0.1 : 0;
+      const bt = this.bt;
+      const bl = r ? smooth(0, 0.052, bt) * (1 - smooth(0.078, 0.192, bt)) : bt < 0.06 ? bt / 0.06 : bt < 0.1 ? 1 : bt < 0.2 ? 1 - (bt - 0.1) / 0.1 : 0;
       this.st -= dt;
       if (this.st < 0) {
         this.st = 0.35 + Math.random() * 1.5;
@@ -51346,12 +51596,12 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         for (const q4 of E) q4.set(0, 0, 0, 0);
         return;
       }
-      E[0].set(Math.max(cl2, g("wl")), Math.max(cl2, g("wk")), clamp2(g("sq") + nz(0.4, 0.9) * 0.04, 0, 1), clamp2(g("wd") - bl, 0, 1));
-      E[1].set(bi, bo, clamp2(g("fu"), 0, 1.2), g("as"));
+      E[0].set(Math.max(cl2, g("wl")), Math.max(cl2, g("wk")), clamp2(g("sq") + nz(0.4, 0.9) * 0.04 + tension * 0.76, 0, 1), clamp2(g("wd") - bl, 0, 1));
+      E[1].set(bi, bo, clamp2(g("fu") + tension * 0.66, 0, 1.2), g("as"));
       E[2].set(clamp2(jw, 0, 1.1), clamp2(sideways, -1.1, 1.1), cu, co);
       E[5].y = clamp2(g("tg"), 0, 1);
       E[5].z = clamp2(g("cr") + nz(0.27, 0.51) * 0.03, 0, 1.1);
-      E[3].set(this.gx, this.gy, clamp2(g("ck"), 0, 1.1), clamp2(pf, 0, 1.1));
+      E[3].set(this.gx, this.gy, clamp2(g("ck") + cheek, 0, 1.1), clamp2(pf, 0, 1.1));
       E[4].set(ur, ll, sm2, g("nw"));
     }
   };
@@ -52373,7 +52623,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         this.uploadFabric();
         if (detail === 2) this.resolveSeams(ball3);
       }
-      return a.subarray(start);
+      return this.clothOutput ?? (this.clothOutput = a.subarray(start));
     }
     resolveSeams(ball3) {
       if (this.cloth) resolve(this, ball3);
@@ -52662,6 +52912,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
   var H1 = new Float32Array(8);
   var H2 = new Float32Array(8);
   var QID = new Float32Array([0, 0, 0, 1]);
+  var handQuat = H2.subarray(0, 4);
+  var turnQuat = T7.subarray(4, 8);
+  var swingQuat = T7.subarray(8, 12);
   function basis(o, i2, sg, dx, dy, dz, nx, ny, nz) {
     const ax = dx * sg, ay = dy * sg, az = dz * sg;
     let q2 = ax * nx + ay * ny + az * nz;
@@ -52724,6 +52977,17 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
   }
   var SET_ = globalThis.__actset || {};
   var N3 = new Float64Array(3);
+  var bentAngles = [0, 0, 0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8];
+  function armDepth(S2, body, fitted, kk, elbowR, upperR, sx, sy, sz, WX, WY, WZ, X, Y2, Z, limit) {
+    let m = depth(S2, body, X, Y2, Z, elbowR, ARM_);
+    for (let i2 = 0; i2 < 3 && m < limit; i2++) {
+      const t9 = FT_[i2];
+      m = Math.max(m, depth(S2, body, X + (WX - X) * t9, Y2 + (WY - Y2) * t9, Z + (WZ - Z) * t9, FR_[i2] * kk, ARM_));
+    }
+    if (fitted && m < limit) m = Math.max(m, depth(S2, body, sx + (X - sx) * 0.47, sy + (Y2 - sy) * 0.47, sz + (Z - sz) * 0.47, 0.079, UPA_));
+    if (m < limit) m = Math.max(m, depth(S2, body, sx + (X - sx) * 0.71, sy + (Y2 - sy) * 0.71, sz + (Z - sz) * 0.71, upperR, UPA_));
+    return m;
+  }
   function armStep(j, len5, x2, y, z, a, b, c, vx, vy, vz, amount, out, follow, free) {
     const accel = (1 - 0.29 * follow) * (j ? 0.126 : 0.096) * len5;
     let ax, ay, az;
@@ -52773,15 +53037,74 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
     }
   }
   var Actor = class {
-    // 我以前為舊模型加的幾層手臂處理（放手時手掌淡出、換握法沿球面滑、手肘方向限速）：Blender 新球員（body.c.build.parts）已經有 steadyArms 做整隻手臂的平順，
-    // 兩層疊在一起手會跟不上球（運球時手掌離球 >6 公分的格從約 1% 變 2～3%），所以新球員不用；舊模型（工作人員、?legacyRoster）照舊。window.NOCS／NOPL：測試時強制關掉
-    get noCS() {
-      return !!(window.NOCS || this.body.c.build?.parts);
-    }
-    get noPL() {
-      return !!(window.NOPL || this.body.c.build?.parts);
-    }
     constructor(db2, char, mat, sets2, seed = 0) {
+      // Reserve the same slots for both teams and the bench, regardless of
+      // which action runs first. Keep the scratch buffers themselves lazy.
+      __publicField(this, "av");
+      __publicField(this, "near");
+      __publicField(this, "lkw");
+      __publicField(this, "hd");
+      __publicField(this, "hands");
+      __publicField(this, "fix");
+      __publicField(this, "fixU");
+      __publicField(this, "fold");
+      __publicField(this, "hook");
+      __publicField(this, "maxWarp");
+      __publicField(this, "path");
+      __publicField(this, "rim");
+      __publicField(this, "seat");
+      __publicField(this, "beforeContact");
+      __publicField(this, "contactPose");
+      __publicField(this, "contactOffsets");
+      __publicField(this, "preStep");
+      __publicField(this, "dunkPose");
+      __publicField(this, "unhookAge");
+      __publicField(this, "landingSight");
+      __publicField(this, "scoreAge");
+      __publicField(this, "scoreHand");
+      __publicField(this, "snapT");
+      __publicField(this, "rimBasis");
+      __publicField(this, "overheadGuide");
+      __publicField(this, "bm");
+      __publicField(this, "bsh");
+      __publicField(this, "csN");
+      __publicField(this, "fs");
+      __publicField(this, "fw");
+      __publicField(this, "fz");
+      __publicField(this, "hq");
+      __publicField(this, "hyS");
+      __publicField(this, "inCarry");
+      __publicField(this, "pa");
+      __publicField(this, "pole");
+      __publicField(this, "poleW");
+      __publicField(this, "sl");
+      __publicField(this, "_a");
+      __publicField(this, "_bc");
+      __publicField(this, "_bf");
+      __publicField(this, "_bp");
+      __publicField(this, "_c");
+      __publicField(this, "_cf3");
+      __publicField(this, "_cp");
+      __publicField(this, "_d");
+      __publicField(this, "_f");
+      __publicField(this, "_fa");
+      __publicField(this, "_ff");
+      __publicField(this, "_fg");
+      __publicField(this, "_fold12");
+      __publicField(this, "_fq");
+      __publicField(this, "_g");
+      __publicField(this, "_ih");
+      __publicField(this, "_lo");
+      __publicField(this, "_nq");
+      __publicField(this, "_p");
+      __publicField(this, "_pa");
+      __publicField(this, "_pb");
+      __publicField(this, "_pp");
+      __publicField(this, "_pv3");
+      __publicField(this, "_q");
+      __publicField(this, "_r");
+      __publicField(this, "_t0");
+      __publicField(this, "_t1");
       this.db = db2;
       this.body = new Body(char, mat);
       this.an = new Animator(db2, this.body, sets2, seed);
@@ -52826,6 +53149,14 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       this.gw = [0, 0];
       this.gn = [0, 0];
       this.dt_ = 0;
+    }
+    // 我以前為舊模型加的幾層手臂處理（放手時手掌淡出、換握法沿球面滑、手肘方向限速）：Blender 新球員（body.c.build.parts）已經有 steadyArms 做整隻手臂的平順，
+    // 兩層疊在一起手會跟不上球（運球時手掌離球 >6 公分的格從約 1% 變 2～3%），所以新球員不用；舊模型（工作人員、?legacyRoster）照舊。window.NOCS／NOPL：測試時強制關掉
+    get noCS() {
+      return !!(window.NOCS || this.body.c.build?.parts);
+    }
+    get noPL() {
+      return !!(window.NOPL || this.body.c.build?.parts);
     }
     get x() {
       return this.an.root.x;
@@ -53140,6 +53471,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       const hinge = Math.sign(rx) * (BOARD_X - 0.02), q2 = this._cp || (this._cp = [0, 0, 0]);
       const crossing = held ? this.fixU > 0.7 : d.t < 0.038;
       const passes = crossing || !d.two ? 12 : 4;
+      const NEAR = 0.06, scan = this.railScan || (this.railScan = [0, 1].map(() => ({ list: [], n: 0, at: [] })));
+      scan[0].n = scan[1].n = -1;
       for (let it = 0; it < passes; it++) {
         let moved = false;
         for (let h = 0; h < 2; h++) {
@@ -53149,7 +53482,25 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           let push = 0, ax, ay, az;
           const hand = S2.hand[h];
           const surface = crossing ? hand.contactHull || (hand.contactHull = hand.forearm.concat(hand.surface)) : hand.forearm;
-          for (const i2 of surface) {
+          const J2 = scan[h], at = J2.at;
+          let far = J2.n < 0;
+          for (let v = 0, o = 0; v < surface.length && !far; v += 12, o += 3) {
+            const i2 = surface[v], a = pos[i2 * 3], b = pos[i2 * 3 + 1], e = pos[i2 * 3 + 2];
+            let x2 = 0, y = 0, z = 0, w = 0;
+            for (let j = i2 * 4; j < i2 * 4 + 4; j++) {
+              const t9 = weights[j], m = joints[j] * 16;
+              if (!t9) continue;
+              x2 += t9 * (M2[m] * a + M2[m + 4] * b + M2[m + 8] * e + M2[m + 12]);
+              y += t9 * (M2[m + 1] * a + M2[m + 5] * b + M2[m + 9] * e + M2[m + 13]);
+              z += t9 * (M2[m + 2] * a + M2[m + 6] * b + M2[m + 10] * e + M2[m + 14]);
+              w += t9;
+            }
+            far = len3(x2 / w - at[o], y / w - at[o + 1], z / w - at[o + 2]) > NEAR * 0.5;
+          }
+          if (far) J2.n = 0;
+          const total = far ? surface.length : J2.n;
+          for (let v = 0; v < total; v++) {
+            const i2 = far ? surface[v] : J2.list[v];
             const a = pos[i2 * 3], b = pos[i2 * 3 + 1], e = pos[i2 * 3 + 2];
             let x2 = 0, y = 0, z = 0, w = 0;
             for (let j = i2 * 4; j < i2 * 4 + 4; j++) {
@@ -53163,7 +53514,15 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
             x2 /= w;
             y /= w;
             z /= w;
+            if (far && v % 12 === 0) {
+              const o = v / 4;
+              at[o] = x2;
+              at[o + 1] = y;
+              at[o + 2] = z;
+            }
             const dy = (y - RIM_H) * c - (x2 - hinge) * n;
+            if (Math.abs(dy) > clearance + NEAR) continue;
+            if (far) J2.list[J2.n++] = i2;
             if (Math.abs(dy) > clearance) continue;
             const dx = (x2 - hinge) * c + (y - RIM_H) * n + hinge - rx;
             const r = len2(dx, z);
@@ -53479,7 +53838,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
             z -= proj * nz;
             const scale = 1 / (len3(x2, y, z) || 1);
             basis(H2, 0, sg, x2 * scale, y * scale, z * scale, nx, ny, nz);
-            D2.set(H2.subarray(0, 4), j);
+            D2.set(handQuat, j);
             if (n) {
               limitWrist(D2, h, 0.91, 0.81);
               qrot(T7, 0, D2, j, 0, 1, 0);
@@ -53843,30 +54202,23 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         uz /= l;
         const ex = P[e] - sx, ey = P[e + 1] - sy, ez = P[e + 2] - sz, q2 = ex * ux + ey * uy + ez * uz, bx = ux * q2, by = uy * q2, bz = uz * q2, vx = ex - bx, vy = ey - by, vz = ez - bz, cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, WX = P[w], WY = P[w + 1], WZ = P[w + 2];
         const low = smooth(0.02, 0.16, sy - WY);
-        const odd = (x2, y, z) => Math.max(0, 0.03 - (x2 * LX + y * LY + z * LZ) * g) * 2.2 + Math.max(0, y + 0.13 * kk) * 2.6 * low;
-        const pen = (X, Y2, Z, limit) => {
-          let m = depth(S2, body, X, Y2, Z, elbowR, ARM_);
-          for (let i2 = 0; i2 < 3 && m < limit; i2++) {
-            const t9 = FT_[i2];
-            m = Math.max(m, depth(S2, body, X + (WX - X) * t9, Y2 + (WY - Y2) * t9, Z + (WZ - Z) * t9, FR_[i2] * kk, ARM_));
-          }
-          if (fitted && m < limit) m = Math.max(m, depth(S2, body, sx + (X - sx) * 0.47, sy + (Y2 - sy) * 0.47, sz + (Z - sz) * 0.47, 0.079, UPA_));
-          if (m < limit) m = Math.max(m, depth(S2, body, sx + (X - sx) * 0.71, sy + (Y2 - sy) * 0.71, sz + (Z - sz) * 0.71, upperR, UPA_));
-          return m;
-        };
         let tgt = 0;
-        const m0 = pen(sx + bx + vx, sy + by + vy, sz + bz + vz, Infinity);
+        const m0 = armDepth(S2, body, fitted, kk, elbowR, upperR, sx, sy, sz, WX, WY, WZ, sx + bx + vx, sy + by + vy, sz + bz + vz, Infinity);
         if (m0 > tol + 1e-3) {
-          const cur = Q4.a, o0 = odd(bx + vx, by + vy, bz + vz);
+          const cur = Q4.a;
+          const o0 = Math.max(0, 0.03 - ((bx + vx) * LX + (by + vy) * LY + (bz + vz) * LZ) * g) * 2.2 + Math.max(0, by + vy + 0.13 * kk) * 2.6 * low;
           let best = m0 * 14;
-          for (const a of cur ? [cur, cur + 0.16, cur - 0.16, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8] : SW_) {
+          const angles = cur ? bentAngles : SW_;
+          for (let i2 = 0; i2 < angles.length; i2++) {
+            const a = cur && i2 < 3 ? i2 === 0 ? cur : i2 === 1 ? cur + 0.16 : cur - 0.16 : angles[i2];
             if (soft2 && Math.abs(a) > 0.72) continue;
             const cost = Math.abs(a) * 0.1, shift2 = Math.abs(a - cur) * 0.05;
             if (cost + shift2 >= best) continue;
             const c = Math.cos(a), n = Math.sin(a), x2 = vx * c, y = vy * c, z = vz * c, u = cx * n, v = cy * n, w2 = cz * n;
-            const bias = Math.max(0, odd(bx + x2 + u, by + y + v, bz + z + w2) - o0);
+            const odd = Math.max(0, 0.03 - ((bx + x2 + u) * LX + (by + y + v) * LY + (bz + z + w2) * LZ) * g) * 2.2 + Math.max(0, by + y + v + 0.13 * kk) * 2.6 * low;
+            const bias = Math.max(0, odd - o0);
             if (bias + cost + shift2 >= best) continue;
-            const m = pen(sx + bx + x2 + u, sy + by + y + v, sz + bz + z + w2, 5e-3 + (best - bias - cost - shift2) / 14 + 1e-12);
+            const m = armDepth(S2, body, fitted, kk, elbowR, upperR, sx, sy, sz, WX, WY, WZ, sx + bx + x2 + u, sy + by + y + v, sz + bz + z + w2, 5e-3 + (best - bias - cost - shift2) / 14 + 1e-12);
             const score = Math.max(0, m - 5e-3) * 14 + bias + cost + shift2;
             if (score < best) {
               best = score;
@@ -53877,9 +54229,10 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         const lim = dt * 11;
         Q4.a += clamp2((tgt - Q4.a) * (1 - damp(0.03, dt)), -lim, lim);
         if (Math.abs(Q4.a) > 4e-3) this.swivel(h, Q4.a, ux, uy, uz);
+        const clear = Math.abs(Q4.a) <= 4e-3 && m0 < tol - 1e-7;
         const hold = this.last[h][6] > 0.3 || this.rw[h] > 0.4;
         let ax = 0, ay = 0, az = 0;
-        if (!hold) for (let it = 0; it < 2; it++) {
+        if (!hold && !clear) for (let it = 0; it < 2; it++) {
           let bd = tol, rx = 0, ry = 0, rz = 0;
           for (let i2 = 0; i2 < (fitted ? 6 : 5); i2++) {
             const up = i2 >= 4, t9 = i2 === 0 ? 0 : i2 === 5 ? 0.47 : up ? 0.71 : FT_[i2 - 1], a = up ? s : e, b = up ? e : w, r = i2 === 0 ? elbowR : i2 === 5 ? 0.079 : up ? upperR : FR_[i2 - 1] * kk;
@@ -53976,7 +54329,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       }
       else st.s = 0;
       const e1 = 1 - damp(0.05, dt);
-      for (const [v, x2, y, z, h] of [[st.l, al, bl, cl2, 0], [st.r, ar, br, cr, 1]]) {
+      for (let h = 0; h < 2; h++) {
+        const v = h ? st.r : st.l, x2 = h ? ar : al, y = h ? br : bl, z = h ? cr : cl2;
         const m = len3(x2, y, z), g = m > 0.3 ? 0.3 / m : 1;
         v[0] += (x2 * g - v[0]) * e1;
         v[1] += (y * g - v[1]) * e1;
@@ -54157,7 +54511,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         T7[3] = lerp(1, T7[3], u);
         qnorm(T7, 0);
         qmul(T7, 4, T7, 0, D2, k * 4);
-        D2.set(T7.subarray(4, 8), k * 4);
+        D2.set(turnQuat, k * 4);
       };
       const pivot = (k, child2, last2 = child2) => {
         const s = k * 3, j = child2 * 3, x2 = P[j] - P[s], y = P[j + 1] - P[s + 1], z = P[j + 2] - P[s + 2];
@@ -54674,7 +55028,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           const e = len3(fx, fy, fz) || 1;
           basis(H2, 0, h ? -1 : 1, fx / e, fy / e, fz / e, -nx, -ny, -nz);
           if (u < 1) qnlerp(H1, 0, H1, 0, H2, 0, u);
-          else H1.set(H2.subarray(0, 4));
+          else H1.set(handQuat);
         }
         qnlerp(D2, o4, T7, 12, H1, 0, m);
       }
@@ -54979,10 +55333,16 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
               c = pw;
             }
             if (amount > 0) {
-              armStep(j, len5, x2, y, z, a, b, c, vx, vy, vz, amount, N3, follow, free);
-              u = lerp(x2, a + (N3[0] - a) * frac, amount);
-              v = lerp(y, b + (N3[1] - b) * frac, amount);
-              w = lerp(z, c + (N3[2] - c) * frac, amount);
+              if (frac > 0) {
+                armStep(j, len5, x2, y, z, a, b, c, vx, vy, vz, amount, N3, follow, free);
+                u = lerp(x2, a + (N3[0] - a) * frac, amount);
+                v = lerp(y, b + (N3[1] - b) * frac, amount);
+                w = lerp(z, c + (N3[2] - c) * frac, amount);
+              } else {
+                u = lerp(x2, a, amount);
+                v = lerp(y, b, amount);
+                w = lerp(z, c, amount);
+              }
               const m = len5 / (len3(u, v, w) || len5);
               u *= m;
               v *= m;
@@ -55424,7 +55784,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
             T7[2] = T7[6] * s;
             T7[3] = Math.cos(a);
             qmul(T7, 8, T7, 0, D2, j * 4);
-            D2.set(T7.subarray(8, 12), j * 4);
+            D2.set(swingQuat, j * 4);
           }
         }
       }
@@ -58919,6 +59279,112 @@ void main(){
     return { T: T9, down, vy: (floor - y0) / down + 0.5 * g * down, horizontal: 1 / (down + 0.88 * (T9 - down)) };
   }
 
+  // src/player-reaction.js
+  var PlayerReaction = class {
+    constructor(id) {
+      this.phase = id * 0.618033989 % 1 * 6.283;
+      this.period = 3.32 + id * 13 % 17 * 0.063;
+      this.side = id % 2 ? 1 : -1;
+      this.delay = id * 17 % 11 * 0.043;
+      this.target = { x: 0, y: 0, z: 0 };
+      this.reset();
+    }
+    reset() {
+      this.time = this.effort = this.load = this.press = this.release = this.focus = 0;
+      this.turn = this.lean = this.sway = this.raise = this.chest = this.nod = 0;
+      this.inhale = this.airflow = this.lag = this.dip = 0;
+      this.wasReleased = false;
+      this.breath = this.phase;
+      this.mode = null;
+      this.age = this.accent = 0;
+    }
+    step(p, dt, phase, ball3, assignment) {
+      const A = p.A, an = A.an;
+      const intro = phase === "title" || phase === "intro";
+      if (an.fresh && !this.fresh || intro !== this.intro || dt > 0.25) {
+        this.reset();
+        this.intro = intro;
+        this.vx = p.vel.x;
+        this.vz = p.vel.z;
+      }
+      this.fresh = an.fresh;
+      if (!(dt > 0)) return;
+      dt = Math.min(dt, 0.1);
+      this.time += dt;
+      const act2 = p.action;
+      const shot = act2 === "shoot" || act2 === "layup" || act2 === "ftshoot" || act2 === "dunk" || act2 === "dunkcatch";
+      const exert = act2 === "block" || act2 === "rebound" || act2 === "steal" || act2 === "move" || p.post;
+      const lettingGo = shot && !!(p.released || p.dunk?.slam);
+      if (lettingGo && !this.wasReleased) this.release = 1;
+      this.wasReleased = lettingGo;
+      const hard = shot && !lettingGo || exert;
+      const vx = p.vel.x, vz = p.vel.z, speed = Math.sqrt(vx * vx + vz * vz);
+      const old = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
+      const brake = clamp2((old - speed) / (dt * 13)) * smooth(0.8, 3.2, old);
+      this.vx = vx;
+      this.vz = vz;
+      const fast = 1 - Math.exp(-dt * 13), soft2 = 1 - Math.exp(-dt * 6);
+      this.dip += (brake - this.dip) * (brake > this.dip ? fast : soft2);
+      this.lag += (this.dip - this.lag) * soft2;
+      const work = clamp2(speed * 0.118 + (hard ? 0.48 : 0) + this.dip * 0.32);
+      this.effort += (work - this.effort) * (1 - Math.exp(-dt * (work > this.effort ? 4.8 : 1.15)));
+      this.press += ((hard ? 1 : 0) - this.press) * (hard ? fast : soft2);
+      this.focus += ((shot || p.guard || p.drib ? 1 : 0) - this.focus) * soft2;
+      this.release *= Math.exp(-dt * 4.8);
+      this.load += (clamp2(this.effort + 0.72 * (1 - (p.sta ?? 1))) - this.load) * soft2;
+      this.breath += dt * (6.283 / this.period + 2.32 * this.load);
+      this.inhale = Math.sin(this.breath);
+      this.airflow = Math.max(0, -Math.cos(this.breath)) * (1 - this.press);
+      const mode = an.ov?.variant ?? an.act?.c ?? act2;
+      const accent = mode !== this.mode && (this.mode == null || an.ov?.variant || act2);
+      this.age = accent ? 0 : this.age + dt;
+      this.mode = mode;
+      const t9 = this.age - this.delay;
+      this.accent = smooth(0.035, 0.26, t9) * (1 - smooth(0.34, 0.95, t9));
+      const gaze = A.look;
+      let turn = 0;
+      if (gaze && !act2 && !p.post && !p.cel) {
+        const h = ball3.holder;
+        if (phase === "live" && h && h !== p && !p.chat && !p.lookQ && !p.pairing && !h.action) {
+          const point2 = this.target;
+          const watch = assignment && assignment !== h && !p.guard;
+          const scan = watch ? smooth(0.69, 0.96, Math.sin(this.time * 2.48 + this.phase)) : 0;
+          point2.x = h.pos.x + 0.31 * (gaze.x - h.pos.x) + scan * (watch ? assignment.pos.x - h.pos.x : 0);
+          point2.z = h.pos.z + 0.31 * (gaze.z - h.pos.z) + scan * (watch ? assignment.pos.z - h.pos.z : 0);
+          point2.y = 1.37 + (gaze.y - 1.1) * 0.14 + scan * 0.14;
+          A.look = point2;
+        }
+        if (intro && !A.bl.on && !A.hd) {
+          const u = (this.time + this.phase) % (this.period + 1.15);
+          const glance = this.side * smooth(0.48, 0.7, u) * (1 - smooth(1.05, 1.39, u));
+          if (glance) {
+            const scale = 0.43 * glance;
+            const x3 = gaze.x - p.pos.x, z2 = gaze.z - p.pos.z;
+            const point2 = this.target;
+            point2.x = gaze.x + z2 * scale;
+            point2.y = gaze.y - 0.055 * Math.abs(glance);
+            point2.z = gaze.z - x3 * scale;
+            A.look = point2;
+          }
+        }
+        const x2 = A.look.x - p.pos.x, z = A.look.z - p.pos.z;
+        if (x2 * x2 + z * z > 0.09) {
+          const d = wrap(Math.atan2(x2, z) - an.root.yaw);
+          turn = clamp2(d, -1, 1) * (1 - smooth(1.9, 2.85, Math.abs(d)));
+        }
+      }
+      this.turn += (turn - this.turn) * soft2;
+      const free = !A.bl.on && !p.dunk && !A.rim && !act2 && !p.follow && !p.post && !A.seat;
+      const relaxed2 = free ? 1 - 0.62 * smooth(0.5, 4, speed) : 0;
+      this.lean += (relaxed2 - this.lean) * fast;
+      this.chest = this.lean * (-(0.017 + 0.017 * this.load) * this.inhale + 0.096 * (this.dip - 0.55 * this.lag));
+      this.raise += ((this.inhale * (0.022 + 0.019 * this.load) + 0.036 * this.dip) * this.lean - this.raise) * soft2;
+      this.sway = this.lean * (0.026 * Math.sin(this.breath * 0.72 + this.phase) + 0.025 * this.turn);
+      this.nod = 0.057 * (this.lag - this.dip) + 0.012 * this.inhale * this.lean;
+      if (intro) this.nod += 0.062 * (this.accent - smooth(0.37, 0.64, t9) * (1 - smooth(0.68, 0.99, t9)));
+    }
+  };
+
   // src/vismap.json
   var vismap_default = { i: "\u4E00\u4E03\u4E4B\u4E8B\u4ECA\u4EE5\u4F4E\u4F60\u4F8B\u4F9D\u4FC2\u4FE1\u505C\u5176\u5229\u529B\u52E2\u5341\u53B2\u53CA\u53E6\u53EA\u5403\u5409\u559C\u56DB\u56E0\u5730\u578B\u58EB\u5931\u5951\u59B3\u59CB\u59D3\u59FF\u5B50\u5B57\u5B9A\u5BA4\u5BE6\u5DF1\u5DF2\u5E02\u5E2B\u5E2D\u5E7E\u5E95\u5EF7\u5F0F\u5F79\u5FC3\u5FD7\u601D\u6025\u6027\u606F\u60C5\u60DC\u610F\u61C9\u6232\u6280\u64CA\u65B0\u6613\u662F\u6642\u666F\u671F\u674E\u6797\u68C4\u6975\u6A5F\u6B21\u6B7B\u6C23\u6DE8\u6E05\u6EEF\u6FC0\u7406\u742A\u766E\u76EF\u76F4\u775B\u77E5\u786C\u793A\u7981\u7A4D\u7ACB\u7B2C\u7CBE\u7D93\u7DCA\u7E54\u7E7C\u7F6E\u7FD2\u807D\u808C\u819D\u81E8\u81EA\u82F1\u85DD\u884C\u8863\u88E1\u897F\u8A08\u8A18\u8A5E\u8A66\u8ACB\u8B70\u8D0F\u8D77\u8E22\u8F15\u8FCE\u8FD1\u9006\u9032\u9038\u905E\u93E1\u96DE\u96E2\u96F6\u9716\u975C\u97F3\u9802\u9818\u984C\u9A5A\u9AD4", a: "\u4E09\u4E0A\u4E0B\u4E7E\u4EAE\u4ED6\u4EE3\u4EF0\u4EF6\u4F73\u4F86\u5047\u50B3\u50B7\u50CF\u5148\u5149\u5169\u518D\u51A0\u51F1\u5212\u524D\u525B\u52A0\u5361\u53F0\u5411\u5440\u54C7\u54C8\u54CE\u54EA\u554A\u555E\u5566\u558A\u5598\u55AE\u5728\u5834\u585E\u58D3\u58DE\u5916\u5927\u5929\u592A\u5B89\u5B8C\u5BB3\u5BB6\u5C07\u5C08\u5C16\u5DEE\u5E25\u5E36\u5E38\u5E7B\u5EF6\u5F35\u5F37\u5F48\u5F4E\u5F65\u5F69\u5F80\u5F85\u5FD8\u5FEB\u602A\u608D\u60F3\u611B\u611F\u614B\u6158\u6163\u6230\u624D\u624E\u6253\u6293\u6297\u62AC\u62C6\u62C9\u62FF\u638C\u639B\u63A2\u63A9\u63D2\u63DB\u6436\u649E\u64CB\u6514\u6539\u6562\u65B7\u6643\u665A\u66A2\u66AB\u67D3\u6846\u694A\u6A23\u6A94\u6AA2\u6B38\u6B61\u6B6A\u6BB5\u6C57\u6C99\u6CC1\u6D0B\u704C\u7136\u71D9\u7246\u72C0\u731C\u738B\u73FE\u756B\u7576\u75E0\u7629\u76F8\u770B\u773C\u77ED\u7919\u7965\u7AD9\u7AFF\u7B54\u7B97\u7BA1\u7C21\u7C43\u7DB2\u7DDA\u7DF4\u7FD4\u7FF0\u8010\u806F\u80EF\u8155\u81DF\u82B1\u84CB\u8521\u88C1\u898B\u89C0\u8A71\u8A72\u8A87\u8B1B\u8B93\u8CFD\u8D95\u8DE8\u8E1D\u8EDF\u8F09\u8F49\u9023\u9084\u90A3\u91CF\u9375\u9577\u9583\u958B\u9593\u95DC\u963F\u96C5\u96D9\u96E3\u9EC3\u9ECF\u9EDE", U: "\u4E0D\u4F48\u64B2\u670D\u6B65\u88DC\u8CA0\u90E8\u9644", e: "\u4E14\u4E5F\u4E86\u4E8C\u4EBA\u4EC0\u4ECB\u4F38\u4F4D\u500B\u5091\u5167\u51B7\u51F3\u5207\u523B\u5269\u52DD\u53EF\u5404\u5408\u543B\u5473\u548C\u54FC\u554F\u5582\u559D\u55EF\u5634\u56DE\u57CE\u5B6B\u5B78\u5C04\u5C0D\u5C3E\u5F88\u5F97\u600E\u6046\u6210\u622A\u626F\u627F\u632F\u63A5\u63A8\u6490\u64A4\u64C7\u6574\u6587\u66F4\u6700\u6703\u6838\u6839\u696D\u6B63\u6C34\u6C7A\u6DF1\u6E96\u70BA\u70C8\u71B1\u7279\u751F\u754C\u758A\u7599\u7684\u771F\u795E\u79D1\u7A69\u7B49\u7BC0\u7D50\u7D66\u7DAD\u8005\u800C\u8036\u8072\u80FD\u817F\u8272\u8861\u898F\u89BA\u8A2D\u8AA0\u8AB0\u8AB2\u8B1D\u8CBC\u8D81\u8D8A\u8DDF\u8EAB\u8ECA\u8F2A\u8FFD\u9000\u9019\u9055\u912D\u93AE\u9435\u9663\u9673\u968A\u96A8\u9707\u978B\u9806\u9813\u9846", o: "\u4E2D\u4EA4\u4F5C\u5012\u5019\u505A\u516C\u5171\u5230\u529F\u52C7\u52D5\u52DE\u52FE\u53EB\u540A\u540C\u5435\u5468\u54AC\u54E8\u5537\u5594\u55AC\u5750\u591A\u5920\u594F\u597D\u5B88\u5B97\u5BB9\u5C0E\u5C0F\u5C11\u5DE6\u5EA7\u5F31\u5F8C\u5F9E\u606D\u61C2\u6211\u6233\u6240\u624B\u6263\u627E\u6284\u6295\u6296\u62DB\u6389\u63A7\u63E1\u6416\u6536\u653B\u6548\u6559\u65E9\u6771\u679C\u689D\u6B50\u6D32\u6D69\u6E9D\u706B\u7167\u72D7\u7528\u75DB\u773E\u7A2E\u7A7A\u7B11\u7D39\u7D42\u7E2E\u804A\u8070\u8173\u818F\u843D\u8525\u85E5\u865F\u885D\u8981\u89D2\u8A0E\u8A17\u8AAA\u8ABF\u8C6A\u8D70\u8D85\u8D99\u8DF3\u8EB2\u8F03\u9001\u900F\u901A\u9020\u904E\u9053\u90FD\u916C\u91CD\u932F\u934B\u9418\u96C4\u9760\u982D\u9AD8\u9B06\u9B27", u: "\u4E3B\u4E94\u4F4F\u5165\u51FA\u52A9\u5433\u547C\u56FA\u5716\u5982\u5EA6\u5F27\u6578\u675F\u695A\u6CE8\u7121\u7269\u7C97\u7D44\u80E1\u821E\u8457\u8655\u8853\u8932\u8AA4\u8B77\u8B80\u8CED\u8DEF\u8F38\u901F\u963B\u9867", v: "\u4E45\u4E5D\u4F11\u4F51\u4FCA\u512A\u5168\u516D\u5289\u52F3\u5340\u53BB\u53C8\u53CB\u53D6\u53E5\u53F3\u54E1\u55BB\u5708\u57DF\u5B87\u5C0B\u5C31\u5E8F\u5F90\u62F3\u64DA\u6551\u65BC\u6709\u6B0A\u6C42\u6CB9\u6D41\u7336\u7403\u7531\u7E8C\u7FA4\u80B2\u8209\u865B\u8A31\u8A9E\u8C6B\u8DDD\u9047\u904A\u904B\u9060\u9078\u9700\u9808\u9858", E: "\u4EFD\u5011\u5099\u5206\u5225\u5317\u5922\u5C01\u5CF0\u670B\u672C\u6BCF\u6C1B\u6C92\u760B\u78B0\u7F8E\u80CC\u88AB\u8CBB\u914D\u9580\u966A\u975E\u98A8\u98DB\u9EBC", A: "\u4FBF\u514D\u516B\u5224\u534A\u53CD\u5427\u556A\u55CE\u561B\u59A8\u5DF4\u5E6B\u5FD9\u6015\u6162\u628A\u62CD\u62DA\u62DC\u6392\u642C\u653E\u65B9\u65C1\u6777\u677F\u67CF\u6CD5\u6EFF\u7169\u724C\u72AF\u767C\u767E\u78BC\u7F70\u7F75\u8B8A\u8FA6\u908A\u90A6\u9632\u9762\u99AC\u9A19\u9EB5\u9EBB", O: "\u4FDD\u5305\u5831\u62CB\u6478\u64AD\u66B4\u67D0\u6A21\u6CE2\u6F02\u7206\u7834\u79D2\u8868\u8DD1\u8FEB\u9336\u98C6\u99C1\u9ED8", I: "\u5175\u540D\u547D\u54C1\u5E73\u5FC5\u62FC\u660E\u6787\u6BD4\u7562\u76AE\u8A55\u8CD3\u8FF7\u903C" };
 
@@ -59114,6 +59580,33 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var CH = {};
   var HAIRF = {};
   var ball2 = { pos: V32(0, BALL_R, 0), vel: V32(), state: "dead", holder: null, lastTeam: 0, shot: null, pass: null, prevY: 0, rimT: 0, boardT: 0, rimTouched: false, missed: false };
+  var PlayerState = class {
+    constructor(profile2) {
+      this.numTex = this.fc = this.face = this.reach = this.runLift = this.fallen = this.mv = void 0;
+      this.breakT = this.biteT = this.ftSpot = this.queue = this.appr = this.post = this.moveOn = void 0;
+      this.facing0 = this.intro = this.amb = this.hidden = this.scripted = this.forceStyle = this.forceMake = void 0;
+      this.oop = this.tipYaw = void 0;
+      this.act = this.evs = this.sh = this.shotX = this.shotZ = this.shotKind = this.shotGrade = void 0;
+      this.timingErr = this.released = this.reachBall = void 0;
+      this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = void 0;
+      this.pre = void 0;
+      this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = void 0;
+      this.triT = void 0;
+      this.pumpCD = this.pumpT = this.rimT = this.follow = this.fade = this.reverse = this.floater = void 0;
+      this.euro = this.lupick = this.clutched = void 0;
+      this.space = this.guard = this.drive = this.plan = this.sprint = this.acc = this.pvx = void 0;
+      this.pvz = this._arr = this._cl = this._ps = this._by = void 0;
+      this.vcutT = this.relocT = this.reloc = this.cutSide = this.screenHitT = this.screening = this.lane = void 0;
+      this.avT = this.avS = this.hipT = this.hipS = this.brT = this.brA = this.bumpS = void 0;
+      this.burstT = this.sqT = this.fmT = this.freeT = this.closeT = this.svCD = void 0;
+      this.stealHand = this.contestOf = this.handsUp = this.tipped = this.prevDistB = this.blT = this.blh = void 0;
+      this.blOn = this.blq = this.swAt = this.slowAt = this.d3o = void 0;
+      this.rbT = this.beatBoxT = this.boxedT = this.boxing = this.pk_rb1 = this.pk_rb2 = this.pk_rb3 = void 0;
+      this.pk_rb4 = this.pk_rb5 = this.pk_rb6 = this.pk_rb7 = this.pk_gr1 = this.pk_gr2 = void 0;
+      this.chat = this.fabric = this.cel = this.celebT = this.dejT = this.emo = this.emq = void 0;
+      Object.assign(this, profile2);
+    }
+  };
   var roster = [[], []];
   var teams = [[], []];
   var players = [];
@@ -59127,7 +59620,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (ar === ARCH.slasher) a.canDunk = true;
     if (bench) for (const k of ["spd", "shoot", "three", "ft", "def", "blk", "reb", "handle"]) a[k] *= 0.97;
     const H = { p1: 1.83, p2: 1.85, p3: 1.9, p4: 1.92, p5: 1.98, p6: 1.96, p7: 2.03, p8: 2.05, c1: 2.11, c2: 2.13, q1: 1.8, q2: 1.88, q3: 1.93, q4: 1.91, q5: 1.99, q6: 1.97, q7: 2.04, q8: 2.06, k1: 2.1, k2: 2.14 }[model];
-    roster[t9].push({
+    roster[t9].push(new PlayerState({
       team: t9,
       role,
       idx: bench ? -1 : role,
@@ -59170,7 +59663,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       style: (num * 7 + t9 * 3) % 6,
       lefty: [0, 109, 125].includes(num + t9 * 100),
       floatSk: FLOAT_SK[num + t9 * 100] || (role >= 4 ? 0.8 : 0.95)
-    });
+    }));
   }
   function rebuildLists() {
     for (let t9 = 0; t9 < 2; t9++) {
@@ -59202,6 +59695,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     p.A.ev = (k, a, b) => ballEvent(p, k, a, b);
     p.reach = c.jp[B.LArm * 3 + 1] + p.A.aA + p.A.aB + 0.1 * p.A.k + 0.06;
     p.A.an.place(p.pos.x, p.pos.z, p.facing);
+    if (p.onCourt) p.A.body.cloth?.prepare();
     p.runLift = Math.min(1.055, 0.945 * p.jmp + 0.084 * smooth(2.5, 2.14, p.reach));
     p.canDunk = RIM_H + 0.155 - p.reach <= p.runLift;
   }
@@ -63257,7 +63751,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (Math.abs(p.x) < BASKET_X - 1.3) return;
     const s = p.x < 0 ? -1 : 1, cx = s * BASKET_X;
     const live = ball2.state === "shot", shot = live && ball2.shot;
-    const f = shot?.flight || looseContact;
+    const f = shot?.flight && !shot.finish ? shot.flight : looseContact;
     hoopImpact(p, v, s, f, shot?.kind === "dunk" && !ball2.missed && v.y < -3);
     if (f.rimSpeed) {
       if (ball2.rimT <= 0) {
@@ -63273,7 +63767,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       ball2.boardT = 0.12;
     }
     const dx = p.x - cx, near = dx * dx + p.z * p.z < RIM_R * RIM_R;
-    if (shot?.flight && !near && v.y < 0 && (p.y < RIM_H - 0.03 || f.rims && dx * dx + p.z * p.z > 0.25 && dx * v.x + p.z * v.z > 0)) ball2.missed = true;
+    if (shot?.flight && !shot.finish && !near && v.y < 0 && (p.y < RIM_H - 0.03 || f.rims && dx * dx + p.z * p.z > 0.25 && dx * v.x + p.z * v.z > 0)) ball2.missed = true;
     if (near && p.y < RIM_H - 0.05 && p.y > RIM_H - 0.5) {
       const nv = -(ball2.netV || 2.4), ratio = shot?.flight ? 0.5 : 1;
       if (v.y < nv) v.y += (nv - v.y) * (ratio === 1 ? 0.3 : 1 - Math.sqrt(0.7));
@@ -63359,7 +63853,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (free && !window.NOBB) collideBodies();
       const side = ball2.pos.x < 0 ? -1 : 1;
       if (through(ball2.pos, ball2.vel.y, ball2.prevY, side)) {
-        if (flight && ball2.shotRec && ball2.shot?.kind !== "ft") ball2.shotRec.finish = shotFinish(flight);
+        if (flight && ball2.shot && !ball2.shot.finish) {
+          ball2.shot.finish = shotFinish(flight);
+          if (ball2.shotRec && ball2.shot.kind !== "ft") ball2.shotRec.finish = ball2.shot.finish;
+        }
         scored(side);
       }
       if (ball2.pos.y < BALL_R) {
@@ -63608,11 +64105,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (S.phase === "ft") {
         S.ft.made = true;
         ball2.state = "dead";
+        showJumpGoal(s, 1, sh);
         return;
       }
       ball2.state = "dead";
       ball2.shot = null;
       S.phase = "dead";
+      showJumpGoal(s, 1, sh);
       S.timer = 1;
       S.poss = 1 - team;
       S.next = S.pendingEnd ? "end" : { team: 1 - team, kind: "baseline", x: s * (HX + 0.5), z: 1.9, live: true };
@@ -63655,8 +64154,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function emote(p, kind, delay = 0) {
     p.emo = { kind, t: -delay };
   }
-  function showJumpGoal(side, pts) {
-    S.goal = { side, pts, phase: S.phase, age: 0 };
+  function showJumpGoal(side, pts, shot = ball2.shot) {
+    S.goal = { side, pts, finish: shot?.finish, phase: S.phase, age: 0 };
   }
   function creditBasket(team, shooter, pts, s) {
     if (ball2.shotRec) ball2.shotRec.res = "in";
@@ -63703,7 +64202,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     S.phase = "dead";
     S.timer = S.highlight ? 1.7 : 0.75;
     S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
-    if (k === "jump") showJumpGoal(s, pts);
+    if (k === "jump") showJumpGoal(s, pts, sh);
     if (andOne) {
       S.next = { ft: true, shooter, n: 1 };
       S.pendingFT = null;
@@ -66462,8 +66961,16 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     q2.z = lerp(q2.z, p.vel.z, w);
   }
   function stepActor(p, dt) {
+    var _a2;
     const A = p.A;
     if (p.cel) celebHands(p);
+    if (!p.kind && p.face && A.body.c.build?.parts) {
+      const r = (_a2 = A.an).reaction ?? (_a2.reaction = new PlayerReaction(p.num + 100 * p.team));
+      p.face.reaction = r;
+      const opposite = 1 - p.team;
+      const mark = S.phase === "live" && ball2.holder?.team === opposite && p.onCourt ? teams[opposite][dmapOf(p.team)?.[p.idx] ?? p.idx] : null;
+      r.step(p, dt, S.phase, ball2, mark);
+    }
     A.dunkPose = p.dunk;
     A.unhookAge = p.unhook?.t ?? (p.dunk?.releasedGrip ? Math.min(1, (A.unhookAge ?? 0) + dt) : 1);
     if (A.scoreAge != null) {
@@ -66495,12 +67002,18 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function settle(mode) {
     for (const p of players) {
       if (!p.A) continue;
-      const x2 = p.pos.x, z = p.pos.z, yaw = p.facing, an = p.A.an, r = an.root, n = 16 + (Math.random() * 18 | 0);
+      const x2 = p.pos.x, z = p.pos.z, yaw = p.facing, an = p.A.an, r = an.root, n = 9 + (Math.random() * 9 | 0);
       for (let i2 = 0; i2 < n; i2++) {
         steer(p, 0, 0, yaw);
         p.A.setMode(mode);
-        p.A.update(0.066);
+        if (i2 && i2 !== 4 && i2 !== n - 3) {
+          an.srch = 1;
+          an.want = false;
+        } else an.srch = 0;
+        if (i2 < n - 3) an.update(0.066);
+        else p.A.update(0.066);
       }
+      an.srch = Math.random() * 0.1;
       const dx = x2 - r.x, dz = z - r.z;
       r.x = an.sim.x = x2;
       r.z = an.sim.z = z;
@@ -67349,7 +67862,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     spaceRebounds(players);
     for (const p of players) if (p.A) {
       const A = p.A;
-      (A.beforeContact ?? (A.beforeContact = new Float32Array(66))).set(A.body.P.subarray(0, 66));
+      const pose = A.body.P;
+      if (A.contactPose?.buffer !== pose.buffer || A.contactPose.byteOffset !== pose.byteOffset)
+        A.contactPose = pose.subarray(0, 66);
+      (A.beforeContact ?? (A.beforeContact = new Float32Array(66))).set(A.contactPose);
     }
     for (const p of players) {
       arms(p, dt);
@@ -68911,20 +69427,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     let b = null;
     F2.breath = S.phase === "title" ? 0 : clamp4((0.72 - (p.sta ?? 1)) * 1.7, 0, 1) * (p.onCourt ? 1 : 0.3);
     const ov = p.A.an.ov && p.A.an.ov.name || "";
-    if (a === "dunk" || a === "dunkcatch") b = p.dunk && p.dunk.slam || p.released ? "roar" : "strain";
-    else if (a === "hang") b = "roar";
-    else if (a === "fall") b = "pain";
-    else if (a === "shoot" || a === "ftshoot") b = p.released ? "aim" : p.fc ? p.fc[2] : "aim";
-    else if (a === "layup") b = p.released ? "aim" : nearestOpp(p)[1] < 1.1 ? "strain" : "focus";
-    else if (a === "block") b = "grit";
-    else if (a === "rebound") b = ball2.holder === p ? "fierce" : "strain";
-    else if (a === "pickup" || a === "steal") b = "grit";
-    else if (a === "pass") b = "focus";
-    else if (p.post) b = "grit";
-    else if (p.biteT > 0) b = "shock";
-    else if (ov.startsWith("sg")) b = "call";
-    else if (S.phase === "ft" && S.ft && S.ft.shooter === p) b = S.ft.stage === "between" ? "blow" : "focus";
-    else if (S.phase === "title" || p.intro) b = p.fc ? p.fc[1] : "calm";
+    b = F2.actionExpression(p, ball2.holder, a === "layup" && !p.released && nearestOpp(p)[1] < 1.1);
+    if (!b) {
+      if (ov.startsWith("sg")) b = "call";
+      else if (S.phase === "ft" && S.ft && S.ft.shooter === p) b = S.ft.stage === "between" ? "blow" : "focus";
+      else if (S.phase === "title" || p.intro) b = p.fc ? p.fc[1] : "calm";
+    }
     if (b) {
       F2.base = b;
       F2.amt = 1;
@@ -68981,10 +69489,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     F2.base = o ? pick2(["soft", "nod", "smile", "think", "awe", "smirk", "content", "hmm", "doubt", "giggle", "ooh", "browUp", "sideEye"]) : S.phase === "live" && ball2.state === "shot" ? pick2(["awe", "aim"]) : pick2(["soft", "calm", "focus", "smile", "think"]);
     F2.amt = rand(0.8, 1);
   }
-  var FACES_ = () => [...roster[0], ...roster[1], ...staff];
+  var courtPeople = [...roster[0], ...roster[1], ...staff];
   function updateFaces(dt) {
-    const ppm = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position;
-    for (const p of FACES_()) {
+    const ppm = viewHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position;
+    for (const p of courtPeople) {
       const F2 = p.face;
       if (!F2) continue;
       const b = p.A.body, P = b.P, h = B.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15;
@@ -69068,7 +69576,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     CAM.cut = true;
     return true;
   }
-  var REC = { f: [], max: 170, acc: 0, who: "" };
+  var REC = { f: [], pool: [], list: [], max: 170, acc: 0 };
   var RBN = 56 * 16;
   function bounceKey(dt) {
     const h = ball2.holder?.A.bl;
@@ -69082,43 +69590,53 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   var replaySpin = new Quaternion();
   function recordFrame(dt) {
+    var _a2;
     if (!(dt > 0)) return;
     REC.acc += dt;
     if (REC.acc < 0.0333) return;
-    const t9 = REC.acc;
+    const t9 = REC.acc, L = REC.list;
     REC.acc = 0;
-    const L = [...players, ...refs].filter((p) => p.A && !p.hidden), who = L.map((p) => p.model).join();
-    if (who !== REC.who) {
-      REC.who = who;
+    let count = 0, changed = false;
+    for (let group = 0; group < 2; group++) {
+      const people = group ? refs : players;
+      for (const p of people) {
+        if (!p.A || p.hidden) continue;
+        if (L[count] !== p) {
+          L[count] = p;
+          changed = true;
+        }
+        count++;
+      }
+    }
+    if (changed || count !== L.length) {
+      L.length = count;
       REC.f.length = 0;
     }
-    const f = REC.f.length >= REC.max ? REC.f.shift() : { m: null };
-    if (!f.m || f.m.length !== L.length * RBN) f.m = new Float32Array(L.length * RBN);
+    const slot = REC.f.length;
+    const f = slot === REC.max ? REC.f.shift() : (_a2 = REC.pool)[slot] ?? (_a2[slot] = { b: [], q: [], sq: new Float32Array(BSH.d.length) });
+    if (!f.m || f.m.length < count * RBN) {
+      const cap = Math.max(count, 10 + refs.length);
+      f.m = new Float32Array(cap * RBN);
+      f.e = new Float32Array(cap * 24);
+      f.kit = new Float32Array(cap * 5);
+    }
     f.L = L;
     f.dt = t9;
-    if (!f.kit || f.kit.length !== L.length * 5) f.kit = new Float32Array(L.length * 5);
-    L.forEach((p, i2) => {
-      const u = p.A.body.mat.userData.u, o = i2 * 5;
+    for (let i2 = 0; i2 < count; i2++) {
+      const p = L[i2], body = p.A.body, u = body.mat.userData.u, o = i2 * 5;
       u.uSway.value.toArray(f.kit, o);
       f.kit[o + 3] = u.uHem.value.z;
       f.kit[o + 4] = u.uHem.value.w;
-    });
-    if (!f.e || f.e.length !== L.length * 24) f.e = new Float32Array(L.length * 24);
-    L.forEach((p, i2) => {
-      const E = p.face && p.face.E;
-      if (E) for (let k = 0; k < 6; k++) {
-        const o = i2 * 24 + k * 4, q2 = E[k];
-        f.e[o] = q2.x;
-        f.e[o + 1] = q2.y;
-        f.e[o + 2] = q2.z;
-        f.e[o + 3] = q2.w;
-      }
-    });
-    L.forEach((p, i2) => f.m.set(p.A.body.sk.data.subarray(0, RBN), i2 * RBN));
-    f.b = [ball2.pos.x, ball2.pos.y, ball2.pos.z];
+      const E = p.face?.E;
+      if (E) for (let k = 0; k < 6; k++) E[k].toArray(f.e, i2 * 24 + k * 4);
+      else f.e.fill(0, i2 * 24, i2 * 24 + 24);
+      const sk = body.sk;
+      f.m.set(sk.replayBones ?? (sk.replayBones = sk.data.subarray(0, RBN)), i2 * RBN);
+    }
+    ball2.pos.toArray(f.b);
     f.hit = bounceKey(t9);
-    f.q = ballMesh.quaternion.toArray();
-    f.sq = Array.from(BSH.d);
+    ballMesh.quaternion.toArray(f.q);
+    f.sq.set(BSH.d);
     REC.f.push(f);
   }
   function startReplay() {
@@ -71030,11 +71548,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     audioSleep(document.hidden);
     if (document.hidden && !S.paused && !["title", "over", "break", "timeout"].includes(S.phase)) togglePause();
   });
+  var viewWidth = innerWidth;
+  var viewHeight = innerHeight;
   var CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0 };
   var _cp = V32();
   var _cl = V32();
   function setFov(w, dist, minH) {
-    const asp = innerWidth / Math.max(1, innerHeight), h = Math.max(w / asp, minH), v = clamp4(2 * Math.atan(h / 2 / dist) / D2R, 8, 62);
+    const asp = viewWidth / Math.max(1, viewHeight), h = Math.max(w / asp, minH), v = clamp4(2 * Math.atan(h / 2 / dist) / D2R, 8, 62);
     if (Math.abs(camera.fov - v) > 5e-3 || Math.abs(camera.aspect - asp) > 1e-3) {
       camera.fov = v;
       camera.aspect = asp;
@@ -71078,16 +71598,20 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function jumpGoal() {
     return S.goal?.phase === S.phase && S.goal;
   }
+  var finishLabel = { clean: "\u7A7A\u5FC3", graze: "\u64E6\u6846", bounce: "\u5F48\u6846", rattle: "\u9023\u5F48", bank: "\u64E6\u677F", "bank-rim": "\u6846\uFF0B\u677F" };
   function rimPoints() {
     const el = $("rimPoints"), goal = jumpGoal(), age = goal?.age;
     el.hidden = !goal || age < 0.05 || age >= 0.74 || !!CU.p;
     if (el.hidden) return;
     const v = _cl.set(goal.side * BASKET_X, RIM_H, 0).project(camera);
-    const x2 = (v.x + 1) * innerWidth / 2 + goal.side * Math.max(48, innerHeight * 0.14);
-    const y = (1 - v.y) * innerHeight / 2 - 15 * smooth(0.05, 0.6, age);
-    const text = "+" + goal.pts;
-    if (el.textContent !== text) el.textContent = text;
-    el.style.transform = `translate(${x2}px,${y}px) translate(-50%,-50%)`;
+    const rimX = (v.x + 1) * viewWidth / 2, gap = Math.max(54, viewHeight * 0.15);
+    const x2 = rimX + goal.side * gap;
+    const y = clamp4((1 - v.y) * viewHeight / 2 - 15 * smooth(0.05, 0.6, age), 36, viewHeight - 36);
+    const text = "+" + goal.pts, detail = finishLabel[goal.finish] || "";
+    if (el.firstElementChild.textContent !== text) el.firstElementChild.textContent = text;
+    if (el.lastElementChild.textContent !== detail) el.lastElementChild.textContent = detail;
+    const anchor = x2 < 42 || x2 > viewWidth - 42 ? rimX - goal.side * gap : x2;
+    el.style.transform = `translate(${anchor}px,${y}px) translate(-50%,-50%)`;
     el.style.opacity = smooth(0.05, 0.14, age) * (1 - smooth(0.53, 0.74, age));
   }
   function updateCamera(dt) {
@@ -71114,7 +71638,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         const h2 = (v.close ? 0.95 : 1.42) * H3, y = H3 * (v.close ? 0.817 : 0.568);
         v.angle = lerp(v.angle, +$("poseOrbit").value * D2R, 1 - Math.exp(-12 * dt));
         const sn = Math.sin(v.angle), cs = Math.cos(v.angle);
-        const dx = Math.min(innerWidth / innerHeight, 2.65) * h2 * 0.18;
+        const dx = Math.min(viewWidth / viewHeight, 2.65) * h2 * 0.18;
         const x2 = v.player.pos.x - dx * cs, z = v.player.pos.z + dx * sn;
         camera.position.set(x2 + sn * r2, y + 0.03, z + cs * r2);
         camera.lookAt(x2, y, z);
@@ -71124,9 +71648,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       CAM.t = (CAM.t || 0) + dt;
       const H = 4.8, P = 1.34, T9 = CAM.t % (2 * (H + P));
       const k = smooth(H, H + P, T9) - smooth(2 * H + P, 2 * (H + P), T9);
-      const w2 = 8.66, asp = innerWidth / innerHeight;
+      const w2 = 8.66, asp = viewWidth / viewHeight;
       const a = Math.sin(CAM.t * 0.52) * 0.065, r = 6.42 + Math.sin(CAM.t * 0.74) * 0.16;
-      const shift2 = asp < 1 ? 0 : Math.min(0.247, 0.102 + 154 / innerWidth);
+      const shift2 = asp < 1 ? 0 : Math.min(0.247, 0.102 + 154 / viewWidth);
       const sh = lerp(-TX, TX, k) - Math.max(w2, asp * 2.95) * shift2;
       camera.position.set(sh + Math.sin(a) * r, 1.22 + Math.sin(CAM.t * 0.42) * 0.09, 2 + Math.cos(a) * r);
       camera.lookAt(sh, asp < 1 ? -1.12 : 1.09, 2);
@@ -71607,7 +72131,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function bodyDetail(ph) {
     const t9 = 2 * Math.tan(camera.fov * D2R / 2), h = renderer.domElement.height, play2 = ["live", "inbound", "dead", "ft", "tipoff"].includes(ph) && !CIN.p && !CU.p && !S.boothOn;
     const next = !CU.p && CU.q.length && cuOK() ? CU.q[0][0] : null;
-    for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) {
+    for (const p of courtPeople) if (p.A) {
       const b = p.A.body, d = hyp2(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), tall = b.c.H / (t9 * d), px2 = tall * h;
       b.seen = true;
       if (play2) {
@@ -71676,6 +72200,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
   }
   function render(dt) {
+    viewWidth = innerWidth;
+    viewHeight = innerHeight;
     const ph = S.phase, replay = ph === "replay";
     if (!replay && !S.paused) {
       spinBall(dt);
@@ -71685,7 +72211,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     ballMatrix();
     ballMesh.visible = ball2.pos.y > -1;
     if (["live", "inbound", "tipoff", "dead"].includes(ph) && !S.paused) recordFrame(dt);
-    for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && !(replay && S.replay && (S.replay.hide && S.replay.hide.has(p) || tooClose(p))) && (ph !== "title" || p.onCourt);
+    for (const p of courtPeople) if (p.A) p.A.body.group.visible = !p.hidden && !(replay && !p.onCourt && !p.staff && p.walkTo) && !(replay && S.replay && (S.replay.hide && S.replay.hide.has(p) || tooClose(p))) && (ph !== "title" || p.onCourt);
     if (ph === "title" && showcase) {
       for (const team of roster) for (const p of team) if (p.A) p.A.body.group.visible = p === showcase.player;
     }
@@ -71719,7 +72245,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     updateHair(S.paused || replay ? 0 : dt);
     updateProps();
     stage.bodies.length = 0;
-    for (const p of [...roster[0], ...roster[1], ...staff]) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
+    for (const p of courtPeople) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
     stageStep(dt);
     const letter = $("letterbox"), skip = $("skip"), cine = replay || ph === "intro";
     const boxClass = cine ? "on" : "", skipClass = cine || ph === "timeout" && S.showT > 0 || ph === "break" && S.brkT > 0 ? "on" : "";
@@ -71731,7 +72257,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const sh = ctrl && ctrl.sh;
     const metering = ctrl && isUser(ctrl) && (sh && !sh.tap && !ctrl.released && ["shoot", "ftshoot"].includes(ctrl.action) || S.meterHold > 0);
     if (metering) {
-      const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x2 = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * innerHeight - y), k = clamp4(hp * 1.95 / 128, 0.72, 1.35);
+      const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x2 = (v.x + 1) / 2 * viewWidth, y = (1 - v.y) / 2 * viewHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * viewHeight - y), k = clamp4(hp * 1.95 / 128, 0.72, 1.35);
       m.style.transform = `translate(${(x2 + hp * 0.42 - 14 * k).toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`;
       if (m.style.display !== "block") m.style.display = "block";
       if (sh && !ctrl.released) {
@@ -71760,9 +72286,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     resize();
   }
   function resize() {
+    viewWidth = innerWidth;
+    viewHeight = innerHeight;
     const ratio = params.has("pr") ? +params.get("pr") : PR2() * resK;
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-    renderer.setSize(innerWidth, innerHeight);
+    renderer.setSize(viewWidth, viewHeight);
     if (stage) stage.resize();
   }
   addEventListener("resize", resize);

@@ -25,13 +25,25 @@ export class MoDB {
     }
     this.X = X; this.K = K; this.cid = cid; this.N = N + add;
   }
+  // The previous sample only supplies translation and heading for the
+  // root delta. The full pose (including contact bits) is still evaluated
+  // at the new time and at both ends of every motion transition.
+  sampleRoot(f, mir, o) {
+    const { C } = this, c = this.clips[this.cid[clamp(f | 0, 0, this.N - 1)]], i = clamp(Math.floor(f), c.s, c.e - 1), j = Math.min(i + 1, c.e - 1), t = clamp(f - i), a = i * C, b = j * C, sg = mir ? -1 : 1;
+    this.readRoot(a,b,t,sg,o);
+    return o;
+  }
+  readRoot(a,b,t,sg,o) {
+    const X=this.X;
+    const ra = X[a+71] / 10000, rb = X[b+71] / 10000; o.rx = (X[a+69] * (1-t) + X[b+69] * t) / 2000 * sg; o.rz = (X[a+70] * (1-t) + X[b+70] * t) / 2000; o.ry = (ra + wrap(rb - ra) * t) * sg;
+  }
   // 取樣：f 為小數幀，mir 為鏡像；輸出 22 個本地旋轉、骨盆相對根的位移、根的位置與方向
   sample(f, mir, o) {
     const { X, C } = this, c = this.clips[this.cid[clamp(f | 0, 0, this.N - 1)]], i = clamp(Math.floor(f), c.s, c.e - 1), j = Math.min(i + 1, c.e - 1), t = clamp(f - i), a = i * C, b = j * C, L = o.L, sg = mir ? -1 : 1;
     for (let k = 0; k < NB; k++) { const m = (mir ? MIRROR[k] : k) * 3, p = k * 4; let x = X[a+m] / 8192, y = X[a+m+1] / 8192, z = X[a+m+2] / 8192, w = Math.sqrt(Math.max(0, 1 - x*x - y*y - z*z)); const x2 = X[b+m] / 8192, y2 = X[b+m+1] / 8192, z2 = X[b+m+2] / 8192, w2 = Math.sqrt(Math.max(0, 1 - x2*x2 - y2*y2 - z2*z2)), s = x*x2 + y*y2 + z*z2 + w*w2 < 0 ? -t : t, u = 1 - t;
       x = x*u + x2*s; y = y*u + y2*s; z = z*u + z2*s; w = w*u + w2*s; const l = 1 / len4(x, y, z, w); L[p] = x*l; L[p+1] = y*l*sg; L[p+2] = z*l*sg; L[p+3] = w*l; }
     const h = 66; o.h[0] = (X[a+h] * (1-t) + X[b+h] * t) / 4000 * sg; o.h[1] = (X[a+h+1] * (1-t) + X[b+h+1] * t) / 4000; o.h[2] = (X[a+h+2] * (1-t) + X[b+h+2] * t) / 4000;
-    const ra = X[a+71] / 10000, rb = X[b+71] / 10000; o.rx = (X[a+69] * (1-t) + X[b+69] * t) / 2000 * sg; o.rz = (X[a+70] * (1-t) + X[b+70] * t) / 2000; o.ry = (ra + wrap(rb - ra) * t) * sg;
+    this.readRoot(a,b,t,sg,o);
     const kc = this.K[t < .5 ? i : j]; o.c0 = mir ? kc >> 1 & 1 : kc & 1; o.c1 = mir ? kc & 1 : kc >> 1 & 1; return o;
   }
   // 動作片段裡的球：根座標位置與左右手持球比重
@@ -80,7 +92,39 @@ export class MoDB {
   search(S, q, best = 1e9, skip = null) {   // q 已正規化；回傳 [索引, 分數]
     const { F, mn, mx, nb, n } = S; let bi = -1;
     for (let b = 0; b < nb; b++) { let s = 0; const o = b * FD; for (let d = 0; d < FD; d++) { const v = q[d], a = mn[o+d], c = mx[o+d]; if (v < a) s += (a - v) * (a - v); else if (v > c) s += (v - c) * (v - c); if (s >= best) break; } if (s >= best) continue;
-      for (let k = b * 16, e = Math.min(n, k + 16); k < e; k++) { let t = 0; const p = k * FD; for (let d = 0; d < 12; d++) { const x = F[p+d] - q[d]; t += x * x; } if (t >= best) continue; for (let d = 12; d < FD; d++) { const x = F[p+d] - q[d]; t += x * x; } if (t < best && !(skip && skip(S.id[k]))) { best = t; bi = k; } } }
+      // Features are contiguous in six-value groups. A partial sum is a
+      // lower bound, so an eliminated frame cannot win or trigger skip().
+      // Keep the addition order and first-match tie break of cost().
+      for(let k=b*16,end=Math.min(n,k+16);k<end;k++){
+        const p=k*FD;
+        let x,t=0;
+        // Trajectory
+        x=F[p+0]-q[0];t+=x*x;  x=F[p+1]-q[1];t+=x*x;
+        x=F[p+2]-q[2];t+=x*x;  x=F[p+3]-q[3];t+=x*x;
+        x=F[p+4]-q[4];t+=x*x;  x=F[p+5]-q[5];t+=x*x;
+        if(t>=best)continue;
+        // Facing
+        x=F[p+6]-q[6];t+=x*x;  x=F[p+7]-q[7];t+=x*x;
+        x=F[p+8]-q[8];t+=x*x;  x=F[p+9]-q[9];t+=x*x;
+        x=F[p+10]-q[10];t+=x*x;  x=F[p+11]-q[11];t+=x*x;
+        if(t>=best)continue;
+        // Foot positions
+        x=F[p+12]-q[12];t+=x*x;  x=F[p+13]-q[13];t+=x*x;
+        x=F[p+14]-q[14];t+=x*x;  x=F[p+15]-q[15];t+=x*x;
+        x=F[p+16]-q[16];t+=x*x;  x=F[p+17]-q[17];t+=x*x;
+        if(t>=best)continue;
+        // Foot velocities
+        x=F[p+18]-q[18];t+=x*x;  x=F[p+19]-q[19];t+=x*x;
+        x=F[p+20]-q[20];t+=x*x;  x=F[p+21]-q[21];t+=x*x;
+        x=F[p+22]-q[22];t+=x*x;  x=F[p+23]-q[23];t+=x*x;
+        // Pelvis velocity and dribble phase
+        x=F[p+24]-q[24];t+=x*x;  x=F[p+25]-q[25];t+=x*x;
+        x=F[p+26]-q[26];t+=x*x;  x=F[p+27]-q[27];t+=x*x;
+        x=F[p+28]-q[28];t+=x*x;  x=F[p+29]-q[29];t+=x*x;
+        x=F[p+30]-q[30];t+=x*x;
+        if(t<best && !(skip && skip(S.id[k]))){best=t;bi=k}
+      }
+    }
     return [bi, best];
   }
 }

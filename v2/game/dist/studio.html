@@ -44,7 +44,8 @@ body.ready #load{opacity:0;pointer-events:none}
 #helpBox{display:none;font-size:12px;line-height:1.75;color:rgba(244,241,234,.82);margin-top:8px;max-width:500px}#helpBox.show{display:block}#helpBox b{color:var(--gold);font-weight:700}#helpBox small{color:var(--dim)}.hk{display:flex;gap:9px;align-items:flex-start;margin:7px 0}.hk p{margin:0;flex:1}.hk i{flex:0 0 34px;height:34px;position:relative}.hk svg{position:absolute;inset:0;width:100%;height:100%}.hk .dk{fill:rgba(12,15,26,.60)}.hk .tc{fill:var(--c0,#d92b2f)}
 /* ---- 比分牌 ---- */
 #hud{position:fixed;inset:0;display:none;z-index:10;pointer-events:none}#hud.show{display:block}
-#rimPoints{position:absolute;left:0;top:0;padding:.14em .39em .17em .31em;border-radius:.35em;background:#131723e8;color:#ffe295;font:italic 900 clamp(16px,3.6vh,28px)/1.05 system-ui,sans-serif;letter-spacing:-.04em;box-shadow:0 2px 8px #0004;pointer-events:none}
+#rimPoints small:not(:empty){display:block;margin-top:.18em;color:#fff;font:700 clamp(12px,2.1vh,16px)/1.14 system-ui,sans-serif;letter-spacing:.03em}
+#rimPoints{text-align:center;white-space:nowrap;position:absolute;left:0;top:0;padding:.14em .39em .17em .31em;border-radius:.35em;background:#131723e8;color:#ffe295;font:italic 900 clamp(16px,3.6vh,28px)/1.05 system-ui,sans-serif;letter-spacing:-.04em;box-shadow:0 2px 8px #0004;pointer-events:none}
 #callLob{pointer-events:auto;position:absolute;right:calc(max(18px, env(safe-area-inset-right)) + 122px);bottom:125px;min-width:86px;min-height:44px;padding:8px 12px;background:#ffb44c;color:#241705;border:1px solid #ffda99;border-radius:22px;font-size:15px;font-weight:800;box-shadow:0 2px 6px #0006;touch-action:none}
 .lobReady #board,.lobPractice #tbtn{display:none}
 #lobStart{position:absolute;top:var(--st);left:50%;transform:translateX(-50%);padding:10px 14px;border-radius:10px;background:#10131cea;white-space:nowrap;font-size:clamp(12px,2.4vw,16px);color:#fff}
@@ -199,7 +200,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 <div id="game"></div>
 <div id="letterbox"></div><div id="skip">點一下跳過</div>
 <div id="hud">
-  <div id="rimPoints" hidden></div>
+  <div id="rimPoints" hidden><span></span><small></small></div>
   <div id="lobStart" hidden>快攻練習　點 <b>空接 34 號</b> 或按 <b>O</b></div>
   <button type="button" id="lobReset" hidden>再練一次</button>
   <button type="button" id="callLob" hidden aria-keyshortcuts="O">空接</button>
@@ -583,6 +584,8 @@ function drill(g,sid,kind,emit){
    frames=[];ball.quaternion.identity();const sim=new g.Net(1,new T.Group());
    const capture=q=>{
      const b=q.A.body,u=b.mat.userData.u;
+     q.face.base=q.face.actionExpression(q,g.ball.holder,false)??(q.guard?'focus':'calm');
+     q.face.amt=1;
      q.face.update(dt,b,q.A.look,true);
      b.group.visible=true;b.lod(0);
      return {b,fabric:b.updateFabric(dt,g.ball.pos,false)?.slice(),strain:u.uStrain?.value.clone(),j:Array.from({length:14},(_,i)=>V().fromArray(b.P,i*3)),m:b.sk.data.slice(),f:q.face.E.flatMap(e=>e.toArray()),h:u.uHem.value.clone(),s:u.uSway.value.clone(),hip:V().fromArray(b.P),w:V().fromArray(b.P,27).lerp(V().fromArray(b.P,39),.5)};
@@ -638,7 +641,17 @@ function drill(g,sid,kind,emit){
         b.uploadFabric();
       }
       b.sk.boneTexture.needsUpdate=true;u.uHem.value.copy(h).lerp(next.h,t);u.uSway.value.copy(s).lerp(next.s,t);
-      u.uE.value.forEach((v,n)=>v.fromArray(face,n*4));u.uBall.value.set(...ball.position.toArray(),.12);
+      // Interpolate the same two samples as the skeleton, including
+      // when the inspector is paused, reversed or scrubbing in slow motion.
+      for(let n=0;n<u.uE.value.length;n++){
+        const a=4*n;
+        u.uE.value[n].set(
+          T.MathUtils.lerp(face[a],next.f[a],t),
+          T.MathUtils.lerp(face[a+1],next.f[a+1],t),
+          T.MathUtils.lerp(face[a+2],next.f[a+2],t),
+          T.MathUtils.lerp(face[a+3],next.f[a+3],t));
+      }
+      u.uBall.value.set(...ball.position.toArray(),.12);
       b.resolveSeams(ball.position);
     }
     const focus=f.center.clone().lerp(z.center,t),hi=mark.hang>=0;
