@@ -445,7 +445,7 @@ body> :not(#filmroom){display:none!important}
 <div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button data-c="4" hidden>看臉部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
 <div id="filmLoading"><b>5v5　動作室</b><div>載入兩隊球員…</div></div>
 </div>
-<script src="game.js?v=0f1c76b0"></script><script>
+<script src="game.js?v=bdc45a0e"></script><script>
 // The inspector records actual 60 Hz controller input. Store only one take at
 // a time, so a new selection has the same cost on mobile as on desktop.
 const drills={
@@ -481,8 +481,29 @@ function drill(g,sid,kind,emit){
    function step(){
      g.tick(1);
      if(guard){
-       if(guard.breakT>0 && (guard.breakT-=1/60)<=0){
-         g.fallDown(guard,-Math.PI/2); mark.fall=k;
+       // The match decides a fall from how far his planted weight went.
+       // The drill shows that outcome every time: he takes the fake,
+       // slides with it, and is beaten by the counter.
+       const r=guard.A.an.cutRead;
+       if(r && mark.fall<0){
+         const hidden=guard.hidden,on=guard.onCourt;
+         guard.hidden=false;guard.onCourt=true;
+         r.bites=true;r.risk=-1;
+         if(guard.biteT>0 && guard.biteDir){
+           guard.biteT-=1/60;
+           g.setPos(guard,guard.pos.x+guard.biteDir.x*.030,guard.pos.z+guard.biteDir.z*.030,-Math.PI/2);
+           guard.A.an.cutRead=r;
+         }
+         const result=g.cutStep(r,guard,g.ball.holder,1/60,false);
+         guard.hidden=hidden;guard.onCourt=on;
+         if(result)guard.A.an.cutRead=null;
+         // On the spot the dribbler hardly travels, so the match's test for
+         // separation cannot pass. Judge the drill by the slide alone.
+         const slid=(guard.pos.x-r.x)*r.fake.x+(guard.pos.z-r.z)*r.fake.z;
+         if(result==='fall' || !result && r.crossed>.2 && slid>.34){
+           guard.A.an.cutRead=null;guard.biteT=0;
+           g.fallDown(guard,-Math.PI/2);mark.fall=k;
+         }
        }
        g.updateFallen(guard);g.stepActor(guard,1/60);
      }

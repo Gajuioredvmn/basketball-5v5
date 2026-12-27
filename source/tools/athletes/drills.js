@@ -33,8 +33,29 @@ function drill(g,sid,kind,emit){
    function step(){
      g.tick(1);
      if(guard){
-       if(guard.breakT>0 && (guard.breakT-=1/60)<=0){
-         g.fallDown(guard,-Math.PI/2); mark.fall=k;
+       // The match decides a fall from how far his planted weight went.
+       // The drill shows that outcome every time: he takes the fake,
+       // slides with it, and is beaten by the counter.
+       const r=guard.A.an.cutRead;
+       if(r && mark.fall<0){
+         const hidden=guard.hidden,on=guard.onCourt;
+         guard.hidden=false;guard.onCourt=true;
+         r.bites=true;r.risk=-1;
+         if(guard.biteT>0 && guard.biteDir){
+           guard.biteT-=1/60;
+           g.setPos(guard,guard.pos.x+guard.biteDir.x*.030,guard.pos.z+guard.biteDir.z*.030,-Math.PI/2);
+           guard.A.an.cutRead=r;
+         }
+         const result=g.cutStep(r,guard,g.ball.holder,1/60,false);
+         guard.hidden=hidden;guard.onCourt=on;
+         if(result)guard.A.an.cutRead=null;
+         // On the spot the dribbler hardly travels, so the match's test for
+         // separation cannot pass. Judge the drill by the slide alone.
+         const slid=(guard.pos.x-r.x)*r.fake.x+(guard.pos.z-r.z)*r.fake.z;
+         if(result==='fall' || !result && r.crossed>.2 && slid>.34){
+           guard.A.an.cutRead=null;guard.biteT=0;
+           g.fallDown(guard,-Math.PI/2);mark.fall=k;
+         }
        }
        g.updateFallen(guard);g.stepActor(guard,1/60);
      }
