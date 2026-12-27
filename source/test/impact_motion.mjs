@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {absorbContact,shiftWeight} from '../src/body-motion.js';
 import {B,NB,qmul} from '../src/skel.js';
-import {kitGap} from "../src/court-contact.js";
+import {kitGap,uniformStep} from "../src/court-contact.js";
 
 function stance(yaw=0,k=1){
   const P=new Float32Array(3*NB),L=new Float32Array(4*NB);
@@ -175,3 +175,28 @@ for(const k of [.86,1,1.13])for(const [bone,x] of [[25,.275],[35,.275],[33,.278]
   assert.equal(kitGap(a,b,left,1,0),0,'clear the last contact before a stationary gesture');
 }
 console.log('Both thumb pads and outside fingers clear moving jerseys at three scales');
+
+// A left-hand dribble left the crowd at waist height, then crossed
+// a moving jersey in a single tick. Check both sides and update orders.
+for(const [wrist,tip] of [[9,29],[13,39]]){
+  const P=new Float32Array(44*3);
+  for(let i=0;i<44;i++)P[i*3]=.9;
+  P[3*wrist]=.40;P[3*tip]=.196;
+  const a={body:{P},an:{},k:1},b={body:{P:new Float32Array(44*3)},an:{},k:1};
+  const hit={},dt=1/60;
+  for(const side of [1,-1]){
+    kitGap(side>0?a:b,side>0?b:a,hit,side,0,false,false,true);
+    assert(hit.handShirt && hit.pen>.1);
+    assert.equal(uniformStep(hit,0,0,dt),dt*2.45);
+    for(const pass of [1,2]){
+      assert.equal(uniformStep(hit,pass,1,dt),dt*1.35);
+      const step=uniformStep(hit,pass,0,dt);
+      assert(step>dt*1.35 && step<=dt*1.35+.011);
+    }
+    assert.equal(uniformStep({...hit,pen:.045},1,0,dt),dt*1.35);
+    kitGap(a,b,hit,1,0);
+    assert(!hit.handShirt);
+    assert.equal(uniformStep(hit,1,0,dt),dt*1.35);
+  }
+}
+console.log('Fast hand-to-jersey contact recovered on both sides without stronger first impact');

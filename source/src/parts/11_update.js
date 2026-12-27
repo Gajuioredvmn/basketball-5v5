@@ -281,6 +281,11 @@ function hugMove(p, h, base, slow) {
   let v = Math.min(e * 6.5, cap), vx = e > 0.02 ? ex / e * v : 0, vz = e > 0.02 ? ez / e * v : 0; if (m) { vx = vx * (1 - 0.4 * m) + inp.x * cap * 0.4; vz = vz * (1 - 0.4 * m) + inp.z * cap * 0.4; } v = hyp(vx, vz); if (v > cap) { vx *= cap / v; vz *= cap / v; }
   p.guard = true; steer(p, vx, vz, dirTo(p, h.pos.x, h.pos.z), 0.12); return 'low';
 }
+// Let eyes lead the turn. A normal basket still needs an immediate transition.
+function finishScorer() {
+  return S.phase==='dead' && S.pendingEnd && S.next==='end' && S.goal?.slot>=0
+    ? teams[S.goal.team][S.goal.slot] : null;
+}
 function move(p, dt, tgt, ch, user) {
   const A = p.A, an = A.an, live = S.phase === 'live', h = ball.holder; p.guard = false; p.screening = false; p.sprint = false; if (an.act) return;
   const base = RUN * p.spd * (0.84 + 0.16 * p.sta), slow = (p.slowT > 0 ? 0.42 : 1) * (p.landT > 0 ? 0.5 : 1), mine = h === p, by = dirTo(p, ball.pos.x, ball.pos.z); let mode = 'free';
@@ -304,6 +309,13 @@ function move(p, dt, tgt, ch, user) {
     const gain=Math.abs(diff)<.025?0:clamp(diff*share*5,-.65,1.85)/d;
     steer(p,dx*gain,dz*gain,yaw,.082);
     A.setMode(pair.bump||pair.clip==='pPat'?'free':'rest');return;
+  }
+  const scorer=finishScorer();
+  if(scorer && !p.scripted){
+    const delay=an.reaction?.notice ?? .1;
+    const turn=p!==scorer && p.team===scorer.team && S.goal.age>.21+delay;
+    steer(p,0,0,turn ? dirTo(p,scorer.pos.x,scorer.pos.z) : p.facing,.11+delay*.43);
+    A.setMode(speedOf(p)>.65?'free':'rest');return;
   }
   const hug = user && inp.sprintHeld && live && h && h.team !== p.team && !airborne(h) && hyp(h.pos.x - p.pos.x, h.pos.z - p.pos.z) < 3.2; // 防守時按住球鞋鍵、離持球的人夠近：貼防
   const ftStill = S.phase === 'ft' && S.ft && S.ft.shooter === p && S.ft.stage !== 'setup';
@@ -391,7 +403,15 @@ function updatePlayers(dt) {
   for (const p of players) { const lx = HX + 1.7, lz = HZ + 1.35, x = clamp(p.pos.x, -lx, lx), z = clamp(p.pos.z, -lz, lz); if (x !== p.pos.x || z !== p.pos.z) shift(p, clamp(x - p.pos.x, -2.4 * dt, 2.4 * dt), clamp(z - p.pos.z, -2.4 * dt, 2.4 * dt)); if (ball.holder === p && S.phase === 'live' && !airborne(p) && !p.action && (!isUser(p) || p.moveOn > 0)) { const ox = Math.abs(p.pos.x) - (HX - 0.32), oz = Math.abs(p.pos.z) - (HZ - 0.32); if (ox > 0) shift(p, -Math.sign(p.pos.x) * Math.min(ox, 5 * dt), 0); if (oz > 0) shift(p, 0, -Math.sign(p.pos.z) * Math.min(oz, 5 * dt)); } }
   const h = ball.holder; if (h && S.phase === 'live' && !airborne(h) && (Math.abs(h.pos.x) > HX + 0.05 || Math.abs(h.pos.z) > HZ + 0.05) && !(h.act && ['layup', 'dunk', 'hang'].includes(h.action))) { S.stats[h.team].tov++; h.st.tov++; outOfBounds(h.pos.x, h.pos.z, h.team); }
 }
-function lookAt(p) { const A = p.A; const lq = p.pairing ? (p.pairing.p === p ? p.pairing.q : p.pairing.p) : p.lookQ ? p.lookQ.q : p.chat && ball.holder !== p ? p.chat.q : null; if (lq && lq.A && S.phase !== 'live') { A.look = headOf(lq, p.lookP || (p.lookP = V3())); return; } let t = ball.pos; if (ball.holder === p) { if(p.passTo && p.passKind==='lookaway')t=p.passDecoy; else if (p.passTo) t = V3(p.passTo.pos.x, 1.5, p.passTo.pos.z); else if (p.sh || p.shotKind && ['shoot', 'layup', 'dunk', 'ftshoot', 'fake'].includes(p.action) || S.phase === 'ft') t = V3(basketX(p.team), RIM_H + 0.1, 0); else t = V3(basketX(p.team) * 0.92 + p.pos.x * 0.08, 1.9, p.pos.z * 0.3); } else if (ball.state === 'shot' && ball.shot && ball.shot.shooter === p) t = V3(basketX(p.team), RIM_H, 0); A.look = t; }
+function lookAt(p) { const A = p.A; const lq = p.pairing ? (p.pairing.p === p ? p.pairing.q : p.pairing.p) : p.lookQ ? p.lookQ.q : p.chat && ball.holder !== p ? p.chat.q : null; if (lq && lq.A && S.phase !== 'live') { A.look = headOf(lq, p.lookP || (p.lookP = V3())); return; }
+  const scorer=finishScorer();
+  if(scorer){
+    const see=p!==scorer && p.team===scorer.team && S.goal.age>.08+(A.an.reaction?.notice ?? .1);
+    const target=p.lookP || (p.lookP=V3());
+    A.look=see ? headOf(scorer,target) : target.set(basketX(scorer.team),RIM_H,0);
+    return;
+  }
+  let t = ball.pos; if (ball.holder === p) { if(p.passTo && p.passKind==='lookaway')t=p.passDecoy; else if (p.passTo) t = V3(p.passTo.pos.x, 1.5, p.passTo.pos.z); else if (p.sh || p.shotKind && ['shoot', 'layup', 'dunk', 'ftshoot', 'fake'].includes(p.action) || S.phase === 'ft') t = V3(basketX(p.team), RIM_H + 0.1, 0); else t = V3(basketX(p.team) * 0.92 + p.pos.x * 0.08, 1.9, p.pos.z * 0.3); } else if (ball.state === 'shot' && ball.shot && ball.shot.shooter === p) t = V3(basketX(p.team), RIM_H, 0); A.look = t; }
 function emotes(p, dt) { if(p.pairing)return; const e = p.emo; if (!e) return;
   if((e.kind==='sig'||e.kind==='fist'||e.kind==='clap') &&
      (S.phase==='live'||ball.holder===p||e.t>.95)){p.emo=null;return;}

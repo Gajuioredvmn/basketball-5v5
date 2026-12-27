@@ -69,7 +69,23 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
 #momentPoints{font:900 16px/1 var(--cond)}
 #momentPlayer:empty{display:none}
 #momentPlayer{color:white}
-#lastShot:not([hidden]){position:absolute;top:calc(var(--st) + 45px);left:50%;transform:translateX(-50%);color:white;background:#181923f5;border-bottom:2px solid #ff503e;padding:3px 12px;font:800 13px/1.35 system-ui;border-radius:3px;letter-spacing:.08em}
+/* Put the horn inside the scorebug. Leave the lane above the rim clear. */
+#board .situation{display:grid;place-items:center}
+#board .situation>*{grid-area:1/1}
+#board.pressure .situation,#board.period .situation{min-width:51px}
+#board #stakes:empty{display:none}
+#board #stakes,#board #lastShot{font:800 12px/1.3 system-ui;letter-spacing:.025em;white-space:nowrap}
+#board #stakes{color:#ffda86;min-width:47px;text-align:center}
+#board #lastShot{color:#fff}
+#board.pressure .mid{background:linear-gradient(110deg,#12151d,#392718)}
+#board.pressure #clk{color:#ffdf90}
+#board.pressure .mid:before{content:"";position:absolute;inset:0 0 auto;height:2px;background:#fbbb5e}
+#scoreMoment.clutch:not([hidden]){padding:4px 0 4px 9px;gap:7px;background:#0a111ef5;border-left-width:4px;box-shadow:0 2px 6px #0005}
+#scoreMoment.clutch #momentPoints{color:#201606;background:#ffcc65;padding:5px 9px 5px 7px;margin:-4px 0;border-radius:0 3px 3px 0}
+@media(prefers-reduced-motion:no-preference){
+ #scoreMoment.clutch:not([hidden]){animation:scoreEntry .21s ease-out}
+ @keyframes scoreEntry{from{transform:translate(-50%,-5px);opacity:0}}
+}
 #board .mid{position:relative}
 #board #sc{min-width:1.65em}
 #board.period #clk{color:#ffcf85}
@@ -78,7 +94,7 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
 #board.period .mid:after,#board.short .mid:after{content:'';position:absolute;inset:auto 0 0;height:3px;background:#ffb841;transform:scaleX(var(--remain,1));transform-origin:left center;transition:transform .09s linear}
 #board.period .mid:after{background:#ff493b}
 #board.expired .mid:after{transform:none;transition:none}
-@media(max-width:580px){
+@media(max-width:760px){
  #hud #board .in{min-width:0;padding:0 5px}
  #hud #board .sc{font-size:22px;min-width:30px;padding:0 4px}
  #hud #board .sub,#hud #board .poss{display:none}
@@ -87,6 +103,18 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
  #hud #board #qtr{font-size:10px}
  #hud #board #clk,#hud #board #sc{font-size:16px}
  #hud #board #clk{min-width:37px}
+ #board #stakes,#board #lastShot{font-size:10px;min-width:34px}
+ #board.pressure .situation,#board.period .situation{min-width:42px}
+}
+@media(max-width:495px){
+ #hud #board .in{padding:0 3px}
+ #hud #board .sc{font-size:18px;min-width:23px;padding:0 2px}
+ #hud #board .mid{gap:3px;padding:0 3px}
+ #hud #board .nm{font-size:11px}
+ #hud #board #clk{min-width:30px}
+ #hud #board .run{font-size:9px}
+ #hud #fsbtn{top:calc(var(--st) + 46px);right:var(--sr)}
+ #hud #tbtn{padding:0 6px}
 }
 #board .run:empty{display:none}
 #board .run{font:900 11px/1.15 var(--cond);padding:1px 4px;border-radius:3px;color:#ffdf92;background:#110d0ec9;white-space:nowrap;letter-spacing:.02em}
@@ -239,10 +267,9 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <button type="button" id="callLob" hidden aria-keyshortcuts="O">空接</button>
   <div id="board">
     <div class="tm t0"><div class="in"><div class="nm"><span id="tn0">紅隊</span><span class="run" title="連續得分" id="run0"></span><span id="poss0" class="poss">◀</span></div><div class="sub"><span id="f0">犯規 0</span><span id="bn0" class="bn">加罰</span><span id="to0" class="to"></span></div></div><span class="sc" id="s0">0</span></div>
-    <div class="mid"><span id="qtr">1ST</span><span id="clk">3:00</span><span id="sc">24</span></div>
+    <div class="mid"><span id="qtr">1ST</span><span id="clk">3:00</span><span class="situation"><span id="sc">24</span><span id="stakes"></span><span id="lastShot" hidden role="status">壓哨出手</span></span></div>
     <div class="tm t1"><span class="sc" id="s1">0</span><div class="in"><div class="nm"><span id="poss1" class="poss">▶</span><span class="run" title="連續得分" id="run1"></span><span id="tn1">藍隊</span></div><div class="sub"><span id="to1" class="to"></span><span id="bn1" class="bn">加罰</span><span id="f1">犯規 0</span></div></div></div>
   </div>
-  <div id="lastShot" hidden role="status">壓哨出手</div>
   <div id="scoreMoment" hidden role="status" aria-atomic="true"><span id="momentTeam"></span><span id="momentPlayer"></span><span id="momentPlay"></span><strong id="momentPoints"></strong></div>
   <button id="pbtn" class="ib" aria-label="暫停">❚❚</button>
   <button id="fsbtn" class="ib" aria-label="全螢幕">⛶</button>
@@ -307,6 +334,6 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 <div id="rot"><div class="ph"></div>請把手機橫過來玩</div>
 <div id="wait"><i></i><span>球員進場中…</span></div>
 <div id="load"><b>全場 <i>5v5</i> 籃球</b><div id="ldwrap"><div id="ldbar"></div></div><div id="ldtxt">載入中 0%</div></div>
-<script src="game.js?v=426e0dba"></script>
+<script src="game.js?v=5301f40d"></script>
 </body>
 </html>

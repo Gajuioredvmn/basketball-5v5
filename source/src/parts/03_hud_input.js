@@ -53,6 +53,15 @@ function updateScoreMoment(){
   if(el._card!==card){
     el._card=card;
     el.classList.toggle('clutch',card.clutch);
+    if(card.clutch && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      // Emphasise only the credited side. Do not count through intermediate
+      // scores or delay the clock, possession arrow or point total.
+      $('s'+card.team).animate?.([
+        {color:'#fff4b5',backgroundColor:'#613c04',offset:0},
+        {color:'#fff4b5',backgroundColor:'#563903',offset:.35},
+        {color:'#fff',backgroundColor:'rgba(0,0,0,.28)'}
+      ],{duration:670,easing:'ease-out'});
+    }
     el.style.setProperty('--team','var(--c'+card.team+')');
     setTxt('momentTeam',TEAM_INFO[card.team].name);
     setTxt('momentPlayer',card.clutch && card.scorer || '');
@@ -69,13 +78,15 @@ function updateHUD() {
   setTxt('qtr', S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT' + (S.quarter > 5 ? S.quarter - 4 : ''));
   const live=S.phase==='live', game=S.mode==='game'||S.mode==='series';
   const clock=fmtClock(S.clock), final=game && S.clock<=5 && (live || S.phase==='dead' || S.phase==='inbound');
-  const timed=game && (live || S.phase==='inbound') && S.shotClock<S.clock;
+  const timed=game && !S.pendingEnd && (live || S.phase==='inbound') && S.shotClock<S.clock;
   const shotText=timed?possessionClock(S.shotClock):'';
   const urgent=timed && S.shotClock<=5;
   const lamp=game && S.clock<=0?2:timed && S.shotClock<=0?1:0;
-  setTxt('clk',clock); setTxt('sc',shotText);
+  const cue=possessionCue(S,ball,timed);
+  setTxt('clk',clock); setTxt('sc',shotText); setTxt('stakes',cue);
   $('sc').classList.toggle('warn',urgent);
   const board=$('board');
+  board.classList.toggle('pressure',!!cue);
   board.classList.toggle('period',final);
   board.classList.toggle('expired',final && !S.clock);
   board.classList.toggle('short',!final && urgent);

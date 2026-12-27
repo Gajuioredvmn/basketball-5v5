@@ -364,14 +364,14 @@ export function startLanding(anim,speed) {
   anim.pvH=-1;
   const travel=len2(anim.vx,anim.vz);
   const weight=smooth(.65,3.7,speed);
-  anim.landing={age:0,foot:-1,hold:0,load:0,weight,
+  anim.landing={age:0,foot:-1,hold:0,load:0,weight,stance:0,bias:0,fold:0,rise:0,tail:1,
     x:anim.vx/Math.max(2.4,travel),z:anim.vz/Math.max(2.4,travel)};
 }
 
 function settleLanding(anim,dt){
   const l=anim.landing;
   if(!l)return;
-  if(anim.act?.air || (anim.pvOn && !anim.act) || anim.fall || l.age>.38){
+  if(anim.air || anim.airH>.001 || anim.act?.air || (anim.pvOn && !anim.act) || anim.fall || l.age>.38){
     anim.landing=null;return;
   }
   const {P,c}=anim.b,k=anim.k;
@@ -403,10 +403,34 @@ function settleLanding(anim,dt){
   if(foot.st || (l.hold>0 && foot.lock && foot.held>.055 &&
       len2(foot.lx-P[0],foot.lz-P[2])>.62*k))l.hold=0;
   else l.hold=Math.max(0,l.hold-dt);
-  const contact=planted(anim,l.foot);
-  const envelope=smooth(0,.058,l.age)*(1-smooth(.085,.32,l.age));
+  // Start the pulse on support, not on the clip's landing marker. The
+  // two can be several ticks apart when a trailing foot is still high.
+  const left=planted(anim,0),right=planted(anim,1);
+  const contact=Math.max(left,right);
+  if(!l.stance && contact<.08)return;
+  const age=l.stance+=dt;
+  const envelope=smooth(0,.058,age)*(1-smooth(.085,.27,age));
   const target=contact*envelope*l.weight;
-  l.load+=(target-l.load)*(1-Math.exp(-dt*(target>l.load?35:21)));
+  const response=1-Math.exp(-dt*(target>l.load?35:21));
+  l.load+=(target-l.load)*response;
+  // Equal simultaneous contacts must not always tip the hips to the
+  // left. Shift toward the loaded shoe and recenter as the other plants.
+  l.bias+=((left-right)*envelope*l.weight-l.bias)*response;
+  // The chest lags the pelvis on both compression and recovery. Leave
+  // the actual knee bend to the motion clip and Animator.sinkY.
+  l.fold+=(l.load-l.fold)*(1-Math.exp(-dt*28));
+  // Return a little height as the knees extend. Retain flexion on the
+  // straighter support leg and never stack lift onto a rising spring.
+  const release=smooth(.135,.25,age)*(1-smooth(.25,.355,age));
+  let rise=0;
+  if(release && contact && !anim.over){
+    const a=left ? anim.feet[0].motion?.flex : 1;
+    const b=right ? anim.feet[1].motion?.flex : 1;
+    const reserve=smooth(.26,.50,Math.min(a||0,b||0));
+    rise=release*contact*reserve*Math.max(0,.011*l.weight-Math.abs(anim.imp||0)*.28);
+  }
+  l.rise+=(rise-l.rise)*(1-Math.exp(-dt*38));
+  l.tail=1-smooth(.30,.38,l.age);
 }
 
 // Only a new closing impulse excites the body. Resting contact or two
@@ -561,7 +585,7 @@ function transfer(anim,dt,stop) {
   const leading=clamp((dx*tx+dz*tz)/(.42*k),-1,1);
   const land=anim.landing;
   const bias=clamp((left-right)*.45*Math.min(1,load.brake+push+.18*plant)+.29*leading*Math.min(left,right)
-    +(land?(land.foot===0 ? .30 : -.30)*land.load:0),-.45,.45);
+    +(land ? .30*land.bias*land.tail : 0),-.45,.45);
   const rate=1-Math.exp(-dt*(air?32:22));
   load.left+=(.5+bias-load.left)*rate;
   const w=clamp(load.left-.5,-.45,.45)*contact*.21/Math.max(1,len2(dx,dz)/(.58*k));
@@ -659,12 +683,14 @@ export function shiftWeight(anim,dt) {
   const hit=anim.hit;
   const hx=hit?.x||0,hz=hit?.z||0;
   if(hit)braceShoulders(anim,hit,dt);
-  let x=q[0]+.119*hx,z=q[1]+.119*hz;
+  let x=q[0]+.119*hx,z=q[1]+.119*hz,landingFold=0;
   if(anim.landing){
     // The pelvis accepts load on the first foot, the chest carries on
     // in the direction of travel, then unwinds as the second foot lands.
-    const l=anim.landing;
-    x+=.068*l.load*l.x;z+=.068*l.load*l.z;
+    const l=anim.landing,travel=.068*l.load*l.tail;
+    x+=travel*l.x;z+=travel*l.z;
+    b.root[1]+=l.rise*l.tail*anim.k;
+    landingFold=(.064*l.fold-1.25*l.rise)*l.tail;
   }
   if(act?.fadeAway){
     const {off,rel,land}=act.ev;
@@ -680,7 +706,7 @@ export function shiftWeight(anim,dt) {
   const {carryX,carryZ}=anim.load;
   const carry=.067*(Math.abs(carryX)+Math.abs(carryZ));
   const brace=.056*(hit?.shoulders||0);
-  const ribsLoad=carry+brace+.055*receive;
+  const ribsLoad=carry+brace+.055*receive+Math.abs(landingFold);
   if(Math.abs(x)+Math.abs(z)+q[2]+Math.abs(twist)+Math.abs(hit?.twist||0)+ribsLoad<.00005)return;
   const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
   b.root[0]+=.22*x*anim.k;b.root[2]+=.22*z*anim.k;
@@ -689,7 +715,7 @@ export function shiftWeight(anim,dt) {
   // Keep yielding along the incoming line as the hips square to the rim.
   const side=receive ? receive*(reaction.catchX*cs-reaction.catchZ*sn) : 0;
   const depth=receive ? receive*(reaction.catchZ*cs+reaction.catchX*sn) : 0;
-  const fold=brace+.067*(carryZ*cs+carryX*sn)+.055*depth;
+  const fold=brace+landingFold+.067*(carryZ*cs+carryX*sn)+.055*depth;
   const bank=.067*(carryZ*sn-carryX*cs)-.042*side;
   const turn=clamp(.073*(hx*cs-hz*sn)+(hit?.twist||0)-.05*side,-.155,.155);
   for(let j=1;j<=3;j++){

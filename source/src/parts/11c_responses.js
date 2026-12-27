@@ -38,7 +38,7 @@ function onCourtEvent(k,p,o){
       if(state)state.pending=null;
     }
     const strength=rally.score(t,k==='ft'?1:o.three?3:2,S.quarter,now,S,o.shot);
-    if(strength>0)sfx.runLift(strength*(t===0?1:.68));
+    if(strength>0)sfx.runLift(strength*(t===0?1:.68),rally.moment,S);
     if(k==='score')cueResponse(p,'finish',.10,o.asst,3,o.three);
     if(o.asst)cueResponse(o.asst,'assist',.20,p,2);
     // Stagger the responders, leaving the shooter and passer their own beat.

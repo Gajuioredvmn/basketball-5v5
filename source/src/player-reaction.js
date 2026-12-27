@@ -22,6 +22,8 @@ export class PlayerReaction {
   }
   reset(){
     this.vx=this.vz=0;
+    this.lastTeam=this.changeAge=-1;
+    this.watch=this.brace=this.bank=0;
     this.catchAge=-1;
     this.catchX=this.catchZ=this.catchStrength=this.receive=0;
     this.feel.reset();this.settle=this.pairReady=false;
@@ -209,7 +211,79 @@ export class PlayerReaction {
       const x=ball.pos.x-p.pos.x,z=ball.pos.z-p.pos.z;
       pursuit-=.51*smooth(7,42,x*x+z*z);
     }
-    const active=offBall?(receiving?1:chase ? pursuit : p.guard ? .72 : p.cutting ? .66 : assignment ? .51 : .26):0;
+    // A tipped ball is still unclaimed. React to a change of direction
+    // only once the other team has secured it, never to the planned pass.
+    const h=ball.holder;
+    if(phase!=='live' || p.onCourt===false)this.lastTeam=this.changeAge=-1;
+    else if(h?.team!=null){
+      if(this.lastTeam!==-1 && this.lastTeam!==h.team)this.changeAge=-this.notice;
+      this.lastTeam=h.team;
+    }
+    let switchPlay=0;
+    if(this.changeAge!==-1){
+      const t=this.changeAge+=dt;
+      switchPlay=smooth(0,.092,t)*(1-smooth(.115,.43,t));
+      if(t>=.43)this.changeAge=-1;
+    }
+    // Both countdowns can overshoot zero on the last running step.
+    const cut=(p.cutting>0 || p.vcutT>0) && (!h || h.team===p.team);
+    const tracking=offBall && phase==='live' && h!==p && !receiving && !act && !p.post &&
+      !p.cel && !p.follow && !p.pairing && !p.screening && !p.chat && !p.lookQ &&
+      !p.dunk && !p.unhook && !A.rim && !A.seat && !A.fold && !A.hd &&
+      !an.pin && !an.air && !an.fall && !an.bq && !an.over && !an.ov;
+    const read=tracking && !an.act;
+    let scan=0,brace=0,side=0,lead=0;
+    const mark=read && h && !h.action && assignment && assignment!==h && assignment.pos;
+    if(read){
+      brace=switchPlay;
+      if(mark){
+        // Help defenders need both the ball and their man. A cut calls
+        // for a longer shoulder check, a drive at us cuts it short.
+        const x=mark.x-p.pos.x,z=mark.z-p.pos.z;
+        const u=h.pos.x-p.pos.x,v=h.pos.z-p.pos.z;
+        const near=smooth(2.5,11,u*u+v*v);
+        const moving=assignment.vel?smooth(1,13,assignment.vel.x**2+assignment.vel.z**2):0;
+        const threat=Math.max(moving,assignment.cutting>0 ? .96:0)*(1-smooth(12,50,x*x+z*z));
+        const glance=smooth(.6,.96,Math.sin(this.time*2.48+this.phase));
+        // Angular mixing keeps a close cutter visible across a long
+        // diagonal pass. Avoid turning through the back of the neck.
+        const theta=wrap(Math.atan2(u,v)-an.root.yaw);
+        const phi=wrap(Math.atan2(x,z)-an.root.yaw);
+        const view=smooth(.04,.32,x*x+z*z)*
+          (1-smooth(1.85,2.85,Math.max(Math.abs(theta),Math.abs(phi))));
+        scan=(.17+.42*threat+.3*glance)*near*(1-switchPlay)*view*clamp(phi-theta,-1.55,1.55);
+        brace=Math.max(brace,.63*threat*near);
+      }else if(h && cut && h.team===p.team){
+        // Check the passing window over the inside shoulder while running.
+        brace=Math.max(brace,.68*smooth(.4,3.4,speed));
+        side=clamp((h.pos.x-p.pos.x)*vz-(h.pos.z-p.pos.z)*vx,-4,4)*.25;
+      }else if((ball.state==='pass' || ball.state==='loose') && ball.pos && ball.vel){
+        // Follow the next fraction of visible flight. Only players in the
+        // lane brace for a deflection, and not under a high lob.
+        const x=ball.pos.x-p.pos.x,z=ball.pos.z-p.pos.z;
+        const dx=ball.vel.x-vx,dz=ball.vel.z-vz;
+        const t=clamp(-(x*dx+z*dz)/(dx*dx+dz*dz+.01),0,.27);
+        const u=x+dx*t,v=z+dz*t;
+        const height=1-smooth(1.9,2.7,ball.pos.y);
+        const lane=(1-smooth(.42,4.84,u*u+v*v))*height;
+        const loose=ball.state==='loose';
+        brace=lane*(loose?1:.89*smooth(0,.09,t));
+        lead=brace*Math.min(.078,t);
+        side=clamp(u*Math.cos(an.root.yaw)-v*Math.sin(an.root.yaw),-1,1);
+      }
+    }
+    // Eyes lead the ribs. Limit the extra weight shift when another body
+    // is close or an arm solver has already taken over the reach.
+    this.watch+=(scan-this.watch)*fast;
+    const clear=read && !A.reach?.[0] && !A.reach?.[1];
+    const room=clear && !A.near?.length;
+    const load=room?brace*(1-this.impact)*(.73+.27*this.flair):0;
+    // Decay across the 1.5 m neighbour threshold. Cutting the lean to
+    // zero there would snap the ribs back before contact actually occurs.
+    this.brace+=(load-this.brace)*(!room || load>this.brace?fast:soft);
+    this.bank+=(load*side-this.bank)*(room?soft:fast);
+    let active=offBall?(receiving?1:chase ? pursuit : p.guard ? .72 : cut ? .66 : assignment ? .51 : .26):0;
+    if(room)active=Math.max(active,.89*load);
     this.ready+=(active-this.ready)*(active>this.ready?fast:soft);
     const attention=Math.max(active,this.press,this.focus*.87,this.dip*.7,this.impact);
     this.intent+=(attention-this.intent)*(attention>this.intent?fast:soft);
@@ -233,14 +307,24 @@ export class PlayerReaction {
     if(gaze && !act && !p.post && !p.cel){
       // Players track the handler's torso between bounces. A help defender
       // glances at his own assignment before looking back to the ball.
-      const h=ball.holder;
-      if(phase==='live' && h && h!==p && !p.chat && !p.lookQ && !p.pairing && !h.action){
+      if(tracking && h && !h.action){
         const point=this.target;
-        const watch=assignment && assignment!==h && !p.guard;
-        const scan=watch?smooth(.69,.96,Math.sin(this.time*2.48+this.phase)):0;
-        point.x=h.pos.x+.31*(gaze.x-h.pos.x)+scan*(watch?assignment.pos.x-h.pos.x:0);
-        point.z=h.pos.z+.31*(gaze.z-h.pos.z)+scan*(watch?assignment.pos.z-h.pos.z:0);
-        point.y=1.37+(gaze.y-1.1)*.14+scan*.14;
+        point.x=h.pos.x+.31*(gaze.x-h.pos.x);
+        point.z=h.pos.z+.31*(gaze.z-h.pos.z);
+        point.y=1.37+(gaze.y-1.1)*.14;
+        if(read && Math.abs(this.watch)>.001){
+          const x=point.x-p.pos.x,z=point.z-p.pos.z;
+          const sn=Math.sin(this.watch),cs=Math.cos(this.watch);
+          point.x=p.pos.x+cs*x+sn*z;
+          point.z=p.pos.z+cs*z-sn*x;
+          point.y+=Math.abs(this.watch)*.09;
+        }
+        A.look=point;
+      }else if(lead>0){
+        const point=this.target;
+        point.x=gaze.x+ball.vel.x*lead;
+        point.z=gaze.z+ball.vel.z*lead;
+        point.y=gaze.y;
         A.look=point;
       }
       // Acknowledge the shooter or the passer just after a score.
@@ -284,9 +368,14 @@ export class PlayerReaction {
     // The sternum leads the clavicles. The head settles slightly later
     // after deceleration. All rotations are local and precede foot IK.
     this.chest=this.lean*(-(.017+.017*this.load)*this.inhale+.096*(this.dip-.55*this.lag));
-    this.raise+=((this.inhale*(.022+.019*this.load)+.036*this.dip)*this.lean-this.raise)*soft;
+    this.raise+=((this.inhale*(.022+.019*this.load)+.036*this.dip)*this.lean+
+      (clear ? .029*this.brace : 0)-this.raise)*soft;
     this.sway=this.lean*(.026*Math.sin(this.breath*.72+this.phase)+.025*this.turn);
     this.nod=.057*(this.lag-this.dip)+.012*this.inhale*this.lean;
+    if(clear){
+      this.chest+=.054*this.brace;
+      this.sway-=.052*this.bank;
+    }
     const b=this.board;
     if(b && b.weight){
       if(!offBall || !chase || act || b.shot!==ball.shot ||

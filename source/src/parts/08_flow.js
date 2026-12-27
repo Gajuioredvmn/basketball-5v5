@@ -45,7 +45,16 @@ function showGoal(side, pts, shot=ball.shot) {
   // Dunks and tips have their own finish and hang cameras. Retain
   // the rim on other made shots even after the possession flips.
   if(shot && shot.kind!=='jump' && shot.kind!=='layup' && shot.kind!=='hook' && shot.kind!=='ft')return;
-  S.goal = { side, pts, finish:shot?.finish, phase:S.phase, age:0 };
+  const goal=S.goal={side,pts,finish:shot?.finish,phase:S.phase,age:0};
+  // A two-shot of the net and scorer is reserved for a tie or lead
+  // change that has already been credited. Keep the live shot neutral.
+  if(S.phase==='dead' && S.quarter>=4 && S.clock<=24 && shot?.shooter && shot.kind!=='ft'){
+    const team=shot.team,margin=S.score[team]-S.score[1-team];
+    if(margin>=0 && margin<=pts){
+      goal.team=team;
+      goal.slot=shot.shooter.idx;
+    }
+  }
 }
 function creditBasket(team, shooter, pts, s, crossed=true) {
   if (ball.shotRec) ball.shotRec.res = 'in'; let asst = null; const sh = ball.shot; if (ball.hRec && sh && sh.kind !== 'ft') ball.hRec.made = true; S.score[team] += pts;

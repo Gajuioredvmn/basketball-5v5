@@ -14,16 +14,17 @@ const script=new Script(source.slice(0,source.indexOf('const camLook = V3'))+
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 const V3=(...xyz)=>new Vector3(...xyz);
-function run(hz,width,side,{kind='jump',x,z,fade=false,skip=false,pace=0}){
+function run(hz,width,side,{kind='jump',x,z,fade=false,skip=false,pace=0},late=false){
   const rim=V3(side*BASKET_X,RIM_H,0),camera=new PerspectiveCamera();
   const board=V3(side*BOARD_X,BOARD_BOTTOM+BOARD_H,0);
   const target=V3((BASKET_X-x)*side,0,z);
-  const p={team:0,pos:target.clone(),vel:V3(pace*side,0,0)};
+  const p={team:0,idx:0,onCourt:true,pos:target.clone(),vel:V3(pace*side,0,0)};
   const S={phase:'live',fc:true,attack:[side,-side],poss:0};
+  if(late)Object.assign(S,{quarter:4,clock:4,score:[70,72]});
   const ball={state:'held',holder:p,pos:p.pos.clone().setY(1.2),vel:V3()};
   const {CAM,updateCamera,showGoal}=script.runInNewContext({
     camera,V3,innerWidth:width,innerHeight:390,basketX:t=>S.attack[t]*BASKET_X,camLook:V3(),
-    S,ball,players:[p],CIN:{},CU:{q:[]},cineCam:()=>false,boothTime:()=>false,
+    S,ball,teams:[[p],[]],players:[p],CIN:{},CU:{q:[]},cineCam:()=>false,boothTime:()=>false,
     BASKET_X,HX,hyp:Math.hypot,clamp,smooth,D2R:Math.PI/180,
     distB:p=>Math.hypot(p.pos.x-S.attack[p.team]*BASKET_X,p.pos.z),lerp:(a,b,t)=>a+(b-a)*t
   });
@@ -71,7 +72,7 @@ function run(hz,width,side,{kind='jump',x,z,fade=false,skip=false,pace=0}){
   ball.pos.lerp(rim,.06);
   ball.vel.copy(planShot(ball.pos,side,kind,true,null,()=>.5));
   const f=newFlight(),h=SHOT_STEP;
-  let made=false;
+  let made=false;stats.top=-1;
   for(let j=0;j<2*hz&&!made;j++){
     for(let k=0;k<Math.round(1/(hz*h))&&!made;k++){
       const y=ball.pos.y;
@@ -82,9 +83,12 @@ function run(hz,width,side,{kind='jump',x,z,fade=false,skip=false,pace=0}){
       ball.shot.t+=h;
     }
     frame();
+    stats.top=Math.max(stats.top,ball.pos.clone().project(camera).y);
   }
   assert.ok(made);
-  S.phase='dead';S.poss=1;showGoal(side,2,ball.shot);
+  const pts=late && Math.hypot(x,z)>7 ? 3 : 2;
+  if(late)S.score[0]+=pts;
+  S.phase='dead';S.poss=1;showGoal(side,pts,ball.shot);
   assert.equal(S.goal?.side,side);
   ball.state='dead';ball.shot=null;
   for(let i=0;i<hz*.6;i++){
@@ -92,6 +96,17 @@ function run(hz,width,side,{kind='jump',x,z,fade=false,skip=false,pace=0}){
     const old=CAM.x;
     S.goal.age+=1/hz;step();
     stats.pan=Math.max(stats.pan,Math.abs(CAM.x-old)*hz);
+  }
+  if(late){
+    assert.equal(S.goal.slot,0);
+    // Extend the hold in a horn or replay situation. The scoreboard
+    // changes possession, but the scorer and the net stay in the shot.
+    for(let i=0;i<.56*hz;i++){
+      S.goal.age+=1/hz;step();
+      stats.finish=Math.max(stats.finish,edge(rim));
+    }
+    stats.face=edge(p.pos.clone().setY(1.82));
+    stats.shooter=edge(p.pos);
   }
   return stats;
 }
@@ -109,3 +124,11 @@ for(const hz of [30,60,120,240])for(const width of [694,938])for(const side of [
   count++;
 }
 console.log(count,'paint, pull-up, fade and catch-and-shoot projections passed at 30–240 Hz');
+
+let held=0;
+for(const hz of [30,60,120,240])for(const width of [694,938])for(const side of [-1,1])for(const spec of cases){
+  const s=run(hz,width,side,spec,true);
+  assert.ok(s.face<.94 && s.shooter<.98 && s.finish<.6 && s.top<.72,JSON.stringify({hz,width,side,spec,s}));
+  held++;
+}
+console.log(held,'late shots held the scorer and net');
