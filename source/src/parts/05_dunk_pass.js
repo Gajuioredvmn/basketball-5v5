@@ -161,6 +161,8 @@ const shortDeliveries=[['ps1',.5,-4,.95],['ps2',7.5,10,1.05],['ps3',7.5,-13,1.05
 const delivery={
   passC:shortDeliveries[1],passB:['ps3',6,-13,1.04],passH:shortDeliveries[0],
   passO:['gps1',14,18,1.38],high:['gps1',11,18,1.35],outlet:['gps3',13,22,1.25],
+  hook:['gps3',10,24,1.14],shovel:['gps3',16,17,1.25],pocket:['gps3',15,19,1.34],
+  skip:['gps1',12,18,1.35],touch:['ps2',10,10,1.24],
   wrap:['gps3',14,22,1.32],lead:['gps3',15,22,1.42],lookaway:['gps3',14,22,1.36],oop:['ps1',.5,-4,1.04]
 };
 function doPass(p,to,speed=12.5,called=false){
@@ -173,11 +175,21 @@ function doPass(p,to,speed=12.5,called=false){
   p.passTo=to;p.passSpd=speed;p.passKind=kind;p.wantLob=false;
   if(p.drib)pickUp(p);
   p.post=null;
-  const deliver=()=>{if(ball.holder===p && p.passTo===to)throwPass(p)};
+  const deliver=()=>{
+    if(ball.holder!==p || p.passTo!==to)return;
+    throwPass(p);
+    if(live && (kind==='behind' || kind==='passH')){
+      const a=p.A;
+      a.passFinish={kind,hand:kind==='behind'?a.an.act?.rearHand:-1,age:0,clip:a.an.ov||a.an.act};
+    }
+  };
   if(kind==='behind')return behindDelivery(p,side,deliver);
-  const [clip,from,az,prt]=delivery[kind];
   const directed=live && kind!=='passH';
   const hand=directed ? passHand(lane,p,kind) : -1;
+  // Start a wing push with the one-arm delivery, otherwise the original
+  // two-hand clip continues pushing the guide hand after it lets go.
+  const singlePush=hand>=0 && (kind==='passC' || kind==='passB');
+  const [clip,from,az,prt]=delivery[singlePush ? (kind==='passB'?'pocket':'lead') : kind];
   const mir=hand>=0 ? hand===0 : clip==='gps3' ? side>0 : !!p.lefty;
   const trim=az*D2R*(mir?-1:1);
   let stroke;
@@ -218,6 +230,7 @@ function sendStroke(p,stroke){
   throwPass(p);
   const v=ball.vel;
   stroke.angle=Math.atan2(v.x,v.z);
+  stroke.release(p.A);
   p.A.path=null;
 }
 function throwPass(p) {
@@ -236,7 +249,7 @@ function throwPass(p) {
   }
   // 趴在地上傳：球從手上（地板高度）出去，不會突然跳到胸口的高度
   const b=p.A.bl,from=V3(b.x,b.y,b.z);
-  const bounce=kind==='passB',tgt=V3();
+  const bounce=kind==='passB'||kind==='pocket',tgt=V3();
   const T=catchPoint(tgt,p,to,kind,from),catchY=tgt.y;
   const v=tgt.clone().sub(from).divideScalar(T);v.y+=.5*G*T;
   if(bounce){

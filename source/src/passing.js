@@ -3,7 +3,7 @@
 export function readLane(p,to,defenders){
   const x=p.pos.x,z=p.pos.z,dx=to.pos.x-x,dz=to.pos.z-z;
   const d=Math.hypot(dx,dz)||.01,ux=dx/d,uz=dz/d;
-  let cover=0,high=0,low=0,guards=0,shade=0;
+  let cover=0,high=0,low=0,guards=0,shade=0,screened=false;
   for(const q of defenders){
     if(!q.A || q.fallen || q.action==='dive')continue;
     const t=((q.pos.x-x)*ux+(q.pos.z-z)*uz)/d;
@@ -15,6 +15,9 @@ export function readLane(p,to,defenders){
     // Count other bodies down the lane even if their hands are tucked in.
     if(Math.abs(side)<1.03){
       guards++;
+      // A close chest in the throwing lane calls for a high outside arc.
+      // A defender further down the line leaves room for a normal pass.
+      if(t*d<2.18 && t<.51 && Math.abs(side)<.5)screened=true;
       if(t<.5 && t*d<1.9)shade=side;
     }
     const P=q.A.body.P;
@@ -28,7 +31,8 @@ export function readLane(p,to,defenders){
   }
   const turn=Math.atan2(dx*Math.cos(p.facing)-dz*Math.sin(p.facing),
                         dx*Math.sin(p.facing)+dz*Math.cos(p.facing));
-  return {d,turn,cover,high,low,run:Math.hypot(to.vel.x,to.vel.z),
+  return {d,turn,cover,high,low,screened,guards,
+    across:z*to.pos.z<0 && Math.abs(dz)>6.85,run:Math.hypot(to.vel.x,to.vel.z),
     along:to.vel.x*ux+to.vel.z*uz,approach:p.vel.x*ux+p.vel.z*uz,cut:to.cutting>0,shade:guards===1?shade:0};
 }
 // Only live ballhandlers in stride use the extra reads. Inbounds, post-ups
@@ -37,6 +41,22 @@ export function passStyle(lane,post,handoff,live=null){
   const {d,turn,cover,high,low,run}=lane,side=Math.abs(turn);
   if(handoff)return 'passH';
   if(d>11)return 'outlet';
+  if(live){
+    // Preserve the hand-off, called alley-oop and dead-ball actions. Read
+    // the short window first, then the help side and the nearest defender.
+    if(d>7.25 && lane.across && (lane.guards>=2 || cover>.38 && high>.3))return 'skip';
+    const across=side>.42 && side<2.26;
+    if(lane.screened && lane.guards===1 && d>3.15 && d<9.1 && (post || across) &&
+       (high<.48 || low>.32))return 'hook';
+    if(!post){
+      if(d>2.3 && d<6.7 && side<1.55 && lane.cut && run>1.6 &&
+         high>.34 && low<.24 && cover>.2)return 'pocket';
+      if(d>=1.55 && d<3.12 && side>.24 && side<1.64 &&
+         cover<.16 && high<.28 && low<.25)return 'shovel';
+      if(live.A?.receiveT>.075 && !live.drib && d>2.2 && d<5.8 &&
+         side<.95 && cover<.18 && high<.25 && low<.25)return 'touch';
+    }
+  }
   if(live && !post){
     const speed=Math.hypot(live.vel.x,live.vel.z);
     if(speed>=1.5)return movingPass(lane,live,speed);

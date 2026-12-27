@@ -1,3 +1,4 @@
+import {passFingers} from './pass-motion.js';
 import {sellCut} from './cut-read.js';
 import {leanPost} from './post-contact.js';
 import {applyReactionGesture} from './reaction-gesture.js';
@@ -368,6 +369,7 @@ export function shapeHand(actor,h,dt){
       pose[i]=old[i]+(pose[i]-old[i])*(1-Math.pow(.5,dt/lag));
     }
   }
+  if(actor.passFinish && !grip && !actor.reach?.[h])passFingers(actor.passFinish,h,pose);
   // Limit independent splay to extended fingers. Paired adduction keeps
   // ring and little fingers together while the middle/index pair opens.
   const split=name==='open' && timed ? .105*smooth(.22,1,Math.sin(5.2*t+seed)) : 0;

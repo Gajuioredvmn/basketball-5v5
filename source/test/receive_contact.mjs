@@ -1,0 +1,61 @@
+// Replay the contact stage alone, without loading the renderer or a second
+// copy of the roster. Use actual Actor methods and two rigid pad vertices.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {BALL_R as BR} from '../src/const.js';
+import {B,len3,lerp,smooth} from '../src/skel.js';
+import {pushOut,LEGS_,TORSO_} from '../src/shape.js';
+
+const src=readFileSync(new URL('../src/actor.js',import.meta.url),'utf8');
+const Actor=runInNewContext(src.slice(src.indexOf('class Actor {'))+'\nActor',{
+  BR,B,len3,lerp,smooth,pushOut,BODY_:[...LEGS_,...TORSO_]
+});
+
+function receiver(hz,left,right){
+  const array=(...values)=>({array:values});
+  const attributes={position:array(left,1,0,right,1,0),skinIndex:array(0,0,0,0,0,0,0,0),
+    skinWeight:array(1,0,0,0,1,0,0,0)};
+  const P=new Float32Array(42);
+  P[3*B.LHand+1]=P[3*B.RHand+1]=1;
+  const sk={data:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]};
+  return Object.assign(Object.create(Actor.prototype),{
+    body:{P,sk,c:{build:{parts:true},geo0:{attributes}}},
+    S:{segs:[],hand:[{surface:[0]},{surface:[1]}]},
+    bl:{x:0,y:1,z:0,on:true,m:'hold'},receiveT:.17,dt_:1/hz,an:{receiveDrop:.084}
+  });
+}
+
+for(const hz of [30,60,90,120,144,165,240])for(const side of [1,-1]){
+  // Low bounce at 30 Hz had 52 mm separation, with the guide 349 mm away.
+  const a=side>0?receiver(hz,.172,-.469):receiver(hz,.469,-.172);
+  a.contactBall();
+  assert(a.bl.x*side>0 && a.bl.x*side<=1.52/hz+1e-8);
+  if(hz===30)assert(.172-a.bl.x*side-BR<.003);
+  assert.equal(a.bl.y,1);
+  assert.equal(a.bl.z,0);
+
+  // The second arm has a strong IK target even when it cannot reach.
+  // Moving it behind the hip must not steer the held ball sideways.
+  const b=receiver(hz,.122,-.424);
+  b.last=[[.12,1,0,0,0,0,1],[-.12,1,0,0,0,0,1]];
+  b.palm=(h,p)=>{p[0]=h?-.38:.12;p[1]=1;p[2]=h?side*.25:0};
+  b.ballFollow(1/hz);
+  assert(Math.hypot(b.bl.x,b.bl.y-1,b.bl.z)<1e-7);
+
+  for(const mode of ['far','air','flight','dribble','path','ordinary','reset','touch']){
+    const c=receiver(hz,mode==='far'?.26:mode==='touch'?BR:.172,-.4);
+    if(mode==='air')c.an.air=true;
+    if(mode==='flight')c.bl.fly=true;
+    if(mode==='dribble')c.bl.m='drib';
+    if(mode==='path')c.bl.m='path';
+    if(mode==='ordinary')c.receiveT=0;
+    if(mode==='reset')c.dt_=0;
+    c.contactBall();
+    assert.equal(c.bl.x,0,mode);
+  }
+  const d=receiver(hz,BR-.015,-.4);
+  d.contactBall();
+  assert(d.bl.x<0 && d.bl.x>=-.015);
+}
+console.log('Low catches, guide isolation, bounded pad correction and protected flight at 30–240 Hz passed');
