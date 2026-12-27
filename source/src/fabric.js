@@ -235,7 +235,7 @@ export class Fabric {
     this.kit=view(5,Float64Array,5);this.ball=view(6,Float64Array,3);
     put(7,this.p.subarray(first*3));
     this.panelDrape=put(8,this.drape);
-    this.belt=0;this.damp=false;
+    put(36,this.hips);put(37,this.drape);put(38,this.grip);
     put(9,this.pleat);put(10,this.slack);put(11,this.yoke);
     put(12,this.cuff);put(13,this.gusset);put(14,this.underarm);
     put(15,this.sw.subarray(first*4));put(16,this.regions);
@@ -258,39 +258,11 @@ export class Fabric {
     if(this.few){this.fewFrame.set(this.few);this.pinFrame.set(this.pins)}
     put(25,this.fac);put(26,this.edges);
     this.mobility=put(27,nodes.map(x=>x.mob),Float64Array);
-    this.dryMobility=this.mobility.slice();
+    this.dryMobility=put(39,this.mobility);
     this.offset=view(33,Float32Array,n*3);
     this.packed=view(35,Int16Array,n*3);
     e.bind();
     this.solve=e.step;
-  }
-  // A wet patch moves with the underlying player sooner and has less
-  // room to billow. Recompute from the dry pattern, never compound the
-  // grip across steps. The existing contact/clearance passes run last.
-  absorb(){
-    const w=this.wet,belt=w?.w||0;
-    if(belt!==this.belt){
-      this.belt=belt;
-      const panel=this.panelDrape,cut=this.drape,hips=this.hips;
-      for(let j=0;j<hips.length;j+=2){
-        const i=hips[j],weight=belt*hips[j+1],air=1-.63*weight;
-        panel[i]=cut[i]*air;
-        panel[i+1]=cut[i+1]-.0048*this.k*weight;
-        panel[i+2]=cut[i+2]*air;
-      }
-    }
-    const active=w && (w.x||w.y||w.z||w.w);
-    if(!active){
-      if(this.damp)this.mobility.set(this.dryMobility);
-      this.damp=false;
-      return;
-    }
-    this.damp=true;
-    const q=this.grip;
-    for(let a=0,j=0;a<this.mobility.length;a++,j+=4){
-      const m=Math.max(w.x*q[j],w.y*q[j+1],w.z*q[j+2],w.w*q[j+3]);
-      this.mobility[a]=this.dryMobility[a]*(1-.42*m);
-    }
   }
   // Project world gravity across each panel, orthogonal to its support.
   // A bent chest releases the front of the jersey. Raised legs release
@@ -360,7 +332,6 @@ export class Fabric {
     // Bound a single tick's deformation, including direction reversals when
     // contact switches legs. The corrections are relative to the moving skin.
     const blend=reset?1:1-Math.exp(-h*53),lim=1.05*h;
-    this.absorb();
     this.suspend(M,h,reset);
     this.suspendCollar(M,Math.min(.12,Math.max(.001,dt)),reset);
     // Measure each arm against the player's chest, not the floor. Keep
@@ -385,8 +356,10 @@ export class Fabric {
     load[1]=sat(.14+.49*right+.34*lean-.43*twist);
     load[2]=.18+.82*bendL;load[3]=.18+.82*bendR;
     const close=list===this.all;
+    const wet=this.wet;
     this.solve(list.length,close?list.length:this.pins.length,close,reset,!!this.catchUp,!!ball,
-      h,drag,gravity,blend,lim,flexL,flexR,left,right,roll,tilt,bendL,bendR);
+      h,drag,gravity,blend,lim,flexL,flexR,left,right,roll,tilt,bendL,bendR,
+      wet?.x||0,wet?.y||0,wet?.z||0,wet?.w||0,this.hips.length);
     this.catchUp=false;
     return this.offset;
   }

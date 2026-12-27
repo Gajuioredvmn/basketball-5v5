@@ -3,9 +3,9 @@ import {clamp,smooth} from './skel.js';
 // Two brief fixations with unequal dwell times. The eyes lead the brow.
 // Both ends of the cycle are at rest, even across a camera cut.
 function scan(t) {
-  const first=smooth(.16,.28,t)*(1-smooth(.58,.74,t));
-  const next=smooth(1.83,1.94,t)*(1-smooth(2.09,2.26,t));
-  return first-.72*next;
+  if(t>.16 && t<.74)return smooth(.16,.28,t)*(1-smooth(.58,.74,t));
+  if(t>1.83 && t<2.26)return -.72*(smooth(1.83,1.94,t)*(1-smooth(2.09,2.26,t)));
+  return 0;
 }
 
 // Muscle response is layered over the expression library, before recording

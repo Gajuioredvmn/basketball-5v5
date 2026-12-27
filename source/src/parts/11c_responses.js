@@ -83,7 +83,7 @@ function onCourtEvent(k,p,o){
 }
 function responseStep(p,dt,free){
   const an=p.A.an,r=reactionsOf(p);
-  if(!r?.profile)return false;
+  if(!r?.profile || (!an.ov?.response && !r.pending))return false;
   const live=S.phase==='live',ft=S.phase==='ft';
   const hazard=p===ball.holder || p.A.bl.on || p.action || p.fallen || p.follow ||
     p.pairing || p.dunk || p.screening || p.post || p.boxing || p.chat ||

@@ -231,7 +231,11 @@ export class Face {
        !Number.isFinite(sec) || sec<=0 || this.talk || this.boothSpeech)return false;
     const prev=this.ev;
     if(prev && prev.pri>pri && prev.t<prev.sec)return false;
-    const from=prev?.card && this.overlay ? this.overlay.slice() : null;
+    let from=null;
+    if(prev?.card && this.overlay){
+      from=this.previousOverlay??=new Float32Array(N);
+      from.set(this.overlay);
+    }
     this.ev={name:card.face,card,t:0,sec,pri,from};
     return true;
   }

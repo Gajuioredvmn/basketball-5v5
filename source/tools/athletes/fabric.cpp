@@ -21,6 +21,9 @@ static Sphere base[A];
 static u16 mix[4*N],ids[C],few[N],pins[N];
 static float fac[4*N],edges[4*E];
 static double mobility[C],reference[E],radius[C];
+static float hips[2*N],dryDrape[3*N],grip[4*C];
+static double dryMobility[C],lastMoisture[4];
+static u16 endpoints[2*E];
 static float x[3*C],prev[3*C],target[3*C],delta[3*C];
 static float centres[3*N],offset[3*N],liningPrev[3*N];
 static short packed[3*N];
@@ -29,7 +32,7 @@ static double k,scale,collarEase;
 extern "C" void *ptr(int i){
   static void *const arrays[]={M,bones,hang,neckline,load,kit,ball,p,drape,pleat,slack,
     yoke,cuff,gusset,underarm,sw,regions,fresh,cloth,skin,base,mix,ids,few,pins,fac,
-    edges,mobility,x,prev,target,delta,centres,offset,liningPrev,packed};
+    edges,mobility,x,prev,target,delta,centres,offset,liningPrev,packed,hips,dryDrape,grip,dryMobility};
   return arrays[i];
 }
 extern "C" bool init(int n,int a,int c,int e,double size,double ease){
@@ -120,7 +123,7 @@ static inline void accumulate(double dx,double dy,double dz,double r,
   double d=sqrt(d2),depth=r-d,weight=depth*depth,q=weight*depth/d;
   rx+=dx*q;ry+=dy*q;rz+=dz*q;sum+=weight;
 }
-static inline void project(float *v,int i){
+static inline bool project(float *v,int i){
   double x=v[i],y=v[i+1],z=v[i+2];
   int a=cell(x*scale-.5),b=cell(y*scale-.5),c=cell(z*scale-.5);
   double rx=0,ry=0,rz=0,sum=0;
@@ -159,13 +162,21 @@ static inline void project(float *v,int i){
   if(sum>0){
     double gain=1.22/sum;
     v[i]+=rx*gain;v[i+1]+=ry*gain;v[i+2]+=rz*gain;
+    return true;
   }
+  return false;
 }
 // Rest-pose weights do not change with the player pose or level of
 // detail. Compute them once when the JS loader has copied the mesh.
 struct Cut { double belly,strap,nape,push; };
 static Cut cuts[N];
 extern "C" void bind(){
+  // Endpoints are integer position offsets shipped alongside float weights.
+  // Convert once instead of twice for each link on every solver sweep.
+  for(int n=0;n<links;n++){
+    endpoints[2*n]=edges[4*n];
+    endpoints[2*n+1]=edges[4*n+1];
+  }
   for(int n=0;n<vertices;n++){
     if(regions[n])continue;
     int i=n*3;
@@ -228,14 +239,14 @@ static void solve(double h,double drag,double gravity,bool reset,bool hasBall,do
     }
   }
   for(int n=0;n<links;n++){
-    int a=edges[4*n],b=edges[4*n+1];
+    int a=endpoints[2*n],b=endpoints[2*n+1];
     double rest=edges[4*n+2],at=sqrt(sq(diff(target[a],target[b]))+
       sq(diff(target[a+1],target[b+1]))+sq(diff(target[a+2],target[b+2])));
     reference[n]=rest+.74*(at-rest);
   }
   for(int iter=0;iter<3;iter++){
     for(int n=0;n<links;n++){
-      int a=edges[n*4],b=edges[n*4+1];
+      int a=endpoints[2*n],b=endpoints[2*n+1];
       double dx=diff(x[a],x[b]),dy=diff(x[a+1],x[b+1]),dz=diff(x[a+2],x[b+2]);
       double l=sqrt(dx*dx+dy*dy+dz*dz+1e-12),v=(1-reference[n]/l)*edges[n*4+3];
       x[a]-=dx*v;x[a+1]-=dy*v;x[a+2]-=dz*v;
@@ -278,9 +289,31 @@ static void solve(double h,double drag,double gravity,bool reset,bool hasBall,do
   }
 }
 
+// Re-evaluate from the dry garment, never from the previous wet result.
+// The belt updates all LODs together. A paused replay can reuse both maps.
+static void absorb(double collar,double pits,double torso,double belt,int hipSize){
+  double *last=lastMoisture;
+  if(last[3]!=belt){
+    for(int j=0;j<hipSize;j+=2){
+      const int i=hips[j];
+      const double weight=belt*hips[j+1],air=1-.63*weight;
+      drape[i]=dryDrape[i]*air;
+      drape[i+1]=dryDrape[i+1]-.0048*k*weight;
+      drape[i+2]=dryDrape[i+2]*air;
+    }
+  }else if(last[0]==collar && last[1]==pits && last[2]==torso)return;
+  last[0]=collar;last[1]=pits;last[2]=torso;last[3]=belt;
+  for(int a=0;a<nodes;a++){
+    const float *q=grip+4*a;
+    const double m=max(max(collar*q[0],pits*q[1]),max(torso*q[2],belt*q[3]));
+    mobility[a]=dryMobility[a]*(1-.42*m);
+  }
+}
 extern "C" void step(int size,int npose,int close,int reset,int catchUp,int hasBall,
   double h,double drag,double gravity,double blend,double lim,double flexL,double flexR,
-  double left,double right,double roll,double tilt,double bendL,double bendR){
+  double left,double right,double roll,double tilt,double bendL,double bendR,
+  double collar,double pits,double torso,double belt,int hipSize){
+  absorb(collar,pits,torso,belt,hipSize);
   pattern(close,npose,flexL,flexR);
   grid();
   axis[0].set(0,9);
@@ -296,6 +329,8 @@ extern "C" void step(int size,int npose,int close,int reset,int catchUp,int hasB
     axis[a].set(a,a+3);axis[a+3].set(a+3,a+6);
   }
   solve(h,drag,gravity,reset,hasBall,blend,lim);
+  const double fullness[]={1+min(.56,abs(kit[0]+kit[2])*32),
+    1+min(.56,abs(kit[3])*32),1+min(.56,abs(kit[4])*32)};
   float *v=centres;
   for(int q=0;q<size;q++){
     int n=close?q:few[q],i=n*3,r=regions[n],m=n*4;
@@ -308,8 +343,7 @@ extern "C" void step(int size,int npose,int close,int reset,int catchUp,int hasB
     v[i]+=offset[i];v[i+1]+=offset[i+1];v[i+2]+=offset[i+2];
     if(drape[i+1]){
       int b=r ? (r==1?14:18)*16 : 32;
-      const double lag=r ? kit[2+r] : kit[0]+kit[2];
-      const double billow=1+min(.56,abs(lag)*32);
+      const double billow=fullness[r];
       const double w=load[r ? r+1 : p[i]>0?0:1];
       const double dx=billow*drape[i]+w*pleat[i];
       const double dy=billow*drape[i+1]+w*pleat[i+1];
@@ -423,8 +457,8 @@ extern "C" void step(int size,int npose,int close,int reset,int catchUp,int hasB
       }
       repel(i,a,.078,.061,.035*k,v);
     }
-    project(v,i);
-    if(close && !r && y>1.35)project(v,i);
+    // A second projection at a point with no overlap is an exact no-op.
+    if(project(v,i) && close && !r && y>1.35)project(v,i);
     bool jump=reset || (catchUp && !fresh[n]);
     for(int j=0;j<3;j++){
       const double goal=max(-.062,min(.062,v[i+j]-(j==0?x:j==1?h:z)));

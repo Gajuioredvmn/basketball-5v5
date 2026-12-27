@@ -67,21 +67,30 @@ const titles=[
 const positive='joy proud fierce roar grin tease smile wink smirk relief nod cool awe wow resolve laugh beam content tongueWink shout chinUp soft surprise'.split(' ');
 const tense='disbelief doubt frust angry protest stern glare grit shock fierce tsk worry sideEye resolve wince sneer mutter sigh press ouch huh grimace holdIn'.split(' ');
 const quiet='think cool sideEye calm focus inhale exhale soft nod tired press browUp hmm blink2 aim bite stern squint sniff resolve relief suspect puff'.split(' ');
-const books=new Map();
+// Live play visits one situation at a time. Keep the same frozen cards as
+// the film room, but only allocate a card when it is actually inspected.
+const cardsByActor=profiles.map(()=>new Array(contexts.length*10));
+const contextIndex=new Map(contexts.map((c,i)=>[c.key,i]));
+function cardFor(p,i,j){
+  const list=cardsByActor[p.actor],slot=10*i+j;
+  if(list[slot])return list[slot];
+  const group=contexts[i],clip=group.clips[j],face=group.faces[j];
+  const moods=i<3?positive:i>=4&&i<=6?tense:quiet;
+  // Skip the primary expression without creating a filtered array.
+  const at=(p.actor+7*j+3*i)%20,skip=moods.indexOf(face);
+  const accent=moods[skip>=0 && skip<=at ? at+1 : at];
+  const {id,nature,favorite,fire,poise,empathy,actor,style}=p;
+  return list[slot]=Object.freeze({id,nature,favorite,fire,poise,empathy,actor,style,
+    slot,context:group.key,label:group.label,title:titles[i][j],clip,face,accent});
+}
 export function book(id){
   const p=profileOf(id);
   if(!p)return [];
-  if(books.has(id))return books.get(id);
-  const list=[];
-  for(const [i,group] of contexts.entries()){
-    const moods=i<3?positive:i>=4&&i<=6?tense:quiet;
-    for(let j=0;j<10;j++){
-      const slot=10*i+j,clip=group.clips[j],face=group.faces[j];
-      const accent=moods.filter(n=>n!==face)[(p.actor+7*j+3*i)%20];
-      list.push(Object.freeze({...p,slot,context:group.key,label:group.label,title:titles[i][j],clip,face,accent}));
-    }
+  const list=cardsByActor[p.actor];
+  if(!Object.isFrozen(list)){
+    for(let i=0;i<contexts.length;i++)for(let j=0;j<10;j++)cardFor(p,i,j);
+    Object.freeze(list);
   }
-  books.set(id,Object.freeze(list));
   return list;
 }
 export const responseCards=p=>book(p.team*100+p.num);
@@ -103,6 +112,7 @@ export class Responses {
   }
   cool(dt){
     if(this.heat>0)this.heat=Math.max(0,this.heat-dt*(.008+.015*(this.profile?.poise??.5)));
+    if(!this.wipeLeft && !this.wipeRight)return;
     this.wipeLeft=Math.max(0,this.wipeLeft-dt*.091);
     this.wipeRight=Math.max(0,this.wipeRight-dt*.091);
   }
@@ -115,11 +125,10 @@ export class Responses {
     return this.heat+.24*p.fire-.16*p.poise>.88 && now>=this.disputeUntil;
   }
   choose(context,allowed){
-    const p=this.profile,k=contexts.findIndex(c=>c.key===context);
-    if(!p||k<0)return;
-    const cards=book(p.id);
-    let set=0;
-    for(let i=0;i<10;i++)if(!allowed||allowed(cards[10*k+i]))set|=1<<i;
+    const p=this.profile,k=contextIndex.get(context);
+    if(!p||k===undefined)return;
+    let set=allowed?0:0x3ff;
+    if(allowed)for(let i=0;i<10;i++)if(allowed(cardFor(p,k,i)))set|=1<<i;
     if(!set)return;
     if(!(set&~this.used[k]))this.used[k]&=~set;
     let choices=set&~this.used[k];
@@ -129,7 +138,7 @@ export class Responses {
       (p.actor*7+k*3+Math.round(p.fire*6)+Math.round(this.heat*4))%10;
     for(let i=0;i<10;i++){
       const at=(first+i*(p.actor%2?3:7))%10;
-      if(choices&(1<<at))return cards[k*10+at];
+      if(choices&(1<<at))return cardFor(p,k,at);
     }
   }
   played(card,now){

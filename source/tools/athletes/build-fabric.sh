@@ -6,8 +6,11 @@ trap 'rm -rf -- "$tmp"' EXIT
 build_fabric_kernel() {
   local file="$1"
   shift
+  # The solver has no recursion and holds its pose and scratch arrays in
+  # static memory. Avoid reserving a 1 MiB stack for every uniform. Keep
+  # each compiled frame well below the 64 KiB budget as this code evolves.
   "${ZIG:-zig}" c++ -target wasm32-freestanding -ffreestanding -fno-exceptions -fno-rtti \
-    -std=c++17 -O3 -ffp-contract=off -fno-math-errno -nostdlib -Wl,--no-entry \
+    -std=c++17 -O3 -ffp-contract=off -fno-math-errno -nostdlib -Wl,--no-entry -Wl,-z,stack-size=65536 -Wframe-larger-than=4096 -Werror \
     -Wl,--export=init -Wl,--export=bind -Wl,--export=step -Wl,--export=ptr -Wl,--strip-all \
     "$@" tools/athletes/fabric.cpp -o "$tmp/$file.wasm"
 }

@@ -44,14 +44,13 @@ const transfer=[[0,2,-3],[2,-2,2],[-3,0,1],[3,-3,0],[5,1,1],[-2,4,2],[-1,-3,-3],
 const lead=[[-2,2,1],[1,-3,2],[3,1,-2],[-1,-2,-1],[0,3,-2],[2,0,2],[-2,-1,3],[2,3,0],[1,-1,-3],[-3,0,0]];
 const radians=Math.PI/180;
 
-export function gestureTrack(card,t,out=new Float32Array(GESTURE_CHANNELS)){
+export function gestureTrack(card,t,out=new Float32Array(GESTURE_CHANNELS),touch=linked.test(card.clip)){
   out.fill(0);
   if(t<=0 || t>=1)return out;
   const path=phrasing[card.style??card.actor],slot=card.slot;
   const wind=lead[slot%10],body=transfer[Math.floor(slot/10)];
   const force=clamp(card.fire),calm=clamp(card.poise);
   const amp=radians*(.74+.22*force);
-  const touch=linked.test(card.clip);
   // Each joint follows the preceding one. Delays taper at both ends so
   // every sample rate reaches exactly the same rest pose.
   const span=4*t*(1-t),time=t+(.055*force-.032*calm)*span;
@@ -98,14 +97,15 @@ export function applyReactionGesture(anim,dt,speed){
     o.phraseAge=(o.phraseAge||0)+step;
     phase=o.phraseAge/o.phraseLength;
   }
-  gestureTrack(card,phase,track);
+  const touch=linked.test(card.clip);
+  gestureTrack(card,phase,track,touch);
   const w=smooth(0,1,o.w)*(1-.72*smooth(.9,4.2,speed))*(r?.seated ? .60 : 1);
   const side=o.mir?-w:w;
   const pitch=w*track[0],yaw=side*track[1],roll=side*track[2];
   bend(L,1,pitch*.25,yaw*.21,roll*.23);
   bend(L,2,pitch*.39,yaw*.35,roll*.37);
   bend(L,3,pitch*.36,yaw*.44,roll*.40);
-  if(linked.test(card.clip))return;
+  if(touch)return;
   bend(L,4,-pitch*.29,-yaw*.42,-roll*.35);
   for(let h=0;h<2;h++){
     const b=h?10:6,s=h?-1:1;

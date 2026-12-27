@@ -25,6 +25,9 @@ const SET_ = globalThis.__actset || {};   // 測試時可以從外面調的參�
 // (a,b,c)＝目前的方向向量、(vx,vy,vz)＝上一步的位移；amount＝平順的比重（灌籃手鎖在框上時是 0）。結果寫進 out
 const N3 = new Float64Array(3);
 const bentAngles=[0,0,0,.3,-.3,.6,-.6,.95,-.95,1.35,-1.35,1.8,-1.8];
+// Only the first three elbow candidates on an already bent arm vary.
+const elbowCos=[SW_.map(Math.cos),bentAngles.map(Math.cos)];
+const elbowSin=[SW_.map(Math.sin),bentAngles.map(Math.sin)];
 function armDepth(S,body,fitted,kk,elbowR,upperR,sx,sy,sz,WX,WY,WZ,X,Y,Z,limit){
   let m=depth(S,body,X,Y,Z,elbowR,ARM_);
   for(let i=0;i<3 && m<limit;i++){
@@ -723,13 +726,14 @@ export class Actor {
         const o0=Math.max(0,.03-((bx+vx)*LX+(by+vy)*LY+(bz+vz)*LZ)*g)*2.2+
           Math.max(0,by+vy+.13*kk)*2.6*low;
         let best=m0*14;
-        const angles=cur?bentAngles:SW_;
+        const angles=cur?bentAngles:SW_,cs=elbowCos[cur?1:0],sn=elbowSin[cur?1:0];
         for(let i=0;i<angles.length;i++){
           const a=cur && i<3 ? (i===0?cur:i===1?cur+.16:cur-.16) : angles[i];
           if(soft && Math.abs(a)>.72)continue;
           const cost=Math.abs(a)*.10,shift=Math.abs(a-cur)*.05;
           if(cost+shift>=best)continue;
-          const c=Math.cos(a),n=Math.sin(a),x=vx*c,y=vy*c,z=vz*c,u=cx*n,v=cy*n,w=cz*n;
+          const c=cur && i<3?Math.cos(a):cs[i],n=cur && i<3?Math.sin(a):sn[i];
+          const x=vx*c,y=vy*c,z=vz*c,u=cx*n,v=cy*n,w=cz*n;
           const odd=Math.max(0,.03-((bx+x+u)*LX+(by+y+v)*LY+(bz+z+w)*LZ)*g)*2.2+
             Math.max(0,by+y+v+.13*kk)*2.6*low;
           const bias=Math.max(0,odd-o0);

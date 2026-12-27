@@ -37,6 +37,9 @@ export function createFaceTrack(keys,vectors,dynamic) {
     if(['ck','pf','cr'].includes(key))return 3;
     return 2;
   });
+  // The eyes, brow, mouth and cheeks have four clocks shared by 25 controls.
+  const groups=[[],[],[],[]];
+  for(let i=0;i<keys.length;i++)groups[lanes[i]].push(i);
   const jaw=keys.indexOf('jw'), shift=keys.indexOf('mx'), smirk=keys.indexOf('sm');
   const tongue=keys.indexOf('tg'),brow=keys.indexOf('as');
 
@@ -50,17 +53,20 @@ export function createFaceTrack(keys,vectors,dynamic) {
     const strength=.79+.20*fire;
     const response=.65+.21*poise;
     const lead=leads[card.actor];
-    for(let i=0;i<keys.length;i++){
-      const lane=lanes[i];
+    for(let lane=0;lane<groups.length;lane++){
+      const group=groups[lane];
       const u=t-lane*(.020+.012*poise);
       const cross=smooth(.30+.035*poise,.555,u);
       const attack=smooth(0,.175-.034*fire,u)*(1-cross);
       const release=cross*(1-smooth(.63+.055*poise,.90,u));
-      const k=keys[i];
-      const first=a[i]+(primary?.[k]??0);
-      const second=b[i]+(secondary?.[k]??0);
-      const onset=lead?.[i]?lead[i]*smooth(0,.105,u)*(1-smooth(.22,.42,u)):0;
-      out[i]=clamp(onset+first*attack*strength+second*release*response,-1,1);
+      const rise=smooth(0,.105,u),fall=1-smooth(.22,.42,u);
+      for(let j=0;j<group.length;j++){
+        const i=group[j],k=keys[i];
+        const first=a[i]+(primary?.[k]??0);
+        const second=b[i]+(secondary?.[k]??0);
+        const onset=lead?.[i]?lead[i]*rise*fall:0;
+        out[i]=clamp(onset+first*attack*strength+second*release*response,-1,1);
+      }
     }
     // Keep tongue and jaw in register as the lips close. Side travel
     // must leave space for the mandible to open through a shout.

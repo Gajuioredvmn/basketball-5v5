@@ -886,7 +886,7 @@ export class Body {
   thin(on) {
     const light = this.m3 || this.m1;
     if (on) {
-      this.kept = [this.m0, this.m1, this.m2].find(m => m?.visible) || null;
+      this.kept = this.m0.visible ? this.m0 : this.m1.visible ? this.m1 : this.m2?.visible ? this.m2 : null;
       if (!this.kept) return;
       this.kept.visible = false; light.visible = true;
     } else if (this.kept) { light.visible = false; this.kept.visible = true; this.kept = null; }

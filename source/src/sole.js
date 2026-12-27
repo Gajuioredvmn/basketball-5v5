@@ -23,7 +23,29 @@ function buildSoles(c){
       dst[idx+3]+=t;
     }
   }
-  return points.map(p=>new Float32Array(p));
+  return points.map(p=>uniqueSoleSamples(new Float32Array(p)));
+}
+
+// UV seams duplicate many shoe vertices. Both passes below reduce by
+// min/max, so repeated samples with identical weights and coordinates
+// cannot change the result. Keep order and compare all twelve float words
+// (including signed zero) even when two different samples share a bucket.
+export function uniqueSoleSamples(points){
+  const bits=new Uint32Array(points.buffer,points.byteOffset,points.length);
+  const first=new Uint32Array(512),next=new Uint32Array(points.length/12);
+  let size=0;
+  sample: for(let j=0;j<points.length;j+=12){
+    const hash=(bits[j]^bits[j+4]^bits[j+5]^bits[j+9]^bits[j+10])&511;
+    for(let n=first[hash];n;n=next[n-1]){
+      let k=0;
+      while(k<12 && bits[(n-1)*12+k]===bits[j+k])k++;
+      if(k===12)continue sample;
+    }
+    if(j!==size*12)bits.copyWithin(size*12,j,j+12);
+    next[size]=first[hash];
+    first[hash]=++size;
+  }
+  return points.subarray(0,size*12);
 }
 
 // World height as a linear function of a point in the joint's local frame.
