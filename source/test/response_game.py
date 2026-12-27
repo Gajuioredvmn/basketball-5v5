@@ -61,6 +61,20 @@ CHECK = r"""()=>{
  for(let i=0;i<75;i++)g.stepActor(p,dt);
  const dry=p.A.body.mat.userData.u.uBrowDry.value;
  check(dry.x>.8 && dry.y>.8,'wipe contact '+dry.x+'/'+dry.y);
+ for(const t of g.players)clear(t);
+ S.phase='dead';S.quarter=4;S.clock=9;S.qlen=180;S.score[0]=78;S.score[1]=77;
+ const el=id=>document.getElementById(id);
+ g.faceEvent('score',p,{team:0,three:true,shot:{kind:'jump',finish:'bank'}});
+ g.hud();
+ check(!el('scoreMoment').hidden && el('momentPlay').textContent==='反超' &&
+       el('momentPoints').textContent==='+3' && el('momentTeam').textContent.length>0,'lead change');
+ check(state(p).pending?.key==='finish','finishing reaction');
+ S.phase='live';g.bodyLang(dt);
+ check(!state(p).pending,'stale reaction on restart');
+ S.gameT+=2.2;g.hud();check(el('scoreMoment').hidden,'late banner');
+ S.phase='dead';S.score[1]++;
+ g.faceEvent('ft',q,{team:1,made:true,shot:{kind:'ft'}});g.hud();
+ check(el('momentPlay').textContent==='追平'&&el('momentPoints').textContent==='+1','free throw tie');
  return [n,p.num,q.num,a.num,dry.x,dry.y];
 }"""
 

@@ -79,7 +79,9 @@
 
 球隊連得 5 分時，隊名旁會短暫標出這波得分。罰球算進去，對方得分或換節會重新計算。氣勢影響觀眾和板凳的反應。犯規時，球員依個性、碰撞情境和近期交手紀錄決定是否互相理論，附近隊友能出面勸和。這些反應不改命中率或判罰。
 
-從 `source/` 執行 `node test/response_book.mjs`、`node test/reaction_face.mjs` 與 `node test/reaction_gesture.mjs` 檢查輪替、臉部控制值與骨架軌跡。建置後執行 `ROOT="$(git rev-parse --show-toplevel)" python test/response_game.py` 檢查實際事件串接。
+第四節和延長賽比賽時間剩下原單節長度的四分之一以內，追平、反超或打破平手時，記分板會顯示球隊與這次拿到的分數。一般灌籃、上籃、補籃、勾射得分也會短暫提示。這些提示只在正式計分後顯示。三分球碰過籃框或籃板，就會避開「空心」的轉播用語。
+
+從 `source/` 執行 `node test/response_book.mjs`、`node test/reaction_face.mjs` 與 `node test/reaction_gesture.mjs` 檢查輪替、臉部控制值與骨架軌跡。建置後執行 `ROOT="$(git rev-parse --show-toplevel)" python test/response_game.py` 檢查開球、犯規、得分和罰球等事件。執行 `ROOT="$(git rev-parse --show-toplevel)" python test/reaction_takes.py` 會在動作室逐一播放所有球員的反應，取樣比較關節校正後的動作。
 
 ### 球員比例
 

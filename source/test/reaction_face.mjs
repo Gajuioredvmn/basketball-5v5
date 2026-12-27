@@ -109,6 +109,28 @@ assert(f.respond(card,1,4));
 f.update(1.1,null,null,false);
 assert(!f.ev,'off-camera events must expire');
 
+// Restarting play must fade the current pose, without jumping into the
+// second expression or extending the fade on each subsequent update.
+for(const hz of [30,60,120,240]){
+  const f=model(),ref=model();
+  for(const v of [f,ref]){
+    v.respond(card,1.6);
+    for(let i=0;i<hz*.3;i++)step(v,1/hz);
+  }
+  f.releaseResponse();
+  for(let i=1;i<=Math.ceil(.15*hz);i++){
+    f.releaseResponse();step(f,1/hz);step(ref,1/hz);
+    if(i>=.15*hz)break;
+    const t=i/(.15*hz),fade=t*t*(3-2*t);
+    for(let j=0;j<KEYS.length;j++){
+      const expect=ref.overlay[j]*(1-fade)+f.v[j]*fade;
+      assert(Math.abs(f.overlay[j]-expect)<1e-6,KEYS[j]+' skipped ahead at '+hz+' Hz');
+    }
+  }
+  step(f,1/hz);
+  assert(!f.ev,'restart must release within 150 ms');
+}
+
 // Returning to a phoneme should not layer a raised lip or hold a shout.
 const a=model(),b=model();
 a.respond(card,1);
