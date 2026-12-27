@@ -201,8 +201,8 @@ function stepBall(dt) {
           giveBall(t,'pass');return;
         }
         // 手沒對準、球卻從懷裡穿過去：球離胸口最近的那一刻算用身體抱住（不然球會直接穿過人飛出界）
-        if(near>(ps.nearC??9) && ps.nearC<.5 && canAct(t) && ps.t>.08){giveBall(t,'pass');return}
-        ps.nearC=near;
+        if(near>Math.max((ps.nearC??9)+.04,.36) && ps.nearC<.5 && canAct(t) && ps.t>ps.T-dt){giveBall(t,'pass');return}
+        ps.nearC=Math.min(near,ps.nearC??9);
         if(ps.t>ps.T)for(const o of teams[ps.from.team]){
           if(o!==t && o!==ps.from && chest(o).distanceTo(ball.pos)<.6 && palmGap(o)<.05){
             giveBall(o,'pass');return;

@@ -31,11 +31,22 @@ export function receiveHands(A,upper,s,c,ball,pass,dt){
   let lx=c,lz=-s,cup=.18;
   if(meet>0){
     const v=ball.vel;
-    const B=receivePoint(pair.aim??={},ball.pos,v,Math.max(0,left-.012),dt);
+    // Leave at most half a sample for a rising bounce. A fixed lead
+    // at high refresh rates puts the pocket behind the ball on a turn.
+    const lead=pass.bounce ? Math.min(.007,.5*dt) : .012;
+    const B=receivePoint(pair.aim??={},ball.pos,v,Math.max(0,left-lead),dt);
     const l=Math.hypot(v.x,v.z)||1,fx=-v.x/l,fz=-v.z/l;
     // Across a cut the hands stay on their respective sides of the chest.
-    // Project only part of the incoming yaw onto the shoulder line.
     const along=fx*s+fz*c,side=fx*c-fz*s;
+    if(pass.bounce && along>.76 && left<.21 && left>0 && pair.take>.025){
+      // A decelerating cutter can reach the lead point before the ball.
+      // Meet it on the rising path, clear of the chest and both knees.
+      const depth=(B.x-P[upper])*s+(B.z-P[upper+2])*c;
+      const earlier=smooth(.21,.1,left)*smooth(.76,.95,along)*smooth(.025,.052,pair.take)*
+        smooth(.165,.012,depth/k)*Math.min(.051,Math.max(0,.29*k-depth)/(along*l));
+      if(earlier>0)receivePoint(B,ball.pos,v,Math.max(0,left-lead-earlier),dt);
+    }
+    // Project only part of the incoming yaw onto the shoulder line.
     const yaw=meet*side*(.42+.32*along),sn=Math.sin(yaw),cs=Math.cos(yaw);
     lx=c*cs-s*sn;lz=-s*cs-c*sn;
     x+=meet*clamp(B.x+.022*fx-x,-.43,.43);
@@ -43,13 +54,34 @@ export function receiveHands(A,upper,s,c,ball,pass,dt){
     y=lerp(y,clamp(B.y,.68*k,2.16*k),meet);
     cup=lerp(cup,.10+.29*smooth(1.35,.88,y/k),meet);
   }
+  // The wrist limits and thigh clearance can fan the hands out on a
+  // low pickup. Use the previous solved pose to close the forearms
+  // before the ball arrives. Never widen the swept catch radius.
+  const close=pass?.bounce && A.body.c?.build?.parts ? smooth(.23,.078,left) : 0;
   const open=lerp(.16*k,BALL_R+.012,meet),front=lerp(.72,.18,meet);
+  let pocket=open,flex=0;
+  if(close){
+    const q=pair.probe??=new Float32Array(3);
+    A.palm(0,q);
+    const a=q[0]*lx+q[2]*lz;
+    A.palm(1,q);
+    const spread=(a-q[0]*lx-q[2]*lz)*.5;
+    const prev=pair.take||0;
+    const target=clamp(prev+.72*(spread-open),0,.054);
+    pair.take=lerp(prev,target,1-Math.exp(-dt*36));
+    pocket-=close*pair.take;
+    flex=close*smooth(.035,.054,pair.take);
+  }else pair.take=0;
   pair.low=pass?smooth(1.28,.97,y/k)*smooth(.39,.14,left):0;
+  // Bring the shoulder within reach on knee-high bounces. The leg
+  // solver keeps the feet planted and still enforces its hip floor.
+  if(close)pair.low*=1+.3*close*smooth(1.04,.86,y/k);
   for(let h=0;h<2;h++){
     const g=h?-1:1,t=pair[h];
     const nx=-lz*front-g*lx,nz=lx*front-g*lz;
     const d=1/Math.sqrt(1+front*front+cup*cup);
-    t.x=x+g*lx*open;t.y=y-BALL_R*cup;t.z=z+g*lz*open;
+    t.x=x+g*lx*pocket;t.y=y-BALL_R*cup;t.z=z+g*lz*pocket;
+    t.flex=flex;
     t.w=w;t.hl=hl;t.meet=meet;t.n[0]=nx*d;t.n[1]=cup*d;t.n[2]=nz*d;
   }
   return pair;
@@ -63,7 +95,7 @@ export function meetPass(pass,actor,ball,dt){
   const palm=pass.probe??=new Float64Array(3);
   const continuous=pass.sampleAt!=null && Math.abs(pass.t-pass.sampleAt-dt)<.00001;
   pass.sampleAt=pass.t;
-  let first=2,x=0,y=0,z=0;
+  let first=2,x=0,y=0,z=0,hand,rx,ry,rz;
   for(let h=0;h<2;h++){
     actor.palm(h,palm);
     const j=h*3,X=ball.x-palm[0],Y=ball.y-palm[1],Z=ball.z-palm[2];
@@ -79,10 +111,68 @@ export function meetPass(pass,actor,ball,dt){
     }
     const dx=a+f*u,dy=b+f*v,dz=c+f*w;
     if(f<first && dx*dx+dy*dy+dz*dz<=limit*limit){
-      first=f;x=palm[0]+dx;y=palm[1]+dy;z=palm[2]+dz;
+      first=f;hand=h;x=palm[0]+dx;y=palm[1]+dy;z=palm[2]+dz;
+      rx=-f*u;ry=-f*v;rz=-f*w;
     }
   }
   if(first>1)return false;
   ball.x=x;ball.y=y;ball.z=z;
+  // Only after a confirmed bounce catch, resolve the pad that intercepted
+  // the pass. The palm sphere alone misses the extended fingertips.
+  if(pass.bounced && dt>0 && actor.an?.receiveDrop>.045 && !actor.an.air && !actor.an.act && actor.body.c.build?.parts){
+    const d=actor.handContact(hand,palm,null,ball);
+    if(d>BALL_R+.002 && d<BALL_R+.052){
+      // The swept palm has secured the pass, but a cupped hand can
+      // leave a gap on that very frame. Seat the ball on the nearest
+      // pad without extending the catch radius or changing a free pass.
+      const k=Math.min(.026,1.52*dt,d-BALL_R-.001)/d;
+      const u=palm[0],v=palm[1],w=palm[2];
+      const a=x-k*u,b=y-k*v,c=z-k*w;
+      actor.palm(hand,palm);
+      if(Math.hypot(a-palm[0],b-palm[1],c-palm[2])<=limit){
+        ball.x=a;ball.y=b;ball.z=c;
+        // If the pad is still short after the bounded settle, let the
+        // receiving arm give. Never draw a free pass into the catch.
+        const m=1-k,gap=d*m;
+        if(gap>BALL_R+.003 && actor.cupCatch &&
+           actor.handContact(hand^1,palm,null,ball)>gap &&
+           actor.cupCatch(hand,ball,dt,gap,u*m,v*m,w*m,limit))actor.body.skin();
+      }
+    }else if(d>0 && d<BALL_R-.002){
+      const push=Math.min(.038,dt*3,BALL_R-.002-d)/d;
+      const dx=x+palm[0]*push,dy=y+palm[1]*push,dz=z+palm[2]*push;
+      actor.palm(hand,palm);
+      const a=dx-palm[0],b=dy-palm[1],c=dz-palm[2];
+      const g=Math.min(1,limit/(Math.hypot(a,b,c)||1));
+      ball.x=palm[0]+a*g;ball.y=palm[1]+b*g;ball.z=palm[2]+c*g;
+      if(actor.handContact(hand,palm,null,ball)<d){
+        ball.x=x;ball.y=y;ball.z=z;
+      }
+      if(d<BALL_R-.014 && actor.clearLayupHand?.(hand,palm,ball,null,dt))actor.body.skin();
+    }
+  }else if(!pass.bounce && !pass.bounced && dt>0 && actor.clearCatch &&
+           !actor.an.air && !actor.an.act && actor.body.c.build?.parts){
+    // Fingers can meet a high pass before the palm sphere. For an
+    // already secured ball, move the contact time back along this
+    // sample only. Do not move through the other hand or widen the
+    // catch radius, even on a lateral cut.
+    if(continuous && actor.handContact){
+      const d=actor.handContact(hand,palm,null,ball);
+      if(d<BALL_R-.009 && rx*palm[0]+ry*palm[1]+rz*palm[2]>0){
+        actor.palm(hand,palm);
+        const room=limit-Math.hypot(x-palm[0],y-palm[1],z-palm[2]);
+        const travel=Math.hypot(rx,ry,rz);
+        const step=Math.min(room-.0001,travel,BALL_R-d-.001,3*dt);
+        if(step>.001 && actor.handContact(hand^1,palm,null,ball)>=BALL_R+step){
+          const t=step/travel;
+          ball.x+=rx*t;ball.y+=ry*t;ball.z+=rz*t;
+          if(actor.handContact(hand,palm,null,ball)<=d){
+            ball.x=x;ball.y=y;ball.z=z;
+          }
+        }
+      }
+    }
+    actor.clearCatch(ball,dt);
+  }
   return true;
 }

@@ -3,6 +3,7 @@
 import {G,RIM_R,RIM_H,BALL_R,BASKET_X,BOARD_X,BOARD_BOTTOM,BOARD_H,BOARD_W,HX} from './const.js';
 export const SHOT_STEP=1/480;
 const tube=BALL_R+.009,plane=BOARD_X-BALL_R;
+const rimRestitution=.55,rimDrag=.9;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
 export function meterRange(q){
@@ -41,7 +42,7 @@ export function hoopImpact(p,v,s,f,skipRim=false){
   if(!skipRim && Math.abs(p.y-RIM_H)<tube && x*x+z*z<(RIM_R+tube)**2){
     const d=Math.sqrt(x*x+z*z);
     if(d>1e-5){
-      const hit=bounce(p,v,cx+x/d*RIM_R,RIM_H,z/d*RIM_R,tube,.55,.9,s);
+      const hit=bounce(p,v,cx+x/d*RIM_R,RIM_H,z/d*RIM_R,tube,rimRestitution,rimDrag,s);
       if(hit){
         f.rimSpeed=hit;
         if(!f.rims){f.firstX=x/d;f.firstZ=z/d}
@@ -79,7 +80,7 @@ export function traceShot(from,velocity,s){
     v.y-=G*h;p.x+=v.x*h;p.y+=v.y*h;p.z+=v.z*h;
     hoopImpact(p,v,s,f);
     if(through(p,v.y,prev,s)){f.made=true;f.time=(i+1)*h;break}
-    if(p.y<RIM_H-.5 && v.y<0)break;
+    if(p.y<RIM_H-.5 && v.y<0){f.exit=(i+1)*h;break}
   }
   return f;
 }
@@ -89,6 +90,62 @@ export function shotFinish(f){
   if(f.rims>1)return 'rattle';
   if(f.rims)return f.peak<1.65?'graze':'bounce';
   return 'clean';
+}
+
+// Work backwards from a possible second contact. In the shooter's frame
+// the first hit is on the near (-1) or far (+1) lip. Adjust its normal
+// over four iterations, then check the launch with the real integrator.
+// No path or target is retained by the ball after release.
+function reboundLaunch(from,d,ux,uz,height,lip,side,high,make){
+  const vy=Math.sqrt(2*G*(height-from.y));
+  const radius=high ? (make ? .018+.13*Math.sqrt(Math.abs(side)) : .25+.05*Math.abs(side)) : 0;
+  const angle=side*(high ? Math.PI : .27);
+  let c=Math.cos(angle),s=Math.sin(angle);
+  const along=radius*c,across=radius*s;
+  // More horizontal speed leaves a smaller window at the second lip.
+  const deep=clamp((d-8)/4,0,1);
+  const target=make ? (lip>0 ? .024-.006*deep+(.005-.003*deep)*side :
+    .028-.0015*deep+(.003-.0025*deep)*side) : .05+.008*side;
+  let nx=high ? -.38 : lip>0 ? -.88 : .46;
+  if(high){c=1;s=0}
+  for(let i=0;i<=4;i++){
+    const ny=Math.sqrt(1-nx*nx),y=ny*tube,x=lip*RIM_R+nx*tube;
+    // Snap the contact time to the live solver grid and solve for the
+    // release speed. A micron inside the tube avoids a tangent roundoff.
+    const t=SHOT_STEP*Math.round((vy+Math.sqrt(2*G*(height-RIM_H-y)))/(G*SHOT_STEP));
+    const up=(RIM_H+y-from.y-1e-6)/t+G*(t+SHOT_STEP)*.5;
+    if(i===4){
+      const forward=(d+x*c)/t,lateral=x*s/t;
+      return {x:ux*forward-uz*lateral,y:up,z:uz*forward+ux*lateral};
+    }
+    const radial=(d*c+x)/t;
+    const normal=(G*t-up)*ny-radial*nx;
+    const impulse=(1+rimRestitution)*normal;
+    const rise=rimDrag*(up-G*t+impulse*ny);
+    if(!high){
+      // Low skip across a chord. Solve the horizontal intersection
+      // with the far inside lip, then steer the height there. A few
+      // centimetres decide whether the second tap goes in or kicks out.
+      const vx=rimDrag*(radial+impulse*nx),vz=rimDrag*d*s/t;
+      const speed2=vx*vx+vz*vz,inner=RIM_R-tube+.005;
+      const disc=speed2*inner*inner-x*x*vz*vz;
+      if(disc<=0)return null;
+      const dt=(-x*vx+Math.sqrt(disc))/speed2;
+      const atLip=y+dt*(rise-G*(dt+SHOT_STEP)*.5);
+      nx=clamp(nx+clamp((target-atLip)*(lip>0 ? .72 : -1.8),-.08,.08),-.98,.75);
+      continue;
+    }
+    // Higher rebound. Aim the second free parabola just inside or
+    // outside the opening, allowing a second contact at another angle.
+    const flight=(rise+Math.sqrt(rise*rise+2*G*y))/G;
+    // Remove the incoming tangential drift. The remaining impulse must
+    // be radial, so this also determines the azimuth of the first hit.
+    const reach=rimDrag*flight,drift=reach/t;
+    const a=along-d*drift;
+    const slope=clamp(across/(a || 1e-6),-.24,.24);
+    c=1/Math.sqrt(1+slope*slope);s=c*slope;
+    nx=clamp((a/c-x*(1+drift))/(reach*impulse),-.68,.15);
+  }
 }
 
 // Signed timing error is measured in half-widths of the actual green zone.
@@ -103,15 +160,37 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
   const r=random(),side=random()*2-1;
   const error=reading?.offset??(random()-.5)*3.5,off=Math.abs(error);
   const bankable=!ft && front>.32 && d<5.45 && Math.abs(uz)>.29 && Math.abs(uz)<.91;
-  const bank=bankable && (lay ? r<(soft ? .84 : .64) : (!reading || off>.55 && off<1) && r<.31);
+  const bank=bankable && (lay ? r<(soft ? .72 : .51) : (!reading || off>.55 && off<1) && r<.31);
   // On a made green release sample the entry point, not a finish type.
   // Keep the same two random draws as the unmetered shot. More range
   // leaves slightly more depth variation even with impeccable timing.
   const green=reading && off<=1+1e-10;
   const depth=green ? error*1.23+(2*r-1)*(1.06+.11*clamp((d-3)/5,0,1)) : 0;
-  const clean=!reading && r<(lay ? .72 : .56);
+  const clean=!reading && r<(lay ? .68 : .49);
   const long=error>=0;
-  const desired=!make?'miss':bank?'bank':green?'entry':clean?'clean':r>.9?'rattle':'rim';
+  const desired=!make?'miss':bank?'bank':green?'entry':clean?'clean':'rim';
+  // Keep centre releases clean unless the sampled depth actually reaches
+  // a lip. An early release must still touch the near side first.
+  const edge=green ? Math.abs(depth)>1 && depth*error>=0 : !clean;
+  const kick=make ? !bank && edge && (green ? Math.abs(side)<.5 : r>.74) :
+    r>.81 && (!reading || off<2.3);
+  function tryRebound(high,spread){
+    const lip=(error || depth)>=0 ? 1 : -1;
+    const height=Math.max(RIM_H,from.y)+arc*(.95+.09*r);
+    const v=reboundLaunch(from,d,ux,uz,height,lip,spread,high,make);
+    if(v){
+      const f=traceShot(from,v,s);
+      if(f.made===make && !f.boards && (make ? f.time<2.8 : f.rims>1 && f.exit<2.8) &&
+        (f.firstX*ux+f.firstZ*uz)*lip>0)return v;
+    }
+    return null;
+  }
+  const inRange=d>.8 && d<15;
+  if(kick && inRange){
+    const high=make ? (green ? Math.abs(side)<.14 : r>.93) : r>.96;
+    const v=tryRebound(high,green && make ? side/(high ? .14 : .5) : side);
+    if(v)return v;
+  }
   let best=null,penalty=Infinity;
   for(let i=0;i<16;i++){
     const glass=make && bank && i<6;
@@ -162,7 +241,11 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
       velocity={x:s*vx,y:(RIM_H-from.y+G*(a*a*.5+.92*a*b+b*b*.5))/time+G*SHOT_STEP*.5,z:z/time};
     }else velocity={x:x/T,y:vy+G*SHOT_STEP*.5,z:z/T};
     const f=traceShot(from,velocity,s);
-    if(f.made!==make)continue;
+    // Do not select a wedged ball or let a contest advance before the
+    // shot has resolved. A miss must actually fall away in the trace.
+    if(f.made!==make || !(make ? f.time<2.9 : f.exit<2.9))continue;
+    const contact=f.firstX*ux+f.firstZ*uz;
+    if(reading && f.rims && contact*error<0)continue;
     // A straight, well timed shot should not need a kick off the glass
     // or a long roll. Retry a shallower launch error in those cases.
     if(desired==='entry'){
@@ -170,15 +253,15 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
       best??=velocity;
       continue;
     }
-    const contact=f.firstX*ux+f.firstZ*uz;
-    const wrong=f.rims && (long?contact<-.15:contact>.15);
     let cost=desired==='bank'?+!f.boards:desired==='clean'?+(f.boards+f.rims>0):
-      desired==='miss'?+(f.rims+f.boards===0):desired==='rattle'?+(f.rims<2):+(f.rims!==1);
-    if(reading && off>1 && wrong)cost+=2;
+      desired==='miss'?+(f.rims+f.boards===0):+(f.rims!==1);
     if(cost===1 && f.rims>1 && desired==='rim')cost=.5;
     if(f.made && f.time>T+.72)cost+=2;
     if(cost<penalty){best=velocity;penalty=cost}
     if(cost===0)break;
   }
+  // Deep shots can miss all the narrow single-contact windows. Keep
+  // the meter direction on a successful off-green release if possible.
+  if(make && reading && off>1 && penalty>0 && inRange)return tryRebound(false,0) || best;
   return best;
 }

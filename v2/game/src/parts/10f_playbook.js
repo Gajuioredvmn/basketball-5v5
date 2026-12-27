@@ -102,8 +102,8 @@ function calTurn(p, how) { const D = S.calD, M = S.calP; if (D && D.p.team !== p
 // 看一輪，回傳最值得的選擇
 function bestChoice(p, d, cd, three, who) {
   const pt = three ? 3 : 2, out = { k: null, v: 0, q: null };
-  if (d < 8.8 && p.holdT > 0.16) { const near = d < 2.3, v = shotProb(p, d, near ? contest(p)[1] : roomAtRelease(p), three, near ? 'layup' : 'jump') * (near ? 2 : pt); if (v > out.v) { out.v = v; out.k = 'shoot'; } }
-  for (const q of who) { if (!q || q === p || airborne(q) || q.action || !inFront(q.team, q.pos.x) || !laneClear(p, q)) continue; const v = passWorth(p, q); if (v > out.v + 0.02) { out.v = v; out.k = 'pass'; out.q = q; } }
+  if (d < 8.8 && p.holdT > 0.16) { const near = d < 2.3, rd = near ? null : midrangeRead(p, ...nearestOpp(p), d, basketX(p.team)), v = shotProb(p, d, near ? contest(p)[1] : roomAtRelease(p), three, near ? 'layup' : 'jump') * (near ? 2 : pt) + (rd === 'fade' ? (cd < 1.4 ? 0.12 : -0.06) : 0); if (v > out.v) { out.v = v; out.k = 'shoot'; } }
+  for (const q of who) { if (!q || q === p || airborne(q) || q.action || (q.pos.x + q.vel.x * 0.45) * S.attack[q.team] < 0.5) continue; const direct = laneClear(p, q); if (!direct && !canFeed(p, q)) continue; const v = direct ? passWorth(p, q) : mateChance(p, q) - 0.16; if (v > out.v + 0.02) { out.v = v; out.k = 'pass'; out.q = q; } }
   return out;
 }
 // 沒在跑戰術時也用同一套算法：每個選擇值幾分，跟「再等一下」比。時間越少，標準越低

@@ -146,8 +146,12 @@ function responseStep(p,dt,free){
     if(c.clip==='gAnd1')return !!S.next?.ft || !!S.ft;
     if(c.clip==='gMadClap'||c.clip==='aInsist'||c.clip==='aThrow')return !!cue.to || r.heat>.65;
     return true;
-  });
+  },rally.replies);
   if(!performResponse(p,card))return false;
+  // Record only on-court event responses that actually started. Keep
+  // idle poses, the bench and film-room previews out of this history.
+  rally.replies.push(card.slot);
+  if(rally.replies.length>10)rally.replies.shift();
   if(cue.key==='finish' && p.emo?.kind==='sig')r.signatureNext=true;
   if(cue.key==='finish'||cue.key==='assist'||cue.key==='rally')p.emo=null;
   if(!exchange && cue.to && cue.to!==p)p.lookQ={q:cue.to,t:1.12,response:true};

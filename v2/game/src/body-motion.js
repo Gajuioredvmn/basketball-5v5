@@ -1,3 +1,4 @@
+import {rangeDrive} from './shot-form.js';
 import {len2,len3} from './skel.js';
 // Constraints in the player's anatomical frame, in metres and radians.
 // Soft zones are tuned for the court rig. Keep the mocap inside each zone.
@@ -395,7 +396,10 @@ function settleLanding(anim,dt){
     }
     if(choice>=0){
       l.foot=choice;
-      l.hold=.152-.046*len2(l.x,l.z);
+      // A fadeaway lands on the lead foot before the trailing one.
+      // The decrement below accounts for the *preceding* interval.
+      // Start its support clock on this contact, even at 30 Hz.
+      l.hold=anim.act?.fadeAway ? .15+dt : .152-.046*len2(l.x,l.z);
     }
   }
   if(l.foot<0)return;
@@ -652,6 +656,44 @@ function carryTurn(anim,dt){
   return flow.twist;
 }
 
+// Rotate about the court axis across the shot, even when the feet point
+// slightly sideways. Read the current hip-to-neck line before FK so a
+// runner entering the clip bent forward can still get behind his hips.
+function fadePose(b,A,f){
+  const {off,rel,land}=A.ev, {x,z,lean}=A.fadeAway;
+  const start=Math.max(A.from,off-5.5);
+  if(f<=start || f>=land)return;
+  const load=smooth(start,rel,f)*(1-smooth(rel+(land-rel)*.16,land,f));
+  const {L,c}=b;
+  let forward=0,rise=0;
+  for(let i=0;i<4;i++){
+    const j=3*(i+1);
+    if(i===0){for(let k=0;k<4;k++)t[k]=L[k];}
+    else qmul(t,0,t,0,L,4*i);
+    qrot(t,4,t,0,c.off[j],c.off[j+1],c.off[j+2]);
+    forward+=t[4]*x+t[6]*z; rise+=t[5];
+  }
+  const pitch=load*clamp(lean+.78*Math.atan2(forward,rise),.12,.48);
+  // Counter-rotate through a parent frame. This keeps each local bone
+  // length, the two-hand grip and the release direction intact.
+  function counter(parent,j,angle){
+    qaxis(t,8,-z,0,x,-angle);
+    qmul(t,8,t,8,parent,0);
+    qinvmul(t,8,parent,0,t,8);
+    qmul(L,j*4,t,8,L,j*4);
+  }
+  counter(t,B.Neck,pitch*.75);
+  counter(t,B.LShoulder,pitch*.91);
+  counter(t,B.RShoulder,pitch*.91);
+  // Keep the loaded feet under the body until toe-off. Swing the
+  // shooting-side foot farther forward, then recover before contact.
+  const lift=smooth(off-.9,Math.max(rel,off+4),f)*(1-smooth(rel+1,land,f));
+  counter(L,B.LUpLeg,pitch-lift*(A.mir ? .30 : .21));
+  counter(L,B.RUpLeg,pitch-lift*(A.mir ? .21 : .30));
+  qaxis(t,8,-z,0,x,pitch);
+  qmul(L,0,t,8,L,0);
+}
+
 // During a change of direction the centre of mass leads the next step.
 // Filter the load in court coordinates so a turn does not flip its sign.
 // The leg IK is evaluated after this offset and retains the planted feet.
@@ -692,21 +734,38 @@ export function shiftWeight(anim,dt) {
     b.root[1]+=l.rise*l.tail*anim.k;
     landingFold=(.064*l.fold-1.25*l.rise)*l.tail;
   }
-  if(act?.fadeAway){
+  let shotFold=0;
+  if(act?.rangeForm && anim.f<act.ev.rel){
+    const load=rangeDrive(act,anim.f);
+    b.root[1]-=.061*load*anim.k;
+    b.root[0]-=Math.sin(root.yaw)*.026*load*anim.k;
+    b.root[2]-=Math.cos(root.yaw)*.026*load*anim.k;
+    shotFold=.125*load+.046*act.rangeForm.power*smooth(act.from,act.ev.off,anim.f)*(1-smooth(act.ev.off,act.ev.rel,anim.f));
+  }
+  if(act?.rangeForm && anim.f>act.ev.off && anim.f<act.ev.land){
+    // A long one-motion jumper swings the feet underneath the hips
+    // as the arms go up. Release the extra swing before floor IK.
     const {off,rel,land}=act.ev;
-    if(off<rel && rel<land){
-      const lean=.126*smooth(off-4,rel,anim.f)*(1-smooth(rel,land,anim.f));
-      x-=Math.sin(root.yaw)*lean;
-      z-=Math.cos(root.yaw)*lean;
+    const sweep=act.rangeForm.power*smooth(off,rel+1,anim.f)*(1-smooth(rel+1,land,anim.f));
+    const {L}=b;
+    const x=-Math.cos(root.yaw),z=Math.sin(root.yaw);
+    for(let h=0;h<2;h++){
+      const j=4*(h ? B.RUpLeg : B.LUpLeg);
+      const lead=act.mir ? !h : h;
+      qaxis(t,0,x,0,z,sweep*(lead ? .18 : .12));
+      qmul(t,0,t,0,L,0);
+      qinvmul(t,0,L,0,t,0);
+      qmul(L,j,t,0,L,j);
     }
   }
+  if(act?.fadeAway)fadePose(b,act,anim.f);
   // When the hips brake, the upper ribs carry on briefly over the
   // supporting foot. A double check can compress the ribs even when
   // the two pushes cancel. Keep these offsets out of the foot solver.
   const {carryX,carryZ}=anim.load;
   const carry=.067*(Math.abs(carryX)+Math.abs(carryZ));
   const brace=.056*(hit?.shoulders||0);
-  const ribsLoad=carry+brace+.055*receive+Math.abs(landingFold);
+  const ribsLoad=carry+brace+.055*receive+Math.abs(landingFold)+shotFold;
   if(Math.abs(x)+Math.abs(z)+q[2]+Math.abs(twist)+Math.abs(hit?.twist||0)+ribsLoad<.00005)return;
   const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
   b.root[0]+=.22*x*anim.k;b.root[2]+=.22*z*anim.k;
@@ -715,7 +774,7 @@ export function shiftWeight(anim,dt) {
   // Keep yielding along the incoming line as the hips square to the rim.
   const side=receive ? receive*(reaction.catchX*cs-reaction.catchZ*sn) : 0;
   const depth=receive ? receive*(reaction.catchZ*cs+reaction.catchX*sn) : 0;
-  const fold=brace+landingFold+.067*(carryZ*cs+carryX*sn)+.055*depth;
+  const fold=brace+shotFold+landingFold+.067*(carryZ*cs+carryX*sn)+.055*depth;
   const bank=.067*(carryZ*sn-carryX*cs)-.042*side;
   const turn=clamp(.073*(hx*cs-hz*sn)+(hit?.twist||0)-.05*side,-.155,.155);
   for(let j=1;j<=3;j++){

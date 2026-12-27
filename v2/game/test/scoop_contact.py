@@ -57,6 +57,11 @@ async def main():
 def verify(report):
     rows=report['rows']
     sid=report['sid']
+    # A supported ball still needs a visible pull-back and second lift.
+    # Measure against the chest so the jump cannot supply either motion.
+    y=[v['body'][1] for v in rows]
+    low=y.index(min(y))
+    assert max(y[:low+1])-y[low]>.25 and y[-1]-y[low]>.28,(sid,y)
     changes=0
     for v in rows:
         grip=v['support'][v['hand']]

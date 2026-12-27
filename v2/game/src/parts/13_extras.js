@@ -175,7 +175,7 @@ function selectModel(index){
   document.body.classList.add('posing');
   if(p.A.bl.on)p.A.drop();
   amb(p,null);
-  p.A.an.ov=null;p.action=null;p.A.seat=null;p.A.fold=null;
+  p.A.an.ov=null;p.action=null;clearBenchPose(p);
   p.A.body.cloth?.reset();p.A.setMode('free');
   setPos(p,0,1.1,0);
   $('posePlayer').value=index;

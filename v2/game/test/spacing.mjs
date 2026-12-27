@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 
+const plays = readFileSync(new URL('../src/parts/10c_plays.js', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../src/parts/10d_spacing.js', import.meta.url), 'utf8');
 const hyp = Math.hypot;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
@@ -18,12 +19,12 @@ const teams = [0,1].map(team => Array.from({length:5}, (_,idx) => ({
 })));
 const S = {phase:'live',fc:true,screen:[],defense:['man','man']};
 const ball = {};
-const {yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety} = runInNewContext(source+'\n;({yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety})', {
+const {helpWanted,yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety} = runInNewContext(plays+'\n'+source+'\n;({helpWanted,yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety})', {
   teams, S, ball, basketX, distB, hyp, smooth, clamp, HZ:7.62,
   lerp:(a,b,t)=>a+(b-a)*t, toWorld:(t,u,z)=>({x:basketX(t)-(t?-1:1)*u,z}),
   guardOf:p=>S.dmap && p.team===1?teams[0][S.dmap.indexOf(p.idx)]:teams[1-p.team][p.idx],
   manOf:p=>teams[1-p.team][S.dmap && p.team===0?S.dmap[p.idx]:p.idx],
-  solid:()=>true, downed:p=>p.down,
+  solid:()=>true, downed:p=>p.down, bookOn:()=>false, bookOf:()=>null, fresh:()=>true,
   isUser:p=>p.user, isThreeSpot:(x,z,t)=>hyp(x-basketX(t),z)>=7.24
 });
 
@@ -135,6 +136,32 @@ for (const team of [0,1]) {
   S.defense[1-team]='man';
   place(h,8,0);
   assert.equal(helpAssignment(h),null);
+
+  // Recover to the shooter after a stopped drive. A short hesitation
+  // must not cancel the rotation or recruit a second helper.
+  place(h,3.8,0,3);
+  place(def[0],2.6,0);
+  S.gameT=8;
+  assert(helpWanted(h));
+  place(h,3.6,0,0);
+  S.gameT+=.07;
+  assert(helpWanted(h));
+  S.gameT+=.15;
+  assert(!helpWanted(h),'Recovered primary should release help on a stop');
+  assert(!S.helpNeed);
+  place(h,3.6,0,3);
+  assert(helpWanted(h));
+  place(h,3.4,0,.1);
+  place(def[0],4.1,0);
+  S.gameT+=.22;
+  assert(helpWanted(h),'Helper left before the primary recovered');
+  def[0].down=true;
+  assert(helpWanted(h));
+  assert(S.helpNeed);
+  place(h,2.2,0);
+  place(def[0],1.5,0);
+  assert(helpWanted(h));
+  assert(S.helpNeed);
 
   // Play back the midcourt crossing on either wing, before and after
   // crossing half court. The guard heads to the same matchup sooner.

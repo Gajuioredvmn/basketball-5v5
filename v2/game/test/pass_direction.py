@@ -3,7 +3,7 @@ import asyncio
 from passing import START
 from play import G
 
-SHOT = r"""([angle,d,hz,idx,mark])=>{
+SHOT = r"""([angle,d,hz,idx,mark,finish])=>{
  const g=__g,S=g.S,b=g.ball,dt=1/hz;
  if(g.CIN.p){g.CIN.skip=true;g.cineStep(dt)}
  Object.assign(S,{phase:'live',mode:'game',poss:0,fc:false,shotClock:22,clock:145,
@@ -31,11 +31,20 @@ SHOT = r"""([angle,d,hz,idx,mark])=>{
  if(p.vel.z<2.4)throw Error('not in stride '+[idx,angle,p.vel.z,an.sim.vz,an.goal.vz,an.act?.name]);
  const x=p.pos.x+Math.sin(angle*Math.PI/180)*d,z=p.pos.z+Math.cos(angle*Math.PI/180)*d;
  g.setPos(q,x,z,Math.PI);q.scripted={x,z};
- if(mark){
+ if(mark===1 || mark===2){
    const guard=g.teams[1][0];
    g.setPos(guard,p.pos.x*.45+x*.55,p.pos.z*.45+z*.55,0);
    for(const i of [27,39])guard.A.body.P.set([guard.pos.x,mark===1?1.9:.85,guard.pos.z],i);
  }
+ // A near chest-high obstacle invites an outside hook. Raised
+ // hands with a rolling receiver leave a pocket near the floor.
+ if(mark===3 || mark===4 || mark===6){
+   const guard=g.teams[1][0];
+   g.setPos(guard,p.pos.x+(x-p.pos.x)*1.65/d,p.pos.z+(z-p.pos.z)*1.65/d,0);
+   for(const k of [27,39])guard.A.body.P.set([guard.pos.x,mark===3?1.22:1.98,guard.pos.z],k);
+ }
+ if(mark===4){q.vel.set(1.9,0,1.3);q.cutting=.8}
+ if(mark===5)A.receiveT=.16;
  if(S.phase!=='live')throw Error(S.phase);
  g.doPass(p,q);
  const frames=[];
@@ -59,6 +68,20 @@ SHOT = r"""([angle,d,hz,idx,mark])=>{
      if(b.pass.to!==q || !A.body.P.every(Number.isFinite))throw Error('pass or pose');
      const hands=m.hands.map(h=>[+h.grip.toFixed(2),err(h.pos,h.arm),
        Math.round(Math.hypot(...h.pos.map((x,i)=>x-m.ball[i]))*100)]);
+     if(finish){
+       const hand=A.passFinish?.hand,style=b.pass.kind;
+       const measure=h=>{
+         const D=A.body.D,j=4*(9+h*4),s=h?-1:1,v=[],f=A.body.fp[h];
+         A.palm(h,v);
+         const axisY=s*2*(D[j]*D[j+1]+D[j+2]*D[j+3]);
+         const gap=Math.hypot(v[0]-A.bl.x,v[1]-A.bl.y,v[2]-A.bl.z);
+         return {axisY,gap,side:v[0]*Math.cos(line)-v[2]*Math.sin(line),
+           y:v[1],index:f[4],little:f[7],elbow:A.body.P[j/4*3-2]};
+       };
+       const at=[measure(0),measure(1)];
+       for(let k=0;k<Math.round(hz*.083);k++)g.tick(1,dt);
+       return {angle,hz,style,hand,at,follow:[measure(0),measure(1)]};
+     }
      return {angle,hz,idx,style:p.passKind,frame:i,height:+m.ball[1].toFixed(2),
        push:err(m.ball,a.ball),hands};
    }
@@ -85,6 +108,28 @@ async def main():
         assert all(h[0]>.8 and h[2]<20 for h in rows[11]['hands']), rows[11]
         for r in rows[14:16]:
             assert r['style']=='behind' and any(h[0]>.8 and h[2]<20 for h in r['hands']), r
+        # Sample the displayed palm axis after the last contact, not just
+        # the IK targets or the ball's flight direction.
+        cases=[('passC',0,5,2,0),('hook',60,5,0,3),('hook',-60,5,1,3),
+               ('shovel',45,2.38,1,0),('shovel',-45,2.38,3,0),
+               ('pocket',35,5,0,4),('touch',0,4,3,5),('skip',25,8.35,1,6),
+               ('passB',0,5,3,1)]
+        for kind,ang,d,idx,mark in cases:
+            r=await game.ev(SHOT,[ang,d,60,idx,mark,True])
+            hand=r['hand']
+            print(kind,ang,hand,r['style'],[(round(x['gap'],3),round(y['axisY'],3))
+                  for x,y in zip(r['at'],r['follow'])],flush=True)
+            assert r['style']==kind, r
+            assert hand==((0 if ang>0 else 1) if kind in ('hook','shovel','pocket') else -1), r
+            for h in ([hand] if hand>=0 else [0,1]):
+                at,after=r['at'][h],r['follow'][h]
+                assert at['gap']<.19 and after['index']<after['little'], r
+                if kind=='hook':
+                    assert at['y']>at['elbow']+.22 and after['axisY']<at['axisY']-.25, r
+                if kind in ('passC','passB','pocket','touch'):
+                    assert after['axisY']<.21, r
+            if kind=='passC':
+                assert r['at'][0]['side']-r['at'][1]['side']>.15, r
         assert not game.err,game.err
 
 if __name__=='__main__':

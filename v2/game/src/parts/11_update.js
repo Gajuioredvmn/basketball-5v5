@@ -230,30 +230,51 @@ function arms(p, dt) {
   A.reach[0] = L; A.reach[1] = p.pairR || R;
 }
 const ctrlShooter = () => ball.shot && ball.state === 'shot' && !ball.missed ? ball.shot.shooter : null;
+const fakeWindow = .17;
+function shotButtonUp(p){
+  const h=p.act,q=p.sh;
+  if(!q || q.up!=null || p.released || !h)return;
+  // Score the marker actually displayed before this input tick. In a
+  // suspended tab a stale marker is no longer a useful release time.
+  const seen=q.shown!=null && q.t-q.shown<.08 ? q.shown : q.t;
+  if(q.t+(q.held||0)<fakeWindow && p.action==='shoot' && seen<q.T-q.win){
+    if(S.phase==='contest3' || (h.fadeAway && !h.fadeAway.turn) || p.fade && p.shotKind!=='jump'){
+      q.tap=true;q.up=q.T;
+    }else pumpFake(p);
+  }else{
+    q.up=seen;
+    const left=q.T-q.up;
+    if(left>.12)h.rush=clamp(1+(left-.12)*1.5,1,1.22);
+  }
+}
 function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   const user = isUser(p), live = S.phase === 'live', A = p.A, an = A.an;
   p.slowT -= dt; p.stealCD -= dt; p.noGrabT -= dt; p.landT -= dt; p.moveCD -= dt; p.openT -= dt; p.boxedT = (p.boxedT || 0) - dt; p.beatBoxT = (p.beatBoxT || 0) - dt; p.closeT = (p.closeT || 0) - dt; p.vcutT = (p.vcutT || 0) - dt; p.relocT = (p.relocT || 0) - dt; p.pumpT = (p.pumpT || 0) - dt; p.triT = (p.triT || 0) - dt; p.pumpCD = (p.pumpCD || 0) - dt; p.celebT = (p.celebT || 0) - dt; p.dejT = (p.dejT || 0) - dt; if (p.lastMoveT > 0) { p.lastMoveT -= dt; if (p.lastMoveT <= 0) p.lastMove = null; }
   if (ball.holder === p) p.holdT += dt; if (speedOf(p) < 2.2) p.slowAt = S.gameT; if (!reboundPhase() || p.action) p.boxing = null; if (p.action) p.actT += dt; if (p.sh) p.sh.t += dt;
   const F = 720 / S.qlen; if (live) { p.st.sec += dt; p.sta = Math.max(0.05, p.sta - dt * F * (0.0007 + (p.sprint ? 0.0009 : 0))); }
-  if (p.action === 'steal' && p.actT > 0.36) p.action = null; if (p.queue) { p.queue.t -= dt; if (p.queue.shot) p.queue.age+=dt; if (p.queue.shot && user && inp.b1Up) p.queue.up = true; if (ball.holder !== p || p.action) p.queue = null; else if (!A.bl.fly || p.queue.t <= 0) { const q = p.queue; p.queue = null; if (A.bl.fly) A.bl.fly = false; resumeGather(p,q); if (q.shot && p.sh) p.sh.held=q.age; if (q.up && p.sh && p.sh.up == null) { p.sh.tap = true; p.sh.up = p.sh.T; } } }
-  if (p.appr) { const q = p.appr; q.t += dt; if (ball.holder !== p || p.action || p.post) p.appr = null; else if (!A.bl.fly) resumeGather(p,q); }
-  // 力道條：放開投籃鍵的時間
-  // 投籃動作照自己的速度做完，不會停在空中等手指放開（那樣整個人會懸在半空、出手前頓一下）。放開的時間只拿來評分：太早＝球照樣在動作的出手點離手，只是準度差；一直按著＝球離手那一刻算最晚
-  if(p.sh && user && !p.released && p.act && inp.b1Up && p.sh.up==null){
-    const h=p.act,q=p.sh;
-    // Score the marker actually displayed before this input tick. In a
-    // suspended tab a stale marker is no longer a useful release time.
-    const seen=q.shown!=null && q.t-q.shown<.08 ? q.shown : q.t;
-    if(q.t+(q.held||0)<.17 && p.action==='shoot' && seen<q.T-q.win){
-      if(S.phase==='contest3' || h.fadeAway || p.fade && p.shotKind!=='jump'){
-        q.tap=true;q.up=q.T;
-      }else pumpFake(p);
-    }else{
-      q.up=seen;
-      const left=q.T-q.up;
-      if(left>.12)h.rush=clamp(1+(left-.12)*1.5,1,1.22);
+  if (p.action === 'steal' && p.actT > 0.36) p.action = null;
+  if (p.queue) {
+    const q = p.queue;
+    q.t -= dt;
+    if (q.shot) {
+      q.age += dt;
+      // 背打等球彈回手上時，短按只算到放開的那一格。
+      if (user && inp.b1Up) q.releasedAt ??= q.age;
+    }
+    if (ball.holder !== p || p.action) p.queue = null;
+    else if (!A.bl.fly || q.t <= 0) {
+      p.queue = null;
+      A.bl.fly = false;
+      resumeGather(p,q);
+      if (q.shot && p.sh) p.sh.held = q.age;
+      if (q.releasedAt != null && p.sh && p.sh.up == null) {
+        if (p.act?.fadeAway?.turn && q.releasedAt < fakeWindow) pumpFake(p);
+        else { p.sh.tap = true; p.sh.up = p.sh.T; }
+      }
     }
   }
+  if (p.appr) { const q = p.appr; q.t += dt; if (ball.holder !== p || p.action || p.post) p.appr = null; else if (!A.bl.fly) resumeGather(p,q); }
+  if(user && inp.b1Up)shotButtonUp(p);
   if (an.act && an.act.az) an.act.tgt.yaw = an.act.az(); if (an.ov && p.passYaw && p.action === 'pass') an.ov.yaw = p.passYaw();
   if (p.action === 'hang') updateHang(p, dt); else if (p.unhook) unhooking(p, dt); if (p.mv) updateMove(p, dt); if (p.sbk) updateStepBack(p, dt); if (p.post || (an.act && an.act.post)) updatePost(p, dt); if (p.follow) updateFollow(p, dt); if (p.pre) { p.pre.t += dt; const Q = p.pre; if (ball.holder !== p || p.action) p.pre = null; else if ((speedOf(p) < Q.max && Q.t > 0.05) || Q.t > 0.3) { Q.done = true; p.moveCD = 0; doMove(p, Q.kind, null, Q.dir, Q.repeat); p.pre = null; } } if (p.fallen) updateFallen(p);
   if(an.cutRead){
@@ -291,7 +312,17 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   if (p.action === 'jab' && an.act && user && (p.buf || inp.mag > 0.4) && an.f > an.act.ev.top - 3) an.endAct();
   if (p.action === 'fake' && an.act && user && an.f > an.act.ev.top + (p.buf ? 3 : 5) && (p.buf || inp.mag > 0.4 && !p.usedDrib)) an.endAct(); /* 假動作收回來就能接下一招 */ if (user && ball.holder === p && (p.mv || p.sbk || p.pre || p.action === 'fake' || p.action === 'jab' || p.action === 'pfake')) { if (inp.b1Down && p.action) p.buf = { k: 1, t: 0.6, sb: !!p.sbk, read: p.sbk ? null : shotRead(p) }; if (inp.b2Down && p.action) p.buf = { k: 2, t: 0.5, lob:inp.passLob || inp.sprintHeld || inp.b3, dir: inp.mag > 0.3 ? { x: inp.x, z: inp.z } : null }; } if (p.buf) { const b = p.buf; b.t -= dt; if (b.k === 1 && inp.b1Up) b.up = true; if (ball.holder !== p || b.t <= 0) p.buf = null; else if (canAct(p) && !A.bl.fly) { p.buf = null; if (b.k === 1) { p.sbShot = b.sb; startShot(p,b.read ?? shotRead(p)); p.sbShot = false; if (b.up && p.sh) { p.sh.tap = true; p.sh.up = p.sh.T; } } else requestPass(p, b.dir || { x: Math.sin(p.facing), z: Math.cos(p.facing) },false,b.lob); } }
   if (user && live) {
-    if (ball.holder === p) { if (inp.b1Down && !p.appr) startShot(p); if(inp.lob && !p.action){
+    if (ball.holder === p) {
+      if (inp.b1Down && !p.appr && canAct(p)) {
+        startShot(p);
+        // In live play both touch edges can arrive in a single 30 Hz
+        // tick. Practice starts the shot before think(), live play here.
+        if(inp.b1Up && !inp.b1){
+          if(p.queue?.shot)p.queue.releasedAt=0;
+          else shotButtonUp(p);
+        }
+      }
+      if(inp.lob && !p.action){
       const q=inp.lob;
       if(q!==true && teams[p.team].includes(q) && q!==p && canAct(q) && distB(q)<5.8)doPass(p,q,12.5,true);
       else requestPass(p,inp.mag>.3?inp:null,true);
