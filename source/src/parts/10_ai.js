@@ -1,3 +1,4 @@
+import {indirectPass} from './passing.js';
 
 // ================= AI =================
 // ================= AI =================
@@ -370,7 +371,7 @@ function shootOrShare(p) {
   if (p.A.bl.fly || S.shotClock < 3 || S.clock < 3 || cd > 2.2 || p.holdT < 0.22) return startShot(p);
   const three = isThreeSpot(p.pos.x, p.pos.z, p.team), going = (basketX(p.team) - p.pos.x) * p.vel.x - p.pos.z * p.vel.z > 1.6 * d, kind = d < 5.7 && going || d < 1.9 ? 'layup' : 'jump';
   const mine = shotProb(p, d, kind === 'jump' ? roomAtRelease(p) : contest(p)[1], three, kind) * (three ? 3 : 2); let best = null, bv = mine + (p.pass > 1.12 ? 0.10 : 0.18) + (p.slash ? 0.05 : 0);
-  for (const t of teams[p.team]) { if (t === p || !inFront(t.team, t.pos.x) || airborne(t) || t.action || !laneClear(p, t) || hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) > 11) continue; const v = mateChance(p, t); if (v > bv) { bv = v; best = t; } }
+  for (const t of teams[p.team]) { if (t === p || !inFront(t.team, t.pos.x) || airborne(t) || t.action || !canFeed(p, t) || hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) > 11) continue; const v = mateChance(p, t); if (v > bv) { bv = v; best = t; } }
   if (best && S.gameT - (S.shareT || -9) > 0.9) { S.shareT = S.gameT; p.post = null; return doPass(p, best); }
   return startShot(p);
 }
@@ -428,7 +429,7 @@ function aiHandler(p, dt) {
     const tbx = (bx - p.pos.x) / (d || 1), tbz = -p.pos.z / (d || 1), going = speedOf(p) > 2;
     const tight = opp(p).filter(o => !downed(o) && hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 1.5 && (!going || (o.pos.x - p.pos.x) * tbx + (o.pos.z - p.pos.z) * tbz > -0.3)).length;
     if (tight >= 2 && S.shotClock > 2.6 && (p.keyT || 0) < 1.9 && p.holdT < 2.2) {   // 被兩個以上的人圍住：外面有人空檔就傳出去，不硬投
-      const out = teams[p.team].filter(t => t !== p && nearestOpp(t)[1] > 2.2 && laneClear(p, t)).sort((a, b) => nearestOpp(b)[1] - nearestOpp(a)[1])[0];
+      const out = teams[p.team].filter(t => t !== p && nearestOpp(t)[1] > 2.2 && canFeed(p, t)).sort((a, b) => nearestOpp(b)[1] - nearestOpp(a)[1])[0];
       if (out) { doPass(p, out); return p.drive; }
     }
     if (p.holdT > 0.3 || tight === 0) { shootOrShare(p); return p.drive; }   // 身邊沒人：接到就放進去，不要等人圍上來
@@ -439,7 +440,7 @@ function aiHandler(p, dt) {
     const doubled = opp(p).filter(o => hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 2.0).length >= 2;
     if ((doubled && p.post.t > 0.6) || p.post.t > p.post.dur || p.holdT > 6) { // 真的背著人頂了一陣子才做決定
       if (doubled) {
-        let best = null, bd = 0; for (const t of teams[p.team]) { if (t === p) continue; const od = nearestOpp(t)[1]; if (od > bd && laneClear(p, t)) { bd = od; best = t; } }
+        let best = null, bd = 0; for (const t of teams[p.team]) { if (t === p) continue; const od = nearestOpp(t)[1]; if (od > bd && canFeed(p, t)) { bd = od; best = t; } }
         if (best) { p.post = null; doPass(p, best); return p.drive; }
       }
       const r = Math.random();
@@ -461,7 +462,7 @@ function aiHandler(p, dt) {
     const tbx = (bx - p.pos.x) / (d || 1), tbz = -p.pos.z / (d || 1), going = speedOf(p) > 2;
     const near = opp(p).filter(o => { const ex = o.pos.x - p.pos.x, ez = o.pos.z - p.pos.z; return hyp(ex, ez) < 1.9 && (!going || ex * tbx + ez * tbz > -0.3); }).length;   // 正在往前衝的時候，在身後追的人不算
     if (near >= 2 && S.shotClock > 2.6) {
-      const kick = teams[p.team].filter(t => t !== p && nearestOpp(t)[1] > 2.2 && laneClear(p, t)).sort((a, b) => (isThreeSpot(b.pos.x, b.pos.z, b.team) - isThreeSpot(a.pos.x, a.pos.z, a.team)) || (nearestOpp(b)[1] - nearestOpp(a)[1]))[0];
+      const kick = teams[p.team].filter(t => t !== p && nearestOpp(t)[1] > 2.2 && canFeed(p, t)).sort((a, b) => (isThreeSpot(b.pos.x, b.pos.z, b.team) - isThreeSpot(a.pos.x, a.pos.z, a.team)) || (nearestOpp(b)[1] - nearestOpp(a)[1]))[0];
       if (kick) { doPass(p, kick); return p.drive; }
     }
   }
@@ -472,10 +473,10 @@ function aiHandler(p, dt) {
   // 被貼身防守時用運球招式
   if (cd < 1.75 && p.drib && p.moveCD <= 0 && !p.mv && Math.random() < 0.22 * p.handle) { dribbleRead(p, nd, cd, d); return p.drive; }
   for (const t of teams[p.team]) if (t !== p && lobOK(p, t) && Math.random() < (p.pass > 1.15 ? 0.2 : 0.13)) { p.wantLob = true; doPass(p, t); return p.drive; } // 空中接力
-  { const c = S.screen[p.team], o = S.off && S.off[p.team], q = c && (c.stage === 'roll' || c.stage === 'pop') ? c.screener : o && (o.stage === 'show' || (o.stage === 'run' && o.t > 0.8)) ? o.run : null; if (q && q !== p && laneClear(p, q)) { const od = nearestOpp(q)[1], dq = distB(q), t3 = isThreeSpot(q.pos.x, q.pos.z, q.team); if ((dq < 3.2 && od > 1.0) || (t3 && od > 1.7 && q.three > 0.95) || (dq < 5 && od > 1.8)) { if (Math.random() < 0.4) { doPass(p, q); return p.drive; } } } } // 擋拆後切入／外彈、繞掩護出來的射手有空檔就給
+  { const c = S.screen[p.team], o = S.off && S.off[p.team], q = c && (c.stage === 'roll' || c.stage === 'pop') ? c.screener : o && (o.stage === 'show' || (o.stage === 'run' && o.t > 0.8)) ? o.run : null; if (q && q !== p && canFeed(p, q)) { const od = nearestOpp(q)[1], dq = distB(q), t3 = isThreeSpot(q.pos.x, q.pos.z, q.team); if ((dq < 3.2 && od > 1.0) || (t3 && od > 1.7 && q.three > 0.95) || (dq < 5 && od > 1.8)) { if (Math.random() < 0.4) { doPass(p, q); return p.drive; } } } } // 擋拆後切入／外彈、繞掩護出來的射手有空檔就給
   // 低位戰術：把球餵給低位
-  if (S.play[p.team] === 'post' && setT > 2) { const c = teams[p.team].find(t => t.role >= 3 && t !== p && distB(t) < 4.4); if (c && p.holdT > 0.7 && nearestOpp(c)[1] > 0.7 && laneClear(p, c) && Math.random() < 0.5) { doPass(p, c); return p.drive; } }
-  let best = null, bq = -1; for (const t of teams[p.team]) { if (t === p || (S.fc && !inFront(t.team, t.pos.x))) continue; const od = nearestOpp(t)[1], td = distB(t), t3 = isThreeSpot(t.pos.x, t.pos.z, t.team), tq = smart(p) ? mateChance(p, t) + Math.min(od, 3) * 0.05 : shotProb(t, td, od, t3, 'jump') * (t3 ? 3 : 2) + (td < 2.5 && od > 1.2 ? 0.45 : 0) + Math.min(od, 3) * 0.05; if (tq > bq && laneClear(p, t)) { bq = tq; best = t; } }
+  if (S.play[p.team] === 'post' && setT > 2) { const c = teams[p.team].find(t => t.role >= 3 && t !== p && distB(t) < 4.4); if (c && p.holdT > 0.7 && nearestOpp(c)[1] > 0.7 && canFeed(p, c) && Math.random() < 0.5) { doPass(p, c); return p.drive; } }
+  let best = null, bq = -1; for (const t of teams[p.team]) { if (t === p || (S.fc && !inFront(t.team, t.pos.x))) continue; const od = nearestOpp(t)[1], td = distB(t), t3 = isThreeSpot(t.pos.x, t.pos.z, t.team), tq = smart(p) ? mateChance(p, t) + Math.min(od, 3) * 0.05 : shotProb(t, td, od, t3, 'jump') * (t3 ? 3 : 2) + (td < 2.5 && od > 1.2 ? 0.45 : 0) + Math.min(od, 3) * 0.05; if (tq > bq && canFeed(p, t)) { bq = tq; best = t; } }
   // 被貼著、站著找人傳的時候，偶爾先往另一個隊友做個傳球假動作，把防守者帶開
   if (best && !p.drib && p.holdT > 0.45 && cd < 1.9 && S.shotClock > 5 && S.gameT - (p.pfT || -9) > 6 && Math.random() < 0.16) { const o = teams[p.team].find(t => t !== p && t !== best && hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) < 9 && Math.abs(wrap(dirTo(p, t.pos.x, t.pos.z) - p.facing)) < 1.2); if (o && passFake(p, o)) return p.drive; }
   if (best && p.holdT > 0.45 && ((bq > ev + 0.18 && bq > 0.95 && Math.random() < 0.5) || p.holdT > 3.2 + rand(0, 2.2) || (p.holdT > 1.1 && setT < 13 && nearestOpp(best)[1] > 1.3 && Math.random() < 0.17))) { doPass(p, best); return p.drive; }
@@ -494,6 +495,14 @@ function rimOpen(p) {
   const bx = basketX(p.team), dx = bx - p.pos.x, dz = -p.pos.z, d = hyp(dx, dz) || 1, ux = dx / d, uz = dz / d;
   for (const o of opp(p)) { if (downed(o) || !solid(o)) continue; const ex = o.pos.x + o.vel.x * 0.2 - p.pos.x, ez = o.pos.z + o.vel.z * 0.2 - p.pos.z, t = ex * ux + ez * uz; if (t < 0.5 || t > d + 0.5) continue; if (Math.abs(ex * uz - ez * ux) < (t > d - 1.6 ? 1.8 : 1.3)) return false; }
   return true;
+}
+function canFeed(p,to) {
+  if(laneClear(p,to))return true;
+  // Don't bank on a window that may close before the ball returns from a dribble.
+  if(S.phase!=='live' || !smart(p) || isUser(p) || p.A.bl.fly ||
+     S.shotClock<2.6 || S.clock<2.6 || to.action || airborne(to) || downed(to) ||
+     (S.fc && !inFront(p.team,to.pos.x)))return false;
+  return indirectPass(p,to,opp(p));
 }
 function laneClear(a, b) {
   const ax = a.pos.x, az = a.pos.z, dx = b.pos.x - ax, dz = b.pos.z - az, L2 = dx * dx + dz * dz;

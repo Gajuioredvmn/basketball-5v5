@@ -77,3 +77,30 @@ for(const hz of rates)for(const sign of [-1,1])for(const hand of [0,1]){
     assert(Math.abs(p.x-(hit?moved-(BALL_R+.015)*sign:x))<1e-6);
   }
 }
+
+// A fingertip extends beyond the palm probe on a low scoop. Resolve it
+// only after a swept hit, within the same catch radius, on the same hand.
+for(const hz of rates)for(const sign of [-1,1])for(const hand of [0,1]){
+  for(const mode of ['bounce','chest','jump','wide','high','move']){
+    let samples=0;
+    const A={an:{receiveDrop:mode==='high'?0:.1,air:mode==='jump',act:mode==='move'},
+      body:{c:{build:{parts:true}}},
+      palm(h,p){p[0]=0;p[1]=1;p[2]=h===hand?0:.8},
+      handContact(h,p,offsets,b){
+        samples++;assert.equal(h,hand);
+        p[0]=b.x+sign*.045;p[1]=b.y-1;p[2]=b.z;
+        return Math.hypot(...p);
+      }};
+    const dt=1/hz,ps={t:0,bounced:mode!=='chest'},b={x:-.27*sign,y:1,z:mode==='wide'?.19:0};
+    assert(!meetPass(ps,A,b,dt));
+    ps.t=dt;b.x=-.065*sign;
+    assert.equal(meetPass(ps,A,b,dt),mode!=='wide');
+    assert.equal(samples>0,mode==='bounce');
+    const target=mode==='wide'?.065:BALL_R+.015;
+    const push=-b.x*sign-target;
+    if(mode==='bounce'){
+      assert(push>0 && push<=3*dt+1e-7);
+      assert(Math.abs(b.x)<=BALL_R+.05);
+    }else assert(Math.abs(push)<1e-7);
+  }
+}

@@ -43,6 +43,14 @@ for(const hz of [30,60,90,120,144,165,240])for(const side of [1,-1]){
   b.ballFollow(1/hz);
   assert(Math.hypot(b.bl.x,b.bl.y-1,b.bl.z)<1e-7);
 
+  // A stale target on the far side of a turning palm must not pull
+  // the ball through it. It should still travel up with the hand.
+  const turn=receiver(hz,0,0);
+  turn.last=[[-side*BR,.965,0,0,0,0,1],[0,0,0,0,0,0,0]];
+  turn.palm=(h,p)=>{p[0]=side*.14;p[1]=1;p[2]=0};
+  turn.ballFollow(1/hz);
+  assert(turn.bl.y>1 && turn.bl.x*side>=0 && .14-turn.bl.x*side>=BR);
+
   for(const mode of ['far','air','flight','dribble','path','ordinary','reset','touch']){
     const c=receiver(hz,mode==='far'?.26:mode==='touch'?BR:.172,-.4);
     if(mode==='air')c.an.air=true;

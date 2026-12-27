@@ -138,7 +138,21 @@ export class Actor {
     if (this.fold || this.fw > .02) this.foldArms(dt); counterSwing(this,dt); this.avoidArms(dt); this.selfClear(dt); if (!this.noPL) this.poleLimit(dt, fresh || !!this.fold || this.fw > .02); this.armClear(dt); if (!window.NOJT) this.armBack();
     // 接球時，先解手掌和球的碰撞再限速，避免最後一次 IK 把手肘甩到另一側。
     if (this.receiveT && !window.NOBC) this.ballClear();
-    this.limitArms(dt, fresh); if (this.rim) this.rimClear(); for (let h = 0; h < 2; h++) { const W = this.wl; limitWrist(b.D, h, W ? W[0] : WL[0], W ? W[1] : WL[1]); } if (bl.on && !window.NOBC) { this.ballFollow(dt); if (!this.receiveT) this.ballClear(); } for(let h=0;h<2;h++)shapeHand(this,h,dt); this.fingers(dt); this.handRec(); b.rhythmEnd();
+    // On a turn the sleeve sweep can displace a low catch by a ball
+    // radius. Follow the displayed hand once the arm clears the kit.
+    const lowHold=this.receiveT>0 && bl.on && !bl.fly && bl.m==='hold' && !an.air &&
+      !an.act && !this.rim && !finish && !this.fix && an.receiveDrop>.045 && !window.NOBC;
+    this.limitArms(dt, fresh);
+    if(this.rim)this.rimClear();
+    for(let h=0;h<2;h++){
+      const W=this.wl||WL;
+      limitWrist(b.D,h,W[0],W[1]);
+    }
+    if(bl.on && !window.NOBC && !lowHold){
+      this.ballFollow(dt);
+      if(!this.receiveT)this.ballClear();
+    }
+    for(let h=0;h<2;h++)shapeHand(this,h,dt); this.fingers(dt); this.handRec(); b.rhythmEnd();
     // A free arm is solved in joint space. Bake the display matrices once
     // after the correction. Ball and rim contacts need the earlier pose.
     const deferSkin=!bl.on && !this.rim && !finish && b.c.build?.parts && dt>0;
@@ -152,7 +166,15 @@ export class Actor {
         const u=rear!=null ? (an.f-an.act.from)/12 : stroke.u;
         if(u>.39)this.closePass(rear??stroke.hand,smooth(.39,.83,u),stroke);
       }
-      if(bl.m!=='path' || an.act?.scoop || rear!=null || stroke)this.contactBall();
+      if(lowHold){
+        const x=bl.x,y=bl.y,z=bl.z;
+        this.ballFollow(dt);
+        this.contactBall();
+        // Carry the catch correction into the damped pocket. Starting from
+        // the pre-contact target again can yank the ball back next frame.
+        const weight=smooth(.045,.08,an.receiveDrop)*smooth(0,.08,this.receiveT);
+        bl.ox+=(bl.x-x)*weight;bl.oy+=(bl.y-y)*weight;bl.oz+=(bl.z-z)*weight;
+      }else if(bl.m!=='path' || an.act?.scoop || rear!=null || stroke)this.contactBall();
     }
     // Where the ball ended up beside the chest, for the next tick.
     if(bl.on){
@@ -354,11 +376,18 @@ export class Actor {
       const v=L[h][6];
       if(v<.3)continue;
       this.palm(h,p);
-      const x=p[0]-L[h][0],y=p[1]-L[h][1],z=p[2]-L[h][2];
+      let x=p[0]-L[h][0],y=p[1]-L[h][1],z=p[2]-L[h][2];
       let w=v*v/(.015+len3(x,y,z));
       if(scoop){
-        const d=len3(p[0]-bl.x,p[1]-bl.y,p[2]-bl.z);
-        w*=1-scoop*smooth(BR+.05,BR+.12,d);
+        const u=p[0]-bl.x,v=p[1]-bl.y,t=p[2]-bl.z,d=len3(u,v,t);
+        w*=1-scoop*smooth(BR+.05,BR+.168,d);
+        // If the body has turned past the original target, the old grip
+        // vector can point through the supporting palm. Preserve its
+        // tangential travel but stop inward travel at the palm plane.
+        if(d>.001 && d<BR+.09){
+          const k=scoop*Math.max(0,(x*u+y*v+z*t)/d-Math.max(0,d-BR))/d;
+          x-=k*u;y-=k*v;z-=k*t;
+        }
       }
       X+=w*x;Y+=w*y;Z+=w*z;W+=w;
     }

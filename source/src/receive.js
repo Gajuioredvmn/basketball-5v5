@@ -63,7 +63,7 @@ export function meetPass(pass,actor,ball,dt){
   const palm=pass.probe??=new Float64Array(3);
   const continuous=pass.sampleAt!=null && Math.abs(pass.t-pass.sampleAt-dt)<.00001;
   pass.sampleAt=pass.t;
-  let first=2,x=0,y=0,z=0;
+  let first=2,x=0,y=0,z=0,hand;
   for(let h=0;h<2;h++){
     actor.palm(h,palm);
     const j=h*3,X=ball.x-palm[0],Y=ball.y-palm[1],Z=ball.z-palm[2];
@@ -79,10 +79,26 @@ export function meetPass(pass,actor,ball,dt){
     }
     const dx=a+f*u,dy=b+f*v,dz=c+f*w;
     if(f<first && dx*dx+dy*dy+dz*dz<=limit*limit){
-      first=f;x=palm[0]+dx;y=palm[1]+dy;z=palm[2]+dz;
+      first=f;hand=h;x=palm[0]+dx;y=palm[1]+dy;z=palm[2]+dz;
     }
   }
   if(first>1)return false;
   ball.x=x;ball.y=y;ball.z=z;
+  // Only after a confirmed bounce catch, resolve the pad that intercepted
+  // the pass. The palm sphere alone misses the extended fingertips.
+  if(pass.bounced && dt>0 && actor.an?.receiveDrop>.045 && !actor.an.air && !actor.an.act && actor.body.c.build?.parts){
+    const d=actor.handContact(hand,palm,null,ball);
+    if(d>0 && d<BALL_R-.002){
+      const push=Math.min(.038,dt*3,BALL_R-.002-d)/d;
+      const dx=x+palm[0]*push,dy=y+palm[1]*push,dz=z+palm[2]*push;
+      actor.palm(hand,palm);
+      const a=dx-palm[0],b=dy-palm[1],c=dz-palm[2];
+      const g=Math.min(1,limit/(Math.hypot(a,b,c)||1));
+      ball.x=palm[0]+a*g;ball.y=palm[1]+b*g;ball.z=palm[2]+c*g;
+      if(actor.handContact(hand,palm,null,ball)<d){
+        ball.x=x;ball.y=y;ball.z=z;
+      }
+    }
+  }
   return true;
 }

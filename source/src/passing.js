@@ -102,6 +102,40 @@ function movingPass({d,turn,cover,high,low,run,along,approach,cut,shade},p,speed
   return 'passC';
 }
 
+// An occupied straight lane can still have one safe release window. Use the
+// actual release selector, not a second set of rules for which pass will play.
+// The post kick-out ends the post before doPass, so read it the same way here.
+export function indirectPass(p,to,defenders){
+  const lane=readLane(p,to,defenders);
+  if(lane.guards!==1 || lane.run>4.5 || lane.along<-.9)return false;
+  const kind=passStyle(lane,false,false,p);
+  if(kind==='hook'){
+    // Allow a low reach, but never throw into a raised hand on the same line.
+    if(lane.high>.24 || lane.d>7.6 || lane.run>3.2)return false;
+  }else if(kind==='pocket'||kind==='wrap'){
+    // A high reach leaves a low angle beside the planted legs, not through them.
+    if(lane.low>.15 || lane.cover>.58)return false;
+  }else return false;
+
+  // Allow for the receiver and help rotating toward the catch during the gather.
+  const lead=kind==='hook'?.55:.35;
+  const tx=to.pos.x+lead*to.vel.x,tz=to.pos.z+lead*to.vel.z;
+  const dx=tx-p.pos.x,dz=tz-p.pos.z,len=Math.hypot(dx,dz);
+  let screens=0;
+  for(const q of defenders){
+    if(q.fallen || q.action==='dive')continue;
+    const x=q.pos.x+.3*q.vel.x,z=q.pos.z+.3*q.vel.z;
+    if(Math.hypot(q.pos.x-to.pos.x,q.pos.z-to.pos.z)<1.55 ||
+       Math.hypot(x-tx,z-tz)<1.35)return false;
+    const rx=x-p.pos.x,rz=z-p.pos.z;
+    const along=(rx*dx+rz*dz)/len,side=Math.abs(rx*dz-rz*dx)/len;
+    if(along<=0 || along>=len || side>=1.03)continue;
+    if(++screens>1 || q.jy>.06 || q.action==='block')return false;
+    if(kind==='hook' ? along<.95 : side<.4)return false;
+  }
+  return true;
+}
+
 // Solve time to impact so the outgoing arc after the bounce meets the
 // receiver at waist height. Restitution and friction match stepBall.
 export function bounceFlight(y0,y1,floor,g,nominalTime){
