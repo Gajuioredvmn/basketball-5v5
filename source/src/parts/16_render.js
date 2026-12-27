@@ -40,7 +40,7 @@ function updateCamera(dt) {
   const goal = jumpGoal();
   // 球從觀眾席前方飛過時，只調整看台貼圖，球、網和球員保留原本的細節。
   const finish = goal || CIN.p || S.phase === 'replay' || ball.state === 'shot' ||
-    ball.holder?.action === 'shoot' || ball.holder?.action === 'dunk' || ball.holder?.action === 'layup';
+    (ball.state==='pass' && ball.pass?.lob) || ball.holder?.action === 'shoot' || ball.holder?.action === 'dunk' || ball.holder?.action === 'layup';
   CAM.crowdFade = lerp(CAM.crowdFade || 0, finish ? 1 : 0, 1 - Math.exp(-dt * (finish ? 4.6 : 2.8)));
   if (cineCam()) return; if (boothTime()) { boothCam(dt); S.boothOn = true; return; } if (S.boothOn) { S.boothOn = false; stage.blur(0); } if ((!goal || goal.age > (goal.slot>=0 ? 1.16 : .74)) && (CU.p || CU.q.length) && cuCam(dt)) return;
   const ph = S.phase, cut = CAM.cut; CAM.cut = false; const ease = r => cut ? 1 : 1 - Math.exp(-dt * r);
@@ -115,10 +115,13 @@ function updateCamera(dt) {
     // 出球後傳球者可能立刻反跑，只在第一次看到傳球時量距離。
     if(pass?.tgt){
       const start=pass.from?.pos || ball.pos;
+      // Use the released ball, not the receiver's catch pose. A high lob
+      // can cross behind the clock before a camera tracking only Y can tilt.
+      if(pass.lob)CAM.lobPeak=ball.pos.y+Math.max(0,ball.vel.y)**2/19.6;
       CAM.passLength=hyp(pass.tgt.x-start.x,pass.tgt.z-start.z);
     }
   }
-  let pan=0;
+  let pan=0,lobRise=0;
   if(pass?.tgt && !pass.hand){
     const b=pass.tgt,span=CAM.passLength;
     pan=(pass.lob?1:smooth(4.5,8,span))*smooth(0,.14,pass.t)*(1-smooth(0,.18,pass.t-pass.T));
@@ -131,6 +134,13 @@ function updateCamera(dt) {
       tz=lerp(tz,lerp(bz,b.z,lead)*.61,pan);
       const wide=15.4+2.2*smooth(10,19,span)+clamp(b.z-3.6,0,3)*1.12;
       w=lerp(w,pass.lob?14:wide,pan);
+      if(pass.lob){
+        // The far wing projects higher. Release the extra tilt before
+        // the catch so the dunker's feet and rim stay together in frame.
+        const depth=smooth(5,-6,bz);
+        lobRise=pan*(1-smooth(.56,.86,pass.t/pass.T))*clamp(.54*(CAM.lobPeak-3.7)+.66*depth,0,1.8);
+        w+=lobRise*1.85;
+      }
     }
   }
   const soloHandle = ph==='practice' && h && !S.tut && !focus && !h.post &&
@@ -261,13 +271,16 @@ function updateCamera(dt) {
   CAM.z = lerp(CAM.z, soloHandle ? tz : clamp(tz, -2.4, nearLimit), ease(soloHandle ? 4.5 : follow ? 4 : 2+2.5*pan+1.5*CAM.run*(1-pan)));
   CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : plant ? 3.1 : w < 11 ? 3.4 : 1.5+1.6*pan));
   // 拋物線頂點先留上緣空間，落下時讓視線回到籃網。高度和縮放分開緩動。
-  if (fly && ball.vel.y > 0) CAM.apex = up;
+  // A dunk already travels down on its first frame. Never reuse the
+  // previous jumper's apex and zoom out again after the catch.
+  if (fly && (fly!==CAM.arcShot || ball.vel.y>0)) CAM.apex=up;
+  CAM.arcShot=fly;
   const height = fly || (!board && ball.missed && ball.pos.y > 3.6) ? clamp((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
   CAM.up = lerp(CAM.up || 0, height, ease(fly ? 3.6 : 1.8));
   const lift = goal ? (goal.slot>=0 ? .66 : .48) : board ? -.4+.85*smooth(.3,2,ball.pos.y) :
     gather || paintGather || paintArc ? .43 : inside ? .09 : soloHandle ? -.8 :
     jump ? lerp(.68 + clamp((up-3.65)*.38, 0, 1.1),.43,plant)+.38*margin :
-    pan ? pan*clamp((ball.pos.y-2)*.58,0,1.3) : attackingLift;
+    pan ? pan*clamp((ball.pos.y-2)*.58,0,1.3)+lobRise : attackingLift;
   CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
   const zoomY = smooth(16, 10, CAM.w);
   _cp.set(CAM.x * .74, 7.9 - zoomY * 2.2, 19.8 - zoomY * 1.4);

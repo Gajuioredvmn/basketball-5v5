@@ -22,7 +22,7 @@ SETUP = """kind=>{
     g.setPos(h,s*4.4,-2.6,s*1.57);g.setPos(q,s*9.65,1.24,s*1.57+.3);
     g.giveBall(h,'pass');g.ctrl=h;
     for(let i=0;i<12;i++)g.tick(1);
-    const args={key:[5.5,3.9],sprint:[5.5,3.9],button:[5.5,3.9],chest:[5,0],high:[5,0],passB:[5,0],lead:[5,0],lookaway:[1,5],behind:[-2,4],outlet:[-12,3],post:[5,0],near:[1,.25]};
+    const args={oop:[5.5,3.9],key:[5.5,3.9],sprint:[5.5,3.9],button:[5.5,3.9],chest:[5,0],high:[5,0],passB:[5,0],lead:[5,0],lookaway:[1,5],behind:[-2,4],outlet:[-12,3],post:[5,0],near:[1,.25]};
     const [x,z]=args[kind];
     g.setPos(h,s*4.4,-2.6,s*1.57);g.setPos(q,h.pos.x+s*x,h.pos.z+z,-s*1.57);
     q.vel.set(0,0,kind==='lead'?3:0);
@@ -35,13 +35,16 @@ SETUP = """kind=>{
     }
     g.hud();const btn=document.getElementById('callLob'),txt=btn.hidden?'':btn.textContent;
 
-    if(!['key','button','sprint'].includes(kind))g.doPass(h,q);
+    if(kind==='oop')g.lobPass(h,q);
+    else if(!['key','button','sprint'].includes(kind))g.doPass(h,q);
     return txt;
 }"""
 PLAY = """([kind,txt])=>{
     const g=__g,I=g.inp;
 
     const q=g.teams[0][4],h=g.teams[0][0];
+    const prior=(window.__shots||[]).length;
+    let made=null,hang=false,gap=null;
     let release=-1,caught=-1,finish=-1,peak=-1,bounced=false,style='',state='',recipient=-1,jump=false,closest=100;
     for(let i=0;i<225;i++){
       g.tick(1);
@@ -54,13 +57,27 @@ PLAY = """([kind,txt])=>{
         closest=Math.min(closest,b.pos.y)
       }
       if(q.action==='dunkcatch')jump=true;
-      if(b.holder===q&&caught<0)caught=i;
-      if(q.dunk?.slam||q.action==='hang'){finish=i;break}
+      if(b.holder===q&&caught<0){
+        caught=i;
+        gap=Math.min(...[0,1].map(h=>{
+          const palm=[];q.A.palm(h,palm);
+          return Math.hypot(palm[0]-b.pos.x,palm[1]-b.pos.y,palm[2]-b.pos.z);
+        }));
+      }
+      // A missed dunk is still a completed lob and attempt, without a hang.
+      // Match this possession's actual shot instead of an unused slam flag.
+      if(caught>=0 && state==='oop'){
+        const shot=window.__shots?.[prior];
+        if(shot){
+          if(shot.k!=='dunk' || shot.team!==q.team || shot.role!==q.role)throw Error('wrong finisher');
+          finish=i;made=shot.make;hang=q.action==='hang';break;
+        }
+      }
       if(caught>=0&&state!=='oop')break;
       if(release<0&&i>55)break;
       if(!q.A.body.P.every(Number.isFinite)||!h.A.body.P.every(Number.isFinite))throw Error('pose')
     }
-    return {txt,style,state,recipient,release,peak:+peak.toFixed(2),low:+closest.toFixed(2),bounced,jump,caught,finish}
+    return {txt,style,state,recipient,release,peak:+peak.toFixed(2),low:+closest.toFixed(2),bounced,jump,caught,finish,made,hang,gap:gap==null?null:+gap.toFixed(3)}
    }"""
 CASES = {
     'key':'oop', 'button':'oop', 'sprint':'oop', 'chest':'passC', 'high':'high',
@@ -96,6 +113,15 @@ async def main():
             if CASES[kind] == 'oop':
                 assert result['txt'] == '空接 34 號'
                 assert result['jump'] and result['finish'] > result['caught']
+                assert result['made'] is not None and result['hang']==result['made']
+        if not sys.argv[1:]:
+            for make in [False,True]:
+                await game.ev('v=>{__g.teams[0][4].forceMake=v}',make)
+                result=await run(game,'button')
+                print('controlled lob',make,result,flush=True)
+                assert result['state']=='oop' and result['recipient']==34
+                assert result['jump'] and result['finish']>result['caught']>result['release']>=0
+                assert result['made']==result['hang']==make
         assert not game.err
 
 

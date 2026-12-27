@@ -964,14 +964,21 @@ export class Actor {
   settle(q, dt, hl) { const bl = this.bl, e = damp(Math.max(hl, Math.min(.12, len3(bl.ox, bl.oy, bl.oz) * .15)), dt);   // 差得遠就慢慢收過來（像用手臂帶進來），不會一瞬間吸到手上
     bl.ox *= e; bl.oy *= e; bl.oz *= e; this.clearBall(q[0] + bl.ox, Math.max(BR, q[1] + bl.oy), q[2] + bl.oz, dt); }
   // 雙手持球（沒運球）：停步時用真人持球姿勢，移動時收在胸腹前
-  holdBall(dt, q) { this.sid = 'h'; const { an, bl, k, body } = this, set = an.set === this.sets.tri && !an.act, a = this._a || (this._a = new Float32Array(3)), c = this._c || (this._c = new Float32Array(3)); this.palm(0, a); this.palm(1, c); const y = an.root.yaw, sn = Math.sin(y), cs = Math.cos(y), P = body.P, u = B.UpperChest * 3; this.holdW = lerp(set ? 0 : 1, this.holdW, damp(.08, dt)); const hx = P[u] + sn * .34 * k - cs * .02, hy = P[u+1] - (this.hyS = this.fr_ || this.hyS == null ? (an.set === this.sets.hold && !an.act ? .30 : .22) : lerp(an.set === this.sets.hold && !an.act ? .30 : .22, this.hyS, damp(.08, dt))) * k + (this.holdY || 0) * k, hz = P[u+2] + cs * .34 * k + sn * .02, w = this.holdW;
+  holdBall(dt, q) { this.sid = 'h'; const { an, bl, k, body } = this, set = an.set === this.sets.tri && !an.act, a = this._a || (this._a = new Float32Array(3)), c = this._c || (this._c = new Float32Array(3)); this.palm(0, a); this.palm(1, c); const y = an.root.yaw, sn = Math.sin(y), cs = Math.cos(y), P = body.P, u = B.UpperChest * 3; this.holdW = lerp(set ? 0 : 1, this.holdW, damp(.08, dt)); const hx = P[u] + sn * .34 * k - cs * .02, hy = P[u+1] - (this.hyS = this.fr_ || this.hyS == null ? (an.set === this.sets.hold && !an.act ? .30 : .22) : lerp(an.set === this.sets.hold && !an.act ? .30 : .22, this.hyS, damp(.08, dt))) * k + (this.holdY || 0) * k, hz = P[u+2] + cs * .34 * k + sn * .02, w = lerp(this.holdW,1,smooth(0,.12,this.receiveT||0));
     q[0] = lerp((a[0] + c[0]) / 2, hx, w); q[1] = lerp((a[1] + c[1]) / 2, hy, w); q[2] = lerp((a[2] + c[2]) / 2, hz, w);
+    // Cup the catch in front of both knees before settling into the
+    // triple-threat pocket. A low recorded grip would otherwise place
+    // the wrists behind the shorts as the receiver turns up court.
+    if(this.receiveT){
+      const room=.085*k*smooth(0,.14,this.receiveT);
+      q[0]+=sn*room;q[2]+=cs*room;
+    }
     // Place the held ball with the new stance on a court reset. Carrying
     // over the old world offset can pull both arms behind the shoulders.
     if (this.fr_ && body.c.build?.parts) {
       bl.ox=bl.oy=bl.oz=0;
       bl.src='h';
-    } else if (bl.src !== 'h') { bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; bl.src = 'h'; } bl.fly = false; this.settle(q, dt, .055); const sx = cs, sz = -sn;   // 角色左邊
+    } else if (bl.src !== 'h') { bl.ox = bl.x - q[0]; bl.oy = bl.y - q[1]; bl.oz = bl.z - q[2]; bl.src = 'h'; } bl.fly = false; this.settle(q, dt, this.receiveT ? .038 : .055); const sx = cs, sz = -sn;   // 角色左邊
     for (let h = 0; h < 2; h++) { const g = h ? -1 : 1, p = h ? c : a; let dx = lerp(p[0] - bl.x, sx * g, w), dy = lerp(p[1] - bl.y, h ? .15 : -.1, w), dz = lerp(p[2] - bl.z, sz * g, w); { const o = w * .16; dx -= sn * o; dy -= .10 * w; dz -= cs * o; } const l = len3(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
       const n = this.rn[h], recv = n ? smooth(.07, .20, this.receiveT) : 0;
       if (recv > 0) {
@@ -1293,8 +1300,12 @@ export class Actor {
       // Ease out the second arm spring as the hand takes the load.
       const touch=bl.on && bl.m==='drib' && (bl.fly?bl.to:bl.h)===h ?
         smooth(.15,.035,bl.fly?bl.T:0)*smooth(.1,.8,this.last[h][6]):0;
-      const amount=reset ? 0 : !dunk || dunk.two || h===dunk.hand ? 1-lock-.74*touch : 1;
-      if((amount>.99 || touch>0) && !this.fold && !this.seat){
+      // The receiving target is already damped. Avoid a second delay
+      // while reaching low or giving with the ball after contact.
+      const trap=!dunk && !this.fix && !this.rim ?
+        (bl.on ? bl.m==='hold'?smooth(0,.115,this.receiveT||0):0 : this.reach[h]?.meet||0) : 0;
+      const amount=reset ? 0 : !dunk || dunk.two || h===dunk.hand ? 1-lock-.74*touch-.72*trap : 1;
+      if((amount>.99 || touch>0 || trap>0) && !this.fold && !this.seat){
         const held=this.last[h][6]>.3 || this.rw[h]>.4;
         if(gatherGuide(this,h))changed=true;
         if(clearKit(this,h,held))changed=true;

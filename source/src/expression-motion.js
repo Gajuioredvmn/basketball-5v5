@@ -119,7 +119,7 @@ function stance(anim,r,dt,speed){
 // and the free arm in a carry continue to use the normal IK constraints.
 export function articulate(anim,dt){
   if(!anim.b.c.build?.parts)return;
-  if(anim.cutRead || anim.act?.cut)sellCut(anim,bend);
+  if(anim.cutRead || anim.cutLean || anim.act?.cut)sellCut(anim,bend,dt);
   if(anim.postPose || anim.postLean)leanPost(anim,dt,bend);
   const L=anim.b.L,o=anim.ov,v=o?.variant;
   const t=anim.handClock=(anim.handClock||0)+dt;

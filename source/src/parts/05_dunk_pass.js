@@ -224,7 +224,16 @@ function throwPass(p) {
   const to = p.passTo, speed = p.passSpd, kind = p.passKind; p.passTo = null; p.wantLob = false;
   if(kind==='oop' && S.phase==='live' && to.canDunk && canAct(to) && distB(to)<6.4)
     return lobPass(p,to);
-  if (kind === 'passH') { const b = p.A.bl, from = V3(b.x, b.y, b.z), c = chest(to), tgt = V3(c.x + to.vel.x * 0.16, 1.08 * to.scale, c.z + to.vel.z * 0.16), T = clamp(from.distanceTo(tgt) / 4.2, 0.12, 0.3), v = tgt.clone().sub(from).divideScalar(T); v.y += 0.5 * G * T; releaseBall(p, 'pass'); ball.pos.copy(from); ball.vel.copy(v); ball.pass = { from: p, to, t: 0, T, tried: new Set(), kind, tgt: tgt.clone(), hand: true }; p.noGrabT = 0.35; return; }
+  if(kind==='passH'){
+    const b=p.A.bl,from=V3(b.x,b.y,b.z),c=chest(to);
+    const tgt=V3(c.x+to.vel.x*.16,1.08*to.scale,c.z+to.vel.z*.16);
+    const T=clamp(from.distanceTo(tgt)/4.2,.12,.3),v=tgt.clone().sub(from).divideScalar(T);
+    v.y+=.5*G*T;
+    releaseBall(p,'pass');ball.pos.copy(from);ball.vel.copy(v);
+    ball.pass={from:p,to,t:0,T,tried:new Set(),kind,tgt,hand:true,prep:p.actT};
+    sfx.pass(from,v,camera);
+    p.noGrabT=.35;return;
+  }
   // 趴在地上傳：球從手上（地板高度）出去，不會突然跳到胸口的高度
   const b=p.A.bl,from=V3(b.x,b.y,b.z);
   const bounce=kind==='passB',tgt=V3();
@@ -235,7 +244,7 @@ function throwPass(p) {
     v.set((tgt.x-from.x)*flight.horizontal,flight.vy,(tgt.z-from.z)*flight.horizontal);
   }
   releaseBall(p,'pass');ball.pos.copy(from);ball.vel.copy(v);
-  ball.pass={from:p,to,t:0,T,tried:new Set(),kind,bounce,tgt:tgt.clone()};
+  ball.pass={from:p,to,t:0,T,tried:new Set(),kind,bounce,tgt:tgt.clone(),prep:p.actT};
   sfx.pass(from,v,camera);
   if (S.phase === 'live' && S.fc && !isUser(p)) { if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3 &&
       !S.screen[p.team] && !S.off?.[p.team] && !teams[p.team].some(q=>q!==p && (q.cutting>0 || q.oop))) { p.cutting = 1.5; p.cutSide = clamp(-p.pos.z * 0.2, -1, 1); } else { p.relocT = 3; p.reloc = [rand(-1.5, 1.0), (to.pos.z > p.pos.z ? -1 : 1) * rand(1.0, 2.2)]; } } p.noGrabT = 0.35;
