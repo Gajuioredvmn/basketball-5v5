@@ -6,7 +6,16 @@ const kit=[
   [0,1,.224],[1,2,.213],[2,3,.211],[3,6,.148],[3,10,.148],
   [14,15,.17],[18,19,.17]
 ];
+// The front depth of the sternum on the fitted kit is smaller than
+// the side radius. Both clavicles retain their own contact surfaces.
+// Use this profile only for a scripted, face-to-face chest greeting.
+const frontKit=kit.slice();
+frontKit[2]=[2,3,.155];
+const head=[[4,5,.148]];
 const limbs=[
+  // A ducking cutter can put his chin in another player's shoulder
+  // opening while both torsos still clear. Cover the neck and jaw.
+  [4,5,.132],
   [7,8,.09],[11,12,.09],[8,9,.066],[12,13,.066],
   [9,29,.069],[13,39,.069],[28,29,.064],[38,39,.064],[30,31,.060],[40,41,.060],[9,25,.034],[13,35,.034],
   [9,27,.063],[13,37,.063],[9,33,.047],[13,43,.047],
@@ -18,7 +27,7 @@ const clamp01=x=>Math.min(1,Math.max(0,x));
 // the horizontal slice of the combined radius at the actual height gap.
 // Resolve just the deepest constraint per pass, so an entire row of fingers
 // cannot contribute five independent impulses to a single contact.
-function check(a,b,parts,out,sign){
+function check(a,b,parts,out,sign,kit){
   const A=a.body.P,B=b.body.P;
   for(let i=0;i<parts.length;i++){
     const s=parts[i],x=s[0]*3,y=s[1]*3;
@@ -28,12 +37,16 @@ function check(a,b,parts,out,sign){
     // the underlying thigh. Keep the arm pose and move the pair together.
     const hand=parts===limbs && (s[0]===9 || s[0]===13 || s[0]>=24);
     const cuff=hand || (parts===kit && s[0]>=14) ? out.cuff : 0;
-    const radius=a.k*s[2]+out.drape;
+    // The thumb capsule ends at the last articulated joint, before
+    // the fleshy pad. Account for this only at the moving shirt.
+    const pad=hand && out.palm ? out.palm+((s[1]===25||s[1]===35)?.010*a.k:0) : 0;
+    const radius=a.k*s[2]+(hand ? 0 : out.drape);
     const mx=ux*.5,my=uy*.5,mz=uz*.5;
     const ex=Math.abs(mx)+.001,ey=Math.abs(my)+.001,ez=Math.abs(mz)+.001;
     for(let j=0;j<kit.length;j++){
       const t=kit[j],z=t[0]*3,w=t[1]*3;
-      const r=radius+b.k*t[2]+(t[0]<14 ? 0 : cuff);
+      const depth=s[0]===4 && out.greeting && t[0]===2 ? frontKit[2][2] : t[2];
+      const r=radius+b.k*depth+(t[0]<14 ? pad : cuff);
       // Midpoint bounds reject separated axes before the closest-pair solve.
       const dx=A[x]-B[z],vx=B[w]-B[z];
       if(Math.abs(dx+mx-.5*vx)>r+ex+.5*Math.abs(vx))continue;
@@ -59,19 +72,26 @@ function check(a,b,parts,out,sign){
     }
   }
 }
-export function kitGap(a,b,out,nx,nz,crowd=false){
+export function kitGap(a,b,out,nx,nz,crowd=false,front=false,moving=false){
   // In a double team both shoulders can pivot into a sleeve opening
   // in one step. Leave room for the side panel to move independently.
   out.drape=crowd?.014*Math.max(a.k,b.k):0;
+  // A live jersey can lag the ribs between fabric updates. Reserve
+  // the knit thickness and one interval of sway at the exposed palm.
+  // Cuffs already have their own allowance below, never add both.
+  out.palm=moving?(crowd?.019:.014)*Math.max(a.k,b.k):0;
   out.nx=nx;out.nz=nz;out.pen=0;
   // Cloth keeps moving during ordinary strides, too. Each thigh needs
   // room for the hanging side panel even outside a named action.
   const gathering=a.an.act?.gw && b.an.act?.gw;
   const cutting=a.an.act?.handleMove || b.an.act?.handleMove;
   out.cuff=(gathering?.062:cutting?.052:.042)*Math.max(a.k,b.k);
-  check(a,b,kit,out,1);
-  check(a,b,limbs,out,1);
-  check(b,a,limbs,out,-1);
+  out.greeting=front && !crowd;
+  const suit=out.greeting?frontKit:kit;
+  if(out.greeting)check(a,b,head,out,1,head);
+  check(a,b,suit,out,1,suit);
+  check(a,b,limbs,out,1,kit);
+  check(b,a,limbs,out,-1,kit);
   return out.pen;
 }
 
@@ -94,7 +114,8 @@ export function yieldArm(actor,h,dt){
         y=arm[elbow+1]+f*(arm[w+1]-arm[elbow+1]),
         z=arm[elbow+2]+f*(arm[w+2]-arm[elbow+2])+dz;
       for(const band of kit){
-        const i=band[0]*3,j=band[1]*3,r=other.k*band[2]+.095*actor.k;
+        const i=band[0]*3,j=band[1]*3;
+        const r=other.k*band[2]+(actor.near.length>1 ? .121 : .095)*actor.k;
         const px=x-M[i],py=y-M[i+1],pz=z-M[i+2];
         const u=M[j]-M[i],vy=M[j+1]-M[i+1],t=M[j+2]-M[i+2];
         const k=clamp01((px*u+py*vy+pz*t)/(u*u+vy*vy+t*t+1e-9));

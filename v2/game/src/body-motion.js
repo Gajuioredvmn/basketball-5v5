@@ -414,17 +414,28 @@ export function absorbContact(anim,other,nx,nz,closing,share) {
   const pairs=anim.contacts || (anim.contacts=new WeakMap());
   let pair=pairs.get(other);
   if(!pair){pair={t:-1,peak:0};pairs.set(other,pair);}
+  // A player can lose speed, brace, then drive again while still touching
+  // the screen. Only time with a real approach counts towards the latch.
+  if(closing<=.65)return;
   if(anim.t-pair.t>.115)pair.peak=0;
   pair.t=anim.t;
   const strength=smooth(.65,5.3,closing);
   const add=(strength-pair.peak)*(.25+.75*smooth(0,.84,share));
   pair.peak=Math.max(strength,pair.peak);
   if(add<=0)return;
-  const hit=anim.hit || (anim.hit={x:0,z:0,vx:0,vz:0,step:false});
-  const force=add*(anim.act?.air ? .28 : anim.act ? .55 : 1);
+  const hit=anim.hit || (anim.hit={
+    x:0,z:0,vx:0,vz:0,step:false,impact:0,rate:0,side:0,
+    twist:0,spin:0,hipX:0,hipZ:0,sag:0,shoulders:0
+  });
+  const airborne=anim.air || anim.airH>.001 || anim.act?.air;
+  const force=add*(airborne ? .28 : anim.act ? .55 : 1);
   hit.vx+=nx*force*30; hit.vz+=nz*force*30;
-  const scale=30/Math.max(30,len2(hit.vx,hit.vz));
-  hit.vx*=scale; hit.vz*=scale;
+  // Tangential relative speed gives an off-centre hit its handedness.
+  // Opposed pushes cancel in translation, but both compress the stance.
+  const v=other.sim;
+  const slip=v ? nx*(v.vz-anim.sim.vz)-nz*(v.vx-anim.sim.vx) : 0;
+  hit.spin+=force*4.1*clamp(slip/3.8,-1,1);
+  hit.rate+=46*force;
   if(force>.46)hit.step=true;
 }
 
@@ -433,18 +444,34 @@ export function absorbContact(anim,other,nx,nz,closing,share) {
 function recover(anim,dt) {
   const h=anim.hit;
   const e=Math.exp(-9*dt),s=Math.sin(10*dt)/10,c=Math.cos(10*dt);
-  const x=h.x,z=h.z;
+  // Sum simultaneous hits before bounding the result. Two defenders
+  // coming from opposite sides must not favour the last one processed.
+  const scale=30/Math.max(30,len2(h.vx,h.vz));
+  h.vx*=scale;h.vz*=scale;
+  h.spin=clamp(h.spin,-4.1,4.1);
+  const x=h.x,z=h.z,turn=h.twist;
+  h.twist=e*((c+9*s)*turn+s*h.spin);
+  h.spin=e*((c-9*s)*h.spin-181*s*turn);
   h.x=e*((c+9*s)*x+s*h.vx);
   h.z=e*((c+9*s)*z+s*h.vz);
   h.vx=e*((c-9*s)*h.vx-181*s*x);
   h.vz=e*((c-9*s)*h.vz-181*s*z);
   const m=len2(h.x,h.z);
-  if(m<.001 && len2(h.vx,h.vz)<.015){anim.hit=null;return;}
+  // Faster critically damped flinch, with no second grimace when the
+  // chest springs back. Side is measured towards the arriving opponent,
+  // positive on the player's left, in the current anatomical frame.
+  const env=Math.exp(-17*dt),v=Math.min(46,h.rate+17*h.impact);
+  h.impact=clamp(env*(h.impact+v*dt));
+  h.rate=env*v-17*h.impact;
+  const yaw=anim.root.yaw;
+  h.side=(h.z*Math.sin(yaw)-h.x*Math.cos(yaw))/Math.max(.24,m);
+  if(m<.001 && len2(h.vx,h.vz)<.015 && h.impact<.001 &&
+      Math.abs(h.twist)<.0002 && Math.abs(h.spin)<.003){anim.hit=null;return;}
   if(!h.step || m<.16)return;
   // A strong blow against a set stance can open the base. Let the
   // regular step solver handle lift, separation, swing and replant.
   const [l,r]=anim.feet;
-  if(anim.act || anim.pvOn || anim.over || h.x*h.vx+h.z*h.vz<=0){h.step=false;return;}
+  if(anim.act || anim.air || anim.airH>.001 || anim.pvOn || anim.over || h.x*h.vx+h.z*h.vz<=0){h.step=false;return;}
   // Contact can arrive a frame or two before the second foot. Allow
   // a catch step on the rising impulse only, never on the rebound.
   if(!l.lock || !r.lock || len2(anim.sim.vx,anim.sim.vz)>1.8)return;
@@ -479,10 +506,20 @@ function transfer(anim,dt,stop) {
     // take-off even for a clip entered halfway through its crouch.
     demand=smooth(.65,3.9,speed)*smooth(0,5,act.ev.off-anim.f);
   }
-  const air=act?.air || anim.airH>.001;
+  const air=anim.air || act?.air || anim.airH>.001;
   const left=air?0:planted(anim,0),right=air?0:planted(anim,1);
   const contact=Math.max(left,right);
-  const push=hit?Math.min(1,len2(hit.x,hit.z)):0;
+  let push=0;
+  if(hit){
+    // The ribs move immediately. The pelvis continues into the support
+    // after the shoulder is already recovering. Never brace on a swing leg.
+    const catchUp=1-Math.exp(-dt*19);
+    hit.hipX+=(hit.x-hit.hipX)*catchUp;
+    hit.hipZ+=(hit.z-hit.hipZ)*catchUp;
+    const pressure=Math.max(hit.impact,Math.min(1,len2(hit.x,hit.z)));
+    hit.sag+=(contact*pressure-hit.sag)*catchUp;
+    push=hit.sag;
+  }
   // The stick may be released between footfalls. Keep the missed
   // braking demand until a support arrives, even if the horizontal
   // simulation has slowed by then. Spend it only while grounded.
@@ -495,7 +532,7 @@ function transfer(anim,dt,stop) {
   load.brake+=(target-load.brake)*(1-Math.exp(-dt*(target>load.brake?24:act?32:13)));
   // Allow one more running step after the torso has settled.
   load.replant=air ? 0 : hit || load.brake>.12 ? .44 : Math.max(0,(load.replant||0)-dt);
-  const tx=vx/den*load.brake+(hit?.x||0),tz=vz/den*load.brake+(hit?.z||0);
+  const tx=vx/den*load.brake+(hit?.hipX||0),tz=vz/den*load.brake+(hit?.hipZ||0);
   const dx=P[B.LFoot*3]-P[B.RFoot*3],dz=P[B.LFoot*3+2]-P[B.RFoot*3+2];
   const leading=clamp((dx*tx+dz*tz)/(.42*k),-1,1);
   const land=anim.landing;
@@ -507,7 +544,37 @@ function transfer(anim,dt,stop) {
   load.x+=(dx*w-load.x)*rate;
   load.z+=(dz*w-load.z)*rate;
   b.root[0]+=load.x; b.root[2]+=load.z;
-  b.root[1]-=k*(.030*load.brake+.032*push*contact);
+  b.root[1]-=k*(.030*load.brake+.037*push*contact);
+  if(hit && contact && push>.001 && !anim.pvOn && !act && !anim.over){
+    // Drop the loaded side of the pelvis by a few millimetres. Undo
+    // this small rotation at all three children so the feet retain
+    // their world orientations and the spine can recover independently.
+    const roll=-.081*(load.left-.5)*push*contact;
+    const L=b.L;
+    qaxis(t,0,0,0,1,roll);
+    qmul(L,0,L,0,t,0);
+    qinvmul(L,4,t,0,L,4);
+    qinvmul(L,4*B.LUpLeg,t,0,L,4*B.LUpLeg);
+    qinvmul(L,4*B.RUpLeg,t,0,L,4*B.RUpLeg);
+  }
+}
+
+// Bias the clavicle towards the point of contact. Stop raising the
+// shoulder as a shot, pivot or hand target takes ownership of the arm.
+function braceShoulders(anim,hit,dt){
+  const free=!anim.act && !anim.ov && !anim.over && !anim.bq &&
+    !anim.pvOn && !anim.air && !anim.airH;
+  hit.shoulders+=((free?hit.impact:0)-hit.shoulders)*(1-Math.exp(-dt*34));
+  if(hit.shoulders<.001)return;
+  const L=anim.b.L;
+  for(let h=0;h<2;h++){
+    const sign=h?-1:1,i=4*(h?B.RShoulder:B.LShoulder);
+    const near=sign*hit.side;
+    const lift=hit.shoulders*(.041+.075*near)*sign;
+    const tuck=hit.shoulders*(.033+.032*near)*sign;
+    qexp(t,0,0,tuck,lift);
+    qmul(L,i,t,0,L,i);
+  }
 }
 
 // Carry angular momentum through a cut. The hips turn with the controller,
@@ -557,12 +624,16 @@ export function shiftWeight(anim,dt) {
   const speed=len2(sim.vx,sim.vz);
   const stop=clamp(-(sim.ax*sim.vx+sim.az*sim.vz)/(Math.max(1.2,speed)*10));
   transfer(anim,dt,support?stop:0);
+  const reaction=anim.reaction;
+  if(reaction?.feel && (reaction.settle || reaction.pairReady || reaction.feel.drop>.0001 ||
+      reaction.feel.rock>.0001 || reaction.feel.travel>.0001))reaction.feel.feet(anim,reaction,dt);
   const dip=support?Math.min(.027,.019*stop+.009*clamp(force/10)):0;
   q[2]+=(dip-q[2])*(1-Math.exp(-dt*(dip>q[2]?18:10)));
   // Fade from the hips into the release. Blend back before landing so
   // recovery steps and grounded foot IK retain the recorded orientation.
   const hit=anim.hit;
   const hx=hit?.x||0,hz=hit?.z||0;
+  if(hit)braceShoulders(anim,hit,dt);
   let x=q[0]+.119*hx,z=q[1]+.119*hz;
   if(anim.landing){
     // The pelvis accepts load on the first foot, the chest carries on
@@ -578,11 +649,12 @@ export function shiftWeight(anim,dt) {
       z-=Math.cos(root.yaw)*lean;
     }
   }
-  if(Math.abs(x)+Math.abs(z)+q[2]+Math.abs(twist)<.00005)return;
+  if(Math.abs(x)+Math.abs(z)+q[2]+Math.abs(twist)+Math.abs(hit?.twist||0)<.00005)return;
   const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
   b.root[0]+=.22*x*anim.k;b.root[2]+=.22*z*anim.k;
   b.root[1]-=q[2]*anim.k;
-  const pitch=z*cs+x*sn,roll=z*sn-x*cs,turn=.087*(hx*cs-hz*sn);
+  const pitch=z*cs+x*sn,roll=z*sn-x*cs;
+  const turn=clamp(.073*(hx*cs-hz*sn)+(hit?.twist||0),-.155,.155);
   for(let j=1;j<=3;j++){
     const w=j===1 ? .42 : j===2 ? .34 : .24;
     qexp(t,0,pitch*w,turn*(j===1?.16:.42)+twist*(j===1?.22:.39),roll*w);

@@ -289,8 +289,8 @@ function bodyDetail(ph) {
     const b = p.A.body, d = hyp(p.pos.x - camera.position.x, camera.position.y - 1, p.pos.z - camera.position.z), tall = b.c.H / (t * d), px = tall * h;
     // 比賽中不在畫面裡的人不送去畫（陰影、倒影也一起省），留兩成多的邊；板凳和場邊的人看不到時動作也算得比較疏（seen，見 12b_side.js）
     b.seen = true; if (play) { const c = _cl.copy(p.pos); c.y = 1; c.project(camera); if (Math.abs(c.x) > 1.25 || Math.abs(c.y) > 1.6 || c.z > 1) { b.seen = false; b.group.visible = false; } }
-    if (p.staff || !p.onCourt || !b.cloth) { if (b.cloth && b.cloth.active) { b.cloth.reset(); b.clothAttr.array.fill(0); b.uploadFabric(); b.clearSeams(); b.near = false; } b.lod(px > 330 ? 0 : 2); continue; }
-    b.near = CLOTH.full || p === next || !play && (!CU.p || CU.p === p) && (ph === 'title' || tall > (b.near ? 0.46 : 0.52)); b.fine = b.near ? 2 : px > (b.fine ? 390 : 430) ? 1 : 0; b.lod(b.fine ? 0 : 2); if (!b.near) b.clearSeams();
+    if (p.staff || !p.onCourt || !b.cloth) { if (b.cloth && b.cloth.active) { b.cloth.reset(); b.clothAttr.array.fill(0); b.uploadFabric(); b.clearSeams(); b.near = b.dense = false; } b.lod(px > 330 ? 0 : 2); continue; }
+    b.near = CLOTH.full || p === next || !play && (!CU.p || CU.p === p) && (ph === 'title' || tall > (b.near ? 0.46 : 0.52)); b.fine = b.near ? 2 : px > (b.fine ? 390 : 430) ? 1 : 0; b.lod(b.fine && b.dense ? 0 : 2); if (!b.near) b.clearSeams();   // dense：精細模型的球衣點都算過了才換上去；先換模型的話，沒算到的點停在舊位置，下襬會像被撕破（test/fabric_lod.py）
   }
 }
 // 布料排隊算：拿球、跳起來、正在做動作的人約每 1/30 秒一次，其他人約每 1/16 秒一次，近拍每一格都算；一格最多算固定的量，不會突然卡一下
@@ -309,7 +309,7 @@ function stepCloth(dt, ph) {
     const cost = b.near ? 3 : b.fine ? 2 : 1; if (room < cost && room < full) continue;
     // 近拍的縫合檢查算太久（手腳壓著衣服要重算很多次）：整件衣服晚幾格再算。布料和修正一定要同一刻一起更新，只停修正的話皮膚會透出來（test/skin_poke.py）
     if (b.near && b.clothRest > 0 && !CLOTH.full) { b.clothRest--; continue; }
-    room -= cost; const t0 = b.near ? performance.now() : 0; b.updateFabric(b.fabricTime, ball.pos, true, b.near ? 2 : b.fine); b.fabricTime = 0;
+    room -= cost; const t0 = b.near ? performance.now() : 0; b.updateFabric(b.fabricTime, ball.pos, true, b.near ? 2 : b.fine); b.dense = b.near || !!b.fine; b.fabricTime = 0;
     if (b.near) b.clothRest = Math.min(3, Math.floor((performance.now() - t0) * CLOTH.slow / 14));
   }
 }

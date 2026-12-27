@@ -362,7 +362,13 @@
     [14, 15, 0.17],
     [18, 19, 0.17]
   ];
+  var frontKit = kit.slice();
+  frontKit[2] = [2, 3, 0.155];
+  var head = [[4, 5, 0.148]];
   var limbs = [
+    // A ducking cutter can put his chin in another player's shoulder
+    // opening while both torsos still clear. Cover the neck and jaw.
+    [4, 5, 0.132],
     [7, 8, 0.09],
     [11, 12, 0.09],
     [8, 9, 0.066],
@@ -383,20 +389,22 @@
     [19, 20, 0.078]
   ];
   var clamp01 = (x2) => Math.min(1, Math.max(0, x2));
-  function check(a, b, parts, out, sign2) {
+  function check(a, b, parts, out, sign2, kit2) {
     const A = a.body.P, B2 = b.body.P;
     for (let i2 = 0; i2 < parts.length; i2++) {
       const s = parts[i2], x2 = s[0] * 3, y = s[1] * 3;
       const ux = A[y] - A[x2], uy = A[y + 1] - A[x2 + 1], uz = A[y + 2] - A[x2 + 2];
       const U2 = ux * ux + uy * uy + uz * uz;
       const hand = parts === limbs && (s[0] === 9 || s[0] === 13 || s[0] >= 24);
-      const cuff = hand || parts === kit && s[0] >= 14 ? out.cuff : 0;
-      const radius = a.k * s[2] + out.drape;
+      const cuff = hand || parts === kit2 && s[0] >= 14 ? out.cuff : 0;
+      const pad2 = hand && out.palm ? out.palm + (s[1] === 25 || s[1] === 35 ? 0.01 * a.k : 0) : 0;
+      const radius = a.k * s[2] + (hand ? 0 : out.drape);
       const mx = ux * 0.5, my = uy * 0.5, mz = uz * 0.5;
       const ex = Math.abs(mx) + 1e-3, ey = Math.abs(my) + 1e-3, ez = Math.abs(mz) + 1e-3;
-      for (let j = 0; j < kit.length; j++) {
-        const t9 = kit[j], z = t9[0] * 3, w = t9[1] * 3;
-        const r = radius + b.k * t9[2] + (t9[0] < 14 ? 0 : cuff);
+      for (let j = 0; j < kit2.length; j++) {
+        const t9 = kit2[j], z = t9[0] * 3, w = t9[1] * 3;
+        const depth2 = s[0] === 4 && out.greeting && t9[0] === 2 ? frontKit[2][2] : t9[2];
+        const r = radius + b.k * depth2 + (t9[0] < 14 ? pad2 : cuff);
         const dx = A[x2] - B2[z], vx = B2[w] - B2[z];
         if (Math.abs(dx + mx - 0.5 * vx) > r + ex + 0.5 * Math.abs(vx)) continue;
         const dz = A[x2 + 2] - B2[z + 2], vz = B2[w + 2] - B2[z + 2];
@@ -422,17 +430,21 @@
       }
     }
   }
-  function kitGap(a, b, out, nx, nz, crowd2 = false) {
+  function kitGap(a, b, out, nx, nz, crowd2 = false, front = false, moving = false) {
     out.drape = crowd2 ? 0.014 * Math.max(a.k, b.k) : 0;
+    out.palm = moving ? (crowd2 ? 0.019 : 0.014) * Math.max(a.k, b.k) : 0;
     out.nx = nx;
     out.nz = nz;
     out.pen = 0;
     const gathering = a.an.act?.gw && b.an.act?.gw;
     const cutting = a.an.act?.handleMove || b.an.act?.handleMove;
     out.cuff = (gathering ? 0.062 : cutting ? 0.052 : 0.042) * Math.max(a.k, b.k);
-    check(a, b, kit, out, 1);
-    check(a, b, limbs, out, 1);
-    check(b, a, limbs, out, -1);
+    out.greeting = front && !crowd2;
+    const suit = out.greeting ? frontKit : kit;
+    if (out.greeting) check(a, b, head, out, 1, head);
+    check(a, b, suit, out, 1, suit);
+    check(a, b, limbs, out, 1, kit);
+    check(b, a, limbs, out, -1, kit);
     return out.pen;
   }
   function yieldArm(actor, h, dt) {
@@ -453,7 +465,8 @@
       for (let sample = 0; sample < 7; sample++) {
         const f2 = sample * 0.255, x3 = arm[elbow] + f2 * (arm[w] - arm[elbow]) + dx, y2 = arm[elbow + 1] + f2 * (arm[w + 1] - arm[elbow + 1]), z2 = arm[elbow + 2] + f2 * (arm[w + 2] - arm[elbow + 2]) + dz;
         for (const band of kit) {
-          const i2 = band[0] * 3, j = band[1] * 3, r = other.k * band[2] + 0.095 * actor.k;
+          const i2 = band[0] * 3, j = band[1] * 3;
+          const r = other.k * band[2] + (actor.near.length > 1 ? 0.121 : 0.095) * actor.k;
           const px2 = x3 - M2[i2], py2 = y2 - M2[i2 + 1], pz2 = z2 - M2[i2 + 2];
           const u = M2[j] - M2[i2], vy = M2[j + 1] - M2[i2 + 1], t9 = M2[j + 2] - M2[i2 + 2];
           const k = clamp01((px2 * u + py2 * vy + pz2 * t9) / (u * u + vy * vy + t9 * t9 + 1e-9));
@@ -985,37 +998,66 @@
       pair = { t: -1, peak: 0 };
       pairs.set(other, pair);
     }
+    if (closing <= 0.65) return;
     if (anim.t - pair.t > 0.115) pair.peak = 0;
     pair.t = anim.t;
     const strength = smooth(0.65, 5.3, closing);
     const add2 = (strength - pair.peak) * (0.25 + 0.75 * smooth(0, 0.84, share));
     pair.peak = Math.max(strength, pair.peak);
     if (add2 <= 0) return;
-    const hit = anim.hit || (anim.hit = { x: 0, z: 0, vx: 0, vz: 0, step: false });
-    const force = add2 * (anim.act?.air ? 0.28 : anim.act ? 0.55 : 1);
+    const hit = anim.hit || (anim.hit = {
+      x: 0,
+      z: 0,
+      vx: 0,
+      vz: 0,
+      step: false,
+      impact: 0,
+      rate: 0,
+      side: 0,
+      twist: 0,
+      spin: 0,
+      hipX: 0,
+      hipZ: 0,
+      sag: 0,
+      shoulders: 0
+    });
+    const airborne2 = anim.air || anim.airH > 1e-3 || anim.act?.air;
+    const force = add2 * (airborne2 ? 0.28 : anim.act ? 0.55 : 1);
     hit.vx += nx * force * 30;
     hit.vz += nz * force * 30;
-    const scale = 30 / Math.max(30, len2(hit.vx, hit.vz));
-    hit.vx *= scale;
-    hit.vz *= scale;
+    const v = other.sim;
+    const slip = v ? nx * (v.vz - anim.sim.vz) - nz * (v.vx - anim.sim.vx) : 0;
+    hit.spin += force * 4.1 * clamp2(slip / 3.8, -1, 1);
+    hit.rate += 46 * force;
     if (force > 0.46) hit.step = true;
   }
   function recover(anim, dt) {
     const h = anim.hit;
     const e = Math.exp(-9 * dt), s = Math.sin(10 * dt) / 10, c = Math.cos(10 * dt);
-    const x2 = h.x, z = h.z;
+    const scale = 30 / Math.max(30, len2(h.vx, h.vz));
+    h.vx *= scale;
+    h.vz *= scale;
+    h.spin = clamp2(h.spin, -4.1, 4.1);
+    const x2 = h.x, z = h.z, turn = h.twist;
+    h.twist = e * ((c + 9 * s) * turn + s * h.spin);
+    h.spin = e * ((c - 9 * s) * h.spin - 181 * s * turn);
     h.x = e * ((c + 9 * s) * x2 + s * h.vx);
     h.z = e * ((c + 9 * s) * z + s * h.vz);
     h.vx = e * ((c - 9 * s) * h.vx - 181 * s * x2);
     h.vz = e * ((c - 9 * s) * h.vz - 181 * s * z);
     const m = len2(h.x, h.z);
-    if (m < 1e-3 && len2(h.vx, h.vz) < 0.015) {
+    const env = Math.exp(-17 * dt), v = Math.min(46, h.rate + 17 * h.impact);
+    h.impact = clamp2(env * (h.impact + v * dt));
+    h.rate = env * v - 17 * h.impact;
+    const yaw = anim.root.yaw;
+    h.side = (h.z * Math.sin(yaw) - h.x * Math.cos(yaw)) / Math.max(0.24, m);
+    if (m < 1e-3 && len2(h.vx, h.vz) < 0.015 && h.impact < 1e-3 && Math.abs(h.twist) < 2e-4 && Math.abs(h.spin) < 3e-3) {
       anim.hit = null;
       return;
     }
     if (!h.step || m < 0.16) return;
     const [l, r] = anim.feet;
-    if (anim.act || anim.pvOn || anim.over || h.x * h.vx + h.z * h.vz <= 0) {
+    if (anim.act || anim.air || anim.airH > 1e-3 || anim.pvOn || anim.over || h.x * h.vx + h.z * h.vz <= 0) {
       h.step = false;
       return;
     }
@@ -1045,10 +1087,18 @@
     if (shot && act2.ev.off != null && anim.f < act2.ev.off) {
       demand = smooth(0.65, 3.9, speed) * smooth(0, 5, act2.ev.off - anim.f);
     }
-    const air = act2?.air || anim.airH > 1e-3;
+    const air = anim.air || act2?.air || anim.airH > 1e-3;
     const left = air ? 0 : planted(anim, 0), right = air ? 0 : planted(anim, 1);
     const contact = Math.max(left, right);
-    const push = hit ? Math.min(1, len2(hit.x, hit.z)) : 0;
+    let push = 0;
+    if (hit) {
+      const catchUp = 1 - Math.exp(-dt * 19);
+      hit.hipX += (hit.x - hit.hipX) * catchUp;
+      hit.hipZ += (hit.z - hit.hipZ) * catchUp;
+      const pressure = Math.max(hit.impact, Math.min(1, len2(hit.x, hit.z)));
+      hit.sag += (contact * pressure - hit.sag) * catchUp;
+      push = hit.sag;
+    }
     if (!act2 && !air && !anim.pvOn && !anim.over && anim.goal && len2(anim.goal.vx, anim.goal.vz) < 0.45) {
       load.pending = Math.max(demand * (1 - contact), load.pending * Math.exp(-dt * (3 + 12 * contact)));
       demand = Math.max(demand, load.pending);
@@ -1056,7 +1106,7 @@
     const target = demand * contact;
     load.brake += (target - load.brake) * (1 - Math.exp(-dt * (target > load.brake ? 24 : act2 ? 32 : 13)));
     load.replant = air ? 0 : hit || load.brake > 0.12 ? 0.44 : Math.max(0, (load.replant || 0) - dt);
-    const tx = vx / den * load.brake + (hit?.x || 0), tz = vz / den * load.brake + (hit?.z || 0);
+    const tx = vx / den * load.brake + (hit?.hipX || 0), tz = vz / den * load.brake + (hit?.hipZ || 0);
     const dx = P[B.LFoot * 3] - P[B.RFoot * 3], dz = P[B.LFoot * 3 + 2] - P[B.RFoot * 3 + 2];
     const leading = clamp2((dx * tx + dz * tz) / (0.42 * k), -1, 1);
     const land = anim.landing;
@@ -1068,7 +1118,30 @@
     load.z += (dz * w - load.z) * rate;
     b.root[0] += load.x;
     b.root[2] += load.z;
-    b.root[1] -= k * (0.03 * load.brake + 0.032 * push * contact);
+    b.root[1] -= k * (0.03 * load.brake + 0.037 * push * contact);
+    if (hit && contact && push > 1e-3 && !anim.pvOn && !act2 && !anim.over) {
+      const roll = -0.081 * (load.left - 0.5) * push * contact;
+      const L = b.L;
+      qaxis(t, 0, 0, 0, 1, roll);
+      qmul(L, 0, L, 0, t, 0);
+      qinvmul(L, 4, t, 0, L, 4);
+      qinvmul(L, 4 * B.LUpLeg, t, 0, L, 4 * B.LUpLeg);
+      qinvmul(L, 4 * B.RUpLeg, t, 0, L, 4 * B.RUpLeg);
+    }
+  }
+  function braceShoulders(anim, hit, dt) {
+    const free = !anim.act && !anim.ov && !anim.over && !anim.bq && !anim.pvOn && !anim.air && !anim.airH;
+    hit.shoulders += ((free ? hit.impact : 0) - hit.shoulders) * (1 - Math.exp(-dt * 34));
+    if (hit.shoulders < 1e-3) return;
+    const L = anim.b.L;
+    for (let h = 0; h < 2; h++) {
+      const sign2 = h ? -1 : 1, i2 = 4 * (h ? B.RShoulder : B.LShoulder);
+      const near = sign2 * hit.side;
+      const lift = hit.shoulders * (0.041 + 0.075 * near) * sign2;
+      const tuck = hit.shoulders * (0.033 + 0.032 * near) * sign2;
+      qexp(t, 0, 0, tuck, lift);
+      qmul(L, i2, t, 0, L, i2);
+    }
   }
   function carryTurn(anim, dt) {
     const { act: act2, root, sim, hit } = anim;
@@ -1108,10 +1181,13 @@
     const speed = len2(sim.vx, sim.vz);
     const stop = clamp2(-(sim.ax * sim.vx + sim.az * sim.vz) / (Math.max(1.2, speed) * 10));
     transfer(anim, dt, support ? stop : 0);
+    const reaction = anim.reaction;
+    if (reaction?.feel && (reaction.settle || reaction.pairReady || reaction.feel.drop > 1e-4 || reaction.feel.rock > 1e-4 || reaction.feel.travel > 1e-4)) reaction.feel.feet(anim, reaction, dt);
     const dip = support ? Math.min(0.027, 0.019 * stop + 9e-3 * clamp2(force / 10)) : 0;
     q2[2] += (dip - q2[2]) * (1 - Math.exp(-dt * (dip > q2[2] ? 18 : 10)));
     const hit = anim.hit;
     const hx = hit?.x || 0, hz = hit?.z || 0;
+    if (hit) braceShoulders(anim, hit, dt);
     let x2 = q2[0] + 0.119 * hx, z = q2[1] + 0.119 * hz;
     if (anim.landing) {
       const l = anim.landing;
@@ -1126,12 +1202,13 @@
         z -= Math.cos(root.yaw) * lean;
       }
     }
-    if (Math.abs(x2) + Math.abs(z) + q2[2] + Math.abs(twist) < 5e-5) return;
+    if (Math.abs(x2) + Math.abs(z) + q2[2] + Math.abs(twist) + Math.abs(hit?.twist || 0) < 5e-5) return;
     const cs = Math.cos(root.yaw), sn = Math.sin(root.yaw);
     b.root[0] += 0.22 * x2 * anim.k;
     b.root[2] += 0.22 * z * anim.k;
     b.root[1] -= q2[2] * anim.k;
-    const pitch = z * cs + x2 * sn, roll = z * sn - x2 * cs, turn = 0.087 * (hx * cs - hz * sn);
+    const pitch = z * cs + x2 * sn, roll = z * sn - x2 * cs;
+    const turn = clamp2(0.073 * (hx * cs - hz * sn) + (hit?.twist || 0), -0.155, 0.155);
     for (let j = 1; j <= 3; j++) {
       const w = j === 1 ? 0.42 : j === 2 ? 0.34 : 0.24;
       qexp(t, 0, pitch * w, turn * (j === 1 ? 0.16 : 0.42) + twist * (j === 1 ? 0.22 : 0.39), roll * w);
@@ -1804,28 +1881,108 @@
     qexp(tmp, 0, x2, y, z);
     qmul(L, b * 4, L, b * 4, tmp, 0);
   }
+  function stance(anim, r, dt, speed) {
+    const active = r.freePose && !anim.pin && !anim.fall && !anim.bq && !anim.air && !anim.over && !anim.ov && (!anim.act || anim.act.amb && anim.act.c?.b == null);
+    const prev = r.stance;
+    if (!active) {
+      if (prev) {
+        if (prev.active) prev.outgoing = anim.ov?.variant;
+        prev.active = false;
+      }
+      return null;
+    }
+    const a = prev ?? (r.stance = {});
+    if (!a.active || r.time < a.time || dt > 0.25) {
+      a.ready = a.lift = a.loss = a.arm = a.open = a.lag = a.pump = 0;
+      a.outgoing = null;
+      a.active = true;
+    }
+    a.time = r.time;
+    const w = (1 - smooth(0.45, 4.2, speed)) * (0.72 + 0.28 * r.flair) * (1 - 0.85 * r.impact);
+    const fast = 1 - Math.exp(-18 * dt), slow = 1 - Math.exp(-10 * dt);
+    a.ready += (w * r.ready - a.ready) * fast;
+    a.lift += (w * r.joy - a.lift) * fast;
+    a.loss += (w * r.regret - a.loss) * slow;
+    a.arm += (a.lift - a.arm) * slow;
+    a.open += (a.ready - a.open) * slow;
+    const left = anim.feet?.[0].lock, right = anim.feet?.[1].lock;
+    const planted2 = left === right ? 0 : left ? 1 : -1;
+    const shift2 = Math.sin(r.breath * 0.69 + r.phase);
+    const weight = 0.55 * r.side + 0.45 * shift2;
+    const weightShift = w * r.relax * (planted2 || weight);
+    a.lag += (weightShift - a.lag) * (1 - Math.exp(-dt * 4.6));
+    const fiery = r.signature === 1, playful = r.signature === 2, quiet = r.signature === 0;
+    const stir = w * r.surprise;
+    const show = w * (r.intro ? r.accent : 0);
+    const ease = r.seated ? 0.65 : 1;
+    const lift = a.lift + 0.44 * (a.lift - a.arm);
+    a.pitch = ease * ((quiet ? -0.072 : -0.115) * lift + (0.159 + 0.036 * r.load) * a.loss + 0.066 * a.ready + 0.044 * w * r.load * r.relax - 0.058 * stir - 0.065 * show);
+    const mood = r.feel.mood, wear = r.feel.wear;
+    a.pitch += ease * w * r.relax * (0.084 * wear - 0.045 * mood);
+    a.roll = ease * (-0.078 * a.lag + (playful ? 0.106 : 0.046) * r.side * (lift + show) - 0.035 * r.side * a.loss);
+    a.yaw = ease * (0.087 * w * r.intent * r.turn + 0.054 * a.lag + 0.072 * r.side * (lift + show));
+    a.nod = 0.131 * a.loss - (quiet ? 0.09 : 0.05) * lift - 0.045 * stir;
+    a.nod += ease * (0.048 * wear * w * r.relax - 0.047 * mood * w * r.relax);
+    a.shake = a.loss * 0.145 * Math.sin(16 * r.playTime + 0.35 * r.side) * smooth(0.14, 0.35, r.playTime);
+    const choreographed = r.seated || anim.act?.amb && !r.intro;
+    const loose = choreographed ? 0 : anim.act?.amb ? 0.47 : 1;
+    a.shoulder = loose * (0.045 * stir + 0.044 * show + 0.049 * a.ready + (fiery ? 0.104 : 0.063) * lift - 0.071 * a.loss);
+    a.forward = loose * (0.07 * a.ready + 0.072 * a.loss - 0.052 * lift);
+    a.flex = loose * ((fiery ? 0.4 : quiet ? 0.19 : 0.3) * a.arm + 0.15 * show);
+    const beat2 = smooth(0.08, 0.35, r.playTime) * (1 - smooth(0.46, 0.94, r.playTime));
+    const emphatic = loose * beat2 * a.lift * (fiery ? 1.19 : playful ? 0.85 : quiet ? 0.51 : 0.76);
+    a.pump += (emphatic - a.pump) * fast;
+    a.question = loose * a.loss * (fiery || playful ? 0.52 : 0.23);
+    a.invite = loose * (0.17 * a.open + 0.08 * stir);
+    a.fan = loose * clamp2(0.69 * a.ready + 0.38 * a.loss + 0.26 * stir + (playful ? 0.6 : 0) * a.arm);
+    a.squeeze = clamp2(loose * (fiery ? 1.18 : playful ? 0 : quiet ? 0.54 : 0.39) * a.lift + 0.27 * a.pump);
+    return a;
+  }
   function articulate(anim, dt) {
     if (!anim.b.c.build?.parts) return;
     const L = anim.b.L, o = anim.ov, v = o?.variant;
     const t9 = anim.handClock = (anim.handClock || 0) + dt;
-    const seed = anim.handSeed ?? (anim.handSeed = [...anim.b.c.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 97, 1) * 0.73);
+    const seed = anim.handSeed ?? (anim.handSeed = [...anim.b.c.name].reduce((a2, c) => (a2 * 31 + c.charCodeAt(0)) % 97, 1) * 0.73);
     const r = anim.reaction;
+    const speed = anim.sim && !v && (!anim.act || anim.act.amb) ? len2(anim.sim.vx, anim.sim.vz) : 0;
+    let a = r && stance(anim, r, dt, speed);
+    let mix2 = 1;
+    if (v && !o.out && o.w < 1 && r?.stance?.outgoing === v && !anim.act && !anim.pin && !anim.fall && !anim.bq) {
+      mix2 = 1 - smooth(0, 1, o.w);
+      a = r.stance;
+    }
     if (r && !anim.pin && !anim.fall && !anim.bq && (!anim.act || anim.act.amb)) {
-      const turn = r.turn * r.lean * 0.115;
-      bend(L, 2, r.chest * 0.51, turn * 0.45, r.sway * 0.42);
-      bend(L, 3, r.chest * 0.49, turn * 0.55, r.sway * 0.58);
-      bend(L, 4, r.nod - r.chest * 0.4, 0, -r.sway * 0.38);
-      const offset = r.side * r.sway * 0.28;
-      bend(L, 6, 0, 0, r.raise + offset);
-      bend(L, 10, 0, 0, -r.raise + offset);
+      const turn = r.turn * r.lean * 0.115 + (a ? mix2 * a.yaw : 0);
+      const pitch = r.chest + (a ? mix2 * a.pitch : 0), roll = r.sway + (a ? mix2 * a.roll : 0);
+      bend(L, 2, pitch * 0.51, turn * 0.45, roll * 0.42);
+      bend(L, 3, pitch * 0.49, turn * 0.55, roll * 0.58);
+      bend(L, 4, r.nod + (a ? mix2 * a.nod : 0) - pitch * 0.4, a ? mix2 * (a.shake - 0.27 * a.yaw) : 0, -roll * 0.38);
+      const offset = r.side * (r.sway * 0.28 + 0.39 * (a ? mix2 * a.shoulder : 0));
+      const raise = r.raise + (a ? mix2 * a.shoulder : 0), front = a ? mix2 * a.forward : 0;
+      bend(L, 6, 0, -front, raise + offset);
+      bend(L, 10, 0, front, -raise + offset);
+    }
+    if (r?.pairReady && !anim.act && !anim.pin && !anim.bq) {
+      const t10 = r.feel.pair, open = Math.max(0, t10), load = Math.max(0, -t10);
+      const forward = r.feel.lean * open;
+      bend(L, 1, forward + 0.06 * load, 0, 0);
+      bend(L, 2, 0.085 * open + 0.063 * load, 0, 0);
+      bend(L, 3, -0.188 * open - forward, 0, 0);
+      bend(L, 4, -0.244 * open + 0.05 * load, 0.071 * open, 0.037 * open);
+      for (let h = 0; h < 2; h++) {
+        const s = h ? -1 : 1, i2 = h ? 10 : 6;
+        bend(L, i2, 0, 0.13 * s * open, 0.063 * s * open);
+        bend(L, i2 + 1, 0, 0.45 * s * open, s * (0.59 * open + 0.09 * load));
+        bend(L, i2 + 2, 0, -s * (0.39 * open + 0.28 * load), 0);
+      }
     }
     if (v) {
       const [pitch, yaw, roll, up, turn, peak] = accents[v.style];
       const f = (o.f - o.c.s) / (o.c.l - 1);
       const pulse2 = (d) => smooth(peak - 0.29, peak, f - d) * (1 - smooth(peak + 0.055, peak + 0.35, f - d));
-      const a = o.w * (pulse2(-0.047) - 0.24 * pulse2(0.18));
-      for (let j = 1; j <= 3; j++) bend(L, j, pitch * a / 3, yaw * a / 3, roll * a / 3);
-      bend(L, 4, -pitch * a * 0.36, -yaw * a * 0.39, roll * a * 0.25);
+      const accent = o.w * (pulse2(-0.047) - 0.24 * pulse2(0.18));
+      for (let j = 1; j <= 3; j++) bend(L, j, pitch * accent / 3, yaw * accent / 3, roll * accent / 3);
+      bend(L, 4, -pitch * accent * 0.36, -yaw * accent * 0.39, roll * accent * 0.25);
       for (let h = 0; h < 2; h++) {
         const s = h ? -1 : 1, b = h ? 10 : 6, w2 = o.w * pulse2(h ? 0.04 : 0);
         const index = h ? v.r : v.l;
@@ -1834,19 +1991,24 @@
         bend(L, b + 2, turn * s * w2 * 0.46, 0, -s * w2 * 0.032 * (index % 4));
         bend(L, b + 3, turn * s * w2, 0.034 * s * w2 * (index % 3 - 1), s * 0.1 * o.w * (pulse2(0.072) - pulse2(-0.075)));
       }
-      return;
+      if (!a) return;
     }
     if (anim.act && !anim.act.amb || anim.pin || anim.fall || anim.bq) return;
     const u = Math.sin(t9 * 1.96 + seed), w = Math.sin(t9 * 2.85 + 0.78 * seed);
-    const k = anim.act?.amb ? 1 : 0.46 / (1 + len2(anim.sim.vx, anim.sim.vz));
+    const k = anim.act?.amb ? 1 : 0.46 * mix2 / (1 + speed);
     for (let j = 1; j <= 3; j++) bend(L, j, k * 6e-3 * u, k * 0.012 * w, k * 8e-3 * Math.sin(seed + t9 * 1.64));
     if (anim.act?.c?.b != null) return;
     for (let h = 0; h < 2; h++) {
       const i2 = h ? 10 : 6, s = h ? -1 : 1, q2 = t9 * (1.73 + h * 0.35) + seed + 2.1 * h;
       bend(L, i2, k * 0.016 * u, 0, s * k * 0.022 * Math.sin(q2));
-      bend(L, i2 + 1, k * 0.035 * Math.cos(q2), k * 0.036 * Math.sin(q2 + 0.23), s * k * 0.023 * u);
-      bend(L, i2 + 2, k * 0.054 * Math.sin(q2 - 0.34), 0, -s * k * 0.042 * Math.cos(q2 - 0.32));
-      bend(L, i2 + 3, s * k * 0.1 * Math.sin(q2 - 0.58), k * 0.05 * Math.sin(q2 - 0.36), s * k * 0.082 * Math.cos(q2 - 0.57));
+      const lead = a && r.side === s;
+      const curl = a ? mix2 * (a.flex * (lead ? 1 : 0.31) + a.invite * (lead ? 0.78 : 1)) : 0;
+      const pump = a ? mix2 * a.pump * (lead ? 1 : 0.11) : 0;
+      const ask = a ? mix2 * a.question * (lead ? 0.63 : 1) : 0;
+      const elbow = (curl + pump + ask) * (1 - smooth(0.66, 0.88, Math.abs(L[(i2 + 2) * 4 + 1])));
+      bend(L, i2 + 1, k * 0.035 * Math.cos(q2), k * 0.036 * Math.sin(q2 + 0.23) - s * (0.32 * curl + 0.12 * pump + 0.28 * ask), s * (k * 0.023 * u + 0.36 * curl + 0.04 * pump + 0.29 * ask));
+      bend(L, i2 + 2, k * 0.054 * Math.sin(q2 - 0.34), -s * elbow, -s * k * 0.042 * Math.cos(q2 - 0.32));
+      bend(L, i2 + 3, s * (k * 0.1 * Math.sin(q2 - 0.58) - 0.35 * curl - 0.18 * pump + 0.51 * ask), k * 0.05 * Math.sin(q2 - 0.36), s * k * 0.082 * Math.cos(q2 - 0.57));
     }
   }
   function gestureBlend(t9, i2, closing, littleFirst) {
@@ -1913,6 +2075,21 @@
       pose[7] += 0.137 * outer;
       pose[10] += 0.079 * outer;
       pose[11] += 0.174 * outer;
+      const r = an.reaction, a = r?.stance;
+      if (a?.active && !actor.bl.on && !actor.reach[h] && !actor.receiveT && !actor.fold && actor.looseArm !== h && !explicit && !released) {
+        const lead = r.side === side;
+        const fan = a.fan * (lead ? 0.75 : 1), close = a.squeeze * (lead ? 1 : 0.25);
+        const fist = fittedPoses.fist;
+        const thumb = smooth(0.17, 1, close);
+        for (let i2 = 0; i2 < 4; i2++) {
+          pose[i2] += thumb * (fist[i2] - pose[i2]);
+          const open = fan * (1 - 0.085 * i2);
+          pose[4 + i2] += close * (fist[4 + i2] - pose[4 + i2]) - open * (pose[4 + i2] - 0.072);
+          pose[8 + i2] += close * (fist[8 + i2] - pose[8 + i2]) - open * (pose[8 + i2] - 0.12);
+        }
+        pose[1] -= 0.24 * fan;
+        pose[12] += 0.085 * fan - close * pose[12];
+      }
       const off = actor.looseArm === h;
       const age = actor.scoreAge;
       const rest = age != null && !an.act && !actor.bl.on && !actor.reach[h] && !actor.receiveT && !actor.fold;
@@ -1922,7 +2099,8 @@
         const shooting = actor.scoreHand === h;
         const onset = 0.067 + 0.042 * Math.sin(seed);
         const intensity = shooting ? 1 : actor.scoreHand >= 0 ? 0.43 : 0.61 * raised;
-        const w = released ? landing : off ? d.balanceWeight : intensity * smooth(0, onset + 0.063, age) * (1 - smooth(0.64, 1.16, age));
+        const ease = a?.active && r.side === side ? 1 - smooth(0.04, 0.67, a.squeeze) : 1;
+        const w = released ? landing : off ? d.balanceWeight : ease * intensity * smooth(0, onset + 0.063, age) * (1 - smooth(0.64, 1.16, age));
         const fan = released ? (d.two || h === d.hand ? 0.72 : 0.34) * raised : off ? d.balanceOpen : 1 - smooth(onset, 0.46 + onset, age);
         for (let i2 = 0; i2 < 4; i2++) {
           const release = smooth(onset + 0.035 * (3 - i2), onset + 0.26 + 0.035 * (3 - i2), phase);
@@ -49072,15 +49250,15 @@ void main() {
   // src/neck.js
   function alignCut(a, k) {
     const p = a.position.array, kit2 = a.aCl.array, ref = a.aPattern?.array;
-    const head = [], body = [];
+    const head2 = [], body = [];
     for (let i2 = 0, j = 0; i2 < p.length; i2 += 3, j += 4) {
       if (!kit2[j + 1] || p[i2 + 1] < 1.8 * k || p[i2 + 1] > 1.89 * k) continue;
-      if (kit2[j] === 0) head.push(i2);
+      if (kit2[j] === 0) head2.push(i2);
       if (kit2[j] === 64) body.push(i2);
     }
     for (const i2 of body) {
       let match = -1, best = (16 / 14e3) ** 2;
-      for (const h of head) {
+      for (const h of head2) {
         const d = (p[i2] - p[h]) ** 2 + (p[i2 + 1] - p[h + 1]) ** 2 + (p[i2 + 2] - p[h + 2]) ** 2;
         if (d < best) {
           match = h;
@@ -49134,7 +49312,7 @@ void main() {
       if (y < 1.785 || radius > 0.094) continue;
       const f = smooth(1.785, 1.811, y) * (1 - smooth(0.086, 0.094, radius));
       if (!f) continue;
-      const head = smooth(1.808, 1.889, y + 0.017 * smooth(0.013, 0.046, z));
+      const head2 = smooth(1.808, 1.889, y + 0.017 * smooth(0.013, 0.046, z));
       const chest2 = 1 - smooth(1.754, 1.829, y);
       let wc = 0, wh = 0;
       for (let t9 = j; t9 < j + 4; t9++) {
@@ -49142,7 +49320,7 @@ void main() {
         if (ids[t9] !== B.Head && ids[t9] !== B.Neck) wc += w[t9];
       }
       wc = Math.round(wc + (255 * chest2 - wc) * f);
-      wh = Math.min(255 - wc, Math.round(wh + (255 * head - wh) * f));
+      wh = Math.min(255 - wc, Math.round(wh + (255 * head2 - wh) * f));
       const wn = 255 - wc - wh;
       ids[j] = wh > wn ? B.Head : B.Neck;
       w[j] = Math.max(wh, wn);
@@ -49279,18 +49457,18 @@ void main() {
       for (let i2 = 0; i2 < first; i2++) {
         const x2 = p[3 * i2] / k, y = p[3 * i2 + 1] / k, z = p[3 * i2 + 2] / k, b = j[4 * i2];
         if (y < 0.53 || y > 1.976 || b >= 14 && b < 22) continue;
-        const head = b === 5, hand = b === 9 || b === 13 || b >= 24 && b < 44;
-        const grid = head ? 0.011 : hand ? 0.011 : 0.012;
+        const head2 = b === 5, hand = b === 9 || b === 13 || b >= 24 && b < 44;
+        const grid = head2 ? 0.011 : hand ? 0.011 : 0.012;
         const key = (Math.round(x2 / grid) + 90) * 65536 + Math.round(y / grid) * 256 + Math.round(z / grid) + 70;
         if (seen.has(key)) continue;
         seen.add(key);
-        const r = (hand ? 0.01 : head ? 0.025 : 0.026) * k / 127;
+        const r = (hand ? 0.01 : head2 ? 0.025 : 0.026) * k / 127;
         anchors.push(
           i2,
           x2 * k - normal[4 * i2] * r,
           y * k - normal[4 * i2 + 1] * r,
           z * k - normal[4 * i2 + 2] * r,
-          (hand ? 0.016 : head ? 0.034 : 0.035) * k
+          (hand ? 0.016 : head2 ? 0.034 : 0.035) * k
         );
       }
       this.base = new Float32Array(anchors);
@@ -50673,8 +50851,8 @@ vec4 portrait(vec3 raw) {
       if (y < hip - 0.55) return;
       const side = x2 > 0 ? 1 : -1, { s, e, w, scale } = arms2[x2 > 0 ? 0 : 1];
       const lateral = Math.abs(x2);
-      const head = smooth(shoulderY + 5e-3, chin - 0.012, y);
-      const neck = smooth(shoulderY - 0.039, chin - 0.018, y) * (1 - head);
+      const head2 = smooth(shoulderY + 5e-3, chin - 0.012, y);
+      const neck = smooth(shoulderY - 0.039, chin - 0.018, y) * (1 - head2);
       const torso = clamp2((y - hip) / (shoulderY - hip));
       const shoulder = smooth(0.04, Math.abs(base[s]), lateral);
       const u = clamp2((base[s + 1] - y) / (base[s + 1] - base[e + 1]));
@@ -50687,9 +50865,9 @@ vec4 portrait(vec3 raw) {
       const lift = lerp(torso, 1, arm) * rise;
       const widthShift = widen * side * shoulder * lerp(torso, 1, arm);
       const extra = arm * (scale - 1);
-      v[i2] = lerp(x2 + widthShift + (ax - base[s]) * extra + (x2 - ax) * mass, base[B.Head * 3] + (x2 - base[B.Head * 3]) * headScale, head);
-      v[i2 + 1] = lerp(y + lift + (ay - base[s + 1]) * extra, height - (height - y) * headScale, head);
-      v[i2 + 2] = lerp(z + (az - base[s + 2]) * extra + (z - az) * mass, base[B.Head * 3 + 2] + (z - base[B.Head * 3 + 2]) * headScale, head);
+      v[i2] = lerp(x2 + widthShift + (ax - base[s]) * extra + (x2 - ax) * mass, base[B.Head * 3] + (x2 - base[B.Head * 3]) * headScale, head2);
+      v[i2 + 1] = lerp(y + lift + (ay - base[s + 1]) * extra, height - (height - y) * headScale, head2);
+      v[i2 + 2] = lerp(z + (az - base[s + 2]) * extra + (z - az) * mass, base[B.Head * 3 + 2] + (z - base[B.Head * 3 + 2]) * headScale, head2);
       v[i2] -= (x2 - base[B.Neck * 3]) * neck * 0.055;
       v[i2 + 2] -= (z - base[B.Neck * 3 + 2]) * neck * 0.04;
     }
@@ -51090,6 +51268,91 @@ vec4 portrait(vec3 raw) {
     return Promise.resolve(target);
   };
 
+  // src/face-performance.js
+  var FacePerformance = class {
+    constructor() {
+      this.reset();
+    }
+    reset() {
+      this.hit = this.brace = this.side = this.wake = this.startle = 0;
+      this.joy = this.loss = this.cheeks = 0;
+      this.time = -1;
+    }
+    apply(E, r, dt, first) {
+      if (first || r.time < this.time) this.reset();
+      this.time = r.time;
+      const fast = 1 - Math.exp(-dt * 44), decay = Math.exp(-dt * 9), soft2 = 1 - decay;
+      const hit = clamp2(r.impact ?? 0), surprise = clamp2(r.surprise ?? 0);
+      this.hit += (hit - this.hit) * fast;
+      this.side += (hit * clamp2(r.impactSide ?? 0, -1, 1) - this.side) * fast;
+      this.brace += (hit - this.brace) * soft2;
+      this.wake += (surprise - this.wake) * fast;
+      this.startle += (surprise - this.startle) * soft2;
+      const joy2 = clamp2(r.joy ?? 0);
+      this.cheeks += (joy2 - this.cheeks) * soft2 + (this.joy - joy2) * 9 * dt * decay;
+      this.joy += (joy2 - this.joy) * soft2;
+      this.loss += (clamp2(r.regret ?? 0) - this.loss) * soft2;
+      const signature = r.signature ?? 0;
+      const hot = signature === 1, play2 = signature === 2, warm = signature === 3;
+      const gain = 0.68 + 0.32 * clamp2(r.flair ?? 0.5), sign2 = r.side ?? 1;
+      const impact = this.hit, recoil = this.brace;
+      const blink = clamp2(1.9 * (impact - recoil)), flinch = 0.56 * impact + 0.44 * recoil;
+      const notice = (1 - impact) * (0.34 * this.wake + 0.66 * clamp2(1.8 * (this.wake - this.startle)));
+      const settled = 1 - 0.65 * flinch;
+      const smile = gain * this.joy * settled, loss = gain * this.loss * settled;
+      const focus = clamp2(r.intent ?? 0) * (1 - 0.8 * notice);
+      const tired = clamp2(r.load ?? 0) * (1 - 0.68 * focus);
+      const glance = clamp2(r.turn ?? 0, -1, 1);
+      const intro = r.intro ? r.accent ?? 0 : 0;
+      const eye = E[0], brow = E[1], mouth = E[2], gaze = E[3], lip = E[4];
+      const close = 0.76 * blink + 0.14 * flinch + 0.11 * loss + 0.075 * tired;
+      eye.x = clamp2(eye.x + (1 - eye.x) * (close + 0.16 * Math.max(0, this.side)));
+      eye.y = clamp2(eye.y + (1 - eye.y) * (close + 0.16 * Math.max(0, -this.side)));
+      eye.z = clamp2(eye.z + 0.4 * flinch + 0.11 * focus + 0.21 * smile - 0.35 * notice);
+      eye.w = clamp2(eye.w + 0.62 * notice + 0.13 * intro) * (1 - 0.85 * flinch) * (1 - 0.65 * eye.z);
+      brow.x = clamp2(brow.x + 0.48 * notice + (warm ? 0.39 : 0.25) * loss - 0.28 * flinch - 0.14 * focus, -1, 1);
+      brow.y = clamp2(brow.y + 0.32 * notice + 0.17 * smile - 0.17 * loss + 0.12 * intro, -1, 1);
+      brow.z = clamp2(brow.z + 0.41 * flinch + 0.16 * focus + (hot ? 0.34 : 0.16) * loss - 0.18 * smile, 0, 1.1);
+      brow.w = clamp2(brow.w + 0.12 * glance - 0.2 * this.side + sign2 * ((play2 ? 0.28 : 0.09) * smile + 0.14 * intro), -0.62, 0.62);
+      const stretch = (warm ? 0.66 : play2 ? 0.54 : hot ? 0.28 : 0.36) * smile;
+      const air = (hot ? 0.35 : warm ? 0.21 : 0.09) * smile + 0.15 * this.startle + 0.07 * loss;
+      const press = 0.22 * flinch + 0.14 * loss;
+      mouth.x = clamp2(mouth.x * (1 - 0.22 * impact) + air * (1 - clamp2(mouth.x)));
+      mouth.z = clamp2(mouth.z + stretch * (1 - clamp2(mouth.z)) - (warm ? 0.46 : 0.33) * loss - 0.11 * flinch, -0.85, 1);
+      mouth.w = clamp2(mouth.w + 0.46 * stretch - 0.13 * loss - 0.19 * notice, -0.94, 0.92);
+      lip.x = clamp2(lip.x + 0.3 * stretch + 0.14 * recoil - 0.13 * loss, -0.85, 0.94);
+      lip.y = clamp2(lip.y + 0.21 * stretch - press, -0.85, 0.9);
+      lip.w = clamp2(lip.w + 0.39 * flinch + (hot ? 0.18 : 0.07) * focus);
+      gaze.z = clamp2(gaze.z + 0.38 * flinch + 0.53 * this.cheeks * gain + 0.16 * smile);
+      E[5].z = clamp2(E[5].z + 0.26 * loss + 0.13 * recoil);
+      const feel = r.feel;
+      if (feel) {
+        const positive = clamp2((feel.mood - 0.23) * 1.3), tense = clamp2((-feel.mood - 0.18) * 1.36);
+        const fatigue = feel.wear * (1 - 0.72 * focus);
+        const airIn = 0.5 + 0.5 * Math.cos(r.breath);
+        const idle = (1 - focus) * (1 - impact) * (1 - notice);
+        const glanceBeat = clamp2((Math.sin(0.71 * r.breath + r.phase) - 0.5) * 2) * idle;
+        const set = clamp2(0.46 * tense + 0.32 * focus + 0.46 * loss + 0.21 * impact) * (1 - mouth.x);
+        const clench = set * (0.62 + 0.38 * airIn);
+        eye.x = clamp2(eye.x + 0.11 * fatigue * (1 - eye.x));
+        eye.y = clamp2(eye.y + 0.1 * fatigue * (1 - eye.y));
+        brow.z = clamp2(brow.z + 0.22 * tense - 0.08 * positive, 0, 1.1);
+        brow.w = clamp2(brow.w + sign2 * (0.12 * glanceBeat + 0.11 * positive - 0.085 * tense), -0.62, 0.62);
+        gaze.x = clamp2(gaze.x + sign2 * 0.16 * glanceBeat, -1, 1);
+        gaze.y = clamp2(gaze.y - 0.18 * fatigue - 0.12 * tense * idle + 0.08 * positive, -1, 1);
+        mouth.x = clamp2(mouth.x * (1 - 0.46 * clench) + 0.125 * fatigue * (1 - airIn) * (1 - mouth.x));
+        mouth.z = clamp2(mouth.z + idle * (0.19 * positive - 0.145 * tense), -0.85, 1);
+        lip.x = clamp2(lip.x - 0.14 * clench, -0.85, 0.94);
+        lip.y = clamp2(lip.y - 0.29 * clench, -0.85, 0.9);
+        lip.w = clamp2(lip.w + (0.34 * r.load + 0.5 * feel.wear) * airIn + 0.16 * clench);
+        E[5].z = clamp2(E[5].z + 0.56 * clench);
+      }
+      const room = 1 - 0.55 * mouth.x;
+      mouth.y = clamp2(mouth.y, -0.22 * room, 0.22 * room);
+      lip.z = clamp2(lip.z + sign2 * (play2 ? 0.19 : 0.055) * smile + 0.07 * this.side, -0.35 * room, 0.35 * room);
+    }
+  };
+
   // src/face.js
   var FACE_VERT = `
 uniform vec4 uF[11]; uniform vec4 uE[6];
@@ -51111,6 +51374,13 @@ vec3 faceMove(vec3 p) {
     vec4 b = i == 0 ? uF[6] : uF[7]; float t = (p.x - b.x) / (b.z - b.x), tc = clamp(t, 0., 1.), yb = mix(b.y, b.w, tc) + .003 * s * sin(3.14159 * tc), dy = (p.y - yb) / s, wy = exp(-dy * dy / (dy > 0. ? .00058 : .000132)), wx = smoothstep(-.40, .06, t) * (1. - smoothstep(1.02, 1.5, t)) * ff;
     o.y += (mix(uE[1].x, uE[1].y, tc) + g * uE[1].w * (.4 + .6 * tc)) * .0088 * s * wy * wx; float wi = wy * exp(-tc * tc * 5.) * smoothstep(-.55, -.05, t) * ff; o.x -= g * uE[1].z * .0046 * s * wi; o.y -= uE[1].z * .0022 * s * wi; o.z += uE[1].z * .0012 * s * wi;
     vec4 e = i == 0 ? uF[1] : uF[2]; vec2 hh = i == 0 ? uF[3].xy : uF[3].zw; float qx = (p.x - e.x) / e.z, qy = (p.y - e.y - e.w * (p.x - e.x)), wl = exp(-pow(abs(qx) * .8, 4.)), a = (qy - hh.x) / (.0045 * s), d = (qy + hh.y + .001) / (.0050 * s); o.y += (uE[0].w * .0027 * exp(-a * a) + (uE[0].z * .0024 - uE[0].w * .0013) * exp(-d * d)) * wl * s;
+    // Widen each ala around its own attachment. Keep the bridge fixed.
+    vec2 wing = vec2(uF[4].x + g*uF[8].x,uF[8].y);
+    float flare = uE[4].w*fg(p.xy-wing,.009*s)*ff;
+    o.x += g*.00165*s*flare;
+    o.z += .00078*s*flare;
+    float jawSet=uE[5].z*(1.-uE[2].x)*fg(p.xy-vec2(uF[4].x+g*.056*s,uF[4].y-.008*s),.019*s)*ff;
+    o.x += .0019*s*g*jawSet;
     o.y += uE[4].w * .0042 * s * fg(p.xy - vec2(uF[4].x + g * uF[8].x, uF[8].y), .010 * s); }
   return p + o;
 }`;
@@ -51394,6 +51664,7 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
   }
   var Face = class {
     constructor(mat, seed = 0) {
+      __publicField(this, "performance", null);
       this.boothSpeech = mat.userData.boothSpeech;
       this.E = mat.userData.u.uE && mat.userData.u.uE.value;
       this.teeth = this.E ? mat.userData.u.uF.value[0].z > 5e-4 : false;
@@ -51465,6 +51736,7 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         this.dt0 = t9;
       }
       const r = this.reaction;
+      const perform = r && !this.talk && !this.boothSpeech;
       const elapsed = ev ? ev.t : t9 - this.dt0;
       if (r) {
         const brief = cn === "roar" || cn === "scream" || cn === "shout" || cn === "yell" || cn === "holler" || cn === "wink" || cn === "winkL" || cn === "pain" || cn === "shock";
@@ -51505,7 +51777,7 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         co += tk * 0.22 * Math.sin(this.ph * 0.53);
       }
       let tension = 0, cheek = 0;
-      if (r && !this.talk && !this.boothSpeech) {
+      if (perform) {
         const weight = 1 - 0.73 * clamp2(jw + Math.abs(cu) * 0.65);
         const exert = clamp2(r.load + 0.5 * (this.breath || 0));
         const air = (0.027 + 0.14 * exert) * r.airflow;
@@ -51543,7 +51815,8 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         this.sx = (Math.random() - 0.5) * 0.55;
         this.sy = (Math.random() - 0.5) * 0.35;
       }
-      let gx = this.sx * 0.55, gy = this.sy * 0.5;
+      const drift = perform ? 1 - 0.78 * clamp2(r.intent ?? 0) : 1;
+      let gx = this.sx * 0.55 * drift, gy = this.sy * 0.5 * drift;
       if (look && body) {
         const P = body.P, h = B.Head, x2 = look.x - P[h * 3], y = look.y - P[h * 3 + 1] - 0.09, z = look.z - P[h * 3 + 2], D2 = body.D, o = h * 4;
         T5[0] = -D2[o];
@@ -51553,8 +51826,8 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         const l = Math.hypot(x2, y, z) || 1, R = this._r || (this._r = new Float32Array(4));
         qrot(R, 0, T5, 0, x2 / l, y / l, z / l);
         if (R[2] > 0) {
-          gx = clamp2(R[0] * 2.1, -1, 1) + this.sx * 0.25;
-          gy = clamp2(R[1] * 2, -1, 1) + this.sy * 0.2;
+          gx = clamp2(R[0] * 2.1, -1, 1) + this.sx * 0.25 * drift;
+          gy = clamp2(R[1] * 2, -1, 1) + this.sy * 0.2 * drift;
         }
       }
       const gk = 1 - damp(0.022, dt);
@@ -51603,6 +51876,8 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       E[5].z = clamp2(g("cr") + nz(0.27, 0.51) * 0.03, 0, 1.1);
       E[3].set(this.gx, this.gy, clamp2(g("ck") + cheek, 0, 1.1), clamp2(pf, 0, 1.1));
       E[4].set(ur, ll, sm2, g("nw"));
+      if (perform) (this.performance ?? (this.performance = new FacePerformance())).apply(E, r, dt, first);
+      else if (this.performance) this.performance.reset();
     }
   };
 
@@ -52145,15 +52420,20 @@ float armRelief(vec3 ref,float flex,float lift){
   float lateral=p.x-.35*s;
   float front=smoothstep(-.012,.069,p.z+.05*s);
   float outer=smoothstep(-.044,.028,lateral);
-  float peak=s+.142+.032*flex;
-  float biceps=exp(-185.*peak*peak)*front*front;
+  // The biceps belly travels toward the shoulder and shortens as
+  // the elbow closes. The long head of triceps takes the opposite load.
+  float peak=s+.125+.049*flex;
+  float taut=flex*(2.-flex);
+  float biceps=exp(-(135.+106.*flex)*peak*peak)*front*front;
   float triceps=exp(-113.*(s+.166)*(s+.166))*(1.-front);
   float shoulder=s+.275-.27*lateral;
   float cap=exp(-216.*shoulder*shoulder)*outer;
   float radius=s-.079;
   float forearm=exp(-232.*radius*radius)*smoothstep(.004,.041,lateral-.19*s);
-  return (.0069*flex*biceps+.0024*(1.-flex)*triceps+
-    .0036*lift*cap+.0025*flex*forearm)*smoothstep(-.395,-.315,s)*
+  float tendon=exp(-750.*(s+.045)*(s+.045))*front;
+  float split=exp(-980.*(shoulder-.062)*(shoulder-.062))*outer;
+  return (.0080*taut*biceps+.00265*(1.-flex)*triceps-.00095*flex*tendon+
+    lift*(.0046*cap-.00135*split)+.0025*flex*forearm)*smoothstep(-.395,-.315,s)*
     (1.-smoothstep(.136,.202,s))*smoothstep(-.061,-.008,lateral);
 }`;
   var VP = `#include <common>
@@ -52235,6 +52515,10 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           float sg=sign(position.x);
           vec3 up=mat3(getBoneMatrix(upper))*vec3(.35*sg,-.935,-.05);
           vec3 fore=mat3(getBoneMatrix(upper+1.))*vec3(.547*sg,-.827,.131);
+          // Scapular rotation and humeral elevation contribute
+          // separately. Raising a straight arm still loads the deltoid.
+          float elevate=smoothstep(-.90,.57,dot(up,getBoneMatrix(3.)[1].xyz));
+          vLift=max(vLift,.86*elevate);
           vBend=aCl.w*(1.-smoothstep(-.45,.965,dot(up,fore)));
           transformed+=normal*(uJer.x/2.14)*aCl.w*armRelief(ref,vBend,vLift);
         }
@@ -52260,6 +52544,16 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       #endif
       ` + (fu ? "vJaw = faceMove(REST_POS); transformed += (vJaw - REST_POS) * uHeadScale;" : ""));
       if (c.build?.parts) s.vertexShader = s.vertexShader.replace("step(.4, aCl.x)", "1.");
+      s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+      #if defined(ATELIER) && !defined(PLAYER_DEPTH)
+        if(aCl.x<.65){
+          vec4 trunk=vec4(lessThan(skinIndex,vec4(3.5)))+
+            vec4(lessThan(abs(skinIndex-6.),vec4(.5)))+vec4(lessThan(abs(skinIndex-10.),vec4(.5)));
+          float under=.024*smoothstep(.08,.40,dot(trunk,skinWeight));
+          vec4 back=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-under,1.);
+          gl_Position.z=back.z/back.w*gl_Position.w;
+        }
+      #endif`);
       s.vertexShader = s.vertexShader.replace("#include <skinning_vertex>", `#include <skinning_vertex>
       #ifdef ATELIER
         transformed += aFabric;
@@ -52404,7 +52698,10 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
             float ridge=sin(phase)+.32*sin(phase*1.89+.6);
             float micro=sin(phase*2.7-1.2)*(1.-smoothstep(.005,.018,pixelSpan));
             float wave=load*edge*(ridge+.13*micro);
-            relief=.0046*wave;
+            // Damp cloth gathers in narrower, irregular wrinkles near
+            // the waistband, with the same side loads as the cloth solve.
+            float pleat=sin(phase*1.41+3.*ridge+1.5*load)*edge;
+            relief=.0046*wave+.00088*pleat*(load+.38*uSweat);
             diffuseColor.rgb*=1.+.124*wave;
             mk.g-=.046*wave;
             // Rolled binding: a soft ridge and a narrow shadow along
@@ -52439,6 +52736,34 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         vec3 tone=uBodyTint*vec3(.843,.811,.792)*(1.-.18*jaw);
         diffuseColor.rgb=mix(diffuseColor.rgb,tone,vJoin);
         mk.g=mix(mk.g,.815,vJoin);
+      }
+      // Sweat stays pinned in rest space. Filter the highlights at
+      // broadcast distance and keep marks, hair, eyes and trim readable.
+      if(uSweat>.005) {
+        vec3 dry=vBP*(2.14/uJer.x);
+        float ax=abs(dry.x);
+        if(vCl>.65){
+          float chest=smoothstep(1.29,1.65,dry.y)*(1.-smoothstep(.042,.17,ax));
+          float side=smoothstep(.11,.205,ax)*smoothstep(1.21,1.48,dry.y);
+          float belt=1.-smoothstep(.012,.105,abs(dry.y-1.14));
+          float dampness=uSweat*pr*clamp(.19+.66*chest+.58*side+.31*belt,0.,1.);
+          diffuseColor.rgb*=1.-dampness*vec3(.217,.236,.21);
+          mk.g-=.083*dampness;
+        }else if(vCl<.4){
+          float temple=smoothstep(.053,.082,ax)*smoothstep(1.89,1.94,dry.y);
+          float beadMask=clamp(temple+smoothstep(1.979,2.02,dry.y)+
+            (1.-smoothstep(1.75,1.835,dry.y))*smoothstep(1.32,1.70,dry.y),0.,1.);
+          float fade=(1.-smoothstep(.0009,.0035,pixelSpan))*beadMask*uSweat;
+          if(fade>.001){
+            vec2 cell=vec2(dry.x+.44*dry.z,.76*dry.y)/.007;
+            float seed=fract(dot(fract(floor(cell)*vec2(.3727,.8137)),vec2(13.63,29.17)));
+            vec2 off=fract(cell)-.29-.42*vec2(seed,fract(seed*4.73));
+            float bead=fade*smoothstep(.26,.71,seed)*(1.-smoothstep(.001,.023,dot(off,off)));
+            relief+=.00031*bead;
+            mk.g-=.19*bead;
+          }
+          mk.g-=.12*uSweat*beadMask;
+        }
       }
       #else
       vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
@@ -52530,7 +52855,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
       #else
       if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));
-      #endif`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`);
+      #endif`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .235, 1., max(clo, step(.4,vCl))), .05, 1.);`);
     };
     m.defines = { ...m.defines || {}, ...c.build?.parts ? { ATELIER: 1 } : {}, ...sleeves_default[c.name] ? { KIT: 1 } : {}, ...o.num ? { HASNUM: 1 } : {} };
     m.customProgramCacheKey = () => "char" + (m.defines.KIT ? "k" : "") + (o.num ? 1 : 0) + (fu ? "f" : "") + (o.cut ? "c" : "") + (o.nk ? "n" : "") + (o.legs ? "l" : "") + (m.defines.SCALP ? "s" : "");
@@ -56008,10 +56333,10 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           best = cum[i2] + u * d[i2];
         }
       }
-      const f = cl(best / cum[n2] * n2, -1, n2 - 0.5), head = soft2 ? 1 - sm(-0.9, 0.8, f) : 1 - sm(-0.12, 0.12, f), L = [[5, head]];
+      const f = cl(best / cum[n2] * n2, -1, n2 - 0.5), head2 = soft2 ? 1 - sm(-0.9, 0.8, f) : 1 - sm(-0.12, 0.12, f), L = [[5, head2]];
       for (let i2 = 0; i2 < n2; i2++) {
         const lo = i2 - 0.35, v = (i2 ? sm(lo - 1e-3, lo + 0.7, f) : 1) - (i2 < n2 - 1 ? sm(lo + 1, lo + 1.7, f) : 0);
-        L.push([b[i2], cl(v, 0, 1) * (1 - head)]);
+        L.push([b[i2], cl(v, 0, 1) * (1 - head2)]);
       }
       L.sort((a, c) => c[1] - a[1]);
       let s = 0;
@@ -59223,6 +59548,335 @@ void main(){
     // 有人講話時觀眾聲小一點
   };
 
+  // src/match-feel.js
+  var MatchFeel = class {
+    constructor(id) {
+      this.id = id;
+      this.reset();
+    }
+    reset() {
+      this.run = 0;
+      this.confidence = this.mood = this.wear = this.wet = 0;
+      this.age = 100;
+      this.lastHabit = "";
+      this.apology = null;
+      this.apologyLife = 0;
+      this.habits = this.pairCount = 0;
+      this.rest = 0;
+      this.drop = this.travel = this.rock = this.pair = this.lean = 0;
+      this.stepped = false;
+    }
+    play(kind, mine, assist, against, made) {
+      const shot = mine && (kind === "score" || kind === "miss" || kind === "ft");
+      const win = kind === "score" || kind === "ft" && made;
+      let change = 0;
+      if (shot) {
+        const direction = win ? 1 : -1;
+        this.run = clamp2((this.run * direction > 0 ? this.run : 0) + direction, -5, 5);
+        change = (win ? 0.28 : -0.24) * (kind === "ft" ? 0.62 : 1) * (1 + 0.17 * (Math.abs(this.run) - 1));
+      } else if (assist) change = 0.17;
+      else if (kind === "block" || kind === "steal") change = mine ? 0.23 : against ? -0.23 : 0;
+      else if (mine && (kind === "viol" || kind === "foul")) change = -0.19;
+      if (change) {
+        if (this.confidence * change < 0) this.confidence *= 0.52;
+        this.confidence = clamp2(this.confidence + change, -1, 1);
+        this.age = 0;
+      }
+    }
+    tick(p, r, dt, phase, quarter) {
+      const live = phase === "live", bench = p.onCourt === false;
+      this.age += dt;
+      if (this.age > 45) this.run = 0;
+      const tired = 1 - (p.sta ?? 1);
+      const activity = live && !bench ? clamp2(0.42 * r.effort + 0.55 * tired + 0.09 * Math.max(0, quarter - 1)) : 0;
+      this.wear += dt * (activity - this.wear) * (activity > this.wear ? 0.3 : bench ? 0.065 : 0.018);
+      const sweat = live && !bench ? clamp2(0.09 + 0.54 * r.effort + 0.47 * this.wear + 0.32 * tired) : 0;
+      this.wet += dt * (sweat - this.wet) * (sweat > this.wet ? 0.21 : bench ? 0.035 : 0.012);
+      this.confidence *= 1 - dt * (bench ? 0.024 : 0.012);
+      this.mood += dt * 3.8 * (this.confidence - this.mood);
+      this.pair = p.pairing?.pulse || 0;
+      this.lean = p.pairing?.lean || 0;
+      this.rest = Math.max(0, this.rest - dt);
+    }
+    // Dead-ball reactions have their own support foot. Never steal a
+    // plant from a landing, pivot, catch, screen, or active ball action.
+    feet(a, r, dt) {
+      const group = r.pairReady;
+      const free = r.settle && (r.freePose || a.ov?.variant) && !a.act && !r.seated;
+      const ok = (free || group) && !a.air && !a.pin && !a.pvOn && !a.bq && !a.over && !a.landing && !a.fall && (!a.hit || group) && !a.airH && len2(a.sim.vx, a.sim.vz) < (group ? 1.1 : 0.72);
+      const t9 = r.playTime;
+      const rise = ok && !group ? r.joy : 0;
+      const loss = ok && !group ? r.regret : 0;
+      const pop = rise * (0.71 + 0.38 * r.flair + 0.14 * this.mood);
+      const k = a.k, sign2 = r.side;
+      const w = Math.min(1, dt * 13);
+      const bounce2 = ok ? this.pair : 0;
+      this.rock += w * ((rise + loss) * (0.8 + 0.2 * r.flair) - this.rock);
+      const coil = smooth(0, 0.17, t9) * (1 - smooth(0.19, 0.4, t9));
+      const land = smooth(0.38, 0.51, t9) * (1 - smooth(0.55, 0.83, t9));
+      const dip = pop * (0.079 * coil + 0.05 * land) + loss * (0.066 + 0.022 * this.wear);
+      this.drop += w * (dip + (ok ? r.relax * this.wear * 0.023 + Math.max(0, -bounce2) * 0.04 : 0) - this.drop);
+      this.travel += w * (pop * smooth(0.17, 0.42, t9) * (1 - smooth(0.7, 1.45, t9)) - this.travel);
+      if (!ok && (a.air || a.airH || a.act || a.pin || a.pvOn || a.bq)) {
+        this.drop = this.travel = this.rock = 0;
+        return;
+      }
+      const [left, right] = a.feet;
+      if (ok && !group && !this.stepped && t9 > 0.13 && t9 < 0.42 && pop > 0.38 && left.lock && right.lock && !left.st && !right.st) {
+        const f = sign2 > 0 ? left : right;
+        const lateral = 0.08 * k, forward = (0.108 + 0.035 * r.flair) * k;
+        const s2 = Math.sin(a.root.yaw), c2 = Math.cos(a.root.yaw);
+        f.lock = false;
+        f.st = {
+          x: f.lx,
+          z: f.lz,
+          t: 0,
+          T: 0.235,
+          h: 0.061 * k,
+          catchX: s2 * forward + c2 * sign2 * lateral,
+          catchZ: c2 * forward - s2 * sign2 * lateral
+        };
+        this.stepped = true;
+      }
+      const slide2 = sign2 * (0.063 * this.travel - 0.038 * this.rock * (1 - smooth(0.21, 0.39, t9)));
+      const reach = 0.043 * this.travel + (ok ? Math.max(0, bounce2) * 0.026 : 0);
+      const s = Math.sin(a.root.yaw), c = Math.cos(a.root.yaw);
+      a.b.root[0] += k * (c * slide2 + s * reach);
+      a.b.root[2] += k * (-s * slide2 + c * reach);
+      a.b.root[1] -= k * this.drop;
+    }
+  };
+  var rituals = ["hSweat", "hWrist", "hAir", "hNose", "hShake", "gDrop", "fLace", "hBrow", "hTuck", "hShorts", "fSole", "hCollar"];
+  function habit(p, options, db2, history, list, personal) {
+    const r = p.A?.an?.reaction, m = r?.feel;
+    if (!m || m.rest > 0 || r.intro || p.pairing || p.chat || p.emo || p.cel || p.post || !options.T) return null;
+    const n = m.habits, hot = m.wet > 0.44 || m.wear > 0.34;
+    const first = m.id * 7 + Math.floor(m.id / 10) + n * 5;
+    for (let i2 = 0; i2 < rituals.length + personal.length; i2++) {
+      const j = first + i2;
+      const key = i2 === 0 && hot ? n % 2 ? "hBrow" : "hSweat" : i2 === 0 && m.mood < -0.23 ? "gDrop" : i2 < personal.length ? personal[j % personal.length] : rituals[j % rituals.length];
+      const c = db2.by[key];
+      if (!c || key === m.lastHabit || history.includes(key) || list.includes(key)) continue;
+      if (options.move && (c.j?.full || key.startsWith("f") || key === "gDrop")) continue;
+      if (c.l / 30 > options.T + 0.12 || key === "fLace" && options.T < 6) continue;
+      return key;
+    }
+    return null;
+  }
+
+  // src/player-reaction.js
+  var PlayerReaction = class {
+    constructor(id, temperament) {
+      this.feel = new MatchFeel(id);
+      this.signature = temperament === "hot" ? 1 : temperament === "joker" ? 2 : temperament === "young" || temperament === "heart" ? 3 : 0;
+      this.flair = (this.signature === 0 ? 0.28 : 0.55) + 0.42 * ((id * 37 + 13) % 101) / 100;
+      this.notice = 0.042 + 0.142 * ((id * 23 + 7) % 53) / 52;
+      this.phase = id * 0.618033989 % 1 * 6.283;
+      this.period = 3.32 + id * 13 % 17 * 0.063;
+      this.side = id % 2 ? 1 : -1;
+      this.delay = id * 17 % 11 * 0.043;
+      this.target = { x: 0, y: 0, z: 0 };
+      this.intro = false;
+      this.fresh = false;
+      this.reset();
+    }
+    reset() {
+      this.vx = this.vz = 0;
+      this.feel.reset();
+      this.settle = this.pairReady = false;
+      this.time = this.effort = this.load = this.press = this.release = this.focus = 0;
+      this.turn = this.lean = this.sway = this.raise = this.chest = this.nod = 0;
+      this.inhale = this.airflow = this.lag = this.dip = 0;
+      this.wasReleased = false;
+      this.breath = this.phase;
+      this.mode = null;
+      this.age = this.accent = 0;
+      this.intent = this.ready = this.relax = this.impact = this.impactSide = 0;
+      this.stance = null;
+      this.freePose = this.seated = false;
+      this.clearPlay();
+    }
+    clearPlay() {
+      this.joy = this.regret = this.surprise = 0;
+      this.playTime = this.playLife = this.valence = this.startle = 0;
+      this.acknowledge = null;
+    }
+    // A quick recognition, then a longer response. A second play can
+    // interrupt one in progress without snapping back through a neutral face.
+    react(value, startle, delay, life, teammate = null) {
+      this.feel.stepped = false;
+      this.valence = value;
+      this.startle = startle;
+      this.playTime = -delay;
+      this.playLife = life;
+      this.acknowledge = teammate;
+    }
+    respond(dt) {
+      if (!this.playLife) return;
+      const t9 = this.playTime += dt, span = this.playLife;
+      if (t9 < 0) return;
+      const start = smooth(0, 0.085, t9) * (1 - smooth(0.1, 0.41, t9));
+      const hold = smooth(0.045, 0.23, t9) * (1 - smooth(0.34 * span, span, t9));
+      const k = 1 - Math.exp(-dt * 20);
+      this.surprise += (start * this.startle - this.surprise) * k;
+      this.joy += (hold * Math.max(0, this.valence) - this.joy) * k;
+      this.regret += (hold * Math.max(0, -this.valence) - this.regret) * k;
+      if (t9 > span + 0.28) this.clearPlay();
+    }
+    step(p, dt, phase, ball3, assignment, quarter = 1) {
+      const A = p.A, an = A.an;
+      const intro = phase === "title" || phase === "intro";
+      if (an.fresh && !this.fresh || intro !== this.intro || dt > 0.25) {
+        if (intro !== this.intro || dt > 0.25) this.reset();
+        else {
+          this.dip = this.lag = this.impact = this.impactSide = 0;
+          this.release = 0;
+          this.wasReleased = false;
+        }
+        this.intro = intro;
+        this.vx = p.vel.x;
+        this.vz = p.vel.z;
+      }
+      this.fresh = an.fresh;
+      if (!(dt > 0)) return;
+      dt = Math.min(dt, 0.1);
+      this.time += dt;
+      const act2 = p.action;
+      const shot = act2 === "shoot" || act2 === "layup" || act2 === "ftshoot" || act2 === "dunk" || act2 === "dunkcatch";
+      const exert = act2 === "block" || act2 === "rebound" || act2 === "steal" || act2 === "move" || p.post;
+      const lettingGo = shot && !!(p.released || p.dunk?.slam);
+      if (lettingGo && !this.wasReleased) this.release = 1;
+      this.wasReleased = lettingGo;
+      const hard = shot && !lettingGo || exert;
+      const vx = p.vel.x, vz = p.vel.z, speed = Math.sqrt(vx * vx + vz * vz);
+      const old = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
+      const brake = clamp2((old - speed) / (dt * 13)) * smooth(0.8, 3.2, old);
+      this.vx = vx;
+      this.vz = vz;
+      const fast = 1 - Math.exp(-dt * 13), soft2 = 1 - Math.exp(-dt * 6);
+      this.dip += (brake - this.dip) * (brake > this.dip ? fast : soft2);
+      this.lag += (this.dip - this.lag) * soft2;
+      const work = clamp2(speed * 0.118 + (hard ? 0.48 : 0) + this.dip * 0.32);
+      this.effort += (work - this.effort) * (1 - Math.exp(-dt * (work > this.effort ? 4.8 : 1.15)));
+      this.press += ((hard ? 1 : 0) - this.press) * (hard ? fast : soft2);
+      this.focus += ((shot || p.guard || p.drib ? 1 : 0) - this.focus) * soft2;
+      this.release *= Math.exp(-dt * 4.8);
+      this.load += (clamp2(this.effort + 0.72 * (1 - (p.sta ?? 1))) - this.load) * soft2;
+      const feel = this.feel;
+      feel.tick(p, this, dt, phase, quarter);
+      this.breath += dt * (6.283 / this.period + 2.32 * this.load + 1.07 * feel.wear);
+      this.inhale = Math.sin(this.breath);
+      this.airflow = Math.max(0, -Math.cos(this.breath)) * (1 - this.press);
+      const mode = an.ov?.variant ?? an.act?.c ?? act2;
+      const accent = mode !== this.mode && (this.mode == null || an.ov?.variant || act2);
+      this.age = accent ? 0 : this.age + dt;
+      this.mode = mode;
+      const t9 = this.age - this.delay;
+      this.accent = smooth(0.035, 0.26, t9) * (1 - smooth(0.34, 0.95, t9));
+      this.respond(dt);
+      this.impact = an.hit?.impact ?? 0;
+      this.impactSide = an.hit?.side ?? 0;
+      const live = phase === "live" || phase === "inbound";
+      const receiving = ball3.state === "pass" && ball3.pass?.to === p;
+      const chase = ball3.state === "shot" || ball3.state === "loose";
+      const offBall2 = live && !A.bl.on && p.onCourt !== false && !p.fallen;
+      const active = offBall2 ? receiving ? 1 : chase ? 0.83 : p.guard ? 0.72 : p.cutting ? 0.66 : assignment ? 0.51 : 0.26 : 0;
+      this.ready += (active - this.ready) * (active > this.ready ? fast : soft2);
+      const attention = Math.max(active, this.press, this.focus * 0.87, this.dip * 0.7, this.impact);
+      this.intent += (attention - this.intent) * (attention > this.intent ? fast : soft2);
+      this.seated = !!A.seat;
+      const ambient = intro && p.cel?.full && an.act?.amb;
+      this.freePose = !(A.bl.on || A.rim || A.fold || A.fw > 0.02 || A.hook?.[0] || A.hook?.[1] || A.reach?.[0] || A.reach?.[1] || A.rw?.[0] > 0.05 || A.rw?.[1] > 0.05 || A.hd || p.dunk || p.unhook || p.post || p.follow || p.cel && !ambient || p.fallen || p.pairing || act2 || an.act && (!an.act.amb || an.act.c?.b != null) || an.pin || an.fall || an.airH > 0.02 || an.bq || receiving);
+      this.pairReady = !!p.pairing?.bump && p.pairing.st === 2 && !live;
+      this.settle = (phase === "dead" || phase === "over" || phase === "break" || phase === "timeout" || phase === "practice") && !receiving && !A.bl.on && !A.rim && !A.fold && !p.fallen && !p.pairing && !p.screening && !p.dunk && !p.follow && !p.post && !act2 && !A.reach?.[0] && !A.reach?.[1] && !A.near?.length;
+      const quiet = this.freePose && (intro || phase === "dead" || phase === "timeout" || phase === "break" || phase === "over" || this.seated);
+      this.relax += ((quiet ? 1 - smooth(0.12, 1.5, speed) : 0) - this.relax) * (quiet ? soft2 : fast);
+      const gaze = A.look;
+      let turn = 0;
+      if (gaze && !act2 && !p.post && !p.cel) {
+        const h = ball3.holder;
+        if (phase === "live" && h && h !== p && !p.chat && !p.lookQ && !p.pairing && !h.action) {
+          const point2 = this.target;
+          const watch = assignment && assignment !== h && !p.guard;
+          const scan = watch ? smooth(0.69, 0.96, Math.sin(this.time * 2.48 + this.phase)) : 0;
+          point2.x = h.pos.x + 0.31 * (gaze.x - h.pos.x) + scan * (watch ? assignment.pos.x - h.pos.x : 0);
+          point2.z = h.pos.z + 0.31 * (gaze.z - h.pos.z) + scan * (watch ? assignment.pos.z - h.pos.z : 0);
+          point2.y = 1.37 + (gaze.y - 1.1) * 0.14 + scan * 0.14;
+          A.look = point2;
+        }
+        const mate = this.acknowledge;
+        if (mate && phase === "dead" && this.joy > 0.01 && this.freePose && !p.chat && !p.lookQ) {
+          const dx = mate.pos.x - p.pos.x, dz = mate.pos.z - p.pos.z;
+          const front = dx * Math.sin(an.root.yaw) + dz * Math.cos(an.root.yaw);
+          if (front > 0.2 && dx * dx + dz * dz < 81) {
+            const w = smooth(0.06, 0.43, this.joy), point2 = this.target;
+            point2.x = gaze.x + (mate.pos.x - gaze.x) * w;
+            point2.z = gaze.z + (mate.pos.z - gaze.z) * w;
+            point2.y = gaze.y + ((mate.H ?? 1.93) * 0.93 - gaze.y) * w;
+            A.look = point2;
+          }
+        }
+        if (intro && !A.bl.on && !A.hd) {
+          const u = (this.time + this.phase) % (this.period + 1.15);
+          const glance = this.side * smooth(0.48, 0.7, u) * (1 - smooth(1.05, 1.39, u));
+          if (glance) {
+            const scale = 0.43 * glance;
+            const x3 = gaze.x - p.pos.x, z2 = gaze.z - p.pos.z;
+            const point2 = this.target;
+            point2.x = gaze.x + z2 * scale;
+            point2.y = gaze.y - 0.055 * Math.abs(glance);
+            point2.z = gaze.z - x3 * scale;
+            A.look = point2;
+          }
+        }
+        const x2 = A.look.x - p.pos.x, z = A.look.z - p.pos.z;
+        if (x2 * x2 + z * z > 0.09) {
+          const d = wrap(Math.atan2(x2, z) - an.root.yaw);
+          turn = clamp2(d, -1, 1) * (1 - smooth(1.9, 2.85, Math.abs(d)));
+        }
+      }
+      this.turn += (turn - this.turn) * soft2;
+      const free = !A.bl.on && !p.dunk && !A.rim && !act2 && !p.follow && !p.post && !A.seat;
+      const relaxed2 = free ? 1 - 0.62 * smooth(0.5, 4, speed) : 0;
+      this.lean += (relaxed2 - this.lean) * fast;
+      this.chest = this.lean * (-(0.017 + 0.017 * this.load) * this.inhale + 0.096 * (this.dip - 0.55 * this.lag));
+      this.raise += ((this.inhale * (0.022 + 0.019 * this.load) + 0.036 * this.dip) * this.lean - this.raise) * soft2;
+      this.sway = this.lean * (0.026 * Math.sin(this.breath * 0.72 + this.phase) + 0.025 * this.turn);
+      this.nod = 0.057 * (this.lag - this.dip) + 0.012 * this.inhale * this.lean;
+      if (intro) this.nod += 0.062 * (this.accent - smooth(0.37, 0.64, t9) * (1 - smooth(0.68, 0.99, t9)));
+    }
+  };
+  function reactToPlay(roster2, kind, player, info) {
+    const goal = kind === "score", end = kind === "end", ft = kind === "ft";
+    const team = end ? info.win : info.team ?? player?.team;
+    if (team == null) return;
+    const big = end || info.big;
+    for (const squad of roster2) for (const p of squad) {
+      const r = p.A?.an?.reaction;
+      if (!r || p.hidden) continue;
+      const mine = p === player, same = p.team === team, bench = !p.onCourt;
+      const wait = mine ? 0.014 : r.notice + (bench ? 0.115 : 0);
+      r.feel.play(kind, mine, goal && p === info.asst, p === info.on, info.made);
+      if (goal || end || ft && info.made) {
+        const assist = p === info.asst;
+        const gain = (ft ? 0.62 : big ? 1 : 0.87) * (0.76 + 0.24 * r.flair);
+        const value = same ? mine || end ? 1 : assist ? 0.88 : bench ? 0.8 : 0.62 : end ? -0.94 : bench ? -0.32 : -0.51;
+        const partner = goal && same ? mine ? info.asst : player : null;
+        r.react(value * gain, (big ? 0.85 : 0.43) * gain, wait, ft ? 0.87 : end ? 2.5 : big ? 1.76 : 1.28, partner);
+      } else if (kind === "miss" || ft) {
+        if (mine) r.react(-0.92, 0.39, 0.045, 1.28);
+        else if (same && bench) r.react(-0.42, 0.22, wait, 0.89);
+      } else if (kind === "steal" || kind === "block") {
+        if (mine) r.react(0.64, 0.54, 0.015, 0.98);
+        else if (p === info.on) r.react(-0.73, 1, 0.01, 0.99);
+        else if (bench) r.react(same ? 0.48 : -0.24, 0.51, wait, 1.09);
+      } else if (kind === "foul" || kind === "viol") {
+        if (mine) r.react(-0.8, 0.88, 0.034, 1.57);
+        else if (p === info.on) r.react(-0.36, 0.67, 0.026, 1.05);
+      }
+    }
+  }
+
   // src/voice.json
   var voice_default = { n: ["\u9673\u51A0\u5EF7", "\u6797\u5B50\u6046", "\u9EC3\u67CF\u52F3", "\u5F35\u80B2\u8AA0", "\u5433\u627F\u7FF0", "\u8521\u5B97\u4F51", "\u8A31\u5BB6\u8C6A", "\u912D\u51F1\u6587", "\u8B1D\u6771\u9716", "\u9AD8\u58EB\u5091", "\u674E\u4FCA\u9038", "\u738B\u6D69\u5B87", "\u5289\u5FD7\u9060", "\u694A\u632F\u90A6", "\u8D99\u93AE\u96C4", "\u5468\u5F65\u5EF7", "\u5F90\u7D39\u5B89", "\u5B6B\u7ACB\u7FA4", "\u99AC\u7DAD\u4E2D", "\u80E1\u5929\u4F51"], t: ["\u53F0\u5317\u968A", "\u9AD8\u96C4\u968A"], N: { bring: "{n}\u5E36\u7403\u63A8\u9032\u3002", half: "{n}\u904B\u7403\u904E\u534A\u5834\u3002", to: "\u4EA4\u7D66{n}\u3002", drive: "{n}\u5207\u5165\uFF01", up3: "{n}\uFF0C\u4E09\u5206\u51FA\u624B\uFF01", up2: "{n}\uFF0C\u6025\u505C\u8DF3\u6295\uFF01", in3: "\u9032\u5566\uFF01\uFF01{n}\uFF0C\u4E09\u5206\u7403\uFF01\uFF01", in3b: "{n}\uFF01\u4E09\u5206\u547D\u4E2D\uFF01\uFF01", in2: "{n}\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01", lay: "{n}\uFF0C\u4E0A\u7C43\u5F97\u624B\uFF01", dunk: "{n}\uFF01\uFF01\u704C\u7C43\u5566\uFF01\uFF01\uFF01", blk: "{n}\uFF01\u5927\u706B\u934B\uFF01\uFF01\uFF01", stl: "{n}\uFF0C\u6284\u5230\u7403\u4E86\uFF01", reb: "{n}\u6293\u4E0B\u7C43\u677F\u3002", oreb: "{n}\u6436\u5230\u9032\u653B\u7C43\u677F\uFF01", ft: "{n}\u7AD9\u4E0A\u7F70\u7403\u7DDA\u3002", foul: "{n}\u72AF\u898F\u3002", hot: "{n}\u4ECA\u5929\u624B\u611F\u592A\u71D9\u4E86\uFF01\uFF01", pt10: "{n}\u4ECA\u5929\u5DF2\u7D93\u62FF\u4E0B\u5169\u4F4D\u6578\u5F97\u5206\uFF01" }, T: { lead: "{t}\u53D6\u5F97\u9818\u5148\uFF01", run: "{t}\u6253\u51FA\u4E00\u6CE2\u653B\u52E2\uFF01", ten: "{t}\u628A\u5DEE\u8DDD\u62C9\u958B\u5230\u5169\u4F4D\u6578\u4E86\uFF01", win: "\u6BD4\u8CFD\u7D50\u675F\uFF01\uFF01{t}\u8D0F\u4E86\uFF01\uFF01", grats: "\u606D\u559C{t}\uFF0C\u62FF\u4E0B\u4ECA\u665A\u7684\u52DD\u5229\uFF01", to: "{t}\u8ACB\u6C42\u66AB\u505C\u3002", ball: "{t}\u7403\u6B0A\u3002", sub: "{t}\u63DB\u4EBA\u3002", zone: "{t}\u6539\u6253\u5340\u57DF\u806F\u9632\u3002", man: "{t}\u6539\u6253\u4EBA\u76EF\u4EBA\u9632\u5B88\u3002", press: "{t}\u5168\u5834\u7DCA\u8FEB\u76EF\u4EBA\uFF01" }, G: { open: ["\u5404\u4F4D\u89C0\u773E\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u53F0\u5317\u968A\uFF0C\u8FCE\u6230\uFF0C\u9AD8\u96C4\u968A\uFF01", "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u7403\u5834\u5EA7\u7121\u865B\u5E2D\uFF0C\u53F0\u5317\u548C\u9AD8\u96C4\u7684\u5C0D\u6C7A\uFF0C\u99AC\u4E0A\u958B\u59CB\uFF01"], intro: ["\u96D9\u65B9\u5148\u767C\u7403\u54E1\uFF0C\u5DF2\u7D93\u5C31\u4F4D\u3002"], tip: ["\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\u3002"], tipgo: ["\u88C1\u5224\u628A\u7403\u62CB\u8D77\uFF0C\u6BD4\u8CFD\u958B\u59CB\uFF01"], q1: ["\u7B2C\u4E00\u7BC0\u3002"], q2: ["\u7B2C\u4E8C\u7BC0\u6BD4\u8CFD\u958B\u59CB\u3002"], q3: ["\u6613\u7C43\u518D\u6230\uFF0C\u7B2C\u4E09\u7BC0\u958B\u59CB\u3002"], q4: ["\u7B2C\u56DB\u7BC0\uFF0C\u6C7A\u52DD\u7BC0\u4F86\u4E86\uFF01"], ot: ["\u9032\u5165\u5EF6\u9577\u8CFD\uFF01\u6BD4\u8CFD\u9084\u6C92\u6709\u7D50\u675F\uFF01"], e1: ["\u7B2C\u4E00\u7BC0\u6BD4\u8CFD\u7D50\u675F\u3002"], e2: ["\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u96D9\u65B9\u5148\u56DE\u4F11\u606F\u5BA4\u3002"], e3: ["\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u52DD\u8CA0\u9084\u5F88\u96E3\u8AAA\u3002"], e4: ["\u56DB\u7BC0\u6253\u5B8C\uFF0C\u96D9\u65B9\u5E73\u624B\uFF01\uFF01\u8981\u6253\u5EF6\u9577\u8CFD\u5566\uFF01\uFF01"], clutch: ["\u6BD4\u8CFD\u9032\u5165\u95DC\u9375\u6642\u523B\uFF01", "\u6700\u5F8C\u95DC\u982D\uFF0C\u6BCF\u4E00\u7403\u90FD\u5F88\u91CD\u8981\uFF01"], last10: ["\u6642\u9593\u4E0D\u591A\u4E86\uFF0C\u53EA\u5269\u6700\u5F8C\u5341\u79D2\uFF01"], tie: ["\u8FFD\u5E73\u4E86\uFF01\u96D9\u65B9\u6253\u6210\u5E73\u624B\uFF01"], close: ["\u73FE\u5728\u53EA\u5DEE\u4E00\u7403\u4E86\uFF01"], back: ["\u6BD4\u5206\u8D8A\u8FFD\u8D8A\u8FD1\u4E86\uFF01"], in3: ["\u9032\u5566\uFF01\uFF01\uFF01\u4E09\u5206\u7403\uFF01\uFF01", "\u4E09\u5206\u547D\u4E2D\uFF01\uFF01\u592A\u6E96\u4E86\uFF01\uFF01", "\u7A7A\u5FC3\u5165\u7DB2\uFF01\uFF01\u6F02\u4EAE\u7684\u4E09\u5206\uFF01", "\u53C8\u662F\u4E00\u8A18\u4E09\u5206\u7403\uFF01\uFF01\u64CB\u4E0D\u4F4F\u554A\uFF01\uFF01"], deep: ["\u9019\u9EBC\u9060\u4E5F\u6562\u6295\uFF01\u9032\u5566\uFF01\uFF01\uFF01", "\u8D85\u9060\u8DDD\u96E2\u7684\u4E09\u5206\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01"], buzz: ["\u58D3\u54E8\u7403\uFF01\uFF01\uFF01\u9032\u5566\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], win3: ["\u9032\u5566\uFF01\uFF01\uFF01\u9006\u8F49\u5566\uFF01\uFF01\uFF01\u5168\u5834\u90FD\u760B\u4E86\uFF01\uFF01\uFF01"], in2: ["\u4E2D\u8DDD\u96E2\uFF0C\u9032\u4E86\uFF01", "\u9019\u7403\u7A69\u7A69\u547D\u4E2D\uFF01", "\u5169\u5206\u5230\u624B\uFF01"], fade: ["\u5F8C\u4EF0\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01"], step: ["\u5F8C\u64A4\u6B65\uFF0C\u62C9\u958B\u7A7A\u9593\uFF0C\u9032\u4E86\uFF01"], hook: ["\u5C0F\u52FE\u5C04\uFF0C\u5F97\u5206\uFF01"], float: ["\u62CB\u6295\uFF0C\u9032\u4E86\uFF01"], lay: ["\u8F15\u9B06\u653E\u9032\uFF0C\u5F97\u5206\uFF01", "\u5207\u9032\u53BB\u4E86\uFF0C\u5169\u5206\uFF01", "\u6F02\u4EAE\u7684\u4E0A\u7C43\uFF01"], rev: ["\u53CD\u624B\u4E0A\u7C43\uFF01\uFF01\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01"], euro: ["\u6B50\u6D32\u6B65\uFF01\u9583\u904E\u9632\u5B88\uFF01\u9032\u5566\uFF01\uFF01"], clu: ["\u7A7A\u4E2D\u62C9\u7AFF\uFF01\uFF01\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01"], tough: ["\u9802\u8457\u9632\u5B88\u786C\u662F\u628A\u7403\u653E\u9032\u4E86\uFF01\uFF01"], d_one: ["\u55AE\u624B\u7206\u6263\uFF01\uFF01\uFF01", "\u8D77\u98DB\uFF01\uFF01\uFF01\u55AE\u624B\u704C\u9032\u53BB\u4E86\uFF01\uFF01\uFF01"], d_two: ["\u96D9\u624B\u66B4\u6263\uFF01\uFF01\uFF01", "\u91CD\u91CD\u5730\u704C\u9032\u53BB\uFF01\uFF01\uFF01\u7C43\u6846\u90FD\u5728\u6643\uFF01\uFF01\uFF01"], d_windmill: ["\u5927\u98A8\u8ECA\u704C\u7C43\uFF01\uFF01\uFF01\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01"], d_360: ["\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], d_reverse: ["\u53CD\u624B\u704C\u7C43\uFF01\uFF01\uFF01\u592A\u5E25\u4E86\uFF01\uFF01\uFF01"], oop: ["\u7A7A\u4E2D\u63A5\u529B\uFF01\uFF01\uFF01\uFF01\u704C\u9032\u53BB\u5566\uFF01\uFF01\uFF01"], wow: ["\u54C7\uFF01\uFF01\uFF01\u9019\u7403\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01", "\u5168\u5834\u90FD\u7AD9\u8D77\u4F86\u4E86\uFF01\uFF01\uFF01"], and1: ["\u9032\u7B97\uFF01\uFF01\u9084\u8981\u52A0\u7F70\uFF01\uFF01", "\u6253\u9032\u5566\uFF01\uFF01\uFF01\u9084\u6709\u4E00\u7F70\uFF01\uFF01"], miss: ["\u6C92\u9032\uFF01", "\u5F48\u6846\u800C\u51FA\uFF01", "\u54CE\u5440\uFF0C\u5DEE\u4E00\u9EDE\uFF01", "\u6C92\u6709\u547D\u4E2D\u3002", "\u6253\u9435\u4E86\uFF01"], air: ["\u554A\uFF0C\u9EB5\u5305\u7403\uFF01\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"], dmiss: ["\u704C\u7C43\u5931\u624B\uFF01\u7403\u6C92\u9032\uFF01"], blk: ["\u5927\u706B\u934B\uFF01\uFF01\uFF01", "\u84CB\u6389\u4E86\uFF01\uFF01\uFF01", "\u60F3\u90FD\u5225\u60F3\uFF01\uFF01\uFF01"], stl: ["\u6284\u622A\uFF01\uFF01", "\u7403\u88AB\u6284\u8D70\u4E86\uFF01"], int: ["\u50B3\u7403\u88AB\u6514\u622A\u4E86\uFF01"], tov: ["\u5931\u8AA4\u4E86\uFF01"], fast: ["\u5FEB\u653B\u6A5F\u6703\uFF01", "\u6253\u5FEB\u653B\uFF0C\u524D\u9762\u6C92\u6709\u4EBA\uFF01"], reb: ["\u9632\u5B88\u7C43\u677F\u3002", "\u7C43\u677F\u88AB\u4FDD\u8B77\u4E0B\u4F86\u4E86\u3002"], oreb: ["\u9032\u653B\u7C43\u677F\uFF01\u9084\u6709\u6A5F\u6703\uFF01", "\u4E8C\u6CE2\u9032\u653B\uFF01"], ankle: ["\u6643\u5012\u4E86\uFF01\uFF01\uFF01\u9632\u5B88\u7684\u4EBA\u76F4\u63A5\u5750\u5728\u5730\u4E0A\uFF01\uFF01\uFF01"], shook: ["\u6F02\u4EAE\u7684\u8B8A\u5411\uFF0C\u628A\u4EBA\u6643\u958B\u4E86\uFF01"], cross: ["\u4E00\u500B\u8B8A\u5411\u63DB\u624B\uFF01"], legs: ["\u80EF\u4E0B\u904B\u7403\uFF01"], behind: ["\u80CC\u5F8C\u904B\u7403\uFF01"], spin: ["\u8F49\u8EAB\u904E\u4EBA\uFF01"], hesi: ["\u505C\u9813\u4E86\u4E00\u4E0B\uFF0C\u518D\u52A0\u901F\uFF01"], stepb: ["\u5F8C\u64A4\u6B65\uFF01"], dream: ["\u5922\u5E7B\u8173\u6B65\uFF01"], post: ["\u4F4E\u4F4D\u80CC\u6253\u3002"], pnr: ["\u64CB\u62C6\u914D\u5408\u3002"], swing: ["\u7403\u5728\u5916\u7DDA\u50B3\u5C0E\u3002", "\u5C0B\u627E\u6A5F\u6703\u3002", "\u518D\u50B3\u51FA\u4F86\u3002"], sc5: ["\u9032\u653B\u6642\u9593\u5269\u4E0B\u4E94\u79D2\uFF01", "\u6642\u9593\u5FEB\u5230\u4E86\uFF0C\u8981\u8D95\u5FEB\u51FA\u624B\uFF01"], tight: ["\u9632\u5B88\u8CBC\u5F97\u975E\u5E38\u7DCA\u3002"], pull: ["\u6025\u505C\uFF0C\u51FA\u624B\uFF01"], open3: ["\u5916\u7DDA\u6709\u7A7A\u6A94\uFF01"], look: ["\u6211\u5011\u4F86\u770B\u770B\uFF0C\u9019\u4E00\u6CE2\u8981\u600E\u9EBC\u6253\u3002", "\u7403\u56DE\u5230\u5F27\u9802\uFF0C\u91CD\u65B0\u7D44\u7E54\u3002", "\u9032\u653B\u65B9\u4E0D\u6025\uFF0C\u6162\u6162\u627E\u6A5F\u6703\u3002"], fill: ["\u96D9\u65B9\u4F60\u4F86\u6211\u5F80\uFF0C\u6253\u5F97\u975E\u5E38\u6FC0\u70C8\u3002", "\u73FE\u5834\u7684\u6C23\u6C1B\u975E\u5E38\u71B1\u70C8\u3002", "\u9019\u5834\u6BD4\u8CFD\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], out: ["\u7403\u51FA\u754C\u4E86\u3002", "\u51FA\u754C\u3002"], v24: ["\u4E8C\u5341\u56DB\u79D2\u9055\u4F8B\uFF01"], v8: ["\u516B\u79D2\u9055\u4F8B\uFF0C\u6C92\u6709\u904E\u534A\u5834\u3002"], vback: ["\u56DE\u5834\u9055\u4F8B\u3002"], v3: ["\u4E09\u79D2\u9055\u4F8B\u3002"], v5: ["\u4E94\u79D2\u9055\u4F8B\u3002"], v5p: ["\u80CC\u8EAB\u904B\u7403\u4E94\u79D2\u9055\u4F8B\u3002"], vtrav: ["\u8D70\u6B65\u9055\u4F8B\u3002"], vft: ["\u7F70\u7403\u5341\u79D2\u9055\u4F8B\u3002"], goal: ["\u59A8\u7919\u4E2D\u7C43\uFF01\u9032\u7403\u7B97\uFF01"], fshot: ["\u6295\u7C43\u72AF\u898F\u3002", "\u51FA\u624B\u7684\u6642\u5019\u88AB\u6253\u5230\u4E86\u3002"], freach: ["\u6253\u624B\u72AF\u898F\u3002"], fblock: ["\u963B\u64CB\u72AF\u898F\u3002"], floose: ["\u6436\u7C43\u677F\u7684\u6642\u5019\u72AF\u898F\u4E86\u3002"], foff: ["\u9032\u653B\u72AF\u898F\uFF01"], fd3: ["\u9632\u5B88\u4E09\u79D2\uFF0C\u7F70\u6280\u8853\u72AF\u898F\u4E00\u7403\u3002"], f6: ["\u516D\u6B21\u72AF\u898F\uFF0C\u7562\u696D\u4E86\uFF0C\u5FC5\u9808\u96E2\u5834\u3002"], bonus: ["\u52A0\u7F70\u72C0\u614B\uFF0C\u8981\u7F70\u7403\u3002"], f5: ["\u5DF2\u7D93\u7B2C\u4E94\u6B21\u72AF\u898F\u4E86\uFF0C\u8981\u5C0F\u5FC3\u3002"], ft1: ["\u7F70\u7403\u4E00\u6B21\u3002"], ft2: ["\u7F70\u7403\u5169\u6B21\u3002"], ft3: ["\u7F70\u7403\u4E09\u6B21\u3002"], ftin: ["\u7F70\u9032\u4E86\u3002", "\u7F70\u7403\u547D\u4E2D\u3002"], ftout: ["\u7F70\u7403\u6C92\u9032\u3002", "\u9019\u4E00\u7F70\u5F48\u51FA\u4F86\u4E86\u3002"], to_end: ["\u66AB\u505C\u7D50\u675F\uFF0C\u6BD4\u8CFD\u7E7C\u7E8C\u3002"], resume: ["\u6BD4\u8CFD\u7E7C\u7E8C\u9032\u884C\u3002"], ib: ["\u6E96\u5099\u767C\u7403\u3002"], ibhint: ["\u7531\u4F60\u767C\u7403\uFF0C\u9EDE\u4E00\u4E0B\u968A\u53CB\u5C31\u80FD\u50B3\u7D66\u4ED6\u3002"], c3go: ["\u4E09\u5206\u5927\u8CFD\uFF0C\u8A08\u6642\u516D\u5341\u79D2\uFF0C\u958B\u59CB\uFF01"], c3ball: ["\u5F69\u7403\u547D\u4E2D\uFF01\uFF01\u52A0\u5169\u5206\uFF01"], c3end: ["\u6642\u9593\u5230\uFF01\u4E09\u5206\u5927\u8CFD\u7D50\u675F\u3002"], cdgo: ["\u704C\u7C43\u5927\u8CFD\uFF0C\u4E00\u5171\u6709\u4E09\u6B21\u6A5F\u6703\uFF01"], cdfar: ["\u592A\u9060\u4E86\uFF0C\u518D\u9760\u8FD1\u4E00\u9EDE\u3002"], go: ["\u958B\u59CB\uFF01"], sty: ["\u55AE\u624B\u704C\u7C43\u3002", "\u96D9\u624B\u66B4\u6263\u3002", "\u5927\u98A8\u8ECA\u704C\u7C43\u3002", "\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\u3002", "\u53CD\u624B\u704C\u7C43\u3002"], prac: ["\u81EA\u7531\u7DF4\u7FD2\uFF0C\u6295\u7C43\u3001\u904B\u7403\u3001\u704C\u7C43\u90FD\u53EF\u4EE5\uFF0C\u7403\u6703\u81EA\u52D5\u56DE\u5230\u4F60\u624B\u4E0A\u3002"], good: ["\u5F88\u597D\uFF01", "\u6F02\u4EAE\uFF01", "\u505A\u5F97\u597D\uFF01"], perfect: ["\u5B8C\u7F8E\u51FA\u624B\uFF01"], fake: ["\u5047\u52D5\u4F5C\uFF01\u9A19\u8D77\u4F86\u4E86\uFF01\uFF01", "\u6295\u7C43\u5047\u52D5\u4F5C\uFF0C\u9632\u5B88\u7684\u4EBA\u98DB\u51FA\u53BB\u4E86\uFF01\uFF01", "\u9EDE\u4E00\u4E0B\uFF0C\u4EBA\u5C31\u98DB\u8D77\u4F86\u4E86\uFF01\uFF01"], stepth: ["\u8DE8\u6B65\u904E\u53BB\uFF01", "\u5047\u52D5\u4F5C\u4E4B\u5F8C\uFF0C\u518D\u4E00\u500B\u8DE8\u6B65\uFF01"], pfake: ["\u5047\u50B3\uFF0C\u5F80\u88E1\u9762\u5207\uFF01", "\u50B3\u7403\u5047\u52D5\u4F5C\uFF01"], jab: ["\u5148\u4E00\u500B\u8A66\u63A2\u6B65\u3002", "\u8173\u6B65\u8A66\u63A2\u4E00\u4E0B\u3002"], eurom: ["\u6B50\u6D32\u6B65\uFF01\u5DE6\u9583\uFF0C\u53F3\u9583\uFF01", "\u6B50\u6D32\u6B65\u904E\u53BB\u4E86\uFF01"], floatm: ["\u62CB\u6295\uFF01", "\u9AD8\u9AD8\u62CB\u8D77\u4F86\uFF01"], tipin: ["\u88DC\u7C43\uFF01\uFF01\u9032\u5566\uFF01\uFF01", "\u7A7A\u4E2D\u9EDE\u9032\u53BB\u4E86\uFF01\uFF01", "\u6436\u5728\u6240\u6709\u4EBA\u524D\u9762\u88DC\u9032\uFF01\uFF01"], dropm: ["\u5E95\u7DDA\u8F49\u8EAB\uFF01", "\u9760\u4E00\u4E0B\uFF0C\u8F49\u8EAB\u904E\u53BB\u4E86\uFF01"], hand: ["\u624B\u905E\u624B\u3002", "\u624B\u905E\u624B\uFF0C\u76F4\u63A5\u5207\u3002"], chg: ["\u9032\u653B\u72AF\u898F\uFF01\uFF01\u4ED6\u7AD9\u597D\u4E86\uFF01\uFF01", "\u9020\u5230\u9032\u653B\u72AF\u898F\uFF01\uFF01\u6F02\u4EAE\u7684\u9632\u5B88\uFF01\uFF01"], dive: ["\u64B2\u51FA\u53BB\u6436\u7403\uFF01", "\u6574\u500B\u4EBA\u64B2\u5230\u5730\u4E0A\u53BB\u4E86\uFF01"], save: ["\u8981\u51FA\u754C\u4E86\uFF0C\u6551\u56DE\u4F86\uFF01", "\u98DB\u51FA\u53BB\u628A\u7403\u6551\u56DE\u4F86\uFF01"], hangl: ["\u639B\u5728\u7C43\u6846\u4E0A\uFF01\uFF01\u6574\u500B\u7C43\u6846\u90FD\u5728\u6643\uFF01\uFF01", "\u9084\u540A\u5728\u4E0A\u9762\uFF01\uFF01\u5168\u5834\u90FD\u7AD9\u8D77\u4F86\u4E86\uFF01\uFF01"], dposter: ["\u76F4\u63A5\u5F9E\u4ED6\u982D\u4E0A\u704C\u4E0B\u53BB\uFF01\uFF01\uFF01", "\u5728\u9632\u5B88\u8005\u9762\u524D\u786C\u704C\uFF01\uFF01\uFF01\u5929\u554A\uFF01\uFF01\uFF01"], k3: ["\u9019\u500B\u624B\u611F\uFF0C\u771F\u7684\u662F\u64CB\u4E0D\u4F4F\uFF01", "\u9632\u5B88\u7684\u4EBA\u96E2\u592A\u9060\u4E86\uFF0C\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\u554A\uFF01", "\u51FA\u624B\u7684\u7BC0\u594F\u975E\u5E38\u6F02\u4EAE\uFF01"], kd: ["\u9019\u500B\u5F48\u8DF3\u529B\uFF0C\u592A\u9A5A\u4EBA\u4E86\uFF01\uFF01", "\u6574\u500B\u7C43\u6846\u90FD\u5728\u6416\u554A\uFF01\uFF01"], kb: ["\u6642\u9593\u9EDE\u6293\u5F97\u592A\u6E96\u4E86\uFF01\uFF01", "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u628A\u5C0D\u624B\u7684\u6C23\u52E2\u5168\u90E8\u6253\u6389\u4E86\uFF01\uFF01"], ks: ["\u9019\u500B\u50B3\u7403\u592A\u5927\u610F\u4E86\uFF01", "\u4ED6\u7684\u624B\u771F\u7684\u5F88\u5FEB\uFF01"], kl: ["\u7981\u5340\u6C92\u6709\u4EBA\u88DC\u9632\u554A\uFF01", "\u7B2C\u4E00\u6B65\u592A\u5FEB\u4E86\uFF0C\u5B8C\u5168\u8DDF\u4E0D\u4E0A\uFF01"], km: ["\u51FA\u624B\u6709\u9EDE\u6025\u4E86\u3002", "\u9019\u4E00\u7403\uFF0C\u5176\u5BE6\u53EF\u4EE5\u518D\u591A\u50B3\u4E00\u6B21\u3002"], kf: ["\u9019\u500B\u72AF\u898F\u4E0D\u592A\u8070\u660E\u3002", "\u624B\u771F\u7684\u6253\u5230\u4E86\uFF0C\u6C92\u8A71\u8AAA\u3002"], kt: ["\u9019\u7A2E\u6642\u5019\u5931\u8AA4\uFF0C\u771F\u7684\u5F88\u50B7\u554A\uFF01"], ko: ["\u62FC\u6436\u975E\u5E38\u7A4D\u6975\uFF01"], ka: ["\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01\u771F\u7684\u592A\u786C\u4E86\uFF01\uFF01"], kft: ["\u7F70\u7403\u7684\u6642\u5019\uFF0C\u4E00\u5B9A\u8981\u628A\u63E1\u4F4F\u3002"], kto: ["\u6559\u7DF4\u8981\u91CD\u65B0\u4F48\u7F6E\u4E00\u4E0B\u6230\u8853\u3002", "\u9019\u500B\u66AB\u505C\uFF0C\u53EB\u5F97\u6B63\u662F\u6642\u5019\u3002"], kq: ["\u5169\u968A\u7684\u5C0D\u6297\u975E\u5E38\u6FC0\u70C8\uFF0C\u4E0B\u4E00\u7BC0\u4E00\u5B9A\u66F4\u7CBE\u5F69\u3002"], kc: ["\u9019\u7A2E\u6642\u5019\uFF0C\u5C31\u770B\u8AB0\u6BD4\u8F03\u51B7\u975C\u4E86\uFF01"], kh: ["\u5927\u5BB6\u597D\uFF01\u4ECA\u5929\u9019\u5834\u6BD4\u8CFD\uFF0C\u6211\u771F\u7684\u975E\u5E38\u671F\u5F85\uFF01", "\u6C92\u932F\uFF01\u5169\u968A\u7684\u5BE6\u529B\u975E\u5E38\u63A5\u8FD1\uFF0C\u4E00\u5B9A\u5F88\u7CBE\u5F69\uFF01"], kr: ["\u6C92\u932F\u3002", "\u771F\u7684\u662F\u9019\u6A23\u3002", "\u5C0D\u554A\u3002", "\u8AAA\u5F97\u6C92\u932F\u3002", "\u662F\u554A\uFF0C\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], kp: ["\u9019\u7403\u50B3\u5F97\u771F\u6F02\u4EAE\uFF01"], kx: ["\u54CE\u5537\uFF01\uFF01\u8173\u8E1D\u90FD\u88AB\u6643\u65B7\u4E86\uFF01\uFF01"], kz: ["\u9019\u4E00\u6CE2\u9032\u653B\uFF0C\u6253\u5F97\u975E\u5E38\u6709\u8010\u5FC3\u3002", "\u7A7A\u9593\u62C9\u958B\u4E86\uFF0C\u5916\u7DDA\u5C31\u6709\u6A5F\u6703\u3002", "\u7C43\u677F\u7403\uFF0C\u6703\u662F\u4ECA\u5929\u6BD4\u8CFD\u7684\u95DC\u9375\u3002", "\u9632\u5B88\u7684\u8F2A\u8F49\uFF0C\u9084\u53EF\u4EE5\u518D\u5FEB\u4E00\u9EDE\u3002", "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u4E00\u76F4\u5728\u558A\u9632\u5B88\u3002", "\u4F60\u770B\u4ED6\u5011\u7684\u8DD1\u4F4D\uFF0C\u975E\u5E38\u6709\u9ED8\u5951\u3002", "\u9019\u500B\u7BC0\u594F\uFF0C\u5C0D\u9032\u653B\u65B9\u5F88\u6709\u5229\u3002"], kg: ["\u6BD4\u5206\u54AC\u5F97\u975E\u5E38\u7DCA\uFF0C\u8AB0\u90FD\u4E0D\u6562\u5927\u610F\u3002", "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u7403\u8FF7\u770B\u5F97\u6700\u904E\u766E\u4E86\uFF01"], ku: ["\u843D\u5F8C\u7684\u4E00\u65B9\uFF0C\u8981\u8D95\u5FEB\u628A\u7BC0\u594F\u627E\u56DE\u4F86\u3002"], ke: ["\u6253\u5230\u9019\u500B\u6642\u5019\uFF0C\u62DA\u7684\u5C31\u662F\u9AD4\u80FD\uFF0C\u8DDF\u610F\u5FD7\u529B\u3002"], kn: ["\u9019\u4E00\u6CE2\u653B\u52E2\uFF0C\u628A\u6C23\u52E2\u6574\u500B\u5E36\u8D77\u4F86\u4E86\uFF01"], ky: ["\u9019\u4E00\u6B21\u9632\u5B88\uFF0C\u505A\u5F97\u975E\u5E38\u6210\u529F\uFF01"], kv: ["\u53CD\u64CA\u7684\u901F\u5EA6\uFF0C\u771F\u7684\u592A\u5FEB\u4E86\uFF01"], kw: ["\u7CBE\u5F69\u7684\u6BD4\u8CFD\uFF01\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF01"] }, talk: { D: [["pre1", "pre", [["A", 0, "\u5404\u4F4D\u89C0\u773E\u670B\u53CB\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u6211\u662F\u4E3B\u64AD\u660E\u5CF0\uFF01"], ["A", 0, "\u4ECA\u5929\u8F49\u64AD\u53F0\u975E\u5E38\u71B1\u9B27\uFF0C\u65C1\u908A\u5169\u4F4D\u4F86\u8CD3\uFF0C\u5148\u8DDF\u5927\u5BB6\u6253\u500B\u62DB\u547C\u3002"], ["C", 0, "\u5927\u5BB6\u597D\uFF0C\u6211\u662F\u963F\u7FD4\uFF01\u6211\u4ECA\u5929\u8D85\u65E9\u5C31\u5230\u4E86\uFF0C\u9023\u71B1\u8EAB\u90FD\u770B\u5B8C\u4E86\u3002"], ["D", 0, "\u5927\u5BB6\u597D\uFF0C\u6211\u662F\u96C5\u742A\u3002\u4ED6\u662F\u6015\u585E\u8ECA\u5566\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF0C\u59B3\u4E0D\u8981\u62C6\u6211\u53F0\u5566\uFF01"], ["A", 0, "\u597D\uFF0C\u90A3\u4ECA\u5929\u53F0\u5317\u5C0D\u4E0A\u9AD8\u96C4\uFF0C\u5169\u4F4D\u89BA\u5F97\u95DC\u9375\u5728\u54EA\u88E1\uFF1F"], ["D", 0, "\u6211\u6703\u770B\u7C43\u677F\u3002\u8AB0\u5148\u628A\u7C43\u677F\u4FDD\u8B77\u597D\uFF0C\u7BC0\u594F\u5C31\u662F\u8AB0\u7684\u3002"], ["C", 0, "\u6211\u4E0D\u7BA1\uFF0C\u6211\u4ECA\u5929\u5C31\u662F\u8981\u770B\u704C\u7C43\uFF01"], ["A", 0, "\u54C8\u54C8\uFF0C\u597D\uFF0C\u7403\u54E1\u7AD9\u4E0A\u4E2D\u5708\uFF0C\u6BD4\u8CFD\u99AC\u4E0A\u958B\u59CB\uFF01"]]], ["pre2", "pre", [["A", 0, "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u73FE\u5834\u5DF2\u7D93\u5750\u6EFF\u4E86\uFF0C\u4F60\u807D\u807D\u9019\u500B\u8072\u97F3\uFF01"], ["C", 0, "\u54C7\uFF0C\u771F\u7684\uFF0C\u6211\u8B1B\u8A71\u90FD\u8981\u7528\u558A\u7684\uFF01"], ["A", 0, "\u4ECA\u5929\u4E00\u6A23\u7531\u660E\u5CF0\u3001\u963F\u7FD4\uFF0C\u9084\u6709\u96C5\u742A\uFF0C\u966A\u5927\u5BB6\u4E00\u8D77\u770B\u7403\u3002"], ["D", 0, "\u5169\u968A\u4E0A\u6B21\u4EA4\u624B\uFF0C\u53EA\u5DEE\u5169\u5206\u800C\u5DF2\uFF0C\u6240\u4EE5\u4ECA\u5929\u706B\u85E5\u5473\u5F88\u91CD\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0A\u6B21\u6700\u5F8C\u90A3\u4E00\u7403\uFF0C\u6211\u5230\u73FE\u5728\u9084\u5728\u60F3\u3002"], ["A", 0, "\u90A3\u4ECA\u5929\u9632\u5B88\uFF0C\u8981\u5148\u9632\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u5916\u7DDA\u3002\u5169\u908A\u90FD\u6709\u5C04\u624B\uFF0C\u4F60\u653E\u4ED6\u4E00\u6B65\uFF0C\u4ED6\u5C31\u6295\u4E86\u3002"], ["C", 1, "\u6240\u4EE5\u4ECA\u5929\u9632\u5B88\u7684\u4EBA\uFF0C\u817F\u6703\u5F88\u75E0\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u597D\uFF0C\u6211\u5011\u628A\u93E1\u982D\u4EA4\u7D66\u5834\u4E0A\uFF01"]]], ["pre3", "pre", [["A", 0, "\u6B61\u8FCE\u4F86\u5230\u7C43\u7403\u5927\u6230\uFF01\u6211\u662F\u660E\u5CF0\uFF0C\u4ECA\u5929\u662F\u53F0\u5317\u968A\uFF0C\u5C0D\u4E0A\u9AD8\u96C4\u968A\uFF01"], ["C", 0, "\u6B38\u660E\u5CF0\uFF0C\u4F60\u4ECA\u5929\u8072\u97F3\u7279\u5225\u597D\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u6211\u6709\u559D\u6787\u6777\u818F\u3002\u4F86\uFF0C\u5148\u804A\u804A\u4ECA\u5929\u9019\u5834\u7403\u3002"], ["D", 0, "\u53F0\u5317\u968A\u5916\u7DDA\u6E96\uFF0C\u7C43\u4E0B\u53C8\u6709\u4EBA\u8B77\u6846\u3002\u9AD8\u96C4\u968A\u901F\u5EA6\u5FEB\uFF0C\u4F4E\u4F4D\u4E5F\u80FD\u55AE\u6253\u3002"], ["C", 0, "\u6240\u4EE5\u8AB0\u5148\u628A\u5C0D\u65B9\u62C9\u9032\u81EA\u5DF1\u7684\u7BC0\u594F\uFF0C\u8AB0\u5C31\u8D0F\u4E00\u534A\u4E86\u3002"], ["D", 0, "\u96E3\u5F97\u4F60\u8B1B\u5F97\u9019\u9EBC\u6709\u9053\u7406\u3002"], ["C", 1, "\u4EC0\u9EBC\u53EB\u96E3\u5F97\uFF01"], ["A", 0, "\u54C8\u54C8\u54C8\uFF0C\u597D\uFF0C\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\uFF01"]]], ["pq2a", "pq2", [["A", 0, "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u7B2C\u4E8C\u7BC0\u958B\u59CB\uFF01"], ["D", 0, "\u9019\u4E00\u7BC0\u8981\u770B\u677F\u51F3\uFF0C\u8AB0\u7684\u677F\u51F3\u6490\u5F97\u4F4F\uFF0C\u8AB0\u5C31\u6709\u6A5F\u6703\u62C9\u958B\u3002"], ["C", 0, "\u677F\u51F3\u7403\u54E1\u4E0A\u4F86\uFF0C\u901A\u5E38\u90FD\u5F88\u62DA\uFF0C\u6211\u6700\u611B\u770B\u9019\u4E00\u6BB5\u3002"]]], ["pq3a", "pq3", [["A", 0, "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u4E0B\u534A\u5834\u958B\u6253\uFF01"], ["C", 0, "\u4F11\u606F\u5BA4\u51FA\u4F86\u7B2C\u4E00\u7403\uFF0C\u8D85\u91CD\u8981\u7684\uFF0C\u6703\u6C7A\u5B9A\u6574\u500B\u6C23\u52E2\u3002"], ["D", 0, "\u6559\u7DF4\u4E2D\u5834\u4E00\u5B9A\u6709\u8ABF\u6574\uFF0C\u6211\u5011\u770B\u770B\u9632\u5B88\u6709\u6C92\u6709\u63DB\u3002"]]], ["pq4a", "pq4", [["A", 0, "\u6700\u5F8C\u4E00\u7BC0\u4E86\uFF01"], ["C", 0, "\u4F86\u4E86\u4F86\u4E86\uFF0C\u6211\u6700\u671F\u5F85\u7684\u5C31\u662F\u9019\u4E00\u7BC0\uFF01"], ["D", 0, "\u5F9E\u73FE\u5728\u958B\u59CB\uFF0C\u6BCF\u4E00\u6B21\u5931\u8AA4\u90FD\u6703\u5F88\u75DB\u3002"]]], ["g1", "live", [["D", 0, "\u4F60\u770B\u4ED6\u5011\u7684\u7AD9\u4F4D\uFF0C\u4E94\u500B\u4EBA\u90FD\u7AD9\u5F97\u5F88\u958B\u3002"], ["C", 0, "\u5C0D\uFF0C\u9019\u6A23\u4E2D\u9593\u6574\u500B\u662F\u7A7A\u7684\uFF0C\u8981\u5207\u5C31\u5F88\u597D\u5207\u3002"]]], ["g2", "live", [["D", 0, "\u9632\u5B88\u9019\u908A\u63DB\u5F97\u5F88\u5FEB\uFF0C\u4ED6\u5011\u6709\u5728\u8B1B\u8A71\u3002"], ["C", 0, "\u9632\u5B88\u4E00\u5B9A\u8981\u8B1B\u8A71\uFF0C\u4E0D\u8B1B\u8A71\u5C31\u7B49\u8457\u88AB\u7F75\u3002"], ["A", 0, "\u963F\u7FD4\u4EE5\u524D\u5E38\u5E38\u88AB\u7F75\u5594\uFF1F"], ["C", 1, "\u6211\u6BCF\u5929\u88AB\u7F75\u3002"]]], ["g3", "live", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u4EE5\u524D\u6253\u7403\uFF0C\u6700\u6015\u9047\u5230\u54EA\u4E00\u7A2E\u5C0D\u624B\uFF1F"], ["C", 0, "\u6700\u6015\u90A3\u7A2E\u4E0D\u8AAA\u8A71\uFF0C\u53C8\u4E00\u76F4\u6295\u9032\u7684\u3002"], ["D", 1, "\u54C8\u54C8\uFF0C\u90A3\u7A2E\u771F\u7684\u5F88\u7169\u3002"]]], ["g4", "live", [["A", 0, "\u96C5\u742A\uFF0C\u9019\u7A2E\u6642\u5019\uFF0C\u59B3\u6703\u53EB\u4EC0\u9EBC\u6230\u8853\uFF1F"], ["D", 0, "\u5148\u628A\u7403\u7D66\u6703\u8655\u7406\u7684\u4EBA\u3002\u7136\u5F8C\u5176\u4ED6\u4EBA\uFF0C\u62DC\u8A17\u4E0D\u8981\u7AD9\u8457\u770B\u3002"], ["C", 0, "\u5C0D\uFF01\u7AD9\u8457\u770B\u6700\u6158\u4E86\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u5728\u4F11\u606F\u3002"]]], ["g5", "live", [["C", 0, "\u9019\u500B\u7BC0\u594F\u597D\u5FEB\uFF0C\u6211\u5149\u770B\u5C31\u5598\u4E86\u3002"], ["D", 0, "\u4F60\u662F\u592A\u4E45\u6C92\u904B\u52D5\u4E86\u5427\u3002"], ["C", 1, "\u6B38\uFF0C\u4E0D\u8981\u6233\u7834\u5566\uFF01"]]], ["g6", "live", [["D", 0, "\u6CE8\u610F\u770B\u5E95\u89D2\uFF0C\u90A3\u908A\u7684\u9632\u5B88\u4E00\u76F4\u5F80\u4E2D\u9593\u8DD1\u3002"], ["C", 0, "\u6709\u6709\u6709\uFF0C\u6211\u4E5F\u770B\u5230\u4E86\uFF0C\u5C31\u770B\u7403\u50B3\u4E0D\u50B3\u5F97\u904E\u53BB\u3002"]]], ["g7", "live", [["D", 0, "\u6436\u7C43\u677F\uFF0C\u8981\u5148\u7528\u8EAB\u9AD4\u5361\u4F4F\uFF0C\u518D\u8DF3\u3002"], ["C", 0, "\u6211\u5011\u4EE5\u524D\u6559\u7DF4\u8AAA\uFF0C\u5148\u627E\u4EBA\uFF0C\u518D\u627E\u7403\u3002"], ["A", 0, "\u9019\u53E5\u8A71\uFF0C\u6253\u7403\u7684\u670B\u53CB\u53EF\u4EE5\u8A18\u4E0B\u4F86\u3002"]]], ["g8", "live", [["A", 0, "\u5169\u4F4D\u89BA\u5F97\uFF0C\u4ECA\u5929\u8AB0\u7684\u72C0\u614B\u6BD4\u8F03\u597D\uFF1F"], ["C", 0, "\u6211\u89BA\u5F97\u6BCF\u4E00\u500B\u90FD\u5F88\u6562\u6295\u3002"], ["D", 0, "\u6562\u6295\u662F\u4E00\u56DE\u4E8B\uFF0C\u6295\u5F97\u597D\u4E0D\u597D\uFF0C\u662F\u53E6\u5916\u4E00\u56DE\u4E8B\u3002"]]], ["g9", "live", [["C", 0, "\u73FE\u5834\u9019\u500B\u52A0\u6CB9\u8072\uFF0C\u771F\u7684\u6703\u8B93\u4EBA\u591A\u8DF3\u4E94\u516C\u5206\u3002"], ["D", 0, "\u6709\u79D1\u5B78\u6839\u64DA\u55CE\uFF1F"], ["C", 0, "\u6C92\u6709\uFF0C\u6211\u81EA\u5DF1\u8B1B\u7684\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["g10", "live", [["A", 0, "\u4ECA\u5929\u9019\u500B\u5C0D\u4F4D\u5F88\u6709\u610F\u601D\u3002"], ["D", 0, "\u5C0D\uFF0C\u5169\u500B\u4EBA\u5F9E\u7B2C\u4E00\u7403\u5C31\u4E00\u76F4\u9ECF\u5728\u4E00\u8D77\u3002"], ["C", 0, "\u9ECF\u5230\u6211\u90FD\u89BA\u5F97\uFF0C\u4ED6\u5011\u7B49\u4E00\u4E0B\u8981\u4E00\u8D77\u56DE\u5BB6\u4E86\u3002"]]], ["g11", "live", [["D", 0, "\u9019\u908A\u9632\u5B88\u6709\u4E00\u9EDE\u5F80\u4E2D\u9593\u6536\uFF0C\u7B49\u65BC\u5728\u8CED\u4ED6\u5916\u7DDA\u4E0D\u6E96\u3002"], ["C", 0, "\u55EF\uFF0C\u9019\u500B\u8CED\u6CE8\u6709\u9EDE\u5927\u5594\u3002"]]], ["g12", "live", [["C", 0, "\u4F60\u770B\u63A7\u7403\u7684\u4EBA\uFF0C\u773C\u775B\u4E00\u76F4\u5728\u770B\u5F31\u908A\uFF0C\u4ED6\u6709\u60F3\u6CD5\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u628A\u9632\u5B88\u9A19\u904E\u53BB\uFF0C\u518D\u50B3\u53E6\u5916\u4E00\u908A\u3002"]]], ["g13", "live", [["D", 0, "\u9663\u5730\u6230\uFF0C\u5C31\u662F\u6BD4\u8AB0\u6BD4\u8F03\u6709\u8010\u5FC3\u3002"], ["C", 0, "\u6211\u6BD4\u8F03\u6C92\u6709\u8010\u5FC3\uFF0C\u6211\u90FD\u76F4\u63A5\u5207\u3002"], ["D", 0, "\u6240\u4EE5\u4F60\u4EE5\u524D\u5931\u8AA4\u5F88\u591A\u5427\uFF1F"], ["C", 0, "\u9019\u984C\uFF0C\u6211\u53EF\u4EE5\u4E0D\u56DE\u7B54\u55CE\uFF1F"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["g14", "live", [["C", 0, "\u6B38\uFF0C\u6211\u554F\u4E00\u4E0B\uFF0C\u5982\u679C\u662F\u59B3\uFF0C\u73FE\u5728\u6703\u600E\u9EBC\u6253\uFF1F"], ["D", 0, "\u6211\u6703\u5148\u53EB\u4E00\u500B\u64CB\u62C6\uFF0C\u770B\u4ED6\u5011\u8981\u4E0D\u8981\u63DB\u9632\u3002"], ["C", 0, "\u63DB\u4E86\u5C31\u6253\u5927\u500B\u5B50\uFF0C\u4E0D\u63DB\u5C31\u76F4\u63A5\u6295\uFF0C\u5C0D\u4E0D\u5C0D\uFF1F"], ["D", 1, "\u5C0D\uFF0C\u4F60\u7D42\u65BC\u61C2\u4E86\u3002"]]], ["g15", "live", [["A", 0, "\u73FE\u5728\u770B\u8D77\u4F86\uFF0C\u5169\u908A\u90FD\u628A\u901F\u5EA6\u653E\u6162\u4E86\u3002"], ["D", 0, "\u653E\u6162\u4E0D\u662F\u58DE\u4E8B\uFF0C\u53EF\u4EE5\u628A\u6BCF\u4E00\u7403\u6253\u597D\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0D\u8981\u6025\uFF0C\u7C43\u6846\u53C8\u4E0D\u6703\u8DD1\u6389\u3002"]]], ["g16", "live", [["C", 0, "\u6211\u767C\u73FE\u5594\uFF0C\u4ED6\u5011\u53EA\u8981\u591A\u50B3\u4E00\u6B21\uFF0C\u5C31\u6703\u6709\u7A7A\u6A94\u3002"], ["D", 0, "\u5C0D\uFF0C\u7403\u8DD1\u5F97\u4E00\u5B9A\u6BD4\u4EBA\u5FEB\u3002"], ["A", 0, "\u7403\u8981\u52D5\uFF0C\u4EBA\u4E5F\u8981\u52D5\u3002"]]], ["ea1", "early", [["A", 0, "\u6BD4\u8CFD\u525B\u958B\u59CB\uFF0C\u5169\u908A\u90FD\u9084\u5728\u8A66\u63A2\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u770B\u5C0D\u65B9\u4ECA\u5929\u600E\u9EBC\u9632\u64CB\u62C6\u3002"], ["C", 0, "\u6211\u89BA\u5F97\u5148\u6295\u9032\u4E00\u7403\uFF0C\u6BD4\u8F03\u5BE6\u5728\u3002"]]], ["ea2", "early", [["C", 0, "\u525B\u958B\u8CFD\uFF0C\u624B\u90FD\u9084\u662F\u51B7\u7684\uFF0C\u5148\u5207\u9032\u53BB\u62FF\u5206\u6BD4\u8F03\u7A69\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u78B0\u5230\u7403\uFF0C\u5148\u78B0\u5230\u7C43\u6846\uFF0C\u624B\u611F\u624D\u6703\u4F86\u3002"]]], ["cl1", "close", [["A", 0, "\u9019\u500B\u6BD4\u5206\uFF0C\u771F\u7684\u662F\u4E00\u7403\u90FD\u4E0D\u80FD\u653E\u3002"], ["C", 0, "\u6211\u624B\u5FC3\u90FD\u6D41\u6C57\u4E86\u3002"], ["D", 0, "\u73FE\u5728\u8AB0\u5148\u6025\uFF0C\u8AB0\u5C31\u5148\u8F38\u3002"]]], ["cl2", "close", [["D", 0, "\u6BD4\u5206\u9019\u9EBC\u8FD1\uFF0C\u7F70\u7403\u5C31\u6703\u5F88\u91CD\u8981\u3002"], ["C", 0, "\u5C0D\uFF0C\u5E73\u5E38\u4E00\u76F4\u7DF4\u7F70\u7403\uFF0C\u5C31\u662F\u70BA\u4E86\u9019\u7A2E\u6642\u5019\u3002"]]], ["cl3", "close", [["C", 0, "\u660E\u5CF0\uFF0C\u4F60\u73FE\u5728\u5FC3\u8DF3\u591A\u5C11\uFF1F"], ["A", 0, "\u6211\u4E0D\u6562\u770B\u624B\u9336\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ld1", "lead", [["A", 0, "\u5206\u5DEE\u5DF2\u7D93\u62C9\u958B\u4E86\u3002"], ["D", 0, "\u843D\u5F8C\u7684\u9019\u4E00\u908A\uFF0C\u4E0D\u7528\u60F3\u4E00\u6B21\u8FFD\u56DE\u4F86\uFF0C\u5148\u5B88\u4F4F\u4E00\u7403\u3002"], ["C", 0, "\u5C0D\uFF0C\u5148\u5B88\uFF0C\u518D\u6253\u5FEB\u653B\uFF0C\u4E00\u6CE2\u5C31\u56DE\u4F86\u4E86\u3002"]]], ["ld2", "lead", [["C", 0, "\u843D\u5F8C\u7684\u6642\u5019\uFF0C\u677F\u51F3\u4E00\u5B9A\u8981\u51FA\u8072\u97F3\u3002"], ["D", 0, "\u5C0D\uFF0C\u6C23\u52E2\u771F\u7684\u6703\u50B3\u67D3\u3002"]]], ["la1", "late", [["D", 0, "\u6253\u5230\u73FE\u5728\uFF0C\u5927\u5BB6\u7684\u8173\u6B65\u90FD\u8B8A\u91CD\u4E86\u3002"], ["C", 0, "\u9019\u6642\u5019\u6295\u7C43\u5F88\u5BB9\u6613\u77ED\uFF0C\u529B\u91CF\u8981\u5F9E\u817F\u4E0A\u4F86\u3002"], ["A", 0, "\u6240\u4EE5\u8AAA\uFF0C\u9AD4\u80FD\u4E5F\u662F\u6280\u8853\u3002"]]], ["la2", "late", [["A", 0, "\u5169\u4F4D\uFF0C\u6700\u5F8C\u9019\u6BB5\u6642\u9593\uFF0C\u7403\u8981\u7D66\u8AB0\uFF1F"], ["C", 0, "\u7D66\u6700\u60F3\u8D0F\u7684\u90A3\u4E00\u500B\uFF01"], ["D", 0, "\u7D66\u5C0D\u9762\u9632\u5B88\u6700\u5F31\u7684\u90A3\u4E00\u908A\u6253\u3002"], ["C", 1, "\u54C7\uFF0C\u597D\u73FE\u5BE6\u5594\u3002"]]], ["ru1", "run", [["C", 0, "\u6574\u500B\u6C23\u52E2\u90FD\u8D77\u4F86\u4E86\uFF01"], ["D", 0, "\u5C0D\u624B\u9019\u6642\u5019\u61C9\u8A72\u53EB\u66AB\u505C\uFF0C\u628A\u7BC0\u594F\u5207\u65B7\u3002"]]], ["ru2", "run", [["A", 0, "\u9019\u4E00\u6CE2\u6253\u5F97\u975E\u5E38\u6D41\u66A2\u3002"], ["D", 0, "\u90FD\u662F\u5F9E\u9632\u5B88\u958B\u59CB\u7684\uFF0C\u5148\u5B88\u4E0B\u4F86\uFF0C\u624D\u6709\u9019\u4E00\u6CE2\u3002"], ["C", 0, "\u5C0D\uFF0C\u9632\u5B88\u505A\u5F97\u597D\uFF0C\u9032\u653B\u5C31\u6703\u8B8A\u7C21\u55AE\u3002"]]], ["co1", "cold", [["C", 0, "\u6700\u8FD1\u5E7E\u7403\u90FD\u6C92\u9032\uFF0C\u7C43\u6846\u597D\u50CF\u84CB\u8457\u84CB\u5B50\u4E00\u6A23\u3002"], ["D", 0, "\u4E0D\u662F\u7C43\u6846\u7684\u554F\u984C\uFF0C\u662F\u51FA\u624B\u592A\u6025\u3002"]]], ["co2", "cold", [["D", 0, "\u6295\u4E0D\u9032\u7684\u6642\u5019\uFF0C\u5C31\u5F80\u88E1\u9762\u6253\uFF0C\u53BB\u8981\u7F70\u7403\u3002"], ["C", 0, "\u5C0D\uFF0C\u770B\u5230\u7403\u9032\u7DB2\u5B50\u4E00\u6B21\uFF0C\u611F\u89BA\u5C31\u56DE\u4F86\u4E86\u3002"]]], ["pn1", "pnr", [["D", 0, "\u4F60\u770B\uFF0C\u4ED6\u5148\u8209\u62F3\u982D\uFF0C\u5C31\u662F\u8981\u904E\u4F86\u5E6B\u4ED6\u64CB\u3002"], ["C", 0, "\u5C0D\uFF0C\u64CB\u5B8C\u99AC\u4E0A\u5F80\u7C43\u4E0B\u8DD1\uFF0C\u9632\u5B88\u53EA\u80FD\u9867\u4E00\u500B\u3002"]]], ["pn2", "pnr", [["C", 0, "\u9019\u500B\u63A9\u8B77\u7AD9\u5F97\u597D\u624E\u5BE6\uFF0C\u597D\u50CF\u649E\u5230\u4E00\u9762\u7246\u3002"], ["D", 1, "\u5C0D\uFF0C\u8173\u7AD9\u958B\uFF0C\u624B\u6536\u597D\uFF0C\u9019\u6A23\u5C31\u4E0D\u6703\u72AF\u898F\u3002"]]], ["pn3", "pnr", [["D", 0, "\u64CB\u62C6\u6700\u6015\u5169\u500B\u4EBA\u60F3\u7684\u4E0D\u4E00\u6A23\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u5C31\u5E38\u5E38\u9019\u6A23\uFF0C\u6211\u4EE5\u70BA\u4ED6\u8981\u5207\uFF0C\u7D50\u679C\u4ED6\u8981\u6295\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u9ED8\u5951\u5F88\u91CD\u8981\u3002"]]], ["po1", "post", [["C", 0, "\u80CC\u6846\u55AE\u6253\uFF0C\u73FE\u5728\u5F88\u5C11\u770B\u5230\u4E86\u3002"], ["D", 0, "\u4F4D\u7F6E\u8981\u5F97\u5920\u6DF1\uFF0C\u8F49\u8EAB\u5C31\u662F\u5169\u5206\u3002"]]], ["po2", "post", [["D", 0, "\u4ED6\u5728\u7528\u80CC\u611F\u89BA\u9632\u5B88\u7684\u91CD\u5FC3\u3002"], ["C", 0, "\u5C0D\uFF0C\u4F60\u5F80\u5DE6\u908A\u9760\uFF0C\u4ED6\u5C31\u8F49\u53F3\u908A\u3002"]]], ["zo1", "zone", [["A", 0, "\u4ED6\u5011\u6539\u5B88\u5340\u57DF\u4E86\u3002"], ["D", 0, "\u6253\u5340\u57DF\uFF0C\u7403\u8981\u5148\u50B3\u5230\u4E2D\u9593\uFF0C\u9632\u5B88\u624D\u6703\u7E2E\u3002"], ["C", 0, "\u7136\u5F8C\u5916\u9762\u5C31\u7A7A\u4E86\uFF0C\u6295\u5C31\u5C0D\u4E86\uFF01"]]], ["a3a", "a3", [["C", 0, "\u54C7\uFF0C\u9019\u500B\u51FA\u624B\u4E5F\u592A\u4E7E\u6DE8\u4E86\u5427\uFF01"], ["D", 0, "\u4ED6\u63A5\u7403\u4E4B\u524D\uFF0C\u8173\u5C31\u5DF2\u7D93\u7AD9\u597D\u4E86\u3002"]]], ["a3b", "a3", [["D", 0, "\u9632\u5B88\u6162\u4E86\u534A\u6B65\u3002"], ["C", 0, "\u5C0D\u5C04\u624B\u4F86\u8AAA\uFF0C\u534A\u6B65\u5C31\u662F\u4E00\u689D\u9AD8\u901F\u516C\u8DEF\u8036\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u9019\u500B\u6BD4\u55BB\u5F88\u597D\u3002"]]], ["a3c", "a3", [["C", 0, "\u6211\u8DDF\u4F60\u8B1B\uFF0C\u4ED6\u4E00\u51FA\u624B\uFF0C\u6211\u5C31\u77E5\u9053\u6703\u9032\u3002"], ["D", 0, "\u4F60\u6BCF\u4E00\u7403\u90FD\u9019\u6A23\u8AAA\u3002"], ["C", 1, "\u90A3\u662F\u56E0\u70BA\u6BCF\u4E00\u7403\u90FD\u9032\u554A\uFF01"]]], ["a3d", "a3", [["C", 0, "\u64CB\u4E0D\u4F4F\uFF0C\u771F\u7684\u64CB\u4E0D\u4F4F\uFF01"], ["D", 0, "\u9632\u5B88\u8981\u5F80\u5916\u63A8\u4E00\u6B65\u4E86\uFF0C\u4E0D\u7136\u6703\u4E00\u76F4\u9032\u3002"]]], ["ama", "amid", [["D", 0, "\u9019\u7A2E\u4E2D\u8DDD\u96E2\uFF0C\u73FE\u5728\u5F88\u5C11\u4EBA\u9858\u610F\u6295\u4E86\u3002"], ["C", 0, "\u53EF\u662F\u6700\u5F8C\u95DC\u982D\uFF0C\u5C31\u662F\u9760\u9019\u4E00\u62DB\u554A\u3002"]]], ["amb", "amid", [["C", 0, "\u6F02\u4EAE\uFF0C\u8EAB\u9AD4\u5F88\u5E73\u8861\u3002"], ["D", 0, "\u6025\u505C\u505C\u5F97\u4F4F\uFF0C\u51FA\u624B\u624D\u6703\u7A69\u3002"]]], ["ala", "alay", [["D", 0, "\u7B2C\u4E00\u6B65\u5C31\u904E\u4E86\uFF0C\u5F8C\u9762\u88DC\u9632\u53C8\u6162\u4E86\u3002"], ["C", 0, "\u7981\u5340\u5927\u9580\u6253\u958B\uFF0C\u6B61\u8FCE\u5149\u81E8\uFF01"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["alb", "alay", [["C", 0, "\u4ED6\u90A3\u500B\u8173\u6B65\uFF0C\u6211\u770B\u6162\u52D5\u4F5C\u90FD\u4E0D\u4E00\u5B9A\u5B78\u5F97\u6703\u3002"], ["D", 0, "\u91CD\u9EDE\u662F\u6700\u5F8C\u653E\u7403\u90A3\u4E00\u4E0B\uFF0C\u624B\u5F88\u8EDF\u3002"]]], ["alc", "alay", [["D", 0, "\u4ED6\u5148\u770B\u4E86\u4E00\u773C\u88DC\u9632\u7684\u4EBA\uFF0C\u624D\u6C7A\u5B9A\u600E\u9EBC\u653E\u3002"], ["C", 0, "\u5728\u90A3\u9EBC\u5FEB\u7684\u901F\u5EA6\uFF0C\u9084\u6709\u6642\u9593\u770B\uFF0C\u771F\u7684\u53B2\u5BB3\u3002"]]], ["aca", "aclu", [["C", 0, "\u4ED6\u5728\u7A7A\u4E2D\u9084\u6709\u6642\u9593\u63DB\u52D5\u4F5C\u8036\uFF01"], ["D", 0, "\u5148\u8B93\u9632\u5B88\u7684\u4EBA\u8DF3\u904E\u53BB\uFF0C\u518D\u6162\u6162\u653E\u9032\u53BB\u3002"], ["C", 0, "\u6211\u5728\u7A7A\u4E2D\uFF0C\u53EA\u6709\u6642\u9593\u60F3\u7B49\u4E00\u4E0B\u600E\u9EBC\u843D\u5730\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ada", "adunk", [["C", 0, "\u6211\u7684\u5929\uFF0C\u7C43\u6846\u9084\u597D\u55CE\uFF1F"], ["D", 0, "\u7C43\u6846\u6C92\u4E8B\uFF0C\u9632\u5B88\u7684\u4EBA\u6BD4\u8F03\u6709\u4E8B\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["adb", "adunk", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u4EE5\u524D\u704C\u904E\u7C43\u55CE\uFF1F"], ["C", 0, "\u6709\u554A\uFF0C\u5728\u5922\u88E1\u3002"], ["D", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["adc", "adunk", [["D", 0, "\u6C92\u6709\u4EBA\u7AD9\u51FA\u4F86\u64CB\u4ED6\u3002"], ["C", 0, "\u8AB0\u6562\u554A\uFF01\u8981\u662F\u6211\uFF0C\u6211\u4E5F\u8B93\u958B\uFF01"]]], ["aoa", "aoop", [["D", 0, "\u9019\u500B\u50B3\u7403\u7684\u6642\u9593\u9EDE\uFF0C\u5B8C\u7F8E\u3002"], ["C", 0, "\u50B3\u7684\u4EBA\u8981\u76F8\u4FE1\u4ED6\uFF0C\u8DF3\u7684\u4EBA\u8981\u76F8\u4FE1\u7403\u6703\u4F86\u3002"]]], ["aka", "ablk", [["C", 0, "\u76F4\u63A5\u8ACB\u4ED6\u56DE\u5BB6\uFF01"], ["D", 0, "\u4ED6\u7B49\u5230\u7403\u5FEB\u96E2\u624B\u624D\u8DF3\uFF0C\u6240\u4EE5\u5F88\u4E7E\u6DE8\u3002"]]], ["akb", "ablk", [["D", 0, "\u51FA\u624B\u7684\u4EBA\uFF0C\u6C92\u6709\u770B\u5230\u5F8C\u9762\u6709\u4EBA\u8FFD\u4E0A\u4F86\u3002"], ["C", 0, "\u770B\u5230\u4E5F\u4F86\u4E0D\u53CA\u4E86\u5566\uFF01"]]], ["asa", "astl", [["D", 0, "\u4ED6\u65E9\u5C31\u5728\u7B49\u9019\u9846\u7403\u4E86\u3002"], ["C", 0, "\u4ED6\u4E00\u76F4\u76EF\u8457\u50B3\u7403\u7684\u4EBA\uFF0C\u5C0D\u4E0D\u5C0D\uFF1F"], ["D", 1, "\u5C0D\uFF0C\u4ED6\u5728\u8B80\u4ED6\u7684\u773C\u775B\u3002"]]], ["asb", "astl", [["C", 0, "\u624B\u597D\u5FEB\uFF01\u6211\u9023\u770B\u90FD\u6C92\u770B\u6E05\u695A\uFF01"], ["A", 0, "\u9019\u7403\u4F86\u5F97\u6B63\u662F\u6642\u5019\u3002"]]], ["ata", "ato", [["C", 0, "\u54CE\u5440\uFF0C\u9019\u7403\u592A\u96A8\u4FBF\u4E86\u3002"], ["D", 0, "\u50B3\u7403\u4E4B\u524D\uFF0C\u8981\u5148\u770B\u9632\u5B88\u7684\u624B\u5728\u54EA\u88E1\u3002"]]], ["axa", "amiss", [["C", 0, "\u5DEE\u4E00\u9EDE\u9EDE\uFF0C\u77ED\u4E86\u3002"], ["D", 0, "\u817F\u6C92\u6709\u7528\u5230\u529B\u3002"]]], ["axb", "amiss", [["C", 0, "\u554A\uFF0C\u9019\u7403\u597D\u53EF\u60DC\u3002"], ["D", 0, "\u9078\u64C7\u5176\u5BE6\u662F\u5C0D\u7684\uFF0C\u53EA\u662F\u6C92\u9032\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0B\u6B21\u4E00\u6A23\u8981\u6295\u3002"]]], ["ara", "aoreb", [["D", 0, "\u6C92\u6709\u4EBA\u5361\u4F4D\uFF0C\u5F8C\u9762\u76F4\u63A5\u885D\u9032\u4F86\u6436\u3002"], ["C", 0, "\u9019\u7A2E\u7C43\u677F\uFF0C\u5C31\u662F\u6BD4\u8AB0\u6BD4\u8F03\u60F3\u8981\u3002"]]], ["aaa", "aank", [["C", 0, "\u54CE\u5537\uFF01\u4ED6\u978B\u5E36\u662F\u4E0D\u662F\u6389\u4E86\uFF01"], ["D", 0, "\u4E0D\u662F\u978B\u5E36\uFF0C\u662F\u8173\u8E1D\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\u54C8\uFF01"]]], ["ana", "aand1", [["C", 0, "\u6253\u9032\u53C8\u52A0\u7F70\uFF0C\u4F60\u770B\u4ED6\u591A\u786C\uFF01"], ["D", 0, "\u88AB\u649E\u5230\u9084\u80FD\u628A\u7403\u653E\u9032\u53BB\uFF0C\u6838\u5FC3\u771F\u7684\u5F88\u5F37\u3002"]]], ["afa", "afoul", [["C", 0, "\u4ED6\u6709\u78B0\u5230\u55CE\uFF1F\u6211\u89BA\u5F97\u9084\u597D\u8036\u3002"], ["D", 0, "\u6709\uFF0C\u624B\u90A3\u908A\u6709\u78B0\u5230\u3002"], ["A", 0, "\u88C1\u5224\u770B\u5F97\u5F88\u6E05\u695A\u3002"]]], ["afb", "afoul", [["D", 0, "\u9019\u500B\u72AF\u898F\u6709\u9EDE\u53EF\u60DC\u3002"], ["C", 0, "\u6025\u4E86\u5566\uFF0C\u4E00\u5B9A\u662F\u6025\u4E86\u3002"]]], ["afc", "afoul", [["A", 0, "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u6709\u4E00\u9EDE\u610F\u898B\u3002"], ["C", 0, "\u6559\u7DF4\u54EA\u4E00\u6B21\u6C92\u6709\u610F\u898B\uFF1F"], ["D", 1, "\u54C8\u54C8\uFF0C\u7576\u6559\u7DF4\u90FD\u9019\u6A23\u3002"]]], ["afd", "af5", [["D", 0, "\u4ED6\u72AF\u898F\u6709\u9EDE\u591A\u4E86\uFF0C\u518D\u4F86\u771F\u7684\u8981\u5C0F\u5FC3\u3002"], ["C", 0, "\u6559\u7DF4\u61C9\u8A72\u6703\u5148\u628A\u4ED6\u63DB\u4E0B\u4F86\u3002"]]], ["fta", "ft", [["C", 0, "\u9019\u6642\u5019\uFF0C\u5168\u5834\u90FD\u5728\u5435\u4ED6\u3002"], ["D", 0, "\u6240\u4EE5\u7F70\u7403\u7DF4\u7684\u4E0D\u662F\u624B\u611F\uFF0C\u662F\u5FC3\u81DF\u3002"]]], ["ftb", "ft", [["C", 0, "\u6BCF\u500B\u4EBA\u7F70\u7403\uFF0C\u90FD\u6709\u81EA\u5DF1\u7684\u7FD2\u6163\uFF0C\u4F60\u770B\u4ED6\u8981\u5148\u62CD\u5E7E\u4E0B\u3002"], ["D", 0, "\u5C0D\uFF0C\u56FA\u5B9A\u7684\u52D5\u4F5C\uFF0C\u53EF\u4EE5\u8B93\u81EA\u5DF1\u51B7\u975C\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u90FD\u6703\u6478\u4E00\u4E0B\u8932\u5B50\u3002"], ["A", 0, "\u70BA\u4EC0\u9EBC\uFF1F"], ["C", 1, "\u56E0\u70BA\u624B\u6C57\u5F88\u591A\u554A\uFF01"]]], ["ftc", "ft", [["A", 0, "\u96C5\u742A\uFF0C\u7F70\u7403\u59B3\u6E96\u4E0D\u6E96\uFF1F"], ["D", 0, "\u6BD4\u963F\u7FD4\u6E96\u3002"], ["C", 0, "\u6B38\uFF0C\u9019\u662F\u4E8B\u5BE6\uFF0C\u6211\u4E0D\u53CD\u99C1\u3002"]]], ["ftd", "ft", [["D", 0, "\u7F70\u7403\u4E0D\u82B1\u6642\u9593\uFF0C\u9019\u7A2E\u5206\u6578\u6700\u5212\u7B97\u3002"], ["C", 0, "\u5C0D\uFF0C\u514D\u8CBB\u7684\uFF0C\u4E00\u5B9A\u8981\u62FF\u3002"]]], ["fte", "ftmiss", [["C", 0, "\u554A\uFF0C\u5F48\u51FA\u4F86\u4E86\u3002"], ["D", 0, "\u819D\u84CB\u6C92\u6709\u5F4E\u4E0B\u53BB\uFF0C\u529B\u91CF\u4E0D\u5920\u3002"]]], ["dea", "dead", [["C", 0, "\u6B38\uFF0C\u525B\u525B\u5409\u7965\u7269\u5728\u5834\u908A\u8DF3\u821E\uFF0C\u4F60\u5011\u6709\u770B\u5230\u55CE\uFF1F"], ["A", 0, "\u4ECA\u5929\u5834\u908A\u4E5F\u5F88\u7CBE\u5F69\u3002"], ["D", 0, "\u963F\u7FD4\uFF0C\u8ACB\u4F60\u5C08\u5FC3\u770B\u7403\u3002"]]], ["deb", "dead", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u525B\u525B\u662F\u4E0D\u662F\u5728\u5403\u6771\u897F\uFF1F"], ["C", 0, "\u6211\u5C31\u5403\u4E86\u5169\u4EFD\u71B1\u72D7\u800C\u5DF2\u554A\u3002"], ["D", 0, "\u96E3\u602A\u4F60\u8B1B\u8A71\u6709\u6D0B\u8525\u5473\u3002"], ["C", 1, "\u54EA\u6709\uFF01"]]], ["dec", "dead", [["D", 0, "\u4F60\u770B\uFF0C\u4ED6\u5011\u8D81\u73FE\u5728\u5728\u55AC\u9632\u5B88\u7684\u4F4D\u7F6E\u3002"], ["C", 0, "\u5C0D\uFF0C\u9019\u5E7E\u79D2\u9418\u5F88\u91CD\u8981\uFF0C\u8981\u628A\u8A71\u8B1B\u6E05\u695A\u3002"]]], ["ded", "dead", [["A", 0, "\u4F60\u5011\u770B\uFF0C\u677F\u51F3\u4E0A\u7684\u7403\u54E1\uFF0C\u6BD4\u5834\u4E0A\u7684\u9084\u7DCA\u5F35\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u5750\u677F\u51F3\uFF0C\u558A\u5F97\u6BD4\u8AB0\u90FD\u5927\u8072\u3002"], ["D", 0, "\u56E0\u70BA\u4F60\u90FD\u5750\u677F\u51F3\u554A\u3002"], ["C", 1, "\u5582\uFF01"]]], ["toa", "to", [["A", 0, "\u8D81\u66AB\u505C\uFF0C\u6211\u5011\u804A\u4E00\u4E0B\u3002\u525B\u525B\u9019\u4E00\u6BB5\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], ["D", 0, "\u9632\u5B88\u6709\u628A\u5C0D\u624B\u903C\u5230\u908A\u7DDA\u53BB\uFF0C\u9019\u500B\u505A\u5F97\u5F88\u597D\u3002"], ["C", 0, "\u53EF\u662F\u9032\u653B\uFF0C\u7403\u8981\u52D5\uFF0C\u4EBA\u4E5F\u8981\u52D5\u554A\u3002"], ["D", 0, "\u5C0D\uFF0C\u7403\u505C\u5728\u4E00\u500B\u4EBA\u624B\u4E0A\uFF0C\u5C31\u5F88\u597D\u5B88\u3002"], ["A", 0, "\u597D\uFF0C\u66AB\u505C\u56DE\u4F86\uFF0C\u6211\u5011\u5C31\u770B\u7403\u6703\u4E0D\u6703\u52D5\u8D77\u4F86\u3002"]]], ["tob", "to", [["A", 0, "\u6559\u7DF4\u62FF\u51FA\u6230\u8853\u677F\u4E86\u3002"], ["C", 0, "\u6709\u7684\u6559\u7DF4\uFF0C\u756B\u6230\u8853\u756B\u5F97\u50CF\u85DD\u8853\u54C1\u4E00\u6A23\u3002"], ["D", 0, "\u91CD\u9EDE\u4E0D\u662F\u6F02\u4E0D\u6F02\u4EAE\uFF0C\u662F\u7403\u54E1\u770B\u4E0D\u770B\u5F97\u61C2\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u90FD\u4E00\u76F4\u9EDE\u982D\uFF0C\u5176\u5BE6\u6839\u672C\u6C92\u807D\u61C2\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF0C\u96E3\u602A\u4F60\u5E38\u5E38\u8DD1\u932F\u4F4D\u7F6E\uFF01"]]], ["toc", "to", [["D", 0, "\u66AB\u505C\u56DE\u4F86\u7B2C\u4E00\u7403\uFF0C\u4E00\u5B9A\u662F\u8A2D\u8A08\u597D\u7684\u6230\u8853\u3002"], ["A", 0, "\u90A3\u59B3\u731C\uFF0C\u6703\u7D66\u8AB0\u6253\uFF1F"], ["D", 0, "\u5148\u505A\u4E00\u500B\u5047\u7684\u64CB\u62C6\uFF0C\u518D\u7D66\u5E95\u89D2\u5C04\u624B\u3002"], ["C", 0, "\u6211\u731C\uFF0C\u76F4\u63A5\u55AE\u6253\uFF01"], ["A", 0, "\u597D\uFF0C\u7B49\u4E00\u4E0B\u770B\u8AB0\u731C\u5C0D\u3002"]]], ["tod", "toclose", [["A", 0, "\u6BD4\u5206\u9019\u9EBC\u63A5\u8FD1\uFF0C\u9019\u500B\u66AB\u505C\u975E\u5E38\u95DC\u9375\u3002"], ["D", 0, "\u73FE\u5728\u6559\u7DF4\u8981\u8B1B\u7684\uFF0C\u4E0D\u662F\u6230\u8853\uFF0C\u662F\u51B7\u975C\u3002"], ["C", 0, "\u5C0D\uFF0C\u5927\u5BB6\u90FD\u77E5\u9053\u600E\u9EBC\u6253\uFF0C\u6015\u7684\u662F\u624B\u6703\u6296\u3002"]]], ["toe", "tolead", [["C", 0, "\u9019\u500B\u66AB\u505C\uFF0C\u518D\u4E0D\u53EB\u5C31\u4F86\u4E0D\u53CA\u4E86\u3002"], ["D", 0, "\u8981\u5148\u628A\u5C0D\u4F4D\u63DB\u6389\uFF0C\u4E0D\u80FD\u4E00\u76F4\u88AB\u540C\u4E00\u500B\u4EBA\u6253\u3002"], ["A", 0, "\u6211\u5011\u770B\u770B\u8ABF\u6574\u4E4B\u5F8C\uFF0C\u6703\u4E0D\u6703\u6709\u6548\u679C\u3002"]]], ["q1a", "q1", [["A", 0, "\u7B2C\u4E00\u7BC0\u6253\u5B8C\u4E86\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], ["D", 0, "\u7BC0\u594F\u6BD4\u6211\u60F3\u50CF\u4E2D\u5FEB\uFF0C\u5169\u908A\u90FD\u4E0D\u60F3\u6253\u6162\u7684\u3002"], ["C", 0, "\u6211\u559C\u6B61\uFF01\u9019\u7A2E\u7403\u770B\u8D77\u4F86\u624D\u904E\u766E\uFF01"], ["A", 0, "\u7B2C\u4E8C\u7BC0\uFF0C\u677F\u51F3\u7403\u54E1\u6703\u958B\u59CB\u4E0A\u5834\u3002"], ["D", 0, "\u5C0D\uFF0C\u677F\u51F3\u7684\u6DF1\u5EA6\uFF0C\u5C31\u662F\u7B2C\u4E8C\u7BC0\u7684\u52DD\u8CA0\u3002"]]], ["q1b", "q1", [["A", 0, "\u4F86\uFF0C\u7B2C\u4E00\u7BC0\uFF0C\u5148\u8ACB\u963F\u7FD4\u6253\u500B\u5206\u6578\u3002"], ["C", 0, "\u6211\u7D66\u4E00\u767E\u5206\uFF01"], ["D", 0, "\u4F60\u6BCF\u6B21\u90FD\u7D66\u4E00\u767E\u5206\u3002"], ["C", 1, "\u56E0\u70BA\u4ED6\u5011\u771F\u7684\u5F88\u62DA\u561B\u3002"], ["D", 0, "\u6211\u6703\u7D66\u516B\u5341\u5206\uFF0C\u9632\u5B88\u7684\u6E9D\u901A\u9084\u53EF\u4EE5\u66F4\u597D\u3002"]]], ["haa", "half", [["A", 0, "\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u6211\u5011\u5728\u8F49\u64AD\u53F0\u8DDF\u5927\u5BB6\u804A\u4E00\u4E0B\u3002"], ["C", 0, "\u5148\u8AAA\u5594\uFF0C\u6211\u4E0A\u534A\u5834\u558A\u5230\u6709\u9EDE\u6C99\u555E\u3002"], ["D", 0, "\u4F60\u558A\u5F97\u6BD4\u4E3B\u64AD\u9084\u5927\u8072\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u6C92\u95DC\u4FC2\uFF0C\u6709\u71B1\u60C5\u6700\u91CD\u8981\u3002\u90A3\u4E0B\u534A\u5834\u8981\u6CE8\u610F\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u7C43\u677F\uFF0C\u9084\u6709\u72AF\u898F\u3002\u72AF\u898F\u4E00\u591A\uFF0C\u9632\u5B88\u5C31\u4E0D\u6562\u4F38\u624B\u4E86\u3002"], ["C", 0, "\u9084\u6709\u9AD4\u529B\uFF01\u4E0B\u534A\u5834\u8173\u6703\u8B8A\u91CD\uFF0C\u6295\u7C43\u5C31\u5BB9\u6613\u77ED\u3002"], ["A", 0, "\u597D\uFF0C\u4F11\u606F\u4E00\u4E0B\uFF0C\u4E0B\u534A\u5834\u99AC\u4E0A\u56DE\u4F86\uFF01"]]], ["hab", "half", [["A", 0, "\u534A\u5834\u6642\u9593\uFF0C\u5148\u8ACB\u5169\u4F4D\u9078\u4E00\u500B\u6700\u7CBE\u5F69\u7684\u756B\u9762\u3002"], ["C", 0, "\u6211\u9078\u5168\u5834\u4E00\u8D77\u558A\u9632\u5B88\u90A3\u4E00\u6BB5\uFF0C\u6211\u8D77\u96DE\u76AE\u7599\u7629\uFF01"], ["D", 0, "\u6211\u9078\u9632\u5B88\u7684\u8F2A\u8F49\u3002"], ["C", 1, "\u54EA\u6709\u4EBA\u9078\u9019\u500B\u7684\u5566\uFF01"], ["D", 0, "\u5C31\u662F\u6709\uFF0C\u90A3\u624D\u662F\u8D0F\u7403\u7684\u95DC\u9375\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u5169\u4F4D\u770B\u7403\u7684\u89D2\u5EA6\uFF0C\u771F\u7684\u5F88\u4E0D\u4E00\u6A23\u3002"]]], ["q3a", "q3", [["A", 0, "\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u53EA\u5269\u6700\u5F8C\u4E00\u7BC0\u4E86\u3002"], ["C", 0, "\u6211\u73FE\u5728\u5B8C\u5168\u5750\u4E0D\u4F4F\uFF01"], ["D", 0, "\u7B2C\u56DB\u7BC0\uFF0C\u5148\u770B\u8AB0\u7F70\u7403\u7A69\uFF0C\u518D\u770B\u8AB0\u5931\u8AA4\u5C11\u3002"], ["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u731C\u8AB0\u6703\u8D0F\uFF1F"], ["C", 0, "\u6211\u4E0D\u6562\u8B1B\uFF0C\u6211\u6BCF\u6B21\u8B1B\u90FD\u731C\u932F\u3002"], ["D", 0, "\u90A3\u4F60\u8B1B\u5C0D\u624B\uFF0C\u5E6B\u5FD9\u4E00\u4E0B\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ota", "ot", [["A", 0, "\u8981\u6253\u5EF6\u9577\u8CFD\u4E86\uFF01"], ["C", 0, "\u6211\u7684\u5FC3\u81DF\uFF01"], ["D", 0, "\u73FE\u5728\u62DA\u7684\u662F\u9AD4\u529B\uFF0C\u9084\u6709\u8AB0\u6562\u6295\u90A3\u4E00\u7403\u3002"]]], ["rda", "rdunk", [["A", 0, "\u4F86\uFF0C\u6211\u5011\u518D\u770B\u4E00\u6B21\u6162\u52D5\u4F5C\u3002"], ["C", 0, "\u4F60\u770B\u9019\u500B\u8D77\u8DF3\uFF0C\u6574\u500B\u4EBA\u98DB\u8D77\u4F86\u8036\uFF01"], ["D", 0, "\u4ED6\u8D77\u8DF3\u4E4B\u524D\u5C31\u770B\u597D\u7C43\u6846\u4E86\uFF0C\u52D5\u4F5C\u5F88\u5B8C\u6574\u3002"]]], ["rdb", "rdunk", [["A", 0, "\u91CD\u64AD\u4F86\u4E86\u3002"], ["C", 0, "\u54C7\uFF0C\u6162\u52D5\u4F5C\u770B\u66F4\u8A87\u5F35\uFF01"], ["D", 0, "\u65C1\u908A\u90A3\u500B\u9632\u5B88\u7684\u4EBA\uFF0C\u5DF2\u7D93\u653E\u68C4\u4E86\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF0C\u4ED6\u5F88\u8070\u660E\u3002"]]], ["r3a", "r3", [["A", 0, "\u518D\u770B\u4E00\u6B21\u9019\u500B\u4E09\u5206\u7403\u3002"], ["D", 0, "\u51FA\u624B\u9EDE\u5F88\u9AD8\uFF0C\u5C01\u963B\u6839\u672C\u78B0\u4E0D\u5230\u3002"], ["C", 0, "\u7A7A\u5FC3\u8036\uFF0C\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"]]], ["rba", "rblk", [["A", 0, "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u518D\u770B\u4E00\u6B21\uFF01"], ["C", 0, "\u556A\uFF01\u9019\u500B\u8072\u97F3\uFF0C\u6211\u5728\u9019\u88E1\u90FD\u807D\u5F97\u5230\uFF01"], ["D", 0, "\u624B\u638C\u6253\u5728\u7403\u4E0A\u9762\uFF0C\u5F88\u4E7E\u6DE8\uFF0C\u597D\u9632\u5B88\u3002"]]], ["raa", "rank", [["A", 0, "\u9019\u500B\u4E00\u5B9A\u8981\u518D\u770B\u4E00\u6B21\u3002"], ["C", 0, "\u5F80\u5DE6\u3001\u5F80\u53F3\uFF0C\u554A\uFF01\u5750\u4E0B\u53BB\u4E86\uFF01"], ["D", 0, "\u91CD\u5FC3\u6574\u500B\u88AB\u5E36\u8D70\u4E86\uFF0C\u6C92\u6709\u8FA6\u6CD5\u3002"]]], ["rla", "rlay", [["A", 0, "\u6162\u52D5\u4F5C\uFF0C\u4F86\u770B\u9019\u500B\u4E0A\u7C43\u3002"], ["C", 0, "\u4ED6\u5728\u7A7A\u4E2D\u505C\u4E86\u4E00\u4E0B\uFF0C\u4F60\u770B\u5230\u6C92\u6709\uFF01"], ["D", 0, "\u8EB2\u958B\u5C01\u963B\u518D\u653E\uFF0C\u624B\u8155\u5F88\u8EDF\u3002"]]], ["eca", "eclose", [["C", 0, "\u54C7\uFF0C\u6211\u6574\u500B\u7B2C\u56DB\u7BC0\u90FD\u7AD9\u8457\u770B\uFF0C\u8173\u90FD\u9EBB\u4E86\uFF01"], ["D", 0, "\u6700\u5F8C\u90A3\u5E7E\u6B21\u9632\u5B88\uFF0C\u5C31\u662F\u8D0F\u7403\u7684\u95DC\u9375\u3002"], ["A", 0, "\u4ECA\u5929\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF0C\u4E5F\u8B1D\u8B1D\u5169\u4F4D\u3002"], ["C", 0, "\u4E0B\u6B21\u9084\u8981\u627E\u6211\u5594\uFF01"], ["D", 0, "\u4ED6\u6C92\u6709\u916C\u52DE\u4E5F\u6703\u4F86\u5566\u3002"], ["A", 0, "\u54C8\u54C8\u54C8\uFF01\u5404\u4F4D\u89C0\u773E\uFF0C\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["eba", "ebig", [["C", 0, "\u8D0F\u7684\u9019\u4E00\u908A\uFF0C\u5F9E\u982D\u5230\u5C3E\u90FD\u6C92\u6709\u653E\u9B06\u3002"], ["D", 0, "\u9632\u5B88\u597D\uFF0C\u7C43\u677F\u597D\uFF0C\u5931\u8AA4\u53C8\u5C11\uFF0C\u9019\u6A23\u4E00\u5B9A\u8D0F\u3002"], ["A", 0, "\u8F38\u7684\u9019\u4E00\u908A\uFF0C\u56DE\u53BB\u8981\u597D\u597D\u6AA2\u8A0E\u4E00\u4E0B\u3002"], ["C", 0, "\u6C92\u95DC\u4FC2\uFF0C\u4E0B\u4E00\u5834\u518D\u4F86\uFF01"], ["A", 0, "\u8B1D\u8B1D\u963F\u7FD4\uFF0C\u8B1D\u8B1D\u96C5\u742A\uFF0C\u4E5F\u8B1D\u8B1D\u5404\u4F4D\u89C0\u773E\uFF0C\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["eoa", "eot", [["C", 0, "\u6253\u5230\u5EF6\u9577\u8CFD\uFF0C\u6211\u7684\u8072\u97F3\u5DF2\u7D93\u6C92\u6709\u4E86\uFF01"], ["D", 0, "\u5169\u968A\u90FD\u628A\u529B\u6C23\u7528\u5B8C\u4E86\uFF0C\u771F\u7684\u8981\u7D66\u4ED6\u5011\u638C\u8072\u3002"], ["A", 0, "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u5927\u5BB6\u6703\u8A18\u5F88\u4E45\u3002\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["mva", "mvp", [["C", 0, "\u6C92\u8A71\u8AAA\uFF0C\u6211\u4E5F\u9078\u4ED6\uFF01"], ["D", 0, "\u6578\u64DA\u6F02\u4EAE\uFF0C\u95DC\u9375\u6642\u523B\u4E5F\u7AD9\u5F97\u51FA\u4F86\u3002"]]], ["an1", "ans3", [["C", 0, "\u5F88\u6562\uFF01\u6211\u6700\u559C\u6B61\u6562\u51FA\u624B\u7684\u7403\u54E1\u3002"], ["D", 0, "\u6642\u6A5F\u6293\u5F97\u5F88\u597D\uFF0C\u9632\u5B88\u9084\u6C92\u7AD9\u597D\uFF0C\u4ED6\u5C31\u51FA\u624B\u4E86\u3002"]]], ["an2", "ans", [["D", 0, "\u4ED6\u5F88\u6E05\u695A\u81EA\u5DF1\u7684\u512A\u52E2\u5728\u54EA\u88E1\uFF0C\u6BCF\u6B21\u90FD\u6253\u540C\u4E00\u500B\u9EDE\u3002"], ["C", 0, "\u5C0D\uFF0C\u77E5\u9053\u4F60\u8981\u4F86\uFF0C\u9084\u662F\u5B88\u4E0D\u4F4F\u3002"]]], ["an3", "ans", [["C", 0, "\u6F02\u4EAE\uFF0C\u6C92\u6709\u8A71\u8AAA\u3002"], ["D", 0, "\u800C\u4E14\u4ED6\u6253\u5F97\u5F88\u8F15\u9B06\uFF0C\u8868\u793A\u9084\u6709\u529B\u6C23\u3002"]]], ["an4", "ansd", [["C", 0, "\u6211\u53EA\u80FD\u8AAA\uFF0C\u9084\u597D\u6211\u9000\u4F11\u4E86\uFF01"], ["D", 0, "\u52A9\u8DD1\u5F88\u679C\u65B7\uFF0C\u8D77\u8DF3\u5C31\u6C92\u6709\u5728\u7336\u8C6B\u7684\u3002"]]], ["br1", "back", [["C", 0, "\u6B38\uFF0C\u6211\u525B\u525B\u8981\u8B1B\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u5FD8\u4E86\u5C31\u7B97\u4E86\uFF0C\u770B\u7403\u3002"]]], ["br2", "back", [["A", 0, "\u54C8\u54C8\uFF0C\u7403\u8CFD\u5C31\u662F\u9019\u6A23\uFF0C\u8A71\u90FD\u8B1B\u4E0D\u5B8C\u3002"]]], ["pl0", "pl", [["C", 0, "\u9673\u51A0\u5EF7\u6295\u7C43\u8D85\u5FEB\uFF0C\u7403\u4E00\u6536\u5C31\u51FA\u53BB\u4E86\u3002"], ["D", 0, "\u4E00\u6BB5\u5F0F\u7684\uFF0C\u9632\u5B88\u7684\u4EBA\u624B\u90FD\u9084\u6C92\u8209\u8D77\u4F86\u3002"]]], ["pl1", "pl", [["D", 0, "\u6797\u5B50\u6046\u7684\u6295\u7C43\u59FF\u52E2\uFF0C\u771F\u7684\u53EF\u4EE5\u653E\u9032\u8AB2\u672C\u3002"], ["C", 0, "\u800C\u4E14\u4ED6\u6295\u5B8C\u624B\u90FD\u4E0D\u653E\u4E0B\u4F86\uFF0C\u597D\u50CF\u5728\u62CD\u7167\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["pl2", "pl", [["C", 0, "\u9EC3\u67CF\u52F3\u8DF3\u8D77\u4F86\uFF0C\u597D\u50CF\u6709\u4EBA\u5728\u4E0A\u9762\u62C9\u4ED6\u3002"], ["D", 0, "\u4ED6\u6EEF\u7A7A\u4E45\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u5148\u6389\u4E0B\u53BB\u4E86\u3002"]]], ["pl3", "pl", [["D", 0, "\u5F35\u80B2\u8AA0\u6436\u7C43\u677F\uFF0C\u90FD\u5148\u7528\u8EAB\u9AD4\u5361\u4F4D\u3002"], ["C", 0, "\u4ED6\u90A3\u500B\u4E8C\u982D\u808C\uFF0C\u8DDF\u6211\u7684\u5927\u817F\u4E00\u6A23\u7C97\u8036\u3002"]]], ["pl4", "pl", [["C", 0, "\u6709\u5433\u627F\u7FF0\u5728\u7C43\u4E0B\uFF0C\u6211\u9023\u5207\u90FD\u4E0D\u6562\u5207\u3002"], ["D", 0, "\u4ED6\u4E0D\u4E00\u5B9A\u8981\u84CB\u5230\uFF0C\u5149\u7AD9\u5728\u90A3\u908A\uFF0C\u4EBA\u5BB6\u5C31\u6703\u6295\u6B6A\u3002"]]], ["pl5", "pl", [["C", 0, "\u8521\u5B97\u4F51\u662F\u5DE6\u624B\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u6703\u6162\u534A\u62CD\u3002"], ["D", 0, "\u5C0D\uFF0C\u7FD2\u6163\u9632\u53F3\u624B\u7684\u4EBA\uFF0C\u9047\u5230\u4ED6\u90FD\u5F88\u982D\u75DB\u3002"]]], ["pl6", "pl", [["D", 0, "\u8A31\u5BB6\u8C6A\u6295\u7C43\u7684\u59FF\u52E2\u6709\u9EDE\u7279\u5225\uFF0C\u53EF\u662F\u4ED6\u9632\u5B88\u4E00\u6D41\u3002"], ["C", 0, "\u88AB\u4ED6\u5B88\u5230\u771F\u7684\u5F88\u7169\uFF0C\u50CF\u8863\u670D\u9ECF\u5728\u8EAB\u4E0A\u4E00\u6A23\u3002"]]], ["pl7", "pl", [["A", 0, "\u912D\u51F1\u6587\uFF0C\u4EC0\u9EBC\u90FD\u6703\u3002"], ["D", 0, "\u5F97\u5206\u3001\u7C43\u677F\u3001\u50B3\u7403\uFF0C\u6BCF\u4E00\u6A23\u90FD\u6709\u6C34\u6E96\u3002"], ["C", 0, "\u4ED6\u51FA\u624B\u7684\u6642\u5019\uFF0C\u53F3\u8173\u9084\u6703\u8E22\u51FA\u4F86\uFF0C\u8D85\u5E25\u7684\u3002"]]], ["pl8", "pl", [["D", 0, "\u8B1D\u6771\u9716\u9019\u500B\u8EAB\u9AD8\uFF0C\u53C8\u80FD\u6295\u4E09\u5206\uFF0C\u771F\u7684\u5F88\u96E3\u5B88\u3002"], ["C", 0, "\u4ED6\u63A5\u5230\u7403\u5C31\u76F4\u63A5\u8209\u9AD8\uFF0C\u8AB0\u84CB\u5F97\u5230\u554A\uFF01"]]], ["pl9", "pl", [["C", 0, "\u9AD8\u58EB\u5091\u7684\u62DB\u724C\uFF0C\u55AE\u8173\u5F8C\u4EF0\uFF01"], ["D", 0, "\u90A3\u500B\u819D\u84CB\u4E00\u62AC\uFF0C\u9632\u5B88\u7684\u4EBA\u5C31\u9760\u4E0D\u904E\u53BB\u4E86\u3002"]]], ["pl10", "pl", [["C", 0, "\u674E\u4FCA\u9038\u4E00\u52A0\u901F\uFF0C\u6211\u7684\u773C\u775B\u90FD\u8DDF\u4E0D\u4E0A\u3002"], ["D", 0, "\u4ED6\u53B2\u5BB3\u7684\u4E0D\u662F\u5FEB\uFF0C\u662F\u5FEB\u7684\u6642\u5019\u9084\u505C\u5F97\u4E0B\u4F86\u3002"]]], ["pl11", "pl", [["D", 0, "\u738B\u6D69\u5B87\u9632\u5B88\u7684\u6642\u5019\uFF0C\u91CD\u5FC3\u5750\u5F97\u5F88\u4F4E\u3002"], ["C", 0, "\u90A3\u500B\u59FF\u52E2\uFF0C\u6211\u53EA\u80FD\u6490\u5341\u79D2\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u5341\u79D2\u5DF2\u7D93\u5F88\u591A\u4E86\u3002"]]], ["pl12", "pl", [["C", 0, "\u5289\u5FD7\u9060\u4E5F\u662F\u5DE6\u624B\u7684\uFF0C\u800C\u4E14\u5F88\u6703\u98DB\u3002"], ["D", 0, "\u4ED6\u5F80\u5DE6\u908A\u5207\uFF0C\u4F60\u5C31\u8981\u6709\u5FC3\u7406\u6E96\u5099\u3002"]]], ["pl13", "pl", [["D", 0, "\u694A\u632F\u90A6\u628A\u9632\u5B88\u7684\u5927\u500B\u5B50\uFF0C\u6574\u500B\u62C9\u5230\u5916\u7DDA\u53BB\u4E86\u3002"], ["C", 0, "\u7136\u5F8C\u7C43\u4E0B\u5C31\u7A7A\u4E86\uFF0C\u9019\u62DB\u597D\u8070\u660E\u3002"]]], ["pl14", "pl", [["C", 0, "\u8D99\u93AE\u96C4\u5728\u4F4E\u4F4D\u4E00\u5750\uFF0C\u90A3\u500B\u4F4D\u7F6E\u8AB0\u90FD\u642C\u4E0D\u8D70\u3002"], ["D", 0, "\u4ED6\u8981\u7403\u8981\u5F97\u5F88\u6DF1\uFF0C\u63A5\u5230\u5C31\u662F\u5169\u5206\u3002"]]], ["pl15", "pl", [["C", 0, "\u5468\u5F65\u5EF7\u904B\u7403\uFF0C\u597D\u50CF\u7403\u4E0A\u9762\u6709\u7DDA\u4E00\u6A23\u3002"], ["D", 0, "\u4ED6\u6BCF\u63DB\u4E00\u6B21\u624B\uFF0C\u9632\u5B88\u5C31\u8981\u91CD\u65B0\u7AD9\u4E00\u6B21\u3002"]]], ["pl16", "pl", [["D", 0, "\u5F90\u7D39\u5B89\u63A5\u5230\u7403\u5C31\u6295\uFF0C\u5B8C\u5168\u4E0D\u7528\u8ABF\u6574\u3002"], ["C", 0, "\u9019\u7A2E\u4EBA\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\uFF0C\u771F\u7684\u6703\u51FA\u4E8B\u3002"]]], ["pl17", "pl", [["C", 0, "\u5B6B\u7ACB\u7FA4\u9032\u7403\u4E4B\u5F8C\uFF0C\u9084\u6703\u9001\u98DB\u543B\u7D66\u89C0\u773E\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u96E3\u602A\u73FE\u5834\u9019\u9EBC\u591A\u4EBA\u5E6B\u4ED6\u52A0\u6CB9\u3002"], ["D", 0, "\u91CD\u9EDE\u662F\uFF0C\u4ED6\u771F\u7684\u6295\u5F97\u9032\u554A\u3002"]]], ["pl18", "pl", [["D", 0, "\u99AC\u7DAD\u4E2D\u7684\u7C43\u677F\uFF0C\u662F\u4E00\u9846\u4E00\u9846\u7528\u529B\u6C23\u63DB\u4F86\u7684\u3002"], ["C", 0, "\u4ED6\u6BCF\u6B21\u6436\u5B8C\u7C43\u677F\uFF0C\u5730\u677F\u90FD\u5728\u9707\u3002"]]], ["pl19", "pl", [["C", 0, "\u80E1\u5929\u4F51\u4E00\u8209\u624B\uFF0C\u6574\u500B\u7C43\u6846\u90FD\u4E0D\u898B\u4E86\u3002"], ["D", 0, "\u5728\u4ED6\u9762\u524D\u4E0A\u7C43\uFF0C\u771F\u7684\u9700\u8981\u52C7\u6C23\u3002"]]]], B: { A: ["\u55EF\u3002", "\u5C0D\u3002", "\u6C92\u932F\u3002", "\u54C8\u54C8\u54C8\u3002", "\u662F\u5594\uFF1F", "\u5594\uFF01"], C: ["\u5C0D\u5C0D\u5C0D\u3002", "\u55EF\u55EF\u3002", "\u54C8\u54C8\u54C8\u54C8\uFF01", "\u771F\u7684\u3002", "\u54C7\u3002", "\u6C92\u932F\u6C92\u932F\u3002"], D: ["\u55EF\u3002", "\u5C0D\u554A\u3002", "\u54C8\u54C8\u3002", "\u771F\u7684\u3002", "\u55EF\u54FC\u3002", "\u6C92\u932F\u3002"] }, Y: { yes: { C: ["\u9032\u5566\uFF01\uFF01\uFF01", "\u5594\u5594\u5594\u5594\uFF01\uFF01\uFF01", "\u6F02\u4EAE\uFF01\uFF01\uFF01", "\u54C7\uFF01\uFF01\uFF01\u592A\u6E96\u4E86\u5427\uFF01\uFF01\uFF01"], D: ["\u54C7\uFF01\uFF01\uFF01", "\u9032\u4E86\u9032\u4E86\uFF01\uFF01\uFF01", "\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01\uFF01"] }, wow: { C: ["\u5594\u5594\u5594\u5594\u5594\uFF01\uFF01\uFF01", "\u5929\u554A\uFF01\uFF01\uFF01", "\u54C7\uFF01\u592A\u626F\u4E86\u5427\uFF01\uFF01\uFF01", "\u8D77\u98DB\u5566\uFF01\uFF01\uFF01"], D: ["\u54C7\u554A\uFF01\uFF01\uFF01", "\u5929\u554A\uFF01\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\uFF01\uFF01\uFF01"] }, no: { C: ["\u554A\u2014\u2014\uFF01", "\u54CE\u5537\u2014\u2014\uFF01", "\u5DEE\u4E00\u9EDE\uFF01"], D: ["\u54CE\u5440\uFF01", "\u554A\uFF0C\u53EF\u60DC\uFF01"] }, up: { C: ["\u6295\u554A\uFF01", "\u4F86\u4E86\uFF01", "\u5594\uFF1F\u5594\uFF1F"], D: ["\u6709\u7A7A\u6A94\uFF01", "\u5C0F\u5FC3\uFF01"] } }, W: { ask: ["A", "{n}\u9019\u4E00\u7403\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], mvp: ["A", "\u4ECA\u5929\u7684\u6700\u4F73\u7403\u54E1\uFF0C\u7576\u7136\u662F{n}\uFF01"], cwow: ["C", "{n}\uFF01\uFF01\u9019\u4E5F\u592A\u626F\u4E86\u5427\uFF01\uFF01"], chot: ["C", "{n}\u4ECA\u5929\u624B\u611F\u5F88\u9806\u8036\u3002"], cgo: ["C", "{n}\uFF01\u6F02\u4EAE\uFF01"], dsm: ["D", "{n}\u9019\u500B\u9078\u64C7\u5F88\u8070\u660E\u3002"], dhot: ["D", "\u6B38\uFF0C{n}\u4ECA\u5929\u771F\u7684\u5B88\u4E0D\u4F4F\u3002"], dfoul: ["D", "{n}\u72AF\u898F\u6709\u9EDE\u591A\uFF0C\u8981\u5C0F\u5FC3\u4E86\u3002"] }, U: ["{t}\u9818\u5148\u4E00\u5206\u3002", "{t}\u9818\u5148\u5169\u5206\u3002", "{t}\u9818\u5148\u4E09\u5206\u3002", "{t}\u9818\u5148\u56DB\u5206\u3002", "{t}\u9818\u5148\u4E94\u5206\u3002", "{t}\u9818\u5148\u516D\u5206\u3002", "{t}\u9818\u5148\u4E03\u5206\u3002", "{t}\u9818\u5148\u516B\u5206\u3002", "{t}\u9818\u5148\u4E5D\u5206\u3002", "{t}\u9818\u5148\u5341\u5206\u3002", "{t}\u9818\u5148\u5341\u4E00\u5206\u3002", "{t}\u9818\u5148\u5341\u4E8C\u5206\u3002", "{t}\u9818\u5148\u5341\u4E09\u5206\u3002", "{t}\u9818\u5148\u5341\u56DB\u5206\u3002", "{t}\u9818\u5148\u5341\u4E94\u5206\u3002"], K: { in: { A: ["\u6B38\uFF0C\u7B49\u4E00\u4E0B\uFF01", "\u4F86\u4E86\u4F86\u4E86\uFF01", "\u5594\uFF0C\u5148\u770B\u9019\u7403\uFF01", "\u6B38\uFF0C\u6709\u6A5F\u6703\uFF01", "\u5594\u5594\u5594\uFF01"], C: ["\u6B38\u6B38\u6B38\uFF01", "\u5594\uFF1F\u4F86\u4E86\uFF01", "\u7B49\u7B49\uFF0C\u5148\u770B\u9019\u7403\uFF01"], D: ["\u6B38\uFF0C\u7B49\u7B49\uFF01", "\u5594\uFF01", "\u5148\u770B\u9019\u7403\uFF01"] }, bk: { A: ["\u597D\uFF0C\u525B\u525B\u804A\u5230\u4E00\u534A\u3002", "\u6211\u5011\u7E7C\u7E8C\u525B\u525B\u7684\u8A71\u984C\u3002", "\u4F86\uFF0C\u525B\u525B\u8AAA\u5230\u54EA\u4E86\uFF1F", "\u597D\uFF0C\u56DE\u5230\u525B\u525B\u90A3\u500B\u3002"], C: ["\u6B38\uFF0C\u6211\u525B\u525B\u9084\u6C92\u8B1B\u5B8C\u3002", "\u597D\uFF0C\u6211\u525B\u525B\u8B1B\u5230\u54EA\uFF1F\u5594\u5C0D\u3002", "\u7E7C\u7E8C\u7E7C\u7E8C\uFF0C\u525B\u525B\u90A3\u500B\u3002", "\u88AB\u9019\u7403\u6253\u65B7\u4E86\uFF0C\u6211\u525B\u525B\u8AAA\u5230\u3002"], D: ["\u597D\uFF0C\u63A5\u8457\u525B\u525B\u7684\u3002", "\u6211\u525B\u525B\u662F\u8981\u8AAA\u3002", "\u5C0D\uFF0C\u525B\u525B\u8B1B\u5230\u4E00\u534A\u3002", "\u597D\uFF0C\u56DE\u5230\u525B\u525B\u90A3\u4EF6\u4E8B\u3002"] } } }, f: ["A_d", "A_e", "A_g", "A_n", "A_s", "A_t", "A_w", "C_d", "C_e", "C_g", "C_n", "C_s", "C_w", "D_d", "D_e", "D_s", "D_w"] };
 
@@ -59278,112 +59932,6 @@ void main(){
     const down = (lo + hi) * 0.5;
     return { T: T9, down, vy: (floor - y0) / down + 0.5 * g * down, horizontal: 1 / (down + 0.88 * (T9 - down)) };
   }
-
-  // src/player-reaction.js
-  var PlayerReaction = class {
-    constructor(id) {
-      this.phase = id * 0.618033989 % 1 * 6.283;
-      this.period = 3.32 + id * 13 % 17 * 0.063;
-      this.side = id % 2 ? 1 : -1;
-      this.delay = id * 17 % 11 * 0.043;
-      this.target = { x: 0, y: 0, z: 0 };
-      this.reset();
-    }
-    reset() {
-      this.time = this.effort = this.load = this.press = this.release = this.focus = 0;
-      this.turn = this.lean = this.sway = this.raise = this.chest = this.nod = 0;
-      this.inhale = this.airflow = this.lag = this.dip = 0;
-      this.wasReleased = false;
-      this.breath = this.phase;
-      this.mode = null;
-      this.age = this.accent = 0;
-    }
-    step(p, dt, phase, ball3, assignment) {
-      const A = p.A, an = A.an;
-      const intro = phase === "title" || phase === "intro";
-      if (an.fresh && !this.fresh || intro !== this.intro || dt > 0.25) {
-        this.reset();
-        this.intro = intro;
-        this.vx = p.vel.x;
-        this.vz = p.vel.z;
-      }
-      this.fresh = an.fresh;
-      if (!(dt > 0)) return;
-      dt = Math.min(dt, 0.1);
-      this.time += dt;
-      const act2 = p.action;
-      const shot = act2 === "shoot" || act2 === "layup" || act2 === "ftshoot" || act2 === "dunk" || act2 === "dunkcatch";
-      const exert = act2 === "block" || act2 === "rebound" || act2 === "steal" || act2 === "move" || p.post;
-      const lettingGo = shot && !!(p.released || p.dunk?.slam);
-      if (lettingGo && !this.wasReleased) this.release = 1;
-      this.wasReleased = lettingGo;
-      const hard = shot && !lettingGo || exert;
-      const vx = p.vel.x, vz = p.vel.z, speed = Math.sqrt(vx * vx + vz * vz);
-      const old = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
-      const brake = clamp2((old - speed) / (dt * 13)) * smooth(0.8, 3.2, old);
-      this.vx = vx;
-      this.vz = vz;
-      const fast = 1 - Math.exp(-dt * 13), soft2 = 1 - Math.exp(-dt * 6);
-      this.dip += (brake - this.dip) * (brake > this.dip ? fast : soft2);
-      this.lag += (this.dip - this.lag) * soft2;
-      const work = clamp2(speed * 0.118 + (hard ? 0.48 : 0) + this.dip * 0.32);
-      this.effort += (work - this.effort) * (1 - Math.exp(-dt * (work > this.effort ? 4.8 : 1.15)));
-      this.press += ((hard ? 1 : 0) - this.press) * (hard ? fast : soft2);
-      this.focus += ((shot || p.guard || p.drib ? 1 : 0) - this.focus) * soft2;
-      this.release *= Math.exp(-dt * 4.8);
-      this.load += (clamp2(this.effort + 0.72 * (1 - (p.sta ?? 1))) - this.load) * soft2;
-      this.breath += dt * (6.283 / this.period + 2.32 * this.load);
-      this.inhale = Math.sin(this.breath);
-      this.airflow = Math.max(0, -Math.cos(this.breath)) * (1 - this.press);
-      const mode = an.ov?.variant ?? an.act?.c ?? act2;
-      const accent = mode !== this.mode && (this.mode == null || an.ov?.variant || act2);
-      this.age = accent ? 0 : this.age + dt;
-      this.mode = mode;
-      const t9 = this.age - this.delay;
-      this.accent = smooth(0.035, 0.26, t9) * (1 - smooth(0.34, 0.95, t9));
-      const gaze = A.look;
-      let turn = 0;
-      if (gaze && !act2 && !p.post && !p.cel) {
-        const h = ball3.holder;
-        if (phase === "live" && h && h !== p && !p.chat && !p.lookQ && !p.pairing && !h.action) {
-          const point2 = this.target;
-          const watch = assignment && assignment !== h && !p.guard;
-          const scan = watch ? smooth(0.69, 0.96, Math.sin(this.time * 2.48 + this.phase)) : 0;
-          point2.x = h.pos.x + 0.31 * (gaze.x - h.pos.x) + scan * (watch ? assignment.pos.x - h.pos.x : 0);
-          point2.z = h.pos.z + 0.31 * (gaze.z - h.pos.z) + scan * (watch ? assignment.pos.z - h.pos.z : 0);
-          point2.y = 1.37 + (gaze.y - 1.1) * 0.14 + scan * 0.14;
-          A.look = point2;
-        }
-        if (intro && !A.bl.on && !A.hd) {
-          const u = (this.time + this.phase) % (this.period + 1.15);
-          const glance = this.side * smooth(0.48, 0.7, u) * (1 - smooth(1.05, 1.39, u));
-          if (glance) {
-            const scale = 0.43 * glance;
-            const x3 = gaze.x - p.pos.x, z2 = gaze.z - p.pos.z;
-            const point2 = this.target;
-            point2.x = gaze.x + z2 * scale;
-            point2.y = gaze.y - 0.055 * Math.abs(glance);
-            point2.z = gaze.z - x3 * scale;
-            A.look = point2;
-          }
-        }
-        const x2 = A.look.x - p.pos.x, z = A.look.z - p.pos.z;
-        if (x2 * x2 + z * z > 0.09) {
-          const d = wrap(Math.atan2(x2, z) - an.root.yaw);
-          turn = clamp2(d, -1, 1) * (1 - smooth(1.9, 2.85, Math.abs(d)));
-        }
-      }
-      this.turn += (turn - this.turn) * soft2;
-      const free = !A.bl.on && !p.dunk && !A.rim && !act2 && !p.follow && !p.post && !A.seat;
-      const relaxed2 = free ? 1 - 0.62 * smooth(0.5, 4, speed) : 0;
-      this.lean += (relaxed2 - this.lean) * fast;
-      this.chest = this.lean * (-(0.017 + 0.017 * this.load) * this.inhale + 0.096 * (this.dip - 0.55 * this.lag));
-      this.raise += ((this.inhale * (0.022 + 0.019 * this.load) + 0.036 * this.dip) * this.lean - this.raise) * soft2;
-      this.sway = this.lean * (0.026 * Math.sin(this.breath * 0.72 + this.phase) + 0.025 * this.turn);
-      this.nod = 0.057 * (this.lag - this.dip) + 0.012 * this.inhale * this.lean;
-      if (intro) this.nod += 0.062 * (this.accent - smooth(0.37, 0.64, t9) * (1 - smooth(0.68, 0.99, t9)));
-    }
-  };
 
   // src/vismap.json
   var vismap_default = { i: "\u4E00\u4E03\u4E4B\u4E8B\u4ECA\u4EE5\u4F4E\u4F60\u4F8B\u4F9D\u4FC2\u4FE1\u505C\u5176\u5229\u529B\u52E2\u5341\u53B2\u53CA\u53E6\u53EA\u5403\u5409\u559C\u56DB\u56E0\u5730\u578B\u58EB\u5931\u5951\u59B3\u59CB\u59D3\u59FF\u5B50\u5B57\u5B9A\u5BA4\u5BE6\u5DF1\u5DF2\u5E02\u5E2B\u5E2D\u5E7E\u5E95\u5EF7\u5F0F\u5F79\u5FC3\u5FD7\u601D\u6025\u6027\u606F\u60C5\u60DC\u610F\u61C9\u6232\u6280\u64CA\u65B0\u6613\u662F\u6642\u666F\u671F\u674E\u6797\u68C4\u6975\u6A5F\u6B21\u6B7B\u6C23\u6DE8\u6E05\u6EEF\u6FC0\u7406\u742A\u766E\u76EF\u76F4\u775B\u77E5\u786C\u793A\u7981\u7A4D\u7ACB\u7B2C\u7CBE\u7D93\u7DCA\u7E54\u7E7C\u7F6E\u7FD2\u807D\u808C\u819D\u81E8\u81EA\u82F1\u85DD\u884C\u8863\u88E1\u897F\u8A08\u8A18\u8A5E\u8A66\u8ACB\u8B70\u8D0F\u8D77\u8E22\u8F15\u8FCE\u8FD1\u9006\u9032\u9038\u905E\u93E1\u96DE\u96E2\u96F6\u9716\u975C\u97F3\u9802\u9818\u984C\u9A5A\u9AD4", a: "\u4E09\u4E0A\u4E0B\u4E7E\u4EAE\u4ED6\u4EE3\u4EF0\u4EF6\u4F73\u4F86\u5047\u50B3\u50B7\u50CF\u5148\u5149\u5169\u518D\u51A0\u51F1\u5212\u524D\u525B\u52A0\u5361\u53F0\u5411\u5440\u54C7\u54C8\u54CE\u54EA\u554A\u555E\u5566\u558A\u5598\u55AE\u5728\u5834\u585E\u58D3\u58DE\u5916\u5927\u5929\u592A\u5B89\u5B8C\u5BB3\u5BB6\u5C07\u5C08\u5C16\u5DEE\u5E25\u5E36\u5E38\u5E7B\u5EF6\u5F35\u5F37\u5F48\u5F4E\u5F65\u5F69\u5F80\u5F85\u5FD8\u5FEB\u602A\u608D\u60F3\u611B\u611F\u614B\u6158\u6163\u6230\u624D\u624E\u6253\u6293\u6297\u62AC\u62C6\u62C9\u62FF\u638C\u639B\u63A2\u63A9\u63D2\u63DB\u6436\u649E\u64CB\u6514\u6539\u6562\u65B7\u6643\u665A\u66A2\u66AB\u67D3\u6846\u694A\u6A23\u6A94\u6AA2\u6B38\u6B61\u6B6A\u6BB5\u6C57\u6C99\u6CC1\u6D0B\u704C\u7136\u71D9\u7246\u72C0\u731C\u738B\u73FE\u756B\u7576\u75E0\u7629\u76F8\u770B\u773C\u77ED\u7919\u7965\u7AD9\u7AFF\u7B54\u7B97\u7BA1\u7C21\u7C43\u7DB2\u7DDA\u7DF4\u7FD4\u7FF0\u8010\u806F\u80EF\u8155\u81DF\u82B1\u84CB\u8521\u88C1\u898B\u89C0\u8A71\u8A72\u8A87\u8B1B\u8B93\u8CFD\u8D95\u8DE8\u8E1D\u8EDF\u8F09\u8F49\u9023\u9084\u90A3\u91CF\u9375\u9577\u9583\u958B\u9593\u95DC\u963F\u96C5\u96D9\u96E3\u9EC3\u9ECF\u9EDE", U: "\u4E0D\u4F48\u64B2\u670D\u6B65\u88DC\u8CA0\u90E8\u9644", e: "\u4E14\u4E5F\u4E86\u4E8C\u4EBA\u4EC0\u4ECB\u4F38\u4F4D\u500B\u5091\u5167\u51B7\u51F3\u5207\u523B\u5269\u52DD\u53EF\u5404\u5408\u543B\u5473\u548C\u54FC\u554F\u5582\u559D\u55EF\u5634\u56DE\u57CE\u5B6B\u5B78\u5C04\u5C0D\u5C3E\u5F88\u5F97\u600E\u6046\u6210\u622A\u626F\u627F\u632F\u63A5\u63A8\u6490\u64A4\u64C7\u6574\u6587\u66F4\u6700\u6703\u6838\u6839\u696D\u6B63\u6C34\u6C7A\u6DF1\u6E96\u70BA\u70C8\u71B1\u7279\u751F\u754C\u758A\u7599\u7684\u771F\u795E\u79D1\u7A69\u7B49\u7BC0\u7D50\u7D66\u7DAD\u8005\u800C\u8036\u8072\u80FD\u817F\u8272\u8861\u898F\u89BA\u8A2D\u8AA0\u8AB0\u8AB2\u8B1D\u8CBC\u8D81\u8D8A\u8DDF\u8EAB\u8ECA\u8F2A\u8FFD\u9000\u9019\u9055\u912D\u93AE\u9435\u9663\u9673\u968A\u96A8\u9707\u978B\u9806\u9813\u9846", o: "\u4E2D\u4EA4\u4F5C\u5012\u5019\u505A\u516C\u5171\u5230\u529F\u52C7\u52D5\u52DE\u52FE\u53EB\u540A\u540C\u5435\u5468\u54AC\u54E8\u5537\u5594\u55AC\u5750\u591A\u5920\u594F\u597D\u5B88\u5B97\u5BB9\u5C0E\u5C0F\u5C11\u5DE6\u5EA7\u5F31\u5F8C\u5F9E\u606D\u61C2\u6211\u6233\u6240\u624B\u6263\u627E\u6284\u6295\u6296\u62DB\u6389\u63A7\u63E1\u6416\u6536\u653B\u6548\u6559\u65E9\u6771\u679C\u689D\u6B50\u6D32\u6D69\u6E9D\u706B\u7167\u72D7\u7528\u75DB\u773E\u7A2E\u7A7A\u7B11\u7D39\u7D42\u7E2E\u804A\u8070\u8173\u818F\u843D\u8525\u85E5\u865F\u885D\u8981\u89D2\u8A0E\u8A17\u8AAA\u8ABF\u8C6A\u8D70\u8D85\u8D99\u8DF3\u8EB2\u8F03\u9001\u900F\u901A\u9020\u904E\u9053\u90FD\u916C\u91CD\u932F\u934B\u9418\u96C4\u9760\u982D\u9AD8\u9B06\u9B27", u: "\u4E3B\u4E94\u4F4F\u5165\u51FA\u52A9\u5433\u547C\u56FA\u5716\u5982\u5EA6\u5F27\u6578\u675F\u695A\u6CE8\u7121\u7269\u7C97\u7D44\u80E1\u821E\u8457\u8655\u8853\u8932\u8AA4\u8B77\u8B80\u8CED\u8DEF\u8F38\u901F\u963B\u9867", v: "\u4E45\u4E5D\u4F11\u4F51\u4FCA\u512A\u5168\u516D\u5289\u52F3\u5340\u53BB\u53C8\u53CB\u53D6\u53E5\u53F3\u54E1\u55BB\u5708\u57DF\u5B87\u5C0B\u5C31\u5E8F\u5F90\u62F3\u64DA\u6551\u65BC\u6709\u6B0A\u6C42\u6CB9\u6D41\u7336\u7403\u7531\u7E8C\u7FA4\u80B2\u8209\u865B\u8A31\u8A9E\u8C6B\u8DDD\u9047\u904A\u904B\u9060\u9078\u9700\u9808\u9858", E: "\u4EFD\u5011\u5099\u5206\u5225\u5317\u5922\u5C01\u5CF0\u670B\u672C\u6BCF\u6C1B\u6C92\u760B\u78B0\u7F8E\u80CC\u88AB\u8CBB\u914D\u9580\u966A\u975E\u98A8\u98DB\u9EBC", A: "\u4FBF\u514D\u516B\u5224\u534A\u53CD\u5427\u556A\u55CE\u561B\u59A8\u5DF4\u5E6B\u5FD9\u6015\u6162\u628A\u62CD\u62DA\u62DC\u6392\u642C\u653E\u65B9\u65C1\u6777\u677F\u67CF\u6CD5\u6EFF\u7169\u724C\u72AF\u767C\u767E\u78BC\u7F70\u7F75\u8B8A\u8FA6\u908A\u90A6\u9632\u9762\u99AC\u9A19\u9EB5\u9EBB", O: "\u4FDD\u5305\u5831\u62CB\u6478\u64AD\u66B4\u67D0\u6A21\u6CE2\u6F02\u7206\u7834\u79D2\u8868\u8DD1\u8FEB\u9336\u98C6\u99C1\u9ED8", I: "\u5175\u540D\u547D\u54C1\u5E73\u5FC5\u62FC\u660E\u6787\u6BD4\u7562\u76AE\u8A55\u8CD3\u8FF7\u903C" };
@@ -59695,6 +60243,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     p.A.ev = (k, a, b) => ballEvent(p, k, a, b);
     p.reach = c.jp[B.LArm * 3 + 1] + p.A.aA + p.A.aB + 0.1 * p.A.k + 0.06;
     p.A.an.place(p.pos.x, p.pos.z, p.facing);
+    p.face.reaction = p.A.an.reaction = new PlayerReaction(p.num + 100 * p.team, p.fc?.[0]);
     if (p.onCourt) p.A.body.cloth?.prepare();
     p.runLift = Math.min(1.055, 0.945 * p.jmp + 0.084 * smooth(2.5, 2.14, p.reach));
     p.canDunk = RIM_H + 0.155 - p.reach <= p.runLift;
@@ -62174,6 +62723,29 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     qaxis(_hq, 4, 0, 0, 1, z * D2R);
     qmul(L, b * 4, _hq, 8, _hq, 4);
   }
+  function warmRim() {
+    const p = [...roster[0], ...roster[1]].find((p2) => p2.A && CH[p2.model]);
+    if (!p) return;
+    try {
+      const c = CH[p.model], A = new Actor(db, c, charMaterial(c, { pri: 16777215, trim: 16777215 }), sets, 0), P = A.body.P, x2 = BASKET_X;
+      A.an.place(x2 - 0.6, 0, Math.PI / 2);
+      A.setMode("free");
+      A.update(1 / 60);
+      const from = Float32Array.from(P);
+      for (let n = 0; n < 16; n++) {
+        for (let i2 = 0; i2 < P.length; i2++) P[i2] = from[i2] + (i2 % 3 === 1 ? 1.2 : 0);
+        const held = n % 2 === 0, d = { rim: { x: x2, z: 0 }, dir: { x: 1, z: 0 }, two: n % 4 > 1, hand: 1, t: held ? 0 : 0.02, T: 0.5, tilt: 0, grip: true, gripBall: { x: x2 - 0.2, y: RIM_H + 0.1, z: 0 }, g: held ? null : [-1, 0] };
+        Object.assign(A.bl, { on: held, x: x2 - 0.25, y: RIM_H + 0.12, z: 0 });
+        A.fixU = 0.9;
+        A.rim = d;
+        for (const l of A.last) l[6] = 1;
+        A.finishAtRim(d, null);
+      }
+      window.__warm = 1;
+    } catch (e) {
+      console.warn("warmRim", e);
+    }
+  }
   function startHang(p) {
     const A = p.A, an = A.an, d = p.dunk;
     if (!d || !an.act) return;
@@ -64120,6 +64692,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
   }
   function relaxAfterScore(shooter = ball2.shot?.shooter) {
+    if (S.phase === "practice" || S.phase === "contest3" || S.phase === "contestD") {
+      shooter?.A?.an.reaction?.react(0.85, 0.42, 0.02, 1.2);
+    }
     for (const p of players) {
       if (!p.A) continue;
       p.A.scoreAge = 0;
@@ -65789,7 +66364,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const out = Math.abs(p.pos.x) > HX - 1.5 || Math.abs(p.pos.z) > HZ - 1.5, M2 = players.length, N4 = M2 + refs.length;
     for (let i2 = 0; i2 < (out ? N4 + sideFolk().length : N4); i2++) {
       const q2 = i2 < M2 ? players[i2] : i2 < N4 ? refs[i2 - M2] : _side[i2 - N4];
-      if (q2 === p || !solid(q2) || q2.boxing === p || p.boxing === q2 || q2.action === "hang" || scr2 && q2 === guardOf(scr2.handler)) continue;
+      if (q2 === p || p.pairing && p.pairing === q2.pairing || !solid(q2) || q2.boxing === p || p.boxing === q2 || q2.action === "hang" || scr2 && q2 === guardOf(scr2.handler)) continue;
       const dx = q2.pos.x - p.pos.x, dz = q2.pos.z - p.pos.z, D2 = hyp2(dx, dz);
       if (D2 > 3.4 || D2 < 1e-3) continue;
       const rx = g.vx - q2.vel.x, rz = g.vz - q2.vel.z, a = rx * rx + rz * rz;
@@ -65845,6 +66420,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
   }
   var separation = {};
+  function facingPartner(a, b, nx, nz) {
+    const pair = a.pairing;
+    return pair?.bump && pair === b.pairing && pair.pulse > 0.22 && !(a.A.near?.length > 1 || b.A.near?.length > 1) && nx * Math.sin(a.facing) + nz * Math.cos(a.facing) > 0.9 && nx * Math.sin(b.facing) + nz * Math.cos(b.facing) < -0.9;
+  }
   function clearUniforms(dt) {
     const n = players.length;
     let near = 0, crowd2 = 0;
@@ -65869,7 +66448,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d2 = dx * dx + dz * dz;
         if (d2 > 2.25) continue;
         const d = Math.sqrt(d2), nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0;
-        const gap = kitGap(b.A, a.A, separation, nx, nz, cluster);
+        const front = a.pairing && facingPartner(a, b, nx, nz);
+        const gap = kitGap(b.A, a.A, separation, nx, nz, cluster, front, S.phase === "live" || S.phase === "tipoff" || S.phase === "practice");
         if (gap < 6e-4) continue;
         const fixedA = a.A.an.pin || a.action === "hang", fixedB = b.A.an.pin || b.action === "hang";
         if (fixedA && fixedB) continue;
@@ -65910,7 +66490,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (!solid(a) || !solid(b)) continue;
       let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = hyp2(dx, dz);
       if (d > 1.7) continue;
-      const pa = a.A.an.pin, pb = b.A.an.pin, ka = a.A.k, kb = b.A.k, gap = segGap(b.A.body.P, 0, 4, a.A.body.P, 0, 4), deep = TORSO * (ka + kb) - gap, up = Math.abs(a.A.body.P[1] - b.A.body.P[1]), circ = up < 0.55 && !pa && !pb ? 0.33 * (a.scale + b.scale) - d : 0;
+      const depth2 = a.pairing && d > 0.01 && facingPartner(a, b, dx / d, dz / d) ? 0.141 : TORSO;
+      const pa = a.A.an.pin, pb = b.A.an.pin, ka = a.A.k, kb = b.A.k, gap = segGap(b.A.body.P, 0, 4, a.A.body.P, 0, 4), deep = depth2 * (ka + kb) - gap, up = Math.abs(a.A.body.P[1] - b.A.body.P[1]), circ = up < 0.55 && !pa && !pb ? 0.33 * (a.scale + b.scale) - d : 0;
       let pen = Math.max(deep, circ);
       if (pen <= 0) continue;
       let nx = dx / (d || 1), nz = dz / (d || 1);
@@ -66949,11 +67530,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const vx = q2.x - p.vel.x, vz = q2.z - p.vel.z, w = 1 - Math.exp(-dt * 15), k = 4e-3;
     const lag = (v, limit) => clamp4(v, -limit, limit);
     const a = u.uSway.value, h = u.uHem.value;
-    a.x = lerp(a.x, lag((vx * cs - vz * sn) * k, 0.012), w);
-    a.z = lerp(a.z, lag((vz * cs + vx * sn) * k, 0.012), w);
+    const hit = p.A.an.hit;
+    const dx = vx * k - (hit ? hit.vx * 38e-5 : 0);
+    const dz = vz * k - (hit ? hit.vz * 38e-5 : 0);
+    a.x = lerp(a.x, lag(dx * cs - dz * sn, 0.012), w);
+    a.z = lerp(a.z, lag(dz * cs + dx * sn, 0.012), w);
     a.y = lerp(a.y, lag((q2.y - P[1]) * 4e-3 / dt, 0.012), w);
-    h.z = lerp(h.z, lag((q2.l - l) * 6e-3 / dt, 0.014), w);
-    h.w = lerp(h.w, lag((q2.r - r) * 6e-3 / dt, 0.014), w);
+    const twist = hit ? 22e-4 * hit.spin : 0;
+    h.z = lerp(h.z, lag((q2.l - l) * 6e-3 / dt + twist, 0.014), w);
+    h.w = lerp(h.w, lag((q2.r - r) * 6e-3 / dt - twist, 0.014), w);
     q2.l = l;
     q2.r = r;
     q2.y = P[1];
@@ -66961,15 +67546,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     q2.z = lerp(q2.z, p.vel.z, w);
   }
   function stepActor(p, dt) {
-    var _a2;
     const A = p.A;
     if (p.cel) celebHands(p);
-    if (!p.kind && p.face && A.body.c.build?.parts) {
-      const r = (_a2 = A.an).reaction ?? (_a2.reaction = new PlayerReaction(p.num + 100 * p.team));
-      p.face.reaction = r;
+    const r = A.an.reaction;
+    if (r) {
       const opposite = 1 - p.team;
       const mark = S.phase === "live" && ball2.holder?.team === opposite && p.onCourt ? teams[opposite][dmapOf(p.team)?.[p.idx] ?? p.idx] : null;
-      r.step(p, dt, S.phase, ball2, mark);
+      r.step(p, dt, S.phase, ball2, mark, S.quarter);
+      A.body.mat.userData.u.uSweat.value = r.feel.wet;
     }
     A.dunkPose = p.dunk;
     A.unhookAge = p.unhook?.t ?? (p.dunk?.releasedGrip ? Math.min(1, (A.unhookAge ?? 0) + dt) : 1);
@@ -66980,6 +67564,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     A.landingSight = p.dunk?.grip && !p.dunk.two ? smooth(0.12, 0.36, p.dunk.t) : 0;
     const grip = p.dunk?.grip && (!p.dunk.releasedGrip || !!p.unhook);
     A.update(dt, grip);
+    if (r) {
+      r.impact = A.an.hit?.impact ?? 0;
+      r.impactSide = A.an.hit?.side ?? 0;
+    }
     if (grip && p.dunk?.grip) A.finishAtRim(p.dunk, p.unhook?.t);
     if (A.rim || grip) A.steadyArms(dt, p.dunk, p.unhook?.t);
     p.pos.set(A.an.root.x, 0, A.an.root.z);
@@ -67006,7 +67594,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       for (let i2 = 0; i2 < n; i2++) {
         steer(p, 0, 0, yaw);
         p.A.setMode(mode);
-        if (i2 && i2 !== 4 && i2 !== n - 3) {
+        if (i2 && i2 !== n - 3) {
           an.srch = 1;
           an.want = false;
         } else an.srch = 0;
@@ -67329,6 +67917,43 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         const g = h ? -1 : 1, i2 = (h ? B.RArm : B.LArm) * 3, T9 = { x: P[i2] + (c * g * 0.13 + s * 0.3) * k, y: P[i2 + 1] + 0.16 * k, z: P[i2 + 2] + (-s * g * 0.13 + c * 0.3) * k, w, hl: 0.09, n: [s * 0.9 - c * g * 0.35, 0.25, c * 0.9 + s * g * 0.35] };
         if (h) R = T9;
         else L = T9;
+      }
+    }
+    const meet = p.pairing;
+    if (meet?.bump && !p.action && !A.bl.on) {
+      const w = smooth(0.025, 0.21, meet.t) * (meet.st === 2 ? 1 - smooth(0.52, 0.82, meet.t2) : 1);
+      const up = Math.max(0, meet.pulse);
+      const P = A.body.P;
+      for (let h = 0; h < 2; h++) {
+        const i2 = 3 * (h ? B.RArm : B.LArm), side = h ? -1 : 1;
+        const width = (0.24 + 0.25 * up) * k * side, back = (0.1 + 0.12 * up) * k;
+        const target = {
+          x: P[i2] + c * width - s * back,
+          y: P[i2 + 1] - (0.57 - 0.32 * up) * k,
+          z: P[i2 + 2] - s * width - c * back,
+          w,
+          hl: 0.04,
+          n: [s * 0.68 - c * side * 0.44, -0.54, c * 0.68 + s * side * 0.44]
+        };
+        if (h) R = target;
+        else L = target;
+      }
+    } else if (p.lookQ?.point && p.blOn?.O === A.an.ov && A.an.ov && !A.bl.on && !meet && !p.action && !R && !L && S.phase !== "live" && S.phase !== "inbound") {
+      const other = p.lookQ.q, P = A.body.P, hand = p.blOn.O.mir ? 0 : 1, i2 = 3 * (hand ? B.RArm : B.LArm);
+      const dx = other.pos.x - P[i2], dz = other.pos.z - P[i2 + 2], d = hyp2(dx, dz);
+      const front = (s * dx + c * dz) / Math.max(0.01, d);
+      if (d > 0.94 && front > 0.35) {
+        const length = 0.67 * k / d, turn = smooth(0.35, 0.72, front);
+        const target = {
+          x: P[i2] + dx * length,
+          y: P[i2 + 1] - 0.11 * k,
+          z: P[i2 + 2] + dz * length,
+          w: turn * A.an.ov.w * smooth(0, 0.25, p.lookQ.t),
+          hl: 0.065,
+          n: [dx / d, -0.42, dz / d]
+        };
+        if (hand) R = target;
+        else L = target;
       }
     }
     A.reach[0] = L;
@@ -67661,11 +68286,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     if (S.rb && rbMove(p)) return;
     if (p.pairing && !p.action) {
-      const g = p.pairing, o = g.p === p ? g.q : g.p, me = g.q === p && g.st === 1 && g.go;
+      const pair = p.pairing, o = pair.p === p ? pair.q : pair.p;
       const yaw = dirTo(p, o.pos.x, o.pos.z);
-      if (me && hyp2(g.go.x - p.pos.x, g.go.z - p.pos.z) > 0.16) walkTo(p, g.go.x, g.go.z, 1.9, yaw, true, true);
-      else steer(p, 0, 0, yaw);
-      A.setMode("rest");
+      const dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, d = hyp2(dx, dz) || 1;
+      const fixed = pair.clip === "pPat" || S.phase === "ft";
+      const share = fixed ? pair.p === p ? 0 : 1 : 0.5;
+      const diff = d - pair.space;
+      const gain = Math.abs(diff) < 0.025 ? 0 : clamp4(diff * share * 5, -0.65, 1.85) / d;
+      steer(p, dx * gain, dz * gain, yaw, 0.082);
+      A.setMode(pair.bump || pair.clip === "pPat" ? "free" : "rest");
       return;
     }
     const hug = user && inp.sprintHeld && live && h && h.team !== p.team && !airborne(h) && hyp2(h.pos.x - p.pos.x, h.pos.z - p.pos.z) < 3.2;
@@ -67926,6 +68555,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     A.look = t9;
   }
   function emotes(p, dt) {
+    if (p.pairing) return;
     const e = p.emo;
     if (!e) return;
     e.t += dt;
@@ -68078,6 +68708,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (!full && LEGS.test(n)) return false;
     const ok = full ? playFull(p, n, { mir, yaw: o.yaw, hold: J2.lp ? o.hold ?? rand(0.6, 2.8) : 0, rate: rand(0.95, 1.06) }) : gesture(p, n, { mir, hold: J2.lp ? o.hold ?? rand(0.3, 1.8) : 0, rate: rand(0.95, 1.08), arms: o.arms });
     if (!ok) return false;
+    const feel = p.A.an.reaction?.feel;
+    if (feel && (/^h/.test(n) || n === "fLace" || n === "fSole" || n === "gDrop")) {
+      feel.lastHabit = n;
+      feel.habits++;
+      feel.rest = blLen(c) + 2.35 + feel.id * 7 % 9 * 0.22;
+    }
+    blh0(p);
     BLQ.hist.push(n);
     if (BLQ.hist.length > 22) BLQ.hist.shift();
     p.blh.push(n);
@@ -68107,6 +68744,45 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function langEvent(k, p, o = {}) {
     if (S.mode === "practice" || S.mode === "tutorial" || !players.length) return;
     const near = (q2, L, d) => L.filter((r) => r !== q2 && r.A && hyp2(r.pos.x - q2.pos.x, r.pos.z - q2.pos.z) < d).sort((a, b) => hyp2(a.pos.x - q2.pos.x, a.pos.z - q2.pos.z) - hyp2(b.pos.x - q2.pos.x, b.pos.z - q2.pos.z));
+    if (p && (k === "viol" || k === "steal" && o.on)) {
+      const lost = k === "viol" ? p : o.on;
+      const mate = near(lost, teams[lost.team], 7)[0];
+      if (mate) {
+        lost.A.an.reaction.feel.apology = mate;
+        lost.A.an.reaction.feel.apologyLife = k === "viol" ? 2.4 : 5;
+      }
+    }
+    if (k === "score" && p) {
+      const mate = o.asst || near(p, teams[p.team], 2.2)[0];
+      if (mate && mate !== p && mate.A) {
+        const dist = hyp2(p.pos.x - mate.pos.x, p.pos.z - mate.pos.z);
+        if (o.asst && dist < 9) {
+          p.lookQ = { q: mate, t: 0.9 };
+          mate.lookQ = { q: p, t: 0.78 };
+          blSoon(p, WL2("gPass"), 0.16, { move: 1, any: 1, to: mate });
+        }
+        if (o.big && dist < 1.7) {
+          const feel = p.A.an.reaction.feel;
+          const bump = dist < 1.14 && (feel.pairCount % 2 === 0 || feel.run >= 2);
+          blPair(p, mate, bump ? "chestBump" : "pFive", 0.12);
+        }
+      }
+    }
+    if (k === "end") {
+      const winners = teams[o.win];
+      let a, b, d = 4.2;
+      for (let i2 = 0; i2 < winners.length; i2++) for (let j = 0; j < i2; j++) {
+        const u = winners[i2], v = winners[j];
+        if (!u?.A || !v?.A || u.fallen || v.fallen) continue;
+        const gap = hyp2(u.pos.x - v.pos.x, u.pos.z - v.pos.z);
+        if (gap < d) {
+          a = u;
+          b = v;
+          d = gap;
+        }
+      }
+      if (a) blPair(a, b, "chestBump", 0.18);
+    }
     if (k === "foul") {
       blSoon(p, BLG.foulBy, rand(0.25, 0.5), { ref: 1 });
       if (o.on) {
@@ -68147,8 +68823,30 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     } else if (k === "end") for (const t9 of [0, 1]) for (const q2 of teams[t9]) blSoon(q2, t9 === o.win ? BLG.win : BLG.lose, rand(0.1, 1.6));
   }
   function blPair(p, q2, clip, wait = 0) {
-    if (!p.A || !q2.A || p.pairing || q2.pairing || !db.by[clip] || isUser(q2) && inp.mag > 0.2 || BLQ.pairs.length > 2) return;
-    BLQ.pairs.push({ p, q: q2, clip, wait, t: 0, st: 0 });
+    const bump = clip === "chestBump";
+    if (!p.A || !q2.A || p === q2 || p.team !== q2.team || p.pairing || q2.pairing || !bump && !db.by[clip] || isUser(q2) && inp.mag > 0.2 || BLQ.pairs.length > 2) return;
+    if (BLQ.pairs.some((g) => g.p === p || g.q === p || g.p === q2 || g.q === q2)) return;
+    BLQ.pairs.push({ p, q: q2, clip, wait, t: 0, st: 0, bump, pulse: 0 });
+  }
+  function bumpPose(g, dt) {
+    const t9 = g.t2 += dt;
+    const load = smooth(0, 0.15, t9) * (1 - smooth(0.15, 0.33, t9));
+    const contact = smooth(0.16, 0.36, t9) * (1 - smooth(0.37, 0.57, t9));
+    const land = smooth(0.4, 0.56, t9) * (1 - smooth(0.57, 0.81, t9));
+    g.pulse = contact - 0.67 * load - 0.58 * land;
+    if (t9 <= 0.18) {
+      const a = g.p.A.body.P, b = g.q.A.body.P, i2 = B.UpperChest * 3;
+      const gap = hyp2(a[i2] - b[i2], a[i2 + 2] - b[i2 + 2]);
+      g.lean = clamp4((gap - 0.244) / 0.61, 0.39, 0.74);
+    }
+    if (t9 >= 0.3 && t9 < 0.48 && !g.snd) {
+      const a = g.p.A.body.P, b = g.q.A.body.P, i2 = B.UpperChest * 3;
+      if (hyp2(a[i2] - b[i2], a[i2 + 2] - b[i2 + 2]) < 0.209 * (g.p.scale + g.q.scale)) {
+        g.snd = true;
+        sfx.bump?.(0.32);
+      }
+    }
+    if (t9 >= 0.83) pairEnd(g);
   }
   var pairEnd = (g) => {
     for (const a of [g.p, g.q]) {
@@ -68158,14 +68856,20 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     g.done = true;
   };
   function updatePairs(dt) {
+    if (!BLQ.pairs.length) return;
     for (const g of BLQ.pairs) {
       const { p, q: q2 } = g;
+      const unsafe = (a) => a.fallen || !a.onCourt || a.hidden || a.dunk || a.unhook || a.A.rim || a.A.bl.on || ball2.holder === a || ball2.pass?.to === a && ball2.state === "pass" || isUser(a) && (inp.mag > 0.12 || inp.b1Down || inp.b4Down);
+      if (unsafe(p) || unsafe(q2)) {
+        pairEnd(g);
+        continue;
+      }
       if (g.wait > 0) {
         g.wait -= dt;
         if (g.wait > 0) continue;
       }
       if (g.st === 0) {
-        if (blFree(p) <= 0.3 && !(S.phase === "ft" && S.ft.shooter === p) || p.action && p.action !== "gest" || q2.action && q2.action !== "gest" || p.fallen || q2.fallen) {
+        if (blFree(p) <= 0.3 && !(S.phase === "dead" && S.timer > 1.12) && !(S.phase === "ft" && S.ft.shooter === p) || p.action && p.action !== "gest" || q2.action && q2.action !== "gest" || p.fallen || q2.fallen) {
           g.done = true;
           continue;
         }
@@ -68177,16 +68881,31 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         }
       }
       g.t += dt;
-      const dx = q2.pos.x - p.pos.x, dz = q2.pos.z - p.pos.z, d = hyp2(dx, dz) || 1, D2 = g.clip === "pPat" ? 0.78 : 1.02, stop = S.phase === "live" || S.phase === "inbound" || S.phase === "replay" || S.phase === "timeout" || S.phase === "break" || S.phase === "ft" && (S.ft.stage === "aim" && S.ft.shooter === p && S.ft.t > 0.5 || S.ft.stage === "flight");
+      const dx = q2.pos.x - p.pos.x, dz = q2.pos.z - p.pos.z, d = hyp2(dx, dz) || 1, D2 = g.bump ? 0.344 * (p.scale + q2.scale) : g.clip === "pPat" ? 0.358 * (p.scale + q2.scale) : 1.02, stop = S.phase === "live" || S.phase === "inbound" || S.phase === "replay" || S.phase === "timeout" || S.phase === "break" || S.phase === "ft" && (S.ft.stage === "aim" && S.ft.shooter === p && S.ft.t > 0.5 || S.ft.stage === "flight");
       if (stop || g.t > 4 || g.st === 1 && g.t > 2.4) {
         pairEnd(g);
         continue;
       }
+      g.space = D2;
+      if (g.bump && g.st === 2) {
+        bumpPose(g, dt);
+        continue;
+      }
       if (g.st === 1) {
-        g.go = { x: p.pos.x + dx / d * D2, z: p.pos.z + dz / d * D2 };
-        if (d < D2 + 0.22 && Math.abs(wrap(dirTo(p, q2.pos.x, q2.pos.z) - p.facing)) < 0.7 && Math.abs(wrap(dirTo(q2, p.pos.x, p.pos.z) - q2.facing)) < 0.7) {
+        if (d < D2 + (g.bump ? 0.085 : 0.21) && Math.abs(wrap(dirTo(p, q2.pos.x, q2.pos.z) - p.facing)) < 0.7 && Math.abs(wrap(dirTo(q2, p.pos.x, p.pos.z) - q2.facing)) < 0.7) {
           g.st = 2;
           g.t2 = 0;
+          for (const a of [p, q2]) {
+            a.emo = null;
+            const r = a.A.an.reaction;
+            r.feel.pairCount++;
+            r.react(g.bump ? 0.95 : 0.56, 0.23, 0, 1.04, a === p ? q2 : p);
+          }
+          if (g.bump) {
+            emo(p, "joy", 1.15, 3);
+            emo(q2, "grin", 1.15, 3);
+            continue;
+          }
           const c = db.by[g.clip], hit = c.i.hit, one = g.clip === "pPat", f0 = Math.max(0, hit - 13);
           for (const a of one ? [q2] : [p, q2]) {
             if (a.A.an.ov) a.A.an.absorb();
@@ -68205,15 +68924,32 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         g.t2 += dt;
         const e = g.t2 - g.hit, w = smooth(-0.24, -0.03, e) * (1 - smooth(g.clip === "pPat" ? 0.9 : g.clip.startsWith("pShake") ? 0.8 : 0.05, g.clip === "pPat" ? 1.2 : g.clip.startsWith("pShake") ? 1.05 : 0.24, e)), ux = dx / d, uz = dz / d, PU = B.UpperChest * 3, hy = (p.A.body.P[PU + 1] + q2.A.body.P[PU + 1]) / 2 + (g.clip === "pFive" || g.clip === "pFive2" ? 0.24 : -0.24), mx = (p.pos.x + q2.pos.x) / 2, mz = (p.pos.z + q2.pos.z) / 2;
         if (g.clip === "pPat") {
-          const P = p.A.body.P, s = B.LArm * 3, b = Math.max(0, Math.sin(e * 15)) * 0.045;
-          q2.pairR = { x: P[s], y: P[s + 1] + 0.075 + b, z: P[s + 2], w, hl: 0.03, n: [0, -1, 0] };
+          const P = p.A.body.P, Q4 = q2.A.body.P, i2 = B.LArm * 3, j = B.RArm * 3;
+          const back = smooth(0.55, 1.04, e);
+          const lift = 0.046 * Math.sin(Math.min(1, Math.max(0, e / 0.52)) * Math.PI * 2) ** 2;
+          const x2 = Q4[j] + (0.156 * uz - 0.17 * ux) * q2.scale;
+          const z = Q4[j] - (0.156 * ux + 0.17 * uz) * q2.scale;
+          q2.pairR = {
+            x: lerp(P[i2], x2, back),
+            y: lerp(P[i2 + 1] + 0.075 + lift, Q4[j + 1] - 0.29 * q2.scale, back),
+            z: lerp(P[i2 + 2], z, back),
+            w,
+            hl: 0.037,
+            n: [-back * uz, back - 1, back * ux]
+          };
         } else {
           p.pairR = { x: mx - ux * 0.012, y: hy, z: mz - uz * 0.012, w, hl: 0.015, n: [ux, 0, uz] };
           q2.pairR = { x: mx + ux * 0.012, y: hy, z: mz + uz * 0.012, w, hl: 0.015, n: [-ux, 0, -uz] };
         }
-        if (e > 0 && !g.snd) {
-          g.snd = true;
-          sfx.slap && sfx.slap();
+        const pat = g.clip === "pPat";
+        if (!g.snd && e > -0.05 && e < (pat ? 0.58 : 0.18)) {
+          const P = p.A.body.P, Q4 = q2.A.body.P;
+          const gap = pat ? segGap(P, B.LShoulder, B.LArm, Q4, B.RHand, 39) : segGap(P, B.RHand, 39, Q4, B.RHand, 39);
+          const threshold = pat ? 0.135 * p.A.k + 0.048 * q2.A.k : 0.062 * (p.A.k + q2.A.k);
+          if (gap < threshold) {
+            g.snd = true;
+            sfx.slap?.();
+          }
         }
         if (e > (g.clip === "pPat" ? 1.5 : g.clip.startsWith("pShake") ? 1.3 : 0.6)) pairEnd(g);
       }
@@ -68261,6 +68997,17 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         } else if (!on.k && (ball2.holder === p || ball2.state === "pass" && ball2.pass && ball2.pass.to === p || p.guard && ph === "live" && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 4 || ball2.state === "loose" && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 3.5 || p.boxing || p.screening)) an.ov.out = true;
         else if (on.k && (ball2.holder !== p || !p.drib || p.action || p.mv || nearestOpp(p)[1] < 1.5)) an.ov.out = true;
       }
+      const feel = an.reaction?.feel;
+      if (feel?.apology) {
+        const mate = feel.apology;
+        if ((feel.apologyLife -= dt) <= 0 || !mate.onCourt || mate.hidden) feel.apology = null;
+        else if (ph === "dead" && S.timer > 0.48 && !blBusy(p) && !p.A.bl.on) {
+          feel.apology = null;
+          p.lookQ = { q: mate, t: 1.23 };
+          blDo(p, feel.id % 2 ? "gMyBad" : "eShrug2", { move: 1 });
+          blSoon(mate, WL2("gThumb gClap gCalm"), 0.21, { any: 1, move: 1, to: p });
+        }
+      }
       if (p.chat) {
         p.chat.t -= dt;
         if (p.chat.t <= 0 || free <= 0 || p.chat.q.chat === null) p.chat = null;
@@ -68281,7 +69028,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
           if (e.o.ref) {
             for (const q2 of refs) if (q2.A && !q2.hidden && (!rf || hyp2(q2.pos.x - p.pos.x, q2.pos.z - p.pos.z) < hyp2(rf.pos.x - p.pos.x, rf.pos.z - p.pos.z))) rf = q2;
           }
+          if (e.o.to && (ph === "live" || !e.o.to.onCourt || ball2.holder === p || p.pairing || p.A.bl.on)) continue;
           if (n2 && blDo(p, n2, { move: e.o.move, yaw: rf ? dirTo(p, rf.pos.x, rf.pos.z) : null })) {
+            if (e.o.to) p.lookQ = { q: e.o.to, t: 1.25, point: n2 === "gPass" };
             if (rf) {
               p.lookQ = { q: rf, t: 2.4 };
               rf.argue = { q: p, t: 3, w: rand(0.5, 1) };
@@ -68306,6 +69055,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (Math.random() < (ph === "inbound" ? 0.6 : 0.22)) continue;
       const tired = p.sta < 0.5 && Math.random() < 0.75 - p.sta * 0.8, q1 = S.quarter === 1 && ph === "tipoff";
       if (!mv_ && !tired && ph !== "inbound" && free > 1.8 && Math.random() < 0.34 && blTalk(p, dt)) continue;
+      const own = habit(p, { T: free, move: mv_ || ph === "inbound" }, db, BLQ.hist, blh0(p), HAB[sigId(p)] || []);
+      if (own && blDo(p, own, { move: mv_ || ph === "inbound" })) continue;
       const L = mv_ ? BLG.walk : tired ? BLG.tired : ph === "tipoff" || Math.random() < 0.16 ? BLG.warm : p.chat ? BLG.talk : BLG.idle, n = blPick(p, L, { T: ph === "ft" ? 5 : Math.max(1.6, free), move: mv_ || ph === "inbound" });
       if (n) blDo(p, n, { move: mv_ || ph === "inbound" });
     }
@@ -69372,6 +70123,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var benchOf = (t9) => roster[t9].filter((p) => !p.onCourt && p.face);
   function faceEvent(k, p, o = {}) {
     langEvent(k, p, o);
+    reactToPlay(roster, k, p, o);
     if (k === "score") {
       const T9 = o.team;
       if (p) {
@@ -69619,11 +70371,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       f.m = new Float32Array(cap * RBN);
       f.e = new Float32Array(cap * 24);
       f.kit = new Float32Array(cap * 5);
+      f.sweat = new Float32Array(cap);
     }
     f.L = L;
     f.dt = t9;
     for (let i2 = 0; i2 < count; i2++) {
       const p = L[i2], body = p.A.body, u = body.mat.userData.u, o = i2 * 5;
+      f.sweat[i2] = u.uSweat?.value || 0;
       u.uSway.value.toArray(f.kit, o);
       f.kit[o + 3] = u.uHem.value.z;
       f.kit[o + 4] = u.uHem.value.w;
@@ -69723,6 +70477,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       for (let j2 = 0; j2 < RBN; j2++) D_[j2] = A[o + j2] + (B2[o + j2] - A[o + j2]) * u;
       p.A.body.sk.boneTexture.needsUpdate = true;
       const cloth = p.A.body.mat.userData.u, j = k * 5;
+      if (cloth.uSweat && a.sweat) cloth.uSweat.value = lerp(a.sweat[k], b.sweat[k], u);
       cloth.uSway.value.set(lerp(a.kit[j], b.kit[j], u), lerp(a.kit[j + 1], b.kit[j + 1], u), lerp(a.kit[j + 2], b.kit[j + 2], u));
       cloth.uHem.value.z = lerp(a.kit[j + 3], b.kit[j + 3], u);
       cloth.uHem.value.w = lerp(a.kit[j + 4], b.kit[j + 4], u);
@@ -69750,6 +70505,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     BSH.k = BSH.kv = 0;
     BSH.ct = 9;
     for (const p of [...players, ...refs]) if (p.A && p.A.body._keep) {
+      if (p.A.an.reaction) p.A.body.mat.userData.u.uSweat.value = p.A.an.reaction.feel.wet;
       p.A.body.sk.data.set(p.A.body._keep);
       p.A.body.sk.boneTexture.needsUpdate = true;
     }
@@ -70196,7 +70952,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function frameDunk(p) {
     const { rim, dir, hand, two } = p.dunk, P = p.A.body.P;
     if (p.A.body.c.build?.parts && !params.has("originalCam")) {
-      const joint2 = (i2) => V32().fromArray(P, i2 * 3), sight = dunkSight(p), head2 = sight.center;
+      const joint2 = (i2) => V32().fromArray(P, i2 * 3), sight = dunkSight(p), head3 = sight.center;
       const shoulders = joint2(B.LArm).sub(joint2(B.RArm));
       const front = Math.atan2(-shoulders.z, shoulders.x);
       const arms2 = [B.LArm, B.RArm].map((i2) => [joint2(i2), joint2(i2 + 1), joint2(i2 + 2)]);
@@ -70205,11 +70961,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       for (const sd of [-1, 1]) for (let i2 = 0; i2 <= 16; i2++) for (const height of [1.12, 1.94, 2.82, 3.8, 4.48]) {
         const yaw = front + sd * i2 * 0.075;
         const cameraPos = V32(rim.x + Math.sin(yaw) * 4.2, height, rim.z + Math.cos(yaw) * 4.2);
-        const view = cameraPos.clone().sub(head2), distance = view.length();
+        const view = cameraPos.clone().sub(head3), distance = view.length();
         view.normalize();
         const right = V32(view.z, 0, -view.x).normalize(), up = view.clone().cross(right);
         const project = (pt) => {
-          const v2 = pt.clone().sub(head2);
+          const v2 = pt.clone().sub(head3);
           return new Vector2(v2.dot(right), v2.dot(up)).multiplyScalar(distance / (distance - v2.dot(view)));
         };
         const clearance = (a, b) => {
@@ -70237,7 +70993,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       return;
     }
     const pos = (k) => V32().fromArray(P, k * 3);
-    const head = pos(B.Head), v = head.clone().sub(rim);
+    const head2 = pos(B.Head), v = head2.clone().sub(rim);
     v.y = 0;
     if (v.length() < 0.18) v.copy(dir);
     v.normalize();
@@ -70247,17 +71003,17 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const ray = v.clone().applyAxisAngle(V32(0, 1, 0), angle * sd);
       const right = V32(ray.z, 0, -ray.x);
       const projected = (vec) => hyp2(vec.dot(right), vec.y);
-      let score = Math.min(0.62, Math.abs(head.clone().sub(rim).dot(right))) * 4 + eyes.dot(ray) * 0.33;
+      let score = Math.min(0.62, Math.abs(head2.clone().sub(rim).dot(right))) * 4 + eyes.dot(ray) * 0.33;
       for (const k of two ? [B.LArm, B.RArm] : [hand ? B.RArm : B.LArm]) {
         const sh = pos(k), el = pos(k + 1), wr = pos(k + 2);
         score += 2.8 * projected(wr.clone().sub(sh)) + projected(wr.clone().sub(el));
-        score += 0.5 * sh.clone().sub(head).dot(ray);
+        score += 0.5 * sh.clone().sub(head2).dot(ray);
       }
       if (two) {
         const hands = pos(B.LHand).sub(pos(B.RHand));
         score += projected(hands) * 6 + eyes.dot(ray) * 1.45;
         for (const k of [B.LForeArm, B.RForeArm]) {
-          const elbow = pos(k).sub(head);
+          const elbow = pos(k).sub(head2);
           score += 2.4 * Math.min(0.18, Math.abs(elbow.dot(right)));
         }
       }
@@ -70633,6 +71389,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
   }
   function soloSetup(p) {
+    p.A.an.reaction?.reset();
     S.goal = null;
     for (const q2 of [...roster[0], ...roster[1]]) {
       q2.hidden = q2 !== p;
@@ -71268,6 +72025,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (stage) stage.setTeams(PALETTE[S.colors[0]], PALETTE[S.colors[1]]);
   }
   function newGame() {
+    for (const g of BLQ.pairs) pairEnd(g);
+    BLQ.pairs.length = BLQ.hist.length = 0;
+    for (const squad of roster) for (const p of squad) {
+      p.A?.an.reaction?.reset();
+      p.blh = p.blq = p.blOn = p.lookQ = p.emo = p.chat = null;
+      if (p.A) p.A.body.mat.userData.u.uSweat.value = 0;
+    }
     endLobBreak();
     exitSolo();
     S.attack = [1, -1];
@@ -72149,14 +72913,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
           b.clothAttr.array.fill(0);
           b.uploadFabric();
           b.clearSeams();
-          b.near = false;
+          b.near = b.dense = false;
         }
         b.lod(px2 > 330 ? 0 : 2);
         continue;
       }
       b.near = CLOTH.full || p === next || !play2 && (!CU.p || CU.p === p) && (ph === "title" || tall > (b.near ? 0.46 : 0.52));
       b.fine = b.near ? 2 : px2 > (b.fine ? 390 : 430) ? 1 : 0;
-      b.lod(b.fine ? 0 : 2);
+      b.lod(b.fine && b.dense ? 0 : 2);
       if (!b.near) b.clearSeams();
     }
   }
@@ -72195,6 +72959,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       room -= cost;
       const t0 = b.near ? performance.now() : 0;
       b.updateFabric(b.fabricTime, ball2.pos, true, b.near ? 2 : b.fine);
+      b.dense = b.near || !!b.fine;
       b.fabricTime = 0;
       if (b.near) b.clothRest = Math.min(3, Math.floor((performance.now() - t0) * CLOTH.slow / 14));
     }
@@ -72608,6 +73373,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       for (let i2 = 0; i2 < 4; i2++) for (const p of crew) updateCaster(p, 1 / 30);
       const env = stage.env;
       scene.environment = env;
+      warmRim();
       applyTeamColors();
       resize();
       titleScene();

@@ -21,6 +21,8 @@ def holes(im):
     n, lab, st, _ = cv2.connectedComponentsWithStats(green, connectivity=8); out = []
     for i in range(1, n):
         if not 8 <= st[i][4] <= 1200: continue
+        x, y, w, hh, _ = st[i]
+        if x < 6 or y < 6 or x + w > im.width - 6 or y + hh > im.height - 6: continue   # 手放在肚子前、手腕在畫面外，不是透出來
         m = (lab == i).astype(np.uint8); ring = cv2.dilate(m, np.ones((7, 7), np.uint8)) - cv2.dilate(m, np.ones((3, 3), np.uint8))
         if ring.sum() and (cloth * ring).sum() / ring.sum() > .93: out.append(int(st[i][4]))
     return out

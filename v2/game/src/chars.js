@@ -205,15 +205,20 @@ float armRelief(vec3 ref,float flex,float lift){
   float lateral=p.x-.35*s;
   float front=smoothstep(-.012,.069,p.z+.05*s);
   float outer=smoothstep(-.044,.028,lateral);
-  float peak=s+.142+.032*flex;
-  float biceps=exp(-185.*peak*peak)*front*front;
+  // The biceps belly travels toward the shoulder and shortens as
+  // the elbow closes. The long head of triceps takes the opposite load.
+  float peak=s+.125+.049*flex;
+  float taut=flex*(2.-flex);
+  float biceps=exp(-(135.+106.*flex)*peak*peak)*front*front;
   float triceps=exp(-113.*(s+.166)*(s+.166))*(1.-front);
   float shoulder=s+.275-.27*lateral;
   float cap=exp(-216.*shoulder*shoulder)*outer;
   float radius=s-.079;
   float forearm=exp(-232.*radius*radius)*smoothstep(.004,.041,lateral-.19*s);
-  return (.0069*flex*biceps+.0024*(1.-flex)*triceps+
-    .0036*lift*cap+.0025*flex*forearm)*smoothstep(-.395,-.315,s)*
+  float tendon=exp(-750.*(s+.045)*(s+.045))*front;
+  float split=exp(-980.*(shoulder-.062)*(shoulder-.062))*outer;
+  return (.0080*taut*biceps+.00265*(1.-flex)*triceps-.00095*flex*tendon+
+    lift*(.0046*cap-.00135*split)+.0025*flex*forearm)*smoothstep(-.395,-.315,s)*
     (1.-smoothstep(.136,.202,s))*smoothstep(-.061,-.008,lateral);
 }`;
 const VP = `#include <common>
@@ -291,6 +296,10 @@ export function charMaterial(c, o = {}) {
           float sg=sign(position.x);
           vec3 up=mat3(getBoneMatrix(upper))*vec3(.35*sg,-.935,-.05);
           vec3 fore=mat3(getBoneMatrix(upper+1.))*vec3(.547*sg,-.827,.131);
+          // Scapular rotation and humeral elevation contribute
+          // separately. Raising a straight arm still loads the deltoid.
+          float elevate=smoothstep(-.90,.57,dot(up,getBoneMatrix(3.)[1].xyz));
+          vLift=max(vLift,.86*elevate);
           vBend=aCl.w*(1.-smoothstep(-.45,.965,dot(up,fore)));
           transformed+=normal*(uJer.x/2.14)*aCl.w*armRelief(ref,vBend,vLift);
         }
@@ -316,6 +325,20 @@ export function charMaterial(c, o = {}) {
       #endif
       ` + (fu ? 'vJaw = faceMove(REST_POS); transformed += (vJaw - REST_POS) * uHeadScale;' : ''));
     if (c.build?.parts) s.vertexShader = s.vertexShader.replace('step(.4, aCl.x)', '1.');
+    // The body under a jersey is a real surface, and in a hard twist the skin of
+    // the belly or the shoulder can come a few millimetres through the cloth.
+    // Sort the trunk 24 mm further from the camera than it is: its own garment
+    // then always wins, and nothing moves on screen. The arms keep their depth.
+    s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      #if defined(ATELIER) && !defined(PLAYER_DEPTH)
+        if(aCl.x<.65){
+          vec4 trunk=vec4(lessThan(skinIndex,vec4(3.5)))+
+            vec4(lessThan(abs(skinIndex-6.),vec4(.5)))+vec4(lessThan(abs(skinIndex-10.),vec4(.5)));
+          float under=.024*smoothstep(.08,.40,dot(trunk,skinWeight));
+          vec4 back=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-under,1.);
+          gl_Position.z=back.z/back.w*gl_Position.w;
+        }
+      #endif`);
     // 掌心和指腹最後幾毫米的形變在蒙皮後處理。只推近球面的手部，並限制最大位移。
     s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
       #ifdef ATELIER
@@ -461,7 +484,10 @@ export function charMaterial(c, o = {}) {
             float ridge=sin(phase)+.32*sin(phase*1.89+.6);
             float micro=sin(phase*2.7-1.2)*(1.-smoothstep(.005,.018,pixelSpan));
             float wave=load*edge*(ridge+.13*micro);
-            relief=.0046*wave;
+            // Damp cloth gathers in narrower, irregular wrinkles near
+            // the waistband, with the same side loads as the cloth solve.
+            float pleat=sin(phase*1.41+3.*ridge+1.5*load)*edge;
+            relief=.0046*wave+.00088*pleat*(load+.38*uSweat);
             diffuseColor.rgb*=1.+.124*wave;
             mk.g-=.046*wave;
             // Rolled binding: a soft ridge and a narrow shadow along
@@ -496,6 +522,34 @@ export function charMaterial(c, o = {}) {
         vec3 tone=uBodyTint*vec3(.843,.811,.792)*(1.-.18*jaw);
         diffuseColor.rgb=mix(diffuseColor.rgb,tone,vJoin);
         mk.g=mix(mk.g,.815,vJoin);
+      }
+      // Sweat stays pinned in rest space. Filter the highlights at
+      // broadcast distance and keep marks, hair, eyes and trim readable.
+      if(uSweat>.005) {
+        vec3 dry=vBP*(2.14/uJer.x);
+        float ax=abs(dry.x);
+        if(vCl>.65){
+          float chest=smoothstep(1.29,1.65,dry.y)*(1.-smoothstep(.042,.17,ax));
+          float side=smoothstep(.11,.205,ax)*smoothstep(1.21,1.48,dry.y);
+          float belt=1.-smoothstep(.012,.105,abs(dry.y-1.14));
+          float dampness=uSweat*pr*clamp(.19+.66*chest+.58*side+.31*belt,0.,1.);
+          diffuseColor.rgb*=1.-dampness*vec3(.217,.236,.21);
+          mk.g-=.083*dampness;
+        }else if(vCl<.4){
+          float temple=smoothstep(.053,.082,ax)*smoothstep(1.89,1.94,dry.y);
+          float beadMask=clamp(temple+smoothstep(1.979,2.02,dry.y)+
+            (1.-smoothstep(1.75,1.835,dry.y))*smoothstep(1.32,1.70,dry.y),0.,1.);
+          float fade=(1.-smoothstep(.0009,.0035,pixelSpan))*beadMask*uSweat;
+          if(fade>.001){
+            vec2 cell=vec2(dry.x+.44*dry.z,.76*dry.y)/.007;
+            float seed=fract(dot(fract(floor(cell)*vec2(.3727,.8137)),vec2(13.63,29.17)));
+            vec2 off=fract(cell)-.29-.42*vec2(seed,fract(seed*4.73));
+            float bead=fade*smoothstep(.26,.71,seed)*(1.-smoothstep(.001,.023,dot(off,off)));
+            relief+=.00031*bead;
+            mk.g-=.19*bead;
+          }
+          mk.g-=.12*uSweat*beadMask;
+        }
       }
       #else
       vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // 整片都是布料的地方不受貼圖接縫影響
@@ -587,7 +641,7 @@ export function charMaterial(c, o = {}) {
       else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
       #else
       if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));
-      #endif`).replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .35, 1., clo), .05, 1.);`); };
+      #endif`).replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .235, 1., max(clo, step(.4,vCl))), .05, 1.);`); };
   m.defines = { ...(m.defines || {}), ...(c.build?.parts ? { ATELIER:1 } : {}), ...(sleeves[c.name] ? { KIT: 1 } : {}), ...(o.num ? { HASNUM: 1 } : {}) }; m.customProgramCacheKey = () => 'char' + (m.defines.KIT ? 'k' : '') + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : '') + (o.nk ? 'n' : '') + (o.legs ? 'l' : '') + (m.defines.SCALP ? 's' : ''); return m;
 }
 // ---------- 骨架（直接寫骨頭矩陣貼圖） ----------

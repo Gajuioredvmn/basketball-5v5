@@ -12,6 +12,7 @@ CHECK = r"""()=>{
    for(let i=first;i<first+count;i++){
      body.sk.data[5]=i;
      body.mat.userData.u.uHem.value.z=i/1024;
+     body.mat.userData.u.uSweat.value=i/1024;
      ball.pos.y=i/512;
      g.render(1/30);
    }
@@ -26,7 +27,7 @@ CHECK = r"""()=>{
    if(new Set(list).size!==list.length)throw Error('Aliased replay slots');
    for(let j=0;j<list.length;j++){
      const f=list[j],i=f.L.indexOf(p),id=last-list.length+j+1;
-     if(f.m[i*896+5]!==id || f.b[1]!==id/512 || f.kit[i*5+3]!==id/1024 ||
+     if(f.m[i*896+5]!==id || f.b[1]!==id/512 || f.kit[i*5+3]!==id/1024 || f.sweat[i]!==id/1024 ||
         f.L.includes(q)===!!q.hidden || !Number.isFinite(f.q[3]+f.sq[0]+f.e[i*24]))
        throw Error('Mismatched pose '+id);
    }

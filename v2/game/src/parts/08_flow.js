@@ -15,6 +15,9 @@ function scored(s) {
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
 }
 function relaxAfterScore(shooter=ball.shot?.shooter){
+  if(S.phase==='practice'||S.phase==='contest3'||S.phase==='contestD'){
+    shooter?.A?.an.reaction?.react(.85,.42,.02,1.2);
+  }
   // A scored shot can no longer be contested. Fade only the matching
   // shooting overlay, leaving a live rim grip or new gesture untouched.
   for(const p of players){
