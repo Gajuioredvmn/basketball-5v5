@@ -41,7 +41,27 @@ function footLabel(p) {
   }
   return '胯下';
 }
+function updateScoreMoment(){
+  const card=rally.moment,el=$('scoreMoment');
+  if(!card || S.gameT>=card.until || S.quarter!==rally.quarter ||
+     !['live','dead','inbound','ft'].includes(S.phase)){
+    if(!el.hidden)el.hidden=true;
+    return;
+  }
+  if(el._card!==card){
+    el._card=card;
+    el.classList.toggle('clutch',card.clutch);
+    el.style.setProperty('--team','var(--c'+card.team+')');
+    setTxt('momentTeam',TEAM_INFO[card.team].name);
+    setTxt('momentPlay',card.label);
+    setTxt('momentPoints','+'+card.points);
+  }
+  if(el.hidden)el.hidden=false;
+  const left=card.until-S.gameT;
+  el.style.opacity=left<.26?smooth(0,.26,left):1;
+}
 function updateHUD() {
+  updateScoreMoment();
   setTxt('s0', String(S.score[0])); setTxt('s1', String(S.score[1]));
   setTxt('qtr', S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT' + (S.quarter > 5 ? S.quarter - 4 : ''));
   setTxt('clk', fmtClock(S.clock));

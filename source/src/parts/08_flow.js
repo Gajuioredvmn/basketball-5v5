@@ -9,7 +9,7 @@ function scored(s) {
   const team = S.attack[0] === s ? 0 : 1, sh = ball.shot;
   if (sh && sh.kind === 'ft') {
     relaxAfterScore();
-    faceEvent('ft', sh.shooter, { made: true }); S.score[team] += 1; S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.swish(netKind(sh)); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; showJumpGoal(s, 1, sh); return; }
+    S.score[team] += 1; faceEvent('ft', sh.shooter, { made: true, team, shot:sh }); S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.swish(netKind(sh)); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; showJumpGoal(s, 1, sh); return; }
     ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; showJumpGoal(s, 1, sh); S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
@@ -48,7 +48,7 @@ function creditBasket(team, shooter, pts, s) {
   S.assist = null; S.run[team] += pts; S.run[1 - team] = 0; if (team === 0) buzz(sh && sh.kind === 'dunk' ? 60 : 25); sfx.swish(netKind(sh)); sfx.cheer(team === 0 ? (pts === 3 ? 1 : 0.7) : 0.25); stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || (sh && sh.kind === 'dunk') || S.clutch ? 0.95 : 0.42));
   const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : 'jump';
   pbpScore(team, shooter, pts, sh, andOne, asst);
-  if (pts === 3) refSignal('goal3'); else if (andOne) refSignal('goal'); const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big, { three: pts === 3, asst });
+  if (pts === 3) refSignal('goal3'); else if (andOne) refSignal('goal'); const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big, { three: pts === 3, asst, shot:sh });
   if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) { S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three }; S.lastReplay = S.gameT; }
   ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.75; S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
   if (k === 'jump') showJumpGoal(s, pts, sh);

@@ -162,8 +162,18 @@ export class Responses {
 // coach's tactical timeout counter. Breaking a run clears the old banner.
 export class Rally {
   constructor(){this.reset()}
-  reset(){this.team=-1;this.points=0;this.at=-1e5;this.quarter=0;this.until=0;this.lastDispute=-1e5}
-  score(team,points,quarter,now){
+  reset(){this.team=-1;this.points=0;this.at=-1e5;this.quarter=0;this.until=0;this.lastDispute=-1e5;this.moment=null}
+  score(team,points,quarter,now,match,shot){
+    // Both field goals and free throws are credited before this event.
+    // Keep the broadcast cue separate from the camera and possession clocks.
+    const after=match?match.score[team]-match.score[1-team]:Infinity;
+    const before=after-points;
+    const late=match && quarter>=4 && match.clock<=match.qlen/4;
+    const change=late && before<=0 && after>=0 ?
+      (after===0?'追平':before<0?'反超':'取得領先'):'';
+    const close=shot && ['dunk','layup','tip','hook'].includes(shot.kind);
+    const label=change || (close?{dunk:'灌籃',layup:'上籃',tip:'補籃',hook:'勾射'}[shot.kind]:'');
+    this.moment=label?{team,points,label,clutch:!!change,until:now+(change?2.15:1.1)}:null;
     this.points=(team===this.team&&quarter===this.quarter?this.points:0)+points;
     this.team=team;this.quarter=quarter;this.at=now;
     this.until=now+(this.points>=5?4.3:0);
@@ -171,6 +181,7 @@ export class Rally {
   }
   level(team,now){
     if(this.team!==team)return 0;
+    if(this.moment?.clutch && now<this.moment.until)return 1;
     return Math.min(1,Math.max(0,(this.points-2)/7))*Math.max(0,1-Math.max(0,now-this.at-6)/26);
   }
 }

@@ -226,6 +226,15 @@ export class Face {
   // Use the existing priority and interruption rules. A reaction is a
   // temporary overlay, so a speaking player returns to the original mouth
   // controls immediately, without leaving the last shout in the lip track.
+  releaseResponse(){
+    const ev=this.ev;
+    if(!ev?.card || ev.release!=null)return;
+    // Shortening the original duration would fast-forward the jaw and
+    // brows through the second emotion in one frame. Fade at current time.
+    ev.release=ev.t;
+    ev.duration=ev.sec;
+    ev.sec=Math.min(ev.sec,ev.t+.15);
+  }
   respond(card,sec=1.6,pri=2) {
     if(!card || !Object.hasOwn(VEC,card.face) || !Object.hasOwn(VEC,card.accent) ||
        !Number.isFinite(sec) || sec<=0 || this.talk || this.boothSpeech)return false;
@@ -295,7 +304,7 @@ export class Face {
     // Keep the automatic blink clock independent of the selected card.
     const blinkLid=v[IXK.lid]+(dv?.lid??0)*dw;
     if(cue){
-      const u=clamp(cue.t/cue.sec);
+      const u=clamp(cue.t/(cue.duration??cue.sec));
       const base=1-smooth(0,.16,u)*(1-smooth(.79,1,u));
       const overlap=cue.from ? 1-smooth(0,.16,u) : 0;
       source=faceTrack(cue.card,u,this.overlay??=new Float32Array(N));
@@ -303,7 +312,11 @@ export class Face {
         source[i]=source[i]*this.ex+base*v[i];
         if(overlap)source[i]=lerp(source[i],cue.from[i],overlap);
       }
-      dw*=base;
+      if(cue.release!=null){
+        const fade=smooth(cue.release,cue.sec,cue.t);
+        for(let i=0;i<N;i++)source[i]=lerp(source[i],v[i],fade);
+        dw*=lerp(base,1,fade);
+      }else dw*=base;
     }
     const g=i=>source[IXK[i]]+(dv && dv[i] ? dv[i]*dw : 0), nz = (a, b) => Math.sin(t * a + q) * .5 + Math.sin(t * b + q * 2.3) * .5; let jw = g('jw'), ur = g('ur'), ll = g('ll'), co = g('co'), bi = g('bi') + nz(.9, .37) * .07, bo = g('bo') + nz(.7, .43) * .06, cu = g('cu') + nz(.31, .83) * .04, sm = g('sm') + nz(.23, .61) * .05, pf = g('pf');
     const br = g('br'); if (br > .02) { this.br += dt * (4.2 + br * 3.4); const s = Math.sin(this.br); jw += br * (s * .13 + .04); pf += br * Math.max(0, -s) * .10; bi += br * s * .05; }

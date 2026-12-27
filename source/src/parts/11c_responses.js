@@ -32,7 +32,12 @@ function onCourtEvent(k,p,o){
   if(t!==0 && t!==1)return;
   const r=reactionsOf(p),now=S.gameT;
   if(k==='score'||(k==='ft'&&o.made)){
-    const strength=rally.score(t,k==='ft'?1:o.three?3:2,S.quarter,now);
+    // A confirmed score supersedes any earlier reply to a miss or stop.
+    for(const q of players){
+      const state=reactionsOf(q);
+      if(state)state.pending=null;
+    }
+    const strength=rally.score(t,k==='ft'?1:o.three?3:2,S.quarter,now,S,o.shot);
     if(strength>0)sfx.runLift(strength*(t===0?1:.68));
     if(k==='score')cueResponse(p,'finish',.10,o.asst,3,o.three);
     if(o.asst)cueResponse(o.asst,'assist',.20,p,2);
@@ -84,6 +89,10 @@ function onCourtEvent(k,p,o){
 function responseStep(p,dt,free){
   const an=p.A.an,r=reactionsOf(p);
   if(!r?.profile || (!an.ov?.response && !r.pending))return false;
+  if(S.phase==='live' && r.pending && r.pending.key!=='stop' && r.pending.key!=='mistake'){
+    r.pending=null;
+    if(!an.ov?.response)return false;
+  }
   const live=S.phase==='live',ft=S.phase==='ft';
   const hazard=p===ball.holder || p.A.bl.on || p.action || p.fallen || p.follow ||
     p.pairing || p.dunk || p.screening || p.post || p.boxing || p.chat ||
@@ -94,7 +103,7 @@ function responseStep(p,dt,free){
   if(an.ov?.response){
     if(live||hazard||S.phase==='tipoff'){
       an.ov.out=true;
-      if(p.face?.ev?.card)p.face.ev.sec=Math.min(p.face.ev.sec,p.face.ev.t+.15);
+      p.face?.releaseResponse?.();
       if(p.lookQ?.response)p.lookQ=null;
       return false;
     }
@@ -103,8 +112,7 @@ function responseStep(p,dt,free){
   }
   const cue=r.pending;
   if(!cue)return false;
-  if(S.gameT>cue.until || (cue.to && (!cue.to.onCourt||cue.to.hidden)) ||
-     (cue.priority>=3&&live&&S.gameT>cue.start+.7)){
+  if(S.gameT>cue.until || (cue.to && (!cue.to.onCourt||cue.to.hidden))){
     r.pending=null;
     return false;
   }
