@@ -170,6 +170,7 @@ function doPass(p,to,speed=12.5,called=false){
   const want=called || p.wantLob && lobOK(p,to);
   const live=S.phase==='live';
   const kind=want?'oop':passStyle(lane,p.post,handOff(p,to),live?p:null);
+  if(globalThis.CAL && live)calPass(p,to);
   p.passTo=to;p.passSpd=speed;p.passKind=kind;p.wantLob=false;
   if(p.drib)pickUp(p);
   p.post=null;
