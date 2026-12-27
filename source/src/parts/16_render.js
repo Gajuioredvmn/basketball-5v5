@@ -93,9 +93,11 @@ function updateCamera(dt) {
   const gather = inPlay && h?.action === 'shoot' && h.shotKind === 'jump';
   const fly = ball.state === 'shot' && !ball.missed && ball.shot;
   const jump = inPlay && !h && ball.shot?.kind === 'jump' && (fly || ball.missed) && (ph !== 'practice' || !S.pr.ret);
-  // 上籃和扣籃從最後兩步開始推近。跟身體到離手，接著留住球、框和網。
-  const attack = inPlay && h && (h.action==='layup' || h.action==='dunk' || h.appr);
-  const closeFlight = inPlay && fly && !h && (fly.kind==='layup' || fly.kind==='dunk' || fly.kind==='tip');
+  // 勾射用的是 shoot 動作。從起手就跟進禁區，避免進球換邊時才突然追框。
+  const paintGather = inPlay && h && (h.action==='layup' || (h.action==='shoot' && h.shotKind==='hook'));
+  const paintArc = inPlay && fly && !h && (fly.kind==='layup' || fly.kind==='hook');
+  const attack = paintGather || (inPlay && h && (h.action==='dunk' || h.appr));
+  const closeFlight = paintArc || (inPlay && fly && !h && (fly.kind==='dunk' || fly.kind==='tip'));
   const hang = !h && !goal && live && players.find(p=>p.action==='hang');
   const inside = attack || closeFlight || hang;
   // A missed layup and a blocked jump shot share the live loose-ball
@@ -125,7 +127,7 @@ function updateCamera(dt) {
       const end=S.fc && !pass.lob && b.x*at>0 ? lerp(b.x,at*8.4,.52) : b.x;
       tx=lerp(tx,lerp(bx,end,lead),pan);
       tz=lerp(tz,lerp(bz,b.z,lead)*.61,pan);
-      const wide=15.4+2.2*smooth(10,19,span)+clamp(b.z-3.6,0,3)*.72;
+      const wide=15.4+2.2*smooth(10,19,span)+clamp(b.z-3.6,0,3)*1.12;
       w=lerp(w,pass.lob?14:wide,pan);
     }
   }
@@ -167,15 +169,23 @@ function updateCamera(dt) {
     w = 10.1 + 4.8 * (1 - near) + Math.max(0, distance - 8) * 1.35;
     if (rebound) w = Math.max(w, 12.6);
     if (gather && h.act?.fadeAway) w -= .85;
-    if (gather) w += clamp((bz - 4.2) * .7, 0, 2.3);
     CAM.lead = 0;
   } else {
     const lim = Math.max(2, HX - w * (.40-.114*pan));
     tx = clamp(tx, -lim, lim);
   }
+  // 底角起跳到落地先保留鞋底，球升高再逐漸交給追球鏡頭。
+  const plant = gather || paintGather ? 1 :
+    (jump && fly) || paintArc ? 1-smooth(.16,.51,fly.t ?? 1) : 0;
+  let corner=0;
+  if(plant){
+    const z=h ? bz : fly.shooter.pos.z;
+    corner=plant*smooth(3,7,z);
+    w+=plant*Math.max(0,11.3+Math.max(0,z)*1.15-w);
+  }
   const dribble=ph==='live' && h && !focus && S.poss===h.team;
   const scramble=ph==='live' && !h && !focus && ball.state==='loose' && !ball.missed;
-  let sideline=0;
+  let sideline=0, attackingLift=0;
   if(dribble){
     const dir=S.attack[h.team],progress=bx*dir;
     const pace=smooth(2.2,6.4,h.vel.x*dir);
@@ -185,10 +195,13 @@ function updateCamera(dt) {
     // Leave foot room as the runner comes down the near sideline.
     const run=CAM.run, lane=clamp(progress+4.55,-8.4,10.15);
     sideline=smooth(3,7,bz);
+    attackingLift=.46*smooth(4,9,progress)*smooth(-3,1,bz)*(1-sideline);
     // Hold the corner as the wing decelerates near the baseline.
     tx=lerp(lerp(tx,dir*10.15,smooth(7.2,11.5,progress)),dir*lane,run);
     tz+=1.1*sideline;
     w=lerp(w,17.5-2.9*smooth(4,11,progress)+sideline*1.8,run);
+    // Keep the glass in frame as the handler sets up in the near corner.
+    w=Math.max(w,11.3+Math.max(0,bz)*1.15*smooth(6.5,10,progress));
   }else if(scramble){
     // A poke can be recovered by either side. Hold the contest while the
     // loose ball is between them, without the former offence's lead.
@@ -224,14 +237,17 @@ function updateCamera(dt) {
   const rate=follow ? 5.4 : w < 11 ? 4 : 2.5+1.9*pan+1.3*CAM.run*(1-pan);
   const move=(tx-CAM.x)*ease(rate);
   CAM.x+=(dribble || scramble) && !cut ? clamp(move,-12*dt,12*dt) : move;
-  const nearLimit=2.2+1.4*sideline+.95*pan+2.6*(board ? 1 : settle);
+  const nearLimit=2.2+1.1*corner+1.4*sideline+.95*pan+2.6*(board ? 1 : settle);
   CAM.z = lerp(CAM.z, soloHandle ? tz : clamp(tz, -2.4, nearLimit), ease(soloHandle ? 4.5 : follow ? 4 : 2+2.5*pan+1.5*CAM.run*(1-pan)));
-  CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : w < 11 ? 3.4 : 1.5+1.6*pan));
+  CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : plant ? 3.1 : w < 11 ? 3.4 : 1.5+1.6*pan));
   // 拋物線頂點先留上緣空間，落下時讓視線回到籃網。高度和縮放分開緩動。
   if (fly && ball.vel.y > 0) CAM.apex = up;
   const height = fly || (!board && ball.missed && ball.pos.y > 3.6) ? clamp((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
   CAM.up = lerp(CAM.up || 0, height, ease(fly ? 3.6 : 1.8));
-  const lift = goal ? .48 : board ? -.4+.85*smooth(.3,2,ball.pos.y) : inside ? .09 : soloHandle ? -.8 : gather ? .43 : jump ? .68 + clamp((up-3.65)*.38, 0, 1.1) : pan ? pan*clamp((ball.pos.y-2)*.58,0,1.3) : 0;
+  const lift = goal ? .48 : board ? -.4+.85*smooth(.3,2,ball.pos.y) :
+    gather || paintGather || paintArc ? .43 : inside ? .09 : soloHandle ? -.8 :
+    jump ? lerp(.68 + clamp((up-3.65)*.38, 0, 1.1),.43,plant) :
+    pan ? pan*clamp((ball.pos.y-2)*.58,0,1.3) : attackingLift;
   CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
   const zoomY = smooth(16, 10, CAM.w);
   _cp.set(CAM.x * .74, 7.9 - zoomY * 2.2, 19.8 - zoomY * 1.4);

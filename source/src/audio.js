@@ -1,8 +1,8 @@
 import {ShoeContact,shoePan} from './court-shoes.js';
-// 音效：觀眾、拍球、球鞋、喇叭是真人／真球錄音（snd.bin），籃框、哨子、刷網等用合成的；錄音還沒載到就先用合成音頂著
+// 音效：觀眾、拍球、球鞋、喇叭是真人／真球錄音（snd.bin），籃框與刷網也有錄音，哨子等用合成的；錄音還沒載到就先用合成音頂著
 let ctx = null, master = null, crowdGain = null, noiseBuf = null, crowdBus = null, runBus = null, voiceBus = null, ambGain = null, hall = null, raw = null, crowdBase = 0.09;
 const RD = Math.random, SB = {}, rnd = (a, b) => a + RD() * (b - a), pick = a => a[(RD() * a.length) | 0], now = () => ctx.currentTime;   // 音效用自己的亂數，不影響比賽
-let hushBus, pressureBus;
+let hushBus, pressureBus, rimAt=-1;
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -40,7 +40,7 @@ function ballAttack(a){
 }
 function decodeAll() {
   if (!ctx || !raw) return; const b = raw, n = new DataView(b).getUint32(0, true), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); raw = null;
-  for (const k in ix) ctx.decodeAudioData(b.slice(4 + n + ix[k][0], 4 + n + ix[k][0] + ix[k][1]), a => { SB[k] = a; if (/^(t[1-5]|b[12])$/.test(k)) attackOffset[k]=ballAttack(a); if (k === 'amb') startAmb(a, ix[k][2] / 1000); }, () => { });
+  for (const k in ix) ctx.decodeAudioData(b.slice(4 + n + ix[k][0], 4 + n + ix[k][0] + ix[k][1]), a => { SB[k] = a; if (/^(t[1-5]|b[12]|r[1-3]|n[123d]|slam)$/.test(k)) attackOffset[k]=ballAttack(a); if (k === 'amb') startAmb(a, ix[k][2] / 1000); }, () => { });
 }
 function startAmb(a, len) { const s = ctx.createBufferSource(); s.buffer = a; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + len - 0.6; s.connect(ambGain); s.start(0, 0.3); ambGain.gain.setTargetAtTime(crowdBase * 7, now(), 1.2); crowdGain.gain.cancelScheduledValues(now()); crowdGain.gain.setTargetAtTime(0.012, now(), 1.2); }
 function play(k, vol = 1, rate = 1, bus = master, wet = false, t0 = 0) { const a = SB[k]; if (!a) return null; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = a; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(bus); if (wet) g.connect(hall); s.start(now() + t0, attackOffset[k] || 0); return { s, g }; }
@@ -132,10 +132,48 @@ export const sfx = {
   dribble(v=1,pos,camera) { ball(v,pos,camera); },
   bounce(v=1,pos,camera) { ball(.85*v,pos,camera); },
   catch(v=1) { if(audible())leather(master,v); },
-  rim(v = 1) { if (ctx && SB.r1) { play(pick(['r1', 'r2', 'r3']), 0.2 + 0.42 * v, rnd(0.94, 1.07), master, true); return; } [620, 1530, 2390, 3400].forEach((f, i) => tone(f, 0.35 - i * 0.06, 'sine', 0.13 * v / (i + 1))); noise(0.06, 'highpass', 2000, 1, 0.15 * v); },
-  board(v = 1) { noise(0.12, 'lowpass', 500, 1, 0.55 * v); tone(150, 0.1, 'triangle', 0.25 * v, 0, 0.7); },
-  // 刷網：真的空心進籃錄音；k = clean 空心、rim 擦框進、dunk 灌籃（網子整個被扯下去再甩起來）
-  swish(k = 'clean') { clearHorn(); if (ctx && SB.n1) { const d = k === 'dunk'; play(d ? 'nd' : k === 'rim' ? 'n3' : pick(['n1', 'n1', 'n2']), d ? 0.62 : k === 'rim' ? 0.42 : 0.78, rnd(0.95, 1.05), master, true); return; } noise(0.28, 'bandpass', 3200, 0.8, 0.5); noise(0.18, 'bandpass', 5200, 1, 0.25, 0.05); },
+  rim(v=1,pos,camera,repeat=false) {
+    if(!audible() || now()-rimAt<.035)return;
+    rimAt=now();
+    const bus=courtBus(pos,camera);
+    // A second hit while the iron is still ringing needs only its attack.
+    // The previous recorded tail continues across the new contact.
+    if(repeat){
+      tone(610+35*v,.118,'sine',.04+.09*v,0,.97,bus);
+      noise(.055,'bandpass',2250,.82,.17+.21*v,0,bus,.19);
+      return;
+    }
+    if(SB.r1 && play(pick(['r1','r2','r3']),.12+.5*v,rnd(.95,1.05),bus,bus===master))return;
+    [620,1530,2390,3400].forEach((f,i)=>tone(f,.35-i*.06,'sine',.13*v/(i+1),0,0,bus));
+    noise(.06,'highpass',2000,1,.15*v,0,bus);
+  },
+  board(v=1,pos,camera) {
+    if(!audible())return;
+    const bus=courtBus(pos,camera);
+    noise(.12,'lowpass',500,1,.55*v,0,bus);
+    tone(150,.1,'triangle',.25*v,0,.7,bus);
+    // The non-positional thump is also used for a player falling.
+    if(pos)noise(.105,'bandpass',1120,3,.23*v,.004,bus,.37);
+  },
+  swish(k='clean',ball,camera) {
+    if(!audible())return;
+    clearHorn();
+    const bus=courtBus(ball?.pos,camera);
+    // Sample entry velocity before net drag. A ball rolling off the lip
+    // pulls much less nylon than a fast, clean drop through the cylinder.
+    const finish=k==='dunk'?k:ball?.shot?.finish || k;
+    const speed=ball?Math.min(1,Math.max(0,-ball.vel.y/7)):.8;
+    const level=finish==='dunk'?.62:finish==='clean'?.8:finish==='bank'?.71:
+      finish==='graze'?.64:finish==='rattle'?.45:.54;
+    const gain=level*(.61+.39*speed);
+    if(SB.n1){
+      const clip=finish==='dunk'?'nd':finish==='clean'?pick(['n1','n1','n2']):
+        finish==='bank' || finish==='graze'?'n2':'n3';
+      if(play(clip,gain,rnd(.9,.97)+.13*speed,bus,bus===master))return;
+    }
+    noise(.28,'bandpass',2600+700*speed,.8,.67*gain,0,bus);
+    noise(.18,'bandpass',5200,1,.32*gain,.05,bus);
+  },
   buzzer:periodBuzzer,
   whistle() { if (!ctx) return; const o = ctx.createOscillator(); o.frequency.value = 2700 + RD() * 450; const l = ctx.createOscillator(); l.frequency.value = 38; const lg = ctx.createGain(); lg.gain.value = 180; l.connect(lg); lg.connect(o.frequency); const g = ctx.createGain(); const t = now(); g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.18, t + 0.03); g.gain.setValueAtTime(0.18, t + 0.38); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); o.connect(g); g.connect(master); g.connect(hall); o.start(t); l.start(t); o.stop(t + 0.55); l.stop(t + 0.55); },
   cheer(level = 1) { if (!ctx) return; if (SB.ch1) { crowd(level >= 0.85 ? ['ch3', 'ch4', 'ch5'] : level >= 0.45 ? ['ch1', 'ch2', 'ch5'] : ['ch1', 'ch2'], level >= 0.85 ? 0.72 : 0.2 + 0.48 * level, rnd(0.96, 1.05)); swell(crowdBase + 0.08 * level, 0.3, 2.2); return; } const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.09 + 0.38 * level, t + 0.25); g.linearRampToValueAtTime(crowdBase, t + 2.6); },
@@ -317,7 +355,13 @@ sfx.goTeam = () => { if (ctx) crowd(['go', 'tpe'], 0.5); };
 // 完美出手的提示音：短而亮的一聲
 sfx.perfect = () => { tone(1568, 0.16, 'sine', 0.13, 0); tone(2349, 0.22, 'sine', 0.1, 0.045); tone(3136, 0.12, 'triangle', 0.035, 0.045); };
 // 灌籃：手拍在鐵框上、籃框彈回來抖幾下、低沉的一聲
-sfx.slam = (v = 1) => { if (ctx && SB.slam) { play('slam', 0.95 * v, rnd(0.95, 1.05), master, true); return; } tone(60, 0.35, 'sine', 0.6, 0, 0.5); noise(0.18, 'lowpass', 300, 1, 0.5); };
+sfx.slam=(v=1,pos,camera)=>{
+  if(!audible())return;
+  const bus=courtBus(pos,camera);
+  if(SB.slam && play('slam',.95*v,rnd(.95,1.05),bus,bus===master))return;
+  tone(60,.35,'sine',.6*v,0,.5,bus);
+  noise(.18,'lowpass',300,1,.5*v,0,bus);
+};
 // 水墨定格：起跳前的吸氣風聲、定格那一記大鼓
 sfx.whoosh = () => { if (ctx) play('whs', 0.5, rnd(0.92, 1.05), master, true); };
 sfx.ink = (v = 1) => { if (ctx) play('ink', 0.95 * v, rnd(0.96, 1.03), master, true); };

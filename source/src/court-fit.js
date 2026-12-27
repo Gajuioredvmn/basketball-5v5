@@ -19,28 +19,43 @@ export function courtFit(garment,used){
       const x=Math.abs(p[i])/k,y=p[i+1]/k,z=p[i+2]/k+.043;
       const sign=p[i]>0?1:-1;
       let bone=3,dx=0,dy=0,dz=0,fold=0;
-      if(y>1.23){
+      if(y>1.14){
         // Lift the outer shoulder. Leave the scoop low under the chin.
         const outer=smooth(.060,.120,x),strap=smooth(1.664,1.756,y);
         dx=.015*sign*strap*smooth(.045,.076,x)*(1-smooth(.10,.20,x));
-        dy=.016*smooth(1.704,1.806,y)*smooth(.051,.094,x)*outer;
+        const cap=smooth(.078,.14,x)*smooth(1.662,1.784,y);
+        dy=.016*smooth(1.704,1.806,y)*outer+.008*cap;
         // Taper toward the waist, especially where the wrist swings past.
         const surface=smooth(.012,.093,Math.abs(z))*smooth(1.24,1.621,y);
         const side=smooth(.105,.16,x)*(1-smooth(1.48,1.62,y));
         const front=smooth(.061,.115,z)*smooth(1.23,1.32,y)*(1-smooth(1.43,1.63,y));
         dz=(.011*surface*(1-.88*strap*(1-outer))*Math.sign(z)+.003*front)*(1-side);
+        // Make room across the rib cage and around the armhole without
+        // pushing the lower side seam into the returning forearm.
+        const lower=1-smooth(1.445,1.68,y);
+        const ribs=lower*(1-smooth(.10,.165,x))*smooth(1.211,1.30,y);
+        const binding=smooth(1.51,1.704,y)*smooth(.08,.142,x);
+        dx-=.009*sign*smooth(.123,.204,x)*(1-smooth(1.33,1.56,y))*smooth(1.14,1.22,y);
+        dz+=Math.sign(z)*(.007*ribs*smooth(.025,.092,Math.abs(z))
+                          +.007*binding*smooth(.006,.069,Math.abs(z)));
       }else if(y<.95){
         // The inside panel follows its own thigh away from the opposite
         // knee. Only the rear half of the cuff rises as the knee folds.
         bone=sign>0?14:18;
         const hem=1-smooth(.74,.95,y),inside=hem*(1-smooth(.02,.111,x));
         const rear=hem*(1-smooth(-.08,.04,z));
-        dx=sign*(.012*inside+.004*hem*smooth(.125,.222,x));
-        dy=.007*inside+.005*rear;
+        dx=sign*(.013*inside+.004*hem*smooth(.125,.222,x));
+        dy=.014*inside+.015*rear;
         dz=.004*rear;
-        fold=.013*rear;
+        fold=.011*rear;
       }
       if(!(dx||dy||dz||fold))continue;
+      // Both endpoints bound the linear fold for any knee angle.
+      const peak=dx*dx+dz*dz+Math.max(dy*dy,(dy+fold)*(dy+fold));
+      if(peak>.0285*.0285){
+        const r=.0285/Math.sqrt(peak);
+        dx*=r;dy*=r;dz*=r;fold*=r;
+      }
       data[end++]=v;
       data[end++]=bone*16;
       data[end++]=Math.round(dx*scale);

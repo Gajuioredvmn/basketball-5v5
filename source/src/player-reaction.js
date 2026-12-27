@@ -22,6 +22,8 @@ export class PlayerReaction {
   }
   reset(){
     this.vx=this.vz=0;
+    this.catchAge=-1;
+    this.catchX=this.catchZ=this.catchStrength=this.receive=0;
     this.feel.reset();this.settle=this.pairReady=false;
     this.time=this.effort=this.load=this.press=this.release=this.focus=0;
     this.turn=this.lean=this.sway=this.raise=this.chest=this.nod=0;
@@ -180,6 +182,26 @@ export class PlayerReaction {
     const receiving=ball.state==='pass' && ball.pass?.to===p;
     const chase=ball.state==='shot'||ball.state==='loose';
     const offBall=live && !A.bl.on && p.onCourt!==false && !p.fallen;
+    // giveBall clears the velocity on possession. Keep the last relative
+    // velocity in court space, but only react if this receiver gets the ball.
+    if(offBall && receiving && ball.vel && !ball.pass.lob && !ball.pass.hand){
+      this.catchX=ball.vel.x-vx;this.catchZ=ball.vel.z-vz;
+      this.catchAge=this.receive=0;
+    }else if(this.catchAge>=0){
+      if(!live || ball.state!=='held' || ball.holder!==p || p.onCourt===false ||
+         p.fallen || p.post || (act && act!=='shoot') || lettingGo || an.air || an.pin){
+        this.catchAge=-1;this.receive=0;
+      }else{
+        if(this.catchAge===0){
+          const v=Math.sqrt(this.catchX*this.catchX+this.catchZ*this.catchZ);
+          this.catchStrength=smooth(2,15,v);
+          this.catchX/=Math.max(1,v);this.catchZ/=Math.max(1,v);
+        }
+        const age=this.catchAge+=dt;
+        this.receive=this.catchStrength*smooth(0,.085,age)*(1-smooth(.105,.30,age));
+        if(age>=.30)this.catchAge=-1;
+      }
+    }
     // An outlet on the far wing tracks the ball without assuming the
     // same catch pose as an interior player about to contest the rebound.
     let pursuit=.83;

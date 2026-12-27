@@ -548,12 +548,19 @@ function transfer(anim,dt,stop) {
   load.carryZ+=(carry*uz-load.carryZ)*response;
   // Allow one more running step after the torso has settled.
   load.replant=air ? 0 : hit || load.brake>.12 ? .44 : Math.max(0,(load.replant||0)-dt);
-  const tx=(shot ? ux*load.brake : load.carryX)+(hit?.hipX||0);
-  const tz=(shot ? uz*load.brake : load.carryZ)+(hit?.hipZ||0);
+  // A catch gives at the ribs first, then settles onto the loaded foot.
+  // A pivot owns its base. For a quick jumper, unload by the recorded lift.
+  const r=anim.reaction;
+  // Starting the first bounce must not cut this pulse in half.
+  let receive=!air && !anim.over ? r?.receive||0 : 0;
+  if(receive && act)receive*=act.jumpShot && act.ev?.off!=null ? smooth(0,4,act.ev.off-anim.f) : 0;
+  const plant=anim.pvOn ? 0 : receive;
+  const tx=(shot ? ux*load.brake : load.carryX)+(hit?.hipX||0)+(plant ? .26*plant*r.catchX : 0);
+  const tz=(shot ? uz*load.brake : load.carryZ)+(hit?.hipZ||0)+(plant ? .26*plant*r.catchZ : 0);
   const dx=P[B.LFoot*3]-P[B.RFoot*3],dz=P[B.LFoot*3+2]-P[B.RFoot*3+2];
   const leading=clamp((dx*tx+dz*tz)/(.42*k),-1,1);
   const land=anim.landing;
-  const bias=clamp((left-right)*.45*Math.min(1,load.brake+push)+.29*leading*Math.min(left,right)
+  const bias=clamp((left-right)*.45*Math.min(1,load.brake+push+.18*plant)+.29*leading*Math.min(left,right)
     +(land?(land.foot===0 ? .30 : -.30)*land.load:0),-.45,.45);
   const rate=1-Math.exp(-dt*(air?32:22));
   load.left+=(.5+bias-load.left)*rate;
@@ -561,7 +568,7 @@ function transfer(anim,dt,stop) {
   load.x+=(dx*w-load.x)*rate;
   load.z+=(dz*w-load.z)*rate;
   b.root[0]+=load.x; b.root[2]+=load.z;
-  b.root[1]-=k*(.030*load.brake+.037*push*contact);
+  b.root[1]-=k*(.030*load.brake+(.037*push+.011*plant)*contact);
   if(hit && contact && push>.001 && !anim.pvOn && !act && !anim.over){
     // Drop the loaded side of the pelvis by a few millimetres. Undo
     // this small rotation at all three children so the feet retain
@@ -574,6 +581,7 @@ function transfer(anim,dt,stop) {
     qinvmul(L,4*B.LUpLeg,t,0,L,4*B.LUpLeg);
     qinvmul(L,4*B.RUpLeg,t,0,L,4*B.RUpLeg);
   }
+  return receive;
 }
 
 // Bias the clavicle towards the point of contact. Stop raising the
@@ -640,7 +648,7 @@ export function shiftWeight(anim,dt) {
   q[1]+=(sim.az*weight-q[1])*rate;
   const speed=len2(sim.vx,sim.vz);
   const stop=clamp(-(sim.ax*sim.vx+sim.az*sim.vz)/(Math.max(1.2,speed)*10));
-  transfer(anim,dt,support?stop:0);
+  const receive=transfer(anim,dt,support?stop:0);
   const reaction=anim.reaction;
   if(reaction?.feel && (reaction.settle || reaction.pairReady || reaction.feel.drop>.0001 ||
       reaction.feel.rock>.0001 || reaction.feel.travel>.0001))reaction.feel.feet(anim,reaction,dt);
@@ -672,14 +680,18 @@ export function shiftWeight(anim,dt) {
   const {carryX,carryZ}=anim.load;
   const carry=.067*(Math.abs(carryX)+Math.abs(carryZ));
   const brace=.056*(hit?.shoulders||0);
-  if(Math.abs(x)+Math.abs(z)+q[2]+Math.abs(twist)+Math.abs(hit?.twist||0)+carry+brace<.00005)return;
+  const ribsLoad=carry+brace+.055*receive;
+  if(Math.abs(x)+Math.abs(z)+q[2]+Math.abs(twist)+Math.abs(hit?.twist||0)+ribsLoad<.00005)return;
   const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
   b.root[0]+=.22*x*anim.k;b.root[2]+=.22*z*anim.k;
   b.root[1]-=q[2]*anim.k;
   const pitch=z*cs+x*sn,roll=z*sn-x*cs;
-  const fold=brace+.067*(carryZ*cs+carryX*sn);
-  const bank=.067*(carryZ*sn-carryX*cs);
-  const turn=clamp(.073*(hx*cs-hz*sn)+(hit?.twist||0),-.155,.155);
+  // Keep yielding along the incoming line as the hips square to the rim.
+  const side=receive ? receive*(reaction.catchX*cs-reaction.catchZ*sn) : 0;
+  const depth=receive ? receive*(reaction.catchZ*cs+reaction.catchX*sn) : 0;
+  const fold=brace+.067*(carryZ*cs+carryX*sn)+.055*depth;
+  const bank=.067*(carryZ*sn-carryX*cs)-.042*side;
+  const turn=clamp(.073*(hx*cs-hz*sn)+(hit?.twist||0)-.05*side,-.155,.155);
   for(let j=1;j<=3;j++){
     const w=j===1 ? .42 : j===2 ? .34 : .24;
     const ribs=j===1 ? .12 : .44;
@@ -688,8 +700,8 @@ export function shiftWeight(anim,dt) {
   }
   // Let the eyes stay on the play while the shoulders react. The usual
   // gaze tracker and combined head/neck limits still run after FK.
-  if(carry+brace>.0001){
-    const steady=-.43*smooth(.0001,.009,carry+brace);
+  if(ribsLoad>.0001){
+    const steady=-.43*smooth(.0001,.009,ribsLoad);
     qexp(t,0,steady*(fold+pitch),0,steady*(bank+roll));
     qmul(b.L,4*B.Neck,t,0,b.L,4*B.Neck);
   }

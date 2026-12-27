@@ -7,7 +7,7 @@ INIT = """()=>{const g=__g,S=g.S;for(let i=0;i<900&&S.phase!=='live';i++){
  if(S.phase==='intro')S.introT=99;g.tick(1);
 }return S.phase}"""
 
-SHOT = """([sign,u,z,pull,make,hz])=>{__g.S.attack=[-sign,sign];""" + RESET + """
+SHOT = """([sign,u,z,pull,make,hz,kind='jump'])=>{__g.S.attack=[-sign,sign];""" + RESET + """
  const p=off[1],b=g.ball,c=g.camera,dt=1/hz;
  at(p,u,z,Math.atan2(u*a,-z));
  off.forEach((q,i)=>{if(i!==1)at(q,3+i,-4+i*2)});
@@ -16,14 +16,24 @@ SHOT = """([sign,u,z,pull,make,hz])=>{__g.S.attack=[-sign,sign];""" + RESET + ""
  p.vel.x=pull?3*a:0;
  g.CAM.cut=true;
  const step=()=>{g.updateCamera(dt); c.updateMatrixWorld()};
- step();g.startShot(p,pull?'pull':'jump');
+ step();
+ if(kind==='hook'){
+   // Make the CPU post up and choose the hook, then restore the normal
+   // random stream before the actual release and the scoring decision.
+   const random=Math.random;
+   p.post={};p.fakeT=-9;
+   try{Math.random=()=>.25;g.startShot(p,'jump')}finally{Math.random=random}
+ }else if(kind==='layup'){
+   p.vel.set(a*u,0,-z).normalize().multiplyScalar(4);
+   g.startShot(p,'float');
+ }else g.startShot(p,pull?'pull':'jump');
  const project=y=>new g.THREE.Vector3(bx,y,0).project(c);
  const stats={clip:p.A.an.act?.name,flight:0,net:0,edge:0,arc:0,finish:0,post:0,points:0};
  const score=S.score[1];
  let released=false;
  for(let i=0;i<hz*4;i++){
    g.tick(1,dt);step();
-   if(b.shot?.kind==='jump')released=true;
+   if(b.shot?.kind===kind)released=true;
    if(!released)continue;
    if(S.phase==='inbound'||b.holder)break;
    if(S.score[1]===score && S.goal)throw Error('score before confirmation');
@@ -64,6 +74,15 @@ async def main():
                     assert s['points']==(2 if u in (4,5) else 3) and s['post']>.6, s
                 else:
                     assert not s['points'], s
+            for kind in ('hook','layup'):
+                for made in (True,False):
+                    s=await game.ev(SHOT,[sign,3.2,1.25,False,made,60,kind])
+                    print(sign,kind,made,s,flush=True)
+                    assert s['flight']>0 and s['arc']<.95 and s['edge']<.96, s
+                    if made:
+                        assert s['net'] and s['finish']<.51 and s['points']==2 and s['post']>.6, s
+                    else:
+                        assert not s['points'], s
         assert not game.err
 
 if __name__ == '__main__':
