@@ -144,6 +144,11 @@ export class Actor {
     if(!this.rim && !finish)this.steadyArms(dt,null,0,deferSkin);
     if (bl.on && bl.fly && bl.m==='drib' && b.c.build?.parts && !window.NOBC)this.clearDribble();
     if (bl.on && !bl.fly && !this.fix && !this.rim && (bl.m !== 'path' || an.act?.scoop) && !window.NOBC) this.contactBall();
+    // Where the ball ended up beside the chest, for the next tick.
+    if(bl.on){
+      const q=this.ballSeen ||= [0,0,0],P=b.P;
+      q[0]=bl.x-P[9];q[1]=bl.y-P[10];q[2]=bl.z-P[11];this.ballKnown=!fresh;
+    }else this.ballKnown=false;
   }
   // 單手和雙手分開解算。手腕始終從外側接近，手指先過框再內收。
   // 位置、掌向與指節都在同一個會繞籃板鉸鏈轉動的座標系裡。
@@ -570,7 +575,13 @@ export class Actor {
     if(Math.min(l,r)>.64){act.carrySide=null;return}
     // 換手時依指尖到球面的距離選接觸點。掌根較近的手不一定還碰得到球。
     const transfer=Math.max(l,r)<.40 || Math.abs(l-r)<.12;
-    const h=transfer ? +(this.handContact(0,p)>this.handContact(1,p)) : +(r<l);
+    let h=transfer ? +(this.handContact(0,p)>this.handContact(1,p)) : +(r<l);
+    // Keep the ball in the hand that has it. The recorded path runs between
+    // the palms during the gather, so the nearer one can alternate from tick
+    // to tick. Hand over only when both hands are really on the ball.
+    if(act.side!=null && h!==act.side && !this.fr_ &&
+       Math.abs(this.handContact(0,p)-BR)+Math.abs(this.handContact(1,p)-BR)>.09)h=act.side;
+    act.side=h;
     const k=(h?B.RHand:B.LHand)*3;
     if(!transfer && act.carrySide===h && !this.fr_){
       const dx=bl.x-P[k]-act.bx,dy=bl.y-P[k+1]-act.by,dz=bl.z-P[k+2]-act.bz;
@@ -590,22 +601,47 @@ export class Actor {
     p[0]=bl.x;p[1]=bl.y;p[2]=bl.z;
     pushOut(this.S,body,p,BR+.005,BODY_,true,2);
     bl.x=p[0]; bl.y=Math.max(BR,p[1]); bl.z=p[2];
+    // Between the last bounce and the gather the ball still has to travel.
+    // Let it cross the gap over a few ticks instead of appearing in the palm.
+    const seen=this.ballSeen,limit=6.4*this.dt_;
+    if(this.ballKnown && !this.fr_){
+      const dx=bl.x-P[9]-seen[0],dy=bl.y-P[10]-seen[1],dz=bl.z-P[11]-seen[2],far=len3(dx,dy,dz);
+      if(far>limit){
+        const q=limit/far-1;
+        bl.x+=dx*q;bl.y=Math.max(BR,bl.y+dy*q);bl.z+=dz*q;
+      }
+    }
     act.bx=bl.x-P[k];act.by=bl.y-P[k+1];act.bz=bl.z-P[k+2];
     act.carrySide=transfer?null:h;
     const left=this.clearLayupHand(0,p),right=this.clearLayupHand(1,p);
     if(left || right)body.skin();
   }
+  // The free hand gives way to the ball. It starts to move before the skin
+  // touches and carries the offset over to the next frames, so it neither
+  // jumps out nor snaps back within a single tick.
   clearFreeHand(h,p){
-    const {body,bl}=this,P=body.P;
-    const w=(h?B.RHand:B.LHand)*3;
-    if(len3(P[w]-bl.x,P[w+1]-bl.y,P[w+2]-bl.z)>.36)return;
+    const {body,bl}=this,P=body.P,dt=this.dt_;
+    const w=(h?B.RHand:B.LHand)*3,o=h*3;
+    const v=this.freeOffset ||= new Float32Array(6);
+    const reach=()=>len3(P[w]-bl.x,P[w+1]-bl.y,P[w+2]-bl.z)<=.36;
+    const shift=(x,y,z)=>{
+      this.armIK(h,P[w]+x,P[w+1]+y,P[w+2]+z,1,0);
+      limitWrist(body.D,h,WL[0],WL[1]);body.skin();
+    };
+    const fade=damp(.055,dt);
+    v[o]*=fade;v[o+1]*=fade;v[o+2]*=fade;
+    if(len3(v[o],v[o+1],v[o+2])>.0004)shift(v[o],v[o+1],v[o+2]);
+    else v[o]=v[o+1]=v[o+2]=0;
+    if(!reach())return;
     const d=this.handContact(h,p);
-    if(d>=BR+.0002 || d<.001)return;
+    if(d>=BR+.016 || d<.001)return;
     // Slide the free hand outwards with elbow flexion. A shoulder-only
     // rotation here can swing the wrist to the far side of the ball.
-    const f=-Math.min(BR+.0007-d,1.45*this.dt_)/d;
-    this.armIK(h,P[w]+f*p[0],P[w+1]+f*p[1],P[w+2]+f*p[2],1,0);
-    limitWrist(body.D,h,WL[0],WL[1]);body.skin();
+    const need=BR+.0007-d;
+    const f=-(need>0 ? Math.min(need,1.45*dt) : Math.min((BR+.016-d)*.30,.30*dt))/d;
+    const x=f*p[0],y=f*p[1],z=f*p[2];
+    v[o]+=x;v[o+1]+=y;v[o+2]+=z;
+    shift(x,y,z);
   }
   clearDribble(){
     const p=this._cp ||= [0,0,0];

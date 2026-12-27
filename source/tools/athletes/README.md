@@ -15,6 +15,10 @@
 - `python test/finger_lengths.py` 量測雙手伸直時各指尖相對手腕的高度。切換手勢時，另在三維空間逐段量測指根到中節、中節到指尖的距離，檢查手指是否被拉長或壓短。比例範圍用於這套遊戲模型。
 - `python test/release_hands.py` 檢查 20 位球員的 10 種出手。每次從離手開始追蹤 8 格，檢查手部表面和飛行中的球之間的距離。程式先在肩部旋轉手臂，最後由頂點著色器處理剩餘的球面接觸。
 
+### 手的外形與細節（Blender）
+
+手的點數、三角面、骨頭、關節位置與指長由 `src/hand-rig.js` 決定。外形在 Blender 裡做：`tools/athletes/hand.py` 把低模細分後塑出指節、指腹、虎口，再刻指甲、甲溝、指節皺摺、掌紋與手背血管，產生 `src/hand-shape.js`（765 個點）和 `assets/hand.webp`（全員共用，上半手背、下半手心；R 高低、G 膚色深淺、B 指甲）。在 `source/` 執行 `PY=<裝了 bpy 的 python> bash tools/athletes/hand.sh` 可重做，細模存在 `/tmp/hand/hand.blend`。改完要跑 `hand_motion.mjs`、`hand_surface.py`、`finger_lengths.py`、`release_hands.py`、`rim_contact.py`、`roster_rim.py`。
+
 ## 在動作室檢查
 
 線上開啟 [動作室](https://gajuioredvmn.github.io/basketball-5v5/studio.html)，離線開啟 FullCourt-Studio.html。上排可選球員和動作，換招會從頭播放。按空白鍵可暫停或繼續，左右方向鍵逐格移動，滑鼠拖曳可轉動視角，滾輪可調整遠近。灌籃可用「掛框」查看手指和籃圈的接觸。正式 5 對 5 在 FullCourt-5v5.html。

@@ -152,6 +152,7 @@ function collarSkin(J, W, P, jp, n, k, nf) {
 // drawn by the shader. The crew's normal maps hold their clothes and stay whole.
 const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const texSize = (file, i) => i === 2 || i === 1 && PHONE && /^(pro_|hu50)/.test(file) ? 512 : 0;
+let hands;   // 全部球員共用的手部細節圖：R 高低、G 膚色深淺、B 指甲
 export async function loadChar(base, n, get) {
   // Local 50 prototype. Keep the player id (faces, stats and animations) stable.
   const legacy = new URLSearchParams(location.search);
@@ -170,6 +171,8 @@ export async function loadChar(base, n, get) {
     at.aPattern=new THREE.BufferAttribute(new Int16Array(dv(m.n,8,sec('ref'))),4);
     fitNeck(m,at);
     replaceHands=fitHands(m,at);
+    if(!at.aHand)at.aHand=new THREE.BufferAttribute(new Uint16Array(m.n*4),4,true);   // 沒給的話顯示卡會當成 (0,0,0,1)，整個人被當成手
+    if(replaceHands)hands||=get('hand.webp',true).then(b=>{const t=new THREE.Texture(b);t.flipY=false;t.colorSpace=THREE.NoColorSpace;t.anisotropy=4;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;t.needsUpdate=true;return t});
   }
   const J0 = at.skinIndex.array.slice(), W0 = at.skinWeight.array.slice(), jp0 = new Float32Array(m.jp.flat()); let skinV = -1; const t0_ = performance.now(); if (!m.atelier && SH.on) { const t = new Uint8Array(m.t0 * 4); MD.decodeIndexBuffer(t, m.t0, 4, sec('i0')); skinV = reskin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, new Uint32Array(t.buffer), m.H / 1.9, m.cl ? nf : null, SH.dbg ? (at.aDbg = new THREE.BufferAttribute(new Float32Array(m.n * 3), 3)).array : null, q8, sleeves[n]); if (globalThis.__shlog) globalThis.__shlog.push(n + ' ' + (performance.now() - t0_).toFixed(1) + 'ms'); } if (!m.atelier && m.cl && SH.col !== false) collarSkin(at.skinIndex.array, at.skinWeight.array, pf, jp0, m.n, m.H / 1.9, nf);   // J0、W0：原本的權重（算碰撞外形、裁西裝用）
   if (m.atelier) {
@@ -188,7 +191,7 @@ export async function loadChar(base, n, get) {
   if (build && !m.atelier) at.aPattern = new THREE.BufferAttribute(ps,4);
   const leg = Math.hypot(off[B.LLeg*3], off[B.LLeg*3+1], off[B.LLeg*3+2]) + Math.hypot(off[B.LFoot*3], off[B.LFoot*3+1], off[B.LFoot*3+2]);
   // 鞋底高度：腳踝、腳尖關節離地
-  const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV*2] / 65535, uvA[skinV*2+1] / 65535], jp: jp0, geo0: geo('i0', m.t0), geo1: geo('i1', m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY };
+  const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV*2] / 65535, uvA[skinV*2+1] / 65535], jp: jp0, geo0: geo('i0', m.t0), geo1: geo('i1', m.t1), hand: replaceHands ? await hands : null, base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY };
   {
     const cut=await courtLevels(n,(m.parts?c.geo0:c.geo1).index.array,at,!m.parts,get);
     const level=u=>{const g=new THREE.BufferGeometry();for(const k in at)g.setAttribute(k,at[k]);g.setIndex(new THREE.BufferAttribute(m.n<65536?new Uint16Array(u):u,1));g.boundingSphere=c.geo1.boundingSphere;return g};
@@ -232,7 +235,7 @@ const VP = `#include <common>
 #ifdef ATELIER
 ${ARM_RELIEF}
 attribute vec3 aFabric;
-varying vec3 vNeck;
+varying vec3 vNeck; attribute vec4 aHand; varying vec4 vHand;
 attribute vec3 aContact;
 #endif
 #ifdef KIT
@@ -248,6 +251,7 @@ const FP = `#include <common>
 ${ARM_RELIEF}
 uniform vec3 uBodyTint;
 uniform vec4 uStrain;
+uniform sampler2D uHand; varying vec4 vHand;
 varying vec3 vNeck;
 #endif
 varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec4 uTone; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uSweatTime, uInk; uniform vec2 uBrowDry; uniform vec4 uClothWet;
@@ -335,6 +339,7 @@ export function charMaterial(c, o = {}) {
   const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new THREE.Vector4(0, -10, 0, 0) }, uShoulder: { value: new THREE.Vector2(ref[B.LArm*3+1], ref[B.RArm*3+1]) }, uMask: { value: c.msk }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, ref[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uSweatTime: { value: 0 }, uBrowDry: { value: new THREE.Vector2() }, uClothWet: { value: new THREE.Vector4(0,0,0,0) }, uInk: { value: 0 }, uSkin: { value: new THREE.Vector2(...(c.skinUV || [.5, .5])) }, uTone: { value: tones[c.name] ? new THREE.Vector4(...new THREE.Color().setRGB(tones[c.name][0] / 255, tones[c.name][1] / 255, tones[c.name][2] / 255, THREE.SRGBColorSpace).toArray(), 1) : new THREE.Vector4(0, 0, 0, 0) }, uScC: { value: new THREE.Vector3() }, uScR: { value: new THREE.Vector3(1, 1, 1) }, uScCol: { value: new THREE.Color(0x15100d) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut }; if (o.nk) u.uNk = { value: new THREE.Color(o.nk) }; if (o.legs) { u.uLegY = { value: o.legs[0] }; u.uLegC = { value: new THREE.Color(o.legs[1]) }; }   // legs：[高度, 顏色]＝這個高度以下一律當深色長褲與皮鞋
   if (c.build?.parts) {
     u.uBodyTint = {value:c.build.tint};
+    u.uHand = {value:c.hand};
     u.uStrain = {value:new THREE.Vector4(0,0,0,0)};
     u.uJer.value.y=1.438*c.H/2.14;
     u.uJer.value.z=.445*c.H/2.14;
@@ -355,7 +360,7 @@ export function charMaterial(c, o = {}) {
         vec3 ref=position*(2.14/uJer.x);
         // The stitch flag shares a channel with the nail tint. Separate
         // these before interpolation, including the higher cuts under hair.
-        vNeck=vec3(ref.yz,0.);
+        vNeck=vec3(ref.yz,0.); vHand=aHand;
         if(ref.y>1.74 && aCl.x<.4){
           vNeck.z=aCl.y;
           vPit=0.;
@@ -484,6 +489,7 @@ export function charMaterial(c, o = {}) {
       float vJoin=max(vNeck.z,smoothstep(1.74,1.835,vNeck.x)*
         (1.-smoothstep(1.862,1.92,vNeck.x+.017*smoothstep(.035,.077,vNeck.y))));
       vec3 footprint = fwidth(vBP);
+      vec2 handX=dFdx(vHand.xy),handY=dFdy(vHand.xy);
       float relief=0.,faceBead=0.,beadHeight=0.,sweatFilm=0.,kitWet=0.;
       float film=uInk<.5 ? uSweat*(1.48-.48*uSweat) : 0.;
       float pixelSpan=max(footprint.x,max(footprint.y,footprint.z));
@@ -538,6 +544,20 @@ export function charMaterial(c, o = {}) {
           float load=vAw*(.45*vBend+.55*vLift);
           mk.g=.786+.036*elbow+.045*pore+.031*pigment-.074*load;
           diffuseColor.rgb*=1.+vAw*vec3(.041,.017,.009)*vBend;
+          if(vHand.w>.5){
+            // Shared hand sculpt: creases, nails and palm lines, projected
+            // from above in the rest pose. Back in the top half, palm below.
+            vec2 q=vec2(vHand.x,clamp(vHand.y,.004,.996)*.5),half_=vec2(1.,.5);
+            vec3 back=textureGrad(uHand,q,handX*half_,handY*half_).rgb;
+            vec3 palm=textureGrad(uHand,q+vec2(0.,.5),handX*half_,handY*half_).rgb;
+            float up=smoothstep(.34,.60,vHand.z);
+            vec3 h=mix(palm,back,up);
+            relief+=(h.r*1.05-.6)*.001*(2.14/uJer.x);
+            float shade=h.g*1.2-.6;
+            diffuseColor.rgb*=(1.+shade*vec3(.66,.90,1.))*mix(vec3(1.09,1.045,1.03),vec3(1.),up);
+            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.10,1.22,1.30)+vec3(.045,.030,.028),h.b*up);
+            mk.g=mix(mk.g,.36,h.b*up);
+          }
         } else {
           // A staggered mesh knit and a closer rib on the athletic tape.
           // Fade the weave before the stitches get smaller than a pixel.
