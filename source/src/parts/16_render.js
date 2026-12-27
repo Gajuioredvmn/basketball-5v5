@@ -3,7 +3,7 @@
 // 電視轉播視角：場邊高處、長焦鏡頭，跟著球平移並小角度轉動
 // Sample the viewport once, before any HUD mutations in the frame.
 let viewWidth=innerWidth,viewHeight=innerHeight;
-const CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0 }, _cp = V3(), _cl = V3();
+const CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0, poss: -1, run: 0 }, _cp = V3(), _cl = V3();
 function setFov(w, dist, minH) { const asp = viewWidth / Math.max(1, viewHeight), h = Math.max(w / asp, minH), v = clamp(2 * Math.atan(h / 2 / dist) / D2R, 8, 62); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } }
 // 轉播台鏡頭：先拍三個人，之後誰講話就切到誰（近景、兩人、三人輪流用）
 const TX = 4.4;   // 標題畫面兩隊各站在場中央左右
@@ -76,6 +76,12 @@ function updateCamera(dt) {
     camera.lookAt(camLook); setFov(CAM.tw, camera.position.distanceTo(camLook), seg === 1 ? 2.6 : 6.2); CAM.yaw = 0; CAM.cut = true; return; }
   if (ph === 'replay' && S.replay) { const R = S.replay, s = R.side, b = ball.pos, w = R.who && R.who.A ? R.who.A.body.sk.data : null, near = R.kind !== 'jump'; if (R.cp) _cp.set(R.cp[0], R.cp[1], R.cp[2]); if (near && R.base) { if (!R.cp) _cp.set(s * (HX + 1.5), 1.5, 4.4); _cl.set(lerp(b.x, s * BASKET_X, 0.35), clamp(b.y * 0.7 + 0.3, 1.2, 2.6), b.z * 0.6); setFov(6.2, 6, 3.4); } else if (near) { if (!R.cp) _cp.set(s * (BASKET_X - 5.4), 1.3, 7.2); _cl.set(lerp(b.x, s * BASKET_X, 0.45), clamp(b.y * 0.62 + 0.4, 1.2, 2.5), b.z * 0.5); setFov(6.8, 8, 3.7); } else { if (!R.cp) _cp.set(s * 3.0, 2.1, 9.6); _cl.set(lerp(b.x, s * BASKET_X, 0.3), clamp(b.y * 0.6 + 0.3, 1.3, 3.0), b.z * 0.7); setFov(9.5, 11, 4.8); } const first = R.t < 0.02 || cut; camera.position.copy(_cp); if (first) camLook.copy(_cl); else camLook.lerp(_cl, 1 - Math.exp(-dt * 7)); camera.lookAt(camLook); return; }
   const h = ball.holder, bx = h ? h.pos.x : ball.pos.x, bz = h ? h.pos.z : ball.pos.z, live = ['live', 'dead', 'inbound'].includes(ph); let tx = bx, tz = bz * 0.35, w = 15.8;
+  // Direction and pace belong to the current possession. A steal at
+  // half court must not inherit the old ball handler's running lead.
+  if(cut || ph!=='live' || S.poss!==CAM.poss){
+    CAM.poss=S.poss;
+    CAM.lead=CAM.run=0;
+  }
   if (ph === 'ft' && S.ft) { tx = basketX(S.ft.team) * 0.74; tz = 0.2; w = 12.5; } else if (ph === 'tipoff') { tx = 0; tz = 0; w = 10.2; } else if (ph === 'contestD') { tx = lerp(bx, BASKET_X, 0.5); tz = 0; w = 12.5; } else if (ph === 'practice') { tx = lerp(bx, basketX(0), 0.45); w = 14.5; }
   else if (live) {
     const at = S.poss >= 0 ? S.attack[S.poss] : 0, shot = ball.state === 'shot' || (ball.state === 'loose' && ball.missed);
@@ -167,6 +173,36 @@ function updateCamera(dt) {
     const lim = Math.max(2, HX - w * (.40-.114*pan));
     tx = clamp(tx, -lim, lim);
   }
+  const dribble=ph==='live' && h && !focus && S.poss===h.team;
+  const scramble=ph==='live' && !h && !focus && ball.state==='loose' && !ball.missed;
+  let sideline=0;
+  if(dribble){
+    const dir=S.attack[h.team],progress=bx*dir;
+    const pace=smooth(2.2,6.4,h.vel.x*dir);
+    if(pace || CAM.run)CAM.run=lerp(CAM.run,pace,ease(8));
+    if(CAM.run<.001)CAM.run=0;
+    // Lead a sprint across midcourt, then meet the finisher near the lane.
+    // Leave foot room as the runner comes down the near sideline.
+    const run=CAM.run, lane=clamp(progress+4.55,-8.4,10.15);
+    sideline=smooth(3,7,bz);
+    // Hold the corner as the wing decelerates near the baseline.
+    tx=lerp(lerp(tx,dir*10.15,smooth(7.2,11.5,progress)),dir*lane,run);
+    tz+=1.1*sideline;
+    w=lerp(w,17.5-2.9*smooth(4,11,progress)+sideline*1.8,run);
+  }else if(scramble){
+    // A poke can be recovered by either side. Hold the contest while the
+    // loose ball is between them, without the former offence's lead.
+    CAM.run=CAM.lead=0;
+    tx=clamp(bx+.12*ball.vel.x,-10.5,10.5);
+    sideline=smooth(3,7,bz);
+    tz+=sideline;
+  }else if(CAM.run>.12 && pass?.tgt && !pass.lob && !pass.hand && S.poss>=0 &&
+           (pass.tgt.x-bx)*S.attack[S.poss]>0){
+    // Forward pass after a sprint. The passer is already behind the camera
+    // centre, so wait for the ball instead of panning back to the passer.
+    const dir=S.attack[S.poss];
+    tx=dir*Math.max(tx*dir,Math.min(CAM.x*dir,pass.tgt.x*dir));
+  }else CAM.run=0;
   if(board || settle){
     const basket=basketX(CAM.boardTeam),wide=smooth(.7,5,hyp(bx-basket,bz));
     const iron=.33*(1-wide),mix=board ? 1 : settle;
@@ -185,9 +221,11 @@ function updateCamera(dt) {
     w=lerp(w,11.25+4.55*wide+clamp((bz-1.2)*.9,0,4.2),mix);
   }
   const follow = focus && !gather && !attack;
-  CAM.x = lerp(CAM.x, tx, ease(follow ? 5.4 : w < 11 ? 4 : 2.5+1.9*pan));
-  const nearLimit=2.2+.95*pan+2.6*(board ? 1 : settle);
-  CAM.z = lerp(CAM.z, soloHandle ? tz : clamp(tz, -2.4, nearLimit), ease(soloHandle ? 4.5 : follow ? 4 : 2+2.5*pan));
+  const rate=follow ? 5.4 : w < 11 ? 4 : 2.5+1.9*pan+1.3*CAM.run*(1-pan);
+  const move=(tx-CAM.x)*ease(rate);
+  CAM.x+=(dribble || scramble) && !cut ? clamp(move,-12*dt,12*dt) : move;
+  const nearLimit=2.2+1.4*sideline+.95*pan+2.6*(board ? 1 : settle);
+  CAM.z = lerp(CAM.z, soloHandle ? tz : clamp(tz, -2.4, nearLimit), ease(soloHandle ? 4.5 : follow ? 4 : 2+2.5*pan+1.5*CAM.run*(1-pan)));
   CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : w < 11 ? 3.4 : 1.5+1.6*pan));
   // 拋物線頂點先留上緣空間，落下時讓視線回到籃網。高度和縮放分開緩動。
   if (fly && ball.vel.y > 0) CAM.apex = up;

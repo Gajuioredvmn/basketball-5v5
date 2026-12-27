@@ -27,12 +27,23 @@ export function initAudio() {
 }
 // 錄音包：先存著，等玩家點過畫面（可以出聲）才解碼
 export function loadSounds(buf) { raw = buf; decodeAll(); }
+// MP3 padding differs by decoder. The first leather transients in the
+// current pack start up to 45 ms after zero. Locate them once on decode,
+// leaving a few milliseconds of attack, so the sound lands on contact.
+const attackOffset={};
+function ballAttack(a){
+  const samples=a.getChannelData?.(0);
+  if(!samples)return 0;
+  const end=Math.min(samples.length,.052*a.sampleRate);
+  for(let i=0;i<end;i++)if(Math.abs(samples[i])>.045)return Math.max(0,i/a.sampleRate-.005);
+  return 0;
+}
 function decodeAll() {
   if (!ctx || !raw) return; const b = raw, n = new DataView(b).getUint32(0, true), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); raw = null;
-  for (const k in ix) ctx.decodeAudioData(b.slice(4 + n + ix[k][0], 4 + n + ix[k][0] + ix[k][1]), a => { SB[k] = a; if (k === 'amb') startAmb(a, ix[k][2] / 1000); }, () => { });
+  for (const k in ix) ctx.decodeAudioData(b.slice(4 + n + ix[k][0], 4 + n + ix[k][0] + ix[k][1]), a => { SB[k] = a; if (/^(t[1-5]|b[12])$/.test(k)) attackOffset[k]=ballAttack(a); if (k === 'amb') startAmb(a, ix[k][2] / 1000); }, () => { });
 }
 function startAmb(a, len) { const s = ctx.createBufferSource(); s.buffer = a; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + len - 0.6; s.connect(ambGain); s.start(0, 0.3); ambGain.gain.setTargetAtTime(crowdBase * 7, now(), 1.2); crowdGain.gain.cancelScheduledValues(now()); crowdGain.gain.setTargetAtTime(0.012, now(), 1.2); }
-function play(k, vol = 1, rate = 1, bus = master, wet = false, t0 = 0) { const a = SB[k]; if (!a) return null; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = a; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(bus); if (wet) g.connect(hall); s.start(now() + t0); return { s, g }; }
+function play(k, vol = 1, rate = 1, bus = master, wet = false, t0 = 0) { const a = SB[k]; if (!a) return null; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = a; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(bus); if (wet) g.connect(hall); s.start(now() + t0, attackOffset[k] || 0); return { s, g }; }
 function noise(dur, type, freq, q, vol, t0 = 0, bus = master, offset) {
   if (!ctx) return;
   const s = ctx.createBufferSource(); s.buffer = noiseBuf;
@@ -49,7 +60,22 @@ function tone(freq, dur, type, vol, t0 = 0, slide = 0, bus = master) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.05);
 }
-function ball(v) { if (!ctx) return; if (SB.b1) { play(RD() < 0.6 ? 'b1' : 'b2', 0.62 * v, rnd(0.93, 1.05), master, true); tone(88, 0.1, 'sine', 0.3 * v, 0, 0.6); } else { tone(95, 0.12, 'sine', 0.5 * v, 0, 0.6); noise(0.05, 'lowpass', 900, 1, 0.25 * v); } }
+function ball(v,pos,camera) {
+  if(!audible())return;
+  const bus=courtBus(pos,camera);
+  if(SB.b1 && play(RD()<.6?'b1':'b2',.62*v,rnd(.93,1.05),bus,bus===master)){
+    tone(88,.1,'sine',.3*v,0,.6,bus);
+  }else{
+    tone(95,.12,'sine',.5*v,0,.6,bus);
+    noise(.05,'lowpass',900,1,.25*v,0,bus);
+  }
+}
+const catches=['t1','t2','t3','t4','t5'];
+function leather(bus,v) {
+  if(SB.t1 && play(pick(catches),.34*v,rnd(.92,1.1),bus,bus===master))return;
+  noise(.077,'bandpass',1320,.88,.51*v,0,bus,.24);
+  tone(159,.088,'sine',.17*v,.003,.62,bus);
+}
 // 觀眾聲：真人歡呼疊在背景上，同時最多三段
 const roar = [];
 function crowd(ks, vol, rate = 1) {
@@ -103,18 +129,17 @@ function clearHorn(){
   horn.gain.setTargetAtTime(0,t,.12);
 }
 export const sfx = {
-  dribble(v = 1) { ball(v); },
-  bounce(v = 1) { ball(0.85 * v); },
-  catch(v = 1) { if (ctx && SB.t1) play(pick(['t1', 't2', 't3', 't4', 't5']), 0.3 * v, rnd(0.92, 1.1), master, true); },
+  dribble(v=1,pos,camera) { ball(v,pos,camera); },
+  bounce(v=1,pos,camera) { ball(.85*v,pos,camera); },
+  catch(v=1) { if(audible())leather(master,v); },
   rim(v = 1) { if (ctx && SB.r1) { play(pick(['r1', 'r2', 'r3']), 0.2 + 0.42 * v, rnd(0.94, 1.07), master, true); return; } [620, 1530, 2390, 3400].forEach((f, i) => tone(f, 0.35 - i * 0.06, 'sine', 0.13 * v / (i + 1))); noise(0.06, 'highpass', 2000, 1, 0.15 * v); },
   board(v = 1) { noise(0.12, 'lowpass', 500, 1, 0.55 * v); tone(150, 0.1, 'triangle', 0.25 * v, 0, 0.7); },
   // 刷網：真的空心進籃錄音；k = clean 空心、rim 擦框進、dunk 灌籃（網子整個被扯下去再甩起來）
   swish(k = 'clean') { clearHorn(); if (ctx && SB.n1) { const d = k === 'dunk'; play(d ? 'nd' : k === 'rim' ? 'n3' : pick(['n1', 'n1', 'n2']), d ? 0.62 : k === 'rim' ? 0.42 : 0.78, rnd(0.95, 1.05), master, true); return; } noise(0.28, 'bandpass', 3200, 0.8, 0.5); noise(0.18, 'bandpass', 5200, 1, 0.25, 0.05); },
   buzzer:periodBuzzer,
   whistle() { if (!ctx) return; const o = ctx.createOscillator(); o.frequency.value = 2700 + RD() * 450; const l = ctx.createOscillator(); l.frequency.value = 38; const lg = ctx.createGain(); lg.gain.value = 180; l.connect(lg); lg.connect(o.frequency); const g = ctx.createGain(); const t = now(); g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.18, t + 0.03); g.gain.setValueAtTime(0.18, t + 0.38); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); o.connect(g); g.connect(master); g.connect(hall); o.start(t); l.start(t); o.stop(t + 0.55); l.stop(t + 0.55); },
-  steal() { noise(0.08, 'bandpass', 1500, 2, 0.3); sfx.catch(1.4); },
   cheer(level = 1) { if (!ctx) return; if (SB.ch1) { crowd(level >= 0.85 ? ['ch3', 'ch4', 'ch5'] : level >= 0.45 ? ['ch1', 'ch2', 'ch5'] : ['ch1', 'ch2'], level >= 0.85 ? 0.72 : 0.2 + 0.48 * level, rnd(0.96, 1.05)); swell(crowdBase + 0.08 * level, 0.3, 2.2); return; } const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.09 + 0.38 * level, t + 0.25); g.linearRampToValueAtTime(crowdBase, t + 2.6); },
-  oh() { if (!ctx) return; if (crowd(['oo1', 'oo2', 'oo3'], 0.6, rnd(0.95, 1.06))) return; const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.2, t + 0.2); g.linearRampToValueAtTime(crowdBase, t + 1.2); },
+  oh() { if (!audible()) return; if (crowd(['oo1', 'oo2', 'oo3'], 0.6, rnd(0.95, 1.06))) return; const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.2, t + 0.2); g.linearRampToValueAtTime(crowdBase, t + 1.2); },
 };
 // Let the arena rise with the possession, then leave space for the
 // contact itself. Never read the predicted make. Misses reopen the mix
@@ -135,6 +160,14 @@ sfx.pressure=(state,ball)=>{
   if((final || tight) && !ball.missed){
     if(ball.state==='shot' && ball.shot && !ball.rimTouched)target=final?.52:.79;
     else if(ball.state==='held' || ball.state==='pass')target=final?1.23:1.12;
+  }else if(live && state.trans && state.trans.team===state.poss){
+    // On the break, follow the actual push upcourt. Hysteresis stops
+    // a runner hovering at the speed threshold from pumping the crowd.
+    const pass=ball.state==='pass', v=pass?ball.vel:ball.holder?.vel;
+    if(v && (pass || ball.state==='held')){
+      const forward=v.x*state.attack[state.poss];
+      if(forward>(pass?5:pressure===1.16?2.3:3.4))target=1.16;
+    }
   }
   audience(target);
 };
@@ -151,6 +184,38 @@ function courtBus(pos,camera){
   bus.connect(master);bus.connect(hall);
   return bus;
 }
+// Start only the short finger release here. A lane interception can
+// change the receiver, so the floor and catch are separate physics events.
+sfx.pass=(pos,vel,camera)=>{
+  if(!audible())return;
+  const bus=courtBus(pos,camera);
+  const speed=Math.min(1,Math.hypot(vel.x,vel.y,vel.z)/17);
+  noise(.072,'bandpass',1520+840*speed,.8,.12+.24*speed,0,bus,.27);
+  noise(.092,'bandpass',765,1,.08+.17*speed,.009,bus,.36);
+};
+// A poke is an exposed slap on the outside of the ball. There is no
+// catch sound until one of the ten players actually secures the ball.
+sfx.poke=(pos,camera)=>{
+  if(!audible())return;
+  const bus=courtBus(pos,camera);
+  noise(.052,'bandpass',2940,.78,.63,0,bus,.22);
+  tone(185,.091,'sine',.18,.004,.59,bus);
+};
+sfx.receive=(ball,p,camera,how,user)=>{
+  if(!audible())return;
+  const bus=courtBus(ball.pos,camera), v=ball.vel;
+  // Hands moving with the ball cushion a lead pass. Closing on the
+  // opposite vector produces a much firmer catch at the same pass speed.
+  const impact=Math.min(1,Math.hypot(v.x-p.vel.x,v.y,v.z-p.vel.z)/17);
+  const steal=how==='steal', loose=how==='loose';
+  const level=steal?1.25:loose?.65:how==='rebound'?1.2:
+    (.39+.68*impact)*(user?1:.86);
+  leather(bus,level);
+  if(steal)noise(.085,'bandpass',2090,.84,.48,0,bus,.15);
+  if(steal || (how==='pass' && impact>.42)){
+    tone(147,.118,'sine',.19*impact,.008,.61,bus);
+  }
+};
 sfx.block=(pos,camera)=>{
   if(!audible() || now()-swatAt<.11)return;
   swatAt=now();

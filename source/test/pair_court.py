@@ -8,13 +8,16 @@ HERE=Path(__file__).resolve().parent
 def probe():
     with tempfile.TemporaryDirectory() as d:
         file=Path(d)/'probe.wasm'
-        subprocess.run([os.environ.get('ZIG','zig'),'c++','-target','wasm32-freestanding','-ffreestanding','-fno-exceptions','-fno-rtti','-std=c++17','-O3','-ffp-contract=off','-fno-math-errno','-nostdlib','-Wl,--no-entry','-Wl,--strip-all',*['-Wl,--export='+k for k in ('ptr','prepare','buffer','pose','countNodes','contacts')],str(HERE/'pair_surface.cpp'),'-o',str(file)],check=True)
+        subprocess.run([os.environ.get('ZIG','zig'),'c++','-target','wasm32-freestanding','-ffreestanding','-fno-exceptions','-fno-rtti','-std=c++17','-O3','-ffp-contract=off','-fno-math-errno','-nostdlib','-Wl,--no-entry','-Wl,--strip-all',*['-Wl,--export='+k for k in ('ptr','prepare','buffer','pose','legPatches','countNodes','contacts')],str(HERE/'pair_surface.cpp'),'-o',str(file)],check=True)
         return base64.b64encode(file.read_bytes()).decode()
 
 JS=r"""encoded=>{
 const g=__g;
-// The broadcast camera uses the light cloth (see README, phones). Audit the full one.
-if(g.CLOTH)g.CLOTH.full=true;
+// The original close-up tests demand zero intersections on the studio
+// surface. In court mode check the triangles actually drawn during play.
+const court=!!encoded.court;
+if(court)encoded=encoded.wasm;
+if(g.CLOTH)g.CLOTH.full=!court;
 const cache=new WeakMap(), types=['upper','shirt','legs','shorts','hands'];
 const kernel=new WebAssembly.Module(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)));
 function sample(p){
@@ -22,7 +25,8 @@ function sample(p){
   let data=cache.get(b);
   if(!data){
     const {c,cloth}=b;
-    // Use the same group indices as the published high-detail model.
+    // The simplified surface reuses the original vertex attributes. Its
+    // triangles have different indices and are not grouped by material.
     const e=new WebAssembly.Instance(kernel).exports,mem=e.memory.buffer;
     const a=c.geo0.attributes,n=a.position.count,xyz=new Float32Array(mem,e.ptr(0),6*n);
     const bytes=new Uint8Array(mem,e.ptr(0),24*n),faces=new Uint16Array(mem,e.ptr(1),4*c.geo0.index.count/3);
@@ -35,13 +39,28 @@ function sample(p){
       }
     }
     let z=0,t=0;
+    const tags=court?new Uint8Array(n):null;
     for(const part of ['Upper body','Jersey','quadriceps','Shorts','Hands']){
       t++;
       for(const [name,[at,count]] of Object.entries(c.build.parts)){
         if(!name.includes(part))continue;
         for(let j=at*3;j<(at+count)*3;j+=3){
-          for(let i=0;i<3;i++)faces[z++]=c.geo0.index.array[j+i];faces[z++]=t;
+          if(court){
+            for(let i=0;i<3;i++)tags[c.geo0.index.array[j+i]]=t;
+          }else{
+            for(let i=0;i<3;i++)faces[z++]=c.geo0.index.array[j+i];
+            faces[z++]=t;
+          }
         }
+      }
+    }
+    if(court){
+      const idx=c.geo2.index.array;
+      for(let type=1;type<=types.length;type++)for(let j=0;j<idx.length;j+=3){
+        const i=idx[j],k=idx[j+1],l=idx[j+2];
+        if(tags[i]!==type)continue;
+        if(tags[k]!==type||tags[l]!==type)throw Error('court triangle crosses surface types');
+        faces[z++]=i;faces[z++]=k;faces[z++]=l;faces[z++]=type;
       }
     }
     if(!e.prepare(n,cloth.first,z/4,c.H/2.14))throw Error(c.name);
@@ -54,11 +73,31 @@ function sample(p){
   const {frame}=data,u=b.mat.userData.u;
   frame.set(b.sk.data.subarray(0,832));u.uSway.value.toArray(frame,832);
   frame[835]=u.uHem.value.z;frame[836]=u.uHem.value.w;g.ball.pos.toArray(frame,837);
-  data.cloth.set(b.clothAttr.array.subarray(3*b.cloth.first));data.skin.set(b.contactAttr.array);
+  data.skin.set(b.contactAttr.array);
+  if(court){
+    if(!b.m2?.visible || b.near || !b.cloth.active)throw Error('not testing the match surface');
+    // Same pose, spring state and simulation budget, before fitting the
+    // binding. The displayed pose must run last for the pair test below.
+    data.cloth.set(b.cloth.packed);
+    data.raw=data.e.pose();
+    data.rawLeg=data.e.legPatches();
+  }
+  data.cloth.set(b.clothAttr.array.subarray(3*b.cloth.first));
   data.self=data.e.pose();return data;
 }
 function audit(row,p,q,f,cacheFrame){
-  const once=p=>{if(!cacheFrame.has(p))cacheFrame.set(p,sample(p));return cacheFrame.get(p)};
+  const once=p=>{
+    if(cacheFrame.has(p))return cacheFrame.get(p);
+    const pose=sample(p);
+    if(court){
+      const m=row.fit??={poses:0,before:0,after:0,legsBefore:0,legsAfter:0};
+      m.poses++;
+      m.before+=pose.raw>0;m.after+=pose.self>0;
+      m.legsBefore+=pose.rawLeg>0;m.legsAfter+=pose.e.legPatches()>0;
+    }
+    cacheFrame.set(p,pose);
+    return pose;
+  };
   const a=once(p),b=once(q);
   for(let i=0;i<4;i++)a.dst[i].set(b.src[i]);
   const bits=a.e.contacts();

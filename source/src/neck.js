@@ -110,7 +110,11 @@ export function balanceGaze(D){
   const roll0=Math.atan2(Math.sin(yaw0)*Q[6]-Math.cos(yaw0)*Q[4],
     Math.cos(pitch0)*Q[5]-Math.sin(pitch0)*(Math.sin(yaw0)*Q[4]+Math.cos(yaw0)*Q[6]));
   const yaw=shoulderLimit(yaw0,.86,1.20),end=smooth(.56,1.17,Math.abs(yaw));
-  const pitch=shoulderLimit(pitch0,.41-.19*end,(pitch0<0?.68:.74)-.22*end);
+  // Turning toward a shoulder shortens the arc available for a chin tuck.
+  // Keep forward flexion and upward ball tracking independent of this limit.
+  const tuck=smooth(.40,.75,Math.abs(yaw));
+  const pitch=pitch0<0 ? shoulderLimit(pitch0,.41-.26*tuck,.68-.41*tuck)
+    : shoulderLimit(pitch0,.41-.19*end,.74-.22*end);
   const roll=shoulderLimit(roll0,.116,.34-.125*end);
   qaxis(Q,0,0,1,0,yaw);qaxis(Q,4,1,0,0,-pitch);qaxis(Q,8,0,0,1,roll);
   qmul(Q,12,Q,0,Q,4);qmul(Q,16,Q,12,Q,8);

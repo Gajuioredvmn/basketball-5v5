@@ -66,7 +66,7 @@ function ballEvent(p, k, a, b) {
   if (S.phase === 'title') return; const bl = p.A.bl;
   if (k === 'push') { BSH.pw = bl.pw = dribPower(p); BSH.pt = 0; }   // bl.pw：球的軌跡也跟著變（砸得快、彈得快）
   else if (k === 'catch') BSH.pw = bl.pw = 0;
-  else if (k === 'bounce') { BSH.pw = Math.max(BSH.pw, dribPower(p)); /* 球在半空中時才按下灌籃：這一拍照樣算用力 */ sfx.dribble((p === ctrl ? 0.8 : 0.42) * (1 + 0.3 * BSH.pw)); stage.dust && stage.dust(a); ballSquash(-(bl.vy || 0), BSH.pw, a, b); }
+  else if (k === 'bounce') { BSH.pw = Math.max(BSH.pw, dribPower(p)); /* 球在半空中時才按下灌籃：這一拍照樣算用力 */ sfx.dribble((p === ctrl ? 0.8 : 0.42) * (1 + 0.3 * BSH.pw), bl, camera); stage.dust && stage.dust(a); ballSquash(-(bl.vy || 0), BSH.pw, a, b); }
 }
 function setPos(p, x, z, yaw) { p.pos.set(x, 0, z); p.vel.set(0, 0, 0); if (yaw != null) p.facing = yaw; if (p.A) p.A.an.place(x, z, p.facing); }
 // 推開（碰撞、出界修正）：模擬位置和顯示位置一起移，踩地的腳由 IK 吃掉小位移

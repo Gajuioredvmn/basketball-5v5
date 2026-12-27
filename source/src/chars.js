@@ -3,6 +3,7 @@ import {fitNeck} from './neck.js';
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
 import { resolve } from './seams.js';
 import { Fabric } from './fabric.js';
+import {fitCourtBuffer} from './court-fit.js';
 import { courtLevels } from './court-lod.js';
 import {FPOSE, fittedPoses, fingerSpread} from './hand-poses.js';
 export {FPOSE};
@@ -863,6 +864,7 @@ export class Body {
     this.mat.userData.u.uStrain.value.fromArray(cloth.strain);
     const start=3*cloth.first, a=clothAttr.array;
     a.set(cloth.packed,start);
+    if(detail!==2)fitCourtBuffer(cloth.fit,coarse,this.sk.data,cloth.flexL,cloth.flexR,a);
     if(upload){this.uploadFabric();if(detail===2)this.resolveSeams(ball)}
     return this.clothOutput??=a.subarray(start);
   }

@@ -498,7 +498,8 @@ function planted(anim,h) {
 
 function transfer(anim,dt,stop) {
   const {b,sim,act,k,hit}=anim,P=b.P;
-  const load=anim.load || (anim.load={brake:0,left:.5,x:0,z:0,pending:0});
+  const load=anim.load || (anim.load={brake:0,left:.5,x:0,z:0,
+    pending:0,dirX:0,dirZ:0,carryX:0,carryZ:0});
   const shot=act?.gatherVelocity;
   const vx=shot?shot.x:sim.vx,vz=shot?shot.z:sim.vz;
   const speed=len2(vx,vz),den=Math.max(.5,speed);
@@ -524,17 +525,31 @@ function transfer(anim,dt,stop) {
   }
   // The stick may be released between footfalls. Keep the missed
   // braking demand until a support arrives, even if the horizontal
-  // simulation has slowed by then. Spend it only while grounded.
+  // simulation has slowed by then. Store the approach in court space:
+  // the hips can turn between steps, and zero speed has no direction.
+  let ux=vx/den,uz=vz/den;
   if(!act && !air && !anim.pvOn && !anim.over && anim.goal &&
      len2(anim.goal.vx,anim.goal.vz)<.45){
-    load.pending=Math.max(demand*(1-contact),load.pending*Math.exp(-dt*(3+12*contact)));
-    demand=Math.max(demand,load.pending);
+    const missed=demand*(1-contact);
+    load.pending*=Math.exp(-dt*(3+12*contact));
+    if(missed>load.pending){
+      load.pending=missed;load.dirX=ux;load.dirZ=uz;
+    }else if(load.pending>demand){
+      demand=load.pending;ux=load.dirX;uz=load.dirZ;
+    }
   }else load.pending=0;
   const target=demand*contact;
-  load.brake+=(target-load.brake)*(1-Math.exp(-dt*(target>load.brake?24:act?32:13)));
+  const response=1-Math.exp(-dt*(target>load.brake?24:act?32:13));
+  load.brake+=(target-load.brake)*response;
+  // Unload in the direction of the plant. Multiplying the old force
+  // by the new velocity would snap the weight across on a reversal.
+  const carry=act || anim.pvOn || anim.over ? 0 : target;
+  load.carryX+=(carry*ux-load.carryX)*response;
+  load.carryZ+=(carry*uz-load.carryZ)*response;
   // Allow one more running step after the torso has settled.
   load.replant=air ? 0 : hit || load.brake>.12 ? .44 : Math.max(0,(load.replant||0)-dt);
-  const tx=vx/den*load.brake+(hit?.hipX||0),tz=vz/den*load.brake+(hit?.hipZ||0);
+  const tx=(shot ? ux*load.brake : load.carryX)+(hit?.hipX||0);
+  const tz=(shot ? uz*load.brake : load.carryZ)+(hit?.hipZ||0);
   const dx=P[B.LFoot*3]-P[B.RFoot*3],dz=P[B.LFoot*3+2]-P[B.RFoot*3+2];
   const leading=clamp((dx*tx+dz*tz)/(.42*k),-1,1);
   const land=anim.landing;
@@ -651,16 +666,32 @@ export function shiftWeight(anim,dt) {
       z-=Math.cos(root.yaw)*lean;
     }
   }
-  if(Math.abs(x)+Math.abs(z)+q[2]+Math.abs(twist)+Math.abs(hit?.twist||0)<.00005)return;
+  // When the hips brake, the upper ribs carry on briefly over the
+  // supporting foot. A double check can compress the ribs even when
+  // the two pushes cancel. Keep these offsets out of the foot solver.
+  const {carryX,carryZ}=anim.load;
+  const carry=.067*(Math.abs(carryX)+Math.abs(carryZ));
+  const brace=.056*(hit?.shoulders||0);
+  if(Math.abs(x)+Math.abs(z)+q[2]+Math.abs(twist)+Math.abs(hit?.twist||0)+carry+brace<.00005)return;
   const cs=Math.cos(root.yaw),sn=Math.sin(root.yaw);
   b.root[0]+=.22*x*anim.k;b.root[2]+=.22*z*anim.k;
   b.root[1]-=q[2]*anim.k;
   const pitch=z*cs+x*sn,roll=z*sn-x*cs;
+  const fold=brace+.067*(carryZ*cs+carryX*sn);
+  const bank=.067*(carryZ*sn-carryX*cs);
   const turn=clamp(.073*(hx*cs-hz*sn)+(hit?.twist||0),-.155,.155);
   for(let j=1;j<=3;j++){
     const w=j===1 ? .42 : j===2 ? .34 : .24;
-    qexp(t,0,pitch*w,turn*(j===1?.16:.42)+twist*(j===1?.22:.39),roll*w);
+    const ribs=j===1 ? .12 : .44;
+    qexp(t,0,pitch*w+fold*ribs,turn*(j===1?.16:.42)+twist*(j===1?.22:.39),roll*w+bank*ribs);
     qmul(b.L,4*j,t,0,b.L,4*j);
+  }
+  // Let the eyes stay on the play while the shoulders react. The usual
+  // gaze tracker and combined head/neck limits still run after FK.
+  if(carry+brace>.0001){
+    const steady=-.43*smooth(.0001,.009,carry+brace);
+    qexp(t,0,steady*(fold+pitch),0,steady*(bank+roll));
+    qmul(b.L,4*B.Neck,t,0,b.L,4*B.Neck);
   }
 }
 

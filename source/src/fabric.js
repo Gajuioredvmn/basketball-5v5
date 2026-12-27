@@ -1,6 +1,8 @@
 import encoded,{vector} from './fabric-kernel.js';
 import {SkinContact} from './skin-contact.js';
 
+import {courtFit} from './court-fit.js';
+
 let kernel;
 function compileFabric(){
   const unpack=text=>Uint8Array.from(atob(text),s=>s.charCodeAt(0));
@@ -199,6 +201,7 @@ export class Fabric {
   court(index){
     const use=new Uint8Array(this.count);
     for(const i of index)if(i>=this.first)use[i-this.first]=1;
+    this.fit=courtFit(this,use);
     this.few=this.all.filter(n=>use[n]);
     // Add the simulation nodes after taking the display subset. One
     // bitmap pass preserves vertex order even for shared bindings.
@@ -322,6 +325,7 @@ export class Fabric {
     for(let i=0;i<44;i++)point(bones,3*i,M,16*i,jp[3*i],jp[3*i+1],jp[3*i+2]);
     const flex=i=>1-smooth(-.19,.8,M[i+4]*M[i+20]+M[i+5]*M[i+21]+M[i+6]*M[i+22]);
     const flexL=flex(14*16),flexR=flex(18*16);
+    this.flexL=flexL;this.flexR=flexR;
     this.boneFrame.set(bones);
     const reset=!this.active || dt>.12 || sq(bones[0]-lastRoot[0])+sq(bones[1]-lastRoot[1])+sq(bones[2]-lastRoot[2])>.64;
     lastRoot[0]=bones[0];lastRoot[1]=bones[1];lastRoot[2]=bones[2];
