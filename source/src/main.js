@@ -39,8 +39,8 @@ async function get(url, img) {
   if (!r || !r.ok) throw new Error('讀取失敗：' + url);
   const b = img ? await r.blob() : await r.arrayBuffer(); LOAD.done++; progress(); return img ? get.bitmap(b) : b;
 }
-get.bitmap = async b => {
-  if (window.createImageBitmap) try { return await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch (e) { try { return await createImageBitmap(b); } catch (e2) { } }
+get.bitmap = async (b, size) => {   // size：縮成這個邊長再上傳，省顯示卡記憶體
+  if (window.createImageBitmap) try { return await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(size ? { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' } : {}) }); } catch (e) { try { return await createImageBitmap(b); } catch (e2) { } }
   return await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(b); });
 };
 function progress() { const p = Math.min(100, Math.round(LOAD.done / LOAD.total * 100)), el = $('ldbar'); if (el) el.style.width = p + '%'; const t = $('ldtxt'); if (t) t.textContent = `載入中 ${p}%`; }
@@ -4098,7 +4098,7 @@ function deskChairs() {
 function dress(p) {
   if (!p.wear) { p.dressed = true; fgAdd(p); return; }   // Meshy 直接生成的西裝：不用另外裁
   const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m);
-  b.m0.geometry = trimBody(b.m0.geometry, s.hide, s.over); b.m1.geometry = trimBody(b.m1.geometry, s.hide, s.over); p.dressed = m; p.fit = s; fgAdd(p);
+  b.m0.geometry = trimBody(b.m0.geometry, s.hide, s.over); b.m1.geometry = trimBody(b.m1.geometry, s.hide, s.over); if (b.m3) b.m3.geometry = trimBody(b.m3.geometry, s.hide, s.over); p.dressed = m; p.fit = s; fgAdd(p);
 }
 // 轉播台近景的前景：主播、記錄台人員、耳機
 function fgAdd(p) { for (const m of p.A.body.group.children) m.layers.enable(3); if (!stage.fg.includes(p.A.body.group)) stage.fg.push(p.A.body.group); if (p.set && !stage.fg.includes(p.set)) stage.fg.push(p.set); }
@@ -5450,16 +5450,29 @@ function rescue() {
     S.replay = S.ft = S.next = S.pendingFT = S.keepAfterFT = null; S.screen = [null, null]; ball.pass = ball.shot = null; ball.holder = null; startInbound({ team: Math.max(0, S.poss || 0), kind: 'side', x: 0, z: -(HZ + 0.45), keepClock: true });
   } catch (e) { console.error(e); }
 }
+// 網址加 ?fps：左上角顯示這支手機實際跑幾張、每張花多少、畫面縮到多少（只給測試看，平常不出現）
+const FPS = params.has('fps') && { el: null, t: 0, n: 0, cpu: 0, max: 0, low: 999, gpu: '' };
+function meter(raw, cpu) {
+  const m = FPS; if (raw > 0.5) return; if (!m.el) {
+    m.el = document.createElement('div'); m.el.style.cssText = 'position:fixed;left:max(8px,env(safe-area-inset-left));top:8px;z-index:9999;font:12px/1.45 ui-monospace,monospace;color:#fff;background:#000a;padding:5px 8px;border-radius:6px;pointer-events:none;white-space:pre'; document.body.append(m.el);
+    const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); m.gpu = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 44);
+  }
+  m.t += raw; m.n++; m.cpu += cpu; m.max = Math.max(m.max, raw * 1000); if (m.t < 2) return;
+  const fps = m.n / m.t, c = renderer.domElement; if (S.phase === 'live') m.low = Math.min(m.low, fps);
+  m.el.textContent = `${fps.toFixed(0)} 張/秒　比賽中最低 ${m.low > 900 ? '—' : m.low.toFixed(0)}\n運算 ${(m.cpu / m.n).toFixed(1)} 毫秒　最慢一張 ${m.max.toFixed(0)}\n畫面 ${c.width}×${c.height}（${Math.round(resK * 100)}%）　${DYN.light ? '簡化光影' : '完整光影'}\n${m.gpu}`;
+  m.t = m.n = m.cpu = m.max = 0;
+}
 function frame(now) {
-  requestAnimationFrame(frame); if (skipRefresh(now, last)) return; const raw = (now - last) / 1000; let dt = Math.min(0.1, raw);   // 張數掉到 10 張以上都照真實時間走（細分成小步算），不會變成慢動作
+  requestAnimationFrame(frame); if (skipRefresh(now, last)) return; const work = FPS ? performance.now() : 0; const raw = (now - last) / 1000; let dt = Math.min(0.1, raw);   // 張數掉到 10 張以上都照真實時間走（細分成小步算），不會變成慢動作
   last = now; dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (!MANUAL) dt = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
   if (!MANUAL) { if (dt > 0) for (let i = 0; i < steps; i++) safe(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
+  if (FPS) meter(raw, performance.now() - work);
 }
 
 // ================= 啟動：先載先發十人與場館，其餘在背景載入 =================
 async function boot() {
   const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map(p => p.model).concat('rf', ...crew.map(p => p.model).filter(m => m !== 'rf')), rest = [...roster[0].slice(5), ...roster[1].slice(5)].map(p => p.model).concat('ch3', 'ch4', 'co1', 'co2', 'ms').filter(n => !crew.some(p => p.model === n)); // 三位主播先載：一開場就要坐在位子上
-  LOAD.total = 1 + first.length + STAGE_FILES.length + HAIR_FILES().length;
+  LOAD.total = 2 + first.length + STAGE_FILES.length + HAIR_FILES().length;
   try {
     const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(async n => { CH[n] = await loadChar('', n, get); }), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); }), ...HAIR_FILES().map(async n => { HAIRF[n] = JSON.parse(new TextDecoder().decode(new Uint8Array(await get('hair_' + n + '.json')))); })]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of [...roster[0], ...roster[1]]) if (CH[p.model]) { attach(p); if (!p.onCourt) p.chair = -1; } for (const r of staff) if (CH[r.model]) attachStaff(r); for (let i = 0; i < 4; i++) for (const p of crew) updateCaster(p, 1 / 30); const env = stage.env; scene.environment = env;

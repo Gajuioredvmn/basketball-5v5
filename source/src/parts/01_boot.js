@@ -39,8 +39,8 @@ async function get(url, img) {
   if (!r || !r.ok) throw new Error('讀取失敗：' + url);
   const b = img ? await r.blob() : await r.arrayBuffer(); LOAD.done++; progress(); return img ? get.bitmap(b) : b;
 }
-get.bitmap = async b => {
-  if (window.createImageBitmap) try { return await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch (e) { try { return await createImageBitmap(b); } catch (e2) { } }
+get.bitmap = async (b, size) => {   // size：縮成這個邊長再上傳，省顯示卡記憶體
+  if (window.createImageBitmap) try { return await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(size ? { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' } : {}) }); } catch (e) { try { return await createImageBitmap(b); } catch (e2) { } }
   return await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(b); });
 };
 function progress() { const p = Math.min(100, Math.round(LOAD.done / LOAD.total * 100)), el = $('ldbar'); if (el) el.style.width = p + '%'; const t = $('ldtxt'); if (t) t.textContent = `載入中 ${p}%`; }
