@@ -28,7 +28,7 @@ export function receiveHands(A,upper,s,c,ball,pass,dt){
   const meet=smooth(.42,.12,left);
   const w=lerp(ready,1,meet),hl=lerp(.052,.014,meet);
   let x=P[upper]+s*.34*k,y=P[upper+1]-.12*k,z=P[upper+2]+c*.34*k;
-  let lx=c,lz=-s,cup=.18;
+  let lx=c,lz=-s,cup=.18,cut=0;
   if(meet>0){
     const v=ball.vel;
     // Leave at most half a sample for a rising bounce. A fixed lead
@@ -38,13 +38,21 @@ export function receiveHands(A,upper,s,c,ball,pass,dt){
     const l=Math.hypot(v.x,v.z)||1,fx=-v.x/l,fz=-v.z/l;
     // Across a cut the hands stay on their respective sides of the chest.
     const along=fx*s+fz*c,side=fx*c-fz*s;
-    if(pass.bounce && along>.76 && left<.21 && left>0 && pair.take>.025){
-      // A decelerating cutter can reach the lead point before the ball.
-      // Meet it on the rising path, clear of the chest and both knees.
+    if(pass.bounce && along>.32 && left<.21 && left>0 && pair.take>.025){
+      // When a cutter turns across a bounce, the projected catch can
+      // end up directly under the chest. Ease into the earlier meeting
+      // point while turning, before both palms have passed the ball.
       const depth=(B.x-P[upper])*s+(B.z-P[upper+2])*c;
-      const earlier=smooth(.21,.1,left)*smooth(.76,.95,along)*smooth(.025,.052,pair.take)*
+      const earlier=smooth(.21,.1,left)*smooth(.32,.72,along)*smooth(.025,.052,pair.take)*
         smooth(.165,.012,depth/k)*Math.min(.051,Math.max(0,.29*k-depth)/(along*l));
       if(earlier>0)receivePoint(B,ball.pos,v,Math.max(0,left-lead-earlier),dt);
+    }
+    // When the pass arrives across the chest, the nearer hand would
+    // otherwise cut through the flight path before the far palm can
+    // brake the ball. Start turning that palm up as the arms unfold.
+    if((pass.kind==='passC' || pass.kind==='lead') && !pass.bounce){
+      cut=smooth(.22,.075,left)*smooth(.35,.88,Math.abs(side))*Math.sign(side)*
+        (pass.kind==='lead' ? .65 : .43);
     }
     // Project only part of the incoming yaw onto the shoulder line.
     const yaw=meet*side*(.42+.32*along),sn=Math.sin(yaw),cs=Math.cos(yaw);
@@ -79,10 +87,13 @@ export function receiveHands(A,upper,s,c,ball,pass,dt){
   for(let h=0;h<2;h++){
     const g=h?-1:1,t=pair[h];
     const nx=-lz*front-g*lx,nz=lx*front-g*lz;
-    const d=1/Math.sqrt(1+front*front+cup*cup);
-    t.x=x+g*lx*pocket;t.y=y-BALL_R*cup;t.z=z+g*lz*pocket;
+    // A cutter reaches further underneath a lead pass. Match the palm
+    // height to its tilt, leaving the supporting hand at chest level.
+    const lift=cup+Math.max(0,g*cut);
+    const d=1/Math.sqrt(1+front*front+lift*lift);
+    t.x=x+g*lx*pocket;t.y=y-BALL_R*lift;t.z=z+g*lz*pocket;
     t.flex=flex;
-    t.w=w;t.hl=hl;t.meet=meet;t.n[0]=nx*d;t.n[1]=cup*d;t.n[2]=nz*d;
+    t.w=w;t.hl=hl;t.meet=meet;t.n[0]=nx*d;t.n[1]=lift*d;t.n[2]=nz*d;
   }
   return pair;
 }

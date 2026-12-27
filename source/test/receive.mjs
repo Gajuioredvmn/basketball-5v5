@@ -249,3 +249,56 @@ for(const hz of rates)for(const sign of [1,-1])for(const active of [0,1]){
     assert.equal(b.y,1);assert.equal(b.z,0);
   }
 }
+
+// A cutting receiver must leave the incoming lane clear. Offer the
+// near palm below the ball, with the other palm behind it. Mirroring
+// the court must swap those roles without crossing the forearms.
+for(const kind of ['passC','lead'])for(const hz of rates)for(const sign of [-1,1])for(const speed of [6,12]){
+  const A={body:{P:[0,1.55,0]},k:1};
+  const pass={T:.42,prep:.2,bounce:false,kind};
+  const ball={pos:{x:0,y:1.27,z:.38},vel:{x:-sign*speed,y:0,z:0}};
+  let last=0;
+  for(let j=Math.floor(.29*hz);j>=0;j--){
+    const t=j/hz;
+    pass.t=pass.T-t;
+    ball.pos.x=sign*speed*t;
+    ball.pos.y=1.27+.5*G*t*t;
+    ball.vel.y=-G*t;
+    const hands=receiveHands(A,0,0,1,ball,pass,1/hz);
+    const near=hands[sign<0?1:0],far=hands[sign<0?0:1];
+    const height=far.y-near.y;
+    assert(height>=last-1e-7 && height-last<1/hz);
+    assert(sign*(near.x-far.x)>.16 && height<=BALL_R);
+    assert(Math.abs(Math.hypot(...near.n)-1)<1e-6);
+    if(t<.06)assert(height>.05 && near.n[1]>far.n[1]+.25);
+    last=height;
+  }
+  // Keep the low two-hand pocket level for a rising bounce.
+  pass.bounce=true;
+  const low=receiveHands(A,0,0,1,ball,pass,1/hz);
+  assert.equal(low[0].y,low[1].y);
+  pass.bounce=false;
+  ball.vel.x=0;ball.vel.z=-speed;
+  const pair=receiveHands(A,0,0,1,ball,pass,1/hz);
+  assert.equal(pair[0].y,pair[1].y);
+  assert.equal(pair[0].n[1],pair[1].n[1]);
+}
+
+// A receiver half-way through a turn can overrun a low bounce. If both
+// arms are already trying to close on the ball, meet it on the rising
+// path before it reaches the torso. Keep a clear target out in front.
+for(const hz of rates)for(const sign of [-1,1])for(const depth of [.01,.4]){
+  const A={body:{P:[0,1.55,0]},k:1,receivePair:[{n:[]},{n:[]}]};
+  A.receivePair.take=.054;
+  const dt=1/hz,t=.053,u=t-Math.min(.007,.5*dt);
+  const vel={x:sign*9,y:3,z:-4.25};
+  const pos={x:-u*vel.x,y:.87,z:depth-u*vel.z};
+  const pass={T:.42,t:.42-t,bounce:true,bounced:true,kind:'passB'};
+  const base=receivePoint({},pos,vel,u,dt);
+  receiveHands(A,0,0,1,{pos,vel},pass,dt);
+  const aim=A.receivePair.aim;
+  if(depth<.1){
+    assert(sign*aim.x<-.01 && aim.y<base.y && aim.z>depth);
+    assert(Math.abs(aim.x/vel.x-(aim.z-base.z)/vel.z)<1e-6);
+  }else assert(Math.hypot(aim.x-base.x,aim.y-base.y,aim.z-base.z)<1e-6);
+}

@@ -38,6 +38,20 @@ for(const [team,squad] of ROSTER.entries())for(const [name,,,id] of squad){
   const b={c,L:new Float32Array(4*NB),D:new Float32Array(4*NB),
     P:new Float32Array(3*NB),root:new Float32Array(3),fk};
   const a=new Animator(db,b,sets,id),sign=team?-1:1,P=b.P;
+  // Reposition during a pivot, then immediately give the player the
+  // ball again. There is no planted foot to turn around on the new spot.
+  for(const hz of [30,60,120])for(const foot of [0,1]){
+    a.place(-9*sign,2.6,0);
+    a.pvOn=true;a.pvH=foot;a.goal.yaw=sign*1.4;
+    for(const [i,f] of a.feet.entries()){
+      f.lock=true;f.lx=a.root.x+(i?-.18:.18);f.lz=a.root.z;
+    }
+    assert(a.pivot(1/hz,0),name);
+    a.place(4.4*sign,-2.6,0);
+    a.pvOn=true;
+    assert.equal(a.pivot(1/hz,0),null,[name,hz,foot]);
+    assert.equal(a.pvH,-1);
+  }
   for(const [mode,sp,am] of [['rest',0,3.6],['ready',0,6],['low',0,7],['free',5.6,5.5],['ready',6.7,6],['free',3.6,5.5]]){
     a.place(-9*sign,1,sign*Math.PI/2);
     a.set=sets[mode];
