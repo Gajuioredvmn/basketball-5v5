@@ -6,6 +6,11 @@ const kit=[
   [0,1,.224],[1,2,.213],[2,3,.211],[3,6,.148],[3,10,.148],
   [14,15,.17],[18,19,.17]
 ];
+// The front depth of the sternum on the fitted kit is smaller than
+// the side radius. Both clavicles retain their own contact surfaces.
+// Use this profile only for a scripted, face-to-face chest greeting.
+const frontKit=kit.slice();
+frontKit[2]=[2,3,.155];
 const limbs=[
   // A ducking cutter can put his chin in another player's shoulder
   // opening while both torsos still clear. Cover the neck and jaw.
@@ -21,7 +26,7 @@ const clamp01=x=>Math.min(1,Math.max(0,x));
 // the horizontal slice of the combined radius at the actual height gap.
 // Resolve just the deepest constraint per pass, so an entire row of fingers
 // cannot contribute five independent impulses to a single contact.
-function check(a,b,parts,out,sign){
+function check(a,b,parts,out,sign,kit){
   const A=a.body.P,B=b.body.P;
   for(let i=0;i<parts.length;i++){
     const s=parts[i],x=s[0]*3,y=s[1]*3;
@@ -64,7 +69,7 @@ function check(a,b,parts,out,sign){
     }
   }
 }
-export function kitGap(a,b,out,nx,nz,crowd=false){
+export function kitGap(a,b,out,nx,nz,crowd=false,front=false){
   // In a double team both shoulders can pivot into a sleeve opening
   // in one step. Leave room for the side panel to move independently.
   out.drape=crowd?.014*Math.max(a.k,b.k):0;
@@ -74,9 +79,10 @@ export function kitGap(a,b,out,nx,nz,crowd=false){
   const gathering=a.an.act?.gw && b.an.act?.gw;
   const cutting=a.an.act?.handleMove || b.an.act?.handleMove;
   out.cuff=(gathering?.062:cutting?.052:.042)*Math.max(a.k,b.k);
-  check(a,b,kit,out,1);
-  check(a,b,limbs,out,1);
-  check(b,a,limbs,out,-1);
+  const suit=front && !crowd?frontKit:kit;
+  check(a,b,suit,out,1,suit);
+  check(a,b,limbs,out,1,kit);
+  check(b,a,limbs,out,-1,kit);
   return out.pen;
 }
 

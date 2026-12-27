@@ -14,7 +14,7 @@ function avoid(p, g) {
   const out = Math.abs(p.pos.x) > HX - 1.5 || Math.abs(p.pos.z) > HZ - 1.5, M = players.length, N = M + refs.length;   // 跑到線外附近：啦啦隊、吉祥物、教練也要繞開
   for (let i = 0; i < (out ? N + sideFolk().length : N); i++) {
     const q = i < M ? players[i] : i < N ? refs[i - M] : _side[i - N];   /* 場上的裁判也要繞開，裁判自己走路也會繞開球員 */
-    if (q === p || !solid(q) || q.boxing === p || p.boxing === q || q.action === 'hang' || (scr && q === guardOf(scr.handler))) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, D = hyp(dx, dz); if (D > 3.4 || D < 1e-3) continue;
+    if (q === p || (p.pairing && p.pairing===q.pairing) || !solid(q) || q.boxing === p || p.boxing === q || q.action === 'hang' || (scr && q === guardOf(scr.handler))) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, D = hyp(dx, dz); if (D > 3.4 || D < 1e-3) continue;
     const rx = g.vx - q.vel.x, rz = g.vz - q.vel.z, a = rx * rx + rz * rz; if (a < 0.2) continue; const t = clamp((dx * rx + dz * rz) / a, 0, 0.85); if (t <= 0) continue; const cx = dx - rx * t, cz = dz - rz * t, m = hyp(cx, cz), R = 0.37 * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0); if (m >= R) continue;
     const lat = cx * nx + cz * nz; let sd = lat > 0 ? -1 : 1; if (Math.abs(lat) < 0.16 && p.avT > 0) sd = p.avS; p.avS = sd; p.avT = 0.45; // 一旦決定從哪邊繞就不要反覆
     const mine = ball.holder === q && q.team >= 0 && guardOf(q) === p, k = (1 - m / R) * (1 - t / 0.9) * (user ? 0.45 : mine ? 0.35 : ball.holder === p ? 0.85 : 1.15); side += sd * k; if (D < R * 1.25 && (dx * g.vx + dz * g.vz) / (D * sp) > 0.75) brake = Math.min(brake, user ? 0.8 : 0.55);
@@ -67,7 +67,11 @@ function clearUniforms(dt){
       const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z,d2=dx*dx+dz*dz;
       if(d2>2.25)continue;
       const d=Math.sqrt(d2),nx=d>.0001?dx/d:1,nz=d>.0001?dz/d:0;
-      const gap=kitGap(b.A,a.A,separation,nx,nz,cluster);
+      const pair=a.pairing;
+      const front=pair?.bump && pair===b.pairing && pair.pulse>.22 &&
+        nx*Math.sin(a.facing)+nz*Math.cos(a.facing)>.90 &&
+        nx*Math.sin(b.facing)+nz*Math.cos(b.facing)<-.90;
+      const gap=kitGap(b.A,a.A,separation,nx,nz,cluster,front);
       if(gap<.0006)continue;
       const fixedA=a.A.an.pin||a.action==='hang',fixedB=b.A.an.pin||b.action==='hang';
       if(fixedA&&fixedB)continue;

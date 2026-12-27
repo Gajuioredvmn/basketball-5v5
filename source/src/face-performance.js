@@ -71,6 +71,30 @@ export class FacePerformance {
     lip.w=clamp(lip.w+.39*flinch+(hot ? .18:.07)*focus);
     gaze.z=clamp(gaze.z+.38*flinch+.53*this.cheeks*gain+.16*smile);
     E[5].z=clamp(E[5].z+.26*loss+.13*recoil);
+    // Preserve a slight expression between possessions. The nostrils
+    // flare on inspiration, then the jaw sets a beat after the brow.
+    const feel=r.feel;
+    if(feel){
+      const positive=clamp((feel.mood-.23)*1.30),tense=clamp((-feel.mood-.18)*1.36);
+      const fatigue=feel.wear*(1-.72*focus);
+      const airIn=.5+.5*Math.cos(r.breath);
+      const idle=(1-focus)*(1-impact)*(1-notice);
+      const glanceBeat=clamp((Math.sin(.71*r.breath+r.phase)-.50)*2)*idle;
+      const set=clamp(.46*tense+.32*focus+.46*loss+.21*impact)*(1-mouth.x);
+      const clench=set*(.62+.38*airIn);
+      eye.x=clamp(eye.x+.11*fatigue*(1-eye.x));
+      eye.y=clamp(eye.y+.10*fatigue*(1-eye.y));
+      brow.z=clamp(brow.z+.22*tense-.08*positive,0,1.1);
+      brow.w=clamp(brow.w+sign*(.12*glanceBeat+.11*positive-.085*tense),-.62,.62);
+      gaze.x=clamp(gaze.x+sign*.16*glanceBeat,-1,1);
+      gaze.y=clamp(gaze.y-.18*fatigue-.12*tense*idle+.08*positive,-1,1);
+      mouth.x=clamp(mouth.x*(1-.46*clench)+.125*fatigue*(1-airIn)*(1-mouth.x));
+      mouth.z=clamp(mouth.z+idle*(.19*positive-.145*tense),-.85,1);
+      lip.x=clamp(lip.x-.14*clench,-.85,.94);
+      lip.y=clamp(lip.y-.29*clench,-.85,.90);
+      lip.w=clamp(lip.w+(.34*r.load+.50*feel.wear)*airIn+.16*clench);
+      E[5].z=clamp(E[5].z+.56*clench);
+    }
     // Limit side travel separately from mouth opening. Keep the jaw
     // under the nose even if a smirk coincides with a shoulder hit.
     const room=1-.55*mouth.x;

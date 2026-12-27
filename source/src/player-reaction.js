@@ -1,3 +1,4 @@
+import {MatchFeel} from './match-feel.js';
 import {clamp, smooth, wrap} from './skel.js';
 
 // One clock per player. Advance on simulation steps so an extra draw (a
@@ -6,6 +7,7 @@ export class PlayerReaction {
   constructor(id,temperament){
     // Match the player's existing character sheet. Timing and intensity
     // are independent of the RNG that decides passes and shot outcomes.
+    this.feel=new MatchFeel(id);
     this.signature=temperament==='hot'?1:temperament==='joker'?2:
       temperament==='young'||temperament==='heart'?3:0;
     this.flair=(this.signature===0 ? .28 : .55)+.42*((id*37+13)%101)/100;
@@ -20,6 +22,7 @@ export class PlayerReaction {
   }
   reset(){
     this.vx=this.vz=0;
+    this.feel.reset();this.settle=this.pairReady=false;
     this.time=this.effort=this.load=this.press=this.release=this.focus=0;
     this.turn=this.lean=this.sway=this.raise=this.chest=this.nod=0;
     this.inhale=this.airflow=this.lag=this.dip=0;
@@ -40,6 +43,7 @@ export class PlayerReaction {
   // A quick recognition, then a longer response. A second play can
   // interrupt one in progress without snapping back through a neutral face.
   react(value,startle,delay,life,teammate=null){
+    this.feel.stepped=false;
     this.valence=value;
     this.startle=startle;
     this.playTime=-delay;
@@ -58,7 +62,7 @@ export class PlayerReaction {
     this.regret+=(hold*Math.max(0,-this.valence)-this.regret)*k;
     if(t>span+.28)this.clearPlay();
   }
-  step(p,dt,phase,ball,assignment){
+  step(p,dt,phase,ball,assignment,quarter=1){
     const A=p.A,an=A.an;
     const intro=phase==='title'||phase==='intro';
     // An ambient clip can keep "fresh" set until the next clip switch.
@@ -96,7 +100,9 @@ export class PlayerReaction {
     this.focus+=((shot || p.guard || p.drib ? 1:0)-this.focus)*soft;
     this.release*=Math.exp(-dt*4.8);
     this.load+=(clamp(this.effort+.72*(1-(p.sta??1)))-this.load)*soft;
-    this.breath+=dt*(6.283/this.period+2.32*this.load);
+    const feel=this.feel;
+    feel.tick(p,this,dt,phase,quarter);
+    this.breath+=dt*(6.283/this.period+2.32*this.load+1.07*feel.wear);
     this.inhale=Math.sin(this.breath);
     this.airflow=Math.max(0,-Math.cos(this.breath))*(1-this.press);
     // A brief accent, followed by recovery. A title pose can last several
@@ -126,6 +132,10 @@ export class PlayerReaction {
       p.dunk || p.unhook || p.post || p.follow || (p.cel && !ambient) || p.fallen || p.pairing || act ||
       an.act && (!an.act.amb || an.act.c?.b!=null) || an.pin || an.fall || an.airH>.02 ||
       an.bq || receiving);
+    this.pairReady=!!p.pairing?.bump && p.pairing.st===2 && !live;
+    this.settle=(phase==='dead'||phase==='over'||phase==='break'||phase==='timeout'||phase==='practice') &&
+      !receiving && !A.bl.on && !A.rim && !A.fold && !p.fallen && !p.pairing && !p.screening &&
+      !p.dunk && !p.follow && !p.post && !act && !A.reach?.[0] && !A.reach?.[1] && !A.near?.length;
     const quiet=this.freePose && (intro || phase==='dead' || phase==='timeout' ||
       phase==='break' || phase==='over' || this.seated);
     this.relax+=((quiet?1-smooth(.12,1.5,speed):0)-this.relax)*(quiet?soft:fast);
@@ -204,6 +214,7 @@ export function reactToPlay(roster,kind,player,info){
     if(!r || p.hidden)continue;
     const mine=p===player, same=p.team===team, bench=!p.onCourt;
     const wait=mine ? .014:r.notice+(bench ? .115:0);
+    r.feel.play(kind,mine,goal && p===info.asst,p===info.on,info.made);
     if(goal || end || ft && info.made){
       const assist=p===info.asst;
       const gain=(ft ? .62:big?1:.87)*(.76+.24*r.flair);

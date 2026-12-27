@@ -25,6 +25,13 @@ vec3 faceMove(vec3 p) {
     vec4 b = i == 0 ? uF[6] : uF[7]; float t = (p.x - b.x) / (b.z - b.x), tc = clamp(t, 0., 1.), yb = mix(b.y, b.w, tc) + .003 * s * sin(3.14159 * tc), dy = (p.y - yb) / s, wy = exp(-dy * dy / (dy > 0. ? .00058 : .000132)), wx = smoothstep(-.40, .06, t) * (1. - smoothstep(1.02, 1.5, t)) * ff;
     o.y += (mix(uE[1].x, uE[1].y, tc) + g * uE[1].w * (.4 + .6 * tc)) * .0088 * s * wy * wx; float wi = wy * exp(-tc * tc * 5.) * smoothstep(-.55, -.05, t) * ff; o.x -= g * uE[1].z * .0046 * s * wi; o.y -= uE[1].z * .0022 * s * wi; o.z += uE[1].z * .0012 * s * wi;
     vec4 e = i == 0 ? uF[1] : uF[2]; vec2 hh = i == 0 ? uF[3].xy : uF[3].zw; float qx = (p.x - e.x) / e.z, qy = (p.y - e.y - e.w * (p.x - e.x)), wl = exp(-pow(abs(qx) * .8, 4.)), a = (qy - hh.x) / (.0045 * s), d = (qy + hh.y + .001) / (.0050 * s); o.y += (uE[0].w * .0027 * exp(-a * a) + (uE[0].z * .0024 - uE[0].w * .0013) * exp(-d * d)) * wl * s;
+    // Widen each ala around its own attachment. Keep the bridge fixed.
+    vec2 wing = vec2(uF[4].x + g*uF[8].x,uF[8].y);
+    float flare = uE[4].w*fg(p.xy-wing,.009*s)*ff;
+    o.x += g*.00165*s*flare;
+    o.z += .00078*s*flare;
+    float jawSet=uE[5].z*(1.-uE[2].x)*fg(p.xy-vec2(uF[4].x+g*.056*s,uF[4].y-.008*s),.019*s)*ff;
+    o.x += .0019*s*g*jawSet;
     o.y += uE[4].w * .0042 * s * fg(p.xy - vec2(uF[4].x + g * uF[8].x, uF[8].y), .010 * s); }
   return p + o;
 }`;

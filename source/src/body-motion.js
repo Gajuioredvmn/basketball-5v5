@@ -624,6 +624,9 @@ export function shiftWeight(anim,dt) {
   const speed=len2(sim.vx,sim.vz);
   const stop=clamp(-(sim.ax*sim.vx+sim.az*sim.vz)/(Math.max(1.2,speed)*10));
   transfer(anim,dt,support?stop:0);
+  const reaction=anim.reaction;
+  if(reaction?.feel && (reaction.settle || reaction.pairReady || reaction.feel.drop>.0001 ||
+      reaction.feel.rock>.0001 || reaction.feel.travel>.0001))reaction.feel.feet(anim,reaction,dt);
   const dip=support?Math.min(.027,.019*stop+.009*clamp(force/10)):0;
   q[2]+=(dip-q[2])*(1-Math.exp(-dt*(dip>q[2]?18:10)));
   // Fade from the hips into the release. Blend back before landing so

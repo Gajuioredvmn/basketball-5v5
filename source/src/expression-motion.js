@@ -85,9 +85,15 @@ function stance(anim,r,dt,speed){
   const lift=a.lift+.44*(a.lift-a.arm);
   a.pitch=ease*((quiet ? -.072 : -.115)*lift+(.159+.036*r.load)*a.loss+
     .066*a.ready+.044*w*r.load*r.relax-.058*stir-.065*show);
+  // The chin dips after a miss, followed by a small "no". The
+  // existing eye target can keep following the rebound independently.
+  const mood=r.feel.mood, wear=r.feel.wear;
+  a.pitch+=ease*w*r.relax*(.084*wear-.045*mood);
   a.roll=ease*(-.078*a.lag+(playful ? .106 : .046)*r.side*(lift+show)-.035*r.side*a.loss);
   a.yaw=ease*(.087*w*r.intent*r.turn+.054*a.lag+.072*r.side*(lift+show));
   a.nod=.131*a.loss-(quiet ? .09 : .05)*lift-.045*stir;
+  a.nod+=ease*(.048*wear*w*r.relax-.047*mood*w*r.relax);
+  a.shake=a.loss*.145*Math.sin(16*r.playTime+.35*r.side)*smooth(.14,.35,r.playTime);
   // Claps and seated reactions already have recorded hand contact.
   // Keep these palms, and the recorded gesture clips, on their own paths.
   const choreographed=r.seated || anim.act?.amb && !r.intro;
@@ -126,12 +132,30 @@ export function articulate(anim,dt){
     const pitch=r.chest+(a ? mix*a.pitch : 0),roll=r.sway+(a ? mix*a.roll : 0);
     bend(L,2,pitch*.51,turn*.45,roll*.42);
     bend(L,3,pitch*.49,turn*.55,roll*.58);
-    bend(L,4,r.nod+(a ? mix*a.nod : 0)-pitch*.4,-.27*(a ? mix*a.yaw : 0),-roll*.38);
+    bend(L,4,r.nod+(a ? mix*a.nod : 0)-pitch*.4,a ? mix*(a.shake-.27*a.yaw) : 0,-roll*.38);
     // Small differences in shoulder timing avoid a bilateral shrug.
     const offset=r.side*(r.sway*.28+.39*(a ? mix*a.shoulder : 0));
     const raise=r.raise+(a ? mix*a.shoulder : 0),front=a ? mix*a.forward : 0;
     bend(L,6,0,-front,raise+offset);
     bend(L,10,0,front,-raise+offset);
+  }
+  if(r?.pairReady && !anim.act && !anim.pin && !anim.bq){
+    const t=r.feel.pair,open=Math.max(0,t),load=Math.max(0,-t);
+    // Draw both elbows behind the ribs and the chin back. The sternum
+    // reaches forward, the shoulder line opens, then each side settles.
+    // Hinge above the pelvis. Sliding the whole rig forward makes the
+    // knees collide before the players' chests can reach each other.
+    const forward=r.feel.lean*open;
+    bend(L,1,forward+.060*load,0,0);
+    bend(L,2,.085*open+.063*load,0,0);
+    bend(L,3,-.101*open-forward,0,0);
+    bend(L,4,-.183*open+.05*load,0,0);
+    for(let h=0;h<2;h++){
+      const s=h?-1:1,i=h?10:6;
+      bend(L,i,0,.13*s*open,.063*s*open);
+      bend(L,i+1,0,.45*s*open,s*(.59*open+.09*load));
+      bend(L,i+2,0,-s*(.39*open+.28*load),0);
+    }
   }
   if(v){
     const [pitch,yaw,roll,up,turn,peak]=accents[v.style];

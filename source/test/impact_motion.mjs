@@ -128,3 +128,28 @@ for(const k of [.86,.95,1.02]){
   assert.equal(kitGap(a,b,f,-1,0,true),0,'do not repel a clear head');
 }
 console.log('Jaw clears the shoulder panel at three body scales, in either order');
+
+// A greeting narrows only the front of the chest. A third person,
+// a forearm beside the ribs and both shoulder seams retain clearance.
+for(const k of [.86,1,1.13]){
+  function actor(side,depth){
+    const P=new Float32Array(44*3);
+    for(let i=0;i<44;i++)P[3*i]=side*k;
+    for(const i of [3,6,10])P[3*i]=side*k*depth/2;
+    return {k,body:{P},an:{}};
+  }
+  const a=actor(-1,.36),b=actor(1,.36),out={};
+  const normal=kitGap(a,b,out,-1,0);
+  assert(normal>.05*k);
+  assert.equal(kitGap(a,b,out,-1,0,false,true),0);
+  assert.equal(kitGap(b,a,out,1,0,false,true),0);
+  assert.equal(kitGap(a,b,out,-1,0,true,true),kitGap(a,b,out,-1,0,true,false));
+  assert.equal(kitGap(a,b,out,-1,0),normal);
+  assert(kitGap(actor(-1,.29),actor(1,.29),out,-1,0,false,true)>.015*k);
+  a.body.P[18]=-.061*k;
+  assert(kitGap(a,b,out,-1,0,false,true)>.04*k);
+  a.body.P[18]=-.18*k;
+  a.body.P[24]=-.07*k;
+  assert(kitGap(a,b,out,-1,0,false,true)>.017*k);
+}
+console.log('Chest approach, crowd, shoulder and forearm clearance passed at three scales');
