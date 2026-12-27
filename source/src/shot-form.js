@@ -52,14 +52,17 @@ export function rangeRate(A,f,dt){
     let end,rate;
     if(at<off){
       const quick=fast && at<fast.to;
-      end=quick ? fast.to : off;
-      rate=r.windup*(quick ? fast.r : 1);
+      end=quick ? Math.min(fast.to,off) : off;
+      rate=(r?.windup??1)*(quick ? fast.r : 1)*(A.rush||1);
+    }else if(!r){
+      // A normal jumper has no range warp. Spend any time left after
+      // the last planted frame at the original clip speed.
+      break;
     }else if(at<rel){
       end=rel;rate=r.drive;
     }else{
       end=land;rate=r.recover;
     }
-    if(A.rush && at<rel)rate*=A.rush;
     const span=(end-at)/rate;
     if(t<=span)return (at-f+t*rate)/step;
     t-=span;

@@ -102,6 +102,43 @@ for(const tag of ['j','p']){
 }
 console.log(JSON.stringify({rates,summary}));
 
+// Releasing early speeds up the gather. Even when a tick straddles
+// toe-off, its airborne portion must use the normal ballistic clock.
+for(const tag of ['j','p','l','r','b','f','t'])for(const id of ids){
+  const c=db.by[tag+id],{j}=c;
+  const A=Animator.prototype.play.call({db,jump(){}},c.n,{rate:j.rt,from:j.fr[0],key:'rel'});
+  const an=Object.assign(Object.create(Animator.prototype),{db,k:1,act:A,lift:0});
+  const {off,rel}=A.ev;
+  A.fast={to:A.ev.load,r:j.gr};
+  A.jumpShot=true;
+  for(const d of [5,10])for(const hz of rates){
+    A.rangeForm=rangeShot(A,d,tag);
+    const step=30/hz,ground=A.spd*(A.rangeForm?.windup??1),rise=A.spd*(A.rangeForm?.drive??1);
+    A.rush=1.22;
+    an.f=off-2*step*ground*A.rush;
+    an.actStep(1/hz);
+    close(A.r,ground*A.rush);
+    an.f=off-.8*step*ground*A.rush;
+    an.actStep(1/hz);
+    close(an.f+step*A.r,off+.2*step*rise);
+    an.f=(off+rel)/2;
+    an.actStep(1/hz);
+    const rush=A.r;
+    A.rush=1;
+    an.actStep(1/hz);
+    close(A.r,rush);
+    A.was=false;
+  }
+  // Actions outside the jump-shot controller keep their original timing.
+  A.jumpShot=false;A.rangeForm=null;A.rush=1.22;
+  an.f=(off+rel)/2;
+  an.actStep(1/60);
+  const rate=A.r;
+  A.rush=1;
+  an.actStep(1/60);
+  close(rate,A.r*1.22);
+}
+
 // Slow-moving catch-and-shoot and dribble stops. Keep a planted shooter
 // stationary and mirror the lateral clips for the off-handed rig.
 for(const dir of [-1,1])for(const lefty of [true,false]){

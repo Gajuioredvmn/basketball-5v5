@@ -251,8 +251,14 @@ export class Animator {
     this.jump(A.from, A.mir, 1); this.act = A; this.poseQ = null; A.r = A.spd; return A;
   }
   actStep(dt) {
-    const A = this.act, e = A.ev, db = this.db; if (A.lp) { if (A.hold2 > 0) { A.hold2 -= dt; if (this.f >= A.lp[1]) this.f -= A.lp[1] - A.lp[0]; } else if (this.f >= A.lp[0] && this.f < A.lp[1]) this.f = A.lp[1]; } const f = this.f; A.t += dt; A.r = A.spd; const air = e.off != null && e.land != null && f > e.off && f < e.land; A.air = air; if (air) { if (A.hs !== 1) A.r = A.spd / Math.sqrt(A.hs); const w = airWarp(e, A.dunk); if (w) A.r *= f < e.rel ? w[0] / w[1] : (1 - w[0]) / (1 - w[1]); } if (A.hold && f >= A.hold.f) A.r = A.spd * A.hold.r; if (A.fast && f < A.fast.to) A.r *= A.fast.r; if (A.rush && e.rel != null && f < e.rel) A.r *= A.rush; if (this.fall) A.r = this.fall.r;
+    const A = this.act, e = A.ev, db = this.db; if (A.lp) { if (A.hold2 > 0) { A.hold2 -= dt; if (this.f >= A.lp[1]) this.f -= A.lp[1] - A.lp[0]; } else if (this.f >= A.lp[0] && this.f < A.lp[1]) this.f = A.lp[1]; } const f = this.f; A.t += dt; A.r = A.spd; const air = e.off != null && e.land != null && f > e.off && f < e.land; A.air = air; if (air) { if (A.hs !== 1) A.r = A.spd / Math.sqrt(A.hs); const w = airWarp(e, A.dunk); if (w) A.r *= f < e.rel ? w[0] / w[1] : (1 - w[0]) / (1 - w[1]); } if (A.hold && f >= A.hold.f) A.r = A.spd * A.hold.r; if (A.fast && f < A.fast.to) A.r *= A.fast.r;
+    if (this.fall) A.r = this.fall.r;
     else if(A.rangeForm) A.r=rangeRate(A,f,dt);
+    else if(A.rush && e.rel!=null && f<e.rel){
+      // A hurried gather cannot change the flight time set at toe-off.
+      if(!A.jumpShot || e.off==null || e.land==null)A.r*=A.rush;
+      else if(f<e.off)A.r=rangeRate(A,f,dt);
+    }
     if (air) { this.lift = this.hopY(e, f, A.hs, A.spd, A.dunk, A.rangeForm?.warp); this.airH = this._up; } else { if (A.was) this.touch(A); this.lift *= damp(.03, dt); this.airH = 0; } A.was = air;
     for (const k in e) if (!A.done.has(k) && f >= e[k]) { A.done.add(k); A.on && A.on(k, A); }
     const end=Math.min(A.to-.01,A.c.e-1.6);

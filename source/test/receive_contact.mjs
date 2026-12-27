@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {BALL_R as BR} from '../src/const.js';
-import {B,len3,lerp,smooth} from '../src/skel.js';
+import {B,len3,lerp,smooth,qrot,qmul,qnorm} from '../src/skel.js';
 import {pushOut,LEGS_,TORSO_} from '../src/shape.js';
 
 const src=readFileSync(new URL('../src/actor.js',import.meta.url),'utf8');
 const Actor=runInNewContext(src.slice(src.indexOf('class Actor {'))+'\nActor',{
-  BR,B,len3,lerp,smooth,pushOut,BODY_:[...LEGS_,...TORSO_]
+  window:{},BR,B,len3,lerp,smooth,qrot,qmul,qnorm,T:new Float32Array(32),pushOut,BODY_:[...LEGS_,...TORSO_]
 });
 
 function receiver(hz,left,right){
@@ -81,4 +81,105 @@ for(const sign of [-1,1]){
   const still=run(0,0);
   assert.equal(still,run(0,7));assert.equal(still,run(7,0));
   assert(run(-7,0)>still && run(-7,0)<.044);
+}
+
+// Receiving a new pass starts from its own world-space contact. Carrying
+// a previous torso correction into the first settle caused an 8 ms hop.
+for(const side of [-1,1]){
+  const a=receiver(120,.122,-.12);
+  Object.assign(a,{mode:'recv',rw:[0,0],gw:[0,0],bo:[.17*side,0,-.18]});
+  a.take(9*side,.88,-2.7,'hold');
+  assert.equal(a.receiveT,.20);
+  assert.equal(Math.hypot(...a.bo),0);
+  assert.equal(a.bl.x,9*side);
+  assert.equal(a.bl.z,-2.7);
+}
+
+// Turn the actual three-link arm on both sides, without a mesh change.
+// The correction is limited in radians and cannot stretch either bone.
+for(const hz of [30,60,90,120,144,165,240])for(const h of [0,1]){
+  const a=receiver(hz,0,0),P=a.body.P,s=(h?B.RArm:B.LArm)*3,side=h?-1:1;
+  const D=a.body.D=new Float32Array(56);
+  for(let i=3;i<D.length;i+=4)D[i]=1;
+  P.set([0,1,0,-.23*side,.97,.23,-.14*side,1,.55],s);
+  a.palm=(hand,q)=>{assert.equal(hand,h);q.set(P.subarray(s+6,s+9))};
+  const ball={x:0,y:1,z:.55};
+  const dist=()=>Math.hypot(P[s+6],P[s+7]-1,P[s+8]-.55);
+  const bone=i=>Math.hypot(P[i+3]-P[i],P[i+4]-P[i+1],P[i+5]-P[i+2]);
+  const upper=bone(s),fore=bone(s+3),old=dist(),dt=1/hz;
+  for(const [time,d,v,w] of [[0,.14,.14,0],[dt,.17,.17,0],[dt,.119,.119,0],[dt,.14,0,.14]]){
+    assert(!a.cupCatch(h,ball,time,d,v*side,0,w,.17));assert.equal(dist(),old);
+  }
+  assert(a.cupCatch(h,ball,dt,.14,side*.14,0,0,.17));
+  assert(dist()>=BR && dist()<old);
+  assert(Math.abs(bone(s)-upper)<1e-6 && Math.abs(bone(s+3)-fore)<1e-6);
+  assert(Math.abs(D[4*(s/3)+1])<=Math.min(.048,dt*4)*.5+1e-7);
+  assert.equal(ball.x,0);assert.equal(ball.y,1);assert.equal(ball.z,.55);
+}
+
+// During a chest-pass pickup the receiving hand can sweep across the
+// intended pocket. Limit compression without pushing into the guide.
+for(const hz of [30,60,90,120,144,165,240])for(const hand of [0,1])for(const side of [-1,1]){
+  const a=receiver(hz,0,0);
+  let guide=.3,dist=.046;
+  a.palm=(h,p)=>{p[0]=side*(h===hand?-dist:guide);p[1]=1;p[2]=0};
+  a.protectPocket(1/hz);
+  assert(Math.abs(side*a.bl.x-Math.min(2.7/hz,.118-dist))<1e-7);
+  a.bl.x=0;
+  for(const [d,g] of [[.046,.12],[.124,.24],[0,.16]]){
+    dist=d;guide=g;
+    a.protectPocket(1/hz);
+    assert.equal(a.bl.x,0);assert.equal(a.bl.y,1);assert.equal(a.bl.z,0);
+  }
+  // Both hands use the same ball position. Skinning is needed only
+  // once when either arm rotated.
+  for(const active of [-1,0,1,2]){
+    let checks=0,skins=0;
+    a.clearLayupHand=(h,p,ball,follow,t)=>{
+      assert.equal(ball,a.bl);assert.equal(h,checks++);assert.equal(t,1/hz);
+      return h===active||active===2;
+    };
+    a.body.skin=()=>skins++;
+    a.clearCatch(a.bl,1/hz);
+    assert.equal(checks,2);assert.equal(skins,active<0?0:1);
+  }
+}
+
+// Let the arm absorb the pass before the normal grip takes over.
+// This must not affect a later pickup, a loose ball or a dribble.
+for(const contact of [true,false]){
+  const a=receiver(60,0,0);
+  Object.assign(a,{mode:'recv',rw:[0,0],gw:[0,0],bo:[0,0,0]});
+  a.clearLayupHand=h=>h===1 && contact;
+  a.body.skin=()=>{};
+  a.clearCatch({x:1,y:1,z:1},1/60);
+  a.take(1,1,1,'hold');
+  assert.equal(a.catchGive,contact);
+  a.take(1,1,1,'hold');
+  assert.equal(a.catchGive,false);
+}
+
+// The other palm secures the pass. The guide must be able to move
+// away from the surface, even when its palm is beyond catch range.
+for(const h of [0,1])for(const hz of [30,60,90,120,144,165,240]){
+  const a=receiver(hz,.100,-.100),P=a.body.P,s=h?33:21,sign=h?-1:1;
+  const q=new Float32Array(3),D=a.body.D=new Float32Array(56);
+  for(let i=3;i<D.length;i+=4)D[i]=1;
+  P.set([0,1,-.55,.21*sign,1,-.30,.20*sign,1,0],s);
+  let secure=false;
+  a.palm=(hand,p)=>{
+    if(hand===h)p.set(P.subarray(s+6,s+9));
+    else p.set([-sign*(secure?.135:.25),1,0]);
+  };
+  const withdraw=()=>a.clearLayupHand(h,q,a.bl,null,1/hz);
+  assert(!withdraw());
+  secure=true;
+  assert(withdraw(),[h,hz]);
+  // Rotate the test fingertip by the actual solved joint rotation.
+  qrot(q,0,D,4*(s/3),.10*sign,0,.55);
+  const distance=Math.hypot(q[0],q[1],q[2]-.55);
+  assert(distance>.10 && distance<.122);
+  if(hz<=144)assert(distance>=BR,[h,hz,distance]);
+  assert(Math.abs(D[4*(s/3)+1])<=Math.min(.12,6/hz)*.5+1e-7);
+  assert.equal(a.bl.x,0);
 }

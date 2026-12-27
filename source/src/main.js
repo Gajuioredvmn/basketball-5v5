@@ -719,39 +719,45 @@ function jumpShot(p, fade, turn, pullUp = false) {
   // off 事件在這一格更新球員位置前送出，此時 p.pos 還是最後的地面位置。
   // 有些投籃片段沒有離地事件，讓 releaseShot 直接採用當下位置。
   p.shotX = p.shotZ = null;
-  p.shotKind = 'jump'; p.fade = !!fade; p.released = false; const close = nearestOpp(p)[1];
+  p.shotKind = 'jump'; p.released = false; const close = nearestOpp(p)[1];
   const ci = db.by[clip].i, mt = tag === 'j' && ci.load != null && v < 0.6 ? [J.from[0] + 1, Math.max(J.from[0] + 1, Math.min(J.from[1], Math.round(ci.load) - 1))] : J.from;   // 站著投：從膝蓋還在往下蹲的那幾格接進去（先沉一下再起來，球也跟著沉），不要直接從最低點往上彈
   const A = act(p, 'shoot', clip, { mir, match: mt, late: 0.02, key: 'rel', tgt: { yaw: az2() }, gain: 1.9, rate: J.rate, on: k => {
     if (k === 'off') {
       p.shotX = p.pos.x; p.shotZ = p.pos.z;
-      if (p.fade) {
+      if (A.fadeAway) {
         // 起跳那一刻一次決定速度，落地前不再隨搖桿變向。靠邊線時給雙腳留空間。
         const x = -Math.sin(az), z = -Math.cos(az);
         const edge = Math.min((HX-.4-Math.sign(x)*p.pos.x)/Math.max(.001,Math.abs(x)),
           (HZ-.4-Math.sign(z)*p.pos.z)/Math.max(.001,Math.abs(z)));
-        if (A.fadeAway) {
-          // The clip already retreats. Set the entire airborne velocity
-          // once, instead of stacking another shove on top of its motion.
-          const time = (A.ev.land-A.ev.off)/(30*A.spd);
-          const space = smooth(.24,1.08,edge);
-          const travel = (.51+.074*smooth(0,4,v))*space;
-          A.bal = {x:x*travel/time,z:z*travel/time};
-          p.A.an.dvx = p.A.an.dvz = 0;
-        } else A.push = { x:x*.7, z:z*.7 };
+        // Both the face-up and turnaround clips already retreat. Set one
+        // airborne velocity and let the planted foot absorb it on landing.
+        const time = (A.ev.land-A.ev.off)/(30*A.spd);
+        const space = smooth(.24,1.08,edge);
+        const travel = (.51+.074*smooth(0,4,v))*space;
+        A.bal = {x:x*travel/time,z:z*travel/time};
+        p.A.an.dvx = p.A.an.dvz = 0;
       }
     }
+    // A gather can still become a fake. Call the shot from the planted
+    // position at take-off, or on release for clips without that marker.
+    if ((k==='off' || (k==='rel' && A.ev.off==null)) &&
+        !p.released && ball.holder===p && S.phase==='live')
+      pbpShotUp(p,isThreeSpot(p.pos.x,p.pos.z,p.team));
     if (k === 'rel' && !p.released && ball.holder === p) releaseShot(p);
-    if (k === 'land') { A.push = null; p.landT = 0.2; }
+    if (k === 'land') p.landT = 0.2;
   }, end: () => { p.sh = null; } });
   A.jumpShot = true;
   A.pullUp = tag === 'p';
   if (A.pullUp || tag === 'l' || tag === 'r') A.gatherVelocity = step || {x:p.vel.x,z:p.vel.z};
-  if (tag === 'f' && A.ev.off < A.ev.rel && A.ev.rel < A.ev.land) {
-    A.fadeAway = {x:Math.sin(az), z:Math.cos(az), lean:.393+.042*smooth(.55,2.3,2.7-close)};
+  // The final signature may have switched to a step-back. Only call
+  // and score a fade when this clip actually carries the lean and plant.
+  if ((tag==='f' || tag==='t') && !p.forceJS && A.ev.off < A.ev.rel && A.ev.rel < A.ev.land) {
+    A.fadeAway = {x:Math.sin(az), z:Math.cos(az), turn:tag==='t', lean:.393+.042*smooth(.55,2.3,2.7-close)};
   }
+  p.fade = !!A.fadeAway;
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
   if (!p.forceJS) A.rangeForm = rangeShot(A, d, tag);
-  const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh); notifyShot(p); if (S.phase === 'live') pbpShotUp(p, three);
+  const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh); notifyShot(p);
 }
 const METER = 1.18; // 力道條全長＝理想放開時間的 1.18 倍。動作照自己的速度做完、不等手指：條跑滿的那一刻球離手，綠色區在那之前一點（手開始往上推的時候）
 // 弧形力道條：小籃球沿著弧線往上跑，在綠色區放開
@@ -806,9 +812,14 @@ function shotRead(p) {
     }
     if (p.drib && d > 3.7 && d < 7.8 && inp.mag < .22 && toward > 2.1) return 'pull';
     if (!inp.sprintHeld && p.drib && d > 3.2 && d < 6.5 && (keys.KeyF || (inp.mag >= .45 && inp.mag < .72)) && stickTo(p, B) > .82) return 'float';
-  } else if (p.drib && toward > 1.45 && d > 3.3 && d < 6.4) {
-    const g = rimGuard(p);
-    if (g && g.blk > 1 && distB(g, p.team) < 2.35) return d > 5.25 && nearestOpp(p)[1] > 1.6 ? 'pull' : 'float';
+  } else if (d>1.9 && d<6.8) {
+    const [guard,gap]=nearestOpp(p);
+    const read=midrangeRead(p,guard,gap,d,basketX(p.team));
+    if(read)return read;
+    if (p.drib && toward > 1.45 && d > 3.3 && d < 6.4) {
+      const g = rimGuard(p);
+      if (g && g.blk > 1 && distB(g, p.team) < 2.35) return d > 5.25 && gap > 1.6 ? 'pull' : 'float';
+    }
   }
   return null;
 }
@@ -830,7 +841,7 @@ function startShot(p, read = shotRead(p)) {
   if ((read === 'two' || read === 'tom') && d > 1.35 && toward > 1.6) return layup(p, read);
   if (read === 'spin' && d > 1.55) return layup(p, read);
   if (read === 'float' && d > 2.85) return layup(p, read);
-  const wantBack = isUser(p) ? (inp.mag > 0.5 && inp.x * B.x + inp.z * B.z < -0.5) : (cd < 1.2 && v < 1.5 && Math.random() < 0.3);
+  const wantBack = isUser(p) ? (inp.mag > 0.5 && inp.x * B.x + inp.z * B.z < -0.5) : (!smart(p) && cd < 1.2 && v < 1.5 && Math.random() < 0.3);
   if (d < 1.9 && toward < 2 || d < 1.35) return closeShot(p);
   if (d < 5.7 && toward > 1.6 && toward > v * 0.62) return layup(p); if (d < 6.8 && p.floatSk > 1 && !(isUser(p) && inp.sprintHeld) && toward > 2.2 && toward > v * 0.8 && p.drib && rimGuard(p) && cd > 0.8) return layup(p); // 籃下有人守：老遠就高拋
   jumpShot(p, wantBack && v < 2.4);
@@ -921,6 +932,9 @@ function clutchLayup(p) {
   if (!(left>.21)) return;
   const sn=Math.sin(an.root.yaw), cs=Math.cos(an.root.yaw);
   const x0=bl.x-P[u], y0=bl.y-P[u+1], z0=bl.z-P[u+2];
+  // Some run-ups leave the last bounce below the hip at take-off.
+  // Finish gathering it before asking the far hand to come across.
+  if (a.clutch && y0<-.40*k && left>.5 && a.ev.rel-an.f>2) return;
   const side=x0*cs-z0*sn, front=x0*sn+z0*cs;
   const start=[0,1].map(h=>{
     const v=A.palm(h,[0,0,0]);
@@ -931,12 +945,15 @@ function clutchLayup(p) {
   // late change of mind leaves time for a same-hand scoop only.
   const source=Math.abs(start[0].d-start[1].d)>.03 ? +(start[1].d<start[0].d) :
     Math.abs(side)>.08 ? +(side<0) : A.hand;
-  const T=Math.min(.54,left*.80),depth=smooth(.19,.44,T);
+  // A floater has a shorter flight even when the input came early.
+  // Allow time to show the ball and pull it back before the final reach.
+  const T=Math.min(.54,left*(.88-.08*smooth(.36,.55,left)));
+  const depth=smooth(.19,.315,T);
   const hand=T<.32?source:1-source;
   const sign=hand?-1:1,sh=3*(hand?BN.RArm:BN.LArm);
-  const lift=depth*clamp(.33*k-y0,0,.14*k);
+  const lift=depth*clamp(.33*k-y0,0,clamp(.22*k-y0,.14*k,.305*k));
   const bottom=lerp(y0,Math.min(y0,-.085*k),depth);
-  const load=.20*smooth(0,.06,lift);
+  const load=.20*smooth(0,.06,lift)+.045*smooth(.14,.305,lift/k);
   a.scoopHand=source;
   a.finishHand=hand;
   const grips=a.scoopGrip=[{},{}];
@@ -2709,15 +2726,36 @@ function mateChance(p, t) {
 // 時間快到、剛傳過來的球、已經很空的時候都不用想，直接投
 // 測試用：window.OLDAI＝哪一隊用舊的判斷（test 裡讓新舊對打比勝負）
 const smart = p => globalThis.OLDAI !== p.team;
-function shootOrShare(p) {
+function shootOrShare(p, read, shotValue) {
   if (!smart(p)) return startShot(p);
   const [, cd] = nearestOpp(p), d = distB(p);
-  if (p.A.bl.fly || S.shotClock < 3 || S.clock < 3 || cd > 2.2 || p.holdT < 0.22) return startShot(p);
-  const three = isThreeSpot(p.pos.x, p.pos.z, p.team), going = (basketX(p.team) - p.pos.x) * p.vel.x - p.pos.z * p.vel.z > 1.6 * d, kind = d < 5.7 && going || d < 1.9 ? 'layup' : 'jump';
-  const mine = shotProb(p, d, kind === 'jump' ? roomAtRelease(p) : contest(p)[1], three, kind) * (three ? 3 : 2); let best = null, bv = mine + (p.pass > 1.12 ? 0.10 : 0.18) + (p.slash ? 0.05 : 0);
+  if ((!read && (p.A.bl.fly || cd > 2.2)) || S.shotClock < 3 || S.clock < 3 || p.holdT < 0.22) return startShot(p,read);
+  const three = isThreeSpot(p.pos.x, p.pos.z, p.team), going = (basketX(p.team) - p.pos.x) * p.vel.x - p.pos.z * p.vel.z > 1.6 * d, kind = !read && (d < 5.7 && going || d < 1.9) ? 'layup' : 'jump';
+  // Keep the same release window, including separation on a fade.
+  const mine = shotValue ?? shotProb(p, d, kind === 'jump' ? roomAtRelease(p) : contest(p)[1], three, kind) * (three ? 3 : 2);
+  let best = null, bv = mine + (p.pass > 1.12 ? 0.10 : 0.18) + (p.slash ? 0.05 : 0);
   for (const t of teams[p.team]) { if (t === p || !inFront(t.team, t.pos.x) || airborne(t) || t.action || !canFeed(p, t) || hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) > 11) continue; const v = mateChance(p, t); if (v > bv) { bv = v; best = t; } }
   if (best && S.gameT - (S.shareT || -9) > 0.9) { S.shareT = S.gameT; p.post = null; return doPass(p, best); }
-  return startShot(p);
+  return startShot(p,read);
+}
+// Read the guard at the gather, before committing to a layup. A soft
+// drop leaves braking room. A close-out over the shooting shoulder
+// calls for separation, provided the shooter has already slowed down.
+function midrangeRead(p,guard,gap,d,bx) {
+  if (!smart(p) || S.phase!=='live' || d<=1.9 || d>=6.8 || !guard || downed(guard) ||
+      airborne(guard) || p.post || p.wantStep || p.sbShot || p.forceJS || p.forceLU ||
+      p.forceDK || p.forceStyle || p.lastMove==='spin' && p.lastMoveT>0) return;
+  const x=(bx-p.pos.x)/d, z=-p.pos.z/d;
+  const dx=guard.pos.x-p.pos.x,dz=guard.pos.z-p.pos.z;
+  if(dx*x+dz*z<.45*gap)return; // trailers cannot take away the lane
+  const u=dx+.24*guard.vel.x, w=dz+.24*guard.vel.z;
+  const front=u*x+w*z, side=Math.abs(u*z-w*x);
+  if(front<.35 || front>d+.4 || side>1.25)return;
+  const speed2=p.vel.x*p.vel.x+p.vel.z*p.vel.z,toward=p.vel.x*x+p.vel.z*z;
+  if(speed2<2.1**2 && toward<1.25 && gap<2.3 && u*u+w*w<1.52**2 &&
+     Math.abs(p.pos.x-.85*x)<HX-.4 && Math.abs(p.pos.z-.85*z)<HZ-.4)return 'fade';
+  if(p.drib && d>(p.slash || p.floatSk>1 ? 5.25 : 3.85) && gap>1.35 &&
+     toward>1.5 && toward*toward>.48*speed2 && front>1.2)return 'pull';
 }
 // 切入路線上（自己到籃框，左右各 1.2 公尺）有幾個防守者站得住；正在貼身防我的那個不算
 function laneCrowd(p) {
@@ -2812,7 +2850,14 @@ function aiHandler(p, dt) {
   }
   // 用「期望得分」決定出手：空檔三分 > 籃下 > 空檔中距離；時間越少要求越低
   const cdR = smart(p) ? Math.min(cd + 0.4, roomAtRelease(p)) : cd, q = shotProb(p, d, cdR, three, 'jump'), ev = q * (three ? 3 : 2), setT = 24 - S.shotClock, late = S.shotClock < 8, run2 = S.screen[p.team] || (S.off && S.off[p.team]), brk = S.trans && S.trans.team === p.team, thr = (late ? 0.66 : brk ? 1.1 : setT < 5 ? 1.36 : setT < 9 ? 1.2 : setT < 13 ? 1.08 : 0.97) - (three ? 0.09 : 0) + (run2 && !late ? 0.06 : 0); // 前幾秒先跑戰術，除非真的大空檔；時間越少標準越低
-  if (d < 8.9 && p.holdT > 0.18 && cd > (three ? 1.15 : 1.0) && ev > thr + (p.openT > 0 ? -0.15 : 0) && Math.random() < (!p.drib && p.holdT < 1.0 && cd > 2.0 ? 0.92 : (cd > 1.8 ? 0.62 : 0.4) * (three ? 1.3 : 0.9) * (setT < 9 && !brk ? 0.6 : 1))) { shootOrShare(p); return p.drive; }   // 剛接到球、兩公尺內沒人：馬上投
+  const read = midrangeRead(p,nd,cd,d,bx);
+  // A marked fade used to require an open shot first. Account for the
+  // same tight-contest bonus as releaseShot, still comparing teammates.
+  const fade = read==='fade', value = fade ? (q + (cdR<1.4 ? .06 : -.04)) * (three ? 3 : 2) : ev;
+  if (d < 8.9 && p.holdT > 0.18 && (fade || cd > (three ? 1.15 : 1.0)) && value > thr - (p.openT > 0 ? .15 : 0) &&
+      Math.random() < (!p.drib && p.holdT < 1.0 && cd > 2.0 ? 0.92 : (cd > 1.8 ? 0.62 : 0.4) * (three ? 1.3 : 0.9) * (setT < 9 && !brk ? 0.6 : 1))) {
+    shootOrShare(p,read,read ? value : undefined); return p.drive;
+  }
   if (late && d < 7.8 && cd > 0.9 && Math.random() < 0.25) { startShot(p); return p.drive; }
   // 被貼身防守時用運球招式
   if (cd < 1.75 && p.drib && p.moveCD <= 0 && !p.mv && Math.random() < 0.22 * p.handle) { dribbleRead(p, nd, cd, d); return p.drive; }
@@ -2823,7 +2868,7 @@ function aiHandler(p, dt) {
   let best = null, bq = -1; for (const t of teams[p.team]) { if (t === p || (S.fc && !inFront(t.team, t.pos.x))) continue; const od = nearestOpp(t)[1], td = distB(t), t3 = isThreeSpot(t.pos.x, t.pos.z, t.team), tq = smart(p) ? mateChance(p, t) + Math.min(od, 3) * 0.05 : shotProb(t, td, od, t3, 'jump') * (t3 ? 3 : 2) + (td < 2.5 && od > 1.2 ? 0.45 : 0) + Math.min(od, 3) * 0.05; if (tq > bq && canFeed(p, t)) { bq = tq; best = t; } }
   // 被貼著、站著找人傳的時候，偶爾先往另一個隊友做個傳球假動作，把防守者帶開
   if (best && !p.drib && p.holdT > 0.45 && cd < 1.9 && S.shotClock > 5 && S.gameT - (p.pfT || -9) > 6 && Math.random() < 0.16) { const o = teams[p.team].find(t => t !== p && t !== best && hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) < 9 && Math.abs(wrap(dirTo(p, t.pos.x, t.pos.z) - p.facing)) < 1.2); if (o && passFake(p, o)) return p.drive; }
-  if (best && p.holdT > 0.45 && ((bq > ev + 0.18 && bq > 0.95 && Math.random() < 0.5) || p.holdT > 3.2 + rand(0, 2.2) || (p.holdT > 1.1 && setT < 13 && nearestOpp(best)[1] > 1.3 && Math.random() < 0.17))) { doPass(p, best); return p.drive; }
+  if (best && p.holdT > 0.45 && ((bq > value + 0.18 && bq > 0.95 && Math.random() < 0.5) || p.holdT > 3.2 + rand(0, 2.2) || (p.holdT > 1.1 && setT < 13 && nearestOpp(best)[1] > 1.3 && Math.random() < 0.17))) { doPass(p, best); return p.drive; }
   if (p.triT > 0) return p.drive;
   // 進攻節奏：先在弧頂組織，再突破
   const toB = new THREE.Vector3(bx - p.pos.x, 0, -p.pos.z).normalize(), dirNd = new THREE.Vector3(nd.pos.x - p.pos.x, 0, nd.pos.z - p.pos.z), ndd = dirNd.length(); dirNd.normalize(); const scr = S.screen[p.team];
@@ -3158,7 +3203,19 @@ function helpWanted(h) {
   const beaten = !prim || downed(prim) || (distB(prim, h.team) > d + 0.6 && drive > 0.8);
   S.helpNeed = (drive > 1.7 && d < 7.5) || d < 2.6 || (beaten && d < 9);   // 籃下的人先到位（rimHelper）可以早一點：他只是站到籃框前面，不會跑出去。防守者從起步到跑起來要半秒以上，等對方進到七公尺才動就來不及
   if ((drive > 1.7 && d < 6.5) || d < 2.6 || (beaten && d < 7.5)) { S.helpAt = S.gameT; S.helpH = h; return true; }
-  return S.helpH === h && S.gameT - (S.helpAt ?? -9) < 0.45 && d < 5;   // 剛剛才在協防：晚半秒才撤，不要一進一退
+  // 換回原對位前留一小段反應時間。持球人急停，主防已回到
+  // 他與籃框之間，協防就不必再往同一點追半秒。
+  const age = S.gameT - (S.helpAt ?? -9);
+  if (S.helpH !== h || age >= .45 || d >= 5) return false;
+  if (age >= .14 && d >= 3 && drive < 1.25 && prim && !h.action) {
+    const dx = prim.pos.x - h.pos.x, dz = prim.pos.z - h.pos.z;
+    const ahead = (dx*(bx-h.pos.x) - dz*h.pos.z) / d;
+    if (ahead > .15 && dx*dx + dz*dz < 1.9**2) {
+      S.helpH = null;
+      return false;
+    }
+  }
+  return true;
 }
 // 弱側低位：進攻的五個人都拉在外線時，防守方每個人都跟著出去，禁區是空的——對方一切進來，籃下根本沒有人可以補。
 // 所以離球最遠的那個防守者（他防的人在弱側、隔著兩次傳球以上）先縮到禁區邊站著：站在禁區線外半步（不算防守三秒）、靠自己防的人那一側。
@@ -3868,30 +3925,51 @@ function arms(p, dt) {
   A.reach[0] = L; A.reach[1] = p.pairR || R;
 }
 const ctrlShooter = () => ball.shot && ball.state === 'shot' && !ball.missed ? ball.shot.shooter : null;
+const fakeWindow = .17;
+function shotButtonUp(p){
+  const h=p.act,q=p.sh;
+  if(!q || q.up!=null || p.released || !h)return;
+  // Score the marker actually displayed before this input tick. In a
+  // suspended tab a stale marker is no longer a useful release time.
+  const seen=q.shown!=null && q.t-q.shown<.08 ? q.shown : q.t;
+  if(q.t+(q.held||0)<fakeWindow && p.action==='shoot' && seen<q.T-q.win){
+    if(S.phase==='contest3' || (h.fadeAway && !h.fadeAway.turn) || p.fade && p.shotKind!=='jump'){
+      q.tap=true;q.up=q.T;
+    }else pumpFake(p);
+  }else{
+    q.up=seen;
+    const left=q.T-q.up;
+    if(left>.12)h.rush=clamp(1+(left-.12)*1.5,1,1.22);
+  }
+}
 function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   const user = isUser(p), live = S.phase === 'live', A = p.A, an = A.an;
   p.slowT -= dt; p.stealCD -= dt; p.noGrabT -= dt; p.landT -= dt; p.moveCD -= dt; p.openT -= dt; p.boxedT = (p.boxedT || 0) - dt; p.beatBoxT = (p.beatBoxT || 0) - dt; p.closeT = (p.closeT || 0) - dt; p.vcutT = (p.vcutT || 0) - dt; p.relocT = (p.relocT || 0) - dt; p.pumpT = (p.pumpT || 0) - dt; p.triT = (p.triT || 0) - dt; p.pumpCD = (p.pumpCD || 0) - dt; p.celebT = (p.celebT || 0) - dt; p.dejT = (p.dejT || 0) - dt; if (p.lastMoveT > 0) { p.lastMoveT -= dt; if (p.lastMoveT <= 0) p.lastMove = null; }
   if (ball.holder === p) p.holdT += dt; if (speedOf(p) < 2.2) p.slowAt = S.gameT; if (!reboundPhase() || p.action) p.boxing = null; if (p.action) p.actT += dt; if (p.sh) p.sh.t += dt;
   const F = 720 / S.qlen; if (live) { p.st.sec += dt; p.sta = Math.max(0.05, p.sta - dt * F * (0.0007 + (p.sprint ? 0.0009 : 0))); }
-  if (p.action === 'steal' && p.actT > 0.36) p.action = null; if (p.queue) { p.queue.t -= dt; if (p.queue.shot) p.queue.age+=dt; if (p.queue.shot && user && inp.b1Up) p.queue.up = true; if (ball.holder !== p || p.action) p.queue = null; else if (!A.bl.fly || p.queue.t <= 0) { const q = p.queue; p.queue = null; if (A.bl.fly) A.bl.fly = false; resumeGather(p,q); if (q.shot && p.sh) p.sh.held=q.age; if (q.up && p.sh && p.sh.up == null) { p.sh.tap = true; p.sh.up = p.sh.T; } } }
-  if (p.appr) { const q = p.appr; q.t += dt; if (ball.holder !== p || p.action || p.post) p.appr = null; else if (!A.bl.fly) resumeGather(p,q); }
-  // 力道條：放開投籃鍵的時間
-  // 投籃動作照自己的速度做完，不會停在空中等手指放開（那樣整個人會懸在半空、出手前頓一下）。放開的時間只拿來評分：太早＝球照樣在動作的出手點離手，只是準度差；一直按著＝球離手那一刻算最晚
-  if(p.sh && user && !p.released && p.act && inp.b1Up && p.sh.up==null){
-    const h=p.act,q=p.sh;
-    // Score the marker actually displayed before this input tick. In a
-    // suspended tab a stale marker is no longer a useful release time.
-    const seen=q.shown!=null && q.t-q.shown<.08 ? q.shown : q.t;
-    if(q.t+(q.held||0)<.17 && p.action==='shoot' && seen<q.T-q.win){
-      if(S.phase==='contest3' || h.fadeAway || p.fade && p.shotKind!=='jump'){
-        q.tap=true;q.up=q.T;
-      }else pumpFake(p);
-    }else{
-      q.up=seen;
-      const left=q.T-q.up;
-      if(left>.12)h.rush=clamp(1+(left-.12)*1.5,1,1.22);
+  if (p.action === 'steal' && p.actT > 0.36) p.action = null;
+  if (p.queue) {
+    const q = p.queue;
+    q.t -= dt;
+    if (q.shot) {
+      q.age += dt;
+      // 背打等球彈回手上時，短按只算到放開的那一格。
+      if (user && inp.b1Up) q.releasedAt ??= q.age;
+    }
+    if (ball.holder !== p || p.action) p.queue = null;
+    else if (!A.bl.fly || q.t <= 0) {
+      p.queue = null;
+      A.bl.fly = false;
+      resumeGather(p,q);
+      if (q.shot && p.sh) p.sh.held = q.age;
+      if (q.releasedAt != null && p.sh && p.sh.up == null) {
+        if (p.act?.fadeAway?.turn && q.releasedAt < fakeWindow) pumpFake(p);
+        else { p.sh.tap = true; p.sh.up = p.sh.T; }
+      }
     }
   }
+  if (p.appr) { const q = p.appr; q.t += dt; if (ball.holder !== p || p.action || p.post) p.appr = null; else if (!A.bl.fly) resumeGather(p,q); }
+  if(user && inp.b1Up)shotButtonUp(p);
   if (an.act && an.act.az) an.act.tgt.yaw = an.act.az(); if (an.ov && p.passYaw && p.action === 'pass') an.ov.yaw = p.passYaw();
   if (p.action === 'hang') updateHang(p, dt); else if (p.unhook) unhooking(p, dt); if (p.mv) updateMove(p, dt); if (p.sbk) updateStepBack(p, dt); if (p.post || (an.act && an.act.post)) updatePost(p, dt); if (p.follow) updateFollow(p, dt); if (p.pre) { p.pre.t += dt; const Q = p.pre; if (ball.holder !== p || p.action) p.pre = null; else if ((speedOf(p) < Q.max && Q.t > 0.05) || Q.t > 0.3) { Q.done = true; p.moveCD = 0; doMove(p, Q.kind, null, Q.dir, Q.repeat); p.pre = null; } } if (p.fallen) updateFallen(p);
   if(an.cutRead){
@@ -3929,7 +4007,17 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   if (p.action === 'jab' && an.act && user && (p.buf || inp.mag > 0.4) && an.f > an.act.ev.top - 3) an.endAct();
   if (p.action === 'fake' && an.act && user && an.f > an.act.ev.top + (p.buf ? 3 : 5) && (p.buf || inp.mag > 0.4 && !p.usedDrib)) an.endAct(); /* 假動作收回來就能接下一招 */ if (user && ball.holder === p && (p.mv || p.sbk || p.pre || p.action === 'fake' || p.action === 'jab' || p.action === 'pfake')) { if (inp.b1Down && p.action) p.buf = { k: 1, t: 0.6, sb: !!p.sbk, read: p.sbk ? null : shotRead(p) }; if (inp.b2Down && p.action) p.buf = { k: 2, t: 0.5, lob:inp.passLob || inp.sprintHeld || inp.b3, dir: inp.mag > 0.3 ? { x: inp.x, z: inp.z } : null }; } if (p.buf) { const b = p.buf; b.t -= dt; if (b.k === 1 && inp.b1Up) b.up = true; if (ball.holder !== p || b.t <= 0) p.buf = null; else if (canAct(p) && !A.bl.fly) { p.buf = null; if (b.k === 1) { p.sbShot = b.sb; startShot(p,b.read ?? shotRead(p)); p.sbShot = false; if (b.up && p.sh) { p.sh.tap = true; p.sh.up = p.sh.T; } } else requestPass(p, b.dir || { x: Math.sin(p.facing), z: Math.cos(p.facing) },false,b.lob); } }
   if (user && live) {
-    if (ball.holder === p) { if (inp.b1Down && !p.appr) startShot(p); if(inp.lob && !p.action){
+    if (ball.holder === p) {
+      if (inp.b1Down && !p.appr && canAct(p)) {
+        startShot(p);
+        // In live play both touch edges can arrive in a single 30 Hz
+        // tick. Practice starts the shot before think(), live play here.
+        if(inp.b1Up && !inp.b1){
+          if(p.queue?.shot)p.queue.releasedAt=0;
+          else shotButtonUp(p);
+        }
+      }
+      if(inp.lob && !p.action){
       const q=inp.lob;
       if(q!==true && teams[p.team].includes(q) && q!==p && canAct(q) && distB(q)<5.8)doPass(p,q,12.5,true);
       else requestPass(p,inp.mag>.3?inp:null,true);

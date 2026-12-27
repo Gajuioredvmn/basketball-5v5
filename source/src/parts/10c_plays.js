@@ -134,7 +134,19 @@ function helpWanted(h) {
   const beaten = !prim || downed(prim) || (distB(prim, h.team) > d + 0.6 && drive > 0.8);
   S.helpNeed = (drive > 1.7 && d < 7.5) || d < 2.6 || (beaten && d < 9);   // 籃下的人先到位（rimHelper）可以早一點：他只是站到籃框前面，不會跑出去。防守者從起步到跑起來要半秒以上，等對方進到七公尺才動就來不及
   if ((drive > 1.7 && d < 6.5) || d < 2.6 || (beaten && d < 7.5)) { S.helpAt = S.gameT; S.helpH = h; return true; }
-  return S.helpH === h && S.gameT - (S.helpAt ?? -9) < 0.45 && d < 5;   // 剛剛才在協防：晚半秒才撤，不要一進一退
+  // 換回原對位前留一小段反應時間。持球人急停，主防已回到
+  // 他與籃框之間，協防就不必再往同一點追半秒。
+  const age = S.gameT - (S.helpAt ?? -9);
+  if (S.helpH !== h || age >= .45 || d >= 5) return false;
+  if (age >= .14 && d >= 3 && drive < 1.25 && prim && !h.action) {
+    const dx = prim.pos.x - h.pos.x, dz = prim.pos.z - h.pos.z;
+    const ahead = (dx*(bx-h.pos.x) - dz*h.pos.z) / d;
+    if (ahead > .15 && dx*dx + dz*dz < 1.9**2) {
+      S.helpH = null;
+      return false;
+    }
+  }
+  return true;
 }
 // 弱側低位：進攻的五個人都拉在外線時，防守方每個人都跟著出去，禁區是空的——對方一切進來，籃下根本沒有人可以補。
 // 所以離球最遠的那個防守者（他防的人在弱側、隔著兩次傳球以上）先縮到禁區邊站著：站在禁區線外半步（不算防守三秒）、靠自己防的人那一側。

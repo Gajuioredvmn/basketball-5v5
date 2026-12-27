@@ -1,7 +1,13 @@
-"""Mirror a low, contested bounce pass. Measure both palm centre and skinned pads."""
+"""Measure the palms and skinned pads after a contested bounce pass.
+
+Set FRESH_120=1 to start the mirror drill at 120 Hz without the earlier
+games. This exercises a different approach and turn for the same roster.
+Set UPPER_CATCH=1 in a fresh process for chest passes and moving cuts.
+"""
 import asyncio
 import json
 import os
+from itertools import product
 from lob_roster import SWAP
 from passing import START, SETUP
 from play import G
@@ -59,30 +65,43 @@ async def main():
     async with G(port=8879,q='manual&fast&pr=.35&botinput&norender&seed=7',size=(844,390)) as g:
         assert (await g.ev(START))[0]=='live'
         await g.pg.wait_for_function('()=>__g.roster.flat().every(p=>!!p.A)', timeout=110000)
-        for hz in (30,60,120):
+        upper=os.environ.get('UPPER_CATCH')=='1'
+        rates=(120,) if os.environ.get('FRESH_120')=='1' else (30,60,120)
+        for hz in rates:
             rows=[]
-            for i in [4,0,1,2]+([3,*range(5,20)] if hz==30 else []):
+            slots=[4,0] if upper else [4,0,1,2]+([3,*range(5,20)] if hz==30 else [])
+            kinds=('chest','lead') if upper else ('passB',)
+            for i in slots:
                 model,_,_=await g.ev(SWAP,i)
                 try:
-                    for side in (1,-1):
+                    for kind,side in product(kinds,(1,-1)):
                         await g.ev("n=>{resetRandom(n);__g.newGame();__g.S.introT=99}",7+i)
                         drill=SETUP.replace('const s=S.attack[0];',f'const s={side};S.attack=[s,-s];')
                         drill=drill.replace('s*4.4,-2.6','s*4.4,-2.6*s').replace('h.pos.z+.2','h.pos.z+.2*s')
-                        await g.ev(drill,'passB')
+                        await g.ev(drill,kind)
                         r=await g.ev(TRACE,[hz,7+i])
-                        assert r['model']==model and r['kind']=='passB' and r['bounced'],r
+                        assert r['model']==model and r['kind']==('passC' if kind=='chest' else kind),r
+                        assert bool(r['bounced'])==(kind=='passB'),r
                         print(json.dumps(dict(r,hz=hz,side=side,i=i)),flush=True)
                         rows.append(r)
                 finally:
                     await g.ev(SWAP,i)
-            held=[r for r in rows if r['palm']]
-            # A missed pass is not a handoff. Keep misses visible, so
-            # deferring a catch cannot make its high-distance frames vanish.
-            assert len(held)>=len(rows)*.6 and all(r['palm'] or r['loose'] for r in rows),rows
-            for r in held:
+            # Each drill starts with a clear lane and an intended
+            # receiver. Dropping a hard catch must not hide its measurements.
+            missed=[r for r in rows if r['got']<0 or r['loose'] or not r['palm']]
+            assert not missed, missed
+            for r in rows:
                 assert len(r['palm'])==hz//10 and r['palm'][0]<=170,r
-                assert max(r['pad'][1:])<=30 and min(r['pad'][1:])>=-60,r
-            if hz==30:
+                if upper:
+                    # Chest and lead passes formerly buried fingers 74–75 mm deep.
+                    assert min(r['pad'])>=-55 and max(r['pad'])<=25,r
+                else:
+                    assert max(r['pad'])<=30 and min(r['pad'])>=-50,r
+            if hz==30 and not upper:
+                # A palm inside the catch radius can still leave daylight at
+                # the surface. Include the first contact on both sides.
+                assert all(max(r['pad'])<=10 for r in rows), [r for r in rows if max(r['pad'])>10]
+                assert all(max(r['palm'])<=180 for r in rows), [r for r in rows if max(r['palm'])>180]
                 # Original two low, one-hand traps: palm peaks 198 and 221 mm.
                 # Check the contact frame as well as the supporting hand after it.
                 # q7 and q4 coming off the bench (roster slots 8 and 16)
@@ -90,8 +109,8 @@ async def main():
                 for index in (3,6,16,32):
                     r=rows[index]
                     assert r['palm'] and max(r['palm'])<=175 and max(r['pad'][1:])<=10,r
-            print(hz,'Hz',len(held),'caught, peak palm / positive gap after handoff (mm)',
-                  max(max(r['palm']) for r in held),max(max(r['pad'][1:]) for r in held))
+            print(hz,'Hz',len(rows),'caught, peak palm / positive gap after handoff (mm)',
+                  max(max(r['palm']) for r in rows),max(max(r['pad'][1:]) for r in rows))
         assert not g.err,g.err
 
 
