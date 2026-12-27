@@ -3318,6 +3318,15 @@ function swayKit(p, dt) {
   h.w = lerp(h.w, lag((q.r - r)*.006/dt - twist, .014), w);
   q.l = l; q.r = r; q.y = P[1]; q.x = lerp(q.x, p.vel.x, w); q.z = lerp(q.z, p.vel.z, w);
 }
+// Replay writes historical values into the same uniforms. Restore the
+// athlete's own clock together with the wetness when live poses resume.
+function syncSweat(A) {
+  const r=A.an.reaction, skin=A.body.mat.userData.u;
+  skin.uSweat.value=r ? r.feel.wet : 0;
+  skin.uSweatTime.value=r ? r.time+r.phase : 0;
+  if(r)skin.uClothWet.value.fromArray(r.feel.cloth);
+  else skin.uClothWet.value.set(0,0,0,0);
+}
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   const r=A.an.reaction;
   if(r){
@@ -3325,7 +3334,7 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
     const mark=S.phase==='live' && ball.holder?.team===opposite && p.onCourt
       ? teams[opposite][dmapOf(p.team)?.[p.idx]??p.idx] : null;
     r.step(p,dt,S.phase,ball,mark,S.quarter);
-    A.body.mat.userData.u.uSweat.value=r.feel.wet;
+    syncSweat(A);
   }
   // Spot the landing as the player unwinds from a one-handed hang.
   A.dunkPose=p.dunk;
@@ -4278,11 +4287,15 @@ function recordFrame(dt) {
     f.e=new Float32Array(cap*24);
     f.kit=new Float32Array(cap*5);
     f.sweat=new Float32Array(cap);
+    f.sweatTime=new Float32Array(cap);
+    f.clothWet=new Float32Array(4*cap);
   }
   f.L=L;f.dt=t;
   for(let i=0;i<count;i++){
     const p=L[i],body=p.A.body,u=body.mat.userData.u,o=i*5;
     f.sweat[i]=u.uSweat?.value||0;
+    f.sweatTime[i]=u.uSweatTime?.value||0;
+    u.uClothWet.value.toArray(f.clothWet,4*i);
     u.uSway.value.toArray(f.kit,o);
     f.kit[o+3]=u.uHem.value.z;f.kit[o+4]=u.uHem.value.w;
     const E=p.face?.E;
@@ -4314,11 +4327,16 @@ function replayCam(R) {
 function tooClose(p) { if (S.replay && S.replay.who === p) return false; const b = p.A.body, o = tooClose.o || (tooClose.o = [0, 0, 0]), c = camera.position; bonePt(b.sk.data, BN.Head * 16, b.c.jp, BN.Head, o); return Math.hypot(o[0] - c.x, o[1] - c.y, o[2] - c.z) < 1.9; }
 function applyFrame(t) { const R = S.replay, F = R.F; let i = 0; while (i < F.length - 2 && F[i + 1].t <= t) i++; const a = F[i], b = F[i + 1], u = clamp((t - a.t) / Math.max(1e-3, b.t - a.t), 0, 1); a.L.forEach((p, k) => { const D_ = p.A.body.sk.data, o = k * RBN, A = a.m, B = b.m; for (let j = 0; j < RBN; j++) D_[j] = A[o + j] + (B[o + j] - A[o + j]) * u; p.A.body.sk.boneTexture.needsUpdate = true; const cloth = p.A.body.mat.userData.u, j = k*5;
     if(cloth.uSweat && a.sweat)cloth.uSweat.value=lerp(a.sweat[k],b.sweat[k],u);
+    if(cloth.uSweatTime && a.sweatTime)cloth.uSweatTime.value=lerp(a.sweatTime[k],b.sweatTime[k],u);
+    const w=4*k;
+    cloth.uClothWet.value.set(lerp(a.clothWet[w],b.clothWet[w],u),
+      lerp(a.clothWet[w+1],b.clothWet[w+1],u),lerp(a.clothWet[w+2],b.clothWet[w+2],u),
+      lerp(a.clothWet[w+3],b.clothWet[w+3],u));
     cloth.uSway.value.set(lerp(a.kit[j], b.kit[j], u), lerp(a.kit[j+1], b.kit[j+1], u), lerp(a.kit[j+2], b.kit[j+2], u));
     cloth.uHem.value.z = lerp(a.kit[j+3], b.kit[j+3], u); cloth.uHem.value.w = lerp(a.kit[j+4], b.kit[j+4], u);
     const E = p.face && p.face.E; if (E && a.e) for (let q = 0; q < 6; q++) { const o2 = k * 24 + q * 4; E[q].set(lerp(a.e[o2], b.e[o2], u), lerp(a.e[o2 + 1], b.e[o2 + 1], u), lerp(a.e[o2 + 2], b.e[o2 + 2], u), q === 5 ? 1 : lerp(a.e[o2 + 3], b.e[o2 + 3], u)); } }); replayPoint(ball.pos,a.b,b.b,u,b.hit); ballMesh.quaternion.fromArray(a.q).slerp(replaySpin.fromArray(b.q),u); if (a.sq && b.sq) for (let i = 0; i < 9; i++) BSH.d[i] = lerp(a.sq[i], b.sq[i], u); }
 function updateReplay(dt) { const R = S.replay, slow = R.t > R.T - 2.3 && R.t < R.T - 0.4 ? 0.36 : 0.8; R.t += dt * slow; applyFrame(Math.min(R.t, R.T)); if (R.t >= R.T) finishReplay(); }
-function finishReplay() { const R = S.replay; S.replay = null; ball.pos.copy(R.saved); BSH.d.set([1, 1, 1, 0, 0, 0, 0, 0, 0]); BSH.k = BSH.kv = 0; BSH.ct = 9; for (const p of [...players, ...refs]) if (p.A && p.A.body._keep) { if(p.A.an.reaction)p.A.body.mat.userData.u.uSweat.value=p.A.an.reaction.feel.wet; p.A.body.sk.data.set(p.A.body._keep); p.A.body.sk.boneTexture.needsUpdate = true; } S.phase = 'dead'; S.timer = 0.01; S.afterReplay = true; CAM.cut = true; }
+function finishReplay() { const R = S.replay; S.replay = null; ball.pos.copy(R.saved); BSH.d.set([1, 1, 1, 0, 0, 0, 0, 0, 0]); BSH.k = BSH.kv = 0; BSH.ct = 9; for (const p of [...players, ...refs]) if (p.A && p.A.body._keep) { if(p.A.an.reaction)syncSweat(p.A); p.A.body.sk.data.set(p.A.body._keep); p.A.body.sk.boneTexture.needsUpdate = true; } S.phase = 'dead'; S.timer = 0.01; S.afterReplay = true; CAM.cut = true; }
 function skipCinematic() { if (S.phase === 'replay') finishReplay(); else if (S.phase === 'intro') S.introT = 99; }
 
 // ================= 賽前介紹 =================
@@ -4707,6 +4725,7 @@ function buildRacks() {
 }
 function soloSetup(p) {
   p.A.an.reaction?.reset();
+  syncSweat(p.A);
   S.goal = null;
   for (const q of [...roster[0], ...roster[1]]) { q.hidden = q !== p; q.onCourt = q === p; q.walkTo = null; q.action = null; q.post = null; q.oop = null; q.queue = null; if (q.A) { if (q.A.an.act) q.A.an.endAct(); q.A.drop(); q.A.an.pin = null; q.amb = null; q.A.an.hipY = 0; } } for (const s of staff) s.hidden = true;
   p.dunk = p.unhook = p.A.an.pinFn = p.A.hook = p.A.rim = p.A.fix = null;
@@ -4896,7 +4915,7 @@ function newGame() {
   for(const squad of roster)for(const p of squad){
     p.A?.an.reaction?.reset();
     p.blh=p.blq=p.blOn=p.lookQ=p.emo=p.chat=null;
-    if(p.A)p.A.body.mat.userData.u.uSweat.value=0;
+    if(p.A)syncSweat(p.A);
   }
   endLobBreak();
   exitSolo(); S.attack = [1, -1]; S.score = [0, 0]; S.quarter = 1; S.clock = S.qlen; S.shotClock = 24; S.pendingEnd = false; S.pendingFT = null; S.ft = null; S.ib = null; S.replay = null;

@@ -36,7 +36,8 @@ vec3 faceMove(vec3 p) {
   return p + o;
 }`;
 export const FACE_FRAG = `
-uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
+uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;
+float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
 // 取樣前：眼神（把眼睛裡的貼圖往看的方向推）
 export const FACE_UV = `
   vec2 fUv = vMapUv; float fLid = 0., fLash = 0., fEye = 0.; bool fOn = uE[5].w > .5 && vBP.y > uF[0].x && vBP.z > .02; float fs = uF[0].y;
@@ -50,18 +51,25 @@ export const FACE_UV = `
   vec4 sampledDiffuseColor = texture2D(map, fUv); diffuseColor *= sampledDiffuseColor;`;
 // 上色後：眼皮、睫毛、口腔、牙齒、舌頭、皺紋
 export const FACE_PAINT = `
-  #ifdef ATELIER
-  // Grafted heads use their original atlas and landmark space. Filter the
-  // close-up shading out before the arena camera can resolve individual texels.
+  #if defined(ATELIER) || defined(PRESENTER)
+  // Use the undeformed landmarks for both the studio and the court. Fade out
+  // the smallest forms before an arena camera can resolve individual texels.
   vec2 du=dFdx(fUv), dv=dFdy(fUv);
-  float mm=max(footprint.x,footprint.y)/fs;
-  if (fOn && vCl<.12 && mm<.0048 && uInk<.5) {
+  #ifdef ATELIER
+    float mm=max(footprint.x,footprint.y)/fs;
+    float faceMask=vCl<.12 ? 1.-vJoin : 0.;
+  #else
+    vec2 span=fwidth(vBP.xy);
+    float mm=max(span.x,span.y)/fs;
+    float faceMask=1.-clo;
+  #endif
+  if (fOn && faceMask>.001 && mm<.0048 && uInk<.5) {
     vec2 p=vBP.xy;
-    float closeUp=(1.-smoothstep(.0012,.0048,mm))*smoothstep(.024,.069,vBP.z/fs)*(1.-vJoin);
+    float closeUp=(1.-smoothstep(.0012,.0048,mm))*smoothstep(.024,.069,vBP.z/fs)*faceMask*(1.-scalp);
     vec3 coarse=textureGrad(map,fUv,du*5.0,dv*5.0).rgb;
     vec3 albedo=diffuseColor.rgb;
     vec3 relief=clamp(albedo-coarse,-.28*albedo,.23*albedo);
-    albedo+=.60*relief;
+    albedo+=.81*relief;
     float skin=smoothstep(.055,.20,albedo.r)*(1.-fEye);
     vec2 cheek=(vec2(abs(p.x-uF[4].x),p.y)-uF[9].xy)/(fs*vec2(.024,.019));
     vec2 nose=(p-vec2(uF[4].x,uF[8].z))/(fs*vec2(.013,.023));
@@ -77,6 +85,26 @@ export const FACE_PAINT = `
     bool leftEye=p.x>.5*(uF[1].x+uF[2].x);
     vec4 eye=leftEye?uF[1]:uF[2];
     vec2 local=(p-eye.xy)/fs;
+    // Soft occlusion behind the brow, at the alae and below the lip.
+    // Heights stay in the bind pose, including when speaking or blinking.
+    float xx=abs(p.x-uF[4].x)/fs;
+    float wing=uF[8].x/fs, above=(p.y-uF[8].z)/fs;
+    float socket=faceFalloff((local-vec2(0.,.005))/vec2(.021,.012));
+    float ridge=faceFalloff((local-vec2(.0,.018))/vec2(.025,.006));
+    float orbit=faceFalloff((local-vec2(.0,-.014))/vec2(.020,.008));
+    float bridge=faceFalloff(vec2(xx/.007,(above-.021)/.027));
+    float side=faceFalloff(vec2((xx-.61*wing)/.0065,(above-.022)/.022));
+    float ala=faceFalloff(vec2((xx-.84*wing)/.0058,(above-.003)/.007));
+    float base=faceFalloff(vec2(xx/wing,(above+.003)/.0048));
+    float lipU=xx*fs/uF[4].z;
+    float lipV=(p.y-uF[4].y-uF[4].w*lipU*lipU-uF[5].w*(p.x-uF[4].x))/fs;
+    float lower=faceFalloff(vec2(lipU/.64,(lipV+.64*uF[5].y/fs)/.0026));
+    float hollow=faceFalloff(vec2(lipU/.67,(lipV+uF[5].y/fs+.004)/.0048));
+    float cupid=faceFalloff(vec2(lipU/.77,(lipV-.51*uF[5].x/fs)/.004));
+    float shape=.094*ridge-.245*socket+.092*orbit+.18*bridge-.161*side
+               -.198*ala-.232*base+.106*flush+.106*lower-.175*hollow-.129*cupid;
+    albedo*=1.+skin*(shape+vec3(.041,-.048,-.026)*(cupid+lower));
+    gloss-=skin*(.094*bridge+.062*orbit+.132*lower);
     float x=local.x*fs/eye.z;
     if (abs(x)<1.15 && abs(local.y)<.012) {
       vec2 lid=(leftEye?uF[3].xy:uF[3].zw)/fs;
