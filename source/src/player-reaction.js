@@ -43,6 +43,7 @@ export class PlayerReaction {
     this.joy=this.regret=this.surprise=0;
     this.playTime=this.playLife=this.valence=this.startle=0;
     this.acknowledge=null;
+    this.exchange=null;
   }
   // A quick recognition, then a longer response. A second play can
   // interrupt one in progress without snapping back through a neutral face.
@@ -330,7 +331,7 @@ export class PlayerReaction {
       // Acknowledge the shooter or the passer just after a score.
       // Explicit conversation partners and active play retain their gaze.
       const mate=this.acknowledge;
-      if(mate && phase==='dead' && this.joy>.01 && this.freePose && !p.chat && !p.lookQ){
+      if(mate && !this.exchange && phase==='dead' && this.joy>.01 && this.freePose && !p.chat && !p.lookQ){
         const dx=mate.pos.x-p.pos.x,dz=mate.pos.z-p.pos.z;
         const front=dx*Math.sin(an.root.yaw)+dz*Math.cos(an.root.yaw);
         if(front>.2 && dx*dx+dz*dz<81){

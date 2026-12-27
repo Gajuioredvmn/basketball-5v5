@@ -72,7 +72,7 @@ function langEvent(k, p, o = {}) {
     const mate=o.asst || near(p,teams[p.team],2.2)[0];
     if(mate && mate!==p && mate.A){
       const dist=hyp(p.pos.x-mate.pos.x,p.pos.z-mate.pos.z);
-      if(o.asst && dist<9){
+      if(o.asst && dist<9 && !o.exchange){
         p.lookQ={q:mate,t:.9};
         mate.lookQ={q:p,t:.78};
         blSoon(p,WL('gPass'),.16,{move:1,any:1,to:mate});
@@ -194,6 +194,7 @@ function bodyLang(dt) {
   for (const p of players) {
     if (!p.A) continue; const an = p.A.an, on = p.blOn, u = isUser(p), free = blFree(p);
     if (on) { const cur = on.full ? an.act : an.ov; if (cur !== on.O) p.blOn = null; else if (on.full) { const go = ph === 'live' || ph === 'inbound' && (S.ib && (p === S.ib.thrower || p === S.ib.receiver) || S.ib && S.ib.step === 'passed') || free <= 0 || u && inp.mag > 0.12 || p.pairing || p.ftSpot && hyp(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) > 1.1; if (go) { an.hl = 0.12; an.endAct(); p.blOn = null; } } else if (!on.k && (ball.holder === p || ball.state === 'pass' && ball.pass && ball.pass.to === p || p.guard && ph === 'live' && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 4 || ball.state === 'loose' && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 3.5 || p.boxing || p.screening)) an.ov.out = true; else if (on.k && (ball.holder !== p || !p.drib || p.action || p.mv || nearestOpp(p)[1] < 1.5)) an.ov.out = true; }
+    if(an.reaction?.exchange)exchangeStep(p,S,ball,dt,u && (inp.mag>.1 || inp.b1Down || inp.b2Down || inp.b4Down));
     if(responseStep(p,dt,free))continue;
     const feel=an.reaction?.feel;
     if(feel?.apology){

@@ -15,6 +15,8 @@ SHOT = r"""([side,hz,make,tie])=>{
  for(const [j,q] of off.entries())if(q!==p)at(q,1.5+j,-4+j*2);
  for(const [j,q] of def.entries())at(q,10+j,-5+j*2.2);
  g.giveBall(p,'pass');p.forceMake=make;
+ const bench=t=>g.roster[t].filter(q=>q.A && !q.onCourt && !q.hidden);
+ const up=q=>q.amb==='bUpA'||q.amb==='bUp3';
  let signals=[],last=g.sfx.buzzer;
  g.sfx.buzzer=()=>signals.push([S.clock,b.state,S.score[1]]);
  g.CAM.cut=true;g.updateCamera(dt);g.startShot(p,'jump');
@@ -30,6 +32,7 @@ SHOT = r"""([side,hz,make,tie])=>{
     if(signals.length!==1 || el('lastShot').hidden || !el('scoreMoment').hidden || el('stakes').textContent!=='' ||
        S.score[1]!==70 || el('clk').textContent!=='0.0' ||
        !g.stage.hoops.every(h=>h.last==='|0.0|2'))throw Error('pending '+JSON.stringify([signals,S.clock,g.stage.hoops[0].last,S.score]));
+    if(bench(0).some(up) || bench(1).some(up))throw Error('early bench celebration');
     held=true;
   }
   if(S.score[1]!==70 && !resolved){
@@ -48,6 +51,9 @@ SHOT = r"""([side,hz,make,tie])=>{
     if(S.goal.team!==p.team || S.goal.slot!==p.idx || running.length ||
        !frame.every(v=>Math.abs(v.x)<.94 && Math.abs(v.y)<.94 && Math.abs(v.z)<1))
        throw Error('wrap '+JSON.stringify([frame,running.map(q=>q.name),S.goal]));
+    const seats=bench(1);
+    if(seats.length!==5 || seats.filter(up).length!==2 || bench(0).some(up))
+      throw Error('bench '+JSON.stringify([seats.map(q=>q.amb),bench(0).map(q=>q.amb)]));
     framed=true;
   }
   if(!clockSeen && fired && S.clock>0 && S.clock<.06)clockSeen=true;

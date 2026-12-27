@@ -1,3 +1,5 @@
+import {sellCut} from './cut-read.js';
+import {leanPost} from './post-contact.js';
 import {applyReactionGesture} from './reaction-gesture.js';
 // Gesture indices are stable across teams and devices. The five accents
 // affect the path of the trunk and both shoulders, not the playback speed.
@@ -117,12 +119,21 @@ function stance(anim,r,dt,speed){
 // and the free arm in a carry continue to use the normal IK constraints.
 export function articulate(anim,dt){
   if(!anim.b.c.build?.parts)return;
+  if(anim.cutRead || anim.act?.cut)sellCut(anim,bend);
+  if(anim.postPose || anim.postLean)leanPost(anim,dt,bend);
   const L=anim.b.L,o=anim.ov,v=o?.variant;
   const t=anim.handClock=(anim.handClock||0)+dt;
   const seed=anim.handSeed ??= [...anim.b.c.name].reduce((a,c)=>(a*31+c.charCodeAt(0))%97,1)*.73;
   const r=anim.reaction;
   const speed=anim.sim && !v && (!anim.act || anim.act.amb) ? len2(anim.sim.vx,anim.sim.vz) : 0;
   let a=r && stance(anim,r,dt,speed);
+  // Shared by authored responses and the ordinary recovery stride.
+  const reply=r?.exchange;
+  if(reply?.focus && !anim.act && !anim.pin && !anim.fall && !anim.bq){
+    bend(L,2,0,.42*reply.yaw,0);
+    bend(L,3,-.45*reply.lift,.58*reply.yaw,0);
+    bend(L,4,reply.pitch,.5*reply.yaw,0);
+  }
   if(o?.response)return applyReactionGesture(anim,dt,speed);
   let mix=1;
   if(v && !o.out && o.w<1 && r?.stance?.outgoing===v && !anim.act && !anim.pin && !anim.fall && !anim.bq){

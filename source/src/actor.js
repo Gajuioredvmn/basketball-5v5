@@ -132,7 +132,9 @@ export class Actor {
     this.fp[0] = this.fp[1] = null; this.gr ??= [0,0]; this.gr[0] = this.gr[1] = 0; this.poleRaw();
     const w6a = this.last[0][6], w6b = this.last[1][6], w7a = this.last[0][7], w7b = this.last[1][7]; this.last[0][6] = this.last[1][6] = 0; this.last[0][7] = this.last[1][7] = 0; if (this.snapT > 0) this.snapT -= dt; this.gn[0] = this.gn[1] = 0; this.dt_ = dt; this.fr_ = fresh; this.hf[0] = this.hf[1] = 0;
     this.receiveT = !fresh && bl.on && (bl.m === 'hold' || bl.m === 'drib') ? Math.max(0, (this.receiveT || 0) - dt) : 0; if (bl.on) { this.inCarry = true; this.carry(dt); this.inCarry = false;
-      if (!fresh && !this.noCS) { for (let h = 0; h < 2; h++) { if ((h ? w6b : w6a) > .5 && this.last[h][6] < .05 && !this.hf[h] && !this.reach[h] && this.rw[h] < .3) { this.letGo(h, .06); } } } } { const g = this.gw, n = this.gn; for (let h = 0; h < 2; h++) g[h] = fresh ? n[h] && 1 : Math.max(n[h], g[h] - dt * 9); } if (!this.noCS) this.relFade(dt); this.reachArms(dt); if (this.fold || this.fw > .02) this.foldArms(dt); counterSwing(this,dt); this.avoidArms(dt); this.selfClear(dt); if (!this.noPL) this.poleLimit(dt, fresh || !!this.fold || this.fw > .02); this.armClear(dt); if (!window.NOJT) this.armBack();
+      if (!fresh && !this.noCS) { for (let h = 0; h < 2; h++) { if ((h ? w6b : w6a) > .5 && this.last[h][6] < .05 && !this.hf[h] && !this.reach[h] && this.rw[h] < .3) { this.letGo(h, .06); } } } } { const g = this.gw, n = this.gn; for (let h = 0; h < 2; h++) g[h] = fresh ? n[h] && 1 : Math.max(n[h], g[h] - dt * 9); } if (!this.noCS) this.relFade(dt); this.reachArms(dt);
+    if(!bl.on)(an.ov?.stroke || an.act?.stroke)?.follow(this,dt);
+    if (this.fold || this.fw > .02) this.foldArms(dt); counterSwing(this,dt); this.avoidArms(dt); this.selfClear(dt); if (!this.noPL) this.poleLimit(dt, fresh || !!this.fold || this.fw > .02); this.armClear(dt); if (!window.NOJT) this.armBack();
     // 接球時，先解手掌和球的碰撞再限速，避免最後一次 IK 把手肘甩到另一側。
     if (this.receiveT && !window.NOBC) this.ballClear();
     this.limitArms(dt, fresh); if (this.rim) this.rimClear(); for (let h = 0; h < 2; h++) { const W = this.wl; limitWrist(b.D, h, W ? W[0] : WL[0], W ? W[1] : WL[1]); } if (bl.on && !window.NOBC) { this.ballFollow(dt); if (!this.receiveT) this.ballClear(); } for(let h=0;h<2;h++)shapeHand(this,h,dt); this.fingers(dt); this.handRec(); b.rhythmEnd();
@@ -143,7 +145,14 @@ export class Actor {
     if (bl.on && this.fix && this.rim && this.fixU>.32 && !window.NOBC) this.closeDunkGrip();
     if(!this.rim && !finish)this.steadyArms(dt,null,0,deferSkin);
     if (bl.on && bl.fly && bl.m==='drib' && b.c.build?.parts && !window.NOBC)this.clearDribble();
-    if (bl.on && !bl.fly && !this.fix && !this.rim && (bl.m !== 'path' || an.act?.scoop) && !window.NOBC) this.contactBall();
+    if(bl.on && !bl.fly && !this.fix && !this.rim && !window.NOBC){
+      const rear=an.act?.rearHand,stroke=an.ov?.stroke || an.act?.stroke;
+      if(bl.m==='path' && (rear!=null || stroke)){
+        const u=rear!=null ? (an.f-an.act.from)/12 : stroke.u;
+        if(u>.39)this.closePass(rear??stroke.hand,smooth(.39,.83,u));
+      }
+      if(bl.m!=='path' || an.act?.scoop || rear!=null || stroke)this.contactBall();
+    }
     // Where the ball ended up beside the chest, for the next tick.
     if(bl.on){
       const q=this.ballSeen ||= [0,0,0],P=b.P;
@@ -646,6 +655,27 @@ export class Actor {
   clearDribble(){
     const p=this._cp ||= [0,0,0];
     for(let h=0;h<2;h++)this.clearFreeHand(h,p);
+  }
+  // In a rear pass the wrist limit can leave a gap around the trailing
+  // hip. Close it with the elbow, keeping the planned ball arc and the
+  // free hand independent. The ordinary surface test handles compression.
+  closePass(hand,weight){
+    const {body,bl}=this,P=body.P,V=this._cp??=[0,0,0];
+    let changed=false;
+    for(let h=0;h<2;h++){
+      if(hand>=0 && hand!==h)continue;
+      const w=(h?B.RHand:B.LHand)*3;
+      for(let i=0;i<3;i++){
+        this.palm(h,V);
+        const x=bl.x-V[0],y=bl.y-V[1],z=bl.z-V[2],d=len3(x,y,z);
+        if(d<BR+.018 || d>.58)break;
+        const k=weight*Math.min(.095,d-BR-.011)/d;
+        this.armIK(h,P[w]+x*k,P[w+1]+y*k,P[w+2]+z*k,1,0,.995);
+        limitWrist(body.D,h,WL[0],WL[1]);
+        changed=true;
+      }
+    }
+    if(changed)body.skin();
   }
   contactBall() {
     const {body,bl,S}=this, P=body.P;

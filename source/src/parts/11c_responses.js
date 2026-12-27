@@ -1,5 +1,6 @@
 // Shared with the film room. No control, locomotion, referee or score writes.
 import {Rally, responseCards} from './response-book.js';
+import {planExchange,exchangeStep} from './score-exchange.js';
 const rally=new Rally();
 const reactionsOf=p=>p?.A?.an?.reaction?.feel?.responses;
 function performResponse(p,card){
@@ -36,16 +37,22 @@ function onCourtEvent(k,p,o){
     for(const q of players){
       const state=reactionsOf(q);
       if(state)state.pending=null;
+      if(q.A?.an.reaction)q.A.an.reaction.exchange=null;
     }
     const strength=rally.score(t,k==='ft'?1:o.three?3:2,S.quarter,now,S,o.shot);
+    if(o.short)return;
     if(strength>0)sfx.runLift(strength*(t===0?1:.68),rally.moment,S);
-    if(k==='score')cueResponse(p,'finish',.10,o.asst,3,o.three);
-    if(o.asst)cueResponse(o.asst,'assist',.20,p,2);
+    if(k==='score'){
+      const e=o.exchange=planExchange(p,teams[t],o,now,!!rally.moment?.clutch);
+      cueResponse(p,'finish',e?.delay??.10,e?.partner,3,o.three);
+      if(e)cueResponse(e.partner,e.assisted?'assist':'rally',e.reply,p,2);
+      else if(o.asst)cueResponse(o.asst,'assist',.20,null,2);
+    }
     // Stagger the responders, leaving the shooter and passer their own beat.
     let lead=null,weight=-1;
     if(strength>.29)for(const q of teams[t]){
       const a=reactionsOf(q)?.profile;
-      if(!a||q===p||q===o.asst||q.hidden||q.fallen)continue;
+      if(!a||q===p||q===o.asst||q===o.exchange?.partner||q.hidden||q.fallen)continue;
       const w=.57*a.empathy+.43*a.fire+.24*Math.sin(a.actor+rally.points);
       if(w>weight){weight=w;lead=q}
     }
@@ -126,7 +133,15 @@ function responseStep(p,dt,free){
     r.pending=null;
     return false;
   }
-  const card=r.choose(cue.key,c=>{
+  const exchange=an.reaction.exchange?.event;
+  // An ordinary assisted basket gets a direct thank-you. Save a big
+  // scorer's signature for the finish, and let the passer answer it.
+  const thank=exchange?.assisted && cue.key==='finish' && !cue.three &&
+    !exchange.clutch && !S.next?.ft && !p.unhook;
+  const card=r.choose(thank?'assist':cue.key,c=>{
+    if(thank)return c.clip==='gPass' || c.clip==='gThumb' || c.clip==='wChest';
+    if(exchange && cue.key==='assist')return c.clip==='gClap' || c.clip==='gClap2' ||
+      c.clip==='wHi' || c.clip==='dUp' || c.clip==='wClasp';
     if(c.clip==='gThree2')return cue.three;
     if(c.clip==='gAnd1')return !!S.next?.ft || !!S.ft;
     if(c.clip==='gMadClap'||c.clip==='aInsist'||c.clip==='aThrow')return !!cue.to || r.heat>.65;
@@ -135,7 +150,7 @@ function responseStep(p,dt,free){
   if(!performResponse(p,card))return false;
   if(cue.key==='finish' && p.emo?.kind==='sig')r.signatureNext=true;
   if(cue.key==='finish'||cue.key==='assist'||cue.key==='rally')p.emo=null;
-  if(cue.to && cue.to!==p)p.lookQ={q:cue.to,t:1.12,response:true};
+  if(!exchange && cue.to && cue.to!==p)p.lookQ={q:cue.to,t:1.12,response:true};
   // Expire the generic event gesture replaced by this more specific cue.
   // Explicit pass acknowledgements and pair cues keep their own targets.
   if(p.blq)p.blq=p.blq.filter(e=>e.o.to||e.o.keep);

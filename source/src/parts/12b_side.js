@@ -10,7 +10,7 @@ const HANDS = { rFoul: [0, 'fist'], rThree: ['open', 'open'], rTwo: [0, 'point']
 const FOLDS = { cArms: 1, bBack: 1 };
 function amb(p, name, o = {}) {
   const an = p.A.an; if (!name) p.A.seat = null; if (!name || !db.by[name]) { p.A.fold = null; if (p.amb) { p.amb = null; if (an.act) an.endAct(); an.hipY = 0; an.hl = 0.1; if (p.kind !== 'dancer') p.A.hands = null; } return; }
-  if (p.amb !== name || !an.act) { const first = p.amb !== name, c = db.by[name], r = first && !o.from0 ? Math.floor(rand(0, Math.max(1, c.l * 0.7))) : o.start || 0; p.amb = name; an.hl = o.hl || 0.12; an.play(name, { from: r, to: o.to, rate: (o.rate || 1) * (o.sync ? 1 : rand(0.95, 1.05)), key: o.tgt ? c.l - 6 : null, tgt: o.tgt, gain: 1.2, mir: o.mir, hold: o.hold }); an.act.amb = true; if (name === 'bChin2' || name === 'bHide') an.act.flat = true; if (o.tgt) an.act.key = c.s + c.l - 6; p.cel = c.j && (c.j.hd || c.j.lk != null) ? { O: an.act, H: (c.j.h || ['relax', 'relax']).map(handSeq), mir: !!o.mir, J: c.j, s: c.s, full: 1 } : null; if (c.j && c.j.fx && p.face) emo(p, pick(c.j.fx), Math.min(3, c.l / 30), 1, 0.1); if (p.kind !== 'dancer') { const h = HANDS[name] || (c.j && c.j.h); p.A.hands = h && !(p.model === 'co1' && h.some(x => x === 'fist' || x === 'point')) ? (o.mir ? [h[1], h[0]] : h) : null; } }
+  if (p.amb !== name || !an.act) { const first = p.amb !== name, c = db.by[name], r = first && !o.from0 ? Math.floor(rand(0, Math.max(1, c.l * 0.7))) : o.start || 0; p.amb = name; an.hl = o.hl || 0.12; an.play(name, { from: r, to: o.to, rate: (o.rate || 1) * (o.sync ? 1 : rand(0.95, 1.05)), key: o.tgt ? c.l - 6 : null, tgt: o.tgt, gain: 1.2, mir: o.mir, hold: o.hold }); an.act.amb = true; if (name === 'bChin2' || name === 'bHide') an.act.flat = true; if (o.tgt) an.act.key = c.s + c.l - 6; p.cel = c.j && (c.j.hd || c.j.lk != null) ? { O: an.act, H: (c.j.h || ['relax', 'relax']).map(handSeq), mir: !!o.mir, J: c.j, s: c.s, full: 1 } : null; if (!o.bench && c.j && c.j.fx && p.face) emo(p, pick(c.j.fx), Math.min(3, c.l / 30), 1, 0.1); if (p.kind !== 'dancer') { const h = HANDS[name] || (c.j && c.j.h); p.A.hands = h && !(p.model === 'co1' && h.some(x => x === 'fist' || x === 'point')) ? (o.mir ? [h[1], h[0]] : h) : null; } }
   p.A.fold = FOLDS[name] ? (p.foldS ||= { s: Math.random() < .5 }) : null; an.hipY = o.hipY || 0;
 }
 const ambOn = p => !!(p.amb && p.A.an.act && p.A.an.act.amb), seq = (p, name, o) => { p.amb = null; amb(p, name, { from0: true, hl: 0.2, ...o }); };
@@ -64,19 +64,55 @@ const SEAT_H = 0.46, SITS = [['bLean', 5], ['bBack', 3], ['bTalk', 2], ['bClap',
 const seatOpt = (p, n, c) => ({ hipY: SEAT_H + 0.155 - (db.by[n].sit || 0.56) * p.A.k, tgt: { x: c.x, z: c.z + (n === 'bBack' || n === 'bDrink' ? 0.09 : 0.04), yaw: 0 }, hl: 0.24 });
 // 場邊的人幾格算一次：畫面裡 k 格一次、畫面外 6 格一次；回傳這一格要走幾格的時間（0＝這格不算）
 const beat = (p, n, k) => { const m = p.A.body.seen === false ? 6 : k; return n % m === 0 ? m : 0; };
+import {BenchWatch,benchCue} from './bench-reaction.js';
+const benchWatch=new BenchWatch();
 function updateBench(dt) {
+  const event=benchWatch.read(S,ball,rally);
+  const beatId=event ? (S.score[0]+S.score[1]+S.quarter)%5 : 0;
   S.benchT = (S.benchT || 0) + 1; for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => {
-    if (p.onCourt || p.hidden || !p.A) return; if (p.chair < 0) { const c = benchSeat(p); if (!p.walkTo) { setPos(p, c.x, c.z + 0.05, 0); p.A.an.fresh = true; } }
+    if(p.onCourt || p.hidden || !p.A || p.walkTo || p.chair<0 || S.phase==='timeout'){
+      if(p.react)p.react=null;
+      if(p.benchLook)p.benchLook=null;
+      if(p.onCourt || p.hidden || !p.A)return;
+    }
+    if (p.chair < 0) { const c = benchSeat(p); if (!p.walkTo) { setPos(p, c.x, c.z + 0.05, 0); p.A.an.fresh = true; } }
     if (S.phase === 'timeout') { const c = (t === 0 ? -1 : 1) * 6.4, a = i / 5 * Math.PI * 2 + 0.6; amb(p, null); walkTo(p, c + Math.cos(a) * 1.75, -(HZ + 0.7) + Math.sin(a) * 1.05, 2.2, Math.atan2(c - p.pos.x, -(HZ + 0.7) - p.pos.z)); p.A.look = null; p.react = null; p.walkTo = CHAIRS(t)[p.chair]; p.A.setMode('rest'); stepActor(p, dt); return; }
     const c = CHAIRS(t)[p.chair]; if (p.walkTo) { const d = hyp(p.walkTo.x - p.pos.x, p.walkTo.z + 0.42 - p.pos.z); if (d > 0.3) { amb(p, null); walkTo(p, p.walkTo.x, p.walkTo.z + 0.42, 1.9, 0, true); p.A.look = null; stepActor(p, dt); return; } p.walkTo = null; seq(p, 'bUp3', { ...seatOpt(p, 'bUp3', c), start: 112 }); }
-    if (p.react) { p.react.t -= dt; if (p.react.t <= 0) { const n = p.react.n;
-      if(p.react.cheer){
-        const r=reactionsOf(p),card=r?.choose('rally');
-        if(card && p.face?.respond(card,1.4,3))r.played(card,S.gameT);
+    if(event && (event.kind!=='recovery' || event.secured===t)){
+      const profile=reactionsOf(p)?.profile;
+      if(profile){
+        p.react=benchCue(event,profile,t,p.chair,beatId);
+        p.benchLook=null;
       }
-      p.react = null; seq(p, n, { ...seatOpt(p, n, c), hl: 0.16 }); } }
+    }
+    const cue=p.react;
+    if(cue && (cue.t-=dt)<=0){
+      p.react=null;
+      const r=reactionsOf(p);
+      if(cue.bench){
+        const card=cue.context && r?.choose(cue.context);
+        if(card && p.face?.respond(card,1.45,3))r.played(card,S.gameT);
+        else if(cue.face)p.face?.play(cue.face,1.23,3,.095);
+        if(cue.look)p.benchLook={to:cue.look,until:S.gameT+1.06};
+        // A standing player must finish the authored descent before a
+        // seated pose can take over. Never snap a rising hip to the seat.
+        if(!ambOn(p) || (p.amb!=='bUp3' && p.amb!=='bUpA')){
+          seq(p,cue.n,{...seatOpt(p,cue.n,c),hl:.17,bench:true,sync:true,
+            start:cue.start,to:cue.to,rate:cue.rate,mir:cue.mir});
+          if(!p.cel){p.A.hd=null;p.A.lkw=1}
+        }
+      }else{
+        const card=cue.cheer && r?.choose('rally');
+        if(card && p.face?.respond(card,1.4,3))r.played(card,S.gameT);
+        seq(p,cue.n,{...seatOpt(p,cue.n,c),hl:.16});
+      }
+    }
     if (!ambOn(p)) { const n = pickW(SITS, p.amb), first = !p.amb; seq(p, n, { ...seatOpt(p, n, c), start: first ? Math.floor(rand(0, db.by[n].l * 0.7)) : 0 }); if (first) p.A.an.fresh = true; }
-    p.A.look = p.amb === 'bTalk' || p.amb === 'bTowel' ? null : ball.pos; const up = p.amb === 'bUpA' || p.amb === 'bUp3'; p.A.seat = up ? null : (p.sitP ||= { z: 0, y: 0.95 }); p.sitP && (p.sitP.z = c.z - 0.185); const n = up && p.A.body.seen !== false ? 1 : beat(p, S.benchT + i + t * 5, 3); if (n) stepActor(p, dt * n);
+    const gaze=p.benchLook;
+    if(gaze && (S.gameT>=gaze.until || !gaze.to.onCourt || gaze.to.hidden || !gaze.to.A))p.benchLook=null;
+    p.A.look=p.benchLook ? headOf(gaze.to,p.benchPoint??=V3()) :
+      p.amb==='bTalk'||p.amb==='bTowel'||p.amb==='bHide'?null:ball.pos;
+    const up = p.amb === 'bUpA' || p.amb === 'bUp3'; p.A.seat = up ? null : (p.sitP ||= { z: 0, y: 0.95 }); p.sitP && (p.sitP.z = c.z - 0.185); const n = up && p.A.body.seen !== false ? 1 : beat(p, S.benchT + i + t * 5, 3); if (n) stepActor(p, dt * n);
   });
 }
 function benchReact(team, big) {

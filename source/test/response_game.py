@@ -53,9 +53,13 @@ CHECK = r"""()=>{
  check(g.rally.points===5 && document.getElementById('run0').textContent==='5–0','run');
  p.emo={kind:'sig',t:-.45}; S.gameT+=.25;g.bodyLang(dt);
  check(active(p)?.context==='finish' && active(a)?.context==='assist' && !p.emo,'basket');
+ const first=p.A.an.reaction.exchange,reply=a.A.an.reaction.exchange;
+ check(first?.mate===a && reply?.mate===p && first.delay<reply.delay,'assist partners');
+ check(p.face.scoreBeat?.role==='leader' && a.face.scoreBeat?.role==='partner','matching faces');
  g.faceEvent('ft',q,{team:1,made:false});check(g.rally.points===5,'miss counted');
  g.faceEvent('ft',q,{team:1,made:true});g.hud();
  check(g.rally.points===1&&g.rally.team===1&&!document.getElementById('run0').textContent,'reset');
+ check(!p.A.an.reaction.exchange && !a.A.an.reaction.exchange,'old partners');
  clear(p); S.phase='dead';
  check(g.performResponse(p,g.responseCards(p)[90]),'sweat');
  for(let i=0;i<75;i++)g.stepActor(p,dt);

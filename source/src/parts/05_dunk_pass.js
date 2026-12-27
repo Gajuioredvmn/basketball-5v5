@@ -89,6 +89,7 @@ function dunkFix(p, rim) {
     q[0] = lerp(q[0], rim.x + sideX * off, aim); q[2] = lerp(q[2], sideZ * off, aim); q[1] = lerp(q[1], RIM_H + 0.17, up) + h - 0.17; if (sl >= 1 && ball.holder === p) p.pathRel = true; if (u < .64 && u > 0) out(); }; }
 // ================= 傳球 =================
 function passTarget(p, dir) { let best = null, bs = 1e9; for (const t of teams[p.team]) { if (t === p) continue; const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = hyp(dx, dz); let s = d * 0.05; if (dir) { const a = Math.acos(clamp((dx * dir.x + dz * dir.z) / (d || 1), -1, 1)); s += a * 2.2; } if (s < bs) { bs = s; best = t; } } return best; }
+import {PassStroke,passHand,catchPoint} from './pass-motion.js';
 import {readLane,passStyle,bounceFlight} from './passing.js';
 
 // A deliberate lob call can start a cut. The AI still evaluates screens,
@@ -117,12 +118,14 @@ function requestPass(p,dir,onlyLob=false,buffered=false){
   if(!onlyLob)doPass(p,passTarget(p,dir));
 }
 function behindDelivery(p,side,release){
-  const a=p.A,mirror=side<0,hand=mirror?0:1;
+  const a=p.A,mirror=side<0,hand=mirror?0:1,live=S.phase==='live';
   const motion=act(p,'pass','pick2back_7',{from:52,mir:mirror,rate:1.08,keepBall:true,
     on:key=>{if(key==='deliver')release()}});
+  if(live)motion.rearHand=hand;
   motion.ev.deliver=motion.c.s+64;
   motion.to=motion.c.s+72;
-  const from=[a.bl.x,a.bl.y,a.bl.z];
+  const from=[a.bl.x,a.bl.y,a.bl.z],hip=a.body.P.slice(0,3);
+  const support={l:hand?0:1,r:hand?1:0,up:0,dir:[0,.34,0]};
   a.bl.m='path';a.bl.src='p';a.bl.ox=a.bl.oy=a.bl.oz=0;
   a.path=(dt,out)=>{
     const u=clamp((a.an.f-motion.c.s-52)/12,0,1),y=a.an.root.yaw;
@@ -131,10 +134,25 @@ function behindDelivery(p,side,release){
     const x=-side*(.31+.20*Math.sin(th))*(1-.72*smooth(.6,1,u))*k;
     const z=(.34*Math.cos(th)-.02)*k;
     const blend=smooth(0,.46,u);
-    out[0]=lerp(from[0],P[0]+cs*x+sn*z,blend);
+    // Carry the starting pocket along with the pelvis in stride. A
+    // world-fixed gather leaves the ball behind a running ballhandler.
+    out[0]=lerp(from[0]+(live?P[0]-hip[0]:0),P[0]+cs*x+sn*z,blend);
     out[1]=lerp(from[1],P[1]+(.13-.18*Math.sin(th))*k,blend);
-    out[2]=lerp(from[2],P[2]-sn*x+cs*z,blend);
-    return {l:hand?0:1,r:hand?1:0,up:0,dir:[-side*cs,.34,side*sn]};
+    out[2]=lerp(from[2]+(live?P[2]-hip[2]:0),P[2]-sn*x+cs*z,blend);
+    const dir=support.dir;
+    dir[0]=-side*cs;dir[2]=side*sn;
+    if(live){
+      // The palm trails the ball around the hip. Keep its arc within
+      // the current shoulder's reach while the upper body recoils.
+      const w=smooth(.28,.68,u),s=hand?33:21;
+      dir[1]=.34-.20*w;
+      dir[0]+=sn*.35*w;dir[2]+=cs*.35*w;
+      const dx=out[0]+dir[0]*BALL_R-P[s],dz=out[2]+dir[2]*BALL_R-P[s+2];
+      const reach=a.aA+a.aB+.046*k;
+      const floor=P[s+1]-dir[1]*BALL_R-Math.sqrt(Math.max(.045,reach*reach-dx*dx-dz*dz));
+      out[1]+=w*Math.max(0,floor-out[1]);
+    }
+    return support;
   };
 }
 // Clip, entry frame, release offset in degrees, playback rate.
@@ -143,29 +161,64 @@ const shortDeliveries=[['ps1',.5,-4,.95],['ps2',7.5,10,1.05],['ps3',7.5,-13,1.05
 const delivery={
   passC:shortDeliveries[1],passB:['ps3',6,-13,1.04],passH:shortDeliveries[0],
   passO:['gps1',14,18,1.38],high:['gps1',11,18,1.35],outlet:['gps3',13,22,1.25],
-  lead:['gps3',15,22,1.42],lookaway:['gps3',14,22,1.36],oop:['ps1',.5,-4,1.04]
+  wrap:['gps3',14,22,1.32],lead:['gps3',15,22,1.42],lookaway:['gps3',14,22,1.36],oop:['ps1',.5,-4,1.04]
 };
 function doPass(p,to,speed=12.5,called=false){
   if(!to || ball.holder!==p || p.action || !p.A)return;
   if(p.A.bl.fly){p.queue={fn:()=>doPass(p,to,speed,called),t:.4};return}
   const lane=readLane(p,to,opp(p)),side=Math.sign(lane.turn)||1;
   const want=called || p.wantLob && lobOK(p,to);
-  const kind=want?'oop':passStyle(lane,p.post,handOff(p,to));
+  const live=S.phase==='live';
+  const kind=want?'oop':passStyle(lane,p.post,handOff(p,to),live?p:null);
   p.passTo=to;p.passSpd=speed;p.passKind=kind;p.wantLob=false;
   if(p.drib)pickUp(p);
   p.post=null;
   const deliver=()=>{if(ball.holder===p && p.passTo===to)throwPass(p)};
   if(kind==='behind')return behindDelivery(p,side,deliver);
   const [clip,from,az,prt]=delivery[kind];
-  const mir=clip==='gps3' ? side>0 : !!p.lefty;
-  const yaw=()=>dirTo(p,to.pos.x+to.vel.x*.3,to.pos.z+to.vel.z*.3)-az*D2R*(mir?-1:1);
+  const directed=live && kind!=='passH';
+  const hand=directed ? passHand(lane,p,kind) : -1;
+  const mir=hand>=0 ? hand===0 : clip==='gps3' ? side>0 : !!p.lefty;
+  const trim=az*D2R*(mir?-1:1);
+  let stroke;
+  const yaw=()=>stroke ? stroke.aim() : dirTo(p,to.pos.x+to.vel.x*.3,to.pos.z+to.vel.z*.3)-trim;
   if(kind==='lookaway'){
     const fake=p.facing-side*.38;
     p.passDecoy=V3(p.pos.x+Math.sin(fake)*5,1.55,p.pos.z+Math.cos(fake)*5);
   }
-  const turn = Math.abs(wrap(yaw() - p.facing));
-  if (speedOf(p) < 1.5 && turn < 2.0) { const A = act(p, 'pass', clip, { from, mir, key: 'rel', tgt: { yaw: yaw() }, gain: 2.2, rate: Math.min(1.15, prt), on: k => { if (k === 'rel') deliver(); } }); A.az = yaw; A.to = A.ev.rel + 9; }
-  else { p.action = 'pass'; p.actT = 0; p.passYaw = yaw; const O = p.A.an.overlay(clip, { from, mir, rate: prt, inT: 0.17, outT: 0.24, to: evFrame(clip, 'rel') + 8, on: k => { if (k === 'rel') deliver(); }, end: () => { if (p.action === 'pass') p.action = null; } }); O.yaw = yaw(); p.A.bl.m = 'ov'; }
+  const turn=Math.abs(wrap(yaw()-p.facing));
+  // The animation event is evaluated before the skeleton. Let the release
+  // frame finish its hand solve before sampling the ball for flight.
+  const on=key=>{
+    if(key!=='rel')return;
+    if(stroke)stroke.pending=true;
+    else deliver();
+  };
+  let motion;
+  if(speedOf(p)<1.5 && turn<2){
+    motion=act(p,'pass',clip,{from,mir,key:'rel',tgt:{yaw:yaw()},gain:2.2,rate:Math.min(1.15,prt),on});
+    motion.az=yaw;motion.to=motion.ev.rel+9;
+  }else{
+    p.action='pass';p.actT=0;p.passYaw=yaw;
+    motion=p.A.an.overlay(clip,{from,mir,rate:prt,inT:.17,outT:.24,to:evFrame(clip,'rel')+8,on,
+      end:()=>{if(p.action==='pass')p.action=null;if(p.passYaw===yaw)p.passYaw=null}});
+    motion.yaw=yaw();p.A.bl.m='ov';
+  }
+  if(directed){
+    stroke=motion.stroke=new PassStroke(p,to,kind,hand,motion,from,trim);
+    const a=p.A,b=a.bl;
+    b.m='path';b.src='p';b.ox=b.oy=b.oz=0;
+    a.path=(dt,q)=>stroke.carry(dt,q);
+  }
+}
+function sendStroke(p,stroke){
+  stroke.pending=false;
+  if(ball.holder!==p || p.action!=='pass' || p.passTo!==stroke.to)return;
+  stroke.sent=true;stroke.age=0;
+  throwPass(p);
+  const v=ball.vel;
+  stroke.angle=Math.atan2(v.x,v.z);
+  p.A.path=null;
 }
 function throwPass(p) {
   const to = p.passTo, speed = p.passSpd, kind = p.passKind; p.passTo = null; p.wantLob = false;
@@ -174,19 +227,8 @@ function throwPass(p) {
   if (kind === 'passH') { const b = p.A.bl, from = V3(b.x, b.y, b.z), c = chest(to), tgt = V3(c.x + to.vel.x * 0.16, 1.08 * to.scale, c.z + to.vel.z * 0.16), T = clamp(from.distanceTo(tgt) / 4.2, 0.12, 0.3), v = tgt.clone().sub(from).divideScalar(T); v.y += 0.5 * G * T; releaseBall(p, 'pass'); ball.pos.copy(from); ball.vel.copy(v); ball.pass = { from: p, to, t: 0, T, tried: new Set(), kind, tgt: tgt.clone(), hand: true }; p.noGrabT = 0.35; return; }
   // 趴在地上傳：球從手上（地板高度）出去，不會突然跳到胸口的高度
   const b=p.A.bl,from=V3(b.x,b.y,b.z);
-  const d=hyp(to.pos.x-from.x,to.pos.z-from.z);
-  const bounce=kind==='passB',high=kind==='high' || kind==='oop';
-  const rate=bounce?.84:kind==='outlet'?1.18:kind==='behind'?.86:1;
-  let T=clamp(d/(speed*(.9+.1*p.pass)*rate),.21,1.4);
-  const catchY=(bounce?.99:high?1.56:kind==='behind'?1.13:1.22)*to.scale;
-  if(high){
-    const apex=Math.max(2.70,from.y+.45,catchY+.66);
-    T=Math.sqrt(2*(apex-from.y)/G)+Math.sqrt(2*(apex-catchY)/G);
-  }
-  const lead=kind==='lead'?1:high?.73:.92;
-  const tgt=V3(to.pos.x+to.vel.x*T*lead,catchY,to.pos.z+to.vel.z*T*lead);
-  tgt.x=clamp(tgt.x+Math.sin(to.facing)*.3,-HX+.6,HX-.6);
-  tgt.z=clamp(tgt.z+Math.cos(to.facing)*.3,-HZ+.6,HZ-.6);
+  const bounce=kind==='passB',tgt=V3();
+  const T=catchPoint(tgt,p,to,kind,from),catchY=tgt.y;
   const v=tgt.clone().sub(from).divideScalar(T);v.y+=.5*G*T;
   if(bounce){
     const flight=bounceFlight(from.y,catchY,BALL_R,G,T);

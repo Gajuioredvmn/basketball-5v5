@@ -3,7 +3,7 @@
 export function readLane(p,to,defenders){
   const x=p.pos.x,z=p.pos.z,dx=to.pos.x-x,dz=to.pos.z-z;
   const d=Math.hypot(dx,dz)||.01,ux=dx/d,uz=dz/d;
-  let cover=0,high=0,low=0;
+  let cover=0,high=0,low=0,guards=0,shade=0;
   for(const q of defenders){
     if(!q.A || q.fallen || q.action==='dive')continue;
     const t=((q.pos.x-x)*ux+(q.pos.z-z)*uz)/d;
@@ -11,6 +11,12 @@ export function readLane(p,to,defenders){
     const lead=Math.min(.36,d*t/12);
     const side=(q.pos.x+q.vel.x*lead-x)*uz-(q.pos.z+q.vel.z*lead-z)*ux;
     cover=Math.max(cover,1-Math.abs(side)/1.03);
+    // An outside wrap can clear one defender shading the inside shoulder.
+    // Count other bodies down the lane even if their hands are tucked in.
+    if(Math.abs(side)<1.03){
+      guards++;
+      if(t<.5 && t*d<1.9)shade=side;
+    }
     const P=q.A.body.P;
     for(const hand of [27,39]){
       const u=P[hand]-x,v=P[hand+2]-z,along=(u*ux+v*uz)/d;
@@ -22,18 +28,57 @@ export function readLane(p,to,defenders){
   }
   const turn=Math.atan2(dx*Math.cos(p.facing)-dz*Math.sin(p.facing),
                         dx*Math.sin(p.facing)+dz*Math.cos(p.facing));
-  return {d,turn,cover,high,low,run:Math.hypot(to.vel.x,to.vel.z)};
+  return {d,turn,cover,high,low,run:Math.hypot(to.vel.x,to.vel.z),
+    along:to.vel.x*ux+to.vel.z*uz,approach:p.vel.x*ux+p.vel.z*uz,cut:to.cutting>0,shade:guards===1?shade:0};
 }
-export function passStyle(lane,post,handoff){
+// Only live ballhandlers in stride use the extra reads. Inbounds, post-ups
+// and set feet keep their original clip selection and gather timing.
+export function passStyle(lane,post,handoff,live=null){
   const {d,turn,cover,high,low,run}=lane,side=Math.abs(turn);
   if(handoff)return 'passH';
   if(d>11)return 'outlet';
+  if(live && !post){
+    const speed=Math.hypot(live.vel.x,live.vel.z);
+    if(speed>=1.5)return movingPass(lane,live,speed);
+  }
   if(d>3.1 && (cover>.48 || low>.66) && high<.4 && low>.24)return 'high';
   if(!post && d>2.35 && d<6.4 && side>1.62 && side<2.68 && cover<.44)return 'behind';
   if(d>2 && d<8.6 && (high>.45 || cover>.2))return 'passB';
   if(post || d>8.8)return 'passO';
   if(d<7.6 && side>.88 && side<2.2 && cover<.17)return 'lookaway';
   if(run>2.2 && d>3)return 'lead';
+  return 'passC';
+}
+
+function movingPass({d,turn,cover,high,low,run,along,approach,cut,shade},p,speed){
+  const angle=Math.abs(turn),left=turn>0,heldLeft=p.A.hand===0;
+  const outside=!p.drib || left===heldLeft;
+  // A runner coming back to the ball needs a quick, short delivery.
+  const running=run>2.2 && along>-.55*run;
+  const clear=cover<.17 && high<.28 && low<.28;
+  const inside=left?-shade:shade;
+  if(d>2.3 && d<7 && angle>.35 && angle<1.75 && outside &&
+     inside>.16 && inside<.93 && high<.45 && low<.45)return 'wrap';
+
+  // Read hands before attempting a fake or reaching behind the back.
+  if(d>3.1 && (cover>.48 || low>.66) && high<.4 && low>.24)return 'high';
+  if(d>2 && d<8.6 && (high>.45 || cover>.2)){
+    if(d>5.25 && high<.4 && low>.1)return 'passO';
+    return 'passB';
+  }
+  if(d>8.8)return 'passO';
+  if(cut && running && d>2.5 && d<6.4 && angle<1.45 && low<.22)return 'passB';
+
+  // A behind-the-back delivery starts on the opposite hip. Avoid the
+  // planted crossover clip at sprint speed, or when dribbling on that side.
+  // A shoulder swing during a stride can momentarily put a teammate on
+  // the wing behind the chest. Require them behind the running line too.
+  if(clear && approach<-.12*speed && d>2.35 && d<6.4 && angle>1.62 && angle<2.58 &&
+     speed<4.2 && (!p.drib || left!==heldLeft))return 'behind';
+  if(clear && outside && d>2.6 && d<7.6 && angle>.88 && angle<1.74 &&
+     (p.pass>1.1 || running))return 'lookaway';
+  if(d>3 && angle<1.55 && (running ||
+     (p.drib && outside && angle>.32 && speed>3.2 && along>=0)))return 'lead';
   return 'passC';
 }
 
