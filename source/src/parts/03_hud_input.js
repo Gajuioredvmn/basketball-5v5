@@ -49,6 +49,10 @@ function updateHUD() {
   setTxt('sc', scOff ? '' : String(Math.ceil(Math.max(0, S.shotClock)))); $('sc').className = !scOff && S.shotClock < 5 ? 'warn' : '';
   stage && stage.setClock(scOff ? null : S.shotClock, S.clock);
   for (let t = 0; t < 2; t++) {
+    const showRun=rally.team===t && rally.points>=5 && S.gameT<rally.until &&
+      S.quarter===rally.quarter && (S.phase==='live'||S.phase==='inbound'||S.phase==='dead'||S.phase==='ft') &&
+      !['practice','tutorial','three','dunk'].includes(S.mode);
+    setTxt('run'+t,showRun?rally.points+'–0':'');
     setTxt('f' + t, '犯規 ' + Math.min(S.teamFouls[t], 9)); $('bn' + t).style.visibility = S.teamFouls[1 - t] >= 5 ? 'visible' : 'hidden';
     setTxt('to' + t, '●'.repeat(S.timeouts[t]) + '○'.repeat(7 - S.timeouts[t])); $('poss' + t).style.visibility = S.poss === t && S.phase !== 'title' ? 'visible' : 'hidden';
   }

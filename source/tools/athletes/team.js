@@ -26,6 +26,34 @@
  const sid=query.get('player'),move=query.get('move');
  who.value=sid && people.has(+sid)?String(+sid):'150';
  what.value=Object.hasOwn(moves,move)?move:'two';
+ const reaction=$('#filmReaction'),back=$('#filmBefore'),next=$('#filmNext'),room=document.getElementById('filmroom');
+ const noBall=V(0,-10,0),slot=Number(query.get('reaction'));
+ let card=null,reacting=false;
+ function mode(enabled){
+   reacting=enabled;
+   room.classList.toggle('reactions',enabled);
+   $('#filmDrills').setAttribute('aria-pressed',!enabled);
+   $('#filmReactions').setAttribute('aria-pressed',enabled);
+   what.hidden=enabled;reaction.hidden=back.hidden=$('#filmPoint [data-c="4"]').hidden=!enabled;
+   next.textContent=enabled?'→':'下一招';
+   next.setAttribute('aria-label',enabled?'下一個反應':'下一招');
+ }
+ function listCards(){
+   // Group by the game's situation labels, keeping each public number stable.
+   const selected=reaction.value;
+   reaction.replaceChildren();
+   let group;
+   for(const entry of g.responseCards(people.get(+who.value))){
+     if(!group || group.label!==entry.label){
+       group=document.createElement('optgroup');group.label=entry.label;reaction.append(group);
+     }
+     group.append(new Option(String(entry.slot+1).padStart(3,'0')+'　'+entry.title,entry.slot));
+   }
+   if(selected!=='')reaction.value=selected;
+ }
+ listCards();
+ mode(Number.isInteger(slot)&&slot>=1&&slot<=reaction.options.length);
+ if(reacting)reaction.value=String(slot-1);
  stage.prepend(canvas);
  const fit=()=>{
    const w=stage.clientWidth,h=stage.clientHeight;
@@ -70,7 +98,14 @@
  function camera(c){
     view=+c;scale=1;
     orbit=[bestView[0],-.17,.15,bestView[2]][view];pitch=[bestView[1],.085,1.36,bestView[3]][view];
-    for(const b of document.querySelectorAll('#filmPoint [data-c]'))b.classList.toggle('active',+b.dataset.c===view);
+    if(card){
+      orbit=[.23,-1.34,.12,.31,.11][view];
+      pitch=[.05,.07,1.36,.16,.03][view];
+    }
+    for(const b of document.querySelectorAll('#filmPoint [data-c]')){
+      b.classList.toggle('active',+b.dataset.c===view);
+      b.setAttribute('aria-pressed',+b.dataset.c===view);
+    }
     dirty=true;
  }
  // Score several key frames, then keep a single azimuth for the shot.
@@ -127,17 +162,33 @@
  }
  function take(active){
    const id=+who.value,p=people.get(id),kind=what.value;
+   const last=card;
+   card=reacting?g.responseCards(p)[+reaction.value]:null;
    for(const q of people.values()){q.A.body.group.visible=false;q.A.body.cloth?.reset()}
    frames=[];ball.quaternion.identity();const sim=new g.Net(1,new T.Group());
    const capture=q=>{
      const b=q.A.body,u=b.mat.userData.u;
-     q.face.base=q.face.actionExpression(q,g.ball.holder,false)??(q.guard?'focus':'calm');
-     q.face.amt=1;
+     if(!card)q.face.base=q.face.actionExpression(q,g.ball.holder,false)??(q.guard?'focus':'calm');
+     if(!card)q.face.amt=1;
      q.face.update(dt,b,q.A.look,true);
      b.group.visible=true;b.lod(0);
-     return {b,fabric:b.updateFabric(dt,g.ball.pos,false)?.slice(),strain:u.uStrain?.value.clone(),j:Array.from({length:14},(_,i)=>V().fromArray(b.P,i*3)),m:b.sk.data.slice(),f:q.face.E.flatMap(e=>e.toArray()),h:u.uHem.value.clone(),s:u.uSway.value.clone(),hip:V().fromArray(b.P),w:V().fromArray(b.P,27).lerp(V().fromArray(b.P,39),.5)};
+     if(b.cloth)b.cloth.wet=u.uClothWet.value;
+     const sweat=[u.uSweat.value,u.uSweatTime.value,u.uBrowDry.value.x,u.uBrowDry.value.y];
+     return {b,sweat,wet:u.uClothWet.value.clone(),fabric:b.updateFabric(dt,card?noBall:g.ball.pos,false)?.slice(),strain:u.uStrain?.value.clone(),j:Array.from({length:14},(_,i)=>V().fromArray(b.P,i*3)),m:b.sk.data.slice(),f:q.face.E.flatMap(e=>e.toArray()),h:u.uHem.value.clone(),s:u.uSway.value.clone(),hip:V().fromArray(b.P),w:V().fromArray(b.P,27).lerp(V().fromArray(b.P,39),.5)};
    };
-   mark=drill(g,id,kind,(a,b)=>{
+   if(card){
+     // Store the same facial and skeletal samples as the sports drills.
+     // No ball path, shot replay, net simulation or live controller ticks.
+     let peak=0,best=-Infinity;
+     reactionTake(g,p,card,q=>{
+       const a=capture(q);
+       const lift=Math.max(a.j[9].y,a.j[13].y)-a.hip.y;
+       const score=lift*.5+(q.A.an.ov?.w||0)+.17*Math.max(...a.f.slice(0,12));
+       if(score>best){best=score;peak=frames.length}
+       frames.push({actors:[a],pivot:a.hip,tilt:0});
+     });
+     mark={peak,finish:-1,hang:-1,release:-1,drop:-1,fall:-1};
+   }else mark=drill(g,id,kind,(a,b)=>{
       const tilt=a.dunk?.tilt||0;
       sim.step(dt,g.ball,tilt,[]);
       const actors=b?[capture(a),capture(b)]:[capture(a)];
@@ -157,10 +208,15 @@
        a.detail.lerp(V(rimX-.13,rimY-.09,0),lock);
      }
    }
-   $('#filmName strong').textContent=moves[kind];
+   $('#filmName strong').textContent=card?card.title:moves[kind];
    $('#filmName span').textContent=(id>=100?'高雄':'臺北')+'　'+p.name+'　#'+p.num;
-   $('#filmName i').textContent=p.hcm+' cm　／　'+(p.lefty?'左手':'右手')+'　／　'+p.arch;
+   $('#filmName i').textContent=card?card.nature:p.hcm+' cm　／　'+(p.lefty?'左手':'右手')+'　／　'+p.arch;
    $('#filmGrip').hidden=mark.finish<0;
+   if(card){
+     bar.max=frames.length-1;camera(last?view:0);
+     seek(active?0:mark.peak);run(active);
+     return;
+   }
    bestView=chooseCamera(mark.fall>0?mark.fall+14:mark.release>0?mark.release-3:Math.floor(frames.length*.42));
    if(kind==='still')bestView=[1.87,.09,1.97,.23];
    if(kind==='fade')bestView[0]=.36;
@@ -170,14 +226,15 @@
  function draw(){
     const k=Math.floor(at),f=frames[k],z=frames[Math.min(k+1,frames.length-1)],t=at-k;
     bar.value=k;$('output').textContent=(k+1)+' / '+frames.length;
-    $('#filmLabel').textContent=mark.drop>=0&&k>=mark.drop?'鬆手落地':
+    $('#filmLabel').textContent=card?card.label+'　'+String(card.slot+1).padStart(3,'0')+' / '+reaction.options.length:
+     mark.drop>=0&&k>=mark.drop?'鬆手落地':
      mark.hang>=0&&k>=mark.hang?'掛框':mark.release>=0&&k>=mark.release?'出手':
      mark.fall>=0&&k>=mark.fall?'重心偏移':mark.spin?'轉身切入':'';
     rim.rotation.z=T.MathUtils.lerp(f.tilt,z.tilt,t);
-    net.p.set(f.net);net.dirty=true;net.draw(.0025);
-    ball.visible=true;
-    g.replayPoint(ball.position,f.pos.toArray(),z.pos.toArray(),t,z.hit);
-    ball.quaternion.copy(f.rotation).slerp(z.rotation,t);
+    if(!card){net.p.set(f.net);net.dirty=true;net.draw(.0025)}
+    ball.visible=!card;
+    if(!card)g.replayPoint(ball.position,f.pos.toArray(),z.pos.toArray(),t,z.hit);
+    if(!card)ball.quaternion.copy(f.rotation).slerp(z.rotation,t);
     for(let i=0;i<f.actors.length;i++){
       const {b,m,h,s,f:face}=f.actors[i],u=b.mat.userData.u,next=z.actors[i];
       for(let a=0;a<m.length;a++)b.sk.data[a]=m[a]+(next.m[a]-m[a])*t;
@@ -198,8 +255,14 @@
           T.MathUtils.lerp(face[a+2],next.f[a+2],t),
           T.MathUtils.lerp(face[a+3],next.f[a+3],t));
       }
-      u.uBall.value.set(...ball.position.toArray(),.12);
-      b.resolveSeams(ball.position);
+      const from=f.actors[i].sweat,to=next.sweat;
+      u.uSweat.value=T.MathUtils.lerp(from[0],to[0],t);
+      u.uSweatTime.value=T.MathUtils.lerp(from[1],to[1],t);
+      u.uBrowDry.value.set(T.MathUtils.lerp(from[2],to[2],t),T.MathUtils.lerp(from[3],to[3],t));
+      u.uClothWet.value.copy(f.actors[i].wet).lerp(next.wet,t);
+      if(card)u.uBall.value.set(0,-10,0,0);
+      else u.uBall.value.set(...ball.position.toArray(),.12);
+      b.resolveSeams(card?noBall:ball.position);
     }
     const focus=f.center.clone().lerp(z.center,t),hi=mark.hang>=0;
     const rel=mark.release,near=hi?T.MathUtils.smoothstep(k,rel-53,rel-4)*(1-T.MathUtils.smoothstep(k,mark.drop,mark.drop+35)):0;
@@ -216,7 +279,18 @@
        else if(hi)focus.set(rimX-.13,rimY-.09,0);
        d=view===3?2.6-.75*near:(hi?3.5:5.1);
     }
-    if(cam.aspect<.86)d*=Math.max(1,(f.actors[1]?1.07:.69)/cam.aspect);
+    if(card){
+      if(view===4){
+        focus.copy(f.actors[0].j[5]).lerp(z.actors[0].j[5],t);
+        focus.y+=.046;d=1.25;
+      }else if(view===3){
+        focus.copy(f.actors[0].w).lerp(z.actors[0].w,t);
+        d=2.82;
+      }else{
+        focus.y=people.get(+who.value).H*.55;d=4.82;
+      }
+      if(cam.aspect<.74)d*=Math.max(1,(view===3?.94:view===4?.46:.68)/cam.aspect);
+    }else if(cam.aspect<.86)d*=Math.max(1,(f.actors[1]?1.07:.69)/cam.aspect);
     cam.position.set(Math.sin(orbit)*Math.cos(pitch),Math.sin(pitch),Math.cos(orbit)*Math.cos(pitch)).multiplyScalar(d*scale).add(focus);
     cam.lookAt(focus);renderer.render(scene,cam);
  }
@@ -225,10 +299,25 @@
  canvas.onpointermove=e=>{if(!mouse)return;orbit-=(e.clientX-mouse.clientX)*.009;pitch=T.MathUtils.clamp(pitch+(e.clientY-mouse.clientY)*.007,-1.25,1.53);mouse=e;dirty=true};
  canvas.onlostpointercapture=()=>mouse=null;
  canvas.onwheel=e=>{e.preventDefault();scale=T.MathUtils.clamp(scale*Math.exp(e.deltaY*.001),.38,2.45);dirty=true};
- who.onchange=what.onchange=()=>take(true);
- $('#filmNext').onclick=()=>{what.selectedIndex=(what.selectedIndex+1)%what.options.length;take(true)};
+ function select(){
+   const url=new URL(location.href);
+   url.searchParams.set('player',who.value);
+   url.searchParams.delete(reacting?'move':'reaction');
+   url.searchParams.set(reacting?'reaction':'move',reacting?String(+reaction.value+1):what.value);
+   history.replaceState(null,'',url);
+   take(true);fit();
+ }
+ who.onchange=()=>{listCards();select()};
+ what.onchange=reaction.onchange=select;
+ $('#filmReactions').onclick=()=>{if(!reacting){mode(true);select()}};
+ $('#filmDrills').onclick=()=>{if(reacting){mode(false);select()}};
+ const cycle=delta=>{
+   const el=reacting?reaction:what,n=el.options.length;
+   el.selectedIndex=(el.selectedIndex+delta+n)%n;select()
+ };
+ next.onclick=()=>cycle(1);back.onclick=()=>cycle(-1);
  const jump=n=>{run(false);seek(n)};
- $('#filmPeak').onclick=()=>jump(mark.bounce!=null?mark.bounce:mark.fall>0?mark.fall+15:mark.release>0?mark.release-2:frames.length*.42);
+ $('#filmPeak').onclick=()=>jump(card?mark.peak:mark.bounce!=null?mark.bounce:mark.fall>0?mark.fall+15:mark.release>0?mark.release-2:frames.length*.42);
  $('#filmGrip').onclick=()=>{camera(3);jump(mark.finish)};
  for(const b of document.querySelectorAll('#filmPoint [data-c]'))b.onclick=()=>camera(b.dataset.c);
  bar.oninput=()=>jump(+bar.value);$('#filmPrev').onclick=()=>jump(Math.floor(at)-1);$('#filmAfter').onclick=()=>jump(Math.floor(at)+1);
@@ -244,5 +333,5 @@
     if(dirty){draw();dirty=false}
     requestAnimationFrame(animate)
  }
- take(Object.hasOwn(moves,move));draw();busy.hidden=true;requestAnimationFrame(animate);
+ take(reacting || Object.hasOwn(moves,move));draw();busy.hidden=true;requestAnimationFrame(animate);
 })().catch(e=>{document.querySelector('#filmLoading div').textContent='載入失敗　'+e.message;console.error(e)});

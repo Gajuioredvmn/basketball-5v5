@@ -126,3 +126,37 @@ function drill(g,sid,kind,emit){
    Math.random=orig;g.roster[0][2]=old;team[j]=p;p.team=t;delete p.sid;delete p.forceMake;
  }
 }
+
+// Record one reaction in place. Reuse only the selected render rig. The
+// preview has no possession, game clock, input, opponents or play callbacks.
+function reactionTake(g,player,card,emit){
+  const live=player.A,body=live.body,dt=1/60;
+  const A=Object.create(live);
+  A.an=new live.an.constructor(g.db,body,g.sets,player.num+50*player.team);
+  A.bl={...live.bl,on:false,m:'none',fly:false};
+  A.hands=A.hd=A.ev=A.rim=A.hook=A.fix=A.fold=A.look=A.dunkPose=A.unhookAge=null;
+  A.rw=[0,0];A.gw=[0,0];A.reach=[null,null];A.fixU=0;A.lkw=1;
+  const random=Math.random;
+  let seed=7919+card.slot*23+player.num*47+player.team;
+  Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  try{
+    const face=new player.face.constructor(body.mat,player.num);
+    face.reaction=A.an.reaction=new live.an.reaction.constructor(player.num+100*player.team,player.fc?.[0]);
+    const p={...player,A,face,pos:player.pos.clone(),vel:player.vel.clone(),onCourt:true,hidden:false,
+      sta:1,action:null,act:null,pairing:null,post:null,follow:null,dunk:null,unhook:null,fallen:false,cel:null,
+      drib:false,guard:null,fabric:null,released:false,appr:null,chat:null,blOn:null,emo:null};
+    g.setPos(p,6.5,0,0);A.setMode('free');
+    A.look=new g.THREE.Vector3(6.5,p.H-.13,3);
+    for(let i=0;i<20;i++)g.stepActor(p,dt);
+    // The brow wipes need a damp starting surface. All other takes begin
+    // fresh, independent of the card or drill viewed immediately before.
+    if(card.clip==='hSweat' || card.clip==='hBrow')A.an.reaction.feel.wet=.88;
+    if(g.performResponse(p,card)===false)throw Error('無法播放'+card.title);
+    let tail=0;
+    for(let i=0;i<300;i++){
+      g.stepActor(p,dt);
+      emit(p);
+      if(!A.an.ov && !A.an.act && ++tail>=20)break;
+    }
+  }finally{Math.random=random}
+}

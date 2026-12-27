@@ -62,6 +62,8 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
 #board .tm::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(0,0,0,.22));pointer-events:none}
 #board .in{display:flex;flex-direction:column;justify-content:center;padding:0 10px;min-width:86px;position:relative;z-index:1}#board .t1 .in{align-items:flex-end}
 #board .nm{font-size:17px;font-weight:900;line-height:1.05;display:flex;gap:5px;align-items:center}
+#board .run:empty{display:none}
+#board .run{font:900 11px/1.15 var(--cond);padding:1px 4px;border-radius:3px;color:#ffdf92;background:#110d0ec9;white-space:nowrap;letter-spacing:.02em}
 #board .sub{font:600 9px/1.2 -apple-system,"PingFang TC",sans-serif;opacity:.92;white-space:nowrap;display:flex;gap:5px}
 #board .to{letter-spacing:-1.5px;opacity:.85;font-size:8px}
 #board .sc{z-index:1;min-width:46px;padding:0 7px;align-self:stretch;display:flex;align-items:center;justify-content:center;font-size:29px;font-weight:900;background:rgba(0,0,0,.28)}
@@ -208,9 +210,9 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <button type="button" id="lobReset" hidden>再練一次</button>
   <button type="button" id="callLob" hidden aria-keyshortcuts="O">空接</button>
   <div id="board">
-    <div class="tm t0"><div class="in"><div class="nm"><span id="tn0">紅隊</span><span id="poss0" class="poss">◀</span></div><div class="sub"><span id="f0">犯規 0</span><span id="bn0" class="bn">加罰</span><span id="to0" class="to"></span></div></div><span class="sc" id="s0">0</span></div>
+    <div class="tm t0"><div class="in"><div class="nm"><span id="tn0">紅隊</span><span class="run" title="連續得分" id="run0"></span><span id="poss0" class="poss">◀</span></div><div class="sub"><span id="f0">犯規 0</span><span id="bn0" class="bn">加罰</span><span id="to0" class="to"></span></div></div><span class="sc" id="s0">0</span></div>
     <div class="mid"><span id="qtr">1ST</span><span id="clk">3:00</span><span id="sc">24</span></div>
-    <div class="tm t1"><span class="sc" id="s1">0</span><div class="in"><div class="nm"><span id="poss1" class="poss">▶</span><span id="tn1">藍隊</span></div><div class="sub"><span id="to1" class="to"></span><span id="bn1" class="bn">加罰</span><span id="f1">犯規 0</span></div></div></div>
+    <div class="tm t1"><span class="sc" id="s1">0</span><div class="in"><div class="nm"><span id="poss1" class="poss">▶</span><span class="run" title="連續得分" id="run1"></span><span id="tn1">藍隊</span></div><div class="sub"><span id="to1" class="to"></span><span id="bn1" class="bn">加罰</span><span id="f1">犯規 0</span></div></div></div>
   </div>
   <button id="pbtn" class="ib" aria-label="暫停">❚❚</button>
   <button id="fsbtn" class="ib" aria-label="全螢幕">⛶</button>
@@ -316,15 +318,77 @@ body> :not(#filmroom){display:none!important}
  #filmroom b{display:none}
 }
 @media(max-height:520px){#filmroom header,#filmroom footer{padding:5px}#filmroom #filmName i,#filmroom header small,#filmroom b{display:none}#filmroom #filmSeek{width:51%}#filmroom #filmPoint{width:auto}#toolsFilm{width:100%;justify-content:center}#filmroom select,#filmroom button{font-size:12px;padding:5px 7px}}
+#filmroom [hidden]{display:none!important}
+#filmroom :focus-visible{outline:2px solid #ffcf7d;outline-offset:2px}
+#filmModes{display:flex;align-items:stretch;padding:3px;background:#080f19;border:1px solid #344050;border-radius:10px;gap:3px}
+#filmModes button{display:flex;align-items:center;gap:6px;background:none;border-color:transparent;color:#bbcada;font-weight:650;padding:7px 11px}
+#filmModes button[aria-pressed=true]{background:#2d3c50;color:#fff}
+#filmModes em{font:700 12px/1.35 system-ui;color:#ffcb79;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+#filmroom #toolsFilm{gap:6px}
+#filmroom #filmReaction{min-width:0;max-width:18em;color:#ffdda4;font-weight:600;font-variant-numeric:tabular-nums}
+#filmroom #filmBefore,#filmroom.reactions #filmNext{font-weight:800;padding-inline:11px}
+#filmroom.reactions #filmLabel{display:flex;align-items:center;letter-spacing:.015em;font-weight:650;font-variant-numeric:tabular-nums;gap:9px;color:#ffcd7a;background:#121d2cc9;border:1px solid #b4c1d133;border-radius:7px;padding:6px 10px}
+#filmroom.reactions #filmName span{color:#f3f7fc}
+#filmroom.reactions #filmName i{color:#ffd08c}
+@media(min-width:811px){#filmroom header{padding:12px 3vw}#filmroom #filmWho,#filmroom #filmMove{min-width:135px}}
+@media(max-width:1160px){#filmroom header small{display:none}}
+@media(max-width:940px){#filmroom header b{display:none}#filmroom header{justify-content:center;gap:8px}}
+@media(max-width:810px){
+ #filmroom header{justify-content:space-between}
+ #filmroom header b{display:block;font-size:16px}
+ #filmModes button{padding:6px 9px}
+ #filmroom #filmWho{flex:1;min-width:0}
+ #filmroom #filmReaction{flex:1.25}
+ #filmroom.reactions #filmLabel{padding:4px 7px;top:3%;font-size:12px}
+ #filmroom.reactions #filmName{top:3%}
+ #filmroom.reactions #filmName i{display:block;font-size:12px}
+ #filmroom.reactions #filmName strong{font-size:19px}
+}
+@media(max-width:500px){
+ #filmroom header b{font-size:15px}
+ #filmroom #toolsFilm{gap:4px}
+ #filmroom select,#filmroom #filmBefore,#filmroom.reactions #filmNext{padding:8px 5px}
+ #filmroom #filmBefore,#filmroom.reactions #filmNext{min-width:30px}
+ #filmroom #filmPoint{gap:4px}
+ #filmroom #filmPoint button{padding:8px 7px}
+ #filmroom.reactions #filmReaction{flex:1.16}
+ #filmroom.reactions #filmLabel{right:3%;white-space:nowrap}
+}
+@media(max-width:359px){#filmroom header b{display:none}#filmModes{margin:auto}#filmroom #filmPoint button{font-size:12px}}
+@media(max-height:520px){
+ #filmroom header b,#filmroom.reactions #filmName i{display:none}
+ #filmroom header{justify-content:center;flex-wrap:nowrap}
+ #filmroom #toolsFilm{flex:1;min-width:0;max-width:560px}
+ #filmModes button{font-size:12px;padding:4px 7px}
+ #filmroom #filmReaction,#filmroom #filmMove,#filmroom #filmWho{flex:1;min-width:0}
+ #filmroom footer{gap:5px;padding-bottom:max(5px,env(safe-area-inset-bottom))}
+ #filmroom #filmPoint{width:auto;gap:4px}
+ #filmroom #filmSeek{width:auto;flex:1}
+ #filmroom #filmPoint button{font-size:12px;padding:5px}
+}
 </style>
 <div id="filmroom">
-<header><b><i>5v5</i>動作室</b><div id="toolsFilm"><select aria-label="球員" id="filmWho"></select><select aria-label="動作" id="filmMove"></select><button id="filmNext">下一招</button></div><small>拖曳旋轉　滾輪縮放</small></header>
-<div id="filmStore"><div id="filmName"><strong></strong><span></span><i></i></div><div id="filmLabel"></div></div>
-<footer><div id="filmSeek"><button id="filmPlay">播放</button><button id="filmPrev" aria-label="上一格">‹</button><input type="range" min="0" id="filmProgress" aria-label="動作格"><button id="filmAfter" aria-label="下一格">›</button><output></output><select id="filmRate" aria-label="播放速度"><option value="1">1×</option><option value=".5" selected>0.5×</option><option value=".25">0.25×</option></select></div>
-<div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
+<header>
+ <b><i>5v5</i>動作室</b>
+ <div id="filmModes" role="group" aria-label="展示模式">
+  <button id="filmDrills" aria-pressed="true">球技</button>
+  <button id="filmReactions" aria-pressed="false">反應 <em>100</em></button>
+ </div>
+ <div id="toolsFilm">
+  <select aria-label="球員" id="filmWho"></select>
+  <select aria-label="動作" id="filmMove"></select>
+  <button id="filmBefore" aria-label="上一個反應" hidden>←</button>
+  <select aria-label="情境與反應" id="filmReaction" hidden></select>
+  <button id="filmNext">下一招</button>
+ </div>
+ <small>拖曳旋轉　滾輪縮放</small>
+</header>
+<div id="filmStore"><div id="filmName" aria-live="polite" aria-atomic="true"><strong></strong><span></span><i></i></div><div id="filmLabel"></div></div>
+<footer><div id="filmSeek"><button id="filmPlay">播放</button><button id="filmPrev" aria-label="上一格">‹</button><input type="range" min="0" id="filmProgress" aria-label="動作格"><button id="filmAfter" aria-label="下一格">›</button><output aria-live="off"></output><select id="filmRate" aria-label="播放速度"><option value="1">1×</option><option value=".5" selected>0.5×</option><option value=".25">0.25×</option></select></div>
+<div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button data-c="4" hidden>看臉部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
 <div id="filmLoading"><b>5v5　動作室</b><div>載入兩隊球員…</div></div>
 </div>
-<script src="game.js?v=f07550df"></script><script>
+<script src="game.js?v=5ce430e3"></script><script>
 // The inspector records actual 60 Hz controller input. Store only one take at
 // a time, so a new selection has the same cost on mobile as on desktop.
 const drills={
@@ -454,6 +518,40 @@ function drill(g,sid,kind,emit){
  }
 }
 
+// Record one reaction in place. Reuse only the selected render rig. The
+// preview has no possession, game clock, input, opponents or play callbacks.
+function reactionTake(g,player,card,emit){
+  const live=player.A,body=live.body,dt=1/60;
+  const A=Object.create(live);
+  A.an=new live.an.constructor(g.db,body,g.sets,player.num+50*player.team);
+  A.bl={...live.bl,on:false,m:'none',fly:false};
+  A.hands=A.hd=A.ev=A.rim=A.hook=A.fix=A.fold=A.look=A.dunkPose=A.unhookAge=null;
+  A.rw=[0,0];A.gw=[0,0];A.reach=[null,null];A.fixU=0;A.lkw=1;
+  const random=Math.random;
+  let seed=7919+card.slot*23+player.num*47+player.team;
+  Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  try{
+    const face=new player.face.constructor(body.mat,player.num);
+    face.reaction=A.an.reaction=new live.an.reaction.constructor(player.num+100*player.team,player.fc?.[0]);
+    const p={...player,A,face,pos:player.pos.clone(),vel:player.vel.clone(),onCourt:true,hidden:false,
+      sta:1,action:null,act:null,pairing:null,post:null,follow:null,dunk:null,unhook:null,fallen:false,cel:null,
+      drib:false,guard:null,fabric:null,released:false,appr:null,chat:null,blOn:null,emo:null};
+    g.setPos(p,6.5,0,0);A.setMode('free');
+    A.look=new g.THREE.Vector3(6.5,p.H-.13,3);
+    for(let i=0;i<20;i++)g.stepActor(p,dt);
+    // The brow wipes need a damp starting surface. All other takes begin
+    // fresh, independent of the card or drill viewed immediately before.
+    if(card.clip==='hSweat' || card.clip==='hBrow')A.an.reaction.feel.wet=.88;
+    if(g.performResponse(p,card)===false)throw Error('無法播放'+card.title);
+    let tail=0;
+    for(let i=0;i<300;i++){
+      g.stepActor(p,dt);
+      emit(p);
+      if(!A.an.ov && !A.an.act && ++tail>=20)break;
+    }
+  }finally{Math.random=random}
+}
+
 (async function filmroom(){
  const $=s=>document.querySelector('#filmroom '+s);
  const busy=$('#filmLoading'),who=$('#filmWho'),what=$('#filmMove'),bar=$('#filmProgress'),play=$('#filmPlay');
@@ -482,6 +580,34 @@ function drill(g,sid,kind,emit){
  const sid=query.get('player'),move=query.get('move');
  who.value=sid && people.has(+sid)?String(+sid):'150';
  what.value=Object.hasOwn(moves,move)?move:'two';
+ const reaction=$('#filmReaction'),back=$('#filmBefore'),next=$('#filmNext'),room=document.getElementById('filmroom');
+ const noBall=V(0,-10,0),slot=Number(query.get('reaction'));
+ let card=null,reacting=false;
+ function mode(enabled){
+   reacting=enabled;
+   room.classList.toggle('reactions',enabled);
+   $('#filmDrills').setAttribute('aria-pressed',!enabled);
+   $('#filmReactions').setAttribute('aria-pressed',enabled);
+   what.hidden=enabled;reaction.hidden=back.hidden=$('#filmPoint [data-c="4"]').hidden=!enabled;
+   next.textContent=enabled?'→':'下一招';
+   next.setAttribute('aria-label',enabled?'下一個反應':'下一招');
+ }
+ function listCards(){
+   // Group by the game's situation labels, keeping each public number stable.
+   const selected=reaction.value;
+   reaction.replaceChildren();
+   let group;
+   for(const entry of g.responseCards(people.get(+who.value))){
+     if(!group || group.label!==entry.label){
+       group=document.createElement('optgroup');group.label=entry.label;reaction.append(group);
+     }
+     group.append(new Option(String(entry.slot+1).padStart(3,'0')+'　'+entry.title,entry.slot));
+   }
+   if(selected!=='')reaction.value=selected;
+ }
+ listCards();
+ mode(Number.isInteger(slot)&&slot>=1&&slot<=reaction.options.length);
+ if(reacting)reaction.value=String(slot-1);
  stage.prepend(canvas);
  const fit=()=>{
    const w=stage.clientWidth,h=stage.clientHeight;
@@ -526,7 +652,14 @@ function drill(g,sid,kind,emit){
  function camera(c){
     view=+c;scale=1;
     orbit=[bestView[0],-.17,.15,bestView[2]][view];pitch=[bestView[1],.085,1.36,bestView[3]][view];
-    for(const b of document.querySelectorAll('#filmPoint [data-c]'))b.classList.toggle('active',+b.dataset.c===view);
+    if(card){
+      orbit=[.23,-1.34,.12,.31,.11][view];
+      pitch=[.05,.07,1.36,.16,.03][view];
+    }
+    for(const b of document.querySelectorAll('#filmPoint [data-c]')){
+      b.classList.toggle('active',+b.dataset.c===view);
+      b.setAttribute('aria-pressed',+b.dataset.c===view);
+    }
     dirty=true;
  }
  // Score several key frames, then keep a single azimuth for the shot.
@@ -583,17 +716,33 @@ function drill(g,sid,kind,emit){
  }
  function take(active){
    const id=+who.value,p=people.get(id),kind=what.value;
+   const last=card;
+   card=reacting?g.responseCards(p)[+reaction.value]:null;
    for(const q of people.values()){q.A.body.group.visible=false;q.A.body.cloth?.reset()}
    frames=[];ball.quaternion.identity();const sim=new g.Net(1,new T.Group());
    const capture=q=>{
      const b=q.A.body,u=b.mat.userData.u;
-     q.face.base=q.face.actionExpression(q,g.ball.holder,false)??(q.guard?'focus':'calm');
-     q.face.amt=1;
+     if(!card)q.face.base=q.face.actionExpression(q,g.ball.holder,false)??(q.guard?'focus':'calm');
+     if(!card)q.face.amt=1;
      q.face.update(dt,b,q.A.look,true);
      b.group.visible=true;b.lod(0);
-     return {b,fabric:b.updateFabric(dt,g.ball.pos,false)?.slice(),strain:u.uStrain?.value.clone(),j:Array.from({length:14},(_,i)=>V().fromArray(b.P,i*3)),m:b.sk.data.slice(),f:q.face.E.flatMap(e=>e.toArray()),h:u.uHem.value.clone(),s:u.uSway.value.clone(),hip:V().fromArray(b.P),w:V().fromArray(b.P,27).lerp(V().fromArray(b.P,39),.5)};
+     if(b.cloth)b.cloth.wet=u.uClothWet.value;
+     const sweat=[u.uSweat.value,u.uSweatTime.value,u.uBrowDry.value.x,u.uBrowDry.value.y];
+     return {b,sweat,wet:u.uClothWet.value.clone(),fabric:b.updateFabric(dt,card?noBall:g.ball.pos,false)?.slice(),strain:u.uStrain?.value.clone(),j:Array.from({length:14},(_,i)=>V().fromArray(b.P,i*3)),m:b.sk.data.slice(),f:q.face.E.flatMap(e=>e.toArray()),h:u.uHem.value.clone(),s:u.uSway.value.clone(),hip:V().fromArray(b.P),w:V().fromArray(b.P,27).lerp(V().fromArray(b.P,39),.5)};
    };
-   mark=drill(g,id,kind,(a,b)=>{
+   if(card){
+     // Store the same facial and skeletal samples as the sports drills.
+     // No ball path, shot replay, net simulation or live controller ticks.
+     let peak=0,best=-Infinity;
+     reactionTake(g,p,card,q=>{
+       const a=capture(q);
+       const lift=Math.max(a.j[9].y,a.j[13].y)-a.hip.y;
+       const score=lift*.5+(q.A.an.ov?.w||0)+.17*Math.max(...a.f.slice(0,12));
+       if(score>best){best=score;peak=frames.length}
+       frames.push({actors:[a],pivot:a.hip,tilt:0});
+     });
+     mark={peak,finish:-1,hang:-1,release:-1,drop:-1,fall:-1};
+   }else mark=drill(g,id,kind,(a,b)=>{
       const tilt=a.dunk?.tilt||0;
       sim.step(dt,g.ball,tilt,[]);
       const actors=b?[capture(a),capture(b)]:[capture(a)];
@@ -613,10 +762,15 @@ function drill(g,sid,kind,emit){
        a.detail.lerp(V(rimX-.13,rimY-.09,0),lock);
      }
    }
-   $('#filmName strong').textContent=moves[kind];
+   $('#filmName strong').textContent=card?card.title:moves[kind];
    $('#filmName span').textContent=(id>=100?'高雄':'臺北')+'　'+p.name+'　#'+p.num;
-   $('#filmName i').textContent=p.hcm+' cm　／　'+(p.lefty?'左手':'右手')+'　／　'+p.arch;
+   $('#filmName i').textContent=card?card.nature:p.hcm+' cm　／　'+(p.lefty?'左手':'右手')+'　／　'+p.arch;
    $('#filmGrip').hidden=mark.finish<0;
+   if(card){
+     bar.max=frames.length-1;camera(last?view:0);
+     seek(active?0:mark.peak);run(active);
+     return;
+   }
    bestView=chooseCamera(mark.fall>0?mark.fall+14:mark.release>0?mark.release-3:Math.floor(frames.length*.42));
    if(kind==='still')bestView=[1.87,.09,1.97,.23];
    if(kind==='fade')bestView[0]=.36;
@@ -626,14 +780,15 @@ function drill(g,sid,kind,emit){
  function draw(){
     const k=Math.floor(at),f=frames[k],z=frames[Math.min(k+1,frames.length-1)],t=at-k;
     bar.value=k;$('output').textContent=(k+1)+' / '+frames.length;
-    $('#filmLabel').textContent=mark.drop>=0&&k>=mark.drop?'鬆手落地':
+    $('#filmLabel').textContent=card?card.label+'　'+String(card.slot+1).padStart(3,'0')+' / '+reaction.options.length:
+     mark.drop>=0&&k>=mark.drop?'鬆手落地':
      mark.hang>=0&&k>=mark.hang?'掛框':mark.release>=0&&k>=mark.release?'出手':
      mark.fall>=0&&k>=mark.fall?'重心偏移':mark.spin?'轉身切入':'';
     rim.rotation.z=T.MathUtils.lerp(f.tilt,z.tilt,t);
-    net.p.set(f.net);net.dirty=true;net.draw(.0025);
-    ball.visible=true;
-    g.replayPoint(ball.position,f.pos.toArray(),z.pos.toArray(),t,z.hit);
-    ball.quaternion.copy(f.rotation).slerp(z.rotation,t);
+    if(!card){net.p.set(f.net);net.dirty=true;net.draw(.0025)}
+    ball.visible=!card;
+    if(!card)g.replayPoint(ball.position,f.pos.toArray(),z.pos.toArray(),t,z.hit);
+    if(!card)ball.quaternion.copy(f.rotation).slerp(z.rotation,t);
     for(let i=0;i<f.actors.length;i++){
       const {b,m,h,s,f:face}=f.actors[i],u=b.mat.userData.u,next=z.actors[i];
       for(let a=0;a<m.length;a++)b.sk.data[a]=m[a]+(next.m[a]-m[a])*t;
@@ -654,8 +809,14 @@ function drill(g,sid,kind,emit){
           T.MathUtils.lerp(face[a+2],next.f[a+2],t),
           T.MathUtils.lerp(face[a+3],next.f[a+3],t));
       }
-      u.uBall.value.set(...ball.position.toArray(),.12);
-      b.resolveSeams(ball.position);
+      const from=f.actors[i].sweat,to=next.sweat;
+      u.uSweat.value=T.MathUtils.lerp(from[0],to[0],t);
+      u.uSweatTime.value=T.MathUtils.lerp(from[1],to[1],t);
+      u.uBrowDry.value.set(T.MathUtils.lerp(from[2],to[2],t),T.MathUtils.lerp(from[3],to[3],t));
+      u.uClothWet.value.copy(f.actors[i].wet).lerp(next.wet,t);
+      if(card)u.uBall.value.set(0,-10,0,0);
+      else u.uBall.value.set(...ball.position.toArray(),.12);
+      b.resolveSeams(card?noBall:ball.position);
     }
     const focus=f.center.clone().lerp(z.center,t),hi=mark.hang>=0;
     const rel=mark.release,near=hi?T.MathUtils.smoothstep(k,rel-53,rel-4)*(1-T.MathUtils.smoothstep(k,mark.drop,mark.drop+35)):0;
@@ -672,7 +833,18 @@ function drill(g,sid,kind,emit){
        else if(hi)focus.set(rimX-.13,rimY-.09,0);
        d=view===3?2.6-.75*near:(hi?3.5:5.1);
     }
-    if(cam.aspect<.86)d*=Math.max(1,(f.actors[1]?1.07:.69)/cam.aspect);
+    if(card){
+      if(view===4){
+        focus.copy(f.actors[0].j[5]).lerp(z.actors[0].j[5],t);
+        focus.y+=.046;d=1.25;
+      }else if(view===3){
+        focus.copy(f.actors[0].w).lerp(z.actors[0].w,t);
+        d=2.82;
+      }else{
+        focus.y=people.get(+who.value).H*.55;d=4.82;
+      }
+      if(cam.aspect<.74)d*=Math.max(1,(view===3?.94:view===4?.46:.68)/cam.aspect);
+    }else if(cam.aspect<.86)d*=Math.max(1,(f.actors[1]?1.07:.69)/cam.aspect);
     cam.position.set(Math.sin(orbit)*Math.cos(pitch),Math.sin(pitch),Math.cos(orbit)*Math.cos(pitch)).multiplyScalar(d*scale).add(focus);
     cam.lookAt(focus);renderer.render(scene,cam);
  }
@@ -681,10 +853,25 @@ function drill(g,sid,kind,emit){
  canvas.onpointermove=e=>{if(!mouse)return;orbit-=(e.clientX-mouse.clientX)*.009;pitch=T.MathUtils.clamp(pitch+(e.clientY-mouse.clientY)*.007,-1.25,1.53);mouse=e;dirty=true};
  canvas.onlostpointercapture=()=>mouse=null;
  canvas.onwheel=e=>{e.preventDefault();scale=T.MathUtils.clamp(scale*Math.exp(e.deltaY*.001),.38,2.45);dirty=true};
- who.onchange=what.onchange=()=>take(true);
- $('#filmNext').onclick=()=>{what.selectedIndex=(what.selectedIndex+1)%what.options.length;take(true)};
+ function select(){
+   const url=new URL(location.href);
+   url.searchParams.set('player',who.value);
+   url.searchParams.delete(reacting?'move':'reaction');
+   url.searchParams.set(reacting?'reaction':'move',reacting?String(+reaction.value+1):what.value);
+   history.replaceState(null,'',url);
+   take(true);fit();
+ }
+ who.onchange=()=>{listCards();select()};
+ what.onchange=reaction.onchange=select;
+ $('#filmReactions').onclick=()=>{if(!reacting){mode(true);select()}};
+ $('#filmDrills').onclick=()=>{if(reacting){mode(false);select()}};
+ const cycle=delta=>{
+   const el=reacting?reaction:what,n=el.options.length;
+   el.selectedIndex=(el.selectedIndex+delta+n)%n;select()
+ };
+ next.onclick=()=>cycle(1);back.onclick=()=>cycle(-1);
  const jump=n=>{run(false);seek(n)};
- $('#filmPeak').onclick=()=>jump(mark.bounce!=null?mark.bounce:mark.fall>0?mark.fall+15:mark.release>0?mark.release-2:frames.length*.42);
+ $('#filmPeak').onclick=()=>jump(card?mark.peak:mark.bounce!=null?mark.bounce:mark.fall>0?mark.fall+15:mark.release>0?mark.release-2:frames.length*.42);
  $('#filmGrip').onclick=()=>{camera(3);jump(mark.finish)};
  for(const b of document.querySelectorAll('#filmPoint [data-c]'))b.onclick=()=>camera(b.dataset.c);
  bar.oninput=()=>jump(+bar.value);$('#filmPrev').onclick=()=>jump(Math.floor(at)-1);$('#filmAfter').onclick=()=>jump(Math.floor(at)+1);
@@ -700,7 +887,7 @@ function drill(g,sid,kind,emit){
     if(dirty){draw();dirty=false}
     requestAnimationFrame(animate)
  }
- take(Object.hasOwn(moves,move));draw();busy.hidden=true;requestAnimationFrame(animate);
+ take(reacting || Object.hasOwn(moves,move));draw();busy.hidden=true;requestAnimationFrame(animate);
 })().catch(e=>{document.querySelector('#filmLoading div').textContent='載入失敗　'+e.message;console.error(e)});
 
 </script>

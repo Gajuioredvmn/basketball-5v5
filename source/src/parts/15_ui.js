@@ -55,6 +55,7 @@ function applyTeamColors() {
   if (stage) stage.setTeams(PALETTE[S.colors[0]], PALETTE[S.colors[1]]);
 }
 function newGame() {
+  rally.reset();
   for(const g of BLQ.pairs)pairEnd(g);
   BLQ.pairs.length=BLQ.hist.length=0;
   for(const squad of roster)for(const p of squad){

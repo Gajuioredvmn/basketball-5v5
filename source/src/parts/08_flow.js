@@ -165,6 +165,7 @@ function updateTipoff(dt) {
 const tipOk = c => !!c.A && !airborne(c) && (!c.action || c.action === 'tipset');
 function tipJump(c) { const n = c.team ? 'gt2' : 'gt1', off = db.by[n].i.off; act(c, 'block', n, { from: isUser(c) ? off - 9 : off - 12, key: 'apex', tgt: { x: Math.sign(c.pos.x) * 0.47, z: 0, yaw: Math.atan2(-c.pos.x, 0) + 1.12 }, gain: 1.6, hs: clamp(c.A.an.hopFor(n, 'apex', 3.2 - c.reach, 1.1), 0.9, 2), rate: 1.1, on: k => { if (k === 'land') { c.landT = 0.2; c.A.hands = null; } } }); c.act.ws = c.act.ev.off - 2; c.tipped = true; c.reachBall = 1; c.A.hands = ['relax', 'open']; } // 右手撥球，左手壓低或收在肚子前
 function startQuarter() {
+  rally.reset();
   placeTeams(); S.teamFouls = [0, 0]; S.pendingEnd = false; autoSubs(); if (S.quarter >= 5) { S.clock = Math.max(60, Math.round(S.qlen * 5 / 12)); startTipoff(true); cast(['ot'], { pri: 7.5, ttl: 2 }); return; }
   const team = S.quarter === 4 ? 1 - S.arrow : S.arrow; for (const p of players) { const dir = S.attack[p.team], sp = SPOTS[p.idx], w = toWorld(p.team, sp[0], sp[1]); setPos(p, p.team === team ? w.x * 0.3 : -dir * (3 + p.idx * 1.2), p.team === team ? w.z : (p.idx - 2) * 2.3, p.team === team ? Math.atan2(dir, 0) : Math.atan2(-dir, 0)); }
   // 發底線球的長人直接站在線外、接球的控球後衛站在前面幾公尺：原本五個人都從中線附近開始，發球的人要走十八公尺，裁判等不及就把球丟到場內給他

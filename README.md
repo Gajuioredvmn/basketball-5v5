@@ -3,7 +3,7 @@
 手機瀏覽器就能玩的 3D 全場 5 對 5 籃球（NBA 規格場地與規則），台北對高雄。
 
 - 線上玩：<https://gajuioredvmn.github.io/basketball-5v5/>（橫放手機）
-- [動作室](https://gajuioredvmn.github.io/basketball-5v5/studio.html) 可選兩隊 20 名球員和 20 招，支援慢放、轉視角及逐格檢查。
+- [動作室](https://gajuioredvmn.github.io/basketball-5v5/studio.html) 可選兩隊 20 名球員，切換球技和每人 100 組反應，支援慢放、轉視角及逐格檢查。
 - 全螢幕：iPhone 用 Safari 開 →「分享」→「加入主畫面」；Android 用 Chrome 開 → 按遊戲裡的「全螢幕」或「加到主畫面」。
 
 ## 這一版（全部重做）
@@ -70,6 +70,16 @@
 | 晃倒防守者 | 觀察貼防者的橫移，在他重心偏向一側時連接不同變向。結果取決於雙方速度、能力與距離 |
 
 球衣肩帶和腰頭固定，胸腹、兩側與短褲褲管留有鬆量。跑動、急停和跳起來時，衣襬和左右褲管會隨動作延遲擺動。進攻隊友會預留切入路線並分開接應，防守者則依對位與協防責任輪轉。
+
+### 比賽中的球員反應
+
+在動作室選「反應」，可用反應選單兩側的箭頭逐組切換，按「看臉部」或「看手部」慢放。比較[台北 7 號黃柏勳](https://gajuioredvmn.github.io/basketball-5v5/studio.html?player=7&reaction=1)和[高雄 50 號胡天佑](https://gajuioredvmn.github.io/basketball-5v5/studio.html?player=150&reaction=1)振拳後的表情與收勢。網址的 `player` 是台北背號或高雄背號加 100，`reaction` 從 1 到 100。第 91、92 組可以逐格看擦汗。
+
+每位球員有 10 類情境，每類 10 組。100 段基礎動作由全隊共用，每人另有肩背與手臂動作、預備表情、情緒轉折和偏好。需要拍手或碰到臉的動作會保留原本的手臂路徑。在同一情境下，系統會輪流選用當時能做的動作。控球、接球和恢復比賽會中止反應。
+
+球隊連得 5 分時，隊名旁會短暫標出這波得分。罰球算進去，對方得分或換節會重新計算。氣勢影響觀眾和板凳的反應。犯規時，球員依個性、碰撞情境和近期交手紀錄決定是否互相理論，附近隊友能出面勸和。這些反應不改命中率或判罰。
+
+從 `source/` 執行 `node test/response_book.mjs`、`node test/reaction_face.mjs` 與 `node test/reaction_gesture.mjs` 檢查輪替、臉部控制值與骨架軌跡。建置後執行 `ROOT="$(git rev-parse --show-toplevel)" python test/response_game.py` 檢查實際事件串接。
 
 ### 球員比例
 

@@ -1,5 +1,6 @@
+import {ShoeContact,shoePan} from './court-shoes.js';
 // 音效：觀眾、拍球、球鞋、喇叭是真人／真球錄音（snd.bin），籃框、哨子、刷網等用合成的；錄音還沒載到就先用合成音頂著
-let ctx = null, master = null, crowdGain = null, noiseBuf = null, crowdBus = null, voiceBus = null, ambGain = null, hall = null, raw = null, crowdBase = 0.09;
+let ctx = null, master = null, crowdGain = null, noiseBuf = null, crowdBus = null, runBus = null, voiceBus = null, ambGain = null, hall = null, raw = null, crowdBase = 0.09;
 const RD = Math.random, SB = {}, rnd = (a, b) => a + RD() * (b - a), pick = a => a[(RD() * a.length) | 0], now = () => ctx.currentTime;   // 音效用自己的亂數，不影響比賽
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -10,7 +11,7 @@ export function initAudio() {
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); let b0 = 0, b1 = 0, b2 = 0;
   for (let i = 0; i < d.length; i++) { const w = RD() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0526; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
-  crowdBus = ctx.createGain(); crowdBus.connect(master); voiceBus = ctx.createGain(); voiceBus.gain.value = 1.4; voiceBus.connect(master);
+  crowdBus = ctx.createGain(); runBus = ctx.createGain(); crowdBus.connect(runBus); runBus.connect(master); voiceBus = ctx.createGain(); voiceBus.gain.value = 1.4; voiceBus.connect(master);
   // 體育館的短殘響：拍球、球鞋聲不會乾巴巴
   hall = ctx.createConvolver(); { const n = Math.floor(ctx.sampleRate * 0.9), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const x = b.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { l += ((RD() * 2 - 1) - l) * 0.45; x[i] = l * Math.exp(-6.2 * i / n); } } hall.buffer = b; const hg = ctx.createGain(); hg.gain.value = 0.16; hall.connect(hg); hg.connect(master); }
   // 觀眾背景聲（合成的先頂著）
@@ -25,21 +26,21 @@ function decodeAll() {
 }
 function startAmb(a, len) { const s = ctx.createBufferSource(); s.buffer = a; s.loop = true; s.loopStart = 0.3; s.loopEnd = 0.3 + len - 0.6; s.connect(ambGain); s.start(0, 0.3); ambGain.gain.setTargetAtTime(crowdBase * 7, now(), 1.2); crowdGain.gain.cancelScheduledValues(now()); crowdGain.gain.setTargetAtTime(0.012, now(), 1.2); }
 function play(k, vol = 1, rate = 1, bus = master, wet = false, t0 = 0) { const a = SB[k]; if (!a) return null; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = a; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(bus); if (wet) g.connect(hall); s.start(now() + t0); return { s, g }; }
-function noise(dur, type, freq, q, vol, t0 = 0) {
+function noise(dur, type, freq, q, vol, t0 = 0, bus = master, offset) {
   if (!ctx) return;
   const s = ctx.createBufferSource(); s.buffer = noiseBuf;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
   const g = ctx.createGain(); const t = now() + t0;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  s.connect(f); f.connect(g); g.connect(master); s.start(t, RD()); s.stop(t + dur + 0.05);
+  s.connect(f); f.connect(g); g.connect(bus); s.start(t, offset ?? RD()); s.stop(t + dur + 0.05);
 }
-function tone(freq, dur, type, vol, t0 = 0, slide = 0) {
+function tone(freq, dur, type, vol, t0 = 0, slide = 0, bus = master) {
   if (!ctx) return;
   const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq;
   const g = ctx.createGain(); const t = now() + t0;
   if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+  o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.05);
 }
 function ball(v) { if (!ctx) return; if (SB.b1) { play(RD() < 0.6 ? 'b1' : 'b2', 0.62 * v, rnd(0.93, 1.05), master, true); tone(88, 0.1, 'sine', 0.3 * v, 0, 0.6); } else { tone(95, 0.12, 'sine', 0.5 * v, 0, 0.6); noise(0.05, 'lowpass', 900, 1, 0.25 * v); } }
 // 觀眾聲：真人歡呼疊在背景上，同時最多三段
@@ -59,10 +60,80 @@ export const sfx = {
   cheer(level = 1) { if (!ctx) return; if (SB.ch1) { crowd(level >= 0.85 ? ['ch3', 'ch4', 'ch5'] : level >= 0.45 ? ['ch1', 'ch2', 'ch5'] : ['ch1', 'ch2'], level >= 0.85 ? 0.72 : 0.2 + 0.48 * level, rnd(0.96, 1.05)); swell(crowdBase + 0.08 * level, 0.3, 2.2); return; } const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.09 + 0.38 * level, t + 0.25); g.linearRampToValueAtTime(crowdBase, t + 2.6); },
   oh() { if (!ctx) return; if (crowd(['oo1', 'oo2', 'oo3'], 0.6, rnd(0.95, 1.06))) return; const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.2, t + 0.2); g.linearRampToValueAtTime(crowdBase, t + 1.2); },
 };
-let squeakT = 0;
-sfx.squeak = (v = 1) => { if (!ctx || now() - squeakT < 0.12) return; squeakT = now(); if (SB.q1) { play('q' + (1 + (RD() * 7 | 0)), 0.2 * v, rnd(0.9, 1.18), master, true); return; } const f = 2600 + RD() * 1200; tone(f, 0.07, 'sine', 0.06 * v, 0, 1.25); noise(0.05, 'bandpass', f, 6, 0.08 * v); };
+// Keep the sample choices on the original random stream. Audible events
+// below depend solely on contact and never consume another random number.
+const shoeState=new WeakMap();
+function sole(p){
+  let c=shoeState.get(p);
+  if(!c)shoeState.set(p,c=new ShoeContact(p));
+  return c;
+}
+let colourAt=0,landAt=-1,cutAt=-1;
+sfx.shoeColour=p=>{
+  if(!ctx || now()-colourAt<.12)return;
+  colourAt=now();
+  const sample=RD(),pitch=RD();
+  if(!p.onCourt || p.staff)return;
+  const c=sole(p);
+  c.sample=Math.floor(sample*7);c.pitch=.92+.15*pitch;
+};
+function playShoe(p,camera,kind,level){
+  const c=sole(p), landing=kind==='land';
+  let bus=master;
+  if(ctx.createStereoPanner){
+    bus=ctx.createStereoPanner();
+    bus.pan.value=shoePan(p.pos,camera);
+    bus.connect(master);bus.connect(hall);
+  }
+  c.sample=(c.sample+3)%7;
+  const offset=.13*c.sample;
+  if(landing){
+    // Short rubber slap over a low, damped floor resonance. Weight comes
+    // from the same descent speed that drives the knee compression.
+    tone(118-32*c.volume,.094,'sine',.19*level,0,.54,bus);
+    noise(.067,'bandpass',840,1,.56*level,.004,bus,offset);
+    noise(.041,'highpass',1950,.8,.19*level,0,bus,offset);
+    return;
+  }
+  const turn=kind==='cut';
+  const rate=c.pitch*(turn?1.10:.96);
+  if(!play('q'+(c.sample+1),.215*level,rate,bus,bus===master)){
+    tone(2520*rate,.066,'sine',.046*level,0,turn?1.25:.88,bus);
+  }
+  noise(turn?.055:.094,'bandpass',turn?1870:1040,1,.27*level,0,bus,offset);
+}
+// Pick the strongest audible landing and shoe drag independently. A
+// defender planting on the same frame must not mask a dunk landing.
+sfx.courtFeet=(players,dt,phase,camera,ball,ctrl)=>{
+  if(!ctx || ctx.state!=='running' || !master.gain.value || !(dt>0))return;
+  const cuts=phase==='live'||phase==='practice'||phase==='contest3'||phase==='contestD';
+  if(!cuts && phase!=='dead' && phase!=='ft')return;
+  let land,slide,kind,loud=0,scuff=0;
+  for(const p of players){
+    if(!p.onCourt || p.hidden || !p.A)continue;
+    const contact=sole(p),event=contact.step(p,dt,cuts);
+    if(!event)continue;
+    const distance=Math.hypot(p.pos.x-ball.x,p.pos.z-ball.z);
+    const volume=contact.volume*(p===ctrl?1:Math.max(.2,.94-.074*distance));
+    if(event==='land'){
+      if(volume>loud){loud=volume;land=p;}
+    }else if(volume>scuff){scuff=volume;slide=p;kind=event;}
+  }
+  const t=now();
+  if(land && t-landAt>.092){playShoe(land,camera,'land',loud);landAt=t;}
+  if(slide && t-cutAt>.13){playShoe(slide,camera,kind,scuff);cutAt=t;}
+};
+// Lift only the crowd, upstream of announcer ducking and cinematic hush.
+sfx.runLift=level=>{
+  if(!runBus || !(level>0))return;
+  const g=runBus.gain,t=now(),peak=1+.21*Math.min(1,level);
+  g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
+  g.linearRampToValueAtTime(peak,t+.36);
+  g.setValueAtTime(peak,t+1.2);
+  g.linearRampToValueAtTime(1,t+2.8);
+};
 // 主場觀眾齊喊「防守！」＋兩下拍手；喊加油
-sfx.slap = () => { if (!ctx) return; for (let i = 0; i < 2; i++) noise(0.035, 'bandpass', 1700 + i * 700, 0.9, 0.16, ctx.currentTime + i * 0.009); };
+sfx.slap = () => { if (!ctx) return; for (let i = 0; i < 2; i++) noise(0.035, 'bandpass', 1700 + i * 700, 0.9, 0.16, i * 0.009); };
 sfx.chant = () => { if (!ctx) return; const clap = t0 => { for (let i = 0; i < 3; i++) noise(0.05, 'bandpass', 1500 + i * 500, 0.9, 0.09, t0 + i * 0.012); }; if (SB.def) { play('def', 0.5, rnd(0.98, 1.02), crowdBus); clap(0.86); clap(1.1); return; } for (const [t0, f] of [[0, 330], [0.32, 262]]) { noise(0.24, 'bandpass', f * 2.2, 1.5, 0.22, t0); noise(0.22, 'bandpass', f * 4.1, 2, 0.1, t0); tone(f, 0.22, 'sawtooth', 0.025, t0); } clap(0.62); clap(0.82); };
 sfx.goTeam = () => { if (ctx) crowd(['go', 'tpe'], 0.5); };
 // 完美出手的提示音：短而亮的一聲

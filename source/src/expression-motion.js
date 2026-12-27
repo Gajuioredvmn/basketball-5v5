@@ -1,3 +1,4 @@
+import {applyReactionGesture} from './reaction-gesture.js';
 // Gesture indices are stable across teams and devices. The five accents
 // affect the path of the trunk and both shoulders, not the playback speed.
 import {clamp, smooth, qexp, qmul, len2} from './skel.js';
@@ -122,6 +123,7 @@ export function articulate(anim,dt){
   const r=anim.reaction;
   const speed=anim.sim && !v && (!anim.act || anim.act.amb) ? len2(anim.sim.vx,anim.sim.vz) : 0;
   let a=r && stance(anim,r,dt,speed);
+  if(o?.response)return applyReactionGesture(anim,dt,speed);
   let mix=1;
   if(v && !o.out && o.w<1 && r?.stance?.outgoing===v && !anim.act && !anim.pin && !anim.fall && !anim.bq){
     mix=1-smooth(0,1,o.w);

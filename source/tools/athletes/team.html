@@ -39,11 +39,73 @@ body> :not(#filmroom){display:none!important}
  #filmroom b{display:none}
 }
 @media(max-height:520px){#filmroom header,#filmroom footer{padding:5px}#filmroom #filmName i,#filmroom header small,#filmroom b{display:none}#filmroom #filmSeek{width:51%}#filmroom #filmPoint{width:auto}#toolsFilm{width:100%;justify-content:center}#filmroom select,#filmroom button{font-size:12px;padding:5px 7px}}
+#filmroom [hidden]{display:none!important}
+#filmroom :focus-visible{outline:2px solid #ffcf7d;outline-offset:2px}
+#filmModes{display:flex;align-items:stretch;padding:3px;background:#080f19;border:1px solid #344050;border-radius:10px;gap:3px}
+#filmModes button{display:flex;align-items:center;gap:6px;background:none;border-color:transparent;color:#bbcada;font-weight:650;padding:7px 11px}
+#filmModes button[aria-pressed=true]{background:#2d3c50;color:#fff}
+#filmModes em{font:700 12px/1.35 system-ui;color:#ffcb79;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+#filmroom #toolsFilm{gap:6px}
+#filmroom #filmReaction{min-width:0;max-width:18em;color:#ffdda4;font-weight:600;font-variant-numeric:tabular-nums}
+#filmroom #filmBefore,#filmroom.reactions #filmNext{font-weight:800;padding-inline:11px}
+#filmroom.reactions #filmLabel{display:flex;align-items:center;letter-spacing:.015em;font-weight:650;font-variant-numeric:tabular-nums;gap:9px;color:#ffcd7a;background:#121d2cc9;border:1px solid #b4c1d133;border-radius:7px;padding:6px 10px}
+#filmroom.reactions #filmName span{color:#f3f7fc}
+#filmroom.reactions #filmName i{color:#ffd08c}
+@media(min-width:811px){#filmroom header{padding:12px 3vw}#filmroom #filmWho,#filmroom #filmMove{min-width:135px}}
+@media(max-width:1160px){#filmroom header small{display:none}}
+@media(max-width:940px){#filmroom header b{display:none}#filmroom header{justify-content:center;gap:8px}}
+@media(max-width:810px){
+ #filmroom header{justify-content:space-between}
+ #filmroom header b{display:block;font-size:16px}
+ #filmModes button{padding:6px 9px}
+ #filmroom #filmWho{flex:1;min-width:0}
+ #filmroom #filmReaction{flex:1.25}
+ #filmroom.reactions #filmLabel{padding:4px 7px;top:3%;font-size:12px}
+ #filmroom.reactions #filmName{top:3%}
+ #filmroom.reactions #filmName i{display:block;font-size:12px}
+ #filmroom.reactions #filmName strong{font-size:19px}
+}
+@media(max-width:500px){
+ #filmroom header b{font-size:15px}
+ #filmroom #toolsFilm{gap:4px}
+ #filmroom select,#filmroom #filmBefore,#filmroom.reactions #filmNext{padding:8px 5px}
+ #filmroom #filmBefore,#filmroom.reactions #filmNext{min-width:30px}
+ #filmroom #filmPoint{gap:4px}
+ #filmroom #filmPoint button{padding:8px 7px}
+ #filmroom.reactions #filmReaction{flex:1.16}
+ #filmroom.reactions #filmLabel{right:3%;white-space:nowrap}
+}
+@media(max-width:359px){#filmroom header b{display:none}#filmModes{margin:auto}#filmroom #filmPoint button{font-size:12px}}
+@media(max-height:520px){
+ #filmroom header b,#filmroom.reactions #filmName i{display:none}
+ #filmroom header{justify-content:center;flex-wrap:nowrap}
+ #filmroom #toolsFilm{flex:1;min-width:0;max-width:560px}
+ #filmModes button{font-size:12px;padding:4px 7px}
+ #filmroom #filmReaction,#filmroom #filmMove,#filmroom #filmWho{flex:1;min-width:0}
+ #filmroom footer{gap:5px;padding-bottom:max(5px,env(safe-area-inset-bottom))}
+ #filmroom #filmPoint{width:auto;gap:4px}
+ #filmroom #filmSeek{width:auto;flex:1}
+ #filmroom #filmPoint button{font-size:12px;padding:5px}
+}
 </style>
 <div id="filmroom">
-<header><b><i>5v5</i>動作室</b><div id="toolsFilm"><select aria-label="球員" id="filmWho"></select><select aria-label="動作" id="filmMove"></select><button id="filmNext">下一招</button></div><small>拖曳旋轉　滾輪縮放</small></header>
-<div id="filmStore"><div id="filmName"><strong></strong><span></span><i></i></div><div id="filmLabel"></div></div>
-<footer><div id="filmSeek"><button id="filmPlay">播放</button><button id="filmPrev" aria-label="上一格">‹</button><input type="range" min="0" id="filmProgress" aria-label="動作格"><button id="filmAfter" aria-label="下一格">›</button><output></output><select id="filmRate" aria-label="播放速度"><option value="1">1×</option><option value=".5" selected>0.5×</option><option value=".25">0.25×</option></select></div>
-<div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
+<header>
+ <b><i>5v5</i>動作室</b>
+ <div id="filmModes" role="group" aria-label="展示模式">
+  <button id="filmDrills" aria-pressed="true">球技</button>
+  <button id="filmReactions" aria-pressed="false">反應 <em>100</em></button>
+ </div>
+ <div id="toolsFilm">
+  <select aria-label="球員" id="filmWho"></select>
+  <select aria-label="動作" id="filmMove"></select>
+  <button id="filmBefore" aria-label="上一個反應" hidden>←</button>
+  <select aria-label="情境與反應" id="filmReaction" hidden></select>
+  <button id="filmNext">下一招</button>
+ </div>
+ <small>拖曳旋轉　滾輪縮放</small>
+</header>
+<div id="filmStore"><div id="filmName" aria-live="polite" aria-atomic="true"><strong></strong><span></span><i></i></div><div id="filmLabel"></div></div>
+<footer><div id="filmSeek"><button id="filmPlay">播放</button><button id="filmPrev" aria-label="上一格">‹</button><input type="range" min="0" id="filmProgress" aria-label="動作格"><button id="filmAfter" aria-label="下一格">›</button><output aria-live="off"></output><select id="filmRate" aria-label="播放速度"><option value="1">1×</option><option value=".5" selected>0.5×</option><option value=".25">0.25×</option></select></div>
+<div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button data-c="4" hidden>看臉部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
 <div id="filmLoading"><b>5v5　動作室</b><div>載入兩隊球員…</div></div>
 </div>
