@@ -62,15 +62,15 @@ function releaseShot(p) {
   (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2), c: p.act ? p.act.c.n : '' }); ball.shotRec = window.__shots[window.__shots.length - 1];
   if(mark)ball.shotRec.timing=mark.offset;
   S.stats[p.team].fga++; p.st.fga++; if (three) { S.stats[p.team].tpa++; p.st.tpa++; } ball.hRec = { team: p.team, num: p.num, dep: HX - p.pos.x * s, v: p.pos.z * s, three, made: false }; (S.shots = S.shots || []).push(ball.hRec);
-  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, make, cd, buzzer: S.clock < 1.2, glow: user && p.shotGrade === 'perfect' }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5; ball.netV = kind === 'dunk' ? 5 : 2.4;
+  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, make, cd, lateRelease: S.clock < 1.2, buzzer: false, glow: user && p.shotGrade === 'perfect' }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5; ball.netV = kind === 'dunk' ? 5 : 2.4;
   if (kind === 'dunk') {
     const toShooter=V3(from.x-bx,0,from.z);
     if(toShooter.length()<.05)toShooter.set(-s,0,0);
     toShooter.normalize();
     ball.pos.set(bx + clamp(from.x - bx, -0.1, 0.1), Math.max(from.y, RIM_H + (make ? 0.02 : 0.06)), clamp(from.z, -0.1, 0.1)); ball.vel.set((bx - ball.pos.x) * (make ? 8 : 3), make ? -7 : 2.4, -ball.pos.z * (make ? 8 : 3)); if (!make) ball.vel.addScaledVector(toShooter, 2.6); ball.prevY = ball.pos.y;
     let blk = null; if (!make) { ball.missed = true; let bd = 0.5; for (const q of opp(p)) { if (!airborne(q)) continue; const dH = topHand(q).distanceTo(from); if (dH < bd) { bd = dH; blk = q; } } }
-    if (blk) { const away = V3(from.x - bx, 0, from.z); if (away.length() < 0.05) away.copy(toShooter); away.normalize(); ball.pos.copy(from); ball.vel.set(away.x * rand(3, 5) + rand(-1.5, 1.5), rand(0.4, 2.2), away.z * rand(3, 5) + rand(-1.5, 1.5)); ball.prevY = ball.pos.y; ball.state = 'loose'; ball.lastTeam = blk.team; S.stats[blk.team].blk++; blk.st.blk++; if (ball.shotRec) ball.shotRec.res = 'blk'; pbpBlock(blk); sfx.board(0.8); sfx.oh(); if (blk.team === 0) buzz(40); p.oopGo = false; S.shake = 0.3; }
-    else { pbpDunk(p, make, p.oopGo); p.oopGo = false; if (make) { sfx.slam(); sfx.cheer(1); } else { sfx.rim(1); sfx.board(0.8); } stage.cheer(make ? 1 : 0.3); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO || !make ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p); }
+    if (blk) { const away = V3(from.x - bx, 0, from.z); if (away.length() < 0.05) away.copy(toShooter); away.normalize(); ball.pos.copy(from); ball.vel.set(away.x * rand(3, 5) + rand(-1.5, 1.5), rand(0.4, 2.2), away.z * rand(3, 5) + rand(-1.5, 1.5)); ball.prevY = ball.pos.y; ball.state = 'loose'; ball.lastTeam = blk.team; S.stats[blk.team].blk++; blk.st.blk++; if (ball.shotRec) ball.shotRec.res = 'blk'; pbpBlock(blk); sfx.block(blk.pos,camera); if (blk.team === 0) buzz(40); p.oopGo = false; S.shake = 0.3; }
+    else { pbpDunk(p, make, p.oopGo); p.oopGo = false; if (make) { sfx.slam(1,ball.pos,camera); sfx.cheer(1); } else { sfx.rim(1,ball.pos,camera); } stage.cheer(make ? 1 : 0.3); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO || !make || CIN.p===p ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p); }
   } else if(ball.state==='shot'){
     shootFlight(from,s,kind==='layup' && p.floater?'floater':kind,make,mark,!!p.act?.c.j?.rvs);
   }
@@ -88,14 +88,16 @@ function collideRims(){
   hoopImpact(p,v,s,f,shot?.kind==='dunk' && !ball.missed && v.y< -3);
   if(f.rimSpeed){
     if(ball.rimT<=0){
-      sfx.rim(clamp(f.rimSpeed/4,.2,1));ball.rimT=.12;
+      sfx.rim(clamp(f.rimSpeed/4,.2,1),p,camera);ball.rimT=.12;
       rimFlex[s>0?1:0]=Math.max(rimFlex[s>0?1:0],.16);
+    }else if(ball.rimT<.08 && f.rimSpeed>.35){
+      sfx.rim(clamp(f.rimSpeed/4,.2,1),p,camera,true);
     }
     ball.rimTouched=true;
     if(live && !shot?.flight)ball.missed=true;
   }
   if(f.boardSpeed && ball.boardT<=0){
-    sfx.board(clamp(f.boardSpeed/5,.2,1));ball.boardT=.12;
+    sfx.board(clamp(f.boardSpeed/5,.2,1),p,camera);ball.boardT=.12;
   }
   const dx=p.x-cx,near=dx*dx+p.z*p.z<RIM_R*RIM_R;
   // A rim touch is not a miss. Wait until the ball falls outside the
@@ -116,7 +118,7 @@ function collideBodies() {
   for (const p of L) { const A = p.A; if (!A || p.hidden) continue; const dx = b.x - p.pos.x, dz = b.z - p.pos.z; if (dx * dx + dz * dz > 1.7) continue; if (p.action === 'pickup' || p.action === 'rebound' || p.action === 'dive' || p.action === 'save' || p.action === 'steal' || p.action === 'block' || (p === ball.lastH && ball.freeT < 0.12)) continue;
     _bb[0] = b.x; _bb[1] = b.y; _bb[2] = b.z; if (pushOut(A.S, A.body, _bb, BALL_R, BSEG, false, 2) < 0.003) continue; let nx = _bb[0] - b.x, ny = _bb[1] - b.y, nz = _bb[2] - b.z; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; b.set(_bb[0], _bb[1], _bb[2]);
     const ux = p.vel.x, uz = p.vel.z, vx = ball.vel.x - ux, vy = ball.vel.y, vz = ball.vel.z - uz, vn = vx * nx + vy * ny + vz * nz; if (vn >= 0) continue; const dead = ball.state === 'dead', j = -(dead ? 1.14 : 1.3) * vn, tf = dead ? 0.7 : 0.86; ball.vel.set(ux + (vx + j * nx) * tf, vy + j * ny, uz + (vz + j * nz) * tf); if (dead) { const m = hyp(ball.vel.x, ball.vel.z); if (m > 1.3) { ball.vel.x *= 1.3 / m; ball.vel.z *= 1.3 / m; } }   // 進球後掉下來的球被路過的人碰到只會慢慢彈開；原本會帶著那個人跑步的速度飛出去，發球的人要追七八公尺才撿得到
-    if (vn < -2.2 && ball.rimT < -0.2) { sfx.bounce(clamp(-vn / 14, 0.05, 0.3)); ball.rimT = 0; } }
+    if (vn < -2.2 && ball.rimT < -0.2) { sfx.bounce(clamp(-vn / 14, 0.05, 0.3),b,camera); ball.rimT = 0; } }
 }
 function stepBall(dt) {
   ball.rimT -= dt; ball.boardT -= dt;
@@ -143,9 +145,13 @@ function stepBall(dt) {
         ball.shot.finish=shotFinish(flight);
         if(ball.shotRec && ball.shot.kind!=='ft')ball.shotRec.finish=ball.shot.finish;
       }
+      // through() has verified a downward crossing inside this rim.
+      // Live scoring clears the shot, practice and contests retain it.
+      if(CIN.p && (S.phase==='live' || S.phase==='practice' && S.pr.counted!==ball.shot ||
+         S.phase==='contestD' && S.cd.state==='air'))cineScored(ball.shot,side);
       scored(side);
     }
-    if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; if (ball.vel.y < -0.6) { sfx.bounce(clamp(-ball.vel.y / 6, 0.1, 0.8)); ballSquash(-ball.vel.y, 0); } ball.vel.y = -ball.vel.y * 0.76; ball.vel.x *= 0.88; ball.vel.z *= 0.88; if (Math.abs(ball.vel.y) < 0.4) ball.vel.y = 0; if (ball.state === 'shot') { ball.missed = true; ball.state = 'loose'; } if (ball.state === 'pass') { if (ball.pass && ball.pass.bounce && !ball.pass.bounced) ball.pass.bounced = true; else ball.state = 'loose'; } if (S.phase === 'live' && (Math.abs(ball.pos.x) > HX || Math.abs(ball.pos.z) > HZ)) outOfBounds(ball.pos.x, ball.pos.z, ball.lastTeam); }
+    if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; if (ball.vel.y < -0.6) { sfx.bounce(clamp(-ball.vel.y / 6, 0.1, 0.8),ball.pos,camera); ballSquash(-ball.vel.y, 0); } ball.vel.y = -ball.vel.y * 0.76; ball.vel.x *= 0.88; ball.vel.z *= 0.88; if (Math.abs(ball.vel.y) < 0.4) ball.vel.y = 0; if (ball.state === 'shot') { ball.missed = true; ball.state = 'loose'; } if (ball.state === 'pass') { if (ball.pass && ball.pass.bounce && !ball.pass.bounced) ball.pass.bounced = true; else ball.state = 'loose'; } if (S.phase === 'live' && (Math.abs(ball.pos.x) > HX || Math.abs(ball.pos.z) > HZ)) outOfBounds(ball.pos.x, ball.pos.z, ball.lastTeam); }
     if (ball.pos.y <= BALL_R + 0.001) { const f = Math.max(0, 1 - (ball.state === 'dead' ? 2.4 : 0.7) * h); ball.vel.x *= f; ball.vel.z *= f; }
     if (Math.abs(ball.pos.z) > HZ + 1.9 && ball.pos.y < 1.0) { ball.pos.z = Math.sign(ball.pos.z) * (HZ + 1.9); ball.vel.z *= -0.4; } if (Math.abs(ball.pos.x) > 18.5) { ball.pos.x = Math.sign(ball.pos.x) * 18.5; ball.vel.x *= -0.4; } if (Math.abs(ball.pos.z) > 10.8) { ball.pos.z = Math.sign(ball.pos.z) * 10.8; ball.vel.z *= -0.4; }
   }
@@ -162,7 +168,7 @@ function stepBall(dt) {
     const sh = ball.shot; sh.t += dt;
     if (sh.kind !== 'dunk') for (const q of opp(sh.shooter)) { if (!airborne(q) || sh.tried.has(q)) continue; const hd = topHand(q), dH = hd.distanceTo(ball.pos);   // 灌籃的結果在出手前就定了：進的不能再被拍掉，沒進的在出手那一刻就判定是被蓋還是砸框
       if (sh.t > 0.3 && ball.vel.y < 0 && !ball.missed && !ball.rimTouched && ball.pos.y > RIM_H + 0.08 && dH < 0.3 && hyp(ball.pos.x - basketX(sh.team), ball.pos.z) < 1.6) { sh.tried.add(q); goaltend(sh, q); return; }
-      if (sh.t < 0.4 && dH < 0.36) { sh.tried.add(q); if (Math.random() < 0.5 * q.blk * (sh.kind === 'dunk' ? 0.35 : sh.kind === 'layup' ? 0.7 : 1)) { const bx = basketX(sh.team), away = V3(ball.pos.x - bx, 0, ball.pos.z).normalize(); ball.vel.set(away.x * rand(3, 5) + rand(-2, 2), rand(0, 2.2), away.z * rand(3, 5) + rand(-2, 2)); ball.state = 'loose'; ball.missed = true; ball.lastTeam = q.team; S.stats[q.team].blk++; q.st.blk++; if (ball.shotRec) ball.shotRec.res = 'blk'; pbpBlock(q); sfx.board(0.8); sfx.oh(); if (q.team === 0) buzz(40); break; } } }
+      if (sh.t < 0.4 && dH < 0.36) { sh.tried.add(q); if (Math.random() < 0.5 * q.blk * (sh.kind === 'dunk' ? 0.35 : sh.kind === 'layup' ? 0.7 : 1)) { const bx = basketX(sh.team), away = V3(ball.pos.x - bx, 0, ball.pos.z).normalize(); ball.vel.set(away.x * rand(3, 5) + rand(-2, 2), rand(0, 2.2), away.z * rand(3, 5) + rand(-2, 2)); ball.state = 'loose'; ball.missed = true; ball.lastTeam = q.team; S.stats[q.team].blk++; q.st.blk++; if (ball.shotRec) ball.shotRec.res = 'blk'; pbpBlock(q); sfx.block(q.pos,camera); if (q.team === 0) buzz(40); break; } } }
   }
   if (ball.state === 'pass') {
     const ps = ball.pass; ps.t += dt;
@@ -175,7 +181,7 @@ function stepBall(dt) {
         else if (w.ok && palmGap(q) < .05) {
           S.stats[q.team].stl++; q.st.stl++;
           S.stats[ps.from.team].tov++; ps.from.st.tov++;
-          pbpSteal(q, true); sfx.steal(); sfx.oh(); giveBall(q, 'steal'); return;
+          pbpSteal(q, true); sfx.oh(); giveBall(q, 'steal'); return;
         }
         continue;
       }

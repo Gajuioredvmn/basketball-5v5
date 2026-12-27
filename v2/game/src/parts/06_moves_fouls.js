@@ -6,8 +6,8 @@ function doSteal(p) {
   if (airborne(h) || h.action === 'shoot') { if (Math.random() < 0.35) callFoul(p, h, 'shoot', isThreeSpot(h.pos.x, h.pos.z, h.team) ? 3 : 2, true); else p.slowT = 0.5; return; }
   const behind = fwd(h).dot(V3(-dx, 0, -dz).normalize()) < -0.3; let ch = 0.24 * p.def / h.handle * (p.team === 1 ? D().steal : 1); if (!h.drib) ch *= 0.6;
   if (Math.random() < ch) {
-    S.stats[p.team].stl++; p.st.stl++; S.stats[h.team].tov++; h.st.tov++; pbpSteal(p); sfx.steal(); sfx.oh(); if (p.team === 0) buzz(35); h.slowT = 0.4; h.noGrabT = 0.5; h.action = h.action === 'pass' ? null : h.action;
-    releaseBall(h, 'loose'); ball.lastTeam = p.team; const side = V3(-dz / d, 0, dx / d).multiplyScalar(rand(-1.4, 1.4)); ball.vel.set(-dx / d * 2.2 + side.x, 1.2, -dz / d * 2.2 + side.z); p.noGrabT = 0.12;
+    S.stats[p.team].stl++; p.st.stl++; S.stats[h.team].tov++; h.st.tov++; pbpSteal(p); sfx.oh(); if (p.team === 0) buzz(35); h.slowT = 0.4; h.noGrabT = 0.5; h.action = h.action === 'pass' ? null : h.action;
+    releaseBall(h, 'loose'); sfx.poke(ball.pos,camera); ball.lastTeam = p.team; const side = V3(-dz / d, 0, dx / d).multiplyScalar(rand(-1.4, 1.4)); ball.vel.set(-dx / d * 2.2 + side.x, 1.2, -dz / d * 2.2 + side.z); p.noGrabT = 0.12;
   } else { p.slowT = 0.45; if (Math.random() < (behind ? 0.35 : 0.15)) callFoul(p, h, 'reach'); }
 }
 function enterPost(p) { if (!canAct(p) || ball.holder !== p) return; if (!p.drib && !startDribble(p)) return; p.post = { t: 0, dur: rand(1.1, 2.9), away: 0 }; }
@@ -190,7 +190,7 @@ function biteCheck(p, kind, fake) {
   const loseBalance = smooth(.15, 2.2, committed) * smooth(2.1, 1, d);
   if (r < ch * loseBalance * (p.combo > 1 ? .24 : .12) && canAct(g) && speedOf(p) > 1.0) { g.biteT = 0.22; g.biteDir = fake; g.breakT = 0.24; }
   else if (r < ch) { if (isUser(g)) g.slowT = Math.max(g.slowT, 0.6); else { g.biteT = rand(0.26, 0.4); g.biteDir = fake; } if (d < 1.6) cast(['shook'], { pri: 3, ttl: 0.7, pr: 0.45, cd: 9 }); }
-  else if (r > 0.965 && d < 1.15) { S.stats[g.team].stl++; g.st.stl++; S.stats[p.team].tov++; p.st.tov++; pbpSteal(g); sfx.steal(); if (p.A.an.act) p.A.an.endAct(); p.action = null; p.mv = null; releaseBall(p, 'loose'); p.noGrabT = 0.6; ball.lastTeam = g.team; ball.vel.set((g.pos.x - p.pos.x) * 1.5, 0.6, (g.pos.z - p.pos.z) * 1.5); }
+  else if (r > 0.965 && d < 1.15) { S.stats[g.team].stl++; g.st.stl++; S.stats[p.team].tov++; p.st.tov++; pbpSteal(g); if (p.A.an.act) p.A.an.endAct(); p.action = null; p.mv = null; releaseBall(p, 'loose'); sfx.poke(ball.pos,camera); p.noGrabT = 0.6; ball.lastTeam = g.team; ball.vel.set((g.pos.x - p.pos.x) * 1.5, 0.6, (g.pos.z - p.pos.z) * 1.5); }
 }
 // 跌坐在地 → 停一下 → 撐地站起來
 function fallDown(g, yaw) {
@@ -200,7 +200,7 @@ function updateFallen(g) { if (!g.fallen || g.action) return; if (g.A.an.act) re
 
 // ================= 犯規與罰球 =================
 function callFoul(def, off, kind, nShots) {
-  if (S.phase !== 'live') return; sfx.whistle(); (S.fk = S.fk || {})[kind] = (S.fk[kind] || 0) + 1; def.st.pf++; S.stats[def.team].pf++; def.dejT = 1.6; faceEvent('foul', def, { on: off, ft: kind === 'shoot' || kind !== 'charge' && S.teamFouls[def.team] >= 4 }); refSignal(kind); coachReact(def.team, pick(['cAngry', 'aWide', 'aBig', 'gReplay', 'gMadClap', 'aSky', 'dStop', 'gDrop']), 0.65);
+  if (S.phase !== 'live') return; sfx.whistle(); (S.fk = S.fk || {})[kind] = (S.fk[kind] || 0) + 1; def.st.pf++; S.stats[def.team].pf++; def.dejT = 1.6; faceEvent('foul', def, { kind, on: off, ft: kind === 'shoot' || kind !== 'charge' && S.teamFouls[def.team] >= 4 }); refSignal(kind); coachReact(def.team, pick(['cAngry', 'aWide', 'aBig', 'gReplay', 'gMadClap', 'aSky', 'dStop', 'gDrop']), 0.65);
   const offensive = kind === 'charge'; if (!offensive) S.teamFouls[def.team]++; pbpFoul(def, kind, S.teamFouls[def.team] >= 5); if (def.team === 0) buzz(20);
   if (kind === 'shoot') { if (ball.state === 'shot') S.pendingFT = { shooter: off, n: nShots }; else { S.pendingFT = null; deadBall({ ft: true, shooter: off, n: nShots }, 1.3); } }
   else if (kind === 'charge') { S.stats[def.team].tov++; def.st.tov++; deadBall({ team: 1 - def.team, kind: 'side', x: clamp(def.pos.x, -12, 12), z: (def.pos.z < 0 ? -1 : 1) * (HZ + 0.45) }, 1.4); }

@@ -42,6 +42,8 @@ function syncSweat(A) {
   const r=A.an.reaction, skin=A.body.mat.userData.u;
   skin.uSweat.value=r ? r.feel.wet : 0;
   skin.uSweatTime.value=r ? r.time+r.phase : 0;
+  const dry=r?.feel.responses;
+  skin.uBrowDry.value.set(dry?.wipeLeft??0,dry?.wipeRight??0);
   if(r)skin.uClothWet.value.fromArray(r.feel.cloth);
   else skin.uClothWet.value.set(0,0,0,0);
 }
@@ -52,6 +54,14 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
     const mark=S.phase==='live' && ball.holder?.team===opposite && p.onCourt
       ? teams[opposite][dmapOf(p.team)?.[p.idx]??p.idx] : null;
     r.step(p,dt,S.phase,ball,mark,S.quarter);
+    const c=p.cel;
+    if(c){
+      const take=c.full?A.an.act:A.an.ov;
+      if(take && take===c.O && !take.out){
+        const clip=take.c?.n??take.name;
+        r.feel.responses.wipe(clip,(c.full?A.an.f:take.f)-c.s,c.mir);
+      }
+    }
     syncSweat(A);
   }
   // Spot the landing as the player unwinds from a one-handed hang.
@@ -78,9 +88,9 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   if(A.rim || grip) A.steadyArms(dt,p.dunk,p.unhook?.t);
   p.pos.set(A.an.root.x, 0, A.an.root.z); p.facing = A.an.root.yaw; if (A.an.act) p.vel.set(A.an.vx, 0, A.an.vz); else p.vel.set(A.an.sim.vx, 0, A.an.sim.vz); p.jy = A.an.airH + (A.an.pin ? Math.max(0, A.an.pin.y - A.k) : 0);
   swayKit(p, dt);
-  // 急停、變向時球鞋摩擦地板的聲音
+  // 沿用原本的抽樣節奏選替換音色，實際出聲由鞋底接觸決定
   p.sqT = (p.sqT || 0) - dt; const ax = p.vel.x - (p.pvx || 0), az = p.vel.z - (p.pvz || 0); p.pvx = p.vel.x; p.pvz = p.vel.z; p.acc = lerp(p.acc || 0, hyp(ax, az) / Math.max(dt, 1e-3), 0.25);
-  if (p.sqT <= 0 && p.acc > 7.5 && p.jy < 0.02 && S.phase === 'live') { p.sqT = rand(0.35, 0.9); const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (Math.random() < 0.55) sfx.squeak(clamp(1.1 - d * 0.09, 0.25, 1)); }
+  if (p.sqT <= 0 && p.acc > 7.5 && p.jy < 0.02 && S.phase === 'live') { p.sqT = rand(0.35, 0.9); if (Math.random() < 0.55) sfx.shoeColour(p); }
 }
 // 換場景瞬間移位後，先在幕後站個兩三秒，畫面切過來時已經是自然站姿（不會看到剛擺好的怪姿勢）
 // 換節、暫停回來直接站好：在一格裡先跑一兩秒的動作。前面只算骨架、只找兩次片段（第二次要等人停穩，不然會停在還在移重心的片段，接著多挪幾公分），最後三步才加上手臂、手指和視線；
@@ -169,8 +179,11 @@ function arms(p, dt) {
     if(h)R=T;else L=T;
   }
   else if (p.screening) { const P = A.body.P, u = BN.Hips * 3, f = 0.2 * k; L = { x: P[u] + s * f + c * 0.05, y: P[u + 1] + 0.12 * k, z: P[u + 2] + c * f - s * 0.05, w: 1, hl: 0.06, n: [-s, 0, -c] }; R = { x: P[u] + s * (f + 0.04) - c * 0.05, y: P[u + 1] + 0.2 * k, z: P[u + 2] + c * (f + 0.04) + s * 0.05, w: 1, hl: 0.06, n: [-s, 0, -c] }; }
-  else if (S.phase === 'live' && !p.action && p !== ctrlShooter() && (ball.state === 'shot' || (ball.state === 'loose' && ball.pos.y > 1.5)) && ball.shot && distB(p, ball.shot.team) < 3.8) { // 等籃板：雙手舉到肩膀上方、手掌張開
-    const P = A.body.P, w = 0.8; for (const h of [0, 1]) { const g = h ? -1 : 1, i = (h ? BN.RArm : BN.LArm) * 3, T = { x: P[i] + (c * g * 0.13 + s * 0.3) * k, y: P[i + 1] + 0.16 * k, z: P[i + 2] + (-s * g * 0.13 + c * 0.3) * k, w, hl: 0.09, n: [s * 0.9 - c * g * 0.35, 0.25, c * 0.9 + s * g * 0.35] }; if (h) R = T; else L = T; } }
+  else if(S.phase==='live' && !p.action && ball.shot && p!==ctrlShooter() &&
+          (ball.state==='shot' || ball.state==='loose' && ball.pos.y>1.5)){
+    const prep=A.an.reaction?.prepareRebound(p,ball,distB(p,ball.shot.team),s,c,dt);
+    if(prep){L=prep[0];R=prep[1]}
+  }
   const meet=p.pairing;
   if(meet?.bump && !p.action && !A.bl.on){
     // Clear the lane between the torsos before driving up from the knees.
@@ -370,6 +383,7 @@ function updatePlayers(dt) {
     (A.beforeContact??=new Float32Array(66)).set(A.contactPose);
   }
   for (const p of players) { arms(p, dt); lookAt(p); emotes(p, dt); stepActor(p, dt); }
+  if(!S.paused && !S.replay)sfx.courtFeet(players,dt,S.phase,camera,ball.pos,ctrl);
   // 卡位接觸
   for (const p of players) { const o = p.boxing; if (!o || airborne(p)) continue; const bx = basketX(o.team), dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, d = hyp(dx, dz), behind = (o.pos.x - bx) ** 2 + o.pos.z ** 2 > (p.pos.x - bx) ** 2 + p.pos.z ** 2; if (d < 0.85 && behind && o.beatBoxT <= 0 && !airborne(o)) { o.boxedT = 0.25; o.slowT = Math.max(o.slowT, 0.12); if (d > 0.01) separateBody(o, dx / d * 0.4 * dt, dz / d * 0.4 * dt); if (Math.random() < dt * 0.9 * o.reb / Math.max(0.5, p.reb) * (o.role >= 3 ? 1.2 : 0.8)) o.beatBoxT = 0.7; } }
   bodies(dt); // 身體碰撞、帶球撞人
@@ -378,7 +392,10 @@ function updatePlayers(dt) {
   const h = ball.holder; if (h && S.phase === 'live' && !airborne(h) && (Math.abs(h.pos.x) > HX + 0.05 || Math.abs(h.pos.z) > HZ + 0.05) && !(h.act && ['layup', 'dunk', 'hang'].includes(h.action))) { S.stats[h.team].tov++; h.st.tov++; outOfBounds(h.pos.x, h.pos.z, h.team); }
 }
 function lookAt(p) { const A = p.A; const lq = p.pairing ? (p.pairing.p === p ? p.pairing.q : p.pairing.p) : p.lookQ ? p.lookQ.q : p.chat && ball.holder !== p ? p.chat.q : null; if (lq && lq.A && S.phase !== 'live') { A.look = headOf(lq, p.lookP || (p.lookP = V3())); return; } let t = ball.pos; if (ball.holder === p) { if(p.passTo && p.passKind==='lookaway')t=p.passDecoy; else if (p.passTo) t = V3(p.passTo.pos.x, 1.5, p.passTo.pos.z); else if (p.sh || p.shotKind && ['shoot', 'layup', 'dunk', 'ftshoot', 'fake'].includes(p.action) || S.phase === 'ft') t = V3(basketX(p.team), RIM_H + 0.1, 0); else t = V3(basketX(p.team) * 0.92 + p.pos.x * 0.08, 1.9, p.pos.z * 0.3); } else if (ball.state === 'shot' && ball.shot && ball.shot.shooter === p) t = V3(basketX(p.team), RIM_H, 0); A.look = t; }
-function emotes(p, dt) { if(p.pairing)return; const e = p.emo; if (!e) return; e.t += dt; if (e.t < 0 || p.A.an.ov || p.action || !p.A) return; p.emo = null; if ((e.kind === 'sig' || e.kind === 'fist' && p.celebT>0) && sigCeleb(p)) return; const n = EMO[e.kind === 'sig' ? 'fist' : e.kind] && pick(EMO[e.kind === 'sig' ? 'fist' : e.kind]); if (n && db.by[n[0]]) p.A.an.overlay(n[0], { from: n[1] || 0, to: n[2], rate: n[3] || 1, inT: 0.18, outT: 0.3, bones: 13 }); }
+function emotes(p, dt) { if(p.pairing)return; const e = p.emo; if (!e) return;
+  if((e.kind==='sig'||e.kind==='fist'||e.kind==='clap') &&
+     (S.phase==='live'||ball.holder===p||e.t>.95)){p.emo=null;return;}
+  e.t += dt; if (e.t < 0 || p.A.an.ov || p.action || !p.A) return; p.emo = null; if ((e.kind === 'sig' || e.kind === 'fist' && p.celebT>0) && sigCeleb(p)) return; const n = EMO[e.kind === 'sig' ? 'fist' : e.kind] && pick(EMO[e.kind === 'sig' ? 'fist' : e.kind]); if (n && db.by[n[0]]) p.A.an.overlay(n[0], { from: n[1] || 0, to: n[2], rate: n[3] || 1, inT: 0.18, outT: 0.3, bones: 13 }); }
 // 每位球員自己的招牌慶祝：上半身動作＋手指（'fist>point@30'＝第 30 格從握拳換成食指）
 // 手指：'fist>point@30>open@44'＝第 30 格換成食指、第 44 格張開；左右手各一串
 const handSeq = h => h.split('>').map((x, i) => { const [a, t] = x.split('@'); return [a, i ? +t : 0]; }), SK_ = { L: [6, 7, 8, 9], R: [10, 11, 12, 13] };

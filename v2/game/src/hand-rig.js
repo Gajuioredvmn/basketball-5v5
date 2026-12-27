@@ -2,7 +2,8 @@ import {len3} from './skel.js';
 // Replacement for the fused K2 scan shared by the fitted roster. Keep the
 // original vertex slots so clothing, tape, face and seam indices stay valid.
 // Measurements in mm, +Y dorsal, +Z radial. Only the long axis is mirrored.
-import {qrot, smooth, lerp} from './skel.js';
+import {qrot, smooth, lerp, clamp} from './skel.js';
+import SHAPE from './hand-shape.js';   // 每個點的外形：Blender 做的手（tools/athletes/hand.py），關節和指長沒有變
 
 const slots=1539;
 const fingers=[
@@ -117,13 +118,33 @@ function makeHand(){
   return {vertices,faces,joints};
 }
 
+// 用 Blender 做好的外形蓋掉算出來的位置；點的順序、三角形、骨頭權重都照原本的。
+// 手的貼圖（assets/hand.webp）照原始姿勢從正上方對：上半手背、下半手心，side 是這一點朝手背多少
+function shaped(){
+  const h=makeHand(),V=h.vertices,F=h.faces;
+  if(SHAPE.length!==V.length)throw Error('hand-shape.json does not match the hand mesh');
+  V.forEach((v,i)=>{[v.x,v.y,v.z]=SHAPE[i];v.side=0});
+  for(let i=0;i<F.length;i+=3){
+    const [a,b,c]=[V[F[i]],V[F[i+1]],V[F[i+2]]];
+    const n=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z);
+    a.side+=n;b.side+=n;c.side+=n;
+    for(const v of [a,b,c]){
+      const j=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x),k=(b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y);
+      v.sz=(v.sz||0)+j;v.sx=(v.sx||0)+k;
+    }
+  }
+  for(const v of V)v.side=.5+.5*v.side/(Math.hypot(v.side,v.sx||0,v.sz||0)||1);
+  return h;
+}
+export const handUV=(x,z)=>[(x+20)/240,(z+50)/146];
+
 let template;
 export function fitHands(m,at){
   const range=m.parts?.['Hands • Meshy K2'];
   if(!range || range[0]!==0 || range[1]!==1864)return null;
-  const {vertices,faces,joints}=template ||= makeHand();
+  const {vertices,faces,joints}=template ||= shaped();
   const pos=at.position.array,nor=at.normal.array,J=at.skinIndex.array,W=at.skinWeight.array;
-  const ref=at.aPattern?.array,cl=at.aCl.array;
+  const ref=at.aPattern?.array,cl=at.aCl.array,hand=new Uint16Array(4*m.n);
   const index=new Uint32Array(faces.length*2),v=new Float64Array(3);
   J.fill(0,0,slots*4);W.fill(0,0,slots*4);
   at.aDrape.array.fill(0,0,slots*4);
@@ -144,12 +165,13 @@ export function fitHands(m,at){
       }
     }
     for(let i=0;i<vertices.length;i++){
-      const {x,y,z,j,b,w,light,nail}=vertices[i],t=start+i;
+      const {x,y,z,j,b,w,light,side}=vertices[i],t=start+i;
       pos.set(world(x,y,z),3*t);
       if(ref)for(let a=0;a<3;a++)ref[t*4+a]=Math.round(14000*(v[a]-m.jp[wr][a]+m.base[wr][a]));
       const f=Math.round(w*255),p=4*t+(f>127?1:0),q=4*t+(f>127?0:1);
       J[p]=bone(j);W[p]=255-f;J[q]=bone(b);W[q]=f;
-      cl.set([64,nail,light,0],4*t);
+      cl.set([72,0,light,0],4*t);   // 72：是手（身體其他皮膚是 64）
+      hand.set([...handUV(x,z).map(a=>Math.round(65535*clamp(a,0,1))),Math.round(65535*side),65535],4*t);
     }
     for(let i=0;i<faces.length;i+=3){
       const t=h*faces.length+i;
@@ -162,6 +184,7 @@ export function fitHands(m,at){
     pos.set(m.jp[9],3*i);J[4*i]=9;W[4*i]=255;
     if(ref)ref.set(m.base[9].map(x=>Math.round(14000*x)),4*i);
   }
+  at.aHand=new at.aCl.constructor(hand,4,true);
   const normals=new Float32Array(slots*3);
   for(let i=0;i<index.length;i+=3){
     const a=3*index[i],b=3*index[i+1],c=3*index[i+2];

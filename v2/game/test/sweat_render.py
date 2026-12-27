@@ -56,6 +56,10 @@ CHECK = r"""()=>{
   const face=compare(read(0),read(.6),N/2);
   p.face.update(1/60,b,null,true);
   const drops=compare(read(.97,1.45),read(.97,3.05),N/2);
+  const before=read(.97,1.45);
+  u.uBrowDry.value.set(1,1);
+  const wiped=compare(read(.97,1.45),before,N/2);
+  u.uBrowDry.value.set(0,0);
   pose(-.19,2.16,3.42);
   const back=compare(read(0),read(.6),0);
   pose(-.72,1.33,.23);
@@ -63,7 +67,7 @@ CHECK = r"""()=>{
   // the shorts. Check the lower part of the frame, away from the top.
   const dry=read(0), belt=read(0,0,.9);
   const waist=compare(dry.subarray(0,N*N*2),belt,0);
-  return {face,drops,back,waist};
+  return {face,drops,wiped,back,waist};
 }"""
 
 
@@ -73,6 +77,7 @@ async def main():
         print('Sweat pixels', result)
         assert not game.err, game.err
         assert result['face']['highlights'] > 500
+        assert result['wiped']['highlights'] > 5
         assert result['drops']['highlights'] > 5
         assert result['back']['highlights'] > 500
         assert result['back']['damp'] > 2400

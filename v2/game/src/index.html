@@ -59,6 +59,34 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
 #board .tm::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(0,0,0,.22));pointer-events:none}
 #board .in{display:flex;flex-direction:column;justify-content:center;padding:0 10px;min-width:86px;position:relative;z-index:1}#board .t1 .in{align-items:flex-end}
 #board .nm{font-size:17px;font-weight:900;line-height:1.05;display:flex;gap:5px;align-items:center}
+#scoreMoment:not([hidden]){display:flex;align-items:center;gap:9px;position:absolute;left:50%;top:calc(var(--st) + 44px);transform:translateX(-50%);background:#0a111eef;border-left:5px solid var(--team);padding:4px 10px 4px 8px;border-radius:3px;box-shadow:0 2px 8px #0004;font:800 13px/1.25 system-ui;white-space:nowrap;color:#fff}
+#scoreMoment.clutch{background:#171c28f5;box-shadow:inset 0 -2px #f2b744,0 3px 12px #0006}
+#momentTeam{font-size:11px;color:#d2d9e3}
+#scoreMoment.clutch #momentPlay,#momentPoints{color:#ffda80}
+#momentPoints{font:900 16px/1 var(--cond)}
+#momentPlayer:empty{display:none}
+#momentPlayer{color:white}
+#lastShot:not([hidden]){position:absolute;top:calc(var(--st) + 45px);left:50%;transform:translateX(-50%);color:white;background:#181923f5;border-bottom:2px solid #ff503e;padding:3px 12px;font:800 13px/1.35 system-ui;border-radius:3px;letter-spacing:.08em}
+#board .mid{position:relative}
+#board #sc{min-width:1.65em}
+#board.period #clk{color:#ffcf85}
+#board.expired .mid{background:#8d1b1e}
+#board.expired #clk{color:white}
+#board.period .mid:after,#board.short .mid:after{content:'';position:absolute;inset:auto 0 0;height:3px;background:#ffb841;transform:scaleX(var(--remain,1));transform-origin:left center;transition:transform .09s linear}
+#board.period .mid:after{background:#ff493b}
+#board.expired .mid:after{transform:none;transition:none}
+@media(max-width:580px){
+ #hud #board .in{min-width:0;padding:0 5px}
+ #hud #board .sc{font-size:22px;min-width:30px;padding:0 4px}
+ #hud #board .sub,#hud #board .poss{display:none}
+ #hud #board .nm{font-size:13px;flex-direction:column;gap:2px;white-space:nowrap}
+ #hud #board .mid{padding:0 5px;gap:4px}
+ #hud #board #qtr{font-size:10px}
+ #hud #board #clk,#hud #board #sc{font-size:16px}
+ #hud #board #clk{min-width:37px}
+}
+#board .run:empty{display:none}
+#board .run{font:900 11px/1.15 var(--cond);padding:1px 4px;border-radius:3px;color:#ffdf92;background:#110d0ec9;white-space:nowrap;letter-spacing:.02em}
 #board .sub{font:600 9px/1.2 -apple-system,"PingFang TC",sans-serif;opacity:.92;white-space:nowrap;display:flex;gap:5px}
 #board .to{letter-spacing:-1.5px;opacity:.85;font-size:8px}
 #board .sc{z-index:1;min-width:46px;padding:0 7px;align-self:stretch;display:flex;align-items:center;justify-content:center;font-size:29px;font-weight:900;background:rgba(0,0,0,.28)}
@@ -93,6 +121,8 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
 #b2,#b3{width:76px;height:76px}#b2 span,#b3 span{bottom:9px;font-size:13px;text-shadow:0 1px 3px rgba(0,0,0,.8)}.btn .dk{fill:rgba(12,15,26,.60)}.btn.pressed .dk{fill:rgba(255,255,255,.30)}#b2.pressed .ic{transform:translate(0,-3px) scale(1.13)}#b3.pressed .ic{transform:translate(5px,0) rotate(-7deg) scale(1.08)}.btn .ic{transform-origin:50px 42px;transition:transform .09s ease-out}.btn .tc{fill:var(--c0,#d92b2f)}
 #skip{position:fixed;right:calc(14px + var(--sr,0px));bottom:calc(9px + var(--sb,0px));z-index:16;font-size:12px;letter-spacing:.06em;color:#fff;opacity:0;pointer-events:none;transition:opacity .4s;text-shadow:0 1px 4px #000}#skip.on{opacity:.55}
 body.ink #hud,body.ink .btns,body.ink #joy,body.ink #tbtn,body.ink #tac,body.ink .ib{opacity:0!important;pointer-events:none!important}
+body.ink.ink-score #hud{opacity:1!important}
+body.ink.ink-score #hud>:not(#board):not(#scoreMoment){visibility:hidden}
 body.cine .btns,body.cine #joy,body.cine #tbtn,body.cine #tac,body.cine .ib{display:none!important}
 body.tiphint #b1{animation:pulse .8s infinite}@keyframes pulse{50%{filter:brightness(1.5)}}
 body.tshow #pad,body.tshow .btn,body.tshow #tbtn,body.tshow #tac{visibility:hidden}
@@ -205,10 +235,12 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <button type="button" id="lobReset" hidden>再練一次</button>
   <button type="button" id="callLob" hidden aria-keyshortcuts="O">空接</button>
   <div id="board">
-    <div class="tm t0"><div class="in"><div class="nm"><span id="tn0">紅隊</span><span id="poss0" class="poss">◀</span></div><div class="sub"><span id="f0">犯規 0</span><span id="bn0" class="bn">加罰</span><span id="to0" class="to"></span></div></div><span class="sc" id="s0">0</span></div>
+    <div class="tm t0"><div class="in"><div class="nm"><span id="tn0">紅隊</span><span class="run" title="連續得分" id="run0"></span><span id="poss0" class="poss">◀</span></div><div class="sub"><span id="f0">犯規 0</span><span id="bn0" class="bn">加罰</span><span id="to0" class="to"></span></div></div><span class="sc" id="s0">0</span></div>
     <div class="mid"><span id="qtr">1ST</span><span id="clk">3:00</span><span id="sc">24</span></div>
-    <div class="tm t1"><span class="sc" id="s1">0</span><div class="in"><div class="nm"><span id="poss1" class="poss">▶</span><span id="tn1">藍隊</span></div><div class="sub"><span id="to1" class="to"></span><span id="bn1" class="bn">加罰</span><span id="f1">犯規 0</span></div></div></div>
+    <div class="tm t1"><span class="sc" id="s1">0</span><div class="in"><div class="nm"><span id="poss1" class="poss">▶</span><span class="run" title="連續得分" id="run1"></span><span id="tn1">藍隊</span></div><div class="sub"><span id="to1" class="to"></span><span id="bn1" class="bn">加罰</span><span id="f1">犯規 0</span></div></div></div>
   </div>
+  <div id="lastShot" hidden role="status">壓哨出手</div>
+  <div id="scoreMoment" hidden role="status" aria-atomic="true"><span id="momentTeam"></span><span id="momentPlayer"></span><span id="momentPlay"></span><strong id="momentPoints"></strong></div>
   <button id="pbtn" class="ib" aria-label="暫停">❚❚</button>
   <button id="fsbtn" class="ib" aria-label="全螢幕">⛶</button>
   <button id="tbtn">戰術</button>

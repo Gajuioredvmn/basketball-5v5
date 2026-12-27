@@ -1,4 +1,12 @@
-import {clamp} from './skel.js';
+import {clamp,smooth} from './skel.js';
+
+// Two brief fixations with unequal dwell times. The eyes lead the brow.
+// Both ends of the cycle are at rest, even across a camera cut.
+function scan(t) {
+  if(t>.16 && t<.74)return smooth(.16,.28,t)*(1-smooth(.58,.74,t));
+  if(t>1.83 && t<2.26)return -.72*(smooth(1.83,1.94,t)*(1-smooth(2.09,2.26,t)));
+  return 0;
+}
 
 // Muscle response is layered over the expression library, before recording
 // the six uniform vectors for replays. The lids react first, the corners of
@@ -79,21 +87,43 @@ export class FacePerformance {
       const fatigue=feel.wear*(1-.72*focus);
       const airIn=.5+.5*Math.cos(r.breath);
       const idle=(1-focus)*(1-impact)*(1-notice);
-      const glanceBeat=clamp((Math.sin(.71*r.breath+r.phase)-.50)*2)*idle;
+      const rest=clamp(r.relax??0);
+      const free=idle*(1-clamp(smile+loss))*(1-clamp(r.press??0));
+      // A player recovering on the sideline can look farther away. Stay
+      // on an explicit target when the eyes have already turned to it.
+      const room=1-smooth(.18,.71,Math.max(Math.abs(gaze.x),Math.abs(gaze.y)));
+      const look=free*(.31+.69*rest)*room;
+      const clock=(r.time+r.phase)%((r.period??3.7)+1.27);
+      const shift=look*scan(clock);
+      const follow=look*scan(clock-.067);
+      // Let the breath move from the nostrils into the jaw and lips, then
+      // the cheeks. Leave room for authored smiles, shouts and pursed lips.
+      const recovery=free*rest*clamp(.72*feel.wear+.52*r.load);
+      const ease=recovery*(1-smooth(.14,.52,mouth.x+Math.abs(mouth.w)*.45));
+      const out=ease*(r.airflow??0);
+      const cheeks=ease*Math.max(0,-Math.cos(r.breath-.37));
+      // A brief lip seal between occasional recovery breaths. Offset the
+      // cycle by jersey number, retaining the same phase as the chest.
+      const cycle=(r.breath+2*Math.PI*((feel.id??0)%3))%(6*Math.PI);
+      const seal=ease*smooth(4.28,4.78,cycle)*(1-smooth(5.02,5.68,cycle));
       const set=clamp(.46*tense+.32*focus+.46*loss+.21*impact)*(1-mouth.x);
       const clench=set*(.62+.38*airIn);
-      eye.x=clamp(eye.x+.11*fatigue*(1-eye.x));
-      eye.y=clamp(eye.y+.10*fatigue*(1-eye.y));
+      const droop=.082*cheeks+.041*Math.abs(follow);
+      eye.x=clamp(eye.x+(.11*fatigue+droop)*(1-eye.x));
+      eye.y=clamp(eye.y+(.10*fatigue+droop)*(1-eye.y));
+      brow.x=clamp(brow.x+.082*recovery*(airIn-.5)+.065*Math.abs(follow),-1,1);
       brow.z=clamp(brow.z+.22*tense-.08*positive,0,1.1);
-      brow.w=clamp(brow.w+sign*(.12*glanceBeat+.11*positive-.085*tense),-.62,.62);
-      gaze.x=clamp(gaze.x+sign*.16*glanceBeat,-1,1);
-      gaze.y=clamp(gaze.y-.18*fatigue-.12*tense*idle+.08*positive,-1,1);
-      mouth.x=clamp(mouth.x*(1-.46*clench)+.125*fatigue*(1-airIn)*(1-mouth.x));
+      brow.w=clamp(brow.w+sign*(.12*follow+.11*positive-.085*tense),-.62,.62);
+      gaze.x=clamp(gaze.x+sign*.32*shift,-1,1);
+      gaze.y=clamp(gaze.y-.18*fatigue-.12*tense*idle+.08*positive-.073*shift-.055*cheeks,-1,1);
+      gaze.w+=.13*cheeks*clamp(1-gaze.w);
+      mouth.x=clamp((mouth.x*(1-.46*clench)+.125*fatigue*(1-airIn)*(1-mouth.x))*(1-.89*seal));
+      mouth.w=clamp(mouth.w-.14*out,-.94,.92);
       mouth.z=clamp(mouth.z+idle*(.19*positive-.145*tense),-.85,1);
-      lip.x=clamp(lip.x-.14*clench,-.85,.94);
-      lip.y=clamp(lip.y-.29*clench,-.85,.90);
+      lip.x=clamp(lip.x-.14*clench-.083*seal,-.85,.94);
+      lip.y=clamp(lip.y-.29*clench+.060*out-.14*seal,-.85,.90);
       lip.w=clamp(lip.w+(.34*r.load+.50*feel.wear)*airIn+.16*clench);
-      E[5].z=clamp(E[5].z+.56*clench);
+      E[5].z=clamp(E[5].z+.56*clench+.22*seal);
     }
     // Limit side travel separately from mouth opening. Keep the jaw
     // under the nose even if a smirk coincides with a shoulder hit.

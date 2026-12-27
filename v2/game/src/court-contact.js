@@ -101,7 +101,10 @@ export function yieldArm(actor,h,dt){
   const state=actor.av || (actor.av=[new Float32Array(3),new Float32Array(3)]);
   const v=state[h],arm=actor.body.P,elbow=h?36:24,w=elbow+3;
   if(actor.fr_ || actor.rim || actor.last[h][6]>.30){v.fill(0);return}
+  if(!actor.near?.length && !v[0] && !v[1] && !v[2])return;
   const a=actor.an.sim;
+  const fx=arm[w]-arm[elbow],fy=arm[w+1]-arm[elbow+1],fz=arm[w+2]-arm[elbow+2];
+  const reach=(actor.near?.length>1 ? .121 : .095)*actor.k;
   let bx=0,by=0,bz=0,weight=0,peak=0;
   if(actor.near)for(const other of actor.near){
     let xBest=0,yBest=0,zBest=0,depth=0;
@@ -109,13 +112,28 @@ export function yieldArm(actor,h,dt){
     const rx=a.vx-b.vx,rz=a.vz-b.vz;
     const lead=Math.min(.046,.19/(.01+len2(rx,rz)));
     const dx=rx*lead-b.vx*dt,dz=rz*lead-b.vz*dt;
+    // An expanded box around each clothing segment must intersect the
+    // entire sampled arm, including the palm beyond the wrist. Reject
+    // separated segments once, preserving sample and tie-breaking order.
+    const x0=arm[elbow]+dx,y0=arm[elbow+1],z0=arm[elbow+2]+dz;
+    const x1=arm[elbow]+(6*.255)*fx+dx,y1=y0+(6*.255)*fy,z1=arm[elbow+2]+(6*.255)*fz+dz;
+    const loX=Math.min(x0,x1),hiX=Math.max(x0,x1),loY=Math.min(y0,y1),
+      hiY=Math.max(y0,y1),loZ=Math.min(z0,z1),hiZ=Math.max(z0,z1);
+    let mask=0;
+    for(let n=0;n<kit.length;n++){
+      const band=kit[n],i=band[0]*3,j=band[1]*3,r=other.k*band[2]+reach+1e-7;
+      if(hiX+r<Math.min(M[i],M[j])||loX-r>Math.max(M[i],M[j])||
+         hiZ+r<Math.min(M[i+2],M[j+2])||loZ-r>Math.max(M[i+2],M[j+2])||
+         hiY+r<Math.min(M[i+1],M[j+1])||loY-r>Math.max(M[i+1],M[j+1]))continue;
+      mask|=1<<n;
+    }
+    if(!mask)continue;
     for(let sample=0;sample<7;sample++){
-      const f=sample*.255,x=arm[elbow]+f*(arm[w]-arm[elbow])+dx,
-        y=arm[elbow+1]+f*(arm[w+1]-arm[elbow+1]),
-        z=arm[elbow+2]+f*(arm[w+2]-arm[elbow+2])+dz;
-      for(const band of kit){
+      const f=sample*.255,x=arm[elbow]+f*fx+dx,y=y0+f*fy,z=arm[elbow+2]+f*fz+dz;
+      for(let bits=mask;bits;bits&=bits-1){
+        const band=kit[31-Math.clz32(bits&-bits)];
         const i=band[0]*3,j=band[1]*3;
-        const r=other.k*band[2]+(actor.near.length>1 ? .121 : .095)*actor.k;
+        const r=other.k*band[2]+reach;
         const px=x-M[i],py=y-M[i+1],pz=z-M[i+2];
         const u=M[j]-M[i],vy=M[j+1]-M[i+1],t=M[j+2]-M[i+2];
         const k=clamp01((px*u+py*vy+pz*t)/(u*u+vy*vy+t*t+1e-9));
@@ -149,7 +167,7 @@ export function yieldArm(actor,h,dt){
   const x=bx-v[0],y=by-v[1],z=bz-v[2];
   const f=Math.min(1-Math.exp(-dt*(peak>0?32:14)),dt*2.6/(.00001+len3(x,y,z)));
   v[0]+=f*x;v[1]+=f*y;v[2]+=f*z;
-  const l=Math.hypot(...v);
+  const l=Math.hypot(v[0],v[1],v[2]);
   if(l>.001)actor.armIK(h,arm[w]+v[0],arm[w+1]+v[1],arm[w+2]+v[2],Math.min(1,l/.018));
 }
 

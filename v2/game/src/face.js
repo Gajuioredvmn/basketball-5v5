@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import FACES from './faces.json';
 import {FacePerformance} from './face-performance.js';
+import {createFaceTrack} from './reaction-face.js';
 import { clamp, smooth, lerp, damp, qrot, B } from './skel.js';
 // uF 固定（每張臉）：0 起算高度,尺寸,本來就露齒的高度,鼻尖z｜1 2 左右眼 中心xy,半寬,傾斜｜3 上下眼瞼高｜4 嘴 中心xy,半寬,嘴角高低｜5 上唇,下唇厚,下巴y,傾斜｜6 7 左右眉 內xy,外xy｜8 鼻翼,鼻尖y,鼻樑y｜9 臉頰xy,下顎角xy｜10 瞳孔
 // uE 變動（每個人）：0 左右眼閉合,瞇眼,瞪大｜1 眉頭,眉尾,皺眉,不對稱｜2 下巴張開,−,嘴角上揚,嘴角往外（負＝嘟嘴）｜3 眼神xy,臉頰抬,鼓嘴｜4 上唇抬,下唇拉,歪嘴,皺鼻｜5 合嘴（露齒的臉）,−,−,開關
@@ -54,6 +55,7 @@ export const FACE_PAINT = `
   #if defined(ATELIER) || defined(PRESENTER)
   // Use the undeformed landmarks for both the studio and the court. Fade out
   // the smallest forms before an arena camera can resolve individual texels.
+  float skinDepth=0.,poreDepth=0.;
   vec2 du=dFdx(fUv), dv=dFdy(fUv);
   #ifdef ATELIER
     float mm=max(footprint.x,footprint.y)/fs;
@@ -75,11 +77,19 @@ export const FACE_PAINT = `
     vec2 nose=(p-vec2(uF[4].x,uF[8].z))/(fs*vec2(.013,.023));
     float flush=exp(-dot(cheek,cheek)), tip=exp(-dot(nose,nose));
     // Stable fine pigment in skin space. No screen-space grain on moving faces.
-    vec2 cell=floor((p+vec2(.32,-.23)*vBP.z)*(814./fs));
+    vec2 poreUV=(p+vec2(.32,-.23)*vBP.z)*(739./fs);
+    vec2 cell=floor(poreUV);
     vec3 h=fract(cell.xyx*vec3(.1031,.11369,.13787));
     h+=dot(h,h.yzx+19.19);
     float micro=(fract((h.x+h.y)*h.z)-.5)*(1.-smoothstep(.00044,.0012,mm));
-    albedo*=1.+skin*(vec3(.058,-.065,-.051)*(flush+.63*tip)+.063*micro);
+    // Small depressions have softer edges than the remaining pigment.
+    // Anchor to the original surface to keep them stable through a smile.
+    vec2 delta=fract(poreUV)-.5-.39*(fract(h.xy)-.5);
+    float pore=(1.-smoothstep(.008,.110,dot(delta,delta)))*
+      (.4+.6*fract(h.z))*(1.-smoothstep(.00052,.00127,mm));
+    skinDepth=skin*closeUp*(1.-fLid)*smoothstep(uF[5].z-.003*fs,uF[5].z+.023*fs,p.y);
+    poreDepth=.000047*skinDepth*pore*(.54+.35*flush+.24*tip);
+    albedo*=1.+skin*(vec3(.074,-.08,-.066)*(flush+.63*tip)+.073*micro-.094*pore);
     float gloss=mix(mk.g,.69-.138*tip-.053*flush+.124*micro,.64*skin);
     // Track the iris through the same gaze displacement as the source UVs.
     bool leftEye=p.x>.5*(uF[1].x+uF[2].x);
@@ -104,7 +114,9 @@ export const FACE_PAINT = `
     float shape=.094*ridge-.245*socket+.092*orbit+.18*bridge-.161*side
                -.198*ala-.232*base+.106*flush+.106*lower-.175*hollow-.129*cupid;
     albedo*=1.+skin*(shape+vec3(.041,-.048,-.026)*(cupid+lower));
-    gloss-=skin*(.094*bridge+.062*orbit+.132*lower);
+    gloss+=skin*(.10*pore-.123*bridge-.089*orbit-.148*lower);
+    vec2 rimLip=vec2(lipU/.49,(lipV+.55*uF[5].y/fs+.0006*cos(lipU*8.))/.00115);
+    albedo+=skin*vec3(.037,.021,.017)*faceFalloff(rimLip)*(1.-smoothstep(.0007,.0025,mm));
     float x=local.x*fs/eye.z;
     if (abs(x)<1.15 && abs(local.y)<.012) {
       vec2 lid=(leftEye?uF[3].xy:uF[3].zw)/fs;
@@ -189,6 +201,7 @@ const DYN = {
 // 注音嘴型：a o e i u v；大寫＝前面先閉唇（ㄅㄆㄇㄈ）
 const VIS = { a: { jw: .52, ur: .18, ll: .22, co: .05 }, o: { jw: .34, co: -.55, ur: .1 }, e: { jw: .24, co: .30, ur: .20, ll: .25 }, i: { jw: .10, co: .50, ur: .25, ll: .38 }, u: { jw: .14, co: -.90 }, v: { jw: .10, co: -1 }, m: { jw: 0, ll: -.35, ur: -.35 } };
 const T = new Float32Array(4), N = KEYS.length, IXK = Object.fromEntries(KEYS.map((k, i) => [k, i])), VEC = {}; for (const k in EX) { VEC[k] = new Float32Array(N); for (const q in EX[k]) VEC[k][IXK[q]] = EX[k][q]; }
+export const faceTrack=createFaceTrack(KEYS,VEC,DYN);
 export class Face {
   performance = null;
   constructor(mat, seed = 0) { this.boothSpeech = mat.userData.boothSpeech; this.E = mat.userData.u.uE && mat.userData.u.uE.value; this.teeth = this.E ? mat.userData.u.uF.value[0].z > .0005 : false; this.v = new Float32Array(N); this.t = Math.random() * 99; this.base = 'calm'; this.amt = 1; this.ev = null; this.bk = 1 + Math.random() * 3; this.bt = 9; this.sx = this.sy = 0; this.st = 0; this.on = false; this.seed = seed * 1.7 + Math.random() * 9; this.br = Math.random() * 6; this.talk = null; this.ph = 0; this.ex = 1; }
@@ -210,12 +223,51 @@ export class Face {
   }
   // 事件表情：維持 sec 秒，之後回到平常；pri 高的蓋掉低的
   play(name, sec = 1, pri = 1, hl = .055) { if (!VEC[name]) return; const e = this.ev; if (e && e.pri > pri && e.t < e.sec) return; this.ev = { name, sec, pri, t: 0, hl }; }
+  // Use the existing priority and interruption rules. A reaction is a
+  // temporary overlay, so a speaking player returns to the original mouth
+  // controls immediately, without leaving the last shout in the lip track.
+  releaseResponse(){
+    const ev=this.ev;
+    if(!ev?.card || ev.release!=null)return;
+    // Shortening the original duration would fast-forward the jaw and
+    // brows through the second emotion in one frame. Fade at current time.
+    ev.release=ev.t;
+    ev.duration=ev.sec;
+    ev.sec=Math.min(ev.sec,ev.t+.15);
+  }
+  respond(card,sec=1.6,pri=2) {
+    if(!card || !Object.hasOwn(VEC,card.face) || !Object.hasOwn(VEC,card.accent) ||
+       !Number.isFinite(sec) || sec<=0 || this.talk || this.boothSpeech)return false;
+    const prev=this.ev;
+    if(prev && prev.pri>pri && prev.t<prev.sec)return false;
+    let from=null;
+    if(prev?.card && this.overlay){
+      from=this.previousOverlay??=new Float32Array(N);
+      from.set(this.overlay);
+    }
+    this.ev={name:card.face,card,t:0,sec,pri,from};
+    return true;
+  }
   // talk：{ s 嘴型字串, t 已講幾秒, d 總長, a 音量 0–1 }
   update(dt, body, look, on, calc = on) {
-    const E = this.E; if (!E) return; E[5].w = on ? 1 : 0; if (!calc) { this.on = false; return; } const first = !this.on; this.on = true; this.t += dt; const v = this.v, t = this.t, q = this.seed; let ev = this.ev, tg = VEC[this.base] || VEC.calm, amt = this.amt, hl = .16;
-    if (ev) {
+    const E=this.E;
+    if(!E)return;
+    E[5].w=on?1:0;
+    if(!calc){
+      this.on=false;
+      // A reaction on the bench should not restart at the next close-up.
+      if(this.ev?.card && (this.talk || (this.ev.t+=dt)>=this.ev.sec))this.ev=null;
+      return;
+    }
+    const first=!this.on;
+    this.on=true;
+    this.t+=dt;
+    const v=this.v,t=this.t,q=this.seed;
+    let ev=this.ev,tg=VEC[this.base]||VEC.calm,amt=this.amt,hl=.16,cue=null;
+    if(ev){
       ev.t+=dt;
-      if(ev.t>ev.sec)this.ev=ev=null;
+      if(ev.t>ev.sec || (ev.card && (this.talk || this.boothSpeech)))this.ev=ev=null;
+      else if(ev.card){cue=ev;ev=null}
       else {tg=VEC[ev.name];amt=1;hl=ev.hl}
     }
     const cn=ev?ev.name:this.base;
@@ -245,7 +297,28 @@ export class Face {
     }
     const k=first?1:1-damp(hl,dt);
     for(let i=0;i<N;i++)v[i]+=(tg[i]*amt*this.ex-v[i])*k;
-    const dy = DYN[cn]; this.dw = lerp(dy ? 1 : 0, this.dw || 0, damp(.05, dt)); const dv = dy ? this.dv = dy(t - this.dt0) : this.dw > .02 ? this.dv : null, dw = this.dw * (ev ? 1 : amt); const g = i => v[IXK[i]] + (dv && dv[i] ? dv[i] * dw : 0), nz = (a, b) => Math.sin(t * a + q) * .5 + Math.sin(t * b + q * 2.3) * .5; let jw = g('jw'), ur = g('ur'), ll = g('ll'), co = g('co'), bi = g('bi') + nz(.9, .37) * .07, bo = g('bo') + nz(.7, .43) * .06, cu = g('cu') + nz(.31, .83) * .04, sm = g('sm') + nz(.23, .61) * .05, pf = g('pf');
+    const dy=DYN[cn];
+    this.dw=lerp(dy?1:0,this.dw||0,damp(.05,dt));
+    const dv=dy?this.dv=dy(t-this.dt0):this.dw>.02?this.dv:null;
+    let dw=this.dw*(ev?1:amt),source=v;
+    // Keep the automatic blink clock independent of the selected card.
+    const blinkLid=v[IXK.lid]+(dv?.lid??0)*dw;
+    if(cue){
+      const u=clamp(cue.t/(cue.duration??cue.sec));
+      const base=1-smooth(0,.16,u)*(1-smooth(.79,1,u));
+      const overlap=cue.from ? 1-smooth(0,.16,u) : 0;
+      source=faceTrack(cue.card,u,this.overlay??=new Float32Array(N));
+      for(let i=0;i<N;i++){
+        source[i]=source[i]*this.ex+base*v[i];
+        if(overlap)source[i]=lerp(source[i],cue.from[i],overlap);
+      }
+      if(cue.release!=null){
+        const fade=smooth(cue.release,cue.sec,cue.t);
+        for(let i=0;i<N;i++)source[i]=lerp(source[i],v[i],fade);
+        dw*=lerp(base,1,fade);
+      }else dw*=base;
+    }
+    const g=i=>source[IXK[i]]+(dv && dv[i] ? dv[i]*dw : 0), nz = (a, b) => Math.sin(t * a + q) * .5 + Math.sin(t * b + q * 2.3) * .5; let jw = g('jw'), ur = g('ur'), ll = g('ll'), co = g('co'), bi = g('bi') + nz(.9, .37) * .07, bo = g('bo') + nz(.7, .43) * .06, cu = g('cu') + nz(.31, .83) * .04, sm = g('sm') + nz(.23, .61) * .05, pf = g('pf');
     const br = g('br'); if (br > .02) { this.br += dt * (4.2 + br * 3.4); const s = Math.sin(this.br); jw += br * (s * .13 + .04); pf += br * Math.max(0, -s) * .10; bi += br * s * .05; }
     const tk = g('tk'); if (tk > .02) { this.ph += dt * 13; jw *= 1 - tk * .55 * (.5 + .5 * Math.sin(this.ph + Math.sin(this.ph * .37) * 2)); co += tk * .22 * Math.sin(this.ph * .53); }
     // A short compression precedes push-off. The mouth releases on
@@ -268,7 +341,7 @@ export class Face {
     }
     const K = this.talk; if (K) { const n = K.s.length, f = clamp(K.t / K.d, 0, .9999) * n, i = Math.floor(f), u = f - i, ch = K.s[i] || 'e', M = VIS[ch.toLowerCase()] || VIS.e, nx = VIS[(K.s[i + 1] || 'm').toLowerCase()] || VIS.e, w = u > .72 ? (u - .72) / .28 * .5 : 0, P = ch !== ch.toLowerCase() && u < .24 ? VIS.m : null, a = clamp(K.a * 1.15, 0, 1.15), mk = x => P ? P[x] || 0 : lerp(M[x] || 0, nx[x] || 0, w); jw = Math.max(jw * .35, mk('jw') * (.35 + .85 * a)); ur = ur * .6 + mk('ur') * a; ll = ll * .5 + mk('ll') * a; co = co * .55 + mk('co') * (.35 + .65 * a); bo += (a - .5) * .28; bi += Math.max(0, a - .6) * .25; }
     // 眨眼：每 2–6 秒一次，累的時候更常；眼神：會飄，看到的方向跟頭有差就轉眼球
-    this.bk -= dt * (1 + g('lid')); this.bt += dt; if (this.bk < 0) { this.bk = Math.random() < .14 ? .22 : 1.7 + Math.random() * 4.3; this.bt = 0; } const bt=this.bt;
+    this.bk -= dt * (1 + blinkLid); this.bt += dt; if (this.bk < 0) { this.bk = Math.random() < .14 ? .22 : 1.7 + Math.random() * 4.3; this.bt = 0; } const bt=this.bt;
     const bl=r?smooth(0,.052,bt)*(1-smooth(.078,.192,bt)):
       bt<.06?bt/.06:bt<.10?1:bt<.20?1-(bt-.10)/.10:0; this.st -= dt; if (this.st < 0) { this.st = .35 + Math.random() * 1.5; this.sx = (Math.random() - .5) * .55; this.sy = (Math.random() - .5) * .35; }
     // Retain the normal saccade schedule. Tighten fixation once the

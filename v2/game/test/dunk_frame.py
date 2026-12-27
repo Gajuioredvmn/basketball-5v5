@@ -1,4 +1,4 @@
-"""Check the pose chosen by the actual cinematic, then follow the ball through the rim."""
+"""Require a visible made basket before freezing, including hand contact before release."""
 import asyncio
 from play import G
 
@@ -59,7 +59,10 @@ RUN = r'''n => {
  // Check live joints leading up to the ink frame. A rigid reach can still
  // touch the ball and satisfy a single-frame extension test.
  const drive=new Set(), curl=[1,-1];
- let frame=null, portrait=null, hang=false, through=false;
+ let frame=null, portrait=null, hang=false, through=false,driveFrame=null;
+ let scoredAt=-1,clearFrames=0,armMin=0;
+ const clip=p.A.an.act.name,two=p.dunk.two,hand=p.dunk.hand;
+ const elbows=()=>(two?[7,11]:[hand?11:7]).map(elbow);
  for(let i=0;i<400 && (C.p || !through);i++){
    const d=g.cineStep(dt);
    if(d)g.tick(1,d);
@@ -69,11 +72,23 @@ RUN = r'''n => {
      curl[0]=Math.min(curl[0],tip);
      curl[1]=Math.max(curl[1],tip);
    }
+   // Preserve the original elbow and hand contact checks, now on the
+   // driving arm before release instead of demanding a premature freeze.
+   if(ball.holder===p && p.A.fixU>=.75 && b.y>=rim.y+.12 && offset()<.194){
+     const angles=elbows(),angle=Math.min(...angles);
+     if(angle>armMin){
+       armMin=angle;
+       driveFrame={mm:(two?[0,1]:[hand]).map(skinGap),angles};
+     }
+   }
+   if(C.through && scoredAt<0)scoredAt=i;
+   if(C.st==='rise' && b.y<rim.y-.12 && C.through)clearFrames++;
    if(C.st==='ink1' && !frame){
-     const {two,hand}=p.dunk;
+
      C.full=!new URLSearchParams(location.search).has('norender');
-     frame={mm:(two?[0,1]:[hand]).map(skinGap),angles:(two?[7,11]:[hand?11:7]).map(elbow),height:b.y-rim.y,
-            offset:offset(),held:ball.holder===p,clip:p.A.an.act.name};
+     frame={...driveFrame,clip,two,height:b.y-rim.y,
+            offset:offset(),held:!!ball.holder,vy:ball.vel.y,clearFrames,
+            counted:g.S.pr.counted===ball.shot && !!ball.shot,after:scoredAt<0?-1:(i-scoredAt)*dt};
    }
    if(C.st==='ink2' && !portrait){
      // Actually draw the close-up. A finite yaw alone cannot catch a
@@ -103,8 +118,9 @@ async def main():
             r = await game.ev(RUN, n)
             print(n, r)
             f = r['frame']
-            assert f and f['clip'] == f'dD{n}' and f['held'], r
-            assert f['height'] >= .12 and f['offset'] < .225, f
+            assert f and f['clip'] == f'dD{n}' and not f['held'], r
+            assert f['counted'] and f['after']>=.16 and f['clearFrames']>=3, f
+            assert f['height'] <= -.24 and f['offset'] < .225 and f['vy']<0, f
             assert min(f['angles']) >= 145, f
             assert r['drive']>=4 and r['curl']>.055, r
             assert all(abs(gap) <= 5 for gap in f["mm"]), f

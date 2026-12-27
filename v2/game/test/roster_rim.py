@@ -4,10 +4,10 @@ from rim_contact import SCRIPT, PROBE
 from play import G
 import asyncio,sys,json
 
-TEST=(SCRIPT.replace('([hz,angle,style]) => { const n=150;', '([n,clip,hz,angle,style,side]) => {')
+TEST=(SCRIPT.replace('([hz,angle,style]) => { const n=150;', '([n,forced,hz,angle,style,side]) => {')
  .replace('g.startPractice(false);','g.startPractice(false);g.S.attack=[side,-side];')
  .replace('delete p.sid;', 'delete p.sid;delete p.forceDK;delete p.forceMake;delete p.forceHang;')
- .replace("p.forceDK='dD'","p.forceDK=clip")
+ .replace("p.forceDK='dD'","p.forceDK=forced")
  .replace('const stats={arm','const stats={samples:[],arm')
  .replace('Math.max(stats.gap,...d)','Math.max(stats.gap,dk.two?Math.max(...d):d[dk.hand])')
  .replace('if(Math.min(...d)<.01)',"""if(dk && !stats.contact && !dk.hk && p.A.fixU>.71){

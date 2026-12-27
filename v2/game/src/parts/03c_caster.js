@@ -9,6 +9,8 @@ VT.n.forEach((x, i) => { PID[x] = i; for (const k in VT.N) VTXT[k + ':' + i] = V
 for (const k in VT.T) VT.t.forEach((x, i) => { VTXT[k + '_t' + i] = VT.T[k].replace('{t}', x); });
 TD.U.forEach((y, k) => VT.t.forEach((x, i) => { VTXT[`up${k + 1}_t${i}`] = y.replace('{t}', x); }));
 for (const k in VT.G) VVAR[k] = VT.G[k].map((x, i) => { VTXT[k + '.' + i] = x; return k + '.' + i; });
+// Keep original audio IDs when selecting contact finishes.
+VVAR.in3Contact=VVAR.in3.filter(id=>!VTXT[id].includes('空心'));
 const TALKS = {}; for (const [id, ctx, ts] of TD.D) (TALKS[ctx] = TALKS[ctx] || []).push({ id, ctx, t: ts.map(([v, ov, x], i) => { const k = `T${id}.${i}`; VTXT[k] = x; return [v, ov, k]; }) });
 const VO = { main: 'A', side: ['C', 'D'], P: {}, want: [], busy: false, fail: 0, any: false };
 // 語音包：X_g＝播球、X_s＝短評、X_n＝喊名字、X_d＝對話（球賽中）、X_e＝對話（節間、暫停、介紹球員）、X_w＝來賓喊名字與比數；A_t＝教學
@@ -132,7 +134,7 @@ function pbpScore(team, p, pts, sh, andOne, passer) {
   const far = p && sh && pts === 3 && hyp((p.shotX ?? p.pos.x) - basketX(team), p.shotZ ?? p.pos.z) > 8.6;
   if (p) PB.hot[p.name] = (PB.hot[p.name] || 0) + 1;
   if (late) { L = ['win3']; side = ['cwow:p', 'wow']; x = 'wow'; } else if (sh && sh.buzzer) { L = ['buzz']; side = ['cwow:p', 'wow']; x = 'wow'; } else if (andOne) { L = ['and1']; ctx = 'aand1'; side = ['ka', 'wow']; pr = 0.65; x = 'wow'; }
-  else if (pts === 3) { L = far ? ['deep', 'in3:p', 'in3b:p'] : ['in3:p', 'in3b:p', 'in3']; ctx = 'a3'; side = far ? ['cwow:p'] : ['k3', 'cgo:p', 'dsm:p']; pr = 0.55; x = 'yes'; }
+  else if (pts === 3) { L = far ? ['deep', 'in3:p', 'in3b:p'] : ['in3:p', 'in3b:p', sh?.finish==='clean'?'in3':'in3Contact']; ctx = 'a3'; side = far ? ['cwow:p'] : ['k3', 'cgo:p', 'dsm:p']; pr = 0.55; x = 'yes'; }
   else if (k === 'dunk') { L = null; }
   else if (k === 'layup') { const cl = p && p.clutched; L = p && p.reverse ? ['rev'] : p && p.act && (p.act.name === 'gl2' || (db.by[p.act.name] && db.by[p.act.name].j && db.by[p.act.name].j.bs === 'gl2')) ? ['euro'] : cl ? ['clu'] : sh && sh.cd != null && sh.cd < 0.75 ? ['tough', 'lay:p'] : ['lay:p', 'lay:p', 'lay']; ctx = cl ? 'aclu' : 'alay'; side = ['kl', 'cgo:p', 'dsm:p']; pr = cl ? 0.8 : 0.36; x = cl || L[0] === 'rev' || L[0] === 'euro' ? 'yes' : null; }
   else if (k === 'tip') { L = ['tipin']; side = ['ko', 'cgo:p', 'wow']; ctx = 'aoreb'; pr = 0.6; x = 'yes'; } else if (k === 'hook') L = ['hook']; else { L = p && p.fade ? ['fade'] : sh && sh.float ? ['float'] : p && p.openT > 0 ? ['step', 'in2:p'] : ['in2:p', 'in2:p', 'in2']; ctx = 'amid'; pr = 0.3; side = ['cgo:p', 'dsm:p']; }

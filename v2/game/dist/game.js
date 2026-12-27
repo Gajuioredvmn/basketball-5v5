@@ -10,6 +10,32 @@
   // <define:__VER__>
   var define_VER_default = {};
 
+  // src/arena-clock.js
+  function tenth(seconds) {
+    return seconds <= 0 ? "0.0" : (Math.max(1, Math.ceil(10 * seconds - 1e-8)) / 10).toFixed(1);
+  }
+  function fmtClock(t9) {
+    if (t9 < 60) return tenth(t9);
+    const s = Math.ceil(t9 - 1e-9);
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function possessionClock(t9) {
+    return t9 == null ? "" : t9 < 5 ? tenth(t9) : String(Math.ceil(t9 - 1e-9));
+  }
+  function periodHorn(match, audio) {
+    if (match.hornQuarter === match.quarter) return;
+    match.hornQuarter = match.quarter;
+    audio.buzzer();
+  }
+  function arenaPlay(team, points, shot, run, moment) {
+    if (moment?.clutch) return moment.label;
+    if (shot?.buzzer) return "\u58D3\u54E8\u547D\u4E2D";
+    if (run.team === team && run.points >= 6) return run.points + " \u2013 0   RUN";
+    if (shot?.kind === "dunk") return "SLAM DUNK";
+    if (points === 3) return "3  POINTS";
+    return "";
+  }
+
   // src/const.js
   var HX = 14.325;
   var HZ = 7.62;
@@ -454,19 +480,33 @@
       v.fill(0);
       return;
     }
+    if (!actor.near?.length && !v[0] && !v[1] && !v[2]) return;
     const a = actor.an.sim;
+    const fx = arm[w] - arm[elbow], fy = arm[w + 1] - arm[elbow + 1], fz = arm[w + 2] - arm[elbow + 2];
+    const reach2 = (actor.near?.length > 1 ? 0.121 : 0.095) * actor.k;
     let bx = 0, by = 0, bz = 0, weight = 0, peak = 0;
     if (actor.near) for (const other of actor.near) {
       let xBest = 0, yBest = 0, zBest = 0, depth2 = 0;
       const M2 = other.beforeContact || other.body.P, b = other.an.sim;
       const rx = a.vx - b.vx, rz = a.vz - b.vz;
-      const lead = Math.min(0.046, 0.19 / (0.01 + len2(rx, rz)));
-      const dx = rx * lead - b.vx * dt, dz = rz * lead - b.vz * dt;
+      const lead2 = Math.min(0.046, 0.19 / (0.01 + len2(rx, rz)));
+      const dx = rx * lead2 - b.vx * dt, dz = rz * lead2 - b.vz * dt;
+      const x0 = arm[elbow] + dx, y0 = arm[elbow + 1], z0 = arm[elbow + 2] + dz;
+      const x1 = arm[elbow] + 6 * 0.255 * fx + dx, y1 = y0 + 6 * 0.255 * fy, z1 = arm[elbow + 2] + 6 * 0.255 * fz + dz;
+      const loX = Math.min(x0, x1), hiX = Math.max(x0, x1), loY = Math.min(y0, y1), hiY = Math.max(y0, y1), loZ = Math.min(z0, z1), hiZ = Math.max(z0, z1);
+      let mask = 0;
+      for (let n = 0; n < kit.length; n++) {
+        const band = kit[n], i2 = band[0] * 3, j = band[1] * 3, r = other.k * band[2] + reach2 + 1e-7;
+        if (hiX + r < Math.min(M2[i2], M2[j]) || loX - r > Math.max(M2[i2], M2[j]) || hiZ + r < Math.min(M2[i2 + 2], M2[j + 2]) || loZ - r > Math.max(M2[i2 + 2], M2[j + 2]) || hiY + r < Math.min(M2[i2 + 1], M2[j + 1]) || loY - r > Math.max(M2[i2 + 1], M2[j + 1])) continue;
+        mask |= 1 << n;
+      }
+      if (!mask) continue;
       for (let sample = 0; sample < 7; sample++) {
-        const f2 = sample * 0.255, x3 = arm[elbow] + f2 * (arm[w] - arm[elbow]) + dx, y2 = arm[elbow + 1] + f2 * (arm[w + 1] - arm[elbow + 1]), z2 = arm[elbow + 2] + f2 * (arm[w + 2] - arm[elbow + 2]) + dz;
-        for (const band of kit) {
+        const f2 = sample * 0.255, x3 = arm[elbow] + f2 * fx + dx, y2 = y0 + f2 * fy, z2 = arm[elbow + 2] + f2 * fz + dz;
+        for (let bits2 = mask; bits2; bits2 &= bits2 - 1) {
+          const band = kit[31 - Math.clz32(bits2 & -bits2)];
           const i2 = band[0] * 3, j = band[1] * 3;
-          const r = other.k * band[2] + (actor.near.length > 1 ? 0.121 : 0.095) * actor.k;
+          const r = other.k * band[2] + reach2;
           const px2 = x3 - M2[i2], py2 = y2 - M2[i2 + 1], pz2 = z2 - M2[i2 + 2];
           const u = M2[j] - M2[i2], vy = M2[j + 1] - M2[i2 + 1], t9 = M2[j + 2] - M2[i2 + 2];
           const k = clamp01((px2 * u + py2 * vy + pz2 * t9) / (u * u + vy * vy + t9 * t9 + 1e-9));
@@ -508,7 +548,7 @@
     v[0] += f * x2;
     v[1] += f * y;
     v[2] += f * z;
-    const l = Math.hypot(...v);
+    const l = Math.hypot(v[0], v[1], v[2]);
     if (l > 1e-3) actor.armIK(h, arm[w] + v[0], arm[w + 1] + v[1], arm[w + 2] + v[2], Math.min(1, l / 0.018));
   }
   function spaceRebounds(players2) {
@@ -656,19 +696,19 @@
   function legState() {
     return { ankle: new Float32Array(5), toe: new Float32Array(5) };
   }
-  function finishLeg(body, h, state, dt, track) {
+  function finishLeg(body, h, state, dt, track2, releaseKnee = 0) {
     const { D: D2, P } = body, hip = h ? B.RUpLeg : B.LUpLeg;
     const thigh = 4 * hip, shin = thigh + 4;
     qinvmul(t, 0, D2, thigh, D2, shin);
     qrot(t, 4, t, 0, 0, 1, 0);
-    const bend2 = Math.atan2(len2(t[4], t[6]), t[5]);
+    const bend3 = Math.atan2(len2(t[4], t[6]), t[5]);
     const foot = (hip + 2) * 3, base = 3 * hip;
     const dx = P[foot] - P[base], dy = P[foot + 1] - P[base + 1], dz = P[foot + 2] - P[base + 2];
     const length = len3(dx, dy, dz) || 1;
     const a = -body.c.off[base + 4], b = -body.c.off[base + 7];
-    const speed = track ? len2(track[3], track[5]) : 0;
+    const speed = track2 ? len2(track2[3], track2[5]) : 0;
     const swing = clamp2((speed - 0.034) / 0.084);
-    const goal = soft(Math.max(bend2, 0.85 * swing), 141 * rad, 0.11);
+    const goal = soft(Math.max(bend3, 0.85 * swing * (1 - 0.75 * releaseKnee)), 141 * rad, 0.11);
     let angle = stepAngle(goal, state.flex, 14, dt);
     const floor = body.c.jp[foot + 1];
     const distance = dy < 0 ? (P[base + 1] - floor) * length / -dy : a + b;
@@ -704,8 +744,8 @@
     const clearance = 0.066 * swing * swing * (3 - 2 * swing);
     const need = Math.max(body.c.jp[foot + 1] - P[foot + 1], body.c.jp[foot + 4] - P[foot + 4]) + clearance;
     if (need > 1e-4 && dy < 0) {
-      const reach = (P[base + 1] - P[foot + 1] - need) * length / -dy;
-      const flex = Math.acos(clamp2((reach * reach - a * a - b * b) / (2 * a * b), -1, 1));
+      const reach2 = (P[base + 1] - P[foot + 1] - need) * length / -dy;
+      const flex = Math.acos(clamp2((reach2 * reach2 - a * a - b * b) / (2 * a * b), -1, 1));
       const ceiling = previous == null || dt <= 0 || dt > 0.08 ? 2.45 : Math.min(2.45, previous + dt * 16);
       const more = clamp2(flex - angle, 0, Math.max(0, ceiling - angle));
       if (more > 0) {
@@ -791,7 +831,7 @@
     const sx = P[s], sy = P[s + 1], sz = P[s + 2];
     const fy = P[s + 4] - sy;
     if (fy > 0.02 * k && P[w + 1] > sy) return;
-    let turn = 0, rx = 0, ry = 0, rz = 0;
+    let turn2 = 0, rx = 0, ry = 0, rz = 0;
     const low = P[w + 1] < P[1] + 0.21 * k || P[s + 4] < P[1] + 0.2 * k;
     const prior = actor.motionHistory;
     const pi = h * 12;
@@ -826,9 +866,9 @@
         if (gain < 1e-5) continue;
         const weight = upper ? 1 : held ? i2 >= 3 ? 0.97 : 0.72 : 1.14;
         const theta = weight * (R - l) / Math.max(0.19 * k, gain / l);
-        if (theta > turn) {
+        if (theta > turn2) {
           thigh = i2 >= 3;
-          turn = theta;
+          turn2 = theta;
           rx = tx / gain;
           ry = ty / gain;
           rz = tz / gain;
@@ -836,7 +876,7 @@
       }
     }
     for (let iter = 0; iter < 3; iter++) {
-      turn = 0;
+      turn2 = 0;
       const fx = P[s + 3] - sx, fy2 = P[s + 4] - sy, fz = P[s + 5] - sz;
       sample(sx + fx * 0.56, sy + fy2 * 0.56, sz + fz * 0.56, 0.088, true);
       sample(sx + fx, sy + fy2, sz + fz, 0.063, false);
@@ -849,9 +889,9 @@
         qrot(t, 0, D2, 4 * (a + 2), sg * d * k, -0.014 * k, i2 === 0 ? 0 : (i2 % 2 ? 0.031 : -0.031) * k);
         sample(P[w] + t[0], P[w + 1] + t[1], P[w + 2] + t[2], i2 < 3 ? 0.036 : 0.024, false);
       }
-      if (turn < 2e-3) return iter > 0;
-      turn = soft(turn, thigh ? held ? 0.21 : 0.24 : held ? 0.095 : 0.19, 0.03);
-      actor.turnArm(h, rx * turn, ry * turn, rz * turn);
+      if (turn2 < 2e-3) return iter > 0;
+      turn2 = soft(turn2, thigh ? held ? 0.21 : 0.24 : held ? 0.095 : 0.19, 0.03);
+      actor.turnArm(h, rx * turn2, ry * turn2, rz * turn2);
       if (!thigh && (held || iter)) break;
     }
     return true;
@@ -865,17 +905,17 @@
     const grip = (1 - smooth(0.014, 0.05, height)) * Math.min(1, 5.2 * k * dt / len2(dx, dz));
     if (grip < 1e-3) return false;
     const x2 = P[j] - P[i2], y = P[j + 1] - P[i2 + 1], z = P[j + 2] - P[i2 + 2];
-    const a = -c.off[i2 + 4], bLen = -c.off[i2 + 7], bend2 = m.flex;
+    const a = -c.off[i2 + 4], bLen = -c.off[i2 + 7], bend3 = m.flex;
     let u = x2 - dx * grip, w = y, v = z - dz * grip;
-    const travel = Math.min(0.24, 9 * dt), start = m.braceBase ?? bend2;
+    const travel = Math.min(0.24, 9 * dt), start2 = m.braceBase ?? bend3;
     const o = c.off, ax = o[i2 + 3], ay = o[i2 + 4], az = o[i2 + 5];
     qaxis(t, 0, 0, 1, 0, m.twist);
     qrot(t, 4, t, 0, o[j], o[j + 1], o[j + 2]);
     const bx = t[4], by = t[5], bz = t[6], cos = ay * by + az * bz, sin = az * by - ay * bz;
     const zero = Math.atan2(sin, cos);
     const base = (ax + bx) ** 2 + ay * ay + az * az + by * by + bz * bz, links = 2 * len2(cos, sin);
-    const min2 = base + links * Math.cos(Math.min(2.46, start + travel) - zero);
-    const max2 = base + links * Math.cos(Math.max(0, zero, start - travel) - zero);
+    const min2 = base + links * Math.cos(Math.min(2.46, start2 + travel) - zero);
+    const max2 = base + links * Math.cos(Math.max(0, zero, start2 - travel) - zero);
     const d2 = u * u + w * w + v * v, goal = clamp2(d2, min2, max2);
     const thigh = hip * 4, shin = thigh + 4, ankle2 = shin + 4;
     if (Math.abs(d2 - goal) > 1e-6 && P[j + 4] - c.toeY < 0.022 * k) {
@@ -913,7 +953,7 @@
     }
     const angle = zero + Math.acos(clamp2((u * u + w * w + v * v - base) / links, -1, 1));
     const phase = (r) => Math.atan2(bLen * Math.sin(r), a + bLen * Math.cos(r));
-    qaxis(t, 0, 1, 0, 0, phase(bend2) - phase(angle));
+    qaxis(t, 0, 1, 0, 0, phase(bend3) - phase(angle));
     qmul(D2, thigh, D2, thigh, t, 0);
     qaxis(t, 0, 1, 0, 0, angle);
     qaxis(t, 4, 0, 1, 0, m.twist);
@@ -968,9 +1008,9 @@
         if (F2.st || !F2.track) continue;
         const descent = clamp2(-(F2.track[4] ?? 0) / k, 0, 0.043);
         if (height > (tagged ? 0.13 : 0.063 + descent)) continue;
-        const lead = ((P[i2] - P[0]) * l.x + (P[i2 + 2] - P[2]) * l.z) / k;
+        const lead2 = ((P[i2] - P[0]) * l.x + (P[i2 + 2] - P[2]) * l.z) / k;
         const priority = tagged ? 0.11 : height <= 0.063 ? 0 : -0.06;
-        const score = priority + clamp2(lead, -0.35, 0.35) * 0.07 - height + descent * 0.5;
+        const score = priority + clamp2(lead2, -0.35, 0.35) * 0.07 - height + descent * 0.5;
         if (score > best) {
           best = score;
           choice = h;
@@ -1038,9 +1078,9 @@
     h.vx *= scale;
     h.vz *= scale;
     h.spin = clamp2(h.spin, -4.1, 4.1);
-    const x2 = h.x, z = h.z, turn = h.twist;
-    h.twist = e * ((c + 9 * s) * turn + s * h.spin);
-    h.spin = e * ((c - 9 * s) * h.spin - 181 * s * turn);
+    const x2 = h.x, z = h.z, turn2 = h.twist;
+    h.twist = e * ((c + 9 * s) * turn2 + s * h.spin);
+    h.spin = e * ((c - 9 * s) * h.spin - 181 * s * turn2);
     h.x = e * ((c + 9 * s) * x2 + s * h.vx);
     h.z = e * ((c + 9 * s) * z + s * h.vz);
     h.vx = e * ((c - 9 * s) * h.vx - 181 * s * x2);
@@ -1079,7 +1119,17 @@
   }
   function transfer(anim, dt, stop) {
     const { b, sim, act: act2, k, hit } = anim, P = b.P;
-    const load = anim.load || (anim.load = { brake: 0, left: 0.5, x: 0, z: 0, pending: 0 });
+    const load = anim.load || (anim.load = {
+      brake: 0,
+      left: 0.5,
+      x: 0,
+      z: 0,
+      pending: 0,
+      dirX: 0,
+      dirZ: 0,
+      carryX: 0,
+      carryZ: 0
+    });
     const shot = act2?.gatherVelocity;
     const vx = shot ? shot.x : sim.vx, vz = shot ? shot.z : sim.vz;
     const speed = len2(vx, vz), den = Math.max(0.5, speed);
@@ -1095,22 +1145,41 @@
       const catchUp = 1 - Math.exp(-dt * 19);
       hit.hipX += (hit.x - hit.hipX) * catchUp;
       hit.hipZ += (hit.z - hit.hipZ) * catchUp;
-      const pressure = Math.max(hit.impact, Math.min(1, len2(hit.x, hit.z)));
-      hit.sag += (contact * pressure - hit.sag) * catchUp;
+      const pressure2 = Math.max(hit.impact, Math.min(1, len2(hit.x, hit.z)));
+      hit.sag += (contact * pressure2 - hit.sag) * catchUp;
       push = hit.sag;
     }
+    let ux = vx / den, uz = vz / den;
     if (!act2 && !air && !anim.pvOn && !anim.over && anim.goal && len2(anim.goal.vx, anim.goal.vz) < 0.45) {
-      load.pending = Math.max(demand * (1 - contact), load.pending * Math.exp(-dt * (3 + 12 * contact)));
-      demand = Math.max(demand, load.pending);
+      const missed = demand * (1 - contact);
+      load.pending *= Math.exp(-dt * (3 + 12 * contact));
+      if (missed > load.pending) {
+        load.pending = missed;
+        load.dirX = ux;
+        load.dirZ = uz;
+      } else if (load.pending > demand) {
+        demand = load.pending;
+        ux = load.dirX;
+        uz = load.dirZ;
+      }
     } else load.pending = 0;
     const target = demand * contact;
-    load.brake += (target - load.brake) * (1 - Math.exp(-dt * (target > load.brake ? 24 : act2 ? 32 : 13)));
+    const response = 1 - Math.exp(-dt * (target > load.brake ? 24 : act2 ? 32 : 13));
+    load.brake += (target - load.brake) * response;
+    const carry = act2 || anim.pvOn || anim.over ? 0 : target;
+    load.carryX += (carry * ux - load.carryX) * response;
+    load.carryZ += (carry * uz - load.carryZ) * response;
     load.replant = air ? 0 : hit || load.brake > 0.12 ? 0.44 : Math.max(0, (load.replant || 0) - dt);
-    const tx = vx / den * load.brake + (hit?.hipX || 0), tz = vz / den * load.brake + (hit?.hipZ || 0);
+    const r = anim.reaction;
+    let receive = !air && !anim.over ? r?.receive || 0 : 0;
+    if (receive && act2) receive *= act2.jumpShot && act2.ev?.off != null ? smooth(0, 4, act2.ev.off - anim.f) : 0;
+    const plant2 = anim.pvOn ? 0 : receive;
+    const tx = (shot ? ux * load.brake : load.carryX) + (hit?.hipX || 0) + (plant2 ? 0.26 * plant2 * r.catchX : 0);
+    const tz = (shot ? uz * load.brake : load.carryZ) + (hit?.hipZ || 0) + (plant2 ? 0.26 * plant2 * r.catchZ : 0);
     const dx = P[B.LFoot * 3] - P[B.RFoot * 3], dz = P[B.LFoot * 3 + 2] - P[B.RFoot * 3 + 2];
     const leading = clamp2((dx * tx + dz * tz) / (0.42 * k), -1, 1);
     const land = anim.landing;
-    const bias = clamp2((left - right) * 0.45 * Math.min(1, load.brake + push) + 0.29 * leading * Math.min(left, right) + (land ? (land.foot === 0 ? 0.3 : -0.3) * land.load : 0), -0.45, 0.45);
+    const bias = clamp2((left - right) * 0.45 * Math.min(1, load.brake + push + 0.18 * plant2) + 0.29 * leading * Math.min(left, right) + (land ? (land.foot === 0 ? 0.3 : -0.3) * land.load : 0), -0.45, 0.45);
     const rate = 1 - Math.exp(-dt * (air ? 32 : 22));
     load.left += (0.5 + bias - load.left) * rate;
     const w = clamp2(load.left - 0.5, -0.45, 0.45) * contact * 0.21 / Math.max(1, len2(dx, dz) / (0.58 * k));
@@ -1118,7 +1187,7 @@
     load.z += (dz * w - load.z) * rate;
     b.root[0] += load.x;
     b.root[2] += load.z;
-    b.root[1] -= k * (0.03 * load.brake + 0.037 * push * contact);
+    b.root[1] -= k * (0.03 * load.brake + (0.037 * push + 0.011 * plant2) * contact);
     if (hit && contact && push > 1e-3 && !anim.pvOn && !act2 && !anim.over) {
       const roll = -0.081 * (load.left - 0.5) * push * contact;
       const L = b.L;
@@ -1128,6 +1197,7 @@
       qinvmul(L, 4 * B.LUpLeg, t, 0, L, 4 * B.LUpLeg);
       qinvmul(L, 4 * B.RUpLeg, t, 0, L, 4 * B.RUpLeg);
     }
+    return receive;
   }
   function braceShoulders(anim, hit, dt) {
     const free = !anim.act && !anim.ov && !anim.over && !anim.bq && !anim.pvOn && !anim.air && !anim.airH;
@@ -1180,7 +1250,7 @@
     q2[1] += (sim.az * weight - q2[1]) * rate;
     const speed = len2(sim.vx, sim.vz);
     const stop = clamp2(-(sim.ax * sim.vx + sim.az * sim.vz) / (Math.max(1.2, speed) * 10));
-    transfer(anim, dt, support ? stop : 0);
+    const receive = transfer(anim, dt, support ? stop : 0);
     const reaction = anim.reaction;
     if (reaction?.feel && (reaction.settle || reaction.pairReady || reaction.feel.drop > 1e-4 || reaction.feel.rock > 1e-4 || reaction.feel.travel > 1e-4)) reaction.feel.feet(anim, reaction, dt);
     const dip = support ? Math.min(0.027, 0.019 * stop + 9e-3 * clamp2(force / 10)) : 0;
@@ -1202,17 +1272,31 @@
         z -= Math.cos(root.yaw) * lean;
       }
     }
-    if (Math.abs(x2) + Math.abs(z) + q2[2] + Math.abs(twist) + Math.abs(hit?.twist || 0) < 5e-5) return;
+    const { carryX, carryZ } = anim.load;
+    const carry = 0.067 * (Math.abs(carryX) + Math.abs(carryZ));
+    const brace = 0.056 * (hit?.shoulders || 0);
+    const ribsLoad = carry + brace + 0.055 * receive;
+    if (Math.abs(x2) + Math.abs(z) + q2[2] + Math.abs(twist) + Math.abs(hit?.twist || 0) + ribsLoad < 5e-5) return;
     const cs = Math.cos(root.yaw), sn = Math.sin(root.yaw);
     b.root[0] += 0.22 * x2 * anim.k;
     b.root[2] += 0.22 * z * anim.k;
     b.root[1] -= q2[2] * anim.k;
     const pitch = z * cs + x2 * sn, roll = z * sn - x2 * cs;
-    const turn = clamp2(0.073 * (hx * cs - hz * sn) + (hit?.twist || 0), -0.155, 0.155);
+    const side = receive ? receive * (reaction.catchX * cs - reaction.catchZ * sn) : 0;
+    const depth2 = receive ? receive * (reaction.catchZ * cs + reaction.catchX * sn) : 0;
+    const fold = brace + 0.067 * (carryZ * cs + carryX * sn) + 0.055 * depth2;
+    const bank = 0.067 * (carryZ * sn - carryX * cs) - 0.042 * side;
+    const turn2 = clamp2(0.073 * (hx * cs - hz * sn) + (hit?.twist || 0) - 0.05 * side, -0.155, 0.155);
     for (let j = 1; j <= 3; j++) {
       const w = j === 1 ? 0.42 : j === 2 ? 0.34 : 0.24;
-      qexp(t, 0, pitch * w, turn * (j === 1 ? 0.16 : 0.42) + twist * (j === 1 ? 0.22 : 0.39), roll * w);
+      const ribs = j === 1 ? 0.12 : 0.44;
+      qexp(t, 0, pitch * w + fold * ribs, turn2 * (j === 1 ? 0.16 : 0.42) + twist * (j === 1 ? 0.22 : 0.39), roll * w + bank * ribs);
       qmul(b.L, 4 * j, t, 0, b.L, 4 * j);
+    }
+    if (ribsLoad > 1e-4) {
+      const steady = -0.43 * smooth(1e-4, 9e-3, ribsLoad);
+      qexp(t, 0, steady * (fold + pitch), 0, steady * (bank + roll));
+      qmul(b.L, 4 * B.Neck, t, 0, b.L, 4 * B.Neck);
     }
   }
   function sweepSleeveless(actor, h, held) {
@@ -1231,8 +1315,8 @@
           const i2 = P[j + 3] - P[j], l = P[j + 4] - P[j + 1], r = P[j + 5] - P[j + 2];
           const f = clamp2((a * i2 + b * l + c2 * r) / (i2 * i2 + l * l + r * r + 1e-9));
           const dx2 = a - f * i2, dy2 = b - f * l, dz2 = c2 - f * r, d2 = dx2 * dx2 + dy2 * dy2 + dz2 * dz2;
-          const reach = (near - m * 0.011) * k;
-          if (reach > 0 && d2 <= reach * reach + 1e-10)
+          const reach2 = (near - m * 0.011) * k;
+          if (reach2 > 0 && d2 <= reach2 * reach2 + 1e-10)
             near = Math.min(near, Math.sqrt(d2) / k + m * 0.011);
         }
       }
@@ -1317,9 +1401,9 @@
     if (len5 < 1e-6) return false;
     const outward = dx * t[4] + dy * t[5] + dz * t[6];
     const side = x2 * t[4] + y * t[5] + z * t[6];
-    const reach = len2(outward, len5);
-    const turn = Math.asin(clamp2((outward + 0.328 * k - side) / reach, -1, 1)) - Math.atan2(outward, len5);
-    const gain = Math.min(0.69, Math.max(0, turn)) * smooth(0.205, 0.153, radius) * smooth(0.218, 0.139, Math.abs(up) / k) / len5;
+    const reach2 = len2(outward, len5);
+    const turn2 = Math.asin(clamp2((outward + 0.328 * k - side) / reach2, -1, 1)) - Math.atan2(outward, len5);
+    const gain = Math.min(0.69, Math.max(0, turn2)) * smooth(0.205, 0.153, radius) * smooth(0.218, 0.139, Math.abs(up) / k) / len5;
     actor.turnArm(h, gain * nx, gain * ny, gain * nz);
     return true;
   }
@@ -1339,7 +1423,7 @@
         const v = Math.abs((j - 1) * 0.21), n = j === 0 ? b - 3 : b + 3;
         for (let d = 0; d < 3; d++) cuffPoints[j * 3 + d] = P[b + d] + (P[n + d] - P[b + d]) * v;
       }
-      let pressure = 0;
+      let pressure2 = 0;
       for (let i2 = 0; i2 < 4; i2++) {
         const u = i2 * 0.21, arm = 0.39 + u * 0.4;
         const x2 = P[a] + (P[a + 3] - P[a]) * u;
@@ -1350,11 +1434,11 @@
           const dd = dx3 * dx3 + dy2 * dy2 + dz3 * dz3;
           const width = 0.229 - 0.033 * (i2 + j) / 4;
           if (dd > width * width * k * k + 1e-10) continue;
-          pressure = Math.max(pressure, (width - Math.sqrt(dd) / k) / arm);
+          pressure2 = Math.max(pressure2, (width - Math.sqrt(dd) / k) / arm);
         }
       }
       const prev = F2.cuffTurn || 0;
-      F2.cuffTurn = free * clamp2(Math.max(0.98 * pressure, prev * Math.exp(-17 * dt)), 0, 0.27);
+      F2.cuffTurn = free * clamp2(Math.max(0.98 * pressure2, prev * Math.exp(-17 * dt)), 0, 0.27);
       if (F2.cuffTurn < 1e-4) continue;
       const dx2 = P[o] - P[3 * alt], dz2 = P[o + 2] - P[3 * alt + 2];
       const inv = 1 / (len2(dx2, dz2) || 1);
@@ -1392,6 +1476,118 @@
       P[i2 + 3] = P[i2] + t[4];
       P[i2 + 4] = P[i2 + 1] + t[5];
       P[i2 + 5] = P[i2 + 2] + t[6];
+    }
+  }
+
+  // src/reaction-gesture.js
+  var rest = [0, 0, 0, 0, 0, 0];
+  var ease = [-2, -1, 1, 2, 1, 3];
+  var press = [-2, 3, 1, 2, -4, 6];
+  var draw = [1, -3, 1, 6, 3, -4];
+  var turn = [1, 1, 3, 3, 8, -3];
+  var raise = [4, 0, 5, 3, -2, 1];
+  var show = [1, -2, 4, 2, 6, 5];
+  var reach = [2, 4, 2, 1, -1, -4];
+  var shrug = [5, 2, 0, 4, -3, 4];
+  var flick = [0, 1, 2, 1, -7, -6];
+  var gather = [-1, 2, 0, 5, -1, -2];
+  var open = [2, -3, 5, 1, 4, 2];
+  var sweep = [0, 3, 4, 2, -6, 2];
+  var phrasing = [
+    ["\u6536\u80A9\u524D\u50BE\uFF0C\u96D9\u624B\u58D3\u7A69", [0.2, -2, 3, 1, draw, ease], [0.48, 5, -3, 0, press, press], [0.78, 1, 1, -1, ease, rest]],
+    ["\u63A2\u80A9\u5074\u554F\uFF0C\u7FFB\u8155\u56DE\u770B", [0.17, 2, -4, 4, shrug, rest], [0.41, 4, 6, -3, turn, reach], [0.68, -3, 2, 2, flick, ease]],
+    ["\u84C4\u80A9\u633A\u80F8\uFF0C\u53F3\u8098\u56DE\u6263", [0.24, 6, 1, -2, gather, gather], [0.43, -6, -6, 1, open, raise], [0.69, 3, 4, 2, ease, draw]],
+    ["\u5074\u8EAB\u64CB\u958B\uFF0C\u524D\u9001\u5B9A\u4F4F", [0.18, 1, 7, -3, draw, open], [0.54, 5, -3, 2, reach, press], [0.82, 2, -2, 0, press, ease]],
+    ["\u6C89\u80A9\u8F49\u80F8\uFF0C\u55AE\u81C2\u5E36\u56DE", [0.26, 3, 1, 0, ease, ease], [0.57, -1, -6, 2, reach, draw], [0.79, 0, 2, 1, gather, rest]],
+    ["\u5DE6\u63A2\u53F3\u6643\uFF0C\u7529\u8155\u6536\u52E2", [0.19, -1, 4, -5, raise, turn], [0.48, 2, -5, 4, turn, shrug], [0.71, -2, 3, -2, flick, draw]],
+    ["\u4F4E\u80A9\u6582\u8098\uFF0C\u62AC\u8155\u793A\u610F", [0.27, 4, -2, 1, gather, ease], [0.51, 1, 3, -3, turn, draw], [0.75, 2, 0, 0, ease, gather]],
+    ["\u5C55\u80A9\u8FCE\u524D\uFF0C\u4EA4\u66FF\u62AC\u8098", [0.16, -2, 1, 1, open, open], [0.39, 5, -4, 3, raise, show], [0.67, 3, 5, -3, show, raise]],
+    ["\u5C0F\u5E45\u8F49\u8EAB\uFF0C\u504F\u80A9\u505C\u770B", [0.25, 1, -5, -1, ease, draw], [0.58, 3, -1, 3, rest, turn], [0.82, -1, 4, 1, draw, ease]],
+    ["\u650F\u81C2\u5F8C\u4EF0\uFF0C\u633A\u8EAB\u5C55\u958B", [0.21, -4, 2, 2, gather, draw], [0.44, 5, 3, -2, open, reach], [0.76, -2, -4, 0, raise, show]],
+    ["\u659C\u80A9\u6311\u8155\uFF0C\u53CD\u5411\u6383\u56DE", [0.24, -3, 5, 4, flick, draw], [0.47, 2, -7, 0, sweep, turn], [0.65, 0, 2, -4, press, raise]],
+    ["\u6C89\u80F8\u6536\u81C2\uFF0C\u5F90\u5F90\u62C9\u76F4", [0.21, 2, 0, 1, ease, gather], [0.46, 4, 2, -1, draw, gather], [0.81, -3, -1, 0, ease, ease]],
+    ["\u5FEB\u63A2\u96D9\u80A9\uFF0C\u6536\u8098\u518D\u9001", [0.17, 5, -3, 2, press, reach], [0.37, -2, 1, -3, draw, draw], [0.66, 6, 5, 0, reach, sweep]],
+    ["\u5C55\u80F8\u8B93\u4F4D\uFF0C\u5074\u638C\u5F15\u5C0E", [0.25, -2, -4, 2, open, ease], [0.55, 2, 6, 3, draw, show], [0.74, 3, 3, -1, gather, sweep]],
+    ["\u96D9\u80A9\u9802\u524D\uFF0C\u95CA\u8098\u5F8C\u6536", [0.23, 6, 4, 1, reach, press], [0.49, -3, 2, -3, raise, open], [0.73, 1, -5, 2, draw, draw]],
+    ["\u4E0B\u6C89\u53CD\u5F48\uFF0C\u62AC\u80A9\u5169\u62CD", [0.19, 5, 0, 2, gather, press], [0.38, -4, 3, -2, raise, raise], [0.62, 2, -4, 3, shrug, draw]],
+    ["\u65CB\u80F8\u8073\u80A9\uFF0C\u638C\u5FC3\u6524\u958B", [0.22, 1, -6, -2, draw, turn], [0.52, -3, 4, 4, shrug, shrug], [0.78, 3, 1, 0, show, show]],
+    ["\u63A2\u8EAB\u5206\u638C\uFF0C\u96D9\u8098\u7DE9\u843D", [0.18, 3, 4, 2, reach, turn], [0.45, 4, -4, -2, show, open], [0.77, 1, 0, 0, press, press]],
+    ["\u4F4E\u982D\u7E2E\u80A9\uFF0C\u5074\u8F49\u9B06\u958B", [0.28, 5, -3, -1, shrug, gather], [0.54, 3, -6, 3, gather, ease], [0.8, -1, 2, 1, ease, turn]],
+    ["\u633A\u80F8\u5B9A\u80A9\uFF0C\u55AE\u638C\u4E0B\u58D3", [0.24, -3, -1, 0, open, draw], [0.5, 2, 5, -2, ease, press], [0.83, 0, 1, 1, rest, press]]
+  ];
+  var GESTURE_STYLES = phrasing.map((p) => p[0]);
+  var GESTURE_CHANNELS = 15;
+  var start = [0, 0, 0, 0, rest, rest];
+  var end = [1, 0, 0, 0, rest, rest];
+  var linked = /^(?:h(?!Shake)|g(?:Clap|MadClap|Kong|Sleep|House|Whisper|Head|Palm|MyBad|Me|Clean|Beg|Brush)|w(?:Clasp|Chest|Head|Face)|a(?:Ears|Self|Clap))/;
+  var transfer2 = [[0, 2, -3], [2, -2, 2], [-3, 0, 1], [3, -3, 0], [5, 1, 1], [-2, 4, 2], [-1, -3, -3], [1, 3, -2], [1, -1, 0], [4, 0, -1]];
+  var lead = [[-2, 2, 1], [1, -3, 2], [3, 1, -2], [-1, -2, -1], [0, 3, -2], [2, 0, 2], [-2, -1, 3], [2, 3, 0], [1, -1, -3], [-3, 0, 0]];
+  var radians = Math.PI / 180;
+  function gestureTrack(card, t9, out = new Float32Array(GESTURE_CHANNELS), touch = linked.test(card.clip)) {
+    out.fill(0);
+    if (t9 <= 0 || t9 >= 1) return out;
+    const path = phrasing[card.style ?? card.actor], slot = card.slot;
+    const wind = lead[slot % 10], body = transfer2[Math.floor(slot / 10)];
+    const force = clamp2(card.fire), calm = clamp2(card.poise);
+    const amp = radians * (0.74 + 0.22 * force);
+    const span = 4 * t9 * (1 - t9), time = t9 + (0.055 * force - 0.032 * calm) * span;
+    const prep = smooth(0, 0.22, time) * (1 - smooth(0.22, 0.51, time));
+    const main = smooth(0.16, 0.49, time) * (1 - smooth(0.54, 0.97, time));
+    const settle2 = smooth(0.54, 0.76, time) * (1 - smooth(0.76, 1, time));
+    for (let j = 0; j < (touch ? 3 : 15); j++) {
+      const hand = j >= 9, channel = (j - 3) % 6;
+      const lag = j < 3 ? 0 : (0.012 + 0.011 * channel + (hand ? 0.017 : 0)) * span;
+      const u = time - lag;
+      const i2 = u < path[1][0] ? 0 : u < path[2][0] ? 1 : u < path[3][0] ? 2 : 3;
+      const a = i2 === 0 ? start : path[i2], b = i2 === 3 ? end : path[i2 + 1];
+      const k = smooth(a[0], b[0], u);
+      if (j < 3) {
+        const value = a[j + 1] + k * (b[j + 1] - a[j + 1]);
+        out[j] = amp * (value + body[j] * main + wind[j] * (prep - 0.67 * settle2));
+      } else {
+        const arm = hand ? 5 : 4, x2 = a[arm][channel];
+        out[j] = amp * (x2 + k * (b[arm][channel] - x2));
+      }
+    }
+    return out;
+  }
+  var track = new Float32Array(GESTURE_CHANNELS);
+  var temp = new Float32Array(4);
+  function bend(L, b, x2, y, z) {
+    qexp(temp, 0, x2, y, z);
+    qmul(L, b * 4, L, b * 4, temp, 0);
+  }
+  function applyReactionGesture(anim, dt, speed) {
+    const o = anim.ov, r = anim.reaction;
+    if (anim.pin || anim.bq || anim.fall || anim.air || anim.over || r?.pairReady || anim.act && (!anim.act.amb || anim.act.c?.b != null)) return;
+    const card = o.response, L = anim.b.L;
+    const span = Math.max(1, (o.to ?? o.c.e - 1) - o.c.s);
+    let phase = (o.f - o.c.s) / span;
+    if (o.lp) {
+      const step = dt * 30 * (o.rate || 1);
+      o.phraseLength ?? (o.phraseLength = Math.max(1, span - (o.lp[1] - o.lp[0]) + (o.hold || 0) * 30 * (o.rate || 1)));
+      o.phraseAge = (o.phraseAge || 0) + step;
+      phase = o.phraseAge / o.phraseLength;
+    }
+    const touch = linked.test(card.clip);
+    gestureTrack(card, phase, track, touch);
+    const w = smooth(0, 1, o.w) * (1 - 0.72 * smooth(0.9, 4.2, speed)) * (r?.seated ? 0.6 : 1);
+    const side = o.mir ? -w : w;
+    const pitch = w * track[0], yaw = side * track[1], roll = side * track[2];
+    bend(L, 1, pitch * 0.25, yaw * 0.21, roll * 0.23);
+    bend(L, 2, pitch * 0.39, yaw * 0.35, roll * 0.37);
+    bend(L, 3, pitch * 0.36, yaw * 0.44, roll * 0.4);
+    if (touch) return;
+    bend(L, 4, -pitch * 0.29, -yaw * 0.42, -roll * 0.35);
+    for (let h = 0; h < 2; h++) {
+      const b = h ? 10 : 6, s = h ? -1 : 1;
+      if (o.skip?.includes(b)) continue;
+      const j = 3 + 6 * (o.mir ? 1 - h : h);
+      const flex = 1 - smooth(0.64, 0.84, Math.abs(L[(b + 2) * 4 + 1]));
+      bend(L, b, 0, -s * w * track[j + 1], s * w * track[j]);
+      bend(L, b + 1, 0, 0, s * w * track[j + 2]);
+      bend(L, b + 2, s * w * track[j + 4], -s * w * track[j + 3] * flex, 0);
+      bend(L, b + 3, s * w * track[j + 5], 0, 0);
     }
   }
 
@@ -1728,9 +1924,9 @@
     const { P } = body, m = body.sk.data;
     const c = B.UpperChest * 16, shoulder = 3 * (hand ? B.RArm : B.LArm);
     const dx = x2 - P[shoulder], dy = y - P[shoulder + 1], dz = z - P[shoulder + 2];
-    const reach = len3(dx, dy, dz);
-    if (reach < 1e-5) return false;
-    const up = (dx * m[c + 4] + dy * m[c + 5] + dz * m[c + 6]) / reach;
+    const reach2 = len3(dx, dy, dz);
+    if (reach2 < 1e-5) return false;
+    const up = (dx * m[c + 4] + dy * m[c + 5] + dz * m[c + 6]) / reach2;
     const high = smooth(0.24, 0.92, up);
     const lateral = (hand ? -1 : 1) * (0.66 + 0.21 * high);
     const forward = -0.3 + 0.94 * high, lower = 1 - 0.92 * high;
@@ -1769,10 +1965,10 @@
   function followPalm(D2, h, prior, dt, contact, limits) {
     const i2 = (h ? B.RHand : B.LHand) * 4, j = h * 4;
     const dot2 = Math.abs(D2[i2] * prior[j] + D2[i2 + 1] * prior[j + 1] + D2[i2 + 2] * prior[j + 2] + D2[i2 + 3] * prior[j + 3]);
-    const start = (contact ? 13 : 12) * dt;
-    if (dot2 >= Math.cos(start)) return false;
+    const start2 = (contact ? 13 : 12) * dt;
+    if (dot2 >= Math.cos(start2)) return false;
     const angle = Math.acos(dot2), zone = (contact ? 6 : 4) * dt;
-    const step = start + zone * (1 - Math.exp((start - angle) / zone));
+    const step = start2 + zone * (1 - Math.exp((start2 - angle) / zone));
     const w = Math.sin(step);
     qnlerp(D2, i2, prior, j, D2, i2, w / (w + Math.sin(angle - step)));
     limitWrist(D2, h, limits[0], limits[1]);
@@ -1813,18 +2009,18 @@
       qbetween(T2, 10, T2[0], T2[1], T2[2], T2[3], T2[4], T2[5]);
       qmul(T2, 10, T2, 10, history, h * 4);
       const dot2 = Math.abs(T2[6] * T2[10] + T2[7] * T2[11] + T2[8] * T2[12] + T2[9] * T2[13]);
-      const turn = Math.acos(Math.min(1, dot2));
-      if (turn > 1e-4) {
-        const w = Math.min(1 - Math.exp(-15 * dt), 3.8 * dt / turn);
+      const turn2 = Math.acos(Math.min(1, dot2));
+      if (turn2 > 1e-4) {
+        const w = Math.min(1 - Math.exp(-15 * dt), 3.8 * dt / turn2);
         qnlerp(T2, 6, T2, 6, T2, 10, amount * (1 - w));
       }
     }
-    const open = off ? lerp(raised, d.balanceOpen, d.balanceWeight) : raised;
-    const rest = 0.12 + 0.03 * Math.sin((an.handSeed || 0) + h * 2.2);
-    qexp(T2, 10, 0, sg * (0.045 - 0.075 * open), -sg * (rest - 0.17 * open));
+    const open2 = off ? lerp(raised, d.balanceOpen, d.balanceWeight) : raised;
+    const rest2 = 0.12 + 0.03 * Math.sin((an.handSeed || 0) + h * 2.2);
+    qexp(T2, 10, 0, sg * (0.045 - 0.075 * open2), -sg * (rest2 - 0.17 * open2));
     qmul(T2, 6, T2, 6, T2, 10);
     qnlerp(D2, j, D2, j, T2, 6, amount * (off ? 1 : gesture2 ? 0.72 : 0.9));
-    const ext = lerp(goal ? 0.42 : 0.98, 0.21 + 0.08 * open, amount);
+    const ext = lerp(goal ? 0.42 : 0.98, 0.21 + 0.08 * open2, amount);
     const flex = lerp(goal ? 0.45 : 0.87, 0.29 + 0.04 * raised, amount);
     const dev = lerp(goal ? 0.2 : 0.38, 0.16, amount);
     if (!reset) {
@@ -1877,7 +2073,7 @@
     return signs[i2];
   }
   var tmp = new Float32Array(4);
-  function bend(L, b, x2, y, z) {
+  function bend2(L, b, x2, y, z) {
     qexp(tmp, 0, x2, y, z);
     qmul(L, b * 4, L, b * 4, tmp, 0);
   }
@@ -1911,31 +2107,31 @@
     const weight = 0.55 * r.side + 0.45 * shift2;
     const weightShift = w * r.relax * (planted2 || weight);
     a.lag += (weightShift - a.lag) * (1 - Math.exp(-dt * 4.6));
-    const fiery = r.signature === 1, playful = r.signature === 2, quiet = r.signature === 0;
+    const fiery = r.signature === 1, playful = r.signature === 2, quiet2 = r.signature === 0;
     const stir = w * r.surprise;
-    const show = w * (r.intro ? r.accent : 0);
-    const ease = r.seated ? 0.65 : 1;
+    const show2 = w * (r.intro ? r.accent : 0);
+    const ease2 = r.seated ? 0.65 : 1;
     const lift = a.lift + 0.44 * (a.lift - a.arm);
-    a.pitch = ease * ((quiet ? -0.072 : -0.115) * lift + (0.159 + 0.036 * r.load) * a.loss + 0.066 * a.ready + 0.044 * w * r.load * r.relax - 0.058 * stir - 0.065 * show);
+    a.pitch = ease2 * ((quiet2 ? -0.072 : -0.115) * lift + (0.159 + 0.036 * r.load) * a.loss + 0.066 * a.ready + 0.044 * w * r.load * r.relax - 0.058 * stir - 0.065 * show2);
     const mood = r.feel.mood, wear = r.feel.wear;
-    a.pitch += ease * w * r.relax * (0.084 * wear - 0.045 * mood);
-    a.roll = ease * (-0.078 * a.lag + (playful ? 0.106 : 0.046) * r.side * (lift + show) - 0.035 * r.side * a.loss);
-    a.yaw = ease * (0.087 * w * r.intent * r.turn + 0.054 * a.lag + 0.072 * r.side * (lift + show));
-    a.nod = 0.131 * a.loss - (quiet ? 0.09 : 0.05) * lift - 0.045 * stir;
-    a.nod += ease * (0.048 * wear * w * r.relax - 0.047 * mood * w * r.relax);
+    a.pitch += ease2 * w * r.relax * (0.084 * wear - 0.045 * mood);
+    a.roll = ease2 * (-0.078 * a.lag + (playful ? 0.106 : 0.046) * r.side * (lift + show2) - 0.035 * r.side * a.loss);
+    a.yaw = ease2 * (0.087 * w * r.intent * r.turn + 0.054 * a.lag + 0.072 * r.side * (lift + show2));
+    a.nod = 0.131 * a.loss - (quiet2 ? 0.09 : 0.05) * lift - 0.045 * stir;
+    a.nod += ease2 * (0.048 * wear * w * r.relax - 0.047 * mood * w * r.relax);
     a.shake = a.loss * 0.145 * Math.sin(16 * r.playTime + 0.35 * r.side) * smooth(0.14, 0.35, r.playTime);
     const choreographed = r.seated || anim.act?.amb && !r.intro;
     const loose = choreographed ? 0 : anim.act?.amb ? 0.47 : 1;
-    a.shoulder = loose * (0.045 * stir + 0.044 * show + 0.049 * a.ready + (fiery ? 0.104 : 0.063) * lift - 0.071 * a.loss);
+    a.shoulder = loose * (0.045 * stir + 0.044 * show2 + 0.049 * a.ready + (fiery ? 0.104 : 0.063) * lift - 0.071 * a.loss);
     a.forward = loose * (0.07 * a.ready + 0.072 * a.loss - 0.052 * lift);
-    a.flex = loose * ((fiery ? 0.4 : quiet ? 0.19 : 0.3) * a.arm + 0.15 * show);
+    a.flex = loose * ((fiery ? 0.4 : quiet2 ? 0.19 : 0.3) * a.arm + 0.15 * show2);
     const beat2 = smooth(0.08, 0.35, r.playTime) * (1 - smooth(0.46, 0.94, r.playTime));
-    const emphatic = loose * beat2 * a.lift * (fiery ? 1.19 : playful ? 0.85 : quiet ? 0.51 : 0.76);
+    const emphatic = loose * beat2 * a.lift * (fiery ? 1.19 : playful ? 0.85 : quiet2 ? 0.51 : 0.76);
     a.pump += (emphatic - a.pump) * fast;
     a.question = loose * a.loss * (fiery || playful ? 0.52 : 0.23);
     a.invite = loose * (0.17 * a.open + 0.08 * stir);
     a.fan = loose * clamp2(0.69 * a.ready + 0.38 * a.loss + 0.26 * stir + (playful ? 0.6 : 0) * a.arm);
-    a.squeeze = clamp2(loose * (fiery ? 1.18 : playful ? 0 : quiet ? 0.54 : 0.39) * a.lift + 0.27 * a.pump);
+    a.squeeze = clamp2(loose * (fiery ? 1.18 : playful ? 0 : quiet2 ? 0.54 : 0.39) * a.lift + 0.27 * a.pump);
     return a;
   }
   function articulate(anim, dt) {
@@ -1946,69 +2142,79 @@
     const r = anim.reaction;
     const speed = anim.sim && !v && (!anim.act || anim.act.amb) ? len2(anim.sim.vx, anim.sim.vz) : 0;
     let a = r && stance(anim, r, dt, speed);
+    if (o?.response) return applyReactionGesture(anim, dt, speed);
     let mix2 = 1;
     if (v && !o.out && o.w < 1 && r?.stance?.outgoing === v && !anim.act && !anim.pin && !anim.fall && !anim.bq) {
       mix2 = 1 - smooth(0, 1, o.w);
       a = r.stance;
     }
     if (r && !anim.pin && !anim.fall && !anim.bq && (!anim.act || anim.act.amb)) {
-      const turn = r.turn * r.lean * 0.115 + (a ? mix2 * a.yaw : 0);
-      const pitch = r.chest + (a ? mix2 * a.pitch : 0), roll = r.sway + (a ? mix2 * a.roll : 0);
-      bend(L, 2, pitch * 0.51, turn * 0.45, roll * 0.42);
-      bend(L, 3, pitch * 0.49, turn * 0.55, roll * 0.58);
-      bend(L, 4, r.nod + (a ? mix2 * a.nod : 0) - pitch * 0.4, a ? mix2 * (a.shake - 0.27 * a.yaw) : 0, -roll * 0.38);
-      const offset = r.side * (r.sway * 0.28 + 0.39 * (a ? mix2 * a.shoulder : 0));
-      const raise = r.raise + (a ? mix2 * a.shoulder : 0), front = a ? mix2 * a.forward : 0;
-      bend(L, 6, 0, -front, raise + offset);
-      bend(L, 10, 0, front, -raise + offset);
+      let turn2 = r.turn * r.lean * 0.115 + (a ? mix2 * a.yaw : 0);
+      let pitch = r.chest + (a ? mix2 * a.pitch : 0), roll = r.sway + (a ? mix2 * a.roll : 0);
+      const board = r.board;
+      let lead2 = 0;
+      if (board?.weight) {
+        const w2 = board.weight;
+        lead2 = w2 * board.side * board.rise;
+        pitch += w2 * (0.116 * board.box - 0.067 * board.rise);
+        turn2 += 0.112 * w2 * board.brace - 0.087 * lead2;
+        roll += 0.053 * w2 * board.brace + 0.047 * lead2;
+      }
+      bend2(L, 2, pitch * 0.51, turn2 * 0.45, roll * 0.42);
+      bend2(L, 3, pitch * 0.49, turn2 * 0.55, roll * 0.58);
+      bend2(L, 4, r.nod + (a ? mix2 * a.nod : 0) - pitch * 0.4, a ? mix2 * (a.shake - 0.27 * a.yaw) : 0, -roll * 0.38);
+      const offset = r.side * (r.sway * 0.28 + 0.39 * (a ? mix2 * a.shoulder : 0)) + 0.057 * lead2;
+      const raise2 = r.raise + (a ? mix2 * a.shoulder : 0), front = a ? mix2 * a.forward : 0;
+      bend2(L, 6, 0, -front, raise2 + offset);
+      bend2(L, 10, 0, front, -raise2 + offset);
     }
     if (r?.pairReady && !anim.act && !anim.pin && !anim.bq) {
-      const t10 = r.feel.pair, open = Math.max(0, t10), load = Math.max(0, -t10);
-      const forward = r.feel.lean * open;
-      bend(L, 1, forward + 0.06 * load, 0, 0);
-      bend(L, 2, 0.085 * open + 0.063 * load, 0, 0);
-      bend(L, 3, -0.188 * open - forward, 0, 0);
-      bend(L, 4, -0.244 * open + 0.05 * load, 0.071 * open, 0.037 * open);
+      const t10 = r.feel.pair, open2 = Math.max(0, t10), load = Math.max(0, -t10);
+      const forward = r.feel.lean * open2;
+      bend2(L, 1, forward + 0.06 * load, 0, 0);
+      bend2(L, 2, 0.085 * open2 + 0.063 * load, 0, 0);
+      bend2(L, 3, -0.188 * open2 - forward, 0, 0);
+      bend2(L, 4, -0.244 * open2 + 0.05 * load, 0.071 * open2, 0.037 * open2);
       for (let h = 0; h < 2; h++) {
         const s = h ? -1 : 1, i2 = h ? 10 : 6;
-        bend(L, i2, 0, 0.13 * s * open, 0.063 * s * open);
-        bend(L, i2 + 1, 0, 0.45 * s * open, s * (0.59 * open + 0.09 * load));
-        bend(L, i2 + 2, 0, -s * (0.39 * open + 0.28 * load), 0);
+        bend2(L, i2, 0, 0.13 * s * open2, 0.063 * s * open2);
+        bend2(L, i2 + 1, 0, 0.45 * s * open2, s * (0.59 * open2 + 0.09 * load));
+        bend2(L, i2 + 2, 0, -s * (0.39 * open2 + 0.28 * load), 0);
       }
     }
     if (v) {
-      const [pitch, yaw, roll, up, turn, peak] = accents[v.style];
+      const [pitch, yaw, roll, up, turn2, peak] = accents[v.style];
       const f = (o.f - o.c.s) / (o.c.l - 1);
       const pulse2 = (d) => smooth(peak - 0.29, peak, f - d) * (1 - smooth(peak + 0.055, peak + 0.35, f - d));
       const accent = o.w * (pulse2(-0.047) - 0.24 * pulse2(0.18));
-      for (let j = 1; j <= 3; j++) bend(L, j, pitch * accent / 3, yaw * accent / 3, roll * accent / 3);
-      bend(L, 4, -pitch * accent * 0.36, -yaw * accent * 0.39, roll * accent * 0.25);
+      for (let j = 1; j <= 3; j++) bend2(L, j, pitch * accent / 3, yaw * accent / 3, roll * accent / 3);
+      bend2(L, 4, -pitch * accent * 0.36, -yaw * accent * 0.39, roll * accent * 0.25);
       for (let h = 0; h < 2; h++) {
         const s = h ? -1 : 1, b = h ? 10 : 6, w2 = o.w * pulse2(h ? 0.04 : 0);
         const index = h ? v.r : v.l;
-        bend(L, b, 0, -yaw * w2 * 0.17, up * s * w2 * 0.32);
-        bend(L, b + 1, turn * s * w2 * 0.32, (index - 4.5) * 0.038 * w2 * s, up * s * w2);
-        bend(L, b + 2, turn * s * w2 * 0.46, 0, -s * w2 * 0.032 * (index % 4));
-        bend(L, b + 3, turn * s * w2, 0.034 * s * w2 * (index % 3 - 1), s * 0.1 * o.w * (pulse2(0.072) - pulse2(-0.075)));
+        bend2(L, b, 0, -yaw * w2 * 0.17, up * s * w2 * 0.32);
+        bend2(L, b + 1, turn2 * s * w2 * 0.32, (index - 4.5) * 0.038 * w2 * s, up * s * w2);
+        bend2(L, b + 2, turn2 * s * w2 * 0.46, 0, -s * w2 * 0.032 * (index % 4));
+        bend2(L, b + 3, turn2 * s * w2, 0.034 * s * w2 * (index % 3 - 1), s * 0.1 * o.w * (pulse2(0.072) - pulse2(-0.075)));
       }
       if (!a) return;
     }
     if (anim.act && !anim.act.amb || anim.pin || anim.fall || anim.bq) return;
     const u = Math.sin(t9 * 1.96 + seed), w = Math.sin(t9 * 2.85 + 0.78 * seed);
     const k = anim.act?.amb ? 1 : 0.46 * mix2 / (1 + speed);
-    for (let j = 1; j <= 3; j++) bend(L, j, k * 6e-3 * u, k * 0.012 * w, k * 8e-3 * Math.sin(seed + t9 * 1.64));
+    for (let j = 1; j <= 3; j++) bend2(L, j, k * 6e-3 * u, k * 0.012 * w, k * 8e-3 * Math.sin(seed + t9 * 1.64));
     if (anim.act?.c?.b != null) return;
     for (let h = 0; h < 2; h++) {
       const i2 = h ? 10 : 6, s = h ? -1 : 1, q2 = t9 * (1.73 + h * 0.35) + seed + 2.1 * h;
-      bend(L, i2, k * 0.016 * u, 0, s * k * 0.022 * Math.sin(q2));
-      const lead = a && r.side === s;
-      const curl = a ? mix2 * (a.flex * (lead ? 1 : 0.31) + a.invite * (lead ? 0.78 : 1)) : 0;
-      const pump = a ? mix2 * a.pump * (lead ? 1 : 0.11) : 0;
-      const ask = a ? mix2 * a.question * (lead ? 0.63 : 1) : 0;
+      bend2(L, i2, k * 0.016 * u, 0, s * k * 0.022 * Math.sin(q2));
+      const lead2 = a && r.side === s;
+      const curl = a ? mix2 * (a.flex * (lead2 ? 1 : 0.31) + a.invite * (lead2 ? 0.78 : 1)) : 0;
+      const pump = a ? mix2 * a.pump * (lead2 ? 1 : 0.11) : 0;
+      const ask = a ? mix2 * a.question * (lead2 ? 0.63 : 1) : 0;
       const elbow = (curl + pump + ask) * (1 - smooth(0.66, 0.88, Math.abs(L[(i2 + 2) * 4 + 1])));
-      bend(L, i2 + 1, k * 0.035 * Math.cos(q2), k * 0.036 * Math.sin(q2 + 0.23) - s * (0.32 * curl + 0.12 * pump + 0.28 * ask), s * (k * 0.023 * u + 0.36 * curl + 0.04 * pump + 0.29 * ask));
-      bend(L, i2 + 2, k * 0.054 * Math.sin(q2 - 0.34), -s * elbow, -s * k * 0.042 * Math.cos(q2 - 0.32));
-      bend(L, i2 + 3, s * (k * 0.1 * Math.sin(q2 - 0.58) - 0.35 * curl - 0.18 * pump + 0.51 * ask), k * 0.05 * Math.sin(q2 - 0.36), s * k * 0.082 * Math.cos(q2 - 0.57));
+      bend2(L, i2 + 1, k * 0.035 * Math.cos(q2), k * 0.036 * Math.sin(q2 + 0.23) - s * (0.32 * curl + 0.12 * pump + 0.28 * ask), s * (k * 0.023 * u + 0.36 * curl + 0.04 * pump + 0.29 * ask));
+      bend2(L, i2 + 2, k * 0.054 * Math.sin(q2 - 0.34), -s * elbow, -s * k * 0.042 * Math.cos(q2 - 0.32));
+      bend2(L, i2 + 3, s * (k * 0.1 * Math.sin(q2 - 0.58) - 0.35 * curl - 0.18 * pump + 0.51 * ask), k * 0.05 * Math.sin(q2 - 0.36), s * k * 0.082 * Math.cos(q2 - 0.57));
     }
   }
   function gestureBlend(t9, i2, closing, littleFirst) {
@@ -2018,8 +2224,8 @@
       return smooth(delay2, delay2 + (closing ? 0.132 : 0.103), t9);
     }
     const d = (i2 - 4) % 4;
-    const lead = closing && littleFirst ? 3 - d : d;
-    const delay = (closing ? 0 : 0.037) + lead * 0.023 + (i2 >= 8 ? 0.024 : 0);
+    const lead2 = closing && littleFirst ? 3 - d : d;
+    const delay = (closing ? 0 : 0.037) + lead2 * 0.023 + (i2 >= 8 ? 0.024 : 0);
     return smooth(delay, delay + 0.122, t9);
   }
   function shapeHand(actor, h, dt) {
@@ -2036,8 +2242,8 @@
     const side = h ? -1 : 1;
     const speed = Math.min(1, len2(an.sim.vx, an.sim.vz) / 5);
     const pose = b.fp[h];
-    const hands = actor.gestureState || (actor.gestureState = []);
-    const state = hands[h] || (hands[h] = { from: new Float32Array(16), old: new Float32Array(16), age: 0 });
+    const hands2 = actor.gestureState || (actor.gestureState = []);
+    const state = hands2[h] || (hands2[h] = { from: new Float32Array(16), old: new Float32Array(16), age: 0 });
     const old = state.old;
     old.set(pose);
     const grip = actor.last[h][6] > 0.15 || actor.hook?.[h] || actor.rim && (actor.rim.two || actor.rim.hand === h);
@@ -2064,8 +2270,8 @@
       pose[2] += 0.11 * flex;
       pose[3] += 0.18 * flex;
       for (let i2 = 0; i2 < 4; i2++) {
-        const lead = 0.042 * Math.sin(t9 * 3.6 + seed + i2 * 0.89);
-        const curl = base + 0.055 * i2 + 0.14 * flex + lead;
+        const lead2 = 0.042 * Math.sin(t9 * 3.6 + seed + i2 * 0.89);
+        const curl = base + 0.055 * i2 + 0.14 * flex + lead2;
         pose[4 + i2] = (0.18 + 0.06 * i2 + curl) * (1 - 0.4 * raised);
         pose[8 + i2] = (0.27 + 0.067 * i2 + 1.22 * curl + 0.024 * Math.sin(seed + i2 + t9 * 2.3)) * (1 - 0.31 * raised);
       }
@@ -2077,30 +2283,30 @@
       pose[11] += 0.174 * outer;
       const r = an.reaction, a = r?.stance;
       if (a?.active && !actor.bl.on && !actor.reach[h] && !actor.receiveT && !actor.fold && actor.looseArm !== h && !explicit && !released) {
-        const lead = r.side === side;
-        const fan = a.fan * (lead ? 0.75 : 1), close = a.squeeze * (lead ? 1 : 0.25);
+        const lead2 = r.side === side;
+        const fan = a.fan * (lead2 ? 0.75 : 1), close = a.squeeze * (lead2 ? 1 : 0.25);
         const fist = fittedPoses.fist;
         const thumb = smooth(0.17, 1, close);
         for (let i2 = 0; i2 < 4; i2++) {
           pose[i2] += thumb * (fist[i2] - pose[i2]);
-          const open = fan * (1 - 0.085 * i2);
-          pose[4 + i2] += close * (fist[4 + i2] - pose[4 + i2]) - open * (pose[4 + i2] - 0.072);
-          pose[8 + i2] += close * (fist[8 + i2] - pose[8 + i2]) - open * (pose[8 + i2] - 0.12);
+          const open2 = fan * (1 - 0.085 * i2);
+          pose[4 + i2] += close * (fist[4 + i2] - pose[4 + i2]) - open2 * (pose[4 + i2] - 0.072);
+          pose[8 + i2] += close * (fist[8 + i2] - pose[8 + i2]) - open2 * (pose[8 + i2] - 0.12);
         }
         pose[1] -= 0.24 * fan;
         pose[12] += 0.085 * fan - close * pose[12];
       }
       const off = actor.looseArm === h;
       const age = actor.scoreAge;
-      const rest = age != null && !an.act && !actor.bl.on && !actor.reach[h] && !actor.receiveT && !actor.fold;
-      if (off || rest || released) {
+      const rest2 = age != null && !an.act && !actor.bl.on && !actor.reach[h] && !actor.receiveT && !actor.fold;
+      if (off || rest2 || released) {
         const d = actor.dunkPose;
         const phase = released ? actor.unhookAge : off ? d.t : age;
         const shooting = actor.scoreHand === h;
         const onset = 0.067 + 0.042 * Math.sin(seed);
         const intensity = shooting ? 1 : actor.scoreHand >= 0 ? 0.43 : 0.61 * raised;
-        const ease = a?.active && r.side === side ? 1 - smooth(0.04, 0.67, a.squeeze) : 1;
-        const w = released ? landing : off ? d.balanceWeight : ease * intensity * smooth(0, onset + 0.063, age) * (1 - smooth(0.64, 1.16, age));
+        const ease2 = a?.active && r.side === side ? 1 - smooth(0.04, 0.67, a.squeeze) : 1;
+        const w = released ? landing : off ? d.balanceWeight : ease2 * intensity * smooth(0, onset + 0.063, age) * (1 - smooth(0.64, 1.16, age));
         const fan = released ? (d.two || h === d.hand ? 0.72 : 0.34) * raised : off ? d.balanceOpen : 1 - smooth(onset, 0.46 + onset, age);
         for (let i2 = 0; i2 < 4; i2++) {
           const release = smooth(onset + 0.035 * (3 - i2), onset + 0.26 + 0.035 * (3 - i2), phase);
@@ -2119,11 +2325,11 @@
         pose[8 + i2] += (1 + i2 * 0.24) * u;
       }
       if (gesture2 && !explicit && actor.rw[h] < 0.25) {
-        const gather = smooth(-0.38, 0.78, Math.sin(4.36 * t9 + seed));
-        pose[12] = 0.17 - 0.166 * gather;
+        const gather2 = smooth(-0.38, 0.78, Math.sin(4.36 * t9 + seed));
+        pose[12] = 0.17 - 0.166 * gather2;
         pose[1] += 0.42 * smooth(-0.41, 0.82, Math.sin(4.36 * t9 + seed - 0.56));
-        pose[2] += 0.12 * gather;
-        pose[3] += 0.19 * gather;
+        pose[2] += 0.12 * gather2;
+        pose[3] += 0.19 * gather2;
       } else pose[12] += 0.012 * Math.sin(t9 * 3.3 + seed);
     }
     const scale = 0.92 + 0.12 * Math.sin(seed);
@@ -3084,8 +3290,8 @@
   function degToRad(degrees) {
     return degrees * DEG2RAD;
   }
-  function radToDeg(radians) {
-    return radians * RAD2DEG;
+  function radToDeg(radians2) {
+    return radians2 * RAD2DEG;
   }
   function isPowerOfTwo(value) {
     return value > 0 && Number.isInteger(value) && 2 ** Math.round(Math.log2(value)) === value;
@@ -6442,8 +6648,8 @@
      * @param {number} start - Position at which to start update.
      * @param {number} count - The number of components to update.
      */
-    addUpdateRange(start, count) {
-      this.updateRanges.push({ start, count });
+    addUpdateRange(start2, count) {
+      this.updateRanges.push({ start: start2, count });
     }
     /**
      * Clears the update ranges.
@@ -12449,8 +12655,8 @@
      * @param {number} start - Position at which to start update.
      * @param {number} count - The number of components to update.
      */
-    addUpdateRange(start, count) {
-      this.updateRanges.push({ start, count });
+    addUpdateRange(start2, count) {
+      this.updateRanges.push({ start: start2, count });
     }
     /**
      * Clears the update ranges.
@@ -13401,9 +13607,9 @@
      * @param {number} count - Specifies how many vertices (or indices) are part of this group.
      * @param {number} [materialIndex=0] - The material array index to use.
      */
-    addGroup(start, count, materialIndex = 0) {
+    addGroup(start2, count, materialIndex = 0) {
       this.groups.push({
-        start,
+        start: start2,
         count,
         materialIndex
       });
@@ -13421,8 +13627,8 @@
      * @param {number} count - For non-indexed BufferGeometry, `count` is the number of vertices to render.
      * For indexed BufferGeometry, `count` is the number of indices to render.
      */
-    setDrawRange(start, count) {
-      this.drawRange.start = start;
+    setDrawRange(start2, count) {
+      this.drawRange.start = start2;
       this.drawRange.count = count;
     }
     /**
@@ -13759,9 +13965,9 @@
       }
       for (let i2 = 0, il = groups2.length; i2 < il; ++i2) {
         const group = groups2[i2];
-        const start = group.start;
+        const start2 = group.start;
         const count = group.count;
-        for (let j = start, jl = start + count; j < jl; j += 3) {
+        for (let j = start2, jl = start2 + count; j < jl; j += 3) {
           handleTriangle(
             index.getX(j + 0),
             index.getX(j + 1),
@@ -14101,8 +14307,8 @@
      * @param {number} start - Position at which to start update.
      * @param {number} count - The number of components to update.
      */
-    addUpdateRange(start, count) {
-      this.updateRanges.push({ start, count });
+    addUpdateRange(start2, count) {
+      this.updateRanges.push({ start: start2, count });
     }
     /**
      * Clears the update ranges.
@@ -16427,9 +16633,9 @@
           for (let i2 = 0, il = groups2.length; i2 < il; i2++) {
             const group = groups2[i2];
             const groupMaterial = material[group.materialIndex];
-            const start = Math.max(group.start, drawRange.start);
-            const end = Math.min(index.count, Math.min(group.start + group.count, drawRange.start + drawRange.count));
-            for (let j = start, jl = end; j < jl; j += 3) {
+            const start2 = Math.max(group.start, drawRange.start);
+            const end2 = Math.min(index.count, Math.min(group.start + group.count, drawRange.start + drawRange.count));
+            for (let j = start2, jl = end2; j < jl; j += 3) {
               const a = index.getX(j);
               const b = index.getX(j + 1);
               const c = index.getX(j + 2);
@@ -16442,9 +16648,9 @@
             }
           }
         } else {
-          const start = Math.max(0, drawRange.start);
-          const end = Math.min(index.count, drawRange.start + drawRange.count);
-          for (let i2 = start, il = end; i2 < il; i2 += 3) {
+          const start2 = Math.max(0, drawRange.start);
+          const end2 = Math.min(index.count, drawRange.start + drawRange.count);
+          for (let i2 = start2, il = end2; i2 < il; i2 += 3) {
             const a = index.getX(i2);
             const b = index.getX(i2 + 1);
             const c = index.getX(i2 + 2);
@@ -16460,9 +16666,9 @@
           for (let i2 = 0, il = groups2.length; i2 < il; i2++) {
             const group = groups2[i2];
             const groupMaterial = material[group.materialIndex];
-            const start = Math.max(group.start, drawRange.start);
-            const end = Math.min(position.count, Math.min(group.start + group.count, drawRange.start + drawRange.count));
-            for (let j = start, jl = end; j < jl; j += 3) {
+            const start2 = Math.max(group.start, drawRange.start);
+            const end2 = Math.min(position.count, Math.min(group.start + group.count, drawRange.start + drawRange.count));
+            for (let j = start2, jl = end2; j < jl; j += 3) {
               const a = j;
               const b = j + 1;
               const c = j + 2;
@@ -16475,9 +16681,9 @@
             }
           }
         } else {
-          const start = Math.max(0, drawRange.start);
-          const end = Math.min(position.count, drawRange.start + drawRange.count);
-          for (let i2 = start, il = end; i2 < il; i2 += 3) {
+          const start2 = Math.max(0, drawRange.start);
+          const end2 = Math.min(position.count, drawRange.start + drawRange.count);
+          for (let i2 = start2, il = end2; i2 < il; i2 += 3) {
             const a = i2;
             const b = i2 + 1;
             const c = i2 + 2;
@@ -17538,7 +17744,7 @@
       this.pool = [];
       this.list = [];
     }
-    push(start, count, z, index) {
+    push(start2, count, z, index) {
       const pool = this.pool;
       const list = this.list;
       if (this.index >= pool.length) {
@@ -17552,7 +17758,7 @@
       const item = pool[this.index];
       list.push(item);
       this.index++;
-      item.start = start;
+      item.start = start2;
       item.count = count;
       item.z = z;
       item.index = index;
@@ -18531,19 +18737,19 @@
         }
         for (let i2 = 0, l = list.length; i2 < l; i2++) {
           const item = list[i2];
-          const start = item.start * bytesPerElement * multiDrawMultiplier;
+          const start2 = item.start * bytesPerElement * multiDrawMultiplier;
           const count = item.count * multiDrawMultiplier;
           if (drawFormat === "merged") {
-            if (mergedDrawCount > 0 && mergedDrawStarts[mergedDrawCount - 1] === start && mergedDrawCounts[mergedDrawCount - 1] === count) {
+            if (mergedDrawCount > 0 && mergedDrawStarts[mergedDrawCount - 1] === start2 && mergedDrawCounts[mergedDrawCount - 1] === count) {
               mergedDrawInstanceCounts[mergedDrawCount - 1]++;
             } else {
-              mergedDrawStarts[mergedDrawCount] = start;
+              mergedDrawStarts[mergedDrawCount] = start2;
               mergedDrawCounts[mergedDrawCount] = count;
               mergedDrawInstanceCounts[mergedDrawCount] = 1;
               mergedDrawCount++;
             }
           } else {
-            multiDrawStarts[multiDrawCount] = start;
+            multiDrawStarts[multiDrawCount] = start2;
             multiDrawCounts[multiDrawCount] = count;
           }
           indirectArray[multiDrawCount] = item.index;
@@ -18562,19 +18768,19 @@
             }
             if (!culled) {
               const geometryInfo = geometryInfoList[geometryId];
-              const start = geometryInfo.start * bytesPerElement * multiDrawMultiplier;
+              const start2 = geometryInfo.start * bytesPerElement * multiDrawMultiplier;
               const count = geometryInfo.count * multiDrawMultiplier;
               if (drawFormat === "merged") {
-                if (mergedDrawCount > 0 && mergedDrawStarts[mergedDrawCount - 1] === start && mergedDrawCounts[mergedDrawCount - 1] === count) {
+                if (mergedDrawCount > 0 && mergedDrawStarts[mergedDrawCount - 1] === start2 && mergedDrawCounts[mergedDrawCount - 1] === count) {
                   mergedDrawInstanceCounts[mergedDrawCount - 1]++;
                 } else {
-                  mergedDrawStarts[mergedDrawCount] = start;
+                  mergedDrawStarts[mergedDrawCount] = start2;
                   mergedDrawCounts[mergedDrawCount] = count;
                   mergedDrawInstanceCounts[mergedDrawCount] = 1;
                   mergedDrawCount++;
                 }
               } else {
-                multiDrawStarts[multiDrawCount] = start;
+                multiDrawStarts[multiDrawCount] = start2;
                 multiDrawCounts[multiDrawCount] = count;
               }
               indirectArray[multiDrawCount] = i2;
@@ -18735,9 +18941,9 @@
       const attributes = geometry.attributes;
       const positionAttribute = attributes.position;
       if (index !== null) {
-        const start = Math.max(0, drawRange.start);
-        const end = Math.min(index.count, drawRange.start + drawRange.count);
-        for (let i2 = start, l = end - 1; i2 < l; i2 += step) {
+        const start2 = Math.max(0, drawRange.start);
+        const end2 = Math.min(index.count, drawRange.start + drawRange.count);
+        for (let i2 = start2, l = end2 - 1; i2 < l; i2 += step) {
           const a = index.getX(i2);
           const b = index.getX(i2 + 1);
           const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, a, b, i2);
@@ -18746,24 +18952,24 @@
           }
         }
         if (this.isLineLoop) {
-          const a = index.getX(end - 1);
-          const b = index.getX(start);
-          const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, a, b, end - 1);
+          const a = index.getX(end2 - 1);
+          const b = index.getX(start2);
+          const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, a, b, end2 - 1);
           if (intersect2) {
             intersects2.push(intersect2);
           }
         }
       } else {
-        const start = Math.max(0, drawRange.start);
-        const end = Math.min(positionAttribute.count, drawRange.start + drawRange.count);
-        for (let i2 = start, l = end - 1; i2 < l; i2 += step) {
+        const start2 = Math.max(0, drawRange.start);
+        const end2 = Math.min(positionAttribute.count, drawRange.start + drawRange.count);
+        for (let i2 = start2, l = end2 - 1; i2 < l; i2 += step) {
           const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, i2, i2 + 1, i2);
           if (intersect2) {
             intersects2.push(intersect2);
           }
         }
         if (this.isLineLoop) {
-          const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, end - 1, start, end - 1);
+          const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, end2 - 1, start2, end2 - 1);
           if (intersect2) {
             intersects2.push(intersect2);
           }
@@ -18961,17 +19167,17 @@
       const attributes = geometry.attributes;
       const positionAttribute = attributes.position;
       if (index !== null) {
-        const start = Math.max(0, drawRange.start);
-        const end = Math.min(index.count, drawRange.start + drawRange.count);
-        for (let i2 = start, il = end; i2 < il; i2++) {
+        const start2 = Math.max(0, drawRange.start);
+        const end2 = Math.min(index.count, drawRange.start + drawRange.count);
+        for (let i2 = start2, il = end2; i2 < il; i2++) {
           const a = index.getX(i2);
           _position$3.fromBufferAttribute(positionAttribute, a);
           testPoint(_position$3, a, localThresholdSq, matrixWorld, raycaster, intersects2, this);
         }
       } else {
-        const start = Math.max(0, drawRange.start);
-        const end = Math.min(positionAttribute.count, drawRange.start + drawRange.count);
-        for (let i2 = start, l = end; i2 < l; i2++) {
+        const start2 = Math.max(0, drawRange.start);
+        const end2 = Math.min(positionAttribute.count, drawRange.start + drawRange.count);
+        for (let i2 = start2, l = end2; i2 < l; i2++) {
           _position$3.fromBufferAttribute(positionAttribute, i2);
           testPoint(_position$3, i2, localThresholdSq, matrixWorld, raycaster, intersects2, this);
         }
@@ -21823,12 +22029,12 @@
     earcutLinked(outerNode, triangles, dim, minX, minY, invSize, 0);
     return triangles;
   }
-  function linkedList(data, start, end, dim, clockwise) {
+  function linkedList(data, start2, end2, dim, clockwise) {
     let last2;
-    if (clockwise === signedArea(data, start, end, dim) > 0) {
-      for (let i2 = start; i2 < end; i2 += dim) last2 = insertNode(i2 / dim | 0, data[i2], data[i2 + 1], last2);
+    if (clockwise === signedArea(data, start2, end2, dim) > 0) {
+      for (let i2 = start2; i2 < end2; i2 += dim) last2 = insertNode(i2 / dim | 0, data[i2], data[i2 + 1], last2);
     } else {
-      for (let i2 = end - dim; i2 >= start; i2 -= dim) last2 = insertNode(i2 / dim | 0, data[i2], data[i2 + 1], last2);
+      for (let i2 = end2 - dim; i2 >= start2; i2 -= dim) last2 = insertNode(i2 / dim | 0, data[i2], data[i2 + 1], last2);
     }
     if (last2 && equals(last2, last2.next)) {
       removeNode(last2);
@@ -21836,22 +22042,22 @@
     }
     return last2;
   }
-  function filterPoints(start, end) {
-    if (!start) return start;
-    if (!end) end = start;
-    let p = start, again;
+  function filterPoints(start2, end2) {
+    if (!start2) return start2;
+    if (!end2) end2 = start2;
+    let p = start2, again;
     do {
       again = false;
       if (!p.steiner && (equals(p, p.next) || area(p.prev, p, p.next) === 0)) {
         removeNode(p);
-        p = end = p.prev;
+        p = end2 = p.prev;
         if (p === p.next) break;
         again = true;
       } else {
         p = p.next;
       }
-    } while (again || p !== end);
-    return end;
+    } while (again || p !== end2);
+    return end2;
   }
   function earcutLinked(ear, triangles, dim, minX, minY, invSize, pass) {
     if (!ear) return;
@@ -21916,22 +22122,22 @@
     }
     return true;
   }
-  function cureLocalIntersections(start, triangles) {
-    let p = start;
+  function cureLocalIntersections(start2, triangles) {
+    let p = start2;
     do {
       const a = p.prev, b = p.next.next;
       if (!equals(a, b) && intersects(a, p, p.next, b) && locallyInside(a, b) && locallyInside(b, a)) {
         triangles.push(a.i, p.i, b.i);
         removeNode(p);
         removeNode(p.next);
-        p = start = b;
+        p = start2 = b;
       }
       p = p.next;
-    } while (p !== start);
+    } while (p !== start2);
     return filterPoints(p);
   }
-  function splitEarcut(start, triangles, dim, minX, minY, invSize) {
-    let a = start;
+  function splitEarcut(start2, triangles, dim, minX, minY, invSize) {
+    let a = start2;
     do {
       let b = a.next.next;
       while (b !== a.prev) {
@@ -21946,14 +22152,14 @@
         b = b.next;
       }
       a = a.next;
-    } while (a !== start);
+    } while (a !== start2);
   }
   function eliminateHoles(data, holeIndices, outerNode, dim) {
     const queue = [];
     for (let i2 = 0, len5 = holeIndices.length; i2 < len5; i2++) {
-      const start = holeIndices[i2] * dim;
-      const end = i2 < len5 - 1 ? holeIndices[i2 + 1] * dim : data.length;
-      const list = linkedList(data, start, end, dim, false);
+      const start2 = holeIndices[i2] * dim;
+      const end2 = i2 < len5 - 1 ? holeIndices[i2 + 1] * dim : data.length;
+      const list = linkedList(data, start2, end2, dim, false);
       if (list === list.next) list.steiner = true;
       queue.push(getLeftmost(list));
     }
@@ -22024,14 +22230,14 @@
   function sectorContainsSector(m, p) {
     return area(m.prev, m, p.prev) < 0 && area(p.next, m, m.next) < 0;
   }
-  function indexCurve(start, minX, minY, invSize) {
-    let p = start;
+  function indexCurve(start2, minX, minY, invSize) {
+    let p = start2;
     do {
       if (p.z === 0) p.z = zOrder(p.x, p.y, minX, minY, invSize);
       p.prevZ = p.prev;
       p.nextZ = p.next;
       p = p.next;
-    } while (p !== start);
+    } while (p !== start2);
     p.prevZ.nextZ = null;
     p.prevZ = null;
     sortLinked(p);
@@ -22090,12 +22296,12 @@
     y = (y | y << 1) & 1431655765;
     return x2 | y << 1;
   }
-  function getLeftmost(start) {
-    let p = start, leftmost = start;
+  function getLeftmost(start2) {
+    let p = start2, leftmost = start2;
     do {
       if (p.x < leftmost.x || p.x === leftmost.x && p.y < leftmost.y) leftmost = p;
       p = p.next;
-    } while (p !== start);
+    } while (p !== start2);
     return leftmost;
   }
   function pointInTriangle(ax, ay, bx, by, cx, cy, px2, py2) {
@@ -22207,9 +22413,9 @@
       // indicates whether this is a steiner point
     };
   }
-  function signedArea(data, start, end, dim) {
+  function signedArea(data, start2, end2, dim) {
     let sum = 0;
-    for (let i2 = start, j = end - dim; i2 < end; i2 += dim) {
+    for (let i2 = start2, j = end2 - dim; i2 < end2; i2 += dim) {
       sum += (data[j] - data[i2]) * (data[i2 + 1] + data[j + 1]);
       j = i2;
     }
@@ -22547,7 +22753,7 @@
         buildLidFaces();
         buildSideFaces();
         function buildLidFaces() {
-          const start = verticesArray.length / 3;
+          const start2 = verticesArray.length / 3;
           if (bevelEnabled) {
             let layer = 0;
             let offset = vlen * layer;
@@ -22571,10 +22777,10 @@
               f3(face[0] + vlen * steps, face[1] + vlen * steps, face[2] + vlen * steps);
             }
           }
-          scope.addGroup(start, verticesArray.length / 3 - start, 0);
+          scope.addGroup(start2, verticesArray.length / 3 - start2, 0);
         }
         function buildSideFaces() {
-          const start = verticesArray.length / 3;
+          const start2 = verticesArray.length / 3;
           let layeroffset = 0;
           sidewalls(contour, layeroffset);
           layeroffset += contour.length;
@@ -22583,7 +22789,7 @@
             sidewalls(ahole, layeroffset);
             layeroffset += ahole.length;
           }
-          scope.addGroup(start, verticesArray.length / 3 - start, 1);
+          scope.addGroup(start2, verticesArray.length / 3 - start2, 1);
         }
         function sidewalls(contour2, layeroffset) {
           let i2 = contour2.length;
@@ -23756,8 +23962,8 @@
       if (geometry !== null) {
         const vertices = [];
         const edges = /* @__PURE__ */ new Set();
-        const start = new Vector3();
-        const end = new Vector3();
+        const start2 = new Vector3();
+        const end2 = new Vector3();
         if (geometry.index !== null) {
           const position = geometry.attributes.position;
           const indices = geometry.index;
@@ -23773,11 +23979,11 @@
               for (let j = 0; j < 3; j++) {
                 const index1 = indices.getX(i2 + j);
                 const index2 = indices.getX(i2 + (j + 1) % 3);
-                start.fromBufferAttribute(position, index1);
-                end.fromBufferAttribute(position, index2);
-                if (isUniqueEdge(start, end, edges) === true) {
-                  vertices.push(start.x, start.y, start.z);
-                  vertices.push(end.x, end.y, end.z);
+                start2.fromBufferAttribute(position, index1);
+                end2.fromBufferAttribute(position, index2);
+                if (isUniqueEdge(start2, end2, edges) === true) {
+                  vertices.push(start2.x, start2.y, start2.z);
+                  vertices.push(end2.x, end2.y, end2.z);
                 }
               }
             }
@@ -23788,11 +23994,11 @@
             for (let j = 0; j < 3; j++) {
               const index1 = 3 * i2 + j;
               const index2 = 3 * i2 + (j + 1) % 3;
-              start.fromBufferAttribute(position, index1);
-              end.fromBufferAttribute(position, index2);
-              if (isUniqueEdge(start, end, edges) === true) {
-                vertices.push(start.x, start.y, start.z);
-                vertices.push(end.x, end.y, end.z);
+              start2.fromBufferAttribute(position, index1);
+              end2.fromBufferAttribute(position, index2);
+              if (isUniqueEdge(start2, end2, edges) === true) {
+                vertices.push(start2.x, start2.y, start2.z);
+                vertices.push(end2.x, end2.y, end2.z);
               }
             }
           }
@@ -23806,9 +24012,9 @@
       return this;
     }
   };
-  function isUniqueEdge(start, end, edges) {
-    const hash1 = `${start.x},${start.y},${start.z}-${end.x},${end.y},${end.z}`;
-    const hash2 = `${end.x},${end.y},${end.z}-${start.x},${start.y},${start.z}`;
+  function isUniqueEdge(start2, end2, edges) {
+    const hash1 = `${start2.x},${start2.y},${start2.z}-${end2.x},${end2.y},${end2.z}`;
+    const hash2 = `${end2.x},${end2.y},${end2.z}-${start2.x},${start2.y},${start2.z}`;
     if (edges.has(hash1) === true || edges.has(hash2) === true) {
       return false;
     } else {
@@ -24973,22 +25179,22 @@
     clip.name = name;
     const tracks = [];
     for (let i2 = 0; i2 < clip.tracks.length; ++i2) {
-      const track = clip.tracks[i2];
-      const valueSize = track.getValueSize();
+      const track2 = clip.tracks[i2];
+      const valueSize = track2.getValueSize();
       const times = [];
       const values = [];
-      for (let j = 0; j < track.times.length; ++j) {
-        const frame2 = track.times[j] * fps;
+      for (let j = 0; j < track2.times.length; ++j) {
+        const frame2 = track2.times[j] * fps;
         if (frame2 < startFrame || frame2 >= endFrame) continue;
-        times.push(track.times[j]);
+        times.push(track2.times[j]);
         for (let k = 0; k < valueSize; ++k) {
-          values.push(track.values[j * valueSize + k]);
+          values.push(track2.values[j * valueSize + k]);
         }
       }
       if (times.length === 0) continue;
-      track.times = convertArray(times, track.times.constructor);
-      track.values = convertArray(values, track.values.constructor);
-      tracks.push(track);
+      track2.times = convertArray(times, track2.times.constructor);
+      track2.values = convertArray(values, track2.values.constructor);
+      tracks.push(track2);
     }
     clip.tracks = tracks;
     let minStartTime = Infinity;
@@ -25011,8 +25217,8 @@
       const referenceTrack = referenceClip.tracks[i2];
       const referenceTrackType = referenceTrack.ValueTypeName;
       if (referenceTrackType === "bool" || referenceTrackType === "string") continue;
-      const targetTrack = targetClip.tracks.find(function(track) {
-        return track.name === referenceTrack.name && track.ValueTypeName === referenceTrackType;
+      const targetTrack = targetClip.tracks.find(function(track2) {
+        return track2.name === referenceTrack.name && track2.ValueTypeName === referenceTrackType;
       });
       if (targetTrack === void 0) continue;
       let referenceOffset = 0;
@@ -25487,29 +25693,29 @@
      * @param {KeyframeTrack} track - The keyframe track to serialize.
      * @return {Object} The serialized keyframe track as JSON.
      */
-    static toJSON(track) {
-      const trackType = track.constructor;
+    static toJSON(track2) {
+      const trackType = track2.constructor;
       let json;
       if (trackType.toJSON !== this.toJSON) {
-        json = trackType.toJSON(track);
+        json = trackType.toJSON(track2);
       } else {
         json = {
-          "name": track.name,
-          "times": convertArray(track.times, Array),
-          "values": convertArray(track.values, Array)
+          "name": track2.name,
+          "times": convertArray(track2.times, Array),
+          "values": convertArray(track2.values, Array)
         };
-        const interpolation = track.getInterpolation();
-        if (interpolation !== track.DefaultInterpolation) {
+        const interpolation = track2.getInterpolation();
+        if (interpolation !== track2.DefaultInterpolation) {
           json.interpolation = interpolation;
         }
-        if (hasTangents(track.settings)) {
+        if (hasTangents(track2.settings)) {
           json.settings = {
-            inTangents: convertArray(track.settings.inTangents, Array),
-            outTangents: convertArray(track.settings.outTangents, Array)
+            inTangents: convertArray(track2.settings.inTangents, Array),
+            outTangents: convertArray(track2.settings.outTangents, Array)
           };
         }
       }
-      json.type = track.ValueTypeName;
+      json.type = track2.ValueTypeName;
       return json;
     }
     /**
@@ -25803,15 +26009,15 @@
       const times = this.times.slice();
       const values = this.values.slice();
       const TypedKeyframeTrack = this.constructor;
-      const track = new TypedKeyframeTrack(this.name, times, values);
-      track.createInterpolant = this.createInterpolant;
+      const track2 = new TypedKeyframeTrack(this.name, times, values);
+      track2.createInterpolant = this.createInterpolant;
       if (hasTangents(this.settings)) {
-        track.settings = {
+        track2.settings = {
           inTangents: this.settings.inTangents.slice(),
           outTangents: this.settings.outTangents.slice()
         };
       }
-      return track;
+      return track2;
     }
   };
   function shiftTangentTimes(tangents, timeOffset) {
@@ -25891,7 +26097,7 @@
     interpolate_(i1, t0, t9, t12) {
       const result = this.resultBuffer, values = this.sampleValues, stride = this.valueSize, alpha = (t9 - t0) / (t12 - t0);
       let offset = i1 * stride;
-      for (let end = offset + stride; offset !== end; offset += 4) {
+      for (let end2 = offset + stride; offset !== end2; offset += 4) {
         Quaternion.slerpFlat(result, 0, values, offset - stride, values, offset, alpha);
       }
       return result;
@@ -26130,8 +26336,8 @@
       const tracks = this.tracks;
       let duration = 0;
       for (let i2 = 0, n = tracks.length; i2 !== n; ++i2) {
-        const track = this.tracks[i2];
-        duration = Math.max(duration, track.times[track.times.length - 1]);
+        const track2 = this.tracks[i2];
+        duration = Math.max(duration, track2.times[track2.times.length - 1]);
       }
       this.duration = duration;
       return this;
@@ -26231,19 +26437,19 @@
       json.times = times;
       json.values = values;
     }
-    let track;
+    let track2;
     if (trackType.parse !== void 0) {
-      track = trackType.parse(json);
+      track2 = trackType.parse(json);
     } else {
-      track = new trackType(json.name, json.times, json.values, json.interpolation);
+      track2 = new trackType(json.name, json.times, json.values, json.interpolation);
     }
     if (hasTangents(json.settings)) {
-      track.settings = {
+      track2.settings = {
         inTangents: convertArray(json.settings.inTangents, Float32Array),
         outTangents: convertArray(json.settings.outTangents, Float32Array)
       };
     }
-    return track;
+    return track2;
   }
   var Cache = {
     /**
@@ -31875,7 +32081,7 @@
         bindingsByRoot[rootUuid] = bindingsByName;
       }
       for (let i2 = 0; i2 !== nTracks; ++i2) {
-        const track = tracks[i2], trackName = track.name;
+        const track2 = tracks[i2], trackName = track2.name;
         let binding = bindingsByName[trackName];
         if (binding !== void 0) {
           ++binding.referenceCount;
@@ -31892,8 +32098,8 @@
           const path = prototypeAction && prototypeAction._propertyBindings[i2].binding.parsedPath;
           binding = new PropertyMixer(
             PropertyBinding.create(root, trackName, path),
-            track.ValueTypeName,
-            track.getValueSize()
+            track2.ValueTypeName,
+            track2.getValueSize()
           );
           ++binding.referenceCount;
           this._addInactiveBinding(binding, rootUuid, trackName);
@@ -33227,9 +33433,9 @@
      * @param {Vector3} [start=(0,0,0)] - Start of the line segment.
      * @param {Vector3} [end=(0,0,0)] - End of the line segment.
      */
-    constructor(start = new Vector3(), end = new Vector3()) {
-      this.start = start;
-      this.end = end;
+    constructor(start2 = new Vector3(), end2 = new Vector3()) {
+      this.start = start2;
+      this.end = end2;
     }
     /**
      * Sets the start and end values by copying the given vectors.
@@ -33238,9 +33444,9 @@
      * @param {Vector3} end - The end point.
      * @return {Line3} A reference to this line segment.
      */
-    set(start, end) {
-      this.start.copy(start);
-      this.end.copy(end);
+    set(start2, end2) {
+      this.start.copy(start2);
+      this.end.copy(end2);
       return this;
     }
     /**
@@ -34313,8 +34519,8 @@
         this.quaternion.set(1, 0, 0, 0);
       } else {
         _axis.set(dir.z, 0, -dir.x).normalize();
-        const radians = Math.acos(dir.y);
-        this.quaternion.setFromAxisAngle(_axis, radians);
+        const radians2 = Math.acos(dir.y);
+        this.quaternion.setFromAxisAngle(_axis, radians2);
       }
     }
     /**
@@ -36315,13 +36521,13 @@
     function setMode(value) {
       mode = value;
     }
-    function render2(start, count) {
-      gl.drawArrays(mode, start, count);
+    function render2(start2, count) {
+      gl.drawArrays(mode, start2, count);
       info.update(count, mode, 1);
     }
-    function renderInstances(start, count, primcount) {
+    function renderInstances(start2, count, primcount) {
       if (primcount === 0) return;
-      gl.drawArraysInstanced(mode, start, count, primcount);
+      gl.drawArraysInstanced(mode, start2, count, primcount);
       info.update(count, mode, primcount);
     }
     function renderMultiDraw(starts, counts, drawCount) {
@@ -37460,13 +37666,13 @@
       type = value.type;
       bytesPerElement = value.bytesPerElement;
     }
-    function render2(start, count) {
-      gl.drawElements(mode, count, type, start * bytesPerElement);
+    function render2(start2, count) {
+      gl.drawElements(mode, count, type, start2 * bytesPerElement);
       info.update(count, mode, 1);
     }
-    function renderInstances(start, count, primcount) {
+    function renderInstances(start2, count, primcount) {
       if (primcount === 0) return;
-      gl.drawElementsInstanced(mode, count, type, start * bytesPerElement, primcount);
+      gl.drawElementsInstanced(mode, count, type, start2 * bytesPerElement, primcount);
       info.update(count, mode, primcount);
     }
     function renderMultiDraw(starts, counts, drawCount) {
@@ -38131,10 +38337,10 @@
   }
   function setValueT1(gl, v, textures) {
     const cache = this.cache;
-    const unit2 = textures.allocateTextureUnit();
-    if (cache[0] !== unit2) {
-      gl.uniform1i(this.addr, unit2);
-      cache[0] = unit2;
+    const unit3 = textures.allocateTextureUnit();
+    if (cache[0] !== unit3) {
+      gl.uniform1i(this.addr, unit3);
+      cache[0] = unit3;
     }
     let emptyTexture2D;
     if (this.type === gl.SAMPLER_2D_SHADOW) {
@@ -38142,23 +38348,23 @@
     } else {
       emptyTexture2D = emptyTexture;
     }
-    textures.setTexture2D(v || emptyTexture2D, unit2);
+    textures.setTexture2D(v || emptyTexture2D, unit3);
   }
   function setValueT3D1(gl, v, textures) {
     const cache = this.cache;
-    const unit2 = textures.allocateTextureUnit();
-    if (cache[0] !== unit2) {
-      gl.uniform1i(this.addr, unit2);
-      cache[0] = unit2;
+    const unit3 = textures.allocateTextureUnit();
+    if (cache[0] !== unit3) {
+      gl.uniform1i(this.addr, unit3);
+      cache[0] = unit3;
     }
-    textures.setTexture3D(v || empty3dTexture, unit2);
+    textures.setTexture3D(v || empty3dTexture, unit3);
   }
   function setValueT6(gl, v, textures) {
     const cache = this.cache;
-    const unit2 = textures.allocateTextureUnit();
-    if (cache[0] !== unit2) {
-      gl.uniform1i(this.addr, unit2);
-      cache[0] = unit2;
+    const unit3 = textures.allocateTextureUnit();
+    if (cache[0] !== unit3) {
+      gl.uniform1i(this.addr, unit3);
+      cache[0] = unit3;
     }
     let emptyTextureCube;
     if (this.type === gl.SAMPLER_CUBE_SHADOW) {
@@ -38166,16 +38372,16 @@
     } else {
       emptyTextureCube = emptyCubeTexture;
     }
-    textures.setTextureCube(v || emptyTextureCube, unit2);
+    textures.setTextureCube(v || emptyTextureCube, unit3);
   }
   function setValueT2DArray1(gl, v, textures) {
     const cache = this.cache;
-    const unit2 = textures.allocateTextureUnit();
-    if (cache[0] !== unit2) {
-      gl.uniform1i(this.addr, unit2);
-      cache[0] = unit2;
+    const unit3 = textures.allocateTextureUnit();
+    if (cache[0] !== unit3) {
+      gl.uniform1i(this.addr, unit3);
+      cache[0] = unit3;
     }
-    textures.setTexture2DArray(v || emptyArrayTexture, unit2);
+    textures.setTexture2DArray(v || emptyArrayTexture, unit3);
   }
   function getSingularSetter(type) {
     switch (type) {
@@ -38708,9 +38914,9 @@
   function unrollLoops(string) {
     return string.replace(unrollLoopPattern, loopReplacer);
   }
-  function loopReplacer(match, start, end, snippet) {
+  function loopReplacer(match, start2, end2, snippet) {
     let string = "";
-    for (let i2 = parseInt(start); i2 < parseInt(end); i2++) {
+    for (let i2 = parseInt(start2); i2 < parseInt(end2); i2++) {
       string += snippet.replace(/\[\s*i\s*\]/g, "[ " + i2 + " ]").replace(/UNROLLED_LOOP_INDEX/g, i2);
     }
     return string;
@@ -41621,10 +41827,10 @@
         if (glType === _gl.UNSIGNED_INT_10F_11F_11F_REV) internalFormat = _gl.R11F_G11F_B10F;
       }
       if (glFormat === _gl.RGBA) {
-        const transfer2 = forceLinearTransfer ? LinearTransfer : ColorManagement.getTransfer(colorSpace);
+        const transfer3 = forceLinearTransfer ? LinearTransfer : ColorManagement.getTransfer(colorSpace);
         if (glType === _gl.FLOAT) internalFormat = _gl.RGBA32F;
         if (glType === _gl.HALF_FLOAT) internalFormat = _gl.RGBA16F;
-        if (glType === _gl.UNSIGNED_BYTE) internalFormat = transfer2 === SRGBTransfer ? _gl.SRGB8_ALPHA8 : _gl.RGBA8;
+        if (glType === _gl.UNSIGNED_BYTE) internalFormat = transfer3 === SRGBTransfer ? _gl.SRGB8_ALPHA8 : _gl.RGBA8;
         if (glType === _gl.UNSIGNED_SHORT && ext_texture_norm16) internalFormat = ext_texture_norm16.RGBA16_EXT;
         if (glType === _gl.SHORT && ext_texture_norm16) internalFormat = ext_texture_norm16.RGBA16_SNORM_EXT;
         if (glType === _gl.UNSIGNED_SHORT_4_4_4_4) internalFormat = _gl.RGBA4;
@@ -41668,7 +41874,7 @@
         return 1;
       }
     }
-    function track(object) {
+    function track2(object) {
       const ref = new WeakRef(object);
       properties.get(object).__ref = ref;
       _tracked.add(ref);
@@ -41915,7 +42121,7 @@
       if (textureProperties.__webglInit === void 0) {
         textureProperties.__webglInit = true;
         texture.addEventListener("dispose", onTextureDispose);
-        track(texture);
+        track2(texture);
       }
       const source = texture.source;
       let webglTextures = _sources.get(source);
@@ -42563,7 +42769,7 @@
       const renderTargetProperties = properties.get(renderTarget);
       const textureProperties = properties.get(texture);
       renderTarget.addEventListener("dispose", onRenderTargetDispose);
-      track(renderTarget);
+      track2(renderTarget);
       const textures = renderTarget.textures;
       const isCube = renderTarget.isWebGLCubeRenderTarget === true;
       const isMultipleRenderTargets = textures.length > 1;
@@ -42828,7 +43034,7 @@
   function WebGLUtils(gl, extensions) {
     function convert(p, colorSpace = NoColorSpace) {
       let extension;
-      const transfer2 = ColorManagement.getTransfer(colorSpace);
+      const transfer3 = ColorManagement.getTransfer(colorSpace);
       if (p === UnsignedByteType) return gl.UNSIGNED_BYTE;
       if (p === UnsignedShort4444Type) return gl.UNSIGNED_SHORT_4_4_4_4;
       if (p === UnsignedShort5551Type) return gl.UNSIGNED_SHORT_5_5_5_1;
@@ -42852,7 +43058,7 @@
       if (p === RGIntegerFormat) return gl.RG_INTEGER;
       if (p === RGBAIntegerFormat) return gl.RGBA_INTEGER;
       if (p === RGB_S3TC_DXT1_Format || p === RGBA_S3TC_DXT1_Format || p === RGBA_S3TC_DXT3_Format || p === RGBA_S3TC_DXT5_Format) {
-        if (transfer2 === SRGBTransfer) {
+        if (transfer3 === SRGBTransfer) {
           extension = extensions.get("WEBGL_compressed_texture_s3tc_srgb");
           if (extension !== null) {
             if (p === RGB_S3TC_DXT1_Format) return extension.COMPRESSED_SRGB_S3TC_DXT1_EXT;
@@ -42888,8 +43094,8 @@
       if (p === RGB_ETC1_Format || p === RGB_ETC2_Format || p === RGBA_ETC2_EAC_Format || p === R11_EAC_Format || p === SIGNED_R11_EAC_Format || p === RG11_EAC_Format || p === SIGNED_RG11_EAC_Format) {
         extension = extensions.get("WEBGL_compressed_texture_etc");
         if (extension !== null) {
-          if (p === RGB_ETC1_Format || p === RGB_ETC2_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ETC2 : extension.COMPRESSED_RGB8_ETC2;
-          if (p === RGBA_ETC2_EAC_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ETC2_EAC : extension.COMPRESSED_RGBA8_ETC2_EAC;
+          if (p === RGB_ETC1_Format || p === RGB_ETC2_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ETC2 : extension.COMPRESSED_RGB8_ETC2;
+          if (p === RGBA_ETC2_EAC_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ETC2_EAC : extension.COMPRESSED_RGBA8_ETC2_EAC;
           if (p === R11_EAC_Format) return extension.COMPRESSED_R11_EAC;
           if (p === SIGNED_R11_EAC_Format) return extension.COMPRESSED_SIGNED_R11_EAC;
           if (p === RG11_EAC_Format) return extension.COMPRESSED_RG11_EAC;
@@ -42901,20 +43107,20 @@
       if (p === RGBA_ASTC_4x4_Format || p === RGBA_ASTC_5x4_Format || p === RGBA_ASTC_5x5_Format || p === RGBA_ASTC_6x5_Format || p === RGBA_ASTC_6x6_Format || p === RGBA_ASTC_8x5_Format || p === RGBA_ASTC_8x6_Format || p === RGBA_ASTC_8x8_Format || p === RGBA_ASTC_10x5_Format || p === RGBA_ASTC_10x6_Format || p === RGBA_ASTC_10x8_Format || p === RGBA_ASTC_10x10_Format || p === RGBA_ASTC_12x10_Format || p === RGBA_ASTC_12x12_Format) {
         extension = extensions.get("WEBGL_compressed_texture_astc");
         if (extension !== null) {
-          if (p === RGBA_ASTC_4x4_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR : extension.COMPRESSED_RGBA_ASTC_4x4_KHR;
-          if (p === RGBA_ASTC_5x4_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_5x4_KHR : extension.COMPRESSED_RGBA_ASTC_5x4_KHR;
-          if (p === RGBA_ASTC_5x5_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_5x5_KHR : extension.COMPRESSED_RGBA_ASTC_5x5_KHR;
-          if (p === RGBA_ASTC_6x5_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_6x5_KHR : extension.COMPRESSED_RGBA_ASTC_6x5_KHR;
-          if (p === RGBA_ASTC_6x6_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR : extension.COMPRESSED_RGBA_ASTC_6x6_KHR;
-          if (p === RGBA_ASTC_8x5_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_8x5_KHR : extension.COMPRESSED_RGBA_ASTC_8x5_KHR;
-          if (p === RGBA_ASTC_8x6_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_8x6_KHR : extension.COMPRESSED_RGBA_ASTC_8x6_KHR;
-          if (p === RGBA_ASTC_8x8_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR : extension.COMPRESSED_RGBA_ASTC_8x8_KHR;
-          if (p === RGBA_ASTC_10x5_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x5_KHR : extension.COMPRESSED_RGBA_ASTC_10x5_KHR;
-          if (p === RGBA_ASTC_10x6_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x6_KHR : extension.COMPRESSED_RGBA_ASTC_10x6_KHR;
-          if (p === RGBA_ASTC_10x8_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x8_KHR : extension.COMPRESSED_RGBA_ASTC_10x8_KHR;
-          if (p === RGBA_ASTC_10x10_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x10_KHR : extension.COMPRESSED_RGBA_ASTC_10x10_KHR;
-          if (p === RGBA_ASTC_12x10_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_12x10_KHR : extension.COMPRESSED_RGBA_ASTC_12x10_KHR;
-          if (p === RGBA_ASTC_12x12_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR : extension.COMPRESSED_RGBA_ASTC_12x12_KHR;
+          if (p === RGBA_ASTC_4x4_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR : extension.COMPRESSED_RGBA_ASTC_4x4_KHR;
+          if (p === RGBA_ASTC_5x4_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_5x4_KHR : extension.COMPRESSED_RGBA_ASTC_5x4_KHR;
+          if (p === RGBA_ASTC_5x5_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_5x5_KHR : extension.COMPRESSED_RGBA_ASTC_5x5_KHR;
+          if (p === RGBA_ASTC_6x5_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_6x5_KHR : extension.COMPRESSED_RGBA_ASTC_6x5_KHR;
+          if (p === RGBA_ASTC_6x6_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR : extension.COMPRESSED_RGBA_ASTC_6x6_KHR;
+          if (p === RGBA_ASTC_8x5_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_8x5_KHR : extension.COMPRESSED_RGBA_ASTC_8x5_KHR;
+          if (p === RGBA_ASTC_8x6_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_8x6_KHR : extension.COMPRESSED_RGBA_ASTC_8x6_KHR;
+          if (p === RGBA_ASTC_8x8_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR : extension.COMPRESSED_RGBA_ASTC_8x8_KHR;
+          if (p === RGBA_ASTC_10x5_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x5_KHR : extension.COMPRESSED_RGBA_ASTC_10x5_KHR;
+          if (p === RGBA_ASTC_10x6_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x6_KHR : extension.COMPRESSED_RGBA_ASTC_10x6_KHR;
+          if (p === RGBA_ASTC_10x8_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x8_KHR : extension.COMPRESSED_RGBA_ASTC_10x8_KHR;
+          if (p === RGBA_ASTC_10x10_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x10_KHR : extension.COMPRESSED_RGBA_ASTC_10x10_KHR;
+          if (p === RGBA_ASTC_12x10_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_12x10_KHR : extension.COMPRESSED_RGBA_ASTC_12x10_KHR;
+          if (p === RGBA_ASTC_12x12_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR : extension.COMPRESSED_RGBA_ASTC_12x12_KHR;
         } else {
           return null;
         }
@@ -42922,7 +43128,7 @@
       if (p === RGBA_BPTC_Format || p === RGB_BPTC_SIGNED_Format || p === RGB_BPTC_UNSIGNED_Format) {
         extension = extensions.get("EXT_texture_compression_bptc");
         if (extension !== null) {
-          if (p === RGBA_BPTC_Format) return transfer2 === SRGBTransfer ? extension.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT : extension.COMPRESSED_RGBA_BPTC_UNORM_EXT;
+          if (p === RGBA_BPTC_Format) return transfer3 === SRGBTransfer ? extension.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT : extension.COMPRESSED_RGBA_BPTC_UNORM_EXT;
           if (p === RGB_BPTC_SIGNED_Format) return extension.COMPRESSED_RGB_BPTC_SIGNED_FLOAT_EXT;
           if (p === RGB_BPTC_UNSIGNED_Format) return extension.COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT;
         } else {
@@ -43970,7 +44176,7 @@ void main() {
           const uniform = uniformArray[j];
           const values = Array.isArray(uniform.value) ? uniform.value : [uniform.value];
           const isArray = Array.isArray(uniforms[i2]) || Array.isArray(uniform.value);
-          let start = offset;
+          let start2 = offset;
           for (let k = 0, kl = values.length; k < kl; k++) {
             const value = values[k];
             const info2 = getUniformSize(value, isArray);
@@ -43981,12 +44187,12 @@ void main() {
             if (chunkStart !== 0 && chunkSize - chunkStart < info2.storage) {
               offset += chunkSize - chunkStart;
             }
-            if (k === 0) start = offset;
+            if (k === 0) start2 = offset;
             offset += info2.storage;
           }
           const ArrayType = uniform.type === "int" ? Int32Array : uniform.type === "uint" ? Uint32Array : Float32Array;
-          uniform.__data = new ArrayType((offset - start) / Float32Array.BYTES_PER_ELEMENT);
-          uniform.__offset = start;
+          uniform.__data = new ArrayType((offset - start2) / Float32Array.BYTES_PER_ELEMENT);
+          uniform.__offset = start2;
         }
       }
       const chunkOffset = offset % chunkSize;
@@ -46567,10 +46773,10 @@ void main() {
     0
   ]);
   var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
-  var freb = function(eb, start) {
+  var freb = function(eb, start2) {
     var b = new u16(31);
     for (var i2 = 0; i2 < 31; ++i2) {
-      b[i2] = start += 1 << eb[i2 - 1];
+      b[i2] = start2 += 1 << eb[i2 - 1];
     }
     var r = new i32(b[30]);
     for (var i2 = 1; i2 < 30; ++i2) {
@@ -46826,15 +47032,15 @@ void main() {
           }
           if (resize2)
             cbuf(bt + 131072);
-          var end = bt + add2;
+          var end2 = bt + add2;
           if (bt < dt) {
-            var shift2 = dl - dt, dend = Math.min(dt, end);
+            var shift2 = dl - dt, dend = Math.min(dt, end2);
             if (shift2 + bt < 0)
               err(3);
             for (; bt < dend; ++bt)
               buf[bt] = dict[shift2 + bt];
           }
-          for (; bt < end; ++bt)
+          for (; bt < end2; ++bt)
             buf[bt] = buf[bt - dt];
         }
       }
@@ -47205,7 +47411,7 @@ void main() {
           if (s >= best) break;
         }
         if (s >= best) continue;
-        for (let k = b * 16, end = Math.min(n, k + 16); k < end; k++) {
+        for (let k = b * 16, end2 = Math.min(n, k + 16); k < end2; k++) {
           const p = k * FD;
           let x2, t9 = 0;
           x2 = F2[p + 0] - q2[0];
@@ -47426,19 +47632,36 @@ void main() {
     for (let i2 = 0; i2 < position.count; i2++) {
       const m = i2 * 4, v = i2 * 3, b = j[m], h = +(b >= B.RFoot), f = h ? B.RFoot : B.LFoot;
       if (b !== f && b !== f + 1 || p[v + 1] > 0.68 * c.ankleY) continue;
-      const dst = points[h], start = dst.length;
+      const dst = points[h], start2 = dst.length;
       for (let k = 0; k < 12; k++) dst.push(0);
       const sum = w[m] + w[m + 1] + w[m + 2] + w[m + 3];
       for (let k = m; k < m + 4; k++) {
         const a = j[k], o = 3 * a, t9 = w[k] / sum;
         if (!t9 || a < f - 1 || a > f + 1) continue;
         qrot(tmp3, 0, c.Ai, 4 * a, p[v] - c.jp[o], p[v + 1] - c.jp[o + 1], p[v + 2] - c.jp[o + 2]);
-        const idx2 = start + 4 * (a - f + 1);
+        const idx2 = start2 + 4 * (a - f + 1);
         for (let n = 0; n < 3; n++) dst[idx2 + n] += t9 * tmp3[n];
         dst[idx2 + 3] += t9;
       }
     }
-    return points.map((p2) => new Float32Array(p2));
+    return points.map((p2) => uniqueSoleSamples(new Float32Array(p2)));
+  }
+  function uniqueSoleSamples(points) {
+    const bits2 = new Uint32Array(points.buffer, points.byteOffset, points.length);
+    const first = new Uint32Array(512), next = new Uint32Array(points.length / 12);
+    let size = 0;
+    sample: for (let j = 0; j < points.length; j += 12) {
+      const hash2 = (bits2[j] ^ bits2[j + 4] ^ bits2[j + 5] ^ bits2[j + 9] ^ bits2[j + 10]) & 511;
+      for (let n = first[hash2]; n; n = next[n - 1]) {
+        let k = 0;
+        while (k < 12 && bits2[(n - 1) * 12 + k] === bits2[j + k]) k++;
+        if (k === 12) continue sample;
+      }
+      if (j !== size * 12) bits2.copyWithin(size * 12, j, j + 12);
+      next[size] = first[hash2];
+      first[hash2] = ++size;
+    }
+    return points.subarray(0, size * 12);
   }
   function row(P, D2, b, i2) {
     const o = 4 * b, x2 = D2[o], y = D2[o + 1], z = D2[o + 2], w = D2[o + 3];
@@ -47485,12 +47708,12 @@ void main() {
     qnorm(D2, q2 + 4);
     qinvmul(foot.motion.toe, 0, D2, q2, D2, q2 + 4);
     row(P, D2, f + 1, 8);
-    let raise = lift;
+    let raise2 = lift;
     for (let j = 0, n = 0; j < points.length; j += 12, n++) {
       const y = cache[n] + tmp3[8] * points[j + 8] + tmp3[9] * points[j + 9] + tmp3[10] * points[j + 10] + tmp3[11] * points[j + 11];
-      raise = Math.max(raise, -y);
+      raise2 = Math.max(raise2, -y);
     }
-    return raise;
+    return raise2;
   }
 
   // src/animator.js
@@ -47505,8 +47728,8 @@ void main() {
   var airWarp = (e, dunk = false) => {
     if (!e || e.rel == null || e.off == null || e.land == null || !(e.land > e.off)) return null;
     const u = (e.rel - e.off) / (e.land - e.off);
-    const start = dunk ? 0.54 : 0.62;
-    return u > start && u < 0.97 ? [u, start + (u - start) * (dunk ? 0.14 : 0.3)] : null;
+    const start2 = dunk ? 0.54 : 0.62;
+    return u > start2 && u < 0.97 ? [u, start2 + (u - start2) * (dunk ? 0.14 : 0.3)] : null;
   };
   var airPhi = (w, u) => !w ? u : u <= w[0] ? u * w[1] / w[0] : w[1] + (u - w[0]) * (1 - w[1]) / (1 - w[0]);
   var PVD = new Float32Array(2);
@@ -47530,6 +47753,9 @@ void main() {
       __publicField(this, "startDrib");
       __publicField(this, "stay");
       __publicField(this, "yo");
+      __publicField(this, "strideLift", 0);
+      __publicField(this, "standTime", 0);
+      __publicField(this, "extension", 0);
       __publicField(this, "_d");
       __publicField(this, "_d2");
       __publicField(this, "_od");
@@ -47588,6 +47814,7 @@ void main() {
       this.db.sample(this.f, this.mir, this.a);
     }
     place(x2, z, yaw) {
+      this.strideLift = this.standTime = this.extension = 0;
       this.stepLayer = null;
       this.balance?.fill(0);
       this.load = this.hit = this.contacts = this.landing = this.flow = null;
@@ -47696,7 +47923,7 @@ void main() {
     }
     // 要不要換到別的動作：現在這段還合適就繼續播（少換＝腳步完整、不會一直抖），明顯更合適或快播完才換
     trySearch(force) {
-      const db2 = this.db, S2 = this.set, N4 = db2.N, me = clamp2(Math.round(this.f), 0, N4 - 1), c = db2.clips[db2.cid[me]], end = this.f > c.e - 3, mm = this.mir, at = S2.pos.get(me + (mm ? N4 : 0)), age = this.t - (this.swT ?? -9);
+      const db2 = this.db, S2 = this.set, N4 = db2.N, me = clamp2(Math.round(this.f), 0, N4 - 1), c = db2.clips[db2.cid[me]], end2 = this.f > c.e - 3, mm = this.mir, at = S2.pos.get(me + (mm ? N4 : 0)), age = this.t - (this.swT ?? -9);
       if (this.dribGo && (S2 === this.sets.dribL || S2 === this.sets.dribR)) {
         this.dribGo = 0;
         this.query(S2);
@@ -47718,7 +47945,7 @@ void main() {
           return;
         }
       }
-      if (!this.fresh && !end && age < MM.min) return;
+      if (!this.fresh && !end2 && age < MM.min) return;
       this.query(S2);
       let base = 1e9;
       if (at != null) this.outT = null;
@@ -47726,7 +47953,7 @@ void main() {
         this.outT = this.t;
         this.outS = S2;
       }
-      if (!end && !this.fresh) {
+      if (!end2 && !this.fresh) {
         const young = age < MM.dwell;
         let own;
         if (at != null) own = db2.cost(S2, Q, at);
@@ -47747,7 +47974,7 @@ void main() {
         const b = db2.bs[f], c2 = db2.clips[db2.cid[f]];
         if (b < 3) {
           const h = (m ? 3 - b : b) - 1;
-          if (!bq.fly && myRel >= 0 && !end) {
+          if (!bq.fly && myRel >= 0 && !end2) {
             const k2 = db2.be[f];
             if (k2 < 0 || c2.s + c2.ev[k2][0] - f > myRel + 2) return true;
           }
@@ -47779,16 +48006,16 @@ void main() {
           return;
         }
       }
-      const calmSkip = (end || this.fresh) && !still ? null : (id2) => {
+      const calmSkip = (end2 || this.fresh) && !still ? null : (id2) => {
         const m = id2 >= N4, f = m ? id2 - N4 : id2;
-        return still && !cm[f] || !end && !this.fresh && m === mm && Math.abs(f - me) < 9;
+        return still && !cm[f] || !end2 && !this.fresh && m === mm && Math.abs(f - me) < 9;
       };
       let [k, cost] = db2.search(S2, Q, base, !clash ? calmSkip : (id2) => clash(id2 >= N4, id2 % N4) || !!calmSkip && calmSkip(id2));
-      if (clash && k < 0 && end) {
+      if (clash && k < 0 && end2) {
         [k, cost] = db2.search(S2, Q, base, (id2) => clash(id2 >= N4, id2 % N4, true) || !!calmSkip && calmSkip(id2));
         if (k < 0) [k, cost] = db2.search(S2, Q, base, calmSkip);
       }
-      if (k < 0 && still && !cm[me] && (end || age > 0.3)) {
+      if (k < 0 && still && !cm[me] && (end2 || age > 0.3)) {
         const calmOnly = (id2) => !cm[id2 % N4];
         let r2 = clash ? db2.search(S2, Q, 1e9, (id2) => clash(id2 >= N4, id2 % N4, true) || calmOnly(id2)) : db2.search(S2, Q, 1e9, calmOnly);
         if (r2[0] < 0 && clash) r2 = db2.search(S2, Q, 1e9, calmOnly);
@@ -47801,7 +48028,7 @@ void main() {
           return;
         }
       }
-      if (k < 0 && still && end) {
+      if (k < 0 && still && end2) {
         this.f = Math.min(this.f, c.e - 2);
         const r2 = db2.search(S2, Q, 1e9);
         if (r2[0] >= 0) {
@@ -47813,11 +48040,11 @@ void main() {
       }
       if (k >= 0) {
         const d = S2.id[k];
-        if (MM.dbg) this.why = [this.fresh ? "\u525B\u958B\u59CB" : end ? "\u7247\u6BB5\u64AD\u5B8C" : at == null ? "\u63DB\u72C0\u614B" : "\u66F4\u5408\u9069", c.n, +base.toFixed(1), +cost.toFixed(1)];
+        if (MM.dbg) this.why = [this.fresh ? "\u525B\u958B\u59CB" : end2 ? "\u7247\u6BB5\u64AD\u5B8C" : at == null ? "\u63DB\u72C0\u614B" : "\u66F4\u5408\u9069", c.n, +base.toFixed(1), +cost.toFixed(1)];
         this.swT = this.t;
         this.outT = null;
         this.jump(d % N4, d >= N4);
-      } else if (end) this.f = Math.min(this.f, c.e - 2);
+      } else if (end2) this.f = Math.min(this.f, c.e - 2);
     }
     // 目前這段接下來 0.7 秒（22 格）會把人帶到哪：往目標方向走不到 0.25 公尺、或大半是往旁邊走，就算走錯了。原地轉身再跨步出去的片段看得到後半段的跨步，不會被誤判
     astray(f, m, ux, uz) {
@@ -48190,7 +48417,7 @@ void main() {
         let lift = 0;
         for (let h = 0; h < 2; h++) {
           const F2 = this.feet[h];
-          lift = Math.max(lift, finishLeg(this.b, h, F2.motion || (F2.motion = legState()), dt, F2.track));
+          lift = Math.max(lift, finishLeg(this.b, h, F2.motion || (F2.motion = legState()), dt, F2.track, F2.releaseKnee));
           lift = Math.max(lift, steadySole(this, h, dt));
         }
         clearCuffs(this.b, this.feet, dt);
@@ -48410,14 +48637,14 @@ void main() {
         A.done.add(k);
         A.on && A.on(k, A);
       }
-      const end = Math.min(A.to - 0.01, A.c.e - 1.6);
+      const end2 = Math.min(A.to - 0.01, A.c.e - 1.6);
       if (A.stationary && this.bq?.fly && f >= A.via.fc && db2.bs[Math.round(f)] !== 3) {
-        const remaining = Math.max(0, end - f);
+        const remaining = Math.max(0, end2 - f);
         const catchTime = Math.max(dt, this.bq.T + 0.02);
         A.r = Math.min(A.r, remaining / (30 * catchTime));
         return;
       }
-      if (f >= end) this.endAct();
+      if (f >= end2) this.endAct();
     }
     // 落地：依掉下來的速度把膝蓋彎下去吸收衝擊，再撐起來
     touch(A) {
@@ -48599,6 +48826,20 @@ void main() {
       const { b, a, feet, k } = this, P = b.P, D2 = b.D, r = this.root, off = b.c.off, toeY = b.c.toeY, ground = 0;
       let need = 0;
       const sp = len2(this.vx, this.vz), dxs = sp > 0.3 ? this.vx / sp : 0, dzs = sp > 0.3 ? this.vz / sp : 0, tg = this._tg || (this._tg = [new Float32Array(3), new Float32Array(3)]);
+      const fitted = b.c.build?.parts, mode = this.set, sets2 = this.sets;
+      const upright = mode === sets2.rest || mode === sets2.free || mode === sets2.ready;
+      const free = fitted && !this.act && !this.pin && !this.fall && !this.landing && !this.pvOn && !this.hit && !(this.pushT > 0) && this.lift < 0.01;
+      const slow = free && upright && sp < 0.55 && len2(this.goal.vx, this.goal.vz) < 0.45;
+      this.standTime = slow ? Math.min(0.7, this.standTime + dt) : 0;
+      const rest2 = smooth(0.12, 0.54, this.standTime);
+      const drive = free && (upright || mode === sets2.dribL || mode === sets2.dribR) ? smooth(1.5, 4.7, sp) * smooth(0.46, 0.92, (this.vx * Math.sin(r.yaw) + this.vz * Math.cos(r.yaw)) / (sp || 1)) : 0;
+      const recover2 = 1 - smooth(0.04, 0.48, this.load?.brake || 0);
+      const extension = Math.max(rest2, 0.85 * drive) * recover2;
+      if (extension !== this.extension) {
+        this.extension = lerp(extension, this.extension, damp(extension > this.extension ? 0.056 : 0.035, dt));
+        if (Math.abs(this.extension - extension) < 1e-4) this.extension = extension;
+      }
+      const reachScale = 0.986 + 0.011 * this.extension;
       {
         let wx = 0, wz = 0;
         if (feet[0].lock && feet[1].lock && !(this.act && this.act.air) && !this.pin) {
@@ -48822,7 +49063,7 @@ void main() {
         t9[0] = tx - T4[0];
         t9[1] = ty - T4[1];
         t9[2] = tz - T4[2];
-        const hk = (h ? B.RUpLeg : B.LUpLeg) * 3, dx = t9[0] - P[hk], dz = t9[2] - P[hk + 2], dy = P[hk + 1] - t9[1], mx = (this.lenA + this.lenB) * 0.986, hd2 = dx * dx + dz * dz, reach = Math.sqrt(Math.max(0.01, mx * mx - hd2)), nd_ = dy - reach;
+        const hk = (h ? B.RUpLeg : B.LUpLeg) * 3, dx = t9[0] - P[hk], dz = t9[2] - P[hk + 2], dy = P[hk + 1] - t9[1], mx = (h && fitted ? this.rightA + this.rightB : this.lenA + this.lenB) * reachScale, hd2 = dx * dx + dz * dz, reach2 = Math.sqrt(Math.max(0.01, mx * mx - hd2)), nd_ = dy - reach2;
         if (this.landing && con && nd_ > 0 && (F2.held > 0.034 || F2.st)) {
           if (this.landing.foot === h) this.landing.hold = 0;
           if (nd_ > 0.017 * k) {
@@ -48848,10 +49089,40 @@ void main() {
       }
       this.supportDt = clamp2(dt, 1e-3, 0.05);
       if (this.b.c.build?.parts) for (let h = 0; h < 2; h++) this.swingFoot(h, tg[h], dt);
+      if (fitted) this.supportHeight(dt, tg, rest2 * recover2, drive * recover2);
       this.stP = st;
       for (let h = 0; h < 2; h++) this.legIK(h, tg[h]);
       this.knees(dt);
       if (!window.NOJT) for (let h = 0; h < 2; h++) this.joints(h);
+    }
+    supportHeight(dt, tg, rest2, drive) {
+      const { feet, k, b } = this, P = b.P;
+      if (!rest2 && !drive && !this.strideLift) {
+        feet[0].releaseKnee = feet[1].releaseKnee = 0;
+        return;
+      }
+      let limit = 0.124 * k, weight = 0;
+      const scale = drive ? 1 / (k * len2(this.vx, this.vz)) : 0;
+      for (let h = 0; h < 2; h++) {
+        const f = feet[h], t9 = tg[h], j = (h ? B.RUpLeg : B.LUpLeg) * 3;
+        const x2 = t9[0] - P[j], z = t9[2] - P[j + 2];
+        const along = (x2 * this.vx + z * this.vz) * scale;
+        f.releaseKnee = drive * smooth(0.07, 0.32, Math.abs(along)) * (1 - smooth(0.035, 0.18, (t9[1] - b.c.ankleY) / k));
+        if (!(rest2 || drive) || !f.con || f.st) continue;
+        const len5 = h ? this.rightA + this.rightB : this.lenA + this.lenB;
+        const goal2 = len5 * (rest2 && this.set === this.sets.ready ? 0.98 : 0.996);
+        const spare = Math.sqrt(Math.max(0, goal2 * goal2 - x2 * x2 - z * z)) - (P[j + 1] - t9[1]);
+        limit = Math.min(limit, spare);
+        weight = Math.max(weight, rest2, drive * (0.24 + 0.59 * smooth(0.04, 0.34, -along)));
+      }
+      const lift = this.strideLift, goal = Math.min(Math.max(0, limit), rest2 ? 0.124 * k : 0.046 * k) * weight;
+      const next = this.pin ? 0 : lerp(goal, lift, damp(goal > lift ? rest2 ? 0.084 : 0.036 : 0.042, dt));
+      this.strideLift = next > 1e-4 ? next : 0;
+      if (!this.strideLift) return;
+      b.root[1] += next;
+      for (let j = 1; j < NB * 3; j += 3) P[j] += next;
+      for (let h = 0; h < 2; h++) if (!feet[h].con)
+        tg[h][1] += next * smooth(0.02, 0.11, (tg[h][1] - b.c.ankleY) / k);
     }
     // 腳踝、膝蓋不超過真人的活動範圍：勾腳背太多就把腳跟踮起來、側翻太多就讓腳跟著小腿斜；膝蓋骨永遠朝著彎的方向
     joints(h) {
@@ -49045,9 +49316,9 @@ void main() {
         return;
       }
       const a = F2.track;
-      const retain = Math.exp(-dt * 49), lead = retain * 0.35;
+      const retain = Math.exp(-dt * 49), lead2 = retain * 0.35;
       const strike = F2.lock && this.landing && !this.act?.air;
-      const drag2 = strike ? Math.exp(-dt * 88) : retain, carry = strike ? drag2 * 0.14 : lead;
+      const drag2 = strike ? Math.exp(-dt * 88) : retain, carry = strike ? drag2 * 0.14 : lead2;
       const tx = lerp(x2, a[0], drag2) + a[3] * carry * n;
       const tz = lerp(z, a[2], drag2) + a[5] * carry * n;
       const dx = tx - a[0], dz = tz - a[2], d = len2(dx, dz);
@@ -49066,14 +49337,14 @@ void main() {
       qrot(T4, 0, b.D, f * 4, b.c.off[toe2 * 3], b.c.off[toe2 * 3 + 1], b.c.off[toe2 * 3 + 2]);
       const floor = Math.max(b.c.ankleY, b.c.toeY - T4[1]);
       const goal = Math.max(t9[1], floor + a[6]);
-      t9[1] = Math.max(floor, goal - 0.049 * k, lerp(goal, a[1], retain * 0.8) + a[4] * lead * n);
+      t9[1] = Math.max(floor, goal - 0.049 * k, lerp(goal, a[1], retain * 0.8) + a[4] * lead2 * n);
       a[4] = (t9[1] - a[1]) / n;
       a[1] = t9[1];
     }
     legIK(h, t9) {
       const { b } = this, P = b.P, D2 = b.D, iu = h ? B.RUpLeg : B.LUpLeg, il = iu + 1, ift = iu + 2, A = h && b.c.build?.parts ? this.rightA : this.lenA, C = h && b.c.build?.parts ? this.rightB : this.lenB, hx = P[iu * 3], hy = P[iu * 3 + 1], hz = P[iu * 3 + 2];
       let dx = t9[0] - hx, dy = t9[1] - hy, dz = t9[2] - hz;
-      const d0 = len3(dx, dy, dz) || 1e-6, Lm = A + C, span = b.c.build?.parts ? 0.063 : 0.033, da = Lm * (0.998 - span), d = d0 < da ? Math.max(0.2, d0) : da + Lm * span * (1 - Math.exp(-(d0 - da) / (Lm * span)));
+      const d0 = len3(dx, dy, dz) || 1e-6, Lm = A + C, span = b.c.build?.parts ? 0.063 - 0.057 * this.extension : 0.033, da = Lm * (0.998 - span), d = d0 < da ? Math.max(0.2, d0) : da + Lm * span * (1 - Math.exp(-(d0 - da) / (Lm * span)));
       dx /= d0;
       dy /= d0;
       dz /= d0;
@@ -49149,7 +49420,7 @@ void main() {
     }
   };
   function buildSets(db2) {
-    const W2 = MM.W || [1, 1.5, 0.75, 1, 1, 0, 0, 0], mk = (fn, w, end = 8) => {
+    const W2 = MM.W || [1, 1.5, 0.75, 1, 1, 0, 0, 0], mk = (fn, w, end2 = 8) => {
       const l = [];
       const bad = (c, i2) => {
         const B2 = c.bad;
@@ -49158,7 +49429,7 @@ void main() {
         }
         return false;
       };
-      for (const m of [false, true]) for (const c of db2.clips) for (let i2 = c.s, z = c.e - Math.max(end, Math.min(MM.tail, Math.round((c.e - c.s) * 0.3))); i2 < z; i2++) if (fn(c, i2, m) && !bad(c, i2)) l.push([i2, m]);
+      for (const m of [false, true]) for (const c of db2.clips) for (let i2 = c.s, z = c.e - Math.max(end2, Math.min(MM.tail, Math.round((c.e - c.s) * 0.3))); i2 < z; i2++) if (fn(c, i2, m) && !bad(c, i2)) l.push([i2, m]);
       return db2.makeSet(l, w);
     };
     const mv = (i2) => {
@@ -49227,17 +49498,17 @@ void main() {
     const hang = smooth(0, 0.31, d.t), seed = Math.sin(an.handSeed || 0);
     const arc = Math.sin(t9 * Math.PI), trail2 = smooth(0.28, 0.98, t9);
     const swing = d.ch ? Math.sin((d.ch.th - 0.065 * d.ch.v.th) * Math.PI / 180) * hang : 0;
-    const sweep = d.ch ? clamp2(d.ch.v.th / 145, -1, 1) * hang : 0;
+    const sweep2 = d.ch ? clamp2(d.ch.v.th / 145, -1, 1) * hang : 0;
     const catchUp = smooth(0.035, 0.23, d.t) * (1 - smooth(0.23, 0.53, d.t));
     const drop = d.releasedGrip ? smooth(0, 0.16, a.unhookAge) : 0;
-    d.balanceOpen = clamp2(0.77 * arc + 0.41 * trail2 * (1 - hang) + 0.29 * Math.abs(sweep) + 0.68 * drop);
+    d.balanceOpen = clamp2(0.77 * arc + 0.41 * trail2 * (1 - hang) + 0.29 * Math.abs(sweep2) + 0.68 * drop);
     const side = 0.49 + 0.1 * drop + 0.27 * arc + 0.11 * trail2 + 0.07 * seed + 0.15 * swing - 0.13 * hang;
     const up = -0.6 + 0.36 * arc - 0.04 * trail2 + 0.19 * swing - 0.19 * hang + 0.075 * catchUp;
-    const fore = 0.47 - 0.71 * trail2 + 0.55 * hang - 0.78 * swing - 0.17 * sweep;
-    const reach = 0.76 + 0.16 * smooth(0.06, 0.76, t9) - 0.051 * hang + 0.043 * swing + 0.018 * seed - 0.092 * catchUp - 0.051 * sweep - 0.065 * drop;
-    const r = (a.aA + a.aB) * reach / Math.hypot(side, up, fore);
+    const fore = 0.47 - 0.71 * trail2 + 0.55 * hang - 0.78 * swing - 0.17 * sweep2;
+    const reach2 = 0.76 + 0.16 * smooth(0.06, 0.76, t9) - 0.051 * hang + 0.043 * swing + 0.018 * seed - 0.092 * catchUp - 0.051 * sweep2 - 0.065 * drop;
+    const r = (a.aA + a.aB) * reach2 / Math.hypot(side, up, fore);
     const pole2 = d.balancePole || (d.balancePole = [0, 0, 0]);
-    const flare = sg * (0.42 + 0.18 * arc + 0.1 * sweep - 0.13 * hang);
+    const flare = sg * (0.42 + 0.18 * arc + 0.1 * sweep2 - 0.13 * hang);
     pole2[0] = cs * flare - sn;
     pole2[1] = -0.45 - 0.36 * arc + 0.21 * hang;
     pole2[2] = -sn * flare - cs;
@@ -49339,9 +49610,9 @@ void main() {
     }
   }
   var Q2 = new Float32Array(24);
-  function shoulderLimit(v, start, limit) {
-    const a = Math.max(0, Math.abs(v) - start), d = limit - start;
-    return a ? Math.sign(v) * (start + d * (1 - Math.exp(-a / d))) : v;
+  function shoulderLimit(v, start2, limit) {
+    const a = Math.max(0, Math.abs(v) - start2), d = limit - start2;
+    return a ? Math.sign(v) * (start2 + d * (1 - Math.exp(-a / d))) : v;
   }
   function balanceGaze(D2) {
     const chest2 = B.UpperChest * 4, h = B.Head * 4, n = B.Neck * 4;
@@ -49353,9 +49624,10 @@ void main() {
       Math.sin(yaw0) * Q2[6] - Math.cos(yaw0) * Q2[4],
       Math.cos(pitch0) * Q2[5] - Math.sin(pitch0) * (Math.sin(yaw0) * Q2[4] + Math.cos(yaw0) * Q2[6])
     );
-    const yaw = shoulderLimit(yaw0, 0.86, 1.2), end = smooth(0.56, 1.17, Math.abs(yaw));
-    const pitch = shoulderLimit(pitch0, 0.41 - 0.19 * end, (pitch0 < 0 ? 0.68 : 0.74) - 0.22 * end);
-    const roll = shoulderLimit(roll0, 0.116, 0.34 - 0.125 * end);
+    const yaw = shoulderLimit(yaw0, 0.86, 1.2), end2 = smooth(0.56, 1.17, Math.abs(yaw));
+    const tuck = smooth(0.4, 0.75, Math.abs(yaw));
+    const pitch = pitch0 < 0 ? shoulderLimit(pitch0, 0.41 - 0.26 * tuck, 0.68 - 0.41 * tuck) : shoulderLimit(pitch0, 0.41 - 0.19 * end2, 0.74 - 0.22 * end2);
+    const roll = shoulderLimit(roll0, 0.116, 0.34 - 0.125 * end2);
     qaxis(Q2, 0, 0, 1, 0, yaw);
     qaxis(Q2, 4, 1, 0, 0, -pitch);
     qaxis(Q2, 8, 0, 0, 1, roll);
@@ -49423,14 +49695,14 @@ void main() {
     const a = body.contactAttr;
     let step = s.solve();
     if (step < 0) {
-      const start = 3 * body.cloth.first, raw2 = body.clothAttr.array;
+      const start2 = 3 * body.cloth.first, raw2 = body.clothAttr.array;
       const saved = s.saved || (s.saved = new Int16Array(s.output.length));
       saved.set(s.output);
       for (const amount of [0.83, 0.56]) {
-        for (let i2 = 0; i2 < s.cloth.length; i2++) s.cloth[i2] = Math.round(raw2[start + i2] * amount);
+        for (let i2 = 0; i2 < s.cloth.length; i2++) s.cloth[i2] = Math.round(raw2[start2 + i2] * amount);
         step = s.solve();
         if (step >= 0) {
-          raw2.set(s.cloth, start);
+          raw2.set(s.cloth, start2);
           body.uploadFabric();
           break;
         }
@@ -49446,8 +49718,8 @@ void main() {
   }
 
   // src/fabric-kernel.js
-  var fabric_kernel_default = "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";
-  var vector = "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";
+  var fabric_kernel_default = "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";
+  var vector = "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";
 
   // src/skin-contact.js
   var SkinContact = class {
@@ -49497,8 +49769,8 @@ void main() {
         p[o] *= 1 - 0.062 * taper;
         p[o + 2] -= 0.012 * k * taper;
         const lower = level < jp[1][1] ? 0 : 1;
-        const start = jp[lower][1] - 0.03 * k, end = jp[lower + 1][1] + 0.03 * k;
-        const u = Math.max(0, Math.min(1, (level - start) / (end - start)));
+        const start2 = jp[lower][1] - 0.03 * k, end2 = jp[lower + 1][1] + 0.03 * k;
+        const u = Math.max(0, Math.min(1, (level - start2) / (end2 - start2)));
         const weight = Math.round(255 * u * u * (3 - 2 * u));
         j[i2] = lower + (weight >= 128 ? 1 : 0);
         j[i2 + 1] = 2 * lower + 1 - j[i2];
@@ -49506,6 +49778,71 @@ void main() {
         w[i2 + 1] = 255 - w[i2];
         w[i2 + 2] = w[i2 + 3] = 0;
       }
+    }
+  }
+
+  // src/court-fit.js
+  function courtFit(garment, used) {
+    const { count, first, k, p } = garment, scale = 32767 * k;
+    const data = new Int16Array(count * 6);
+    let end2 = 0, court = 0;
+    for (let pass = 1; pass >= 0; pass--) {
+      for (let n = 0; n < count; n++) {
+        if (used[n] !== pass) continue;
+        const v = first + n, i2 = v * 3;
+        const x2 = Math.abs(p[i2]) / k, y = p[i2 + 1] / k, z = p[i2 + 2] / k + 0.043;
+        const sign2 = p[i2] > 0 ? 1 : -1;
+        let bone = 3, dx = 0, dy = 0, dz = 0, fold = 0;
+        if (y > 1.14) {
+          const outer = smooth(0.06, 0.12, x2), strap = smooth(1.664, 1.756, y);
+          dx = 0.015 * sign2 * strap * smooth(0.045, 0.076, x2) * (1 - smooth(0.1, 0.2, x2));
+          const cap = smooth(0.078, 0.14, x2) * smooth(1.662, 1.784, y);
+          dy = 0.016 * smooth(1.704, 1.806, y) * outer + 8e-3 * cap;
+          const surface = smooth(0.012, 0.093, Math.abs(z)) * smooth(1.24, 1.621, y);
+          const side = smooth(0.105, 0.16, x2) * (1 - smooth(1.48, 1.62, y));
+          const front = smooth(0.061, 0.115, z) * smooth(1.23, 1.32, y) * (1 - smooth(1.43, 1.63, y));
+          dz = (0.011 * surface * (1 - 0.88 * strap * (1 - outer)) * Math.sign(z) + 3e-3 * front) * (1 - side);
+          const lower = 1 - smooth(1.445, 1.68, y);
+          const ribs = lower * (1 - smooth(0.1, 0.165, x2)) * smooth(1.211, 1.3, y);
+          const binding = smooth(1.51, 1.704, y) * smooth(0.08, 0.142, x2);
+          dx -= 9e-3 * sign2 * smooth(0.123, 0.204, x2) * (1 - smooth(1.33, 1.56, y)) * smooth(1.14, 1.22, y);
+          dz += Math.sign(z) * (7e-3 * ribs * smooth(0.025, 0.092, Math.abs(z)) + 7e-3 * binding * smooth(6e-3, 0.069, Math.abs(z)));
+        } else if (y < 0.95) {
+          bone = sign2 > 0 ? 14 : 18;
+          const hem = 1 - smooth(0.74, 0.95, y), inside = hem * (1 - smooth(0.02, 0.111, x2));
+          const rear = hem * (1 - smooth(-0.08, 0.04, z));
+          dx = sign2 * (0.013 * inside + 4e-3 * hem * smooth(0.125, 0.222, x2));
+          dy = 0.014 * inside + 0.015 * rear;
+          dz = 4e-3 * rear;
+          fold = 0.011 * rear;
+        }
+        if (!(dx || dy || dz || fold)) continue;
+        const peak = dx * dx + dz * dz + Math.max(dy * dy, (dy + fold) * (dy + fold));
+        if (peak > 0.0285 * 0.0285) {
+          const r = 0.0285 / Math.sqrt(peak);
+          dx *= r;
+          dy *= r;
+          dz *= r;
+          fold *= r;
+        }
+        data[end2++] = v;
+        data[end2++] = bone * 16;
+        data[end2++] = Math.round(dx * scale);
+        data[end2++] = Math.round(dy * scale);
+        data[end2++] = Math.round(dz * scale);
+        data[end2++] = Math.round(fold * scale);
+      }
+      if (pass) court = end2;
+    }
+    return { data: data.subarray(0, end2), court };
+  }
+  function fitCourtBuffer(fit, coarse, M2, flexL, flexR, out) {
+    const d = fit.data, end2 = coarse ? fit.court : d.length;
+    for (let j = 0; j < end2; j += 6) {
+      const i2 = d[j] * 3, b = d[j + 1], x2 = d[j + 2], y = d[j + 3] + d[j + 5] * (b === 224 ? flexL : flexR), z = d[j + 4];
+      out[i2] += Math.round(M2[b] * x2 + M2[b + 4] * y + M2[b + 8] * z);
+      out[i2 + 1] += Math.round(M2[b + 1] * x2 + M2[b + 5] * y + M2[b + 9] * z);
+      out[i2 + 2] += Math.round(M2[b + 2] * x2 + M2[b + 6] * y + M2[b + 10] * z);
     }
   }
 
@@ -49563,6 +49900,7 @@ void main() {
       this.neckline = new Float32Array(4);
       this.neckVelocity = new Float32Array(4);
       this.cuff = new Float32Array(N4);
+      const hips = [];
       this.gusset = new Float32Array(N4);
       this.underarm = new Float32Array(N4);
       for (let n = 0; n < N4; n++) {
@@ -49592,6 +49930,8 @@ void main() {
         const f = free[n] = top ? (0.46 + 0.54 * smooth2(1.145, 1.202, y)) * (1 - smooth2(1.36, 1.68, y)) : Math.max(hem, 0.49 * smooth2(1.142, 0.87, y));
         this.slack[n] = top ? (1 - smooth2(1.23, 1.53, y)) * (0.33 + 0.67 * smooth2(1.143, 1.193, y) + 0.15 * smooth2(0.09, 0.19, u)) : (0.32 * smooth2(1.086, 0.78, y) + 0.68 * hem) * smooth2(2e-3, 0.048, u);
         if (f > 2e-3) {
+          if (!top && y > 0.85 && y < 1.13)
+            hips.push(3 * n, smooth2(0.85, 0.998, y) * smooth2(1.13, 1.006, y) * smooth2(0.026, 0.159, u));
           const dx = top ? x2 : x2 - (x2 > 0 ? 0.122 : -0.122), dz = z + (top ? 0.037 : 0.015);
           const phi = Math.atan2(dx, dz), len5 = Math.hypot(dx, dz) || 1;
           const fold = top ? Math.sin(8 * phi + 3.6 * y) + 0.53 * Math.sin(13 * phi - 6 * y) : Math.sin(6 * phi - 3 * y) + 0.43 * Math.sin(9 * phi + 5.4 * y);
@@ -49656,6 +49996,20 @@ void main() {
       }
       this.edges = new Float32Array(E);
       this.nodes = nodes;
+      this.hips = new Float32Array(hips);
+      this.wet = null;
+      this.grip = new Float32Array(nodes.length * 4);
+      for (let a = 0; a < nodes.length; a++) {
+        const i2 = (nodes[a].id + first) * 3;
+        const x2 = Math.abs(p[i2] / k), y = p[i2 + 1] / k;
+        if (nodes[a].region) {
+          this.grip[a * 4 + 3] = smooth2(0.85, 1.09, y) * (0.38 + 0.62 * smooth2(0.06, 0.17, x2));
+        } else {
+          this.grip[a * 4] = smooth2(1.47, 1.65, y) * smooth2(0.17, 0.05, x2);
+          this.grip[a * 4 + 1] = smooth2(1.23, 1.56, y) * smooth2(0.105, 0.197, x2);
+          this.grip[a * 4 + 2] = smooth2(1.19, 1.405, y) * smooth2(0.19, 0.05, x2);
+        }
+      }
       this.mix = new Uint16Array(N4 * 4);
       this.fac = new Float32Array(N4 * 4);
       for (let g = 0; g < nodes.length; g++) for (const n of groups2[g]) {
@@ -49681,6 +50035,7 @@ void main() {
     court(index) {
       const use = new Uint8Array(this.count);
       for (const i2 of index) if (i2 >= this.first) use[i2 - this.first] = 1;
+      this.fit = courtFit(this, use);
       this.few = this.all.filter((n) => use[n]);
       for (const node of this.nodes) use[node.id] = 1;
       this.pins = this.all.filter((n) => use[n]);
@@ -49723,7 +50078,10 @@ void main() {
       this.kit = view(5, Float64Array, 5);
       this.ball = view(6, Float64Array, 3);
       put(7, this.p.subarray(first * 3));
-      put(8, this.drape);
+      this.panelDrape = put(8, this.drape);
+      put(36, this.hips);
+      put(37, this.drape);
+      put(38, this.grip);
       put(9, this.pleat);
       put(10, this.slack);
       put(11, this.yoke);
@@ -49756,7 +50114,8 @@ void main() {
       }
       put(25, this.fac);
       put(26, this.edges);
-      put(27, nodes.map((x2) => x2.mob), Float64Array);
+      this.mobility = put(27, nodes.map((x2) => x2.mob), Float64Array);
+      this.dryMobility = put(39, this.mobility);
       this.offset = view(33, Float32Array, n * 3);
       this.packed = view(35, Int16Array, n * 3);
       e.bind();
@@ -49771,11 +50130,12 @@ void main() {
       for (let panel = 0; panel < 3; panel++) {
         const m = (panel === 0 ? 2 : panel === 1 ? 14 : 18) * 16 + 4;
         const lean = M2[m + 1], length = this.k * (panel === 0 ? 0.062 : 0.049);
-        const rate = panel === 0 ? 18 : 22;
+        const damp3 = panel === 0 && this.wet ? this.wet.z : 0;
+        const rate = panel === 0 ? 18 - 5 * damp3 : 22;
         const fade = Math.exp(-rate * dt);
         for (let i2 = 0; i2 < 3; i2++) {
           const n = panel * 3 + i2;
-          const goal = length * (lean * M2[m + i2] - (i2 === 1 ? 1 : 0));
+          const goal = length * (lean * M2[m + i2] - (i2 === 1 ? 1 : 0)) * (1 - 0.38 * damp3) - (i2 === 1 ? 9e-3 * this.k * damp3 : 0);
           const gap = x2[n] - goal, vel = v[n] + rate * gap;
           x2[n] = reset ? goal : goal + fade * (gap + dt * vel);
           v[n] = reset ? 0 : fade * (v[n] - rate * dt * vel);
@@ -49790,20 +50150,21 @@ void main() {
       const pull = (a) => {
         const dx = b[a + 3] - b[a], dy = b[a + 4] - b[a + 1], dz = b[a + 5] - b[a + 2];
         const up = (dx * M2[52] + dy * M2[53] + dz * M2[54]) / this.k;
-        const reach = (dx * M2[56] + dy * M2[57] + dz * M2[58]) / this.k;
-        return 0.72 * smooth2(-0.31, 0.255, up) + 0.28 * smooth2(-0.17, 0.29, reach);
+        const reach2 = (dx * M2[56] + dy * M2[57] + dz * M2[58]) / this.k;
+        return 0.72 * smooth2(-0.31, 0.255, up) + 0.28 * smooth2(-0.17, 0.29, reach2);
       };
       const l = pull(21), r = pull(33), tension = (l + r) * 0.5;
-      const open = sat(-M2[57]), side = -M2[49];
+      const open2 = sat(-M2[57]), side = -M2[49];
       const follow = (i2, goal, rate) => {
         const d = x2[i2] - goal, w = v[i2] + rate * d, decay = Math.exp(-rate * dt);
         x2[i2] = reset ? goal : goal + decay * (d + w * dt);
         v[i2] = reset ? 0 : decay * (v[i2] - rate * dt * w);
       };
-      follow(0, 0.057 * side + 0.021 * (l - r), 18);
-      follow(1, 6e-3 + 0.038 * tension - 0.024 * open, 22);
-      follow(2, -6e-3 + 0.042 * open - 0.013 * smooth2(0.56, 0.9, open) * (1 - 0.32 * tension), 15);
-      follow(3, 0.034 * (l - r) - 0.016 * side, 26);
+      const collar = this.wet?.x || 0, pits = this.wet?.y || 0;
+      follow(0, (0.057 * side + 0.021 * (l - r)) * (1 - 0.29 * collar), 18 - 3 * collar);
+      follow(1, 6e-3 + 0.038 * tension - 0.024 * open2 - 75e-4 * collar, 22 - 4 * collar);
+      follow(2, -6e-3 + 0.042 * open2 * (1 - 0.34 * collar) - 0.013 * smooth2(0.56, 0.9, open2) * (1 - 0.32 * tension), 15 - 3 * collar);
+      follow(3, (0.034 * (l - r) - 0.016 * side) * (1 - 0.19 * pits), 26 - 4 * pits);
     }
     step(M2, kit2, ball3, dt = 1 / 60) {
       if (!this.solve) this.prepare();
@@ -49814,6 +50175,8 @@ void main() {
       for (let i2 = 0; i2 < 44; i2++) point(bones, 3 * i2, M2, 16 * i2, jp[3 * i2], jp[3 * i2 + 1], jp[3 * i2 + 2]);
       const flex = (i2) => 1 - smooth2(-0.19, 0.8, M2[i2 + 4] * M2[i2 + 20] + M2[i2 + 5] * M2[i2 + 21] + M2[i2 + 6] * M2[i2 + 22]);
       const flexL = flex(14 * 16), flexR = flex(18 * 16);
+      this.flexL = flexL;
+      this.flexR = flexR;
       this.boneFrame.set(bones);
       const reset = !this.active || dt > 0.12 || sq(bones[0] - lastRoot[0]) + sq(bones[1] - lastRoot[1]) + sq(bones[2] - lastRoot[2]) > 0.64;
       lastRoot[0] = bones[0];
@@ -49846,6 +50209,7 @@ void main() {
       load[2] = 0.18 + 0.82 * bendL;
       load[3] = 0.18 + 0.82 * bendR;
       const close = list === this.all;
+      const wet = this.wet;
       this.solve(
         list.length,
         close ? list.length : this.pins.length,
@@ -49865,7 +50229,12 @@ void main() {
         roll,
         tilt,
         bendL,
-        bendR
+        bendR,
+        wet?.x || 0,
+        wet?.y || 0,
+        wet?.z || 0,
+        wet?.w || 0,
+        this.hips.length
       );
       this.catchUp = false;
       return this.offset;
@@ -50570,30 +50939,30 @@ void main() {
           if (channelMode === 0) {
             for (let byte = byteGroup; byte < byteGroup + 4; byte++) {
               const delta = dezig(deltas[byte * attrBlockElementCount + elem]);
-              const temp = tempData[byte] + delta & 255;
+              const temp2 = tempData[byte] + delta & 255;
               const dstOffs = dstElem * byteStride + byte;
-              target[dstOffs] = tempData[byte] = temp;
+              target[dstOffs] = tempData[byte] = temp2;
             }
           } else if (channelMode === 1) {
             for (let byte = byteGroup; byte < byteGroup + 4; byte += 2) {
               const delta = dezig(deltas[byte * attrBlockElementCount + elem] + (deltas[(byte + 1) * attrBlockElementCount + elem] << 8));
-              let temp = tempData[byte] + (tempData[byte + 1] << 8);
-              temp = temp + delta & 65535;
+              let temp2 = tempData[byte] + (tempData[byte + 1] << 8);
+              temp2 = temp2 + delta & 65535;
               const dstOffs = dstElem * byteStride + byte;
-              target[dstOffs] = tempData[byte] = temp & 255;
-              target[dstOffs + 1] = tempData[byte + 1] = temp >>> 8;
+              target[dstOffs] = tempData[byte] = temp2 & 255;
+              target[dstOffs + 1] = tempData[byte + 1] = temp2 >>> 8;
             }
           } else if (channelMode === 2) {
             const byte = byteGroup;
             const delta = deltas[byte * attrBlockElementCount + elem] + (deltas[(byte + 1) * attrBlockElementCount + elem] << 8) + (deltas[(byte + 2) * attrBlockElementCount + elem] << 16) + (deltas[(byte + 3) * attrBlockElementCount + elem] << 24);
-            let temp = tempData[byte] + (tempData[byte + 1] << 8) + (tempData[byte + 2] << 16) + (tempData[byte + 3] << 24);
+            let temp2 = tempData[byte] + (tempData[byte + 1] << 8) + (tempData[byte + 2] << 16) + (tempData[byte + 3] << 24);
             const rot = channels[byteGroup >>> 2] >>> 4;
-            temp = temp ^ (delta >>> rot | delta << 32 - rot);
+            temp2 = temp2 ^ (delta >>> rot | delta << 32 - rot);
             const dstOffs = dstElem * byteStride + byte;
-            target[dstOffs] = tempData[byte] = temp & 255;
-            target[dstOffs + 1] = tempData[byte + 1] = temp >>> 8 & 255;
-            target[dstOffs + 2] = tempData[byte + 2] = temp >>> 16 & 255;
-            target[dstOffs + 3] = tempData[byte + 3] = temp >>> 24;
+            target[dstOffs] = tempData[byte] = temp2 & 255;
+            target[dstOffs + 1] = tempData[byte + 1] = temp2 >>> 8 & 255;
+            target[dstOffs + 2] = tempData[byte + 2] = temp2 >>> 16 & 255;
+            target[dstOffs + 3] = tempData[byte + 3] = temp2 >>> 24;
           }
         }
       }
@@ -50875,6 +51244,9 @@ void main() {
     return [court, cut(court, FAR, 0.1)];
   }
 
+  // src/hand-shape.js
+  var hand_shape_default = [[-15.98, 5.12, 36.06], [-15.99, 11.88, 33.33], [-15.99, 17.95, 28.92], [-16, 23.02, 23.07], [-16, 26.83, 16.05], [-16, 29.2, 8.23], [-16, 30, -0], [-16, 29.2, -8.23], [-16, 26.83, -16.05], [-16, 23.02, -23.07], [-16, 17.95, -28.93], [-16, 11.88, -33.34], [-16, 5.12, -36], [-16, -2, -37], [-16, -9.12, -36], [-16, -15.88, -33.34], [-16, -21.95, -28.93], [-16, -27.02, -23.07], [-16, -30.83, -16.05], [-16, -33.2, -8.23], [-16, -34, 0], [-16, -33.2, 8.23], [-16, -30.83, 16.05], [-15.99, -27.02, 23.07], [-15.99, -21.95, 28.92], [-15.98, -15.88, 33.32], [-15.98, -9.12, 36.05], [-15.98, -2, 36.98], [6.03, 7.42, 38.18], [6.02, 13.81, 34.83], [6.01, 19.31, 29.94], [6, 23.66, 23.72], [6, 27.4, 16.37], [6, 29.55, 8.27], [6, 29.99, -0.21], [6, 29.51, -8.62], [6, 27.33, -16.64], [6, 23.56, -23.93], [6, 19.21, -30.01], [6, 13.69, -34.75], [6, 6.04, -36.89], [6, -2.09, -38], [6, -10.18, -36.89], [6, -17.76, -34.75], [6, -23.12, -30.01], [6, -27.3, -23.93], [6, -30.91, -16.64], [6, -33.01, -8.62], [6, -33.6, -0.21], [6, -33.65, 8.27], [6, -32.31, 16.37], [6.01, -29.15, 23.73], [6.02, -24.87, 29.95], [6.03, -19.14, 34.86], [6.03, -12.47, 38.2], [6.04, -1.93, 39.06], [30.16, 7.11, 43.09], [32.05, 13.29, 38.42], [30.03, 17.27, 31.88], [30, 18.95, 24.95], [30, 22.36, 16.91], [30, 23.65, 8.26], [30, 22.68, -0.7], [30, 23.5, -9.43], [30, 22.07, -17.86], [30, 18.47, -25.72], [30, 16.94, -32.25], [30, 13.54, -37.73], [30, 5.48, -39.43], [30, -2.5, -40.8], [30, -10.58, -39.43], [30, -17.98, -37.73], [30, -20.73, -32.25], [30, -22.05, -25.72], [30, -24.6, -17.86], [30, -25.66, -9.43], [30, -25.51, -0.7], [30, -27.59, 8.26], [30, -28.92, 16.92], [30, -27.73, 24.96], [30.01, -25.61, 31.98], [31.41, -21.75, 38.97], [29.72, -15.43, 43.23], [29.7, -3.78, 44.08], [53.91, 8.38, 45.43], [60.61, 12.57, 39.47], [54.42, 16.1, 32.72], [54.01, 16.72, 25.29], [54, 19.96, 16.91], [54, 20.75, 7.92], [54, 18.41, -1.3], [54, 20.46, -10.08], [54, 19.46, -18.69], [54, 15.46, -26.94], [54, 16.12, -33.78], [54, 14.01, -39.99], [54, 5.21, -41.32], [54, -3.19, -43], [54, -11.7, -41.32], [54, -19.36, -39.99], [54, -20.06, -33.78], [54, -18.89, -26.94], [54, -20.84, -18.69], [54, -21.07, -10.08], [54, -20.07, -1.3], [54, -24.09, 7.92], [53.99, -27.54, 16.9], [53.9, -27.08, 25.32], [53.6, -25.78, 32.99], [53.21, -24.4, 40.87], [54, -18.2, 46.89], [54, -2.49, 47.3], [89.36, 1.89, 43.38], [81.06, 10.46, 39.65], [78.26, 14.76, 32.39], [77.95, 14.88, 24.55], [77.98, 18.12, 15.96], [78, 18.61, 7.11], [78, 15.2, -1.79], [78, 18.21, -10.09], [78, 17.48, -18.34], [78, 13.01, -26.47], [78, 15.24, -33.19], [78, 13.87, -39.72], [78, 4.5, -42.66], [78, -3.94, -44.6], [78, -12.39, -42.66], [78, -19.65, -39.72], [78, -18.99, -33.19], [78, -16.08, -26.47], [78, -17.8, -18.34], [78, -17.42, -10.09], [78, -15.21, -1.79], [77.99, -18.79, 7.11], [77.95, -21.08, 15.96], [77.4, -21.41, 24.58], [76.14, -21.97, 32.72], [75.99, -20.79, 41.24], [88, -13.3, 44.96], [90.35, -6.53, 45.77], [96.03, 5.76, 45.27], [97.2, 11.66, 39.56], [98.92, 13.55, 32.04], [101.17, 12.24, 23.99], [101.52, 15.58, 15.35], [101.31, 15.84, 6.67], [101, 12.15, -2], [98.33, 15.47, -10], [95.67, 14.57, -18], [93, 10.2, -26], [90.67, 13.02, -32.6], [88.33, 11.85, -39.2], [86, 3.25, -43.25], [86, -4.31, -45.3], [86, -11.69, -43.25], [88.33, -17.7, -39.2], [90.67, -16.57, -32.6], [93, -13.02, -26], [95.67, -14.71, -18], [98.33, -14.1, -10], [101, -11.27, -2], [101.29, -14.2, 6.67], [101.37, -15.18, 15.36], [100.45, -14.81, 24], [97.41, -16.91, 32.11], [95.14, -16.53, 39.6], [95.92, -11.27, 43.68], [98.74, -3.66, 44.93], [110.85, 5.09, 44.37], [112.45, 11.07, 39.61], [115.6, 12.79, 32.11], [119.06, 10.16, 23.97], [118.59, 14.14, 15.33], [118.27, 14.36, 6.67], [118, 10.82, -2], [115.26, 13.89, -10], [112.58, 13.27, -17.92], [110, 8.92, -26], [107.67, 11.33, -32.6], [105.24, 10.31, -39.05], [103, 3.44, -43.75], [103, -4.42, -45.8], [103, -10.75, -43.75], [105.33, -15.7, -39.2], [107.67, -14.57, -32.6], [110, -11.02, -26], [112.67, -12.71, -18], [115.33, -12.07, -10], [118, -9.1, -2], [118.33, -11.6, 6.67], [118.6, -11.79, 15.3], [119.13, -9.59, 23.95], [115.42, -12.99, 31.98], [112.61, -13.05, 39.31], [110.86, -9.22, 44.26], [110.45, -2.58, 45.93], [-16, -2, 0], [124.2, -1.7, 23.98], [123, -2, -2], [115, -2, -26], [125.43, 6.07, 44.65], [125.89, 11.06, 39.52], [126.13, 11.23, 32.45], [126.23, 6.78, 26.6], [126.36, 0.16, 24.39], [126.45, -6.87, 26.63], [126.35, -11.01, 32.37], [126.15, -10.9, 39.36], [125.64, -6.99, 44.52], [125.34, -0.71, 46.47], [138, 6.34, 44.63], [138, 10.34, 39.32], [138.01, 10.36, 32.69], [138, 6.4, 27.3], [138.01, -0, 25.23], [138.01, -6.72, 27.31], [138.01, -10.81, 32.68], [138.01, -10.79, 39.29], [138.01, -6.67, 44.6], [138.01, -0.03, 46.63], [150.29, 6.16, 44.34], [150.29, 9.97, 39.19], [150.3, 9.97, 32.81], [150.3, 6.16, 27.65], [150.3, 0, 25.27], [150.3, -6.62, 27.66], [150.29, -10.62, 32.81], [150.28, -10.62, 39.19], [150.28, -6.62, 44.34], [150.29, 0, 46.31], [156.47, 6.72, 45.11], [156.47, 10.86, 39.48], [156.48, 10.86, 32.52], [156.48, 6.72, 26.89], [156.48, 0.09, 24.45], [156.48, -6.61, 26.89], [156.47, -10.69, 32.52], [156.47, -10.68, 39.48], [156.47, -6.61, 45.1], [156.47, 0.09, 47.26], [160, 7.11, 45.49], [160, 11.5, 39.62], [160, 11.5, 32.38], [160, 7.11, 26.45], [160, 0, 24.22], [160, -6.75, 26.45], [160, -10.91, 32.38], [160, -10.91, 39.62], [160, -6.75, 45.48], [160, 0, 47.72], [164.4, 6.46, 44.81], [164.4, 10.44, 39.37], [164.4, 10.44, 32.63], [164.4, 6.46, 27.19], [164.4, 0.09, 25.39], [164.4, -6.44, 27.19], [164.41, -10.4, 32.63], [164.41, -10.4, 39.37], [164.41, -6.44, 44.81], [164.41, 0.09, 46.89], [175.84, 5.76, 43.84], [175.84, 9.32, 38.99], [175.84, 9.32, 33.01], [175.84, 5.76, 28.16], [175.84, 0, 26.29], [175.84, -6.25, 28.16], [175.84, -9.98, 33.01], [175.84, -9.98, 38.99], [175.84, -6.25, 43.84], [175.84, 0, 45.69], [183.76, 5.47, 43.9], [183.76, 9.03, 39.02], [183.76, 9.03, 32.98], [183.76, 5.47, 28.1], [183.76, -0.23, 25.99], [183.76, -6.25, 28.1], [183.76, -9.8, 32.98], [183.76, -9.8, 39.02], [183.76, -6.25, 43.9], [183.76, -0.23, 45.76], [191.68, 3.5, 43.67], [191.68, 6.82, 38.93], [191.68, 6.82, 33.07], [191.68, 3.5, 28.32], [191.68, -2.42, 26.77], [191.68, -8.16, 28.38], [191.68, -11.4, 33.07], [191.68, -11.4, 38.93], [191.68, -8.16, 43.62], [191.68, -2.42, 45.49], [198.72, 1.12, 42.14], [198.72, 3.9, 38.34], [198.72, 3.9, 33.66], [198.72, 1.12, 29.86], [198.72, -3.37, 28.41], [198.72, -8.31, 29.86], [198.72, -11.24, 33.66], [198.72, -11.24, 38.34], [198.72, -8.31, 42.14], [198.72, -3.37, 43.59], [202.24, -1.11, 39.54], [202.24, 0.68, 37.35], [202.24, 0.68, 34.65], [202.24, -1.11, 32.46], [202.24, -3.35, 31.62], [202.24, -6.38, 32.46], [202.24, -8.27, 34.65], [202.24, -8.27, 37.35], [202.24, -6.38, 39.54], [202.24, -3.35, 40.38], [204, -3.24, 36], [131.83, 8.29, 20.83], [131.81, 12.96, 14.76], [131.81, 12.97, 7.25], [131.81, 8.33, 1.17], [131.81, 1, -1.19], [131.81, -6.14, 1.17], [131.81, -10.56, 7.24], [131.81, -10.54, 14.75], [131.81, -6.14, 20.82], [131.85, 1.03, 23.11], [144.5, 7.65, 20.03], [144.5, 11.77, 14.45], [144.5, 11.77, 7.55], [144.5, 7.66, 1.96], [144.5, 0.85, -0.57], [144.5, -5.99, 1.96], [144.5, -10.28, 7.55], [144.5, -10.27, 14.45], [144.5, -5.98, 20.03], [144.5, 1, 22.56], [157.66, 7.38, 19.64], [157.66, 11.33, 14.3], [157.66, 11.33, 7.7], [157.66, 7.38, 2.36], [157.66, 1, 0.72], [157.66, -5.85, 2.36], [157.66, -9.99, 7.7], [157.66, -9.99, 14.3], [157.66, -5.85, 19.64], [157.66, 1, 21.34], [164.24, 7.96, 20.43], [164.24, 12.24, 14.6], [164.24, 12.24, 7.4], [164.24, 7.96, 1.56], [164.24, 1.09, -0.59], [164.24, -5.84, 1.56], [164.24, -10.06, 7.4], [164.24, -10.06, 14.6], [164.24, -5.84, 20.43], [164.24, 1.09, 22.43], [168, 8.35, 20.82], [168, 12.89, 14.75], [168, 12.89, 7.25], [168, 8.35, 1.18], [168, 1, -1.36], [168, -5.99, 1.18], [168, -10.3, 7.25], [168, -10.3, 14.75], [168, -5.98, 20.82], [168, 1, 23.21], [172.7, 7.69, 20.12], [172.7, 11.79, 14.48], [172.7, 11.8, 7.52], [172.7, 7.69, 1.88], [172.7, 1.09, -0.48], [172.7, -5.66, 1.88], [172.7, -9.76, 7.52], [172.7, -9.76, 14.48], [172.7, -5.66, 20.12], [172.7, 1.09, 22.56], [184.92, 6.97, 19.11], [184.92, 10.65, 14.1], [184.92, 10.65, 7.9], [184.92, 6.97, 2.88], [184.92, 1, 0.97], [184.92, -5.45, 2.88], [184.92, -9.31, 7.9], [184.92, -9.31, 14.1], [184.92, -5.45, 19.11], [184.92, 1, 20.74], [193.38, 6.67, 19.18], [193.38, 10.35, 14.12], [193.38, 10.35, 7.88], [193.38, 6.67, 2.82], [193.38, 0.77, 0.89], [193.38, -5.45, 2.82], [193.38, -9.12, 7.88], [193.38, -9.12, 14.12], [193.38, -5.45, 19.18], [193.38, 0.77, 21.12], [201.84, 4.7, 18.95], [201.84, 8.13, 14.04], [201.84, 8.13, 7.96], [201.84, 4.7, 3.06], [201.84, -1.42, 1.18], [201.84, -7.36, 3.11], [201.84, -10.71, 7.97], [201.84, -10.71, 14.03], [201.84, -7.36, 18.89], [201.84, -0.94, 21.49], [209.36, 2.29, 17.35], [209.36, 5.17, 13.43], [209.36, 5.17, 8.57], [209.36, 2.29, 4.65], [209.36, -2.37, 3.15], [209.36, -7.48, 4.65], [209.35, -10.52, 8.57], [209.35, -10.52, 13.43], [209.36, -7.48, 17.35], [209.36, -2.37, 18.85], [213.12, -0.01, 14.66], [213.12, 1.85, 12.4], [213.12, 1.85, 9.6], [213.12, -0.01, 7.33], [213.12, -2.35, 6.47], [213.12, -5.48, 7.33], [213.12, -7.44, 9.6], [213.12, -7.44, 12.4], [213.12, -5.48, 14.66], [213.12, -2.35, 15.53], [215, -2.24, 11], [124.89, 6.38, -4.83], [124.89, 11.01, -10.5], [124.89, 11.32, -17.5], [124.89, 6.92, -23.5], [124.89, 0.11, -25.6], [124.89, -6.66, -23.5], [124.89, -10.78, -17.5], [124.89, -10.78, -10.5], [124.89, -6.66, -4.83], [124.89, 0.03, -2.67], [136.5, 6.19, -5.57], [136.5, 10.04, -10.78], [136.5, 10.05, -17.22], [136.5, 6.21, -22.43], [136.5, 0, -24.21], [136.5, -6.54, -22.43], [136.5, -10.55, -17.22], [136.5, -10.55, -10.78], [136.5, -6.54, -5.57], [136.5, -0.01, -3.58], [148.54, 5.95, -5.94], [148.54, 9.63, -10.92], [148.54, 9.63, -17.08], [148.54, 5.95, -22.06], [148.54, 0, -24.19], [148.54, -6.41, -22.06], [148.54, -10.29, -17.08], [148.54, -10.29, -10.92], [148.54, -6.41, -5.94], [148.54, 0, -3.66], [154.56, 6.5, -5.21], [154.56, 10.5, -10.64], [154.56, 10.5, -17.36], [154.56, 6.5, -22.8], [154.56, 0.09, -24.85], [154.56, -6.39, -22.8], [154.56, -10.33, -17.36], [154.56, -10.33, -10.64], [154.56, -6.39, -5.21], [154.56, 0.09, -2.75], [158, 6.88, -4.84], [158, 11.13, -10.5], [158, 11.13, -17.5], [158, 6.88, -23.16], [158, 0, -25.11], [158, -6.51, -23.16], [158, -10.54, -17.5], [158, -10.54, -10.5], [158, -6.51, -4.84], [158, 0, -2.48], [162.3, 6.25, -5.5], [162.3, 10.08, -10.75], [162.3, 10.08, -17.25], [162.3, 6.25, -22.5], [162.3, 0.09, -24.38], [162.3, -6.22, -22.5], [162.3, -10.05, -17.25], [162.3, -10.05, -10.75], [162.3, -6.22, -5.5], [162.3, 0.09, -3.62], [173.48, 5.56, -6.43], [173.48, 9, -11.11], [173.48, 9, -16.89], [173.48, 5.56, -21.57], [173.41, 0, -24.22], [173.48, -6.05, -21.57], [173.48, -9.65, -16.89], [173.48, -9.65, -11.11], [173.48, -6.05, -6.43], [173.48, 0, -4.84], [181.22, 5.27, -6.38], [181.22, 8.71, -11.09], [181.22, 8.71, -16.91], [181.22, 5.27, -21.62], [181.22, -0.23, -23.42], [181.22, -6.05, -21.62], [181.22, -9.48, -16.91], [181.22, -9.48, -11.09], [181.22, -6.05, -6.38], [181.22, -0.23, -4.25], [188.96, 3.31, -6.59], [188.96, 6.5, -11.17], [188.96, 6.5, -16.83], [188.96, 3.31, -21.41], [188.96, -2.42, -23.16], [188.96, -7.97, -21.36], [188.96, -11.08, -16.83], [188.96, -11.08, -11.17], [188.96, -7.97, -6.64], [188.96, -2.42, -4.95], [195.84, 0.95, -8.08], [195.84, 3.63, -11.74], [195.84, 3.63, -16.26], [195.84, 0.95, -19.92], [195.84, -3.37, -21.32], [195.84, -8.14, -19.92], [195.84, -10.97, -16.26], [195.84, -10.97, -11.74], [195.84, -8.14, -8.08], [195.84, -3.37, -6.68], [199.28, -1.22, -10.58], [199.28, 0.51, -12.7], [199.28, 0.51, -15.3], [199.28, -1.22, -17.42], [199.28, -3.35, -18.22], [199.28, -6.27, -17.42], [199.28, -8.1, -15.3], [199.28, -8.1, -12.7], [199.28, -6.27, -10.58], [199.28, -3.35, -9.78], [201, -3.24, -14], [112.17, 2.35, -28], [112.17, 6.33, -32.94], [112.17, 7.07, -39.06], [112.17, 3.13, -44], [112.17, -2.89, -45.89], [112.17, -8.81, -44], [112.17, -12.4, -39.06], [112.17, -12.4, -32.94], [112.17, -8.81, -28], [112.17, -3, -26.11], [121.75, 2.15, -28.65], [121.75, 5.53, -33.19], [121.75, 5.78, -38.81], [121.75, 2.43, -43.35], [121.75, -3, -45.09], [121.75, -8.75, -43.35], [121.75, -12.27, -38.81], [121.75, -12.27, -33.19], [121.75, -8.75, -28.65], [121.75, -3.15, -26.91], [131.69, 2.19, -28.97], [131.69, 5.4, -33.31], [131.69, 5.41, -38.69], [131.69, 2.19, -43.03], [131.69, -3, -44.69], [131.69, -8.66, -43.03], [131.69, -12.07, -38.69], [131.69, -12.07, -33.31], [131.69, -8.66, -28.97], [131.69, -3, -27.28], [136.66, 2.7, -28.12], [136.66, 6.21, -33.07], [136.66, 6.21, -38.93], [136.66, 2.7, -43.68], [136.66, -2.91, -45.49], [136.66, -8.59, -43.68], [136.66, -12.04, -38.93], [136.66, -12.04, -33.07], [136.66, -8.59, -28.12], [136.66, -2.91, -26.33], [139.5, 3.05, -27.68], [139.5, 6.8, -32.95], [139.5, 6.8, -39.05], [139.5, 3.05, -43.99], [139.5, -3, -45.88], [139.5, -8.69, -43.99], [139.5, -12.21, -39.05], [139.5, -12.21, -32.95], [139.5, -8.69, -27.68], [139.5, -3, -25.83], [143.05, 2.47, -28.14], [143.05, 5.83, -33.16], [143.05, 5.83, -38.84], [143.05, 2.47, -43.42], [143.05, -3.08, -45.17], [143.05, -8.45, -43.42], [143.05, -11.79, -38.84], [143.05, -11.79, -33.16], [143.05, -8.45, -28.14], [143.05, -2.91, -26.44], [152.28, 1.85, -29.4], [152.28, 4.85, -33.48], [152.28, 4.85, -38.52], [152.28, 1.85, -42.6], [152.28, -3, -44.16], [152.28, -8.34, -42.6], [152.28, -11.51, -38.52], [152.28, -11.51, -33.48], [152.28, -8.34, -29.4], [152.28, -3, -27.92], [158.67, 1.58, -29.35], [158.67, 4.59, -33.46], [158.67, 4.59, -38.54], [158.67, 1.58, -42.65], [158.67, -3.23, -44.22], [158.67, -8.36, -42.65], [158.67, -11.36, -38.54], [158.67, -11.36, -33.46], [158.67, -8.36, -29.35], [158.67, -3.23, -28.18], [165.06, -0.37, -29.54], [165.06, 2.4, -33.53], [165.06, 2.4, -38.47], [165.06, -0.37, -42.46], [165.06, -5.42, -43.99], [165.06, -10.28, -42.41], [165.06, -12.98, -38.47], [165.06, -12.98, -33.53], [165.06, -10.28, -29.59], [165.06, -5.42, -28.01], [170.74, -2.64, -30.83], [170.74, -0.33, -34.02], [170.74, -0.33, -37.98], [170.74, -2.64, -41.17], [170.74, -6.37, -42.39], [170.74, -10.55, -41.17], [170.74, -13.22, -37.98], [170.74, -13.22, -34.02], [170.74, -10.55, -30.83], [170.74, -6.37, -29.61], [173.58, -4.59, -33.02], [173.58, -3.09, -34.86], [173.58, -3.09, -37.14], [173.58, -4.59, -38.98], [173.58, -6.35, -39.69], [173.58, -8.9, -38.98], [173.58, -10.5, -37.14], [173.58, -10.5, -34.86], [173.58, -8.9, -33.02], [173.58, -6.35, -32.31], [175, -6.24, -36], [50.28, -11.63, 53.91], [51.88, -2.47, 52.57], [55.65, 3.88, 49.15], [64.06, 5.72, 45.67], [76, 3.48, 43.91], [84.86, -1.97, 45.01], [88.34, -8.63, 46.42], [86.61, -15.85, 47.19], [79.6, -22.62, 47.33], [68.88, -28.03, 47.9], [58.31, -26.41, 50.48], [51.84, -20.45, 52.88], [65.74, -14.3, 63.49], [67.23, -6.52, 61.9], [71.1, -1.08, 57.83], [76, 0.61, 52.8], [81.44, -1.32, 48.69], [86.24, -5.87, 47.67], [89.2, -11.87, 48.3], [88.42, -16.86, 48.38], [83.81, -26.32, 49.67], [78.16, -29.17, 53.69], [71.99, -27.65, 58.42], [67.42, -22.12, 62.16], [80.1, -15.52, 70.64], [80.99, -8.8, 69.09], [83.42, -3.94, 64.9], [86.66, -2.27, 59.26], [89.91, -4.17, 54.02], [92.56, -8.84, 50.61], [93.57, -14.62, 50.7], [93.34, -21.74, 50.71], [90.84, -27.03, 54.23], [87.24, -29.26, 59.49], [83.67, -27.61, 65.03], [81.07, -22.58, 69.14], [88.22, -16.5, 76.26], [89.11, -9.67, 74.66], [91.55, -4.75, 70.29], [94.72, -3.14, 64.34], [97.62, -5.22, 58.62], [99.27, -10.18, 54.84], [100.14, -16.29, 53.43], [99.97, -22.73, 54.59], [97.97, -27.71, 58.61], [94.87, -29.7, 64.41], [91.58, -28.02, 70.33], [89.12, -23.16, 74.68], [92.25, -16.95, 77.68], [93.1, -10.46, 76.22], [95.44, -5.81, 72.24], [98.69, -4.2, 66.89], [101.98, -6.1, 61.75], [104.47, -10.95, 58.42], [105.29, -16.98, 57.1], [104.27, -22.95, 57.89], [101.86, -27.45, 61.52], [98.61, -29.16, 66.81], [95.41, -27.55, 72.22], [93.09, -23.07, 76.22], [102.04, -18.19, 82.31], [102.78, -12.53, 81.01], [104.81, -8.44, 77.45], [107.58, -6.95, 72.59], [110.33, -8.45, 67.73], [112.32, -12.54, 64.19], [113.06, -18.15, 62.9], [112.35, -23.74, 64.18], [110.36, -27.87, 67.73], [107.59, -29.39, 72.59], [104.82, -27.9, 77.45], [102.78, -23.79, 81.01], [108.47, -18.93, 86.13], [109.2, -13.47, 84.86], [111.19, -9.47, 81.39], [113.9, -8.01, 76.65], [116.61, -9.48, 71.92], [118.59, -13.48, 68.46], [119.31, -19.45, 67.19], [118.59, -25.05, 68.45], [116.6, -29.18, 71.95], [113.92, -30.61, 76.67], [111.23, -29.18, 81.35], [109.2, -25.18, 84.86], [114.84, -20.36, 90.06], [115.56, -14.79, 88.81], [117.52, -10.94, 85.38], [120.2, -9.5, 80.7], [122.88, -10.86, 76.02], [124.84, -14.68, 72.6], [125.56, -20.46, 71.34], [124.84, -26.02, 72.59], [122.84, -29.89, 76.1], [120.2, -31.28, 80.7], [117.55, -29.88, 85.32], [115.56, -25.92, 88.81], [121.59, -20.58, 91.74], [122.15, -16.76, 90.75], [123.68, -13.52, 88.04], [125.8, -12.35, 84.3], [127.95, -13.52, 80.51], [129.54, -16.76, 77.72], [130.12, -20.63, 76.68], [129.54, -25.33, 77.71], [127.95, -28.77, 80.51], [125.8, -30.02, 84.3], [123.68, -28.74, 88.04], [122.15, -25.27, 90.75], [126.17, -20.85, 90.44], [126.49, -19.05, 89.86], [127.38, -16.97, 88.27], [128.6, -16.22, 86.1], [129.82, -16.97, 83.92], [130.73, -19.05, 82.31], [131.06, -20.86, 81.72], [130.73, -23.79, 82.31], [129.82, -25.93, 83.92], [128.6, -26.71, 86.1], [127.38, -25.93, 88.27], [126.49, -23.78, 89.86], [130, -21.02, 87]];
+
   // src/hand-rig.js
   var slots = 1539;
   var fingers = [
@@ -50946,11 +51318,11 @@ void main() {
       palm.push(row2);
     }
     cap(palm[0], point2(-16, -2, 0), true);
-    const end = palm[6], web = [end[27], ...[1, 2, 3].map((i2) => point2(edgeX[i2] + 5, -2, edgeZ[i2], 0, 0, 0, 218)), end[13]];
+    const end2 = palm[6], web = [end2[27], ...[1, 2, 3].map((i2) => point2(edgeX[i2] + 5, -2, edgeZ[i2], 0, 0, 0, 218)), end2[13]];
     for (let d = 0; d < 4; d++) {
       const [x2, y, z, len5, r] = fingers[d], j = d * 3, k = 3 + 2 * d;
       joints.push([k, [x2, y, z], [len5 / 2, 0, 0]]);
-      let prev2 = [...end.slice(j, j + 4), web[d + 1], ...end.slice(23 - j, 27 - j), web[d]];
+      let prev2 = [...end2.slice(j, j + 4), web[d + 1], ...end2.slice(23 - j, 27 - j), web[d]];
       for (const [t9, scale, light] of profile) {
         const ring2 = [];
         for (let i2 = 0; i2 < 10; i2++) {
@@ -51001,13 +51373,36 @@ void main() {
     if (vertices.length * 2 > slots) throw Error("Hand vertex budget exceeded");
     return { vertices, faces, joints };
   }
+  function shaped() {
+    const h = makeHand(), V6 = h.vertices, F2 = h.faces;
+    if (hand_shape_default.length !== V6.length) throw Error("hand-shape.json does not match the hand mesh");
+    V6.forEach((v, i2) => {
+      [v.x, v.y, v.z] = hand_shape_default[i2];
+      v.side = 0;
+    });
+    for (let i2 = 0; i2 < F2.length; i2 += 3) {
+      const [a, b, c] = [V6[F2[i2]], V6[F2[i2 + 1]], V6[F2[i2 + 2]]];
+      const n = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+      a.side += n;
+      b.side += n;
+      c.side += n;
+      for (const v of [a, b, c]) {
+        const j = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x), k = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y);
+        v.sz = (v.sz || 0) + j;
+        v.sx = (v.sx || 0) + k;
+      }
+    }
+    for (const v of V6) v.side = 0.5 + 0.5 * v.side / (Math.hypot(v.side, v.sx || 0, v.sz || 0) || 1);
+    return h;
+  }
+  var handUV = (x2, z) => [(x2 + 20) / 240, (z + 50) / 146];
   var template;
   function fitHands(m, at) {
     const range2 = m.parts?.["Hands \u2022 Meshy K2"];
     if (!range2 || range2[0] !== 0 || range2[1] !== 1864) return null;
-    const { vertices, faces, joints } = template || (template = makeHand());
+    const { vertices, faces, joints } = template || (template = shaped());
     const pos = at.position.array, nor = at.normal.array, J2 = at.skinIndex.array, W2 = at.skinWeight.array;
-    const ref = at.aPattern?.array, cl2 = at.aCl.array;
+    const ref = at.aPattern?.array, cl2 = at.aCl.array, hand = new Uint16Array(4 * m.n);
     const index = new Uint32Array(faces.length * 2), v = new Float64Array(3);
     J2.fill(0, 0, slots * 4);
     W2.fill(0, 0, slots * 4);
@@ -51018,7 +51413,7 @@ void main() {
         for (let a = 0; a < 3; a++) v[a] += m.jp[wr][a];
         return v;
       };
-      const wr = h ? 13 : 9, sg = h ? -1 : 1, start = h * vertices.length;
+      const wr = h ? 13 : 9, sg = h ? -1 : 1, start2 = h * vertices.length;
       const bone = (j) => j ? 23 + h * 10 + j : wr;
       for (const [k, root, delta] of joints) {
         for (let i2 = 0; i2 < 2; i2++) {
@@ -51029,7 +51424,7 @@ void main() {
         }
       }
       for (let i2 = 0; i2 < vertices.length; i2++) {
-        const { x: x2, y, z, j, b, w, light, nail } = vertices[i2], t9 = start + i2;
+        const { x: x2, y, z, j, b, w, light, side } = vertices[i2], t9 = start2 + i2;
         pos.set(world(x2, y, z), 3 * t9);
         if (ref) for (let a = 0; a < 3; a++) ref[t9 * 4 + a] = Math.round(14e3 * (v[a] - m.jp[wr][a] + m.base[wr][a]));
         const f = Math.round(w * 255), p = 4 * t9 + (f > 127 ? 1 : 0), q2 = 4 * t9 + (f > 127 ? 0 : 1);
@@ -51037,13 +51432,14 @@ void main() {
         W2[p] = 255 - f;
         J2[q2] = bone(b);
         W2[q2] = f;
-        cl2.set([64, nail, light, 0], 4 * t9);
+        cl2.set([72, 0, light, 0], 4 * t9);
+        hand.set([...handUV(x2, z).map((a) => Math.round(65535 * clamp2(a, 0, 1))), Math.round(65535 * side), 65535], 4 * t9);
       }
       for (let i2 = 0; i2 < faces.length; i2 += 3) {
         const t9 = h * faces.length + i2;
-        index[t9] = start + faces[i2];
-        index[t9 + 1] = start + faces[i2 + 1 + h];
-        index[t9 + 2] = start + faces[i2 + 2 - h];
+        index[t9] = start2 + faces[i2];
+        index[t9 + 1] = start2 + faces[i2 + 1 + h];
+        index[t9 + 2] = start2 + faces[i2 + 2 - h];
       }
     }
     for (let i2 = vertices.length * 2; i2 < slots; i2++) {
@@ -51052,6 +51448,7 @@ void main() {
       W2[4 * i2] = 255;
       if (ref) ref.set(m.base[9].map((x2) => Math.round(14e3 * x2)), 4 * i2);
     }
+    at.aHand = new at.aCl.constructor(hand, 4, true);
     const normals = new Float32Array(slots * 3);
     for (let i2 = 0; i2 < index.length; i2 += 3) {
       const a = 3 * index[i2], b = 3 * index[i2 + 1], c = 3 * index[i2 + 2];
@@ -51298,6 +51695,11 @@ vec4 portrait(vec3 raw) {
   var skintone_default = { c1: [165, 127, 110], c2: [167, 129, 110], k1: [179, 151, 134], k2: [174, 138, 120], p1: [165, 127, 106], p2: [163, 120, 89], p3: [183, 148, 126], p4: [187, 143, 121], p5: [169, 128, 103], p6: [140, 95, 69], p7: [178, 138, 118], p8: [166, 122, 98], q1: [185, 146, 125], q2: [154, 104, 75], q3: [182, 146, 129], q4: [144, 112, 89], q5: [113, 72, 49], q6: [165, 132, 113], q7: [186, 147, 124], q8: [156, 121, 101] };
 
   // src/face-performance.js
+  function scan(t9) {
+    if (t9 > 0.16 && t9 < 0.74) return smooth(0.16, 0.28, t9) * (1 - smooth(0.58, 0.74, t9));
+    if (t9 > 1.83 && t9 < 2.26) return -0.72 * (smooth(1.83, 1.94, t9) * (1 - smooth(2.09, 2.26, t9)));
+    return 0;
+  }
   var FacePerformance = class {
     constructor() {
       this.reset();
@@ -51345,42 +51747,130 @@ vec4 portrait(vec3 raw) {
       brow.w = clamp2(brow.w + 0.12 * glance - 0.2 * this.side + sign2 * ((play2 ? 0.28 : 0.09) * smile + 0.14 * intro), -0.62, 0.62);
       const stretch = (warm ? 0.66 : play2 ? 0.54 : hot ? 0.28 : 0.36) * smile;
       const air = (hot ? 0.35 : warm ? 0.21 : 0.09) * smile + 0.15 * this.startle + 0.07 * loss;
-      const press = 0.22 * flinch + 0.14 * loss;
+      const press2 = 0.22 * flinch + 0.14 * loss;
       mouth.x = clamp2(mouth.x * (1 - 0.22 * impact) + air * (1 - clamp2(mouth.x)));
       mouth.z = clamp2(mouth.z + stretch * (1 - clamp2(mouth.z)) - (warm ? 0.46 : 0.33) * loss - 0.11 * flinch, -0.85, 1);
       mouth.w = clamp2(mouth.w + 0.46 * stretch - 0.13 * loss - 0.19 * notice, -0.94, 0.92);
       lip.x = clamp2(lip.x + 0.3 * stretch + 0.14 * recoil - 0.13 * loss, -0.85, 0.94);
-      lip.y = clamp2(lip.y + 0.21 * stretch - press, -0.85, 0.9);
+      lip.y = clamp2(lip.y + 0.21 * stretch - press2, -0.85, 0.9);
       lip.w = clamp2(lip.w + 0.39 * flinch + (hot ? 0.18 : 0.07) * focus);
       gaze.z = clamp2(gaze.z + 0.38 * flinch + 0.53 * this.cheeks * gain + 0.16 * smile);
       E[5].z = clamp2(E[5].z + 0.26 * loss + 0.13 * recoil);
       const feel = r.feel;
       if (feel) {
-        const positive = clamp2((feel.mood - 0.23) * 1.3), tense = clamp2((-feel.mood - 0.18) * 1.36);
+        const positive2 = clamp2((feel.mood - 0.23) * 1.3), tense2 = clamp2((-feel.mood - 0.18) * 1.36);
         const fatigue = feel.wear * (1 - 0.72 * focus);
         const airIn = 0.5 + 0.5 * Math.cos(r.breath);
         const idle = (1 - focus) * (1 - impact) * (1 - notice);
-        const glanceBeat = clamp2((Math.sin(0.71 * r.breath + r.phase) - 0.5) * 2) * idle;
-        const set = clamp2(0.46 * tense + 0.32 * focus + 0.46 * loss + 0.21 * impact) * (1 - mouth.x);
+        const rest2 = clamp2(r.relax ?? 0);
+        const free = idle * (1 - clamp2(smile + loss)) * (1 - clamp2(r.press ?? 0));
+        const room2 = 1 - smooth(0.18, 0.71, Math.max(Math.abs(gaze.x), Math.abs(gaze.y)));
+        const look = free * (0.31 + 0.69 * rest2) * room2;
+        const clock = (r.time + r.phase) % ((r.period ?? 3.7) + 1.27);
+        const shift2 = look * scan(clock);
+        const follow = look * scan(clock - 0.067);
+        const recovery = free * rest2 * clamp2(0.72 * feel.wear + 0.52 * r.load);
+        const ease2 = recovery * (1 - smooth(0.14, 0.52, mouth.x + Math.abs(mouth.w) * 0.45));
+        const out = ease2 * (r.airflow ?? 0);
+        const cheeks = ease2 * Math.max(0, -Math.cos(r.breath - 0.37));
+        const cycle = (r.breath + 2 * Math.PI * ((feel.id ?? 0) % 3)) % (6 * Math.PI);
+        const seal = ease2 * smooth(4.28, 4.78, cycle) * (1 - smooth(5.02, 5.68, cycle));
+        const set = clamp2(0.46 * tense2 + 0.32 * focus + 0.46 * loss + 0.21 * impact) * (1 - mouth.x);
         const clench = set * (0.62 + 0.38 * airIn);
-        eye.x = clamp2(eye.x + 0.11 * fatigue * (1 - eye.x));
-        eye.y = clamp2(eye.y + 0.1 * fatigue * (1 - eye.y));
-        brow.z = clamp2(brow.z + 0.22 * tense - 0.08 * positive, 0, 1.1);
-        brow.w = clamp2(brow.w + sign2 * (0.12 * glanceBeat + 0.11 * positive - 0.085 * tense), -0.62, 0.62);
-        gaze.x = clamp2(gaze.x + sign2 * 0.16 * glanceBeat, -1, 1);
-        gaze.y = clamp2(gaze.y - 0.18 * fatigue - 0.12 * tense * idle + 0.08 * positive, -1, 1);
-        mouth.x = clamp2(mouth.x * (1 - 0.46 * clench) + 0.125 * fatigue * (1 - airIn) * (1 - mouth.x));
-        mouth.z = clamp2(mouth.z + idle * (0.19 * positive - 0.145 * tense), -0.85, 1);
-        lip.x = clamp2(lip.x - 0.14 * clench, -0.85, 0.94);
-        lip.y = clamp2(lip.y - 0.29 * clench, -0.85, 0.9);
+        const droop = 0.082 * cheeks + 0.041 * Math.abs(follow);
+        eye.x = clamp2(eye.x + (0.11 * fatigue + droop) * (1 - eye.x));
+        eye.y = clamp2(eye.y + (0.1 * fatigue + droop) * (1 - eye.y));
+        brow.x = clamp2(brow.x + 0.082 * recovery * (airIn - 0.5) + 0.065 * Math.abs(follow), -1, 1);
+        brow.z = clamp2(brow.z + 0.22 * tense2 - 0.08 * positive2, 0, 1.1);
+        brow.w = clamp2(brow.w + sign2 * (0.12 * follow + 0.11 * positive2 - 0.085 * tense2), -0.62, 0.62);
+        gaze.x = clamp2(gaze.x + sign2 * 0.32 * shift2, -1, 1);
+        gaze.y = clamp2(gaze.y - 0.18 * fatigue - 0.12 * tense2 * idle + 0.08 * positive2 - 0.073 * shift2 - 0.055 * cheeks, -1, 1);
+        gaze.w += 0.13 * cheeks * clamp2(1 - gaze.w);
+        mouth.x = clamp2((mouth.x * (1 - 0.46 * clench) + 0.125 * fatigue * (1 - airIn) * (1 - mouth.x)) * (1 - 0.89 * seal));
+        mouth.w = clamp2(mouth.w - 0.14 * out, -0.94, 0.92);
+        mouth.z = clamp2(mouth.z + idle * (0.19 * positive2 - 0.145 * tense2), -0.85, 1);
+        lip.x = clamp2(lip.x - 0.14 * clench - 0.083 * seal, -0.85, 0.94);
+        lip.y = clamp2(lip.y - 0.29 * clench + 0.06 * out - 0.14 * seal, -0.85, 0.9);
         lip.w = clamp2(lip.w + (0.34 * r.load + 0.5 * feel.wear) * airIn + 0.16 * clench);
-        E[5].z = clamp2(E[5].z + 0.56 * clench);
+        E[5].z = clamp2(E[5].z + 0.56 * clench + 0.22 * seal);
       }
       const room = 1 - 0.55 * mouth.x;
       mouth.y = clamp2(mouth.y, -0.22 * room, 0.22 * room);
       lip.z = clamp2(lip.z + sign2 * (play2 ? 0.19 : 0.055) * smile + 0.07 * this.side, -0.35 * room, 0.35 * room);
     }
   };
+
+  // src/reaction-face.js
+  var anticipation = [
+    { sq: 0.16, bi: -0.12, cr: 0.12 },
+    // 3 studies the play
+    { as: 0.26, ck: 0.14, gx: 0.13 },
+    // 11 lifts one brow
+    { nw: 0.3, fu: 0.23, ur: 0.12 },
+    // 7 flares the nostrils
+    { wd: 0.21, jw: 0.11, bo: 0.12 },
+    // 23 speaks up
+    { cr: 0.25, ll: -0.16, lid: 0.09 },
+    // 34 sets his jaw
+    { as: -0.24, sm: -0.13, sq: 0.14 },
+    { lid: 0.16, co: -0.13, cr: 0.12 },
+    { bi: 0.21, ck: 0.18, wd: 0.12 },
+    { gx: -0.23, gy: 0.12, sq: 0.12 },
+    { bo: 0.21, bi: 0.16, jw: 0.1 },
+    { sm: 0.17, as: 0.18, lid: 0.13 },
+    { ll: -0.19, ur: -0.15, sq: 0.13 },
+    { fu: 0.29, bi: -0.19, nw: 0.14 },
+    { gx: 0.19, as: -0.16, bo: 0.12 },
+    { cr: 0.21, nw: 0.24, bi: -0.12 },
+    { wd: 0.28, bo: 0.18, jw: 0.06 },
+    { ck: 0.21, sq: 0.17, sm: -0.1 },
+    { bi: 0.23, co: -0.17, gy: 0.08 },
+    { gy: -0.27, lid: 0.13, cr: 0.09 },
+    { bi: -0.22, cr: 0.18, fu: 0.15 }
+  ];
+  function createFaceTrack(keys2, vectors, dynamic) {
+    const leads = anticipation.map((pose) => keys2.map((k) => pose[k] ?? 0));
+    const lanes = keys2.map((key) => {
+      if (["gx", "gy", "wd", "wk", "wl", "lid", "sq"].includes(key)) return 0;
+      if (["bi", "bo", "as", "fu", "nw"].includes(key)) return 1;
+      if (["ck", "pf", "cr"].includes(key)) return 3;
+      return 2;
+    });
+    const groups2 = [[], [], [], []];
+    for (let i2 = 0; i2 < keys2.length; i2++) groups2[lanes[i2]].push(i2);
+    const jaw = keys2.indexOf("jw"), shift2 = keys2.indexOf("mx"), smirk = keys2.indexOf("sm");
+    const tongue = keys2.indexOf("tg"), brow = keys2.indexOf("as");
+    return function faceTrack2(card, t9, out = new Float32Array(keys2.length)) {
+      const a = vectors[card.face], b = vectors[card.accent];
+      const fire = clamp2(card.fire ?? 0.5), poise = clamp2(card.poise ?? 0.5);
+      const primary = dynamic[card.face]?.(Math.max(0, t9 - 0.025) * 2.55);
+      const secondary = dynamic[card.accent]?.(Math.max(0, t9 - 0.365) * 2.85);
+      const strength = 0.79 + 0.2 * fire;
+      const response = 0.65 + 0.21 * poise;
+      const lead2 = leads[card.actor];
+      for (let lane = 0; lane < groups2.length; lane++) {
+        const group = groups2[lane];
+        const u = t9 - lane * (0.02 + 0.012 * poise);
+        const cross2 = smooth(0.3 + 0.035 * poise, 0.555, u);
+        const attack = smooth(0, 0.175 - 0.034 * fire, u) * (1 - cross2);
+        const release = cross2 * (1 - smooth(0.63 + 0.055 * poise, 0.9, u));
+        const rise = smooth(0, 0.105, u), fall = 1 - smooth(0.22, 0.42, u);
+        for (let j = 0; j < group.length; j++) {
+          const i2 = group[j], k = keys2[i2];
+          const first = a[i2] + (primary?.[k] ?? 0);
+          const second = b[i2] + (secondary?.[k] ?? 0);
+          const onset = lead2?.[i2] ? lead2[i2] * rise * fall : 0;
+          out[i2] = clamp2(onset + first * attack * strength + second * release * response, -1, 1);
+        }
+      }
+      out[jaw] = Math.max(0, out[jaw], 0.235 * out[tongue]);
+      const room = 1 - 0.55 * out[jaw];
+      out[shift2] = clamp2(out[shift2], -0.22 * room, 0.22 * room);
+      out[smirk] = clamp2(out[smirk], -0.35 * room, 0.35 * room);
+      out[brow] = clamp2(out[brow], -0.62, 0.62);
+      return out;
+    };
+  }
 
   // src/face.js
   var FACE_VERT = `
@@ -51430,6 +51920,7 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
   #if defined(ATELIER) || defined(PRESENTER)
   // Use the undeformed landmarks for both the studio and the court. Fade out
   // the smallest forms before an arena camera can resolve individual texels.
+  float skinDepth=0.,poreDepth=0.;
   vec2 du=dFdx(fUv), dv=dFdy(fUv);
   #ifdef ATELIER
     float mm=max(footprint.x,footprint.y)/fs;
@@ -51451,11 +51942,19 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
     vec2 nose=(p-vec2(uF[4].x,uF[8].z))/(fs*vec2(.013,.023));
     float flush=exp(-dot(cheek,cheek)), tip=exp(-dot(nose,nose));
     // Stable fine pigment in skin space. No screen-space grain on moving faces.
-    vec2 cell=floor((p+vec2(.32,-.23)*vBP.z)*(814./fs));
+    vec2 poreUV=(p+vec2(.32,-.23)*vBP.z)*(739./fs);
+    vec2 cell=floor(poreUV);
     vec3 h=fract(cell.xyx*vec3(.1031,.11369,.13787));
     h+=dot(h,h.yzx+19.19);
     float micro=(fract((h.x+h.y)*h.z)-.5)*(1.-smoothstep(.00044,.0012,mm));
-    albedo*=1.+skin*(vec3(.058,-.065,-.051)*(flush+.63*tip)+.063*micro);
+    // Small depressions have softer edges than the remaining pigment.
+    // Anchor to the original surface to keep them stable through a smile.
+    vec2 delta=fract(poreUV)-.5-.39*(fract(h.xy)-.5);
+    float pore=(1.-smoothstep(.008,.110,dot(delta,delta)))*
+      (.4+.6*fract(h.z))*(1.-smoothstep(.00052,.00127,mm));
+    skinDepth=skin*closeUp*(1.-fLid)*smoothstep(uF[5].z-.003*fs,uF[5].z+.023*fs,p.y);
+    poreDepth=.000047*skinDepth*pore*(.54+.35*flush+.24*tip);
+    albedo*=1.+skin*(vec3(.074,-.08,-.066)*(flush+.63*tip)+.073*micro-.094*pore);
     float gloss=mix(mk.g,.69-.138*tip-.053*flush+.124*micro,.64*skin);
     // Track the iris through the same gaze displacement as the source UVs.
     bool leftEye=p.x>.5*(uF[1].x+uF[2].x);
@@ -51480,7 +51979,9 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
     float shape=.094*ridge-.245*socket+.092*orbit+.18*bridge-.161*side
                -.198*ala-.232*base+.106*flush+.106*lower-.175*hollow-.129*cupid;
     albedo*=1.+skin*(shape+vec3(.041,-.048,-.026)*(cupid+lower));
-    gloss-=skin*(.094*bridge+.062*orbit+.132*lower);
+    gloss+=skin*(.10*pore-.123*bridge-.089*orbit-.148*lower);
+    vec2 rimLip=vec2(lipU/.49,(lipV+.55*uF[5].y/fs+.0006*cos(lipU*8.))/.00115);
+    albedo+=skin*vec3(.037,.021,.017)*faceFalloff(rimLip)*(1.-smoothstep(.0007,.0025,mm));
     float x=local.x*fs/eye.z;
     if (abs(x)<1.15 && abs(local.y)<.012) {
       vec2 lid=(leftEye?uF[3].xy:uF[3].zw)/fs;
@@ -51719,6 +52220,7 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
     VEC[k] = new Float32Array(N2);
     for (const q2 in EX[k]) VEC[k][IXK[q2]] = EX[k][q2];
   }
+  var faceTrack = createFaceTrack(KEYS, VEC, DYN);
   var Face = class {
     constructor(mat, seed = 0) {
       __publicField(this, "performance", null);
@@ -51764,6 +52266,28 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
       if (e && e.pri > pri && e.t < e.sec) return;
       this.ev = { name, sec, pri, t: 0, hl };
     }
+    // Use the existing priority and interruption rules. A reaction is a
+    // temporary overlay, so a speaking player returns to the original mouth
+    // controls immediately, without leaving the last shout in the lip track.
+    releaseResponse() {
+      const ev = this.ev;
+      if (!ev?.card || ev.release != null) return;
+      ev.release = ev.t;
+      ev.duration = ev.sec;
+      ev.sec = Math.min(ev.sec, ev.t + 0.15);
+    }
+    respond(card, sec = 1.6, pri = 2) {
+      if (!card || !Object.hasOwn(VEC, card.face) || !Object.hasOwn(VEC, card.accent) || !Number.isFinite(sec) || sec <= 0 || this.talk || this.boothSpeech) return false;
+      const prev = this.ev;
+      if (prev && prev.pri > pri && prev.t < prev.sec) return false;
+      let from = null;
+      if (prev?.card && this.overlay) {
+        from = this.previousOverlay ?? (this.previousOverlay = new Float32Array(N2));
+        from.set(this.overlay);
+      }
+      this.ev = { name: card.face, card, t: 0, sec, pri, from };
+      return true;
+    }
     // talk：{ s 嘴型字串, t 已講幾秒, d 總長, a 音量 0–1 }
     update(dt, body, look, on, calc = on) {
       const E = this.E;
@@ -51771,17 +52295,21 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
       E[5].w = on ? 1 : 0;
       if (!calc) {
         this.on = false;
+        if (this.ev?.card && (this.talk || (this.ev.t += dt) >= this.ev.sec)) this.ev = null;
         return;
       }
       const first = !this.on;
       this.on = true;
       this.t += dt;
       const v = this.v, t9 = this.t, q2 = this.seed;
-      let ev = this.ev, tg = VEC[this.base] || VEC.calm, amt = this.amt, hl = 0.16;
+      let ev = this.ev, tg = VEC[this.base] || VEC.calm, amt = this.amt, hl = 0.16, cue = null;
       if (ev) {
         ev.t += dt;
-        if (ev.t > ev.sec) this.ev = ev = null;
-        else {
+        if (ev.t > ev.sec || ev.card && (this.talk || this.boothSpeech)) this.ev = ev = null;
+        else if (ev.card) {
+          cue = ev;
+          ev = null;
+        } else {
           tg = VEC[ev.name];
           amt = 1;
           hl = ev.hl;
@@ -51816,8 +52344,25 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
       for (let i2 = 0; i2 < N2; i2++) v[i2] += (tg[i2] * amt * this.ex - v[i2]) * k;
       const dy = DYN[cn];
       this.dw = lerp(dy ? 1 : 0, this.dw || 0, damp(0.05, dt));
-      const dv2 = dy ? this.dv = dy(t9 - this.dt0) : this.dw > 0.02 ? this.dv : null, dw = this.dw * (ev ? 1 : amt);
-      const g = (i2) => v[IXK[i2]] + (dv2 && dv2[i2] ? dv2[i2] * dw : 0), nz = (a, b) => Math.sin(t9 * a + q2) * 0.5 + Math.sin(t9 * b + q2 * 2.3) * 0.5;
+      const dv2 = dy ? this.dv = dy(t9 - this.dt0) : this.dw > 0.02 ? this.dv : null;
+      let dw = this.dw * (ev ? 1 : amt), source = v;
+      const blinkLid = v[IXK.lid] + (dv2?.lid ?? 0) * dw;
+      if (cue) {
+        const u = clamp2(cue.t / (cue.duration ?? cue.sec));
+        const base = 1 - smooth(0, 0.16, u) * (1 - smooth(0.79, 1, u));
+        const overlap = cue.from ? 1 - smooth(0, 0.16, u) : 0;
+        source = faceTrack(cue.card, u, this.overlay ?? (this.overlay = new Float32Array(N2)));
+        for (let i2 = 0; i2 < N2; i2++) {
+          source[i2] = source[i2] * this.ex + base * v[i2];
+          if (overlap) source[i2] = lerp(source[i2], cue.from[i2], overlap);
+        }
+        if (cue.release != null) {
+          const fade = smooth(cue.release, cue.sec, cue.t);
+          for (let i2 = 0; i2 < N2; i2++) source[i2] = lerp(source[i2], v[i2], fade);
+          dw *= lerp(base, 1, fade);
+        } else dw *= base;
+      }
+      const g = (i2) => source[IXK[i2]] + (dv2 && dv2[i2] ? dv2[i2] * dw : 0), nz = (a, b) => Math.sin(t9 * a + q2) * 0.5 + Math.sin(t9 * b + q2 * 2.3) * 0.5;
       let jw = g("jw"), ur = g("ur"), ll = g("ll"), co = g("co"), bi = g("bi") + nz(0.9, 0.37) * 0.07, bo = g("bo") + nz(0.7, 0.43) * 0.06, cu = g("cu") + nz(0.31, 0.83) * 0.04, sm2 = g("sm") + nz(0.23, 0.61) * 0.05, pf = g("pf");
       const br = g("br");
       if (br > 0.02) {
@@ -51858,7 +52403,7 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
         bo += (a - 0.5) * 0.28;
         bi += Math.max(0, a - 0.6) * 0.25;
       }
-      this.bk -= dt * (1 + g("lid"));
+      this.bk -= dt * (1 + blinkLid);
       this.bt += dt;
       if (this.bk < 0) {
         this.bk = Math.random() < 0.14 ? 0.22 : 1.7 + Math.random() * 4.3;
@@ -52351,6 +52896,7 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
   }
   var PHONE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   var texSize = (file2, i2) => i2 === 2 || i2 === 1 && PHONE && /^(pro_|hu50)/.test(file2) ? 512 : 0;
+  var hands;
   async function loadChar(base, n, get2) {
     const legacy = new URLSearchParams(location.search);
     const fitted = sleeves_default[n] && !legacy.has("legacyRoster") && !(n === "k2" && legacy.has("legacy50"));
@@ -52385,6 +52931,16 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
       at.aPattern = new BufferAttribute(new Int16Array(dv(m.n, 8, sec("ref"))), 4);
       fitNeck(m, at);
       replaceHands = fitHands(m, at);
+      if (!at.aHand) at.aHand = new BufferAttribute(new Uint16Array(m.n * 4), 4, true);
+      if (replaceHands) hands || (hands = get2("hand.webp", true).then((b) => {
+        const t9 = new Texture(b);
+        t9.flipY = false;
+        t9.colorSpace = NoColorSpace;
+        t9.anisotropy = 4;
+        t9.wrapS = t9.wrapT = ClampToEdgeWrapping;
+        t9.needsUpdate = true;
+        return t9;
+      }));
     }
     const J0 = at.skinIndex.array.slice(), W0 = at.skinWeight.array.slice(), jp0 = new Float32Array(m.jp.flat());
     let skinV = -1;
@@ -52442,7 +52998,7 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
     } : sleeves_default[n] ? fitAthlete(n, m.H, pf, jp0, off, Ai, J0, W0, at.skinIndex.array) : null;
     if (build && !m.atelier) at.aPattern = new BufferAttribute(ps, 4);
     const leg = Math.hypot(off[B.LLeg * 3], off[B.LLeg * 3 + 1], off[B.LLeg * 3 + 2]) + Math.hypot(off[B.LFoot * 3], off[B.LFoot * 3 + 1], off[B.LFoot * 3 + 2]);
-    const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV * 2] / 65535, uvA[skinV * 2 + 1] / 65535], jp: jp0, geo0: geo("i0", m.t0), geo1: geo("i1", m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY };
+    const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV * 2] / 65535, uvA[skinV * 2 + 1] / 65535], jp: jp0, geo0: geo("i0", m.t0), geo1: geo("i1", m.t1), hand: replaceHands ? await hands : null, base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY };
     {
       const cut = await courtLevels(n, (m.parts ? c.geo0 : c.geo1).index.array, at, !m.parts, get2);
       const level = (u) => {
@@ -52499,7 +53055,7 @@ float armRelief(vec3 ref,float flex,float lift){
 #ifdef ATELIER
 ${ARM_RELIEF}
 attribute vec3 aFabric;
-varying vec3 vNeck;
+varying vec3 vNeck; attribute vec4 aHand; varying vec4 vHand;
 attribute vec3 aContact;
 #endif
 #ifdef KIT
@@ -52515,9 +53071,10 @@ attribute vec4 aDrape; attribute vec4 aCl; varying float vCl; varying float vPit
 ${ARM_RELIEF}
 uniform vec3 uBodyTint;
 uniform vec4 uStrain;
+uniform sampler2D uHand; varying vec4 vHand;
 varying vec3 vNeck;
 #endif
-varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec4 uTone; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uSweatTime, uInk; uniform vec4 uClothWet;
+varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec4 uTone; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uSweatTime, uInk; uniform vec2 uBrowDry; uniform vec4 uClothWet;
 vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u59CB\u59FF\u52E2\u7684\u4F4D\u7F6E\u6295\u5F71
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
@@ -52545,7 +53102,12 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
     float skin=smoothstep(.041,.133,red)*smoothstep(.16,.37,(red-diffuseColor.b)/max(red,.001));
     float zone=max(max(forehead,temple),max(.94*cheek,.98*nose))*
       smoothstep(.016,.036,vBP.z/fs)*(1.-scalp)*(1.-vJoin)*(1.-max(fEye,fLid))*skin;
-    float wet=zone*film;
+    // Wipe contact sweeps across the forehead. Keep the nose, eyes and
+    // cheek wet. Each side starts beading again on its own clock.
+    float wiped=mix(uBrowDry.x,uBrowDry.y,smoothstep(-.019,.019,uv.x));
+    float path=smoothstep(-.003,.012,above)*(1.-smoothstep(.038,.066,above))*
+      (1.-smoothstep(.047,.079,abs(uv.x)));
+    float wet=zone*film*(1.-.95*wiped*path);
     if(wet>.001) {
       sweatFilm=wet;
       float span=pixelSpan/fs;
@@ -52591,7 +53153,7 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
     m.normalScale.set(0.9, 0.9);
     m.userData.boothSpeech = c.name === "ca3";
     const ref = c.build?.base || c.jp;
-    const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new Vector4(0, -10, 0, 0) }, uShoulder: { value: new Vector2(ref[B.LArm * 3 + 1], ref[B.RArm * 3 + 1]) }, uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, ref[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 }, uSweatTime: { value: 0 }, uClothWet: { value: new Vector4(0, 0, 0, 0) }, uInk: { value: 0 }, uSkin: { value: new Vector2(...c.skinUV || [0.5, 0.5]) }, uTone: { value: skintone_default[c.name] ? new Vector4(...new Color().setRGB(skintone_default[c.name][0] / 255, skintone_default[c.name][1] / 255, skintone_default[c.name][2] / 255, SRGBColorSpace).toArray(), 1) : new Vector4(0, 0, 0, 0) }, uScC: { value: new Vector3() }, uScR: { value: new Vector3(1, 1, 1) }, uScCol: { value: new Color(1380365) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name);
+    const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new Vector4(0, -10, 0, 0) }, uShoulder: { value: new Vector2(ref[B.LArm * 3 + 1], ref[B.RArm * 3 + 1]) }, uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, ref[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 }, uSweatTime: { value: 0 }, uBrowDry: { value: new Vector2() }, uClothWet: { value: new Vector4(0, 0, 0, 0) }, uInk: { value: 0 }, uSkin: { value: new Vector2(...c.skinUV || [0.5, 0.5]) }, uTone: { value: skintone_default[c.name] ? new Vector4(...new Color().setRGB(skintone_default[c.name][0] / 255, skintone_default[c.name][1] / 255, skintone_default[c.name][2] / 255, SRGBColorSpace).toArray(), 1) : new Vector4(0, 0, 0, 0) }, uScC: { value: new Vector3() }, uScR: { value: new Vector3(1, 1, 1) }, uScCol: { value: new Color(1380365) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name);
     if (fu) Object.assign(u, fu);
     if (o.cut) u.uCut = { value: o.cut };
     if (o.nk) u.uNk = { value: new Color(o.nk) };
@@ -52601,6 +53163,7 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
     }
     if (c.build?.parts) {
       u.uBodyTint = { value: c.build.tint };
+      u.uHand = { value: c.hand };
       u.uStrain = { value: new Vector4(0, 0, 0, 0) };
       u.uJer.value.y = 1.438 * c.H / 2.14;
       u.uJer.value.z = 0.445 * c.H / 2.14;
@@ -52619,7 +53182,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         vec3 ref=position*(2.14/uJer.x);
         // The stitch flag shares a channel with the nail tint. Separate
         // these before interpolation, including the higher cuts under hair.
-        vNeck=vec3(ref.yz,0.);
+        vNeck=vec3(ref.yz,0.); vHand=aHand;
         if(ref.y>1.74 && aCl.x<.4){
           vNeck.z=aCl.y;
           vPit=0.;
@@ -52743,6 +53306,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       float vJoin=max(vNeck.z,smoothstep(1.74,1.835,vNeck.x)*
         (1.-smoothstep(1.862,1.92,vNeck.x+.017*smoothstep(.035,.077,vNeck.y))));
       vec3 footprint = fwidth(vBP);
+      vec2 handX=dFdx(vHand.xy),handY=dFdy(vHand.xy);
       float relief=0.,faceBead=0.,beadHeight=0.,sweatFilm=0.,kitWet=0.;
       float film=uInk<.5 ? uSweat*(1.48-.48*uSweat) : 0.;
       float pixelSpan=max(footprint.x,max(footprint.y,footprint.z));
@@ -52797,6 +53361,20 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           float load=vAw*(.45*vBend+.55*vLift);
           mk.g=.786+.036*elbow+.045*pore+.031*pigment-.074*load;
           diffuseColor.rgb*=1.+vAw*vec3(.041,.017,.009)*vBend;
+          if(vHand.w>.5){
+            // Shared hand sculpt: creases, nails and palm lines, projected
+            // from above in the rest pose. Back in the top half, palm below.
+            vec2 q=vec2(vHand.x,clamp(vHand.y,.004,.996)*.5),half_=vec2(1.,.5);
+            vec3 back=textureGrad(uHand,q,handX*half_,handY*half_).rgb;
+            vec3 palm=textureGrad(uHand,q+vec2(0.,.5),handX*half_,handY*half_).rgb;
+            float up=smoothstep(.34,.60,vHand.z);
+            vec3 h=mix(palm,back,up);
+            relief+=(h.r*1.05-.6)*.001*(2.14/uJer.x);
+            float shade=h.g*1.2-.6;
+            diffuseColor.rgb*=(1.+shade*vec3(.66,.90,1.))*mix(vec3(1.09,1.045,1.03),vec3(1.),up);
+            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.10,1.22,1.30)+vec3(.045,.030,.028),h.b*up);
+            mk.g=mix(mk.g,.36,h.b*up);
+          }
         } else {
           // A staggered mesh knit and a closer rib on the athletic tape.
           // Fade the weave before the stitches get smaller than a pixel.
@@ -52969,6 +53547,16 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       #endif
      ${o.legs ? "if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));" : ""}${fu ? FACE_PAINT + FACE_SWEAT : ""}`).replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
       reflectedLight.indirectDiffuse *= 1. + .50 * vArm * (1. - clo);
+      ${fu ? `#if defined(ATELIER) || defined(PRESENTER)
+      if(skinDepth>.001) {
+        // Warm light wraps around the shadow side of cheeks and ears.
+        // Use current lighting, independent of the athlete's perspiration.
+        float edge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
+        float shade=1.-smoothstep(.06,.52,dot(reflectedLight.directDiffuse,vec3(.24,.64,.12)));
+        float wrap=skinDepth*shade*(.021+.143*edge*edge);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.37,.215)*wrap;
+      }
+      #endif` : ""}
       #ifdef ATELIER
       if (vCl<.4 && (vCl>.12 || vJoin>0.)) {
         // Soft fill on the shadow side of the arm. Keep the direct
@@ -53035,6 +53623,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       #endif`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;
       ${fu ? "if (uInk > 2.5 && fOn && clo < .1) gl_FragColor = portrait(gl_FragColor.rgb);" : ""}${SH.dbg ? "gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);" : ""}`).replace("#include <normal_fragment_maps>", ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1. - vFw);") + `
+      ${fu ? `#if defined(ATELIER) || defined(PRESENTER)
+      vec2 poreSlope=vec2(dFdx(poreDepth),dFdy(poreDepth));
+      #endif` : ""}
       #ifdef ATELIER
       // Project the continuous relief gradient into the deformed surface
       // frame. Derivatives must run before branching at a material edge.
@@ -53055,7 +53646,13 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       }
       #else
       if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));
-      #endif`).replace("#include <roughnessmap_fragment>", `
+      #endif
+      ${fu ? `#if defined(ATELIER) || defined(PRESENTER)
+      if(poreDepth>.0000001){
+        vec2 slope=clamp(poreSlope/max(.00022,mm),vec2(-.057),vec2(.057));
+        normal=normalize(normal+vec3(slope,0.));
+      }
+      #endif` : ""}`).replace("#include <roughnessmap_fragment>", `
       #ifdef ATELIER
         float roughnessFactor=clamp(mk.g,.05,1.);
       #else
@@ -53146,13 +53743,14 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       const { cloth, clothAttr } = this;
       cloth.step(this.sk.data, kit2, ball3.toArray(this.clothBall), dt);
       this.mat.userData.u.uStrain.value.fromArray(cloth.strain);
-      const start = 3 * cloth.first, a = clothAttr.array;
-      a.set(cloth.packed, start);
+      const start2 = 3 * cloth.first, a = clothAttr.array;
+      a.set(cloth.packed, start2);
+      if (detail !== 2) fitCourtBuffer(cloth.fit, coarse, this.sk.data, cloth.flexL, cloth.flexR, a);
       if (upload) {
         this.uploadFabric();
         if (detail === 2) this.resolveSeams(ball3);
       }
-      return this.clothOutput ?? (this.clothOutput = a.subarray(start));
+      return this.clothOutput ?? (this.clothOutput = a.subarray(start2));
     }
     resolveSeams(ball3) {
       if (this.cloth) resolve(this, ball3);
@@ -53185,7 +53783,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
     thin(on) {
       const light = this.m3 || this.m1;
       if (on) {
-        this.kept = [this.m0, this.m1, this.m2].find((m) => m?.visible) || null;
+        this.kept = this.m0.visible ? this.m0 : this.m1.visible ? this.m1 : this.m2?.visible ? this.m2 : null;
         if (!this.kept) return;
         this.kept.visible = false;
         light.visible = true;
@@ -53507,6 +54105,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
   var SET_ = globalThis.__actset || {};
   var N3 = new Float64Array(3);
   var bentAngles = [0, 0, 0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8];
+  var elbowCos = [SW_.map(Math.cos), bentAngles.map(Math.cos)];
+  var elbowSin = [SW_.map(Math.sin), bentAngles.map(Math.sin)];
   function armDepth(S2, body, fitted, kk, elbowR, upperR, sx, sy, sz, WX, WY, WZ, X, Y2, Z, limit) {
     let m = depth(S2, body, X, Y2, Z, elbowR, ARM_);
     for (let i2 = 0; i2 < 3 && m < limit; i2++) {
@@ -53556,13 +54156,13 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
     for (let i2 = 0; i2 < 13; i2++) {
       const finger = i2 - 4 & 3;
       const delay = i2 < 4 || i2 === 12 ? 0 : 5e-3 * finger + (i2 >= 8 ? 9e-3 : 0) + 4e-3 * trail2;
-      const open = smooth(delay, 0.061 + delay, t9);
+      const open2 = smooth(delay, 0.061 + delay, t9);
       const load = delay + (finger === 0 ? 9e-3 : 0);
       const close = smooth(0.08 + load, 0.15 + load, t9) * smooth(0.015 + delay, 0.084 + delay, left);
       const cup = lerp(DUNK_CUP[i2], DUNK_ROLL[i2], smooth(0.24, 0.9, roll - delay * 4 + trail2 * 0.04));
       const rail = lerp(DUNK_CLEAR[i2], DUNK_RAIL[i2], close);
       const relax = smooth(0.049 + delay, 0.163 + delay, exit);
-      fp[i2] = lerp(fp[i2], lerp(lerp(cup, rail, open), DUNK_REST[i2], relax), weight);
+      fp[i2] = lerp(fp[i2], lerp(lerp(cup, rail, open2), DUNK_REST[i2], relax), weight);
     }
   }
   var Actor = class {
@@ -53908,6 +54508,13 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       if (!this.rim && !finish) this.steadyArms(dt, null, 0, deferSkin);
       if (bl.on && bl.fly && bl.m === "drib" && b.c.build?.parts && !window.NOBC) this.clearDribble();
       if (bl.on && !bl.fly && !this.fix && !this.rim && (bl.m !== "path" || an.act?.scoop) && !window.NOBC) this.contactBall();
+      if (bl.on) {
+        const q2 = this.ballSeen || (this.ballSeen = [0, 0, 0]), P = b.P;
+        q2[0] = bl.x - P[9];
+        q2[1] = bl.y - P[10];
+        q2[2] = bl.z - P[11];
+        this.ballKnown = !fresh;
+      } else this.ballKnown = false;
     }
     // 單手和雙手分開解算。手腕始終從外側接近，手指先過框再內收。
     // 位置、掌向與指節都在同一個會繞籃板鉸鏈轉動的座標系裡。
@@ -53950,10 +54557,10 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         const polar = Math.atan2(sz, sx - d.rim.x);
         const tangent = polar + wrap(b - polar) * take;
         const arc = 0.055 * 4 * take * (1 - take);
-        const sweep = lerp(len2(sx - d.rim.x, sz), radius, take) + arc;
-        const x2 = d.rim.x + Math.cos(tangent) * sweep + take * ((c - 1) * dx - n * dy);
+        const sweep2 = lerp(len2(sx - d.rim.x, sz), radius, take) + arc;
+        const x2 = d.rim.x + Math.cos(tangent) * sweep2 + take * ((c - 1) * dx - n * dy);
         const y = lerp(sy, RIM_H + n * dx + c * dy, take);
-        const z = Math.sin(tangent) * sweep;
+        const z = Math.sin(tangent) * sweep2;
         const angle = a + wrap(b - a) * take;
         const angleX = Math.cos(angle), angleZ = Math.sin(angle);
         const pitch = lerp(rPitch, 0.23, take) - 0.27 * clear, v = Math.sin(pitch), w = Math.cos(pitch);
@@ -54000,8 +54607,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       const hinge = Math.sign(rx) * (BOARD_X - 0.02), q2 = this._cp || (this._cp = [0, 0, 0]);
       const crossing = held ? this.fixU > 0.7 : d.t < 0.038;
       const passes = crossing || !d.two ? 12 : 4;
-      const NEAR = 0.06, scan = this.railScan || (this.railScan = [0, 1].map(() => ({ list: [], n: 0, at: [] })));
-      scan[0].n = scan[1].n = -1;
+      const NEAR = 0.06, scan2 = this.railScan || (this.railScan = [0, 1].map(() => ({ list: [], n: 0, at: [] })));
+      scan2[0].n = scan2[1].n = -1;
       for (let it = 0; it < passes; it++) {
         let moved = false;
         for (let h = 0; h < 2; h++) {
@@ -54011,7 +54618,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           let push = 0, ax, ay, az;
           const hand = S2.hand[h];
           const surface = crossing ? hand.contactHull || (hand.contactHull = hand.forearm.concat(hand.surface)) : hand.forearm;
-          const J2 = scan[h], at = J2.at;
+          const J2 = scan2[h], at = J2.at;
           let far = J2.n < 0;
           for (let v = 0, o = 0; v < surface.length && !far; v += 12, o += 3) {
             const i2 = surface[v], a = pos[i2 * 3], b = pos[i2 * 3 + 1], e = pos[i2 * 3 + 2];
@@ -54222,8 +54829,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       const size = this.S.hand[h].surface.length * 3;
       if (!this.contactOffsets || this.contactOffsets.length < size) this.contactOffsets = new Float32Array(size);
       const points = this.contactOffsets;
-      const start = this.handContact(h, p, points, bl);
-      if (start >= BR + 2e-4) return false;
+      const start2 = this.handContact(h, p, points, bl);
+      if (start2 >= BR + 2e-4) return false;
       const a = x2 / len5, b = y / len5, c = z / len5, d = a * wx + b * wy + c * wz;
       let u = wx - a * d, v = wy - b * d, w = wz - c * d;
       const n = len3(u, v, w);
@@ -54242,7 +54849,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         return r;
       };
       const target = (BR + 7e-4) ** 2;
-      let best = start * start, angle = 0, tx = 0, ty = 0, tz = 0;
+      let best = start2 * start2, angle = 0, tx = 0, ty = 0, tz = 0;
       search: for (const t9 of [0.015, 0.03, 0.05, 0.07, 0.092, 0.12, 0.15, 0.18, 0.22, 0.26, 0.3, 0.335, 0.37, 0.4]) {
         const cr = Math.cos(t9) - 1, sr = len5 * Math.sin(t9);
         for (let sector = 0; sector < 24; sector++) {
@@ -54334,8 +54941,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       const t9 = act2.scoopT, finish = act2.finishHand;
       for (let h = 0; h < 2; h++) {
         const g = act2.scoopGrip[h], w = h ? 39 : 27;
-        const lead = h === act2.scoopHand;
-        const support = lead || g.w > 0.94;
+        const lead2 = h === act2.scoopHand;
+        const support = lead2 || g.w > 0.94;
         const j = h ? 52 : 36;
         const rx = P[w], ry = P[w + 1], rz = P[w + 2], offset = g.offset;
         const base = g.base || (g.base = new Float32Array(4));
@@ -54379,9 +54986,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
             const dx = bl.x + r * nx - p[0], dy = bl.y + r * ny - p[1], dz = bl.z + r * nz - p[2];
             this.armIK(h, P[w] + dx, P[w + 1] + dy, P[w + 2] + dz, 1, 0);
           }
-          if (!lead) qnlerp(D2, j, base, 0, D2, j, g.w);
+          if (!lead2) qnlerp(D2, j, base, 0, D2, j, g.w);
         }
-        if (!lead) {
+        if (!lead2) {
           const fx = lerp(rx, P[w], g.w), fy = lerp(ry, P[w + 1], g.w), fz = lerp(rz, P[w + 2], g.w);
           const ax = P[w - 6] + offset[0], ay = P[w - 5] + offset[1], az = P[w - 4] + offset[2];
           const u = Math.min(1, 4.5 * this.dt_ / (len3(fx - ax, fy - ay, fz - az) + 1e-8));
@@ -54394,12 +55001,12 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         this.palm(h, p);
         qrot(T7, 0, D2, j, 0, -1, 0);
         const face = T7[0] * (bl.x - p[0]) + T7[1] * (bl.y - p[1]) + T7[2] * (bl.z - p[2]);
-        const clearance = lead ? 0 : 0.019 * (1 - smooth(0.01, 0.09, face));
+        const clearance = lead2 ? 0 : 0.019 * (1 - smooth(0.01, 0.09, face));
         const target = BR + 9e-4 + clearance;
         body.skin();
         for (let i2 = 0; i2 < 4; i2++) {
           const d = this.handContact(h, p);
-          if (d < 1e-3 || Math.abs(d - target) < 3e-4 || !lead && d > target + (support && !clearance ? Math.min(0.022, 1.2 * this.dt_) : 0)) break;
+          if (d < 1e-3 || Math.abs(d - target) < 3e-4 || !lead2 && d > target + (support && !clearance ? Math.min(0.022, 1.2 * this.dt_) : 0)) break;
           const f = (d - target) / d;
           this.armIK(h, P[w] + p[0] * f, P[w + 1] + p[1] * f, P[w + 2] + p[2] * f, 1, 0);
           limitWrist(D2, h, 0.98, 0.87);
@@ -54427,17 +55034,19 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         act2.carrySide = null;
         return;
       }
-      const transfer2 = Math.max(l, r) < 0.4 || Math.abs(l - r) < 0.12;
-      const h = transfer2 ? +(this.handContact(0, p) > this.handContact(1, p)) : +(r < l);
+      const transfer3 = Math.max(l, r) < 0.4 || Math.abs(l - r) < 0.12;
+      let h = transfer3 ? +(this.handContact(0, p) > this.handContact(1, p)) : +(r < l);
+      if (act2.side != null && h !== act2.side && !this.fr_ && Math.abs(this.handContact(0, p) - BR) + Math.abs(this.handContact(1, p) - BR) > 0.09) h = act2.side;
+      act2.side = h;
       const k = (h ? B.RHand : B.LHand) * 3;
-      if (!transfer2 && act2.carrySide === h && !this.fr_) {
+      if (!transfer3 && act2.carrySide === h && !this.fr_) {
         const dx = bl.x - P[k] - act2.bx, dy = bl.y - P[k + 1] - act2.by, dz = bl.z - P[k + 2] - act2.bz;
         const s = 1 - Math.min(1, 2.6 * this.dt_ / (len3(dx, dy, dz) || 1));
         bl.x -= s * dx;
         bl.y -= s * dy;
         bl.z -= s * dz;
       }
-      for (let j = 0; j <= (transfer2 ? 1 : 0); j++) {
+      for (let j = 0; j <= (transfer3 ? 1 : 0); j++) {
         for (let i2 = 0; i2 < 3; i2++) {
           const d = this.handContact(h ^ j, p);
           if (!(d > 1e-3 && d < 0.65) || Math.abs(d - BR) < 1e-3 || j && d > BR) break;
@@ -54455,23 +55064,52 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       bl.x = p[0];
       bl.y = Math.max(BR, p[1]);
       bl.z = p[2];
+      const seen = this.ballSeen, limit = 6.4 * this.dt_;
+      if (this.ballKnown && !this.fr_) {
+        const dx = bl.x - P[9] - seen[0], dy = bl.y - P[10] - seen[1], dz = bl.z - P[11] - seen[2], far = len3(dx, dy, dz);
+        if (far > limit) {
+          const q2 = limit / far - 1;
+          bl.x += dx * q2;
+          bl.y = Math.max(BR, bl.y + dy * q2);
+          bl.z += dz * q2;
+        }
+      }
       act2.bx = bl.x - P[k];
       act2.by = bl.y - P[k + 1];
       act2.bz = bl.z - P[k + 2];
-      act2.carrySide = transfer2 ? null : h;
+      act2.carrySide = transfer3 ? null : h;
       const left = this.clearLayupHand(0, p), right = this.clearLayupHand(1, p);
       if (left || right) body.skin();
     }
+    // The free hand gives way to the ball. It starts to move before the skin
+    // touches and carries the offset over to the next frames, so it neither
+    // jumps out nor snaps back within a single tick.
     clearFreeHand(h, p) {
-      const { body, bl } = this, P = body.P;
-      const w = (h ? B.RHand : B.LHand) * 3;
-      if (len3(P[w] - bl.x, P[w + 1] - bl.y, P[w + 2] - bl.z) > 0.36) return;
+      const { body, bl } = this, P = body.P, dt = this.dt_;
+      const w = (h ? B.RHand : B.LHand) * 3, o = h * 3;
+      const v = this.freeOffset || (this.freeOffset = new Float32Array(6));
+      const reach2 = () => len3(P[w] - bl.x, P[w + 1] - bl.y, P[w + 2] - bl.z) <= 0.36;
+      const shift2 = (x3, y2, z2) => {
+        this.armIK(h, P[w] + x3, P[w + 1] + y2, P[w + 2] + z2, 1, 0);
+        limitWrist(body.D, h, WL[0], WL[1]);
+        body.skin();
+      };
+      const fade = damp(0.055, dt);
+      v[o] *= fade;
+      v[o + 1] *= fade;
+      v[o + 2] *= fade;
+      if (len3(v[o], v[o + 1], v[o + 2]) > 4e-4) shift2(v[o], v[o + 1], v[o + 2]);
+      else v[o] = v[o + 1] = v[o + 2] = 0;
+      if (!reach2()) return;
       const d = this.handContact(h, p);
-      if (d >= BR + 2e-4 || d < 1e-3) return;
-      const f = -Math.min(BR + 7e-4 - d, 1.45 * this.dt_) / d;
-      this.armIK(h, P[w] + f * p[0], P[w + 1] + f * p[1], P[w + 2] + f * p[2], 1, 0);
-      limitWrist(body.D, h, WL[0], WL[1]);
-      body.skin();
+      if (d >= BR + 0.016 || d < 1e-3) return;
+      const need = BR + 7e-4 - d;
+      const f = -(need > 0 ? Math.min(need, 1.45 * dt) : Math.min((BR + 0.016 - d) * 0.3, 0.3 * dt)) / d;
+      const x2 = f * p[0], y = f * p[1], z = f * p[2];
+      v[o] += x2;
+      v[o + 1] += y;
+      v[o + 2] += z;
+      shift2(x2, y, z);
     }
     clearDribble() {
       const p = this._cp || (this._cp = [0, 0, 0]);
@@ -54737,13 +55375,14 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           const cur = Q4.a;
           const o0 = Math.max(0, 0.03 - ((bx + vx) * LX + (by + vy) * LY + (bz + vz) * LZ) * g) * 2.2 + Math.max(0, by + vy + 0.13 * kk) * 2.6 * low;
           let best = m0 * 14;
-          const angles = cur ? bentAngles : SW_;
+          const angles = cur ? bentAngles : SW_, cs = elbowCos[cur ? 1 : 0], sn = elbowSin[cur ? 1 : 0];
           for (let i2 = 0; i2 < angles.length; i2++) {
             const a = cur && i2 < 3 ? i2 === 0 ? cur : i2 === 1 ? cur + 0.16 : cur - 0.16 : angles[i2];
             if (soft2 && Math.abs(a) > 0.72) continue;
             const cost = Math.abs(a) * 0.1, shift2 = Math.abs(a - cur) * 0.05;
             if (cost + shift2 >= best) continue;
-            const c = Math.cos(a), n = Math.sin(a), x2 = vx * c, y = vy * c, z = vz * c, u = cx * n, v = cy * n, w2 = cz * n;
+            const c = cur && i2 < 3 ? Math.cos(a) : cs[i2], n = cur && i2 < 3 ? Math.sin(a) : sn[i2];
+            const x2 = vx * c, y = vy * c, z = vz * c, u = cx * n, v = cy * n, w2 = cz * n;
             const odd = Math.max(0, 0.03 - ((bx + x2 + u) * LX + (by + y + v) * LY + (bz + z + w2) * LZ) * g) * 2.2 + Math.max(0, by + y + v + 0.13 * kk) * 2.6 * low;
             const bias = Math.max(0, odd - o0);
             if (bias + cost + shift2 >= best) continue;
@@ -55078,9 +55717,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       const { P, D: D2 } = this.body, bl = this.bl, k = h ? B.RShoulder : B.LShoulder;
       const s = k * 3, j = s + 3, x2 = P[j] - P[s], y = P[j + 1] - P[s + 1], z = P[j + 2] - P[s + 2];
       const dx = bl.x - P[j], dy = bl.y - P[j + 1], dz = bl.z - P[j + 2];
-      const len5 = len3(dx, dy, dz), reach = this.aA + this.aB + 0.087 * this.k;
-      if (len5 <= reach || dy < 0) return;
-      const angle = weight * Math.min(0.97, (len5 - reach) * 5.8);
+      const len5 = len3(dx, dy, dz), reach2 = this.aA + this.aB + 0.087 * this.k;
+      if (len5 <= reach2 || dy < 0) return;
+      const angle = weight * Math.min(0.97, (len5 - reach2) * 5.8);
       qbetween(T7, 0, x2, y, z, dx, dy, dz);
       const a = 2 * Math.acos(clamp2(T7[3], -1, 1));
       if (a < 0.01) return;
@@ -55265,9 +55904,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       let x2 = q2[0] + e * (ex + dt * ux), y = q2[1] + e * (ey + dt * uy), z = q2[2] + e * (ez + dt * uz);
       const P = this.body.P, sh = (h ? B.RArm : B.LArm) * 3;
       const ax = x2 - P[sh], ay = y - P[sh + 1] + 0.137, az = z - P[sh + 2];
-      const l = len3(ax, ay, az), reach = this.aA + this.aB + 0.034;
-      if (l > reach && !arrived) {
-        const m = Math.min(l - reach, dt * 2.6) / l;
+      const l = len3(ax, ay, az), reach2 = this.aA + this.aB + 0.034;
+      if (l > reach2 && !arrived) {
+        const m = Math.min(l - reach2, dt * 2.6) / l;
         x2 -= ax * m;
         y -= ay * m;
         z -= az * m;
@@ -55450,10 +56089,10 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           const sh = (g ? B.RArm : B.LArm) * 3, P = this.body.P;
           const sx = P[sh] + (an.vx || 0) * u, sz = P[sh + 2] + (an.vz || 0) * u;
           const ax = arc.x - sx, az = arc.z - sz;
-          const reach = this.aA + this.aB + (arc.via ? 0.092 : -0.065);
+          const reach2 = this.aA + this.aB + (arc.via ? 0.092 : -0.065);
           if (!arc.via) y1 = Math.max(y1, P[sh + 1] - 0.565 * this.k);
-          const dy = clamp2(P[sh + 1] - y1 - 0.14, 0, reach - 0.09);
-          const r = Math.min(1, Math.sqrt(reach * reach - dy * dy) / (len2(ax, az) || 1));
+          const dy = clamp2(P[sh + 1] - y1 - 0.14, 0, reach2 - 0.09);
+          const r = Math.min(1, Math.sqrt(reach2 * reach2 - dy * dy) / (len2(ax, az) || 1));
           arc.x = sx + ax * r;
           arc.z = sz + az * r;
           arc.vx = (arc.x - bl.x) / u;
@@ -55483,10 +56122,10 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         }
       }
       this.bo[0] = this.bo[1] = this.bo[2] = 0;
-      const lead = arc.via ? 0.28 : 0.165;
-      if (arc.left < lead && arc.left > 1e-6) {
+      const lead2 = arc.via ? 0.28 : 0.165;
+      if (arc.left < lead2 && arc.left > 1e-6) {
         this.fp[g] = "open";
-        const w = this.gin(g, smooth(lead, 0.025, arc.left), 16);
+        const w = this.gin(g, smooth(lead2, 0.025, arc.left), 16);
         if (w > 0.025) {
           const vx = an.vx || 0, vz = an.vz || 0;
           this.dribblePalm(g, arc.x - vx * arc.left, arc.y + 0.018, arc.z - vz * arc.left, w);
@@ -55578,7 +56217,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         this.armIK(h, lerp(rx, X - T7[0], w), lerp(ry, Y2 - T7[1], w), lerp(rz, Z - T7[2], w), 1, w);
       }
     }
-    armIK(h, tx, ty, tz, w = 1, pw = w, reach = 0.995) {
+    armIK(h, tx, ty, tz, w = 1, pw = w, reach2 = 0.995) {
       const b = this.body, D2 = b.D, P = b.P, ia = h ? B.RArm : B.LArm, ie = ia + 1, iw = ia + 2, A = this.aA, C = this.aB, sx = P[ia * 3], sy = P[ia * 3 + 1], sz = P[ia * 3 + 2];
       if (w < 1) {
         tx = lerp(P[iw * 3], tx, w);
@@ -55587,7 +56226,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       }
       const far = this.rimBasis ?? smooth(0.16, 0.42, len3(tx - P[iw * 3], ty - P[iw * 3 + 1], tz - P[iw * 3 + 2]) / this.k);
       let dx = tx - sx, dy = ty - sy, dz = tz - sz;
-      const d0 = len3(dx, dy, dz) || 1e-4, d = clamp2(d0, 0.16, (A + C) * reach);
+      const d0 = len3(dx, dy, dz) || 1e-4, d = clamp2(d0, 0.16, (A + C) * reach2);
       dx /= d0;
       dy /= d0;
       dz /= d0;
@@ -55917,8 +56556,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         }
         if (amount > 0) limitWrist(D2, h, this.wl?.[0] ?? WL[0], this.wl?.[1] ?? WL[1]);
       }
-      const turn = dunk?.grip && !dunk.g ? smooth(0.035, 0.22, this.fixU) * (1 - smooth(0.42, 0.62, this.fixU)) : 0;
-      for (let h = 0; h < 2; h++) this.followElbow(h, dt, turn && (dunk.two || h === dunk.hand) ? turn : 0);
+      const turn2 = dunk?.grip && !dunk.g ? smooth(0.035, 0.22, this.fixU) * (1 - smooth(0.42, 0.62, this.fixU)) : 0;
+      for (let h = 0; h < 2; h++) this.followElbow(h, dt, turn2 && (dunk.two || h === dunk.hand) ? turn2 : 0);
       for (let h = 0; h < 2; h++) {
         const rimHand = dunk?.grip && (dunk.two || h === dunk.hand) && (dunk.g || this.fixU > 0.14);
         if (this.fold || this.seat || this.hook?.[h]) continue;
@@ -55928,8 +56567,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         }
         if (softenWrist(this, h, palms, dt, reset)) changed = true;
         if (rimHand) continue;
-        const start = (h ? 11 : 7) * 3;
-        for (let i2 = 0; i2 < 6; i2++) this.armOut[h * 6 + i2] = P[start + i2 + 3] - P[start + i2];
+        const start2 = (h ? 11 : 7) * 3;
+        for (let i2 = 0; i2 < 6; i2++) this.armOut[h * 6 + i2] = P[start2 + i2 + 3] - P[start2 + i2];
         const swept = sweepSleeveless(this, h, this.last[h][6] > 0.15 || this.rw[h] > 0.4);
         const escape = dunk?.two && !dunk.g && clearWaist(this, h);
         if (!swept && !escape) continue;
@@ -55946,7 +56585,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         palms[i2] = D2[B.LHand * 4 + i2];
         palms[i2 + 4] = D2[B.RHand * 4 + i2];
       }
-      if (deferSkin || changed || turn) body.skin();
+      if (deferSkin || changed || turn2) body.skin();
     }
     limitArms(dt, fresh) {
       const { body, an } = this, D2 = body.D, P = body.P, R = this.ar, V6 = this.arV || (this.arV = new Float32Array(6)), W2 = this.arW || (this.arW = new Float32Array(6).fill(9)), off = body.c.off, c4 = B.UpperChest * 4, ok = this.arOK && !fresh, n = Math.min(1.6, dt * 60), act2 = !!an.act || !!(an.ov && an.ov.w > 0.3);
@@ -56217,19 +56856,19 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         const elev = Math.asin(clamp2((x2 * ux + y * uy + z * uz) / len5, -1, 1));
         const forward = Math.atan2(x2 * fx + y * fy + z * fz, side * (x2 * lx + y * ly + z * lz));
         const ex = P[s + 3] - P[s], ey = P[s + 4] - P[s + 1], ez = P[s + 5] - P[s + 2];
-        const wx = P[w], wy = P[w + 1], wz = P[w + 2], reach = this.reach[h];
-        const follow = reach ? clamp2(reach.w) * 0.65 : 0;
-        const dx = wx - P[s] + (follow ? (reach.x - wx) * follow : 0);
-        const dy = wy - P[s + 1] + (follow ? (reach.y - wy) * follow : 0);
-        const dz = wz - P[s + 2] + (follow ? (reach.z - wz) * follow : 0);
+        const wx = P[w], wy = P[w + 1], wz = P[w + 2], reach2 = this.reach[h];
+        const follow = reach2 ? clamp2(reach2.w) * 0.65 : 0;
+        const dx = wx - P[s] + (follow ? (reach2.x - wx) * follow : 0);
+        const dy = wy - P[s + 1] + (follow ? (reach2.y - wy) * follow : 0);
+        const dz = wz - P[s + 2] + (follow ? (reach2.z - wz) * follow : 0);
         const length = this.aA + this.aB;
         const up = (dx * ux + dy * uy + dz * uz) / length;
         const arm = (ex * ux + ey * uy + ez * uz) / this.aA;
-        const raise = smooth(-0.82, 0.9, 0.72 * arm + 0.28 * up);
+        const raise2 = smooth(-0.82, 0.9, 0.72 * arm + 0.28 * up);
         const extend = clamp2(0.58 * (ex * fx + ey * fy + ez * fz) / this.aA + 0.42 * (dx * fx + dy * fy + dz * fz) / length, -1, 1);
-        const start = 0.26 + 0.14 * smooth(0.15, 0.96, up);
-        const limited = elev > start ? start + 0.2 * (1 - Math.exp((start - elev) / 0.2)) : elev;
-        const lift = limited + clamp2((0.38 * raise - limited) * 0.38, -0.092, 0.135);
+        const start2 = 0.26 + 0.14 * smooth(0.15, 0.96, up);
+        const limited = elev > start2 ? start2 + 0.2 * (1 - Math.exp((start2 - elev) / 0.2)) : elev;
+        const lift = limited + clamp2((0.38 * raise2 - limited) * 0.38, -0.092, 0.135);
         const glide = forward + clamp2((0.34 * extend - forward) * 0.34, -0.12, 0.14);
         const i2 = h * 2, reset = fresh || !prev || dt <= 0 || dt > 0.08;
         const a = state[i2] = reset ? lift : lerp(state[i2], lift, 1 - Math.exp(-dt * (lift > state[i2] ? 34 : 23)));
@@ -56255,9 +56894,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         const j = (i2 ? B.Neck : B.Head) * 4;
         qmul(T7, 0, D2, j, c.Ai, j);
         qrot(T7, 4, T7, 0, 0, 0, 1);
-        const pitch = Math.asin(clamp2(T7[5], -1, 1)), start = i2 ? 0.23 : 0.46;
-        if (pitch <= start) continue;
-        const span = i2 ? 0.23 : 0.32, excess = pitch - start;
+        const pitch = Math.asin(clamp2(T7[5], -1, 1)), start2 = i2 ? 0.23 : 0.46;
+        if (pitch <= start2) continue;
+        const span = i2 ? 0.23 : 0.32, excess = pitch - start2;
         const correction = excess - span * (1 - Math.exp(-excess / span));
         const horizontal = len2(T7[4], T7[6]);
         if (horizontal < 1e-5) continue;
@@ -56398,8 +57037,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         const by = Math.atan2(f[0], f[2]);
         let wy = Math.atan2(dx, dz);
         const range2 = len2(dx, dz);
-        const turn = b.c.build?.parts ? smooth(0.09, 0.57, range2 / Math.max(0.15, Math.abs(dy))) * (1 - smooth(2.18, 3.12, Math.abs(wrap(wy - by)))) : 1;
-        const rel = clamp2(wrap(wy - by), -1.15, 1.15) * turn;
+        const turn2 = b.c.build?.parts ? smooth(0.09, 0.57, range2 / Math.max(0.15, Math.abs(dy))) * (1 - smooth(2.18, 3.12, Math.abs(wrap(wy - by)))) : 1;
+        const rel = clamp2(wrap(wy - by), -1.15, 1.15) * turn2;
         const lw = (L.w ?? 0.9) * (this.lkw ?? 1);
         ty = wrap(by + rel - cy) * lw;
         tp = clamp2(Math.atan2(dy, range2) - cp, -0.5, 0.55) * lw;
@@ -56558,7 +57197,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         BW.push(o[k]);
       }
     };
-    const sweep = (sec, rows, o) => {
+    const sweep2 = (sec, rows, o) => {
       const m = sec.length, b0 = count(), n2 = rows.length;
       for (let i2 = 0; i2 < n2; i2++) {
         const r = rows[i2], a = rows[Math.max(0, i2 - 1)].p, b = rows[Math.min(n2 - 1, i2 + 1)].p;
@@ -56642,7 +57281,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         oz /= l;
         return { p: o, t: d, o: [ox, oy, oz], s: [d[1] * oz - d[2] * oy, d[2] * ox - d[0] * oz, d[0] * oy - d[1] * ox], w: mix(W_[i2], W_[i2 + 1], u), h: mix(H_[i2], H_[i2 + 1], u), a: mix(cum[i2], cum[i2 + 1], u) };
       };
-      const hair = part === 7 && st > 0.9, tp = K2[NG - 1], az = Math.atan2(K2[NG - 5][0], K2[NG - 5][2] + 0.01), gi = Math.floor((az / Math.PI * 0.5 + 0.5) * GROUPS2 + 0.5) % GROUPS2, back = sm(1.75, 2.35, Math.abs(az)), hold = 1 - back * ((Math.imul(g + 1, 2654435761) >>> 0) / 4294967296 < 0.55 ? 0.74 : 0.3), sw = ch < 0 && hair ? sway2 * (0.86 + 0.28 * R()) * hold : 0, grp = (Math.round((az / Math.PI * 0.5 + 0.5) * GROUPS2 * 5 + (R() - 0.5) * 4) % (GROUPS2 * 5) + GROUPS2 * 5) % (GROUPS2 * 5) + 64 * dye, bend2 = (a) => sw * Math.pow(cl(a / Math.max(L, 0.05), 0, 1.1), 1.65) * cl(L / 0.17, 0.35, 1.7);
+      const hair = part === 7 && st > 0.9, tp = K2[NG - 1], az = Math.atan2(K2[NG - 5][0], K2[NG - 5][2] + 0.01), gi = Math.floor((az / Math.PI * 0.5 + 0.5) * GROUPS2 + 0.5) % GROUPS2, back = sm(1.75, 2.35, Math.abs(az)), hold = 1 - back * ((Math.imul(g + 1, 2654435761) >>> 0) / 4294967296 < 0.55 ? 0.74 : 0.3), sw = ch < 0 && hair ? sway2 * (0.86 + 0.28 * R()) * hold : 0, grp = (Math.round((az / Math.PI * 0.5 + 0.5) * GROUPS2 * 5 + (R() - 0.5) * 4) % (GROUPS2 * 5) + GROUPS2 * 5) % (GROUPS2 * 5) + 64 * dye, bend3 = (a) => sw * Math.pow(cl(a / Math.max(L, 0.05), 0, 1.1), 1.65) * cl(L / 0.17, 0.35, 1.7);
       if (sw > 0.05) {
         const q2 = G_[gi], k = wm * L;
         q2.w += k;
@@ -56656,9 +57295,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         const rows = [];
         for (let i2 = 0; i2 <= nr; i2++) {
           const t10 = i2 / nr, q2 = at(t10);
-          rows.push({ p: q2.p, o: q2.o, w: q2.w, h: q2.h, v: mix(va, vb, t10), m: bend2(q2.a) });
+          rows.push({ p: q2.p, o: q2.o, w: q2.w, h: q2.h, v: mix(va, vb, t10), m: bend3(q2.a) });
         }
-        sweep(sec, rows, { shade, part, jit, st, ch, to, cap: true, grp });
+        sweep2(sec, rows, { shade, part, jit, st, ch, to, cap: true, grp });
       };
       main(cl(Math.round(L / 0.0165), L < 0.045 ? 3 : 6, 22), wm > 0.01 ? BROAD : FINE, HI);
       main(cl(Math.round(L / 0.045), L < 0.045 ? 2 : 3, 8), FINE, LO);
@@ -56666,9 +57305,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         const sd = kids === 1 ? R() < 0.5 ? -1 : 1 : j2 % 2 ? 1 : -1, c0 = sd * (0.35 + 0.45 * R()), cw = wm * (0.16 + 0.2 * R()), t0 = 0.22 + 0.3 * R(), t12 = 0.84 + 0.26 * R(), out = sd * wm * (0.25 + 0.7 * R()), up = 12e-4 + 35e-4 * R(), nr = cl(Math.round(L * (t12 - t0) / 0.02), 5, 12), rows = [], ji = cl(jit * 0.5 + R() * 0.5, 0, 1);
         for (let i2 = 0; i2 <= nr - (cw < 22e-4 ? 1 : 0); i2++) {
           const u = i2 / nr, t10 = mix(t0, t12, u), q2 = at(t10), f = u * u, lat = c0 * q2.w + out * f, w = cw * (u < 0.4 ? 0.15 + 0.85 * sm(0, 0.4, u) : Math.pow(1 - Math.pow((u - 0.4) / 0.6, 1.4), 0.85)), lift = q2.h * 0.55 + up * sm(0, 0.4, u);
-          rows.push({ p: q2.p.map((v, e) => v + q2.s[e] * lat + q2.o[e] * lift), o: q2.o, w: Math.max(w, 7e-4), h: Math.max(w, 7e-4) * 0.5, v: mix(va, vb, Math.min(1, t10)), m: bend2(q2.a) * (1 + 0.25 * R()) });
+          rows.push({ p: q2.p.map((v, e) => v + q2.s[e] * lat + q2.o[e] * lift), o: q2.o, w: Math.max(w, 7e-4), h: Math.max(w, 7e-4) * 0.5, v: mix(va, vb, Math.min(1, t10)), m: bend3(q2.a) * (1 + 0.25 * R()) });
         }
-        sweep(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
+        sweep2(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
       }
     }
     const nv = count(), NA = 64, NE = 32, M2 = new Float32Array(NA * NE), cx = 0, cy = 1.628, cz = -0.01, bin = (i2) => {
@@ -57138,10 +57777,10 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
           const lag = 1 - (it + 1) / n, B0 = t5.set(base.x - Dx * F2 * lag, base.y - Dy * F2 * lag, base.z - Dz * F2 * lag);
           qb.copy(HQ);
           for (let q2 = 0; q2 < c.p.length; q2++) {
-            const p = c.p[q2], v = c.v[q2], a = q2 ? c.p[q2 - 1] : B0, r = t4.copy(c.dir[q2]).applyQuaternion(qb), rest = t1.copy(r).multiplyScalar(c.L[q2]).add(a), stiff = (q2 === 0 ? 150 : q2 === 1 ? 64 : q2 === 2 ? 38 : 28) * c.kk, damp3 = 2 * 0.34 * Math.sqrt(stiff), uu = q2 ? c.v[q2 - 1] : null;
-            v.x += ((rest.x - p.x) * stiff + gx - (v.x - (uu ? uu.x : bx)) * damp3 + (ax - v.x)) * h;
-            v.y += ((rest.y - p.y) * stiff + gy - (v.y - (uu ? uu.y : by)) * damp3 + (ay - v.y)) * h;
-            v.z += ((rest.z - p.z) * stiff + gz - (v.z - (uu ? uu.z : bz)) * damp3 + (az - v.z)) * h;
+            const p = c.p[q2], v = c.v[q2], a = q2 ? c.p[q2 - 1] : B0, r = t4.copy(c.dir[q2]).applyQuaternion(qb), rest2 = t1.copy(r).multiplyScalar(c.L[q2]).add(a), stiff = (q2 === 0 ? 150 : q2 === 1 ? 64 : q2 === 2 ? 38 : 28) * c.kk, damp3 = 2 * 0.34 * Math.sqrt(stiff), uu = q2 ? c.v[q2 - 1] : null;
+            v.x += ((rest2.x - p.x) * stiff + gx - (v.x - (uu ? uu.x : bx)) * damp3 + (ax - v.x)) * h;
+            v.y += ((rest2.y - p.y) * stiff + gy - (v.y - (uu ? uu.y : by)) * damp3 + (ay - v.y)) * h;
+            v.z += ((rest2.z - p.z) * stiff + gz - (v.z - (uu ? uu.z : bz)) * damp3 + (az - v.z)) * h;
             const ox = p.x, oy = p.y, oz = p.z;
             p.addScaledVector(v, h);
             if (q2) {
@@ -57621,7 +58260,7 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
         const k = 1 - smooth(-0.02, 0.16, t9);
         return add(add(p, X, -g * 0.02 * kw * k), U2, -4e-3 * k);
       };
-      const bend2 = Math.acos(clamp2(dot(d1, d2), -1, 1)), inner = unit(sub(d2, d1));
+      const bend3 = Math.acos(clamp2(dot(d1, d2), -1, 1)), inner = unit(sub(d2, d1));
       let fr = null;
       const RN = 40, CN = 18, fm = [];
       for (let i2 = 0; i2 <= RN; i2++) {
@@ -57633,7 +58272,7 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
         fm.push([t9, p, dir, fr, unit(cross(dir, fr))]);
       }
       sheet(RN, CN, (u, q2, i2) => {
-        const [t9, p, dir, a, b] = fm[i2], al = q2 * TAU, n = add(a.map((x2) => x2 * Math.cos(al)), b, Math.sin(al)), s = t9 * sr, eb = Math.exp(-(((s - L1) / (0.052 * sr)) ** 2)), inr = Math.max(0, dot(n, inner)), wr = eb * bend2 * 62e-4 * Math.sin((s - L1) / sr * 150) * (0.35 + inr) + 26e-4 * Math.sin(t9 * 46 + al * 2 + g) * smooth(0, 0.1, t9) + 2e-3 * Math.sin(al * 3 - t9 * 30 + g * 2) * smooth(0.02, 0.1, t9);
+        const [t9, p, dir, a, b] = fm[i2], al = q2 * TAU, n = add(a.map((x2) => x2 * Math.cos(al)), b, Math.sin(al)), s = t9 * sr, eb = Math.exp(-(((s - L1) / (0.052 * sr)) ** 2)), inr = Math.max(0, dot(n, inner)), wr = eb * bend3 * 62e-4 * Math.sin((s - L1) / sr * 150) * (0.35 + inr) + 26e-4 * Math.sin(t9 * 46 + al * 2 + g) * smooth(0, 0.1, t9) + 2e-3 * Math.sin(al * 3 - t9 * 30 + g * 2) * smooth(0.02, 0.1, t9);
         const r = table(RT3, t9)[0] * sr + wr, last2 = i2 === RN, e = smooth(-0.055, 0.055, (s - L1) / sr), cap = smooth(0.1, -0.06, t9), w = { [IB[0]]: (1 - e) * (1 - cap * 0.5), [IB[1]]: e, [IB[2]]: cap * 0.5 * (1 - e) }, und = Math.max(0, -dot(n, X) * g);
         return { p: add(p, n, last2 ? r * 0.86 : r), c: dim(JK, (last2 ? 0.35 : 1) * (1 - 0.3 * und * smooth(0.3, 0.02, t9)) * (1 - 0.16 * eb * inr)), w, t: [q2 * 0.34, t9, 1] };
       }, { wrap: true, flip: false });
@@ -57657,7 +58296,7 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
         sheet(3, 8, (u, q2) => ({ p: front(px2 + lerp(-0.034, 0.034, q2) * kw, pv + 6e-3 + u * (0.018 + 5e-3 * Math.sin(q2 * 9.5)) + lerp(-4e-3, 6e-3, q2), 4e-3 + 2e-3 * Math.sin(q2 * 12)), c: dim(sq2, 0.8 + 0.2 * u), w: torsoW(px2, pv), t: [q2, u, 3] }));
       }
     }
-    const N4 = pos.length / 3, rest = new Float32Array(N4 * 3), rn = new Float32Array(N4 * 3), I = new Uint8Array(ji), Wt = new Float32Array(jw), m = new Float32Array(12);
+    const N4 = pos.length / 3, rest2 = new Float32Array(N4 * 3), rn = new Float32Array(N4 * 3), I = new Uint8Array(ji), Wt = new Float32Array(jw), m = new Float32Array(12);
     for (let i2 = 0; i2 < N4; i2++) {
       m.fill(0);
       for (let a = 0; a < 4; a++) {
@@ -57668,11 +58307,11 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
       }
       const x2 = pos[i2 * 3] + home.x - m[9], y = pos[i2 * 3 + 1] - m[10], z = pos[i2 * 3 + 2] + home.z - m[11];
       const p = solve(m, x2, y, z), q2 = unit(solve(m, nor[i2 * 3], nor[i2 * 3 + 1], nor[i2 * 3 + 2]));
-      rest.set(p, i2 * 3);
+      rest2.set(p, i2 * 3);
       rn.set(q2, i2 * 3);
     }
     const G3 = new BufferGeometry();
-    G3.setAttribute("position", new BufferAttribute(rest, 3));
+    G3.setAttribute("position", new BufferAttribute(rest2, 3));
     G3.setAttribute("normal", new BufferAttribute(rn, 3));
     G3.setAttribute("color", new BufferAttribute(new Float32Array(col), 3));
     G3.setAttribute("aT", new BufferAttribute(new Float32Array(tex), 3));
@@ -57987,12 +58626,12 @@ void main(){ for (int i = 0; i < ${NJ}; i++) q[i] = texelFetch(uJ, ivec2(i, vI.x
   var F = (n) => Number(n).toFixed(4);
   var hyp = Math.hypot;
   var rnd0 = (s) => () => (s = s * 16807 % 2147483647) / 2147483647;
-  var canvasTex = (w, h, draw, srgb = true) => {
+  var canvasTex = (w, h, draw2, srgb = true) => {
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
     const g = c.getContext("2d");
-    draw(g, w, h);
+    draw2(g, w, h);
     const t9 = new CanvasTexture(c);
     if (srgb) t9.colorSpace = SRGBColorSpace;
     t9.anisotropy = 8;
@@ -58266,7 +58905,9 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     U2.crowdTint = new Color(1, 0.97, 0.93);
     const cm = new ShaderMaterial({
       uniforms: { map: { value: t9 }, uT: U2.uT, uCheer: U2.uCheer, uBlur: U2.uBlur, uTint: { value: U2.crowdTint } },
-      vertexShader: `attribute vec4 aP, aB, aUA, aUB; uniform float uT, uCheer; varying vec2 vU; varying float vL; void main(){ float s = step(aB.x * 1.05 + .02, uCheer), ph = aB.x * 40.; vec4 r = mix(aUA, aUB, s); float w = mix(${F(128 / 158)}, ${F(170 / 168)}, s), h = mix(${F(208 / 158)}, ${F(304 / 168)}, s); vec3 q = vec3(position.x * w * aB.y, position.y * h * aB.z, .02); q.y += s * (abs(sin(uT * (6. + aB.x * 2.5) + ph)) * .13 - .02) - (1. - s) * .02; q.x += (1. - s) * position.y * sin(uT * (.6 + aB.x) + ph) * .018 + s * position.y * sin(uT * 3.4 + ph) * .05; float c = cos(aP.w), d = sin(aP.w); vec3 p = vec3(c * q.x + d * q.z, q.y, -d * q.x + c * q.z) + aP.xyz; vU = r.xy + uv * r.zw; vL = aB.w * (.72 + .28 * position.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+      vertexShader: `attribute vec4 aP, aB, aUA, aUB; uniform float uT, uCheer; varying vec2 vU; varying float vL; void main(){ float energy = uCheer - aB.x * .88 - min(.12,aP.y*.013);
+    float s=step(.079,energy), ready=smoothstep(-.05,.16,energy),ph=aB.x*40.; vec4 r = mix(aUA, aUB, s); float w = mix(${F(128 / 158)}, ${F(170 / 168)}, s), h = mix(${F(208 / 158)}, ${F(304 / 168)}, s); float lift=mix(1.+.1*ready,.81+.19*ready,s);
+    vec3 q=vec3(position.x*w*aB.y,position.y*h*aB.z*lift,.02); q.y += s * (abs(sin(uT * (6. + aB.x * 2.5) + ph)) * .13 - .02) - (1. - s) * .02; q.x += (1. - s) * position.y * sin(uT * (.6 + aB.x) + ph) * .018 + s * position.y * sin(uT * 3.4 + ph) * .05; float c = cos(aP.w), d = sin(aP.w); vec3 p = vec3(c * q.x + d * q.z, q.y, -d * q.x + c * q.z) + aP.xyz; vU = r.xy + uv * r.zw; vL = aB.w * (.72 + .28 * position.y) * (1. + .11*ready); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
       fragmentShader: `uniform sampler2D map; uniform vec3 uTint; uniform float uBlur; varying vec2 vU; varying float vL; void main(){ vec4 t = texture2D(map, vU, uBlur); if (t.a < .42) discard; gl_FragColor = vec4(t.rgb * uTint * vL, 1.); #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`.replace("1.); #include", "1.);\n #include")
@@ -58411,9 +59052,10 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       o.position.set(s * (BOARD_X - 1e-3), y, z);
       g.add(o);
     };
-    rb(0.014, BOARD_W, BOARD_BOTTOM + BOARD_H - 4e-3, 0);
-    rb(BOARD_H, 0.014, by, BOARD_W / 2 - 3e-3);
-    rb(BOARD_H, 0.014, by, -BOARD_W / 2 + 3e-3);
+    rb(0.028, BOARD_W, BOARD_BOTTOM + BOARD_H - 6e-3, 0);
+    rb(BOARD_H, 0.028, by, BOARD_W / 2 - 7e-3);
+    rb(BOARD_H, 0.028, by, -BOARD_W / 2 + 7e-3);
+    rb(0.028, BOARD_W, BOARD_BOTTOM + 0.018, 0);
     const rim = new Group();
     rim.position.set(s * (BOARD_X - 0.02), RIM_H, 0);
     g.add(rim);
@@ -58824,13 +59466,27 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       c.textBaseline = "middle";
       c.fillStyle = "#ff2b18";
       c.font = `900 132px ${FONT}`;
-      c.fillText(a, 128, 74);
+      c.fillText(a, 128, 74, 248);
       c.fillStyle = "#ffb21a";
       c.font = `900 48px ${FONT}`;
       c.fillText(b, 128, 162);
       h.sc.needsUpdate = true;
-      h.red.color.set(+r ? 16716808 : 2754054);
+      h.red.color.set(r === "2" ? 16718348 : r === "1" ? 16760601 : 2754054);
     };
+    function ribbon(color, words) {
+      const c = U2.ribbon.g;
+      c.fillStyle = color;
+      c.fillRect(0, 0, 4096, 64);
+      c.fillStyle = "rgba(0,0,0,.35)";
+      for (let x2 = 0; x2 < 4096; x2 += 512) c.fillRect(x2, 0, 256, 64);
+      c.fillStyle = "#fff";
+      c.font = `900 44px ${FONT}`;
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      for (let i2 = 0; i2 < 8; i2++) c.fillText(words[i2 % words.length], i2 * 512 + 256, 34, 486);
+      U2.ribbon.needsUpdate = true;
+    }
+    const chants = ["MAKE SOME NOISE", "\u52A0\u6CB9\uFF01\u52A0\u6CB9\uFF01"], regular = ["FORMOSA HOOPS", "DEFENSE!", "\u5168\u5834 5v5", "LET\u2019S GO!"];
     let ribT = 0, tc = ["#c62828", "#1d3f91"], cheerTo = 0;
     const S2 = {
       ink: U2.ink,
@@ -58853,9 +59509,16 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         mesh.instanceColor.needsUpdate = true;
         ribT = 0;
       },
-      setClock(shot, clock) {
-        const t9 = (shot == null ? "" : shot < 5 && shot > 0 ? shot.toFixed(1) : String(Math.ceil(Math.max(0, shot)))) + "|" + (clock < 60 ? Math.max(0, clock).toFixed(1) : Math.floor(clock / 60) + ":" + String(Math.floor(clock % 60)).padStart(2, "0")) + "|" + (shot != null && shot <= 0 || clock <= 0 ? 1 : 0);
-        for (const h of hoops) drawScore(h, t9);
+      setClock(shot, clock, lamp) {
+        const display = shot + "|" + clock + "|" + lamp;
+        for (const h of hoops) drawScore(h, display);
+      },
+      scoreRibbon(team, name, play2) {
+        ribbon(tc[team], [name, play2]);
+        ribT = 2.75;
+      },
+      clearRibbon() {
+        ribT = 0;
       },
       setScore(d) {
         jumbo.score(d);
@@ -58909,18 +59572,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         ribT -= dt;
         if (ribT <= 0) {
           ribT = 9;
-          const c = U2.ribbon.g, W2 = 4096, hot = cheerTo > 0.5;
-          c.fillStyle = tc[0];
-          c.fillRect(0, 0, W2, 64);
-          c.fillStyle = "rgba(0,0,0,.35)";
-          for (let x2 = 0; x2 < W2; x2 += 512) c.fillRect(x2, 0, 256, 64);
-          c.fillStyle = "#fff";
-          c.font = `900 44px ${FONT}`;
-          c.textAlign = "center";
-          c.textBaseline = "middle";
-          const w = hot ? ["MAKE SOME NOISE", "\u52A0\u6CB9\uFF01\u52A0\u6CB9\uFF01"] : ["FORMOSA HOOPS", "DEFENSE!", "\u5168\u5834 5v5", "LET\u2019S GO!"];
-          for (let i2 = 0; i2 < 8; i2++) c.fillText(w[i2 % w.length], i2 * 512 + 256, 34);
-          U2.ribbon.needsUpdate = true;
+          ribbon(tc[0], cheerTo > 0.5 ? chants : regular);
         }
         U2.ribbon.offset.x = (U2.ribbon.offset.x + dt * 8e-3) % 1;
         hoops.forEach((h, i2) => {
@@ -59065,13 +59717,22 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   var NOISE = `float h1(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1., 0.)), f.x), mix(h1(i + vec2(0., 1.)), h1(i + vec2(1.)), f.x), f.y); }
 float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * vn(p); p = p * 2.03 + vec2(17.3, 9.1); a *= .5; } return s; }`;
-  var FLOW = `uniform sampler2D tA; uniform vec2 px; varying vec2 v; float l(vec2 o){ vec4 c = texture2D(tA, v + o * px); return pow(clamp(dot(c.rgb, vec3(.32, .52, .16)), 0., 1.), .5) * step(.05, c.a) + (1. - step(.05, c.a)) * .5; }
+  var READ = `bool portraitPixel(vec4 c){ return abs(c.a - .93) < .012; }
+float lightAt(vec4 c){ return portraitPixel(c) ? c.r : dot(c.rgb, vec3(.32, .52, .16)); }`;
+  var FLOW = `uniform sampler2D tA; uniform vec2 px; varying vec2 v; ${READ}
+float l(vec2 o){
+  vec4 c = texture2D(tA, v + o * px);
+  float value = sqrt(clamp(lightAt(c), 0., 1.));
+  if (portraitPixel(c)) value = mix(value, 1. - c.g, .42*c.b);
+  return c.a < .05 ? .5 : value;
+}
 void main(){ float a = l(vec2(-1., 1.)), b = l(vec2(0., 1.)), c = l(vec2(1., 1.)), d = l(vec2(-1., 0.)), e = l(vec2(1., 0.)), f = l(vec2(-1., -1.)), g = l(vec2(0., -1.)), h = l(vec2(1., -1.)); vec2 s = vec2(c + 2. * e + h - a - 2. * d - f, a + 2. * b + c - f - 2. * g - h); gl_FragColor = vec4(s.x * s.x, s.y * s.y, s.x * s.y, 1.); }`;
   var PAINT = `uniform sampler2D tA, tF, tB; uniform vec2 px, imp, mv; uniform float asp, seed, face, exposure, res; uniform vec3 team, ballc; varying vec2 v; ${NOISE}
 vec4 S(vec2 u){ return texture2D(tA, u); }
-bool portraitPixel(vec4 c){ return abs(c.a - .93) < .012; }
-float L(vec4 c){ return pow(clamp((portraitPixel(c) ? c.r : dot(c.rgb, vec3(.32, .52, .16))) * exposure, 0., 1.), .46); }
-vec2 flow(vec2 u){ vec3 t = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) t += texture2D(tF, u + vec2(float(x), float(y)) * px * 7.).xyz; float a = .5 * atan(2. * t.z, t.x - t.y); return vec2(-sin(a), cos(a)); }
+${READ}
+float L(vec4 c){ return pow(clamp(lightAt(c) * exposure, 0., 1.), .46); }
+float pigmentDelta(vec4 s, float k){ return portraitPixel(s) ? (k - s.g)*s.b : 0.; }
+vec2 flow(vec2 u){ vec3 t = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) t += texture2D(tF, u + vec2(float(x), float(y)) * px * 7.).xyz; vec2 axis = vec2(t.x - t.y, 2.*t.z); if (dot(axis,axis) < 1e-10) return vec2(0.,1.); float a = .5 * atan(axis.y,axis.x); return vec2(-sin(a), cos(a)); }
 void main(){
   vec2 p = v * vec2(asp, 1.), P = p * res; float cnt = 0.;
   // \u6BDB\u908A\uFF1A\u53D6\u6A23\u4F4D\u7F6E\u6296\u52D5\uFF0C\u58A8\u6703\u6EF2\u51FA\u53BB
@@ -59080,7 +59741,7 @@ void main(){
   // \u9806\u8457\u8EAB\u9AD4\u8D77\u4F0F\u7684\u7B46\u6BDB\uFF08\u628A\u96DC\u8A0A\u6CBF\u8457\u7D0B\u7406\u65B9\u5411\u62C9\u9577\uFF09
   vec2 d = flow(u); float br = 0., q = 0.; for (int i = -7; i <= 7; i++) { vec2 o = P + d * float(i) * 2.6; float k = 1. - abs(float(i)) / 8.5; br += k * vn(o * .52 + seed * 3.); q += k; } br = clamp((br / q - .5) * 4.2 + .5, 0., 1.);
   float gr = vn(P * .9 + seed) * .5 + vn(P * .43) * .5, blot = fbm(P * .011 + seed);
-  float l = L(c), dk = 1. - l; vec2 e1 = px * 1.5, e2 = px * mix(3.2, 4.4, vn(P * .012 + seed + 7.));
+  float l = L(c), dk = 1. - l; vec2 e1 = px * 1.5;
   // \u5728\u7B46\u92D2\u7684\u6CD5\u7DDA\u5169\u5074\u53D6\u6A23\u3002\u6697\u9762\u843D\u7B46\uFF0C\u63D0\u7B46\u63A0\u904E\u4EAE\u9762\uFF0C\u7B46\u5C16\u9010\u6F38\u6536\u7A84\u3002
   vec2 across = vec2(-d.y,d.x);
   float pressure = smoothstep(.16,.86, vn(P*.012+seed+21.)*.68 + blot*.32);
@@ -59094,7 +59755,9 @@ void main(){
   float dry = smoothstep(.13,.44,br + .35*pressure + .12);
   float line = edge * (.53 + .46*pressure) * dry;
   // \u6D07\u58A8\u5728\u6697\u9762\u9023\u6210\u6574\u584A\uFF0C\u50C5\u5728\u8F49\u6298\u8655\u7559\u4E0B\u7B46\u6BEB\u7684\u7A7A\u9699\u3002
-  float avg = (L(S(u+e1))+L(S(u-e1))+L(S(u+vec2(e1.x,-e1.y)))+L(S(u+vec2(-e1.x,e1.y))))*.25;
+  vec2 e2 = vec2(e1.x,-e1.y);
+  vec4 n0=S(u+e1), n1=S(u-e1), n2=S(u+e2), n3=S(u-e2);
+  float avg = (L(n0)+L(n1)+L(n2)+L(n3))*.25;
   dk = 1.-mix(l,avg,.53);
   float n = (br-.5)*.18;
   float tone = dk + .115*(blot-.5) + n*.19;
@@ -59106,9 +59769,15 @@ void main(){
   float ink = max(mass*(1.-hoop*.52),line*(1.-hoop*.55))*sub;
   ink = max(ink,outl*(.64+.34*dry));
   // \u7D30\u7B46\u55AE\u7368\u53D6\u6A23\uFF0C\u6FC3\u6DE1\u96A8\u8F49\u6298\uFF0C\u8B93\u77B3\u5B54\u8207\u7259\u9F52\u4FDD\u7559\u7D19\u767D\u3002
-  vec4 detail = S(v+w*px*.18);
+  // Keep the portrait's subpixel eyelids and highlights on texel centres.
+  // Reuse the four wash taps for bounded local contrast. Ignore adjacent
+  // hair, skin and fabric so they cannot leave a dark fringe on the face.
+  vec4 detail = S(v);
   if (portraitPixel(detail)) {
     float k = detail.g;
+    float ridge = .25*(pigmentDelta(n0,k) + pigmentDelta(n1,k)
+                      + pigmentDelta(n2,k) + pigmentDelta(n3,k));
+    k += clamp(.30*ridge,-.065,.065)*smoothstep(.035,.17,abs(ridge));
     float pool = (.07*(gr-.5) + .12*(blot-.5) + .09*(br-.5));
     k += pool*smoothstep(.0,.16,k)*(1.-smoothstep(.60,.96,k));
     ink = mix(ink, clamp(k,0.,1.), detail.b);
@@ -59116,7 +59785,19 @@ void main(){
   // \u88AB\u704C\u7684\u4EBA\uFF1A\u53EA\u7559\u6DE1\u58A8\u5F71\u5B50
   float gl = smoothstep(.35, .8, dk + n * .3) * .22 + .10 + .12 * smoothstep(.3, .7, blot); ink = max(ink, gho * gl * (1. - mo));
   // \u5F80\u52D5\u4F5C\u53CD\u65B9\u5411\u62D6\u51FA\u53BB\u7684\u58A8\u7D72
-  float tr = 0.; vec2 sd = normalize(mv + 1e-4), sn = vec2(-sd.y, sd.x); float hair = vn(vec2(dot(P, sn) * .55, dot(P, sd) * .012 + seed)), hz = vn(vec2(dot(P, sn) * .10, seed + 3.)); for (int i = 1; i <= 16; i++) { float t = float(i) / 16.; vec4 s = S(v - vec2(sd.x / asp, sd.y) * t * t * length(mv)); tr = max(tr, step(.5, s.a) * (1. - t) * smoothstep(.30, .95, 1. - L(s))); } tr *= smoothstep(.52, .74, hair) * smoothstep(.28, .62, hz) * (1. - face); ink = max(ink, tr * .80 * (1. - sub));
+  if (face < .5) {
+    float tr = 0.;
+    vec2 sd = normalize(mv + 1e-4), sn = vec2(-sd.y, sd.x);
+    float hair = vn(vec2(dot(P, sn) * .55, dot(P, sd) * .012 + seed));
+    float hz = vn(vec2(dot(P, sn) * .10, seed + 3.));
+    for (int i = 1; i <= 16; i++) {
+      float t = float(i) / 16.;
+      vec4 s = S(v - vec2(sd.x / asp, sd.y) * t * t * length(mv));
+      tr = max(tr, step(.5, s.a) * (1. - t) * smoothstep(.30, .95, 1. - L(s)));
+    }
+    tr *= smoothstep(.52, .74, hair) * smoothstep(.28, .62, hz);
+    ink = max(ink, tr * .80 * (1. - sub));
+  }
   // \u80CC\u5F8C\u7684\u5927\u7B46\u89F8\u3001\u6688\u67D3\u3001\u6FFA\u58A8\uFF1B\u4EBA\u7269\u65C1\u908A\u7559\u4E00\u5708\u767D\uFF0C\u624D\u770B\u5F97\u6E05\u695A
   vec4 B = texture2D(tB, v + (w * px) * .4); float halo = 0.; for (int i = 0; i < 12; i++) { float t = float(i) * .5236 + .2; vec2 o = vec2(cos(t), sin(t)); halo = max(halo, step(.5, S(u + o * px * mix(5., 15., vn(P * .02 + seed + 9.))).a)); } float bg = (1. - B.r) * mix(1., .10, halo) * (1. - sub) * (1. - gho * .6); float fg = 1. - B.g;
   vec3 paper = vec3(.978, .966, .925) + (vn(P * vec2(.04, 1.1)) - .5) * .016 + (vn(P * vec2(1.3, .06)) - .5) * .014 + (gr - .5) * .03; vec2 z = v - .5; paper *= 1. - dot(z, z) * .075;
@@ -59297,12 +59978,80 @@ void main(){
     }
   };
 
+  // src/court-shoes.js
+  var unit2 = (x2) => Math.min(1, Math.max(0, x2));
+  var ShoeContact = class {
+    constructor(p) {
+      this.x = p.vel.x;
+      this.z = p.vel.z;
+      this.plants = 0;
+      this.landing = null;
+      this.cool = 0;
+      this.pending = 0;
+      this.sample = (p.num * 3 + p.team) % 7;
+      this.pitch = 1;
+    }
+    step(p, dt, allowCuts) {
+      const a = p.A.an, f = a.feet, l = a.landing, v = p.vel;
+      const oldX = this.x, oldZ = this.z;
+      const blend = 1 - Math.exp(-dt / 0.082);
+      this.x += (v.x - this.x) * blend;
+      this.z += (v.z - this.z) * blend;
+      const air = p.jy > 0.02 || a.pin || a.act?.air;
+      const feet = air ? 0 : (f[0].lock && !f[0].st ? 1 : 0) | (f[1].lock && !f[1].st ? 2 : 0);
+      const plant2 = feet & ~this.plants;
+      this.plants = feet;
+      this.cool -= dt;
+      if (air || p.fallen || a.fall || a.fresh) {
+        this.pending = 0;
+        this.x = v.x;
+        this.z = v.z;
+        return;
+      }
+      if (l) {
+        this.pending = 0;
+        if (l !== this.landing && l.age < 0.16 && feet) {
+          this.landing = l;
+          this.cool = 0.19;
+          this.volume = (0.32 + 0.68 * l.weight) * (0.92 + 0.08 * unit2((p.H - 1.8) / 0.3));
+          return "land";
+        }
+        return;
+      }
+      if (!allowCuts || this.cool > 0) {
+        this.pending = 0;
+        return;
+      }
+      const speed = Math.hypot(oldX, oldZ);
+      const brake = speed - Math.hypot(v.x, v.z);
+      const cut = Math.abs(oldX * v.z - oldZ * v.x) / Math.max(1, speed);
+      const load = Math.max(brake, 0.82 * cut) * unit2((speed - 0.68) / 0.88);
+      this.pending = Math.max(0, this.pending - 6 * dt);
+      if (load > this.pending) {
+        this.pending = load;
+        this.turn = 0.82 * cut > brake;
+      }
+      if (!feet || this.pending < (plant2 ? 0.49 : 0.69)) return;
+      this.volume = 0.32 + 0.68 * unit2((this.pending - 0.45) / 1.9);
+      this.cool = 0.23;
+      this.pending = 0;
+      return this.turn ? "cut" : "brake";
+    }
+  };
+  function shoePan(pos, camera2) {
+    const m = camera2.matrixWorldInverse.elements;
+    const x2 = m[0] * pos.x + m[8] * pos.z + m[12];
+    const depth2 = -(m[2] * pos.x + m[10] * pos.z + m[14]);
+    return depth2 <= 0 ? 0 : 0.64 * Math.max(-1, Math.min(1, x2 * camera2.projectionMatrix.elements[0] / depth2));
+  }
+
   // src/audio.js
   var ctx = null;
   var master = null;
   var crowdGain = null;
   var noiseBuf = null;
   var crowdBus = null;
+  var runBus = null;
   var voiceBus = null;
   var ambGain = null;
   var hall = null;
@@ -59313,6 +60062,9 @@ void main(){
   var rnd = (a, b) => a + RD() * (b - a);
   var pick = (a) => a[RD() * a.length | 0];
   var now = () => ctx.currentTime;
+  var hushBus;
+  var pressureBus;
+  var rimAt = -1;
   function initAudio() {
     if (ctx) {
       if (ctx.state === "suspended") ctx.resume();
@@ -59347,7 +60099,13 @@ void main(){
       d[i2] = (b0 + b1 + b2 + w * 0.1848) * 0.2;
     }
     crowdBus = ctx.createGain();
-    crowdBus.connect(master);
+    runBus = ctx.createGain();
+    hushBus = ctx.createGain();
+    pressureBus = ctx.createGain();
+    crowdBus.connect(runBus);
+    runBus.connect(hushBus);
+    hushBus.connect(pressureBus);
+    pressureBus.connect(master);
     voiceBus = ctx.createGain();
     voiceBus.gain.value = 1.4;
     voiceBus.connect(master);
@@ -59390,12 +60148,21 @@ void main(){
     raw = buf;
     decodeAll();
   }
+  var attackOffset = {};
+  function ballAttack(a) {
+    const samples = a.getChannelData?.(0);
+    if (!samples) return 0;
+    const end2 = Math.min(samples.length, 0.052 * a.sampleRate);
+    for (let i2 = 0; i2 < end2; i2++) if (Math.abs(samples[i2]) > 0.045) return Math.max(0, i2 / a.sampleRate - 5e-3);
+    return 0;
+  }
   function decodeAll() {
     if (!ctx || !raw) return;
     const b = raw, n = new DataView(b).getUint32(0, true), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
     raw = null;
     for (const k in ix) ctx.decodeAudioData(b.slice(4 + n + ix[k][0], 4 + n + ix[k][0] + ix[k][1]), (a) => {
       SB[k] = a;
+      if (/^(t[1-5]|b[12]|r[1-3]|n[123d]|slam)$/.test(k)) attackOffset[k] = ballAttack(a);
       if (k === "amb") startAmb(a, ix[k][2] / 1e3);
     }, () => {
     });
@@ -59422,10 +60189,10 @@ void main(){
     s.connect(g);
     g.connect(bus);
     if (wet) g.connect(hall);
-    s.start(now() + t0);
+    s.start(now() + t0, attackOffset[k] || 0);
     return { s, g };
   }
-  function noise(dur, type, freq, q2, vol, t0 = 0) {
+  function noise(dur, type, freq, q2, vol, t0 = 0, bus = master, offset) {
     if (!ctx) return;
     const s = ctx.createBufferSource();
     s.buffer = noiseBuf;
@@ -59439,11 +60206,11 @@ void main(){
     g.gain.exponentialRampToValueAtTime(1e-3, t9 + dur);
     s.connect(f);
     f.connect(g);
-    g.connect(master);
-    s.start(t9, RD());
+    g.connect(bus);
+    s.start(t9, offset ?? RD());
     s.stop(t9 + dur + 0.05);
   }
-  function tone(freq, dur, type, vol, t0 = 0, slide2 = 0) {
+  function tone(freq, dur, type, vol, t0 = 0, slide2 = 0, bus = master) {
     if (!ctx) return;
     const o = ctx.createOscillator();
     o.type = type;
@@ -59454,31 +60221,46 @@ void main(){
     g.gain.setValueAtTime(vol, t9);
     g.gain.exponentialRampToValueAtTime(1e-3, t9 + dur);
     o.connect(g);
-    g.connect(master);
+    g.connect(bus);
     o.start(t9);
     o.stop(t9 + dur + 0.05);
   }
-  function ball(v) {
-    if (!ctx) return;
-    if (SB.b1) {
-      play(RD() < 0.6 ? "b1" : "b2", 0.62 * v, rnd(0.93, 1.05), master, true);
-      tone(88, 0.1, "sine", 0.3 * v, 0, 0.6);
+  function ball(v, pos, camera2) {
+    if (!audible()) return;
+    const bus = courtBus(pos, camera2);
+    if (SB.b1 && play(RD() < 0.6 ? "b1" : "b2", 0.62 * v, rnd(0.93, 1.05), bus, bus === master)) {
+      tone(88, 0.1, "sine", 0.3 * v, 0, 0.6, bus);
     } else {
-      tone(95, 0.12, "sine", 0.5 * v, 0, 0.6);
-      noise(0.05, "lowpass", 900, 1, 0.25 * v);
+      tone(95, 0.12, "sine", 0.5 * v, 0, 0.6, bus);
+      noise(0.05, "lowpass", 900, 1, 0.25 * v, 0, bus);
     }
+  }
+  var catches = ["t1", "t2", "t3", "t4", "t5"];
+  function leather(bus, v) {
+    if (SB.t1 && play(pick(catches), 0.34 * v, rnd(0.92, 1.1), bus, bus === master)) return;
+    noise(0.077, "bandpass", 1320, 0.88, 0.51 * v, 0, bus, 0.24);
+    tone(159, 0.088, "sine", 0.17 * v, 3e-3, 0.62, bus);
   }
   var roar = [];
   function crowd(ks, vol, rate = 1) {
     const k = pick(ks.filter((x2) => SB[x2]));
     if (!k) return false;
     const t9 = now();
-    roar = roar.filter((r2) => r2.end > t9);
-    while (roar.length > 2) {
-      const r2 = roar.shift();
-      r2.g.gain.setTargetAtTime(0, t9, 0.15);
+    for (let i2 = roar.length - 1; i2 >= 0; i2--) if (roar[i2].end <= t9) roar.splice(i2, 1);
+    const family = k.slice(0, 2);
+    const same = roar.find((r2) => r2.family === family && t9 - r2.start < 0.23);
+    if (same) {
+      if (same.g.gain.value < vol) same.g.gain.setTargetAtTime(vol, t9, 0.025);
+      return true;
+    }
+    if (roar.length >= 3) {
+      const old = roar.shift();
+      old.g.gain.setTargetAtTime(0, t9, 0.042);
+      old.s.stop(t9 + 0.22);
     }
     const r = play(k, vol, rate, crowdBus);
+    r.family = family;
+    r.start = t9;
     r.end = t9 + SB[k].duration / rate;
     roar.push(r);
     return true;
@@ -59490,47 +60272,76 @@ void main(){
     g.linearRampToValueAtTime(v * 7, t9 + up);
     g.setTargetAtTime(crowdBase * 7, t9 + up + hold, 0.9);
   }
+  var horn;
+  function periodBuzzer() {
+    if (!audible()) return;
+    const t9 = now();
+    if (horn && t9 - horn.start < 0.35) return;
+    const bus = ctx.createGain();
+    bus.connect(master);
+    horn = { start: t9, gain: bus.gain };
+    bus.gain.setValueAtTime(1, t9);
+    bus.gain.setTargetAtTime(0.42, t9 + 0.32, 0.155);
+    bus.gain.setTargetAtTime(0, t9 + 0.87, 0.13);
+    const clip = play("bz", 0.75, 1, bus);
+    if (clip) clip.s.stop(t9 + 1.7);
+    else {
+      tone(196, 1.2, "square", 0.12, 0, 0, bus);
+      tone(233, 1.2, "square", 0.09, 0, 0, bus);
+    }
+  }
+  function clearHorn() {
+    if (!horn || now() - horn.start > 1.35) return;
+    const t9 = Math.max(now(), horn.start + 0.12);
+    horn.gain.cancelScheduledValues(t9);
+    horn.gain.setTargetAtTime(0, t9, 0.12);
+  }
   var sfx = {
-    dribble(v = 1) {
-      ball(v);
+    dribble(v = 1, pos, camera2) {
+      ball(v, pos, camera2);
     },
-    bounce(v = 1) {
-      ball(0.85 * v);
+    bounce(v = 1, pos, camera2) {
+      ball(0.85 * v, pos, camera2);
     },
     catch(v = 1) {
-      if (ctx && SB.t1) play(pick(["t1", "t2", "t3", "t4", "t5"]), 0.3 * v, rnd(0.92, 1.1), master, true);
+      if (audible()) leather(master, v);
     },
-    rim(v = 1) {
-      if (ctx && SB.r1) {
-        play(pick(["r1", "r2", "r3"]), 0.2 + 0.42 * v, rnd(0.94, 1.07), master, true);
+    rim(v = 1, pos, camera2, repeat = false) {
+      if (!audible() || now() - rimAt < 0.035) return;
+      rimAt = now();
+      const bus = courtBus(pos, camera2);
+      if (repeat) {
+        tone(610 + 35 * v, 0.118, "sine", 0.04 + 0.09 * v, 0, 0.97, bus);
+        noise(0.055, "bandpass", 2250, 0.82, 0.17 + 0.21 * v, 0, bus, 0.19);
         return;
       }
-      [620, 1530, 2390, 3400].forEach((f, i2) => tone(f, 0.35 - i2 * 0.06, "sine", 0.13 * v / (i2 + 1)));
-      noise(0.06, "highpass", 2e3, 1, 0.15 * v);
+      if (SB.r1 && play(pick(["r1", "r2", "r3"]), 0.12 + 0.5 * v, rnd(0.95, 1.05), bus, bus === master)) return;
+      [620, 1530, 2390, 3400].forEach((f, i2) => tone(f, 0.35 - i2 * 0.06, "sine", 0.13 * v / (i2 + 1), 0, 0, bus));
+      noise(0.06, "highpass", 2e3, 1, 0.15 * v, 0, bus);
     },
-    board(v = 1) {
-      noise(0.12, "lowpass", 500, 1, 0.55 * v);
-      tone(150, 0.1, "triangle", 0.25 * v, 0, 0.7);
+    board(v = 1, pos, camera2) {
+      if (!audible()) return;
+      const bus = courtBus(pos, camera2);
+      noise(0.12, "lowpass", 500, 1, 0.55 * v, 0, bus);
+      tone(150, 0.1, "triangle", 0.25 * v, 0, 0.7, bus);
+      if (pos) noise(0.105, "bandpass", 1120, 3, 0.23 * v, 4e-3, bus, 0.37);
     },
-    // 刷網：真的空心進籃錄音；k = clean 空心、rim 擦框進、dunk 灌籃（網子整個被扯下去再甩起來）
-    swish(k = "clean") {
-      if (ctx && SB.n1) {
-        const d = k === "dunk";
-        play(d ? "nd" : k === "rim" ? "n3" : pick(["n1", "n1", "n2"]), d ? 0.62 : k === "rim" ? 0.42 : 0.78, rnd(0.95, 1.05), master, true);
-        return;
+    swish(k = "clean", ball3, camera2) {
+      if (!audible()) return;
+      clearHorn();
+      const bus = courtBus(ball3?.pos, camera2);
+      const finish = k === "dunk" ? k : ball3?.shot?.finish || k;
+      const speed = ball3 ? Math.min(1, Math.max(0, -ball3.vel.y / 7)) : 0.8;
+      const level = finish === "dunk" ? 0.62 : finish === "clean" ? 0.8 : finish === "bank" ? 0.71 : finish === "graze" ? 0.64 : finish === "rattle" ? 0.45 : 0.54;
+      const gain = level * (0.61 + 0.39 * speed);
+      if (SB.n1) {
+        const clip = finish === "dunk" ? "nd" : finish === "clean" ? pick(["n1", "n1", "n2"]) : finish === "bank" || finish === "graze" ? "n2" : "n3";
+        if (play(clip, gain, rnd(0.9, 0.97) + 0.13 * speed, bus, bus === master)) return;
       }
-      noise(0.28, "bandpass", 3200, 0.8, 0.5);
-      noise(0.18, "bandpass", 5200, 1, 0.25, 0.05);
+      noise(0.28, "bandpass", 2600 + 700 * speed, 0.8, 0.67 * gain, 0, bus);
+      noise(0.18, "bandpass", 5200, 1, 0.32 * gain, 0.05, bus);
     },
-    buzzer() {
-      if (!ctx) return;
-      if (SB.bz) {
-        play("bz", 0.75, 1, master);
-        return;
-      }
-      tone(196, 1.2, "square", 0.12);
-      tone(233, 1.2, "square", 0.09);
-    },
+    buzzer: periodBuzzer,
     whistle() {
       if (!ctx) return;
       const o = ctx.createOscillator();
@@ -59555,10 +60366,6 @@ void main(){
       o.stop(t9 + 0.55);
       l.stop(t9 + 0.55);
     },
-    steal() {
-      noise(0.08, "bandpass", 1500, 2, 0.3);
-      sfx.catch(1.4);
-    },
     cheer(level = 1) {
       if (!ctx) return;
       if (SB.ch1) {
@@ -59573,7 +60380,7 @@ void main(){
       g.linearRampToValueAtTime(crowdBase, t9 + 2.6);
     },
     oh() {
-      if (!ctx) return;
+      if (!audible()) return;
       if (crowd(["oo1", "oo2", "oo3"], 0.6, rnd(0.95, 1.06))) return;
       const t9 = now(), g = crowdGain.gain;
       g.cancelScheduledValues(t9);
@@ -59582,21 +60389,174 @@ void main(){
       g.linearRampToValueAtTime(crowdBase, t9 + 1.2);
     }
   };
-  var squeakT = 0;
-  sfx.squeak = (v = 1) => {
-    if (!ctx || now() - squeakT < 0.12) return;
-    squeakT = now();
-    if (SB.q1) {
-      play("q" + (1 + (RD() * 7 | 0)), 0.2 * v, rnd(0.9, 1.18), master, true);
+  var pressure = 1;
+  function audience(target) {
+    if (pressure === target) return;
+    pressure = target;
+    pressureBus.gain.setTargetAtTime(target, now(), target < 1 ? 0.062 : target > 1 ? 0.31 : 0.095);
+  }
+  sfx.pressure = (state, ball3) => {
+    if (!ctx) return;
+    const live = state.phase === "live" && !state.paused && !state.replay;
+    const final = live && state.quarter >= 4 && state.clock <= 14 && Math.abs(state.score[0] - state.score[1]) <= 3;
+    const tight = live && state.shotClock <= 5 && state.shotClock < state.clock;
+    let target = 1;
+    if ((final || tight) && !ball3.missed) {
+      if (ball3.state === "shot" && ball3.shot && !ball3.rimTouched) target = final ? 0.52 : 0.79;
+      else if (ball3.state === "held" || ball3.state === "pass") target = final ? 1.23 : 1.12;
+    } else if (live && state.trans && state.trans.team === state.poss) {
+      const pass = ball3.state === "pass", v = pass ? ball3.vel : ball3.holder?.vel;
+      if (v && (pass || ball3.state === "held")) {
+        const forward = v.x * state.attack[state.poss];
+        if (forward > (pass ? 5 : pressure === 1.16 ? 2.3 : 3.4)) target = 1.16;
+      }
+    }
+    audience(target);
+  };
+  var swatAt = -1;
+  var boardAt = -1;
+  var bumpAt = -1;
+  var audible = () => ctx && ctx.state === "running" && master.gain.value > 0;
+  function courtBus(pos, camera2) {
+    if (!ctx.createStereoPanner || !pos || !camera2) return master;
+    const bus = ctx.createStereoPanner();
+    bus.pan.value = shoePan(pos, camera2);
+    bus.connect(master);
+    bus.connect(hall);
+    return bus;
+  }
+  sfx.pass = (pos, vel, camera2) => {
+    if (!audible()) return;
+    const bus = courtBus(pos, camera2);
+    const speed = Math.min(1, Math.hypot(vel.x, vel.y, vel.z) / 17);
+    noise(0.072, "bandpass", 1520 + 840 * speed, 0.8, 0.12 + 0.24 * speed, 0, bus, 0.27);
+    noise(0.092, "bandpass", 765, 1, 0.08 + 0.17 * speed, 9e-3, bus, 0.36);
+  };
+  sfx.poke = (pos, camera2) => {
+    if (!audible()) return;
+    const bus = courtBus(pos, camera2);
+    noise(0.052, "bandpass", 2940, 0.78, 0.63, 0, bus, 0.22);
+    tone(185, 0.091, "sine", 0.18, 4e-3, 0.59, bus);
+  };
+  sfx.receive = (ball3, p, camera2, how, user) => {
+    if (!audible()) return;
+    const bus = courtBus(ball3.pos, camera2), v = ball3.vel;
+    const impact = Math.min(1, Math.hypot(v.x - p.vel.x, v.y, v.z - p.vel.z) / 17);
+    const steal = how === "steal", loose = how === "loose";
+    const level = steal ? 1.25 : loose ? 0.65 : how === "rebound" ? 1.2 : (0.39 + 0.68 * impact) * (user ? 1 : 0.86);
+    leather(bus, level);
+    if (steal) noise(0.085, "bandpass", 2090, 0.84, 0.48, 0, bus, 0.15);
+    if (steal || how === "pass" && impact > 0.42) {
+      tone(147, 0.118, "sine", 0.19 * impact, 8e-3, 0.61, bus);
+    }
+  };
+  sfx.block = (pos, camera2) => {
+    if (!audible() || now() - swatAt < 0.11) return;
+    swatAt = now();
+    const bus = courtBus(pos, camera2);
+    noise(0.063, "bandpass", 2350, 0.86, 0.62, 0, bus);
+    noise(0.098, "bandpass", 810, 1.1, 0.33, 8e-3, bus, 0.32);
+    tone(163, 0.124, "sine", 0.28, 4e-3, 0.53, bus);
+    audience(1);
+    sfx.oh();
+  };
+  sfx.rebound = (pos, camera2, offensive) => {
+    if (!audible() || now() - boardAt < 0.14) return;
+    boardAt = now();
+    const bus = courtBus(pos, camera2);
+    const scale = offensive ? 1 : 0.78;
+    tone(131, 0.143, "sine", 0.21 * scale, 0.012, 0.59, bus);
+    noise(0.105, "bandpass", 685, 0.87, 0.42 * scale, 0.018, bus, 0.41);
+    noise(0.144, "bandpass", 1490, 0.66, 0.21 * scale, 0.041, bus, 0.58);
+  };
+  sfx.bump = (strength = 0.35) => {
+    if (!audible() || now() - bumpAt < 0.16 || !(strength > 0)) return;
+    bumpAt = now();
+    const v = Math.min(0.8, strength);
+    tone(112, 0.133, "sine", 0.26 * v, 0, 0.54);
+    noise(0.117, "lowpass", 525, 0.8, 0.57 * v, 3e-3, master, 0.14);
+    noise(0.145, "bandpass", 1370, 0.81, 0.23 * v, 0.015, master, 0.65);
+  };
+  var shoeState = /* @__PURE__ */ new WeakMap();
+  function sole(p) {
+    let c = shoeState.get(p);
+    if (!c) shoeState.set(p, c = new ShoeContact(p));
+    return c;
+  }
+  var colourAt = 0;
+  var landAt = -1;
+  var cutAt = -1;
+  sfx.shoeColour = (p) => {
+    if (!ctx || now() - colourAt < 0.12) return;
+    colourAt = now();
+    const sample = RD(), pitch = RD();
+    if (!p.onCourt || p.staff) return;
+    const c = sole(p);
+    c.sample = Math.floor(sample * 7);
+    c.pitch = 0.92 + 0.15 * pitch;
+  };
+  function playShoe(p, camera2, kind, level) {
+    const c = sole(p), landing = kind === "land";
+    const bus = courtBus(p.pos, camera2);
+    c.sample = (c.sample + 3) % 7;
+    const offset = 0.13 * c.sample;
+    if (landing) {
+      tone(118 - 32 * c.volume, 0.094, "sine", 0.19 * level, 0, 0.54, bus);
+      noise(0.067, "bandpass", 840, 1, 0.56 * level, 4e-3, bus, offset);
+      noise(0.041, "highpass", 1950, 0.8, 0.19 * level, 0, bus, offset);
       return;
     }
-    const f = 2600 + RD() * 1200;
-    tone(f, 0.07, "sine", 0.06 * v, 0, 1.25);
-    noise(0.05, "bandpass", f, 6, 0.08 * v);
+    const turn2 = kind === "cut";
+    const rate = c.pitch * (turn2 ? 1.1 : 0.96);
+    if (!play("q" + (c.sample + 1), 0.215 * level, rate, bus, bus === master)) {
+      tone(2520 * rate, 0.066, "sine", 0.046 * level, 0, turn2 ? 1.25 : 0.88, bus);
+    }
+    noise(turn2 ? 0.055 : 0.094, "bandpass", turn2 ? 1870 : 1040, 1, 0.27 * level, 0, bus, offset);
+  }
+  sfx.courtFeet = (players2, dt, phase, camera2, ball3, ctrl2) => {
+    if (!ctx || ctx.state !== "running" || !master.gain.value || !(dt > 0)) return;
+    const cuts = phase === "live" || phase === "practice" || phase === "contest3" || phase === "contestD";
+    if (!cuts && phase !== "dead" && phase !== "ft") return;
+    let land, slide2, kind, loud = 0, scuff = 0;
+    for (const p of players2) {
+      if (!p.onCourt || p.hidden || !p.A) continue;
+      const contact = sole(p), event = contact.step(p, dt, cuts);
+      if (!event) continue;
+      const distance = Math.hypot(p.pos.x - ball3.x, p.pos.z - ball3.z);
+      const volume = contact.volume * (p === ctrl2 ? 1 : Math.max(0.2, 0.94 - 0.074 * distance));
+      if (event === "land") {
+        if (volume > loud) {
+          loud = volume;
+          land = p;
+        }
+      } else if (volume > scuff) {
+        scuff = volume;
+        slide2 = p;
+        kind = event;
+      }
+    }
+    const t9 = now();
+    if (land && t9 - landAt > 0.092) {
+      playShoe(land, camera2, "land", loud);
+      landAt = t9;
+    }
+    if (slide2 && t9 - cutAt > 0.13) {
+      playShoe(slide2, camera2, kind, scuff);
+      cutAt = t9;
+    }
+  };
+  sfx.runLift = (level) => {
+    if (!runBus || !(level > 0)) return;
+    const g = runBus.gain, t9 = now(), peak = 1 + 0.21 * Math.min(1, level);
+    g.cancelScheduledValues(t9);
+    g.setValueAtTime(g.value, t9);
+    g.linearRampToValueAtTime(peak, t9 + 0.36);
+    g.setValueAtTime(peak, t9 + 1.2);
+    g.linearRampToValueAtTime(1, t9 + 2.8);
   };
   sfx.slap = () => {
     if (!ctx) return;
-    for (let i2 = 0; i2 < 2; i2++) noise(0.035, "bandpass", 1700 + i2 * 700, 0.9, 0.16, ctx.currentTime + i2 * 9e-3);
+    for (let i2 = 0; i2 < 2; i2++) noise(0.035, "bandpass", 1700 + i2 * 700, 0.9, 0.16, i2 * 9e-3);
   };
   sfx.chant = () => {
     if (!ctx) return;
@@ -59625,13 +60585,12 @@ void main(){
     tone(2349, 0.22, "sine", 0.1, 0.045);
     tone(3136, 0.12, "triangle", 0.035, 0.045);
   };
-  sfx.slam = (v = 1) => {
-    if (ctx && SB.slam) {
-      play("slam", 0.95 * v, rnd(0.95, 1.05), master, true);
-      return;
-    }
-    tone(60, 0.35, "sine", 0.6, 0, 0.5);
-    noise(0.18, "lowpass", 300, 1, 0.5);
+  sfx.slam = (v = 1, pos, camera2) => {
+    if (!audible()) return;
+    const bus = courtBus(pos, camera2);
+    if (SB.slam && play("slam", 0.95 * v, rnd(0.95, 1.05), bus, bus === master)) return;
+    tone(60, 0.35, "sine", 0.6 * v, 0, 0.5, bus);
+    noise(0.18, "lowpass", 300, 1, 0.5 * v, 0, bus);
   };
   sfx.whoosh = () => {
     if (ctx) play("whs", 0.5, rnd(0.92, 1.05), master, true);
@@ -59640,7 +60599,7 @@ void main(){
     if (ctx) play("ink", 0.95 * v, rnd(0.96, 1.03), master, true);
   };
   sfx.hush = (v) => {
-    if (ctx && crowdBus) crowdBus.gain.setTargetAtTime(1 - v, now(), v ? 0.02 : 0.1);
+    if (hushBus) hushBus.gain.setTargetAtTime(1 - v, now(), v ? 0.02 : 0.1);
   };
   sfx.groan = () => {
     if (!ctx) return;
@@ -59752,16 +60711,267 @@ void main(){
     // 有人講話時觀眾聲小一點
   };
 
+  // src/response-book.js
+  var people = [
+    // id, response, first choice, intensity, composure, empathy
+    [3, "\u6C89\u7A69\u6307\u63EE", "gCalm", 0.23, 0.92, 0.88],
+    [11, "\u611B\u958B\u73A9\u7B11", "gWhisper", 0.46, 0.69, 0.61],
+    [7, "\u706B\u7206\u597D\u52DD", "gKong", 0.96, 0.32, 0.4],
+    [23, "\u76F4\u7387\u8B77\u77ED", "aInsist", 0.86, 0.47, 0.85],
+    [34, "\u51B7\u9762\u652F\u67F1", "gTellD", 0.32, 0.94, 0.77],
+    [0, "\u559C\u6B61\u9017\u968A\u53CB", "gSleep", 0.51, 0.52, 0.78],
+    [8, "\u5C11\u8A71\u52D9\u5BE6", "hWrist", 0.33, 0.86, 0.5],
+    [15, "\u71B1\u60C5\u9F13\u821E", "gClap2", 0.58, 0.71, 0.97],
+    [20, "\u51B7\u975C\u89C0\u5BDF", "hChin", 0.15, 0.89, 0.68],
+    [42, "\u91CD\u60C5\u5916\u653E", "gFistB", 0.72, 0.59, 0.92],
+    [101, "\u8ABF\u76AE\u6311\u6230", "gBrush", 0.66, 0.56, 0.57],
+    [105, "\u81EA\u5F8B\u5167\u6582", "hBehind", 0.27, 0.95, 0.62],
+    [109, "\u6025\u8E81\u6562\u8A00", "gMadClap", 0.94, 0.27, 0.54],
+    [121, "\u6C89\u8457\u7B56\u61C9", "gPass", 0.25, 0.84, 0.91],
+    [133, "\u5F37\u52E2\u5C0D\u6297", "gClean", 0.9, 0.44, 0.65],
+    [102, "\u65B0\u79C0\u885D\u52C1", "gPump", 0.61, 0.38, 0.71],
+    [110, "\u4FCF\u76AE\u5E36\u6C23\u6C1B", "gMoney", 0.49, 0.66, 0.8],
+    [114, "\u71B1\u5FC3\u8ABF\u505C", "gThumb", 0.41, 0.82, 1],
+    [125, "\u5BB3\u7F9E\u654F\u611F", "gMyBad", 0.36, 0.42, 0.72],
+    [150, "\u56B4\u8085\u9818\u8896", "dStop", 0.43, 0.97, 0.94]
+  ];
+  var profiles = people.map(([id, nature, favorite, fire, poise, empathy], actor) => ({ id, nature, favorite, fire, poise, empathy, actor, style: actor }));
+  var byId = new Map(profiles.map((p) => [p.id, p]));
+  var profileOf = (id) => byId.get(id);
+  var contexts = [
+    [
+      "finish",
+      "\u81EA\u5DF1\u5F97\u5206",
+      "gPump gPump2 gKong gMoney gBrush gSleep gHouse gThree2 gAnd1 gFistB",
+      "roar scream fierce tease smirk tongueWink proud wink holler grin"
+    ],
+    [
+      "assist",
+      "\u914D\u5408\u6210\u529F",
+      "gPass gThumb gClap gClap2 wHi wChest dUp dHail gWhisper wClasp",
+      "joy smile laugh beam nod relief soft winkL giggle content"
+    ],
+    [
+      "rally",
+      "\u5E36\u52D5\u6C23\u52E2",
+      "dRaise dWide wBig wUp wLift aClap1 gRaise gBye gSmall gYap",
+      "shout awe wow chant surprise moved heaven smug tongueOut cackle"
+    ],
+    [
+      "stop",
+      "\u9632\u5B88\u63D0\u9192",
+      "dStop dGo dSweep dCome dWaveL dSignal dThere gRotate gTellD kHelp",
+      "resolve focus aim2 call stern stare squint glare grit cold"
+    ],
+    [
+      "mistake",
+      "\u5931\u8AA4\u61CA\u60F1",
+      "gHead gPalm gDang gDrop gMyBad wHead wFace wDrop eShrug eShrug2",
+      "frust regret sigh sad oops worry disbelief panic awkward pout"
+    ],
+    [
+      "whistle",
+      "\u88AB\u5439\u72AF\u898F",
+      "aWide aPoint aSelf aEars aSky aThrow gMe gClean gNo gReplay",
+      "protest angry doubt eyeRoll shock disgust huh suspect snarl tsk"
+    ],
+    [
+      "contact",
+      "\u88AB\u72AF\u898F\u8207\u56DE\u61C9",
+      "aOpen aOpen2 aHands aInsist aBoth aBig gBeg gMadClap wShrug wOpen",
+      "ouch wince pain yell grimace rage plead strain winceL holdIn"
+    ],
+    [
+      "talk",
+      "\u6E9D\u901A\u8207\u52F8\u67B6",
+      "tTell tSpread tFlow tHigh tSide tSmall tLeft gCalm gSpot gAsk",
+      "mutter browUp hmm hush sideEye think sideL calm chinUp ooh"
+    ],
+    [
+      "pause",
+      "\u6B7B\u7403\u7B49\u5F85",
+      "hWrist hChin hNape hCross hHips hHip1 hBehind hBack hWaist hFront",
+      "cool meh sideR bored halfL shy humble bite press aim"
+    ],
+    [
+      "rest",
+      "\u5598\u606F\u6574\u7406",
+      "hSweat hBrow hShorts hHem hAir hTuck hNose hShoulder hShake hWipe",
+      "tired blow pant inhale puff exhale sniff gulp tongueBite lick"
+    ]
+  ].map(([key, label, c, f]) => ({ key, label, clips: c.split(" "), faces: f.split(" ") }));
+  var titles = [
+    "\u55AE\u81C2\u632F\u62F3 \u9023\u7E8C\u63E1\u62F3 \u6376\u80F8\u9F13\u821E \u6413\u6307\u6176\u795D \u64A3\u80A9\u6176\u795D \u665A\u5B89\u624B\u52E2 \u96D9\u624B\u642D\u5C4B \u4E09\u5206\u624B\u52E2 \u9032\u7B97\u52A0\u7F70 \u63E1\u62F3\u5E36\u52C1",
+    "\u6307\u5411\u52A9\u653B\u8005 \u8C4E\u8D77\u62C7\u6307 \u62CD\u624B\u9F13\u52F5 \u9023\u62CD\u81F4\u610F \u63DA\u624B\u81F4\u610F \u8F15\u62CD\u80F8\u524D \u8209\u81C2\u547C\u61C9 \u9AD8\u8209\u62DB\u547C \u63A9\u53E3\u4EA4\u6D41 \u5408\u638C\u81F4\u8B1D",
+    "\u62AC\u81C2\u50AC\u8072 \u5F35\u81C2\u5E36\u52D5 \u5927\u5E45\u63EE\u624B \u62AC\u624B\u547C\u558A \u96D9\u624B\u4E0A\u63D0 \u7528\u529B\u62CD\u638C \u9AD8\u8209\u96D9\u624B \u63EE\u624B\u793A\u610F \u6BD4\u51FA\u9AD8\u5EA6 \u9023\u7E8C\u958B\u5408\u624B\u638C",
+    "\u4F38\u638C\u793A\u505C \u793A\u610F\u5FEB\u4E0A \u63EE\u624B\u6383\u5411\u5074\u908A \u62DB\u624B\u9760\u8FD1 \u5DE6\u624B\u63EE\u52D5 \u63DB\u4F4D\u624B\u52E2 \u6307\u5411\u9632\u5340 \u793A\u610F\u8F2A\u8F49 \u62DB\u547C\u56DE\u9632 \u8209\u624B\u5354\u9632",
+    "\u62B1\u982D\u61CA\u60F1 \u63A9\u9762\u5606\u6C23 \u61CA\u60F1\u7529\u624B \u96D9\u81C2\u5782\u843D \u62CD\u80F8\u81F4\u6B49 \u6276\u984D \u6440\u81C9 \u5782\u80A9 \u6524\u624B\u8073\u80A9 \u96D9\u638C\u5411\u5916",
+    "\u5F35\u81C2\u7406\u8AD6 \u6307\u5411\u4E8B\u767C\u8655 \u6307\u5411\u81EA\u5DF1 \u5074\u8033\u807D\u54E8 \u4EF0\u5929\u6524\u624B \u7529\u81C2\u6297\u8B70 \u6307\u80F8\u53CD\u554F \u793A\u610F\u5148\u78B0\u7403 \u96D9\u624B\u5426\u8A8D \u8981\u6C42\u91CD\u770B",
+    "\u6524\u638C\u56DE\u61C9 \u7FFB\u638C\u89E3\u91CB \u4EAE\u51FA\u96D9\u638C \u5805\u6301\u8AAA\u660E \u96D9\u81C2\u53CD\u554F \u5927\u5E45\u6524\u624B \u5408\u638C\u7533\u8A34 \u6FC0\u52D5\u62CD\u624B \u5074\u8EAB\u8073\u80A9 \u6253\u958B\u96D9\u638C",
+    "\u62AC\u624B\u89E3\u8AAA \u96D9\u624B\u6BD4\u5283 \u624B\u52E2\u5E36\u7BC0\u594F \u9AD8\u4F4D\u6307\u5F15 \u5074\u5411\u793A\u610F \u4F4E\u4F4D\u793A\u610F \u5DE6\u624B\u4EA4\u4EE3 \u58D3\u624B\u52F8\u51B7\u975C \u6307\u51FA\u7AD9\u4F4D \u62AC\u624B\u8A62\u554F",
+    "\u8F49\u52D5\u624B\u8155 \u6258\u816E\u601D\u8003 \u6309\u5F8C\u9838 \u62B1\u81C2\u7B49\u5019 \u96D9\u624B\u53C9\u8170 \u55AE\u5074\u53C9\u8170 \u96D9\u624B\u80CC\u5F8C \u624B\u642D\u8170\u80CC \u6276\u8170 \u8EAB\u524D\u4EA4\u624B",
+    "\u524D\u81C2\u64E6\u984D \u624B\u62B9\u7709\u6C57 \u6574\u7406\u7403\u8932 \u62C9\u7403\u8863\u4E0B\u64FA \u62C9\u8863\u900F\u6C23 \u6574\u7406\u8863\u89D2 \u62B9\u9F3B\u5C16 \u6D3B\u52D5\u80A9\u8180 \u7529\u624B\u653E\u9B06 \u64E6\u624B\u638C"
+  ].map((s) => s.split(" "));
+  var positive = "joy proud fierce roar grin tease smile wink smirk relief nod cool awe wow resolve laugh beam content tongueWink shout chinUp soft surprise".split(" ");
+  var tense = "disbelief doubt frust angry protest stern glare grit shock fierce tsk worry sideEye resolve wince sneer mutter sigh press ouch huh grimace holdIn".split(" ");
+  var quiet = "think cool sideEye calm focus inhale exhale soft nod tired press browUp hmm blink2 aim bite stern squint sniff resolve relief suspect puff".split(" ");
+  var cardsByActor = profiles.map(() => new Array(contexts.length * 10));
+  var contextIndex = new Map(contexts.map((c, i2) => [c.key, i2]));
+  function cardFor(p, i2, j) {
+    const list = cardsByActor[p.actor], slot = 10 * i2 + j;
+    if (list[slot]) return list[slot];
+    const group = contexts[i2], clip = group.clips[j], face = group.faces[j];
+    const moods = i2 < 3 ? positive : i2 >= 4 && i2 <= 6 ? tense : quiet;
+    const at = (p.actor + 7 * j + 3 * i2) % 20, skip = moods.indexOf(face);
+    const accent = moods[skip >= 0 && skip <= at ? at + 1 : at];
+    const { id, nature, favorite, fire, poise, empathy, actor, style } = p;
+    return list[slot] = Object.freeze({
+      id,
+      nature,
+      favorite,
+      fire,
+      poise,
+      empathy,
+      actor,
+      style,
+      slot,
+      context: group.key,
+      label: group.label,
+      title: titles[i2][j],
+      clip,
+      face,
+      accent
+    });
+  }
+  function book(id) {
+    const p = profileOf(id);
+    if (!p) return [];
+    const list = cardsByActor[p.actor];
+    if (!Object.isFrozen(list)) {
+      for (let i2 = 0; i2 < contexts.length; i2++) for (let j = 0; j < 10; j++) cardFor(p, i2, j);
+      Object.freeze(list);
+    }
+    return list;
+  }
+  var responseCards = (p) => book(p.team * 100 + p.num);
+  var Responses = class {
+    constructor(id) {
+      this.profile = profileOf(id);
+      this.used = new Uint16Array(contexts.length);
+      this.last = new Int16Array(contexts.length);
+      this.reset();
+    }
+    reset() {
+      this.used.fill(0);
+      this.last.fill(-1);
+      this.pending = null;
+      this.signatureNext = false;
+      this.heat = 0;
+      this.lastFoul = -1e5;
+      this.other = -1;
+      this.disputeUntil = -1;
+      this.lastCue = -1e5;
+      this.wipeLeft = this.wipeRight = 0;
+    }
+    cool(dt) {
+      if (this.heat > 0) this.heat = Math.max(0, this.heat - dt * (8e-3 + 0.015 * (this.profile?.poise ?? 0.5)));
+      if (!this.wipeLeft && !this.wipeRight) return;
+      this.wipeLeft = Math.max(0, this.wipeLeft - dt * 0.091);
+      this.wipeRight = Math.max(0, this.wipeRight - dt * 0.091);
+    }
+    contact(other, now2, severity) {
+      const p = this.profile;
+      if (!p) return false;
+      const repeat = other === this.other && now2 - this.lastFoul < 48;
+      this.heat = Math.min(1, this.heat + 0.21 + 0.29 * p.fire + 0.24 * severity + (repeat ? 0.24 : 0));
+      this.other = other;
+      this.lastFoul = now2;
+      return this.heat + 0.24 * p.fire - 0.16 * p.poise > 0.88 && now2 >= this.disputeUntil;
+    }
+    choose(context, allowed) {
+      const p = this.profile, k = contextIndex.get(context);
+      if (!p || k === void 0) return;
+      let set = allowed ? 0 : 1023;
+      if (allowed) {
+        for (let i2 = 0; i2 < 10; i2++) if (allowed(cardFor(p, k, i2))) set |= 1 << i2;
+      }
+      if (!set) return;
+      if (!(set & ~this.used[k])) this.used[k] &= ~set;
+      let choices = set & ~this.used[k];
+      if (this.last[k] >= 0 && choices & choices - 1) choices &= ~(1 << this.last[k]);
+      const fav = contexts[k].clips.indexOf(p.favorite);
+      const first = fav >= 0 && choices & 1 << fav ? fav : (p.actor * 7 + k * 3 + Math.round(p.fire * 6) + Math.round(this.heat * 4)) % 10;
+      for (let i2 = 0; i2 < 10; i2++) {
+        const at = (first + i2 * (p.actor % 2 ? 3 : 7)) % 10;
+        if (choices & 1 << at) return cardFor(p, k, at);
+      }
+    }
+    played(card, now2) {
+      const k = Math.floor(card.slot / 10), j = card.slot % 10;
+      this.used[k] |= 1 << j;
+      this.last[k] = j;
+      this.lastCue = now2;
+      this.pending = null;
+    }
+    // Wiping uses the authored hand-contact interval, not the end of the clip.
+    wipe(clip, f, mir) {
+      if (clip !== "hSweat" && clip !== "hBrow") return;
+      const end2 = clip === "hSweat" ? 34 : 24;
+      if (f < 11 || f > end2 + 2) return;
+      const x2 = Math.min(1, (f - 11) / (end2 - 11));
+      const a = Math.min(1, x2 * 3.1), b = Math.min(1, Math.max(0, (x2 - 0.32) * 1.7));
+      this.wipeLeft = Math.max(this.wipeLeft, mir ? b : a);
+      this.wipeRight = Math.max(this.wipeRight, mir ? a : b);
+    }
+  };
+  var Rally = class {
+    constructor() {
+      this.reset();
+    }
+    reset() {
+      this.team = -1;
+      this.points = 0;
+      this.at = -1e5;
+      this.quarter = 0;
+      this.until = 0;
+      this.lastDispute = -1e5;
+      this.moment = null;
+    }
+    score(team, points, quarter, now2, match, shot) {
+      const after = match ? match.score[team] - match.score[1 - team] : Infinity;
+      const before = after - points;
+      const late = match && quarter >= 4 && match.clock <= match.qlen / 4;
+      const change = late && before <= 0 && after >= 0 ? after === 0 ? "\u8FFD\u5E73" : before < 0 ? "\u53CD\u8D85" : "\u53D6\u5F97\u9818\u5148" : "";
+      const close = shot && ["dunk", "layup", "tip", "hook"].includes(shot.kind);
+      const horn2 = shot?.buzzer && match?.pendingEnd && match.clock === 0 && shot.kind !== "ft";
+      const label = horn2 ? "\u58D3\u54E8" + (change || "\u547D\u4E2D") : change || (close ? { dunk: "\u704C\u7C43", layup: "\u4E0A\u7C43", tip: "\u88DC\u7C43", hook: "\u52FE\u5C04" }[shot.kind] : "");
+      this.moment = label ? { team, points, label, clutch: !!(change || horn2), until: now2 + (change || horn2 ? 2.15 : 1.1) } : null;
+      this.points = (team === this.team && quarter === this.quarter ? this.points : 0) + points;
+      this.team = team;
+      this.quarter = quarter;
+      this.at = now2;
+      this.until = now2 + (this.points >= 5 ? 4.3 : 0);
+      return this.level(team, now2);
+    }
+    level(team, now2) {
+      if (this.team !== team) return 0;
+      if (this.moment?.clutch && now2 < this.moment.until) return 1;
+      return Math.min(1, Math.max(0, (this.points - 2) / 7)) * Math.max(0, 1 - Math.max(0, now2 - this.at - 6) / 26);
+    }
+  };
+
   // src/match-feel.js
   var MatchFeel = class {
     constructor(id) {
       this.id = id;
+      this.responses = new Responses(id);
       this.cloth = new Float32Array(4);
       this.reset();
     }
     reset() {
       this.run = 0;
       this.cloth.fill(0);
+      this.responses.reset();
       this.confidence = this.mood = this.wear = this.wet = 0;
       this.age = 100;
       this.lastHabit = "";
@@ -59792,6 +61002,7 @@ void main(){
     tick(p, r, dt, phase, quarter, elapsed = dt) {
       const live = phase === "live", bench = p.onCourt === false;
       this.age += dt;
+      this.responses.cool(elapsed);
       if (this.age > 45) this.run = 0;
       const tired = 1 - (p.sta ?? 1);
       const activity = live && !bench ? clamp2(0.42 * r.effort + 0.55 * tired + 0.09 * Math.max(0, quarter - 1)) : 0;
@@ -59856,10 +61067,10 @@ void main(){
         this.stepped = true;
       }
       const slide2 = sign2 * (0.063 * this.travel - 0.038 * this.rock * (1 - smooth(0.21, 0.39, t9)));
-      const reach = 0.043 * this.travel + (ok ? Math.max(0, bounce2) * 0.026 : 0);
+      const reach2 = 0.043 * this.travel + (ok ? Math.max(0, bounce2) * 0.026 : 0);
       const s = Math.sin(a.root.yaw), c = Math.cos(a.root.yaw);
-      a.b.root[0] += k * (c * slide2 + s * reach);
-      a.b.root[2] += k * (-s * slide2 + c * reach);
+      a.b.root[0] += k * (c * slide2 + s * reach2);
+      a.b.root[2] += k * (-s * slide2 + c * reach2);
       a.b.root[1] -= k * this.drop;
     }
   };
@@ -59899,6 +61110,8 @@ void main(){
     }
     reset() {
       this.vx = this.vz = 0;
+      this.catchAge = -1;
+      this.catchX = this.catchZ = this.catchStrength = this.receive = 0;
       this.feel.reset();
       this.settle = this.pairReady = false;
       this.time = this.effort = this.load = this.press = this.release = this.focus = 0;
@@ -59909,7 +61122,7 @@ void main(){
       this.mode = null;
       this.age = this.accent = 0;
       this.intent = this.ready = this.relax = this.impact = this.impactSide = 0;
-      this.stance = null;
+      this.stance = this.board = null;
       this.freePose = this.seated = false;
       this.clearPlay();
     }
@@ -59932,13 +61145,66 @@ void main(){
       if (!this.playLife) return;
       const t9 = this.playTime += dt, span = this.playLife;
       if (t9 < 0) return;
-      const start = smooth(0, 0.085, t9) * (1 - smooth(0.1, 0.41, t9));
+      const start2 = smooth(0, 0.085, t9) * (1 - smooth(0.1, 0.41, t9));
       const hold = smooth(0.045, 0.23, t9) * (1 - smooth(0.34 * span, span, t9));
       const k = 1 - Math.exp(-dt * 20);
-      this.surprise += (start * this.startle - this.surprise) * k;
+      this.surprise += (start2 * this.startle - this.surprise) * k;
       this.joy += (hold * Math.max(0, this.valence) - this.joy) * k;
       this.regret += (hold * Math.max(0, -this.valence) - this.regret) * k;
       if (t9 > span + 0.28) this.clearPlay();
+    }
+    // Wait for the rebound with the elbows below the shoulders. Use only
+    // visible flight and actual spacing, never the predetermined outcome.
+    // This is the last arm priority, below a grab, tip, loose ball or screen.
+    prepareRebound(p, ball3, range2, s, c, dt) {
+      const A = p.A, an = A.an;
+      if (range2 >= 3.8 || p.onCourt === false || p.fallen || p.cel || p.pairing || p.post || p.follow || A.bl.on || A.rim || A.fold || A.seat || an.act || an.ov || an.pin || an.air || an.fall || an.over || an.bq || ball3.shot.kind === "dunk") return null;
+      const r = this.board ?? (this.board = { targets: [{ n: [0, 0.25, 0] }, { n: [0, 0.25, 0] }] });
+      const shot = ball3.shot;
+      if (r.shot !== shot || an.fresh || this.time - r.time > 0.13) {
+        r.shot = shot;
+        r.side = r.box = r.brace = r.rise = r.age = 0;
+      }
+      r.time = this.time;
+      r.age += dt;
+      const P = A.body.P, k = A.k;
+      const dx = ball3.pos.x - p.pos.x, dz = ball3.pos.z - p.pos.z;
+      const near = 1 - smooth(1.35, 4.45, Math.sqrt(dx * dx + dz * dz));
+      const downhill = smooth(0.25, 3.1, -ball3.vel.y);
+      const high = smooth(1.35, 2.22, ball3.pos.y);
+      const lift = near * downhill * high;
+      let contact = 0, shoulder = 0;
+      const man = p.boxing;
+      if (man && !(man.beatBoxT > 0) && !man.fallen && !(man.jy > 0.08)) {
+        const x2 = man.pos.x - p.pos.x, z = man.pos.z - p.pos.z;
+        contact = (1 - smooth(0.42, 1.17, x2 * x2 + z * z)) * smooth(0.04, 0.44, -x2 * s - z * c);
+        shoulder = clamp2((x2 * c - z * s) * 2.5, -1, 1);
+      }
+      const side = clamp2((dx * c - dz * s) * 0.82, -1, 1);
+      const follow = 1 - Math.exp(-dt * 14);
+      r.side += (side * near + this.side * 0.16 * (1 - near) - r.side) * follow;
+      r.box += (contact * (1 - 0.75 * lift) - r.box) * follow;
+      r.brace += (r.box * shoulder - r.brace) * follow;
+      r.rise += (lift - r.rise) * follow;
+      const inside = 1 - smooth(2.5, 3.8, range2);
+      const read2 = smooth(0.015 + this.notice * 0.33, 0.16 + this.notice * 0.47, r.age);
+      const load = read2 * inside * (1 - 0.72 * this.impact);
+      r.weight = load;
+      for (let h = 0; h < 2; h++) {
+        const sign2 = h ? -1 : 1, i2 = 3 * (h ? B.RArm : B.LArm), target = r.targets[h];
+        const lead2 = sign2 * r.side;
+        const span = (0.105 + 0.048 * r.box + 0.034 * lead2) * k * sign2;
+        const reach2 = (0.284 - 0.066 * r.box + 0.082 * r.rise + 0.031 * lead2) * k;
+        const height = (-0.187 + 0.067 * this.flair - 0.081 * r.box + 0.404 * r.rise + 0.092 * lead2) * k;
+        target.x = P[i2] + c * span + s * reach2;
+        target.z = P[i2 + 2] - s * span + c * reach2;
+        target.y = P[i2 + 1] + height;
+        target.w = load * (0.59 + 0.17 * r.rise + 0.065 * lead2 + 0.073 * r.box);
+        target.hl = 0.076 - 0.043 * r.rise;
+        target.n[0] = s * 0.9 - c * sign2 * 0.35;
+        target.n[2] = c * 0.9 + s * sign2 * 0.35;
+      }
+      return r.targets;
     }
     step(p, dt, phase, ball3, assignment, quarter = 1) {
       const A = p.A, an = A.an;
@@ -59998,7 +61264,32 @@ void main(){
       const receiving = ball3.state === "pass" && ball3.pass?.to === p;
       const chase = ball3.state === "shot" || ball3.state === "loose";
       const offBall2 = live && !A.bl.on && p.onCourt !== false && !p.fallen;
-      const active = offBall2 ? receiving ? 1 : chase ? 0.83 : p.guard ? 0.72 : p.cutting ? 0.66 : assignment ? 0.51 : 0.26 : 0;
+      if (offBall2 && receiving && ball3.vel && !ball3.pass.lob && !ball3.pass.hand) {
+        this.catchX = ball3.vel.x - vx;
+        this.catchZ = ball3.vel.z - vz;
+        this.catchAge = this.receive = 0;
+      } else if (this.catchAge >= 0) {
+        if (!live || ball3.state !== "held" || ball3.holder !== p || p.onCourt === false || p.fallen || p.post || act2 && act2 !== "shoot" || lettingGo || an.air || an.pin) {
+          this.catchAge = -1;
+          this.receive = 0;
+        } else {
+          if (this.catchAge === 0) {
+            const v = Math.sqrt(this.catchX * this.catchX + this.catchZ * this.catchZ);
+            this.catchStrength = smooth(2, 15, v);
+            this.catchX /= Math.max(1, v);
+            this.catchZ /= Math.max(1, v);
+          }
+          const age = this.catchAge += dt;
+          this.receive = this.catchStrength * smooth(0, 0.085, age) * (1 - smooth(0.105, 0.3, age));
+          if (age >= 0.3) this.catchAge = -1;
+        }
+      }
+      let pursuit = 0.83;
+      if (chase && offBall2 && ball3.pos) {
+        const x2 = ball3.pos.x - p.pos.x, z = ball3.pos.z - p.pos.z;
+        pursuit -= 0.51 * smooth(7, 42, x2 * x2 + z * z);
+      }
+      const active = offBall2 ? receiving ? 1 : chase ? pursuit : p.guard ? 0.72 : p.cutting ? 0.66 : assignment ? 0.51 : 0.26 : 0;
       this.ready += (active - this.ready) * (active > this.ready ? fast : soft2);
       const attention = Math.max(active, this.press, this.focus * 0.87, this.dip * 0.7, this.impact);
       this.intent += (attention - this.intent) * (attention > this.intent ? fast : soft2);
@@ -60007,19 +61298,19 @@ void main(){
       this.freePose = !(A.bl.on || A.rim || A.fold || A.fw > 0.02 || A.hook?.[0] || A.hook?.[1] || A.reach?.[0] || A.reach?.[1] || A.rw?.[0] > 0.05 || A.rw?.[1] > 0.05 || A.hd || p.dunk || p.unhook || p.post || p.follow || p.cel && !ambient || p.fallen || p.pairing || act2 || an.act && (!an.act.amb || an.act.c?.b != null) || an.pin || an.fall || an.airH > 0.02 || an.bq || receiving);
       this.pairReady = !!p.pairing?.bump && p.pairing.st === 2 && !live;
       this.settle = (phase === "dead" || phase === "over" || phase === "break" || phase === "timeout" || phase === "practice") && !receiving && !A.bl.on && !A.rim && !A.fold && !p.fallen && !p.pairing && !p.screening && !p.dunk && !p.follow && !p.post && !act2 && !A.reach?.[0] && !A.reach?.[1] && !A.near?.length;
-      const quiet = this.freePose && (intro || phase === "dead" || phase === "timeout" || phase === "break" || phase === "over" || this.seated);
-      this.relax += ((quiet ? 1 - smooth(0.12, 1.5, speed) : 0) - this.relax) * (quiet ? soft2 : fast);
+      const quiet2 = this.freePose && (intro || phase === "dead" || phase === "timeout" || phase === "break" || phase === "over" || this.seated);
+      this.relax += ((quiet2 ? 1 - smooth(0.12, 1.5, speed) : 0) - this.relax) * (quiet2 ? soft2 : fast);
       const gaze = A.look;
-      let turn = 0;
+      let turn2 = 0;
       if (gaze && !act2 && !p.post && !p.cel) {
         const h = ball3.holder;
         if (phase === "live" && h && h !== p && !p.chat && !p.lookQ && !p.pairing && !h.action) {
           const point2 = this.target;
           const watch = assignment && assignment !== h && !p.guard;
-          const scan = watch ? smooth(0.69, 0.96, Math.sin(this.time * 2.48 + this.phase)) : 0;
-          point2.x = h.pos.x + 0.31 * (gaze.x - h.pos.x) + scan * (watch ? assignment.pos.x - h.pos.x : 0);
-          point2.z = h.pos.z + 0.31 * (gaze.z - h.pos.z) + scan * (watch ? assignment.pos.z - h.pos.z : 0);
-          point2.y = 1.37 + (gaze.y - 1.1) * 0.14 + scan * 0.14;
+          const scan2 = watch ? smooth(0.69, 0.96, Math.sin(this.time * 2.48 + this.phase)) : 0;
+          point2.x = h.pos.x + 0.31 * (gaze.x - h.pos.x) + scan2 * (watch ? assignment.pos.x - h.pos.x : 0);
+          point2.z = h.pos.z + 0.31 * (gaze.z - h.pos.z) + scan2 * (watch ? assignment.pos.z - h.pos.z : 0);
+          point2.y = 1.37 + (gaze.y - 1.1) * 0.14 + scan2 * 0.14;
           A.look = point2;
         }
         const mate = this.acknowledge;
@@ -60050,10 +61341,10 @@ void main(){
         const x2 = A.look.x - p.pos.x, z = A.look.z - p.pos.z;
         if (x2 * x2 + z * z > 0.09) {
           const d = wrap(Math.atan2(x2, z) - an.root.yaw);
-          turn = clamp2(d, -1, 1) * (1 - smooth(1.9, 2.85, Math.abs(d)));
+          turn2 = clamp2(d, -1, 1) * (1 - smooth(1.9, 2.85, Math.abs(d)));
         }
       }
-      this.turn += (turn - this.turn) * soft2;
+      this.turn += (turn2 - this.turn) * soft2;
       const free = !A.bl.on && !p.dunk && !A.rim && !act2 && !p.follow && !p.post && !A.seat;
       const relaxed2 = free ? 1 - 0.62 * smooth(0.5, 4, speed) : 0;
       this.lean += (relaxed2 - this.lean) * fast;
@@ -60061,26 +61352,34 @@ void main(){
       this.raise += ((this.inhale * (0.022 + 0.019 * this.load) + 0.036 * this.dip) * this.lean - this.raise) * soft2;
       this.sway = this.lean * (0.026 * Math.sin(this.breath * 0.72 + this.phase) + 0.025 * this.turn);
       this.nod = 0.057 * (this.lag - this.dip) + 0.012 * this.inhale * this.lean;
+      const b = this.board;
+      if (b && b.weight) {
+        if (!offBall2 || !chase || act2 || b.shot !== ball3.shot || A.reach?.[0] !== b.targets[0] || A.reach[1] !== b.targets[1]) {
+          b.shot = null;
+          b.weight = act2 || A.bl.on || an.pin || an.fall || A.reach?.[0] || A.reach?.[1] || an.fresh ? 0 : b.weight * (1 - fast);
+          if (b.weight < 1e-3) b.weight = 0;
+        }
+      }
       if (intro) this.nod += 0.062 * (this.accent - smooth(0.37, 0.64, t9) * (1 - smooth(0.68, 0.99, t9)));
     }
   };
   function reactToPlay(roster2, kind, player, info) {
-    const goal = kind === "score", end = kind === "end", ft = kind === "ft";
-    const team = end ? info.win : info.team ?? player?.team;
+    const goal = kind === "score", end2 = kind === "end", ft = kind === "ft";
+    const team = end2 ? info.win : info.team ?? player?.team;
     if (team == null) return;
-    const big = end || info.big;
+    const big = end2 || info.big;
     for (const squad of roster2) for (const p of squad) {
       const r = p.A?.an?.reaction;
       if (!r || p.hidden) continue;
       const mine = p === player, same = p.team === team, bench = !p.onCourt;
       const wait = mine ? 0.014 : r.notice + (bench ? 0.115 : 0);
       r.feel.play(kind, mine, goal && p === info.asst, p === info.on, info.made);
-      if (goal || end || ft && info.made) {
+      if (goal || end2 || ft && info.made) {
         const assist = p === info.asst;
         const gain = (ft ? 0.62 : big ? 1 : 0.87) * (0.76 + 0.24 * r.flair);
-        const value = same ? mine || end ? 1 : assist ? 0.88 : bench ? 0.8 : 0.62 : end ? -0.94 : bench ? -0.32 : -0.51;
+        const value = same ? mine || end2 ? 1 : assist ? 0.88 : bench ? 0.8 : 0.62 : end2 ? -0.94 : bench ? -0.32 : -0.51;
         const partner = goal && same ? mine ? info.asst : player : null;
-        r.react(value * gain, (big ? 0.85 : 0.43) * gain, wait, ft ? 0.87 : end ? 2.5 : big ? 1.76 : 1.28, partner);
+        r.react(value * gain, (big ? 0.85 : 0.43) * gain, wait, ft ? 0.87 : end2 ? 2.5 : big ? 1.76 : 1.28, partner);
       } else if (kind === "miss" || ft) {
         if (mine) r.react(-0.92, 0.39, 0.045, 1.28);
         else if (same && bench) r.react(-0.42, 0.22, wait, 0.89);
@@ -60107,8 +61406,8 @@ void main(){
       if (!q2.A || q2.fallen || q2.action === "dive") continue;
       const t9 = ((q2.pos.x - x2) * ux + (q2.pos.z - z) * uz) / d;
       if (t9 < 0.06 || t9 > 0.94) continue;
-      const lead = Math.min(0.36, d * t9 / 12);
-      const side = (q2.pos.x + q2.vel.x * lead - x2) * uz - (q2.pos.z + q2.vel.z * lead - z) * ux;
+      const lead2 = Math.min(0.36, d * t9 / 12);
+      const side = (q2.pos.x + q2.vel.x * lead2 - x2) * uz - (q2.pos.z + q2.vel.z * lead2 - z) * ux;
       cover2 = Math.max(cover2, 1 - Math.abs(side) / 1.03);
       const P = q2.A.body.P;
       for (const hand of [27, 39]) {
@@ -60119,14 +61418,14 @@ void main(){
         else low = Math.max(low, intercept);
       }
     }
-    const turn = Math.atan2(
+    const turn2 = Math.atan2(
       dx * Math.cos(p.facing) - dz * Math.sin(p.facing),
       dx * Math.sin(p.facing) + dz * Math.cos(p.facing)
     );
-    return { d, turn, cover: cover2, high, low, run: Math.hypot(to.vel.x, to.vel.z) };
+    return { d, turn: turn2, cover: cover2, high, low, run: Math.hypot(to.vel.x, to.vel.z) };
   }
   function passStyle(lane, post, handoff) {
-    const { d, turn, cover: cover2, high, low, run } = lane, side = Math.abs(turn);
+    const { d, turn: turn2, cover: cover2, high, low, run } = lane, side = Math.abs(turn2);
     if (handoff) return "passH";
     if (d > 11) return "outlet";
     if (d > 3.1 && (cover2 > 0.48 || low > 0.66) && high < 0.4 && low > 0.24) return "high";
@@ -60488,7 +61787,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     } else if (k === "catch") BSH.pw = bl.pw = 0;
     else if (k === "bounce") {
       BSH.pw = Math.max(BSH.pw, dribPower(p));
-      sfx.dribble((p === ctrl ? 0.8 : 0.42) * (1 + 0.3 * BSH.pw));
+      sfx.dribble((p === ctrl ? 0.8 : 0.42) * (1 + 0.3 * BSH.pw), bl, camera);
       stage.dust && stage.dust(a);
       ballSquash(-(bl.vy || 0), BSH.pw, a, b);
     }
@@ -60639,12 +61938,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
   }
   var msg = (text) => say(text);
-  function fmtClock(t9) {
-    t9 = Math.max(0, t9);
-    if (t9 < 60) return t9.toFixed(1);
-    const m = Math.floor(t9 / 60), s = Math.floor(t9 % 60);
-    return m + ":" + String(s).padStart(2, "0");
-  }
   var QNAME = (q2) => q2 <= 4 ? ["\u7B2C\u4E00\u7BC0", "\u7B2C\u4E8C\u7BC0", "\u7B2C\u4E09\u7BC0", "\u7B2C\u56DB\u7BC0"][q2 - 1] : q2 === 5 ? "\u5EF6\u9577\u8CFD" : "\u5EF6\u9577\u8CFD " + (q2 - 4);
   var setTxt = (id, v) => {
     const e = $(id);
@@ -60676,16 +61969,58 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     return "\u80EF\u4E0B";
   }
+  function updateScoreMoment() {
+    const card = rally.moment, el = $("scoreMoment");
+    const waiting = S.pendingEnd && S.phase === "live" && ball2.state === "shot" && !ball2.missed;
+    const status = $("lastShot");
+    if (status.hidden === !!waiting) status.hidden = !waiting;
+    if (waiting || !card || S.gameT >= card.until || S.quarter !== rally.quarter || !["live", "dead", "inbound", "ft"].includes(S.phase)) {
+      if (!el.hidden) el.hidden = true;
+      return;
+    }
+    if (el._card !== card) {
+      el._card = card;
+      el.classList.toggle("clutch", card.clutch);
+      el.style.setProperty("--team", "var(--c" + card.team + ")");
+      setTxt("momentTeam", TEAM_INFO[card.team].name);
+      setTxt("momentPlayer", card.clutch && card.scorer || "");
+      setTxt("momentPlay", card.label);
+      setTxt("momentPoints", "+" + card.points);
+    }
+    if (el.hidden) el.hidden = false;
+    const left = card.until - S.gameT;
+    el.style.opacity = left < 0.26 ? smooth(0, 0.26, left) : 1;
+  }
   function updateHUD() {
+    updateScoreMoment();
     setTxt("s0", String(S.score[0]));
     setTxt("s1", String(S.score[1]));
     setTxt("qtr", S.quarter <= 4 ? ["1ST", "2ND", "3RD", "4TH"][S.quarter - 1] : "OT" + (S.quarter > 5 ? S.quarter - 4 : ""));
-    setTxt("clk", fmtClock(S.clock));
-    const scOff = S.clock < S.shotClock || ["tipoff", "break", "ft", "intro", "over", "title"].includes(S.phase);
-    setTxt("sc", scOff ? "" : String(Math.ceil(Math.max(0, S.shotClock))));
-    $("sc").className = !scOff && S.shotClock < 5 ? "warn" : "";
-    stage && stage.setClock(scOff ? null : S.shotClock, S.clock);
+    const live = S.phase === "live", game = S.mode === "game" || S.mode === "series";
+    const clock = fmtClock(S.clock), final = game && S.clock <= 5 && (live || S.phase === "dead" || S.phase === "inbound");
+    const timed = game && (live || S.phase === "inbound") && S.shotClock < S.clock;
+    const shotText = timed ? possessionClock(S.shotClock) : "";
+    const urgent = timed && S.shotClock <= 5;
+    const lamp = game && S.clock <= 0 ? 2 : timed && S.shotClock <= 0 ? 1 : 0;
+    setTxt("clk", clock);
+    setTxt("sc", shotText);
+    $("sc").classList.toggle("warn", urgent);
+    const board = $("board");
+    board.classList.toggle("period", final);
+    board.classList.toggle("expired", final && !S.clock);
+    board.classList.toggle("short", !final && urgent);
+    if (final || urgent) {
+      const n = final ? S.clock : S.shotClock;
+      const tick = Math.max(0, Math.ceil(n * 10));
+      if (board._tick !== tick) {
+        board._tick = tick;
+        board.style.setProperty("--remain", String(tick / 50));
+      }
+    }
+    if (stage) stage.setClock(shotText, clock, lamp);
     for (let t9 = 0; t9 < 2; t9++) {
+      const showRun = rally.team === t9 && rally.points >= 5 && S.gameT < rally.until && S.quarter === rally.quarter && (S.phase === "live" || S.phase === "inbound" || S.phase === "dead" || S.phase === "ft") && !["practice", "tutorial", "three", "dunk"].includes(S.mode);
+      setTxt("run" + t9, showRun ? rally.points + "\u20130" : "");
       setTxt("f" + t9, "\u72AF\u898F " + Math.min(S.teamFouls[t9], 9));
       $("bn" + t9).style.visibility = S.teamFouls[1 - t9] >= 5 ? "visible" : "hidden";
       setTxt("to" + t9, "\u25CF".repeat(S.timeouts[t9]) + "\u25CB".repeat(7 - S.timeouts[t9]));
@@ -60986,6 +62321,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     VTXT[k + "." + i2] = x2;
     return k + "." + i2;
   });
+  VVAR.in3Contact = VVAR.in3.filter((id) => !VTXT[id].includes("\u7A7A\u5FC3"));
   var TALKS = {};
   for (const [id, ctx2, ts] of TD.D) (TALKS[ctx2] = TALKS[ctx2] || []).push({ id, ctx: ctx2, t: ts.map(([v, ov, x2], i2) => {
     const k = `T${id}.${i2}`;
@@ -61459,7 +62795,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       pr = 0.65;
       x2 = "wow";
     } else if (pts === 3) {
-      L = far ? ["deep", "in3:p", "in3b:p"] : ["in3:p", "in3b:p", "in3"];
+      L = far ? ["deep", "in3:p", "in3b:p"] : ["in3:p", "in3b:p", sh?.finish === "clean" ? "in3" : "in3Contact"];
       ctx2 = "a3";
       side = far ? ["cwow:p"] : ["k3", "cgo:p", "dsm:p"];
       pr = 0.55;
@@ -61672,11 +63008,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       cast(["e" + Math.min(q2, 4)], { pri: 7, ttl: 3, yell: q2 >= 4 ? "wow" : null, then: [() => talk(q2 === 1 ? "q1" : q2 === 2 ? "half" : q2 === 3 ? "q3" : "ot", { pri: 6, ok: in_, wait: 0.4, gap: 60 })] });
       return;
     }
-    const m = Math.abs(S.score[0] - S.score[1]), mvp = S.mvp, end = () => talk(q2 > 4 ? "eot" : m <= 8 ? "eclose" : "ebig", { pri: 6, ok: in_, wait: 0.5, gap: 60 });
+    const m = Math.abs(S.score[0] - S.score[1]), mvp = S.mvp, end2 = () => talk(q2 > 4 ? "eot" : m <= 8 ? "eclose" : "ebig", { pri: 6, ok: in_, wait: 0.5, gap: 60 });
     cast(["win_t"], { team: w, pri: 7, ttl: 3, yell: "wow", ypr: 1, then: [[["grats_t"], { team: w, pri: 6, ttl: 3, then: [() => {
       if (!(mvp && PID[mvp.name] != null && cast(["mvp:p"], { p: mvp, pri: 6, ttl: 2, then: [() => {
-        if (!talk("mvp", { pri: 6, ok: in_, then: end, gap: 60 })) end();
-      }] }))) end();
+        if (!talk("mvp", { pri: 6, ok: in_, then: end2, gap: 60 })) end2();
+      }] }))) end2();
     }] }]] });
   }
   var downed = (p) => !!p && (p.action === "fall" || p.action === "getup" || p.fallen || p.action === "dive");
@@ -61767,18 +63103,20 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const changed = p.team !== S.poss, wasShot = ball2.state === "shot" || ball2.missed, passer = ball2.pass ? ball2.pass.from : null;
     if (wasShot && how === "rebound" && p.team === 1 && ball2.lastTeam === 0 && S.phase === "live") sfx.groan();
     if (wasShot && how === "rebound" && S.phase === "live") {
+      sfx.rebound(p.pos, camera, p.team === ball2.lastTeam);
       if (p.team === ball2.lastTeam) {
         S.stats[p.team].oreb = (S.stats[p.team].oreb || 0) + 1;
         pbpRebound(p, true);
       } else pbpRebound(p, false);
     }
+    if (S.phase === "live") sfx.receive(ball2, p, camera, how, p === ctrl);
+    else if (how !== "loose") sfx.catch(how === "pass" ? p === ctrl ? 0.9 : 0.55 : 1.2);
     ball2.state = "held";
     ball2.holder = p;
     ball2.shot = null;
     ball2.pass = null;
     ball2.lastTeam = p.team;
     ball2.vel.set(0, 0, 0);
-    if (how !== "loose") sfx.catch(how === "pass" ? p === ctrl ? 0.9 : 0.55 : 1.2);
     p.holdT = 0;
     p.decT = rand(0.15, 0.35);
     p.drib = false;
@@ -61957,10 +63295,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const j = db.by[n] && db.by[n].j;
     return j ? { from: j.fr, az: j.az, rate: j.rt, gr: j.gr, fh: j.fh } : { ...JS[n], gr: GATHER[n] };
   };
-  function jumpShot(p, fade, turn, pullUp = false) {
+  function jumpShot(p, fade, turn2, pullUp = false) {
     const bx = basketX(p.team), d = distB(p), three = isThreeSpot(p.pos.x, p.pos.z, p.team), az = dirTo(p, bx, 0), v = speedOf(p), m = v > 0.4 ? wrap(Math.atan2(p.vel.x, p.vel.z) - az) : 0, mir = !!p.lefty, sg = mir ? -1 : 1;
     let clip, tag2;
-    if (turn) {
+    if (turn2) {
       clip = "gs4";
       tag2 = "t";
     } else if (fade) {
@@ -62305,7 +63643,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function closeShot(p, st) {
     p.floater = false;
-    const bx = basketX(p.team), s = S.attack[p.team], cd = nearestOpp(p)[1], reach = RIM_H + 0.17 - p.reach, dk = !st && p.forceStyle || p.canDunk && reach < 0.76 * p.jmp && p.sta > 0.3 && (isUser(p) ? inp.sprintHeld || p.role >= 3 : cd > 0.7 && Math.random() < (cd > 1.2 ? 0.26 : 0.08));
+    const bx = basketX(p.team), s = S.attack[p.team], cd = nearestOpp(p)[1], reach2 = RIM_H + 0.17 - p.reach, dk = !st && p.forceStyle || p.canDunk && reach2 < 0.76 * p.jmp && p.sta > 0.3 && (isUser(p) ? inp.sprintHeld || p.role >= 3 : cd > 0.7 && Math.random() < (cd > 1.2 ? 0.26 : 0.08));
     if (dk) return standDunk(p);
     if (p.drib) pickUp(p);
     p.shotKind = "layup";
@@ -62359,12 +63697,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const sn = Math.sin(an.root.yaw), cs = Math.cos(an.root.yaw);
     const x0 = bl.x - P[u], y0 = bl.y - P[u + 1], z0 = bl.z - P[u + 2];
     const side = x0 * cs - z0 * sn, front = x0 * sn + z0 * cs;
-    const start = [0, 1].map((h) => {
+    const start2 = [0, 1].map((h) => {
       const v = A.palm(h, [0, 0, 0]);
       const x2 = v[0] - bl.x, y = v[1] - bl.y, z = v[2] - bl.z, d = Math.max(1e-3, Math.hypot(x2, y, z));
       return { x: (x2 * cs - z * sn) / d, y: y / d, z: (x2 * sn + z * cs) / d, d };
     });
-    const source = Math.abs(start[0].d - start[1].d) > 0.03 ? +(start[1].d < start[0].d) : Math.abs(side) > 0.08 ? +(side < 0) : A.hand;
+    const source = Math.abs(start2[0].d - start2[1].d) > 0.03 ? +(start2[1].d < start2[0].d) : Math.abs(side) > 0.08 ? +(side < 0) : A.hand;
     const T9 = Math.min(0.54, left * 0.8), depth2 = smooth(0.19, 0.44, T9);
     const hand = T9 < 0.32 ? source : 1 - source;
     const sign2 = hand ? -1 : 1, sh = 3 * (hand ? B.RArm : B.LArm);
@@ -62397,9 +63735,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const v = clamp4((t9 - 0.49) / 0.51, 0, 1), up = v * v * (2.33 - 1.33 * v);
       const s = Math.sin(an.root.yaw), c = Math.cos(an.root.yaw);
       const lateral = lerp(side, sign2 * 0.148 * k, across);
-      const reach = lerp(front, 0.42 * k, smooth(0, 0.42, t9)) + 0.026 * k * Math.sin(t9 * Math.PI);
+      const reach2 = lerp(front, 0.42 * k, smooth(0, 0.42, t9)) + 0.026 * k * Math.sin(t9 * Math.PI);
       const pocket = lerp(y0 + lift * peak, bottom, down);
-      const dx = s * reach + c * lateral, dz = c * reach - s * lateral;
+      const dx = s * reach2 + c * lateral, dz = c * reach2 - s * lateral;
       const drive = 0.313 * k, rise = 0.604 * k;
       q2[0] = lerp(P[u] + dx, P[sh] + s * drive + c * sign2 * 0.078 * k, up);
       q2[1] = lerp(P[u + 1] + pocket, P[sh + 1] + rise, up);
@@ -62413,12 +63751,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
       if (t9 >= 1 && ball2.holder === p && !p.released) p.pathRel = true;
       for (let h = 0; h < 2; h++) {
-        const g = grips[h], a0 = start[h], finish = h === hand;
+        const g = grips[h], a0 = start2[h], finish = h === hand;
         const entry = smooth(0, 0.3, t9), roll = finish ? smooth(0.33, 0.87, t9) : 0;
-        const turn = finish && source === hand ? smooth(0, 0.62, t9) : roll;
-        const side2 = lerp(a0.x, (h ? -1 : 1) * (0.85 - 0.65 * turn), entry);
-        const under = lerp(a0.y, -0.43 - 0.49 * turn, entry);
-        const back = lerp(a0.z, -0.32 - 0.1 * turn, entry);
+        const turn2 = finish && source === hand ? smooth(0, 0.62, t9) : roll;
+        const side2 = lerp(a0.x, (h ? -1 : 1) * (0.85 - 0.65 * turn2), entry);
+        const under = lerp(a0.y, -0.43 - 0.49 * turn2, entry);
+        const back = lerp(a0.z, -0.32 - 0.1 * turn2, entry);
         const len5 = Math.max(1e-3, Math.hypot(side2, under, back));
         g.x = (c * side2 + s * back) / len5;
         g.y = under / len5;
@@ -62560,12 +63898,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (two2 && uu < 0.55) {
         const P = p.A.body.P;
         const shoulder = (P[22] + P[34]) * 0.5;
-        const lead = smooth(-0.8, 0.12, uu) * (1 - smooth(0.14, 0.55, uu));
-        q2[1] += lead * Math.max(0, shoulder + 0.39 * p.A.k - q2[1]);
+        const lead2 = smooth(-0.8, 0.12, uu) * (1 - smooth(0.14, 0.55, uu));
+        q2[1] += lead2 * Math.max(0, shoulder + 0.39 * p.A.k - q2[1]);
       }
       if (u < 0.64) out();
       const pull = smooth(0.41, 0.89, u), aim = lerp(go, 1, pull);
-      const turn = two2 ? dk.gripTurn || 0 : 0, co = Math.cos(turn), si = Math.sin(turn);
+      const turn2 = two2 ? dk.gripTurn || 0 : 0, co = Math.cos(turn2), si = Math.sin(turn2);
       const sideX = co * d0.x - si * d0.z, sideZ = si * d0.x + co * d0.z;
       q2[0] = lerp(q2[0], rim.x + sideX * off, aim);
       q2[2] = lerp(q2[2], sideZ * off, aim);
@@ -62684,8 +64022,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const fake = p.facing - side * 0.38;
       p.passDecoy = V32(p.pos.x + Math.sin(fake) * 5, 1.55, p.pos.z + Math.cos(fake) * 5);
     }
-    const turn = Math.abs(wrap(yaw() - p.facing));
-    if (speedOf(p) < 1.5 && turn < 2) {
+    const turn2 = Math.abs(wrap(yaw() - p.facing));
+    if (speedOf(p) < 1.5 && turn2 < 2) {
       const A = act(p, "pass", clip, { from, mir, key: "rel", tgt: { yaw: yaw() }, gain: 2.2, rate: Math.min(1.15, prt), on: (k) => {
         if (k === "rel") deliver();
       } });
@@ -62730,8 +64068,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const apex = Math.max(2.7, from.y + 0.45, catchY + 0.66);
       T9 = Math.sqrt(2 * (apex - from.y) / G) + Math.sqrt(2 * (apex - catchY) / G);
     }
-    const lead = kind === "lead" ? 1 : high ? 0.73 : 0.92;
-    const tgt = V32(to.pos.x + to.vel.x * T9 * lead, catchY, to.pos.z + to.vel.z * T9 * lead);
+    const lead2 = kind === "lead" ? 1 : high ? 0.73 : 0.92;
+    const tgt = V32(to.pos.x + to.vel.x * T9 * lead2, catchY, to.pos.z + to.vel.z * T9 * lead2);
     tgt.x = clamp4(tgt.x + Math.sin(to.facing) * 0.3, -HX + 0.6, HX - 0.6);
     tgt.z = clamp4(tgt.z + Math.cos(to.facing) * 0.3, -HZ + 0.6, HZ - 0.6);
     const v = tgt.clone().sub(from).divideScalar(T9);
@@ -62744,6 +64082,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     ball2.pos.copy(from);
     ball2.vel.copy(v);
     ball2.pass = { from: p, to, t: 0, T: T9, tried: /* @__PURE__ */ new Set(), kind, bounce: bounce2, tgt: tgt.clone() };
+    sfx.pass(from, v, camera);
     if (S.phase === "live" && S.fc && !isUser(p)) {
       if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3 && !S.screen[p.team] && !S.off?.[p.team] && !teams[p.team].some((q2) => q2 !== p && (q2.cutting > 0 || q2.oop))) {
         p.cutting = 1.5;
@@ -62777,6 +64116,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     ball2.pass = { from: p, to, t: 0, T: T9, tried: /* @__PURE__ */ new Set(), kind: "oop", lob: true, tgt: tgt.clone() };
     to.oop = { t: 0, T: T9, spot: V32(o.T.x, 0, o.T.z), dir: o.dir, o };
     p.noGrabT = 0.4;
+    sfx.pass(from, v, camera);
   }
   function oopJump(p) {
     const q2 = p.oop, o = q2.o, left = q2.T - q2.t;
@@ -63224,13 +64564,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       S.stats[h.team].tov++;
       h.st.tov++;
       pbpSteal(p);
-      sfx.steal();
       sfx.oh();
       if (p.team === 0) buzz(35);
       h.slowT = 0.4;
       h.noGrabT = 0.5;
       h.action = h.action === "pass" ? null : h.action;
       releaseBall(h, "loose");
+      sfx.poke(ball2.pos, camera);
       ball2.lastTeam = p.team;
       const side = V32(-dz / d, 0, dx / d).multiplyScalar(rand(-1.4, 1.4));
       ball2.vel.set(-dx / d * 2.2 + side.x, 1.2, -dz / d * 2.2 + side.z);
@@ -63560,11 +64900,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       S.stats[p.team].tov++;
       p.st.tov++;
       pbpSteal(g);
-      sfx.steal();
       if (p.A.an.act) p.A.an.endAct();
       p.action = null;
       p.mv = null;
       releaseBall(p, "loose");
+      sfx.poke(ball2.pos, camera);
       p.noGrabT = 0.6;
       ball2.lastTeam = g.team;
       ball2.vel.set((g.pos.x - p.pos.x) * 1.5, 0.6, (g.pos.z - p.pos.z) * 1.5);
@@ -63593,7 +64933,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     def.st.pf++;
     S.stats[def.team].pf++;
     def.dejT = 1.6;
-    faceEvent("foul", def, { on: off, ft: kind === "shoot" || kind !== "charge" && S.teamFouls[def.team] >= 4 });
+    faceEvent("foul", def, { kind, on: off, ft: kind === "shoot" || kind !== "charge" && S.teamFouls[def.team] >= 4 });
     refSignal(kind);
     coachReact(def.team, pick2(["cAngry", "aWide", "aBig", "gReplay", "gMadClap", "aSky", "dStop", "gDrop"]), 0.65);
     const offensive = kind === "charge";
@@ -64470,7 +65810,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     releaseBall(p, "shot");
     ball2.rimTouched = false;
     ball2.missed = false;
-    ball2.shot = { team: p.team, shooter: p, three, t: 0, tried: /* @__PURE__ */ new Set(), kind, make, cd, buzzer: S.clock < 1.2, glow: user && p.shotGrade === "perfect" };
+    ball2.shot = { team: p.team, shooter: p, three, t: 0, tried: /* @__PURE__ */ new Set(), kind, make, cd, lateRelease: S.clock < 1.2, buzzer: false, glow: user && p.shotGrade === "perfect" };
     for (const o of players) o.keyT = 0;
     p.noGrabT = 0.5;
     ball2.netV = kind === "dunk" ? 5 : 2.4;
@@ -64508,8 +65848,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         blk.st.blk++;
         if (ball2.shotRec) ball2.shotRec.res = "blk";
         pbpBlock(blk);
-        sfx.board(0.8);
-        sfx.oh();
+        sfx.block(blk.pos, camera);
         if (blk.team === 0) buzz(40);
         p.oopGo = false;
         S.shake = 0.3;
@@ -64517,15 +65856,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         pbpDunk(p, make, p.oopGo);
         p.oopGo = false;
         if (make) {
-          sfx.slam();
+          sfx.slam(1, ball2.pos, camera);
           sfx.cheer(1);
         } else {
-          sfx.rim(1);
-          sfx.board(0.8);
+          sfx.rim(1, ball2.pos, camera);
         }
         stage.cheer(make ? 1 : 0.3);
         rimFlex[bx > 0 ? 1 : 0] = 0.5;
-        S.slowmo = AUTO || !make ? 0 : 0.35;
+        S.slowmo = AUTO || !make || CIN.p === p ? 0 : 0.35;
         S.shake = 0.35;
         if (make) startHang(p);
       }
@@ -64545,15 +65883,17 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     hoopImpact(p, v, s, f, shot?.kind === "dunk" && !ball2.missed && v.y < -3);
     if (f.rimSpeed) {
       if (ball2.rimT <= 0) {
-        sfx.rim(clamp4(f.rimSpeed / 4, 0.2, 1));
+        sfx.rim(clamp4(f.rimSpeed / 4, 0.2, 1), p, camera);
         ball2.rimT = 0.12;
         rimFlex[s > 0 ? 1 : 0] = Math.max(rimFlex[s > 0 ? 1 : 0], 0.16);
+      } else if (ball2.rimT < 0.08 && f.rimSpeed > 0.35) {
+        sfx.rim(clamp4(f.rimSpeed / 4, 0.2, 1), p, camera, true);
       }
       ball2.rimTouched = true;
       if (live && !shot?.flight) ball2.missed = true;
     }
     if (f.boardSpeed && ball2.boardT <= 0) {
-      sfx.board(clamp4(f.boardSpeed / 5, 0.2, 1));
+      sfx.board(clamp4(f.boardSpeed / 5, 0.2, 1), p, camera);
       ball2.boardT = 0.12;
     }
     const dx = p.x - cx, near = dx * dx + p.z * p.z < RIM_R * RIM_R;
@@ -64600,7 +65940,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         }
       }
       if (vn < -2.2 && ball2.rimT < -0.2) {
-        sfx.bounce(clamp4(-vn / 14, 0.05, 0.3));
+        sfx.bounce(clamp4(-vn / 14, 0.05, 0.3), b, camera);
         ball2.rimT = 0;
       }
     }
@@ -64647,12 +65987,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
           ball2.shot.finish = shotFinish(flight);
           if (ball2.shotRec && ball2.shot.kind !== "ft") ball2.shotRec.finish = ball2.shot.finish;
         }
+        if (CIN.p && (S.phase === "live" || S.phase === "practice" && S.pr.counted !== ball2.shot || S.phase === "contestD" && S.cd.state === "air")) cineScored(ball2.shot, side);
         scored(side);
       }
       if (ball2.pos.y < BALL_R) {
         ball2.pos.y = BALL_R;
         if (ball2.vel.y < -0.6) {
-          sfx.bounce(clamp4(-ball2.vel.y / 6, 0.1, 0.8));
+          sfx.bounce(clamp4(-ball2.vel.y / 6, 0.1, 0.8), ball2.pos, camera);
           ballSquash(-ball2.vel.y, 0);
         }
         ball2.vel.y = -ball2.vel.y * 0.76;
@@ -64722,8 +66063,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
             q2.st.blk++;
             if (ball2.shotRec) ball2.shotRec.res = "blk";
             pbpBlock(q2);
-            sfx.board(0.8);
-            sfx.oh();
+            sfx.block(q2.pos, camera);
             if (q2.team === 0) buzz(40);
             break;
           }
@@ -64744,7 +66084,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
             S.stats[ps.from.team].tov++;
             ps.from.st.tov++;
             pbpSteal(q2, true);
-            sfx.steal();
             sfx.oh();
             giveBall(q2, "steal");
             return;
@@ -64867,7 +66206,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     refSignal("goal");
     const s = S.attack[sh.team];
     ball2.vel.set(-s * 1.5, -1, rand(-1, 1));
-    creditBasket(sh.team, sh.shooter, sh.three ? 3 : 2, s);
+    creditBasket(sh.team, sh.shooter, sh.three ? 3 : 2, s, false);
   }
   var netKind = (sh) => sh && sh.kind === "dunk" ? "dunk" : ball2.rimTouched ? "rim" : "clean";
   function scored(s) {
@@ -64881,27 +66220,27 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (S.phase === "practice") return practiceScored();
     if (S.phase !== "live" && S.phase !== "ft") return;
     const team = S.attack[0] === s ? 0 : 1, sh = ball2.shot;
+    sfx.swish(netKind(sh), ball2, camera);
     if (sh && sh.kind === "ft") {
       relaxAfterScore();
-      faceEvent("ft", sh.shooter, { made: true });
       S.score[team] += 1;
+      faceEvent("ft", sh.shooter, { made: true, team, shot: sh });
       S.stats[team].ftm++;
       sh.shooter.st.ftm++;
       sh.shooter.st.pts++;
       PB.shot = null;
       cast(["ftin"], { pri: 5, ttl: 1.6, pr: 0.85, ins: true });
-      sfx.swish(netKind(sh));
       sfx.cheer(team === 0 ? 0.5 : 0.15);
       if (S.phase === "ft") {
         S.ft.made = true;
         ball2.state = "dead";
-        showJumpGoal(s, 1, sh);
+        showGoal(s, 1, sh);
         return;
       }
       ball2.state = "dead";
       ball2.shot = null;
       S.phase = "dead";
-      showJumpGoal(s, 1, sh);
+      showGoal(s, 1, sh);
       S.timer = 1;
       S.poss = 1 - team;
       S.next = S.pendingEnd ? "end" : { team: 1 - team, kind: "baseline", x: s * (HX + 0.5), z: 1.9, live: true };
@@ -64947,10 +66286,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function emote(p, kind, delay = 0) {
     p.emo = { kind, t: -delay };
   }
-  function showJumpGoal(side, pts, shot = ball2.shot) {
+  function showGoal(side, pts, shot = ball2.shot) {
+    if (shot && shot.kind !== "jump" && shot.kind !== "layup" && shot.kind !== "hook" && shot.kind !== "ft") return;
     S.goal = { side, pts, finish: shot?.finish, phase: S.phase, age: 0 };
   }
-  function creditBasket(team, shooter, pts, s) {
+  function creditBasket(team, shooter, pts, s, crossed = true) {
     if (ball2.shotRec) ball2.shotRec.res = "in";
     let asst = null;
     const sh = ball2.shot;
@@ -64974,15 +66314,18 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     S.run[team] += pts;
     S.run[1 - team] = 0;
     if (team === 0) buzz(sh && sh.kind === "dunk" ? 60 : 25);
-    sfx.swish(netKind(sh));
     sfx.cheer(team === 0 ? pts === 3 ? 1 : 0.7 : 0.25);
     stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || sh && sh.kind === "dunk" || S.clutch ? 0.95 : 0.42));
     const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : "jump";
     pbpScore(team, shooter, pts, sh, andOne, asst);
     if (pts === 3) refSignal("goal3");
     else if (andOne) refSignal("goal");
-    const big = pts === 3 || andOne || k === "dunk" || sh && sh.buzzer;
-    celebrate(team, shooter, big, { three: pts === 3, asst });
+    const big = pts === 3 || andOne || k === "dunk" || sh && (sh.buzzer || sh.lateRelease);
+    celebrate(team, shooter, big, { three: pts === 3, asst, shot: sh });
+    hudT = 0;
+    const cue = arenaPlay(team, pts, sh, rally, rally.moment);
+    if (cue) stage.scoreRibbon(team, TEAM_INFO[team].name, cue);
+    if (rally.moment && shooter) rally.moment.scorer = shooter.name;
     if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) {
       S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three };
       S.lastReplay = S.gameT;
@@ -64995,7 +66338,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     S.phase = "dead";
     S.timer = S.highlight ? 1.7 : 0.75;
     S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
-    if (k === "jump") showJumpGoal(s, pts, sh);
+    if (crossed) showGoal(s, pts, sh);
     if (andOne) {
       S.next = { ft: true, shooter, n: 1 };
       S.pendingFT = null;
@@ -65165,8 +66508,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
           ctrl = to;
         }
       } else if (ib.t > 0.7) {
-        const rec = ib.receiver, open = nearestOpp(rec)[1];
-        if (open > 0.8 || ib.t > 2.2) ibPass(th, rec);
+        const rec = ib.receiver, open2 = nearestOpp(rec)[1];
+        if (open2 > 0.8 || ib.t > 2.2) ibPass(th, rec);
       }
     } else if (ib.step === "passed") {
       if (ball2.state === "held" && ball2.holder === th && !th.action && !th.queue && ib.t > 0.5) {
@@ -65542,6 +66885,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     c.A.hands = ["relax", "open"];
   }
   function startQuarter() {
+    stage.clearRibbon();
+    S.hornQuarter = 0;
+    rally.reset();
     placeTeams();
     S.teamFouls = [0, 0];
     S.pendingEnd = false;
@@ -65572,7 +66918,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     startInbound({ team, kind: "baseline", x: -S.attack[team] * (HX + 0.45), z: 1.9, cut: true });
   }
   function endQuarter() {
-    sfx.buzzer();
+    periodHorn(S, sfx);
     S.pendingEnd = false;
     S.pendingFT = null;
     S.phase = "break";
@@ -66404,9 +67750,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (S.trans && S.trans.team === p.team) {
       const ahead = (q22) => (basketX(p.team) - q22.pos.x) * s < (bx - p.pos.x) * s;
       const defAhead = opp(p).filter(ahead).length, mates = teams[p.team].filter((t9) => t9 !== p && ahead(t9));
-      const lead = mates.filter((t9) => nearestOpp(t9)[1] > 2 && distB(t9) < distB(p) - 3 && laneClear(p, t9)).sort((a, b) => distB(a) - distB(b))[0];
-      if (lead && Math.random() < 0.45) {
-        doPass(p, lead, 14);
+      const lead2 = mates.filter((t9) => nearestOpp(t9)[1] > 2 && distB(t9) < distB(p) - 3 && laneClear(p, t9)).sort((a, b) => distB(a) - distB(b))[0];
+      if (lead2 && Math.random() < 0.45) {
+        doPass(p, lead2, 14);
         return p.drive;
       }
       if (defAhead <= mates.length) {
@@ -67083,10 +68429,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       p.brT = -9;
       return w;
     }
-    const open = driveOutlet(p, h);
-    if (open) {
+    const open2 = driveOutlet(p, h);
+    if (open2) {
       p.brT = -9;
-      return open;
+      return open2;
     }
     const R = clamp4(distB(h) * 0.58, 1.7, 3.8), hx = h.pos.x + clamp4(h.vel.x * 0.45, -1.8, 1.8), hz = h.pos.z + clamp4(h.vel.z * 0.45, -1.8, 1.8), px2 = p.pos.x, pz2 = p.pos.z, cx = px2 - hx, cz = pz2 - hz, cur = hyp2(cx, cz), dx = w.x - hx, dz = w.z - hz, d = hyp2(dx, dz), bx = basketX(t9);
     {
@@ -67396,8 +68742,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (width < 3 || offset < -0.7 || offset > 3.2) return;
     const speed = hyp2(g.vx, g.vz);
     if (speed < 2.6 || g.vz * side <= 0 || g.tz != null && side * (g.tz - h.pos.z) < 2) return;
-    const lead = offset + 0.28 * (p.vel.z - h.vel.z) * side;
-    const need = smooth(3, 4.6, width) * smooth(-0.7, 0.1, offset) * smooth(3.15, 0.55, lead) * smooth(4.45, 2.7, hyp2(x2, z)) * smooth(6, 8.5, distB(h));
+    const lead2 = offset + 0.28 * (p.vel.z - h.vel.z) * side;
+    const need = smooth(3, 4.6, width) * smooth(-0.7, 0.1, offset) * smooth(3.15, 0.55, lead2) * smooth(4.45, 2.7, hyp2(x2, z)) * smooth(6, 8.5, distB(h));
     const extra = (speed * 0.86 - g.vz * side) * need;
     if (extra < 0.04) return;
     const vz = g.vz + side * extra;
@@ -67477,7 +68823,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const old = S.helpRot?.[team];
     if (d > 4.2 && !(d < 5 && (attack > 1.65 || h.holdT > 1.2)) && !(beaten2 && d < 7.5) && !(old?.handler === h && d < 4.75)) return null;
     let choice = null, best = Infinity;
-    const reach = clamp4(d - 1.9, 0.9, 1.7), spot = { x: bx - (bx - h.pos.x) / (d || 1) * reach, z: h.pos.z / (d || 1) * reach };
+    const reach2 = clamp4(d - 1.9, 0.9, 1.7), spot = { x: bx - (bx - h.pos.x) / (d || 1) * reach2, z: h.pos.z / (d || 1) * reach2 };
     for (const q2 of teams[team]) {
       if (q2 === primary || !solid(q2) || downed(q2) || isUser(q2)) continue;
       const man2 = manOf(q2);
@@ -67767,6 +69113,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const r = A.an.reaction, skin = A.body.mat.userData.u;
     skin.uSweat.value = r ? r.feel.wet : 0;
     skin.uSweatTime.value = r ? r.time + r.phase : 0;
+    const dry = r?.feel.responses;
+    skin.uBrowDry.value.set(dry?.wipeLeft ?? 0, dry?.wipeRight ?? 0);
     if (r) skin.uClothWet.value.fromArray(r.feel.cloth);
     else skin.uClothWet.value.set(0, 0, 0, 0);
   }
@@ -67778,6 +69126,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const opposite = 1 - p.team;
       const mark = S.phase === "live" && ball2.holder?.team === opposite && p.onCourt ? teams[opposite][dmapOf(p.team)?.[p.idx] ?? p.idx] : null;
       r.step(p, dt, S.phase, ball2, mark, S.quarter);
+      const c = p.cel;
+      if (c) {
+        const take = c.full ? A.an.act : A.an.ov;
+        if (take && take === c.O && !take.out) {
+          const clip = take.c?.n ?? take.name;
+          r.feel.responses.wipe(clip, (c.full ? A.an.f : take.f) - c.s, c.mir);
+        }
+      }
       syncSweat(A);
     }
     A.dunkPose = p.dunk;
@@ -67808,8 +69164,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     p.acc = lerp(p.acc || 0, hyp2(ax, az) / Math.max(dt, 1e-3), 0.25);
     if (p.sqT <= 0 && p.acc > 7.5 && p.jy < 0.02 && S.phase === "live") {
       p.sqT = rand(0.35, 0.9);
-      const d = hyp2(p.pos.x - ball2.pos.x, p.pos.z - ball2.pos.z);
-      if (Math.random() < 0.55) sfx.squeak(clamp4(1.1 - d * 0.09, 0.25, 1));
+      if (Math.random() < 0.55) sfx.shoeColour(p);
     }
   }
   function settle(mode) {
@@ -68136,12 +69491,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const P = A.body.P, u = B.Hips * 3, f = 0.2 * k;
       L = { x: P[u] + s * f + c * 0.05, y: P[u + 1] + 0.12 * k, z: P[u + 2] + c * f - s * 0.05, w: 1, hl: 0.06, n: [-s, 0, -c] };
       R = { x: P[u] + s * (f + 0.04) - c * 0.05, y: P[u + 1] + 0.2 * k, z: P[u + 2] + c * (f + 0.04) + s * 0.05, w: 1, hl: 0.06, n: [-s, 0, -c] };
-    } else if (S.phase === "live" && !p.action && p !== ctrlShooter() && (ball2.state === "shot" || ball2.state === "loose" && ball2.pos.y > 1.5) && ball2.shot && distB(p, ball2.shot.team) < 3.8) {
-      const P = A.body.P, w = 0.8;
-      for (const h of [0, 1]) {
-        const g = h ? -1 : 1, i2 = (h ? B.RArm : B.LArm) * 3, T9 = { x: P[i2] + (c * g * 0.13 + s * 0.3) * k, y: P[i2 + 1] + 0.16 * k, z: P[i2 + 2] + (-s * g * 0.13 + c * 0.3) * k, w, hl: 0.09, n: [s * 0.9 - c * g * 0.35, 0.25, c * 0.9 + s * g * 0.35] };
-        if (h) R = T9;
-        else L = T9;
+    } else if (S.phase === "live" && !p.action && ball2.shot && p !== ctrlShooter() && (ball2.state === "shot" || ball2.state === "loose" && ball2.pos.y > 1.5)) {
+      const prep = A.an.reaction?.prepareRebound(p, ball2, distB(p, ball2.shot.team), s, c, dt);
+      if (prep) {
+        L = prep[0];
+        R = prep[1];
       }
     }
     const meet = p.pairing;
@@ -68168,12 +69522,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const dx = other.pos.x - P[i2], dz = other.pos.z - P[i2 + 2], d = hyp2(dx, dz);
       const front = (s * dx + c * dz) / Math.max(0.01, d);
       if (d > 0.94 && front > 0.35) {
-        const length = 0.67 * k / d, turn = smooth(0.35, 0.72, front);
+        const length = 0.67 * k / d, turn2 = smooth(0.35, 0.72, front);
         const target = {
           x: P[i2] + dx * length,
           y: P[i2 + 1] - 0.11 * k,
           z: P[i2 + 2] + dz * length,
-          w: turn * A.an.ov.w * smooth(0, 0.25, p.lookQ.t),
+          w: turn2 * A.an.ov.w * smooth(0, 0.25, p.lookQ.t),
           hl: 0.065,
           n: [dx / d, -0.42, dz / d]
         };
@@ -68727,6 +70081,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       emotes(p, dt);
       stepActor(p, dt);
     }
+    if (!S.paused && !S.replay) sfx.courtFeet(players, dt, S.phase, camera, ball2.pos, ctrl);
     for (const p of players) {
       const o = p.boxing;
       if (!o || airborne(p)) continue;
@@ -68783,6 +70138,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (p.pairing) return;
     const e = p.emo;
     if (!e) return;
+    if ((e.kind === "sig" || e.kind === "fist" || e.kind === "clap") && (S.phase === "live" || ball2.holder === p || e.t > 0.95)) {
+      p.emo = null;
+      return;
+    }
     e.t += dt;
     if (e.t < 0 || p.A.an.ov || p.action || !p.A) return;
     p.emo = null;
@@ -69222,6 +70581,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         } else if (!on.k && (ball2.holder === p || ball2.state === "pass" && ball2.pass && ball2.pass.to === p || p.guard && ph === "live" && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 4 || ball2.state === "loose" && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 3.5 || p.boxing || p.screening)) an.ov.out = true;
         else if (on.k && (ball2.holder !== p || !p.drib || p.action || p.mv || nearestOpp(p)[1] < 1.5)) an.ov.out = true;
       }
+      if (responseStep(p, dt, free)) continue;
       const feel = an.reaction?.feel;
       if (feel?.apology) {
         const mate = feel.apology;
@@ -69279,6 +70639,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       p.blT = rand(0.8, 3.6);
       if (Math.random() < (ph === "inbound" ? 0.6 : 0.22)) continue;
       const tired = p.sta < 0.5 && Math.random() < 0.75 - p.sta * 0.8, q1 = S.quarter === 1 && ph === "tipoff";
+      if (!mv_ && idleResponse(p, free, tired)) continue;
       if (!mv_ && !tired && ph !== "inbound" && free > 1.8 && Math.random() < 0.34 && blTalk(p, dt)) continue;
       const own = habit(p, { T: free, move: mv_ || ph === "inbound" }, db, BLQ.hist, blh0(p), HAB[sigId(p)] || []);
       if (own && blDo(p, own, { move: mv_ || ph === "inbound" })) continue;
@@ -69303,6 +70664,171 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (S.poss === p.team) {
       if (S.fc && speedOf(p) < 2 && nearestOpp(p)[1] > 1.7 && Math.random() < 0.5) blDo(p, blPick(p, WL2("kOpen:2 gAsk:2 kRim gRotate dHail")), { move: 1 });
     } else if (Math.random() < 0.55) blDo(p, blPick(p, BLG.defend), { move: 1 });
+  }
+  var rally = new Rally();
+  var reactionsOf = (p) => p?.A?.an?.reaction?.feel?.responses;
+  function performResponse(p, card) {
+    const state = reactionsOf(p), an = p?.A?.an, c = db.by[card?.clip];
+    if (!state || !c || !card || card.id !== state.profile?.id || an.ov || p.action || p.A.bl.on || p.fallen || p.dunk || p.post || p.follow || p.pairing || p.A.rim || p.A.fold || p.face?.talk) return false;
+    const duration = (c.l - 1) / 30;
+    if (!p.face?.respond(card, duration, 4)) return false;
+    if (!gesture(p, card.clip, { mir: !!p.lefty, inT: 0.155, outT: 0.22 })) {
+      p.face.ev = null;
+      return false;
+    }
+    an.ov.lp = null;
+    an.ov.response = card;
+    state.played(card, S.gameT);
+    return true;
+  }
+  function cueResponse(p, key, delay, to = null, priority = 1, three = false) {
+    const r = reactionsOf(p);
+    if (!r?.profile || p.hidden || !p.onCourt || p.fallen) return;
+    if (r.pending?.until > S.gameT && r.pending.priority > priority) return;
+    r.pending = {
+      key,
+      to,
+      priority,
+      three,
+      start: S.gameT + delay,
+      until: S.gameT + (key === "stop" || key === "mistake" ? 4.1 : 2.45)
+    };
+  }
+  function onCourtEvent(k, p, o) {
+    if (["tutorial", "practice", "dunk", "three"].includes(S.mode)) return;
+    const t9 = o.team ?? p?.team;
+    if (t9 !== 0 && t9 !== 1) return;
+    const r = reactionsOf(p), now2 = S.gameT;
+    if (k === "score" || k === "ft" && o.made) {
+      for (const q2 of players) {
+        const state = reactionsOf(q2);
+        if (state) state.pending = null;
+      }
+      const strength = rally.score(t9, k === "ft" ? 1 : o.three ? 3 : 2, S.quarter, now2, S, o.shot);
+      if (strength > 0) sfx.runLift(strength * (t9 === 0 ? 1 : 0.68));
+      if (k === "score") cueResponse(p, "finish", 0.1, o.asst, 3, o.three);
+      if (o.asst) cueResponse(o.asst, "assist", 0.2, p, 2);
+      let lead2 = null, weight = -1;
+      if (strength > 0.29) for (const q2 of teams[t9]) {
+        const a = reactionsOf(q2)?.profile;
+        if (!a || q2 === p || q2 === o.asst || q2.hidden || q2.fallen) continue;
+        const w = 0.57 * a.empathy + 0.43 * a.fire + 0.24 * Math.sin(a.actor + rally.points);
+        if (w > weight) {
+          weight = w;
+          lead2 = q2;
+        }
+      }
+      if (lead2) cueResponse(lead2, "rally", 0.24 + 0.15 * (1 - strength), p, 2);
+      return;
+    }
+    if (k === "block" || k === "steal") {
+      cueResponse(p, "stop", 0.15);
+      cueResponse(o.on, "mistake", 0.28);
+    } else if (k === "miss" || k === "viol" || k === "ft") {
+      cueResponse(p, "mistake", 0.2);
+    } else if (k === "foul" && r) {
+      const q2 = o.on, other = reactionsOf(q2);
+      if (!other) return;
+      const hard = o.kind === "charge" || o.kind === "shoot" ? 1 : 0.44;
+      const by = r.contact(other.profile.id, now2, hard * 0.68);
+      const on = other.contact(r.profile.id, now2, hard);
+      const distance = Math.hypot(p.pos.x - q2.pos.x, p.pos.z - q2.pos.z);
+      const dispute = (by || on) && now2 - rally.lastDispute > 24 && distance < 3.6 && !p.fallen && !q2.fallen && p.onCourt && q2.onCourt;
+      cueResponse(p, "whistle", dispute ? 0.24 : 0.33, dispute ? q2 : null, 3);
+      cueResponse(q2, "contact", dispute ? 0.1 : 0.47, dispute ? p : null, 3);
+      if (dispute) {
+        rally.lastDispute = now2;
+        r.disputeUntil = other.disputeUntil = now2 + 40;
+        let helper = null, weight = 0;
+        const upset = on ? q2 : p;
+        for (const m of teams[upset.team]) {
+          if (m === upset || m.fallen || m.hidden) continue;
+          const a = reactionsOf(m)?.profile;
+          const d = Math.hypot(m.pos.x - upset.pos.x, m.pos.z - upset.pos.z);
+          if (!a || d > 4.5) continue;
+          const w = a.empathy + 0.42 * a.poise - 0.18 * d;
+          if (w > weight) {
+            weight = w;
+            helper = m;
+          }
+        }
+        if (helper) cueResponse(helper, "talk", 0.43, upset, 3);
+      }
+    }
+  }
+  function responseStep(p, dt, free) {
+    const an = p.A.an, r = reactionsOf(p);
+    if (!r?.profile || !an.ov?.response && !r.pending) return false;
+    if (S.phase === "live" && r.pending && r.pending.key !== "stop" && r.pending.key !== "mistake") {
+      r.pending = null;
+      if (!an.ov?.response) return false;
+    }
+    const live = S.phase === "live", ft = S.phase === "ft";
+    const hazard = p === ball2.holder || p.A.bl.on || p.action || p.fallen || p.follow || p.pairing || p.dunk || p.screening || p.post || p.boxing || p.chat || ball2.state === "pass" && ball2.pass?.to === p || ft && (S.ft?.shooter === p || S.ft?.stage === "flight") || S.phase === "inbound" && (S.ib?.thrower === p || S.ib?.receiver === p) || isUser(p) && inp.mag > 0.1;
+    if (an.ov?.response) {
+      if (live || hazard || S.phase === "tipoff") {
+        an.ov.out = true;
+        p.face?.releaseResponse?.();
+        if (p.lookQ?.response) p.lookQ = null;
+        return false;
+      }
+      if (p.lookQ && (p.lookQ.t -= dt) <= 0) p.lookQ = null;
+      return true;
+    }
+    const cue = r.pending;
+    if (!cue) return false;
+    if (S.gameT > cue.until || cue.to && (!cue.to.onCourt || cue.to.hidden)) {
+      r.pending = null;
+      return false;
+    }
+    if (live || hazard || p.cel || an.ov || an.act || S.gameT < cue.start || S.phase !== "dead" && S.phase !== "inbound" && !ft && S.phase !== "over" || free < 0.42 && S.phase !== "dead" && S.phase !== "inbound" || speedOf(p) > 3.7) return false;
+    if (cue.key === "finish" && p.emo?.kind === "sig" && r.signatureNext) {
+      r.signatureNext = false;
+      r.pending = null;
+      return false;
+    }
+    const card = r.choose(cue.key, (c) => {
+      if (c.clip === "gThree2") return cue.three;
+      if (c.clip === "gAnd1") return !!S.next?.ft || !!S.ft;
+      if (c.clip === "gMadClap" || c.clip === "aInsist" || c.clip === "aThrow") return !!cue.to || r.heat > 0.65;
+      return true;
+    });
+    if (!performResponse(p, card)) return false;
+    if (cue.key === "finish" && p.emo?.kind === "sig") r.signatureNext = true;
+    if (cue.key === "finish" || cue.key === "assist" || cue.key === "rally") p.emo = null;
+    if (cue.to && cue.to !== p) p.lookQ = { q: cue.to, t: 1.12, response: true };
+    if (p.blq) p.blq = p.blq.filter((e) => e.o.to || e.o.keep);
+    return true;
+  }
+  function idleResponse(p, free, tired) {
+    const r = reactionsOf(p);
+    if (!r?.profile || r.pending || S.gameT - r.lastCue < 4 || free < 1.55 || S.phase === "tipoff" || p.chat || p.lookQ || p.cel || p.A.an.act || p.A.bl.on || p.action) return false;
+    const m = p.A.an.reaction.feel;
+    if (Math.random() > 0.64) return false;
+    let mate = null;
+    if (!tired && free > 1.8 && Math.random() < 0.22 + 0.28 * r.profile.empathy) {
+      let best = 3.6;
+      for (const q2 of teams[p.team]) {
+        if (q2 === p || q2.hidden || blBusy(q2) || q2.chat || q2.lookQ || q2 === ball2.holder || blFree(q2) < 1.2) continue;
+        const d = hyp2(q2.pos.x - p.pos.x, q2.pos.z - p.pos.z);
+        if (d > 1 && d < best) {
+          best = d;
+          mate = q2;
+        }
+      }
+    }
+    const key = mate ? "talk" : tired || m.wear > 0.38 || m.wet > 0.48 ? "rest" : "pause";
+    const card = r.choose(key, (c) => !BLQ.hist.includes(c.clip));
+    if (!card || !performResponse(p, card)) return false;
+    if (mate) {
+      p.lookQ = { q: mate, t: 1.28, response: true };
+      mate.lookQ = { q: p, t: 1.08, response: true };
+    }
+    BLQ.hist.push(card.clip);
+    if (BLQ.hist.length > 22) BLQ.hist.shift();
+    m.lastHabit = card.clip;
+    m.habits++;
+    return true;
   }
   var resetKeyT = () => {
     for (const p of players) {
@@ -69692,6 +71218,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         p.react.t -= dt;
         if (p.react.t <= 0) {
           const n2 = p.react.n;
+          if (p.react.cheer) {
+            const r = reactionsOf(p), card = r?.choose("rally");
+            if (card && p.face?.respond(card, 1.4, 3)) r.played(card, S.gameT);
+          }
           p.react = null;
           seq(p, n2, { ...seatOpt(p, n2, c), hl: 0.16 });
         }
@@ -69710,7 +71240,21 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     });
   }
   function benchReact(team, big) {
-    for (const q2 of roster[team]) if (!q2.onCourt && q2.chair >= 0 && !q2.react && Math.random() < (big ? 0.85 : 0.3)) q2.react = { n: big ? pick2(["bUpA", "bUp3"]) : "bClap", t: rand(0.05, big ? 0.5 : 0.8) };
+    const level = rally.level(team, S.gameT);
+    for (const q2 of roster[team]) {
+      if (q2.onCourt || q2.hidden || q2.chair < 0 || q2.react) continue;
+      const r = reactionsOf(q2), a = r?.profile;
+      const normal = Math.random() < (big ? 0.85 : 0.3);
+      const rise = level > 0.25 && a && level + 0.48 * a.fire > 0.64;
+      if (!normal && !rise) continue;
+      const take = normal ? big ? pick2(["bUpA", "bUp3"]) : "bClap" : "bClap";
+      const delay = normal ? rand(0.05, big ? 0.5 : 0.8) : 0.28;
+      q2.react = {
+        n: rise ? a.fire > 0.65 ? "bUpA" : level > 0.8 ? "bUp3" : "bClap" : take,
+        t: rise ? 0.08 + 0.32 * (1 - a.fire) + 0.062 * (q2.chair % 4) : delay,
+        cheer: rise
+      };
+    }
   }
   var coaches = [];
   for (const t9 of [0, 1]) coaches.push(makeStaff(t9 ? "co2" : "co1", (t9 ? 1 : -1) * 3.3, -(HZ + 1.15), 0, { kind: "coach", side: t9 }));
@@ -69964,7 +71508,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     p.A.an.hipY += dy;
   }
   function updateCaster(p, dt) {
-    const s = speaking(p.v), kind = s ? s.key[0] === "T" && s.key[1] === "y" ? "yell" : s.key[0] === "T" && s.key[1] === "b" ? "back" : "talk" : "", on = kind === "talk" && s.dur > 0.6, show = S.boothOn || ["timeout", "break", "over", "intro"].includes(S.phase), an = p.A.an;
+    const s = speaking(p.v), kind = s ? s.key[0] === "T" && s.key[1] === "y" ? "yell" : s.key[0] === "T" && s.key[1] === "b" ? "back" : "talk" : "", on = kind === "talk" && s.dur > 0.6, show2 = S.boothOn || ["timeout", "break", "over", "intro"].includes(S.phase), an = p.A.an;
     if (!ambOn(p)) {
       const first = !p.amb;
       seq(p, "dSit", { hipY: seatY(p, "dSit") + (p.deskDy || 0), tgt: { x: p.home.x, z: p.home.z - 0.1, yaw: 0 }, hl: 0.3, start: first ? Math.floor(rand(0, 150)) : 0 });
@@ -69989,7 +71533,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       p.act = act2;
       p.gz = rand(1.1, 2.8);
       const r = Math.random();
-      p.at = show ? on ? r < 0.5 ? "cam" : pick2(crew.filter((q2) => q2 !== p)) : other && r < 0.82 ? other : "cam" : on ? r < 0.72 ? "ball" : pick2(crew.filter((q2) => q2 !== p)) : other && r < 0.4 ? other : "ball";
+      p.at = show2 ? on ? r < 0.5 ? "cam" : pick2(crew.filter((q2) => q2 !== p)) : other && r < 0.82 ? other : "cam" : on ? r < 0.72 ? "ball" : pick2(crew.filter((q2) => q2 !== p)) : other && r < 0.4 ? other : "ball";
     }
     const L = p.eye, t9 = p.at;
     if (t9 === "cam") _hd.set(p.pos.x * 0.35, 1.36, -(HZ - 3));
@@ -70029,28 +71573,28 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       this.big = big;
       if (big && mascot.A) mascot.big = Math.random() < 0.5 ? "flip" : "cheer1";
     },
-    update(dt, show) {
+    update(dt, show2) {
       this.cheerT -= dt;
-      if (show && !this.was) {
+      if (show2 && !this.was) {
         danceNo = (danceNo + 1) % DANCE.length;
         this.showT = 0;
       }
-      this.was = show;
+      this.was = show2;
       this.showT = (this.showT || 0) + dt;
       this.n = (this.n || 0) + 1;
       const inPlace = dancers.every((d) => !d.A || hyp2(d.pos.x - d.spot.x, d.pos.z - d.spot.z) < 0.5) || this.showT > 7, def = S.phase === "live" && S.poss === 1 && S.fc && (S.clutch || S.quarter >= 4);
-      if (!show) this.go = false;
+      if (!show2) this.go = false;
       else if (inPlace && !this.go) {
         this.go = true;
         for (const d of dancers) d.amb = null;
       }
       dancers.forEach((d, i2) => {
         if (!d.A || d.hidden) return;
-        const tg = show ? d.spot : d.home, far = hyp2(d.pos.x - tg.x, d.pos.z - tg.z), ch = this.cheerT > 0 ? this.big ? "kJump" : "kShake" : def ? "kDef" : null;
-        if (show && this.go) amb(d, DANCE[danceNo], { from0: true, sync: true });
+        const tg = show2 ? d.spot : d.home, far = hyp2(d.pos.x - tg.x, d.pos.z - tg.z), ch = this.cheerT > 0 ? this.big ? "kJump" : "kShake" : def ? "kDef" : null;
+        if (show2 && this.go) amb(d, DANCE[danceNo], { from0: true, sync: true });
         else if (far > (d.amb ? 1.6 : 0.3)) {
           amb(d, null);
-          walkTo(d, tg.x, tg.z, far > 3 ? 4 : 1.7, show ? 0 : d.homeYaw, true);
+          walkTo(d, tg.x, tg.z, far > 3 ? 4 : 1.7, show2 ? 0 : d.homeYaw, true);
           d.A.setMode("free");
         } else if (ch && d.ch !== ch) {
           d.ch = ch;
@@ -70063,18 +71607,18 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         const n = this.cut ? 2 : beat(d, this.n + i2, 2);
         if (n) {
           stepActor(d, dt * n);
-          if (d.amb && !show && far < 0.5) turnTo(d, d.homeYaw, dt * n);
-          if (d.amb && show) turnTo(d, 0, dt);
+          if (d.amb && !show2 && far < 0.5) turnTo(d, d.homeYaw, dt * n);
+          if (d.amb && show2) turnTo(d, 0, dt);
         }
       });
       this.cut = false;
       const m = mascot;
       if (m.A && !m.hidden) {
-        const tg = show ? m.spot : m.home, far = hyp2(m.pos.x - tg.x, m.pos.z - tg.z);
+        const tg = show2 ? m.spot : m.home, far = hyp2(m.pos.x - tg.x, m.pos.z - tg.z);
         m.wT = (m.wT || 0) - dt;
         if (far > (m.amb ? 1.6 : 0.3)) {
           amb(m, null);
-          walkTo(m, tg.x, tg.z, far > 3 ? 3.2 : 1.5, show ? 0 : m.homeYaw, true);
+          walkTo(m, tg.x, tg.z, far > 3 ? 3.2 : 1.5, show2 ? 0 : m.homeYaw, true);
           m.A.setMode("free");
           m.big = null;
         } else if (m.big) {
@@ -70083,20 +71627,20 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         } else {
           if (m.wT < 0) {
             m.wT = rand(5, 9);
-            m.cur = show ? pick2(["fun", "cheer4", "flip", "flex"]) : pick2(["wave", "id1", "cheer5", "id2", "fun"]);
+            m.cur = show2 ? pick2(["fun", "cheer4", "flip", "flex"]) : pick2(["wave", "id1", "cheer5", "id2", "fun"]);
             m.new = true;
           }
           amb(m, m.cur || "wave", { from0: true });
         }
         m.A.look = ball2.pos;
         stepActor(m, dt);
-        if (m.amb && far < 1.5) turnTo(m, show ? 0 : m.homeYaw, dt);
+        if (m.amb && far < 1.5) turnTo(m, show2 ? 0 : m.homeYaw, dt);
       }
       coaches.forEach((c, i2) => {
         const n = c.A && !c.hidden ? beat(c, this.n + i2, 2) : 0;
         if (n) updateCoach(c, i2, dt * n);
       });
-      if (!show) sideBodies(dt);
+      if (!show2) sideBodies(dt);
       photogs.forEach((p, i2) => {
         const n = p.A && !p.hidden ? beat(p, this.n + i2, 3) : 0;
         if (n) updatePhoto(p, dt * n);
@@ -70348,6 +71892,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   var benchOf = (t9) => roster[t9].filter((p) => !p.onCourt && p.face);
   function faceEvent(k, p, o = {}) {
+    onCourtEvent(k, p, o);
     langEvent(k, p, o);
     reactToPlay(roster, k, p, o);
     if (k === "score") {
@@ -70576,8 +72121,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     REC.acc = 0;
     let count = 0, changed = false;
     for (let group = 0; group < 2; group++) {
-      const people = group ? refs : players;
-      for (const p of people) {
+      const people2 = group ? refs : players;
+      for (const p of people2) {
         if (!p.A || p.hidden) continue;
         if (L[count] !== p) {
           L[count] = p;
@@ -70600,6 +72145,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       f.sweat = new Float32Array(cap);
       f.sweatTime = new Float32Array(cap);
       f.clothWet = new Float32Array(4 * cap);
+      f.browDry = new Float32Array(2 * cap);
     }
     f.L = L;
     f.dt = t9;
@@ -70608,6 +72154,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       f.sweat[i2] = u.uSweat?.value || 0;
       f.sweatTime[i2] = u.uSweatTime?.value || 0;
       u.uClothWet.value.toArray(f.clothWet, 4 * i2);
+      u.uBrowDry.value.toArray(f.browDry, 2 * i2);
       u.uSway.value.toArray(f.kit, o);
       f.kit[o + 3] = u.uHem.value.z;
       f.kit[o + 4] = u.uHem.value.w;
@@ -70709,6 +72256,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const cloth = p.A.body.mat.userData.u, j = k * 5;
       if (cloth.uSweat && a.sweat) cloth.uSweat.value = lerp(a.sweat[k], b.sweat[k], u);
       if (cloth.uSweatTime && a.sweatTime) cloth.uSweatTime.value = lerp(a.sweatTime[k], b.sweatTime[k], u);
+      cloth.uBrowDry.value.set(
+        lerp(a.browDry[2 * k], b.browDry[2 * k], u),
+        lerp(a.browDry[2 * k + 1], b.browDry[2 * k + 1], u)
+      );
       const w = 4 * k;
       cloth.uClothWet.value.set(
         lerp(a.clothWet[w], b.clothWet[w], u),
@@ -70999,16 +72550,17 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function cineQueue(p) {
     if (CIN.p && CIN.p.action !== "hang" && CIN.st === "back") cineEnd();
     if (!INKON || !INKER || CIN.p || SET.quality === "low" && Math.random() < 0.5 || !["live", "practice", "contestD"].includes(S.phase)) return;
-    Object.assign(CIN, { p, st: "wait", t: 0, T: 0, skip: false, cover: false, tr: [], act: p.A.an.act, full: p.team === 0 || Math.random() < 0.5 });
+    Object.assign(CIN, { p, st: "wait", t: 0, T: 0, skip: false, cover: false, tr: [], act: p.A.an.act, dunk: p.dunk, through: false, netTime: 0, clearTime: 0, nextTrace: 0, full: p.team === 0 || Math.random() < 0.5 });
   }
   function cineEnd() {
     const p = CIN.p;
-    CIN.p = null;
+    CIN.p = CIN.act = CIN.dunk = null;
+    CIN.through = false;
     CIN.st = "";
     CIN.need = 0;
     CIN.cover = false;
     CIN.tr.length = 0;
-    document.body.classList.remove("ink");
+    document.body.classList.remove("ink", "ink-score");
     CAM.cut = true;
     if (p) for (const q2 of players) inkMark(q2, 0);
     sfx.hush(0);
@@ -71027,6 +72579,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   var TRJ = [B.LHand, B.RHand, B.LFoot, B.RFoot, B.Hips, B.Head, B.LLeg, B.RLeg];
   function cineRec() {
+    if (CIN.T + 1e-6 < CIN.nextTrace) return;
+    CIN.nextTrace = Math.max(CIN.nextTrace + 1 / 60, CIN.T + 0.5 / 60);
     const P = CIN.p.A.body.P, f = new Float32Array(TRJ.length * 3 + 3);
     TRJ.forEach((b, i2) => {
       f[i2 * 3] = P[b * 3];
@@ -71039,56 +72593,76 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     CIN.tr.push(f);
     if (CIN.tr.length > 90) CIN.tr.shift();
   }
+  function cineScored(shot, side) {
+    const C = CIN, p = C.p;
+    if (!p || C.st !== "rise" || C.through || shot?.kind !== "dunk" || shot.shooter !== p || shot.team !== p.team || p.dunk !== C.dunk || !shot.make || ball2.missed || ball2.holder || ball2.state !== "shot" || ball2.vel.y >= 0 || Math.sign(C.dunk.rim.x) !== side) return;
+    C.through = true;
+    C.netTime = C.clearTime = 0;
+  }
   function cineStep(dt) {
     const C = CIN, p = C.p;
     if (!p || S.paused) return dt;
-    const an = p.A.an, act2 = an.act;
     C.T += dt;
     C.t += dt;
     if (C.skip || !p.A || !p.onCourt || !["live", "practice", "contestD", "dead", "ft"].includes(S.phase)) {
       cineEnd();
       return dt;
     }
-    const ok = p.action === "dunk" && act2 === C.act || p.action === "hang";
-    if (C.st === "wait") {
-      if (!ok || C.T > 3) {
+    if (C.st === "wait" || C.st === "rise") {
+      const an = p.A.an, act2 = an.act;
+      const flying = p.action === "dunk" && act2 && act2 === C.act;
+      const hanging = p.action === "hang";
+      if (!p.dunk || p.dunk !== C.dunk || !flying && !hanging || C.T > 3 || !ball2.holder && ball2.missed || ball2.holder && ball2.holder !== p || !C.through && !ball2.holder && (ball2.state !== "shot" || ball2.shot?.shooter !== p)) {
         cineEnd();
         return dt;
       }
-      if (act2.ev.off != null && an.f > act2.ev.off - 3) cineRec();
-      if (an.f < act2.ev.rel - 8.5) return dt;
-      if (!dunkWill(p)) {
-        cineEnd();
-        return dt;
-      }
-      C.st = "rise";
-      C.t = 0;
-      cineShot(p);
-      sfx.whoosh();
-      document.body.classList.add("ink");
-      return dt * 0.45;
-    }
-    if (C.st === "rise") {
-      cineRec();
-      const dk = p.dunk, r = dk && dk.rim;
-      if (p.action === "dunk" && r && ball2.holder === p && p.A.fixU >= 0.75 && ball2.pos.y >= RIM_H + BALL_R && hyp2(ball2.pos.x - r.x, ball2.pos.z - r.z) < 0.194 && extendedArms(p)) {
-        frameDunk(p);
-        C.st = "ink1";
+      if (C.st === "wait") {
+        if (!flying) {
+          cineEnd();
+          return dt;
+        }
+        if (an.f < act2.ev.rel - 8.5) {
+          if (act2.ev.off != null && an.f > act2.ev.off - 3) cineRec();
+          return dt;
+        }
+        if (!dunkWill(p)) {
+          cineEnd();
+          return dt;
+        }
+        C.st = "rise";
         C.t = 0;
-        S.slowmo = 0;
-        S.shake = 0;
-        p.face && p.face.play(C.fx = pick2(["roar", "roar", "roar", "scream", "yell"]), 2.2, 9, 1e-3);
-        sfx.ink();
-        sfx.hush(0.75);
-        buzz(90);
-        C.need = 1;
-        return 0;
+        cineShot(p);
+        sfx.whoosh();
+        document.body.classList.add("ink");
       }
-      if (!ok || p.action === "hang" || C.t > 1.6) {
+      if (C.t > 1.8) {
         cineEnd();
         return dt;
       }
-      return dt * 0.45;
+      cineRec();
+      if (!C.through) return dt * 0.45;
+      const r = C.dunk.rim;
+      if (ball2.holder || ball2.vel.y >= 0 || hyp2(ball2.pos.x - r.x, ball2.pos.z - r.z) > RIM_R) {
+        cineEnd();
+        return dt;
+      }
+      C.netTime += dt;
+      const clear = r.y - ball2.pos.y;
+      if (clear > BALL_R + 0.015) C.clearTime += dt;
+      if (C.netTime < 0.18 || C.clearTime < 0.09 || clear < 0.245) return dt * 0.22;
+      C.approach = C.shot;
+      C.roll = C.sway;
+      frameDunk(p);
+      C.st = "ink1";
+      C.t = 0;
+      C.need = 1;
+      S.slowmo = 0;
+      S.shake = 0;
+      p.face?.play(C.fx = pick2(["roar", "roar", "roar", "scream", "yell"]), 2.2, 9, 1e-3);
+      sfx.ink();
+      sfx.hush(0.75);
+      buzz(90);
+      return 0;
     }
     if (C.st === "ink1") {
       if (C.t > (C.full ? 0.5 : 0.36)) {
@@ -71097,43 +72671,51 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
           C.st = "ink2";
           C.need = 2;
         } else {
-          C.st = "back";
-          sfx.hush(0);
-          sfx.cheer(1);
+          cineReturn();
         }
       }
       return 0;
     }
     if (C.st === "ink2") {
       if (C.t > 0.48) {
-        C.st = "back";
-        C.t = 0;
-        sfx.hush(0);
-        sfx.cheer(1);
+        cineReturn();
       }
       return 0;
     }
     if (C.st === "back") {
-      if (C.t < 0.05) S.shake = 0.3;
+      if (C.t >= 0.27 && !C.scoreShown && S.phase === "dead") {
+        C.scoreShown = true;
+        document.body.classList.add("ink-score");
+      }
       if (C.t > 1.7 || p.action !== "hang" && C.t > 0.7) {
         cineEnd();
         return dt;
       }
-      return dt * lerp(0.4, 1, smooth(0.3, 1, C.t));
+      return dt * lerp(0.52, 1, smooth(0.2, 0.82, C.t));
     }
     return dt;
+  }
+  function cineReturn() {
+    CIN.st = "back";
+    CIN.t = 0;
+    CIN.cover = false;
+    CIN.scoreShown = false;
+    CIN.shot = CIN.approach;
+    CIN.sway = CIN.roll;
+    CIN.look = null;
+    sfx.hush(0);
   }
   function cineShot(p) {
     const d = p.dunk, rim = d.rim, s = Math.sign(rim.x), g = [d.dir.x, d.dir.z], n = [-g[1], g[0]], L = [];
     for (const sd of [1, -1]) {
-      L.push({ k: "base", x: rim.x - g[0] * 1.9 + n[0] * 1.55 * sd, z: rim.z - g[1] * 1.9 + n[1] * 1.55 * sd, y: 0.95, w: 0 });
-      L.push({ k: "side", x: rim.x + g[0] * 0.5 + n[0] * 3 * sd, z: rim.z + g[1] * 0.5 + n[1] * 3 * sd, y: 1.05, w: 0.35 });
-      L.push({ k: "q", x: rim.x + g[0] * -0.7 + n[0] * 2.7 * sd, z: rim.z - g[1] * 0.7 + n[1] * 2.7 * sd, y: 0.85, w: 0.15 });
+      L.push({ k: "base", x: rim.x - g[0] * 1.9 + n[0] * 1.55 * sd, z: rim.z - g[1] * 1.9 + n[1] * 1.55 * sd, y: 1.1, w: 0.78 });
+      L.push({ k: "side", x: rim.x + g[0] * 0.5 + n[0] * 3 * sd, z: rim.z + g[1] * 0.5 + n[1] * 3 * sd, y: 1.54, w: 0.04 });
+      L.push({ k: "q", x: rim.x + g[0] * -0.7 + n[0] * 2.7 * sd, z: rim.z - g[1] * 0.7 + n[1] * 2.7 * sd, y: 1.35, w: 0.18 });
     }
     let best = null, bs = 1e9;
     const hx = rim.x + g[0] * 0.3, hz = rim.z + g[1] * 0.3;
     for (const c of L) {
-      let v = c.w + rand(0, 0.45);
+      let v = c.w + rand(0, 0.21);
       if (Math.abs(c.x) > HX + 1.4) v += 1.5;
       for (const q2 of [...players, ...refs]) {
         if (q2 === p || !q2.A) continue;
@@ -71147,15 +72729,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
     }
     Object.assign(CIN, { fc: null, fs: 0, shot: best, sway: Math.random() < 0.5 ? 1 : -1, seed: Math.random() * 50, look: null });
-  }
-  function extendedArms(p) {
-    const { hand, two } = p.dunk, P = p.A.body.P;
-    const straight = (k) => {
-      const e = V32().fromArray(P, (k + 1) * 3);
-      const arm = V32().fromArray(P, k * 3).sub(e), forearm = V32().fromArray(P, (k + 2) * 3).sub(e);
-      return arm.angleTo(forearm) >= 145 * D2R;
-    };
-    return two ? straight(B.LArm) && straight(B.RArm) : straight(hand ? B.RArm : B.LArm);
   }
   function portraitSight(m, joint2, scale, ballPos) {
     const h = B.Head * 16, origin = joint2(B.Head);
@@ -71195,37 +72768,45 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const front = Math.atan2(-shoulders.z, shoulders.x);
       const arms2 = [B.LArm, B.RArm].map((i2) => [joint2(i2), joint2(i2 + 1), joint2(i2 + 2)]);
       const bottom = V32().copy(rim).add(V32(0, -0.43, 0));
+      const from = CIN.shot, axis = V32(from.x - rim.x, 0, from.z - rim.z).normalize();
+      const side = axis.z * dir.x - axis.x * dir.z;
+      const footL = joint2(B.LFoot), footR = joint2(B.RFoot);
       let best2 = -Infinity;
-      for (const sd of [-1, 1]) for (let i2 = 0; i2 <= 16; i2++) for (const height of [1.12, 1.94, 2.82, 3.8, 4.48]) {
-        const yaw = front + sd * i2 * 0.075;
-        const cameraPos = V32(rim.x + Math.sin(yaw) * 4.2, height, rim.z + Math.cos(yaw) * 4.2);
-        const view = cameraPos.clone().sub(head3), distance = view.length();
-        view.normalize();
-        const right = V32(view.z, 0, -view.x).normalize(), up = view.clone().cross(right);
-        const project = (pt) => {
-          const v2 = pt.clone().sub(head3);
-          return new Vector2(v2.dot(right), v2.dot(up)).multiplyScalar(distance / (distance - v2.dot(view)));
-        };
-        const clearance = (a, b) => {
-          const d = b.clone().sub(a);
-          return a.clone().addScaledVector(d, clamp4(-a.dot(d) / (d.lengthSq() || 1), 0, 1)).length();
-        };
-        const net = clearance(project(rim), project(bottom));
-        const pts = arms2.map((arm) => arm.map(project));
-        let score = 1.2 * Math.cos(yaw - front) - 0.15 * Math.abs(height - 2.3) + 2.8 * view.dot(sight.forward) - 78 * Math.max(0, 0.046 - sight.gap(cameraPos)) - 45 * Math.max(0, 0.356 - net) - 18 * Math.max(0, 0.32 - project(ball2.pos).length());
-        for (let h = 0; h < 2; h++) {
-          const [sh, el, wr] = pts[h];
-          const gap = Math.min(clearance(sh, el), clearance(el, wr));
-          score += 5 * Math.min(gap, 0.255) - 48 * Math.max(0, 0.197 - gap);
-          if (two || hand === h) score += 1.7 * sh.distanceTo(wr);
-        }
-        score += 2.3 * Math.min(0.41, pts[0][2].distanceTo(pts[1][2]));
-        score += 0.75 * Math.min(0.8, project(joint2(B.LFoot)).distanceTo(project(joint2(B.RFoot))));
-        if (score > best2) {
-          best2 = score;
-          CIN.shot = { k: "finish", x: cameraPos.x, y: height, z: cameraPos.z };
-          CIN.sway = sd;
-          CIN.look = null;
+      for (const sd of [-1, 1]) for (let i2 = 0; i2 <= 16; i2++) {
+        const yaw = front + sd * i2 * 0.108;
+        const x2 = Math.sin(yaw), z = Math.cos(yaw);
+        const lateral = z * dir.x - x2 * dir.z;
+        if (Math.abs(side) > 0.25 && lateral * side < 0) continue;
+        for (const height of [1.21, 1.88, 2.64, 3.34]) {
+          const cameraPos = V32(rim.x + x2 * 4.2, height, rim.z + z * 4.2);
+          const view = cameraPos.clone().sub(head3), distance = view.length();
+          view.normalize();
+          const right = V32(view.z, 0, -view.x).normalize(), up = view.clone().cross(right);
+          const project = (pt) => {
+            const v2 = pt.clone().sub(head3);
+            return new Vector2(v2.dot(right), v2.dot(up)).multiplyScalar(distance / (distance - v2.dot(view)));
+          };
+          const clearance = (a, b) => {
+            const d = b.clone().sub(a);
+            return a.clone().addScaledVector(d, clamp4(-a.dot(d) / (d.lengthSq() || 1), 0, 1)).length();
+          };
+          const net = clearance(project(rim), project(bottom));
+          const pts = arms2.map((arm) => arm.map(project));
+          let score = 1.4 * axis.dot(view) + 1.2 * Math.cos(yaw - front) - 0.15 * Math.abs(height - 2.3) - 4 * Math.max(0, 0.48 - Math.abs(lateral)) + 2.8 * view.dot(sight.forward) - 78 * Math.max(0, 0.046 - sight.gap(cameraPos)) - 45 * Math.max(0, 0.356 - net) - 18 * Math.max(0, 0.32 - project(ball2.pos).length());
+          for (let h = 0; h < 2; h++) {
+            const [sh, el, wr] = pts[h];
+            const gap = Math.min(clearance(sh, el), clearance(el, wr));
+            score += 5 * Math.min(gap, 0.255) - 48 * Math.max(0, 0.197 - gap);
+            if (two || hand === h) score += 1.7 * sh.distanceTo(wr);
+          }
+          score += 2.3 * Math.min(0.41, pts[0][2].distanceTo(pts[1][2]));
+          score += 0.75 * Math.min(0.8, project(footL).distanceTo(project(footR)));
+          if (score > best2) {
+            best2 = score;
+            CIN.shot = { k: "finish", x: cameraPos.x, y: height, z: cameraPos.z };
+            CIN.sway = sd;
+            CIN.look = null;
+          }
         }
       }
       return;
@@ -71248,8 +72829,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         score += 0.5 * sh.clone().sub(head2).dot(ray);
       }
       if (two) {
-        const hands = pos(B.LHand).sub(pos(B.RHand));
-        score += projected(hands) * 6 + eyes.dot(ray) * 1.45;
+        const hands2 = pos(B.LHand).sub(pos(B.RHand));
+        score += projected(hands2) * 6 + eyes.dot(ray) * 1.45;
         for (const k of [B.LForeArm, B.RForeArm]) {
           const elbow = pos(k).sub(head2);
           score += 2.4 * Math.min(0.18, Math.abs(elbow.dot(right)));
@@ -71282,7 +72863,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       y0 = Math.min(y0, b);
       y1 = Math.max(y1, b);
     };
-    add2(ball2.pos.x, ball2.pos.y + BALL_R, ball2.pos.z);
+    if (CIN.st !== "back") add2(ball2.pos.x, ball2.pos.y + BALL_R, ball2.pos.z);
+    add2(rim.x, rim.y - 0.48, rim.z);
     for (const j of FITJ) add2(P[j * 3], P[j * 3 + 1] + (j === B.Head ? 0.17 : 0), P[j * 3 + 2]);
     for (const a of [0, 1.57, 3.14, 4.71]) add2(rim.x + Math.cos(a) * RIM_R, rim.y + 0.05, rim.z + Math.sin(a) * RIM_R);
     const asp = innerWidth / innerHeight;
@@ -71304,6 +72886,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       camera.position.x += rand(-1, 1) * S.shake * 0.05;
       camera.position.y += rand(-1, 1) * S.shake * 0.05;
     }
+    if (C.st === "back" || C.st === "rise") {
+      const side = Math.sign(rim.x);
+      if (camera.position.x * side > BOARD_X - 0.1) {
+        const limit = side * (BOARD_X - 0.1) - rim.x;
+        camera.position.x = rim.x + limit;
+        camera.position.z = rim.z + Math.sign(dz || C.sway) * Math.sqrt((dx * dx + dz * dz) * r * r - limit * limit);
+      }
+    }
     const tilt = 0.14 * C.sway * (C.st === "back" ? 1 - smooth(0.2, 1.1, bk) : k), aim = () => {
       _ff.copy(C.look).sub(camera.position).normalize();
       _in3.set(_ff.z, 0, -_ff.x).normalize();
@@ -71313,7 +72903,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       camera.updateMatrixWorld();
     };
     aim();
-    const sn_ = C.st === "rise" && !first ? 1 - Math.exp(-realDt * 7) : C.st === "back" ? 1 - Math.exp(-realDt * 6) : 1;
+    const sn_ = C.st === "rise" && !first ? 1 - Math.exp(-realDt * 7) : C.st === "back" && !first ? 1 - Math.exp(-realDt * 6) : 1;
     for (let i2 = 0; i2 < (sn_ === 1 ? 3 : 1); i2++) {
       const F2 = cineFit(P, rim), D_ = camera.position.distanceTo(C.look);
       _fr.set(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -71339,13 +72929,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const front = Math.atan2(forward.x, forward.z), pitch = Math.asin(clamp4(forward.y, -1, 1));
       let best = -Infinity;
       const lens = V32();
+      const sideView = V32(C.shot.x - center.x, C.shot.y - center.y, C.shot.z - center.z).normalize();
       for (let i2 = -10; i2 <= 10; i2++) for (let j = -6; j <= 3; j++) {
         const az = i2 * 0.087, el2 = clamp4(pitch + j * 0.09, -0.55, 0.78), yaw2 = front + az;
         lens.set(Math.sin(yaw2) * Math.cos(el2), Math.sin(el2), Math.cos(yaw2) * Math.cos(el2));
-        const facing = lens.dot(forward);
+        const facing = lens.dot(forward), continuity = lens.dot(sideView);
         lens.multiplyScalar(1.78).add(center);
         const clear = gap(lens);
-        const score = 1.5 * facing + 4 * Math.min(0.099, clear) - 60 * Math.max(0, 0.04 - clear) - Math.abs(Math.abs(az) - 0.31) - 1.7 * Math.abs(el2 - pitch + 0.13) + (C.sway * az > 0 ? 0.075 : 0);
+        const score = 0.34 * continuity + 1.5 * facing + 4 * Math.min(0.099, clear) - 60 * Math.max(0, 0.04 - clear) - Math.abs(Math.abs(az) - 0.31) - 1.7 * Math.abs(el2 - pitch + 0.13) + (C.sway * az > 0 ? 0.075 : 0);
         if (score > best) {
           best = score;
           C.fc = [yaw2, el2, az];
@@ -71499,28 +73090,33 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
       return L;
     }, n = T9.length, f0 = n > 8 ? T9[n - 8] : null, h0 = f0 ? scr(f0[12], f0[13], f0[14], asp) : [H[0], H[1] - 0.05], mv = [H[0] - h0[0], H[1] - h0[1]], ml = hyp2(mv[0], mv[1]) || 1;
-    const id = INKER.shot(camera, { light: inkLight, imp: R, mv: [mv[0] / ml * 0.3, mv[1] / ml * 0.3], seed: sc, team: PALETTE[S.colors[p.team]].ui, ball: 14239772, exposure: 1.35, fine: 0.55, marks: (I) => {
-      I.stamp("wash", lerp(Ch[0], R[0], 0.3) + (rr(1) - 0.5) * 0.5, 0.52 + (rr(2) - 0.5) * 0.2, 2.1, 1.75, rr(3) * 6.28, 0, 0.42);
-      I.stamp("wash", H[0] - sd * 0.45, H[1] - 0.12, 1.2, 1, rr(4) * 6.28, 0, 0.3);
-      const rs = 1.02 + rr(5) * 0.36;
-      I.stamp("ring", lerp(Ch[0], R[0], 0.35), lerp(Ch[1], R[1], 0.25), rs, rs, rr(6) * 6.28, 0, 0.43, rr(7) < 0.5);
-      I.ribbon("s1", path(4), (u) => 0.24 * (1 - 0.35 * u), 0, 0.72);
-      for (const [j, k, w] of [[2, "s0", 0.085], [3, "s2", 0.075], [6, "s1", 0.1], [7, "s1", 0.09]]) I.ribbon(k, path(j), (u) => w * (1.1 - 0.5 * u), 0, 0.88);
-      for (const j of p.dunk && p.dunk.two ? [0, 1] : [p.dunk && p.dunk.hand === 0 ? 0 : 1]) I.ribbon("s0", path(j), (u) => 0.12 * (1.05 - 0.45 * u), 0, 0.95);
-      I.ribbon("s2", path(8), (u) => 0.1 * (1 - 0.4 * u), 0, 0.9);
-      I.stamp("d2", R[0] + 0.02 * sd, R[1], 0.96, 0.82, rr(8) * 6.28, 0, 0.55);
-      I.stamp("d0", R[0] - 0.12 * sd, R[1] + 0.1, 0.54, 0.46, rr(9) * 6.28, 0, 0.62);
-      I.stamp("d1", H[0] - sd * 0.32, H[1] - 0.3, 0.55, 0.48, rr(10) * 6.28, 0, 0.85);
-      for (let i2 = 0; i2 < 3; i2++) {
-        const a = rr(20 + i2) * 6.28, r = 0.52 + rr(30 + i2) * 0.4, x2 = lerp(Ch[0], R[0], 0.5) + Math.cos(a) * r * 1.3, y = 0.5 + Math.sin(a) * r * 0.62, z = 0.16 + rr(40 + i2) * 0.22;
-        I.stamp(["d1", "d3", "d2"][i2], x2, y, z * 1.14, z, a, 1, 0.92);
-      }
-    } });
-    ballMesh.layers.disable(5);
-    if (bm) bm.value = 0;
-    stage.ink.value = 0;
-    for (const q2 of players) inkMark(q2, 0);
-    return id;
+    const farHoop = stage.hoops[rim.x > 0 ? 0 : 1].g, visible = farHoop.visible;
+    farHoop.visible = false;
+    try {
+      return INKER.shot(camera, { light: inkLight, imp: R, mv: [mv[0] / ml * 0.3, mv[1] / ml * 0.3], seed: sc, team: PALETTE[S.colors[p.team]].ui, ball: 14239772, exposure: 1.35, fine: 0.55, marks: (I) => {
+        I.stamp("wash", lerp(Ch[0], R[0], 0.3) + (rr(1) - 0.5) * 0.5, 0.52 + (rr(2) - 0.5) * 0.2, 2.1, 1.75, rr(3) * 6.28, 0, 0.42);
+        I.stamp("wash", H[0] - sd * 0.45, H[1] - 0.12, 1.2, 1, rr(4) * 6.28, 0, 0.3);
+        const rs = 1.02 + rr(5) * 0.36;
+        I.stamp("ring", lerp(Ch[0], R[0], 0.35), lerp(Ch[1], R[1], 0.25), rs, rs, rr(6) * 6.28, 0, 0.43, rr(7) < 0.5);
+        I.ribbon("s1", path(4), (u) => 0.24 * (1 - 0.35 * u), 0, 0.72);
+        for (const [j, k, w] of [[2, "s0", 0.085], [3, "s2", 0.075], [6, "s1", 0.1], [7, "s1", 0.09]]) I.ribbon(k, path(j), (u) => w * (1.1 - 0.5 * u), 0, 0.88);
+        for (const j of p.dunk && p.dunk.two ? [0, 1] : [p.dunk && p.dunk.hand === 0 ? 0 : 1]) I.ribbon("s0", path(j), (u) => 0.12 * (1.05 - 0.45 * u), 0, 0.95);
+        I.ribbon("s2", path(8), (u) => 0.1 * (1 - 0.4 * u), 0, 0.9);
+        I.stamp("d2", R[0] + 0.02 * sd, R[1], 0.96, 0.82, rr(8) * 6.28, 0, 0.55);
+        I.stamp("d0", R[0] - 0.12 * sd, R[1] + 0.1, 0.54, 0.46, rr(9) * 6.28, 0, 0.62);
+        I.stamp("d1", H[0] - sd * 0.32, H[1] - 0.3, 0.55, 0.48, rr(10) * 6.28, 0, 0.85);
+        for (let i2 = 0; i2 < 3; i2++) {
+          const a = rr(20 + i2) * 6.28, r = 0.52 + rr(30 + i2) * 0.4, x2 = lerp(Ch[0], R[0], 0.5) + Math.cos(a) * r * 1.3, y = 0.5 + Math.sin(a) * r * 0.62, z = 0.16 + rr(40 + i2) * 0.22;
+          I.stamp(["d1", "d3", "d2"][i2], x2, y, z * 1.14, z, a, 1, 0.92);
+        }
+      } });
+    } finally {
+      farHoop.visible = visible;
+      ballMesh.layers.disable(5);
+      if (bm) bm.value = 0;
+      stage.ink.value = 0;
+      for (const q2 of players) inkMark(q2, 0);
+    }
   }
   function inkFace(p) {
     const back = p.A.body.c.build?.parts && !params.has("originalCam") ? null : faceTurn(p), E = p.face && p.face.E, saved = E && E.map((v) => v.clone());
@@ -71633,18 +73229,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     for (const q2 of [...roster[0], ...roster[1]]) {
       q2.hidden = q2 !== p;
       q2.onCourt = q2 === p;
-      q2.walkTo = null;
-      q2.action = null;
-      q2.post = null;
-      q2.oop = null;
-      q2.queue = null;
-      if (q2.A) {
-        if (q2.A.an.act) q2.A.an.endAct();
-        q2.A.drop();
-        q2.A.an.pin = null;
-        q2.amb = null;
-        q2.A.an.hipY = 0;
-      }
+      q2.walkTo = q2.action = q2.post = q2.oop = q2.queue = null;
+      if (!q2.A) continue;
+      const an = q2.A.an;
+      if (an.act) an.endAct();
+      q2.A.drop();
+      q2.amb = null;
+      an.hipY = 0;
+      an.over = an.pinFn = an.pin = null;
     }
     for (const s of staff) s.hidden = true;
     p.dunk = p.unhook = p.A.an.pinFn = p.A.hook = p.A.rim = p.A.fix = null;
@@ -71754,8 +73346,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (!sh || S.pr.counted === sh) return;
     S.pr.counted = sh;
     relaxAfterScore();
-    if (sh.kind === "jump") showJumpGoal(S.attack[sh.team], sh.three ? 3 : 2);
-    sfx.swish(netKind(sh));
+    showGoal(S.attack[sh.team], sh.three ? 3 : 2);
+    sfx.swish(netKind(sh), ball2, camera);
     if (ball2.hRec) ball2.hRec.made = true;
     if (sh.kind === "dunk") buzz(60);
     if (sh.three) tutEv("three");
@@ -71920,8 +73512,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     c.score += pts;
     c.scoredThis = true;
     relaxAfterScore();
-    showJumpGoal(1, pts);
-    sfx.swish(netKind(ball2.shot));
+    showGoal(1, pts);
+    sfx.swish(netKind(ball2.shot), ball2, camera);
     sfx.cheer(pts === 2 ? 0.8 : 0.4);
     buzz(20);
     if (pts === 2) cast(["c3ball"], { pri: 6, ttl: 0.6 });
@@ -71941,7 +73533,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function resetDunker(p) {
     const w = toWorld(0, 9.2, rand(-2.5, 2.5));
     if (p.A.an.act) p.A.an.endAct();
-    p.A.an.pin = null;
+    p.A.an.over = p.A.an.pinFn = p.A.an.pin = null;
     p.A.reach[0] = p.A.reach[1] = null;
     p.action = null;
     p.dunk = null;
@@ -71989,7 +73581,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (S.cd.state === "air") {
       S.cd.made = true;
       relaxAfterScore();
-      sfx.swish("dunk");
+      sfx.swish("dunk", ball2, camera);
       buzz(60);
     }
   }
@@ -72264,6 +73856,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (stage) stage.setTeams(PALETTE[S.colors[0]], PALETTE[S.colors[1]]);
   }
   function newGame() {
+    stage.clearRibbon();
+    S.hornQuarter = 0;
+    rally.reset();
     for (const g of BLQ.pairs) pairEnd(g);
     BLQ.pairs.length = BLQ.hist.length = 0;
     for (const squad of roster) for (const p of squad) {
@@ -72553,7 +74148,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   });
   var viewWidth = innerWidth;
   var viewHeight = innerHeight;
-  var CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0 };
+  var CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0, poss: -1, run: 0 };
   var _cp = V32();
   var _cl = V32();
   function setFov(w, dist, minH) {
@@ -72634,7 +74229,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if ((!goal || goal.age > 0.74) && (CU.p || CU.q.length) && cuCam(dt)) return;
     const ph = S.phase, cut = CAM.cut;
     CAM.cut = false;
-    const ease = (r) => cut ? 1 : 1 - Math.exp(-dt * r);
+    const ease2 = (r) => cut ? 1 : 1 - Math.exp(-dt * r);
     if (ph === "title") {
       if (showcase) {
         const v = showcase, H3 = v.player.A.body.c.H, r2 = v.close ? 3.6 : 5;
@@ -72681,8 +74276,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const rackFocus = flight ? 0.82 : goal ? 0.52 : 0;
       const aw = V32(ctrl.pos.x - BASKET_X, 0, ctrl.pos.z).normalize(), rt = V32(aw.z, 0, -aw.x);
       _cp.set(ctrl.pos.x + aw.x * 4.6 + rt.x * 1.5, 2.5, ctrl.pos.z + aw.z * 4.6 + rt.z * 1.5);
-      camera.position.lerp(_cp, ease(3));
-      camLook.lerp(_cl.set(lerp(ctrl.pos.x, BASKET_X, 0.55 + 0.36 * rackFocus), 2 + 1.36 * rackFocus, ctrl.pos.z * (0.45 - 0.36 * rackFocus)), ease(4));
+      camera.position.lerp(_cp, ease2(3));
+      camLook.lerp(_cl.set(lerp(ctrl.pos.x, BASKET_X, 0.55 + 0.36 * rackFocus), 2 + 1.36 * rackFocus, ctrl.pos.z * (0.45 - 0.36 * rackFocus)), ease2(4));
       camera.lookAt(camLook);
       setFov(9, 9, 4.6);
       CAM.yaw = Math.atan2(camera.position.x - camLook.x, camera.position.z - camLook.z);
@@ -72734,6 +74329,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     const h = ball2.holder, bx = h ? h.pos.x : ball2.pos.x, bz = h ? h.pos.z : ball2.pos.z, live = ["live", "dead", "inbound"].includes(ph);
     let tx = bx, tz = bz * 0.35, w = 15.8;
+    if (cut || ph !== "live" || S.poss !== CAM.poss) {
+      CAM.poss = S.poss;
+      CAM.lead = CAM.run = 0;
+    }
     if (ph === "ft" && S.ft) {
       tx = basketX(S.ft.team) * 0.74;
       tz = 0.2;
@@ -72759,64 +74358,148 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         tx = lerp(bx, at * 7.9, 0.62);
         w = h && distB(h) < 5.4 ? 13 : 15;
       } else if (at) {
-        CAM.lead = lerp(CAM.lead, clamp4((h ? h.vel.x : 0) * 0.75, -4, 4), ease(1.6));
+        CAM.lead = lerp(CAM.lead, clamp4((h ? h.vel.x : 0) * 0.75, -4, 4), ease2(1.6));
         tx = bx + at * 1.6 + CAM.lead;
         w = 17;
       } else tx = bx;
     }
     if (live || ph === "practice") w += clamp4(((ball2.shot && ball2.state === "shot" ? ball2.shot.shooter.pos.z : bz) - 4.2) * 0.5, 0, 1.5);
     const inPlay = ph === "live" || ph === "practice";
-    const gather = inPlay && h?.action === "shoot" && h.shotKind === "jump";
+    const gather2 = inPlay && h?.action === "shoot" && h.shotKind === "jump";
     const fly = ball2.state === "shot" && !ball2.missed && ball2.shot;
     const jump = inPlay && !h && ball2.shot?.kind === "jump" && (fly || ball2.missed) && (ph !== "practice" || !S.pr.ret);
-    const attack = inPlay && h && (h.action === "layup" || h.action === "dunk" || h.appr);
-    const closeFlight = inPlay && fly && !h && (fly.kind === "layup" || fly.kind === "dunk");
+    const paintGather = inPlay && h && (h.action === "layup" || h.action === "shoot" && h.shotKind === "hook");
+    const paintArc = inPlay && fly && !h && (fly.kind === "layup" || fly.kind === "hook");
+    const attack = paintGather || inPlay && h && (h.action === "dunk" || h.appr);
+    const closeFlight = paintArc || inPlay && fly && !h && (fly.kind === "dunk" || fly.kind === "tip");
     const hang = !h && !goal && live && players.find((p) => p.action === "hang");
     const inside = attack || closeFlight || hang;
-    const focus = goal || gather || jump || inside;
+    const board = ph === "live" && !h && !goal && !hang && ball2.missed && ball2.shot && (ball2.state === "shot" || ball2.state === "loose");
+    const focus = goal || gather2 || jump || inside || board;
+    const pass = !focus && !h && (ph === "live" || ph === "inbound") && ball2.state === "pass" ? ball2.pass : null;
+    if (CAM.pass !== pass) {
+      CAM.pass = pass;
+      if (pass?.tgt) {
+        const start2 = pass.from?.pos || ball2.pos;
+        CAM.passLength = hyp2(pass.tgt.x - start2.x, pass.tgt.z - start2.z);
+      }
+    }
+    let pan = 0;
+    if (pass?.tgt && !pass.hand) {
+      const b = pass.tgt, span = CAM.passLength;
+      pan = (pass.lob ? 1 : smooth(4.5, 8, span)) * smooth(0, 0.14, pass.t) * (1 - smooth(0, 0.18, pass.t - pass.T));
+      if (pan) {
+        const lead2 = 0.28 / Math.max(0.28, pass.T - pass.t);
+        const at = S.attack[S.poss];
+        const end2 = S.fc && !pass.lob && b.x * at > 0 ? lerp(b.x, at * 8.4, 0.52) : b.x;
+        tx = lerp(tx, lerp(bx, end2, lead2), pan);
+        tz = lerp(tz, lerp(bz, b.z, lead2) * 0.61, pan);
+        const wide = 15.4 + 2.2 * smooth(10, 19, span) + clamp4(b.z - 3.6, 0, 3) * 1.12;
+        w = lerp(w, pass.lob ? 14 : wide, pan);
+      }
+    }
     const soloHandle = ph === "practice" && h && !S.tut && !focus && !h.post && (h.mv?.A.stationary || h.drib && inp.mag < 0.3 && speedOf(h) < 1.25);
     const up = fly ? ball2.pos.y + Math.max(0, ball2.vel.y) ** 2 / (2 * 9.81) : ball2.pos.y;
+    let settle2 = 0;
+    if (board) {
+      CAM.boardTeam = ball2.shot.team;
+      CAM.caught = null;
+      CAM.held = 0;
+    } else if (CAM.boardTeam != null) {
+      if (!cut && !focus && ph === "live" && h && (!CAM.caught || CAM.caught === h)) {
+        CAM.caught = h;
+        CAM.held += dt;
+        settle2 = 1 - smooth(0.055, h.team === CAM.boardTeam ? 0.45 : 0.29, CAM.held);
+      }
+      if (!settle2) CAM.boardTeam = CAM.caught = null;
+    }
     if (inside && !goal) {
       const basket = basketX(attack ? h.team : closeFlight ? fly.team : hang.team);
       const d = hyp2(bx - basket, bz);
-      const lead = attack ? 0.4 : 0.68;
-      tx = lerp(bx, basket, lead);
-      tz = bz * (1 - lead);
+      const lead2 = attack ? 0.4 : 0.68;
+      tx = lerp(bx, basket, lead2);
+      tz = bz * (1 - lead2);
       w = (ph === "practice" ? 9.65 : 10.45) + 0.84 * Math.max(0, d - 2.3) + 0.46 * Math.max(0, bz - 1.4);
       CAM.lead = 0;
     } else if (soloHandle) {
       tx = bx;
       tz = bz;
       w = 5.95;
-    } else if (focus) {
-      const basket = goal ? goal.side * BASKET_X : basketX(gather ? h.team : ball2.shot.team);
+    } else if (focus && !board) {
+      const basket = goal ? goal.side * BASKET_X : basketX(gather2 ? h.team : ball2.shot.team);
       const distance = goal ? 0 : hyp2(bx - basket, bz);
       const near = 1 - smooth(0.55, 6.5, distance);
       const rebound = jump && ball2.missed;
-      const lead = rebound ? 0.26 : gather ? 0.49 : 0.54 + near * 0.28;
-      tx = goal ? basket : lerp(bx, basket, lead);
-      tz = goal ? 0 : bz * (1 - lead);
+      const lead2 = rebound ? 0.26 : gather2 ? 0.49 : 0.54 + near * 0.28;
+      tx = goal ? basket : lerp(bx, basket, lead2);
+      tz = goal ? 0 : bz * (1 - lead2);
       w = 10.1 + 4.8 * (1 - near) + Math.max(0, distance - 8) * 1.35;
       if (rebound) w = Math.max(w, 12.6);
-      if (gather && h.act?.fadeAway) w -= 0.85;
-      if (gather) w += clamp4((bz - 4.2) * 0.7, 0, 2.3);
+      if (gather2 && h.act?.fadeAway) w -= 0.85;
       CAM.lead = 0;
     } else {
-      const lim = Math.max(2, HX - w * 0.4);
+      const lim = Math.max(2, HX - w * (0.4 - 0.114 * pan));
       tx = clamp4(tx, -lim, lim);
     }
-    const follow = focus && !gather && !attack;
-    CAM.x = lerp(CAM.x, tx, ease(follow ? 5.4 : w < 11 ? 4 : 2.5));
-    CAM.z = lerp(CAM.z, soloHandle ? tz : clamp4(tz, -2.4, 2.2), ease(soloHandle ? 4.5 : follow ? 4 : 2));
-    CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : w < 11 ? 3.4 : 1.5));
+    const plant2 = gather2 || paintGather ? 1 : jump && fly || paintArc ? 1 - smooth(0.16, 0.51, fly.t ?? 1) : 0;
+    let corner = 0;
+    if (plant2) {
+      const z = h ? bz : fly.shooter.pos.z;
+      corner = plant2 * smooth(3, 7, z);
+      w += plant2 * Math.max(0, 11.3 + Math.max(0, z) * 1.15 - w);
+    }
+    const dribble = ph === "live" && h && !focus && S.poss === h.team;
+    const scramble = ph === "live" && !h && !focus && ball2.state === "loose" && !ball2.missed;
+    let sideline = 0, attackingLift = 0;
+    if (dribble) {
+      const dir = S.attack[h.team], progress2 = bx * dir;
+      const pace = smooth(2.2, 6.4, h.vel.x * dir);
+      if (pace || CAM.run) CAM.run = lerp(CAM.run, pace, ease2(8));
+      if (CAM.run < 1e-3) CAM.run = 0;
+      const run = CAM.run, lane = clamp4(progress2 + 4.55, -8.4, 10.15);
+      sideline = smooth(3, 7, bz);
+      attackingLift = 0.46 * smooth(4, 9, progress2) * smooth(-3, 1, bz) * (1 - sideline);
+      tx = lerp(lerp(tx, dir * 10.15, smooth(7.2, 11.5, progress2)), dir * lane, run);
+      tz += 1.1 * sideline;
+      w = lerp(w, 17.5 - 2.9 * smooth(4, 11, progress2) + sideline * 1.8, run);
+      w = Math.max(w, 11.3 + Math.max(0, bz) * 1.15 * smooth(6.5, 10, progress2));
+    } else if (scramble) {
+      CAM.run = CAM.lead = 0;
+      tx = clamp4(bx + 0.12 * ball2.vel.x, -10.5, 10.5);
+      sideline = smooth(3, 7, bz);
+      tz += sideline;
+    } else if (CAM.run > 0.12 && pass?.tgt && !pass.lob && !pass.hand && S.poss >= 0 && (pass.tgt.x - bx) * S.attack[S.poss] > 0) {
+      const dir = S.attack[S.poss];
+      tx = dir * Math.max(tx * dir, Math.min(CAM.x * dir, pass.tgt.x * dir));
+    } else CAM.run = 0;
+    if (board || settle2) {
+      const basket = basketX(CAM.boardTeam), wide = smooth(0.7, 5, hyp2(bx - basket, bz));
+      const iron = 0.33 * (1 - wide), mix2 = board ? 1 : settle2;
+      const lead2 = board ? clamp4((ball2.pos.y - 0.12) / Math.max(1, -ball2.vel.y), 0, 0.14) : 0;
+      const x2 = bx + clamp4(ball2.vel.x * lead2, -0.85, 0.85), z = bz + clamp4(ball2.vel.z * lead2, -0.85, 0.85);
+      tx = lerp(tx, lerp(x2, basket, iron), mix2);
+      if (board) {
+        if (!cut) tx = CAM.x + clamp4(tx - CAM.x, -2.65, 2.65);
+        CAM.lead = 0;
+      }
+      tz = lerp(tz, z * (0.72 - 0.21 * iron), mix2);
+      w = lerp(w, 11.25 + 4.55 * wide + clamp4((bz - 1.2) * 0.9, 0, 4.2), mix2);
+    }
+    const follow = focus && !gather2 && !attack;
+    const rate = follow ? 5.4 : w < 11 ? 4 : 2.5 + 1.9 * pan + 1.3 * CAM.run * (1 - pan);
+    const move2 = (tx - CAM.x) * ease2(rate);
+    CAM.x += (dribble || scramble) && !cut ? clamp4(move2, -12 * dt, 12 * dt) : move2;
+    const nearLimit = 2.2 + 1.1 * corner + 1.4 * sideline + 0.95 * pan + 2.6 * (board ? 1 : settle2);
+    CAM.z = lerp(CAM.z, soloHandle ? tz : clamp4(tz, -2.4, nearLimit), ease2(soloHandle ? 4.5 : follow ? 4 : 2 + 2.5 * pan + 1.5 * CAM.run * (1 - pan)));
+    CAM.w = lerp(CAM.w, w, ease2(follow ? 3.9 : plant2 ? 3.1 : w < 11 ? 3.4 : 1.5 + 1.6 * pan));
     if (fly && ball2.vel.y > 0) CAM.apex = up;
-    const height = fly || ball2.missed && ball2.pos.y > 3.6 ? clamp4((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
-    CAM.up = lerp(CAM.up || 0, height, ease(fly ? 3.6 : 1.8));
-    const lift = goal ? 0.48 : inside ? 0.09 : soloHandle ? -0.8 : gather ? 0.43 : jump ? 0.68 + clamp4((up - 3.65) * 0.38, 0, 1.1) : 0;
-    CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
+    const height = fly || !board && ball2.missed && ball2.pos.y > 3.6 ? clamp4((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
+    CAM.up = lerp(CAM.up || 0, height, ease2(fly ? 3.6 : 1.8));
+    const lift = goal ? 0.48 : board ? -0.4 + 0.85 * smooth(0.3, 2, ball2.pos.y) : gather2 || paintGather || paintArc ? 0.43 : inside ? 0.09 : soloHandle ? -0.8 : jump ? lerp(0.68 + clamp4((up - 3.65) * 0.38, 0, 1.1), 0.43, plant2) : pan ? pan * clamp4((ball2.pos.y - 2) * 0.58, 0, 1.3) : attackingLift;
+    CAM.lift = lerp(CAM.lift || 0, lift, ease2(follow ? 6 : 3.8));
     const zoomY = smooth(16, 10, CAM.w);
     _cp.set(CAM.x * 0.74, 7.9 - zoomY * 2.2, 19.8 - zoomY * 1.4);
-    CAM.handle = ph === "practice" ? lerp(CAM.handle || 0, soloHandle ? 1 : 0, ease(soloHandle ? 3.4 : 6)) : 0;
+    CAM.handle = ph === "practice" ? lerp(CAM.handle || 0, soloHandle ? 1 : 0, ease2(soloHandle ? 3.4 : 6)) : 0;
     if (CAM.handle > 1e-3) {
       const u = CAM.handle;
       _cp.x = lerp(_cp.x, CAM.x + S.attack[0] * 8.5, u);
@@ -73195,6 +74878,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         b.clothRest--;
         continue;
       }
+      b.cloth.wet = b.mat.userData.u.uClothWet.value;
       room -= cost;
       const t0 = b.near ? performance.now() : 0;
       b.updateFabric(b.fabricTime, ball2.pos, true, b.near ? 2 : b.fine);
@@ -73342,6 +75026,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function update(dt) {
     readInput(dt);
+    sfx.pressure(S, ball2);
     if (lobReady && !S.paused) {
       if (!inp.lob && !inp.b1Down && !inp.b2Down && !inp.b4Down && inp.mag < 0.2 && !ctrl.action && !ctrl.queue) {
         updateBench(dt);
@@ -73465,8 +75150,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
       if (S.phase === "live" && S.clock <= 0 && !S.pendingEnd) {
         S.clock = 0;
-        if (ball2.state === "shot") S.pendingEnd = true;
-        else endQuarter();
+        if (ball2.state === "shot") {
+          S.pendingEnd = true;
+          if (ball2.shot) ball2.shot.buzzer = true;
+          periodHorn(S, sfx);
+          hudT = 0;
+        } else endQuarter();
       } else if (S.phase === "live" && S.pendingEnd && ball2.state !== "shot") endQuarter();
       if (S.phase === "live" && S.shotClock <= 0 && (ball2.state === "held" || ball2.state === "pass") && S.clock > 0) violation("24 \u79D2\u9055\u4F8B");
       checkViolations(dt);
@@ -73616,8 +75305,8 @@ ${m.gpu}`;
     if (FPS) meter(raw2, performance.now() - work);
   }
   async function boot() {
-    const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map((p) => p.model).concat("rf", ...crew.map((p) => p.model).filter((m) => m !== "rf")), rest = [...roster[0].slice(5), ...roster[1].slice(5)].map((p) => p.model).concat("ch3", "ch4", "co1", "co2", "ms").filter((n) => !crew.some((p) => p.model === n));
-    LOAD.total = 2 + first.length + STAGE_FILES.length + HAIR_FILES().length;
+    const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map((p) => p.model).concat("rf", ...crew.map((p) => p.model).filter((m) => m !== "rf")), rest2 = [...roster[0].slice(5), ...roster[1].slice(5)].map((p) => p.model).concat("ch3", "ch4", "co1", "co2", "ms").filter((n) => !crew.some((p) => p.model === n));
+    LOAD.total = 3 + first.length + STAGE_FILES.length + HAIR_FILES().length;
     try {
       const st = {};
       const [mo] = await Promise.all([get("mo.bin"), ...first.map(async (n) => {
@@ -73658,8 +75347,8 @@ ${m.gpu}`;
       });
       let qi = 0;
       const bring = async () => {
-        while (qi < rest.length) {
-          const n = rest[qi++];
+        while (qi < rest2.length) {
+          const n = rest2[qi++];
           try {
             CH[n] = await loadChar("", n, get);
             for (const t9 of [0, 1]) for (const p of roster[t9]) if (p.model === n) {
@@ -73683,6 +75372,10 @@ ${m.gpu}`;
     }
   }
   window.__g = {
+    sfx,
+    responseCards,
+    performResponse,
+    rally,
     portraitSight,
     Net,
     ftShoot,

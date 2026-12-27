@@ -1,3 +1,4 @@
+import {Responses} from './response-book.js';
 import {clamp,smooth,len2} from './skel.js';
 
 // Presentation memory lives on the athlete, not the on-court slot.
@@ -5,6 +6,7 @@ import {clamp,smooth,len2} from './skel.js';
 export class MatchFeel {
   constructor(id){
     this.id=id;
+    this.responses=new Responses(id);
     // Individual reservoirs in garment order: neckline, underarms, torso,
     // waistband. The state stays with the player through substitutions.
     this.cloth=new Float32Array(4);
@@ -13,6 +15,7 @@ export class MatchFeel {
   reset(){
     this.run=0;
     this.cloth.fill(0);
+    this.responses.reset();
     this.confidence=this.mood=this.wear=this.wet=0;
     this.age=100;
     this.lastHabit='';this.apology=null;this.apologyLife=0;
@@ -41,6 +44,7 @@ export class MatchFeel {
   tick(p,r,dt,phase,quarter,elapsed=dt){
     const live=phase==='live',bench=p.onCourt===false;
     this.age+=dt;
+    this.responses.cool(elapsed);
     if(this.age>45)this.run=0;
     const tired=1-(p.sta??1);
     const activity=live && !bench ? clamp(.42*r.effort+.55*tired+.09*Math.max(0,quarter-1)) : 0;

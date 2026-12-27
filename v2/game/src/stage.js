@@ -115,7 +115,9 @@ function buildStands(scene, U, tex, Q) {
   ppl.forEach((p, i) => { const r = p[5]; A.set([p[0], p[1], p[2], Math.atan2(p[3], p[4])], i * 4); const sc = 1.0 + rnd() * .12, flip = rnd() < .5 ? -1 : 1, lt = (r < 1 ? .92 : r < 4 ? .78 : .66 - r * .016) * (.82 + rnd() * .3); B.set([p[6], flip * sc, sc, lt], i * 4); ia = (ia + 2 + Math.floor(rnd() * (CA.length - 5))) % CA.length; ib = (ib + 2 + Math.floor(rnd() * (CB.length - 5))) % CB.length; UA.set(CA[ia], i * 4); UB.set(CB[ib], i * 4); });
   qg.setAttribute('aP', new THREE.InstancedBufferAttribute(A, 4)); qg.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4)); qg.setAttribute('aUA', new THREE.InstancedBufferAttribute(UA, 4)); qg.setAttribute('aUB', new THREE.InstancedBufferAttribute(UB, 4)); qg.instanceCount = n;
   U.crowdTint = new THREE.Color(1, .97, .93);
-  const cm = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uT: U.uT, uCheer: U.uCheer, uBlur: U.uBlur, uTint: { value: U.crowdTint } }, vertexShader: `attribute vec4 aP, aB, aUA, aUB; uniform float uT, uCheer; varying vec2 vU; varying float vL; void main(){ float s = step(aB.x * 1.05 + .02, uCheer), ph = aB.x * 40.; vec4 r = mix(aUA, aUB, s); float w = mix(${F(128 / 158)}, ${F(170 / 168)}, s), h = mix(${F(208 / 158)}, ${F(304 / 168)}, s); vec3 q = vec3(position.x * w * aB.y, position.y * h * aB.z, .02); q.y += s * (abs(sin(uT * (6. + aB.x * 2.5) + ph)) * .13 - .02) - (1. - s) * .02; q.x += (1. - s) * position.y * sin(uT * (.6 + aB.x) + ph) * .018 + s * position.y * sin(uT * 3.4 + ph) * .05; float c = cos(aP.w), d = sin(aP.w); vec3 p = vec3(c * q.x + d * q.z, q.y, -d * q.x + c * q.z) + aP.xyz; vU = r.xy + uv * r.zw; vL = aB.w * (.72 + .28 * position.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+  const cm = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uT: U.uT, uCheer: U.uCheer, uBlur: U.uBlur, uTint: { value: U.crowdTint } }, vertexShader: `attribute vec4 aP, aB, aUA, aUB; uniform float uT, uCheer; varying vec2 vU; varying float vL; void main(){ float energy = uCheer - aB.x * .88 - min(.12,aP.y*.013);
+    float s=step(.079,energy), ready=smoothstep(-.05,.16,energy),ph=aB.x*40.; vec4 r = mix(aUA, aUB, s); float w = mix(${F(128 / 158)}, ${F(170 / 168)}, s), h = mix(${F(208 / 158)}, ${F(304 / 168)}, s); float lift=mix(1.+.1*ready,.81+.19*ready,s);
+    vec3 q=vec3(position.x*w*aB.y,position.y*h*aB.z*lift,.02); q.y += s * (abs(sin(uT * (6. + aB.x * 2.5) + ph)) * .13 - .02) - (1. - s) * .02; q.x += (1. - s) * position.y * sin(uT * (.6 + aB.x) + ph) * .018 + s * position.y * sin(uT * 3.4 + ph) * .05; float c = cos(aP.w), d = sin(aP.w); vec3 p = vec3(c * q.x + d * q.z, q.y, -d * q.x + c * q.z) + aP.xyz; vU = r.xy + uv * r.zw; vL = aB.w * (.72 + .28 * position.y) * (1. + .11*ready); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
     fragmentShader: `uniform sampler2D map; uniform vec3 uTint; uniform float uBlur; varying vec2 vU; varying float vL; void main(){ vec4 t = texture2D(map, vU, uBlur); if (t.a < .42) discard; gl_FragColor = vec4(t.rgb * uTint * vL, 1.); #include <tonemapping_fragment>\n #include <colorspace_fragment>\n }`.replace('1.); #include', '1.);\n #include') });
   const crowd = new THREE.Mesh(qg, cm); crowd.frustumCulled = false; scene.add(crowd);
   // 看台後方：包廂燈光、LED 環帶、上層看台
@@ -136,7 +138,10 @@ function buildHoop(s, U) {
   // 籃板外框（鋁框）、下緣護墊、背後鋼架
   const fr = std({ color: 0xb9bec6, roughness: .3, metalness: .8 }); box(.05, .035, BOARD_W + .05, fr, s * (BOARD_X + .03), BOARD_BOTTOM + BOARD_H + .015, 0); for (const z of [-1, 1]) box(.05, BOARD_H, .03, fr, s * (BOARD_X + .03), by, z * (BOARD_W / 2 + .015)); box(.09, .09, BOARD_W + .07, pad, s * (BOARD_X + .03), BOARD_BOTTOM - .03, 0); for (const z of [-1, 1]) box(.09, .36, .07, pad, s * (BOARD_X + .03), BOARD_BOTTOM + .14, z * (BOARD_W / 2 + .03)); box(.05, .5, .36, steel, s * (BOARD_X + .07), RIM_H + .2, 0); for (const z of [-1, 1]) { const b = box(.035, 1.1, .035, steel, s * (BOARD_X + .09), by, z * .42); b.rotation.x = z * .55; }
   // 倒數歸零的紅色燈條
-  const red = new THREE.MeshBasicMaterial({ color: 0x2a0606, toneMapped: false }), rb = (h, w, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(.01, h, w), red); o.position.set(s * (BOARD_X - .001), y, z); g.add(o); }; rb(.014, BOARD_W, BOARD_BOTTOM + BOARD_H - .004, 0); rb(BOARD_H, .014, by, BOARD_W / 2 - .003); rb(BOARD_H, .014, by, -BOARD_W / 2 + .003);
+  const red = new THREE.MeshBasicMaterial({ color: 0x2a0606, toneMapped: false }), rb = (h, w, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(.01, h, w), red); o.position.set(s * (BOARD_X - .001), y, z); g.add(o); }; rb(.028, BOARD_W, BOARD_BOTTOM + BOARD_H - .006, 0);
+  rb(BOARD_H, .028, by, BOARD_W / 2 - .007);
+  rb(BOARD_H, .028, by, -BOARD_W / 2 + .007);
+  rb(.028, BOARD_W, BOARD_BOTTOM + .018, 0);
   // 籃框
   const rim = new THREE.Group(); rim.position.set(s * (BOARD_X - .02), RIM_H, 0); g.add(rim); const rg = new THREE.Mesh(new THREE.TorusGeometry(RIM_R + .009, .0095, 10, 48).rotateX(Math.PI / 2), orange); rg.position.x = -s * (BOARD_X - .02 - BASKET_X); rg.castShadow = true; rg.layers.enable(1); rim.add(rg); box(.15, .02, .17, orange, -s * .075, -.012, 0, rim); box(.02, .17, .22, orange, s * .008, -.07, 0, rim); const br = box(.17, .015, .015, orange, -s * .06, -.06, 0, rim); br.rotation.z = -s * .5; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, h = new THREE.Mesh(new THREE.TorusGeometry(.011, .0025, 5, 8), orange); h.position.set(rg.position.x + Math.cos(a) * RIM_R, -.013, Math.sin(a) * RIM_R); h.rotation.y = -a; rim.add(h); } rim.traverse(o => { o.layers.enable(5); if (o.material && !o.material.userData.ink) inkTag(o.material, U.ink); });
   // 籃網
@@ -208,11 +213,32 @@ export function buildStage({ scene, renderer, tex, quality }) {
   mc.layers.set(1); for (const l of [hemi, key, back, side]) { l.layers.enable(1); l.layers.enable(3); l.layers.enable(4); l.layers.enable(5); } let q = quality;
   // 陰影與倒影用較低面數的模型
   const sr = renderer.shadowMap.render; renderer.shadowMap.render = function (a, b, c) { if (!this.enabled || !this.autoUpdate && !this.needsUpdate) return; for (const B of S.bodies) B.thin(true); sr.call(this, a, b, c); for (const B of S.bodies) B.thin(false); };
-  const drawScore = (h, t) => { if (h.last === t) return; h.last = t; const c = h.sc.g, [a, b, r] = t.split('|'); c.fillStyle = '#050505'; c.fillRect(0, 0, 256, 192); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ff2b18'; c.font = `900 132px ${FONT}`; c.fillText(a, 128, 74); c.fillStyle = '#ffb21a'; c.font = `900 48px ${FONT}`; c.fillText(b, 128, 162); h.sc.needsUpdate = true; h.red.color.set(+r ? 0xff1408 : 0x2a0606); };
+  const drawScore = (h, t) => { if (h.last === t) return; h.last = t; const c = h.sc.g, [a, b, r] = t.split('|'); c.fillStyle = '#050505'; c.fillRect(0, 0, 256, 192); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ff2b18'; c.font = `900 132px ${FONT}`; c.fillText(a, 128, 74, 248); c.fillStyle = '#ffb21a'; c.font = `900 48px ${FONT}`; c.fillText(b, 128, 162); h.sc.needsUpdate = true; h.red.color.set(r==='2'?0xff1a0c:r==='1'?0xffbf19:0x2a0606); };
+  // Reuse one LED canvas for the whole arena. A scoring cue changes
+  // it once on the confirmed play and once when coverage returns.
+  function ribbon(color,words){
+    const c=U.ribbon.g;
+    c.fillStyle=color; c.fillRect(0,0,4096,64);
+    c.fillStyle='rgba(0,0,0,.35)';
+    for(let x=0;x<4096;x+=512)c.fillRect(x,0,256,64);
+    c.fillStyle='#fff';c.font=`900 44px ${FONT}`;
+    c.textAlign='center';c.textBaseline='middle';
+    for(let i=0;i<8;i++)c.fillText(words[i%words.length],i*512+256,34,486);
+    U.ribbon.needsUpdate=true;
+  }
+  const chants=['MAKE SOME NOISE','加油！加油！'],regular=['FORMOSA HOOPS','DEFENSE!','全場 5v5','LET’S GO!'];
   let ribT = 0, tc = ['#c62828', '#1d3f91'], cheerTo = 0;
   const S = { ink: U.ink, shade, env, hoops, bodies: [], lights: { hemi, key, back, side }, jumbo,
     setTeams(a, b) { const c = new THREE.Color(a.color), dk = c.clone().lerp(new THREE.Color(0x05060a), .35); FU.uKey.value.copy(c).multiplyScalar(.62); FU.uApron.value.copy(new THREE.Color(a.dark)).lerp(c, .35).multiplyScalar(.75); U.pad.color.copy(dk); tc = [a.ui, b.ui]; U.chairs[0].material.color.set(a.dark).lerp(new THREE.Color(a.color), .4); U.chairs[1].material.color.set(b.dark).lerp(new THREE.Color(b.color), .4); const { mesh, list } = U.seats, k = new THREE.Color(); list.forEach((s, i) => mesh.setColorAt(i, k.copy(dk).multiplyScalar(Math.max(.07, .30 - s[5] * .012)))); mesh.instanceColor.needsUpdate = true; ribT = 0; },
-    setClock(shot, clock) { const t = (shot == null ? '' : shot < 5 && shot > 0 ? shot.toFixed(1) : String(Math.ceil(Math.max(0, shot)))) + '|' + (clock < 60 ? Math.max(0, clock).toFixed(1) : Math.floor(clock / 60) + ':' + String(Math.floor(clock % 60)).padStart(2, '0')) + '|' + ((shot != null && shot <= 0) || clock <= 0 ? 1 : 0); for (const h of hoops) drawScore(h, t); },
+    setClock(shot,clock,lamp){
+      const display=shot+'|'+clock+'|'+lamp;
+      for(const h of hoops)drawScore(h,display);
+    },
+    scoreRibbon(team,name,play){
+      ribbon(tc[team],[name,play]);
+      ribT=2.75;
+    },
+    clearRibbon(){ribT=0;},
     setScore(d) { jumbo.score(d); }, fg: U.fg, dof: 0, blur(v) { S.dof = v; }, cheer(l) { cheerTo = Math.max(cheerTo, l); S.hold = Math.max(S.hold || 0, .9 + l * 1.4); }, net(i, u = 0) { hoops[i].net.kick(u); }, dust() { },
     feed(look) { S.look = look; }, quality(k) { q = k; S.resize(); }, resize() { const v = renderer.getDrawingBufferSize(new THREE.Vector2()), k = q === 'high' ? Math.min(PHONE?.5:.69,Math.sqrt(1250000/(v.x*v.y))) : PHONE?.34:.40; rt.setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k))); FU.uReflPx.value.set(1 / rt.width, 1 / rt.height); FU.uReflK.value = q === 'low' ? 0 : 1; key.castShadow = q !== 'low'; const ms = q === 'high' ? Math.min(PHONE?2048:3072,renderer.capabilities.maxTextureSize) : 1024; if (key.shadow.mapSize.x !== ms) { key.shadow.mapSize.set(ms, ms); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } } },
     update(dt, I) {
@@ -224,7 +250,9 @@ export function buildStage({ scene, renderer, tex, quality }) {
       const stands = S.lineup ? .58 : .74;
       U.crowdTint.setRGB(stands*(1-.32*fade),stands*(1-.27*fade),stands*(1.025-.21*fade));
       U.uT.value += dt; S.hold = (S.hold || 0) - dt; if (S.hold < 0) cheerTo = Math.max(0, cheerTo - dt * .8); U.uCheer.value += (cheerTo - U.uCheer.value) * Math.min(1, dt * (cheerTo > U.uCheer.value ? 5 : 1.6)); for (const t of U.leds) t.offset.x = (t.offset.x + dt * .02) % 1;
-      ribT -= dt; if (ribT <= 0) { ribT = 9; const c = U.ribbon.g, W = 4096, hot = cheerTo > .5; c.fillStyle = tc[0]; c.fillRect(0, 0, W, 64); c.fillStyle = 'rgba(0,0,0,.35)'; for (let x = 0; x < W; x += 512) c.fillRect(x, 0, 256, 64); c.fillStyle = '#fff'; c.font = `900 44px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; const w = hot ? ['MAKE SOME NOISE', '加油！加油！'] : ['FORMOSA HOOPS', 'DEFENSE!', '全場 5v5', 'LET’S GO!']; for (let i = 0; i < 8; i++) c.fillText(w[i % w.length], i * 512 + 256, 34); U.ribbon.needsUpdate = true; } U.ribbon.offset.x = (U.ribbon.offset.x + dt * .008) % 1;
+      ribT -= dt;
+      if(ribT<=0){ribT=9;ribbon(tc[0],cheerTo>.5?chants:regular);}
+      U.ribbon.offset.x = (U.ribbon.offset.x + dt * .008) % 1;
       hoops.forEach((h, i) => { const hang = I.hang && (I.basketX(I.hang.team) > 0 ? 1 : 0) === i, f = I.rimFlex[i], k = hang ? .10 + .055 * Math.sin((I.hang.actT || 0) * 9) * Math.exp(-(I.hang.actT || 0) * 2.2) + .05 * Math.max(0, 1 - (I.hang.actT || 0) * 5) : f * Math.sin(f * 40) * .17; h.rk = I.grip && I.grip.rim.x*h.s>0 ? I.grip.tilt||0 : (h.rk || 0) + (k - (h.rk || 0)) * Math.min(1, dt * 34); h.rim.rotation.z = h.s * h.rk; h.net.step(dt, I.ball, h.s * h.rk, I.near); h.net.draw(cordR(h.s)); });
       const fx = I.focus; key.position.set(fx + 9.2, 17, 8.1); key.target.position.set(fx, 0, -.6); back.position.set(fx - 6, 9, -15); back.target.position.set(fx, 1, 0); side.position.set(fx - 14, 8, 7); side.target.position.set(fx, 1, 0);
       let n = 0;

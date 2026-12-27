@@ -47,6 +47,7 @@ function recordFrame(dt) {
     f.sweat=new Float32Array(cap);
     f.sweatTime=new Float32Array(cap);
     f.clothWet=new Float32Array(4*cap);
+    f.browDry=new Float32Array(2*cap);
   }
   f.L=L;f.dt=t;
   for(let i=0;i<count;i++){
@@ -54,6 +55,7 @@ function recordFrame(dt) {
     f.sweat[i]=u.uSweat?.value||0;
     f.sweatTime[i]=u.uSweatTime?.value||0;
     u.uClothWet.value.toArray(f.clothWet,4*i);
+    u.uBrowDry.value.toArray(f.browDry,2*i);
     u.uSway.value.toArray(f.kit,o);
     f.kit[o+3]=u.uHem.value.z;f.kit[o+4]=u.uHem.value.w;
     const E=p.face?.E;
@@ -86,6 +88,8 @@ function tooClose(p) { if (S.replay && S.replay.who === p) return false; const b
 function applyFrame(t) { const R = S.replay, F = R.F; let i = 0; while (i < F.length - 2 && F[i + 1].t <= t) i++; const a = F[i], b = F[i + 1], u = clamp((t - a.t) / Math.max(1e-3, b.t - a.t), 0, 1); a.L.forEach((p, k) => { const D_ = p.A.body.sk.data, o = k * RBN, A = a.m, B = b.m; for (let j = 0; j < RBN; j++) D_[j] = A[o + j] + (B[o + j] - A[o + j]) * u; p.A.body.sk.boneTexture.needsUpdate = true; const cloth = p.A.body.mat.userData.u, j = k*5;
     if(cloth.uSweat && a.sweat)cloth.uSweat.value=lerp(a.sweat[k],b.sweat[k],u);
     if(cloth.uSweatTime && a.sweatTime)cloth.uSweatTime.value=lerp(a.sweatTime[k],b.sweatTime[k],u);
+    cloth.uBrowDry.value.set(lerp(a.browDry[2*k],b.browDry[2*k],u),
+      lerp(a.browDry[2*k+1],b.browDry[2*k+1],u));
     const w=4*k;
     cloth.uClothWet.value.set(lerp(a.clothWet[w],b.clothWet[w],u),
       lerp(a.clothWet[w+1],b.clothWet[w+1],u),lerp(a.clothWet[w+2],b.clothWet[w+2],u),

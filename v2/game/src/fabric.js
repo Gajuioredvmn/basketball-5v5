@@ -1,6 +1,8 @@
 import encoded,{vector} from './fabric-kernel.js';
 import {SkinContact} from './skin-contact.js';
 
+import {courtFit} from './court-fit.js';
+
 let kernel;
 function compileFabric(){
   const unpack=text=>Uint8Array.from(atob(text),s=>s.charCodeAt(0));
@@ -58,6 +60,7 @@ export class Fabric {
     this.neckline=new Float32Array(4);
     this.neckVelocity=new Float32Array(4);
     this.cuff=new Float32Array(N);
+    const hips=[];
     this.gusset=new Float32Array(N);
     this.underarm=new Float32Array(N);
     for(let n=0;n<N;n++){
@@ -101,6 +104,10 @@ export class Fabric {
       // Long folds follow the grain from the waistband. Both sides of
       // a stitched return use the same profile, including during a stride.
       if(f>.002){
+        // Only the mobile panel below the band takes the extra weight.
+        // Keep the sewn waist and the dry double hem on the original cut.
+        if(!top && y>.85 && y<1.13)
+          hips.push(3*n,smooth(.85,.998,y)*smooth(1.13,1.006,y)*smooth(.026,.159,u));
         const dx=top?x:x-(x>0?.122:-.122),dz=z+(top?.037:.015);
         const phi=Math.atan2(dx,dz), len=Math.hypot(dx,dz)||1;
         const fold=top?Math.sin(8*phi+3.6*y)+.53*Math.sin(13*phi-6*y):
@@ -157,6 +164,22 @@ export class Fabric {
     }
     this.edges=new Float32Array(E);
     this.nodes=nodes;
+    this.hips=new Float32Array(hips);
+    // Moisture follows the pattern even on a spinning player. Store only
+    // weights for the simulation cage. Leave the loose pants cuffs dry.
+    this.wet=null;
+    this.grip=new Float32Array(nodes.length*4);
+    for(let a=0;a<nodes.length;a++){
+      const i=(nodes[a].id+first)*3;
+      const x=Math.abs(p[i]/k),y=p[i+1]/k;
+      if(nodes[a].region){
+        this.grip[a*4+3]=smooth(.85,1.09,y)*(.38+.62*smooth(.06,.17,x));
+      }else{
+        this.grip[a*4]=smooth(1.47,1.65,y)*smooth(.17,.05,x);
+        this.grip[a*4+1]=smooth(1.23,1.56,y)*smooth(.105,.197,x);
+        this.grip[a*4+2]=smooth(1.19,1.405,y)*smooth(.19,.05,x);
+      }
+    }
     this.mix=new Uint16Array(N*4);this.fac=new Float32Array(N*4);
     for(let g=0;g<nodes.length;g++)for(const n of groups[g]){
       const table=[g,...adj[g]].map(t=>[t,dist(nodes[t].id,n)]).sort((a,b)=>a[1]-b[1]).slice(0,4);
@@ -178,6 +201,7 @@ export class Fabric {
   court(index){
     const use=new Uint8Array(this.count);
     for(const i of index)if(i>=this.first)use[i-this.first]=1;
+    this.fit=courtFit(this,use);
     this.few=this.all.filter(n=>use[n]);
     // Add the simulation nodes after taking the display subset. One
     // bitmap pass preserves vertex order even for shared bindings.
@@ -213,7 +237,9 @@ export class Fabric {
     this.strain=put(4,this.strain);
     this.kit=view(5,Float64Array,5);this.ball=view(6,Float64Array,3);
     put(7,this.p.subarray(first*3));
-    put(8,this.drape);put(9,this.pleat);put(10,this.slack);put(11,this.yoke);
+    this.panelDrape=put(8,this.drape);
+    put(36,this.hips);put(37,this.drape);put(38,this.grip);
+    put(9,this.pleat);put(10,this.slack);put(11,this.yoke);
     put(12,this.cuff);put(13,this.gusset);put(14,this.underarm);
     put(15,this.sw.subarray(first*4));put(16,this.regions);
     this.fresh=put(17,this.fresh);
@@ -233,7 +259,9 @@ export class Fabric {
     put(21,this.mix);put(22,nodes.map(x=>x.id),Uint16Array);
     this.fewFrame=view(23,Uint16Array,n);this.pinFrame=view(24,Uint16Array,n);
     if(this.few){this.fewFrame.set(this.few);this.pinFrame.set(this.pins)}
-    put(25,this.fac);put(26,this.edges);put(27,nodes.map(x=>x.mob),Float64Array);
+    put(25,this.fac);put(26,this.edges);
+    this.mobility=put(27,nodes.map(x=>x.mob),Float64Array);
+    this.dryMobility=put(39,this.mobility);
     this.offset=view(33,Float32Array,n*3);
     this.packed=view(35,Int16Array,n*3);
     e.bind();
@@ -248,11 +276,15 @@ export class Fabric {
     for(let panel=0;panel<3;panel++){
       const m=(panel===0?2:panel===1?14:18)*16+4;
       const lean=M[m+1],length=this.k*(panel===0?.062:.049);
-      const rate=panel===0?18:22;
+      // Water adds weight just above the tuck. The waistband grips
+      // the upper shorts separately, leaving each leg's swing intact.
+      const damp=panel===0 && this.wet ? this.wet.z : 0;
+      const rate=panel===0?18-5*damp:22;
       const fade=Math.exp(-rate*dt);
       for(let i=0;i<3;i++){
         const n=panel*3+i;
-        const goal=length*(lean*M[m+i]-(i===1?1:0));
+        const goal=length*(lean*M[m+i]-(i===1?1:0))*(1-.38*damp)-
+          (i===1 ? .009*this.k*damp : 0);
         const gap=x[n]-goal,vel=v[n]+rate*gap;
         x[n]=reset?goal:goal+fade*(gap+dt*vel);
         v[n]=reset?0:fade*(v[n]-rate*dt*vel);
@@ -278,10 +310,13 @@ export class Fabric {
       x[i]=reset?goal:goal+decay*(d+w*dt);
       v[i]=reset?0:decay*(v[i]-rate*dt*w);
     };
-    follow(0,.057*side+.021*(l-r),18);
-    follow(1,.006+.038*tension-.024*open,22);
-    follow(2,-.006+.042*open-.013*smooth(.56,.90,open)*(1-.32*tension),15);
-    follow(3,.034*(l-r)-.016*side,26);
+    const collar=this.wet?.x||0,pits=this.wet?.y||0;
+    // The damp binding hangs lower, closer to the sternum. Preserve
+    // independent strap pulls and the hairline and arm clearance.
+    follow(0,(.057*side+.021*(l-r))*(1-.29*collar),18-3*collar);
+    follow(1,.006+.038*tension-.024*open-.0075*collar,22-4*collar);
+    follow(2,-.006+.042*open*(1-.34*collar)-.013*smooth(.56,.90,open)*(1-.32*tension),15-3*collar);
+    follow(3,(.034*(l-r)-.016*side)*(1-.19*pits),26-4*pits);
   }
   step(M,kit,ball,dt=1/60) {
     if(!this.solve)this.prepare();
@@ -290,6 +325,7 @@ export class Fabric {
     for(let i=0;i<44;i++)point(bones,3*i,M,16*i,jp[3*i],jp[3*i+1],jp[3*i+2]);
     const flex=i=>1-smooth(-.19,.8,M[i+4]*M[i+20]+M[i+5]*M[i+21]+M[i+6]*M[i+22]);
     const flexL=flex(14*16),flexR=flex(18*16);
+    this.flexL=flexL;this.flexR=flexR;
     this.boneFrame.set(bones);
     const reset=!this.active || dt>.12 || sq(bones[0]-lastRoot[0])+sq(bones[1]-lastRoot[1])+sq(bones[2]-lastRoot[2])>.64;
     lastRoot[0]=bones[0];lastRoot[1]=bones[1];lastRoot[2]=bones[2];
@@ -324,8 +360,10 @@ export class Fabric {
     load[1]=sat(.14+.49*right+.34*lean-.43*twist);
     load[2]=.18+.82*bendL;load[3]=.18+.82*bendR;
     const close=list===this.all;
+    const wet=this.wet;
     this.solve(list.length,close?list.length:this.pins.length,close,reset,!!this.catchUp,!!ball,
-      h,drag,gravity,blend,lim,flexL,flexR,left,right,roll,tilt,bendL,bendR);
+      h,drag,gravity,blend,lim,flexL,flexR,left,right,roll,tilt,bendL,bendR,
+      wet?.x||0,wet?.y||0,wet?.z||0,wet?.w||0,this.hips.length);
     this.catchUp=false;
     return this.offset;
   }

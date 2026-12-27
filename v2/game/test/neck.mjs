@@ -90,6 +90,7 @@ for(const tilt of [-.73,0,.73]){
   if(Math.abs(turn)<.8 && Math.abs(lift)<.4){
     assert(Math.abs(turn-yaw)<1e-5 && Math.abs(lift-pitch)<1e-5);
   }
+  if(Math.abs(turn)>=1 && lift<0)assert(pitch>=-.271,'chin crosses the turned shoulder');
   cases++;
 }
 console.log(names.length,'players,',joins,'shared positions,',cases,'chest-relative poses passed');

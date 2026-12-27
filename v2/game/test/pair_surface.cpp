@@ -39,6 +39,16 @@ void* buffer(int i){
     if(i==5)return other.xyz;
     return other.faces;
 }
+// Report calf / thigh and shorts patches separately from upper-body ones.
+// Part IDs 41 and 42 refer to the opposite leg crossing an inside cuff.
+int legPatches(){
+    int total=0;
+    for(int i=0;i<patches;i++){
+        int side=list[i].side;
+        total+=side==31||side==32||side==41||side==42;
+    }
+    return total;
+}
 int pose(){
     setup(frame);deform(frame,split,cloth);
     for(int i=0;i<size;i++){
