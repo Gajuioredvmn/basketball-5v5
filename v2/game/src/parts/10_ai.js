@@ -15,6 +15,7 @@ function offenseSpot(p) {
   if (p.vcutT > 0) { const base = SPOTS[p.idx]; return p.vcutT > 0.6 ? toWorld(p.team, Math.max(1.2, base[0] - 2.4), base[1] * 0.75) : toWorld(p.team, base[0] + 0.4, base[1] * 1.05); }
   const scr = S.screen[p.team];
   if (scr && scr.screener === p) return screenSpot(p, scr);
+  { const bs = bookSpot(p); if (bs) return bs; }   // 正在跑戰術（10f_playbook.js）
   const ob = offSpot(p); if (ob) return ob;
   let [u, v] = SPOTS[p.idx];
   const h = ball.holder;
@@ -106,6 +107,7 @@ function defenseSpot(p) {
   if (sch === 'zone' && S.fc && S.poss === 1 - p.team) return zoneSpot(p);
   if (sch === 'press' && !S.fc && S.poss === 1 - p.team && S.phase === 'live') { const ps = pressSpot(p); if (ps) return ps; }
   if (p.rimT > 0 && p.contestOf && (ball.holder === p.contestOf || (ball.shot && ball.shot.shooter === p.contestOf))) { const sh = p.contestOf, rx = basketX(sh.team), dx = sh.pos.x - rx, dz = sh.pos.z, l = hyp(dx, dz) || 1, r = Math.min(0.9, l * 0.5); return { x: rx + dx / l * r, z: dz / l * r, face: sh, run: true }; }   // 對方起步上籃或灌籃，這個人是籃下負責封的（notifyShot）：擋到他和籃框之間
+  { const cv = screenCover(p); if (cv) return cv; }   // 對付持球掩護（10f_playbook.js）
   const man = manOf(p);   // 照對位；玩家操作的人自己上去防別人防的持球人時兩個人換防（userSwitch），原本防持球人的電腦隊友改去顧玩家丟下的那個人
   const bx = basketX(1 - p.team), s = S.attack[1 - p.team];
   const toB = new THREE.Vector3(bx - man.pos.x, 0, -man.pos.z); const dB = toB.length(); toB.normalize();
@@ -114,7 +116,8 @@ function defenseSpot(p) {
   const h = ball.holder;
   if (h === man) {
     if (manBack) { const w = toWorld(1 - p.team, 10.5, man.pos.z * 0.6); return { x: w.x, z: w.z, face: man }; }
-    const gap = clamp(dB * 0.15 + 0.9, 1.0, 1.6);
+    // 在他的射程內要貼到一個手臂的距離，不然拔起來投就是空檔；他起速往裡衝時退半步。不會投的人放遠一點防切入
+    const into = (man.vel.x * toB.x + man.vel.z * toB.z), range = man.three >= 1.05 ? 9.2 : man.three >= 0.9 ? 8.5 : 6.2, gap = dB < range && man === ball.holder ? clamp(0.98 + Math.max(0, into) * 0.13, 0.98, 1.5) : clamp(dB * 0.15 + 0.9, 1.0, 1.6);
     x = man.pos.x + toB.x * gap; z = man.pos.z + toB.z * gap;
   } else {
     const bp = h ? h.pos : ball.pos, low = S.lowMan && S.lowMan.p === p ? S.lowMan : null;
@@ -271,6 +274,7 @@ function giveSpace(p, t) {
   const zone = S.defense[p.team] === 'zone', prim = zone ? S.zoneBall : guardOf(h); if (p === prim || p === guardOf(h) && !zone) return t;
   // 協防的人只有在他真的往籃框攻、或已經到籃下時才可以靠過去；他在外圍運球時一樣保持距離
   { const d = distB(h) || 1, in_ = ((basketX(h.team) - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / d, hs = S.helpRot && S.helpRot[p.team]; if (p === soleHelper(h) && (in_ > 1.4 || d < 4.2 || hs && hs.handler === h && hs.helper === p)) return t; }
+  { const C = S.cover && S.cover[p.team]; if (C && C.b === p && C.sc.handler === h && !C.k2 && S.gameT - C.t0 < 3.2) return t; }   // 正在延誤或沉退的長人
   const m = manOf(p), md = hyp(m.pos.x - h.pos.x, m.pos.z - h.pos.z), ring = clamp(1.7 + 0.40 * distB(h), 2.3, 3.8), R = zone ? ring : Math.min(ring, Math.max(1.3, md - 0.1)), far = (x, z) => hyp(x - h.pos.x, z - h.pos.z);
   if (far(t.x, t.z) >= R) return t;
   const bx = basketX(h.team); let ax, az;
@@ -325,7 +329,7 @@ function aiTarget0(p, ch) {
   }
   { const gb = getBack(p); if (gb) return gb; }   // 自己隊出手：兩個外圍的人先往回退
   if (S.poss === p.team) {
-    const w = ballRoom(p, spreadSpot(p, offenseSpot(p)));
+    const w = bookOf(p) && ball.holder !== p && !(p.keyT > 1.3) ? offenseSpot(p) : ballRoom(p, spreadSpot(p, offenseSpot(p)));
     const back = p.pos.x * S.attack[p.team] < 0, fb = S.trans && S.trans.team === p.team;
     return { x: w.x, z: w.z, spd: back || fb || p.cutting > 0 || p.vcutT > 0 || w.run ? 1 : 0.8, sprint: back || fb || p.cutting > 0 || !!w.run };
   }
@@ -408,6 +412,7 @@ function aiHandler(p, dt) {
       shotProb(p,d,cd,three,'jump') * (three ? 3 : 2) >= 1.05) {
     startShot(p); return p.drive;
   }
+  if (!back && bookOn(p.team)) { const r = bookHandler(p, d, cd, three); if (r) return r; }
   // 三威脅：在外圍接到球、有人貼著，不急著下球，先面對籃框站好，用試探步看他怎麼反應
   if (p.triT > 0) { p.drive = { x: p.pos.x, z: p.pos.z }; if (!p.drib && cd < 1.9 && p.holdT > 0.25 && Math.random() < 0.45 && jabStep(p)) { if (nd.biteT > 0) { p.triT = 0.3; p.plan = { k: 'drive', t: 1.3, sp: true }; } return p.drive; }
     // 偶爾做個傳球假動作：把防守者的重心帶過去，再從另一邊下球
