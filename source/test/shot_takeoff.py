@@ -38,8 +38,11 @@ SOLO = r"""([mode,distance,money])=>{
 }"""
 
 async def main():
-    async with G(q='auto&manual&norender&seed=8&fast&pr=.4&botinput',size=(844,390)) as game:
-        for mode,distance,points in [('practice',7.4,3),('practice',8.15,3),('practice',5,2),
+    # Drive the shooter manually. In auto mode the CPU walks towards
+    # its offensive spot during the 22 setup ticks and can cross the
+    # arc before the intended test even starts.
+    async with G(q='manual&norender&seed=8&fast&pr=.4&botinput',size=(844,390)) as game:
+        for mode,distance,points in [('practice',7.4,3),('practice',8.15,3),('practice',10.5,3),('practice',5,2),
                                      ('contest3',None,1),('contest3',None,2)]:
             r=await game.ev(SOLO,[mode,distance,points==2])
             print(mode,distance,r,flush=True)

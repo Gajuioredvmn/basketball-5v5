@@ -67,3 +67,18 @@ for(const hz of [30,60,90,120,144,165,240])for(const side of [1,-1]){
   assert(d.bl.x<0 && d.bl.x>=-.015);
 }
 console.log('Low catches, guide isolation, bounded pad correction and protected flight at 30–240 Hz passed');
+
+// First 120 Hz frame after a low catch. The new pocket is separating
+// from the intercepting pad. Only normal velocity adds a settling impulse.
+for(const sign of [-1,1]){
+  const run=(vx,vz)=>{
+    const a=receiver(120,sign*.164,-sign*.4);
+    a.receiveT=.20-1/120;
+    Object.assign(a.bl,{vx:sign*vx,vy:0,vz});
+    a.contactBall();
+    return a.bl.x*sign;
+  };
+  const still=run(0,0);
+  assert.equal(still,run(0,7));assert.equal(still,run(7,0));
+  assert(run(-7,0)>still && run(-7,0)<.044);
+}

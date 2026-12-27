@@ -16,7 +16,7 @@ function soloSetup(p) {
     if(!q.A)continue;
     const an=q.A.an;
     if(an.act)an.endAct();
-    q.A.drop();q.amb=null;an.hipY=0;
+    q.A.drop();clearBenchPose(q);an.hipY=0;
     // Restarting skips the normal endHang fade. Clear its full-body
     // pose together with the anchor, even for a now-benched player.
     an.over=an.pinFn=an.pin=null;

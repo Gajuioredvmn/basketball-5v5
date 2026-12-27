@@ -88,7 +88,17 @@ export function meetPass(pass,actor,ball,dt){
   // the pass. The palm sphere alone misses the extended fingertips.
   if(pass.bounced && dt>0 && actor.an?.receiveDrop>.045 && !actor.an.air && !actor.an.act && actor.body.c.build?.parts){
     const d=actor.handContact(hand,palm,null,ball);
-    if(d>0 && d<BALL_R-.002){
+    if(d>BALL_R+.002 && d<BALL_R+.052){
+      // The swept palm has secured the pass, but a cupped hand can
+      // leave a gap on that very frame. Seat the ball on the nearest
+      // pad without extending the catch radius or changing a free pass.
+      const k=Math.min(.026,1.52*dt,d-BALL_R-.001)/d;
+      const a=x-k*palm[0],b=y-k*palm[1],c=z-k*palm[2];
+      actor.palm(hand,palm);
+      if(Math.hypot(a-palm[0],b-palm[1],c-palm[2])<=limit){
+        ball.x=a;ball.y=b;ball.z=c;
+      }
+    }else if(d>0 && d<BALL_R-.002){
       const push=Math.min(.038,dt*3,BALL_R-.002-d)/d;
       const dx=x+palm[0]*push,dy=y+palm[1]*push,dz=z+palm[2]*push;
       actor.palm(hand,palm);

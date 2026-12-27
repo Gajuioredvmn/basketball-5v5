@@ -104,3 +104,20 @@ for(const hz of rates)for(const sign of [-1,1])for(const hand of [0,1]){
     }else assert(Math.abs(push)<1e-7);
   }
 }
+
+// A cupped hand on a confirmed low catch can start 25 mm away from
+// the ball surface. Never chase the same trajectory before contact.
+for(const hz of rates)for(const direction of [-1,1]){
+  const a={an:{receiveDrop:.1},body:{c:{build:{parts:true}}},
+    palm(h,p){p[0]=0;p[1]=1;p[2]=h*.8},
+    handContact(h,p,o,b){
+      p[0]=b.x+direction*.01;p[1]=b.y-1;p[2]=b.z;
+      return Math.hypot(...p);
+    }};
+  const dt=1/hz,pass={t:0,bounced:true},b={x:.28*direction,y:1,z:0};
+  assert(!meetPass(pass,a,b,dt));assert.equal(b.x,.28*direction);
+  pass.t=dt;b.x=.09*direction;
+  assert(meetPass(pass,a,b,dt));
+  const shift=BALL_R+.015-b.x*direction;
+  assert(shift>0 && shift<=1.52*dt+1e-7 && b.x*direction+.01>BALL_R);
+}

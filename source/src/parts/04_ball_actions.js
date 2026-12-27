@@ -1,4 +1,6 @@
 
+import {gatherStep,rangeShot} from './shot-form.js';
+
 // ================= 動作播放 =================
 const downed = p => !!p && (p.action === 'fall' || p.action === 'getup' || p.fallen || p.action === 'dive'); // 跌坐在地或正在爬起來
 const canAct = p => !!p && !p.action && !!p.A && !airborne(p);
@@ -29,6 +31,7 @@ function giveBall(p, how) {
     sfx.rebound(p.pos,camera,p.team===ball.lastTeam);
     if (p.team === ball.lastTeam) { S.stats[p.team].oreb = (S.stats[p.team].oreb || 0) + 1; pbpRebound(p, true); } else pbpRebound(p, false); }
   // Sample incoming velocity before transferring possession.
+  p.catchStride = how==='pass' && ball.pass?.to===p && speedOf(p)>1.25 ? {x:p.vel.x,z:p.vel.z} : null;
   if(S.phase==='live')sfx.receive(ball,p,camera,how,p===ctrl);
   else if(how!=='loose')sfx.catch(how==='pass' ? (p===ctrl?.9:.55) : 1.2);
   ball.state = 'held'; ball.holder = p; ball.shot = null; ball.pass = null; ball.lastTeam = p.team; ball.vel.set(0, 0, 0);
@@ -87,6 +90,8 @@ function jumpShot(p, fade, turn, pullUp = false) {
   const bx = basketX(p.team), d = distB(p), three = isThreeSpot(p.pos.x, p.pos.z, p.team), az = dirTo(p, bx, 0), v = speedOf(p), m = v > 0.4 ? wrap(Math.atan2(p.vel.x, p.vel.z) - az) : 0, mir = !!p.lefty, sg = mir ? -1 : 1; let clip, tag;
   if (turn) { clip = 'gs4'; tag = 't'; } else if (fade) { clip = 'gs5'; tag = 'f'; } else if (v > 2.0) { clip = Math.abs(m) < 0.85 ? (p.drib ? (p.style % 3 === 2 ? 'gs2' : v > 3 || p.style % 2 ? 'js4' : 'js7') : 'js7') : Math.abs(m) > 2.3 ? 'js5' : m < 0 ? 'js6' : 'js5'; tag = Math.abs(m) < 0.85 ? 'p' : Math.abs(m) > 2.3 ? 'l' : m * sg < 0 ? 'r' : 'l'; } else { clip = STYLE[p.style][three ? 1 : 0]; tag = 'j'; }
   if (pullUp) tag = 'p';
+  const step = tag==='j' && S.phase==='live' && !p.sbShot && !p.forceJS && gatherStep(p,az);
+  if (step) tag=step.tag;
   if (p.sbShot) { p.sbShot = false; clip = 'gs1'; tag = 'b'; } clip = sig(p, tag) || clip; if (p.forceJS) clip = p.forceJS; if (p.drib) pickUp(p); const J = jsOf(clip), az2 = () => dirTo(p, bx, 0) - J.az * sg * D2R;
   // off 事件在這一格更新球員位置前送出，此時 p.pos 還是最後的地面位置。
   // 有些投籃片段沒有離地事件，讓 releaseShot 直接採用當下位置。
@@ -101,8 +106,15 @@ function jumpShot(p, fade, turn, pullUp = false) {
         const x = -Math.sin(az), z = -Math.cos(az);
         const edge = Math.min((HX-.4-Math.sign(x)*p.pos.x)/Math.max(.001,Math.abs(x)),
           (HZ-.4-Math.sign(z)*p.pos.z)/Math.max(.001,Math.abs(z)));
-        const speed = A.fadeAway ? (1.06 + .16*smooth(0,4,v))*smooth(.22,1.02,edge) : .7;
-        A.push = { x:x*speed, z:z*speed };
+        if (A.fadeAway) {
+          // The clip already retreats. Set the entire airborne velocity
+          // once, instead of stacking another shove on top of its motion.
+          const time = (A.ev.land-A.ev.off)/(30*A.spd);
+          const space = smooth(.24,1.08,edge);
+          const travel = (.51+.074*smooth(0,4,v))*space;
+          A.bal = {x:x*travel/time,z:z*travel/time};
+          p.A.an.dvx = p.A.an.dvz = 0;
+        } else A.push = { x:x*.7, z:z*.7 };
       }
     }
     if (k === 'rel' && !p.released && ball.holder === p) releaseShot(p);
@@ -110,9 +122,12 @@ function jumpShot(p, fade, turn, pullUp = false) {
   }, end: () => { p.sh = null; } });
   A.jumpShot = true;
   A.pullUp = tag === 'p';
-  if (A.pullUp || tag === 'l' || tag === 'r') A.gatherVelocity = {x:p.vel.x,z:p.vel.z};
-  A.fadeAway = tag === 'f' && isUser(p);
+  if (A.pullUp || tag === 'l' || tag === 'r') A.gatherVelocity = step || {x:p.vel.x,z:p.vel.z};
+  if (tag === 'f' && A.ev.off < A.ev.rel && A.ev.rel < A.ev.land) {
+    A.fadeAway = {x:Math.sin(az), z:Math.cos(az), lean:.393+.042*smooth(.55,2.3,2.7-close)};
+  }
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
+  if (!p.forceJS) A.rangeForm = rangeShot(A, d, tag);
   const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh); notifyShot(p); if (S.phase === 'live') pbpShotUp(p, three);
 }
 const METER = 1.18; // 力道條全長＝理想放開時間的 1.18 倍。動作照自己的速度做完、不等手指：條跑滿的那一刻球離手，綠色區在那之前一點（手開始往上推的時候）

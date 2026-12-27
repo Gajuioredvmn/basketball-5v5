@@ -807,7 +807,13 @@ export class Actor {
       // Fade out as the stance rises. Cap correction speed and never
       // reach across empty space, move a free ball or pull through a hand.
       const weight=smooth(.045,.08,this.an.receiveDrop)*smooth(.095,.06,nearest-BR);
-      const shift=weight*Math.min(nearest-BR-.001,1.52*this.dt_,.051)/nearest;
+      // On the first tick the new two-hand pocket can move away from
+      // the intercepting pad faster than it can settle (notably at 120 Hz).
+      // Cancel that separating component only, keeping tangential travel.
+      const away=this.receiveT>.175 && bl.vx!=null ?
+        Math.max(0,(bl.vx*sx+bl.vy*sy+bl.vz*sz)/nearest) : 0;
+      const budget=1.52+Math.min(2,away*.45)*smooth(.175,.195,this.receiveT);
+      const shift=weight*Math.min(nearest-BR-.001,budget*this.dt_,.051)/nearest;
       p[0]-=sx*shift;p[1]-=sy*shift;p[2]-=sz*shift;
     }
     pushOut(S, body, p, BR + .005, BODY_, true, 2);

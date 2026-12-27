@@ -54,8 +54,26 @@ CASE = r"""([id,kind,hz,sign])=>{
        if(!p.action&&!a&&out.changes>=2)break;
        continue;
      }
-     if(a?.fadeAway && a.air){
-       off??=dist();out.retreat=Math.max(out.retreat,dist()-off);
+     if(a?.fadeAway){
+       // Measure the rendered skeleton in the basket direction. Backward
+       // movement alone used to pass even with vertical shoulders.
+       const lean=Math.atan2(sign*(2*P[0]-P[21]-P[33]),P[22]+P[34]-2*P[1])*180/Math.PI;
+       if(a.air){
+         off??=dist();out.retreat=Math.max(out.retreat,dist()-off);
+         if(p.released && out.lean==null){
+           out.lean=lean;
+           out.counter=sign*((P[48]+P[60])*.5-P[0]);
+         }
+       }else if(off!=null && p.released){
+         if(out.landed==null){
+           out.landed=i;out.landingLean=lean;
+           out.toe=P[52]<P[64]?51:63;
+           out.plant=[P[out.toe],P[out.toe+2]];out.slide=0;
+         }
+         if(i-out.landed<=.10*hz){
+           out.slide=Math.max(out.slide,Math.hypot(P[out.toe]-out.plant[0],P[out.toe+2]-out.plant[1]));
+         }
+       }
      }
      if(a?.scoop&&!p.released){
        const y=bl.y-P[10];high=Math.max(high,y);min=Math.min(y,min);
@@ -69,7 +87,7 @@ CASE = r"""([id,kind,hz,sign])=>{
        const ball=g.ball.pos.clone().project(g.camera);
        out.edge=Math.max(out.edge,Math.abs(ring.x),Math.abs(ring.y),Math.abs(ball.x),Math.abs(ball.y));
      }
-     if(p.released && g.ball.holder!==p){out.released=true;I.x=I.mag=0;if(kind!=='fade'||!a?.air)break}
+     if(p.released && g.ball.holder!==p){out.released=true;I.x=I.mag=0;if(kind!=='fade'||!a?.fadeAway||i-out.landed>=.10*hz)break}
    }
    return out;
  }finally{
@@ -95,9 +113,25 @@ async def check_stationary(game, roster):
     assert not game.err, game.err
 
 
+def fade_ok(r):
+    return (r.get('released') and r.get('hint')=='後仰' and r['edge']<.98 and
+            .40<r['retreat']<.65 and 12<r.get('lean',0)<26 and r['counter']>.04 and
+            abs(r.get('landingLean',90))<9 and r['slide']<.035)
+
+
 async def main():
     async with G(port=8498, q='manual&norender&fast&botinput&seed=92', size=(844, 390)) as game:
         roster = await game.ev("()=>__g.roster.flat().map(p=>p.num+100*p.team)")
+        if sys.argv[1:] == ['--fade']:
+            assert len(set(roster))==20
+            for hz in (30,60,120):
+                rows=[await game.ev(CASE,[sid,'fade',hz,sign]) for sign in (1,-1) for sid in roster]
+                bad=[r for r in rows if not fade_ok(r)]
+                print(hz,'Hz',len(rows),'fades',[(k,round(min(r[k] for r in rows),3),
+                      round(max(r[k] for r in rows),3)) for k in ('lean','counter','retreat','slide')],flush=True)
+                assert not bad,bad
+            assert not game.err,game.err
+            return
         if sys.argv[1:] == ['--stationary']:
             await check_stationary(game, roster)
             return
@@ -111,7 +145,7 @@ async def main():
                 if kind == 'still':
                     ok = stationary_ok(s)
                 elif kind == 'fade':
-                    ok = ok and s['retreat'] > .45 and s['hint'] == '後仰'
+                    ok = ok and s['retreat'] > .45 and fade_ok(s)
                 elif kind in ('double', 'shoe'):
                     ok = ok and s['dip'] > .25 and s['rise'] > .28
                 else:

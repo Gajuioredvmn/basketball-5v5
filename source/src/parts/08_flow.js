@@ -125,8 +125,17 @@ function ibPass(th, to) { th.usedDrib = false; doPass(th, to, 10); S.ib.step = '
 const seats=[-1,1].map(side=>Array.from({length:8},(_,i)=>V3(side*(4.2+i*.78),0,-(HZ+2.25))));
 const CHAIRS=t=>seats[t];
 function benchSeat(p) { const used = new Set(roster[p.team].filter(q => !q.onCourt && q !== p).map(q => q.chair)), chairs = CHAIRS(p.team); for (let i = 0; i < chairs.length; i++) if (!used.has(i)) { p.chair = i; return chairs[i]; } p.chair = 0; return chairs[0]; }
+// A scene cut skips the usual unseat blend. Clear its weights too, or
+// leanOn / foldArms can override the very first pass reception after a swap.
+// Live subs instead walk out of the pose via amb(p, null).
+function clearBenchPose(p) {
+  p.amb = p.benchLook = null;
+  if (!p.A) return;
+  p.A.seat = p.A.fold = p.A.hands = null;
+  p.A.sl = p.A.fw = 0;
+}
 function doSub(out, inn) {
-  if (!out.onCourt || inn.onCourt || inn.st.pf >= 6 || !inn.A) return false; inn.onCourt = true; inn.idx = out.idx; inn.chair = -1; inn.walkTo = null; if (inn.amb) amb(inn, null); inn.action = null; inn.cheerT = 0;
+  if (!out.onCourt || inn.onCourt || inn.st.pf >= 6 || !inn.A) return false; inn.onCourt = true; inn.idx = out.idx; inn.chair = -1; inn.walkTo = null; amb(inn, null); inn.benchLook = null; inn.action = null; inn.cheerT = 0;
   out.onCourt = false; out.idx = -1; if (out.A && out.A.an.act) out.A.an.endAct(); out.action = null; out.walkTo = benchSeat(out); if (ctrl === out) ctrl = inn; if (ball.holder === out) { ball.holder = inn; out.A.drop(); inn.A.take(inn.pos.x, 1, inn.pos.z, 'hold'); } rebuildLists(); return true;
 }
 function autoSubs() {

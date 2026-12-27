@@ -20,6 +20,10 @@ SEED = """window.resetRandom=(seed=7)=>{
 TRACE = """([hz,seed])=>{
   resetRandom(seed);
   const g=__g,q=g.teams[0][4],b=g.ball,dt=1/hz;
+  for(const p of g.teams.flat()){
+    const a=p.A;
+    if(a.seat || a.fold || a.fw || a.sl) throw Error('Bench pose on court: '+p.model);
+  }
   let got=-1,kind,bounced=false,loose=false;
   const palm=[],pad=[];
   for(let i=0;i<2.58*hz;i++){
@@ -81,7 +85,9 @@ async def main():
             if hz==30:
                 # Original two low, one-hand traps: palm peaks 198 and 221 mm.
                 # Check the contact frame as well as the supporting hand after it.
-                for index in (3,6):
+                # q7 and q4 coming off the bench (roster slots 8 and 16)
+                # must also have both arms available for the first pass.
+                for index in (3,6,16,32):
                     r=rows[index]
                     assert r['palm'] and max(r['palm'])<=175 and max(r['pad'][1:])<=10,r
             print(hz,'Hz',len(held),'caught, peak palm / positive gap after handoff (mm)',

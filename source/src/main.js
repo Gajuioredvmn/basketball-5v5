@@ -622,6 +622,8 @@ function pbpBreak() { const q = S.quarter, w = S.score[0] > S.score[1] ? 0 : 1, 
 }
 
 
+import {gatherStep,rangeShot} from './shot-form.js';
+
 // ================= 動作播放 =================
 const downed = p => !!p && (p.action === 'fall' || p.action === 'getup' || p.fallen || p.action === 'dive'); // 跌坐在地或正在爬起來
 const canAct = p => !!p && !p.action && !!p.A && !airborne(p);
@@ -652,6 +654,7 @@ function giveBall(p, how) {
     sfx.rebound(p.pos,camera,p.team===ball.lastTeam);
     if (p.team === ball.lastTeam) { S.stats[p.team].oreb = (S.stats[p.team].oreb || 0) + 1; pbpRebound(p, true); } else pbpRebound(p, false); }
   // Sample incoming velocity before transferring possession.
+  p.catchStride = how==='pass' && ball.pass?.to===p && speedOf(p)>1.25 ? {x:p.vel.x,z:p.vel.z} : null;
   if(S.phase==='live')sfx.receive(ball,p,camera,how,p===ctrl);
   else if(how!=='loose')sfx.catch(how==='pass' ? (p===ctrl?.9:.55) : 1.2);
   ball.state = 'held'; ball.holder = p; ball.shot = null; ball.pass = null; ball.lastTeam = p.team; ball.vel.set(0, 0, 0);
@@ -710,6 +713,8 @@ function jumpShot(p, fade, turn, pullUp = false) {
   const bx = basketX(p.team), d = distB(p), three = isThreeSpot(p.pos.x, p.pos.z, p.team), az = dirTo(p, bx, 0), v = speedOf(p), m = v > 0.4 ? wrap(Math.atan2(p.vel.x, p.vel.z) - az) : 0, mir = !!p.lefty, sg = mir ? -1 : 1; let clip, tag;
   if (turn) { clip = 'gs4'; tag = 't'; } else if (fade) { clip = 'gs5'; tag = 'f'; } else if (v > 2.0) { clip = Math.abs(m) < 0.85 ? (p.drib ? (p.style % 3 === 2 ? 'gs2' : v > 3 || p.style % 2 ? 'js4' : 'js7') : 'js7') : Math.abs(m) > 2.3 ? 'js5' : m < 0 ? 'js6' : 'js5'; tag = Math.abs(m) < 0.85 ? 'p' : Math.abs(m) > 2.3 ? 'l' : m * sg < 0 ? 'r' : 'l'; } else { clip = STYLE[p.style][three ? 1 : 0]; tag = 'j'; }
   if (pullUp) tag = 'p';
+  const step = tag==='j' && S.phase==='live' && !p.sbShot && !p.forceJS && gatherStep(p,az);
+  if (step) tag=step.tag;
   if (p.sbShot) { p.sbShot = false; clip = 'gs1'; tag = 'b'; } clip = sig(p, tag) || clip; if (p.forceJS) clip = p.forceJS; if (p.drib) pickUp(p); const J = jsOf(clip), az2 = () => dirTo(p, bx, 0) - J.az * sg * D2R;
   // off 事件在這一格更新球員位置前送出，此時 p.pos 還是最後的地面位置。
   // 有些投籃片段沒有離地事件，讓 releaseShot 直接採用當下位置。
@@ -724,8 +729,15 @@ function jumpShot(p, fade, turn, pullUp = false) {
         const x = -Math.sin(az), z = -Math.cos(az);
         const edge = Math.min((HX-.4-Math.sign(x)*p.pos.x)/Math.max(.001,Math.abs(x)),
           (HZ-.4-Math.sign(z)*p.pos.z)/Math.max(.001,Math.abs(z)));
-        const speed = A.fadeAway ? (1.06 + .16*smooth(0,4,v))*smooth(.22,1.02,edge) : .7;
-        A.push = { x:x*speed, z:z*speed };
+        if (A.fadeAway) {
+          // The clip already retreats. Set the entire airborne velocity
+          // once, instead of stacking another shove on top of its motion.
+          const time = (A.ev.land-A.ev.off)/(30*A.spd);
+          const space = smooth(.24,1.08,edge);
+          const travel = (.51+.074*smooth(0,4,v))*space;
+          A.bal = {x:x*travel/time,z:z*travel/time};
+          p.A.an.dvx = p.A.an.dvz = 0;
+        } else A.push = { x:x*.7, z:z*.7 };
       }
     }
     if (k === 'rel' && !p.released && ball.holder === p) releaseShot(p);
@@ -733,9 +745,12 @@ function jumpShot(p, fade, turn, pullUp = false) {
   }, end: () => { p.sh = null; } });
   A.jumpShot = true;
   A.pullUp = tag === 'p';
-  if (A.pullUp || tag === 'l' || tag === 'r') A.gatherVelocity = {x:p.vel.x,z:p.vel.z};
-  A.fadeAway = tag === 'f' && isUser(p);
+  if (A.pullUp || tag === 'l' || tag === 'r') A.gatherVelocity = step || {x:p.vel.x,z:p.vel.z};
+  if (tag === 'f' && A.ev.off < A.ev.rel && A.ev.rel < A.ev.land) {
+    A.fadeAway = {x:Math.sin(az), z:Math.cos(az), lean:.393+.042*smooth(.55,2.3,2.7-close)};
+  }
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
+  if (!p.forceJS) A.rangeForm = rangeShot(A, d, tag);
   const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh); notifyShot(p); if (S.phase === 'live') pbpShotUp(p, three);
 }
 const METER = 1.18; // 力道條全長＝理想放開時間的 1.18 倍。動作照自己的速度做完、不等手指：條跑滿的那一刻球離手，綠色區在那之前一點（手開始往上推的時候）
@@ -2149,8 +2164,17 @@ function ibPass(th, to) { th.usedDrib = false; doPass(th, to, 10); S.ib.step = '
 const seats=[-1,1].map(side=>Array.from({length:8},(_,i)=>V3(side*(4.2+i*.78),0,-(HZ+2.25))));
 const CHAIRS=t=>seats[t];
 function benchSeat(p) { const used = new Set(roster[p.team].filter(q => !q.onCourt && q !== p).map(q => q.chair)), chairs = CHAIRS(p.team); for (let i = 0; i < chairs.length; i++) if (!used.has(i)) { p.chair = i; return chairs[i]; } p.chair = 0; return chairs[0]; }
+// A scene cut skips the usual unseat blend. Clear its weights too, or
+// leanOn / foldArms can override the very first pass reception after a swap.
+// Live subs instead walk out of the pose via amb(p, null).
+function clearBenchPose(p) {
+  p.amb = p.benchLook = null;
+  if (!p.A) return;
+  p.A.seat = p.A.fold = p.A.hands = null;
+  p.A.sl = p.A.fw = 0;
+}
 function doSub(out, inn) {
-  if (!out.onCourt || inn.onCourt || inn.st.pf >= 6 || !inn.A) return false; inn.onCourt = true; inn.idx = out.idx; inn.chair = -1; inn.walkTo = null; if (inn.amb) amb(inn, null); inn.action = null; inn.cheerT = 0;
+  if (!out.onCourt || inn.onCourt || inn.st.pf >= 6 || !inn.A) return false; inn.onCourt = true; inn.idx = out.idx; inn.chair = -1; inn.walkTo = null; amb(inn, null); inn.benchLook = null; inn.action = null; inn.cheerT = 0;
   out.onCourt = false; out.idx = -1; if (out.A && out.A.an.act) out.A.an.endAct(); out.action = null; out.walkTo = benchSeat(out); if (ctrl === out) ctrl = inn; if (ball.holder === out) { ball.holder = inn; out.A.drop(); inn.A.take(inn.pos.x, 1, inn.pos.z, 'hold'); } rebuildLists(); return true;
 }
 function autoSubs() {
@@ -4518,8 +4542,12 @@ function responseStep(p,dt,free){
     if(c.clip==='gAnd1')return !!S.next?.ft || !!S.ft;
     if(c.clip==='gMadClap'||c.clip==='aInsist'||c.clip==='aThrow')return !!cue.to || r.heat>.65;
     return true;
-  });
+  },rally.replies);
   if(!performResponse(p,card))return false;
+  // Record only on-court event responses that actually started. Keep
+  // idle poses, the bench and film-room previews out of this history.
+  rally.replies.push(card.slot);
+  if(rally.replies.length>10)rally.replies.shift();
   if(cue.key==='finish' && p.emo?.kind==='sig')r.signatureNext=true;
   if(cue.key==='finish'||cue.key==='assist'||cue.key==='rally')p.emo=null;
   if(!exchange && cue.to && cue.to!==p)p.lookQ={q:cue.to,t:1.12,response:true};
@@ -5127,7 +5155,7 @@ function selectModel(index){
   document.body.classList.add('posing');
   if(p.A.bl.on)p.A.drop();
   amb(p,null);
-  p.A.an.ov=null;p.action=null;p.A.seat=null;p.A.fold=null;
+  p.A.an.ov=null;p.action=null;clearBenchPose(p);
   p.A.body.cloth?.reset();p.A.setMode('free');
   setPos(p,0,1.1,0);
   $('posePlayer').value=index;
@@ -5538,7 +5566,7 @@ function soloSetup(p) {
     if(!q.A)continue;
     const an=q.A.an;
     if(an.act)an.endAct();
-    q.A.drop();q.amb=null;an.hipY=0;
+    q.A.drop();clearBenchPose(q);an.hipY=0;
     // Restarting skips the normal endHang fade. Clear its full-body
     // pose together with the anchor, even for a now-benched player.
     an.over=an.pinFn=an.pin=null;
@@ -5740,10 +5768,10 @@ function newGame() {
   exitSolo(); S.attack = [1, -1]; S.score = [0, 0]; S.quarter = 1; S.clock = S.qlen; S.shotClock = 24; S.pendingEnd = false; S.pendingFT = null; S.ft = null; S.ib = null; S.replay = null;
   S.teamFouls = [0, 0]; S.timeouts = [7, 7]; S.gameT = 0; S.lastReplay = -99; S.run = [0, 0]; S.aiTOused = false; S.subQueue = []; S.highlight = null; S.keepAfterFT = null; S.play[1] = 'motion'; S.defense[1] = 'man'; S.runClock = false;
   S.shots = []; S.stats = [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 }));
-  for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => { p.onCourt = i < 5; p.idx = i < 5 ? p.role : -1; p.chair = -1; p.walkTo = null; p.sta = 1; p.st = newStats(); p.ftSpot = null; p.scripted = null; p.oop = null; p.post = null; p.amb = null; if (p.A) { if (p.A.an.act) p.A.an.endAct(); p.A.an.hipY = 0; p.A.an.hipC = 0; p.A.an.ov = null; } });
+  for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => { p.onCourt = i < 5; p.idx = i < 5 ? p.role : -1; p.chair = -1; p.walkTo = null; p.sta = 1; p.st = newStats(); p.ftSpot = null; p.scripted = null; p.oop = null; p.post = null; clearBenchPose(p); if (p.A) { if (p.A.an.act) p.A.an.endAct(); p.A.an.hipY = 0; p.A.an.hipC = 0; p.A.an.ov = null; } });
   rebuildLists(); REC.f.length = 0; $('title').classList.remove('show'); $('brk').classList.remove('show'); $('hud').classList.add('show'); CAM.cut = true; for (const p of players) p.action = null; if (AUTO) startTipoff(); else { placeTeams(); startIntro(); }
 }
-function titleScene() { leaveShowcase(); endLobBreak(); S.phase = 'title'; placeTeams(); for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? TX : -TX) + (t ? [.78,-.92,-.25,-1.86,2.04] : [-.90,.78,-.25,2.04,-1.86])[i], [2.08, 2.12, 2.84, 1.27, 1.18][i], [0.10, -0.08, 0, -0.16, 0.16][i] * (t ? -1 : 1)); p.facing0 = p.facing; p.intro = 'ui'; p.amb = null; }); ball.state = 'dead'; ball.holder = null; ball.pos.set(0, -5, 0); setPos(referee, 0, -5, 0); CAM.cut = true; updateCamera(0); }
+function titleScene() { leaveShowcase(); endLobBreak(); S.phase = 'title'; placeTeams(); for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? TX : -TX) + (t ? [.78,-.92,-.25,-1.86,2.04] : [-.90,.78,-.25,2.04,-1.86])[i], [2.08, 2.12, 2.84, 1.27, 1.18][i], [0.10, -0.08, 0, -0.16, 0.16][i] * (t ? -1 : 1)); p.facing0 = p.facing; p.intro = 'ui'; clearBenchPose(p); }); ball.state = 'dead'; ball.holder = null; ball.pos.set(0, -5, 0); setPos(referee, 0, -5, 0); CAM.cut = true; updateCamera(0); }
 function togglePause() {
   if (['title', 'over', 'break', 'timeout', 'intro', 'replay'].includes(S.phase)) return; S.paused = !S.paused; const solo = ['three', 'dunk', 'practice', 'tutorial'].includes(S.mode);
   $('callTO').style.display = $('lineup').style.display = $('boxBtn').style.display = solo ? 'none' : ''; $('pause').classList.toggle('show', S.paused); if (S.paused) { $('callTO').disabled = !canUserTimeout(); $('callTO').textContent = `叫暫停（剩 ${S.timeouts[0]} 次）`; }

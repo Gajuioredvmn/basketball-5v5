@@ -1,4 +1,5 @@
 import {len2,len3} from './skel.js';
+import {rangeRate} from './shot-form.js';
 import {footwork,swingStep} from './footwork.js';
 import {seatShoe} from './sole.js';
 import {articulate} from './expression-motion.js';
@@ -156,6 +157,20 @@ export class Animator {
     { const m = len2(this.dvx || 0, this.dvz || 0); if (m > 1e-3) { const bk = Math.max(0, -(this.dvx * mx + this.dvz * mz) / (m * Math.max(1e-6, len2(mx, mz)))) + (len2(mx, mz) < .4 * dt ? 1 : 0); const q = Math.max(0, m - MM.dec * (this.act ? 1.3 : 1 + MM.bk * Math.min(1, bk)) * dt) / m; this.dvx *= q; this.dvz *= q; mx += this.dvx * dt; mz += this.dvz * dt; if (DB) { DB[4] = this.dvx * dt; DB[5] = this.dvz * dt; } } }
     if (!this.act && this.pvOn && this.pvH >= 0 && !this.pin && !(this.pushT > 0) && this.feet[this.pvH].lock) { const F = this.feet[this.pvH], x0 = r.x, z0 = r.z; r.x += mx; r.z += mz; this.clipToe(this.pvH, V3); r.x = x0; r.z = z0; const ex = F.lx - V3[0], ez = F.lz - V3[1], l = len2(ex, ez), q = l > 1e-5 ? Math.min(l * (1 - damp(.07, dt)), 1.1 * dt) / l : 0; mx += ex * q; mz += ez * q; }
     const plant = this.act;
+    if (plant?.fadeAway && !plant.air) {
+      // Plant into the stop before takeoff. After landing, absorb the
+      // remaining retreat on the lead foot until the next recovery step.
+      const {off,land}=plant.ev;
+      if(f0<=off){
+        const w=smooth(Math.max(plant.from,off-6),off,f1);
+        const back=.46*w*w*dt;
+        mx=mx*(1-w)-plant.fadeAway.x*back;
+        mz=mz*(1-w)-plant.fadeAway.z*back;
+      }else if(f0>=land){
+        const w=1-.78*smooth(land,land+3,f1)*(1-smooth(land+5,land+9,f1));
+        mx*=w; mz*=w;
+      }
+    }
     if (plant?.stationary) {
       // Keep the recorded side-to-side sway, remove only the accumulated travel.
       // Work with deltas so a screen or collision can still move the player.
@@ -212,10 +227,10 @@ export class Animator {
   // 某一格跟目前姿勢（腳的位置、速度）的差距：挑切入點用
   poseCost(f, mir) { const S = this.sets.free, q = this._pc || (this._pc = new Float32Array(FEAT)), c = this._pd || (this._pd = new Float32Array(FEAT)); this.db.feat(clamp(Math.round(this.f), 0, this.db.N - 1), this.mir, q, 0); this.db.feat(clamp(Math.round(f), 0, this.db.N - 1), mir, c, 0); let s = 0; for (let d = 12; d < 27; d++) { const e = (c[d] - q[d]) * S.sc[d]; s += e * e; } return s; }
   // 騰空：骨盆高度完全照重力走（拋物線），滯空時間 T 決定跳多高
-  hopY(e, f, hs, spd, dunk = false) { const X = this.db.X, C = this.db.C, h = g => { const i = Math.floor(g); return lerp(X[i*C+67], X[(i+1)*C+67], g - i) / 4000 * this.k; }, u = clamp((f - e.off) / (e.land - e.off)), ph = airPhi(airWarp(e, dunk), u), T = (e.land - e.off) / 30 / spd, up = .5 * 9.81 * T * T * hs * ph * (1 - ph); this._up = up; return (lerp(h(e.off), h(e.land), u) + up - h(clamp(f, 0, this.db.N - 2))) * MM.bal; }
+  hopY(e, f, hs, spd, dunk = false, warp = null) { const X = this.db.X, C = this.db.C, h = g => { const i = Math.floor(g); return lerp(X[i*C+67], X[(i+1)*C+67], g - i) / 4000 * this.k; }, u = clamp((f - e.off) / (e.land - e.off)), ph = airPhi(warp || airWarp(e, dunk), u), T = (e.land - e.off) / 30 / spd, up = .5 * 9.81 * T * T * hs * ph * (1 - ph); this._up = up; return (lerp(h(e.off), h(e.land), u) + up - h(clamp(f, 0, this.db.N - 2))) * MM.bal; }
   hopLift(name, key, hs = 1, spd = 1, dunk = false) { const c = this.db.by[name], i = c.i, f = c.s + (typeof key === 'string' ? i[key] : key); return this.hopY({ off: c.s + i.off, land: c.s + i.land, rel: i.rel != null ? c.s + i.rel : null }, f, hs, spd, dunk); }   // 某一格比片段原本高多少
   hopFor(name, key, up, spd = 1, dunk = false) { const i = this.db.by[name].i, f = typeof key === 'string' ? i[key] : key, u = airPhi(airWarp(i, dunk), clamp((f - i.off) / (i.land - i.off), .12, .88)), T = (i.land - i.off) / 30 / spd; return up / (.5 * 9.81 * T * T * u * (1 - u)); }   // 要在那一格離地 up 公尺，高度倍率要多少
-  airLeft(A, f) { const e = A.ev, T = (e.land - e.off) / 30 / A.spd * Math.sqrt(A.hs); return (1 - airPhi(airWarp(e, A.dunk), clamp((f - e.off) / (e.land - e.off)))) * T; }   // 離落地還有幾秒
+  airLeft(A, f) { const e = A.ev, T = (e.land - e.off) / 30 / A.spd * Math.sqrt(A.hs); return (1 - airPhi(A.rangeForm?.warp || airWarp(e, A.dunk), clamp((f - e.off) / (e.land - e.off)))) * T; }   // 離落地還有幾秒
   airSec(i, f, hs = 1, spd = 1, dunk = false) { if (i.land == null) return (f - i.off) / 30 / spd * Math.sqrt(hs); return airPhi(airWarp(i, dunk), clamp((f - i.off) / (i.land - i.off))) * (i.land - i.off) / 30 / spd * Math.sqrt(hs); }   // 起跳後幾秒到第 f 格
   airPeak(name, spd = 1) { const i = this.db.by[name].i, T = (i.land - i.off) / 30 / spd; return 9.81 * T * T / 8; }
   clipVel(f, mir, q, o) { const { db, k } = this, X = db.X, C = db.C, c = db.clips[db.cid[f]], g = Math.min(f + 2, c.e - 1), n = Math.max(1, g - f), wx = (X[g*C+69] - X[f*C+69]) / 2000 * 30 / n, wz = (X[g*C+70] - X[f*C+70]) / 2000 * 30 / n, w = X[f*C+71] / 10000, cw = Math.cos(w), sw = Math.sin(w), lx = (cw * wx - sw * wz) * (mir ? -1 : 1) * k * q, lz = (sw * wx + cw * wz) * k * q, y = this.root.yaw, cy = Math.cos(y), sy = Math.sin(y); o[0] = cy * lx + sy * lz; o[1] = -sy * lx + cy * lz; return o; }
@@ -237,7 +252,8 @@ export class Animator {
   }
   actStep(dt) {
     const A = this.act, e = A.ev, db = this.db; if (A.lp) { if (A.hold2 > 0) { A.hold2 -= dt; if (this.f >= A.lp[1]) this.f -= A.lp[1] - A.lp[0]; } else if (this.f >= A.lp[0] && this.f < A.lp[1]) this.f = A.lp[1]; } const f = this.f; A.t += dt; A.r = A.spd; const air = e.off != null && e.land != null && f > e.off && f < e.land; A.air = air; if (air) { if (A.hs !== 1) A.r = A.spd / Math.sqrt(A.hs); const w = airWarp(e, A.dunk); if (w) A.r *= f < e.rel ? w[0] / w[1] : (1 - w[0]) / (1 - w[1]); } if (A.hold && f >= A.hold.f) A.r = A.spd * A.hold.r; if (A.fast && f < A.fast.to) A.r *= A.fast.r; if (A.rush && e.rel != null && f < e.rel) A.r *= A.rush; if (this.fall) A.r = this.fall.r;
-    if (air) { this.lift = this.hopY(e, f, A.hs, A.spd, A.dunk); this.airH = this._up; } else { if (A.was) this.touch(A); this.lift *= damp(.03, dt); this.airH = 0; } A.was = air;
+    else if(A.rangeForm) A.r=rangeRate(A,f,dt);
+    if (air) { this.lift = this.hopY(e, f, A.hs, A.spd, A.dunk, A.rangeForm?.warp); this.airH = this._up; } else { if (A.was) this.touch(A); this.lift *= damp(.03, dt); this.airH = 0; } A.was = air;
     for (const k in e) if (!A.done.has(k) && f >= e[k]) { A.done.add(k); A.on && A.on(k, A); }
     const end=Math.min(A.to-.01,A.c.e-1.6);
     // In a stationary between-the-legs dribble a late bounce can outlast

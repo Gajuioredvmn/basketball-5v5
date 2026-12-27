@@ -9,8 +9,10 @@ SHOT=r"""([hz,error,d])=>{
  g.setPos(p,12.725-d,0,Math.PI/2);
  I.b1=I.b1Down=I.b1Up=false;
  for(let i=0;i<.4*hz;i++)g.tick(1,dt);
- if(Math.abs(error)>1)p.forceMake=true;g.startShot(p,'jump');I.b1=true;
+ if(Math.abs(error)>1 || d>9)p.forceMake=true;g.startShot(p,'jump');I.b1=true;
  const zone=document.getElementById('mz').getAttribute('stroke-dasharray').split(' ').map(Number);
+ const form=p.A.an.act?.rangeForm;
+ if(d>9 && !(form && form.power>.95 && form.warp[1]<form.warp[0]))throw Error('Missing deep shot drive');
  let stopped=null,mark=null,f,scored=false,grade;
  for(let i=0;i<hz*4;i++){
    const q=p.sh;
@@ -52,6 +54,13 @@ async def main():
                     assert r['contacts'] and r['first']*offset>0
                 else:
                     assert r['green'] and r['scored'] and r['expected'] in ('空心','擦框','彈框','連彈')
+        # Keep misses out of this display check. At this range even
+        # an excellent release in normal play can still miss.
+        for hz in (30,60,120):
+            r=await g.ev(SHOT,[hz,-.25,10.5])
+            print('deep',r,flush=True)
+            assert r['green'] and r['grade']=='perfect' and r['scored'],r
+            assert abs(r['stopped']-r['fill'])<.006,r
         assert not g.err,g.err
 
 if __name__=='__main__':asyncio.run(main())

@@ -124,7 +124,7 @@ export class Responses {
     this.other=other;this.lastFoul=now;
     return this.heat+.24*p.fire-.16*p.poise>.88 && now>=this.disputeUntil;
   }
-  choose(context,allowed){
+  choose(context,allowed,recent){
     const p=this.profile,k=contextIndex.get(context);
     if(!p||k===undefined)return;
     let set=allowed?0:0x3ff;
@@ -136,10 +136,18 @@ export class Responses {
     const fav=contexts[k].clips.indexOf(p.favorite);
     const first=fav>=0 && choices&(1<<fav)?fav:
       (p.actor*7+k*3+Math.round(p.fire*6)+Math.round(this.heat*4))%10;
+    // Players on opposite teams can share a first choice. Prefer a take
+    // the audience hasn't just seen, without changing either eligibility
+    // or personal rotation. Small reply pools fall back to the oldest.
+    let oldest=Infinity,fallback;
     for(let i=0;i<10;i++){
       const at=(first+i*(p.actor%2?3:7))%10;
-      if(choices&(1<<at))return cardFor(p,k,at);
+      if(!(choices&(1<<at)))continue;
+      const rank=recent?.lastIndexOf(k*10+at)??-1;
+      if(rank<0)return cardFor(p,k,at);
+      if(rank<oldest){oldest=rank;fallback=at}
     }
+    return cardFor(p,k,fallback);
   }
   played(card,now){
     const k=Math.floor(card.slot/10),j=card.slot%10;
@@ -161,8 +169,8 @@ export class Responses {
 // Track confirmed points (including free throws) independently of the
 // coach's tactical timeout counter. Breaking a run clears the old banner.
 export class Rally {
-  constructor(){this.reset()}
-  reset(){this.team=-1;this.points=0;this.at=-1e5;this.quarter=0;this.until=0;this.lastDispute=-1e5;this.moment=null}
+  constructor(){this.replies=[];this.reset()}
+  reset(){this.replies.length=0;this.team=-1;this.points=0;this.at=-1e5;this.quarter=0;this.until=0;this.lastDispute=-1e5;this.moment=null}
   score(team,points,quarter,now,match,shot){
     // Both field goals and free throws are credited before this event.
     // Keep the broadcast cue separate from the camera and possession clocks.
