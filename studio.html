@@ -62,6 +62,11 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
 #board .tm::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(0,0,0,.22));pointer-events:none}
 #board .in{display:flex;flex-direction:column;justify-content:center;padding:0 10px;min-width:86px;position:relative;z-index:1}#board .t1 .in{align-items:flex-end}
 #board .nm{font-size:17px;font-weight:900;line-height:1.05;display:flex;gap:5px;align-items:center}
+#scoreMoment:not([hidden]){display:flex;align-items:center;gap:9px;position:absolute;left:50%;top:calc(var(--st) + 44px);transform:translateX(-50%);background:#0a111eef;border-left:5px solid var(--team);padding:4px 10px 4px 8px;border-radius:3px;box-shadow:0 2px 8px #0004;font:800 13px/1.25 system-ui;white-space:nowrap;color:#fff}
+#scoreMoment.clutch{background:#171c28f5;box-shadow:inset 0 -2px #f2b744,0 3px 12px #0006}
+#momentTeam{font-size:11px;color:#d2d9e3}
+#scoreMoment.clutch #momentPlay,#momentPoints{color:#ffda80}
+#momentPoints{font:900 16px/1 var(--cond)}
 #board .run:empty{display:none}
 #board .run{font:900 11px/1.15 var(--cond);padding:1px 4px;border-radius:3px;color:#ffdf92;background:#110d0ec9;white-space:nowrap;letter-spacing:.02em}
 #board .sub{font:600 9px/1.2 -apple-system,"PingFang TC",sans-serif;opacity:.92;white-space:nowrap;display:flex;gap:5px}
@@ -214,6 +219,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
     <div class="mid"><span id="qtr">1ST</span><span id="clk">3:00</span><span id="sc">24</span></div>
     <div class="tm t1"><span class="sc" id="s1">0</span><div class="in"><div class="nm"><span id="poss1" class="poss">▶</span><span class="run" title="連續得分" id="run1"></span><span id="tn1">藍隊</span></div><div class="sub"><span id="to1" class="to"></span><span id="bn1" class="bn">加罰</span><span id="f1">犯規 0</span></div></div></div>
   </div>
+  <div id="scoreMoment" hidden role="status" aria-atomic="true"><span id="momentTeam"></span><span id="momentPlay"></span><strong id="momentPoints"></strong></div>
   <button id="pbtn" class="ib" aria-label="暫停">❚❚</button>
   <button id="fsbtn" class="ib" aria-label="全螢幕">⛶</button>
   <button id="tbtn">戰術</button>
@@ -388,7 +394,7 @@ body> :not(#filmroom){display:none!important}
 <div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button data-c="4" hidden>看臉部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
 <div id="filmLoading"><b>5v5　動作室</b><div>載入兩隊球員…</div></div>
 </div>
-<script src="game.js?v=5ce430e3"></script><script>
+<script src="game.js?v=4463c669"></script><script>
 // The inspector records actual 60 Hz controller input. Store only one take at
 // a time, so a new selection has the same cost on mobile as on desktop.
 const drills={

@@ -145,12 +145,18 @@ function collarSkin(J, W, P, jp, n, k, nf) {
   }
   return moved;
 }
+// Each figure carries three 1024 textures, 17 MB once unpacked, and there are
+// some thirty figures. The mask (roughness, paint areas) looks the same at half
+// size. So does a player's normal map on a phone: his skin and cloth detail is
+// drawn by the shader. The crew's normal maps hold their clothes and stay whole.
+const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const texSize = (file, i) => i === 2 || i === 1 && PHONE && /^(pro_|hu50)/.test(file) ? 512 : 0;
 export async function loadChar(base, n, get) {
   // Local 50 prototype. Keep the player id (faces, stats and animations) stable.
   const legacy = new URLSearchParams(location.search);
   const fitted = sleeves[n] && !legacy.has('legacyRoster') && !(n==='k2' && legacy.has('legacy50'));
   const file = fitted ? (n==='k2' ? 'hu50' : 'pro_'+n) : n;
-  const pk = await get(`${base}${file}.bin`), h = new Uint32Array(pk, 4, 4); let o = 20; const sl = [...h].map(l => { o += l; return pk.slice(o - l, o); }), bin = sl[0], [tb, tn, tm] = await Promise.all(sl.slice(1).map(b => get.bitmap(new Blob([b], { type: 'image/webp' }))));
+  const pk = await get(`${base}${file}.bin`), h = new Uint32Array(pk, 4, 4); let o = 20; const sl = [...h].map(l => { o += l; return pk.slice(o - l, o); }), bin = sl[0], [tb, tn, tm] = await Promise.all(sl.slice(1).map((b, i) => get.bitmap(new Blob([b], { type: 'image/webp' }), texSize(file, i))));
   const hl = new DataView(bin).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, hl))), sec = k => new Uint8Array(bin, 4 + hl + m.secs[k][0], m.secs[k][1]);
   const at = { position: new THREE.BufferAttribute(new Int16Array(dv(m.n, 8, sec('pos'))), 4), normal: new THREE.BufferAttribute(new Int8Array(dv(m.n, 4, sec('nor'))), 4, true), uv: new THREE.BufferAttribute(new Uint16Array(dv(m.n, 4, sec('uv'))), 2, true), skinIndex: new THREE.BufferAttribute(new Uint8Array(dv(m.n, 4, sec('jnt'))), 4), skinWeight: new THREE.BufferAttribute(new Uint8Array(dv(m.n, 4, sec('wgt'))), 4, true) };
   const pf = new Float32Array(m.n * 3), ps = at.position.array; for (let i = 0; i < m.n; i++) { pf[i*3] = ps[i*4] / 14000; pf[i*3+1] = ps[i*4+1] / 14000; pf[i*3+2] = ps[i*4+2] / 14000; } at.position = new THREE.BufferAttribute(pf, 3);
@@ -182,11 +188,11 @@ export async function loadChar(base, n, get) {
   const leg = Math.hypot(off[B.LLeg*3], off[B.LLeg*3+1], off[B.LLeg*3+2]) + Math.hypot(off[B.LFoot*3], off[B.LFoot*3+1], off[B.LFoot*3+2]);
   // 鞋底高度：腳踝、腳尖關節離地
   const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV*2] / 65535, uvA[skinV*2+1] / 65535], jp: jp0, geo0: geo('i0', m.t0), geo1: geo('i1', m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY };
-  // Players only: the crew is small already.
-  if(m.parts){
-    const [a,b]=await courtLevels(c.geo0.index.array,at);
+  {
+    const cut=await courtLevels(n,(m.parts?c.geo0:c.geo1).index.array,at,!m.parts,get);
     const level=u=>{const g=new THREE.BufferGeometry();for(const k in at)g.setAttribute(k,at[k]);g.setIndex(new THREE.BufferAttribute(m.n<65536?new Uint16Array(u):u,1));g.boundingSphere=c.geo1.boundingSphere;return g};
-    c.geo2=level(a);c.geo3=level(b);
+    if(m.parts)c.geo2=level(cut[0]);
+    c.geo3=level(cut[cut.length-1]);
   }
   c.tris=[c.geo0,c.geo1,c.geo2,c.geo3].filter(Boolean).map(g=>g.index.count/3);
   c.ankleY = c.jp[B.LFoot*3+1]; c.toeY = c.jp[B.LToe*3+1];
@@ -836,11 +842,10 @@ export class Body {
     this.m0 = mk(c.geo0); this.m1 = mk(c.geo1);
     if(mat.playerDepth)this.m0.customDepthMaterial=this.m1.customDepthMaterial=mat.playerDepth;
     this.m1.visible = false; this.group.add(this.m0, this.m1);
-    // m2: the match camera. m3: shadow map and floor reflection only (thin).
-    if(c.geo2){
-      this.m2=mk(c.geo2);this.m3=mk(c.geo3);
-      this.m2.customDepthMaterial=this.m3.customDepthMaterial=this.m0.customDepthMaterial;
-      this.m2.visible=this.m3.visible=false;this.group.add(this.m2,this.m3);
+    // m2: the match camera (players). m3: shadow map and floor reflection only (thin).
+    for(const [k,g] of [['m2',c.geo2],['m3',c.geo3]])if(g){
+      const m=this[k]=mk(g);m.customDepthMaterial=this.m0.customDepthMaterial;
+      m.visible=false;this.group.add(m);
     }
   }
   // Compact signed offsets in metres, shared by both levels of detail.
