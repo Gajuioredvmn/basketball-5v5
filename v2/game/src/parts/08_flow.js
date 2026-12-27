@@ -103,7 +103,7 @@ function startInbound(n) {
   const receiver = thrower.idx === 0 ? tm[1] : tm[0], spot = V3(n.x, 0, n.z), inward = V3(-Math.sign(n.x) * (Math.abs(n.x) > HX ? 1 : 0), 0, -Math.sign(n.z) * (Math.abs(n.z) > HZ ? 1 : 0)).normalize(); if (!S.rb) { ball.state = 'dead'; ball.holder = null; } ball.shot = null;
   if (!n.live && !S.rb) { ball.vel.set(0, 0, 0); ball.pos.set(n.x + inward.x * 0.1, BALL_R, n.z + inward.z * 0.1); CAM.cut = true; }
   S.ib = { thrower, receiver, spot, inward, t: 0, step: S.rb ? 'ref' : 'fetch', kind: n.kind, team: n.team }; const keep = n.keepClock && S.poss === n.team; if (S.poss !== n.team || !keep) S.shotClock = n.keepClock ? Math.max(S.shotClock, 14) : 24;
-  S.poss = n.team; S.fc = false; S.bcT = 0; S.ibFront = inFront(n.team, n.x); if (S.ibFront) S.fc = true; if (n.team === 0 && Math.random() < (S.clutch ? 0.4 : 0.12)) sfx.goTeam(); if (n.team === 0) ctrl = receiver; else ctrl = guardOf(receiver);
+  S.poss = n.team; S.fc = false; S.bcT = 0; S.ibFront = inFront(n.team, n.x); if (S.ibFront) S.fc = true; if (n.team === 0 && Math.random() < (S.clutch ? 0.4 : 0.12)) sfx.goTeam(); if (humans.length) followBall(receiver, true, null); else if (n.team === 0) ctrl = receiver; else ctrl = guardOf(receiver);
 }
 function updateInbound(dt) {
   const ib = S.ib; ib.t += dt; const th = ib.thrower;

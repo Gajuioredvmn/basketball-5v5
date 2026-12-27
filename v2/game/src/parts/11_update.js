@@ -439,7 +439,7 @@ function updatePlayers(dt) {
   if(!assignment && hh && S.phase==='live' && S.helpNeed)assignment=rimHelper(hh);   // 他正往籃框切、但還沒近到 helpAssignment 肯派人：本來就在籃下的人先擋到路上
   S.helpRot=[null,null];
   if(assignment)S.helpRot[1-hh.team]=assignment;
-  bodyLang(dt); for (const p of players) think(p, dt, ch);
+  bodyLang(dt); for (const p of players) asUser(p, () => think(p, dt, ch));
   spaceRebounds(players);
   for(const p of players)if(p.A){
     const A=p.A;
@@ -452,7 +452,7 @@ function updatePlayers(dt) {
   if(posting?.post && (S.phase==='live'||S.phase==='practice'))
     stagePost(posting,S.phase==='live'?guardOf(posting):null,dt);
   for (const p of players) {
-    arms(p, dt); lookAt(p); emotes(p, dt); stepActor(p, dt);
+    if (humans.length) asUser(p, () => { arms(p, dt); lookAt(p); emotes(p, dt); stepActor(p, dt); }); else { arms(p, dt); lookAt(p); emotes(p, dt); stepActor(p, dt); }
     // Keep the blend, never a marked opponent's gaze or hand targets.
     if(p.A.an.postPose)p.A.an.postPose=null;
   }

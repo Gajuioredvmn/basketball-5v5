@@ -79,7 +79,23 @@ const S = { play: ['motion', 'motion'], defense: ['man', 'man'], slowmo: 0, shak
   stats: [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 })) };
 const DIFF = [{ ai: 0.85, react: 1.4, steal: 0.7 }, { ai: 1.0, react: 1.0, steal: 1.0 }, { ai: 1.12, react: 0.75, steal: 1.25 }];
 const D = () => DIFF[S.diff] || DIFF[1];
-const isUser = p => !AUTO && p === ctrl;
+// 座位：場上每個由真人操作的球員。本機玩家永遠是 ctrl／inp；其他真人（連線進來的）各有一份 {p, inp}。
+// 輪到算他的球員時，用 asSeat 把 ctrl／inp 暫時換成他的，算完換回來，原本只認一個玩家的程式就能照用。沒有其他真人時完全不走這裡
+const humans = []; let homeCtrl = null;
+const seatOf = p => { for (const s of humans) if (s.p === p) return s; return null; };
+const isUser = p => !AUTO && (p === ctrl || humans.length > 0 && !!p && (p === homeCtrl || !!seatOf(p)));
+function asSeat(s, fn) {
+  const keep = { ...inp }, c = ctrl, h = homeCtrl; homeCtrl = h || c; for (const k in inp) if (!(k in s.inp)) s.inp[k] = typeof inp[k] === 'number' ? 0 : typeof inp[k] === 'boolean' ? false : null;
+  Object.assign(inp, s.inp); ctrl = s.p; try { return fn(); } finally { s.p = ctrl; Object.assign(s.inp, inp); Object.assign(inp, keep); ctrl = c; homeCtrl = h; }
+}
+const asUser = (p, fn) => { const s = humans.length ? seatOf(p) : null; return s ? asSeat(s, fn) : fn(); };
+// 球到了 p 手上：同隊的真人誰接手操作他。已經有真人在操作就不動；傳球的是真人就由他跟著球走，不然是離球最近的真人。對方剛拿到球時，守的那隊由最近的真人去顧持球人
+function followBall(p, changed, passer) {
+  if (!humans.length) { if (p.team === 0) ctrl = p; else if (changed || !ctrl) ctrl = guardOf(p); return; }
+  const H = [{ get p() { return ctrl; }, set p(v) { ctrl = v; } }, ...humans], near = (t, q) => H.filter(h => h.p && h.p.team === t).sort((a, b) => hyp(a.p.pos.x - q.pos.x, a.p.pos.z - q.pos.z) - hyp(b.p.pos.x - q.pos.x, b.p.pos.z - q.pos.z))[0];
+  if (!H.some(h => h.p === p)) { const h = passer && H.find(k => k.p === passer) || near(p.team, p); if (h) h.p = p; }
+  if (changed) { const g = guardOf(p); if (g && !H.some(h => h.p === g)) { const h = near(g.team, p); if (h) h.p = g; } }
+}
 const basketX = team => S.attack[team] * BASKET_X;
 const distB = (p, team = p.team) => hyp(p.pos.x - basketX(team), p.pos.z);
 const fwd = p => V3(Math.sin(p.facing), 0, Math.cos(p.facing));

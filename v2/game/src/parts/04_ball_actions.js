@@ -43,7 +43,7 @@ function giveBall(p, how) {
   if (how === 'pass' && passer && passer.team === p.team) { S.assist = { passer, to: p, t: S.gameT }; if (S.phase === 'live' && S.fc && !inFront(p.team, p.pos.x)) { violation('回場違例'); return; } }
   if (S.phase === 'inbound') { S.phase = 'live'; S.ib = null; if (inFront(p.team, p.pos.x) && S.ibFront) S.fc = true; }
   if (S.phase === 'tipoff') S.phase = 'live';
-  if (p.team === 0) ctrl = p; else if (changed || !ctrl) ctrl = guardOf(p);
+  followBall(p, changed, how === 'pass' ? passer : null);
 }
 // 對位：預設照位置（第幾個防第幾個）。防守時可能換過防（S.dmap：我方第 i 個人現在防對方第幾個；S.dmapB：對方防守時的同一張表。見 10c_plays.js 的 userSwitch、10e_rotate.js），
 // 所以一律用這兩個函式查，不要直接寫 teams[..][p.idx]

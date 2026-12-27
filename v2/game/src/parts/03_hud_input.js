@@ -145,7 +145,8 @@ $('callLob').addEventListener('pointerdown',e=>{
   e.preventDefault();e.stopPropagation();
   if(!S.paused && e.currentTarget.receiver)inp.lob=e.currentTarget.receiver;
 });
-const clearInp = () => { inp.lob=null; inp.passLob=inp.footHold=false; inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = inp.dashNew = false; };
+const clearEdges = i => { i.lob=null; i.passLob=i.footHold=false; i.b1Down = i.b1Up = i.b2Down = i.b4Down = i.dashNew = false; };
+const clearInp = () => { clearEdges(inp); for (const h of humans) clearEdges(h.inp); };
 const keys = {};
 addEventListener('blur', () => { keys.KeyI = keys.KeyQ = false; });
 function pressPass() {

@@ -63035,7 +63035,56 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   };
   var DIFF = [{ ai: 0.85, react: 1.4, steal: 0.7 }, { ai: 1, react: 1, steal: 1 }, { ai: 1.12, react: 0.75, steal: 1.25 }];
   var D = () => DIFF[S.diff] || DIFF[1];
-  var isUser = (p) => !AUTO && p === ctrl;
+  var humans = [];
+  var homeCtrl = null;
+  var seatOf = (p) => {
+    for (const s of humans) if (s.p === p) return s;
+    return null;
+  };
+  var isUser = (p) => !AUTO && (p === ctrl || humans.length > 0 && !!p && (p === homeCtrl || !!seatOf(p)));
+  function asSeat(s, fn) {
+    const keep = { ...inp }, c = ctrl, h = homeCtrl;
+    homeCtrl = h || c;
+    for (const k in inp) if (!(k in s.inp)) s.inp[k] = typeof inp[k] === "number" ? 0 : typeof inp[k] === "boolean" ? false : null;
+    Object.assign(inp, s.inp);
+    ctrl = s.p;
+    try {
+      return fn();
+    } finally {
+      s.p = ctrl;
+      Object.assign(s.inp, inp);
+      Object.assign(inp, keep);
+      ctrl = c;
+      homeCtrl = h;
+    }
+  }
+  var asUser = (p, fn) => {
+    const s = humans.length ? seatOf(p) : null;
+    return s ? asSeat(s, fn) : fn();
+  };
+  function followBall(p, changed, passer) {
+    if (!humans.length) {
+      if (p.team === 0) ctrl = p;
+      else if (changed || !ctrl) ctrl = guardOf(p);
+      return;
+    }
+    const H = [{ get p() {
+      return ctrl;
+    }, set p(v) {
+      ctrl = v;
+    } }, ...humans], near = (t9, q2) => H.filter((h) => h.p && h.p.team === t9).sort((a, b) => hyp2(a.p.pos.x - q2.pos.x, a.p.pos.z - q2.pos.z) - hyp2(b.p.pos.x - q2.pos.x, b.p.pos.z - q2.pos.z))[0];
+    if (!H.some((h) => h.p === p)) {
+      const h = passer && H.find((k) => k.p === passer) || near(p.team, p);
+      if (h) h.p = p;
+    }
+    if (changed) {
+      const g = guardOf(p);
+      if (g && !H.some((h) => h.p === g)) {
+        const h = near(g.team, p);
+        if (h) h.p = g;
+      }
+    }
+  }
   var basketX = (team) => S.attack[team] * BASKET_X;
   var distB = (p, team = p.team) => hyp2(p.pos.x - basketX(team), p.pos.z);
   var fwd = (p) => V32(Math.sin(p.facing), 0, Math.cos(p.facing));
@@ -63258,10 +63307,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     e.stopPropagation();
     if (!S.paused && e.currentTarget.receiver) inp.lob = e.currentTarget.receiver;
   });
+  var clearEdges = (i2) => {
+    i2.lob = null;
+    i2.passLob = i2.footHold = false;
+    i2.b1Down = i2.b1Up = i2.b2Down = i2.b4Down = i2.dashNew = false;
+  };
   var clearInp = () => {
-    inp.lob = null;
-    inp.passLob = inp.footHold = false;
-    inp.b1Down = inp.b1Up = inp.b2Down = inp.b4Down = inp.dashNew = false;
+    clearEdges(inp);
+    for (const h of humans) clearEdges(h.inp);
   };
   var keys = {};
   addEventListener("blur", () => {
@@ -64396,8 +64449,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (inFront(p.team, p.pos.x) && S.ibFront) S.fc = true;
     }
     if (S.phase === "tipoff") S.phase = "live";
-    if (p.team === 0) ctrl = p;
-    else if (changed || !ctrl) ctrl = guardOf(p);
+    followBall(p, changed, how === "pass" ? passer : null);
   }
   var dmapOf = (t9) => t9 ? S.dmapB : S.dmap;
   function guardOf(handler) {
@@ -66282,7 +66334,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     off[2].ftSpot = spot(10, 4.6);
     off[3].ftSpot = spot(11.2, -4.4);
     shooter.ftSpot = V32(s * (FT_X - 0.35), 0, 0);
-    if (team === 0) ctrl = shooter;
+    if (humans.length) {
+      if (!isUser(shooter)) followBall(shooter, false, null);
+    } else if (team === 0) ctrl = shooter;
     else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0];
     cast(["ft" + n], { pri: 3, ttl: 3, then: [[["ft:p"], { p: shooter, pri: 3, ttl: 1.5, then: [CHAT("ft", 0.75, { ok: () => S.phase === "ft", gap: 500 })] }]] });
   }
@@ -67756,7 +67810,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     S.ibFront = inFront(n.team, n.x);
     if (S.ibFront) S.fc = true;
     if (n.team === 0 && Math.random() < (S.clutch ? 0.4 : 0.12)) sfx.goTeam();
-    if (n.team === 0) ctrl = receiver;
+    if (humans.length) followBall(receiver, true, null);
+    else if (n.team === 0) ctrl = receiver;
     else ctrl = guardOf(receiver);
   }
   function updateInbound(dt) {
@@ -71545,7 +71600,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     S.helpRot = [null, null];
     if (assignment) S.helpRot[1 - hh.team] = assignment;
     bodyLang(dt);
-    for (const p of players) think(p, dt, ch);
+    for (const p of players) asUser(p, () => think(p, dt, ch));
     spaceRebounds(players);
     for (const p of players) if (p.A) {
       const A = p.A;
@@ -71558,10 +71613,18 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (posting?.post && (S.phase === "live" || S.phase === "practice"))
       stagePost(posting, S.phase === "live" ? guardOf(posting) : null, dt);
     for (const p of players) {
-      arms(p, dt);
-      lookAt(p);
-      emotes(p, dt);
-      stepActor(p, dt);
+      if (humans.length) asUser(p, () => {
+        arms(p, dt);
+        lookAt(p);
+        emotes(p, dt);
+        stepActor(p, dt);
+      });
+      else {
+        arms(p, dt);
+        lookAt(p);
+        emotes(p, dt);
+        stepActor(p, dt);
+      }
       if (p.A.an.postPose) p.A.an.postPose = null;
     }
     if (!S.paused && !S.replay) sfx.courtFeet(players, dt, S.phase, camera, ball2.pos, ctrl);
@@ -76668,13 +76731,17 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       return clearInp();
     }
     S.gameT += dt;
-    if (inp.b4Down && ball2.holder?.team !== 0 && S.phase !== "ft") {
-      const q2 = swapTo();
-      if (q2) {
-        ctrl = q2;
-        buzz(10);
+    const swap = () => {
+      if (inp.b4Down && ball2.holder?.team !== 0 && S.phase !== "ft") {
+        const q2 = swapTo();
+        if (q2 && !(humans.length && isUser(q2))) {
+          ctrl = q2;
+          buzz(10);
+        }
       }
-    }
+    };
+    swap();
+    for (const k of humans) asSeat(k, swap);
     watchdog(dt);
     if (S.rb && (S.phase === "dead" || S.phase === "inbound")) rbTick(dt);
     else if (S.rb && S.phase !== "ft") S.rb = null;
@@ -76740,7 +76807,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       checkViolations(dt);
       if (S.clock < 0) S.clock = 0;
     }
-    if (ball2.state === "loose" && ctrl && ctrl.team === 0 && inp.mag < 0.12 && !ctrl.action) {
+    if (!humans.length && ball2.state === "loose" && ctrl && ctrl.team === 0 && inp.mag < 0.12 && !ctrl.action) {
       let best = null, bd = 1e9;
       for (const p of teams[0]) {
         const d = hyp2(p.pos.x - ball2.pos.x, p.pos.z - ball2.pos.z);
@@ -76953,6 +77020,9 @@ ${m.gpu}`;
   window.__g = {
     sfx,
     cutStep,
+    humans,
+    asSeat,
+    ctrl2: () => ctrl,
     responseCards,
     performResponse,
     rally,
