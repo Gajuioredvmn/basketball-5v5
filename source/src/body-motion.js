@@ -69,7 +69,7 @@ export function legState(){
 }
 // Run once per simulation tick, *after* the iterative foot IK. A second
 // pass of IK within the tick must not consume another frame of motion.
-export function finishLeg(body,h,state,dt,track) {
+export function finishLeg(body,h,state,dt,track,releaseKnee=0) {
   const {D,P}=body,hip=h?B.RUpLeg:B.LUpLeg;
   const thigh=4*hip,shin=thigh+4;
   qinvmul(t,0,D,thigh,D,shin);
@@ -81,7 +81,9 @@ export function finishLeg(body,h,state,dt,track) {
   const a=-body.c.off[base+4],b=-body.c.off[base+7];
   const speed=track?len2(track[3],track[5]):0;
   const swing=clamp((speed-.034)/.084);
-  const goal=soft(Math.max(bend,.85*swing),141*rad,.11);
+  // A fast foot about to plant or roll off its toe can be almost
+  // straight. Keep the clearance floor for the high recovery swing.
+  const goal=soft(Math.max(bend,.85*swing*(1-.75*releaseKnee)),141*rad,.11);
   let angle=stepAngle(goal,state.flex,14,dt);
   // Flex rather than drive a planted shoe through the ground. Keep the
   // IK ray fixed, including during a pivot when the pelvis spins rapidly.

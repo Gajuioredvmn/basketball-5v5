@@ -93,6 +93,32 @@ function updateCamera(dt) {
   const hang = !h && !goal && live && players.find(p=>p.action==='hang');
   const inside = attack || closeFlight || hang;
   const focus = goal || gather || jump || inside;
+  // 長傳先帶到接球人，讓最後一段球路、接球和第一步留在同一鏡。
+  // 只使用已出手的傳球；短傳、手遞手、失誤和出手不沿用預測落點。
+  const pass=!focus && !h && (ph==='live'||ph==='inbound') && ball.state==='pass' ? ball.pass : null;
+  if(CAM.pass!==pass){
+    CAM.pass=pass;
+    // 出球後傳球者可能立刻反跑，只在第一次看到傳球時量距離。
+    if(pass?.tgt){
+      const start=pass.from?.pos || ball.pos;
+      CAM.passLength=hyp(pass.tgt.x-start.x,pass.tgt.z-start.z);
+    }
+  }
+  let pan=0;
+  if(pass?.tgt && !pass.hand){
+    const b=pass.tgt,span=CAM.passLength;
+    pan=(pass.lob?1:smooth(4.5,8,span))*smooth(0,.14,pass.t)*(1-smooth(0,.18,pass.t-pass.T));
+    if(pan){
+      const lead=.28/Math.max(.28,pass.T-pass.t);
+      // 半場回傳外線不能把籃框帶出畫面。空接則要先看到接球點。
+      const at=S.attack[S.poss];
+      const end=S.fc && !pass.lob && b.x*at>0 ? lerp(b.x,at*8.4,.52) : b.x;
+      tx=lerp(tx,lerp(bx,end,lead),pan);
+      tz=lerp(tz,lerp(bz,b.z,lead)*.61,pan);
+      const wide=15.4+2.2*smooth(10,19,span)+clamp(b.z-3.6,0,3)*.72;
+      w=lerp(w,pass.lob?14:wide,pan);
+    }
+  }
   const soloHandle = ph==='practice' && h && !S.tut && !focus && !h.post &&
     (h.mv?.A.stationary || (h.drib && inp.mag<.3 && speedOf(h)<1.25));
   const up = fly ? ball.pos.y + Math.max(0, ball.vel.y) ** 2 / (2 * 9.81) : ball.pos.y;
@@ -121,18 +147,18 @@ function updateCamera(dt) {
     if (gather) w += clamp((bz - 4.2) * .7, 0, 2.3);
     CAM.lead = 0;
   } else {
-    const lim = Math.max(2, HX - w * .40);
+    const lim = Math.max(2, HX - w * (.40-.114*pan));
     tx = clamp(tx, -lim, lim);
   }
   const follow = focus && !gather && !attack;
-  CAM.x = lerp(CAM.x, tx, ease(follow ? 5.4 : w < 11 ? 4 : 2.5));
-  CAM.z = lerp(CAM.z, soloHandle ? tz : clamp(tz, -2.4, 2.2), ease(soloHandle ? 4.5 : follow ? 4 : 2));
-  CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : w < 11 ? 3.4 : 1.5));
+  CAM.x = lerp(CAM.x, tx, ease(follow ? 5.4 : w < 11 ? 4 : 2.5+1.9*pan));
+  CAM.z = lerp(CAM.z, soloHandle ? tz : clamp(tz, -2.4, 2.2+.95*pan), ease(soloHandle ? 4.5 : follow ? 4 : 2+2.5*pan));
+  CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : w < 11 ? 3.4 : 1.5+1.6*pan));
   // 拋物線頂點先留上緣空間，落下時讓視線回到籃網。高度和縮放分開緩動。
   if (fly && ball.vel.y > 0) CAM.apex = up;
   const height = fly || (ball.missed && ball.pos.y > 3.6) ? clamp((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
   CAM.up = lerp(CAM.up || 0, height, ease(fly ? 3.6 : 1.8));
-  const lift = goal ? .48 : inside ? .09 : soloHandle ? -.8 : gather ? .43 : jump ? .68 + clamp((up-3.65)*.38, 0, 1.1) : 0;
+  const lift = goal ? .48 : inside ? .09 : soloHandle ? -.8 : gather ? .43 : jump ? .68 + clamp((up-3.65)*.38, 0, 1.1) : pan ? pan*clamp((ball.pos.y-2)*.58,0,1.3) : 0;
   CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
   const zoomY = smooth(16, 10, CAM.w);
   _cp.set(CAM.x * .74, 7.9 - zoomY * 2.2, 19.8 - zoomY * 1.4);

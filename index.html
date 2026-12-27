@@ -103,6 +103,8 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
 #b2,#b3{width:76px;height:76px}#b2 span,#b3 span{bottom:9px;font-size:13px;text-shadow:0 1px 3px rgba(0,0,0,.8)}.btn .dk{fill:rgba(12,15,26,.60)}.btn.pressed .dk{fill:rgba(255,255,255,.30)}#b2.pressed .ic{transform:translate(0,-3px) scale(1.13)}#b3.pressed .ic{transform:translate(5px,0) rotate(-7deg) scale(1.08)}.btn .ic{transform-origin:50px 42px;transition:transform .09s ease-out}.btn .tc{fill:var(--c0,#d92b2f)}
 #skip{position:fixed;right:calc(14px + var(--sr,0px));bottom:calc(9px + var(--sb,0px));z-index:16;font-size:12px;letter-spacing:.06em;color:#fff;opacity:0;pointer-events:none;transition:opacity .4s;text-shadow:0 1px 4px #000}#skip.on{opacity:.55}
 body.ink #hud,body.ink .btns,body.ink #joy,body.ink #tbtn,body.ink #tac,body.ink .ib{opacity:0!important;pointer-events:none!important}
+body.ink.ink-score #hud{opacity:1!important}
+body.ink.ink-score #hud>:not(#board):not(#scoreMoment){visibility:hidden}
 body.cine .btns,body.cine #joy,body.cine #tbtn,body.cine #tac,body.cine .ib{display:none!important}
 body.tiphint #b1{animation:pulse .8s infinite}@keyframes pulse{50%{filter:brightness(1.5)}}
 body.tshow #pad,body.tshow .btn,body.tshow #tbtn,body.tshow #tac{visibility:hidden}
@@ -283,6 +285,6 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 <div id="rot"><div class="ph"></div>請把手機橫過來玩</div>
 <div id="wait"><i></i><span>球員進場中…</span></div>
 <div id="load"><b>全場 <i>5v5</i> 籃球</b><div id="ldwrap"><div id="ldbar"></div></div><div id="ldtxt">載入中 0%</div></div>
-<script src="game.js?v=4463c669"></script>
+<script src="game.js?v=4c94bceb"></script>
 </body>
 </html>

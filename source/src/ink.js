@@ -6,13 +6,24 @@ const FS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy,
 const NOISE = `float h1(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1., 0.)), f.x), mix(h1(i + vec2(0., 1.)), h1(i + vec2(1.)), f.x), f.y); }
 float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * vn(p); p = p * 2.03 + vec2(17.3, 9.1); a *= .5; } return s; }`;
-const FLOW = `uniform sampler2D tA; uniform vec2 px; varying vec2 v; float l(vec2 o){ vec4 c = texture2D(tA, v + o * px); return pow(clamp(dot(c.rgb, vec3(.32, .52, .16)), 0., 1.), .5) * step(.05, c.a) + (1. - step(.05, c.a)) * .5; }
+// The portrait pass stores light, ink and face coverage in RGB. Treating
+// them as display colours reverses the dark strokes and outlines the mask.
+const READ = `bool portraitPixel(vec4 c){ return abs(c.a - .93) < .012; }
+float lightAt(vec4 c){ return portraitPixel(c) ? c.r : dot(c.rgb, vec3(.32, .52, .16)); }`;
+const FLOW = `uniform sampler2D tA; uniform vec2 px; varying vec2 v; ${READ}
+float l(vec2 o){
+  vec4 c = texture2D(tA, v + o * px);
+  float value = sqrt(clamp(lightAt(c), 0., 1.));
+  if (portraitPixel(c)) value = mix(value, 1. - c.g, .42*c.b);
+  return c.a < .05 ? .5 : value;
+}
 void main(){ float a = l(vec2(-1., 1.)), b = l(vec2(0., 1.)), c = l(vec2(1., 1.)), d = l(vec2(-1., 0.)), e = l(vec2(1., 0.)), f = l(vec2(-1., -1.)), g = l(vec2(0., -1.)), h = l(vec2(1., -1.)); vec2 s = vec2(c + 2. * e + h - a - 2. * d - f, a + 2. * b + c - f - 2. * g - h); gl_FragColor = vec4(s.x * s.x, s.y * s.y, s.x * s.y, 1.); }`;
 const PAINT = `uniform sampler2D tA, tF, tB; uniform vec2 px, imp, mv; uniform float asp, seed, face, exposure, res; uniform vec3 team, ballc; varying vec2 v; ${NOISE}
 vec4 S(vec2 u){ return texture2D(tA, u); }
-bool portraitPixel(vec4 c){ return abs(c.a - .93) < .012; }
-float L(vec4 c){ return pow(clamp((portraitPixel(c) ? c.r : dot(c.rgb, vec3(.32, .52, .16))) * exposure, 0., 1.), .46); }
-vec2 flow(vec2 u){ vec3 t = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) t += texture2D(tF, u + vec2(float(x), float(y)) * px * 7.).xyz; float a = .5 * atan(2. * t.z, t.x - t.y); return vec2(-sin(a), cos(a)); }
+${READ}
+float L(vec4 c){ return pow(clamp(lightAt(c) * exposure, 0., 1.), .46); }
+float pigmentDelta(vec4 s, float k){ return portraitPixel(s) ? (k - s.g)*s.b : 0.; }
+vec2 flow(vec2 u){ vec3 t = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) t += texture2D(tF, u + vec2(float(x), float(y)) * px * 7.).xyz; vec2 axis = vec2(t.x - t.y, 2.*t.z); if (dot(axis,axis) < 1e-10) return vec2(0.,1.); float a = .5 * atan(axis.y,axis.x); return vec2(-sin(a), cos(a)); }
 void main(){
   vec2 p = v * vec2(asp, 1.), P = p * res; float cnt = 0.;
   // 毛邊：取樣位置抖動，墨會滲出去
@@ -21,7 +32,7 @@ void main(){
   // 順著身體起伏的筆毛（把雜訊沿著紋理方向拉長）
   vec2 d = flow(u); float br = 0., q = 0.; for (int i = -7; i <= 7; i++) { vec2 o = P + d * float(i) * 2.6; float k = 1. - abs(float(i)) / 8.5; br += k * vn(o * .52 + seed * 3.); q += k; } br = clamp((br / q - .5) * 4.2 + .5, 0., 1.);
   float gr = vn(P * .9 + seed) * .5 + vn(P * .43) * .5, blot = fbm(P * .011 + seed);
-  float l = L(c), dk = 1. - l; vec2 e1 = px * 1.5, e2 = px * mix(3.2, 4.4, vn(P * .012 + seed + 7.));
+  float l = L(c), dk = 1. - l; vec2 e1 = px * 1.5;
   // 在筆鋒的法線兩側取樣。暗面落筆，提筆掠過亮面，筆尖逐漸收窄。
   vec2 across = vec2(-d.y,d.x);
   float pressure = smoothstep(.16,.86, vn(P*.012+seed+21.)*.68 + blot*.32);
@@ -35,7 +46,9 @@ void main(){
   float dry = smoothstep(.13,.44,br + .35*pressure + .12);
   float line = edge * (.53 + .46*pressure) * dry;
   // 洇墨在暗面連成整塊，僅在轉折處留下筆毫的空隙。
-  float avg = (L(S(u+e1))+L(S(u-e1))+L(S(u+vec2(e1.x,-e1.y)))+L(S(u+vec2(-e1.x,e1.y))))*.25;
+  vec2 e2 = vec2(e1.x,-e1.y);
+  vec4 n0=S(u+e1), n1=S(u-e1), n2=S(u+e2), n3=S(u-e2);
+  float avg = (L(n0)+L(n1)+L(n2)+L(n3))*.25;
   dk = 1.-mix(l,avg,.53);
   float n = (br-.5)*.18;
   float tone = dk + .115*(blot-.5) + n*.19;
@@ -47,9 +60,15 @@ void main(){
   float ink = max(mass*(1.-hoop*.52),line*(1.-hoop*.55))*sub;
   ink = max(ink,outl*(.64+.34*dry));
   // 細筆單獨取樣，濃淡隨轉折，讓瞳孔與牙齒保留紙白。
-  vec4 detail = S(v+w*px*.18);
+  // Keep the portrait's subpixel eyelids and highlights on texel centres.
+  // Reuse the four wash taps for bounded local contrast. Ignore adjacent
+  // hair, skin and fabric so they cannot leave a dark fringe on the face.
+  vec4 detail = S(v);
   if (portraitPixel(detail)) {
     float k = detail.g;
+    float ridge = .25*(pigmentDelta(n0,k) + pigmentDelta(n1,k)
+                      + pigmentDelta(n2,k) + pigmentDelta(n3,k));
+    k += clamp(.30*ridge,-.065,.065)*smoothstep(.035,.17,abs(ridge));
     float pool = (.07*(gr-.5) + .12*(blot-.5) + .09*(br-.5));
     k += pool*smoothstep(.0,.16,k)*(1.-smoothstep(.60,.96,k));
     ink = mix(ink, clamp(k,0.,1.), detail.b);
@@ -57,7 +76,19 @@ void main(){
   // 被灌的人：只留淡墨影子
   float gl = smoothstep(.35, .8, dk + n * .3) * .22 + .10 + .12 * smoothstep(.3, .7, blot); ink = max(ink, gho * gl * (1. - mo));
   // 往動作反方向拖出去的墨絲
-  float tr = 0.; vec2 sd = normalize(mv + 1e-4), sn = vec2(-sd.y, sd.x); float hair = vn(vec2(dot(P, sn) * .55, dot(P, sd) * .012 + seed)), hz = vn(vec2(dot(P, sn) * .10, seed + 3.)); for (int i = 1; i <= 16; i++) { float t = float(i) / 16.; vec4 s = S(v - vec2(sd.x / asp, sd.y) * t * t * length(mv)); tr = max(tr, step(.5, s.a) * (1. - t) * smoothstep(.30, .95, 1. - L(s))); } tr *= smoothstep(.52, .74, hair) * smoothstep(.28, .62, hz) * (1. - face); ink = max(ink, tr * .80 * (1. - sub));
+  if (face < .5) {
+    float tr = 0.;
+    vec2 sd = normalize(mv + 1e-4), sn = vec2(-sd.y, sd.x);
+    float hair = vn(vec2(dot(P, sn) * .55, dot(P, sd) * .012 + seed));
+    float hz = vn(vec2(dot(P, sn) * .10, seed + 3.));
+    for (int i = 1; i <= 16; i++) {
+      float t = float(i) / 16.;
+      vec4 s = S(v - vec2(sd.x / asp, sd.y) * t * t * length(mv));
+      tr = max(tr, step(.5, s.a) * (1. - t) * smoothstep(.30, .95, 1. - L(s)));
+    }
+    tr *= smoothstep(.52, .74, hair) * smoothstep(.28, .62, hz);
+    ink = max(ink, tr * .80 * (1. - sub));
+  }
   // 背後的大筆觸、暈染、濺墨；人物旁邊留一圈白，才看得清楚
   vec4 B = texture2D(tB, v + (w * px) * .4); float halo = 0.; for (int i = 0; i < 12; i++) { float t = float(i) * .5236 + .2; vec2 o = vec2(cos(t), sin(t)); halo = max(halo, step(.5, S(u + o * px * mix(5., 15., vn(P * .02 + seed + 9.))).a)); } float bg = (1. - B.r) * mix(1., .10, halo) * (1. - sub) * (1. - gho * .6); float fg = 1. - B.g;
   vec3 paper = vec3(.978, .966, .925) + (vn(P * vec2(.04, 1.1)) - .5) * .016 + (vn(P * vec2(1.3, .06)) - .5) * .014 + (gr - .5) * .03; vec2 z = v - .5; paper *= 1. - dot(z, z) * .075;
