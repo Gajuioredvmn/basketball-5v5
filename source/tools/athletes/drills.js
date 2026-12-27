@@ -52,7 +52,7 @@ function drill(g,sid,kind,emit){
          // On the spot the dribbler hardly travels, so the match's test for
          // separation cannot pass. Judge the drill by the slide alone.
          const slid=(guard.pos.x-r.x)*r.fake.x+(guard.pos.z-r.z)*r.fake.z;
-         if(result==='fall' || !result && r.crossed>.2 && slid>.34){
+         if(result==='fall' || result!=='done' && slid>.42){
            guard.A.an.cutRead=null;guard.biteT=0;
            g.fallDown(guard,-Math.PI/2);mark.fall=k;
          }
