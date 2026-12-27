@@ -3,6 +3,7 @@
 // 語音檔在背景慢慢載，還沒載到就先只出字幕。
 // cast(['in3:p', 'in3b:p', 'in3'], { p, pri, ttl, then }) 從幾種說法裡挑一句：「:p」＝喊球員名字、「_t」＝喊隊名、其餘＝一般台詞（挑最近沒講過的）
 import VT from './voice.json';
+import {watchMove,readMoveCall,moveCurrent,layupReply} from './move-call.js';
 import { voice } from './audio.js';
 const CREW = { A: ['明峰', '#ffd34d', 0], C: ['阿翔', '#86d8ff', -0.34], D: ['雅琪', '#ffabcb', 0.34] }, VTXT = {}, VVAR = {}, PID = {}, TD = VT.talk || { D: [], B: {}, Y: {}, W: {}, U: [] };
 VT.n.forEach((x, i) => { PID[x] = i; for (const k in VT.N) VTXT[k + ':' + i] = VT.N[k].replace('{n}', x); for (const k in TD.W) VTXT[k + ':' + i] = TD.W[k][1].replace('{n}', x); });
@@ -104,7 +105,12 @@ function castTick(dt) {
   CA.t += S.slowmo > 0 && !MANUAL ? dt / 0.4 : dt;   // 慢動作時語音照正常速度播
   for (let i = CA.fx.length - 1; i >= 0; i--) if (CA.t >= CA.fx[i][0]) CA.fx.splice(i, 1)[0][1]();
   if (CA.t < (CA.hold || 0)) return;   // 等前一個人收完口
-  const Q = CA.q; for (let i = Q.length - 1; i >= 0; i--) if (CA.t - Q[i].t0 > Q[i].ttl) Q.splice(i, 1);
+  const Q=CA.q;
+  for(let i=Q.length-1;i>=0;i--){
+    const {o,t0,ttl}=Q[i];
+    if(CA.t-t0>ttl || (o.moveCall && (S.phase!=='live' || ball.state!=='held' ||
+        !moveCurrent(o.moveCall,ball.holder))))Q.splice(i,1);
+  }
   const c = CA.cur; let n = null; for (const L of Q) if (!n || L.pri > n.pri) n = L;
   if (c) {
     const left = c.end - CA.t, done = left <= (c.L.o.then ? 0.1 : 0);
@@ -123,23 +129,29 @@ const SIDE = (list, pr, o) => [list, { side: true, pr, pri: 3, ttl: 0.5, ...o }]
 // 重要程度：1 傳導球權、2 招式與比數、3 出手與短評、4 籃板犯規、5 沒進與抄截、6 得分與火鍋、7 節次與勝負
 const PB = { hot: {}, p10: {}, fillT: 0, drive: 0, tight: 0, last10: false, close: 0, ten: 0, run: 0, ball: null, shot: null, sc: false, ibn: 0, tut: 0, cold: 0, pf: {}, up: 0 };
 const NAMED1 = (v, k, p, pr, o) => [[k + ':p'], { v, p, pr, pri: 3, ttl: 0.6, ...o }];   // 來賓喊球員名字
-function pbpReset() { castReset(); PB.hot = {}; PB.p10 = {}; PB.pf = {}; PB.fillT = CA.t + 6; PB.last10 = false; PB.ten = PB.run = PB.close = PB.up = -99; PB.shot = null; PB.ibn = PB.cold = 0; PB.sc = false; }
+function pbpReset() { castReset(); resetMoveCall(); PB.hot = {}; PB.p10 = {}; PB.pf = {}; PB.fillT = CA.t + 6; PB.last10 = false; PB.ten = PB.run = PB.close = PB.up = -99; PB.shot = null; PB.ibn = PB.cold = 0; PB.sc = false; }
 function pbpShotUp(p, three) { // 起跳就先喊人，球進或沒進再接下一句
   cast(three ? ['up3:p'] : ['up2:p', 'pull'], { p, pri: 3, ttl: 0.22, pr: three ? 0.85 : 0.62, yell: three && nearestOpp(p)[1] > 1.6 ? 'up' : null, ypr: 0.22 });
 }
 // 進球後：主播喊 → 兩位來賓跟著叫 → 接著討論剛剛那一球（或主播點名問他們）
 function pbpAfter(p, ctx, pr, o = {}) { return () => { if (p && Math.random() < 0.16 && cast(['ask:p'], { p, pri: 3, ttl: 0.8, cd: 50, cdk: 'ask', then: [CHAT(ctx === 'a3' ? ['ans3', 'ans'] : ctx === 'adunk' ? ['ansd', 'ans'] : ['ans'], 1, { gap: 300 })] })) return; if (talk(ctx, { pr, pri: 2, ...o })) return; if (o.side) cast(o.side, { side: true, p, pri: 3, ttl: 0.6 }); }; }
 function pbpScore(team, p, pts, sh, andOne, passer) {
-  PB.shot = null; PB.cold = 0; if (S.phase === 'ft') return; const k = sh ? sh.kind : 'jump', oth = 1 - team, d1 = S.score[team] - S.score[oth], d0 = d1 - pts, late = S.quarter >= 4 && S.clock < 1.5 && d0 <= 0 && d1 > 0; let L, ctx = null, side = null, pr = 0.5, x = null;
+  PB.shot = null; PB.cold = 0; if (S.phase === 'ft') return; const k = sh ? sh.kind : 'jump', oth = 1 - team, d1 = S.score[team] - S.score[oth], d0 = d1 - pts, late = S.quarter >= 4 && S.clock < 1.5 && d0 <= 0 && d1 > 0; let L, replyId, ctx = null, side = null, pr = 0.5, x = null;
   const far = p && sh && pts === 3 && hyp((p.shotX ?? p.pos.x) - basketX(team), p.shotZ ?? p.pos.z) > 8.6;
   if (p) PB.hot[p.name] = (PB.hot[p.name] || 0) + 1;
   if (late) { L = ['win3']; side = ['cwow:p', 'wow']; x = 'wow'; } else if (sh && sh.buzzer) { L = ['buzz']; side = ['cwow:p', 'wow']; x = 'wow'; } else if (andOne) { L = ['and1']; ctx = 'aand1'; side = ['ka', 'wow']; pr = 0.65; x = 'wow'; }
   else if (pts === 3) { L = far ? ['deep', 'in3:p', 'in3b:p'] : ['in3:p', 'in3b:p', sh?.finish==='clean'?'in3':'in3Contact']; ctx = 'a3'; side = far ? ['cwow:p'] : ['k3', 'cgo:p', 'dsm:p']; pr = 0.55; x = 'yes'; }
   else if (k === 'dunk') { L = null; }
-  else if (k === 'layup') { const cl = p && p.clutched; L = p && p.reverse ? ['rev'] : p && p.act && (p.act.name === 'gl2' || (db.by[p.act.name] && db.by[p.act.name].j && db.by[p.act.name].j.bs === 'gl2')) ? ['euro'] : cl ? ['clu'] : sh && sh.cd != null && sh.cd < 0.75 ? ['tough', 'lay:p'] : ['lay:p', 'lay:p', 'lay']; ctx = cl ? 'aclu' : 'alay'; side = ['kl', 'cgo:p', 'dsm:p']; pr = cl ? 0.8 : 0.36; x = cl || L[0] === 'rev' || L[0] === 'euro' ? 'yes' : null; }
-  else if (k === 'tip') { L = ['tipin']; side = ['ko', 'cgo:p', 'wow']; ctx = 'aoreb'; pr = 0.6; x = 'yes'; } else if (k === 'hook') L = ['hook']; else { L = p && p.fade ? ['fade'] : sh && sh.float ? ['float'] : p && p.openT > 0 ? ['step', 'in2:p'] : ['in2:p', 'in2:p', 'in2']; ctx = 'amid'; pr = 0.3; side = ['cgo:p', 'dsm:p']; }
+  else if (k === 'layup') {
+    const cl=p && p.clutched, euro=calledFinish(sh,'euro') && !cl && !p?.reverse;
+    L=p?.reverse?['rev']:euro?['euro']:cl?['clu']:sh.cd!=null && sh.cd<.75?['tough','lay:p']:['lay:p','lay:p','lay'];
+    ({ctx,side,id:replyId}=layupReply(euro,sh.cd,cl));
+    pr=cl?.8:.36;
+    x=cl || p?.reverse || euro?'yes':null;
+  }
+  else if (k === 'tip') { L = ['tipin']; side = ['ko', 'cgo:p', 'wow']; ctx = 'aoreb'; pr = 0.6; x = 'yes'; } else if (k === 'hook') L = ['hook']; else { L = p && p.fade ? ['fade'] : sh && sh.float ? ['float'] : calledFinish(sh,'stepb') ? ['step', 'in2:p'] : ['in2:p', 'in2:p', 'in2']; ctx = 'amid'; pr = 0.3; side = ['cgo:p', 'dsm:p']; }
   const st = pbpStatus(team, d0, d1), hot = p && PB.hot[p.name] >= 3 && p.st.pts >= 9, then = [];
-  if (hot && Math.random() < 0.75) { then.push([['hot:p'], { p, pri: 4, ttl: 0.6, cd: 45, cdk: 'hot', yell: 'yes', ypr: 0.4, then: [Math.random() < 0.5 ? NAMED1('C', 'chot', p) : NAMED1('D', 'dhot', p)] }]); PB.hot[p.name] = 0; } else if (ctx) then.push(pbpAfter(p, ctx, pr, { side: Math.random() < 0.55 ? side : null })); else if (side) then.push(SIDE(side, 1, { p })); else if (passer) then.push(SIDE(['kp'], 0.25)); if (st) then.unshift([st, { team, pri: 3.5, ttl: 4.5 }]);
+  if (hot && Math.random() < 0.75) { then.push([['hot:p'], { p, pri: 4, ttl: 0.6, cd: 45, cdk: 'hot', yell: 'yes', ypr: 0.4, then: [Math.random() < 0.5 ? NAMED1('C', 'chot', p) : NAMED1('D', 'dhot', p)] }]); PB.hot[p.name] = 0; } else if (ctx) then.push(pbpAfter(p, ctx, pr, { id:replyId, side: Math.random() < 0.55 ? side : null })); else if (side) then.push(SIDE(side, 1, { p })); else if (passer) then.push(SIDE(['kp'], 0.25)); if (st) then.unshift([st, { team, pri: 3.5, ttl: 4.5 }]);
   if (L) cast(L, { p, team, pri: x ? 6 : 5.5, ttl: 1.3, then, yell: x, ypr: x === 'wow' ? 1 : 0.7 }); else if (st) cast(st, { team, pri: 2, ttl: 6 });
 }
 // 比數變化：追平、超前、拉開、追近
@@ -163,8 +175,46 @@ function pbpViolation(t) {
   const k = /24/.test(t) ? 'v24' : /8 秒/.test(t) ? 'v8' : /回場/.test(t) ? 'vback' : /背身/.test(t) ? 'v5p' : /3 秒/.test(t) ? 'v3' : /5 秒/.test(t) ? 'v5' : /罰球/.test(t) ? 'vft' : 'vtrav';
   cast([k], { pri: 5, ttl: 1.2, then: [[['ball_t'], { team: 1 - Math.max(0, S.poss), pri: 3, ttl: 1.6, pr: 0.5 }], CHAT(['dead', 'ato'], 0.4)] });
 }
-const MOVE_SAY = { xover: 'cross', dbl: 'cross', cross: 'legs', behind: 'behind', spin: 'spin', hesi: 'hesi', stepback: 'stepb' };
-function pbpMove(p, kind) { const k = MOVE_SAY[kind]; if (k) cast([k], { pri: 2, ttl: 0.3, pr: kind === 'hesi' ? 0.2 : 0.36, cd: 7, cdk: 'mv' }); }
+let moveRead=null,seenLayup=null,moveFinish=null;
+function resetMoveCall(){moveRead=seenLayup=moveFinish=null}
+function pbpMove(p,kind){
+  resetMoveCall();
+  if(S.phase==='live' && ball.holder===p)
+    moveRead=watchMove(p,guardOf(p),kind,basketX(p.team));
+}
+function calledFinish(sh,key){
+  return !!sh && moveFinish?.shot===sh && moveFinish.key===key;
+}
+function checkMoveCall(dt){
+  if(S.phase!=='live'){resetMoveCall();return}
+  if(S.paused)return;
+  const h=ball.state==='held'?ball.holder:null;
+  // Bind step-backs and Euro steps to the shot that follows. A pump fake
+  // also sets openT, and selecting a layup can still end in a jumper.
+  if(moveFinish){
+    const f=moveFinish;
+    if(ball.state==='shot' && ball.shot?.shooter===f.p)f.shot??=ball.shot;
+    else if(h!==f.p || f.shot || (f.left-=dt)<=0 ||
+      (f.key==='euro' && (h.act!==f.act || h.clutched)))moveFinish=null;
+  }
+  if(h?.action==='layup' && h.act && h.act!==seenLayup){
+    seenLayup=h.act;
+    const euro=h.act.name==='gl2' || h.act.c?.j?.bs==='gl2';
+    moveRead=euro?watchMove(h,guardOf(h),'euro',basketX(h.team)):null;
+  }
+  if(!moveRead)return;
+  const moveCall=moveRead;
+  let key=readMoveCall(moveCall,h,dt);
+  if(key===null)return;
+  moveRead=null;
+  if(!key)return;
+  if(key==='stepb' || key==='euro')moveFinish={key,p:h,act:h.act,left:1.1};
+  if(key==='euro')return; // Only the made-basket line says the defender was beaten.
+  if(key==='dream' && S.gameT>=h.wantDrop && S.gameT-h.wantDrop<1.8)key='dropm';
+  const emphatic=key==='shook' || key==='dream' || key==='dropm';
+  const pr=emphatic ? .55 : key==='hesi' ? .2 : .36;
+  cast([key],{moveCall,pri:emphatic?3:2,ttl:.28,pr,cd:7,cdk:'mv'});
+}
 function pbpCatch(p, d) { // 傳球接到：偶爾報名字，空檔時喊空檔
   if (d > 2.4 && isThreeSpot(p.pos.x, p.pos.z, p.team) && S.fc) { cast(['open3'], { pri: 2, ttl: 0.2, pr: 0.35, cd: 12 }); return; }
   cast(Math.random() < 0.72 ? ['to:p'] : ['swing'], { p, pri: 1, ttl: 0.2, pr: S.fc ? 0.36 : 0.12, cd: 3.2, cdk: 'to' });
@@ -188,6 +238,7 @@ function pbpFill(h, u) {
 }
 // 每格檢查：過半場、切入、最後幾秒、貼身防守、冷場時聊天
 function pbpTick(dt) {
+  if(S.phase!=='live')resetMoveCall();
   castTick(dt); const live = S.phase === 'live'; if (S.paused || !(live || S.phase === 'ft')) { PB.tight = 0; PB.shot = null; return; }
   const sh = ball.shot; if (sh && sh !== PB.shot && ball.state === 'shot' && !ball.missed && sh.kind !== 'dunk' && !sh.said) PB.shot = sh; // 記住這一球，看它進不進
   if (PB.shot && ball.pos.y < RIM_H - 0.22 && (ball.vel.y < 0 || ball.state === 'held') && (ball.missed || ball.state !== 'shot')) {

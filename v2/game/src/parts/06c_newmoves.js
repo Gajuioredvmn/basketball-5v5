@@ -31,11 +31,11 @@ function passFake(p, to) {
     const ch = clamp(0.4 * (0.7 + 0.3 * p.pass) / clamp(q.def, 0.8, 1.4), 0.12, 0.6) * Math.pow(0.5, p.pfN - 1) * [1.2, 1, 0.8][S.diff] * (lane ? 0.8 : 1); if (Math.random() >= ch) continue; bit = true;
     if (isUser(q)) q.slowT = Math.max(q.slowT, 0.3); else { q.biteT = rand(0.24, 0.34); q.biteDir = V3(px / off, 0, pz / off).multiplyScalar(onBall ? 0.5 : 0.62); }
   }
-  if (bit) { p.openT = Math.max(p.openT, 0.6); if (nearestOpp(p)[1] < 1.8) cast(['shook'], { pri: 3, ttl: 0.7, pr: 0.4, cd: 9 }); }
+  if (bit) { p.openT = Math.max(p.openT, 0.6); }
   return true;
 }
 // 背框單打時往籃框推＋籃球：靠一下、轉身切過去直接放進（或灌進）
-function dropStep(p) { dreamShake(p); if (p.action !== 'move' && !p.queue) return false; p.buf = { k: 1, t: 1.15, up: true }; p.wantDrop = S.gameT; cast(['dropm'], { pri: 3, ttl: 0.4, pr: 0.7, cd: 10 }); return true; }
+function dropStep(p) { dreamShake(p); if (p.action !== 'move' && !p.queue) return false; p.buf = { k: 1, t: 1.15, up: true }; p.wantDrop = S.gameT; return true; }
 // 上籃時搖桿往旁邊推＝歐洲步：先往反方向踩一大步，再跨回推的那一邊
 function euroPick(p, rim, ux, uz) {
   if (!p.drib || distB(p) < 2.4 || inp.mag < 0.5) return null; const l = inp.x * uz - inp.z * ux, f = inp.x * ux + inp.z * uz; if (Math.abs(l) < 0.55 * inp.mag || f < -0.35) return null;

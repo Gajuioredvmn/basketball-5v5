@@ -1,9 +1,9 @@
 (() => {
   var __defProp = Object.defineProperty;
   var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
-  var __export = (target, all) => {
+  var __export = (target3, all) => {
     for (var name in all)
-      __defProp(target, name, { get: all[name], enumerable: true });
+      __defProp(target3, name, { get: all[name], enumerable: true });
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
@@ -34,6 +34,19 @@
     if (shot?.kind === "dunk") return "SLAM DUNK";
     if (points === 3) return "3  POINTS";
     return "";
+  }
+  function possessionCue(match, ball3, timed) {
+    if (timed || match.quarter < 4 || match.clock <= 0 || match.clock > 24 || match.mode !== "game" && match.mode !== "series" || match.phase !== "live" && match.phase !== "inbound") return "";
+    const gap = match.score[0] - match.score[1];
+    if (Math.abs(gap) > 3) return "";
+    const shot = match.phase === "live" && ball3.state === "shot" && !ball3.missed && ball3.shot;
+    if (shot && (shot.team === 0 || shot.team === 1) && shot.kind !== "ft") {
+      const trail2 = shot.team === 0 ? -gap : gap, points = shot.three ? 3 : 2;
+      if (trail2 === 0) return "\u62DA\u9818\u5148";
+      if (trail2 === points) return "\u62DA\u8FFD\u5E73";
+      if (trail2 > 0 && trail2 < points) return "\u62DA\u53CD\u8D85";
+    }
+    return gap === 0 ? "\u5E73\u624B" : Math.abs(gap) + " \u5206\u5DEE";
   }
 
   // src/const.js
@@ -453,6 +466,7 @@
         out.x = u * k;
         out.z = v * k;
         out.pen = pen;
+        out.handShirt = hand && t9[0] < 14 && !!out.palm;
       }
     }
   }
@@ -462,6 +476,7 @@
     out.nx = nx;
     out.nz = nz;
     out.pen = 0;
+    out.handShirt = false;
     const gathering = a.an.act?.gw && b.an.act?.gw;
     const cutting = a.an.act?.handleMove || b.an.act?.handleMove;
     out.cuff = (gathering ? 0.062 : cutting ? 0.052 : 0.042) * Math.max(a.k, b.k);
@@ -472,6 +487,11 @@
     check(a, b, limbs, out, 1, kit);
     check(b, a, limbs, out, -1, kit);
     return out.pen;
+  }
+  function uniformStep(contact, pass, cluster, dt) {
+    const speed = pass === 0 ? 2.45 : pass < 3 ? 1.35 : 0.85;
+    const extra = !cluster && contact.handShirt && (pass === 1 || pass === 2) ? Math.min(0.011, 0.72 * dt) * smooth(0.055, 0.087, contact.pen) : 0;
+    return Math.min(contact.pen + 1e-3, dt * speed + extra);
   }
   function yieldArm(actor, h, dt) {
     const state = actor.av || (actor.av = [new Float32Array(3), new Float32Array(3)]);
@@ -586,8 +606,8 @@
     if (quality === "low") return Math.min(native, 1.1);
     const high = quality === "high", pixels = Math.max(1, width * height);
     const cap = Math.sqrt((high ? 39e5 : 23e5) / pixels);
-    const target = high ? Math.max(1.32, Math.min(touch ? 2 : 2.6, native)) : Math.min(1.6, native);
-    return Math.min(target, Math.max(1, cap));
+    const target3 = high ? Math.max(1.32, Math.min(touch ? 2 : 2.6, native)) : Math.min(1.6, native);
+    return Math.min(target3, Math.max(1, cap));
   }
   function nextScale(state, quality, scale, fps) {
     const floor = 0.6;
@@ -986,6 +1006,11 @@
       hold: 0,
       load: 0,
       weight,
+      stance: 0,
+      bias: 0,
+      fold: 0,
+      rise: 0,
+      tail: 1,
       x: anim.vx / Math.max(2.4, travel),
       z: anim.vz / Math.max(2.4, travel)
     };
@@ -993,7 +1018,7 @@
   function settleLanding(anim, dt) {
     const l = anim.landing;
     if (!l) return;
-    if (anim.act?.air || anim.pvOn && !anim.act || anim.fall || l.age > 0.38) {
+    if (anim.air || anim.airH > 1e-3 || anim.act?.air || anim.pvOn && !anim.act || anim.fall || l.age > 0.38) {
       anim.landing = null;
       return;
     }
@@ -1025,10 +1050,26 @@
     const foot = anim.feet[l.foot];
     if (foot.st || l.hold > 0 && foot.lock && foot.held > 0.055 && len2(foot.lx - P[0], foot.lz - P[2]) > 0.62 * k) l.hold = 0;
     else l.hold = Math.max(0, l.hold - dt);
-    const contact = planted(anim, l.foot);
-    const envelope = smooth(0, 0.058, l.age) * (1 - smooth(0.085, 0.32, l.age));
-    const target = contact * envelope * l.weight;
-    l.load += (target - l.load) * (1 - Math.exp(-dt * (target > l.load ? 35 : 21)));
+    const left = planted(anim, 0), right = planted(anim, 1);
+    const contact = Math.max(left, right);
+    if (!l.stance && contact < 0.08) return;
+    const age = l.stance += dt;
+    const envelope = smooth(0, 0.058, age) * (1 - smooth(0.085, 0.27, age));
+    const target3 = contact * envelope * l.weight;
+    const response = 1 - Math.exp(-dt * (target3 > l.load ? 35 : 21));
+    l.load += (target3 - l.load) * response;
+    l.bias += ((left - right) * envelope * l.weight - l.bias) * response;
+    l.fold += (l.load - l.fold) * (1 - Math.exp(-dt * 28));
+    const release = smooth(0.135, 0.25, age) * (1 - smooth(0.25, 0.355, age));
+    let rise = 0;
+    if (release && contact && !anim.over) {
+      const a = left ? anim.feet[0].motion?.flex : 1;
+      const b = right ? anim.feet[1].motion?.flex : 1;
+      const reserve = smooth(0.26, 0.5, Math.min(a || 0, b || 0));
+      rise = release * contact * reserve * Math.max(0, 0.011 * l.weight - Math.abs(anim.imp || 0) * 0.28);
+    }
+    l.rise += (rise - l.rise) * (1 - Math.exp(-dt * 38));
+    l.tail = 1 - smooth(0.3, 0.38, l.age);
   }
   function absorbContact(anim, other, nx, nz, closing, share) {
     if (anim.pin || anim.hipY || anim.fall || !anim.b.c.build?.parts) return;
@@ -1163,10 +1204,10 @@
         uz = load.dirZ;
       }
     } else load.pending = 0;
-    const target = demand * contact;
-    const response = 1 - Math.exp(-dt * (target > load.brake ? 24 : act2 ? 32 : 13));
-    load.brake += (target - load.brake) * response;
-    const carry = act2 || anim.pvOn || anim.over ? 0 : target;
+    const target3 = demand * contact;
+    const response = 1 - Math.exp(-dt * (target3 > load.brake ? 24 : act2 ? 32 : 13));
+    load.brake += (target3 - load.brake) * response;
+    const carry = act2 || anim.pvOn || anim.over ? 0 : target3;
     load.carryX += (carry * ux - load.carryX) * response;
     load.carryZ += (carry * uz - load.carryZ) * response;
     load.replant = air ? 0 : hit || load.brake > 0.12 ? 0.44 : Math.max(0, (load.replant || 0) - dt);
@@ -1179,7 +1220,7 @@
     const dx = P[B.LFoot * 3] - P[B.RFoot * 3], dz = P[B.LFoot * 3 + 2] - P[B.RFoot * 3 + 2];
     const leading = clamp2((dx * tx + dz * tz) / (0.42 * k), -1, 1);
     const land = anim.landing;
-    const bias = clamp2((left - right) * 0.45 * Math.min(1, load.brake + push + 0.18 * plant2) + 0.29 * leading * Math.min(left, right) + (land ? (land.foot === 0 ? 0.3 : -0.3) * land.load : 0), -0.45, 0.45);
+    const bias = clamp2((left - right) * 0.45 * Math.min(1, load.brake + push + 0.18 * plant2) + 0.29 * leading * Math.min(left, right) + (land ? 0.3 * land.bias * land.tail : 0), -0.45, 0.45);
     const rate = 1 - Math.exp(-dt * (air ? 32 : 22));
     load.left += (0.5 + bias - load.left) * rate;
     const w = clamp2(load.left - 0.5, -0.45, 0.45) * contact * 0.21 / Math.max(1, len2(dx, dz) / (0.58 * k));
@@ -1258,11 +1299,13 @@
     const hit = anim.hit;
     const hx = hit?.x || 0, hz = hit?.z || 0;
     if (hit) braceShoulders(anim, hit, dt);
-    let x2 = q2[0] + 0.119 * hx, z = q2[1] + 0.119 * hz;
+    let x2 = q2[0] + 0.119 * hx, z = q2[1] + 0.119 * hz, landingFold = 0;
     if (anim.landing) {
-      const l = anim.landing;
-      x2 += 0.068 * l.load * l.x;
-      z += 0.068 * l.load * l.z;
+      const l = anim.landing, travel = 0.068 * l.load * l.tail;
+      x2 += travel * l.x;
+      z += travel * l.z;
+      b.root[1] += l.rise * l.tail * anim.k;
+      landingFold = (0.064 * l.fold - 1.25 * l.rise) * l.tail;
     }
     if (act2?.fadeAway) {
       const { off, rel, land } = act2.ev;
@@ -1275,7 +1318,7 @@
     const { carryX, carryZ } = anim.load;
     const carry = 0.067 * (Math.abs(carryX) + Math.abs(carryZ));
     const brace = 0.056 * (hit?.shoulders || 0);
-    const ribsLoad = carry + brace + 0.055 * receive;
+    const ribsLoad = carry + brace + 0.055 * receive + Math.abs(landingFold);
     if (Math.abs(x2) + Math.abs(z) + q2[2] + Math.abs(twist) + Math.abs(hit?.twist || 0) + ribsLoad < 5e-5) return;
     const cs = Math.cos(root.yaw), sn = Math.sin(root.yaw);
     b.root[0] += 0.22 * x2 * anim.k;
@@ -1284,7 +1327,7 @@
     const pitch = z * cs + x2 * sn, roll = z * sn - x2 * cs;
     const side = receive ? receive * (reaction.catchX * cs - reaction.catchZ * sn) : 0;
     const depth2 = receive ? receive * (reaction.catchZ * cs + reaction.catchX * sn) : 0;
-    const fold = brace + 0.067 * (carryZ * cs + carryX * sn) + 0.055 * depth2;
+    const fold = brace + landingFold + 0.067 * (carryZ * cs + carryX * sn) + 0.055 * depth2;
     const bank = 0.067 * (carryZ * sn - carryX * cs) - 0.042 * side;
     const turn2 = clamp2(0.073 * (hx * cs - hz * sn) + (hit?.twist || 0) - 0.05 * side, -0.155, 0.155);
     for (let j = 1; j <= 3; j++) {
@@ -1477,6 +1520,216 @@
       P[i2 + 4] = P[i2 + 1] + t[5];
       P[i2 + 5] = P[i2 + 2] + t[6];
     }
+  }
+
+  // src/cut-read.js
+  function readCut(g, p, fake, kind, bites, risk) {
+    const m = p.mv;
+    if (!m || m.A.stationary || m.kind !== kind) return null;
+    const dx = p.pos.x - g.pos.x, dz = p.pos.z - g.pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.38 || d > 2.3 || dx * Math.sin(g.facing) + dz * Math.cos(g.facing) < -0.15 * d) return null;
+    const prior = g.A?.an?.cutRead;
+    if (prior && g.biteDir === prior.fake) g.biteT = 0;
+    const windup = (m.release - m.A.from) / 30 / m.A.spd;
+    return {
+      p,
+      m,
+      fake,
+      bites,
+      risk,
+      age: 0,
+      wait: clamp2(windup - 0.115, 0.035, 0.38),
+      load: clamp2((g.vel.x * fake.x + g.vel.z * fake.z) / 2.6),
+      hand: p.A.hand,
+      changes: 0,
+      needed: kind === "dbl" ? 2 : kind === "hesi" ? 0 : 1,
+      close: 1 - smooth(1.08, 2.18, d),
+      tilt: 0,
+      look: {},
+      crossed: 0
+    };
+  }
+  function cutStep(r, g, holder, dt, controlled) {
+    const { p, m, fake } = r;
+    r.age += dt;
+    if (holder !== p || g.action || g.fallen || g.pairing || g.post || !p.drib || p.mv && p.mv !== m || p.action && p.action !== "move" || r.age > 1.48 || g.shoveT > 0 || g.scripted || !g.onCourt || !p.onCourt || g.hidden || p.hidden) return "done";
+    const an = p.A.an, dx = p.pos.x - g.pos.x, dz = p.pos.z - g.pos.z;
+    if (p.A.bl.on === false || Math.hypot(dx, dz) > 2.9 || an.act !== m.A && !r.crossed) return "done";
+    const q2 = r.look, b = p.A.bl;
+    if (!b.fly && p.A.hand !== r.hand) {
+      r.hand = p.A.hand;
+      r.changes++;
+    }
+    const exit = smooth(0, 0.12, r.crossed), follow = 0.26 - 0.18 * exit;
+    q2.x = p.pos.x + follow * (b.x - p.pos.x) + 0.11 * exit * m.Dv.x;
+    q2.z = p.pos.z + follow * (b.z - p.pos.z) + 0.11 * exit * m.Dv.z;
+    q2.y = p.A.body.P[10] - 0.09 + 0.07 * exit;
+    if (!r.plant && (r.age >= r.wait || an.f >= m.release - 2)) {
+      r.plant = r.age;
+      r.x = g.pos.x;
+      r.z = g.pos.z;
+      r.px = p.pos.x;
+      r.pz = p.pos.z;
+      r.side = fake.x * Math.cos(g.facing) - fake.z * Math.sin(g.facing);
+      if (r.bites) {
+        if (controlled) g.slowT = Math.max(g.slowT || 0, 0.35);
+        else {
+          g.biteDir = fake;
+          r.duration = g.biteT = 0.215 + 0.09 * r.close + 0.042 * r.load;
+        }
+      }
+    }
+    if (!r.plant) return;
+    if (controlled && r.duration) {
+      if (g.biteDir === fake) g.biteT = 0;
+      r.duration = 0;
+    }
+    const t9 = r.age - r.plant;
+    const slipped = (g.pos.x - r.x) * fake.x + (g.pos.z - r.z) * fake.z;
+    const weight = smooth(0.025, 0.32, slipped);
+    if (r.duration) r.speed = 3.2 * (1 - smooth(0.58, 1, (t9 + 0.5 * dt) / r.duration));
+    const rock = smooth(0, 0.145, t9) * (1 - smooth(0.18, 0.39, t9)) - 0.36 * weight * smooth(0.2, 0.35, t9) * (1 - smooth(0.35, 0.53, t9));
+    r.tilt = r.side * rock * (r.duration ? 0.156 : 0.047);
+    if (r.crossed || an.act === m.A && an.f >= m.c - 1.5 && !b.fly && r.changes >= r.needed) r.crossed += dt;
+    if (!r.duration || b.fly || !r.crossed || t9 < 0.21 || r.crossed > 0.35 || r.close < 0.1) return;
+    const separation2 = (p.pos.x - r.px) * m.Dv.x + (p.pos.z - r.pz) * m.Dv.z;
+    const overcommit = smooth(0.18, 0.54, slipped);
+    const counter = -(m.Dv.x * fake.x + m.Dv.z * fake.z);
+    const chance = overcommit * r.close * (0.16 + 0.36 * r.load + (p.combo > 1 ? 0.15 : 0));
+    if (counter > 0.12 && separation2 > 0.14 && r.risk < chance) return "fall";
+  }
+  function sellCut(an, bend3, dt = 1 / 60) {
+    const m = an.act?.cut, read2 = an.cutRead;
+    if (an.pin || an.fall || an.air || an.bq || an.fresh || dt > 0.2) {
+      an.cutLean = 0;
+      return;
+    }
+    if (m) {
+      an.cutLean = 0;
+      const f = an.f;
+      const load = smooth(m.A.from, m.release, f) * (1 - smooth(m.release, m.c, f));
+      const push = smooth(m.release, m.c, f) * (1 - smooth(m.c, m.c + 8, f));
+      const lean = m.toSide * (load - 0.65 * push);
+      bend3(an.b.L, 2, 0.032 * load, -0.054 * lean, 0.044 * lean);
+      bend3(an.b.L, 3, 0.024 * load, -0.07 * lean, 0.051 * lean);
+      bend3(an.b.L, 4, 0, 0.06 * lean, -0.042 * lean);
+    } else if (an.act || an.ov) {
+      an.cutLean = 0;
+    } else {
+      if (!read2 && !an.cutLean) return;
+      const prev = an.cutLean || 0;
+      const w = prev + ((read2?.tilt ?? 0) - prev) * (1 - Math.exp(-dt * 27));
+      an.cutLean = Math.abs(w) > 1e-4 ? w : 0;
+      if (!an.cutLean) return;
+      bend3(an.b.L, 2, 0.22 * Math.abs(w), 0.32 * w, -0.53 * w);
+      bend3(an.b.L, 3, 0.23 * Math.abs(w), 0.43 * w, -0.47 * w);
+      bend3(an.b.L, 4, 0, -0.34 * w, 0.42 * w);
+    }
+  }
+
+  // src/post-contact.js
+  function markPost(g, h, bx, slow) {
+    var _a2;
+    if (!h.drib || h.action || g.action || g.screening || g.boxing || g.fallen || g.landT > 0 || g.slowT > 0 || g.rimT > 0 || g.scripted || g.A.an.pin) return;
+    const x2 = bx - h.pos.x, z = -h.pos.z, r = len2(x2, z);
+    const dx = g.pos.x - h.pos.x, dz = g.pos.z - h.pos.z, d = len2(dx, dz);
+    if (d > 2.25 || d < 0.15 || r < 0.55 || x2 * dx + z * dz < 0.42 * d * r) return;
+    const nx = x2 / r, nz = z / r, side = h.A.hand ? 1 : -1;
+    const gap = 0.34 * (g.scale + h.scale) + 0.048;
+    const along = nx * dx + nz * dz, lateral = nz * dx - nx * dz;
+    const back = clamp2((gap - along) * 4.7, -2.05, 1.22);
+    const slide2 = clamp2((side * 0.1 - lateral) * 4.5, -1.92, 1.92);
+    const k = slow * Math.min(1, 2.2 / Math.max(0.01, len2(back, slide2)));
+    const out = (_a2 = h.post).mark ?? (_a2.mark = {});
+    out.vx = (nx * back + nz * slide2) * k;
+    out.vz = (nz * back - nx * slide2) * k;
+    out.yaw = wrap(Math.atan2(-dx, -dz) - side * (0.12 + 0.22 * smooth(0.26, 1.2, Math.abs(back))));
+    return out;
+  }
+  var target = () => ({ n: [0, 0, 0], hl: 0.045, o: 0.61 });
+  function ready(p) {
+    const a = p.A?.an;
+    return a && p.onCourt && !p.action && !p.hidden && !p.fallen && !p.pairing && !p.scripted && !a.pin && !a.air && !a.fall && (!a.act || a.act.post);
+  }
+  function stagePost(h, g, dt) {
+    if (!h.drib || !ready(h)) return;
+    const an = h.A.an, a = an.act, p = h.post;
+    const d = p.duel ?? (p.duel = { attack: { look: {} }, defend: { look: {}, hands: [target(), target()] }, load: 0, give: 0 });
+    const side = (a ? !a.mir : h.A.hand) ? 1 : -1;
+    const push = a?.name === "poB";
+    const f = a ? an.f - a.c.s : 0;
+    const ev = a?.c.ev;
+    const from = ev && f >= ev[1][0] ? ev[1] : ev?.[0];
+    const t9 = from ? (f - from[0]) / (from[2] - from[0]) : 0;
+    const beat2 = smooth(-0.1, 0.56, t9) * (1 - smooth(0.62, 1.34, t9));
+    const o = an.postPose = d.attack;
+    o.turn = side * (0.235 + 0.106 * beat2);
+    o.roll = side * (0.031 - 0.067 * beat2);
+    o.pitch = -0.058 * beat2;
+    const yaw = h.facing + side * (1.22 + 0.26 * beat2);
+    o.look.x = h.pos.x + 1.8 * Math.sin(yaw);
+    o.look.z = h.pos.z + 1.8 * Math.cos(yaw);
+    o.look.y = h.A.body.P[B.UpperChest * 3 + 1] + 0.27;
+    o.look.w = 0.78;
+    if (!g || !ready(g) || g.team === h.team || g.screening || g.boxing || g.A.an.act || g.A.bl.on || g.biteT > 0 || g.shoveT > 0 || g.sprint || g.landT > 0) return;
+    const dx = h.pos.x - g.pos.x, dz = h.pos.z - g.pos.z, r = len2(dx, dz);
+    if (r < 0.15 || r > 1.69) return;
+    const nx = dx / r, nz = dz / r;
+    const back = nx * Math.sin(h.facing) + nz * Math.cos(h.facing);
+    const front = nx * Math.sin(g.facing) + nz * Math.cos(g.facing);
+    const k = g.A.k, l = h.A.k, space = r - 0.33 * (h.scale + g.scale);
+    const w = smooth(0.32, 0.83, back) * smooth(0.37, 0.89, front) * (1 - smooth(0.43, 0.84, space));
+    if (!w) return;
+    if (d.last !== g) {
+      d.give = d.load = 0;
+      d.last = g;
+    }
+    const close = 1 - smooth(0.055, 0.34, space);
+    d.give += (d.load - d.give) * (1 - Math.exp(-dt * 15));
+    d.load += (w * close * beat2 * (push ? 1 : 0.32) - d.load) * (1 - Math.exp(-dt * 24));
+    const load = d.load * close, give = d.give * close;
+    o.turn += 0.057 * side * load;
+    o.pitch -= 0.049 * load;
+    const b = g.A.an.postPose = d.defend;
+    b.turn = w * clamp2(wrap(Math.atan2(nx, nz) - g.facing) * 0.63, -0.27, 0.27);
+    b.pitch = w * (0.091 - 0.148 * give);
+    b.roll = w * side * (0.042 - 0.107 * give);
+    const u = B.UpperChest * 3, P = h.A.body.P;
+    b.look.x = P[u];
+    b.look.y = P[u + 1] + 0.06;
+    b.look.z = P[u + 2];
+    b.look.w = 0.88 * w;
+    for (let i2 = 0; i2 < 2; i2++) {
+      const q2 = b.hands[i2], sign2 = i2 ? -1 : 1, check2 = sign2 === side;
+      const out = sign2 * (check2 ? 0.145 : 0.465 + 0.052 * give) * k;
+      const chest2 = (P[u] - g.pos.x) * nx + (P[u + 2] - g.pos.z) * nz;
+      const depth2 = check2 ? Math.min((0.49 - 0.063 * give) * k, Math.min(r, chest2) - 0.245 * l) : 0.27 * k;
+      q2.x = g.pos.x + nx * depth2 + nz * out;
+      q2.z = g.pos.z + nz * depth2 - nx * out;
+      q2.y = g.A.body.P[u + 1] + (check2 ? -0.104 + 0.061 * give : 0.145 + 0.17 * beat2) * k;
+      q2.n[0] = nx - nz * sign2 * 0.31;
+      q2.n[1] = check2 ? 0.04 : 0.3;
+      q2.n[2] = nz + nx * sign2 * 0.31;
+      q2.w = w * (check2 ? 0.91 : 0.81);
+    }
+  }
+  function leanPost(anim, dt, bend3) {
+    const p = anim.postPose;
+    const s = anim.postLean ?? (anim.postLean = { turn: 0, pitch: 0, roll: 0 });
+    if (anim.fresh || anim.pin || anim.fall || anim.air || dt > 0.2) {
+      anim.postLean = null;
+      return;
+    }
+    const t9 = 1 - Math.exp(-dt * (p ? 18 : 31));
+    s.turn += ((p?.turn ?? 0) - s.turn) * t9;
+    s.pitch += ((p?.pitch ?? 0) - s.pitch) * t9;
+    s.roll += ((p?.roll ?? 0) - s.roll) * t9;
+    if (!p && Math.abs(s.turn) + Math.abs(s.pitch) + Math.abs(s.roll) < 1e-3) {
+      anim.postLean = null;
+      return;
+    }
+    bend3(anim.b.L, B.Chest, s.pitch * 0.46, s.turn * 0.43, s.roll * 0.46);
+    bend3(anim.b.L, B.UpperChest, s.pitch * 0.54, s.turn * 0.57, s.roll * 0.54);
   }
 
   // src/reaction-gesture.js
@@ -2136,12 +2389,20 @@
   }
   function articulate(anim, dt) {
     if (!anim.b.c.build?.parts) return;
+    if (anim.cutRead || anim.cutLean || anim.act?.cut) sellCut(anim, bend2, dt);
+    if (anim.postPose || anim.postLean) leanPost(anim, dt, bend2);
     const L = anim.b.L, o = anim.ov, v = o?.variant;
     const t9 = anim.handClock = (anim.handClock || 0) + dt;
     const seed = anim.handSeed ?? (anim.handSeed = [...anim.b.c.name].reduce((a2, c) => (a2 * 31 + c.charCodeAt(0)) % 97, 1) * 0.73);
     const r = anim.reaction;
     const speed = anim.sim && !v && (!anim.act || anim.act.amb) ? len2(anim.sim.vx, anim.sim.vz) : 0;
     let a = r && stance(anim, r, dt, speed);
+    const reply = r?.exchange;
+    if (reply?.focus && !anim.act && !anim.pin && !anim.fall && !anim.bq) {
+      bend2(L, 2, 0, 0.42 * reply.yaw, 0);
+      bend2(L, 3, -0.45 * reply.lift, 0.58 * reply.yaw, 0);
+      bend2(L, 4, reply.pitch, 0.5 * reply.yaw, 0);
+    }
     if (o?.response) return applyReactionGesture(anim, dt, speed);
     let mix2 = 1;
     if (v && !o.out && o.w < 1 && r?.stance?.outgoing === v && !anim.act && !anim.pin && !anim.fall && !anim.bq) {
@@ -2186,9 +2447,9 @@
       const [pitch, yaw, roll, up, turn2, peak] = accents[v.style];
       const f = (o.f - o.c.s) / (o.c.l - 1);
       const pulse2 = (d) => smooth(peak - 0.29, peak, f - d) * (1 - smooth(peak + 0.055, peak + 0.35, f - d));
-      const accent = o.w * (pulse2(-0.047) - 0.24 * pulse2(0.18));
-      for (let j = 1; j <= 3; j++) bend2(L, j, pitch * accent / 3, yaw * accent / 3, roll * accent / 3);
-      bend2(L, 4, -pitch * accent * 0.36, -yaw * accent * 0.39, roll * accent * 0.25);
+      const accent2 = o.w * (pulse2(-0.047) - 0.24 * pulse2(0.18));
+      for (let j = 1; j <= 3; j++) bend2(L, j, pitch * accent2 / 3, yaw * accent2 / 3, roll * accent2 / 3);
+      bend2(L, 4, -pitch * accent2 * 0.36, -yaw * accent2 * 0.39, roll * accent2 * 0.25);
       for (let h = 0; h < 2; h++) {
         const s = h ? -1 : 1, b = h ? 10 : 6, w2 = o.w * pulse2(h ? 0.04 : 0);
         const index = h ? v.r : v.l;
@@ -6310,8 +6571,8 @@
       getToneMappingMode: function(colorSpace) {
         return this.spaces[colorSpace].outputColorSpaceConfig.toneMappingMode || "standard";
       },
-      getLuminanceCoefficients: function(target, colorSpace = this.workingColorSpace) {
-        return target.fromArray(this.spaces[colorSpace].luminanceCoefficients);
+      getLuminanceCoefficients: function(target3, colorSpace = this.workingColorSpace) {
+        return target3.fromArray(this.spaces[colorSpace].luminanceCoefficients);
       },
       define: function(colorSpaces) {
         Object.assign(this.spaces, colorSpaces);
@@ -6454,18 +6715,18 @@
      * @param {(Vector2|Vector3)} target - The target object the result is written into.
      * @return {(Vector2|Vector3)} The dimensions of the source.
      */
-    getSize(target) {
+    getSize(target3) {
       const data = this.data;
       if (typeof HTMLVideoElement !== "undefined" && data instanceof HTMLVideoElement) {
-        target.set(data.videoWidth, data.videoHeight, 0);
+        target3.set(data.videoWidth, data.videoHeight, 0);
       } else if (typeof VideoFrame !== "undefined" && data instanceof VideoFrame) {
-        target.set(data.displayWidth, data.displayHeight, 0);
+        target3.set(data.displayWidth, data.displayHeight, 0);
       } else if (data !== null) {
-        target.set(data.width || 0, data.height || 0, data.depth || 0);
+        target3.set(data.width || 0, data.height || 0, data.depth || 0);
       } else {
-        target.set(0, 0, 0);
+        target3.set(0, 0, 0);
       }
-      return target;
+      return target3;
     }
     /**
      * When the property is set to `true`, the engine allocates the memory
@@ -8359,9 +8620,9 @@
      * @param {Vector3} up - The up vector.
      * @return {Matrix4} A reference to this matrix.
      */
-    lookAt(eye, target, up) {
+    lookAt(eye, target3, up) {
       const te = this.elements;
-      _z.subVectors(eye, target);
+      _z.subVectors(eye, target3);
       if (_z.lengthSq() === 0) {
         _z.z = 1;
       }
@@ -10008,9 +10269,9 @@
      * @param {Vector3} target - The target vector the result is stored to.
      * @return {Vector3} The 3D object's position in world space.
      */
-    getWorldPosition(target) {
+    getWorldPosition(target3) {
       this.updateWorldMatrix(true, false);
-      return target.setFromMatrixPosition(this.matrixWorld);
+      return target3.setFromMatrixPosition(this.matrixWorld);
     }
     /**
      * Returns a Quaternion representing the position of the 3D object in world space.
@@ -10018,10 +10279,10 @@
      * @param {Quaternion} target - The target Quaternion the result is stored to.
      * @return {Quaternion} The 3D object's rotation in world space.
      */
-    getWorldQuaternion(target) {
+    getWorldQuaternion(target3) {
       this.updateWorldMatrix(true, false);
-      this.matrixWorld.decompose(_position$4, target, _scale$3);
-      return target;
+      this.matrixWorld.decompose(_position$4, target3, _scale$3);
+      return target3;
     }
     /**
      * Returns a vector representing the scale of the 3D object in world space.
@@ -10029,10 +10290,10 @@
      * @param {Vector3} target - The target vector the result is stored to.
      * @return {Vector3} The 3D object's scale in world space.
      */
-    getWorldScale(target) {
+    getWorldScale(target3) {
       this.updateWorldMatrix(true, false);
-      this.matrixWorld.decompose(_position$4, _quaternion$3, target);
-      return target;
+      this.matrixWorld.decompose(_position$4, _quaternion$3, target3);
+      return target3;
     }
     /**
      * Returns a vector representing the ("look") direction of the 3D object in world space.
@@ -10040,10 +10301,10 @@
      * @param {Vector3} target - The target vector the result is stored to.
      * @return {Vector3} The 3D object's direction in world space.
      */
-    getWorldDirection(target) {
+    getWorldDirection(target3) {
       this.updateWorldMatrix(true, false);
       const e = this.matrixWorld.elements;
-      return target.set(e[8], e[9], e[10]).normalize();
+      return target3.set(e[8], e[9], e[10]).normalize();
     }
     /**
      * Abstract method to get intersections between a casted ray and this
@@ -11152,7 +11413,7 @@
      * @param {string} [colorSpace=ColorManagement.workingColorSpace] - The color space.
      * @return {{h:number,s:number,l:number}} The HSL representation of this color.
      */
-    getHSL(target, colorSpace = ColorManagement.workingColorSpace) {
+    getHSL(target3, colorSpace = ColorManagement.workingColorSpace) {
       ColorManagement.workingToColorSpace(_color.copy(this), colorSpace);
       const r = _color.r, g = _color.g, b = _color.b;
       const max2 = Math.max(r, g, b);
@@ -11178,10 +11439,10 @@
         }
         hue /= 6;
       }
-      target.h = hue;
-      target.s = saturation;
-      target.l = lightness;
-      return target;
+      target3.h = hue;
+      target3.s = saturation;
+      target3.l = lightness;
+      return target3;
     }
     /**
      * Returns the RGB values of this color and stores them into the given target object.
@@ -11190,12 +11451,12 @@
      * @param {string} [colorSpace=ColorManagement.workingColorSpace] - The color space.
      * @return {Color} The RGB representation of this color.
      */
-    getRGB(target, colorSpace = ColorManagement.workingColorSpace) {
+    getRGB(target3, colorSpace = ColorManagement.workingColorSpace) {
       ColorManagement.workingToColorSpace(_color.copy(this), colorSpace);
-      target.r = _color.r;
-      target.g = _color.g;
-      target.b = _color.b;
-      return target;
+      target3.r = _color.r;
+      target3.g = _color.g;
+      target3.b = _color.b;
+      return target3;
     }
     /**
      * Returns the value of this color as a CSS style string. Example: `rgb(255,0,0)`.
@@ -11597,15 +11858,15 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The triangle's normal.
      */
-    static getNormal(a, b, c, target) {
-      target.subVectors(c, b);
+    static getNormal(a, b, c, target3) {
+      target3.subVectors(c, b);
       _v0$2.subVectors(a, b);
-      target.cross(_v0$2);
-      const targetLengthSq = target.lengthSq();
+      target3.cross(_v0$2);
+      const targetLengthSq = target3.lengthSq();
       if (targetLengthSq > 0) {
-        return target.multiplyScalar(1 / Math.sqrt(targetLengthSq));
+        return target3.multiplyScalar(1 / Math.sqrt(targetLengthSq));
       }
-      return target.set(0, 0, 0);
+      return target3.set(0, 0, 0);
     }
     /**
      * Computes a barycentric coordinates from the given vector.
@@ -11618,7 +11879,7 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {?Vector3} The barycentric coordinates for the given point
      */
-    static getBarycoord(point2, a, b, c, target) {
+    static getBarycoord(point2, a, b, c, target3) {
       _v0$2.subVectors(c, a);
       _v1$5.subVectors(b, a);
       _v2$4.subVectors(point2, a);
@@ -11629,13 +11890,13 @@
       const dot12 = _v1$5.dot(_v2$4);
       const denom = dot00 * dot11 - dot01 * dot01;
       if (denom === 0) {
-        target.set(0, 0, 0);
+        target3.set(0, 0, 0);
         return null;
       }
       const invDenom = 1 / denom;
       const u = (dot11 * dot02 - dot01 * dot12) * invDenom;
       const v = (dot00 * dot12 - dot01 * dot02) * invDenom;
-      return target.set(1 - u - v, v, u);
+      return target3.set(1 - u - v, v, u);
     }
     /**
      * Returns `true` if the given point, when projected onto the plane of the
@@ -11668,19 +11929,19 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {?Vector3} The interpolated value.
      */
-    static getInterpolation(point2, p1, p2, p3, v1, v2, v3, target) {
+    static getInterpolation(point2, p1, p2, p3, v1, v2, v3, target3) {
       if (this.getBarycoord(point2, p1, p2, p3, _v3$2) === null) {
-        target.x = 0;
-        target.y = 0;
-        if ("z" in target) target.z = 0;
-        if ("w" in target) target.w = 0;
+        target3.x = 0;
+        target3.y = 0;
+        if ("z" in target3) target3.z = 0;
+        if ("w" in target3) target3.w = 0;
         return null;
       }
-      target.setScalar(0);
-      target.addScaledVector(v1, _v3$2.x);
-      target.addScaledVector(v2, _v3$2.y);
-      target.addScaledVector(v3, _v3$2.z);
-      return target;
+      target3.setScalar(0);
+      target3.addScaledVector(v1, _v3$2.x);
+      target3.addScaledVector(v2, _v3$2.y);
+      target3.addScaledVector(v3, _v3$2.z);
+      return target3;
     }
     /**
      * Computes the value barycentrically interpolated for the given attribute and indices.
@@ -11693,18 +11954,18 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The interpolated attribute value.
      */
-    static getInterpolatedAttribute(attr, i1, i2, i3, barycoord, target) {
+    static getInterpolatedAttribute(attr, i1, i2, i3, barycoord, target3) {
       _v40.setScalar(0);
       _v41.setScalar(0);
       _v42.setScalar(0);
       _v40.fromBufferAttribute(attr, i1);
       _v41.fromBufferAttribute(attr, i2);
       _v42.fromBufferAttribute(attr, i3);
-      target.setScalar(0);
-      target.addScaledVector(_v40, barycoord.x);
-      target.addScaledVector(_v41, barycoord.y);
-      target.addScaledVector(_v42, barycoord.z);
-      return target;
+      target3.setScalar(0);
+      target3.addScaledVector(_v40, barycoord.x);
+      target3.addScaledVector(_v41, barycoord.y);
+      target3.addScaledVector(_v42, barycoord.z);
+      return target3;
     }
     /**
      * Returns `true` if the triangle is oriented towards the given direction.
@@ -11800,8 +12061,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The triangle's midpoint.
      */
-    getMidpoint(target) {
-      return target.addVectors(this.a, this.b).add(this.c).multiplyScalar(1 / 3);
+    getMidpoint(target3) {
+      return target3.addVectors(this.a, this.b).add(this.c).multiplyScalar(1 / 3);
     }
     /**
      * Computes the normal of the triangle.
@@ -11809,8 +12070,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The triangle's normal.
      */
-    getNormal(target) {
-      return _Triangle.getNormal(this.a, this.b, this.c, target);
+    getNormal(target3) {
+      return _Triangle.getNormal(this.a, this.b, this.c, target3);
     }
     /**
      * Computes a plane the triangle lies within.
@@ -11818,8 +12079,8 @@
      * @param {Plane} target - The target vector that is used to store the method's result.
      * @return {Plane} The plane the triangle lies within.
      */
-    getPlane(target) {
-      return target.setFromCoplanarPoints(this.a, this.b, this.c);
+    getPlane(target3) {
+      return target3.setFromCoplanarPoints(this.a, this.b, this.c);
     }
     /**
      * Computes a barycentric coordinates from the given vector.
@@ -11829,8 +12090,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {?Vector3} The barycentric coordinates for the given point
      */
-    getBarycoord(point2, target) {
-      return _Triangle.getBarycoord(point2, this.a, this.b, this.c, target);
+    getBarycoord(point2, target3) {
+      return _Triangle.getBarycoord(point2, this.a, this.b, this.c, target3);
     }
     /**
      * Computes the value barycentrically interpolated for the given point on the
@@ -11843,8 +12104,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {?Vector3} The interpolated value.
      */
-    getInterpolation(point2, v1, v2, v3, target) {
-      return _Triangle.getInterpolation(point2, this.a, this.b, this.c, v1, v2, v3, target);
+    getInterpolation(point2, v1, v2, v3, target3) {
+      return _Triangle.getInterpolation(point2, this.a, this.b, this.c, v1, v2, v3, target3);
     }
     /**
      * Returns `true` if the given point, when projected onto the plane of the
@@ -11882,7 +12143,7 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The closest point on the triangle.
      */
-    closestPointToPoint(p, target) {
+    closestPointToPoint(p, target3) {
       const a = this.a, b = this.b, c = this.c;
       let v, w;
       _vab.subVectors(b, a);
@@ -11891,40 +12152,40 @@
       const d1 = _vab.dot(_vap);
       const d2 = _vac.dot(_vap);
       if (d1 <= 0 && d2 <= 0) {
-        return target.copy(a);
+        return target3.copy(a);
       }
       _vbp.subVectors(p, b);
       const d3 = _vab.dot(_vbp);
       const d4 = _vac.dot(_vbp);
       if (d3 >= 0 && d4 <= d3) {
-        return target.copy(b);
+        return target3.copy(b);
       }
       const vc = d1 * d4 - d3 * d2;
       if (vc <= 0 && d1 >= 0 && d3 <= 0 && d1 - d3 > 0) {
         v = d1 / (d1 - d3);
-        return target.copy(a).addScaledVector(_vab, v);
+        return target3.copy(a).addScaledVector(_vab, v);
       }
       _vcp.subVectors(p, c);
       const d5 = _vab.dot(_vcp);
       const d6 = _vac.dot(_vcp);
       if (d6 >= 0 && d5 <= d6) {
-        return target.copy(c);
+        return target3.copy(c);
       }
       const vb = d5 * d2 - d1 * d6;
       if (vb <= 0 && d2 >= 0 && d6 <= 0) {
         w = d2 / (d2 - d6);
-        return target.copy(a).addScaledVector(_vac, w);
+        return target3.copy(a).addScaledVector(_vac, w);
       }
       const va = d3 * d6 - d5 * d4;
       if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
         _vbc.subVectors(c, b);
         w = (d4 - d3) / (d4 - d3 + (d5 - d6));
-        return target.copy(b).addScaledVector(_vbc, w);
+        return target3.copy(b).addScaledVector(_vbc, w);
       }
       const denom = 1 / (va + vb + vc);
       v = vb * denom;
       w = vc * denom;
-      return target.copy(a).addScaledVector(_vab, v).addScaledVector(_vac, w);
+      return target3.copy(a).addScaledVector(_vab, v).addScaledVector(_vac, w);
     }
     /**
      * Returns `true` if this triangle is equal with the given one.
@@ -12081,8 +12342,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The center point.
      */
-    getCenter(target) {
-      return this.isEmpty() ? target.set(0, 0, 0) : target.addVectors(this.min, this.max).multiplyScalar(0.5);
+    getCenter(target3) {
+      return this.isEmpty() ? target3.set(0, 0, 0) : target3.addVectors(this.min, this.max).multiplyScalar(0.5);
     }
     /**
      * Returns the dimensions of this box.
@@ -12090,8 +12351,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The size.
      */
-    getSize(target) {
-      return this.isEmpty() ? target.set(0, 0, 0) : target.subVectors(this.max, this.min);
+    getSize(target3) {
+      return this.isEmpty() ? target3.set(0, 0, 0) : target3.subVectors(this.max, this.min);
     }
     /**
      * Expands the boundaries of this box to include the given point.
@@ -12205,8 +12466,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} A point as a proportion of this box's width, height and depth.
      */
-    getParameter(point2, target) {
-      return target.set(
+    getParameter(point2, target3) {
+      return target3.set(
         (point2.x - this.min.x) / (this.max.x - this.min.x),
         (point2.y - this.min.y) / (this.max.y - this.min.y),
         (point2.z - this.min.z) / (this.max.z - this.min.z)
@@ -12327,8 +12588,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The clamped point.
      */
-    clampPoint(point2, target) {
-      return target.copy(point2).clamp(this.min, this.max);
+    clampPoint(point2, target3) {
+      return target3.copy(point2).clamp(this.min, this.max);
     }
     /**
      * Returns the euclidean distance from any edge of this box to the specified point. If
@@ -12346,14 +12607,14 @@
      * @param {Sphere} target - The target sphere that is used to store the method's result.
      * @return {Sphere} The bounding sphere that encloses this bounding box.
      */
-    getBoundingSphere(target) {
+    getBoundingSphere(target3) {
       if (this.isEmpty()) {
-        target.makeEmpty();
+        target3.makeEmpty();
       } else {
-        this.getCenter(target.center);
-        target.radius = this.getSize(_vector$b).length() * 0.5;
+        this.getCenter(target3.center);
+        target3.radius = this.getSize(_vector$b).length() * 0.5;
       }
-      return target;
+      return target3;
     }
     /**
      * Computes the intersection of this bounding box and the given one, setting the upper
@@ -13356,14 +13617,14 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The clamped point.
      */
-    clampPoint(point2, target) {
+    clampPoint(point2, target3) {
       const deltaLengthSq = this.center.distanceToSquared(point2);
-      target.copy(point2);
+      target3.copy(point2);
       if (deltaLengthSq > this.radius * this.radius) {
-        target.sub(this.center).normalize();
-        target.multiplyScalar(this.radius).add(this.center);
+        target3.sub(this.center).normalize();
+        target3.multiplyScalar(this.radius).add(this.center);
       }
-      return target;
+      return target3;
     }
     /**
      * Returns a bounding box that encloses this sphere.
@@ -13371,14 +13632,14 @@
      * @param {Box3} target - The target box that is used to store the method's result.
      * @return {Box3} The bounding box that encloses this sphere.
      */
-    getBoundingBox(target) {
+    getBoundingBox(target3) {
       if (this.isEmpty()) {
-        target.makeEmpty();
-        return target;
+        target3.makeEmpty();
+        return target3;
       }
-      target.set(this.center, this.center);
-      target.expandByScalar(this.radius);
-      return target;
+      target3.set(this.center, this.center);
+      target3.expandByScalar(this.radius);
+      return target3;
     }
     /**
      * Transforms this sphere with the given 4x4 transformation matrix.
@@ -14907,8 +15168,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The projected point on the plane.
      */
-    projectPoint(point2, target) {
-      return target.copy(point2).addScaledVector(this.normal, -this.distanceToPoint(point2));
+    projectPoint(point2, target3) {
+      return target3.copy(point2).addScaledVector(this.normal, -this.distanceToPoint(point2));
     }
     /**
      * Returns the intersection point of the passed line and the plane. Returns
@@ -14920,12 +15181,12 @@
      * @param {boolean} [clampToLine=true] - Whether to clamp the intersection to the line segment.
      * @return {?Vector3} The intersection point. Returns `null` if no intersection is detected.
      */
-    intersectLine(line, target, clampToLine = true) {
+    intersectLine(line, target3, clampToLine = true) {
       const direction = line.delta(_vector1);
       const denominator = this.normal.dot(direction);
       if (denominator === 0) {
         if (this.distanceToPoint(line.start) === 0) {
-          return target.copy(line.start);
+          return target3.copy(line.start);
         }
         return null;
       }
@@ -14933,7 +15194,7 @@
       if (clampToLine === true && (t9 < 0 || t9 > 1)) {
         return null;
       }
-      return target.copy(line.start).addScaledVector(direction, t9);
+      return target3.copy(line.start).addScaledVector(direction, t9);
     }
     /**
      * Returns `true` if the given line segment intersects with (passes through) the plane.
@@ -14971,8 +15232,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The coplanar point.
      */
-    coplanarPoint(target) {
-      return target.copy(this.normal).multiplyScalar(-this.constant);
+    coplanarPoint(target3) {
+      return target3.copy(this.normal).multiplyScalar(-this.constant);
     }
     /**
      * Apply a 4x4 matrix to the plane. The matrix must be an affine, homogeneous transform.
@@ -16020,8 +16281,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} A position on the ray.
      */
-    at(t9, target) {
-      return target.copy(this.origin).addScaledVector(this.direction, t9);
+    at(t9, target3) {
+      return target3.copy(this.origin).addScaledVector(this.direction, t9);
     }
     /**
      * Adjusts the direction of the ray to point at the given vector in world space.
@@ -16050,13 +16311,13 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The closest point on this ray.
      */
-    closestPointToPoint(point2, target) {
-      target.subVectors(point2, this.origin);
-      const directionDistance = target.dot(this.direction);
+    closestPointToPoint(point2, target3) {
+      target3.subVectors(point2, this.origin);
+      const directionDistance = target3.dot(this.direction);
       if (directionDistance < 0) {
-        return target.copy(this.origin);
+        return target3.copy(this.origin);
       }
-      return target.copy(this.origin).addScaledVector(this.direction, directionDistance);
+      return target3.copy(this.origin).addScaledVector(this.direction, directionDistance);
     }
     /**
      * Returns the distance of the closest approach between this ray and the given point.
@@ -16158,7 +16419,7 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {?Vector3} The intersection point.
      */
-    intersectSphere(sphere, target) {
+    intersectSphere(sphere, target3) {
       if (sphere.radius < 0) return null;
       _vector$7.subVectors(sphere.center, this.origin);
       const tca = _vector$7.dot(this.direction);
@@ -16169,8 +16430,8 @@
       const t0 = tca - thc;
       const t12 = tca + thc;
       if (t12 < 0) return null;
-      if (t0 < 0) return this.at(t12, target);
-      return this.at(t0, target);
+      if (t0 < 0) return this.at(t12, target3);
+      return this.at(t0, target3);
     }
     /**
      * Returns `true` if this ray intersects with the given sphere.
@@ -16208,12 +16469,12 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {?Vector3} The intersection point.
      */
-    intersectPlane(plane2, target) {
+    intersectPlane(plane2, target3) {
       const t9 = this.distanceToPlane(plane2);
       if (t9 === null) {
         return null;
       }
-      return this.at(t9, target);
+      return this.at(t9, target3);
     }
     /**
      * Returns `true` if this ray intersects with the given plane.
@@ -16240,7 +16501,7 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {?Vector3} The intersection point.
      */
-    intersectBox(box, target) {
+    intersectBox(box, target3) {
       let tmin, tmax, tymin, tymax, tzmin, tzmax;
       const invdirx = 1 / this.direction.x, invdiry = 1 / this.direction.y, invdirz = 1 / this.direction.z;
       const origin = this.origin;
@@ -16272,7 +16533,7 @@
       if (tzmin > tmin || tmin !== tmin) tmin = tzmin;
       if (tzmax < tmax || tmax !== tmax) tmax = tzmax;
       if (tmax < 0) return null;
-      return this.at(tmin >= 0 ? tmin : tmax, target);
+      return this.at(tmin >= 0 ? tmin : tmax, target3);
     }
     /**
      * Returns `true` if this ray intersects with the given box.
@@ -16294,7 +16555,7 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {?Vector3} The intersection point.
      */
-    intersectTriangle(a, b, c, backfaceCulling, target) {
+    intersectTriangle(a, b, c, backfaceCulling, target3) {
       const origin = this.origin;
       const direction = this.direction;
       const dx = direction.x;
@@ -16396,7 +16657,7 @@
       if (det === 0) return null;
       const tScaled = sz * (u * akz + v * bkz + w * ckz);
       if (det > 0 ? tScaled < 0 : tScaled > 0) return null;
-      return this.at(tScaled / det, target);
+      return this.at(tScaled / det, target3);
     }
     /**
      * Transforms this ray with the given 4x4 transformation matrix.
@@ -16558,12 +16819,12 @@
      * @param {Vector3} target - The target object that is used to store the method's result.
      * @return {Vector3} The vertex position in local space.
      */
-    getVertexPosition(index, target) {
+    getVertexPosition(index, target3) {
       const geometry = this.geometry;
       const position = geometry.attributes.position;
       const morphPosition = geometry.morphAttributes.position;
       const morphTargetsRelative = geometry.morphTargetsRelative;
-      target.fromBufferAttribute(position, index);
+      target3.fromBufferAttribute(position, index);
       const morphInfluences = this.morphTargetInfluences;
       if (morphPosition && morphInfluences) {
         _morphA.set(0, 0, 0);
@@ -16575,12 +16836,12 @@
           if (morphTargetsRelative) {
             _morphA.addScaledVector(_tempA, influence);
           } else {
-            _morphA.addScaledVector(_tempA.sub(target), influence);
+            _morphA.addScaledVector(_tempA.sub(target3), influence);
           }
         }
-        target.add(_morphA);
+        target3.add(_morphA);
       }
-      return target;
+      return target3;
     }
     /**
      * Returns `true` if this mesh intersects the given frustum.
@@ -16835,10 +17096,10 @@
       }
       this._computeIntersections(raycaster, intersects2, _ray$2);
     }
-    getVertexPosition(index, target) {
-      super.getVertexPosition(index, target);
-      this.applyBoneTransform(index, target);
-      return target;
+    getVertexPosition(index, target3) {
+      super.getVertexPosition(index, target3);
+      this.applyBoneTransform(index, target3);
+      return target3;
     }
     /**
      * Binds the given skeleton to the skinned mesh.
@@ -16900,17 +17161,17 @@
      * @param {Vector3|Vector4} target - The target object that is used to store the method's result.
      * @return {Vector3|Vector4} The updated vertex attribute data.
      */
-    applyBoneTransform(index, target) {
+    applyBoneTransform(index, target3) {
       const skeleton = this.skeleton;
       const geometry = this.geometry;
       _skinIndex.fromBufferAttribute(geometry.attributes.skinIndex, index);
       _skinWeight.fromBufferAttribute(geometry.attributes.skinWeight, index);
-      if (target.isVector4) {
-        _baseVector.copy(target);
-        target.set(0, 0, 0, 0);
+      if (target3.isVector4) {
+        _baseVector.copy(target3);
+        target3.set(0, 0, 0, 0);
       } else {
-        _baseVector.set(target.x, target.y, target.z, 1);
-        target.set(0, 0, 0);
+        _baseVector.set(target3.x, target3.y, target3.z, 1);
+        target3.set(0, 0, 0);
       }
       _baseVector.applyMatrix4(this.bindMatrix);
       for (let i2 = 0; i2 < 4; i2++) {
@@ -16918,13 +17179,13 @@
         if (weight !== 0) {
           const boneIndex = _skinIndex.getComponent(i2);
           _matrix4.multiplyMatrices(skeleton.bones[boneIndex].matrixWorld, skeleton.boneInverses[boneIndex]);
-          target.addScaledVector(_vector4.copy(_baseVector).applyMatrix4(_matrix4), weight);
+          target3.addScaledVector(_vector4.copy(_baseVector).applyMatrix4(_matrix4), weight);
         }
       }
-      if (target.isVector4) {
-        target.w = _baseVector.w;
+      if (target3.isVector4) {
+        target3.w = _baseVector.w;
       }
-      return target.applyMatrix4(this.bindMatrixInverse);
+      return target3.applyMatrix4(this.bindMatrixInverse);
     }
   };
   var Bone = class extends Object3D {
@@ -17781,29 +18042,29 @@
   var _renderList = /* @__PURE__ */ new MultiDrawRenderList();
   var _mesh = /* @__PURE__ */ new Mesh();
   var _batchIntersects = [];
-  function copyAttributeData(src, target, targetOffset = 0) {
-    const itemSize = target.itemSize;
-    if (src.isInterleavedBufferAttribute || src.array.constructor !== target.array.constructor) {
+  function copyAttributeData(src, target3, targetOffset = 0) {
+    const itemSize = target3.itemSize;
+    if (src.isInterleavedBufferAttribute || src.array.constructor !== target3.array.constructor) {
       const vertexCount = src.count;
       for (let i2 = 0; i2 < vertexCount; i2++) {
         for (let c = 0; c < itemSize; c++) {
-          target.setComponent(i2 + targetOffset, c, src.getComponent(i2, c));
+          target3.setComponent(i2 + targetOffset, c, src.getComponent(i2, c));
         }
       }
     } else {
-      target.array.set(src.array, targetOffset * itemSize);
+      target3.array.set(src.array, targetOffset * itemSize);
     }
-    target.needsUpdate = true;
+    target3.needsUpdate = true;
   }
-  function copyArrayContents(src, target) {
-    if (src.constructor !== target.constructor) {
-      const len5 = Math.min(src.length, target.length);
+  function copyArrayContents(src, target3) {
+    if (src.constructor !== target3.constructor) {
+      const len5 = Math.min(src.length, target3.length);
       for (let i2 = 0; i2 < len5; i2++) {
-        target[i2] = src[i2];
+        target3[i2] = src[i2];
       }
     } else {
-      const len5 = Math.min(src.length, target.length);
-      target.set(new src.constructor(src.buffer, 0, len5));
+      const len5 = Math.min(src.length, target3.length);
+      target3.set(new src.constructor(src.buffer, 0, len5));
     }
   }
   var BatchedMesh = class extends Mesh {
@@ -18280,7 +18541,7 @@
      * @param {Box3} target - The target object that is used to store the method's result.
      * @return {?Box3} The geometry's bounding box. Returns `null` if no geometry has been found for the given ID.
      */
-    getBoundingBoxAt(geometryId, target) {
+    getBoundingBoxAt(geometryId, target3) {
       if (geometryId >= this._geometryCount) {
         return null;
       }
@@ -18299,8 +18560,8 @@
         }
         geometryInfo.boundingBox = box;
       }
-      target.copy(geometryInfo.boundingBox);
-      return target;
+      target3.copy(geometryInfo.boundingBox);
+      return target3;
     }
     /**
      * Returns the bounding sphere for the given geometry.
@@ -18309,7 +18570,7 @@
      * @param {Sphere} target - The target object that is used to store the method's result.
      * @return {?Sphere} The geometry's bounding sphere. Returns `null` if no geometry has been found for the given ID.
      */
-    getBoundingSphereAt(geometryId, target) {
+    getBoundingSphereAt(geometryId, target3) {
       if (geometryId >= this._geometryCount) {
         return null;
       }
@@ -18333,8 +18594,8 @@
         sphere.radius = Math.sqrt(maxRadiusSq);
         geometryInfo.boundingSphere = sphere;
       }
-      target.copy(geometryInfo.boundingSphere);
-      return target;
+      target3.copy(geometryInfo.boundingSphere);
+      return target3;
     }
     /**
      * Sets the given local transformation matrix to the defined instance.
@@ -18460,18 +18721,18 @@
      * 	start:number,count:number
      * }} The result object with range data.
      */
-    getGeometryRangeAt(geometryId, target = {}) {
+    getGeometryRangeAt(geometryId, target3 = {}) {
       this.validateGeometryId(geometryId);
       const geometryInfo = this._geometryInfo[geometryId];
-      target.vertexStart = geometryInfo.vertexStart;
-      target.vertexCount = geometryInfo.vertexCount;
-      target.reservedVertexCount = geometryInfo.reservedVertexCount;
-      target.indexStart = geometryInfo.indexStart;
-      target.indexCount = geometryInfo.indexCount;
-      target.reservedIndexCount = geometryInfo.reservedIndexCount;
-      target.start = geometryInfo.start;
-      target.count = geometryInfo.count;
-      return target;
+      target3.vertexStart = geometryInfo.vertexStart;
+      target3.vertexCount = geometryInfo.vertexCount;
+      target3.reservedVertexCount = geometryInfo.reservedVertexCount;
+      target3.indexStart = geometryInfo.indexStart;
+      target3.indexCount = geometryInfo.indexCount;
+      target3.reservedIndexCount = geometryInfo.reservedIndexCount;
+      target3.start = geometryInfo.start;
+      target3.count = geometryInfo.count;
+      return target3;
     }
     /**
      * Resizes the necessary buffers to support the provided number of instances.
@@ -27676,8 +27937,8 @@
      * @param {Vector3} target - The target vector the result is stored to.
      * @return {Vector3} The 3D object's direction in world space.
      */
-    getWorldDirection(target) {
-      return super.getWorldDirection(target).negate();
+    getWorldDirection(target3) {
+      return super.getWorldDirection(target3).negate();
     }
     updateMatrixWorld(force) {
       super.updateMatrixWorld(force);
@@ -27813,9 +28074,9 @@
      * @param {Vector2} target - The target vector that is used to store result where x is width and y is height.
      * @returns {Vector2} The view size.
      */
-    getViewSize(distance, target) {
+    getViewSize(distance, target3) {
       this.getViewBounds(distance, _minTarget, _maxTarget);
-      return target.subVectors(_maxTarget, _minTarget);
+      return target3.subVectors(_maxTarget, _minTarget);
     }
     /**
      * Sets an offset in a larger frustum. This is useful for multi-window or
@@ -28345,19 +28606,19 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The radiance.
      */
-    getAt(normal, target) {
+    getAt(normal, target3) {
       const x2 = normal.x, y = normal.y, z = normal.z;
       const coeff = this.coefficients;
-      target.copy(coeff[0]).multiplyScalar(0.282095);
-      target.addScaledVector(coeff[1], 0.488603 * y);
-      target.addScaledVector(coeff[2], 0.488603 * z);
-      target.addScaledVector(coeff[3], 0.488603 * x2);
-      target.addScaledVector(coeff[4], 1.092548 * (x2 * y));
-      target.addScaledVector(coeff[5], 1.092548 * (y * z));
-      target.addScaledVector(coeff[6], 0.315392 * (3 * z * z - 1));
-      target.addScaledVector(coeff[7], 1.092548 * (x2 * z));
-      target.addScaledVector(coeff[8], 0.546274 * (x2 * x2 - y * y));
-      return target;
+      target3.copy(coeff[0]).multiplyScalar(0.282095);
+      target3.addScaledVector(coeff[1], 0.488603 * y);
+      target3.addScaledVector(coeff[2], 0.488603 * z);
+      target3.addScaledVector(coeff[3], 0.488603 * x2);
+      target3.addScaledVector(coeff[4], 1.092548 * (x2 * y));
+      target3.addScaledVector(coeff[5], 1.092548 * (y * z));
+      target3.addScaledVector(coeff[6], 0.315392 * (3 * z * z - 1));
+      target3.addScaledVector(coeff[7], 1.092548 * (x2 * z));
+      target3.addScaledVector(coeff[8], 0.546274 * (x2 * x2 - y * y));
+      return target3;
     }
     /**
      * Returns the irradiance (radiance convolved with cosine lobe) in the
@@ -28367,19 +28628,19 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The irradiance.
      */
-    getIrradianceAt(normal, target) {
+    getIrradianceAt(normal, target3) {
       const x2 = normal.x, y = normal.y, z = normal.z;
       const coeff = this.coefficients;
-      target.copy(coeff[0]).multiplyScalar(0.886227);
-      target.addScaledVector(coeff[1], 2 * 0.511664 * y);
-      target.addScaledVector(coeff[2], 2 * 0.511664 * z);
-      target.addScaledVector(coeff[3], 2 * 0.511664 * x2);
-      target.addScaledVector(coeff[4], 2 * 0.429043 * x2 * y);
-      target.addScaledVector(coeff[5], 2 * 0.429043 * y * z);
-      target.addScaledVector(coeff[6], 0.743125 * z * z - 0.247708);
-      target.addScaledVector(coeff[7], 2 * 0.429043 * x2 * z);
-      target.addScaledVector(coeff[8], 0.429043 * (x2 * x2 - y * y));
-      return target;
+      target3.copy(coeff[0]).multiplyScalar(0.886227);
+      target3.addScaledVector(coeff[1], 2 * 0.511664 * y);
+      target3.addScaledVector(coeff[2], 2 * 0.511664 * z);
+      target3.addScaledVector(coeff[3], 2 * 0.511664 * x2);
+      target3.addScaledVector(coeff[4], 2 * 0.429043 * x2 * y);
+      target3.addScaledVector(coeff[5], 2 * 0.429043 * y * z);
+      target3.addScaledVector(coeff[6], 0.743125 * z * z - 0.247708);
+      target3.addScaledVector(coeff[7], 2 * 0.429043 * x2 * z);
+      target3.addScaledVector(coeff[8], 0.429043 * (x2 * x2 - y * y));
+      return target3;
     }
     /**
      * Adds the given SH to this instance.
@@ -29522,9 +29783,9 @@
       object.traverse(function(child2) {
         if (child2.isDirectionalLight || child2.isSpotLight) {
           const uuid = child2.target;
-          const target = object.getObjectByProperty("uuid", uuid);
-          if (target !== void 0) {
-            child2.target = target;
+          const target3 = object.getObjectByProperty("uuid", uuid);
+          if (target3 !== void 0) {
+            child2.target = target3;
           } else {
             child2.target = new Object3D();
           }
@@ -33259,8 +33520,8 @@
      * @param {Vector2} target - The target vector that is used to store the method's result.
      * @return {Vector2} The center point.
      */
-    getCenter(target) {
-      return this.isEmpty() ? target.set(0, 0) : target.addVectors(this.min, this.max).multiplyScalar(0.5);
+    getCenter(target3) {
+      return this.isEmpty() ? target3.set(0, 0) : target3.addVectors(this.min, this.max).multiplyScalar(0.5);
     }
     /**
      * Returns the dimensions of this box.
@@ -33268,8 +33529,8 @@
      * @param {Vector2} target - The target vector that is used to store the method's result.
      * @return {Vector2} The size.
      */
-    getSize(target) {
-      return this.isEmpty() ? target.set(0, 0) : target.subVectors(this.max, this.min);
+    getSize(target3) {
+      return this.isEmpty() ? target3.set(0, 0) : target3.subVectors(this.max, this.min);
     }
     /**
      * Expands the boundaries of this box to include the given point.
@@ -33334,8 +33595,8 @@
      * @param {Vector2} target - The target vector that is used to store the method's result.
      * @return {Vector2} A point as a proportion of this box's width and height.
      */
-    getParameter(point2, target) {
-      return target.set(
+    getParameter(point2, target3) {
+      return target3.set(
         (point2.x - this.min.x) / (this.max.x - this.min.x),
         (point2.y - this.min.y) / (this.max.y - this.min.y)
       );
@@ -33356,8 +33617,8 @@
      * @param {Vector2} target - The target vector that is used to store the method's result.
      * @return {Vector2} The clamped point.
      */
-    clampPoint(point2, target) {
-      return target.copy(point2).clamp(this.min, this.max);
+    clampPoint(point2, target3) {
+      return target3.copy(point2).clamp(this.min, this.max);
     }
     /**
      * Returns the euclidean distance from any edge of this box to the specified point. If
@@ -33466,8 +33727,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The center point.
      */
-    getCenter(target) {
-      return target.addVectors(this.start, this.end).multiplyScalar(0.5);
+    getCenter(target3) {
+      return target3.addVectors(this.start, this.end).multiplyScalar(0.5);
     }
     /**
      * Returns the delta vector of the line segment's start and end point.
@@ -33475,8 +33736,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The delta vector.
      */
-    delta(target) {
-      return target.subVectors(this.end, this.start);
+    delta(target3) {
+      return target3.subVectors(this.end, this.start);
     }
     /**
      * Returns the squared Euclidean distance between the line' start and end point.
@@ -33501,8 +33762,8 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The point along the line segment.
      */
-    at(t9, target) {
-      return this.delta(target).multiplyScalar(t9).add(this.start);
+    at(t9, target3) {
+      return this.delta(target3).multiplyScalar(t9).add(this.start);
     }
     /**
      * Returns a point parameter based on the closest point as projected on the line segment.
@@ -33531,9 +33792,9 @@
      * @param {Vector3} target - The target vector that is used to store the method's result.
      * @return {Vector3} The closest point on the line.
      */
-    closestPointToPoint(point2, clampToLine, target) {
+    closestPointToPoint(point2, clampToLine, target3) {
       const t9 = this.closestPointToPointParameter(point2, clampToLine);
-      return this.delta(target).multiplyScalar(t9).add(this.start);
+      return this.delta(target3).multiplyScalar(t9).add(this.start);
     }
     /**
      * Returns the closest squared distance between this line segment and the given one.
@@ -34187,7 +34448,7 @@
      * @param {Color} cross - The cross line color.
      * @return {CameraHelper} A reference to this helper.
      */
-    setColors(frustum, cone, up, target, cross2) {
+    setColors(frustum, cone, up, target3, cross2) {
       const geometry = this.geometry;
       const colorAttribute = geometry.getAttribute("color");
       colorAttribute.setXYZ(0, frustum.r, frustum.g, frustum.b);
@@ -34228,8 +34489,8 @@
       colorAttribute.setXYZ(35, up.r, up.g, up.b);
       colorAttribute.setXYZ(36, up.r, up.g, up.b);
       colorAttribute.setXYZ(37, up.r, up.g, up.b);
-      colorAttribute.setXYZ(38, target.r, target.g, target.b);
-      colorAttribute.setXYZ(39, target.r, target.g, target.b);
+      colorAttribute.setXYZ(38, target3.r, target3.g, target3.b);
+      colorAttribute.setXYZ(39, target3.r, target3.g, target3.b);
       colorAttribute.setXYZ(40, cross2.r, cross2.g, cross2.b);
       colorAttribute.setXYZ(41, cross2.r, cross2.g, cross2.b);
       colorAttribute.setXYZ(42, cross2.r, cross2.g, cross2.b);
@@ -37014,16 +37275,16 @@
      * @param {number} lod - The mip level to render into.
      * @param {ShaderMaterial} material - The material.
      */
-    _renderCube(target, lod, material) {
+    _renderCube(target3, lod, material) {
       const boxMesh = this._boxMesh;
       const cubeCamera = this._cubeCamera;
       boxMesh.material = material;
-      cubeCamera.renderTarget = target;
+      cubeCamera.renderTarget = target3;
       cubeCamera.activeMipmapLevel = lod;
-      const size = target.width >> lod;
-      target.viewport.set(0, 0, size, size);
+      const size = target3.width >> lod;
+      target3.viewport.set(0, 0, size, size);
       cubeCamera.update(this._renderer, boxMesh);
-      target.viewport.set(0, 0, target.width, target.height);
+      target3.viewport.set(0, 0, target3.width, target3.height);
     }
     _textureToCubemap(texture) {
       let material;
@@ -41153,7 +41414,7 @@
     const viewportParam = gl.getParameter(gl.VIEWPORT);
     const currentScissor = new Vector4().fromArray(scissorParam);
     const currentViewport = new Vector4().fromArray(viewportParam);
-    function createTexture(type, target, count, dimensions) {
+    function createTexture(type, target3, count, dimensions) {
       const data = new Uint8Array(4);
       const texture = gl.createTexture();
       gl.bindTexture(type, texture);
@@ -41161,9 +41422,9 @@
       gl.texParameteri(type, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       for (let i2 = 0; i2 < count; i2++) {
         if (type === gl.TEXTURE_3D || type === gl.TEXTURE_2D_ARRAY) {
-          gl.texImage3D(target, 0, gl.RGBA, 1, 1, dimensions, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+          gl.texImage3D(target3, 0, gl.RGBA, 1, 1, dimensions, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
         } else {
-          gl.texImage2D(target + i2, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+          gl.texImage2D(target3 + i2, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
         }
       }
       return texture;
@@ -41194,14 +41455,14 @@
         enabledCapabilities[id] = false;
       }
     }
-    function bindFramebuffer(target, framebuffer) {
-      if (currentBoundFramebuffers[target] !== framebuffer) {
-        gl.bindFramebuffer(target, framebuffer);
-        currentBoundFramebuffers[target] = framebuffer;
-        if (target === gl.DRAW_FRAMEBUFFER) {
+    function bindFramebuffer(target3, framebuffer) {
+      if (currentBoundFramebuffers[target3] !== framebuffer) {
+        gl.bindFramebuffer(target3, framebuffer);
+        currentBoundFramebuffers[target3] = framebuffer;
+        if (target3 === gl.DRAW_FRAMEBUFFER) {
           currentBoundFramebuffers[gl.FRAMEBUFFER] = framebuffer;
         }
-        if (target === gl.FRAMEBUFFER) {
+        if (target3 === gl.FRAMEBUFFER) {
           currentBoundFramebuffers[gl.DRAW_FRAMEBUFFER] = framebuffer;
         }
         return true;
@@ -41752,8 +42013,8 @@
     function textureNeedsGenerateMipmaps(texture) {
       return texture.generateMipmaps;
     }
-    function generateMipmap(target) {
-      _gl.generateMipmap(target);
+    function generateMipmap(target3) {
+      _gl.generateMipmap(target3);
     }
     function getTargetType(texture) {
       if (texture.isWebGLCubeRenderTarget) return _gl.TEXTURE_CUBE_MAP;
@@ -45019,8 +45280,8 @@ void main() {
         _pixelRatio = value;
         this.setSize(_width, _height, false);
       };
-      this.getSize = function(target) {
-        return target.set(_width, _height);
+      this.getSize = function(target3) {
+        return target3.set(_width, _height);
       };
       this.setSize = function(width, height, updateStyle = true) {
         if (xr.isPresenting) {
@@ -45040,8 +45301,8 @@ void main() {
         }
         this.setViewport(0, 0, width, height);
       };
-      this.getDrawingBufferSize = function(target) {
-        return target.set(_width * _pixelRatio, _height * _pixelRatio).floor();
+      this.getDrawingBufferSize = function(target3) {
+        return target3.set(_width * _pixelRatio, _height * _pixelRatio).floor();
       };
       this.setDrawingBufferSize = function(width, height, pixelRatio) {
         _width = width;
@@ -45066,11 +45327,11 @@ void main() {
         }
         output.setEffects(effects || []);
       };
-      this.getCurrentViewport = function(target) {
-        return target.copy(_currentViewport);
+      this.getCurrentViewport = function(target3) {
+        return target3.copy(_currentViewport);
       };
-      this.getViewport = function(target) {
-        return target.copy(_viewport);
+      this.getViewport = function(target3) {
+        return target3.copy(_viewport);
       };
       this.setViewport = function(x2, y, width, height) {
         if (x2.isVector4) {
@@ -45080,8 +45341,8 @@ void main() {
         }
         state.viewport(_currentViewport.copy(_viewport).multiplyScalar(getTargetPixelRatio()).round());
       };
-      this.getScissor = function(target) {
-        return target.copy(_scissor);
+      this.getScissor = function(target3) {
+        return target3.copy(_scissor);
       };
       this.setScissor = function(x2, y, width, height) {
         if (x2.isVector4) {
@@ -45103,8 +45364,8 @@ void main() {
       this.setTransparentSort = function(method) {
         _transparentSort = method;
       };
-      this.getClearColor = function(target) {
-        return target.copy(background.getClearColor());
+      this.getClearColor = function(target3) {
+        return target3.copy(background.getClearColor());
       };
       this.setClearColor = function() {
         background.setClearColor(...arguments);
@@ -46418,9 +46679,9 @@ void main() {
         }
         state.unbindTexture();
       };
-      this.initRenderTarget = function(target) {
-        if (properties.get(target).__webglFramebuffer === void 0) {
-          textures.setupRenderTarget(target);
+      this.initRenderTarget = function(target3) {
+        if (properties.get(target3).__webglFramebuffer === void 0) {
+          textures.setupRenderTarget(target3);
         }
       };
       this.initTexture = function(texture) {
@@ -47615,13 +47876,13 @@ void main() {
       qmul(b.L, j * 4, rotation, 0, b.L, j * 4);
     }
   }
-  function swingStep(anim, h, target) {
+  function swingStep(anim, h, target3) {
     const o = anim.stepLayer.offset, i2 = 6 + 3 * h, yaw = anim.root.yaw;
-    const w = anim.k * smooth(6e-3, 0.058, (target[1] - anim.b.c.toeY) / anim.k);
+    const w = anim.k * smooth(6e-3, 0.058, (target3[1] - anim.b.c.toeY) / anim.k);
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    target[0] += w * (c * o[i2] + s * o[i2 + 2]);
-    target[1] += w * o[i2 + 1];
-    target[2] += w * (c * o[i2 + 2] - s * o[i2]);
+    target3[0] += w * (c * o[i2] + s * o[i2 + 2]);
+    target3[1] += w * o[i2 + 1];
+    target3[2] += w * (c * o[i2 + 2] - s * o[i2]);
   }
 
   // src/sole.js
@@ -47756,6 +48017,7 @@ void main() {
       __publicField(this, "strideLift", 0);
       __publicField(this, "standTime", 0);
       __publicField(this, "extension", 0);
+      __publicField(this, "stanceRoll", 0);
       __publicField(this, "_d");
       __publicField(this, "_d2");
       __publicField(this, "_od");
@@ -47814,7 +48076,7 @@ void main() {
       this.db.sample(this.f, this.mir, this.a);
     }
     place(x2, z, yaw) {
-      this.strideLift = this.standTime = this.extension = 0;
+      this.receiveLow = this.receiveDrop = this.strideLift = this.standTime = this.extension = this.stanceRoll = 0;
       this.stepLayer = null;
       this.balance?.fill(0);
       this.load = this.hit = this.contacts = this.landing = this.flow = null;
@@ -48832,9 +49094,9 @@ void main() {
       const slow = free && upright && sp < 0.55 && len2(this.goal.vx, this.goal.vz) < 0.45;
       this.standTime = slow ? Math.min(0.7, this.standTime + dt) : 0;
       const rest2 = smooth(0.12, 0.54, this.standTime);
-      const drive = free && (upright || mode === sets2.dribL || mode === sets2.dribR) ? smooth(1.5, 4.7, sp) * smooth(0.46, 0.92, (this.vx * Math.sin(r.yaw) + this.vz * Math.cos(r.yaw)) / (sp || 1)) : 0;
+      const drive = free && (upright || mode === sets2.dribL || mode === sets2.dribR) ? smooth(1.5, upright ? 3.65 : 4.7, sp) * smooth(0.46, 0.92, (this.vx * Math.sin(r.yaw) + this.vz * Math.cos(r.yaw)) / (sp || 1)) : 0;
       const recover2 = 1 - smooth(0.04, 0.48, this.load?.brake || 0);
-      const extension = Math.max(rest2, 0.85 * drive) * recover2;
+      const extension = Math.max(rest2, (upright ? 0.92 : 0.85) * drive) * recover2;
       if (extension !== this.extension) {
         this.extension = lerp(extension, this.extension, damp(extension > this.extension ? 0.056 : 0.035, dt));
         if (Math.abs(this.extension - extension) < 1e-4) this.extension = extension;
@@ -49090,6 +49352,16 @@ void main() {
       this.supportDt = clamp2(dt, 1e-3, 0.05);
       if (this.b.c.build?.parts) for (let h = 0; h < 2; h++) this.swingFoot(h, tg[h], dt);
       if (fitted) this.supportHeight(dt, tg, rest2 * recover2, drive * recover2);
+      if (this.receiveLow || this.receiveDrop) {
+        const amt = this.act || this.air || this.pin || this.fall ? 0 : this.receiveLow || 0;
+        const prev = this.receiveDrop || 0;
+        let sink = lerp(0.116 * amt, prev, damp(0.116 * amt > prev ? 0.045 : 0.086, dt));
+        if (this.pin || this.air || this.fall || sink < 1e-4) sink = 0;
+        this.receiveDrop = sink;
+        const shift2 = Math.min(k * sink, Math.max(0, P[1] - 0.765 * k));
+        b.root[1] -= shift2;
+        for (let i2 = 1; i2 < 3 * NB; i2 += 3) P[i2] -= shift2;
+      }
       this.stP = st;
       for (let h = 0; h < 2; h++) this.legIK(h, tg[h]);
       this.knees(dt);
@@ -49097,25 +49369,56 @@ void main() {
     }
     supportHeight(dt, tg, rest2, drive) {
       const { feet, k, b } = this, P = b.P;
-      if (!rest2 && !drive && !this.strideLift) {
+      if (!rest2 && !drive && !this.strideLift && !this.stanceRoll) {
         feet[0].releaseKnee = feet[1].releaseKnee = 0;
         return;
       }
-      let limit = 0.124 * k, weight = 0;
+      let limit = 0.124 * k, weight = 0, left = 0, right = 0;
+      const stride = drive && this.set !== this.sets.dribL && this.set !== this.sets.dribR;
       const scale = drive ? 1 / (k * len2(this.vx, this.vz)) : 0;
       for (let h = 0; h < 2; h++) {
         const f = feet[h], t9 = tg[h], j = (h ? B.RUpLeg : B.LUpLeg) * 3;
         const x2 = t9[0] - P[j], z = t9[2] - P[j + 2];
         const along = (x2 * this.vx + z * this.vz) * scale;
         f.releaseKnee = drive * smooth(0.07, 0.32, Math.abs(along)) * (1 - smooth(0.035, 0.18, (t9[1] - b.c.ankleY) / k));
-        if (!(rest2 || drive) || !f.con || f.st) continue;
+        if (!(rest2 || drive) || !f.con || f.st && !stride) continue;
         const len5 = h ? this.rightA + this.rightB : this.lenA + this.lenB;
-        const goal2 = len5 * (rest2 && this.set === this.sets.ready ? 0.98 : 0.996);
+        const goal2 = len5 * (rest2 ? this.set === this.sets.ready ? 0.988 : 0.998 : 0.996);
         const spare = Math.sqrt(Math.max(0, goal2 * goal2 - x2 * x2 - z * z)) - (P[j + 1] - t9[1]);
+        if (h) right = spare;
+        else left = spare;
         limit = Math.min(limit, spare);
-        weight = Math.max(weight, rest2, drive * (0.24 + 0.59 * smooth(0.04, 0.34, -along)));
+        const effort = stride ? (0.46 + 0.46 * smooth(-0.09, 0.3, -along)) * (f.st ? 1 - smooth(0.09, 0.17, (t9[1] - b.c.ankleY) / k) : 1) : 0.24 + 0.59 * smooth(0.04, 0.34, -along);
+        weight = Math.max(weight, rest2, drive * effort);
       }
-      const lift = this.strideLift, goal = Math.min(Math.max(0, limit), rest2 ? 0.124 * k : 0.046 * k) * weight;
+      const planted2 = rest2 && feet[0].lock && feet[1].lock;
+      if (planted2 || this.stanceRoll) {
+        const { D: D2, c: { off } } = b;
+        const target3 = planted2 ? rest2 * clamp2(0.64 * (left - right) / (off[3 * B.LUpLeg] - off[3 * B.RUpLeg]), -0.079, 0.079) : 0;
+        const roll = this.pin || this.act ? 0 : lerp(target3, this.stanceRoll, damp(planted2 ? 0.078 : 0.035, dt));
+        this.stanceRoll = Math.abs(roll) > 1e-4 ? roll : 0;
+        if (this.stanceRoll) {
+          qaxis(T4, 0, 0, 0, 1, roll);
+          qmul(D2, 0, D2, 0, T4, 0);
+          let dx, dy, dz;
+          for (let i2 = 1; i2 < NB; i2++) {
+            const j = 3 * i2;
+            if (PARENT[i2] === 0) {
+              qrot(T4, 0, D2, 0, off[j], off[j + 1], off[j + 2]);
+              dx = P[0] + T4[0] - P[j];
+              dy = P[1] + T4[1] - P[j + 1];
+              dz = P[2] + T4[2] - P[j + 2];
+              if (i2 === B.LUpLeg) left -= dy;
+              if (i2 === B.RUpLeg) right -= dy;
+            }
+            P[j] += dx;
+            P[j + 1] += dy;
+            P[j + 2] += dz;
+          }
+          if (planted2) limit = Math.min(left, right);
+        }
+      }
+      const lift = this.strideLift, goal = Math.min(Math.max(0, limit), (rest2 ? 0.124 : stride ? 0.056 : 0.046) * k) * weight;
       const next = this.pin ? 0 : lerp(goal, lift, damp(goal > lift ? rest2 ? 0.084 : 0.036 : 0.042, dt));
       this.strideLift = next > 1e-4 ? next : 0;
       if (!this.strideLift) return;
@@ -50312,7 +50615,7 @@ void main() {
       };
     }
     var instance;
-    var ready = WebAssembly.instantiate(unpack(wasm), {}).then(function(result) {
+    var ready2 = WebAssembly.instantiate(unpack(wasm), {}).then(function(result) {
       instance = result.instance;
       instance.exports.__wasm_call_ctors();
     });
@@ -50383,12 +50686,12 @@ void main() {
       heap.set(bytes2(indices), si);
       var result = fun(ti, si, index_count, sp, vertex_count, vertex_positions_stride, target_index_count, target_error, options, te);
       heap = new Uint8Array(instance.exports.memory.buffer);
-      var target = new Uint32Array(result);
-      bytes2(target).set(heap.subarray(ti, ti + result * 4));
+      var target3 = new Uint32Array(result);
+      bytes2(target3).set(heap.subarray(ti, ti + result * 4));
       var error2 = new Float32Array(1);
       bytes2(error2).set(heap.subarray(te, te + 4));
       sbrk(te - sbrk(0));
-      return [target, error2[0]];
+      return [target3, error2[0]];
     }
     function simplifyAttr(fun, indices, index_count, vertex_positions, vertex_count, vertex_positions_stride, vertex_attributes, vertex_attributes_stride, attribute_weights, vertex_lock, target_index_count, target_error, options) {
       var sbrk = instance.exports.sbrk;
@@ -50425,12 +50728,12 @@ void main() {
         te
       );
       heap = new Uint8Array(instance.exports.memory.buffer);
-      var target = new Uint32Array(result);
-      bytes2(target).set(heap.subarray(ti, ti + result * 4));
+      var target3 = new Uint32Array(result);
+      bytes2(target3).set(heap.subarray(ti, ti + result * 4));
       var error2 = new Float32Array(1);
       bytes2(error2).set(heap.subarray(te, te + 4));
       sbrk(te - sbrk(0));
-      return [target, error2[0]];
+      return [target3, error2[0]];
     }
     function simplifyUpdate(fun, indices, index_count, vertex_positions, vertex_count, vertex_positions_stride, vertex_attributes, vertex_attributes_stride, attribute_weights, vertex_lock, target_index_count, target_error, options) {
       var sbrk = instance.exports.sbrk;
@@ -50494,10 +50797,10 @@ void main() {
       }
       var result = fun(ti, sp, vertex_count, vertex_positions_stride, sc, vertex_colors_stride, color_weight, target_vertex_count);
       heap = new Uint8Array(instance.exports.memory.buffer);
-      var target = new Uint32Array(result);
-      bytes2(target).set(heap.subarray(ti, ti + result * 4));
+      var target3 = new Uint32Array(result);
+      bytes2(target3).set(heap.subarray(ti, ti + result * 4));
       sbrk(ti - sbrk(0));
-      return target;
+      return target3;
     }
     function simplifySloppy(fun, indices, index_count, vertex_positions, vertex_count, vertex_positions_stride, vertex_lock, target_index_count, target_error) {
       var sbrk = instance.exports.sbrk;
@@ -50514,12 +50817,12 @@ void main() {
       }
       var result = fun(ti, si, index_count, sp, vertex_count, vertex_positions_stride, vl, target_index_count, target_error, te);
       heap = new Uint8Array(instance.exports.memory.buffer);
-      var target = new Uint32Array(result);
-      bytes2(target).set(heap.subarray(ti, ti + result * 4));
+      var target3 = new Uint32Array(result);
+      bytes2(target3).set(heap.subarray(ti, ti + result * 4));
       var error2 = new Float32Array(1);
       bytes2(error2).set(heap.subarray(te, te + 4));
       sbrk(te - sbrk(0));
-      return [target, error2[0]];
+      return [target3, error2[0]];
     }
     function simplifyPrune(fun, indices, index_count, vertex_positions, vertex_count, vertex_positions_stride, target_error) {
       var sbrk = instance.exports.sbrk;
@@ -50531,10 +50834,10 @@ void main() {
       heap.set(bytes2(indices), si);
       var result = fun(ti, si, index_count, sp, vertex_count, vertex_positions_stride, target_error);
       heap = new Uint8Array(instance.exports.memory.buffer);
-      var target = new Uint32Array(result);
-      bytes2(target).set(heap.subarray(ti, ti + result * 4));
+      var target3 = new Uint32Array(result);
+      bytes2(target3).set(heap.subarray(ti, ti + result * 4));
       sbrk(ti - sbrk(0));
-      return target;
+      return target3;
     }
     function remesh(fun, indices, vertex_positions, vertex_positions_stride, resolution, options) {
       var sbrk = instance.exports.sbrk;
@@ -50549,10 +50852,10 @@ void main() {
       var count = fun(tp, capacity, si, indices.length, sp, vertex_count, vertex_positions_stride, resolution, options);
       assert2(count <= capacity);
       heap = new Uint8Array(instance.exports.memory.buffer);
-      var target = new Float32Array(count * 9);
-      bytes2(target).set(heap.subarray(tp, tp + target.byteLength));
+      var target3 = new Float32Array(count * 9);
+      bytes2(target3).set(heap.subarray(tp, tp + target3.byteLength));
       sbrk(sp - sbrk(0));
-      return target;
+      return target3;
     }
     var simplifyOptions = {
       LockBorder: 1,
@@ -50576,7 +50879,7 @@ void main() {
       // internal, don't use!
     };
     return {
-      ready,
+      ready: ready2,
       supported: true,
       compactMesh: function(indices) {
         assert2(
@@ -50856,7 +51159,7 @@ void main() {
   function dezig(v) {
     return v >>> 1 ^ -(v & 1);
   }
-  MeshoptDecoder.decodeVertexBuffer = (target, elementCount, byteStride, source, filter) => {
+  MeshoptDecoder.decodeVertexBuffer = (target3, elementCount, byteStride, source, filter) => {
     assert(source[0] === 160 || source[0] === 161);
     const version = source[0] & 15;
     const maxBlockElements = Math.min(8192 / byteStride & ~15, 256);
@@ -50941,7 +51244,7 @@ void main() {
               const delta = dezig(deltas[byte * attrBlockElementCount + elem]);
               const temp2 = tempData[byte] + delta & 255;
               const dstOffs = dstElem * byteStride + byte;
-              target[dstOffs] = tempData[byte] = temp2;
+              target3[dstOffs] = tempData[byte] = temp2;
             }
           } else if (channelMode === 1) {
             for (let byte = byteGroup; byte < byteGroup + 4; byte += 2) {
@@ -50949,8 +51252,8 @@ void main() {
               let temp2 = tempData[byte] + (tempData[byte + 1] << 8);
               temp2 = temp2 + delta & 65535;
               const dstOffs = dstElem * byteStride + byte;
-              target[dstOffs] = tempData[byte] = temp2 & 255;
-              target[dstOffs + 1] = tempData[byte + 1] = temp2 >>> 8;
+              target3[dstOffs] = tempData[byte] = temp2 & 255;
+              target3[dstOffs + 1] = tempData[byte + 1] = temp2 >>> 8;
             }
           } else if (channelMode === 2) {
             const byte = byteGroup;
@@ -50959,10 +51262,10 @@ void main() {
             const rot = channels[byteGroup >>> 2] >>> 4;
             temp2 = temp2 ^ (delta >>> rot | delta << 32 - rot);
             const dstOffs = dstElem * byteStride + byte;
-            target[dstOffs] = tempData[byte] = temp2 & 255;
-            target[dstOffs + 1] = tempData[byte + 1] = temp2 >>> 8 & 255;
-            target[dstOffs + 2] = tempData[byte + 2] = temp2 >>> 16 & 255;
-            target[dstOffs + 3] = tempData[byte + 3] = temp2 >>> 24;
+            target3[dstOffs] = tempData[byte] = temp2 & 255;
+            target3[dstOffs + 1] = tempData[byte + 1] = temp2 >>> 8 & 255;
+            target3[dstOffs + 2] = tempData[byte + 2] = temp2 >>> 16 & 255;
+            target3[dstOffs + 3] = tempData[byte + 3] = temp2 >>> 24;
           }
         }
       }
@@ -50971,7 +51274,7 @@ void main() {
     assert(srcOffs == source.length - tailSizePadded);
     if (filter === "OCTAHEDRAL") {
       assert(byteStride === 4 || byteStride === 8);
-      const dst = new (byteStride === 4 ? Int8Array : Int16Array)(target.buffer, target.byteOffset, elementCount * 4);
+      const dst = new (byteStride === 4 ? Int8Array : Int16Array)(target3.buffer, target3.byteOffset, elementCount * 4);
       const maxInt = byteStride === 4 ? 127 : 32767;
       for (let i2 = 0; i2 < elementCount * 4; i2 += 4) {
         let x2 = dst[i2 + 0], y = dst[i2 + 1], one = dst[i2 + 2];
@@ -50988,7 +51291,7 @@ void main() {
       }
     } else if (filter === "QUATERNION") {
       assert(byteStride === 8);
-      const dst = new Int16Array(target.buffer, target.byteOffset, elementCount * 4);
+      const dst = new Int16Array(target3.buffer, target3.byteOffset, elementCount * 4);
       for (let i2 = 0; i2 < elementCount * 4; i2 += 4) {
         const inputW = dst[i2 + 3];
         const maxComponent = inputW & 3;
@@ -51006,8 +51309,8 @@ void main() {
       assert((byteStride & 3) === 0);
       const expBits = new Uint32Array(1);
       const expFloat = new Float32Array(expBits.buffer);
-      const src = new Int32Array(target.buffer, target.byteOffset, elementCount * (byteStride / 4));
-      const dst = new Float32Array(target.buffer, target.byteOffset, elementCount * (byteStride / 4));
+      const src = new Int32Array(target3.buffer, target3.byteOffset, elementCount * (byteStride / 4));
+      const dst = new Float32Array(target3.buffer, target3.byteOffset, elementCount * (byteStride / 4));
       for (let i2 = 0; i2 < elementCount * (byteStride / 4); i2++) {
         const v = src[i2];
         const exp = v >> 24, mantissa = v << 8 >> 8;
@@ -51017,8 +51320,8 @@ void main() {
     } else if (filter === "COLOR") {
       assert(byteStride === 4 || byteStride === 8);
       const maxInt = (1 << byteStride * 2) - 1;
-      const data = new (byteStride === 4 ? Uint8Array : Uint16Array)(target.buffer, target.byteOffset, elementCount * 4);
-      const dataSigned = new (byteStride === 4 ? Int8Array : Int16Array)(target.buffer, target.byteOffset, elementCount * 4);
+      const data = new (byteStride === 4 ? Uint8Array : Uint16Array)(target3.buffer, target3.byteOffset, elementCount * 4);
+      const dataSigned = new (byteStride === 4 ? Int8Array : Int16Array)(target3.buffer, target3.byteOffset, elementCount * 4);
       for (let i2 = 0; i2 < elementCount * 4; i2 += 4) {
         const y = data[i2 + 0];
         const co = dataSigned[i2 + 1];
@@ -51047,13 +51350,13 @@ void main() {
     fifo[offset] = n;
     fifo.offset = offset + 1 & fifo.length - 1;
   }
-  MeshoptDecoder.decodeIndexBuffer = (target, count, byteStride, source) => {
+  MeshoptDecoder.decodeIndexBuffer = (target3, count, byteStride, source) => {
     assert(source[0] === 225);
     assert(count % 3 === 0);
     assert(byteStride === 2 || byteStride === 4);
     let dst;
-    if (byteStride === 2) dst = new Uint16Array(target.buffer);
-    else dst = new Uint32Array(target.buffer);
+    if (byteStride === 2) dst = new Uint16Array(target3.buffer);
+    else dst = new Uint32Array(target3.buffer);
     const triCount = count / 3;
     let codeOffs = 1;
     let dataOffs = codeOffs + triCount;
@@ -51145,12 +51448,12 @@ void main() {
       }
     }
   };
-  MeshoptDecoder.decodeIndexSequence = (target, count, byteStride, source) => {
+  MeshoptDecoder.decodeIndexSequence = (target3, count, byteStride, source) => {
     assert(source[0] === 209);
     assert(byteStride === 2 || byteStride === 4);
     let dst;
-    if (byteStride === 2) dst = new Uint16Array(target.buffer);
-    else dst = new Uint32Array(target.buffer);
+    if (byteStride === 2) dst = new Uint16Array(target3.buffer);
+    else dst = new Uint32Array(target3.buffer);
     let dataOffs = 1;
     function readLEB128() {
       let n = 0;
@@ -51168,19 +51471,19 @@ void main() {
       dst[i2] = last2[b] += delta;
     }
   };
-  MeshoptDecoder.decodeGltfBuffer = (target, count, size, source, mode, filter) => {
+  MeshoptDecoder.decodeGltfBuffer = (target3, count, size, source, mode, filter) => {
     const table2 = {
       ATTRIBUTES: MeshoptDecoder.decodeVertexBuffer,
       TRIANGLES: MeshoptDecoder.decodeIndexBuffer,
       INDICES: MeshoptDecoder.decodeIndexSequence
     };
     assert(table2[mode] !== void 0);
-    table2[mode](target, count, size, source, filter);
+    table2[mode](target3, count, size, source, filter);
   };
   MeshoptDecoder.decodeGltfBufferAsync = (count, size, source, mode, filter) => {
-    const target = new Uint8Array(count * size);
-    MeshoptDecoder.decodeGltfBuffer(target, count, size, source, mode, filter);
-    return Promise.resolve(target);
+    const target3 = new Uint8Array(count * size);
+    MeshoptDecoder.decodeGltfBuffer(target3, count, size, source, mode, filter);
+    return Promise.resolve(target3);
   };
 
   // src/court-lod.js
@@ -51870,6 +52173,72 @@ vec4 portrait(vec3 raw) {
       out[brow] = clamp2(out[brow], -0.62, 0.62);
       return out;
     };
+  }
+  var available = (p) => p?.onCourt && !p.hidden && !p.fallen && p.face?.E;
+  function scoreBeat(p, role, at, delay, gain, mate = null) {
+    const profile2 = p.A?.an?.reaction?.feel?.responses?.profile;
+    if (!profile2 || !Number.isFinite(delay)) return;
+    const { fire, poise, empathy } = profile2;
+    p.face.scoreBeat = { role, at, delay, gain, mate, fire, poise, empathy };
+  }
+  function cueScoreFaces(p, o, state) {
+    if (state.mode !== "game" && state.mode !== "series" || !available(p) || p.team !== o.team || o.shot?.kind === "ft") return;
+    const e = o.exchange;
+    if (e?.leader === p && available(e.partner) && e.partner !== p && e.partner.team === p.team) {
+      const gain = e.clutch ? 1 : e.assisted ? 0.82 : 0.68;
+      scoreBeat(p, "leader", state.gameT, e.delay, gain, e.partner);
+      scoreBeat(e.partner, "partner", state.gameT, e.reply, gain, p);
+    }
+    if ((o.big || e?.clutch) && o.shot?.tried?.size) {
+      for (const q2 of o.shot.tried) if (available(q2) && q2.team === 1 - p.team) {
+        scoreBeat(q2, "defender", state.gameT, 0.095 + (q2.A?.an?.reaction?.notice ?? 0.1), e?.clutch ? 1 : 0.74);
+      }
+    }
+  }
+  function applyScoreFace(p, state, calc) {
+    const F2 = p.face, beat2 = F2.scoreBeat;
+    const { role, at, delay, gain, fire, poise, empathy, mate } = beat2;
+    const age = state.gameT - at;
+    const t9 = age - delay;
+    const live = state.phase === "live";
+    if (live && beat2.release == null) beat2.release = t9;
+    if (age < 0 || t9 >= 0.89 || !available(p) || mate && !available(mate) || beat2.release != null && (beat2.release <= 0 || t9 >= beat2.release + 0.12) || !live && state.phase !== "dead" && state.phase !== "inbound" || F2.talk || F2.boothSpeech) {
+      F2.scoreBeat = null;
+      return;
+    }
+    if (!calc || t9 <= 0) return;
+    const E = F2.E, eye = E[0], brow = E[1], mouth = E[2], gaze = E[3], lip = E[4];
+    const fade = beat2.release == null ? 1 : 1 - smooth(0, 0.12, t9 - beat2.release);
+    const power = fade * gain * (1 - clamp2(F2.reaction?.impact ?? 0));
+    const alert = power * smooth(0, 0.12 - 0.043 * fire, t9) * (1 - smooth(0.14, 0.34, t9));
+    const answer = power * smooth(0.07, 0.26, t9) * (1 - smooth(0.33 + 0.08 * poise, 0.71, t9));
+    const settle2 = power * smooth(0.13, 0.34, t9) * (1 - smooth(0.46, 0.89, t9));
+    if (role === "defender") {
+      const press2 = answer * (1 - clamp2(mouth.x + E[5].y));
+      brow.x += 0.17 * alert * (1 - brow.x);
+      brow.z += (0.13 + 0.25 * fire) * answer * (1 - brow.z);
+      eye.z += 0.26 * answer * (1 - eye.z);
+      mouth.z -= (0.09 + 0.12 * poise) * settle2 * (mouth.z + 0.85);
+      lip.y -= 0.14 * press2 * (lip.y + 0.85);
+      E[5].z += 0.34 * press2 * (1 - E[5].z);
+      return;
+    }
+    const reply = role === "partner";
+    const dip = reply ? alert * (0.17 + 0.21 * poise) : 0;
+    eye.x += (1 - eye.x) * dip;
+    eye.y += (1 - eye.y) * dip;
+    brow.y += (1 - brow.y) * alert * (reply ? 0.18 : 0.3);
+    brow.z *= 1 - 0.24 * answer;
+    const call = answer * (0.05 + 0.31 * fire * (1 - 0.55 * poise)) * (reply ? 0.55 : 1);
+    const smile = answer * (0.12 + 0.22 * empathy) * (reply ? 1 : 0.76);
+    gaze.z += (1 - gaze.z) * settle2 * (0.19 + 0.24 * empathy);
+    eye.z += (1 - eye.z) * settle2 * (reply ? 0.18 : 0.12);
+    if (F2.teeth) E[5].x *= 1 - 0.79 * smile;
+    mouth.z += (1 - mouth.z) * smile * (F2.teeth ? 0.18 : 1);
+    mouth.x += (1 - mouth.x) * call * (F2.teeth ? 0.66 : 1);
+    const room = 1 - 0.55 * mouth.x;
+    mouth.y = clamp2(mouth.y, -0.22 * room, 0.22 * room);
+    lip.z = clamp2(lip.z, -0.35 * room, 0.35 * room);
   }
 
   // src/face.js
@@ -54480,6 +54849,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       }
       if (!this.noCS) this.relFade(dt);
       this.reachArms(dt);
+      if (!bl.on) (an.ov?.stroke || an.act?.stroke)?.follow(this, dt);
       if (this.fold || this.fw > 0.02) this.foldArms(dt);
       counterSwing(this, dt);
       this.avoidArms(dt);
@@ -54507,7 +54877,14 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       if (bl.on && this.fix && this.rim && this.fixU > 0.32 && !window.NOBC) this.closeDunkGrip();
       if (!this.rim && !finish) this.steadyArms(dt, null, 0, deferSkin);
       if (bl.on && bl.fly && bl.m === "drib" && b.c.build?.parts && !window.NOBC) this.clearDribble();
-      if (bl.on && !bl.fly && !this.fix && !this.rim && (bl.m !== "path" || an.act?.scoop) && !window.NOBC) this.contactBall();
+      if (bl.on && !bl.fly && !this.fix && !this.rim && !window.NOBC) {
+        const rear = an.act?.rearHand, stroke = an.ov?.stroke || an.act?.stroke;
+        if (bl.m === "path" && (rear != null || stroke)) {
+          const u = rear != null ? (an.f - an.act.from) / 12 : stroke.u;
+          if (u > 0.39) this.closePass(rear ?? stroke.hand, smooth(0.39, 0.83, u));
+        }
+        if (bl.m !== "path" || an.act?.scoop || rear != null || stroke) this.contactBall();
+      }
       if (bl.on) {
         const q2 = this.ballSeen || (this.ballSeen = [0, 0, 0]), P = b.P;
         q2[0] = bl.x - P[9];
@@ -54848,7 +55225,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         }
         return r;
       };
-      const target = (BR + 7e-4) ** 2;
+      const target3 = (BR + 7e-4) ** 2;
       let best = start2 * start2, angle = 0, tx = 0, ty = 0, tz = 0;
       search: for (const t9 of [0.015, 0.03, 0.05, 0.07, 0.092, 0.12, 0.15, 0.18, 0.22, 0.26, 0.3, 0.335, 0.37, 0.4]) {
         const cr = Math.cos(t9) - 1, sr = len5 * Math.sin(t9);
@@ -54863,14 +55240,14 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           tx = fx;
           ty = fy;
           tz = fz;
-          if (best >= target) break search;
+          if (best >= target3) break search;
         }
       }
-      if (best >= target) {
+      if (best >= target3) {
         let lo = 0;
         for (let it = 0; it < 6; it++) {
           const t9 = (lo + angle) * 0.5, cr = Math.cos(t9) - 1, sr = len5 * Math.sin(t9);
-          if (gap(x2 * cr + tx * sr, y * cr + ty * sr, z * cr + tz * sr, target) >= target) angle = t9;
+          if (gap(x2 * cr + tx * sr, y * cr + ty * sr, z * cr + tz * sr, target3) >= target3) angle = t9;
           else lo = t9;
         }
       }
@@ -55002,12 +55379,12 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         qrot(T7, 0, D2, j, 0, -1, 0);
         const face = T7[0] * (bl.x - p[0]) + T7[1] * (bl.y - p[1]) + T7[2] * (bl.z - p[2]);
         const clearance = lead2 ? 0 : 0.019 * (1 - smooth(0.01, 0.09, face));
-        const target = BR + 9e-4 + clearance;
+        const target3 = BR + 9e-4 + clearance;
         body.skin();
         for (let i2 = 0; i2 < 4; i2++) {
           const d = this.handContact(h, p);
-          if (d < 1e-3 || Math.abs(d - target) < 3e-4 || !lead2 && d > target + (support && !clearance ? Math.min(0.022, 1.2 * this.dt_) : 0)) break;
-          const f = (d - target) / d;
+          if (d < 1e-3 || Math.abs(d - target3) < 3e-4 || !lead2 && d > target3 + (support && !clearance ? Math.min(0.022, 1.2 * this.dt_) : 0)) break;
+          const f = (d - target3) / d;
           this.armIK(h, P[w] + p[0] * f, P[w + 1] + p[1] * f, P[w + 2] + p[2] * f, 1, 0);
           limitWrist(D2, h, 0.98, 0.87);
           body.skin();
@@ -55114,6 +55491,27 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
     clearDribble() {
       const p = this._cp || (this._cp = [0, 0, 0]);
       for (let h = 0; h < 2; h++) this.clearFreeHand(h, p);
+    }
+    // In a rear pass the wrist limit can leave a gap around the trailing
+    // hip. Close it with the elbow, keeping the planned ball arc and the
+    // free hand independent. The ordinary surface test handles compression.
+    closePass(hand, weight) {
+      const { body, bl } = this, P = body.P, V6 = this._cp ?? (this._cp = [0, 0, 0]);
+      let changed = false;
+      for (let h = 0; h < 2; h++) {
+        if (hand >= 0 && hand !== h) continue;
+        const w = (h ? B.RHand : B.LHand) * 3;
+        for (let i2 = 0; i2 < 3; i2++) {
+          this.palm(h, V6);
+          const x2 = bl.x - V6[0], y = bl.y - V6[1], z = bl.z - V6[2], d = len3(x2, y, z);
+          if (d < BR + 0.018 || d > 0.58) break;
+          const k = weight * Math.min(0.095, d - BR - 0.011) / d;
+          this.armIK(h, P[w] + x2 * k, P[w + 1] + y * k, P[w + 2] + z * k, 1, 0, 0.995);
+          limitWrist(body.D, h, WL[0], WL[1]);
+          changed = true;
+        }
+      }
+      if (changed) body.skin();
     }
     contactBall() {
       const { body, bl, S: S2 } = this, P = body.P;
@@ -55799,10 +56197,15 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       this.palm(1, c);
       const y = an.root.yaw, sn = Math.sin(y), cs = Math.cos(y), P = body.P, u = B.UpperChest * 3;
       this.holdW = lerp(set ? 0 : 1, this.holdW, damp(0.08, dt));
-      const hx = P[u] + sn * 0.34 * k - cs * 0.02, hy = P[u + 1] - (this.hyS = this.fr_ || this.hyS == null ? an.set === this.sets.hold && !an.act ? 0.3 : 0.22 : lerp(an.set === this.sets.hold && !an.act ? 0.3 : 0.22, this.hyS, damp(0.08, dt))) * k + (this.holdY || 0) * k, hz = P[u + 2] + cs * 0.34 * k + sn * 0.02, w = this.holdW;
+      const hx = P[u] + sn * 0.34 * k - cs * 0.02, hy = P[u + 1] - (this.hyS = this.fr_ || this.hyS == null ? an.set === this.sets.hold && !an.act ? 0.3 : 0.22 : lerp(an.set === this.sets.hold && !an.act ? 0.3 : 0.22, this.hyS, damp(0.08, dt))) * k + (this.holdY || 0) * k, hz = P[u + 2] + cs * 0.34 * k + sn * 0.02, w = lerp(this.holdW, 1, smooth(0, 0.12, this.receiveT || 0));
       q2[0] = lerp((a[0] + c[0]) / 2, hx, w);
       q2[1] = lerp((a[1] + c[1]) / 2, hy, w);
       q2[2] = lerp((a[2] + c[2]) / 2, hz, w);
+      if (this.receiveT) {
+        const room = 0.085 * k * smooth(0, 0.14, this.receiveT);
+        q2[0] += sn * room;
+        q2[2] += cs * room;
+      }
       if (this.fr_ && body.c.build?.parts) {
         bl.ox = bl.oy = bl.oz = 0;
         bl.src = "h";
@@ -55813,7 +56216,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         bl.src = "h";
       }
       bl.fly = false;
-      this.settle(q2, dt, 0.055);
+      this.settle(q2, dt, this.receiveT ? 0.038 : 0.055);
       const sx = cs, sz = -sn;
       for (let h = 0; h < 2; h++) {
         const g = h ? -1 : 1, p = h ? c : a;
@@ -56020,9 +56423,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
     travel(dt, x1, y1, z1, T9, g, plan) {
       const { bl, an } = this;
       const arc = bl.arc || (bl.arc = {});
-      const available = bl.tb0 ? arc.left : Math.max(T9, an.act?.stationary ? 0.196 : 0.145);
+      const available3 = bl.tb0 ? arc.left : Math.max(T9, an.act?.stationary ? 0.196 : 0.145);
       if (!bl.tb0) {
-        T9 = available;
+        T9 = available3;
         const y = Math.max(BR + 5e-3, bl.y);
         let lo = 2e-3, hi = T9 - 0.015;
         for (let i2 = 0; i2 < 16; i2++) {
@@ -56132,7 +56535,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
           if (w < 0.5) this.last[g][6] = 0;
         }
       }
-      if (arc.left <= 1e-6) this.dribHand(g, Math.max(0, dt - available), this._q, true);
+      if (arc.left <= 1e-6) this.dribHand(g, Math.max(0, dt - available3), this._q, true);
     }
     // ---- 手臂 ----
     // 手掌貼到指定位置與朝向。原本姿勢離目標不遠時沿用真人的手腕角度；差很多時改用「手腕打直」的自然方向，避免轉軸忽然翻面
@@ -56464,8 +56867,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         const free = !dunk && !this.receiveT && !this.fix && !this.reach[h] && !this.an.over && (!this.an.act || this.an.act.handleMove) && !this.fold && !this.seat && this.last[h][6] < 0.1 && this.rw[h] < 0.1 && !(bl.on && (bl.fly ? bl.to : this.hand) === h);
         const follow = free ? this.an.flow?.swing || 0 : 0;
         const touch = bl.on && bl.m === "drib" && (bl.fly ? bl.to : bl.h) === h ? smooth(0.15, 0.035, bl.fly ? bl.T : 0) * smooth(0.1, 0.8, this.last[h][6]) : 0;
-        const amount = reset ? 0 : !dunk || dunk.two || h === dunk.hand ? 1 - lock - 0.74 * touch : 1;
-        if ((amount > 0.99 || touch > 0) && !this.fold && !this.seat) {
+        const trap = !dunk && !this.fix && !this.rim ? bl.on ? bl.m === "hold" ? smooth(0, 0.115, this.receiveT || 0) : 0 : this.reach[h]?.meet || 0 : 0;
+        const amount = reset ? 0 : !dunk || dunk.two || h === dunk.hand ? 1 - lock - 0.74 * touch - 0.72 * trap : 1;
+        if ((amount > 0.99 || touch > 0 || trap > 0) && !this.fold && !this.seat) {
           const held = this.last[h][6] > 0.3 || this.rw[h] > 0.4;
           if (gatherGuide(this, h)) changed = true;
           if (clearKit(this, h, held)) changed = true;
@@ -58621,6 +59025,73 @@ void main(){ for (int i = 0; i < ${NJ}; i++) q[i] = texelFetch(uJ, ivec2(i, vI.x
   // src/crowd.json
   var crowd_default = { sit: [[0, 0, 128, 208, 1.297], [128, 0, 128, 208, 1.297], [256, 0, 128, 208, 1.297], [384, 0, 128, 208, 1.297], [512, 0, 128, 208, 1.253], [640, 0, 128, 208, 1.247], [768, 0, 128, 208, 1.241], [896, 0, 128, 208, 1.228], [1024, 0, 128, 208, 1.297], [1152, 0, 128, 208, 1.278], [1280, 0, 128, 208, 1.278], [1408, 0, 128, 208, 1.278], [1536, 0, 128, 208, 1.278], [1664, 0, 128, 208, 1.228], [1792, 0, 128, 208, 1.222], [1920, 0, 128, 208, 1.209], [0, 208, 128, 208, 1.297], [128, 208, 128, 208, 1.285], [256, 208, 128, 208, 1.285], [384, 208, 128, 208, 1.272], [512, 208, 128, 208, 1.285], [640, 208, 128, 208, 1.253], [768, 208, 128, 208, 1.222], [896, 208, 128, 208, 1.203]], up: [[0, 416, 170, 304, 1.792], [170, 416, 170, 304, 1.792], [340, 416, 170, 304, 1.792], [510, 416, 170, 304, 1.792], [680, 416, 170, 304, 1.792], [850, 416, 170, 304, 1.792], [1020, 416, 170, 304, 1.792], [1190, 416, 170, 304, 1.792], [1360, 416, 170, 304, 1.625], [1530, 416, 170, 304, 1.792], [1700, 416, 170, 304, 1.738], [1870, 416, 170, 304, 1.792], [0, 720, 170, 304, 1.792], [170, 720, 170, 304, 1.792], [340, 720, 170, 304, 1.786], [510, 720, 170, 304, 1.774], [680, 720, 170, 304, 1.667], [850, 720, 170, 304, 1.661], [1020, 720, 170, 304, 1.661]], off: [[1024, 208, 128, 208, 0.797], [1152, 208, 128, 208, 0.797], [1280, 208, 128, 208, 0.797], [1408, 208, 128, 208, 0.797]], cam: [[1536, 208, 128, 208, 1], [1664, 208, 128, 208, 1]] };
 
+  // src/crowd-response.js
+  var standingPose = [1, 0, 4, 15, 7, 16, -1, -1, -1, 9, 18, -1, 10, 8, 11, -1, 12, 0, 14, 2, 11, 15, 13, 17];
+  var CrowdResponse = class {
+    constructor() {
+      this.value = new Float32Array(4);
+      this.reset();
+    }
+    reset() {
+      this.quarter = 0;
+      this.shotSide = 0;
+      this.value.fill(0);
+    }
+    step(match, ball3, dt) {
+      if (match?.paused) return;
+      if (!match || match.mode !== "game" && match.mode !== "series" || match.quarter < 4 || match.clock > 24 || match.replay || match.phase === "replay" || match.phase === "timeout" || match.phase === "intro" || match.phase === "title") {
+        if (this.quarter) this.reset();
+        return;
+      }
+      const v = this.value, home = match.score[0], away = match.score[1];
+      const fresh = match.quarter !== this.quarter || match.gameT < this.time || home < this.home || away < this.away;
+      if (fresh) {
+        this.reset();
+        this.home = home;
+        this.away = away;
+        this.quarter = match.quarter;
+      }
+      const elapsed = fresh || !Number.isFinite(match.gameT) ? dt : match.gameT - this.time;
+      this.time = match.gameT;
+      const dh = home - this.home, da = away - this.away;
+      const tight = Math.abs(this.home - this.away) <= 3;
+      this.home = home;
+      this.away = away;
+      const live = match.phase === "live" || match.phase === "ft";
+      const inRange = live && Math.abs(home - away) <= 3;
+      const flight = inRange && ball3.state === "shot" && !ball3.missed && ball3.shot;
+      const goal = match.goal;
+      const credited = tight && (dh > 0 && dh <= 3 && !da || da > 0 && da <= 3 && !dh);
+      if (credited) {
+        const team = dh > 0 ? 0 : 1;
+        const margin = team === 0 ? home - away : away - home;
+        const big = margin >= 0 && margin <= dh + da;
+        v[1] = goal?.age ?? 0;
+        const short = margin < 0 && !match.clock && match.pendingEnd && !match.next?.ft;
+        const side = goal?.age < 0.2 ? goal.side : match.attack[team];
+        v[2] = side * (short ? 2 - team : team + 1);
+        v[3] = short ? 0.67 : big ? team === 0 ? 1.1 : 0.96 : team === 0 ? 0.86 : 0.73;
+        this.shotSide = 0;
+      } else if (this.shotSide && !flight && (ball3.missed || ball3.state === "loose" || ball3.state === "held" || match.phase === "over" || match.phase === "break")) {
+        v[1] = 0;
+        v[2] = this.shotSide;
+        v[3] = -1;
+        this.shotSide = 0;
+      } else if (v[3]) {
+        v[1] += elapsed;
+        if (v[1] > (v[3] > 0 ? 4.25 : 1.26)) v[3] = 0;
+      }
+      if (flight) {
+        this.shotSide = match.attack[flight.team] * (flight.team + 1);
+        if (!v[3]) v[2] = this.shotSide;
+      } else if (!live) this.shotSide = 0;
+      const target3 = flight ? 1 : inRange && !ball3.missed ? match.clock <= 5 ? 0.54 : 0.25 : 0;
+      const k = target3 > v[0] ? 9 : 6;
+      v[0] += (target3 - v[0]) * (1 - Math.exp(-k * elapsed));
+      if (!target3 && v[0] < 1e-3) v[0] = 0;
+    }
+  };
+
   // src/stage.js
   var STAGE_FILES = ["st_maple.webp", "st_crowd.webp"];
   var F = (n) => Number(n).toFixed(4);
@@ -58886,16 +59357,19 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     crowd_default.sit.forEach((k) => CA2.push(cell(k)));
     crowd_default.up.forEach((k) => CB.push(cell(k)));
     const UA = new Float32Array(n * 4), UB = new Float32Array(n * 4);
-    let ia = 0, ib = 0;
+    let ia = 0;
     ppl.forEach((p, i2) => {
       const r = p[5];
       A.set([p[0], p[1], p[2], Math.atan2(p[3], p[4])], i2 * 4);
       const sc = 1 + rnd2() * 0.12, flip = rnd2() < 0.5 ? -1 : 1, lt = (r < 1 ? 0.92 : r < 4 ? 0.78 : 0.66 - r * 0.016) * (0.82 + rnd2() * 0.3);
-      B2.set([p[6], flip * sc, sc, lt], i2 * 4);
       ia = (ia + 2 + Math.floor(rnd2() * (CA2.length - 5))) % CA2.length;
-      ib = (ib + 2 + Math.floor(rnd2() * (CB.length - 5))) % CB.length;
+      const variant = rnd2();
+      const behind = p[2] < 0 && Math.abs(p[0]) < 12;
+      const affinity = variant < 0.26 ? 0 : (variant < (behind ? 0.84 : 0.67) ? 1 : -1) * (p[0] < 0 ? 1 : -1);
+      B2.set([p[6], flip * sc, affinity, lt], i2 * 4);
+      const ib = ia === 17 && variant < 0.5 ? 12 : ia === 19 && variant < 0.5 ? 16 : standingPose[ia];
       UA.set(CA2[ia], i2 * 4);
-      UB.set(CB[ib], i2 * 4);
+      if (ib >= 0) UB.set(CB[ib], i2 * 4);
     });
     qg.setAttribute("aP", new InstancedBufferAttribute(A, 4));
     qg.setAttribute("aB", new InstancedBufferAttribute(B2, 4));
@@ -58904,10 +59378,61 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     qg.instanceCount = n;
     U2.crowdTint = new Color(1, 0.97, 0.93);
     const cm = new ShaderMaterial({
-      uniforms: { map: { value: t9 }, uT: U2.uT, uCheer: U2.uCheer, uBlur: U2.uBlur, uTint: { value: U2.crowdTint } },
-      vertexShader: `attribute vec4 aP, aB, aUA, aUB; uniform float uT, uCheer; varying vec2 vU; varying float vL; void main(){ float energy = uCheer - aB.x * .88 - min(.12,aP.y*.013);
-    float s=step(.079,energy), ready=smoothstep(-.05,.16,energy),ph=aB.x*40.; vec4 r = mix(aUA, aUB, s); float w = mix(${F(128 / 158)}, ${F(170 / 168)}, s), h = mix(${F(208 / 158)}, ${F(304 / 168)}, s); float lift=mix(1.+.1*ready,.81+.19*ready,s);
-    vec3 q=vec3(position.x*w*aB.y,position.y*h*aB.z*lift,.02); q.y += s * (abs(sin(uT * (6. + aB.x * 2.5) + ph)) * .13 - .02) - (1. - s) * .02; q.x += (1. - s) * position.y * sin(uT * (.6 + aB.x) + ph) * .018 + s * position.y * sin(uT * 3.4 + ph) * .05; float c = cos(aP.w), d = sin(aP.w); vec3 p = vec3(c * q.x + d * q.z, q.y, -d * q.x + c * q.z) + aP.xyz; vU = r.xy + uv * r.zw; vL = aB.w * (.72 + .28 * position.y) * (1. + .11*ready); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+      uniforms: { map: { value: t9 }, uT: U2.uT, uCheer: U2.uCheer, uResponse: U2.response, uBlur: U2.uBlur, uTint: { value: U2.crowdTint } },
+      vertexShader: `
+    attribute vec4 aP, aB, aUA, aUB;
+    uniform float uT, uCheer;
+    uniform vec4 uResponse;
+    varying vec2 vU;
+    varying float vL;
+    void main(){
+      float c=cos(aP.w),d=sin(aP.w),ph=aB.x*40.;
+      float breath=uResponse.x, pulse=0., slump=0.;
+      float cheer=uCheer*(1.-.78*breath);
+      // A common reaction starts under the scoring rim. Rows farther back
+      // and spectators at the opposite end take longer to notice.
+      float offsetX=${F(BASKET_X)}*sign(uResponse.z)-aP.x;
+      if(uResponse.w!=0.){
+        float delay=.045+.009*abs(offsetX)+.028*aP.y+.115*aB.x;
+        float age=uResponse.y-delay;
+        float fan=aB.z*sign(1.5-abs(uResponse.z));
+        float recoil=smoothstep(0.,.12,age)*(1.-smoothstep(.17,.58,age));
+        if(uResponse.w>0.){
+          float rise=smoothstep(0.,.24,age);
+          float wave=rise*(1.-smoothstep(1.05+.18*aB.x,2.0,age));
+          // Delay the ordinary global cheer too, or distant rows would
+          // already be standing before the local reaction arrives.
+          cheer=max(cheer*(.16+.84*rise),wave*uResponse.w);
+          // The opposite section sits back instead of joining the scorer.
+          float rival=max(0.,-fan);
+          cheer*=1.-.88*rival*(1.-smoothstep(2.6,4.25,uResponse.y));
+          slump=rival*recoil;
+          pulse=wave*(1.-rival)*(1.-smoothstep(.24,.58,age));
+        }else{
+          slump=recoil*(.65+.35*fan);
+          cheer*=1.-.75*slump;
+        }
+      }
+      float energy=cheer-aB.x*.88-min(.12,aP.y*.013);
+      float s=step(.079,energy)*step(.01,aUB.w), ready=smoothstep(-.05,.19,energy);
+      vec4 r=mix(aUA,aUB,s);
+      float w=mix(${F(128 / 158)},${F(170 / 168)},s),h=mix(${F(208 / 158)},${F(304 / 168)},s);
+      float lift=mix(1.+min(.095,.16*ready),.73+.27*ready,s);
+      vec3 q=vec3(position.x*w*aB.y,position.y*h*abs(aB.y)*lift,.02);
+      float swing=mix(.018*sin(uT*(.6+aB.x)+ph),.05*sin(uT*3.4+ph),s);
+      // Keep feet planted while seated. Turn the upper body toward the
+      // shot, take a breath, then either rise or rock back into the seat.
+      float follow=clamp((offsetX*c+aP.z*d)*.085,-1.,1.);
+      float lean=breath*(1.-s);
+      q.x+=position.y*(swing*(1.-.66*lean)+follow*(.072*lean-.047*slump));
+      q.z+=position.y*(.105*lean-.084*slump);
+      q.y+=position.y*(.058*lean-.089*slump)
+          +s*(abs(sin(uT*(6.+aB.x*2.5)+ph))*.105+.074*pulse)-.02;
+      vec3 p=vec3(c*q.x+d*q.z,q.y,-d*q.x+c*q.z)+aP.xyz;
+      vU=r.xy+uv*r.zw;
+      vL=aB.w*(.72+.28*position.y)*(1.+.11*ready+.13*pulse);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+    }`,
       fragmentShader: `uniform sampler2D map; uniform vec3 uTint; uniform float uBlur; varying vec2 vU; varying float vL; void main(){ vec4 t = texture2D(map, vU, uBlur); if (t.a < .42) discard; gl_FragColor = vec4(t.rgb * uTint * vL, 1.); #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`.replace("1.); #include", "1.);\n #include")
@@ -59387,7 +59912,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
   }
   var PHONE2 = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   function buildStage({ scene: scene2, renderer: renderer2, tex, quality }) {
-    const U2 = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, uBlur: { value: 0 }, leds: [], pad: new MeshStandardMaterial({ color: 1320013, roughness: 0.62 }) }, FU = {};
+    const U2 = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, response: new CrowdResponse(), uBlur: { value: 0 }, leds: [], pad: new MeshStandardMaterial({ color: 1320013, roughness: 0.62 }) }, FU = {};
     scene2.background = new Color(263431);
     const floor = buildFloor(scene2, tex["st_maple.webp"], FU);
     buildStands(scene2, U2, tex["st_crowd.webp"]);
@@ -59564,10 +60089,13 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         U2.uBlur.value = S2.lineup ? 0.84 : 1.12 * fade;
         const stands = S2.lineup ? 0.58 : 0.74;
         U2.crowdTint.setRGB(stands * (1 - 0.32 * fade), stands * (1 - 0.27 * fade), stands * (1.025 - 0.21 * fade));
-        U2.uT.value += dt;
-        S2.hold = (S2.hold || 0) - dt;
-        if (S2.hold < 0) cheerTo = Math.max(0, cheerTo - dt * 0.8);
-        U2.uCheer.value += (cheerTo - U2.uCheer.value) * Math.min(1, dt * (cheerTo > U2.uCheer.value ? 5 : 1.6));
+        U2.response.step(I.match, I.ball, dt);
+        if (!I.match?.paused) {
+          U2.uT.value += dt;
+          S2.hold = (S2.hold || 0) - dt;
+          if (S2.hold < 0) cheerTo = Math.max(0, cheerTo - dt * 0.8);
+          U2.uCheer.value += (cheerTo - U2.uCheer.value) * Math.min(1, dt * (cheerTo > U2.uCheer.value ? 5 : 1.6));
+        }
         for (const t9 of U2.leds) t9.offset.x = (t9.offset.x + dt * 0.02) % 1;
         ribT -= dt;
         if (ribT <= 0) {
@@ -59850,9 +60378,9 @@ void main(){
       const L = { minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false };
       return this.rt = { w, h, a: new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: w * h > 14e5 ? 2 : 4, minFilter: LinearFilter, magFilter: LinearFilter }), f: new WebGLRenderTarget(w >> 1, h >> 1, { ...L, type: HalfFloatType }), b: new WebGLRenderTarget(w, h, L), c: [0, 1].map(() => new WebGLRenderTarget(w, h, L)) };
     }
-    pass(mat, target) {
+    pass(mat, target3) {
       this.q.material = mat;
-      this.r.setRenderTarget(target);
+      this.r.setRenderTarget(target3);
       this.r.render(this.sc, this.cam);
     }
     // ---- 筆觸 ----
@@ -60367,7 +60895,7 @@ void main(){
       l.stop(t9 + 0.55);
     },
     cheer(level = 1) {
-      if (!ctx) return;
+      if (!audible()) return;
       if (SB.ch1) {
         crowd(level >= 0.85 ? ["ch3", "ch4", "ch5"] : level >= 0.45 ? ["ch1", "ch2", "ch5"] : ["ch1", "ch2"], level >= 0.85 ? 0.72 : 0.2 + 0.48 * level, rnd(0.96, 1.05));
         swell(crowdBase + 0.08 * level, 0.3, 2.2);
@@ -60390,28 +60918,46 @@ void main(){
     }
   };
   var pressure = 1;
-  function audience(target) {
-    if (pressure === target) return;
-    pressure = target;
-    pressureBus.gain.setTargetAtTime(target, now(), target < 1 ? 0.062 : target > 1 ? 0.31 : 0.095);
+  var closePlay = null;
+  var accent = false;
+  var lastStop = -1;
+  function clearAccent() {
+    closePlay = null;
+    lastStop = -1;
+    if (!accent) return;
+    accent = false;
+    const g = runBus.gain, t9 = now();
+    g.cancelScheduledValues(t9);
+    g.setTargetAtTime(1, t9, 0.055);
+  }
+  function audience(target3) {
+    if (pressure === target3) return;
+    pressure = target3;
+    pressureBus.gain.setTargetAtTime(target3, now(), target3 < 1 ? 0.062 : target3 > 1 ? 0.31 : 0.095);
   }
   sfx.pressure = (state, ball3) => {
     if (!ctx) return;
     const live = state.phase === "live" && !state.paused && !state.replay;
     const final = live && state.quarter >= 4 && state.clock <= 14 && Math.abs(state.score[0] - state.score[1]) <= 3;
+    closePlay = final ? state : null;
+    if (accent && !live && (state.paused || state.replay || state.phase !== "dead" && state.phase !== "inbound" && state.phase !== "ft"))
+      clearAccent();
     const tight = live && state.shotClock <= 5 && state.shotClock < state.clock;
-    let target = 1;
+    let target3 = 1;
     if ((final || tight) && !ball3.missed) {
-      if (ball3.state === "shot" && ball3.shot && !ball3.rimTouched) target = final ? 0.52 : 0.79;
-      else if (ball3.state === "held" || ball3.state === "pass") target = final ? 1.23 : 1.12;
+      const last2 = final && state.clock <= 5;
+      if (ball3.state === "shot" && ball3.shot) {
+        if (!ball3.rimTouched) target3 = last2 ? 0.36 : final ? 0.52 : 0.79;
+        else if (last2) target3 = 0.68;
+      } else if (ball3.state === "held" || ball3.state === "pass") target3 = last2 ? 1.36 : final ? 1.23 : 1.12;
     } else if (live && state.trans && state.trans.team === state.poss) {
       const pass = ball3.state === "pass", v = pass ? ball3.vel : ball3.holder?.vel;
       if (v && (pass || ball3.state === "held")) {
         const forward = v.x * state.attack[state.poss];
-        if (forward > (pass ? 5 : pressure === 1.16 ? 2.3 : 3.4)) target = 1.16;
+        if (forward > (pass ? 5 : pressure === 1.16 ? 2.3 : 3.4)) target3 = 1.16;
       }
     }
-    audience(target);
+    audience(target3);
   };
   var swatAt = -1;
   var boardAt = -1;
@@ -60445,7 +60991,10 @@ void main(){
     const steal = how === "steal", loose = how === "loose";
     const level = steal ? 1.25 : loose ? 0.65 : how === "rebound" ? 1.2 : (0.39 + 0.68 * impact) * (user ? 1 : 0.86);
     leather(bus, level);
-    if (steal) noise(0.085, "bandpass", 2090, 0.84, 0.48, 0, bus, 0.15);
+    if (steal) {
+      noise(0.085, "bandpass", 2090, 0.84, 0.48, 0, bus, 0.15);
+      stopReaction(0.37);
+    }
     if (steal || how === "pass" && impact > 0.42) {
       tone(147, 0.118, "sine", 0.19 * impact, 8e-3, 0.61, bus);
     }
@@ -60458,6 +61007,7 @@ void main(){
     noise(0.098, "bandpass", 810, 1.1, 0.33, 8e-3, bus, 0.32);
     tone(163, 0.124, "sine", 0.28, 4e-3, 0.53, bus);
     audience(1);
+    stopReaction(0.42);
     sfx.oh();
   };
   sfx.rebound = (pos, camera2, offensive) => {
@@ -60465,6 +61015,7 @@ void main(){
     boardAt = now();
     const bus = courtBus(pos, camera2);
     const scale = offensive ? 1 : 0.78;
+    stopReaction(offensive ? 0.29 : 0.24);
     tone(131, 0.143, "sine", 0.21 * scale, 0.012, 0.59, bus);
     noise(0.105, "bandpass", 685, 0.87, 0.42 * scale, 0.018, bus, 0.41);
     noise(0.144, "bandpass", 1490, 0.66, 0.21 * scale, 0.041, bus, 0.58);
@@ -60545,11 +61096,41 @@ void main(){
       cutAt = t9;
     }
   };
-  sfx.runLift = (level) => {
-    if (!runBus || !(level > 0)) return;
+  function startRise(g, t9) {
+    if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t9);
+    else {
+      g.cancelScheduledValues(t9);
+      g.setValueAtTime(g.value, t9);
+    }
+  }
+  function stopReaction(rise) {
+    if (!closePlay || closePlay.phase !== "live" || closePlay.clock <= 0) return;
+    const t9 = now();
+    if (t9 - lastStop < 0.48) return;
+    lastStop = t9;
+    accent = true;
+    const g = runBus.gain;
+    startRise(g, t9);
+    g.linearRampToValueAtTime(1 + rise, t9 + 0.17);
+    g.linearRampToValueAtTime(1, t9 + 0.88);
+  }
+  sfx.runLift = (level, moment, state) => {
+    if (!audible() || !(level > 0) || state?.paused || state?.replay) return;
     const g = runBus.gain, t9 = now(), peak = 1 + 0.21 * Math.min(1, level);
-    g.cancelScheduledValues(t9);
-    g.setValueAtTime(g.value, t9);
+    startRise(g, t9);
+    if (moment?.clutch && state?.quarter >= 4 && state.clock <= state.qlen / 4) {
+      const lead2 = state.score[moment.team] - state.score[1 - moment.team];
+      if (lead2 >= 0 && lead2 <= moment.points) {
+        accent = true;
+        const last2 = state.clock <= 5;
+        const lift = (lead2 === 0 ? 0.32 : lead2 < moment.points ? 0.52 : 0.41) * (last2 ? 1.23 : 1) * Math.min(1, level);
+        g.linearRampToValueAtTime(1 + lift, t9 + 0.22);
+        g.linearRampToValueAtTime(1 + lift * 0.69, t9 + (last2 ? 1.65 : 1.04));
+        g.linearRampToValueAtTime(1, t9 + (last2 ? 3.28 : 2.52));
+        return;
+      }
+    }
+    accent = false;
     g.linearRampToValueAtTime(peak, t9 + 0.36);
     g.setValueAtTime(peak, t9 + 1.2);
     g.linearRampToValueAtTime(1, t9 + 2.8);
@@ -60621,6 +61202,7 @@ void main(){
   }
   function setMuted(m) {
     if (master) master.gain.value = m ? 0 : 0.8;
+    if (m) clearAccent();
   }
   var VC = /* @__PURE__ */ new Map();
   var VE = /* @__PURE__ */ new WeakMap();
@@ -60823,7 +61405,7 @@ void main(){
     const group = contexts[i2], clip = group.clips[j], face = group.faces[j];
     const moods = i2 < 3 ? positive : i2 >= 4 && i2 <= 6 ? tense : quiet;
     const at = (p.actor + 7 * j + 3 * i2) % 20, skip = moods.indexOf(face);
-    const accent = moods[skip >= 0 && skip <= at ? at + 1 : at];
+    const accent2 = moods[skip >= 0 && skip <= at ? at + 1 : at];
     const { id, nature, favorite, fire, poise, empathy, actor, style } = p;
     return list[slot] = Object.freeze({
       id,
@@ -60840,7 +61422,7 @@ void main(){
       title: titles[i2][j],
       clip,
       face,
-      accent
+      accent: accent2
     });
   }
   function book(id) {
@@ -61110,6 +61692,8 @@ void main(){
     }
     reset() {
       this.vx = this.vz = 0;
+      this.lastTeam = this.changeAge = -1;
+      this.watch = this.brace = this.bank = 0;
       this.catchAge = -1;
       this.catchX = this.catchZ = this.catchStrength = this.receive = 0;
       this.feel.reset();
@@ -61130,6 +61714,7 @@ void main(){
       this.joy = this.regret = this.surprise = 0;
       this.playTime = this.playLife = this.valence = this.startle = 0;
       this.acknowledge = null;
+      this.exchange = null;
     }
     // A quick recognition, then a longer response. A second play can
     // interrupt one in progress without snapping back through a neutral face.
@@ -61191,18 +61776,18 @@ void main(){
       const load = read2 * inside * (1 - 0.72 * this.impact);
       r.weight = load;
       for (let h = 0; h < 2; h++) {
-        const sign2 = h ? -1 : 1, i2 = 3 * (h ? B.RArm : B.LArm), target = r.targets[h];
+        const sign2 = h ? -1 : 1, i2 = 3 * (h ? B.RArm : B.LArm), target3 = r.targets[h];
         const lead2 = sign2 * r.side;
         const span = (0.105 + 0.048 * r.box + 0.034 * lead2) * k * sign2;
         const reach2 = (0.284 - 0.066 * r.box + 0.082 * r.rise + 0.031 * lead2) * k;
         const height = (-0.187 + 0.067 * this.flair - 0.081 * r.box + 0.404 * r.rise + 0.092 * lead2) * k;
-        target.x = P[i2] + c * span + s * reach2;
-        target.z = P[i2 + 2] - s * span + c * reach2;
-        target.y = P[i2 + 1] + height;
-        target.w = load * (0.59 + 0.17 * r.rise + 0.065 * lead2 + 0.073 * r.box);
-        target.hl = 0.076 - 0.043 * r.rise;
-        target.n[0] = s * 0.9 - c * sign2 * 0.35;
-        target.n[2] = c * 0.9 + s * sign2 * 0.35;
+        target3.x = P[i2] + c * span + s * reach2;
+        target3.z = P[i2 + 2] - s * span + c * reach2;
+        target3.y = P[i2 + 1] + height;
+        target3.w = load * (0.59 + 0.17 * r.rise + 0.065 * lead2 + 0.073 * r.box);
+        target3.hl = 0.076 - 0.043 * r.rise;
+        target3.n[0] = s * 0.9 - c * sign2 * 0.35;
+        target3.n[2] = c * 0.9 + s * sign2 * 0.35;
       }
       return r.targets;
     }
@@ -61252,8 +61837,8 @@ void main(){
       this.inhale = Math.sin(this.breath);
       this.airflow = Math.max(0, -Math.cos(this.breath)) * (1 - this.press);
       const mode = an.ov?.variant ?? an.act?.c ?? act2;
-      const accent = mode !== this.mode && (this.mode == null || an.ov?.variant || act2);
-      this.age = accent ? 0 : this.age + dt;
+      const accent2 = mode !== this.mode && (this.mode == null || an.ov?.variant || act2);
+      this.age = accent2 ? 0 : this.age + dt;
       this.mode = mode;
       const t9 = this.age - this.delay;
       this.accent = smooth(0.035, 0.26, t9) * (1 - smooth(0.34, 0.95, t9));
@@ -61289,10 +61874,64 @@ void main(){
         const x2 = ball3.pos.x - p.pos.x, z = ball3.pos.z - p.pos.z;
         pursuit -= 0.51 * smooth(7, 42, x2 * x2 + z * z);
       }
-      const active = offBall2 ? receiving ? 1 : chase ? pursuit : p.guard ? 0.72 : p.cutting ? 0.66 : assignment ? 0.51 : 0.26 : 0;
+      const h = ball3.holder;
+      if (phase !== "live" || p.onCourt === false) this.lastTeam = this.changeAge = -1;
+      else if (h?.team != null) {
+        if (this.lastTeam !== -1 && this.lastTeam !== h.team) this.changeAge = -this.notice;
+        this.lastTeam = h.team;
+      }
+      let switchPlay = 0;
+      if (this.changeAge !== -1) {
+        const t10 = this.changeAge += dt;
+        switchPlay = smooth(0, 0.092, t10) * (1 - smooth(0.115, 0.43, t10));
+        if (t10 >= 0.43) this.changeAge = -1;
+      }
+      const cut = (p.cutting > 0 || p.vcutT > 0) && (!h || h.team === p.team);
+      const tracking = offBall2 && phase === "live" && h !== p && !receiving && !act2 && !p.post && !p.cel && !p.follow && !p.pairing && !p.screening && !p.chat && !p.lookQ && !p.dunk && !p.unhook && !A.rim && !A.seat && !A.fold && !A.hd && !an.pin && !an.air && !an.fall && !an.bq && !an.over && !an.ov;
+      const read2 = tracking && !an.act;
+      let scan2 = 0, brace = 0, side = 0, lead2 = 0;
+      const mark = read2 && h && !h.action && assignment && assignment !== h && assignment.pos;
+      if (read2) {
+        brace = switchPlay;
+        if (mark) {
+          const x2 = mark.x - p.pos.x, z = mark.z - p.pos.z;
+          const u = h.pos.x - p.pos.x, v = h.pos.z - p.pos.z;
+          const near = smooth(2.5, 11, u * u + v * v);
+          const moving = assignment.vel ? smooth(1, 13, assignment.vel.x ** 2 + assignment.vel.z ** 2) : 0;
+          const threat = Math.max(moving, assignment.cutting > 0 ? 0.96 : 0) * (1 - smooth(12, 50, x2 * x2 + z * z));
+          const glance = smooth(0.6, 0.96, Math.sin(this.time * 2.48 + this.phase));
+          const theta = wrap(Math.atan2(u, v) - an.root.yaw);
+          const phi = wrap(Math.atan2(x2, z) - an.root.yaw);
+          const view = smooth(0.04, 0.32, x2 * x2 + z * z) * (1 - smooth(1.85, 2.85, Math.max(Math.abs(theta), Math.abs(phi))));
+          scan2 = (0.17 + 0.42 * threat + 0.3 * glance) * near * (1 - switchPlay) * view * clamp2(phi - theta, -1.55, 1.55);
+          brace = Math.max(brace, 0.63 * threat * near);
+        } else if (h && cut && h.team === p.team) {
+          brace = Math.max(brace, 0.68 * smooth(0.4, 3.4, speed));
+          side = clamp2((h.pos.x - p.pos.x) * vz - (h.pos.z - p.pos.z) * vx, -4, 4) * 0.25;
+        } else if ((ball3.state === "pass" || ball3.state === "loose") && ball3.pos && ball3.vel) {
+          const x2 = ball3.pos.x - p.pos.x, z = ball3.pos.z - p.pos.z;
+          const dx = ball3.vel.x - vx, dz = ball3.vel.z - vz;
+          const t10 = clamp2(-(x2 * dx + z * dz) / (dx * dx + dz * dz + 0.01), 0, 0.27);
+          const u = x2 + dx * t10, v = z + dz * t10;
+          const height = 1 - smooth(1.9, 2.7, ball3.pos.y);
+          const lane = (1 - smooth(0.42, 4.84, u * u + v * v)) * height;
+          const loose = ball3.state === "loose";
+          brace = lane * (loose ? 1 : 0.89 * smooth(0, 0.09, t10));
+          lead2 = brace * Math.min(0.078, t10);
+          side = clamp2(u * Math.cos(an.root.yaw) - v * Math.sin(an.root.yaw), -1, 1);
+        }
+      }
+      this.watch += (scan2 - this.watch) * fast;
+      const clear = read2 && !A.reach?.[0] && !A.reach?.[1];
+      const room = clear && !A.near?.length;
+      const load = room ? brace * (1 - this.impact) * (0.73 + 0.27 * this.flair) : 0;
+      this.brace += (load - this.brace) * (!room || load > this.brace ? fast : soft2);
+      this.bank += (load * side - this.bank) * (room ? soft2 : fast);
+      let active = offBall2 ? receiving ? 1 : chase ? pursuit : p.guard ? 0.72 : cut ? 0.66 : assignment ? 0.51 : 0.26 : 0;
+      if (room) active = Math.max(active, 0.89 * load);
       this.ready += (active - this.ready) * (active > this.ready ? fast : soft2);
-      const attention = Math.max(active, this.press, this.focus * 0.87, this.dip * 0.7, this.impact);
-      this.intent += (attention - this.intent) * (attention > this.intent ? fast : soft2);
+      const attention2 = Math.max(active, this.press, this.focus * 0.87, this.dip * 0.7, this.impact);
+      this.intent += (attention2 - this.intent) * (attention2 > this.intent ? fast : soft2);
       this.seated = !!A.seat;
       const ambient = intro && p.cel?.full && an.act?.amb;
       this.freePose = !(A.bl.on || A.rim || A.fold || A.fw > 0.02 || A.hook?.[0] || A.hook?.[1] || A.reach?.[0] || A.reach?.[1] || A.rw?.[0] > 0.05 || A.rw?.[1] > 0.05 || A.hd || p.dunk || p.unhook || p.post || p.follow || p.cel && !ambient || p.fallen || p.pairing || act2 || an.act && (!an.act.amb || an.act.c?.b != null) || an.pin || an.fall || an.airH > 0.02 || an.bq || receiving);
@@ -61303,18 +61942,28 @@ void main(){
       const gaze = A.look;
       let turn2 = 0;
       if (gaze && !act2 && !p.post && !p.cel) {
-        const h = ball3.holder;
-        if (phase === "live" && h && h !== p && !p.chat && !p.lookQ && !p.pairing && !h.action) {
+        if (tracking && h && !h.action) {
           const point2 = this.target;
-          const watch = assignment && assignment !== h && !p.guard;
-          const scan2 = watch ? smooth(0.69, 0.96, Math.sin(this.time * 2.48 + this.phase)) : 0;
-          point2.x = h.pos.x + 0.31 * (gaze.x - h.pos.x) + scan2 * (watch ? assignment.pos.x - h.pos.x : 0);
-          point2.z = h.pos.z + 0.31 * (gaze.z - h.pos.z) + scan2 * (watch ? assignment.pos.z - h.pos.z : 0);
-          point2.y = 1.37 + (gaze.y - 1.1) * 0.14 + scan2 * 0.14;
+          point2.x = h.pos.x + 0.31 * (gaze.x - h.pos.x);
+          point2.z = h.pos.z + 0.31 * (gaze.z - h.pos.z);
+          point2.y = 1.37 + (gaze.y - 1.1) * 0.14;
+          if (read2 && Math.abs(this.watch) > 1e-3) {
+            const x3 = point2.x - p.pos.x, z2 = point2.z - p.pos.z;
+            const sn = Math.sin(this.watch), cs = Math.cos(this.watch);
+            point2.x = p.pos.x + cs * x3 + sn * z2;
+            point2.z = p.pos.z + cs * z2 - sn * x3;
+            point2.y += Math.abs(this.watch) * 0.09;
+          }
+          A.look = point2;
+        } else if (lead2 > 0) {
+          const point2 = this.target;
+          point2.x = gaze.x + ball3.vel.x * lead2;
+          point2.z = gaze.z + ball3.vel.z * lead2;
+          point2.y = gaze.y;
           A.look = point2;
         }
         const mate = this.acknowledge;
-        if (mate && phase === "dead" && this.joy > 0.01 && this.freePose && !p.chat && !p.lookQ) {
+        if (mate && !this.exchange && phase === "dead" && this.joy > 0.01 && this.freePose && !p.chat && !p.lookQ) {
           const dx = mate.pos.x - p.pos.x, dz = mate.pos.z - p.pos.z;
           const front = dx * Math.sin(an.root.yaw) + dz * Math.cos(an.root.yaw);
           if (front > 0.2 && dx * dx + dz * dz < 81) {
@@ -61349,9 +61998,13 @@ void main(){
       const relaxed2 = free ? 1 - 0.62 * smooth(0.5, 4, speed) : 0;
       this.lean += (relaxed2 - this.lean) * fast;
       this.chest = this.lean * (-(0.017 + 0.017 * this.load) * this.inhale + 0.096 * (this.dip - 0.55 * this.lag));
-      this.raise += ((this.inhale * (0.022 + 0.019 * this.load) + 0.036 * this.dip) * this.lean - this.raise) * soft2;
+      this.raise += ((this.inhale * (0.022 + 0.019 * this.load) + 0.036 * this.dip) * this.lean + (clear ? 0.029 * this.brace : 0) - this.raise) * soft2;
       this.sway = this.lean * (0.026 * Math.sin(this.breath * 0.72 + this.phase) + 0.025 * this.turn);
       this.nod = 0.057 * (this.lag - this.dip) + 0.012 * this.inhale * this.lean;
+      if (clear) {
+        this.chest += 0.054 * this.brace;
+        this.sway -= 0.052 * this.bank;
+      }
       const b = this.board;
       if (b && b.weight) {
         if (!offBall2 || !chase || act2 || b.shot !== ball3.shot || A.reach?.[0] !== b.targets[0] || A.reach[1] !== b.targets[1]) {
@@ -61397,11 +62050,247 @@ void main(){
   // src/voice.json
   var voice_default = { n: ["\u9673\u51A0\u5EF7", "\u6797\u5B50\u6046", "\u9EC3\u67CF\u52F3", "\u5F35\u80B2\u8AA0", "\u5433\u627F\u7FF0", "\u8521\u5B97\u4F51", "\u8A31\u5BB6\u8C6A", "\u912D\u51F1\u6587", "\u8B1D\u6771\u9716", "\u9AD8\u58EB\u5091", "\u674E\u4FCA\u9038", "\u738B\u6D69\u5B87", "\u5289\u5FD7\u9060", "\u694A\u632F\u90A6", "\u8D99\u93AE\u96C4", "\u5468\u5F65\u5EF7", "\u5F90\u7D39\u5B89", "\u5B6B\u7ACB\u7FA4", "\u99AC\u7DAD\u4E2D", "\u80E1\u5929\u4F51"], t: ["\u53F0\u5317\u968A", "\u9AD8\u96C4\u968A"], N: { bring: "{n}\u5E36\u7403\u63A8\u9032\u3002", half: "{n}\u904B\u7403\u904E\u534A\u5834\u3002", to: "\u4EA4\u7D66{n}\u3002", drive: "{n}\u5207\u5165\uFF01", up3: "{n}\uFF0C\u4E09\u5206\u51FA\u624B\uFF01", up2: "{n}\uFF0C\u6025\u505C\u8DF3\u6295\uFF01", in3: "\u9032\u5566\uFF01\uFF01{n}\uFF0C\u4E09\u5206\u7403\uFF01\uFF01", in3b: "{n}\uFF01\u4E09\u5206\u547D\u4E2D\uFF01\uFF01", in2: "{n}\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01", lay: "{n}\uFF0C\u4E0A\u7C43\u5F97\u624B\uFF01", dunk: "{n}\uFF01\uFF01\u704C\u7C43\u5566\uFF01\uFF01\uFF01", blk: "{n}\uFF01\u5927\u706B\u934B\uFF01\uFF01\uFF01", stl: "{n}\uFF0C\u6284\u5230\u7403\u4E86\uFF01", reb: "{n}\u6293\u4E0B\u7C43\u677F\u3002", oreb: "{n}\u6436\u5230\u9032\u653B\u7C43\u677F\uFF01", ft: "{n}\u7AD9\u4E0A\u7F70\u7403\u7DDA\u3002", foul: "{n}\u72AF\u898F\u3002", hot: "{n}\u4ECA\u5929\u624B\u611F\u592A\u71D9\u4E86\uFF01\uFF01", pt10: "{n}\u4ECA\u5929\u5DF2\u7D93\u62FF\u4E0B\u5169\u4F4D\u6578\u5F97\u5206\uFF01" }, T: { lead: "{t}\u53D6\u5F97\u9818\u5148\uFF01", run: "{t}\u6253\u51FA\u4E00\u6CE2\u653B\u52E2\uFF01", ten: "{t}\u628A\u5DEE\u8DDD\u62C9\u958B\u5230\u5169\u4F4D\u6578\u4E86\uFF01", win: "\u6BD4\u8CFD\u7D50\u675F\uFF01\uFF01{t}\u8D0F\u4E86\uFF01\uFF01", grats: "\u606D\u559C{t}\uFF0C\u62FF\u4E0B\u4ECA\u665A\u7684\u52DD\u5229\uFF01", to: "{t}\u8ACB\u6C42\u66AB\u505C\u3002", ball: "{t}\u7403\u6B0A\u3002", sub: "{t}\u63DB\u4EBA\u3002", zone: "{t}\u6539\u6253\u5340\u57DF\u806F\u9632\u3002", man: "{t}\u6539\u6253\u4EBA\u76EF\u4EBA\u9632\u5B88\u3002", press: "{t}\u5168\u5834\u7DCA\u8FEB\u76EF\u4EBA\uFF01" }, G: { open: ["\u5404\u4F4D\u89C0\u773E\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u53F0\u5317\u968A\uFF0C\u8FCE\u6230\uFF0C\u9AD8\u96C4\u968A\uFF01", "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u7403\u5834\u5EA7\u7121\u865B\u5E2D\uFF0C\u53F0\u5317\u548C\u9AD8\u96C4\u7684\u5C0D\u6C7A\uFF0C\u99AC\u4E0A\u958B\u59CB\uFF01"], intro: ["\u96D9\u65B9\u5148\u767C\u7403\u54E1\uFF0C\u5DF2\u7D93\u5C31\u4F4D\u3002"], tip: ["\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\u3002"], tipgo: ["\u88C1\u5224\u628A\u7403\u62CB\u8D77\uFF0C\u6BD4\u8CFD\u958B\u59CB\uFF01"], q1: ["\u7B2C\u4E00\u7BC0\u3002"], q2: ["\u7B2C\u4E8C\u7BC0\u6BD4\u8CFD\u958B\u59CB\u3002"], q3: ["\u6613\u7C43\u518D\u6230\uFF0C\u7B2C\u4E09\u7BC0\u958B\u59CB\u3002"], q4: ["\u7B2C\u56DB\u7BC0\uFF0C\u6C7A\u52DD\u7BC0\u4F86\u4E86\uFF01"], ot: ["\u9032\u5165\u5EF6\u9577\u8CFD\uFF01\u6BD4\u8CFD\u9084\u6C92\u6709\u7D50\u675F\uFF01"], e1: ["\u7B2C\u4E00\u7BC0\u6BD4\u8CFD\u7D50\u675F\u3002"], e2: ["\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u96D9\u65B9\u5148\u56DE\u4F11\u606F\u5BA4\u3002"], e3: ["\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u52DD\u8CA0\u9084\u5F88\u96E3\u8AAA\u3002"], e4: ["\u56DB\u7BC0\u6253\u5B8C\uFF0C\u96D9\u65B9\u5E73\u624B\uFF01\uFF01\u8981\u6253\u5EF6\u9577\u8CFD\u5566\uFF01\uFF01"], clutch: ["\u6BD4\u8CFD\u9032\u5165\u95DC\u9375\u6642\u523B\uFF01", "\u6700\u5F8C\u95DC\u982D\uFF0C\u6BCF\u4E00\u7403\u90FD\u5F88\u91CD\u8981\uFF01"], last10: ["\u6642\u9593\u4E0D\u591A\u4E86\uFF0C\u53EA\u5269\u6700\u5F8C\u5341\u79D2\uFF01"], tie: ["\u8FFD\u5E73\u4E86\uFF01\u96D9\u65B9\u6253\u6210\u5E73\u624B\uFF01"], close: ["\u73FE\u5728\u53EA\u5DEE\u4E00\u7403\u4E86\uFF01"], back: ["\u6BD4\u5206\u8D8A\u8FFD\u8D8A\u8FD1\u4E86\uFF01"], in3: ["\u9032\u5566\uFF01\uFF01\uFF01\u4E09\u5206\u7403\uFF01\uFF01", "\u4E09\u5206\u547D\u4E2D\uFF01\uFF01\u592A\u6E96\u4E86\uFF01\uFF01", "\u7A7A\u5FC3\u5165\u7DB2\uFF01\uFF01\u6F02\u4EAE\u7684\u4E09\u5206\uFF01", "\u53C8\u662F\u4E00\u8A18\u4E09\u5206\u7403\uFF01\uFF01\u64CB\u4E0D\u4F4F\u554A\uFF01\uFF01"], deep: ["\u9019\u9EBC\u9060\u4E5F\u6562\u6295\uFF01\u9032\u5566\uFF01\uFF01\uFF01", "\u8D85\u9060\u8DDD\u96E2\u7684\u4E09\u5206\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01"], buzz: ["\u58D3\u54E8\u7403\uFF01\uFF01\uFF01\u9032\u5566\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], win3: ["\u9032\u5566\uFF01\uFF01\uFF01\u9006\u8F49\u5566\uFF01\uFF01\uFF01\u5168\u5834\u90FD\u760B\u4E86\uFF01\uFF01\uFF01"], in2: ["\u4E2D\u8DDD\u96E2\uFF0C\u9032\u4E86\uFF01", "\u9019\u7403\u7A69\u7A69\u547D\u4E2D\uFF01", "\u5169\u5206\u5230\u624B\uFF01"], fade: ["\u5F8C\u4EF0\u8DF3\u6295\uFF0C\u9032\u4E86\uFF01"], step: ["\u5F8C\u64A4\u6B65\uFF0C\u62C9\u958B\u7A7A\u9593\uFF0C\u9032\u4E86\uFF01"], hook: ["\u5C0F\u52FE\u5C04\uFF0C\u5F97\u5206\uFF01"], float: ["\u62CB\u6295\uFF0C\u9032\u4E86\uFF01"], lay: ["\u8F15\u9B06\u653E\u9032\uFF0C\u5F97\u5206\uFF01", "\u5207\u9032\u53BB\u4E86\uFF0C\u5169\u5206\uFF01", "\u6F02\u4EAE\u7684\u4E0A\u7C43\uFF01"], rev: ["\u53CD\u624B\u4E0A\u7C43\uFF01\uFF01\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01"], euro: ["\u6B50\u6D32\u6B65\uFF01\u9583\u904E\u9632\u5B88\uFF01\u9032\u5566\uFF01\uFF01"], clu: ["\u7A7A\u4E2D\u62C9\u7AFF\uFF01\uFF01\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01"], tough: ["\u9802\u8457\u9632\u5B88\u786C\u662F\u628A\u7403\u653E\u9032\u4E86\uFF01\uFF01"], d_one: ["\u55AE\u624B\u7206\u6263\uFF01\uFF01\uFF01", "\u8D77\u98DB\uFF01\uFF01\uFF01\u55AE\u624B\u704C\u9032\u53BB\u4E86\uFF01\uFF01\uFF01"], d_two: ["\u96D9\u624B\u66B4\u6263\uFF01\uFF01\uFF01", "\u91CD\u91CD\u5730\u704C\u9032\u53BB\uFF01\uFF01\uFF01\u7C43\u6846\u90FD\u5728\u6643\uFF01\uFF01\uFF01"], d_windmill: ["\u5927\u98A8\u8ECA\u704C\u7C43\uFF01\uFF01\uFF01\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01"], d_360: ["\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\uFF01\uFF01\uFF01\u4E0D\u53EF\u601D\u8B70\uFF01\uFF01\uFF01"], d_reverse: ["\u53CD\u624B\u704C\u7C43\uFF01\uFF01\uFF01\u592A\u5E25\u4E86\uFF01\uFF01\uFF01"], oop: ["\u7A7A\u4E2D\u63A5\u529B\uFF01\uFF01\uFF01\uFF01\u704C\u9032\u53BB\u5566\uFF01\uFF01\uFF01"], wow: ["\u54C7\uFF01\uFF01\uFF01\u9019\u7403\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\u554A\uFF01\uFF01\uFF01", "\u5168\u5834\u90FD\u7AD9\u8D77\u4F86\u4E86\uFF01\uFF01\uFF01"], and1: ["\u9032\u7B97\uFF01\uFF01\u9084\u8981\u52A0\u7F70\uFF01\uFF01", "\u6253\u9032\u5566\uFF01\uFF01\uFF01\u9084\u6709\u4E00\u7F70\uFF01\uFF01"], miss: ["\u6C92\u9032\uFF01", "\u5F48\u6846\u800C\u51FA\uFF01", "\u54CE\u5440\uFF0C\u5DEE\u4E00\u9EDE\uFF01", "\u6C92\u6709\u547D\u4E2D\u3002", "\u6253\u9435\u4E86\uFF01"], air: ["\u554A\uFF0C\u9EB5\u5305\u7403\uFF01\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"], dmiss: ["\u704C\u7C43\u5931\u624B\uFF01\u7403\u6C92\u9032\uFF01"], blk: ["\u5927\u706B\u934B\uFF01\uFF01\uFF01", "\u84CB\u6389\u4E86\uFF01\uFF01\uFF01", "\u60F3\u90FD\u5225\u60F3\uFF01\uFF01\uFF01"], stl: ["\u6284\u622A\uFF01\uFF01", "\u7403\u88AB\u6284\u8D70\u4E86\uFF01"], int: ["\u50B3\u7403\u88AB\u6514\u622A\u4E86\uFF01"], tov: ["\u5931\u8AA4\u4E86\uFF01"], fast: ["\u5FEB\u653B\u6A5F\u6703\uFF01", "\u6253\u5FEB\u653B\uFF0C\u524D\u9762\u6C92\u6709\u4EBA\uFF01"], reb: ["\u9632\u5B88\u7C43\u677F\u3002", "\u7C43\u677F\u88AB\u4FDD\u8B77\u4E0B\u4F86\u4E86\u3002"], oreb: ["\u9032\u653B\u7C43\u677F\uFF01\u9084\u6709\u6A5F\u6703\uFF01", "\u4E8C\u6CE2\u9032\u653B\uFF01"], ankle: ["\u6643\u5012\u4E86\uFF01\uFF01\uFF01\u9632\u5B88\u7684\u4EBA\u76F4\u63A5\u5750\u5728\u5730\u4E0A\uFF01\uFF01\uFF01"], shook: ["\u6F02\u4EAE\u7684\u8B8A\u5411\uFF0C\u628A\u4EBA\u6643\u958B\u4E86\uFF01"], cross: ["\u4E00\u500B\u8B8A\u5411\u63DB\u624B\uFF01"], legs: ["\u80EF\u4E0B\u904B\u7403\uFF01"], behind: ["\u80CC\u5F8C\u904B\u7403\uFF01"], spin: ["\u8F49\u8EAB\u904E\u4EBA\uFF01"], hesi: ["\u505C\u9813\u4E86\u4E00\u4E0B\uFF0C\u518D\u52A0\u901F\uFF01"], stepb: ["\u5F8C\u64A4\u6B65\uFF01"], dream: ["\u5922\u5E7B\u8173\u6B65\uFF01"], post: ["\u4F4E\u4F4D\u80CC\u6253\u3002"], pnr: ["\u64CB\u62C6\u914D\u5408\u3002"], swing: ["\u7403\u5728\u5916\u7DDA\u50B3\u5C0E\u3002", "\u5C0B\u627E\u6A5F\u6703\u3002", "\u518D\u50B3\u51FA\u4F86\u3002"], sc5: ["\u9032\u653B\u6642\u9593\u5269\u4E0B\u4E94\u79D2\uFF01", "\u6642\u9593\u5FEB\u5230\u4E86\uFF0C\u8981\u8D95\u5FEB\u51FA\u624B\uFF01"], tight: ["\u9632\u5B88\u8CBC\u5F97\u975E\u5E38\u7DCA\u3002"], pull: ["\u6025\u505C\uFF0C\u51FA\u624B\uFF01"], open3: ["\u5916\u7DDA\u6709\u7A7A\u6A94\uFF01"], look: ["\u6211\u5011\u4F86\u770B\u770B\uFF0C\u9019\u4E00\u6CE2\u8981\u600E\u9EBC\u6253\u3002", "\u7403\u56DE\u5230\u5F27\u9802\uFF0C\u91CD\u65B0\u7D44\u7E54\u3002", "\u9032\u653B\u65B9\u4E0D\u6025\uFF0C\u6162\u6162\u627E\u6A5F\u6703\u3002"], fill: ["\u96D9\u65B9\u4F60\u4F86\u6211\u5F80\uFF0C\u6253\u5F97\u975E\u5E38\u6FC0\u70C8\u3002", "\u73FE\u5834\u7684\u6C23\u6C1B\u975E\u5E38\u71B1\u70C8\u3002", "\u9019\u5834\u6BD4\u8CFD\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], out: ["\u7403\u51FA\u754C\u4E86\u3002", "\u51FA\u754C\u3002"], v24: ["\u4E8C\u5341\u56DB\u79D2\u9055\u4F8B\uFF01"], v8: ["\u516B\u79D2\u9055\u4F8B\uFF0C\u6C92\u6709\u904E\u534A\u5834\u3002"], vback: ["\u56DE\u5834\u9055\u4F8B\u3002"], v3: ["\u4E09\u79D2\u9055\u4F8B\u3002"], v5: ["\u4E94\u79D2\u9055\u4F8B\u3002"], v5p: ["\u80CC\u8EAB\u904B\u7403\u4E94\u79D2\u9055\u4F8B\u3002"], vtrav: ["\u8D70\u6B65\u9055\u4F8B\u3002"], vft: ["\u7F70\u7403\u5341\u79D2\u9055\u4F8B\u3002"], goal: ["\u59A8\u7919\u4E2D\u7C43\uFF01\u9032\u7403\u7B97\uFF01"], fshot: ["\u6295\u7C43\u72AF\u898F\u3002", "\u51FA\u624B\u7684\u6642\u5019\u88AB\u6253\u5230\u4E86\u3002"], freach: ["\u6253\u624B\u72AF\u898F\u3002"], fblock: ["\u963B\u64CB\u72AF\u898F\u3002"], floose: ["\u6436\u7C43\u677F\u7684\u6642\u5019\u72AF\u898F\u4E86\u3002"], foff: ["\u9032\u653B\u72AF\u898F\uFF01"], fd3: ["\u9632\u5B88\u4E09\u79D2\uFF0C\u7F70\u6280\u8853\u72AF\u898F\u4E00\u7403\u3002"], f6: ["\u516D\u6B21\u72AF\u898F\uFF0C\u7562\u696D\u4E86\uFF0C\u5FC5\u9808\u96E2\u5834\u3002"], bonus: ["\u52A0\u7F70\u72C0\u614B\uFF0C\u8981\u7F70\u7403\u3002"], f5: ["\u5DF2\u7D93\u7B2C\u4E94\u6B21\u72AF\u898F\u4E86\uFF0C\u8981\u5C0F\u5FC3\u3002"], ft1: ["\u7F70\u7403\u4E00\u6B21\u3002"], ft2: ["\u7F70\u7403\u5169\u6B21\u3002"], ft3: ["\u7F70\u7403\u4E09\u6B21\u3002"], ftin: ["\u7F70\u9032\u4E86\u3002", "\u7F70\u7403\u547D\u4E2D\u3002"], ftout: ["\u7F70\u7403\u6C92\u9032\u3002", "\u9019\u4E00\u7F70\u5F48\u51FA\u4F86\u4E86\u3002"], to_end: ["\u66AB\u505C\u7D50\u675F\uFF0C\u6BD4\u8CFD\u7E7C\u7E8C\u3002"], resume: ["\u6BD4\u8CFD\u7E7C\u7E8C\u9032\u884C\u3002"], ib: ["\u6E96\u5099\u767C\u7403\u3002"], ibhint: ["\u7531\u4F60\u767C\u7403\uFF0C\u9EDE\u4E00\u4E0B\u968A\u53CB\u5C31\u80FD\u50B3\u7D66\u4ED6\u3002"], c3go: ["\u4E09\u5206\u5927\u8CFD\uFF0C\u8A08\u6642\u516D\u5341\u79D2\uFF0C\u958B\u59CB\uFF01"], c3ball: ["\u5F69\u7403\u547D\u4E2D\uFF01\uFF01\u52A0\u5169\u5206\uFF01"], c3end: ["\u6642\u9593\u5230\uFF01\u4E09\u5206\u5927\u8CFD\u7D50\u675F\u3002"], cdgo: ["\u704C\u7C43\u5927\u8CFD\uFF0C\u4E00\u5171\u6709\u4E09\u6B21\u6A5F\u6703\uFF01"], cdfar: ["\u592A\u9060\u4E86\uFF0C\u518D\u9760\u8FD1\u4E00\u9EDE\u3002"], go: ["\u958B\u59CB\uFF01"], sty: ["\u55AE\u624B\u704C\u7C43\u3002", "\u96D9\u624B\u66B4\u6263\u3002", "\u5927\u98A8\u8ECA\u704C\u7C43\u3002", "\u8F49\u8EAB\u4E09\u767E\u516D\u5341\u5EA6\u704C\u7C43\u3002", "\u53CD\u624B\u704C\u7C43\u3002"], prac: ["\u81EA\u7531\u7DF4\u7FD2\uFF0C\u6295\u7C43\u3001\u904B\u7403\u3001\u704C\u7C43\u90FD\u53EF\u4EE5\uFF0C\u7403\u6703\u81EA\u52D5\u56DE\u5230\u4F60\u624B\u4E0A\u3002"], good: ["\u5F88\u597D\uFF01", "\u6F02\u4EAE\uFF01", "\u505A\u5F97\u597D\uFF01"], perfect: ["\u5B8C\u7F8E\u51FA\u624B\uFF01"], fake: ["\u5047\u52D5\u4F5C\uFF01\u9A19\u8D77\u4F86\u4E86\uFF01\uFF01", "\u6295\u7C43\u5047\u52D5\u4F5C\uFF0C\u9632\u5B88\u7684\u4EBA\u98DB\u51FA\u53BB\u4E86\uFF01\uFF01", "\u9EDE\u4E00\u4E0B\uFF0C\u4EBA\u5C31\u98DB\u8D77\u4F86\u4E86\uFF01\uFF01"], stepth: ["\u8DE8\u6B65\u904E\u53BB\uFF01", "\u5047\u52D5\u4F5C\u4E4B\u5F8C\uFF0C\u518D\u4E00\u500B\u8DE8\u6B65\uFF01"], pfake: ["\u5047\u50B3\uFF0C\u5F80\u88E1\u9762\u5207\uFF01", "\u50B3\u7403\u5047\u52D5\u4F5C\uFF01"], jab: ["\u5148\u4E00\u500B\u8A66\u63A2\u6B65\u3002", "\u8173\u6B65\u8A66\u63A2\u4E00\u4E0B\u3002"], eurom: ["\u6B50\u6D32\u6B65\uFF01\u5DE6\u9583\uFF0C\u53F3\u9583\uFF01", "\u6B50\u6D32\u6B65\u904E\u53BB\u4E86\uFF01"], floatm: ["\u62CB\u6295\uFF01", "\u9AD8\u9AD8\u62CB\u8D77\u4F86\uFF01"], tipin: ["\u88DC\u7C43\uFF01\uFF01\u9032\u5566\uFF01\uFF01", "\u7A7A\u4E2D\u9EDE\u9032\u53BB\u4E86\uFF01\uFF01", "\u6436\u5728\u6240\u6709\u4EBA\u524D\u9762\u88DC\u9032\uFF01\uFF01"], dropm: ["\u5E95\u7DDA\u8F49\u8EAB\uFF01", "\u9760\u4E00\u4E0B\uFF0C\u8F49\u8EAB\u904E\u53BB\u4E86\uFF01"], hand: ["\u624B\u905E\u624B\u3002", "\u624B\u905E\u624B\uFF0C\u76F4\u63A5\u5207\u3002"], chg: ["\u9032\u653B\u72AF\u898F\uFF01\uFF01\u4ED6\u7AD9\u597D\u4E86\uFF01\uFF01", "\u9020\u5230\u9032\u653B\u72AF\u898F\uFF01\uFF01\u6F02\u4EAE\u7684\u9632\u5B88\uFF01\uFF01"], dive: ["\u64B2\u51FA\u53BB\u6436\u7403\uFF01", "\u6574\u500B\u4EBA\u64B2\u5230\u5730\u4E0A\u53BB\u4E86\uFF01"], save: ["\u8981\u51FA\u754C\u4E86\uFF0C\u6551\u56DE\u4F86\uFF01", "\u98DB\u51FA\u53BB\u628A\u7403\u6551\u56DE\u4F86\uFF01"], hangl: ["\u639B\u5728\u7C43\u6846\u4E0A\uFF01\uFF01\u6574\u500B\u7C43\u6846\u90FD\u5728\u6643\uFF01\uFF01", "\u9084\u540A\u5728\u4E0A\u9762\uFF01\uFF01\u5168\u5834\u90FD\u7AD9\u8D77\u4F86\u4E86\uFF01\uFF01"], dposter: ["\u76F4\u63A5\u5F9E\u4ED6\u982D\u4E0A\u704C\u4E0B\u53BB\uFF01\uFF01\uFF01", "\u5728\u9632\u5B88\u8005\u9762\u524D\u786C\u704C\uFF01\uFF01\uFF01\u5929\u554A\uFF01\uFF01\uFF01"], k3: ["\u9019\u500B\u624B\u611F\uFF0C\u771F\u7684\u662F\u64CB\u4E0D\u4F4F\uFF01", "\u9632\u5B88\u7684\u4EBA\u96E2\u592A\u9060\u4E86\uFF0C\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\u554A\uFF01", "\u51FA\u624B\u7684\u7BC0\u594F\u975E\u5E38\u6F02\u4EAE\uFF01"], kd: ["\u9019\u500B\u5F48\u8DF3\u529B\uFF0C\u592A\u9A5A\u4EBA\u4E86\uFF01\uFF01", "\u6574\u500B\u7C43\u6846\u90FD\u5728\u6416\u554A\uFF01\uFF01"], kb: ["\u6642\u9593\u9EDE\u6293\u5F97\u592A\u6E96\u4E86\uFF01\uFF01", "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u628A\u5C0D\u624B\u7684\u6C23\u52E2\u5168\u90E8\u6253\u6389\u4E86\uFF01\uFF01"], ks: ["\u9019\u500B\u50B3\u7403\u592A\u5927\u610F\u4E86\uFF01", "\u4ED6\u7684\u624B\u771F\u7684\u5F88\u5FEB\uFF01"], kl: ["\u7981\u5340\u6C92\u6709\u4EBA\u88DC\u9632\u554A\uFF01", "\u7B2C\u4E00\u6B65\u592A\u5FEB\u4E86\uFF0C\u5B8C\u5168\u8DDF\u4E0D\u4E0A\uFF01"], km: ["\u51FA\u624B\u6709\u9EDE\u6025\u4E86\u3002", "\u9019\u4E00\u7403\uFF0C\u5176\u5BE6\u53EF\u4EE5\u518D\u591A\u50B3\u4E00\u6B21\u3002"], kf: ["\u9019\u500B\u72AF\u898F\u4E0D\u592A\u8070\u660E\u3002", "\u624B\u771F\u7684\u6253\u5230\u4E86\uFF0C\u6C92\u8A71\u8AAA\u3002"], kt: ["\u9019\u7A2E\u6642\u5019\u5931\u8AA4\uFF0C\u771F\u7684\u5F88\u50B7\u554A\uFF01"], ko: ["\u62FC\u6436\u975E\u5E38\u7A4D\u6975\uFF01"], ka: ["\u9019\u6A23\u4E5F\u80FD\u9032\uFF01\uFF01\u771F\u7684\u592A\u786C\u4E86\uFF01\uFF01"], kft: ["\u7F70\u7403\u7684\u6642\u5019\uFF0C\u4E00\u5B9A\u8981\u628A\u63E1\u4F4F\u3002"], kto: ["\u6559\u7DF4\u8981\u91CD\u65B0\u4F48\u7F6E\u4E00\u4E0B\u6230\u8853\u3002", "\u9019\u500B\u66AB\u505C\uFF0C\u53EB\u5F97\u6B63\u662F\u6642\u5019\u3002"], kq: ["\u5169\u968A\u7684\u5C0D\u6297\u975E\u5E38\u6FC0\u70C8\uFF0C\u4E0B\u4E00\u7BC0\u4E00\u5B9A\u66F4\u7CBE\u5F69\u3002"], kc: ["\u9019\u7A2E\u6642\u5019\uFF0C\u5C31\u770B\u8AB0\u6BD4\u8F03\u51B7\u975C\u4E86\uFF01"], kh: ["\u5927\u5BB6\u597D\uFF01\u4ECA\u5929\u9019\u5834\u6BD4\u8CFD\uFF0C\u6211\u771F\u7684\u975E\u5E38\u671F\u5F85\uFF01", "\u6C92\u932F\uFF01\u5169\u968A\u7684\u5BE6\u529B\u975E\u5E38\u63A5\u8FD1\uFF0C\u4E00\u5B9A\u5F88\u7CBE\u5F69\uFF01"], kr: ["\u6C92\u932F\u3002", "\u771F\u7684\u662F\u9019\u6A23\u3002", "\u5C0D\u554A\u3002", "\u8AAA\u5F97\u6C92\u932F\u3002", "\u662F\u554A\uFF0C\u771F\u7684\u5F88\u7CBE\u5F69\u3002"], kp: ["\u9019\u7403\u50B3\u5F97\u771F\u6F02\u4EAE\uFF01"], kx: ["\u54CE\u5537\uFF01\uFF01\u8173\u8E1D\u90FD\u88AB\u6643\u65B7\u4E86\uFF01\uFF01"], kz: ["\u9019\u4E00\u6CE2\u9032\u653B\uFF0C\u6253\u5F97\u975E\u5E38\u6709\u8010\u5FC3\u3002", "\u7A7A\u9593\u62C9\u958B\u4E86\uFF0C\u5916\u7DDA\u5C31\u6709\u6A5F\u6703\u3002", "\u7C43\u677F\u7403\uFF0C\u6703\u662F\u4ECA\u5929\u6BD4\u8CFD\u7684\u95DC\u9375\u3002", "\u9632\u5B88\u7684\u8F2A\u8F49\uFF0C\u9084\u53EF\u4EE5\u518D\u5FEB\u4E00\u9EDE\u3002", "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u4E00\u76F4\u5728\u558A\u9632\u5B88\u3002", "\u4F60\u770B\u4ED6\u5011\u7684\u8DD1\u4F4D\uFF0C\u975E\u5E38\u6709\u9ED8\u5951\u3002", "\u9019\u500B\u7BC0\u594F\uFF0C\u5C0D\u9032\u653B\u65B9\u5F88\u6709\u5229\u3002"], kg: ["\u6BD4\u5206\u54AC\u5F97\u975E\u5E38\u7DCA\uFF0C\u8AB0\u90FD\u4E0D\u6562\u5927\u610F\u3002", "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u7403\u8FF7\u770B\u5F97\u6700\u904E\u766E\u4E86\uFF01"], ku: ["\u843D\u5F8C\u7684\u4E00\u65B9\uFF0C\u8981\u8D95\u5FEB\u628A\u7BC0\u594F\u627E\u56DE\u4F86\u3002"], ke: ["\u6253\u5230\u9019\u500B\u6642\u5019\uFF0C\u62DA\u7684\u5C31\u662F\u9AD4\u80FD\uFF0C\u8DDF\u610F\u5FD7\u529B\u3002"], kn: ["\u9019\u4E00\u6CE2\u653B\u52E2\uFF0C\u628A\u6C23\u52E2\u6574\u500B\u5E36\u8D77\u4F86\u4E86\uFF01"], ky: ["\u9019\u4E00\u6B21\u9632\u5B88\uFF0C\u505A\u5F97\u975E\u5E38\u6210\u529F\uFF01"], kv: ["\u53CD\u64CA\u7684\u901F\u5EA6\uFF0C\u771F\u7684\u592A\u5FEB\u4E86\uFF01"], kw: ["\u7CBE\u5F69\u7684\u6BD4\u8CFD\uFF01\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF01"] }, talk: { D: [["pre1", "pre", [["A", 0, "\u5404\u4F4D\u89C0\u773E\u670B\u53CB\u5927\u5BB6\u597D\uFF01\u6B61\u8FCE\u6536\u770B\u4ECA\u665A\u7684\u7C43\u7403\u5927\u6230\uFF0C\u6211\u662F\u4E3B\u64AD\u660E\u5CF0\uFF01"], ["A", 0, "\u4ECA\u5929\u8F49\u64AD\u53F0\u975E\u5E38\u71B1\u9B27\uFF0C\u65C1\u908A\u5169\u4F4D\u4F86\u8CD3\uFF0C\u5148\u8DDF\u5927\u5BB6\u6253\u500B\u62DB\u547C\u3002"], ["C", 0, "\u5927\u5BB6\u597D\uFF0C\u6211\u662F\u963F\u7FD4\uFF01\u6211\u4ECA\u5929\u8D85\u65E9\u5C31\u5230\u4E86\uFF0C\u9023\u71B1\u8EAB\u90FD\u770B\u5B8C\u4E86\u3002"], ["D", 0, "\u5927\u5BB6\u597D\uFF0C\u6211\u662F\u96C5\u742A\u3002\u4ED6\u662F\u6015\u585E\u8ECA\u5566\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF0C\u59B3\u4E0D\u8981\u62C6\u6211\u53F0\u5566\uFF01"], ["A", 0, "\u597D\uFF0C\u90A3\u4ECA\u5929\u53F0\u5317\u5C0D\u4E0A\u9AD8\u96C4\uFF0C\u5169\u4F4D\u89BA\u5F97\u95DC\u9375\u5728\u54EA\u88E1\uFF1F"], ["D", 0, "\u6211\u6703\u770B\u7C43\u677F\u3002\u8AB0\u5148\u628A\u7C43\u677F\u4FDD\u8B77\u597D\uFF0C\u7BC0\u594F\u5C31\u662F\u8AB0\u7684\u3002"], ["C", 0, "\u6211\u4E0D\u7BA1\uFF0C\u6211\u4ECA\u5929\u5C31\u662F\u8981\u770B\u704C\u7C43\uFF01"], ["A", 0, "\u54C8\u54C8\uFF0C\u597D\uFF0C\u7403\u54E1\u7AD9\u4E0A\u4E2D\u5708\uFF0C\u6BD4\u8CFD\u99AC\u4E0A\u958B\u59CB\uFF01"]]], ["pre2", "pre", [["A", 0, "\u5404\u4F4D\u7403\u8FF7\u665A\u5B89\uFF01\u73FE\u5834\u5DF2\u7D93\u5750\u6EFF\u4E86\uFF0C\u4F60\u807D\u807D\u9019\u500B\u8072\u97F3\uFF01"], ["C", 0, "\u54C7\uFF0C\u771F\u7684\uFF0C\u6211\u8B1B\u8A71\u90FD\u8981\u7528\u558A\u7684\uFF01"], ["A", 0, "\u4ECA\u5929\u4E00\u6A23\u7531\u660E\u5CF0\u3001\u963F\u7FD4\uFF0C\u9084\u6709\u96C5\u742A\uFF0C\u966A\u5927\u5BB6\u4E00\u8D77\u770B\u7403\u3002"], ["D", 0, "\u5169\u968A\u4E0A\u6B21\u4EA4\u624B\uFF0C\u53EA\u5DEE\u5169\u5206\u800C\u5DF2\uFF0C\u6240\u4EE5\u4ECA\u5929\u706B\u85E5\u5473\u5F88\u91CD\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0A\u6B21\u6700\u5F8C\u90A3\u4E00\u7403\uFF0C\u6211\u5230\u73FE\u5728\u9084\u5728\u60F3\u3002"], ["A", 0, "\u90A3\u4ECA\u5929\u9632\u5B88\uFF0C\u8981\u5148\u9632\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u5916\u7DDA\u3002\u5169\u908A\u90FD\u6709\u5C04\u624B\uFF0C\u4F60\u653E\u4ED6\u4E00\u6B65\uFF0C\u4ED6\u5C31\u6295\u4E86\u3002"], ["C", 1, "\u6240\u4EE5\u4ECA\u5929\u9632\u5B88\u7684\u4EBA\uFF0C\u817F\u6703\u5F88\u75E0\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u597D\uFF0C\u6211\u5011\u628A\u93E1\u982D\u4EA4\u7D66\u5834\u4E0A\uFF01"]]], ["pre3", "pre", [["A", 0, "\u6B61\u8FCE\u4F86\u5230\u7C43\u7403\u5927\u6230\uFF01\u6211\u662F\u660E\u5CF0\uFF0C\u4ECA\u5929\u662F\u53F0\u5317\u968A\uFF0C\u5C0D\u4E0A\u9AD8\u96C4\u968A\uFF01"], ["C", 0, "\u6B38\u660E\u5CF0\uFF0C\u4F60\u4ECA\u5929\u8072\u97F3\u7279\u5225\u597D\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u6211\u6709\u559D\u6787\u6777\u818F\u3002\u4F86\uFF0C\u5148\u804A\u804A\u4ECA\u5929\u9019\u5834\u7403\u3002"], ["D", 0, "\u53F0\u5317\u968A\u5916\u7DDA\u6E96\uFF0C\u7C43\u4E0B\u53C8\u6709\u4EBA\u8B77\u6846\u3002\u9AD8\u96C4\u968A\u901F\u5EA6\u5FEB\uFF0C\u4F4E\u4F4D\u4E5F\u80FD\u55AE\u6253\u3002"], ["C", 0, "\u6240\u4EE5\u8AB0\u5148\u628A\u5C0D\u65B9\u62C9\u9032\u81EA\u5DF1\u7684\u7BC0\u594F\uFF0C\u8AB0\u5C31\u8D0F\u4E00\u534A\u4E86\u3002"], ["D", 0, "\u96E3\u5F97\u4F60\u8B1B\u5F97\u9019\u9EBC\u6709\u9053\u7406\u3002"], ["C", 1, "\u4EC0\u9EBC\u53EB\u96E3\u5F97\uFF01"], ["A", 0, "\u54C8\u54C8\u54C8\uFF0C\u597D\uFF0C\u96D9\u65B9\u6E96\u5099\u8DF3\u7403\uFF01"]]], ["pq2a", "pq2", [["A", 0, "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u7B2C\u4E8C\u7BC0\u958B\u59CB\uFF01"], ["D", 0, "\u9019\u4E00\u7BC0\u8981\u770B\u677F\u51F3\uFF0C\u8AB0\u7684\u677F\u51F3\u6490\u5F97\u4F4F\uFF0C\u8AB0\u5C31\u6709\u6A5F\u6703\u62C9\u958B\u3002"], ["C", 0, "\u677F\u51F3\u7403\u54E1\u4E0A\u4F86\uFF0C\u901A\u5E38\u90FD\u5F88\u62DA\uFF0C\u6211\u6700\u611B\u770B\u9019\u4E00\u6BB5\u3002"]]], ["pq3a", "pq3", [["A", 0, "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u4E0B\u534A\u5834\u958B\u6253\uFF01"], ["C", 0, "\u4F11\u606F\u5BA4\u51FA\u4F86\u7B2C\u4E00\u7403\uFF0C\u8D85\u91CD\u8981\u7684\uFF0C\u6703\u6C7A\u5B9A\u6574\u500B\u6C23\u52E2\u3002"], ["D", 0, "\u6559\u7DF4\u4E2D\u5834\u4E00\u5B9A\u6709\u8ABF\u6574\uFF0C\u6211\u5011\u770B\u770B\u9632\u5B88\u6709\u6C92\u6709\u63DB\u3002"]]], ["pq4a", "pq4", [["A", 0, "\u6700\u5F8C\u4E00\u7BC0\u4E86\uFF01"], ["C", 0, "\u4F86\u4E86\u4F86\u4E86\uFF0C\u6211\u6700\u671F\u5F85\u7684\u5C31\u662F\u9019\u4E00\u7BC0\uFF01"], ["D", 0, "\u5F9E\u73FE\u5728\u958B\u59CB\uFF0C\u6BCF\u4E00\u6B21\u5931\u8AA4\u90FD\u6703\u5F88\u75DB\u3002"]]], ["g1", "live", [["D", 0, "\u4F60\u770B\u4ED6\u5011\u7684\u7AD9\u4F4D\uFF0C\u4E94\u500B\u4EBA\u90FD\u7AD9\u5F97\u5F88\u958B\u3002"], ["C", 0, "\u5C0D\uFF0C\u9019\u6A23\u4E2D\u9593\u6574\u500B\u662F\u7A7A\u7684\uFF0C\u8981\u5207\u5C31\u5F88\u597D\u5207\u3002"]]], ["g2", "live", [["D", 0, "\u9632\u5B88\u9019\u908A\u63DB\u5F97\u5F88\u5FEB\uFF0C\u4ED6\u5011\u6709\u5728\u8B1B\u8A71\u3002"], ["C", 0, "\u9632\u5B88\u4E00\u5B9A\u8981\u8B1B\u8A71\uFF0C\u4E0D\u8B1B\u8A71\u5C31\u7B49\u8457\u88AB\u7F75\u3002"], ["A", 0, "\u963F\u7FD4\u4EE5\u524D\u5E38\u5E38\u88AB\u7F75\u5594\uFF1F"], ["C", 1, "\u6211\u6BCF\u5929\u88AB\u7F75\u3002"]]], ["g3", "live", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u4EE5\u524D\u6253\u7403\uFF0C\u6700\u6015\u9047\u5230\u54EA\u4E00\u7A2E\u5C0D\u624B\uFF1F"], ["C", 0, "\u6700\u6015\u90A3\u7A2E\u4E0D\u8AAA\u8A71\uFF0C\u53C8\u4E00\u76F4\u6295\u9032\u7684\u3002"], ["D", 1, "\u54C8\u54C8\uFF0C\u90A3\u7A2E\u771F\u7684\u5F88\u7169\u3002"]]], ["g4", "live", [["A", 0, "\u96C5\u742A\uFF0C\u9019\u7A2E\u6642\u5019\uFF0C\u59B3\u6703\u53EB\u4EC0\u9EBC\u6230\u8853\uFF1F"], ["D", 0, "\u5148\u628A\u7403\u7D66\u6703\u8655\u7406\u7684\u4EBA\u3002\u7136\u5F8C\u5176\u4ED6\u4EBA\uFF0C\u62DC\u8A17\u4E0D\u8981\u7AD9\u8457\u770B\u3002"], ["C", 0, "\u5C0D\uFF01\u7AD9\u8457\u770B\u6700\u6158\u4E86\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u5728\u4F11\u606F\u3002"]]], ["g5", "live", [["C", 0, "\u9019\u500B\u7BC0\u594F\u597D\u5FEB\uFF0C\u6211\u5149\u770B\u5C31\u5598\u4E86\u3002"], ["D", 0, "\u4F60\u662F\u592A\u4E45\u6C92\u904B\u52D5\u4E86\u5427\u3002"], ["C", 1, "\u6B38\uFF0C\u4E0D\u8981\u6233\u7834\u5566\uFF01"]]], ["g6", "live", [["D", 0, "\u6CE8\u610F\u770B\u5E95\u89D2\uFF0C\u90A3\u908A\u7684\u9632\u5B88\u4E00\u76F4\u5F80\u4E2D\u9593\u8DD1\u3002"], ["C", 0, "\u6709\u6709\u6709\uFF0C\u6211\u4E5F\u770B\u5230\u4E86\uFF0C\u5C31\u770B\u7403\u50B3\u4E0D\u50B3\u5F97\u904E\u53BB\u3002"]]], ["g7", "live", [["D", 0, "\u6436\u7C43\u677F\uFF0C\u8981\u5148\u7528\u8EAB\u9AD4\u5361\u4F4F\uFF0C\u518D\u8DF3\u3002"], ["C", 0, "\u6211\u5011\u4EE5\u524D\u6559\u7DF4\u8AAA\uFF0C\u5148\u627E\u4EBA\uFF0C\u518D\u627E\u7403\u3002"], ["A", 0, "\u9019\u53E5\u8A71\uFF0C\u6253\u7403\u7684\u670B\u53CB\u53EF\u4EE5\u8A18\u4E0B\u4F86\u3002"]]], ["g8", "live", [["A", 0, "\u5169\u4F4D\u89BA\u5F97\uFF0C\u4ECA\u5929\u8AB0\u7684\u72C0\u614B\u6BD4\u8F03\u597D\uFF1F"], ["C", 0, "\u6211\u89BA\u5F97\u6BCF\u4E00\u500B\u90FD\u5F88\u6562\u6295\u3002"], ["D", 0, "\u6562\u6295\u662F\u4E00\u56DE\u4E8B\uFF0C\u6295\u5F97\u597D\u4E0D\u597D\uFF0C\u662F\u53E6\u5916\u4E00\u56DE\u4E8B\u3002"]]], ["g9", "live", [["C", 0, "\u73FE\u5834\u9019\u500B\u52A0\u6CB9\u8072\uFF0C\u771F\u7684\u6703\u8B93\u4EBA\u591A\u8DF3\u4E94\u516C\u5206\u3002"], ["D", 0, "\u6709\u79D1\u5B78\u6839\u64DA\u55CE\uFF1F"], ["C", 0, "\u6C92\u6709\uFF0C\u6211\u81EA\u5DF1\u8B1B\u7684\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["g10", "live", [["A", 0, "\u4ECA\u5929\u9019\u500B\u5C0D\u4F4D\u5F88\u6709\u610F\u601D\u3002"], ["D", 0, "\u5C0D\uFF0C\u5169\u500B\u4EBA\u5F9E\u7B2C\u4E00\u7403\u5C31\u4E00\u76F4\u9ECF\u5728\u4E00\u8D77\u3002"], ["C", 0, "\u9ECF\u5230\u6211\u90FD\u89BA\u5F97\uFF0C\u4ED6\u5011\u7B49\u4E00\u4E0B\u8981\u4E00\u8D77\u56DE\u5BB6\u4E86\u3002"]]], ["g11", "live", [["D", 0, "\u9019\u908A\u9632\u5B88\u6709\u4E00\u9EDE\u5F80\u4E2D\u9593\u6536\uFF0C\u7B49\u65BC\u5728\u8CED\u4ED6\u5916\u7DDA\u4E0D\u6E96\u3002"], ["C", 0, "\u55EF\uFF0C\u9019\u500B\u8CED\u6CE8\u6709\u9EDE\u5927\u5594\u3002"]]], ["g12", "live", [["C", 0, "\u4F60\u770B\u63A7\u7403\u7684\u4EBA\uFF0C\u773C\u775B\u4E00\u76F4\u5728\u770B\u5F31\u908A\uFF0C\u4ED6\u6709\u60F3\u6CD5\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u628A\u9632\u5B88\u9A19\u904E\u53BB\uFF0C\u518D\u50B3\u53E6\u5916\u4E00\u908A\u3002"]]], ["g13", "live", [["D", 0, "\u9663\u5730\u6230\uFF0C\u5C31\u662F\u6BD4\u8AB0\u6BD4\u8F03\u6709\u8010\u5FC3\u3002"], ["C", 0, "\u6211\u6BD4\u8F03\u6C92\u6709\u8010\u5FC3\uFF0C\u6211\u90FD\u76F4\u63A5\u5207\u3002"], ["D", 0, "\u6240\u4EE5\u4F60\u4EE5\u524D\u5931\u8AA4\u5F88\u591A\u5427\uFF1F"], ["C", 0, "\u9019\u984C\uFF0C\u6211\u53EF\u4EE5\u4E0D\u56DE\u7B54\u55CE\uFF1F"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["g14", "live", [["C", 0, "\u6B38\uFF0C\u6211\u554F\u4E00\u4E0B\uFF0C\u5982\u679C\u662F\u59B3\uFF0C\u73FE\u5728\u6703\u600E\u9EBC\u6253\uFF1F"], ["D", 0, "\u6211\u6703\u5148\u53EB\u4E00\u500B\u64CB\u62C6\uFF0C\u770B\u4ED6\u5011\u8981\u4E0D\u8981\u63DB\u9632\u3002"], ["C", 0, "\u63DB\u4E86\u5C31\u6253\u5927\u500B\u5B50\uFF0C\u4E0D\u63DB\u5C31\u76F4\u63A5\u6295\uFF0C\u5C0D\u4E0D\u5C0D\uFF1F"], ["D", 1, "\u5C0D\uFF0C\u4F60\u7D42\u65BC\u61C2\u4E86\u3002"]]], ["g15", "live", [["A", 0, "\u73FE\u5728\u770B\u8D77\u4F86\uFF0C\u5169\u908A\u90FD\u628A\u901F\u5EA6\u653E\u6162\u4E86\u3002"], ["D", 0, "\u653E\u6162\u4E0D\u662F\u58DE\u4E8B\uFF0C\u53EF\u4EE5\u628A\u6BCF\u4E00\u7403\u6253\u597D\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0D\u8981\u6025\uFF0C\u7C43\u6846\u53C8\u4E0D\u6703\u8DD1\u6389\u3002"]]], ["g16", "live", [["C", 0, "\u6211\u767C\u73FE\u5594\uFF0C\u4ED6\u5011\u53EA\u8981\u591A\u50B3\u4E00\u6B21\uFF0C\u5C31\u6703\u6709\u7A7A\u6A94\u3002"], ["D", 0, "\u5C0D\uFF0C\u7403\u8DD1\u5F97\u4E00\u5B9A\u6BD4\u4EBA\u5FEB\u3002"], ["A", 0, "\u7403\u8981\u52D5\uFF0C\u4EBA\u4E5F\u8981\u52D5\u3002"]]], ["ea1", "early", [["A", 0, "\u6BD4\u8CFD\u525B\u958B\u59CB\uFF0C\u5169\u908A\u90FD\u9084\u5728\u8A66\u63A2\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u770B\u5C0D\u65B9\u4ECA\u5929\u600E\u9EBC\u9632\u64CB\u62C6\u3002"], ["C", 0, "\u6211\u89BA\u5F97\u5148\u6295\u9032\u4E00\u7403\uFF0C\u6BD4\u8F03\u5BE6\u5728\u3002"]]], ["ea2", "early", [["C", 0, "\u525B\u958B\u8CFD\uFF0C\u624B\u90FD\u9084\u662F\u51B7\u7684\uFF0C\u5148\u5207\u9032\u53BB\u62FF\u5206\u6BD4\u8F03\u7A69\u3002"], ["D", 0, "\u5C0D\uFF0C\u5148\u78B0\u5230\u7403\uFF0C\u5148\u78B0\u5230\u7C43\u6846\uFF0C\u624B\u611F\u624D\u6703\u4F86\u3002"]]], ["cl1", "close", [["A", 0, "\u9019\u500B\u6BD4\u5206\uFF0C\u771F\u7684\u662F\u4E00\u7403\u90FD\u4E0D\u80FD\u653E\u3002"], ["C", 0, "\u6211\u624B\u5FC3\u90FD\u6D41\u6C57\u4E86\u3002"], ["D", 0, "\u73FE\u5728\u8AB0\u5148\u6025\uFF0C\u8AB0\u5C31\u5148\u8F38\u3002"]]], ["cl2", "close", [["D", 0, "\u6BD4\u5206\u9019\u9EBC\u8FD1\uFF0C\u7F70\u7403\u5C31\u6703\u5F88\u91CD\u8981\u3002"], ["C", 0, "\u5C0D\uFF0C\u5E73\u5E38\u4E00\u76F4\u7DF4\u7F70\u7403\uFF0C\u5C31\u662F\u70BA\u4E86\u9019\u7A2E\u6642\u5019\u3002"]]], ["cl3", "close", [["C", 0, "\u660E\u5CF0\uFF0C\u4F60\u73FE\u5728\u5FC3\u8DF3\u591A\u5C11\uFF1F"], ["A", 0, "\u6211\u4E0D\u6562\u770B\u624B\u9336\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ld1", "lead", [["A", 0, "\u5206\u5DEE\u5DF2\u7D93\u62C9\u958B\u4E86\u3002"], ["D", 0, "\u843D\u5F8C\u7684\u9019\u4E00\u908A\uFF0C\u4E0D\u7528\u60F3\u4E00\u6B21\u8FFD\u56DE\u4F86\uFF0C\u5148\u5B88\u4F4F\u4E00\u7403\u3002"], ["C", 0, "\u5C0D\uFF0C\u5148\u5B88\uFF0C\u518D\u6253\u5FEB\u653B\uFF0C\u4E00\u6CE2\u5C31\u56DE\u4F86\u4E86\u3002"]]], ["ld2", "lead", [["C", 0, "\u843D\u5F8C\u7684\u6642\u5019\uFF0C\u677F\u51F3\u4E00\u5B9A\u8981\u51FA\u8072\u97F3\u3002"], ["D", 0, "\u5C0D\uFF0C\u6C23\u52E2\u771F\u7684\u6703\u50B3\u67D3\u3002"]]], ["la1", "late", [["D", 0, "\u6253\u5230\u73FE\u5728\uFF0C\u5927\u5BB6\u7684\u8173\u6B65\u90FD\u8B8A\u91CD\u4E86\u3002"], ["C", 0, "\u9019\u6642\u5019\u6295\u7C43\u5F88\u5BB9\u6613\u77ED\uFF0C\u529B\u91CF\u8981\u5F9E\u817F\u4E0A\u4F86\u3002"], ["A", 0, "\u6240\u4EE5\u8AAA\uFF0C\u9AD4\u80FD\u4E5F\u662F\u6280\u8853\u3002"]]], ["la2", "late", [["A", 0, "\u5169\u4F4D\uFF0C\u6700\u5F8C\u9019\u6BB5\u6642\u9593\uFF0C\u7403\u8981\u7D66\u8AB0\uFF1F"], ["C", 0, "\u7D66\u6700\u60F3\u8D0F\u7684\u90A3\u4E00\u500B\uFF01"], ["D", 0, "\u7D66\u5C0D\u9762\u9632\u5B88\u6700\u5F31\u7684\u90A3\u4E00\u908A\u6253\u3002"], ["C", 1, "\u54C7\uFF0C\u597D\u73FE\u5BE6\u5594\u3002"]]], ["ru1", "run", [["C", 0, "\u6574\u500B\u6C23\u52E2\u90FD\u8D77\u4F86\u4E86\uFF01"], ["D", 0, "\u5C0D\u624B\u9019\u6642\u5019\u61C9\u8A72\u53EB\u66AB\u505C\uFF0C\u628A\u7BC0\u594F\u5207\u65B7\u3002"]]], ["ru2", "run", [["A", 0, "\u9019\u4E00\u6CE2\u6253\u5F97\u975E\u5E38\u6D41\u66A2\u3002"], ["D", 0, "\u90FD\u662F\u5F9E\u9632\u5B88\u958B\u59CB\u7684\uFF0C\u5148\u5B88\u4E0B\u4F86\uFF0C\u624D\u6709\u9019\u4E00\u6CE2\u3002"], ["C", 0, "\u5C0D\uFF0C\u9632\u5B88\u505A\u5F97\u597D\uFF0C\u9032\u653B\u5C31\u6703\u8B8A\u7C21\u55AE\u3002"]]], ["co1", "cold", [["C", 0, "\u6700\u8FD1\u5E7E\u7403\u90FD\u6C92\u9032\uFF0C\u7C43\u6846\u597D\u50CF\u84CB\u8457\u84CB\u5B50\u4E00\u6A23\u3002"], ["D", 0, "\u4E0D\u662F\u7C43\u6846\u7684\u554F\u984C\uFF0C\u662F\u51FA\u624B\u592A\u6025\u3002"]]], ["co2", "cold", [["D", 0, "\u6295\u4E0D\u9032\u7684\u6642\u5019\uFF0C\u5C31\u5F80\u88E1\u9762\u6253\uFF0C\u53BB\u8981\u7F70\u7403\u3002"], ["C", 0, "\u5C0D\uFF0C\u770B\u5230\u7403\u9032\u7DB2\u5B50\u4E00\u6B21\uFF0C\u611F\u89BA\u5C31\u56DE\u4F86\u4E86\u3002"]]], ["pn1", "pnr", [["D", 0, "\u4F60\u770B\uFF0C\u4ED6\u5148\u8209\u62F3\u982D\uFF0C\u5C31\u662F\u8981\u904E\u4F86\u5E6B\u4ED6\u64CB\u3002"], ["C", 0, "\u5C0D\uFF0C\u64CB\u5B8C\u99AC\u4E0A\u5F80\u7C43\u4E0B\u8DD1\uFF0C\u9632\u5B88\u53EA\u80FD\u9867\u4E00\u500B\u3002"]]], ["pn2", "pnr", [["C", 0, "\u9019\u500B\u63A9\u8B77\u7AD9\u5F97\u597D\u624E\u5BE6\uFF0C\u597D\u50CF\u649E\u5230\u4E00\u9762\u7246\u3002"], ["D", 1, "\u5C0D\uFF0C\u8173\u7AD9\u958B\uFF0C\u624B\u6536\u597D\uFF0C\u9019\u6A23\u5C31\u4E0D\u6703\u72AF\u898F\u3002"]]], ["pn3", "pnr", [["D", 0, "\u64CB\u62C6\u6700\u6015\u5169\u500B\u4EBA\u60F3\u7684\u4E0D\u4E00\u6A23\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u5C31\u5E38\u5E38\u9019\u6A23\uFF0C\u6211\u4EE5\u70BA\u4ED6\u8981\u5207\uFF0C\u7D50\u679C\u4ED6\u8981\u6295\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u9ED8\u5951\u5F88\u91CD\u8981\u3002"]]], ["po1", "post", [["C", 0, "\u80CC\u6846\u55AE\u6253\uFF0C\u73FE\u5728\u5F88\u5C11\u770B\u5230\u4E86\u3002"], ["D", 0, "\u4F4D\u7F6E\u8981\u5F97\u5920\u6DF1\uFF0C\u8F49\u8EAB\u5C31\u662F\u5169\u5206\u3002"]]], ["po2", "post", [["D", 0, "\u4ED6\u5728\u7528\u80CC\u611F\u89BA\u9632\u5B88\u7684\u91CD\u5FC3\u3002"], ["C", 0, "\u5C0D\uFF0C\u4F60\u5F80\u5DE6\u908A\u9760\uFF0C\u4ED6\u5C31\u8F49\u53F3\u908A\u3002"]]], ["zo1", "zone", [["A", 0, "\u4ED6\u5011\u6539\u5B88\u5340\u57DF\u4E86\u3002"], ["D", 0, "\u6253\u5340\u57DF\uFF0C\u7403\u8981\u5148\u50B3\u5230\u4E2D\u9593\uFF0C\u9632\u5B88\u624D\u6703\u7E2E\u3002"], ["C", 0, "\u7136\u5F8C\u5916\u9762\u5C31\u7A7A\u4E86\uFF0C\u6295\u5C31\u5C0D\u4E86\uFF01"]]], ["a3a", "a3", [["C", 0, "\u54C7\uFF0C\u9019\u500B\u51FA\u624B\u4E5F\u592A\u4E7E\u6DE8\u4E86\u5427\uFF01"], ["D", 0, "\u4ED6\u63A5\u7403\u4E4B\u524D\uFF0C\u8173\u5C31\u5DF2\u7D93\u7AD9\u597D\u4E86\u3002"]]], ["a3b", "a3", [["D", 0, "\u9632\u5B88\u6162\u4E86\u534A\u6B65\u3002"], ["C", 0, "\u5C0D\u5C04\u624B\u4F86\u8AAA\uFF0C\u534A\u6B65\u5C31\u662F\u4E00\u689D\u9AD8\u901F\u516C\u8DEF\u8036\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u9019\u500B\u6BD4\u55BB\u5F88\u597D\u3002"]]], ["a3c", "a3", [["C", 0, "\u6211\u8DDF\u4F60\u8B1B\uFF0C\u4ED6\u4E00\u51FA\u624B\uFF0C\u6211\u5C31\u77E5\u9053\u6703\u9032\u3002"], ["D", 0, "\u4F60\u6BCF\u4E00\u7403\u90FD\u9019\u6A23\u8AAA\u3002"], ["C", 1, "\u90A3\u662F\u56E0\u70BA\u6BCF\u4E00\u7403\u90FD\u9032\u554A\uFF01"]]], ["a3d", "a3", [["C", 0, "\u64CB\u4E0D\u4F4F\uFF0C\u771F\u7684\u64CB\u4E0D\u4F4F\uFF01"], ["D", 0, "\u9632\u5B88\u8981\u5F80\u5916\u63A8\u4E00\u6B65\u4E86\uFF0C\u4E0D\u7136\u6703\u4E00\u76F4\u9032\u3002"]]], ["ama", "amid", [["D", 0, "\u9019\u7A2E\u4E2D\u8DDD\u96E2\uFF0C\u73FE\u5728\u5F88\u5C11\u4EBA\u9858\u610F\u6295\u4E86\u3002"], ["C", 0, "\u53EF\u662F\u6700\u5F8C\u95DC\u982D\uFF0C\u5C31\u662F\u9760\u9019\u4E00\u62DB\u554A\u3002"]]], ["amb", "amid", [["C", 0, "\u6F02\u4EAE\uFF0C\u8EAB\u9AD4\u5F88\u5E73\u8861\u3002"], ["D", 0, "\u6025\u505C\u505C\u5F97\u4F4F\uFF0C\u51FA\u624B\u624D\u6703\u7A69\u3002"]]], ["ala", "alay", [["D", 0, "\u7B2C\u4E00\u6B65\u5C31\u904E\u4E86\uFF0C\u5F8C\u9762\u88DC\u9632\u53C8\u6162\u4E86\u3002"], ["C", 0, "\u7981\u5340\u5927\u9580\u6253\u958B\uFF0C\u6B61\u8FCE\u5149\u81E8\uFF01"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["alb", "alay", [["C", 0, "\u4ED6\u90A3\u500B\u8173\u6B65\uFF0C\u6211\u770B\u6162\u52D5\u4F5C\u90FD\u4E0D\u4E00\u5B9A\u5B78\u5F97\u6703\u3002"], ["D", 0, "\u91CD\u9EDE\u662F\u6700\u5F8C\u653E\u7403\u90A3\u4E00\u4E0B\uFF0C\u624B\u5F88\u8EDF\u3002"]]], ["alc", "alay", [["D", 0, "\u4ED6\u5148\u770B\u4E86\u4E00\u773C\u88DC\u9632\u7684\u4EBA\uFF0C\u624D\u6C7A\u5B9A\u600E\u9EBC\u653E\u3002"], ["C", 0, "\u5728\u90A3\u9EBC\u5FEB\u7684\u901F\u5EA6\uFF0C\u9084\u6709\u6642\u9593\u770B\uFF0C\u771F\u7684\u53B2\u5BB3\u3002"]]], ["aca", "aclu", [["C", 0, "\u4ED6\u5728\u7A7A\u4E2D\u9084\u6709\u6642\u9593\u63DB\u52D5\u4F5C\u8036\uFF01"], ["D", 0, "\u5148\u8B93\u9632\u5B88\u7684\u4EBA\u8DF3\u904E\u53BB\uFF0C\u518D\u6162\u6162\u653E\u9032\u53BB\u3002"], ["C", 0, "\u6211\u5728\u7A7A\u4E2D\uFF0C\u53EA\u6709\u6642\u9593\u60F3\u7B49\u4E00\u4E0B\u600E\u9EBC\u843D\u5730\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ada", "adunk", [["C", 0, "\u6211\u7684\u5929\uFF0C\u7C43\u6846\u9084\u597D\u55CE\uFF1F"], ["D", 0, "\u7C43\u6846\u6C92\u4E8B\uFF0C\u9632\u5B88\u7684\u4EBA\u6BD4\u8F03\u6709\u4E8B\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["adb", "adunk", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u4EE5\u524D\u704C\u904E\u7C43\u55CE\uFF1F"], ["C", 0, "\u6709\u554A\uFF0C\u5728\u5922\u88E1\u3002"], ["D", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["adc", "adunk", [["D", 0, "\u6C92\u6709\u4EBA\u7AD9\u51FA\u4F86\u64CB\u4ED6\u3002"], ["C", 0, "\u8AB0\u6562\u554A\uFF01\u8981\u662F\u6211\uFF0C\u6211\u4E5F\u8B93\u958B\uFF01"]]], ["aoa", "aoop", [["D", 0, "\u9019\u500B\u50B3\u7403\u7684\u6642\u9593\u9EDE\uFF0C\u5B8C\u7F8E\u3002"], ["C", 0, "\u50B3\u7684\u4EBA\u8981\u76F8\u4FE1\u4ED6\uFF0C\u8DF3\u7684\u4EBA\u8981\u76F8\u4FE1\u7403\u6703\u4F86\u3002"]]], ["aka", "ablk", [["C", 0, "\u76F4\u63A5\u8ACB\u4ED6\u56DE\u5BB6\uFF01"], ["D", 0, "\u4ED6\u7B49\u5230\u7403\u5FEB\u96E2\u624B\u624D\u8DF3\uFF0C\u6240\u4EE5\u5F88\u4E7E\u6DE8\u3002"]]], ["akb", "ablk", [["D", 0, "\u51FA\u624B\u7684\u4EBA\uFF0C\u6C92\u6709\u770B\u5230\u5F8C\u9762\u6709\u4EBA\u8FFD\u4E0A\u4F86\u3002"], ["C", 0, "\u770B\u5230\u4E5F\u4F86\u4E0D\u53CA\u4E86\u5566\uFF01"]]], ["asa", "astl", [["D", 0, "\u4ED6\u65E9\u5C31\u5728\u7B49\u9019\u9846\u7403\u4E86\u3002"], ["C", 0, "\u4ED6\u4E00\u76F4\u76EF\u8457\u50B3\u7403\u7684\u4EBA\uFF0C\u5C0D\u4E0D\u5C0D\uFF1F"], ["D", 1, "\u5C0D\uFF0C\u4ED6\u5728\u8B80\u4ED6\u7684\u773C\u775B\u3002"]]], ["asb", "astl", [["C", 0, "\u624B\u597D\u5FEB\uFF01\u6211\u9023\u770B\u90FD\u6C92\u770B\u6E05\u695A\uFF01"], ["A", 0, "\u9019\u7403\u4F86\u5F97\u6B63\u662F\u6642\u5019\u3002"]]], ["ata", "ato", [["C", 0, "\u54CE\u5440\uFF0C\u9019\u7403\u592A\u96A8\u4FBF\u4E86\u3002"], ["D", 0, "\u50B3\u7403\u4E4B\u524D\uFF0C\u8981\u5148\u770B\u9632\u5B88\u7684\u624B\u5728\u54EA\u88E1\u3002"]]], ["axa", "amiss", [["C", 0, "\u5DEE\u4E00\u9EDE\u9EDE\uFF0C\u77ED\u4E86\u3002"], ["D", 0, "\u817F\u6C92\u6709\u7528\u5230\u529B\u3002"]]], ["axb", "amiss", [["C", 0, "\u554A\uFF0C\u9019\u7403\u597D\u53EF\u60DC\u3002"], ["D", 0, "\u9078\u64C7\u5176\u5BE6\u662F\u5C0D\u7684\uFF0C\u53EA\u662F\u6C92\u9032\u3002"], ["C", 0, "\u5C0D\uFF0C\u4E0B\u6B21\u4E00\u6A23\u8981\u6295\u3002"]]], ["ara", "aoreb", [["D", 0, "\u6C92\u6709\u4EBA\u5361\u4F4D\uFF0C\u5F8C\u9762\u76F4\u63A5\u885D\u9032\u4F86\u6436\u3002"], ["C", 0, "\u9019\u7A2E\u7C43\u677F\uFF0C\u5C31\u662F\u6BD4\u8AB0\u6BD4\u8F03\u60F3\u8981\u3002"]]], ["aaa", "aank", [["C", 0, "\u54CE\u5537\uFF01\u4ED6\u978B\u5E36\u662F\u4E0D\u662F\u6389\u4E86\uFF01"], ["D", 0, "\u4E0D\u662F\u978B\u5E36\uFF0C\u662F\u8173\u8E1D\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\u54C8\uFF01"]]], ["ana", "aand1", [["C", 0, "\u6253\u9032\u53C8\u52A0\u7F70\uFF0C\u4F60\u770B\u4ED6\u591A\u786C\uFF01"], ["D", 0, "\u88AB\u649E\u5230\u9084\u80FD\u628A\u7403\u653E\u9032\u53BB\uFF0C\u6838\u5FC3\u771F\u7684\u5F88\u5F37\u3002"]]], ["afa", "afoul", [["C", 0, "\u4ED6\u6709\u78B0\u5230\u55CE\uFF1F\u6211\u89BA\u5F97\u9084\u597D\u8036\u3002"], ["D", 0, "\u6709\uFF0C\u624B\u90A3\u908A\u6709\u78B0\u5230\u3002"], ["A", 0, "\u88C1\u5224\u770B\u5F97\u5F88\u6E05\u695A\u3002"]]], ["afb", "afoul", [["D", 0, "\u9019\u500B\u72AF\u898F\u6709\u9EDE\u53EF\u60DC\u3002"], ["C", 0, "\u6025\u4E86\u5566\uFF0C\u4E00\u5B9A\u662F\u6025\u4E86\u3002"]]], ["afc", "afoul", [["A", 0, "\u6559\u7DF4\u5728\u5834\u908A\uFF0C\u6709\u4E00\u9EDE\u610F\u898B\u3002"], ["C", 0, "\u6559\u7DF4\u54EA\u4E00\u6B21\u6C92\u6709\u610F\u898B\uFF1F"], ["D", 1, "\u54C8\u54C8\uFF0C\u7576\u6559\u7DF4\u90FD\u9019\u6A23\u3002"]]], ["afd", "af5", [["D", 0, "\u4ED6\u72AF\u898F\u6709\u9EDE\u591A\u4E86\uFF0C\u518D\u4F86\u771F\u7684\u8981\u5C0F\u5FC3\u3002"], ["C", 0, "\u6559\u7DF4\u61C9\u8A72\u6703\u5148\u628A\u4ED6\u63DB\u4E0B\u4F86\u3002"]]], ["fta", "ft", [["C", 0, "\u9019\u6642\u5019\uFF0C\u5168\u5834\u90FD\u5728\u5435\u4ED6\u3002"], ["D", 0, "\u6240\u4EE5\u7F70\u7403\u7DF4\u7684\u4E0D\u662F\u624B\u611F\uFF0C\u662F\u5FC3\u81DF\u3002"]]], ["ftb", "ft", [["C", 0, "\u6BCF\u500B\u4EBA\u7F70\u7403\uFF0C\u90FD\u6709\u81EA\u5DF1\u7684\u7FD2\u6163\uFF0C\u4F60\u770B\u4ED6\u8981\u5148\u62CD\u5E7E\u4E0B\u3002"], ["D", 0, "\u5C0D\uFF0C\u56FA\u5B9A\u7684\u52D5\u4F5C\uFF0C\u53EF\u4EE5\u8B93\u81EA\u5DF1\u51B7\u975C\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u90FD\u6703\u6478\u4E00\u4E0B\u8932\u5B50\u3002"], ["A", 0, "\u70BA\u4EC0\u9EBC\uFF1F"], ["C", 1, "\u56E0\u70BA\u624B\u6C57\u5F88\u591A\u554A\uFF01"]]], ["ftc", "ft", [["A", 0, "\u96C5\u742A\uFF0C\u7F70\u7403\u59B3\u6E96\u4E0D\u6E96\uFF1F"], ["D", 0, "\u6BD4\u963F\u7FD4\u6E96\u3002"], ["C", 0, "\u6B38\uFF0C\u9019\u662F\u4E8B\u5BE6\uFF0C\u6211\u4E0D\u53CD\u99C1\u3002"]]], ["ftd", "ft", [["D", 0, "\u7F70\u7403\u4E0D\u82B1\u6642\u9593\uFF0C\u9019\u7A2E\u5206\u6578\u6700\u5212\u7B97\u3002"], ["C", 0, "\u5C0D\uFF0C\u514D\u8CBB\u7684\uFF0C\u4E00\u5B9A\u8981\u62FF\u3002"]]], ["fte", "ftmiss", [["C", 0, "\u554A\uFF0C\u5F48\u51FA\u4F86\u4E86\u3002"], ["D", 0, "\u819D\u84CB\u6C92\u6709\u5F4E\u4E0B\u53BB\uFF0C\u529B\u91CF\u4E0D\u5920\u3002"]]], ["dea", "dead", [["C", 0, "\u6B38\uFF0C\u525B\u525B\u5409\u7965\u7269\u5728\u5834\u908A\u8DF3\u821E\uFF0C\u4F60\u5011\u6709\u770B\u5230\u55CE\uFF1F"], ["A", 0, "\u4ECA\u5929\u5834\u908A\u4E5F\u5F88\u7CBE\u5F69\u3002"], ["D", 0, "\u963F\u7FD4\uFF0C\u8ACB\u4F60\u5C08\u5FC3\u770B\u7403\u3002"]]], ["deb", "dead", [["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u525B\u525B\u662F\u4E0D\u662F\u5728\u5403\u6771\u897F\uFF1F"], ["C", 0, "\u6211\u5C31\u5403\u4E86\u5169\u4EFD\u71B1\u72D7\u800C\u5DF2\u554A\u3002"], ["D", 0, "\u96E3\u602A\u4F60\u8B1B\u8A71\u6709\u6D0B\u8525\u5473\u3002"], ["C", 1, "\u54EA\u6709\uFF01"]]], ["dec", "dead", [["D", 0, "\u4F60\u770B\uFF0C\u4ED6\u5011\u8D81\u73FE\u5728\u5728\u55AC\u9632\u5B88\u7684\u4F4D\u7F6E\u3002"], ["C", 0, "\u5C0D\uFF0C\u9019\u5E7E\u79D2\u9418\u5F88\u91CD\u8981\uFF0C\u8981\u628A\u8A71\u8B1B\u6E05\u695A\u3002"]]], ["ded", "dead", [["A", 0, "\u4F60\u5011\u770B\uFF0C\u677F\u51F3\u4E0A\u7684\u7403\u54E1\uFF0C\u6BD4\u5834\u4E0A\u7684\u9084\u7DCA\u5F35\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u5750\u677F\u51F3\uFF0C\u558A\u5F97\u6BD4\u8AB0\u90FD\u5927\u8072\u3002"], ["D", 0, "\u56E0\u70BA\u4F60\u90FD\u5750\u677F\u51F3\u554A\u3002"], ["C", 1, "\u5582\uFF01"]]], ["toa", "to", [["A", 0, "\u8D81\u66AB\u505C\uFF0C\u6211\u5011\u804A\u4E00\u4E0B\u3002\u525B\u525B\u9019\u4E00\u6BB5\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], ["D", 0, "\u9632\u5B88\u6709\u628A\u5C0D\u624B\u903C\u5230\u908A\u7DDA\u53BB\uFF0C\u9019\u500B\u505A\u5F97\u5F88\u597D\u3002"], ["C", 0, "\u53EF\u662F\u9032\u653B\uFF0C\u7403\u8981\u52D5\uFF0C\u4EBA\u4E5F\u8981\u52D5\u554A\u3002"], ["D", 0, "\u5C0D\uFF0C\u7403\u505C\u5728\u4E00\u500B\u4EBA\u624B\u4E0A\uFF0C\u5C31\u5F88\u597D\u5B88\u3002"], ["A", 0, "\u597D\uFF0C\u66AB\u505C\u56DE\u4F86\uFF0C\u6211\u5011\u5C31\u770B\u7403\u6703\u4E0D\u6703\u52D5\u8D77\u4F86\u3002"]]], ["tob", "to", [["A", 0, "\u6559\u7DF4\u62FF\u51FA\u6230\u8853\u677F\u4E86\u3002"], ["C", 0, "\u6709\u7684\u6559\u7DF4\uFF0C\u756B\u6230\u8853\u756B\u5F97\u50CF\u85DD\u8853\u54C1\u4E00\u6A23\u3002"], ["D", 0, "\u91CD\u9EDE\u4E0D\u662F\u6F02\u4E0D\u6F02\u4EAE\uFF0C\u662F\u7403\u54E1\u770B\u4E0D\u770B\u5F97\u61C2\u3002"], ["C", 0, "\u6211\u4EE5\u524D\u90FD\u4E00\u76F4\u9EDE\u982D\uFF0C\u5176\u5BE6\u6839\u672C\u6C92\u807D\u61C2\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF0C\u96E3\u602A\u4F60\u5E38\u5E38\u8DD1\u932F\u4F4D\u7F6E\uFF01"]]], ["toc", "to", [["D", 0, "\u66AB\u505C\u56DE\u4F86\u7B2C\u4E00\u7403\uFF0C\u4E00\u5B9A\u662F\u8A2D\u8A08\u597D\u7684\u6230\u8853\u3002"], ["A", 0, "\u90A3\u59B3\u731C\uFF0C\u6703\u7D66\u8AB0\u6253\uFF1F"], ["D", 0, "\u5148\u505A\u4E00\u500B\u5047\u7684\u64CB\u62C6\uFF0C\u518D\u7D66\u5E95\u89D2\u5C04\u624B\u3002"], ["C", 0, "\u6211\u731C\uFF0C\u76F4\u63A5\u55AE\u6253\uFF01"], ["A", 0, "\u597D\uFF0C\u7B49\u4E00\u4E0B\u770B\u8AB0\u731C\u5C0D\u3002"]]], ["tod", "toclose", [["A", 0, "\u6BD4\u5206\u9019\u9EBC\u63A5\u8FD1\uFF0C\u9019\u500B\u66AB\u505C\u975E\u5E38\u95DC\u9375\u3002"], ["D", 0, "\u73FE\u5728\u6559\u7DF4\u8981\u8B1B\u7684\uFF0C\u4E0D\u662F\u6230\u8853\uFF0C\u662F\u51B7\u975C\u3002"], ["C", 0, "\u5C0D\uFF0C\u5927\u5BB6\u90FD\u77E5\u9053\u600E\u9EBC\u6253\uFF0C\u6015\u7684\u662F\u624B\u6703\u6296\u3002"]]], ["toe", "tolead", [["C", 0, "\u9019\u500B\u66AB\u505C\uFF0C\u518D\u4E0D\u53EB\u5C31\u4F86\u4E0D\u53CA\u4E86\u3002"], ["D", 0, "\u8981\u5148\u628A\u5C0D\u4F4D\u63DB\u6389\uFF0C\u4E0D\u80FD\u4E00\u76F4\u88AB\u540C\u4E00\u500B\u4EBA\u6253\u3002"], ["A", 0, "\u6211\u5011\u770B\u770B\u8ABF\u6574\u4E4B\u5F8C\uFF0C\u6703\u4E0D\u6703\u6709\u6548\u679C\u3002"]]], ["q1a", "q1", [["A", 0, "\u7B2C\u4E00\u7BC0\u6253\u5B8C\u4E86\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], ["D", 0, "\u7BC0\u594F\u6BD4\u6211\u60F3\u50CF\u4E2D\u5FEB\uFF0C\u5169\u908A\u90FD\u4E0D\u60F3\u6253\u6162\u7684\u3002"], ["C", 0, "\u6211\u559C\u6B61\uFF01\u9019\u7A2E\u7403\u770B\u8D77\u4F86\u624D\u904E\u766E\uFF01"], ["A", 0, "\u7B2C\u4E8C\u7BC0\uFF0C\u677F\u51F3\u7403\u54E1\u6703\u958B\u59CB\u4E0A\u5834\u3002"], ["D", 0, "\u5C0D\uFF0C\u677F\u51F3\u7684\u6DF1\u5EA6\uFF0C\u5C31\u662F\u7B2C\u4E8C\u7BC0\u7684\u52DD\u8CA0\u3002"]]], ["q1b", "q1", [["A", 0, "\u4F86\uFF0C\u7B2C\u4E00\u7BC0\uFF0C\u5148\u8ACB\u963F\u7FD4\u6253\u500B\u5206\u6578\u3002"], ["C", 0, "\u6211\u7D66\u4E00\u767E\u5206\uFF01"], ["D", 0, "\u4F60\u6BCF\u6B21\u90FD\u7D66\u4E00\u767E\u5206\u3002"], ["C", 1, "\u56E0\u70BA\u4ED6\u5011\u771F\u7684\u5F88\u62DA\u561B\u3002"], ["D", 0, "\u6211\u6703\u7D66\u516B\u5341\u5206\uFF0C\u9632\u5B88\u7684\u6E9D\u901A\u9084\u53EF\u4EE5\u66F4\u597D\u3002"]]], ["haa", "half", [["A", 0, "\u4E0A\u534A\u5834\u7D50\u675F\uFF0C\u6211\u5011\u5728\u8F49\u64AD\u53F0\u8DDF\u5927\u5BB6\u804A\u4E00\u4E0B\u3002"], ["C", 0, "\u5148\u8AAA\u5594\uFF0C\u6211\u4E0A\u534A\u5834\u558A\u5230\u6709\u9EDE\u6C99\u555E\u3002"], ["D", 0, "\u4F60\u558A\u5F97\u6BD4\u4E3B\u64AD\u9084\u5927\u8072\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u6C92\u95DC\u4FC2\uFF0C\u6709\u71B1\u60C5\u6700\u91CD\u8981\u3002\u90A3\u4E0B\u534A\u5834\u8981\u6CE8\u610F\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u7C43\u677F\uFF0C\u9084\u6709\u72AF\u898F\u3002\u72AF\u898F\u4E00\u591A\uFF0C\u9632\u5B88\u5C31\u4E0D\u6562\u4F38\u624B\u4E86\u3002"], ["C", 0, "\u9084\u6709\u9AD4\u529B\uFF01\u4E0B\u534A\u5834\u8173\u6703\u8B8A\u91CD\uFF0C\u6295\u7C43\u5C31\u5BB9\u6613\u77ED\u3002"], ["A", 0, "\u597D\uFF0C\u4F11\u606F\u4E00\u4E0B\uFF0C\u4E0B\u534A\u5834\u99AC\u4E0A\u56DE\u4F86\uFF01"]]], ["hab", "half", [["A", 0, "\u534A\u5834\u6642\u9593\uFF0C\u5148\u8ACB\u5169\u4F4D\u9078\u4E00\u500B\u6700\u7CBE\u5F69\u7684\u756B\u9762\u3002"], ["C", 0, "\u6211\u9078\u5168\u5834\u4E00\u8D77\u558A\u9632\u5B88\u90A3\u4E00\u6BB5\uFF0C\u6211\u8D77\u96DE\u76AE\u7599\u7629\uFF01"], ["D", 0, "\u6211\u9078\u9632\u5B88\u7684\u8F2A\u8F49\u3002"], ["C", 1, "\u54EA\u6709\u4EBA\u9078\u9019\u500B\u7684\u5566\uFF01"], ["D", 0, "\u5C31\u662F\u6709\uFF0C\u90A3\u624D\u662F\u8D0F\u7403\u7684\u95DC\u9375\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u5169\u4F4D\u770B\u7403\u7684\u89D2\u5EA6\uFF0C\u771F\u7684\u5F88\u4E0D\u4E00\u6A23\u3002"]]], ["q3a", "q3", [["A", 0, "\u7B2C\u4E09\u7BC0\u7D50\u675F\uFF0C\u53EA\u5269\u6700\u5F8C\u4E00\u7BC0\u4E86\u3002"], ["C", 0, "\u6211\u73FE\u5728\u5B8C\u5168\u5750\u4E0D\u4F4F\uFF01"], ["D", 0, "\u7B2C\u56DB\u7BC0\uFF0C\u5148\u770B\u8AB0\u7F70\u7403\u7A69\uFF0C\u518D\u770B\u8AB0\u5931\u8AA4\u5C11\u3002"], ["A", 0, "\u963F\u7FD4\uFF0C\u4F60\u731C\u8AB0\u6703\u8D0F\uFF1F"], ["C", 0, "\u6211\u4E0D\u6562\u8B1B\uFF0C\u6211\u6BCF\u6B21\u8B1B\u90FD\u731C\u932F\u3002"], ["D", 0, "\u90A3\u4F60\u8B1B\u5C0D\u624B\uFF0C\u5E6B\u5FD9\u4E00\u4E0B\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["ota", "ot", [["A", 0, "\u8981\u6253\u5EF6\u9577\u8CFD\u4E86\uFF01"], ["C", 0, "\u6211\u7684\u5FC3\u81DF\uFF01"], ["D", 0, "\u73FE\u5728\u62DA\u7684\u662F\u9AD4\u529B\uFF0C\u9084\u6709\u8AB0\u6562\u6295\u90A3\u4E00\u7403\u3002"]]], ["rda", "rdunk", [["A", 0, "\u4F86\uFF0C\u6211\u5011\u518D\u770B\u4E00\u6B21\u6162\u52D5\u4F5C\u3002"], ["C", 0, "\u4F60\u770B\u9019\u500B\u8D77\u8DF3\uFF0C\u6574\u500B\u4EBA\u98DB\u8D77\u4F86\u8036\uFF01"], ["D", 0, "\u4ED6\u8D77\u8DF3\u4E4B\u524D\u5C31\u770B\u597D\u7C43\u6846\u4E86\uFF0C\u52D5\u4F5C\u5F88\u5B8C\u6574\u3002"]]], ["rdb", "rdunk", [["A", 0, "\u91CD\u64AD\u4F86\u4E86\u3002"], ["C", 0, "\u54C7\uFF0C\u6162\u52D5\u4F5C\u770B\u66F4\u8A87\u5F35\uFF01"], ["D", 0, "\u65C1\u908A\u90A3\u500B\u9632\u5B88\u7684\u4EBA\uFF0C\u5DF2\u7D93\u653E\u68C4\u4E86\u3002"], ["C", 1, "\u54C8\u54C8\u54C8\uFF0C\u4ED6\u5F88\u8070\u660E\u3002"]]], ["r3a", "r3", [["A", 0, "\u518D\u770B\u4E00\u6B21\u9019\u500B\u4E09\u5206\u7403\u3002"], ["D", 0, "\u51FA\u624B\u9EDE\u5F88\u9AD8\uFF0C\u5C01\u963B\u6839\u672C\u78B0\u4E0D\u5230\u3002"], ["C", 0, "\u7A7A\u5FC3\u8036\uFF0C\u9023\u7C43\u6846\u90FD\u6C92\u78B0\u5230\uFF01"]]], ["rba", "rblk", [["A", 0, "\u9019\u4E00\u8A18\u706B\u934B\uFF0C\u518D\u770B\u4E00\u6B21\uFF01"], ["C", 0, "\u556A\uFF01\u9019\u500B\u8072\u97F3\uFF0C\u6211\u5728\u9019\u88E1\u90FD\u807D\u5F97\u5230\uFF01"], ["D", 0, "\u624B\u638C\u6253\u5728\u7403\u4E0A\u9762\uFF0C\u5F88\u4E7E\u6DE8\uFF0C\u597D\u9632\u5B88\u3002"]]], ["raa", "rank", [["A", 0, "\u9019\u500B\u4E00\u5B9A\u8981\u518D\u770B\u4E00\u6B21\u3002"], ["C", 0, "\u5F80\u5DE6\u3001\u5F80\u53F3\uFF0C\u554A\uFF01\u5750\u4E0B\u53BB\u4E86\uFF01"], ["D", 0, "\u91CD\u5FC3\u6574\u500B\u88AB\u5E36\u8D70\u4E86\uFF0C\u6C92\u6709\u8FA6\u6CD5\u3002"]]], ["rla", "rlay", [["A", 0, "\u6162\u52D5\u4F5C\uFF0C\u4F86\u770B\u9019\u500B\u4E0A\u7C43\u3002"], ["C", 0, "\u4ED6\u5728\u7A7A\u4E2D\u505C\u4E86\u4E00\u4E0B\uFF0C\u4F60\u770B\u5230\u6C92\u6709\uFF01"], ["D", 0, "\u8EB2\u958B\u5C01\u963B\u518D\u653E\uFF0C\u624B\u8155\u5F88\u8EDF\u3002"]]], ["eca", "eclose", [["C", 0, "\u54C7\uFF0C\u6211\u6574\u500B\u7B2C\u56DB\u7BC0\u90FD\u7AD9\u8457\u770B\uFF0C\u8173\u90FD\u9EBB\u4E86\uFF01"], ["D", 0, "\u6700\u5F8C\u90A3\u5E7E\u6B21\u9632\u5B88\uFF0C\u5C31\u662F\u8D0F\u7403\u7684\u95DC\u9375\u3002"], ["A", 0, "\u4ECA\u5929\u5169\u968A\u90FD\u6253\u5F97\u975E\u5E38\u597D\uFF0C\u4E5F\u8B1D\u8B1D\u5169\u4F4D\u3002"], ["C", 0, "\u4E0B\u6B21\u9084\u8981\u627E\u6211\u5594\uFF01"], ["D", 0, "\u4ED6\u6C92\u6709\u916C\u52DE\u4E5F\u6703\u4F86\u5566\u3002"], ["A", 0, "\u54C8\u54C8\u54C8\uFF01\u5404\u4F4D\u89C0\u773E\uFF0C\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["eba", "ebig", [["C", 0, "\u8D0F\u7684\u9019\u4E00\u908A\uFF0C\u5F9E\u982D\u5230\u5C3E\u90FD\u6C92\u6709\u653E\u9B06\u3002"], ["D", 0, "\u9632\u5B88\u597D\uFF0C\u7C43\u677F\u597D\uFF0C\u5931\u8AA4\u53C8\u5C11\uFF0C\u9019\u6A23\u4E00\u5B9A\u8D0F\u3002"], ["A", 0, "\u8F38\u7684\u9019\u4E00\u908A\uFF0C\u56DE\u53BB\u8981\u597D\u597D\u6AA2\u8A0E\u4E00\u4E0B\u3002"], ["C", 0, "\u6C92\u95DC\u4FC2\uFF0C\u4E0B\u4E00\u5834\u518D\u4F86\uFF01"], ["A", 0, "\u8B1D\u8B1D\u963F\u7FD4\uFF0C\u8B1D\u8B1D\u96C5\u742A\uFF0C\u4E5F\u8B1D\u8B1D\u5404\u4F4D\u89C0\u773E\uFF0C\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["eoa", "eot", [["C", 0, "\u6253\u5230\u5EF6\u9577\u8CFD\uFF0C\u6211\u7684\u8072\u97F3\u5DF2\u7D93\u6C92\u6709\u4E86\uFF01"], ["D", 0, "\u5169\u968A\u90FD\u628A\u529B\u6C23\u7528\u5B8C\u4E86\uFF0C\u771F\u7684\u8981\u7D66\u4ED6\u5011\u638C\u8072\u3002"], ["A", 0, "\u9019\u7A2E\u6BD4\u8CFD\uFF0C\u5927\u5BB6\u6703\u8A18\u5F88\u4E45\u3002\u6211\u5011\u4E0B\u6B21\u898B\uFF01"]]], ["mva", "mvp", [["C", 0, "\u6C92\u8A71\u8AAA\uFF0C\u6211\u4E5F\u9078\u4ED6\uFF01"], ["D", 0, "\u6578\u64DA\u6F02\u4EAE\uFF0C\u95DC\u9375\u6642\u523B\u4E5F\u7AD9\u5F97\u51FA\u4F86\u3002"]]], ["an1", "ans3", [["C", 0, "\u5F88\u6562\uFF01\u6211\u6700\u559C\u6B61\u6562\u51FA\u624B\u7684\u7403\u54E1\u3002"], ["D", 0, "\u6642\u6A5F\u6293\u5F97\u5F88\u597D\uFF0C\u9632\u5B88\u9084\u6C92\u7AD9\u597D\uFF0C\u4ED6\u5C31\u51FA\u624B\u4E86\u3002"]]], ["an2", "ans", [["D", 0, "\u4ED6\u5F88\u6E05\u695A\u81EA\u5DF1\u7684\u512A\u52E2\u5728\u54EA\u88E1\uFF0C\u6BCF\u6B21\u90FD\u6253\u540C\u4E00\u500B\u9EDE\u3002"], ["C", 0, "\u5C0D\uFF0C\u77E5\u9053\u4F60\u8981\u4F86\uFF0C\u9084\u662F\u5B88\u4E0D\u4F4F\u3002"]]], ["an3", "ans", [["C", 0, "\u6F02\u4EAE\uFF0C\u6C92\u6709\u8A71\u8AAA\u3002"], ["D", 0, "\u800C\u4E14\u4ED6\u6253\u5F97\u5F88\u8F15\u9B06\uFF0C\u8868\u793A\u9084\u6709\u529B\u6C23\u3002"]]], ["an4", "ansd", [["C", 0, "\u6211\u53EA\u80FD\u8AAA\uFF0C\u9084\u597D\u6211\u9000\u4F11\u4E86\uFF01"], ["D", 0, "\u52A9\u8DD1\u5F88\u679C\u65B7\uFF0C\u8D77\u8DF3\u5C31\u6C92\u6709\u5728\u7336\u8C6B\u7684\u3002"]]], ["br1", "back", [["C", 0, "\u6B38\uFF0C\u6211\u525B\u525B\u8981\u8B1B\u4EC0\u9EBC\uFF1F"], ["D", 0, "\u5FD8\u4E86\u5C31\u7B97\u4E86\uFF0C\u770B\u7403\u3002"]]], ["br2", "back", [["A", 0, "\u54C8\u54C8\uFF0C\u7403\u8CFD\u5C31\u662F\u9019\u6A23\uFF0C\u8A71\u90FD\u8B1B\u4E0D\u5B8C\u3002"]]], ["pl0", "pl", [["C", 0, "\u9673\u51A0\u5EF7\u6295\u7C43\u8D85\u5FEB\uFF0C\u7403\u4E00\u6536\u5C31\u51FA\u53BB\u4E86\u3002"], ["D", 0, "\u4E00\u6BB5\u5F0F\u7684\uFF0C\u9632\u5B88\u7684\u4EBA\u624B\u90FD\u9084\u6C92\u8209\u8D77\u4F86\u3002"]]], ["pl1", "pl", [["D", 0, "\u6797\u5B50\u6046\u7684\u6295\u7C43\u59FF\u52E2\uFF0C\u771F\u7684\u53EF\u4EE5\u653E\u9032\u8AB2\u672C\u3002"], ["C", 0, "\u800C\u4E14\u4ED6\u6295\u5B8C\u624B\u90FD\u4E0D\u653E\u4E0B\u4F86\uFF0C\u597D\u50CF\u5728\u62CD\u7167\u3002"], ["A", 1, "\u54C8\u54C8\u54C8\uFF01"]]], ["pl2", "pl", [["C", 0, "\u9EC3\u67CF\u52F3\u8DF3\u8D77\u4F86\uFF0C\u597D\u50CF\u6709\u4EBA\u5728\u4E0A\u9762\u62C9\u4ED6\u3002"], ["D", 0, "\u4ED6\u6EEF\u7A7A\u4E45\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u5148\u6389\u4E0B\u53BB\u4E86\u3002"]]], ["pl3", "pl", [["D", 0, "\u5F35\u80B2\u8AA0\u6436\u7C43\u677F\uFF0C\u90FD\u5148\u7528\u8EAB\u9AD4\u5361\u4F4D\u3002"], ["C", 0, "\u4ED6\u90A3\u500B\u4E8C\u982D\u808C\uFF0C\u8DDF\u6211\u7684\u5927\u817F\u4E00\u6A23\u7C97\u8036\u3002"]]], ["pl4", "pl", [["C", 0, "\u6709\u5433\u627F\u7FF0\u5728\u7C43\u4E0B\uFF0C\u6211\u9023\u5207\u90FD\u4E0D\u6562\u5207\u3002"], ["D", 0, "\u4ED6\u4E0D\u4E00\u5B9A\u8981\u84CB\u5230\uFF0C\u5149\u7AD9\u5728\u90A3\u908A\uFF0C\u4EBA\u5BB6\u5C31\u6703\u6295\u6B6A\u3002"]]], ["pl5", "pl", [["C", 0, "\u8521\u5B97\u4F51\u662F\u5DE6\u624B\uFF0C\u9632\u5B88\u7684\u4EBA\u90FD\u6703\u6162\u534A\u62CD\u3002"], ["D", 0, "\u5C0D\uFF0C\u7FD2\u6163\u9632\u53F3\u624B\u7684\u4EBA\uFF0C\u9047\u5230\u4ED6\u90FD\u5F88\u982D\u75DB\u3002"]]], ["pl6", "pl", [["D", 0, "\u8A31\u5BB6\u8C6A\u6295\u7C43\u7684\u59FF\u52E2\u6709\u9EDE\u7279\u5225\uFF0C\u53EF\u662F\u4ED6\u9632\u5B88\u4E00\u6D41\u3002"], ["C", 0, "\u88AB\u4ED6\u5B88\u5230\u771F\u7684\u5F88\u7169\uFF0C\u50CF\u8863\u670D\u9ECF\u5728\u8EAB\u4E0A\u4E00\u6A23\u3002"]]], ["pl7", "pl", [["A", 0, "\u912D\u51F1\u6587\uFF0C\u4EC0\u9EBC\u90FD\u6703\u3002"], ["D", 0, "\u5F97\u5206\u3001\u7C43\u677F\u3001\u50B3\u7403\uFF0C\u6BCF\u4E00\u6A23\u90FD\u6709\u6C34\u6E96\u3002"], ["C", 0, "\u4ED6\u51FA\u624B\u7684\u6642\u5019\uFF0C\u53F3\u8173\u9084\u6703\u8E22\u51FA\u4F86\uFF0C\u8D85\u5E25\u7684\u3002"]]], ["pl8", "pl", [["D", 0, "\u8B1D\u6771\u9716\u9019\u500B\u8EAB\u9AD8\uFF0C\u53C8\u80FD\u6295\u4E09\u5206\uFF0C\u771F\u7684\u5F88\u96E3\u5B88\u3002"], ["C", 0, "\u4ED6\u63A5\u5230\u7403\u5C31\u76F4\u63A5\u8209\u9AD8\uFF0C\u8AB0\u84CB\u5F97\u5230\u554A\uFF01"]]], ["pl9", "pl", [["C", 0, "\u9AD8\u58EB\u5091\u7684\u62DB\u724C\uFF0C\u55AE\u8173\u5F8C\u4EF0\uFF01"], ["D", 0, "\u90A3\u500B\u819D\u84CB\u4E00\u62AC\uFF0C\u9632\u5B88\u7684\u4EBA\u5C31\u9760\u4E0D\u904E\u53BB\u4E86\u3002"]]], ["pl10", "pl", [["C", 0, "\u674E\u4FCA\u9038\u4E00\u52A0\u901F\uFF0C\u6211\u7684\u773C\u775B\u90FD\u8DDF\u4E0D\u4E0A\u3002"], ["D", 0, "\u4ED6\u53B2\u5BB3\u7684\u4E0D\u662F\u5FEB\uFF0C\u662F\u5FEB\u7684\u6642\u5019\u9084\u505C\u5F97\u4E0B\u4F86\u3002"]]], ["pl11", "pl", [["D", 0, "\u738B\u6D69\u5B87\u9632\u5B88\u7684\u6642\u5019\uFF0C\u91CD\u5FC3\u5750\u5F97\u5F88\u4F4E\u3002"], ["C", 0, "\u90A3\u500B\u59FF\u52E2\uFF0C\u6211\u53EA\u80FD\u6490\u5341\u79D2\u3002"], ["A", 1, "\u54C8\u54C8\uFF0C\u5341\u79D2\u5DF2\u7D93\u5F88\u591A\u4E86\u3002"]]], ["pl12", "pl", [["C", 0, "\u5289\u5FD7\u9060\u4E5F\u662F\u5DE6\u624B\u7684\uFF0C\u800C\u4E14\u5F88\u6703\u98DB\u3002"], ["D", 0, "\u4ED6\u5F80\u5DE6\u908A\u5207\uFF0C\u4F60\u5C31\u8981\u6709\u5FC3\u7406\u6E96\u5099\u3002"]]], ["pl13", "pl", [["D", 0, "\u694A\u632F\u90A6\u628A\u9632\u5B88\u7684\u5927\u500B\u5B50\uFF0C\u6574\u500B\u62C9\u5230\u5916\u7DDA\u53BB\u4E86\u3002"], ["C", 0, "\u7136\u5F8C\u7C43\u4E0B\u5C31\u7A7A\u4E86\uFF0C\u9019\u62DB\u597D\u8070\u660E\u3002"]]], ["pl14", "pl", [["C", 0, "\u8D99\u93AE\u96C4\u5728\u4F4E\u4F4D\u4E00\u5750\uFF0C\u90A3\u500B\u4F4D\u7F6E\u8AB0\u90FD\u642C\u4E0D\u8D70\u3002"], ["D", 0, "\u4ED6\u8981\u7403\u8981\u5F97\u5F88\u6DF1\uFF0C\u63A5\u5230\u5C31\u662F\u5169\u5206\u3002"]]], ["pl15", "pl", [["C", 0, "\u5468\u5F65\u5EF7\u904B\u7403\uFF0C\u597D\u50CF\u7403\u4E0A\u9762\u6709\u7DDA\u4E00\u6A23\u3002"], ["D", 0, "\u4ED6\u6BCF\u63DB\u4E00\u6B21\u624B\uFF0C\u9632\u5B88\u5C31\u8981\u91CD\u65B0\u7AD9\u4E00\u6B21\u3002"]]], ["pl16", "pl", [["D", 0, "\u5F90\u7D39\u5B89\u63A5\u5230\u7403\u5C31\u6295\uFF0C\u5B8C\u5168\u4E0D\u7528\u8ABF\u6574\u3002"], ["C", 0, "\u9019\u7A2E\u4EBA\u4E0D\u80FD\u7D66\u4ED6\u7A7A\u6A94\uFF0C\u771F\u7684\u6703\u51FA\u4E8B\u3002"]]], ["pl17", "pl", [["C", 0, "\u5B6B\u7ACB\u7FA4\u9032\u7403\u4E4B\u5F8C\uFF0C\u9084\u6703\u9001\u98DB\u543B\u7D66\u89C0\u773E\u8036\u3002"], ["A", 0, "\u54C8\u54C8\uFF0C\u96E3\u602A\u73FE\u5834\u9019\u9EBC\u591A\u4EBA\u5E6B\u4ED6\u52A0\u6CB9\u3002"], ["D", 0, "\u91CD\u9EDE\u662F\uFF0C\u4ED6\u771F\u7684\u6295\u5F97\u9032\u554A\u3002"]]], ["pl18", "pl", [["D", 0, "\u99AC\u7DAD\u4E2D\u7684\u7C43\u677F\uFF0C\u662F\u4E00\u9846\u4E00\u9846\u7528\u529B\u6C23\u63DB\u4F86\u7684\u3002"], ["C", 0, "\u4ED6\u6BCF\u6B21\u6436\u5B8C\u7C43\u677F\uFF0C\u5730\u677F\u90FD\u5728\u9707\u3002"]]], ["pl19", "pl", [["C", 0, "\u80E1\u5929\u4F51\u4E00\u8209\u624B\uFF0C\u6574\u500B\u7C43\u6846\u90FD\u4E0D\u898B\u4E86\u3002"], ["D", 0, "\u5728\u4ED6\u9762\u524D\u4E0A\u7C43\uFF0C\u771F\u7684\u9700\u8981\u52C7\u6C23\u3002"]]]], B: { A: ["\u55EF\u3002", "\u5C0D\u3002", "\u6C92\u932F\u3002", "\u54C8\u54C8\u54C8\u3002", "\u662F\u5594\uFF1F", "\u5594\uFF01"], C: ["\u5C0D\u5C0D\u5C0D\u3002", "\u55EF\u55EF\u3002", "\u54C8\u54C8\u54C8\u54C8\uFF01", "\u771F\u7684\u3002", "\u54C7\u3002", "\u6C92\u932F\u6C92\u932F\u3002"], D: ["\u55EF\u3002", "\u5C0D\u554A\u3002", "\u54C8\u54C8\u3002", "\u771F\u7684\u3002", "\u55EF\u54FC\u3002", "\u6C92\u932F\u3002"] }, Y: { yes: { C: ["\u9032\u5566\uFF01\uFF01\uFF01", "\u5594\u5594\u5594\u5594\uFF01\uFF01\uFF01", "\u6F02\u4EAE\uFF01\uFF01\uFF01", "\u54C7\uFF01\uFF01\uFF01\u592A\u6E96\u4E86\u5427\uFF01\uFF01\uFF01"], D: ["\u54C7\uFF01\uFF01\uFF01", "\u9032\u4E86\u9032\u4E86\uFF01\uFF01\uFF01", "\u592A\u6F02\u4EAE\u4E86\uFF01\uFF01\uFF01"] }, wow: { C: ["\u5594\u5594\u5594\u5594\u5594\uFF01\uFF01\uFF01", "\u5929\u554A\uFF01\uFF01\uFF01", "\u54C7\uFF01\u592A\u626F\u4E86\u5427\uFF01\uFF01\uFF01", "\u8D77\u98DB\u5566\uFF01\uFF01\uFF01"], D: ["\u54C7\u554A\uFF01\uFF01\uFF01", "\u5929\u554A\uFF01\uFF01\uFF01\u592A\u8A87\u5F35\u4E86\uFF01\uFF01\uFF01", "\u6211\u7684\u5929\uFF01\uFF01\uFF01"] }, no: { C: ["\u554A\u2014\u2014\uFF01", "\u54CE\u5537\u2014\u2014\uFF01", "\u5DEE\u4E00\u9EDE\uFF01"], D: ["\u54CE\u5440\uFF01", "\u554A\uFF0C\u53EF\u60DC\uFF01"] }, up: { C: ["\u6295\u554A\uFF01", "\u4F86\u4E86\uFF01", "\u5594\uFF1F\u5594\uFF1F"], D: ["\u6709\u7A7A\u6A94\uFF01", "\u5C0F\u5FC3\uFF01"] } }, W: { ask: ["A", "{n}\u9019\u4E00\u7403\uFF0C\u5169\u4F4D\u600E\u9EBC\u770B\uFF1F"], mvp: ["A", "\u4ECA\u5929\u7684\u6700\u4F73\u7403\u54E1\uFF0C\u7576\u7136\u662F{n}\uFF01"], cwow: ["C", "{n}\uFF01\uFF01\u9019\u4E5F\u592A\u626F\u4E86\u5427\uFF01\uFF01"], chot: ["C", "{n}\u4ECA\u5929\u624B\u611F\u5F88\u9806\u8036\u3002"], cgo: ["C", "{n}\uFF01\u6F02\u4EAE\uFF01"], dsm: ["D", "{n}\u9019\u500B\u9078\u64C7\u5F88\u8070\u660E\u3002"], dhot: ["D", "\u6B38\uFF0C{n}\u4ECA\u5929\u771F\u7684\u5B88\u4E0D\u4F4F\u3002"], dfoul: ["D", "{n}\u72AF\u898F\u6709\u9EDE\u591A\uFF0C\u8981\u5C0F\u5FC3\u4E86\u3002"] }, U: ["{t}\u9818\u5148\u4E00\u5206\u3002", "{t}\u9818\u5148\u5169\u5206\u3002", "{t}\u9818\u5148\u4E09\u5206\u3002", "{t}\u9818\u5148\u56DB\u5206\u3002", "{t}\u9818\u5148\u4E94\u5206\u3002", "{t}\u9818\u5148\u516D\u5206\u3002", "{t}\u9818\u5148\u4E03\u5206\u3002", "{t}\u9818\u5148\u516B\u5206\u3002", "{t}\u9818\u5148\u4E5D\u5206\u3002", "{t}\u9818\u5148\u5341\u5206\u3002", "{t}\u9818\u5148\u5341\u4E00\u5206\u3002", "{t}\u9818\u5148\u5341\u4E8C\u5206\u3002", "{t}\u9818\u5148\u5341\u4E09\u5206\u3002", "{t}\u9818\u5148\u5341\u56DB\u5206\u3002", "{t}\u9818\u5148\u5341\u4E94\u5206\u3002"], K: { in: { A: ["\u6B38\uFF0C\u7B49\u4E00\u4E0B\uFF01", "\u4F86\u4E86\u4F86\u4E86\uFF01", "\u5594\uFF0C\u5148\u770B\u9019\u7403\uFF01", "\u6B38\uFF0C\u6709\u6A5F\u6703\uFF01", "\u5594\u5594\u5594\uFF01"], C: ["\u6B38\u6B38\u6B38\uFF01", "\u5594\uFF1F\u4F86\u4E86\uFF01", "\u7B49\u7B49\uFF0C\u5148\u770B\u9019\u7403\uFF01"], D: ["\u6B38\uFF0C\u7B49\u7B49\uFF01", "\u5594\uFF01", "\u5148\u770B\u9019\u7403\uFF01"] }, bk: { A: ["\u597D\uFF0C\u525B\u525B\u804A\u5230\u4E00\u534A\u3002", "\u6211\u5011\u7E7C\u7E8C\u525B\u525B\u7684\u8A71\u984C\u3002", "\u4F86\uFF0C\u525B\u525B\u8AAA\u5230\u54EA\u4E86\uFF1F", "\u597D\uFF0C\u56DE\u5230\u525B\u525B\u90A3\u500B\u3002"], C: ["\u6B38\uFF0C\u6211\u525B\u525B\u9084\u6C92\u8B1B\u5B8C\u3002", "\u597D\uFF0C\u6211\u525B\u525B\u8B1B\u5230\u54EA\uFF1F\u5594\u5C0D\u3002", "\u7E7C\u7E8C\u7E7C\u7E8C\uFF0C\u525B\u525B\u90A3\u500B\u3002", "\u88AB\u9019\u7403\u6253\u65B7\u4E86\uFF0C\u6211\u525B\u525B\u8AAA\u5230\u3002"], D: ["\u597D\uFF0C\u63A5\u8457\u525B\u525B\u7684\u3002", "\u6211\u525B\u525B\u662F\u8981\u8AAA\u3002", "\u5C0D\uFF0C\u525B\u525B\u8B1B\u5230\u4E00\u534A\u3002", "\u597D\uFF0C\u56DE\u5230\u525B\u525B\u90A3\u4EF6\u4E8B\u3002"] } } }, f: ["A_d", "A_e", "A_g", "A_n", "A_s", "A_t", "A_w", "C_d", "C_e", "C_g", "C_n", "C_s", "C_w", "D_d", "D_e", "D_s", "D_w"] };
 
+  // src/move-call.js
+  function unavailable(g) {
+    return !g?.A || g.hidden || g.onCourt === false || g.fallen || g.action === "fall" || g.action === "getup" || g.action === "dive" || g.breakT > 0;
+  }
+  function moveCurrent(m, holder) {
+    const p = m.p;
+    return p === holder && !unavailable(p) && !unavailable(m.g) && p.A.bl.on !== false && (!p.mv || !m.move || p.mv === m.move);
+  }
+  function watchMove(p, g, kind, rimX) {
+    if (unavailable(g) || !p.A) return null;
+    const { x: x2, z } = p.pos, d = Math.hypot(rimX - x2, z);
+    if (d < 0.6) return null;
+    const ux = (rimX - x2) / d, uz = -z / d;
+    const dx = g.pos.x - x2, dz = g.pos.z - z;
+    const ahead = dx * ux + dz * uz, side = dx * uz - dz * ux;
+    if (ahead < 0.22 || ahead > 2.15 || Math.abs(side) > 1.05) return null;
+    return {
+      p,
+      g,
+      kind,
+      x: x2,
+      z,
+      d,
+      ux,
+      uz,
+      side,
+      gap: Math.hypot(dx, dz),
+      post: Math.sin(p.facing) * ux + Math.cos(p.facing) * uz < -0.45,
+      hand: p.A.hand,
+      changes: 0,
+      yaw: p.A.an.root.yaw,
+      turn: 0,
+      elapsed: 0,
+      settled: 0,
+      beaten: 0,
+      met: false,
+      swung: false,
+      slow: false,
+      ready: false,
+      move: null
+    };
+  }
+  function readMoveCall(m, holder, dt) {
+    const { p, g, kind, x: x2, z, d, ux, uz } = m;
+    m.elapsed += dt;
+    if (m.elapsed > 1.75 || !moveCurrent(m, holder)) return false;
+    const dx = p.pos.x - x2, dz = p.pos.z - z, forward = dx * ux + dz * uz, side = dx * uz - dz * ux;
+    const gx = g.pos.x - p.pos.x, gz = g.pos.z - p.pos.z;
+    const ahead = gx * ux + gz * uz, lateral = gx * uz - gz * ux;
+    const { an, bl, hand } = p.A;
+    if (kind === "euro") {
+      if (p.action !== "layup" || p.act !== an.act || p.clutched || p.reverse) return false;
+    } else {
+      if (!p.drib || p.action && p.action !== "move") return false;
+      if (kind === "stepback") {
+        const step = p.sbk;
+        if (!step || step.A && step.A !== an.act) return false;
+        if (!step.A || an.f < step.end) return null;
+        return forward < -0.48 && Math.hypot(gx, gz) > m.gap + 0.32 ? "stepb" : false;
+      }
+      const mv = p.mv;
+      if (mv && (mv.A.stationary || mv.kind !== kind)) return false;
+      if (mv && an.act === mv.A) {
+        m.move = mv;
+        if (!bl.fly && hand !== m.hand) {
+          m.hand = hand;
+          m.changes++;
+        }
+        if (kind === "spin") {
+          const yaw = an.root.yaw;
+          m.turn += Math.atan2(Math.sin(yaw - m.yaw), Math.cos(yaw - m.yaw));
+          m.yaw = yaw;
+        }
+        if (an.f >= mv.c && !bl.fly && (kind === "hesi" || m.changes >= (kind === "dbl" ? 2 : 1))) m.ready = true;
+      } else if (!m.ready || an.act || (m.settled += dt) > 0.4) return false;
+      if (kind === "hesi") {
+        const v = Math.hypot(p.vel.x, p.vel.z);
+        if (v < 1.8) m.slow = true;
+        if (m.slow && v > 2.6) m.swung = true;
+      }
+    }
+    if (Math.abs(ahead) < 0.38 && Math.abs(lateral) > 0.36 && Math.abs(lateral) < 1.8) m.met = true;
+    const past = m.met && ahead < -0.25 && forward > 0.83 && Math.hypot(d - forward, side) < d - 0.6;
+    m.beaten = past ? m.beaten + dt : 0;
+    if (m.beaten < 0.075) return null;
+    if (kind === "euro") return "euro";
+    if (!m.ready) return null;
+    if (kind === "spin") return Math.abs(m.turn) > 1.85 ? m.post ? "dream" : "spin" : null;
+    if (kind === "hesi") return m.swung ? "hesi" : null;
+    if (kind === "behind") return "behind";
+    if (kind === "cross") return "legs";
+    if (kind !== "xover" && kind !== "dbl") return false;
+    const guardShift = lateral + side - m.side;
+    return Math.abs(side) > 0.4 && Math.sign(side) * guardShift < -0.32 ? "shook" : "cross";
+  }
+  function layupReply(beat2, distance, clutched) {
+    if (clutched) return { ctx: "aclu", side: ["cgo:p", "dsm:p"] };
+    if (beat2 && distance > 1.6) return { ctx: "alay", id: "ala", side: ["kl", "cgo:p", "dsm:p"] };
+    return { ctx: "alay", id: "alb", side: ["cgo:p", "dsm:p"] };
+  }
+
+  // src/pass-motion.js
+  function catchPoint(out, p, to, kind, from) {
+    const d = Math.hypot(to.pos.x - from.x, to.pos.z - from.z);
+    const bounce2 = kind === "passB", high = kind === "high" || kind === "oop";
+    const rate = bounce2 ? 0.84 : kind === "outlet" ? 1.18 : kind === "behind" ? 0.86 : 1;
+    let T9 = clamp2(d / (p.passSpd * (0.9 + 0.1 * p.pass) * rate), 0.21, 1.4);
+    const y = (bounce2 ? 0.99 : high ? 1.56 : kind === "behind" ? 1.13 : 1.22) * to.scale;
+    if (high) {
+      const apex = Math.max(2.7, from.y + 0.45, y + 0.66);
+      T9 = Math.sqrt(2 * (apex - from.y) / G) + Math.sqrt(2 * (apex - y) / G);
+    }
+    const lead2 = kind === "lead" ? 1 : high ? 0.73 : 0.92;
+    out.x = clamp2(to.pos.x + to.vel.x * T9 * lead2 + Math.sin(to.facing) * 0.3, -HX + 0.6, HX - 0.6);
+    out.z = clamp2(to.pos.z + to.vel.z * T9 * lead2 + Math.cos(to.facing) * 0.3, -HZ + 0.6, HZ - 0.6);
+    out.y = y;
+    return T9;
+  }
+  function passHand(lane, p, kind) {
+    if (kind === "passO" || kind === "high" || kind === "oop") return -1;
+    const side = Math.abs(lane.turn) > 0.23 ? +(lane.turn < 0) : p.A.hand;
+    if (kind === "passC" || kind === "passB") return Math.abs(lane.turn) > 1.13 ? side : -1;
+    return side;
+  }
+  var PassStroke = class {
+    constructor(p, to, kind, hand, clip, from, trim) {
+      const a = p.A, b = a.bl, P = a.body.P;
+      this.clip = clip;
+      this.from = clip.c.s + from;
+      this.p = p;
+      this.to = to;
+      this.kind = kind;
+      this.hand = hand;
+      this.one = hand !== -1;
+      this.sign = hand === 0 ? 1 : hand === 1 ? -1 : 0;
+      this.high = kind === "passO" || kind === "high" || kind === "oop";
+      this.bounce = kind === "passB";
+      this.wrap = kind === "wrap";
+      this.trim = trim;
+      this.start = p.facing;
+      this.x = b.x - P[9];
+      this.y = b.y - P[10];
+      this.z = b.z - P[11];
+      this.target = {};
+      this.grips = [{}, {}];
+      this.aim();
+      this.lastX = P[9];
+      this.lastZ = P[11];
+      this.crossSpeed = 0;
+      this.pending = false;
+    }
+    aim() {
+      if (!this.sent) {
+        const p = this.p, q2 = this.target;
+        catchPoint(q2, p, this.to, this.kind, p.A.bl);
+        const raw2 = Math.atan2(q2.x - p.pos.x, q2.z - p.pos.z);
+        this.angle = this.angle == null ? this.start + wrap(raw2 - this.start) : this.angle + wrap(raw2 - this.angle);
+      }
+      return this.angle - this.trim;
+    }
+    hips() {
+      const step = this.angle - this.start;
+      return this.start + clamp2(step * 0.71, -1.77, 1.77);
+    }
+    // Gather in the pocket, let the shoulders turn, then extend through the
+    // receiver's line. Use the actual skeleton to scale the stroke.
+    carry(dt, out) {
+      const a = this.p.A, P = a.body.P, c = this.clip;
+      const u = this.u = clamp2(((c === a.an.ov ? c.f : a.an.f) - this.from) / (c.ev.rel - this.from));
+      const load = smooth(0, 0.52, u), push = smooth(0.44, 1.065, u), guide = 1 - smooth(0.31, 0.71, u);
+      const k = a.k, side = this.sign;
+      const half = this.one ? 0.5 * (1 + side * -0.84) : 0.5;
+      const x2 = lerp(P[21], P[33], half), y = lerp(P[22], P[34], half), z = lerp(P[23], P[35], half);
+      const q2 = this.target;
+      const raw2 = Math.atan2(q2.x - x2, q2.z - z);
+      const start2 = a.an.root.yaw;
+      const yaw = start2 + wrap(raw2 - start2) * (0.48 + 0.52 * smooth(0.23, 0.8, u));
+      const sn = Math.sin(yaw), cs = Math.cos(yaw);
+      const reach2 = a.aA + a.aB;
+      const carry = this.high ? 0.36 : this.bounce ? -0.12 : this.kind === "outlet" ? 0.19 : -0.085;
+      const release = this.high ? 0.39 : this.bounce ? -0.32 : this.wrap ? -0.19 : this.kind === "outlet" ? 0.21 : -0.035;
+      const dy = lerp(carry, release, push) * k;
+      const extension = reach2 + (this.one ? 0.07 : 0.018) * k;
+      const d = lerp((this.high ? 0.32 : 0.355) * k, Math.sqrt(Math.max(0.09, extension * extension - dy * dy)), push);
+      if (dt > 0) {
+        const speed = ((P[9] - this.lastX) * cs - (P[11] - this.lastZ) * sn) / dt;
+        this.crossSpeed += (clamp2(speed, -4, 4) - this.crossSpeed) * (1 - Math.exp(-dt * 21));
+      }
+      this.lastX = P[9];
+      this.lastZ = P[11];
+      const lead2 = clamp2(0.064 * this.crossSpeed, -0.159, 0.159);
+      const arc = lead2 * smooth(0.16, 0.55, u) * (1 - smooth(0.64, 1, u)) + (this.wrap ? side * k * 0.205 * Math.sin(Math.PI * push) : 0);
+      out[0] = lerp(P[9] + this.x, x2 + sn * d + cs * arc, load);
+      out[1] = lerp(P[10] + this.y, y + dy, load);
+      out[2] = lerp(P[11] + this.z, z + cs * d - sn * arc, load);
+      for (let h = 0; h < 2; h++) {
+        const grip = this.grips[h], sign2 = h ? -1 : 1;
+        const lead3 = this.hand === h;
+        grip.w = this.one && !lead3 ? guide : 1;
+        const wide = sign2 * lerp(0.93, lead3 ? 0.115 : 0.65, push);
+        const back = lerp(-0.36, lead3 ? -0.98 : -0.77, push);
+        const up = this.bounce ? 0.45 * push : this.high ? -0.35 : -0.15 * (1 - push);
+        const r = 1 / Math.hypot(wide, back, up);
+        grip.x = (cs * wide + sn * back) * r;
+        grip.z = (cs * back - sn * wide) * r;
+        grip.y = up * r;
+      }
+      return this;
+    }
+    // Keep extending after release, then hand control back to the captured
+    // motion. These targets are shoulder-relative, never attached to a ball.
+    follow(a, dt) {
+      if (!this.sent || (this.age += dt) > 0.2 || a.bl.on || a.an.fall || a.rim) return;
+      const w = 1 - smooth(0.033, 0.19, this.age);
+      const P = a.body.P, sn = Math.sin(this.angle), cs = Math.cos(this.angle);
+      for (let h = 0; h < 2; h++) {
+        if (this.one && this.hand !== h || a.reach[h]) continue;
+        const s = h ? 33 : 21, g = this.grips[h];
+        const d = (a.aA + a.aB) * (0.93 + 0.09 * smooth(0, 0.065, this.age));
+        const y = this.high ? 0.28 * this.p.scale : this.bounce ? -0.3 * this.p.scale : this.kind === "outlet" ? 0.16 : -0.048;
+        const len5 = Math.sqrt(Math.max(0.04, d * d - y * y)), inward = this.one ? 0 : (h ? 1 : -1) * 0.048;
+        a.palmTo(
+          h,
+          P[s] + sn * len5 + cs * inward,
+          P[s + 1] + y,
+          P[s + 2] + cs * len5 - sn * inward,
+          -g.x,
+          -g.y,
+          -g.z,
+          w,
+          0.62
+        );
+      }
+    }
+  };
+
   // src/passing.js
   function readLane(p, to, defenders) {
     const x2 = p.pos.x, z = p.pos.z, dx = to.pos.x - x2, dz = to.pos.z - z;
     const d = Math.hypot(dx, dz) || 0.01, ux = dx / d, uz = dz / d;
-    let cover2 = 0, high = 0, low = 0;
+    let cover2 = 0, high = 0, low = 0, guards = 0, shade = 0;
     for (const q2 of defenders) {
       if (!q2.A || q2.fallen || q2.action === "dive") continue;
       const t9 = ((q2.pos.x - x2) * ux + (q2.pos.z - z) * uz) / d;
@@ -61409,6 +62298,10 @@ void main(){
       const lead2 = Math.min(0.36, d * t9 / 12);
       const side = (q2.pos.x + q2.vel.x * lead2 - x2) * uz - (q2.pos.z + q2.vel.z * lead2 - z) * ux;
       cover2 = Math.max(cover2, 1 - Math.abs(side) / 1.03);
+      if (Math.abs(side) < 1.03) {
+        guards++;
+        if (t9 < 0.5 && t9 * d < 1.9) shade = side;
+      }
       const P = q2.A.body.P;
       for (const hand of [27, 39]) {
         const u = P[hand] - x2, v = P[hand + 2] - z, along = (u * ux + v * uz) / d;
@@ -61422,18 +62315,52 @@ void main(){
       dx * Math.cos(p.facing) - dz * Math.sin(p.facing),
       dx * Math.sin(p.facing) + dz * Math.cos(p.facing)
     );
-    return { d, turn: turn2, cover: cover2, high, low, run: Math.hypot(to.vel.x, to.vel.z) };
+    return {
+      d,
+      turn: turn2,
+      cover: cover2,
+      high,
+      low,
+      run: Math.hypot(to.vel.x, to.vel.z),
+      along: to.vel.x * ux + to.vel.z * uz,
+      approach: p.vel.x * ux + p.vel.z * uz,
+      cut: to.cutting > 0,
+      shade: guards === 1 ? shade : 0
+    };
   }
-  function passStyle(lane, post, handoff) {
+  function passStyle(lane, post, handoff, live = null) {
     const { d, turn: turn2, cover: cover2, high, low, run } = lane, side = Math.abs(turn2);
     if (handoff) return "passH";
     if (d > 11) return "outlet";
+    if (live && !post) {
+      const speed = Math.hypot(live.vel.x, live.vel.z);
+      if (speed >= 1.5) return movingPass(lane, live, speed);
+    }
     if (d > 3.1 && (cover2 > 0.48 || low > 0.66) && high < 0.4 && low > 0.24) return "high";
     if (!post && d > 2.35 && d < 6.4 && side > 1.62 && side < 2.68 && cover2 < 0.44) return "behind";
     if (d > 2 && d < 8.6 && (high > 0.45 || cover2 > 0.2)) return "passB";
     if (post || d > 8.8) return "passO";
     if (d < 7.6 && side > 0.88 && side < 2.2 && cover2 < 0.17) return "lookaway";
     if (run > 2.2 && d > 3) return "lead";
+    return "passC";
+  }
+  function movingPass({ d, turn: turn2, cover: cover2, high, low, run, along, approach: approach2, cut, shade }, p, speed) {
+    const angle = Math.abs(turn2), left = turn2 > 0, heldLeft = p.A.hand === 0;
+    const outside = !p.drib || left === heldLeft;
+    const running = run > 2.2 && along > -0.55 * run;
+    const clear = cover2 < 0.17 && high < 0.28 && low < 0.28;
+    const inside = left ? -shade : shade;
+    if (d > 2.3 && d < 7 && angle > 0.35 && angle < 1.75 && outside && inside > 0.16 && inside < 0.93 && high < 0.45 && low < 0.45) return "wrap";
+    if (d > 3.1 && (cover2 > 0.48 || low > 0.66) && high < 0.4 && low > 0.24) return "high";
+    if (d > 2 && d < 8.6 && (high > 0.45 || cover2 > 0.2)) {
+      if (d > 5.25 && high < 0.4 && low > 0.1) return "passO";
+      return "passB";
+    }
+    if (d > 8.8) return "passO";
+    if (cut && running && d > 2.5 && d < 6.4 && angle < 1.45 && low < 0.22) return "passB";
+    if (clear && approach2 < -0.12 * speed && d > 2.35 && d < 6.4 && angle > 1.62 && angle < 2.58 && speed < 4.2 && (!p.drib || left !== heldLeft)) return "behind";
+    if (clear && outside && d > 2.6 && d < 7.6 && angle > 0.88 && angle < 1.74 && (p.pass > 1.1 || running)) return "lookaway";
+    if (d > 3 && angle < 1.55 && (running || p.drib && outside && angle > 0.32 && speed > 3.2 && along >= 0)) return "lead";
     return "passC";
   }
   function bounceFlight(y0, y1, floor, g, nominalTime) {
@@ -61448,6 +62375,258 @@ void main(){
     }
     const down = (lo + hi) * 0.5;
     return { T: T9, down, vy: (floor - y0) / down + 0.5 * g * down, horizontal: 1 / (down + 0.88 * (T9 - down)) };
+  }
+
+  // src/receive.js
+  function receivePoint(out, p, v, t9, dt) {
+    const h = dt * 0.25, u = v.y - 0.5 * G * h;
+    let travel = t9, y = p.y + t9 * (u - 0.5 * G * t9);
+    if (y < BALL_R && h > 0) {
+      const hit = (1 + Math.floor((u + Math.sqrt(u * u + 2 * G * Math.max(0, p.y - BALL_R))) / (G * h))) * h;
+      const rise = Math.max(0, t9 - hit);
+      y = BALL_R + rise * (-0.76 * (v.y - G * hit) - 0.5 * G * (rise + h));
+      travel -= 0.12 * rise;
+    }
+    out.x = p.x + travel * v.x;
+    out.z = p.z + travel * v.z;
+    out.y = y;
+    return out;
+  }
+  var target2 = () => ({ x: 0, y: 0, z: 0, w: 0, hl: 0, n: [0, 0, 0] });
+  function receiveHands(A, upper, s, c, ball3, pass, dt) {
+    const pair = A.receivePair ?? (A.receivePair = [target2(), target2()]), P = A.body.P, k = A.k;
+    const left = pass ? pass.T - pass.t : Infinity;
+    const age = pass ? (pass.prep ?? 0) + pass.t : ball3.holder.actT;
+    const ready2 = 0.78 * smooth(0.015, 0.2, age);
+    const meet = smooth(0.42, 0.12, left);
+    const w = lerp(ready2, 1, meet), hl = lerp(0.052, 0.014, meet);
+    let x2 = P[upper] + s * 0.34 * k, y = P[upper + 1] - 0.12 * k, z = P[upper + 2] + c * 0.34 * k;
+    let lx = c, lz = -s, cup = 0.18;
+    if (meet > 0) {
+      const v = ball3.vel;
+      const B2 = receivePoint(pair.aim ?? (pair.aim = {}), ball3.pos, v, Math.max(0, left - 0.012), dt);
+      const l = Math.hypot(v.x, v.z) || 1, fx = -v.x / l, fz = -v.z / l;
+      const along = fx * s + fz * c, side = fx * c - fz * s;
+      const yaw = meet * side * (0.42 + 0.32 * along), sn = Math.sin(yaw), cs = Math.cos(yaw);
+      lx = c * cs - s * sn;
+      lz = -s * cs - c * sn;
+      x2 += meet * clamp2(B2.x + 0.022 * fx - x2, -0.43, 0.43);
+      z += meet * clamp2(B2.z + 0.022 * fz - z, -0.43, 0.43);
+      y = lerp(y, clamp2(B2.y, 0.68 * k, 2.16 * k), meet);
+      cup = lerp(cup, 0.1 + 0.29 * smooth(1.35, 0.88, y / k), meet);
+    }
+    const open2 = lerp(0.16 * k, BALL_R + 0.012, meet), front = lerp(0.72, 0.18, meet);
+    pair.low = pass ? smooth(1.28, 0.97, y / k) * smooth(0.39, 0.14, left) : 0;
+    for (let h = 0; h < 2; h++) {
+      const g = h ? -1 : 1, t9 = pair[h];
+      const nx = -lz * front - g * lx, nz = lx * front - g * lz;
+      const d = 1 / Math.sqrt(1 + front * front + cup * cup);
+      t9.x = x2 + g * lx * open2;
+      t9.y = y - BALL_R * cup;
+      t9.z = z + g * lz * open2;
+      t9.w = w;
+      t9.hl = hl;
+      t9.meet = meet;
+      t9.n[0] = nx * d;
+      t9.n[1] = cup * d;
+      t9.n[2] = nz * d;
+    }
+    return pair;
+  }
+  function meetPass(pass, actor, ball3, dt) {
+    const r = BALL_R + 0.015, limit = BALL_R + 0.05;
+    const prev = pass.palmPath ?? (pass.palmPath = new Float64Array(6));
+    const palm = pass.probe ?? (pass.probe = new Float64Array(3));
+    const continuous = pass.sampleAt != null && Math.abs(pass.t - pass.sampleAt - dt) < 1e-5;
+    pass.sampleAt = pass.t;
+    let first = 2, x2 = 0, y = 0, z = 0;
+    for (let h = 0; h < 2; h++) {
+      actor.palm(h, palm);
+      const j = h * 3, X = ball3.x - palm[0], Y2 = ball3.y - palm[1], Z = ball3.z - palm[2];
+      const a = prev[j], b = prev[j + 1], c = prev[j + 2];
+      prev[j] = X;
+      prev[j + 1] = Y2;
+      prev[j + 2] = Z;
+      const u = X - a, v = Y2 - b, w = Z - c, d = u * u + v * v + w * w;
+      let f = 1;
+      if (continuous && d > 1e-9) {
+        const t9 = -(a * u + b * v + c * w) / d;
+        const ax = a + t9 * u, ay = b + t9 * v, az = c + t9 * w;
+        const q2 = ax * ax + ay * ay + az * az;
+        if (t9 >= 0 && q2 <= limit * limit) f = clamp2(t9 - Math.sqrt(Math.max(0, r * r - q2) / d));
+      }
+      const dx = a + f * u, dy = b + f * v, dz = c + f * w;
+      if (f < first && dx * dx + dy * dy + dz * dz <= limit * limit) {
+        first = f;
+        x2 = palm[0] + dx;
+        y = palm[1] + dy;
+        z = palm[2] + dz;
+      }
+    }
+    if (first > 1) return false;
+    ball3.x = x2;
+    ball3.y = y;
+    ball3.z = z;
+    return true;
+  }
+
+  // src/score-exchange.js
+  function available2(p) {
+    return !!p?.A?.an?.reaction && p.onCourt && !p.hidden && !p.fallen && !p.pairing;
+  }
+  function planExchange(leader, squad, info, now2, clutch) {
+    if (!available2(leader)) return null;
+    const assisted = !!info.asst;
+    if (!assisted && !clutch && !info.big) return null;
+    let partner = null, best = Infinity;
+    for (const q2 of squad) {
+      if (q2 === leader || q2.team !== leader.team || assisted && q2 !== info.asst || !available2(q2) || q2.chat || q2.dunk || q2.A.rim) continue;
+      const dx = q2.pos.x - leader.pos.x, dz = q2.pos.z - leader.pos.z;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      if (d < 0.65 || d > (assisted ? 10 : clutch ? 7 : 4.5)) continue;
+      const profile2 = q2.A.an.reaction.feel?.responses?.profile;
+      const distance = d - 0.75 * (profile2?.empathy ?? 0.5) - 0.45 * (profile2?.fire ?? 0.5);
+      if (distance < best) {
+        best = distance;
+        partner = q2;
+      }
+    }
+    if (!partner) return null;
+    const a = leader.A.an.reaction, b = partner.A.an.reaction;
+    const delay = 0.065 + 0.22 * a.notice + (leader.dunk?.grip ? 0.31 : 0);
+    const reply = delay + 0.102 + 0.19 * b.notice + (clutch ? 0.086 : 0);
+    const e = { leader, partner, assisted, clutch, at: now2, delay, reply };
+    a.exchange = { event: e, mate: partner, delay, focus: 0, yaw: 0, pitch: 0, lift: 0 };
+    b.exchange = { event: e, mate: leader, delay: reply, focus: 0, yaw: 0, pitch: 0, lift: 0 };
+    return e;
+  }
+  function exchangeStep(p, match, ball3, dt, controlled) {
+    const r = p.A.an.reaction, x2 = r.exchange;
+    const t9 = match.gameT - x2.event.at;
+    const other = x2.mate;
+    if (t9 < 0 || t9 > x2.delay + 1.16 || !available2(p) || !available2(other) || match.phase !== "dead" && match.phase !== "inbound" || controlled || ball3.holder === p || p.A.bl.on || p.chat || p.post || p.screening || match.phase === "inbound" && (match.ib?.thrower === p || match.ib?.receiver === p || match.ib?.step === "passed")) {
+      r.exchange = null;
+      return;
+    }
+    const u = t9 - x2.delay;
+    if (u <= 0 || p.dunk || p.unhook || p.follow || p.action || p.A.rim || p.A.an.act || p.A.an.pin || p.A.an.fall || p.A.an.air || p.A.an.over || p.A.reach?.[0] || p.A.reach?.[1]) {
+      x2.focus = x2.yaw = x2.pitch = x2.lift = 0;
+      return;
+    }
+    const dx = other.pos.x - p.pos.x, dz = other.pos.z - p.pos.z;
+    const theta = wrap(Math.atan2(dx, dz) - p.facing);
+    const visible = (1 - smooth(1.58, 2.44, Math.abs(theta))) * (1 - smooth(81, 121, dx * dx + dz * dz));
+    const rise = smooth(0, 0.14, u), settle2 = 1 - smooth(0.56, 1.12, u);
+    const strength = visible * rise * settle2;
+    const first = p === x2.event.leader;
+    const profile2 = r.feel.responses.profile;
+    if (!profile2) {
+      r.exchange = null;
+      return;
+    }
+    const drive = (x2.event.clutch ? 1 : 0.82) * (0.69 + 0.48 * profile2.fire);
+    if (visible > 0.2 && x2.seenAt === void 0) x2.seenAt = u;
+    const pulse2 = u - (x2.seenAt ?? u) - 0.038 * profile2.poise;
+    const nod = smooth(0.045, 0.19, pulse2) * (1 - smooth(0.19, 0.38, pulse2));
+    const up = smooth(0.19, 0.36, pulse2) * (1 - smooth(0.36, 0.64, pulse2));
+    const mobile = 1 - 0.68 * smooth(1, 4, Math.hypot(p.vel.x, p.vel.z));
+    const k = 1 - Math.exp(-dt * 24);
+    const w = strength * drive * mobile;
+    x2.focus += (strength - x2.focus) * k;
+    x2.pitch += ((first ? 0.091 * nod - 0.044 * up : 0.139 * nod - 0.067 * up) * w - x2.pitch) * k;
+    const space = p.A.near?.length || r.impact > 0.18 ? 0 : w;
+    x2.yaw += (clamp2(theta, -1, 1) * 0.139 * space - x2.yaw) * k;
+    x2.lift += ((first ? -0.028 * nod : 0.065 * up) * space - x2.lift) * k;
+  }
+
+  // src/bench-reaction.js
+  var BenchWatch = class {
+    constructor() {
+      this.at = -1e5;
+      this.shot = null;
+      this.recoverBy = 0;
+    }
+    read(s, ball3, rally2) {
+      const shot = this.shot;
+      if (s.paused || s.phase === "replay" || s.replay) return;
+      if (s.quarter < 4 || s.clock > 24 || s.mode !== "game" && s.mode !== "series" || s.phase === "timeout" || s.phase === "intro" || s.phase === "tipoff") {
+        this.shot = null;
+        this.at = rally2.at;
+        return;
+      }
+      const gap = s.score[0] - s.score[1];
+      if (this.at !== rally2.at) {
+        this.at = rally2.at;
+        const team = rally2.team, margin = team === 0 ? gap : -gap;
+        if (team >= 0 && rally2.quarter === s.quarter && s.gameT >= rally2.at && s.gameT - rally2.at < 0.2) {
+          const points = rally2.moment?.points ?? (shot?.kind === "ft" ? 1 : shot?.three ? 3 : 2);
+          this.shot = null;
+          if (Math.abs(margin - points) <= 3) {
+            return { kind: "score", team, margin, points, expired: s.clock === 0 && s.pendingEnd && !s.next?.ft, scorer: shot?.team === team ? shot.shooter : null };
+          }
+          return;
+        }
+      }
+      const now2 = ball3.state === "shot" && (s.phase === "live" || s.phase === "ft") && ball3.shot;
+      if (now2 && now2 !== shot && Math.abs(gap) <= 3 && (now2.team === 0 || now2.team === 1)) {
+        this.shot = now2;
+        this.resolved = false;
+        return { kind: "watch", team: now2.team };
+      }
+      if (!shot) return;
+      if (this.resolved) {
+        if (this.recoverBy > s.gameT && s.phase === "live" && ball3.state === "held" && ball3.holder) {
+          this.recoverBy = 0;
+          return { kind: "recovery", team: shot.team, secured: ball3.holder.team };
+        }
+        return;
+      }
+      if (now2 === shot && !(ball3.missed && ball3.vel.y < 0 && ball3.pos.y < 2.95)) return;
+      this.resolved = true;
+      this.recoverBy = 0;
+      if (!now2 && !ball3.missed && ball3.state !== "held" && s.phase !== "over" && s.phase !== "break") return;
+      if (!ball3.holder && s.phase === "live") this.recoverBy = s.gameT + 1.25;
+      return { kind: "miss", team: shot.team, secured: ball3.holder?.team };
+    }
+  };
+  var attention = ["bClaspK", "bWideS", "bFold", "bLean", "bChinR"];
+  function benchCue(event, profile2, team, chair, beat2) {
+    const { fire, poise, empathy, actor } = profile2;
+    const seat = (chair + beat2 + 2 * team) % 5;
+    const rate = 0.93 + 0.14 * fire + 0.04 * ((actor + beat2) % 3);
+    const delay = 0.06 + 0.17 * (1 - fire) + 0.035 * seat;
+    const cue = { bench: true, rate, mir: !!((actor + beat2) % 2), t: delay, start: 0 };
+    if (event.kind === "watch") {
+      cue.n = attention[seat];
+      cue.face = poise > 0.8 ? "focus" : fire > 0.56 ? "press" : empathy > 0.8 ? "worry" : "aim";
+      cue.t *= 0.66;
+      cue.start = 4 + actor % 6;
+    } else if (event.kind === "score" && event.expired && event.margin < 0) {
+      const win = team !== event.team;
+      cue.n = win ? "bClap" : fire > 0.65 ? "bHide" : "bFold";
+      cue.face = win ? "relief" : poise > 0.8 ? "sigh" : "regret";
+    } else if (event.kind === "score" && team === event.team) {
+      const up = event.margin >= 0 && (seat === 0 || seat === 2);
+      cue.n = up ? event.points === 3 && seat === 0 ? "bUp3" : "bUpA" : "bClap";
+      cue.start = up ? 9 + Math.floor(5 * fire) : (actor * 13 + beat2) % 47;
+      cue.to = up ? void 0 : cue.start + 57 + Math.round(22 * empathy);
+      cue.context = up ? "rally" : "assist";
+      cue.look = event.scorer;
+    } else if (event.kind === "score") {
+      const hurt = event.margin >= 0;
+      cue.n = !hurt ? "bElbow" : seat === 1 && poise < 0.85 ? "bHide" : poise > 0.8 ? "bChinR" : seat % 2 ? "bPropB" : "bFold";
+      cue.face = !hurt ? "focus" : cue.n === "bHide" ? "regret" : poise > 0.8 ? "stern" : fire > 0.55 ? "disbelief" : "sigh";
+      cue.t += 0.09;
+    } else if (team === event.team) {
+      cue.n = poise > 0.8 ? "bElbow" : seat % 2 ? "bFold" : "bLean";
+      cue.face = event.secured === team ? "focus" : fire > 0.55 ? "frust" : "worry";
+    } else {
+      const secured = event.secured === team;
+      cue.n = secured && empathy > 0.75 ? "bClap" : seat % 2 ? "bLean" : "bWideS";
+      cue.face = secured ? "relief" : "focus";
+      if (cue.n === "bClap") cue.to = 57;
+    }
+    return cue;
   }
 
   // src/vismap.json
@@ -61981,6 +63160,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (el._card !== card) {
       el._card = card;
       el.classList.toggle("clutch", card.clutch);
+      if (card.clutch && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        $("s" + card.team).animate?.([
+          { color: "#fff4b5", backgroundColor: "#613c04", offset: 0 },
+          { color: "#fff4b5", backgroundColor: "#563903", offset: 0.35 },
+          { color: "#fff", backgroundColor: "rgba(0,0,0,.28)" }
+        ], { duration: 670, easing: "ease-out" });
+      }
       el.style.setProperty("--team", "var(--c" + card.team + ")");
       setTxt("momentTeam", TEAM_INFO[card.team].name);
       setTxt("momentPlayer", card.clutch && card.scorer || "");
@@ -61998,14 +63184,17 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     setTxt("qtr", S.quarter <= 4 ? ["1ST", "2ND", "3RD", "4TH"][S.quarter - 1] : "OT" + (S.quarter > 5 ? S.quarter - 4 : ""));
     const live = S.phase === "live", game = S.mode === "game" || S.mode === "series";
     const clock = fmtClock(S.clock), final = game && S.clock <= 5 && (live || S.phase === "dead" || S.phase === "inbound");
-    const timed = game && (live || S.phase === "inbound") && S.shotClock < S.clock;
+    const timed = game && !S.pendingEnd && (live || S.phase === "inbound") && S.shotClock < S.clock;
     const shotText = timed ? possessionClock(S.shotClock) : "";
     const urgent = timed && S.shotClock <= 5;
     const lamp = game && S.clock <= 0 ? 2 : timed && S.shotClock <= 0 ? 1 : 0;
+    const cue = possessionCue(S, ball2, timed);
     setTxt("clk", clock);
     setTxt("sc", shotText);
+    setTxt("stakes", cue);
     $("sc").classList.toggle("warn", urgent);
     const board = $("board");
+    board.classList.toggle("pressure", !!cue);
     board.classList.toggle("period", final);
     board.classList.toggle("expired", final && !S.clock);
     board.classList.toggle("short", !final && urgent);
@@ -62683,7 +63872,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     for (let i2 = CA.fx.length - 1; i2 >= 0; i2--) if (CA.t >= CA.fx[i2][0]) CA.fx.splice(i2, 1)[0][1]();
     if (CA.t < (CA.hold || 0)) return;
     const Q4 = CA.q;
-    for (let i2 = Q4.length - 1; i2 >= 0; i2--) if (CA.t - Q4[i2].t0 > Q4[i2].ttl) Q4.splice(i2, 1);
+    for (let i2 = Q4.length - 1; i2 >= 0; i2--) {
+      const { o, t0, ttl } = Q4[i2];
+      if (CA.t - t0 > ttl || o.moveCall && (S.phase !== "live" || ball2.state !== "held" || !moveCurrent(o.moveCall, ball2.holder))) Q4.splice(i2, 1);
+    }
     const c = CA.cur;
     let n = null;
     for (const L of Q4) if (!n || L.pri > n.pri) n = L;
@@ -62752,6 +63944,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var NAMED1 = (v, k, p, pr, o) => [[k + ":p"], { v, p, pr, pri: 3, ttl: 0.6, ...o }];
   function pbpReset() {
     castReset();
+    resetMoveCall();
     PB.hot = {};
     PB.p10 = {};
     PB.pf = {};
@@ -62777,7 +63970,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     PB.cold = 0;
     if (S.phase === "ft") return;
     const k = sh ? sh.kind : "jump", oth = 1 - team, d1 = S.score[team] - S.score[oth], d0 = d1 - pts, late = S.quarter >= 4 && S.clock < 1.5 && d0 <= 0 && d1 > 0;
-    let L, ctx2 = null, side = null, pr = 0.5, x2 = null;
+    let L, replyId, ctx2 = null, side = null, pr = 0.5, x2 = null;
     const far = p && sh && pts === 3 && hyp2((p.shotX ?? p.pos.x) - basketX(team), p.shotZ ?? p.pos.z) > 8.6;
     if (p) PB.hot[p.name] = (PB.hot[p.name] || 0) + 1;
     if (late) {
@@ -62803,12 +63996,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     } else if (k === "dunk") {
       L = null;
     } else if (k === "layup") {
-      const cl2 = p && p.clutched;
-      L = p && p.reverse ? ["rev"] : p && p.act && (p.act.name === "gl2" || db.by[p.act.name] && db.by[p.act.name].j && db.by[p.act.name].j.bs === "gl2") ? ["euro"] : cl2 ? ["clu"] : sh && sh.cd != null && sh.cd < 0.75 ? ["tough", "lay:p"] : ["lay:p", "lay:p", "lay"];
-      ctx2 = cl2 ? "aclu" : "alay";
-      side = ["kl", "cgo:p", "dsm:p"];
+      const cl2 = p && p.clutched, euro = calledFinish(sh, "euro") && !cl2 && !p?.reverse;
+      L = p?.reverse ? ["rev"] : euro ? ["euro"] : cl2 ? ["clu"] : sh.cd != null && sh.cd < 0.75 ? ["tough", "lay:p"] : ["lay:p", "lay:p", "lay"];
+      ({ ctx: ctx2, side, id: replyId } = layupReply(euro, sh.cd, cl2));
       pr = cl2 ? 0.8 : 0.36;
-      x2 = cl2 || L[0] === "rev" || L[0] === "euro" ? "yes" : null;
+      x2 = cl2 || p?.reverse || euro ? "yes" : null;
     } else if (k === "tip") {
       L = ["tipin"];
       side = ["ko", "cgo:p", "wow"];
@@ -62817,7 +64009,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       x2 = "yes";
     } else if (k === "hook") L = ["hook"];
     else {
-      L = p && p.fade ? ["fade"] : sh && sh.float ? ["float"] : p && p.openT > 0 ? ["step", "in2:p"] : ["in2:p", "in2:p", "in2"];
+      L = p && p.fade ? ["fade"] : sh && sh.float ? ["float"] : calledFinish(sh, "stepb") ? ["step", "in2:p"] : ["in2:p", "in2:p", "in2"];
       ctx2 = "amid";
       pr = 0.3;
       side = ["cgo:p", "dsm:p"];
@@ -62826,7 +64018,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (hot && Math.random() < 0.75) {
       then.push([["hot:p"], { p, pri: 4, ttl: 0.6, cd: 45, cdk: "hot", yell: "yes", ypr: 0.4, then: [Math.random() < 0.5 ? NAMED1("C", "chot", p) : NAMED1("D", "dhot", p)] }]);
       PB.hot[p.name] = 0;
-    } else if (ctx2) then.push(pbpAfter(p, ctx2, pr, { side: Math.random() < 0.55 ? side : null }));
+    } else if (ctx2) then.push(pbpAfter(p, ctx2, pr, { id: replyId, side: Math.random() < 0.55 ? side : null }));
     else if (side) then.push(SIDE(side, 1, { p }));
     else if (passer) then.push(SIDE(["kp"], 0.25));
     if (st) then.unshift([st, { team, pri: 3.5, ttl: 4.5 }]);
@@ -62888,10 +64080,49 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const k = /24/.test(t9) ? "v24" : /8 秒/.test(t9) ? "v8" : /回場/.test(t9) ? "vback" : /背身/.test(t9) ? "v5p" : /3 秒/.test(t9) ? "v3" : /5 秒/.test(t9) ? "v5" : /罰球/.test(t9) ? "vft" : "vtrav";
     cast([k], { pri: 5, ttl: 1.2, then: [[["ball_t"], { team: 1 - Math.max(0, S.poss), pri: 3, ttl: 1.6, pr: 0.5 }], CHAT(["dead", "ato"], 0.4)] });
   }
-  var MOVE_SAY = { xover: "cross", dbl: "cross", cross: "legs", behind: "behind", spin: "spin", hesi: "hesi", stepback: "stepb" };
+  var moveRead = null;
+  var seenLayup = null;
+  var moveFinish = null;
+  function resetMoveCall() {
+    moveRead = seenLayup = moveFinish = null;
+  }
   function pbpMove(p, kind) {
-    const k = MOVE_SAY[kind];
-    if (k) cast([k], { pri: 2, ttl: 0.3, pr: kind === "hesi" ? 0.2 : 0.36, cd: 7, cdk: "mv" });
+    resetMoveCall();
+    if (S.phase === "live" && ball2.holder === p)
+      moveRead = watchMove(p, guardOf(p), kind, basketX(p.team));
+  }
+  function calledFinish(sh, key) {
+    return !!sh && moveFinish?.shot === sh && moveFinish.key === key;
+  }
+  function checkMoveCall(dt) {
+    if (S.phase !== "live") {
+      resetMoveCall();
+      return;
+    }
+    if (S.paused) return;
+    const h = ball2.state === "held" ? ball2.holder : null;
+    if (moveFinish) {
+      const f = moveFinish;
+      if (ball2.state === "shot" && ball2.shot?.shooter === f.p) f.shot ?? (f.shot = ball2.shot);
+      else if (h !== f.p || f.shot || (f.left -= dt) <= 0 || f.key === "euro" && (h.act !== f.act || h.clutched)) moveFinish = null;
+    }
+    if (h?.action === "layup" && h.act && h.act !== seenLayup) {
+      seenLayup = h.act;
+      const euro = h.act.name === "gl2" || h.act.c?.j?.bs === "gl2";
+      moveRead = euro ? watchMove(h, guardOf(h), "euro", basketX(h.team)) : null;
+    }
+    if (!moveRead) return;
+    const moveCall = moveRead;
+    let key = readMoveCall(moveCall, h, dt);
+    if (key === null) return;
+    moveRead = null;
+    if (!key) return;
+    if (key === "stepb" || key === "euro") moveFinish = { key, p: h, act: h.act, left: 1.1 };
+    if (key === "euro") return;
+    if (key === "dream" && S.gameT >= h.wantDrop && S.gameT - h.wantDrop < 1.8) key = "dropm";
+    const emphatic = key === "shook" || key === "dream" || key === "dropm";
+    const pr = emphatic ? 0.55 : key === "hesi" ? 0.2 : 0.36;
+    cast([key], { moveCall, pri: emphatic ? 3 : 2, ttl: 0.28, pr, cd: 7, cdk: "mv" });
   }
   function pbpCatch(p, d) {
     if (d > 2.4 && isThreeSpot(p.pos.x, p.pos.z, p.team) && S.fc) {
@@ -62952,6 +64183,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     cast(one, { pri: 1, ttl: 0.4, side: Math.random() < 0.7 && VO.side.length > 0, then: [[["kr"], { pri: 2, ttl: 0.8, pr: 0.35 }]] });
   }
   function pbpTick(dt) {
+    if (S.phase !== "live") resetMoveCall();
     castTick(dt);
     const live = S.phase === "live";
     if (S.paused || !(live || S.phase === "ft")) {
@@ -63219,9 +64451,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     if (p.A.bl.on) p.A.bl.m = "hold";
   }
-  function launch(from, target, apexExtra) {
-    const H = Math.max(from.y, target.y) + apexExtra, vy = Math.sqrt(2 * G * (H - from.y)), t9 = vy / G + Math.sqrt(2 * (H - target.y) / G);
-    return V32((target.x - from.x) / t9, vy, (target.z - from.z) / t9);
+  function launch(from, target3, apexExtra) {
+    const H = Math.max(from.y, target3.y) + apexExtra, vy = Math.sqrt(2 * G * (H - from.y)), t9 = vy / G + Math.sqrt(2 * (H - target3.y) / G);
+    return V32((target3.x - from.x) / t9, vy, (target3.z - from.z) / t9);
   }
   var openness = (cd) => smooth(0.85, 2.9, cd);
   function shotProb(p, d, cd, three, kind) {
@@ -63237,7 +64469,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       a = clamp4(0.5 - (d - 2.2) * 0.07, 0.3, 0.5) * k;
       b = clamp4(0.72 - (d - 2.2) * 0.06, 0.52, 0.72) * k;
     } else if (kind === "layup") {
-      a = 0.63;
+      a = 0.58;
       b = 0.96;
     } else if (kind === "hook") {
       a = (d < 2.5 ? 0.48 : d < 4 ? 0.4 : 0.28) * p.shoot;
@@ -63257,7 +64489,18 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     let q2 = lerp(a - (dq - 1) * (kind === "dunk" ? 0.08 : 0.22) * (1 - o), b, o);
     if (rimP) q2 -= kind === "dunk" ? 0.05 : kind === "layup" ? 0.1 : 0;
     if (kind === "layup" && p.slash) q2 += 0.04 * (1 - o);
-    return q2 - (1 - p.sta) * (0.12 - 0.06 * o);
+    return q2 - crowdTax(p, kind) - (1 - p.sta) * (0.12 - 0.06 * o);
+  }
+  function crowdTax(p, kind) {
+    const near = nearestOpp(p)[0], bx = basketX(p.team), fx = bx - p.pos.x, fz = -p.pos.z, fl2 = hyp2(fx, fz) || 1, cost = { layup: 0.11, hook: 0.07, jump: 0.07, dunk: 0.04 }[kind] || 0.05;
+    let t9 = 0;
+    for (const q2 of opp(p)) {
+      if (q2 === near || downed(q2)) continue;
+      const dx = q2.pos.x - p.pos.x, dz = q2.pos.z - p.pos.z, d = hyp2(dx, dz);
+      if (d > 1.7 || (dx * fx + dz * fz) / (fl2 * (d || 1)) < -0.35) continue;
+      t9 += cost * smooth(1.7, 0.9, d);
+    }
+    return Math.min(t9, cost * 2);
   }
   function shotWindow(p, d, cd, three, moving) {
     let w = 0.062 * (three ? p.three : p.shoot);
@@ -63579,8 +64822,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     return best;
   }
   function hasDunkReach(p) {
-    const available = p.runLift - 0.145 * (1 - smooth(2.4, 4.7, speedOf(p))) - 0.14 * (1 - smooth(0.28, 0.82, p.sta));
-    return p.canDunk && RIM_H + 0.155 - p.reach <= available && p.sta > 0.28 && speedOf(p) > 2.6;
+    const available3 = p.runLift - 0.145 * (1 - smooth(2.4, 4.7, speedOf(p))) - 0.14 * (1 - smooth(0.28, 0.82, p.sta));
+    return p.canDunk && RIM_H + 0.155 - p.reach <= available3 && p.sta > 0.28 && speedOf(p) > 2.6;
   }
   function layup(p, read2 = null) {
     const s = S.attack[p.team], bx = basketX(p.team), rim = V32(bx, RIM_H, 0), d = distB(p), cd = nearestOpp(p)[1], lat = p.pos.z * s, user = isUser(p);
@@ -63604,7 +64847,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         p.appr = p.lupick = null;
         return jumpShot(p, false);
       }
-      if (K2.euro) cast(["eurom"], { pri: 3, ttl: 0.5, pr: 0.6, cd: 10 });
       K2.rev = !!(K2.U && db.by[K2.n].j && db.by[K2.n].j.rvs);
       p.reverse = K2.rev;
     } else {
@@ -63816,8 +65058,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var soar = (p) => smooth(4, 5.6, speedOf(p)) * smooth(2.9, 3.7, distB(p)) * clamp4((p.jmp - 0.93) / 0.14, 0.3, 1);
   var dunkPlan = (p, n, mir, rim, U2) => {
     const b = soar(p), hs = Math.min(2.7, p.runLift / p.A.an.airPeak(n, U2.rate), dunkHs(p, n, U2.rate) + 0.05 * b);
-    const target = n === "gd6" ? { ...U2, along: -0.435, right: 0, yaw: 0 } : U2;
-    const P = pathPlan(p, n, mir, rim, target, flyPlan(p, n, hs, U2.rate, true, b));
+    const target3 = n === "gd6" ? { ...U2, along: -0.435, right: 0, yaw: 0 } : U2;
+    const P = pathPlan(p, n, mir, rim, target3, flyPlan(p, n, hs, U2.rate, true, b));
     P.hs = hs;
     return P;
   };
@@ -63950,12 +65192,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     return best;
   }
   function requestPass(p, dir, onlyLob = false, buffered = false) {
-    const target = (onlyLob || buffered || inp.sprintHeld || inp.b3) && lobTarget(p, dir);
-    if (target) return doPass(p, target, 12.5, true);
+    const target3 = (onlyLob || buffered || inp.sprintHeld || inp.b3) && lobTarget(p, dir);
+    if (target3) return doPass(p, target3, 12.5, true);
     if (!onlyLob) doPass(p, passTarget(p, dir));
   }
   function behindDelivery(p, side, release) {
-    const a = p.A, mirror = side < 0, hand = mirror ? 0 : 1;
+    const a = p.A, mirror = side < 0, hand = mirror ? 0 : 1, live = S.phase === "live";
     const motion = act(p, "pass", "pick2back_7", {
       from: 52,
       mir: mirror,
@@ -63965,9 +65207,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         if (key === "deliver") release();
       }
     });
+    if (live) motion.rearHand = hand;
     motion.ev.deliver = motion.c.s + 64;
     motion.to = motion.c.s + 72;
-    const from = [a.bl.x, a.bl.y, a.bl.z];
+    const from = [a.bl.x, a.bl.y, a.bl.z], hip = a.body.P.slice(0, 3);
+    const support = { l: hand ? 0 : 1, r: hand ? 1 : 0, up: 0, dir: [0, 0.34, 0] };
     a.bl.m = "path";
     a.bl.src = "p";
     a.bl.ox = a.bl.oy = a.bl.oz = 0;
@@ -63978,10 +65222,23 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const x2 = -side * (0.31 + 0.2 * Math.sin(th)) * (1 - 0.72 * smooth(0.6, 1, u)) * k;
       const z = (0.34 * Math.cos(th) - 0.02) * k;
       const blend = smooth(0, 0.46, u);
-      out[0] = lerp(from[0], P[0] + cs * x2 + sn * z, blend);
+      out[0] = lerp(from[0] + (live ? P[0] - hip[0] : 0), P[0] + cs * x2 + sn * z, blend);
       out[1] = lerp(from[1], P[1] + (0.13 - 0.18 * Math.sin(th)) * k, blend);
-      out[2] = lerp(from[2], P[2] - sn * x2 + cs * z, blend);
-      return { l: hand ? 0 : 1, r: hand ? 1 : 0, up: 0, dir: [-side * cs, 0.34, side * sn] };
+      out[2] = lerp(from[2] + (live ? P[2] - hip[2] : 0), P[2] - sn * x2 + cs * z, blend);
+      const dir = support.dir;
+      dir[0] = -side * cs;
+      dir[2] = side * sn;
+      if (live) {
+        const w = smooth(0.28, 0.68, u), s = hand ? 33 : 21;
+        dir[1] = 0.34 - 0.2 * w;
+        dir[0] += sn * 0.35 * w;
+        dir[2] += cs * 0.35 * w;
+        const dx = out[0] + dir[0] * BALL_R - P[s], dz = out[2] + dir[2] * BALL_R - P[s + 2];
+        const reach2 = a.aA + a.aB + 0.046 * k;
+        const floor = P[s + 1] - dir[1] * BALL_R - Math.sqrt(Math.max(0.045, reach2 * reach2 - dx * dx - dz * dz));
+        out[1] += w * Math.max(0, floor - out[1]);
+      }
+      return support;
     };
   }
   var shortDeliveries = [["ps1", 0.5, -4, 0.95], ["ps2", 7.5, 10, 1.05], ["ps3", 7.5, -13, 1.05]];
@@ -63992,6 +65249,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     passO: ["gps1", 14, 18, 1.38],
     high: ["gps1", 11, 18, 1.35],
     outlet: ["gps3", 13, 22, 1.25],
+    wrap: ["gps3", 14, 22, 1.32],
     lead: ["gps3", 15, 22, 1.42],
     lookaway: ["gps3", 14, 22, 1.36],
     oop: ["ps1", 0.5, -4, 1.04]
@@ -64004,7 +65262,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     const lane = readLane(p, to, opp(p)), side = Math.sign(lane.turn) || 1;
     const want = called || p.wantLob && lobOK(p, to);
-    const kind = want ? "oop" : passStyle(lane, p.post, handOff(p, to));
+    const live = S.phase === "live";
+    const kind = want ? "oop" : passStyle(lane, p.post, handOff(p, to), live ? p : null);
     p.passTo = to;
     p.passSpd = speed;
     p.passKind = kind;
@@ -64016,31 +65275,65 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     };
     if (kind === "behind") return behindDelivery(p, side, deliver);
     const [clip, from, az, prt] = delivery[kind];
-    const mir = clip === "gps3" ? side > 0 : !!p.lefty;
-    const yaw = () => dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - az * D2R * (mir ? -1 : 1);
+    const directed = live && kind !== "passH";
+    const hand = directed ? passHand(lane, p, kind) : -1;
+    const mir = hand >= 0 ? hand === 0 : clip === "gps3" ? side > 0 : !!p.lefty;
+    const trim = az * D2R * (mir ? -1 : 1);
+    let stroke;
+    const yaw = () => stroke ? stroke.aim() : dirTo(p, to.pos.x + to.vel.x * 0.3, to.pos.z + to.vel.z * 0.3) - trim;
     if (kind === "lookaway") {
       const fake = p.facing - side * 0.38;
       p.passDecoy = V32(p.pos.x + Math.sin(fake) * 5, 1.55, p.pos.z + Math.cos(fake) * 5);
     }
     const turn2 = Math.abs(wrap(yaw() - p.facing));
+    const on = (key) => {
+      if (key !== "rel") return;
+      if (stroke) stroke.pending = true;
+      else deliver();
+    };
+    let motion;
     if (speedOf(p) < 1.5 && turn2 < 2) {
-      const A = act(p, "pass", clip, { from, mir, key: "rel", tgt: { yaw: yaw() }, gain: 2.2, rate: Math.min(1.15, prt), on: (k) => {
-        if (k === "rel") deliver();
-      } });
-      A.az = yaw;
-      A.to = A.ev.rel + 9;
+      motion = act(p, "pass", clip, { from, mir, key: "rel", tgt: { yaw: yaw() }, gain: 2.2, rate: Math.min(1.15, prt), on });
+      motion.az = yaw;
+      motion.to = motion.ev.rel + 9;
     } else {
       p.action = "pass";
       p.actT = 0;
       p.passYaw = yaw;
-      const O = p.A.an.overlay(clip, { from, mir, rate: prt, inT: 0.17, outT: 0.24, to: evFrame(clip, "rel") + 8, on: (k) => {
-        if (k === "rel") deliver();
-      }, end: () => {
-        if (p.action === "pass") p.action = null;
-      } });
-      O.yaw = yaw();
+      motion = p.A.an.overlay(clip, {
+        from,
+        mir,
+        rate: prt,
+        inT: 0.17,
+        outT: 0.24,
+        to: evFrame(clip, "rel") + 8,
+        on,
+        end: () => {
+          if (p.action === "pass") p.action = null;
+          if (p.passYaw === yaw) p.passYaw = null;
+        }
+      });
+      motion.yaw = yaw();
       p.A.bl.m = "ov";
     }
+    if (directed) {
+      stroke = motion.stroke = new PassStroke(p, to, kind, hand, motion, from, trim);
+      const a = p.A, b = a.bl;
+      b.m = "path";
+      b.src = "p";
+      b.ox = b.oy = b.oz = 0;
+      a.path = (dt, q2) => stroke.carry(dt, q2);
+    }
+  }
+  function sendStroke(p, stroke) {
+    stroke.pending = false;
+    if (ball2.holder !== p || p.action !== "pass" || p.passTo !== stroke.to) return;
+    stroke.sent = true;
+    stroke.age = 0;
+    throwPass(p);
+    const v = ball2.vel;
+    stroke.angle = Math.atan2(v.x, v.z);
+    p.A.path = null;
   }
   function throwPass(p) {
     const to = p.passTo, speed = p.passSpd, kind = p.passKind;
@@ -64049,29 +65342,21 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (kind === "oop" && S.phase === "live" && to.canDunk && canAct(to) && distB(to) < 6.4)
       return lobPass(p, to);
     if (kind === "passH") {
-      const b2 = p.A.bl, from2 = V32(b2.x, b2.y, b2.z), c = chest(to), tgt2 = V32(c.x + to.vel.x * 0.16, 1.08 * to.scale, c.z + to.vel.z * 0.16), T10 = clamp4(from2.distanceTo(tgt2) / 4.2, 0.12, 0.3), v2 = tgt2.clone().sub(from2).divideScalar(T10);
+      const b2 = p.A.bl, from2 = V32(b2.x, b2.y, b2.z), c = chest(to);
+      const tgt2 = V32(c.x + to.vel.x * 0.16, 1.08 * to.scale, c.z + to.vel.z * 0.16);
+      const T10 = clamp4(from2.distanceTo(tgt2) / 4.2, 0.12, 0.3), v2 = tgt2.clone().sub(from2).divideScalar(T10);
       v2.y += 0.5 * G * T10;
       releaseBall(p, "pass");
       ball2.pos.copy(from2);
       ball2.vel.copy(v2);
-      ball2.pass = { from: p, to, t: 0, T: T10, tried: /* @__PURE__ */ new Set(), kind, tgt: tgt2.clone(), hand: true };
+      ball2.pass = { from: p, to, t: 0, T: T10, tried: /* @__PURE__ */ new Set(), kind, tgt: tgt2, hand: true, prep: p.actT };
+      sfx.pass(from2, v2, camera);
       p.noGrabT = 0.35;
       return;
     }
     const b = p.A.bl, from = V32(b.x, b.y, b.z);
-    const d = hyp2(to.pos.x - from.x, to.pos.z - from.z);
-    const bounce2 = kind === "passB", high = kind === "high" || kind === "oop";
-    const rate = bounce2 ? 0.84 : kind === "outlet" ? 1.18 : kind === "behind" ? 0.86 : 1;
-    let T9 = clamp4(d / (speed * (0.9 + 0.1 * p.pass) * rate), 0.21, 1.4);
-    const catchY = (bounce2 ? 0.99 : high ? 1.56 : kind === "behind" ? 1.13 : 1.22) * to.scale;
-    if (high) {
-      const apex = Math.max(2.7, from.y + 0.45, catchY + 0.66);
-      T9 = Math.sqrt(2 * (apex - from.y) / G) + Math.sqrt(2 * (apex - catchY) / G);
-    }
-    const lead2 = kind === "lead" ? 1 : high ? 0.73 : 0.92;
-    const tgt = V32(to.pos.x + to.vel.x * T9 * lead2, catchY, to.pos.z + to.vel.z * T9 * lead2);
-    tgt.x = clamp4(tgt.x + Math.sin(to.facing) * 0.3, -HX + 0.6, HX - 0.6);
-    tgt.z = clamp4(tgt.z + Math.cos(to.facing) * 0.3, -HZ + 0.6, HZ - 0.6);
+    const bounce2 = kind === "passB", tgt = V32();
+    const T9 = catchPoint(tgt, p, to, kind, from), catchY = tgt.y;
     const v = tgt.clone().sub(from).divideScalar(T9);
     v.y += 0.5 * G * T9;
     if (bounce2) {
@@ -64081,7 +65366,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     releaseBall(p, "pass");
     ball2.pos.copy(from);
     ball2.vel.copy(v);
-    ball2.pass = { from: p, to, t: 0, T: T9, tried: /* @__PURE__ */ new Set(), kind, bounce: bounce2, tgt: tgt.clone() };
+    ball2.pass = { from: p, to, t: 0, T: T9, tried: /* @__PURE__ */ new Set(), kind, bounce: bounce2, tgt: tgt.clone(), prep: p.actT };
     sfx.pass(from, v, camera);
     if (S.phase === "live" && S.fc && !isUser(p)) {
       if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3 && !S.screen[p.team] && !S.off?.[p.team] && !teams[p.team].some((q2) => q2 !== p && (q2.cutting > 0 || q2.oop))) {
@@ -64614,10 +65899,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     doMove(p, "spin", null, V32(B2.x * 0.85 + B2.z * sd * 0.5, 0, B2.z * 0.85 - B2.x * sd * 0.5).normalize());
     if (g && hyp2(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 2 && Math.random() < 0.42 * p.handle * p.postA / g.def + 0.12) {
       g.slowT = 0.95;
-      if (Math.random() < 0.3) {
-        cast(["dream"], { pri: 3, ttl: 0.5 });
-        sfx.oh();
-      }
     }
   }
   function userMove(p, dt) {
@@ -64797,10 +66078,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     p.actT = 0;
     p.act = A;
     p.A.bl.soft = 0.25;
-    p.mv = { A, c: c.s + m.c + 1.5, kind, Dv, toSide, same, repeat, hit: false };
+    p.mv = { A, release: c.s + m.r, c: c.s + m.c + 1.5, kind, Dv, toSide, same, repeat, hit: false };
     p.moveCD = 0.12;
     p.moveOn = 0;
     p.queue = null;
+    if (!stationary && ["xover", "cross", "dbl", "hesi"].includes(kind)) A.cut = p.mv;
     if (!stationary) biteCheck(p, kind, lf.clone().multiplyScalar(-toSide));
   }
   function updateMove(p, dt) {
@@ -64881,19 +66163,16 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const d = hyp2(g.pos.x - p.pos.x, g.pos.z - p.pos.z);
     if (d > 2.3 || g.action === "fall" || g.action === "getup") return;
     const ch = 0.42 * p.handle / g.def * (BITE[kind] || 1) * (isUser(g) ? 0.7 : 1) * (p.lastMoveT > 0 && p.combo > 1 ? 1.2 : 1), r = Math.random();
-    const committed = g.vel.x * fake.x + g.vel.z * fake.z;
-    const loseBalance = smooth(0.15, 2.2, committed) * smooth(2.1, 1, d);
-    if (r < ch * loseBalance * (p.combo > 1 ? 0.24 : 0.12) && canAct(g) && speedOf(p) > 1) {
-      g.biteT = 0.22;
-      g.biteDir = fake;
-      g.breakT = 0.24;
-    } else if (r < ch) {
-      if (isUser(g)) g.slowT = Math.max(g.slowT, 0.6);
-      else {
-        g.biteT = rand(0.26, 0.4);
-        g.biteDir = fake;
+    const read2 = readCut(g, p, fake, kind, r < ch, r / Math.max(1e-3, ch));
+    if (read2) g.A.an.cutRead = read2;
+    if (r < ch) {
+      if (kind === "stepback") {
+        if (isUser(g)) g.slowT = Math.max(g.slowT, 0.6);
+        else {
+          g.biteT = rand(0.26, 0.4);
+          g.biteDir = fake;
+        }
       }
-      if (d < 1.6) cast(["shook"], { pri: 3, ttl: 0.7, pr: 0.45, cd: 9 });
     } else if (r > 0.965 && d < 1.15) {
       S.stats[g.team].stl++;
       g.st.stl++;
@@ -65089,9 +66368,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     ft.t += dt;
     const sh = ft.shooter;
     if (ft.stage === "setup") {
-      const ready = players.every((p) => !p.ftSpot || hyp2(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) < (p === sh || Math.abs(p.ftSpot.z) < 3.4 && Math.abs(p.ftSpot.x) > FT_X ? 0.4 : 9));
+      const ready2 = players.every((p) => !p.ftSpot || hyp2(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) < (p === sh || Math.abs(p.ftSpot.z) < 3.4 && Math.abs(p.ftSpot.x) > FT_X ? 0.4 : 9));
       const st = ftBall(dt), r = ftRef(), shOK = !sh.ftSpot || hyp2(sh.pos.x - sh.ftSpot.x, sh.pos.z - sh.ftSpot.z) < 0.4;
-      if (st === "ref" && (ready && ft.t > 1.2 && hyp2(r.pos.x - S.attack[ft.team] * (HX - 0.75), r.pos.z - 0.7) < 0.7 || ft.t > 4.5 && shOK || ft.t > 16)) ftGive();
+      if (st === "ref" && (ready2 && ft.t > 1.2 && hyp2(r.pos.x - S.attack[ft.team] * (HX - 0.75), r.pos.z - 0.7) < 0.7 || ft.t > 4.5 && shOK || ft.t > 16)) ftGive();
       else if (st === true) {
         if (hyp2(ball2.pos.x - sh.pos.x, ball2.pos.z - sh.pos.z) > 0.9) ball2.pos.copy(chest(sh));
         ftHold(sh);
@@ -65297,7 +66576,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     if (bit) {
       p.openT = Math.max(p.openT, 0.6);
-      if (nearestOpp(p)[1] < 1.8) cast(["shook"], { pri: 3, ttl: 0.7, pr: 0.4, cd: 9 });
     }
     return true;
   }
@@ -65306,7 +66584,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (p.action !== "move" && !p.queue) return false;
     p.buf = { k: 1, t: 1.15, up: true };
     p.wantDrop = S.gameT;
-    cast(["dropm"], { pri: 3, ttl: 0.4, pr: 0.7, cd: 10 });
     return true;
   }
   function euroPick(p, rim, ux, uz) {
@@ -65724,9 +67001,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const planned = planShot(from, s, kind, make, mark, Math.random, reverse);
     if (planned) ball2.vel.copy(planned);
     else {
-      const target = V32(s * BASKET_X, RIM_H, 0);
-      if (!make) target.z += from.z > 0 ? 0.26 : -0.26;
-      ball2.vel.copy(launch(from, target, kind === "jump" ? 1.5 : 0.52));
+      const target3 = V32(s * BASKET_X, RIM_H, 0);
+      if (!make) target3.z += from.z > 0 ? 0.26 : -0.26;
+      ball2.vel.copy(launch(from, target3, kind === "jump" ? 1.5 : 0.52));
     }
     ball2.prevY = from.y;
   }
@@ -65782,8 +67059,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (p.fade) prob += cd < 1.4 ? 0.06 : -0.04;
     } else if (p.team === 1) prob += (D().ai - 1) * 0.4 * (1 - openness(cd));
     let fouled = false;
-    if (nd && !p.fade && cd < 0.85 && (airborne(nd) || nd.action === "contest" || nd.action === "steal" || nd.action === "block")) {
-      const fc = (kind === "jump" ? 0.2 : 0.26) * (cd < 0.6 ? 1.3 : 1);
+    const inside = kind === "layup" || kind === "dunk";
+    if (nd && !p.fade && cd < (inside ? 1.1 : 0.85) && (airborne(nd) || nd.action === "contest" || nd.action === "steal" || nd.action === "block")) {
+      const fc = (inside ? 0.33 : 0.2) * (cd < 0.6 ? 1.3 : 1);
       if (Math.random() < fc) {
         fouled = true;
         prob -= 0.12;
@@ -66128,13 +67406,18 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
           ball2.vel.x += ax * m;
           ball2.vel.z += az * m;
         }
-        if ((!ps.bounce || ps.bounced) && near < 0.95 && (palmGap(t9) < 0.05 || left < dt * 0.6 || near < 0.3)) {
-          giveBall(t9, "pass");
-          return;
-        }
-        for (const o of teams[ps.from.team]) if (o !== t9 && o !== ps.from && ps.t > ps.T && chest(o).distanceTo(ball2.pos) < 0.6) {
-          giveBall(o, "pass");
-          return;
+        if (!ps.bounce || ps.bounced) {
+          const inbound = S.phase === "inbound" && near < 0.95 && (left < dt * 0.6 || near < 0.3);
+          if (inbound || near < 1.35 && meetPass(ps, t9.A, ball2.pos, dt)) {
+            giveBall(t9, "pass");
+            return;
+          }
+          if (ps.t > ps.T) for (const o of teams[ps.from.team]) {
+            if (o !== t9 && o !== ps.from && chest(o).distanceTo(ball2.pos) < 0.6 && palmGap(o) < 0.05) {
+              giveBall(o, "pass");
+              return;
+            }
+          }
         }
       }
       if (ps.t > ps.T + 0.45) ball2.state = "loose";
@@ -66269,6 +67552,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function celebrate(team, shooter, big, o = {}) {
     relaxAfterScore(shooter);
+    if (o.short) {
+      onCourtEvent("score", shooter, { team, big, ...o });
+      for (const q2 of players) {
+        const lost = q2.team === team;
+        q2.A?.an.reaction?.react(lost ? -0.65 : 0.44, 0.4, 0.11, 1.25);
+        emo(q2, lost ? q2 === shooter ? "regret" : "sigh" : "relief", 1.3, 3, 0.14);
+      }
+      return;
+    }
     faceEvent("score", shooter, { team, big, ...o });
     if (shooter) {
       shooter.celebT = 1.8;
@@ -66288,7 +67580,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function showGoal(side, pts, shot = ball2.shot) {
     if (shot && shot.kind !== "jump" && shot.kind !== "layup" && shot.kind !== "hook" && shot.kind !== "ft") return;
-    S.goal = { side, pts, finish: shot?.finish, phase: S.phase, age: 0 };
+    const goal = S.goal = { side, pts, finish: shot?.finish, phase: S.phase, age: 0 };
+    if (S.phase === "dead" && S.quarter >= 4 && S.clock <= 24 && shot?.shooter && shot.kind !== "ft") {
+      const team = shot.team, margin = S.score[team] - S.score[1 - team];
+      if (margin >= 0 && margin <= pts) {
+        goal.team = team;
+        goal.slot = shot.shooter.idx;
+      }
+    }
   }
   function creditBasket(team, shooter, pts, s, crossed = true) {
     if (ball2.shotRec) ball2.shotRec.res = "in";
@@ -66310,23 +67609,27 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         asst = a.passer;
       }
     }
+    const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : "jump";
+    const short = S.quarter >= 4 && S.pendingEnd && !S.clock && !andOne && S.score[team] < S.score[1 - team];
     S.assist = null;
     S.run[team] += pts;
     S.run[1 - team] = 0;
     if (team === 0) buzz(sh && sh.kind === "dunk" ? 60 : 25);
-    sfx.cheer(team === 0 ? pts === 3 ? 1 : 0.7 : 0.25);
-    stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || sh && sh.kind === "dunk" || S.clutch ? 0.95 : 0.42));
-    const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : "jump";
+    if (short) sfx.cheer(team === 0 ? 0.16 : 0.45);
+    else {
+      sfx.cheer(team === 0 ? pts === 3 ? 1 : 0.7 : 0.25);
+      stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || k === "dunk" || S.clutch ? 0.95 : 0.42));
+    }
     pbpScore(team, shooter, pts, sh, andOne, asst);
     if (pts === 3) refSignal("goal3");
     else if (andOne) refSignal("goal");
     const big = pts === 3 || andOne || k === "dunk" || sh && (sh.buzzer || sh.lateRelease);
-    celebrate(team, shooter, big, { three: pts === 3, asst, shot: sh });
+    celebrate(team, shooter, big, { three: pts === 3, asst, short, shot: sh });
     hudT = 0;
     const cue = arenaPlay(team, pts, sh, rally, rally.moment);
     if (cue) stage.scoreRibbon(team, TEAM_INFO[team].name, cue);
     if (rally.moment && shooter) rally.moment.scorer = shooter.name;
-    if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) {
+    if (!short && big && sh && S.gameT - S.lastReplay > 40 && !AUTO) {
       S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three };
       S.lastReplay = S.gameT;
     }
@@ -67225,6 +68528,28 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (p.keyT > 1.6) w = { x: w.x, z: (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.7) };
     return w;
   }
+  function soleHelper(h) {
+    const t9 = 1 - h.team, K2 = S.soleH || (S.soleH = {});
+    if (K2.at === S.gameT && K2.h === h) return K2.p;
+    const prim = guardOf(h), hs = S.helpRot && S.helpRot[t9];
+    let best = null, bs = 1e9;
+    if (hs && hs.handler === h && hs.helper) best = hs.helper;
+    else if (S.back && S.back.team === h.team && S.back.rim) best = S.back.rim;
+    else if (S.defense[t9] === "zone" && teams[t9][4]) best = teams[t9][4];
+    else for (const q2 of teams[t9]) {
+      if (q2 === prim || !solid(q2) || downed(q2)) continue;
+      const hd = distB(h) || 1, lx = (basketX(h.team) - h.pos.x) / hd, lz = -h.pos.z / hd, ex = q2.pos.x - h.pos.x, ez = q2.pos.z - h.pos.z, a = ex * lx + ez * lz;
+      const c = (a < 0.3 ? 6 : 0) + Math.abs(ex * lz - ez * lx) + 0.35 * Math.max(0, a) - (q2.rimT > 0 ? 3 : 0) - (S.lowMan && S.lowMan.p === q2 ? 1.2 : 0) - (K2.p === q2 ? 0.6 : 0);
+      if (c < bs) {
+        bs = c;
+        best = q2;
+      }
+    }
+    K2.at = S.gameT;
+    K2.h = h;
+    K2.p = best;
+    return best;
+  }
   function zoneSpot(p) {
     const h = ball2.holder, offT = 1 - p.team;
     const Z = [[6.3, 2], [6.3, -2], [2.6, 4.4], [2.6, -4.4], [1.6, 0]];
@@ -67237,12 +68562,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       let best = null, bd = 1e9;
       for (const q2 of teams[p.team]) {
         const ww = toWorld(offT, Z[q2.idx][0], Z[q2.idx][1]);
-        const d = hyp2(ww.x - h.pos.x, ww.z - h.pos.z);
+        const d = hyp2(ww.x - h.pos.x, ww.z - h.pos.z) - (S.zoneBall === q2 ? 0.8 : 0);
         if (d < bd) {
           bd = d;
           best = q2;
         }
       }
+      S.zoneBall = best;
       if (best === p && bd < 4.2) {
         const bx = basketX(offT);
         const toB = new Vector3(bx - h.pos.x, 0, -h.pos.z).normalize();
@@ -67267,7 +68593,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         trap = q2;
       }
     }
-    if (trap === p && td2 < 7) return { x: h.pos.x + fwdDir * 0.5, z: h.pos.z + (h.pos.z > 0 ? 0.9 : -0.9), face: h };
+    if (trap === p && td2 < 7 && (Math.abs(h.pos.z) > HZ - 3.2 || S.bcT > 5)) return { x: h.pos.x + fwdDir * 0.5, z: h.pos.z + (h.pos.z > 0 ? 0.9 : -0.9), face: h };
     const t9 = 0.3;
     return { x: man.pos.x + (h.pos.x - man.pos.x) * t9, z: man.pos.z + (h.pos.z - man.pos.z) * t9, face: h };
   }
@@ -67328,7 +68654,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
       const keepOff = () => {
         if (h && h.team !== p.team && S.phase === "live") {
-          {
+          if (p === soleHelper(h)) {
             const hd = distB(h) || 1, lx = (basketX(h.team) - h.pos.x) / hd, lz = -h.pos.z / hd;
             if (h.vel.x * lx + h.vel.z * lz > 1.2 && (x2 - h.pos.x) * lx + (z - h.pos.z) * lz > 0.3 && Math.abs((x2 - h.pos.x) * lz - (z - h.pos.z) * lx) < 1.5) return;
           }
@@ -67400,15 +68726,47 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     return p;
   }
+  var _route = [];
+  var _cb = V32();
   function chasers() {
-    const lp = predictLanding();
-    const res = /* @__PURE__ */ new Set();
+    const lp = predictLanding(), res = /* @__PURE__ */ new Set(), at = /* @__PURE__ */ new Map(), loose = ball2.state === "loose";
+    let out = 9;
+    _route.length = 0;
+    if (loose) for (let i2 = 1; i2 <= 24; i2++) {
+      const t9 = i2 * 0.1, B2 = ballAt(t9, _cb);
+      if (out > 8 && (Math.abs(B2.x) > HX + BALL_R || Math.abs(B2.z) > HZ + BALL_R)) out = t9;
+      _route.push({ t: t9, x: B2.x, y: B2.y, z: B2.z });
+      if (t9 > out + 0.35) break;
+    }
     for (const t9 of teams) {
       const s = t9.slice().sort((a, b) => hyp2(a.pos.x - lp.x, a.pos.z - lp.z) - hyp2(b.pos.x - lp.x, b.pos.z - lp.z));
-      res.add(s[0]);
-      if (ball2.missed || ball2.state === "shot") res.add(s[1]);
+      if (!s.length) continue;
+      if (!loose || reboundPhase()) {
+        res.add(s[0]);
+        if (s[1] && (ball2.missed || ball2.state === "shot")) res.add(s[1]);
+        continue;
+      }
+      const L = s.map((q2) => {
+        let hit = null;
+        if (!downed(q2) && q2.noGrabT < 0.5) {
+          for (const R of _route) if (R.y < 2.3 && eta(q2, R.x, R.z, 0.5) <= R.t) {
+            hit = R;
+            break;
+          }
+        }
+        const e = hit || _route[_route.length - 1] || lp;
+        return { q: q2, e, k: hit ? hit.t : 5 + hyp2(q2.pos.x - e.x, q2.pos.z - e.z) * 0.2 };
+      }).sort((a, b) => a.k - b.k);
+      if (!L.length) continue;
+      const mine = ball2.lastTeam === t9[0].team, go = (c) => {
+        res.add(c.q);
+        at.set(c.q, { x: clamp4(c.e.x, -HX + 0.2, HX - 0.2), z: clamp4(c.e.z, -HZ + 0.2, HZ - 0.2) });
+      };
+      if (out < 9 && !mine && L[0].k > out) continue;
+      go(L[0]);
+      if (isUser(L[0].q) && L[1]) go(L[1]);
     }
-    return { set: res, lp };
+    return { set: res, lp, at };
   }
   function reboundPhase() {
     if (S.phase !== "live") return false;
@@ -67504,11 +68862,45 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (d > 0.2) p._arr = false;
     return { x: o.x, z: o.z, spd: 1, face: ball2.holder || null, out: clamp4(d / Math.max(0.3, 2.4 - p.dkeyT) + 0.6, 2.6, 5.2) };
   }
+  function giveSpace(p, t9) {
+    const h = ball2.holder;
+    if (S.phase !== "live" || !h || h.team === p.team || S.poss !== h.team || !S.fc || p.rimT > 0 || p.contestT > 0 || isUser(p)) return t9;
+    const zone = S.defense[p.team] === "zone", prim = zone ? S.zoneBall : guardOf(h);
+    if (p === prim || p === guardOf(h) && !zone) return t9;
+    {
+      const d = distB(h) || 1, in_ = ((basketX(h.team) - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / d, hs = S.helpRot && S.helpRot[p.team];
+      if (p === soleHelper(h) && (in_ > 1.4 || d < 4.2 || hs && hs.handler === h && hs.helper === p)) return t9;
+    }
+    const m = manOf(p), md = hyp2(m.pos.x - h.pos.x, m.pos.z - h.pos.z), ring2 = clamp4(1.7 + 0.4 * distB(h), 2.3, 3.8), R = zone ? ring2 : Math.min(ring2, Math.max(1.3, md - 0.1)), far = (x3, z2) => hyp2(x3 - h.pos.x, z2 - h.pos.z);
+    if (far(t9.x, t9.z) >= R) return t9;
+    const bx = basketX(h.team);
+    let ax, az;
+    if (zone) {
+      const Z = [[6.3, 2], [6.3, -2], [2.6, 4.4], [2.6, -4.4], [1.6, 0]][p.idx], w = toWorld(h.team, Z[0], Z[1]);
+      ax = w.x;
+      az = w.z + Math.sign(w.z || p.idx - 1.5) * 0.8;
+    } else {
+      ax = lerp(m.pos.x, bx, 0.16);
+      az = m.pos.z * 0.84;
+    }
+    let x2 = t9.x, z = t9.z;
+    for (let u = 0.2; u <= 1.001 && far(x2, z) < R; u += 0.2) {
+      x2 = lerp(t9.x, ax, u);
+      z = lerp(t9.z, az, u);
+    }
+    const e = far(x2, z);
+    if (e < R) {
+      const ux = e > 0.2 ? (x2 - h.pos.x) / e : 0, uz = e > 0.2 ? (z - h.pos.z) / e : p.idx % 2 ? 1 : -1;
+      x2 = h.pos.x + ux * R;
+      z = h.pos.z + uz * R;
+    }
+    return { ...t9, x: clamp4(x2, -HX + 0.5, HX - 0.5), z: clamp4(z, -HZ + 0.5, HZ - 0.5) };
+  }
   function aiTarget(p, ch) {
     const helping = helpStay(p);
     const ke = !helping && S.poss === 1 - p.team && !(ball2.holder && guardOf(ball2.holder) === p && hyp2(ball2.holder.pos.x - p.pos.x, ball2.holder.pos.z - p.pos.z) < 2.2) ? keyExit(p) : p.d3o = null;
     if (ke) return ke;
-    const t9 = aiTarget0(p, ch);
+    const t9 = giveSpace(p, aiTarget0(p, ch));
     if (S.phase === "live" && S.poss === p.team && ball2.holder !== p && (p.keyT || 0) > 1.4 && !(ball2.state === "pass" && ball2.pass && ball2.pass.to === p)) {
       const s = S.attack[p.team];
       if (inKey(t9.x, t9.z, s) || inKey(p.pos.x, p.pos.z, s)) {
@@ -67550,7 +68942,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (rt) return rt;
     }
     if ((ball2.state === "loose" || ball2.state === "shot" && ball2.shot && ball2.shot.t > 0.3) && ch && ch.set.has(p)) {
-      const t9 = ball2.pos.y < 1.2 ? ball2.pos : ch.lp;
+      const t9 = ch.at && ch.at.get(p) || (ball2.pos.y < 1.2 ? ball2.pos : ch.lp);
       return { x: t9.x, z: t9.z, spd: 1, sprint: true };
     }
     if (S.poss < 0 && ball2.state === "loose" && Math.abs(ball2.pos.x) < 3 && !ball2.missed) {
@@ -67587,6 +68979,57 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const fbk = S.trans && S.trans.team !== p.team, sw = p.swAt != null && S.gameT - p.swAt < 2.2;
     const far = hyp2(d.x - p.pos.x, d.z - p.pos.z) > (ball2.holder && guardOf(ball2.holder) === p ? 1.8 : fbk || sw ? 1.5 : 4);
     return { x: d.x, z: d.z, spd: 1, sprint: far || !!d.run, run: !!d.run || !!d.jog, face: d.face };
+  }
+  function roomAtRelease(p, wind = 0.5) {
+    let first = 9;
+    for (const q2 of opp(p)) {
+      if (downed(q2)) continue;
+      first = Math.min(first, eta(q2, p.pos.x, p.pos.z, 0.7));
+    }
+    return clamp4(1.5 + (first - wind) * 3.2, 0.5, 2.9);
+  }
+  function mateChance(p, t9) {
+    const td2 = distB(t9), t32 = isThreeSpot(t9.pos.x, t9.pos.z, t9.team), fly = hyp2(t9.pos.x - p.pos.x, t9.pos.z - p.pos.z) / 11 + (td2 < 2.5 ? 0.35 : 0.6);
+    let first = 9;
+    for (const q2 of opp(p)) {
+      if (downed(q2)) continue;
+      first = Math.min(first, eta(q2, t9.pos.x, t9.pos.z, 0.7));
+    }
+    const room = clamp4(1.5 + (first - fly) * 3.2, 0.5, 2.9);
+    return shotProb(t9, td2, room, t32, td2 < 2.5 ? "layup" : "jump") * (t32 ? 3 : 2);
+  }
+  var smart = (p) => globalThis.OLDAI !== p.team;
+  function shootOrShare(p) {
+    if (!smart(p)) return startShot(p);
+    const [, cd] = nearestOpp(p), d = distB(p);
+    if (p.A.bl.fly || S.shotClock < 3 || S.clock < 3 || cd > 2.2 || p.holdT < 0.22) return startShot(p);
+    const three = isThreeSpot(p.pos.x, p.pos.z, p.team), going = (basketX(p.team) - p.pos.x) * p.vel.x - p.pos.z * p.vel.z > 1.6 * d, kind = d < 5.7 && going || d < 1.9 ? "layup" : "jump";
+    const mine = shotProb(p, d, kind === "jump" ? roomAtRelease(p) : contest(p)[1], three, kind) * (three ? 3 : 2);
+    let best = null, bv = mine + (p.pass > 1.12 ? 0.1 : 0.18) + (p.slash ? 0.05 : 0);
+    for (const t9 of teams[p.team]) {
+      if (t9 === p || !inFront(t9.team, t9.pos.x) || airborne(t9) || t9.action || !laneClear(p, t9) || hyp2(t9.pos.x - p.pos.x, t9.pos.z - p.pos.z) > 11) continue;
+      const v = mateChance(p, t9);
+      if (v > bv) {
+        bv = v;
+        best = t9;
+      }
+    }
+    if (best && S.gameT - (S.shareT || -9) > 0.9) {
+      S.shareT = S.gameT;
+      p.post = null;
+      return doPass(p, best);
+    }
+    return startShot(p);
+  }
+  function laneCrowd(p) {
+    const bx = basketX(p.team), dx = bx - p.pos.x, dz = -p.pos.z, L = hyp2(dx, dz) || 1, near = nearestOpp(p)[0];
+    let n = 0;
+    for (const q2 of opp(p)) {
+      if (q2 === near || downed(q2)) continue;
+      const ex = q2.pos.x - p.pos.x, ez = q2.pos.z - p.pos.z, t9 = (ex * dx + ez * dz) / L;
+      if (t9 > 0.4 && t9 < L + 0.6 && Math.abs(ex * dz - ez * dx) / L < 1.2) n++;
+    }
+    return n;
   }
   function aiHandler(p, dt) {
     p.decT -= dt;
@@ -67702,7 +69145,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         }
       }
       if (p.holdT > 0.3 || tight === 0) {
-        startShot(p);
+        shootOrShare(p);
         return p.drive;
       }
     }
@@ -67734,7 +69177,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         }
         const r = Math.random();
         if (r < 0.55) {
-          startShot(p);
+          shootOrShare(p);
           return p.drive;
         }
         if (r < 0.85) {
@@ -67774,9 +69217,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         }
       }
     }
-    const q2 = shotProb(p, d, cd, three, "jump"), ev = q2 * (three ? 3 : 2), setT = 24 - S.shotClock, late = S.shotClock < 8, run2 = S.screen[p.team] || S.off && S.off[p.team], brk = S.trans && S.trans.team === p.team, thr = (late ? 0.66 : brk ? 1.1 : setT < 5 ? 1.36 : setT < 9 ? 1.2 : setT < 13 ? 1.08 : 0.97) - (three ? 0.09 : 0) + (run2 && !late ? 0.06 : 0);
+    const cdR = smart(p) ? Math.min(cd + 0.4, roomAtRelease(p)) : cd, q2 = shotProb(p, d, cdR, three, "jump"), ev = q2 * (three ? 3 : 2), setT = 24 - S.shotClock, late = S.shotClock < 8, run2 = S.screen[p.team] || S.off && S.off[p.team], brk = S.trans && S.trans.team === p.team, thr = (late ? 0.66 : brk ? 1.1 : setT < 5 ? 1.36 : setT < 9 ? 1.2 : setT < 13 ? 1.08 : 0.97) - (three ? 0.09 : 0) + (run2 && !late ? 0.06 : 0);
     if (d < 8.9 && p.holdT > 0.18 && cd > (three ? 1.15 : 1) && ev > thr + (p.openT > 0 ? -0.15 : 0) && Math.random() < (!p.drib && p.holdT < 1 && cd > 2 ? 0.92 : (cd > 1.8 ? 0.62 : 0.4) * (three ? 1.3 : 0.9) * (setT < 9 && !brk ? 0.6 : 1))) {
-      startShot(p);
+      shootOrShare(p);
       return p.drive;
     }
     if (late && d < 7.8 && cd > 0.9 && Math.random() < 0.25) {
@@ -67814,7 +69257,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     let best = null, bq = -1;
     for (const t9 of teams[p.team]) {
       if (t9 === p || S.fc && !inFront(t9.team, t9.pos.x)) continue;
-      const od = nearestOpp(t9)[1], td2 = distB(t9), t32 = isThreeSpot(t9.pos.x, t9.pos.z, t9.team), tq = shotProb(t9, td2, od, t32, "jump") * (t32 ? 3 : 2) + (td2 < 2.5 && od > 1.2 ? 0.45 : 0) + Math.min(od, 3) * 0.05;
+      const od = nearestOpp(t9)[1], td2 = distB(t9), t32 = isThreeSpot(t9.pos.x, t9.pos.z, t9.team), tq = smart(p) ? mateChance(p, t9) + Math.min(od, 3) * 0.05 : shotProb(t9, td2, od, t32, "jump") * (t32 ? 3 : 2) + (td2 < 2.5 && od > 1.2 ? 0.45 : 0) + Math.min(od, 3) * 0.05;
       if (tq > bq && laneClear(p, t9)) {
         bq = tq;
         best = t9;
@@ -67833,7 +69276,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     dirNd.normalize();
     const scr2 = S.screen[p.team];
     if (!p.plan || p.plan.t <= 0) {
-      const drv = p.role >= 4 ? 0.25 : clamp4(0.04 + setT * 0.045, 0.08, 0.66) + (cd > 2.4 ? 0.3 : 0) + (p.slash ? 0.12 : 0);
+      const drv = p.role >= 4 ? 0.25 : clamp4(0.04 + setT * 0.045, 0.08, 0.66) + (cd > 2.4 ? 0.3 : 0) + (p.slash ? 0.12 : 0) + (smart(p) ? [0.14, -0.06, -0.24, -0.34][Math.min(3, laneCrowd(p))] : 0);
       p.plan = Math.random() < drv ? { k: "drive", t: rand(0.9, 1.5), sp: Math.random() < 0.65 } : { k: "probe", t: rand(0.7, 1.4), v: clamp4(p.pos.z + rand(1.4, 2.8) * (Math.random() < 0.5 ? -1 : 1), -5.2, 5.2), u: clamp4(d + rand(-0.8, 0.8), 7.4, 9.2) };
     }
     p.plan.t -= 0.25;
@@ -67889,7 +69332,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         q2.bitFake = 1;
         q2.contestT = rand(0.13, 0.24);
         q2.contestOf = p;
-        if (d < 1.8) cast(["shook"], { pri: 3, ttl: 0.7, pr: 0.5, cd: 9 });
       } else q2.handsUp = 0.55;
     }
     return A;
@@ -68037,7 +69479,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
             }
           }
         }
-        const dist = Math.min(gap + 1e-3, dt * (k === 0 ? 2.45 : k < 3 ? 1.35 : 0.85));
+        const dist = uniformStep(separation, k, cluster, dt);
         const x2 = separation.x * dist, z = separation.z * dist;
         separateBody(a, -x2 * wa, -z * wa);
         separateBody(b, x2 * (1 - wa), z * (1 - wa));
@@ -68434,7 +69876,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       p.brT = -9;
       return open2;
     }
-    const R = clamp4(distB(h) * 0.58, 1.7, 3.8), hx = h.pos.x + clamp4(h.vel.x * 0.45, -1.8, 1.8), hz = h.pos.z + clamp4(h.vel.z * 0.45, -1.8, 1.8), px2 = p.pos.x, pz2 = p.pos.z, cx = px2 - hx, cz = pz2 - hz, cur = hyp2(cx, cz), dx = w.x - hx, dz = w.z - hz, d = hyp2(dx, dz), bx = basketX(t9);
+    const R = clamp4(distB(h) * 0.64, 2.2, 4.5), hx = h.pos.x + clamp4(h.vel.x * 0.45, -1.8, 1.8), hz = h.pos.z + clamp4(h.vel.z * 0.45, -1.8, 1.8), px2 = p.pos.x, pz2 = p.pos.z, cx = px2 - hx, cz = pz2 - hz, cur = hyp2(cx, cz), dx = w.x - hx, dz = w.z - hz, d = hyp2(dx, dz), bx = basketX(t9);
     {
       const ox = px2 - h.pos.x, oz = pz2 - h.pos.z, o = hyp2(ox, oz), hv = hyp2(h.vel.x, h.vel.z);
       if (o < 1.7 && o > 0.05) {
@@ -69145,6 +70587,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     A.landingSight = p.dunk?.grip && !p.dunk.two ? smooth(0.12, 0.36, p.dunk.t) : 0;
     const grip = p.dunk?.grip && (!p.dunk.releasedGrip || !!p.unhook);
     A.update(dt, grip);
+    if (p.action === "pass") {
+      const stroke = A.an.ov?.stroke || A.an.act?.stroke;
+      if (stroke?.pending) sendStroke(p, stroke);
+    }
     if (r) {
       r.impact = A.an.hit?.impact ?? 0;
       r.impactSide = A.an.hit?.side ?? 0;
@@ -69406,6 +70852,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     return false;
   }
   function arms(p, dt) {
+    p.A.an.receiveLow = 0;
     if (p.handsUp > 0) p.handsUp = Math.max(0, p.handsUp - dt);
     const A = p.A;
     if (p.action === "hang" || p.unhook) return;
@@ -69417,20 +70864,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     let L = null, R = null;
     const s = Math.sin(p.facing), c = Math.cos(p.facing), k = A.k, ps = ball2.pass;
-    if (ball2.state === "pass" && ps && ps.to === p && !ps.lob) {
-      const left = ps.T - ps.t;
-      if (left >= 0.42) {
-        const P = A.body.P, u = B.UpperChest * 3, w = 0.8 * smooth(0, 0.18, ps.t);
-        for (const g of [1, -1]) {
-          const T9 = { x: P[u] + (s * 0.33 + c * 0.13 * g) * k, y: P[u + 1] - 0.13 * k, z: P[u + 2] + (c * 0.33 - s * 0.13 * g) * k, w, hl: 0.07, n: [s * 0.75 - c * 0.55 * g, 0.2, c * 0.75 + s * 0.55 * g] };
-          if (g > 0) L = T9;
-          else R = T9;
-        }
-      } else {
-        const B2 = ballAt(Math.max(0, left - 0.01), _B), w = smooth(0.42, 0.14, left), vx = -ball2.vel.x, vz = -ball2.vel.z, l = hyp2(vx, vz) || 1, sx = vz / l, sz = -vx / l, ch = chest(p), dx = clamp4(B2.x - ch.x, -0.45, 0.45), dz = clamp4(B2.z - ch.z, -0.45, 0.45), px2 = ch.x + dx + vx / l * -0.05, pz2 = ch.z + dz + vz / l * -0.05, py2 = clamp4(B2.y, 0.7 * k, 2.2 * k), left1 = sx * c - sz * s > 0 ? 1 : -1;
-        L = { x: px2 + sx * left1 * BALL_R, y: py2, z: pz2 + sz * left1 * BALL_R, w, n: [-sx * left1, 0.1, -sz * left1] };
-        R = { x: px2 - sx * left1 * BALL_R, y: py2, z: pz2 - sz * left1 * BALL_R, w, n: [sx * left1, 0.1, sz * left1] };
-      }
+    const incoming = ball2.state === "pass" && ps?.to === p && !ps.lob;
+    const showing = S.phase === "live" && !p.action && ball2.holder?.passTo === p && ball2.holder.action === "pass" && ball2.holder.passKind !== "oop";
+    if (incoming || showing) {
+      const pair = receiveHands(A, B.UpperChest * 3, s, c, ball2, incoming ? ps : null, dt);
+      L = pair[0];
+      R = pair[1];
+      if (!p.action) A.an.receiveLow = pair.low;
     } else if (p.action === "steal" && ball2.holder) {
       const u = Math.sin(clamp4(p.actT / 0.34, 0, 1) * Math.PI), T9 = { x: ball2.pos.x, y: Math.max(0.5, ball2.pos.y), z: ball2.pos.z, w: u, hl: 0.02 };
       if (p.stealHand) R = T9;
@@ -69506,7 +70946,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       for (let h = 0; h < 2; h++) {
         const i2 = 3 * (h ? B.RArm : B.LArm), side = h ? -1 : 1;
         const width = (0.24 + 0.25 * up) * k * side, back = (0.1 + 0.12 * up) * k;
-        const target = {
+        const target3 = {
           x: P[i2] + c * width - s * back,
           y: P[i2 + 1] - (0.57 - 0.32 * up) * k,
           z: P[i2 + 2] - s * width - c * back,
@@ -69514,8 +70954,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
           hl: 0.04,
           n: [s * 0.68 - c * side * 0.44, -0.54, c * 0.68 + s * side * 0.44]
         };
-        if (h) R = target;
-        else L = target;
+        if (h) R = target3;
+        else L = target3;
       }
     } else if (p.lookQ?.point && p.blOn?.O === A.an.ov && A.an.ov && !A.bl.on && !meet && !p.action && !R && !L && S.phase !== "live" && S.phase !== "inbound") {
       const other = p.lookQ.q, P = A.body.P, hand = p.blOn.O.mir ? 0 : 1, i2 = 3 * (hand ? B.RArm : B.LArm);
@@ -69523,7 +70963,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const front = (s * dx + c * dz) / Math.max(0.01, d);
       if (d > 0.94 && front > 0.35) {
         const length = 0.67 * k / d, turn2 = smooth(0.35, 0.72, front);
-        const target = {
+        const target3 = {
           x: P[i2] + dx * length,
           y: P[i2 + 1] - 0.11 * k,
           z: P[i2 + 2] + dz * length,
@@ -69531,9 +70971,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
           hl: 0.065,
           n: [dx / d, -0.42, dz / d]
         };
-        if (hand) R = target;
-        else L = target;
+        if (hand) R = target3;
+        else L = target3;
       }
+    }
+    const post = A.an.postPose?.hands;
+    if (post && !L && !R && !p.action && !p.pairR && !A.bl.on) {
+      L = post[0];
+      R = post[1];
     }
     A.reach[0] = L;
     A.reach[1] = p.pairR || R;
@@ -69629,14 +71074,18 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
     }
     if (p.fallen) updateFallen(p);
-    if (p.breakT > 0) {
-      p.breakT -= dt;
-      if (p.breakT <= 0 && canAct(p) && live) {
-        const h = ball2.holder;
-        fallDown(p, h ? dirTo(p, h.pos.x, h.pos.z) : null);
-        cast(["ankle"], { pri: 6, ttl: 0.6, yell: "wow", ypr: 1, then: [pbpAfter(null, "aank", 0.85, { side: ["kx", "wow"] })] });
-        sfx.oh();
-        stage.cheer(p.team === 1 ? 0.8 : 0.4);
+    if (an.cutRead) {
+      const r = an.cutRead;
+      const matched = live && ball2.holder === r.p && guardOf(r.p) === p;
+      const result = cutStep(r, p, matched ? r.p : null, dt, user);
+      if (result) {
+        an.cutRead = null;
+        if (p.biteDir === r.fake) p.biteT = 0;
+        if (result === "fall" && canAct(p) && fallDown(p, dirTo(p, r.p.pos.x, r.p.pos.z))) {
+          cast(["ankle"], { pri: 6, ttl: 0.6, yell: "wow", ypr: 1, then: [pbpAfter(null, "aank", 0.85, { side: ["kx", "wow"] })] });
+          sfx.oh();
+          stage.cheer(p.team === 1 ? 0.8 : 0.4);
+        }
       }
     }
     if (p.action === "layup" && !p.released && !p.clutched && an.act && an.act.air) {
@@ -69811,6 +71260,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     steer(p, vx, vz, dirTo(p, h.pos.x, h.pos.z), 0.12);
     return "low";
   }
+  function finishScorer() {
+    return S.phase === "dead" && S.pendingEnd && S.next === "end" && S.goal?.slot >= 0 ? teams[S.goal.team][S.goal.slot] : null;
+  }
   function move(p, dt, tgt, ch, user) {
     const A = p.A, an = A.an, live = S.phase === "live", h = ball2.holder;
     p.guard = false;
@@ -69848,9 +71300,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
     }
     if (p.biteT > 0) {
+      const read2 = an.cutRead, dir = p.biteDir;
+      const speed = read2?.fake === dir ? read2.speed : 3.2;
       p.biteT -= dt;
-      const g = ball2.holder;
-      steer(p, p.biteDir.x * 3.2, p.biteDir.z * 3.2, g ? dirTo(p, g.pos.x, g.pos.z) : null, 0.09);
+      steer(p, dir.x * speed, dir.z * speed, h ? dirTo(p, h.pos.x, h.pos.z) : null, 0.09);
       p.guard = true;
       A.setMode("low");
       if (p.biteT <= 0) p.slowT = Math.max(p.slowT, 0.24);
@@ -69876,6 +71329,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       A.setMode(pair.bump || pair.clip === "pPat" ? "free" : "rest");
       return;
     }
+    const scorer = finishScorer();
+    if (scorer && !p.scripted) {
+      const delay = an.reaction?.notice ?? 0.1;
+      const target3 = an.reaction?.exchange?.mate || (p !== scorer && p.team === scorer.team ? scorer : null);
+      const turn2 = target3 && S.goal.age > 0.21 + delay;
+      steer(p, 0, 0, turn2 ? dirTo(p, target3.pos.x, target3.pos.z) : p.facing, 0.11 + delay * 0.43);
+      A.setMode(speedOf(p) > 0.65 ? "free" : "rest");
+      return;
+    }
     const hug = user && inp.sprintHeld && live && h && h.team !== p.team && !airborne(h) && hyp2(h.pos.x - p.pos.x, h.pos.z - p.pos.z) < 3.2;
     const ftStill = S.phase === "ft" && S.ft && S.ft.shooter === p && S.ft.stage !== "setup";
     if (ftStill) {
@@ -69887,9 +71349,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         const a = by;
         steer(p, Math.sin(a) * 1.6, Math.cos(a) * 1.6, a);
       } else {
-        g.vx *= 0.98;
-        g.vz *= 0.98;
+        const stroke = an.ov?.stroke;
+        const decel = stroke ? Math.pow(0.98, 60 * dt) : 0.98;
+        g.vx *= decel;
+        g.vz *= decel;
         g.tx = null;
+        if (stroke) {
+          g.tz = null;
+          g.yaw = stroke.hips();
+        }
       }
       mode = "free";
     } else if (S.phase === "contest3" && !p.scripted) {
@@ -69952,6 +71420,17 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     } else {
       tgt = tgt || aiTarget(p, ch);
       const dx = tgt.x - p.pos.x, dz = tgt.z - p.pos.z, d = hyp2(dx, dz), onBall = live && h && h.team !== p.team && guardOf(h) === p, man = manOf(p), dMan = man ? hyp2(man.pos.x - p.pos.x, man.pos.z - p.pos.z) : 9;
+      if (onBall && h.post && !user && S.defense[p.team] !== "zone" && !tgt.out && !tgt.run) {
+        const mark = markPost(p, h, basketX(h.team), slow);
+        if (mark) {
+          p.guard = true;
+          an.brk = an.stay = an.pvOn = false;
+          an.pvH = -1;
+          steer(p, mark.vx, mark.vz, mark.yaw, 0.106);
+          A.setMode("low");
+          return;
+        }
+      }
       const tight = ball2.state === "pass" && ball2.pass && ball2.pass.to === p || ball2.state === "loose" || ball2.state === "shot" || !live || mine;
       let v = base * tgt.spd * slow * (mine ? 0.92 : 1), sprint = !!tgt.sprint && d > 1.2;
       if (sprint || p.burstT > 0) v = base * SPRINT * slow * (mine ? 0.92 : 1);
@@ -70075,11 +71554,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         A.contactPose = pose.subarray(0, 66);
       (A.beforeContact ?? (A.beforeContact = new Float32Array(66))).set(A.contactPose);
     }
+    const posting = ball2.holder;
+    if (posting?.post && (S.phase === "live" || S.phase === "practice"))
+      stagePost(posting, S.phase === "live" ? guardOf(posting) : null, dt);
     for (const p of players) {
       arms(p, dt);
       lookAt(p);
       emotes(p, dt);
       stepActor(p, dt);
+      if (p.A.an.postPose) p.A.an.postPose = null;
     }
     if (!S.paused && !S.replay) sfx.courtFeet(players, dt, S.phase, camera, ball2.pos, ctrl);
     for (const p of players) {
@@ -70094,6 +71577,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       }
     }
     bodies(dt);
+    checkMoveCall(dt);
     for (const p of players) {
       p.screenHitT = (p.screenHitT || 0) - dt;
       if (!p.screening || S.phase !== "live") continue;
@@ -70123,6 +71607,32 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const lq = p.pairing ? p.pairing.p === p ? p.pairing.q : p.pairing.p : p.lookQ ? p.lookQ.q : p.chat && ball2.holder !== p ? p.chat.q : null;
     if (lq && lq.A && S.phase !== "live") {
       A.look = headOf(lq, p.lookP || (p.lookP = V32()));
+      return;
+    }
+    if (A.an.cutRead?.look.y && S.phase === "live" && ball2.holder === A.an.cutRead.p) {
+      A.look = A.an.cutRead.look;
+      return;
+    }
+    if (A.an.postPose && !p.passTo && !p.sh) {
+      A.look = A.an.postPose.look;
+      return;
+    }
+    const reply = A.an.reaction?.exchange;
+    const scorer = finishScorer();
+    if (reply?.focus > 1e-3) {
+      const target3 = p.lookP || (p.lookP = V32());
+      headOf(reply.mate, target3);
+      const w = reply.focus, base = scorer ? basketX(scorer.team) : ball2.pos.x;
+      target3.x = lerp(base, target3.x, w);
+      target3.y = lerp(scorer ? RIM_H : ball2.pos.y, target3.y, w);
+      target3.z = lerp(scorer ? 0 : ball2.pos.z, target3.z, w);
+      A.look = target3;
+      return;
+    }
+    if (scorer) {
+      const see = p !== scorer && p.team === scorer.team && S.goal.age > 0.08 + (A.an.reaction?.notice ?? 0.1);
+      const target3 = p.lookP || (p.lookP = V32());
+      A.look = see ? headOf(scorer, target3) : target3.set(basketX(scorer.team), RIM_H, 0);
       return;
     }
     let t9 = ball2.pos;
@@ -70340,7 +71850,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const mate = o.asst || near(p, teams[p.team], 2.2)[0];
       if (mate && mate !== p && mate.A) {
         const dist = hyp2(p.pos.x - mate.pos.x, p.pos.z - mate.pos.z);
-        if (o.asst && dist < 9) {
+        if (o.asst && dist < 9 && !o.exchange) {
           p.lookQ = { q: mate, t: 0.9 };
           mate.lookQ = { q: p, t: 0.78 };
           blSoon(p, WL2("gPass"), 0.16, { move: 1, any: 1, to: mate });
@@ -70581,6 +72091,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         } else if (!on.k && (ball2.holder === p || ball2.state === "pass" && ball2.pass && ball2.pass.to === p || p.guard && ph === "live" && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 4 || ball2.state === "loose" && hyp2(ball2.pos.x - p.pos.x, ball2.pos.z - p.pos.z) < 3.5 || p.boxing || p.screening)) an.ov.out = true;
         else if (on.k && (ball2.holder !== p || !p.drib || p.action || p.mv || nearestOpp(p)[1] < 1.5)) an.ov.out = true;
       }
+      if (an.reaction?.exchange) exchangeStep(p, S, ball2, dt, u && (inp.mag > 0.1 || inp.b1Down || inp.b2Down || inp.b4Down));
       if (responseStep(p, dt, free)) continue;
       const feel = an.reaction?.feel;
       if (feel?.apology) {
@@ -70703,15 +72214,21 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       for (const q2 of players) {
         const state = reactionsOf(q2);
         if (state) state.pending = null;
+        if (q2.A?.an.reaction) q2.A.an.reaction.exchange = null;
       }
       const strength = rally.score(t9, k === "ft" ? 1 : o.three ? 3 : 2, S.quarter, now2, S, o.shot);
-      if (strength > 0) sfx.runLift(strength * (t9 === 0 ? 1 : 0.68));
-      if (k === "score") cueResponse(p, "finish", 0.1, o.asst, 3, o.three);
-      if (o.asst) cueResponse(o.asst, "assist", 0.2, p, 2);
+      if (o.short) return;
+      if (strength > 0) sfx.runLift(strength * (t9 === 0 ? 1 : 0.68), rally.moment, S);
+      if (k === "score") {
+        const e = o.exchange = planExchange(p, teams[t9], o, now2, !!rally.moment?.clutch);
+        cueResponse(p, "finish", e?.delay ?? 0.1, e?.partner, 3, o.three);
+        if (e) cueResponse(e.partner, e.assisted ? "assist" : "rally", e.reply, p, 2);
+        else if (o.asst) cueResponse(o.asst, "assist", 0.2, null, 2);
+      }
       let lead2 = null, weight = -1;
       if (strength > 0.29) for (const q2 of teams[t9]) {
         const a = reactionsOf(q2)?.profile;
-        if (!a || q2 === p || q2 === o.asst || q2.hidden || q2.fallen) continue;
+        if (!a || q2 === p || q2 === o.asst || q2 === o.exchange?.partner || q2.hidden || q2.fallen) continue;
         const w = 0.57 * a.empathy + 0.43 * a.fire + 0.24 * Math.sin(a.actor + rally.points);
         if (w > weight) {
           weight = w;
@@ -70787,7 +72304,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       r.pending = null;
       return false;
     }
-    const card = r.choose(cue.key, (c) => {
+    const exchange = an.reaction.exchange?.event;
+    const thank = exchange?.assisted && cue.key === "finish" && !cue.three && !exchange.clutch && !S.next?.ft && !p.unhook;
+    const card = r.choose(thank ? "assist" : cue.key, (c) => {
+      if (thank) return c.clip === "gPass" || c.clip === "gThumb" || c.clip === "wChest";
+      if (exchange && cue.key === "assist") return c.clip === "gClap" || c.clip === "gClap2" || c.clip === "wHi" || c.clip === "dUp" || c.clip === "wClasp";
       if (c.clip === "gThree2") return cue.three;
       if (c.clip === "gAnd1") return !!S.next?.ft || !!S.ft;
       if (c.clip === "gMadClap" || c.clip === "aInsist" || c.clip === "aThrow") return !!cue.to || r.heat > 0.65;
@@ -70796,7 +72317,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (!performResponse(p, card)) return false;
     if (cue.key === "finish" && p.emo?.kind === "sig") r.signatureNext = true;
     if (cue.key === "finish" || cue.key === "assist" || cue.key === "rally") p.emo = null;
-    if (cue.to && cue.to !== p) p.lookQ = { q: cue.to, t: 1.12, response: true };
+    if (!exchange && cue.to && cue.to !== p) p.lookQ = { q: cue.to, t: 1.12, response: true };
     if (p.blq) p.blq = p.blq.filter((e) => e.o.to || e.o.keep);
     return true;
   }
@@ -70978,7 +72499,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (name === "bChin2" || name === "bHide") an.act.flat = true;
       if (o.tgt) an.act.key = c.s + c.l - 6;
       p.cel = c.j && (c.j.hd || c.j.lk != null) ? { O: an.act, H: (c.j.h || ["relax", "relax"]).map(handSeq), mir: !!o.mir, J: c.j, s: c.s, full: 1 } : null;
-      if (c.j && c.j.fx && p.face) emo(p, pick2(c.j.fx), Math.min(3, c.l / 30), 1, 0.1);
+      if (!o.bench && c.j && c.j.fx && p.face) emo(p, pick2(c.j.fx), Math.min(3, c.l / 30), 1, 0.1);
       if (p.kind !== "dancer") {
         const h = HANDS[name] || c.j && c.j.h;
         p.A.hands = h && !(p.model === "co1" && h.some((x2) => x2 === "fist" || x2 === "point")) ? o.mir ? [h[1], h[0]] : h : null;
@@ -71179,10 +72700,17 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const m = p.A.body.seen === false ? 6 : k;
     return n % m === 0 ? m : 0;
   };
+  var benchWatch = new BenchWatch();
   function updateBench(dt) {
+    const event = benchWatch.read(S, ball2, rally);
+    const beatId = event ? (S.score[0] + S.score[1] + S.quarter) % 5 : 0;
     S.benchT = (S.benchT || 0) + 1;
     for (let t9 = 0; t9 < 2; t9++) roster[t9].forEach((p, i2) => {
-      if (p.onCourt || p.hidden || !p.A) return;
+      if (p.onCourt || p.hidden || !p.A || p.walkTo || p.chair < 0 || S.phase === "timeout") {
+        if (p.react) p.react = null;
+        if (p.benchLook) p.benchLook = null;
+        if (p.onCourt || p.hidden || !p.A) return;
+      }
       if (p.chair < 0) {
         const c2 = benchSeat(p);
         if (!p.walkTo) {
@@ -71214,16 +72742,42 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         p.walkTo = null;
         seq(p, "bUp3", { ...seatOpt(p, "bUp3", c), start: 112 });
       }
-      if (p.react) {
-        p.react.t -= dt;
-        if (p.react.t <= 0) {
-          const n2 = p.react.n;
-          if (p.react.cheer) {
-            const r = reactionsOf(p), card = r?.choose("rally");
-            if (card && p.face?.respond(card, 1.4, 3)) r.played(card, S.gameT);
+      if (event && (event.kind !== "recovery" || event.secured === t9)) {
+        const profile2 = reactionsOf(p)?.profile;
+        if (profile2) {
+          p.react = benchCue(event, profile2, t9, p.chair, beatId);
+          p.benchLook = null;
+        }
+      }
+      const cue = p.react;
+      if (cue && (cue.t -= dt) <= 0) {
+        p.react = null;
+        const r = reactionsOf(p);
+        if (cue.bench) {
+          const card = cue.context && r?.choose(cue.context);
+          if (card && p.face?.respond(card, 1.45, 3)) r.played(card, S.gameT);
+          else if (cue.face) p.face?.play(cue.face, 1.23, 3, 0.095);
+          if (cue.look) p.benchLook = { to: cue.look, until: S.gameT + 1.06 };
+          if (!ambOn(p) || p.amb !== "bUp3" && p.amb !== "bUpA") {
+            seq(p, cue.n, {
+              ...seatOpt(p, cue.n, c),
+              hl: 0.17,
+              bench: true,
+              sync: true,
+              start: cue.start,
+              to: cue.to,
+              rate: cue.rate,
+              mir: cue.mir
+            });
+            if (!p.cel) {
+              p.A.hd = null;
+              p.A.lkw = 1;
+            }
           }
-          p.react = null;
-          seq(p, n2, { ...seatOpt(p, n2, c), hl: 0.16 });
+        } else {
+          const card = cue.cheer && r?.choose("rally");
+          if (card && p.face?.respond(card, 1.4, 3)) r.played(card, S.gameT);
+          seq(p, cue.n, { ...seatOpt(p, cue.n, c), hl: 0.16 });
         }
       }
       if (!ambOn(p)) {
@@ -71231,7 +72785,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         seq(p, n2, { ...seatOpt(p, n2, c), start: first ? Math.floor(rand(0, db.by[n2].l * 0.7)) : 0 });
         if (first) p.A.an.fresh = true;
       }
-      p.A.look = p.amb === "bTalk" || p.amb === "bTowel" ? null : ball2.pos;
+      const gaze = p.benchLook;
+      if (gaze && (S.gameT >= gaze.until || !gaze.to.onCourt || gaze.to.hidden || !gaze.to.A)) p.benchLook = null;
+      p.A.look = p.benchLook ? headOf(gaze.to, p.benchPoint ?? (p.benchPoint = V32())) : p.amb === "bTalk" || p.amb === "bTowel" || p.amb === "bHide" ? null : ball2.pos;
       const up = p.amb === "bUpA" || p.amb === "bUp3";
       p.A.seat = up ? null : p.sitP || (p.sitP = { z: 0, y: 0.95 });
       p.sitP && (p.sitP.z = c.z - 0.185);
@@ -71893,6 +73449,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var benchOf = (t9) => roster[t9].filter((p) => !p.onCourt && p.face);
   function faceEvent(k, p, o = {}) {
     onCourtEvent(k, p, o);
+    if (k === "score") cueScoreFaces(p, o, S);
     langEvent(k, p, o);
     reactToPlay(roster, k, p, o);
     if (k === "score") {
@@ -72032,6 +73589,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         else faceMood(p, dt);
       }
       F2.update(dt, b, p.A.look, on, calc);
+      if (F2.scoreBeat) applyScoreFace(p, S, calc);
     }
   }
   var CU = { p: null, t: 0, T: 0, q: [], a: 0.5 };
@@ -74204,7 +75762,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const v = _cl.set(goal.side * BASKET_X, RIM_H, 0).project(camera);
     const rimX = (v.x + 1) * viewWidth / 2, gap = Math.max(54, viewHeight * 0.15);
     const x2 = rimX + goal.side * gap;
-    const y = clamp4((1 - v.y) * viewHeight / 2 - 15 * smooth(0.05, 0.6, age), 36, viewHeight - 36);
+    const safeTop = goal.slot >= 0 ? 99 : 68;
+    const y = clamp4((1 - v.y) * viewHeight / 2 - 15 * smooth(0.05, 0.6, age), safeTop, viewHeight - 36);
     const text = "+" + goal.pts, detail = finishLabel[goal.finish] || "";
     if (el.firstElementChild.textContent !== text) el.firstElementChild.textContent = text;
     if (el.lastElementChild.textContent !== detail) el.lastElementChild.textContent = detail;
@@ -74214,7 +75773,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function updateCamera(dt) {
     const goal = jumpGoal();
-    const finish = goal || CIN.p || S.phase === "replay" || ball2.state === "shot" || ball2.holder?.action === "shoot" || ball2.holder?.action === "dunk" || ball2.holder?.action === "layup";
+    const finish = goal || CIN.p || S.phase === "replay" || ball2.state === "shot" || ball2.state === "pass" && ball2.pass?.lob || ball2.holder?.action === "shoot" || ball2.holder?.action === "dunk" || ball2.holder?.action === "layup";
     CAM.crowdFade = lerp(CAM.crowdFade || 0, finish ? 1 : 0, 1 - Math.exp(-dt * (finish ? 4.6 : 2.8)));
     if (cineCam()) return;
     if (boothTime()) {
@@ -74226,7 +75785,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       S.boothOn = false;
       stage.blur(0);
     }
-    if ((!goal || goal.age > 0.74) && (CU.p || CU.q.length) && cuCam(dt)) return;
+    if ((!goal || goal.age > (goal.slot >= 0 ? 1.16 : 0.74)) && (CU.p || CU.q.length) && cuCam(dt)) return;
     const ph = S.phase, cut = CAM.cut;
     CAM.cut = false;
     const ease2 = (r) => cut ? 1 : 1 - Math.exp(-dt * r);
@@ -74381,10 +75940,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       CAM.pass = pass;
       if (pass?.tgt) {
         const start2 = pass.from?.pos || ball2.pos;
+        if (pass.lob) CAM.lobPeak = ball2.pos.y + Math.max(0, ball2.vel.y) ** 2 / 19.6;
         CAM.passLength = hyp2(pass.tgt.x - start2.x, pass.tgt.z - start2.z);
       }
     }
-    let pan = 0;
+    let pan = 0, lobRise = 0;
     if (pass?.tgt && !pass.hand) {
       const b = pass.tgt, span = CAM.passLength;
       pan = (pass.lob ? 1 : smooth(4.5, 8, span)) * smooth(0, 0.14, pass.t) * (1 - smooth(0, 0.18, pass.t - pass.T));
@@ -74396,6 +75956,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         tz = lerp(tz, lerp(bz, b.z, lead2) * 0.61, pan);
         const wide = 15.4 + 2.2 * smooth(10, 19, span) + clamp4(b.z - 3.6, 0, 3) * 1.12;
         w = lerp(w, pass.lob ? 14 : wide, pan);
+        if (pass.lob) {
+          const depth2 = smooth(5, -6, bz);
+          lobRise = pan * (1 - smooth(0.56, 0.86, pass.t / pass.T)) * clamp4(0.54 * (CAM.lobPeak - 3.7) + 0.66 * depth2, 0, 1.8);
+          w += lobRise * 1.85;
+        }
       }
     }
     const soloHandle = ph === "practice" && h && !S.tut && !focus && !h.post && (h.mv?.A.stationary || h.drib && inp.mag < 0.3 && speedOf(h) < 1.25);
@@ -74435,6 +76000,17 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       tz = goal ? 0 : bz * (1 - lead2);
       w = 10.1 + 4.8 * (1 - near) + Math.max(0, distance - 8) * 1.35;
       if (rebound) w = Math.max(w, 12.6);
+      if (goal && goal.slot >= 0 && goal.age > 0.18) {
+        const p = teams[goal.team][goal.slot];
+        if (p?.onCourt && !p.hidden) {
+          const u = smooth(0.18, 0.8, goal.age);
+          const dx = clamp4(p.pos.x - basket, -10, 10), z = p.pos.z;
+          tx += 0.44 * dx * u;
+          tz = clamp4(0.55 * z, -2.3, 3.6) * u;
+          const nearSide = Math.max(0, z);
+          w = lerp(w, Math.max(11.4 + 1.28 * nearSide, 2.3 + 1.58 * Math.abs(dx) + 0.45 * nearSide), u);
+        }
+      }
       if (gather2 && h.act?.fadeAway) w -= 0.85;
       CAM.lead = 0;
     } else {
@@ -74485,17 +76061,20 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       tz = lerp(tz, z * (0.72 - 0.21 * iron), mix2);
       w = lerp(w, 11.25 + 4.55 * wide + clamp4((bz - 1.2) * 0.9, 0, 4.2), mix2);
     }
+    const margin = jump && fly && S.quarter >= 4 && S.clock <= 24 && Math.abs(S.score[0] - S.score[1]) <= 3 ? smooth(3.9, 5.1, up) * smooth(0, 0.2, fly.t) * (1 + 0.55 * smooth(-2, -6, bz)) : 0;
+    w += 0.91 * margin;
     const follow = focus && !gather2 && !attack;
     const rate = follow ? 5.4 : w < 11 ? 4 : 2.5 + 1.9 * pan + 1.3 * CAM.run * (1 - pan);
     const move2 = (tx - CAM.x) * ease2(rate);
     CAM.x += (dribble || scramble) && !cut ? clamp4(move2, -12 * dt, 12 * dt) : move2;
-    const nearLimit = 2.2 + 1.1 * corner + 1.4 * sideline + 0.95 * pan + 2.6 * (board ? 1 : settle2);
+    const nearLimit = goal && goal.slot >= 0 ? 3.6 : 2.2 + 1.1 * corner + 1.4 * sideline + 0.95 * pan + 2.6 * (board ? 1 : settle2);
     CAM.z = lerp(CAM.z, soloHandle ? tz : clamp4(tz, -2.4, nearLimit), ease2(soloHandle ? 4.5 : follow ? 4 : 2 + 2.5 * pan + 1.5 * CAM.run * (1 - pan)));
     CAM.w = lerp(CAM.w, w, ease2(follow ? 3.9 : plant2 ? 3.1 : w < 11 ? 3.4 : 1.5 + 1.6 * pan));
-    if (fly && ball2.vel.y > 0) CAM.apex = up;
+    if (fly && (fly !== CAM.arcShot || ball2.vel.y > 0)) CAM.apex = up;
+    CAM.arcShot = fly;
     const height = fly || !board && ball2.missed && ball2.pos.y > 3.6 ? clamp4((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
     CAM.up = lerp(CAM.up || 0, height, ease2(fly ? 3.6 : 1.8));
-    const lift = goal ? 0.48 : board ? -0.4 + 0.85 * smooth(0.3, 2, ball2.pos.y) : gather2 || paintGather || paintArc ? 0.43 : inside ? 0.09 : soloHandle ? -0.8 : jump ? lerp(0.68 + clamp4((up - 3.65) * 0.38, 0, 1.1), 0.43, plant2) : pan ? pan * clamp4((ball2.pos.y - 2) * 0.58, 0, 1.3) : attackingLift;
+    const lift = goal ? goal.slot >= 0 ? 0.66 : 0.48 : board ? -0.4 + 0.85 * smooth(0.3, 2, ball2.pos.y) : gather2 || paintGather || paintArc ? 0.43 : inside ? 0.09 : soloHandle ? -0.8 : jump ? lerp(0.68 + clamp4((up - 3.65) * 0.38, 0, 1.1), 0.43, plant2) + 0.38 * margin : pan ? pan * clamp4((ball2.pos.y - 2) * 0.58, 0, 1.3) + lobRise : attackingLift;
     CAM.lift = lerp(CAM.lift || 0, lift, ease2(follow ? 6 : 3.8));
     const zoomY = smooth(16, 10, CAM.w);
     _cp.set(CAM.x * 0.74, 7.9 - zoomY * 2.2, 19.8 - zoomY * 1.4);
@@ -74781,7 +76360,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function stageStep(dt) {
     stage.cam = camera;
-    stage.update(dt, { grip: players.find((p) => p.dunk?.grip && (p.action === "hang" || p.unhook))?.dunk, near: netBodies(), ball: ball2, hang: players.find((p) => p.action === "hang"), rimFlex, basketX, crowdFade: Math.max(CAM.crowdFade, S.phase === "practice" ? 0.8 * (CAM.handle || 0) : 0), focus: CAM.x });
+    stage.update(dt, { match: S, grip: players.find((p) => p.dunk?.grip && (p.action === "hang" || p.unhook))?.dunk, near: netBodies(), ball: ball2, hang: players.find((p) => p.action === "hang"), rimFlex, basketX, crowdFade: Math.max(CAM.crowdFade, S.phase === "practice" ? 0.8 * (CAM.handle || 0) : 0), focus: CAM.x });
     rimFlex[0] = Math.max(0, rimFlex[0] - dt);
     rimFlex[1] = Math.max(0, rimFlex[1] - dt);
   }
@@ -75373,6 +76952,7 @@ ${m.gpu}`;
   }
   window.__g = {
     sfx,
+    cutStep,
     responseCards,
     performResponse,
     rally,

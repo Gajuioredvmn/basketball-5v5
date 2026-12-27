@@ -78,3 +78,86 @@ export function createFaceTrack(keys,vectors,dynamic) {
     return out;
   };
 }
+
+// The scorer opens the exchange. A passer answers the look, not the
+// shot release. Keep the timing on the match clock so a second camera
+// pass or a pause cannot advance the reply.
+const available=p=>p?.onCourt && !p.hidden && !p.fallen && p.face?.E;
+function scoreBeat(p,role,at,delay,gain,mate=null){
+  const profile=p.A?.an?.reaction?.feel?.responses?.profile;
+  if(!profile || !Number.isFinite(delay))return;
+  const {fire,poise,empathy}=profile;
+  p.face.scoreBeat={role,at,delay,gain,mate,fire,poise,empathy};
+}
+export function cueScoreFaces(p,o,state){
+  if((state.mode!=='game' && state.mode!=='series') || !available(p) ||
+      p.team!==o.team || o.shot?.kind==='ft')return;
+  const e=o.exchange;
+  if(e?.leader===p && available(e.partner) && e.partner!==p && e.partner.team===p.team){
+    const gain=e.clutch?1:e.assisted?.82:.68;
+    scoreBeat(p,'leader',state.gameT,e.delay,gain,e.partner);
+    scoreBeat(e.partner,'partner',state.gameT,e.reply,gain,p);
+  }
+  // Only an opponent who got a hand near this shot gets the extra
+  // wince. Don't pick a bystander who arrived during the ball flight.
+  if((o.big || e?.clutch) && o.shot?.tried?.size){
+    for(const q of o.shot.tried)if(available(q) && q.team===1-p.team){
+      scoreBeat(q,'defender',state.gameT,.095+(q.A?.an?.reaction?.notice??.1),e?.clutch?1:.74);
+    }
+  }
+}
+
+// Face.update has just rebuilt these shader vectors, including automatic
+// blinks and speech. No feedback to the base pose, blink clock or gaze.
+export function applyScoreFace(p,state,calc){
+  const F=p.face,beat=F.scoreBeat;
+  const {role,at,delay,gain,fire,poise,empathy,mate}=beat;
+  const age=state.gameT-at;
+  const t=age-delay;
+  const live=state.phase==='live';
+  if(live && beat.release==null)beat.release=t;
+  if(age<0 || t>=.89 || !available(p) || (mate && !available(mate)) ||
+     (beat.release!=null && (beat.release<=0 || t>=beat.release+.12)) ||
+     (!live && state.phase!=='dead' && state.phase!=='inbound') || F.talk || F.boothSpeech){
+    F.scoreBeat=null;
+    return;
+  }
+  if(!calc || t<=0)return;
+  const E=F.E,eye=E[0],brow=E[1],mouth=E[2],gaze=E[3],lip=E[4];
+  const fade=beat.release==null?1:1-smooth(0,.12,t-beat.release);
+  const power=fade*gain*(1-clamp(F.reaction?.impact??0));
+  const alert=power*smooth(0,.12-.043*fire,t)*(1-smooth(.14,.34,t));
+  const answer=power*smooth(.07,.26,t)*(1-smooth(.33+.08*poise,.71,t));
+  const settle=power*smooth(.13,.34,t)*(1-smooth(.46,.89,t));
+  if(role==='defender'){
+    // A quick intake, narrowed eyes, then a lip press. Leave a shout
+    // or an exposed tongue enough room to return to the resting jaw.
+    const press=answer*(1-clamp(mouth.x+E[5].y));
+    brow.x+=.17*alert*(1-brow.x);
+    brow.z+=(.13+.25*fire)*answer*(1-brow.z);
+    eye.z+=.26*answer*(1-eye.z);
+    mouth.z-=(.09+.12*poise)*settle*(mouth.z+.85);
+    lip.y-=.14*press*(lip.y+.85);
+    E[5].z+=.34*press*(1-E[5].z);
+    return;
+  }
+  // The reply is a small eyelid dip and a warm cheek lift. A fiery
+  // scorer calls out, a composed one usually keeps the smile closed.
+  const reply=role==='partner';
+  const dip=reply?alert*(.17+.21*poise):0;
+  eye.x+=(1-eye.x)*dip;
+  eye.y+=(1-eye.y)*dip;
+  brow.y+=(1-brow.y)*alert*(reply?.18:.30);
+  brow.z*=1-.24*answer;
+  const call=answer*(.05+.31*fire*(1-.55*poise))*(reply?.55:1);
+  const smile=answer*(.12+.22*empathy)*(reply?1:.76);
+  gaze.z+=(1-gaze.z)*settle*(.19+.24*empathy);
+  eye.z+=(1-eye.z)*settle*(reply?.18:.12);
+  if(F.teeth)E[5].x*=1-.79*smile;
+  mouth.z+=(1-mouth.z)*smile*(F.teeth?.18:1);
+  mouth.x+=(1-mouth.x)*call*(F.teeth?.66:1);
+  // Reapply the opening-dependent side limits after the brief call.
+  const room=1-.55*mouth.x;
+  mouth.y=clamp(mouth.y,-.22*room,.22*room);
+  lip.z=clamp(lip.z,-.35*room,.35*room);
+}

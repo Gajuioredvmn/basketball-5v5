@@ -1,4 +1,4 @@
-import {len2,len3} from './skel.js';
+import {len2,len3,smooth} from './skel.js';
 // Contact zones in the fitted 2.14 m rest rig, before scaling by the player.
 // Follow both shorts legs independently. The waist, chest and shoulder seams
 // are much narrower front-to-back than a single shoulder-width cylinder.
@@ -69,6 +69,7 @@ function check(a,b,parts,out,sign,kit){
       const blend=Math.max(0,.65*d-approach)+.003;
       const u=gx+out.nx*blend,v=gz+out.nz*blend,k=1/len2(u,v);
       out.x=u*k;out.z=v*k;out.pen=pen;
+      out.handShirt=hand && t[0]<14 && !!out.palm;
     }
   }
 }
@@ -80,7 +81,7 @@ export function kitGap(a,b,out,nx,nz,crowd=false,front=false,moving=false){
   // the knit thickness and one interval of sway at the exposed palm.
   // Cuffs already have their own allowance below, never add both.
   out.palm=moving?(crowd?.019:.014)*Math.max(a.k,b.k):0;
-  out.nx=nx;out.nz=nz;out.pen=0;
+  out.nx=nx;out.nz=nz;out.pen=0;out.handShirt=false;
   // Cloth keeps moving during ordinary strides, too. Each thigh needs
   // room for the hanging side panel even outside a named action.
   const gathering=a.an.act?.gw && b.an.act?.gw;
@@ -93,6 +94,16 @@ export function kitGap(a,b,out,nx,nz,crowd=false,front=false,moving=false){
   check(a,b,limbs,out,1,kit);
   check(b,a,limbs,out,-1,kit);
   return out.pen;
+}
+
+// A dribble can sweep across the waist just as the third player clears.
+// Spread the remaining clearance over the two existing follow-up passes.
+// The first impulse, planted feet and the hand-to-ball pose stay unchanged.
+export function uniformStep(contact,pass,cluster,dt){
+  const speed=pass===0?2.45:pass<3?1.35:.85;
+  const extra=!cluster && contact.handShirt && (pass===1 || pass===2)
+    ? Math.min(.011,.72*dt)*smooth(.055,.087,contact.pen) : 0;
+  return Math.min(contact.pen+.001,dt*speed+extra);
 }
 
 // Deflect a free forearm before impact. Both actors read the same pre-step

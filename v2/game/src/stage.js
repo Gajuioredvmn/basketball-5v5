@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Net } from './net.js'; import { Shade } from './shade.js';
 import { HX, HZ, RIM_H, RIM_R, BASKET_X, BOARD_X, BOARD_BOTTOM, BOARD_W, BOARD_H, THREE_R, THREE_SIDE, KEY_HALF, FT_X, CIRCLE_R, RA_R, BALL_R } from './const.js';
 import CROWD from './crowd.json';
+import {CrowdResponse, standingPose} from './crowd-response.js';
 export const STAGE_FILES = ['st_maple.webp', 'st_crowd.webp'];
 const F = n => Number(n).toFixed(4), hyp = Math.hypot, rnd0 = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.g = g; return t; };
@@ -111,13 +112,75 @@ function buildStands(scene, U, tex, Q) {
   const rnd = rnd0(11), seats = [], ppl = []; for (let r = 0; r < R; r++) { const b = bowl(r * DR), n = Math.floor(b.tot / .53); for (let i = 0; i < n; i++) { const p = b.at((i + .5) / n * b.tot); if (aisle(p[0], p[1], p[4], p[5])) continue; const y = Y0 + r * DY; seats.push([p[0], y, p[1], p[2], p[3], r]); if (rnd() < (r < 4 ? .985 : .965 - r * .006)) ppl.push([p[0] + (rnd() - .5) * .06, y, p[1], p[2], p[3], r, rnd()]); } }
   seats.sort((a, b) => a[2] - b[2]); U.farSeats = seats.findIndex(q => q[2] > 10.5); const sg = new THREE.PlaneGeometry(.47, .52).translate(0, .62, -.16), sm = new THREE.MeshBasicMaterial({ color: 0xffffff }), SI = new THREE.InstancedMesh(sg, sm, seats.length), o = new THREE.Object3D(), c = new THREE.Color(); U.seats = { mesh: SI, list: seats }; seats.forEach((s, i) => { o.position.set(s[0], s[1], s[2]); o.rotation.set(0, Math.atan2(s[3], s[4]), 0); o.updateMatrix(); SI.setMatrixAt(i, o.matrix); SI.setColorAt(i, c.setScalar(.1)); }); SI.frustumCulled = false; scene.add(SI);
   ppl.sort((a, b) => a[2] - b[2]); U.farPpl = ppl.findIndex(q => q[2] > 10.5); const t = new THREE.Texture(tex); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.flipY = false; t.needsUpdate = true; const n = ppl.length, qg = new THREE.InstancedBufferGeometry(); qg.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); qg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2)); qg.setIndex([0, 1, 2, 0, 2, 3]);
-  const A = new Float32Array(n * 4), B = new Float32Array(n * 4), Cc = new Float32Array(n * 4), cell = k => [k[0] / 2048, k[1] / 1024, k[2] / 2048, k[3] / 1024], CA = [], CB = []; CROWD.sit.forEach(k => CA.push(cell(k))); CROWD.up.forEach(k => CB.push(cell(k))); const UA = new Float32Array(n * 4), UB = new Float32Array(n * 4); let ia = 0, ib = 0;
-  ppl.forEach((p, i) => { const r = p[5]; A.set([p[0], p[1], p[2], Math.atan2(p[3], p[4])], i * 4); const sc = 1.0 + rnd() * .12, flip = rnd() < .5 ? -1 : 1, lt = (r < 1 ? .92 : r < 4 ? .78 : .66 - r * .016) * (.82 + rnd() * .3); B.set([p[6], flip * sc, sc, lt], i * 4); ia = (ia + 2 + Math.floor(rnd() * (CA.length - 5))) % CA.length; ib = (ib + 2 + Math.floor(rnd() * (CB.length - 5))) % CB.length; UA.set(CA[ia], i * 4); UB.set(CB[ib], i * 4); });
+  const A = new Float32Array(n * 4), B = new Float32Array(n * 4), Cc = new Float32Array(n * 4), cell = k => [k[0] / 2048, k[1] / 1024, k[2] / 2048, k[3] / 1024], CA = [], CB = []; CROWD.sit.forEach(k => CA.push(cell(k))); CROWD.up.forEach(k => CB.push(cell(k))); const UA = new Float32Array(n * 4), UB = new Float32Array(n * 4); let ia = 0;
+  ppl.forEach((p, i) => { const r = p[5]; A.set([p[0], p[1], p[2], Math.atan2(p[3], p[4])], i * 4); const sc = 1.0 + rnd() * .12, flip = rnd() < .5 ? -1 : 1, lt = (r < 1 ? .92 : r < 4 ? .78 : .66 - r * .016) * (.82 + rnd() * .3); ia = (ia + 2 + Math.floor(rnd() * (CA.length - 5))) % CA.length;
+    // Keep the original stand generator's sequence for subsequent seats.
+    const variant=rnd();
+    // More fans of each team sit behind its bench. Keep neutral spectators
+    // between them and use the sign of the scale for the original flip.
+    const behind=p[2]<0 && Math.abs(p[0])<12;
+    const affinity=variant<.26 ? 0 : (variant<(behind ? .84 : .67) ? 1 : -1)*(p[0]<0 ? 1 : -1);
+    B.set([p[6],flip*sc,affinity,lt],i*4);
+    const ib=(ia===17 && variant<.5) ? 12 : (ia===19 && variant<.5) ? 16 : standingPose[ia];
+    UA.set(CA[ia],i*4);
+    if(ib>=0)UB.set(CB[ib],i*4);
+  });
   qg.setAttribute('aP', new THREE.InstancedBufferAttribute(A, 4)); qg.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4)); qg.setAttribute('aUA', new THREE.InstancedBufferAttribute(UA, 4)); qg.setAttribute('aUB', new THREE.InstancedBufferAttribute(UB, 4)); qg.instanceCount = n;
   U.crowdTint = new THREE.Color(1, .97, .93);
-  const cm = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uT: U.uT, uCheer: U.uCheer, uBlur: U.uBlur, uTint: { value: U.crowdTint } }, vertexShader: `attribute vec4 aP, aB, aUA, aUB; uniform float uT, uCheer; varying vec2 vU; varying float vL; void main(){ float energy = uCheer - aB.x * .88 - min(.12,aP.y*.013);
-    float s=step(.079,energy), ready=smoothstep(-.05,.16,energy),ph=aB.x*40.; vec4 r = mix(aUA, aUB, s); float w = mix(${F(128 / 158)}, ${F(170 / 168)}, s), h = mix(${F(208 / 158)}, ${F(304 / 168)}, s); float lift=mix(1.+.1*ready,.81+.19*ready,s);
-    vec3 q=vec3(position.x*w*aB.y,position.y*h*aB.z*lift,.02); q.y += s * (abs(sin(uT * (6. + aB.x * 2.5) + ph)) * .13 - .02) - (1. - s) * .02; q.x += (1. - s) * position.y * sin(uT * (.6 + aB.x) + ph) * .018 + s * position.y * sin(uT * 3.4 + ph) * .05; float c = cos(aP.w), d = sin(aP.w); vec3 p = vec3(c * q.x + d * q.z, q.y, -d * q.x + c * q.z) + aP.xyz; vU = r.xy + uv * r.zw; vL = aB.w * (.72 + .28 * position.y) * (1. + .11*ready); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+  const cm = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uT: U.uT, uCheer: U.uCheer, uResponse: U.response, uBlur: U.uBlur, uTint: { value: U.crowdTint } }, vertexShader: `
+    attribute vec4 aP, aB, aUA, aUB;
+    uniform float uT, uCheer;
+    uniform vec4 uResponse;
+    varying vec2 vU;
+    varying float vL;
+    void main(){
+      float c=cos(aP.w),d=sin(aP.w),ph=aB.x*40.;
+      float breath=uResponse.x, pulse=0., slump=0.;
+      float cheer=uCheer*(1.-.78*breath);
+      // A common reaction starts under the scoring rim. Rows farther back
+      // and spectators at the opposite end take longer to notice.
+      float offsetX=${F(BASKET_X)}*sign(uResponse.z)-aP.x;
+      if(uResponse.w!=0.){
+        float delay=.045+.009*abs(offsetX)+.028*aP.y+.115*aB.x;
+        float age=uResponse.y-delay;
+        float fan=aB.z*sign(1.5-abs(uResponse.z));
+        float recoil=smoothstep(0.,.12,age)*(1.-smoothstep(.17,.58,age));
+        if(uResponse.w>0.){
+          float rise=smoothstep(0.,.24,age);
+          float wave=rise*(1.-smoothstep(1.05+.18*aB.x,2.0,age));
+          // Delay the ordinary global cheer too, or distant rows would
+          // already be standing before the local reaction arrives.
+          cheer=max(cheer*(.16+.84*rise),wave*uResponse.w);
+          // The opposite section sits back instead of joining the scorer.
+          float rival=max(0.,-fan);
+          cheer*=1.-.88*rival*(1.-smoothstep(2.6,4.25,uResponse.y));
+          slump=rival*recoil;
+          pulse=wave*(1.-rival)*(1.-smoothstep(.24,.58,age));
+        }else{
+          slump=recoil*(.65+.35*fan);
+          cheer*=1.-.75*slump;
+        }
+      }
+      float energy=cheer-aB.x*.88-min(.12,aP.y*.013);
+      float s=step(.079,energy)*step(.01,aUB.w), ready=smoothstep(-.05,.19,energy);
+      vec4 r=mix(aUA,aUB,s);
+      float w=mix(${F(128/158)},${F(170/168)},s),h=mix(${F(208/158)},${F(304/168)},s);
+      float lift=mix(1.+min(.095,.16*ready),.73+.27*ready,s);
+      vec3 q=vec3(position.x*w*aB.y,position.y*h*abs(aB.y)*lift,.02);
+      float swing=mix(.018*sin(uT*(.6+aB.x)+ph),.05*sin(uT*3.4+ph),s);
+      // Keep feet planted while seated. Turn the upper body toward the
+      // shot, take a breath, then either rise or rock back into the seat.
+      float follow=clamp((offsetX*c+aP.z*d)*.085,-1.,1.);
+      float lean=breath*(1.-s);
+      q.x+=position.y*(swing*(1.-.66*lean)+follow*(.072*lean-.047*slump));
+      q.z+=position.y*(.105*lean-.084*slump);
+      q.y+=position.y*(.058*lean-.089*slump)
+          +s*(abs(sin(uT*(6.+aB.x*2.5)+ph))*.105+.074*pulse)-.02;
+      vec3 p=vec3(c*q.x+d*q.z,q.y,-d*q.x+c*q.z)+aP.xyz;
+      vU=r.xy+uv*r.zw;
+      vL=aB.w*(.72+.28*position.y)*(1.+.11*ready+.13*pulse);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+    }`,
     fragmentShader: `uniform sampler2D map; uniform vec3 uTint; uniform float uBlur; varying vec2 vU; varying float vL; void main(){ vec4 t = texture2D(map, vU, uBlur); if (t.a < .42) discard; gl_FragColor = vec4(t.rgb * uTint * vL, 1.); #include <tonemapping_fragment>\n #include <colorspace_fragment>\n }`.replace('1.); #include', '1.);\n #include') });
   const crowd = new THREE.Mesh(qg, cm); crowd.frustumCulled = false; scene.add(crowd);
   // 看台後方：包廂燈光、LED 環帶、上層看台
@@ -198,7 +261,7 @@ function buildJumbo(scene) {
 // Phones draw the mirrored court at half size: it is a whole second pass.
 const PHONE=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').matches;
 export function buildStage({ scene, renderer, tex, quality }) {
-  const U = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, uBlur: { value: 0 }, leds: [], pad: new THREE.MeshStandardMaterial({ color: 0x14244d, roughness: .62 }) }, FU = {}; scene.background = new THREE.Color(0x040507);
+  const U = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, response: new CrowdResponse(), uBlur: { value: 0 }, leds: [], pad: new THREE.MeshStandardMaterial({ color: 0x14244d, roughness: .62 }) }, FU = {}; scene.background = new THREE.Color(0x040507);
   const floor = buildFloor(scene, tex['st_maple.webp'], FU); buildStands(scene, U, tex['st_crowd.webp']); buildSides(scene, U, tex['st_crowd.webp']); buildRoof(scene, U); const hoops = [buildHoop(-1, U), buildHoop(1, U)]; hoops.forEach(h => scene.add(h.g)); const jumbo = buildJumbo(scene), env = envMap(renderer);
   // 不會各自動的零件合併，少送幾次給顯示卡（轉播台那組要能單獨切換，另外合）
   const kept = new Set(U.fg); U.fg = join(scene, U.fg); join(scene, scene.children.filter(o => !kept.has(o) && !U.fg.includes(o))); for (const h of hoops) { join(h.rim); join(h.g); }
@@ -249,7 +312,14 @@ export function buildStage({ scene, renderer, tex, quality }) {
       // separates the warm floor and uniforms without blurring either.
       const stands = S.lineup ? .58 : .74;
       U.crowdTint.setRGB(stands*(1-.32*fade),stands*(1-.27*fade),stands*(1.025-.21*fade));
-      U.uT.value += dt; S.hold = (S.hold || 0) - dt; if (S.hold < 0) cheerTo = Math.max(0, cheerTo - dt * .8); U.uCheer.value += (cheerTo - U.uCheer.value) * Math.min(1, dt * (cheerTo > U.uCheer.value ? 5 : 1.6)); for (const t of U.leds) t.offset.x = (t.offset.x + dt * .02) % 1;
+      U.response.step(I.match,I.ball,dt);
+      if(!I.match?.paused){
+        U.uT.value+=dt;
+        S.hold=(S.hold||0)-dt;
+        if(S.hold<0)cheerTo=Math.max(0,cheerTo-dt*.8);
+        U.uCheer.value+=(cheerTo-U.uCheer.value)*Math.min(1,dt*(cheerTo>U.uCheer.value?5:1.6));
+      }
+      for (const t of U.leds) t.offset.x = (t.offset.x + dt * .02) % 1;
       ribT -= dt;
       if(ribT<=0){ribT=9;ribbon(tc[0],cheerTo>.5?chants:regular);}
       U.ribbon.offset.x = (U.ribbon.offset.x + dt * .008) % 1;

@@ -96,7 +96,7 @@ function clearUniforms(dt){
           if(!b.A.an.act){mb.vx+=nx*(1-wa)*brake;mb.vz+=nz*(1-wa)*brake;}
         }
       }
-      const dist=Math.min(gap+.001,dt*(k===0?2.45:k<3?1.35:.85));
+      const dist=uniformStep(separation,k,cluster,dt);
       const x=separation.x*dist,z=separation.z*dist;
       separateBody(a,-x*wa,-z*wa);
       separateBody(b,x*(1-wa),z*(1-wa));

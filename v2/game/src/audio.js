@@ -176,13 +176,22 @@ export const sfx = {
   },
   buzzer:periodBuzzer,
   whistle() { if (!ctx) return; const o = ctx.createOscillator(); o.frequency.value = 2700 + RD() * 450; const l = ctx.createOscillator(); l.frequency.value = 38; const lg = ctx.createGain(); lg.gain.value = 180; l.connect(lg); lg.connect(o.frequency); const g = ctx.createGain(); const t = now(); g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.18, t + 0.03); g.gain.setValueAtTime(0.18, t + 0.38); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); o.connect(g); g.connect(master); g.connect(hall); o.start(t); l.start(t); o.stop(t + 0.55); l.stop(t + 0.55); },
-  cheer(level = 1) { if (!ctx) return; if (SB.ch1) { crowd(level >= 0.85 ? ['ch3', 'ch4', 'ch5'] : level >= 0.45 ? ['ch1', 'ch2', 'ch5'] : ['ch1', 'ch2'], level >= 0.85 ? 0.72 : 0.2 + 0.48 * level, rnd(0.96, 1.05)); swell(crowdBase + 0.08 * level, 0.3, 2.2); return; } const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.09 + 0.38 * level, t + 0.25); g.linearRampToValueAtTime(crowdBase, t + 2.6); },
+  cheer(level = 1) { if (!audible()) return; if (SB.ch1) { crowd(level >= 0.85 ? ['ch3', 'ch4', 'ch5'] : level >= 0.45 ? ['ch1', 'ch2', 'ch5'] : ['ch1', 'ch2'], level >= 0.85 ? 0.72 : 0.2 + 0.48 * level, rnd(0.96, 1.05)); swell(crowdBase + 0.08 * level, 0.3, 2.2); return; } const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.09 + 0.38 * level, t + 0.25); g.linearRampToValueAtTime(crowdBase, t + 2.6); },
   oh() { if (!audible()) return; if (crowd(['oo1', 'oo2', 'oo3'], 0.6, rnd(0.95, 1.06))) return; const t = now(), g = crowdGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.2, t + 0.2); g.linearRampToValueAtTime(crowdBase, t + 1.2); },
 };
 // Let the arena rise with the possession, then leave space for the
 // contact itself. Never read the predicted make. Misses reopen the mix
 // for the rebound and a restart, timeout or replay clears the envelope.
-let pressure=1;
+let pressure=1,closePlay=null,accent=false,lastStop=-1;
+function clearAccent(){
+  closePlay=null;
+  lastStop=-1;
+  if(!accent)return;
+  accent=false;
+  const g=runBus.gain,t=now();
+  g.cancelScheduledValues(t);
+  g.setTargetAtTime(1,t,.055);
+}
 function audience(target){
   if(pressure===target)return;
   pressure=target;
@@ -193,11 +202,20 @@ sfx.pressure=(state,ball)=>{
   const live=state.phase==='live' && !state.paused && !state.replay;
   const final=live && state.quarter>=4 && state.clock<=14 &&
     Math.abs(state.score[0]-state.score[1])<=3;
+  closePlay=final ? state : null;
+  if(accent && !live && (state.paused || state.replay ||
+     (state.phase!=='dead' && state.phase!=='inbound' && state.phase!=='ft')))
+    clearAccent();
   const tight=live && state.shotClock<=5 && state.shotClock<state.clock;
   let target=1;
   if((final || tight) && !ball.missed){
-    if(ball.state==='shot' && ball.shot && !ball.rimTouched)target=final?.52:.79;
-    else if(ball.state==='held' || ball.state==='pass')target=final?1.23:1.12;
+    // A last possession builds into the release. Keep the audience
+    // listening through a bounce on the rim, not through the rebound.
+    const last=final && state.clock<=5;
+    if(ball.state==='shot' && ball.shot){
+      if(!ball.rimTouched)target=last?.36:final?.52:.79;
+      else if(last)target=.68;
+    }else if(ball.state==='held' || ball.state==='pass')target=last?1.36:final?1.23:1.12;
   }else if(live && state.trans && state.trans.team===state.poss){
     // On the break, follow the actual push upcourt. Hysteresis stops
     // a runner hovering at the speed threshold from pumping the crowd.
@@ -249,7 +267,10 @@ sfx.receive=(ball,p,camera,how,user)=>{
   const level=steal?1.25:loose?.65:how==='rebound'?1.2:
     (.39+.68*impact)*(user?1:.86);
   leather(bus,level);
-  if(steal)noise(.085,'bandpass',2090,.84,.48,0,bus,.15);
+  if(steal){
+    noise(.085,'bandpass',2090,.84,.48,0,bus,.15);
+    stopReaction(.37);
+  }
   if(steal || (how==='pass' && impact>.42)){
     tone(147,.118,'sine',.19*impact,.008,.61,bus);
   }
@@ -262,6 +283,7 @@ sfx.block=(pos,camera)=>{
   noise(.098,'bandpass',810,1.1,.33,.008,bus,.32);
   tone(163,.124,'sine',.28,.004,.53,bus);
   audience(1);
+  stopReaction(.42);
   sfx.oh();
 };
 sfx.rebound=(pos,camera,offensive)=>{
@@ -269,6 +291,7 @@ sfx.rebound=(pos,camera,offensive)=>{
   boardAt=now();
   const bus=courtBus(pos,camera);
   const scale=offensive?1:.78;
+  stopReaction(offensive?.29:.24);
   tone(131,.143,'sine',.21*scale,.012,.59,bus);
   noise(.105,'bandpass',685,.87,.42*scale,.018,bus,.41);
   noise(.144,'bandpass',1490,.66,.21*scale,.041,bus,.58);
@@ -339,11 +362,42 @@ sfx.courtFeet=(players,dt,phase,camera,ball,ctrl)=>{
   if(land && t-landAt>.092){playShoe(land,camera,'land',loud);landAt=t;}
   if(slide && t-cutAt>.13){playShoe(slide,camera,kind,scuff);cutAt=t;}
 };
-// Lift only the crowd, upstream of announcer ducking and cinematic hush.
-sfx.runLift=level=>{
-  if(!runBus || !(level>0))return;
+// Shape the existing cheer/gasp and ambient crowd together. Never queue
+// a second voice sample or change the horn, commentator or contact buses.
+function startRise(g,t){
+  if(g.cancelAndHoldAtTime)g.cancelAndHoldAtTime(t);
+  else {g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);}
+}
+function stopReaction(rise){
+  if(!closePlay || closePlay.phase!=='live' || closePlay.clock<=0)return;
+  const t=now();
+  // A block and its immediate recovery are one defensive play.
+  if(t-lastStop<.48)return;
+  lastStop=t;accent=true;
+  const g=runBus.gain;
+  startRise(g,t);
+  g.linearRampToValueAtTime(1+rise,t+.17);
+  g.linearRampToValueAtTime(1,t+.88);
+}
+sfx.runLift=(level,moment,state)=>{
+  if(!audible() || !(level>0) || state?.paused || state?.replay)return;
   const g=runBus.gain,t=now(),peak=1+.21*Math.min(1,level);
-  g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
+  startRise(g,t);
+  // The score has already changed here. A buzzer alone is not evidence
+  // of a lead change. Include free throws, and don't key off display text.
+  if(moment?.clutch && state?.quarter>=4 && state.clock<=state.qlen/4){
+    const lead=state.score[moment.team]-state.score[1-moment.team];
+    if(lead>=0 && lead<=moment.points){
+      accent=true;
+      const last=state.clock<=5;
+      const lift=(lead===0?.32:lead<moment.points?.52:.41)*(last?1.23:1)*Math.min(1,level);
+      g.linearRampToValueAtTime(1+lift,t+.22);
+      g.linearRampToValueAtTime(1+lift*.69,t+(last?1.65:1.04));
+      g.linearRampToValueAtTime(1,t+(last?3.28:2.52));
+      return;
+    }
+  }
+  accent=false;
   g.linearRampToValueAtTime(peak,t+.36);
   g.setValueAtTime(peak,t+1.2);
   g.linearRampToValueAtTime(1,t+2.8);
@@ -370,7 +424,7 @@ sfx.groan = () => { if (!ctx) return; if (!crowd(['aw1'], 0.6, rnd(0.95, 1.05)))
 sfx.whistle2 = () => { sfx.whistle(); setTimeout(() => sfx.whistle(), 260); };
 sfx.setCrowd = (v) => { crowdBase = v; if (!ctx) return; if (SB.amb) ambGain.gain.setTargetAtTime(v * 7, now(), 0.6); else crowdGain.gain.setTargetAtTime(v, now(), 0.6); };
 export function audioSleep(z) { if (ctx) (z ? ctx.suspend() : ctx.resume()).catch(() => { }); }   // 切到背景就安靜，回來再繼續
-export function setMuted(m) { if (master) master.gain.value = m ? 0 : 0.8; }
+export function setMuted(m) { if (master) master.gain.value = m ? 0 : 0.8; if(m)clearAccent(); }
 // ---------- 主播語音：用到才解碼，最近用過的留著 ----------
 const VC = new Map(), VE = new WeakMap();
 function envOf(b) { const d = b.getChannelData(0), w = Math.round(b.sampleRate / 40), n = Math.ceil(d.length / w), e = new Float32Array(n); let m = 1e-4; for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i * w; j < Math.min(d.length, (i + 1) * w); j += 6) { s += d[j] * d[j]; c++; } e[i] = Math.sqrt(s / Math.max(1, c)); if (e[i] > m) m = e[i]; } for (let i = 0; i < n; i++) e[i] /= m; VE.set(b, e); return e; }   // 每秒 40 格的音量（給主播對嘴用）

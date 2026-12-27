@@ -26,7 +26,9 @@ function rimPoints() {
   const v = _cl.set(goal.side * BASKET_X, RIM_H, 0).project(camera);
   const rimX=(v.x+1)*viewWidth/2, gap=Math.max(54,viewHeight*.15);
   const x=rimX+goal.side*gap;
-  const y=clamp((1-v.y)*viewHeight/2-15*smooth(.05,.6,age),36,viewHeight-36);
+  // The confirmed score card occupies the band just below the clock.
+  const safeTop=goal.slot>=0 ? 99 : 68;
+  const y=clamp((1-v.y)*viewHeight/2-15*smooth(.05,.6,age),safeTop,viewHeight-36);
   const text='+'+goal.pts, detail=finishLabel[goal.finish]||'';
   if(el.firstElementChild.textContent!==text)el.firstElementChild.textContent=text;
   if(el.lastElementChild.textContent!==detail)el.lastElementChild.textContent=detail;
@@ -38,9 +40,9 @@ function updateCamera(dt) {
   const goal = jumpGoal();
   // 球從觀眾席前方飛過時，只調整看台貼圖，球、網和球員保留原本的細節。
   const finish = goal || CIN.p || S.phase === 'replay' || ball.state === 'shot' ||
-    ball.holder?.action === 'shoot' || ball.holder?.action === 'dunk' || ball.holder?.action === 'layup';
+    (ball.state==='pass' && ball.pass?.lob) || ball.holder?.action === 'shoot' || ball.holder?.action === 'dunk' || ball.holder?.action === 'layup';
   CAM.crowdFade = lerp(CAM.crowdFade || 0, finish ? 1 : 0, 1 - Math.exp(-dt * (finish ? 4.6 : 2.8)));
-  if (cineCam()) return; if (boothTime()) { boothCam(dt); S.boothOn = true; return; } if (S.boothOn) { S.boothOn = false; stage.blur(0); } if ((!goal || goal.age > .74) && (CU.p || CU.q.length) && cuCam(dt)) return;
+  if (cineCam()) return; if (boothTime()) { boothCam(dt); S.boothOn = true; return; } if (S.boothOn) { S.boothOn = false; stage.blur(0); } if ((!goal || goal.age > (goal.slot>=0 ? 1.16 : .74)) && (CU.p || CU.q.length) && cuCam(dt)) return;
   const ph = S.phase, cut = CAM.cut; CAM.cut = false; const ease = r => cut ? 1 : 1 - Math.exp(-dt * r);
   if (ph === 'title') { // 標題：先看自己的五個人，過幾秒平移到對手
     if(showcase){
@@ -113,10 +115,13 @@ function updateCamera(dt) {
     // 出球後傳球者可能立刻反跑，只在第一次看到傳球時量距離。
     if(pass?.tgt){
       const start=pass.from?.pos || ball.pos;
+      // Use the released ball, not the receiver's catch pose. A high lob
+      // can cross behind the clock before a camera tracking only Y can tilt.
+      if(pass.lob)CAM.lobPeak=ball.pos.y+Math.max(0,ball.vel.y)**2/19.6;
       CAM.passLength=hyp(pass.tgt.x-start.x,pass.tgt.z-start.z);
     }
   }
-  let pan=0;
+  let pan=0,lobRise=0;
   if(pass?.tgt && !pass.hand){
     const b=pass.tgt,span=CAM.passLength;
     pan=(pass.lob?1:smooth(4.5,8,span))*smooth(0,.14,pass.t)*(1-smooth(0,.18,pass.t-pass.T));
@@ -129,6 +134,13 @@ function updateCamera(dt) {
       tz=lerp(tz,lerp(bz,b.z,lead)*.61,pan);
       const wide=15.4+2.2*smooth(10,19,span)+clamp(b.z-3.6,0,3)*1.12;
       w=lerp(w,pass.lob?14:wide,pan);
+      if(pass.lob){
+        // The far wing projects higher. Release the extra tilt before
+        // the catch so the dunker's feet and rim stay together in frame.
+        const depth=smooth(5,-6,bz);
+        lobRise=pan*(1-smooth(.56,.86,pass.t/pass.T))*clamp(.54*(CAM.lobPeak-3.7)+.66*depth,0,1.8);
+        w+=lobRise*1.85;
+      }
     }
   }
   const soloHandle = ph==='practice' && h && !S.tut && !focus && !h.post &&
@@ -168,6 +180,19 @@ function updateCamera(dt) {
     tz = goal ? 0 : bz * (1 - lead);
     w = 10.1 + 4.8 * (1 - near) + Math.max(0, distance - 8) * 1.35;
     if (rebound) w = Math.max(w, 12.6);
+    // Hold the net first, then widen towards the actual scorer. The dead
+    // ball can roll under the stand and must not pull this shot with it.
+    if(goal && goal.slot>=0 && goal.age>.18){
+      const p=teams[goal.team][goal.slot];
+      if(p?.onCourt && !p.hidden){
+        const u=smooth(.18,.80,goal.age);
+        const dx=clamp(p.pos.x-basket,-10,10),z=p.pos.z;
+        tx+=.44*dx*u;
+        tz=clamp(.55*z,-2.3,3.6)*u;
+        const nearSide=Math.max(0,z);
+        w=lerp(w,Math.max(11.4+1.28*nearSide,2.3+1.58*Math.abs(dx)+.45*nearSide),u);
+      }
+    }
     if (gather && h.act?.fadeAway) w -= .85;
     CAM.lead = 0;
   } else {
@@ -233,21 +258,29 @@ function updateCamera(dt) {
     // foot room as the ball comes down and the rebounder plants.
     w=lerp(w,11.25+4.55*wide+clamp((bz-1.2)*.9,0,4.2),mix);
   }
+  // Give high, late arcs room below the clock on wide phone screens.
+  // This uses current velocity only. Makes and misses get the same framing.
+  const margin=jump && fly && S.quarter>=4 && S.clock<=24 && Math.abs(S.score[0]-S.score[1])<=3
+    ? smooth(3.9,5.1,up)*smooth(0,.20,fly.t)*(1+.55*smooth(-2,-6,bz)) : 0;
+  w+=.91*margin;
   const follow = focus && !gather && !attack;
   const rate=follow ? 5.4 : w < 11 ? 4 : 2.5+1.9*pan+1.3*CAM.run*(1-pan);
   const move=(tx-CAM.x)*ease(rate);
   CAM.x+=(dribble || scramble) && !cut ? clamp(move,-12*dt,12*dt) : move;
-  const nearLimit=2.2+1.1*corner+1.4*sideline+.95*pan+2.6*(board ? 1 : settle);
+  const nearLimit=goal && goal.slot>=0 ? 3.6 : 2.2+1.1*corner+1.4*sideline+.95*pan+2.6*(board ? 1 : settle);
   CAM.z = lerp(CAM.z, soloHandle ? tz : clamp(tz, -2.4, nearLimit), ease(soloHandle ? 4.5 : follow ? 4 : 2+2.5*pan+1.5*CAM.run*(1-pan)));
   CAM.w = lerp(CAM.w, w, ease(follow ? 3.9 : plant ? 3.1 : w < 11 ? 3.4 : 1.5+1.6*pan));
   // 拋物線頂點先留上緣空間，落下時讓視線回到籃網。高度和縮放分開緩動。
-  if (fly && ball.vel.y > 0) CAM.apex = up;
+  // A dunk already travels down on its first frame. Never reuse the
+  // previous jumper's apex and zoom out again after the catch.
+  if (fly && (fly!==CAM.arcShot || ball.vel.y>0)) CAM.apex=up;
+  CAM.arcShot=fly;
   const height = fly || (!board && ball.missed && ball.pos.y > 3.6) ? clamp((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
   CAM.up = lerp(CAM.up || 0, height, ease(fly ? 3.6 : 1.8));
-  const lift = goal ? .48 : board ? -.4+.85*smooth(.3,2,ball.pos.y) :
+  const lift = goal ? (goal.slot>=0 ? .66 : .48) : board ? -.4+.85*smooth(.3,2,ball.pos.y) :
     gather || paintGather || paintArc ? .43 : inside ? .09 : soloHandle ? -.8 :
-    jump ? lerp(.68 + clamp((up-3.65)*.38, 0, 1.1),.43,plant) :
-    pan ? pan*clamp((ball.pos.y-2)*.58,0,1.3) : attackingLift;
+    jump ? lerp(.68 + clamp((up-3.65)*.38, 0, 1.1),.43,plant)+.38*margin :
+    pan ? pan*clamp((ball.pos.y-2)*.58,0,1.3)+lobRise : attackingLift;
   CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
   const zoomY = smooth(16, 10, CAM.w);
   _cp.set(CAM.x * .74, 7.9 - zoomY * 2.2, 19.8 - zoomY * 1.4);
@@ -368,7 +401,7 @@ let realDt = 1 / 60, lodT = 0;
 // 籃網附近的手、前臂、頭：給籃網碰撞用
 const NETB = [], NB_S = [[BN.LHand, 0.07, 0], [BN.RHand, 0.07, 0], [BN.LHand, 0.058, 0.5], [BN.RHand, 0.058, 0.5], [BN.LForeArm, 0.062, 0], [BN.RForeArm, 0.062, 0], [BN.Head, 0.125, -1]];
 function netBodies() { let n = 0; for (const p of players) { if (!p.A || Math.abs(Math.abs(p.pos.x) - BASKET_X) > 1.5 || Math.abs(p.pos.z) > 1.4) continue; const P = p.A.body.P, k = p.A.k; for (const [b, r, m] of NB_S) { let x = P[b*3], y = P[b*3+1], z = P[b*3+2]; if (m > 0) { const e = b - 1; x = lerp(x, P[e*3], m); y = lerp(y, P[e*3+1], m); z = lerp(z, P[e*3+2], m); } else if (m < 0) y += 0.09 * k; if (y < RIM_H - 0.65 || y > RIM_H + 0.15) continue; const q = NETB[n] || (NETB[n] = [0, 0, 0, 0]); q[0] = x; q[1] = y; q[2] = z; q[3] = r * k; n++; } } NETB.length = n; return NETB; }
-function stageStep(dt) { stage.cam = camera; stage.update(dt, { grip: players.find(p=>p.dunk?.grip && (p.action==="hang" || p.unhook))?.dunk, near: netBodies(), ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, crowdFade: Math.max(CAM.crowdFade, S.phase==='practice' ? .8*(CAM.handle || 0) : 0), focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt); }
+function stageStep(dt) { stage.cam = camera; stage.update(dt, { match:S, grip: players.find(p=>p.dunk?.grip && (p.action==="hang" || p.unhook))?.dunk, near: netBodies(), ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, crowdFade: Math.max(CAM.crowdFade, S.phase==='practice' ? .8*(CAM.handle || 0) : 0), focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt); }
 // Keep the team and the floor in one full-resolution pass. Reserve
 // the depth-of-field composite for individual player portraits.
 function renderLineup(){

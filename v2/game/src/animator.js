@@ -21,7 +21,7 @@ export class Animator {
   // scratch arrays on demand without changing the animator's shape.
   brk; cost; dribGo; fall; over; pinFn; poseQ; pushT; pvH; pvObs; pvOn;
   pvS; reaction; startDrib; stay; yo;
-  strideLift=0; standTime=0; extension=0;
+  strideLift=0; standTime=0; extension=0; stanceRoll=0;
   _d; _d2; _od; _os; _overlayParent; _pc; _pd; _up; _wd;
   constructor(db, body, sets, seed = 0) {
     this.db = db; this.b = body; this.sets = sets; this.k = body.c.k; this.t = seed * .013; this.root = { x: 0, z: 0, yaw: 0 }; this.vx = 0; this.vz = 0; this.vy = 0; if (MM.dbg) this.dbg = new Float64Array(8);
@@ -32,7 +32,7 @@ export class Animator {
     this.feet = [0, 1].map(() => ({ lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, block: false, px: 0, pz: 0 })); this.drop = 0; this.dropV = 0; this.hl = .1; this.air = 0; this.lift = 0; this.act = null; this.switches = 0; this.airH = 0; this.lift = 0; this.ov = null; this.lock = null;
     const c = body.c, o = c.off; this.rightA=Math.abs(o[B.RLeg*3+1]); this.rightB=Math.abs(o[B.RFoot*3+1]); this.lenA = len3(o[B.LLeg*3], o[B.LLeg*3+1], o[B.LLeg*3+2]); this.lenB = len3(o[B.LFoot*3], o[B.LFoot*3+1], o[B.LFoot*3+2]); this.db.sample(this.f, this.mir, this.a);
   }
-  place(x, z, yaw) { this.strideLift=this.standTime=this.extension=0; this.stepLayer=null; this.balance?.fill(0); this.load=this.hit=this.contacts=this.landing=this.flow=null; this.imp=this.impV=0; this.bx=this.bz=0; for(const f of this.feet){f.pole=f.track=f.motion=f.sole=null;f.swingRate=0;} Object.assign(this.root, { x, z, yaw }); Object.assign(this.sim, { x, z, yaw, vx: 0, vz: 0, ax: 0, az: 0, yr: 0 }); for (const f of this.feet) { f.lock = f.on = f.con = false; f.st = null; f.held = 0; f.ox = f.oy = f.oz = f.vx = f.vy = f.vz = 0; f.px = x; f.pz = z; } /* 腳的位置記憶也要清掉：不清的話移位之後兩條腿會往原來的地方伸過去，好幾步才收回來 */ this.ro.fill(0); this.rv.fill(0); this.ho.fill(0); this.hv.fill(0); this.rvo.fill(0); this.dvx = this.dvz = 0; this.vx = this.vz = 0; this.fresh = true; this.want = true; }
+  place(x, z, yaw) { this.receiveLow=this.receiveDrop=this.strideLift=this.standTime=this.extension=this.stanceRoll=0; this.stepLayer=null; this.balance?.fill(0); this.load=this.hit=this.contacts=this.landing=this.flow=null; this.imp=this.impV=0; this.bx=this.bz=0; for(const f of this.feet){f.pole=f.track=f.motion=f.sole=null;f.swingRate=0;} Object.assign(this.root, { x, z, yaw }); Object.assign(this.sim, { x, z, yaw, vx: 0, vz: 0, ax: 0, az: 0, yr: 0 }); for (const f of this.feet) { f.lock = f.on = f.con = false; f.st = null; f.held = 0; f.ox = f.oy = f.oz = f.vx = f.vy = f.vz = 0; f.px = x; f.pz = z; } /* 腳的位置記憶也要清掉：不清的話移位之後兩條腿會往原來的地方伸過去，好幾步才收回來 */ this.ro.fill(0); this.rv.fill(0); this.ho.fill(0); this.hv.fill(0); this.rvo.fill(0); this.dvx = this.dvz = 0; this.vx = this.vz = 0; this.fresh = true; this.want = true; }
   // ---- 模擬：把目標速度變成平順的移動軌跡 ----
   stepSim(s, dt, pred) { const g = this.goal; let vx = g.vx, vz = g.vz;
     if (g.tx != null) { const dx = g.tx - s.x, dz = g.tz - s.z, d = len2(dx, dz), sp = Math.min(len2(vx, vz), Math.sqrt(2 * (g.brk || 5.5) * Math.max(0, d - .04)), d * 3.2); if (d > .02) { vx = dx / d * sp; vz = dz / d * sp; } else vx = vz = 0; }
@@ -316,11 +316,11 @@ export class Animator {
     this.standTime=slow?Math.min(.7,this.standTime+dt):0;
     const rest=smooth(.12,.54,this.standTime);
     const drive=free && (upright || mode===sets.dribL || mode===sets.dribR) ?
-      smooth(1.5,4.7,sp)*smooth(.46,.92,(this.vx*Math.sin(r.yaw)+this.vz*Math.cos(r.yaw))/(sp||1)):0;
+      smooth(1.5,upright?3.65:4.7,sp)*smooth(.46,.92,(this.vx*Math.sin(r.yaw)+this.vz*Math.cos(r.yaw))/(sp||1)):0;
     const recover=1-smooth(.04,.48,this.load?.brake||0);
     // Leave more give in a moving leg than in a settled one. The
     // blend also prevents the knee snapping through its pole at toe-off.
-    const extension=Math.max(rest,.85*drive)*recover;
+    const extension=Math.max(rest,(upright ? .92 : .85)*drive)*recover;
     if(extension!==this.extension){
       this.extension=lerp(extension,this.extension,damp(extension>this.extension ? .056 : .035,dt));
       if(Math.abs(this.extension-extension)<.0001)this.extension=extension;
@@ -396,18 +396,31 @@ export class Animator {
     this.supportDt=clamp(dt,.001,.05);
     if(this.b.c.build?.parts)for(let h=0;h<2;h++)this.swingFoot(h,tg[h],dt);
     if(fitted)this.supportHeight(dt,tg,rest*recover,drive*recover);
+    // Get the hips under a low pass. Foot targets are already in world
+    // space, so both knees absorb the load without sliding the soles.
+    if(this.receiveLow || this.receiveDrop){
+      const amt=this.act || this.air || this.pin || this.fall ? 0 : this.receiveLow || 0;
+      const prev=this.receiveDrop||0;
+      let sink=lerp(.116*amt,prev,damp(.116*amt>prev?.045:.086,dt));
+      if(this.pin || this.air || this.fall || sink<.0001)sink=0;
+      this.receiveDrop=sink;
+      const shift=Math.min(k*sink,Math.max(0,P[1]-.765*k));
+      b.root[1]-=shift;
+      for(let i=1;i<3*NB;i+=3)P[i]-=shift;
+    }
     this.stP = st; for (let h = 0; h < 2; h++) this.legIK(h, tg[h]); this.knees(dt); if (!window.NOJT) for (let h = 0; h < 2; h++) this.joints(h);
   }
   supportHeight(dt,tg,rest,drive){
     const {feet,k,b}=this,P=b.P;
-    if(!rest && !drive && !this.strideLift){
+    if(!rest && !drive && !this.strideLift && !this.stanceRoll){
       feet[0].releaseKnee=feet[1].releaseKnee=0;
       return;
     }
     // Solve a vertical displacement from each planted leg's own length
     // and horizontal spread. The first leg to extend limits both sides.
     // A trailing leg can finish its push while the recovery knee folds.
-    let limit=.124*k,weight=0;
+    let limit=.124*k,weight=0,left=0,right=0;
+    const stride=drive && this.set!==this.sets.dribL && this.set!==this.sets.dribR;
     const scale=drive ? 1/(k*len2(this.vx,this.vz)) : 0;
     for(let h=0;h<2;h++){
       const f=feet[h],t=tg[h],j=(h?B.RUpLeg:B.LUpLeg)*3;
@@ -415,14 +428,48 @@ export class Animator {
       const along=(x*this.vx+z*this.vz)*scale;
       f.releaseKnee=drive*smooth(.07,.32,Math.abs(along))*
         (1-smooth(.035,.18,(t[1]-b.c.ankleY)/k));
-      if(!(rest||drive) || !f.con || f.st)continue;
+      // A target still approaching its lock may already be in support.
+      // Count that phase on a forward run, never a high recovery step.
+      if(!(rest||drive) || !f.con || (f.st && !stride))continue;
       const len=h?this.rightA+this.rightB:this.lenA+this.lenB;
-      const goal=len*(rest && this.set===this.sets.ready ? .980 : .996);
+      const goal=len*(rest ? (this.set===this.sets.ready ? .988 : .998) : .996);
       const spare=Math.sqrt(Math.max(0,goal*goal-x*x-z*z))-(P[j+1]-t[1]);
+      if(h)right=spare;else left=spare;
       limit=Math.min(limit,spare);
-      weight=Math.max(weight,rest,drive*(.24+.59*smooth(.04,.34,-along)));
+      const effort=stride ? (.46+.46*smooth(-.09,.3,-along))*
+        (f.st ? 1-smooth(.09,.17,(t[1]-b.c.ankleY)/k) : 1) :
+        .24+.59*smooth(.04,.34,-along);
+      weight=Math.max(weight,rest,drive*effort);
     }
-    const lift=this.strideLift,goal=Math.min(Math.max(0,limit),rest ? .124*k : .046*k)*weight;
+    // One ankle may sit further back or belong to a longer shin.
+    // Share some of the unused reach with the other hip before lifting
+    // the pelvis. Leave enough asymmetry for a relaxed weight shift.
+    const planted=rest && feet[0].lock && feet[1].lock;
+    if(planted || this.stanceRoll){
+      const {D,c:{off}}=b;
+      const target=planted ? rest*clamp(.64*(left-right)/(off[3*B.LUpLeg]-off[3*B.RUpLeg]),-.079,.079) : 0;
+      const roll=this.pin || this.act ? 0 : lerp(target,this.stanceRoll,damp(planted ? .078 : .035,dt));
+      this.stanceRoll=Math.abs(roll)>.0001 ? roll : 0;
+      if(this.stanceRoll){
+        qaxis(T,0,0,0,1,roll);
+        qmul(D,0,D,0,T,0);
+        // Keep each chain in its world orientation. Only move its base
+        // with the pelvis. IK below still aims for the same planted toes.
+        let dx,dy,dz;
+        for(let i=1;i<NB;i++){
+          const j=3*i;
+          if(PARENT[i]===0){
+            qrot(T,0,D,0,off[j],off[j+1],off[j+2]);
+            dx=P[0]+T[0]-P[j];dy=P[1]+T[1]-P[j+1];dz=P[2]+T[2]-P[j+2];
+            if(i===B.LUpLeg)left-=dy;
+            if(i===B.RUpLeg)right-=dy;
+          }
+          P[j]+=dx;P[j+1]+=dy;P[j+2]+=dz;
+        }
+        if(planted)limit=Math.min(left,right);
+      }
+    }
+    const lift=this.strideLift,goal=Math.min(Math.max(0,limit),(rest ? .124 : stride ? .056 : .046)*k)*weight;
     const next=this.pin?0:lerp(goal,lift,damp(goal>lift?(rest ? .084 : .036):.042,dt));
     this.strideLift=next>.0001?next:0;
     if(!this.strideLift)return;

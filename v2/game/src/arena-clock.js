@@ -26,3 +26,21 @@ export function arenaPlay(team,points,shot,run,moment){
   if(points===3)return '3  POINTS';
   return '';
 }
+
+// Show the stakes in the vacant shot-clock slot. Use only the score before
+// the shot, never the planned flight or the outcome of a future collision.
+export function possessionCue(match,ball,timed){
+  if(timed || match.quarter<4 || match.clock<=0 || match.clock>24 ||
+     (match.mode!=='game' && match.mode!=='series') ||
+     (match.phase!=='live' && match.phase!=='inbound'))return '';
+  const gap=match.score[0]-match.score[1];
+  if(Math.abs(gap)>3)return '';
+  const shot=match.phase==='live' && ball.state==='shot' && !ball.missed && ball.shot;
+  if(shot && (shot.team===0 || shot.team===1) && shot.kind!=='ft'){
+    const trail=shot.team===0?-gap:gap,points=shot.three?3:2;
+    if(trail===0)return '拚領先';
+    if(trail===points)return '拚追平';
+    if(trail>0 && trail<points)return '拚反超';
+  }
+  return gap===0?'平手':Math.abs(gap)+' 分差';
+}
