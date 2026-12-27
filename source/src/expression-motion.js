@@ -148,8 +148,8 @@ export function articulate(anim,dt){
     const forward=r.feel.lean*open;
     bend(L,1,forward+.060*load,0,0);
     bend(L,2,.085*open+.063*load,0,0);
-    bend(L,3,-.101*open-forward,0,0);
-    bend(L,4,-.183*open+.05*load,0,0);
+    bend(L,3,-.188*open-forward,0,0);
+    bend(L,4,-.244*open+.05*load,.071*open,.037*open);
     for(let h=0;h<2;h++){
       const s=h?-1:1,i=h?10:6;
       bend(L,i,0,.13*s*open,.063*s*open);

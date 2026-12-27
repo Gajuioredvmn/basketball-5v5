@@ -146,6 +146,10 @@ for(const k of [.86,1,1.13]){
   assert.equal(kitGap(a,b,out,-1,0,true,true),kitGap(a,b,out,-1,0,true,false));
   assert.equal(kitGap(a,b,out,-1,0),normal);
   assert(kitGap(actor(-1,.29),actor(1,.29),out,-1,0,false,true)>.015*k);
+  // The two heads have their own positive clearance at the same depth.
+  a.body.P[15]=-.13*k;b.body.P[15]=.13*k;
+  assert(kitGap(a,b,out,-1,0,false,true)>.03*k);
+  a.body.P[15]=-k;b.body.P[15]=k;
   a.body.P[18]=-.061*k;
   assert(kitGap(a,b,out,-1,0,false,true)>.04*k);
   a.body.P[18]=-.18*k;
@@ -153,3 +157,21 @@ for(const k of [.86,1,1.13]){
   assert(kitGap(a,b,out,-1,0,false,true)>.017*k);
 }
 console.log('Chest approach, crowd, shoulder and forearm clearance passed at three scales');
+
+// A thumb pad or curled little finger can reach the fabric before
+// the wrist. Mirror both hands and reverse the pair update order.
+for(const k of [.86,1,1.13])for(const [bone,x] of [[25,.275],[35,.275],[33,.278],[43,.278]]){
+  const P=new Float32Array(44*3);
+  for(let i=0;i<44;i++)P[3*i]=.9*k;
+  P[3*bone]=x*k;
+  const a={body:{P},an:{},k},b={body:{P:new Float32Array(44*3)},an:{},k};
+  const left={},right={};
+  assert.equal(kitGap(a,b,left,1,0),0);
+  const gap=kitGap(a,b,left,1,0,false,false,true);
+  assert(gap>.004*k && gap<.013*k);
+  assert.equal(gap,kitGap(b,a,right,-1,0,false,false,true));
+  assert.equal(left.x,-right.x);
+  assert(kitGap(a,b,left,1,0,true,false,true)>gap);
+  assert.equal(kitGap(a,b,left,1,0),0,'clear the last contact before a stationary gesture');
+}
+console.log('Both thumb pads and outside fingers clear moving jerseys at three scales');

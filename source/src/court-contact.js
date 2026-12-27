@@ -11,6 +11,7 @@ const kit=[
 // Use this profile only for a scripted, face-to-face chest greeting.
 const frontKit=kit.slice();
 frontKit[2]=[2,3,.155];
+const head=[[4,5,.148]];
 const limbs=[
   // A ducking cutter can put his chin in another player's shoulder
   // opening while both torsos still clear. Cover the neck and jaw.
@@ -36,14 +37,16 @@ function check(a,b,parts,out,sign,kit){
     // the underlying thigh. Keep the arm pose and move the pair together.
     const hand=parts===limbs && (s[0]===9 || s[0]===13 || s[0]>=24);
     const cuff=hand || (parts===kit && s[0]>=14) ? out.cuff : 0;
-    // The finger capsules already include the hand's sweep. A second
-    // blanket margin at the fingertips pushes apart even a soft brush.
+    // The thumb capsule ends at the last articulated joint, before
+    // the fleshy pad. Account for this only at the moving shirt.
+    const pad=hand && out.palm ? out.palm+((s[1]===25||s[1]===35)?.010*a.k:0) : 0;
     const radius=a.k*s[2]+(hand ? 0 : out.drape);
     const mx=ux*.5,my=uy*.5,mz=uz*.5;
     const ex=Math.abs(mx)+.001,ey=Math.abs(my)+.001,ez=Math.abs(mz)+.001;
     for(let j=0;j<kit.length;j++){
       const t=kit[j],z=t[0]*3,w=t[1]*3;
-      const r=radius+b.k*t[2]+(t[0]<14 ? 0 : cuff);
+      const depth=s[0]===4 && out.greeting && t[0]===2 ? frontKit[2][2] : t[2];
+      const r=radius+b.k*depth+(t[0]<14 ? pad : cuff);
       // Midpoint bounds reject separated axes before the closest-pair solve.
       const dx=A[x]-B[z],vx=B[w]-B[z];
       if(Math.abs(dx+mx-.5*vx)>r+ex+.5*Math.abs(vx))continue;
@@ -69,17 +72,23 @@ function check(a,b,parts,out,sign,kit){
     }
   }
 }
-export function kitGap(a,b,out,nx,nz,crowd=false,front=false){
+export function kitGap(a,b,out,nx,nz,crowd=false,front=false,moving=false){
   // In a double team both shoulders can pivot into a sleeve opening
   // in one step. Leave room for the side panel to move independently.
   out.drape=crowd?.014*Math.max(a.k,b.k):0;
+  // A live jersey can lag the ribs between fabric updates. Reserve
+  // the knit thickness and one interval of sway at the exposed palm.
+  // Cuffs already have their own allowance below, never add both.
+  out.palm=moving?(crowd?.019:.014)*Math.max(a.k,b.k):0;
   out.nx=nx;out.nz=nz;out.pen=0;
   // Cloth keeps moving during ordinary strides, too. Each thigh needs
   // room for the hanging side panel even outside a named action.
   const gathering=a.an.act?.gw && b.an.act?.gw;
   const cutting=a.an.act?.handleMove || b.an.act?.handleMove;
   out.cuff=(gathering?.062:cutting?.052:.042)*Math.max(a.k,b.k);
-  const suit=front && !crowd?frontKit:kit;
+  out.greeting=front && !crowd;
+  const suit=out.greeting?frontKit:kit;
+  if(out.greeting)check(a,b,head,out,1,head);
   check(a,b,suit,out,1,suit);
   check(a,b,limbs,out,1,kit);
   check(b,a,limbs,out,-1,kit);
