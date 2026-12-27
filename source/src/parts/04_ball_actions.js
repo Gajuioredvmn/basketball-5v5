@@ -25,7 +25,9 @@ function giveBall(p, how) {
   if (S.pendingFT) return; // 犯規後的球等罰球
   const changed = p.team !== S.poss, wasShot = ball.state === 'shot' || ball.missed, passer = ball.pass ? ball.pass.from : null;
   if (wasShot && how === 'rebound' && p.team === 1 && ball.lastTeam === 0 && S.phase === 'live') sfx.groan();
-  if (wasShot && how === 'rebound' && S.phase === 'live') { if (p.team === ball.lastTeam) { S.stats[p.team].oreb = (S.stats[p.team].oreb || 0) + 1; pbpRebound(p, true); } else pbpRebound(p, false); }
+  if (wasShot && how === 'rebound' && S.phase === 'live') {
+    sfx.rebound(p.pos,camera,p.team===ball.lastTeam);
+    if (p.team === ball.lastTeam) { S.stats[p.team].oreb = (S.stats[p.team].oreb || 0) + 1; pbpRebound(p, true); } else pbpRebound(p, false); }
   ball.state = 'held'; ball.holder = p; ball.shot = null; ball.pass = null; ball.lastTeam = p.team; ball.vel.set(0, 0, 0);
   if (how !== 'loose') sfx.catch(how === 'pass' ? (p === ctrl ? 0.9 : 0.55) : 1.2);
   p.holdT = 0; p.decT = rand(0.15, 0.35); p.drib = false; p.usedDrib = false; p.catchT = S.gameT; p.combo = 0; p.lastMove = null; p.lastMoveT = 0; p.space = null; p.moveOn = 0; p.closeT = 0;

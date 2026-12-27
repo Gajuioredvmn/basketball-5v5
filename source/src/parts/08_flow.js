@@ -48,7 +48,12 @@ function creditBasket(team, shooter, pts, s) {
   S.assist = null; S.run[team] += pts; S.run[1 - team] = 0; if (team === 0) buzz(sh && sh.kind === 'dunk' ? 60 : 25); sfx.swish(netKind(sh)); sfx.cheer(team === 0 ? (pts === 3 ? 1 : 0.7) : 0.25); stage.cheer((team === 0 ? 1 : 0.45) * (pts === 3 || (sh && sh.kind === 'dunk') || S.clutch ? 0.95 : 0.42));
   const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : 'jump';
   pbpScore(team, shooter, pts, sh, andOne, asst);
-  if (pts === 3) refSignal('goal3'); else if (andOne) refSignal('goal'); const big = pts === 3 || andOne || k === 'dunk' || (sh && sh.buzzer); celebrate(team, shooter, big, { three: pts === 3, asst, shot:sh });
+  if (pts === 3) refSignal('goal3'); else if (andOne) refSignal('goal'); const big = pts === 3 || andOne || k === 'dunk' || (sh && (sh.buzzer || sh.lateRelease)); celebrate(team, shooter, big, { three: pts === 3, asst, shot:sh });
+  // Only a confirmed basket can replace the arena ribbon or the score.
+  hudT=0;
+  const cue=arenaPlay(team,pts,sh,rally,rally.moment);
+  if(cue)stage.scoreRibbon(team,TEAM_INFO[team].name,cue);
+  if(rally.moment && shooter)rally.moment.scorer=shooter.name;
   if (big && sh && S.gameT - S.lastReplay > 40 && !AUTO) { S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three }; S.lastReplay = S.gameT; }
   ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.75; S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
   if (k === 'jump') showJumpGoal(s, pts, sh);
@@ -165,6 +170,8 @@ function updateTipoff(dt) {
 const tipOk = c => !!c.A && !airborne(c) && (!c.action || c.action === 'tipset');
 function tipJump(c) { const n = c.team ? 'gt2' : 'gt1', off = db.by[n].i.off; act(c, 'block', n, { from: isUser(c) ? off - 9 : off - 12, key: 'apex', tgt: { x: Math.sign(c.pos.x) * 0.47, z: 0, yaw: Math.atan2(-c.pos.x, 0) + 1.12 }, gain: 1.6, hs: clamp(c.A.an.hopFor(n, 'apex', 3.2 - c.reach, 1.1), 0.9, 2), rate: 1.1, on: k => { if (k === 'land') { c.landT = 0.2; c.A.hands = null; } } }); c.act.ws = c.act.ev.off - 2; c.tipped = true; c.reachBall = 1; c.A.hands = ['relax', 'open']; } // 右手撥球，左手壓低或收在肚子前
 function startQuarter() {
+  stage.clearRibbon();
+  S.hornQuarter=0;
   rally.reset();
   placeTeams(); S.teamFouls = [0, 0]; S.pendingEnd = false; autoSubs(); if (S.quarter >= 5) { S.clock = Math.max(60, Math.round(S.qlen * 5 / 12)); startTipoff(true); cast(['ot'], { pri: 7.5, ttl: 2 }); return; }
   const team = S.quarter === 4 ? 1 - S.arrow : S.arrow; for (const p of players) { const dir = S.attack[p.team], sp = SPOTS[p.idx], w = toWorld(p.team, sp[0], sp[1]); setPos(p, p.team === team ? w.x * 0.3 : -dir * (3 + p.idx * 1.2), p.team === team ? w.z : (p.idx - 2) * 2.3, p.team === team ? Math.atan2(dir, 0) : Math.atan2(-dir, 0)); }
@@ -173,7 +180,7 @@ function startQuarter() {
   extras.clear(); settle('ready'); S.clock = S.qlen; { const q = S.quarter; if (!(TK.d = null, talk('pq' + q, { pri: 3, gap: 60, wait: 0.2 }))) cast(['q' + q], { pri: 7, ttl: 2, flush: true }); } startInbound({ team, kind: 'baseline', x: -S.attack[team] * (HX + 0.45), z: 1.9, cut: true });
 }
 function endQuarter() {
-  sfx.buzzer(); S.pendingEnd = false; S.pendingFT = null; S.phase = 'break'; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; ball.shot = null; const q = S.quarter, over = q >= 4 && S.score[0] !== S.score[1]; if (over) {
+  periodHorn(S,sfx); S.pendingEnd = false; S.pendingFT = null; S.phase = 'break'; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; ball.shot = null; const q = S.quarter, over = q >= 4 && S.score[0] !== S.score[1]; if (over) {
     S.phase = 'over'; const win = S.score[0] > S.score[1]; faceEvent('end', null, { win: win ? 0 : 1 }); $('brkTitle').textContent = win ? '勝利！' : '比賽結束'; $('brkBtn').textContent = '再來一場'; for (const p of teams[win ? 0 : 1]) emote(p, pick(['fist', 'clap', 'arms']), rand(0, 1.5));
     if (S.mode === 'series') { const sr = S.series; sr.wins[win ? 0 : 1]++; const done = sr.wins[0] >= 4 || sr.wins[1] >= 4; $('brkTitle').textContent = done ? (sr.wins[0] >= 4 ? '🏆 總冠軍！' : '系列賽落敗') : `第 ${sr.game} 戰${win ? '勝利' : '落敗'}`; $('brkBtn').textContent = done ? '開始新的系列賽' : `第 ${sr.game + 1} 戰`; S.seriesTxt = `　系列賽 ${TEAM_INFO[0].name} ${sr.wins[0]}:${sr.wins[1]} ${TEAM_INFO[1].name}`; if (done) S.series = { wins: [0, 0], game: 1 }; else sr.game++; store.set('series', S.series); }
     sfx.cheer(win ? 1 : 0.3); stage.cheer(win ? 1 : 0.3);

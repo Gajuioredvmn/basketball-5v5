@@ -14,7 +14,6 @@ function robot(t) { // 語音檔完全載不到時的備用：手機內建語音
   try { if (VOICE.busy) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'zh-TW'; if (VOICE.v) u.voice = VOICE.v; u.rate = 1.12; u.pitch = 1.05; u.volume = 1; u.onend = u.onerror = () => { VOICE.busy = false; }; VOICE.busy = true; speechSynthesis.speak(u); } catch (e) { }
 }
 const msg = text => say(text);
-function fmtClock(t) { t = Math.max(0, t); if (t < 60) return t.toFixed(1); const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); }
 const QNAME = q => q <= 4 ? ['第一節', '第二節', '第三節', '第四節'][q - 1] : (q === 5 ? '延長賽' : '延長賽 ' + (q - 4));
 const setTxt = (id, v) => { const e = $(id); if (e._v !== v) { e._v = v; e.textContent = v; } };
 // 按鍵先顯示按下去的動作，收球後以真正選定的片段為準。
@@ -43,7 +42,10 @@ function footLabel(p) {
 }
 function updateScoreMoment(){
   const card=rally.moment,el=$('scoreMoment');
-  if(!card || S.gameT>=card.until || S.quarter!==rally.quarter ||
+  const waiting=S.pendingEnd && S.phase==='live' && ball.state==='shot' && !ball.missed;
+  const status=$('lastShot');
+  if(status.hidden===!!waiting)status.hidden=!waiting;
+  if(waiting || !card || S.gameT>=card.until || S.quarter!==rally.quarter ||
      !['live','dead','inbound','ft'].includes(S.phase)){
     if(!el.hidden)el.hidden=true;
     return;
@@ -53,6 +55,7 @@ function updateScoreMoment(){
     el.classList.toggle('clutch',card.clutch);
     el.style.setProperty('--team','var(--c'+card.team+')');
     setTxt('momentTeam',TEAM_INFO[card.team].name);
+    setTxt('momentPlayer',card.clutch && card.scorer || '');
     setTxt('momentPlay',card.label);
     setTxt('momentPoints','+'+card.points);
   }
@@ -64,10 +67,27 @@ function updateHUD() {
   updateScoreMoment();
   setTxt('s0', String(S.score[0])); setTxt('s1', String(S.score[1]));
   setTxt('qtr', S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT' + (S.quarter > 5 ? S.quarter - 4 : ''));
-  setTxt('clk', fmtClock(S.clock));
-  const scOff = S.clock < S.shotClock || ['tipoff', 'break', 'ft', 'intro', 'over', 'title'].includes(S.phase);
-  setTxt('sc', scOff ? '' : String(Math.ceil(Math.max(0, S.shotClock)))); $('sc').className = !scOff && S.shotClock < 5 ? 'warn' : '';
-  stage && stage.setClock(scOff ? null : S.shotClock, S.clock);
+  const live=S.phase==='live', game=S.mode==='game'||S.mode==='series';
+  const clock=fmtClock(S.clock), final=game && S.clock<=5 && (live || S.phase==='dead' || S.phase==='inbound');
+  const timed=game && (live || S.phase==='inbound') && S.shotClock<S.clock;
+  const shotText=timed?possessionClock(S.shotClock):'';
+  const urgent=timed && S.shotClock<=5;
+  const lamp=game && S.clock<=0?2:timed && S.shotClock<=0?1:0;
+  setTxt('clk',clock); setTxt('sc',shotText);
+  $('sc').classList.toggle('warn',urgent);
+  const board=$('board');
+  board.classList.toggle('period',final);
+  board.classList.toggle('expired',final && !S.clock);
+  board.classList.toggle('short',!final && urgent);
+  // Five seconds remaining. Only animate the width of the relevant clock.
+  if(final || urgent){
+    const n=final?S.clock:S.shotClock;
+    const tick=Math.max(0,Math.ceil(n*10));
+    if(board._tick!==tick){
+      board._tick=tick;board.style.setProperty('--remain',String(tick/50));
+    }
+  }
+  if(stage)stage.setClock(shotText,clock,lamp);
   for (let t = 0; t < 2; t++) {
     const showRun=rally.team===t && rally.points>=5 && S.gameT<rally.until &&
       S.quarter===rally.quarter && (S.phase==='live'||S.phase==='inbound'||S.phase==='dead'||S.phase==='ft') &&

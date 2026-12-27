@@ -1,5 +1,5 @@
 import {MatchFeel} from './match-feel.js';
-import {clamp, smooth, wrap} from './skel.js';
+import {B,clamp, smooth, wrap} from './skel.js';
 
 // One clock per player. Advance on simulation steps so an extra draw (a
 // portrait, a reflection or a paused frame) cannot replay an effort cue.
@@ -31,7 +31,7 @@ export class PlayerReaction {
     this.mode=null;
     this.age=this.accent=0;
     this.intent=this.ready=this.relax=this.impact=this.impactSide=0;
-    this.stance=null;
+    this.stance=this.board=null;
     this.freePose=this.seated=false;
     this.clearPlay();
   }
@@ -61,6 +61,64 @@ export class PlayerReaction {
     this.joy+=(hold*Math.max(0,this.valence)-this.joy)*k;
     this.regret+=(hold*Math.max(0,-this.valence)-this.regret)*k;
     if(t>span+.28)this.clearPlay();
+  }
+  // Wait for the rebound with the elbows below the shoulders. Use only
+  // visible flight and actual spacing, never the predetermined outcome.
+  // This is the last arm priority, below a grab, tip, loose ball or screen.
+  prepareRebound(p,ball,range,s,c,dt){
+    const A=p.A,an=A.an;
+    if(range>=3.8 || p.onCourt===false || p.fallen || p.cel || p.pairing || p.post || p.follow ||
+       A.bl.on || A.rim || A.fold || A.seat || an.act || an.ov || an.pin || an.air || an.fall ||
+       an.over || an.bq || ball.shot.kind==='dunk')return null;
+    // One pair of reusable targets. The arm solver already eases their
+    // influence in and out. Don't keep an outgoing target on a new play.
+    const r=this.board ??= {targets:[{n:[0,.25,0]},{n:[0,.25,0]}]};
+    const shot=ball.shot;
+    if(r.shot!==shot || an.fresh || this.time-r.time>.13){
+      r.shot=shot;r.side=r.box=r.brace=r.rise=r.age=0;
+    }
+    r.time=this.time;r.age+=dt;
+    const P=A.body.P,k=A.k;
+    const dx=ball.pos.x-p.pos.x,dz=ball.pos.z-p.pos.z;
+    const near=1-smooth(1.35,4.45,Math.sqrt(dx*dx+dz*dz));
+    const downhill=smooth(.25,3.1,-ball.vel.y);
+    const high=smooth(1.35,2.22,ball.pos.y);
+    // Rising ball, contact at the back, then extend toward the descent.
+    // Low caroms belong to the existing loose-ball reach.
+    const lift=near*downhill*high;
+    let contact=0,shoulder=0;
+    const man=p.boxing;
+    if(man && !(man.beatBoxT>0) && !man.fallen && !(man.jy>.08)){
+      const x=man.pos.x-p.pos.x,z=man.pos.z-p.pos.z;
+      contact=(1-smooth(.42,1.17,x*x+z*z))*smooth(.04,.44,-x*s-z*c);
+      shoulder=clamp((x*c-z*s)*2.5,-1,1);
+    }
+    const side=clamp((dx*c-dz*s)*.82,-1,1);
+    const follow=1-Math.exp(-dt*14);
+    r.side+=((side*near+this.side*.16*(1-near))-r.side)*follow;
+    r.box+=(contact*(1-.75*lift)-r.box)*follow;
+    r.brace+=(r.box*shoulder-r.brace)*follow;
+    r.rise+=(lift-r.rise)*follow;
+    const inside=1-smooth(2.5,3.8,range);
+    // Use time in position as well as flight time. An athlete arriving
+    // late still has to gather, including after a missed final free throw.
+    const read=smooth(.015+this.notice*.33,.16+this.notice*.47,r.age);
+    const load=read*inside*(1-.72*this.impact);
+    r.weight=load;
+    for(let h=0;h<2;h++){
+      const sign=h?-1:1,i=3*(h?B.RArm:B.LArm),target=r.targets[h];
+      const lead=sign*r.side;
+      const span=(.105+.048*r.box+.034*lead)*k*sign;
+      const reach=(.284-.066*r.box+.082*r.rise+.031*lead)*k;
+      const height=(-.187+.067*this.flair-.081*r.box+.404*r.rise+.092*lead)*k;
+      target.x=P[i]+c*span+s*reach;
+      target.z=P[i+2]-s*span+c*reach;
+      target.y=P[i+1]+height;
+      target.w=load*(.59+.17*r.rise+.065*lead+.073*r.box);
+      target.hl=.076-.043*r.rise;
+      target.n[0]=s*.9-c*sign*.35;target.n[2]=c*.9+s*sign*.35;
+    }
+    return r.targets;
   }
   step(p,dt,phase,ball,assignment,quarter=1){
     const A=p.A,an=A.an;
@@ -122,7 +180,14 @@ export class PlayerReaction {
     const receiving=ball.state==='pass' && ball.pass?.to===p;
     const chase=ball.state==='shot'||ball.state==='loose';
     const offBall=live && !A.bl.on && p.onCourt!==false && !p.fallen;
-    const active=offBall?(receiving?1:chase ? .83 : p.guard ? .72 : p.cutting ? .66 : assignment ? .51 : .26):0;
+    // An outlet on the far wing tracks the ball without assuming the
+    // same catch pose as an interior player about to contest the rebound.
+    let pursuit=.83;
+    if(chase && offBall && ball.pos){
+      const x=ball.pos.x-p.pos.x,z=ball.pos.z-p.pos.z;
+      pursuit-=.51*smooth(7,42,x*x+z*z);
+    }
+    const active=offBall?(receiving?1:chase ? pursuit : p.guard ? .72 : p.cutting ? .66 : assignment ? .51 : .26):0;
     this.ready+=(active-this.ready)*(active>this.ready?fast:soft);
     const attention=Math.max(active,this.press,this.focus*.87,this.dip*.7,this.impact);
     this.intent+=(attention-this.intent)*(attention>this.intent?fast:soft);
@@ -200,6 +265,18 @@ export class PlayerReaction {
     this.raise+=((this.inhale*(.022+.019*this.load)+.036*this.dip)*this.lean-this.raise)*soft;
     this.sway=this.lean*(.026*Math.sin(this.breath*.72+this.phase)+.025*this.turn);
     this.nod=.057*(this.lag-this.dip)+.012*this.inhale*this.lean;
+    const b=this.board;
+    if(b && b.weight){
+      if(!offBall || !chase || act || b.shot!==ball.shot ||
+         A.reach?.[0]!==b.targets[0] || A.reach[1]!==b.targets[1]){
+        b.shot=null;
+        // A dead ball can end the seal before the opponent has moved.
+        // Ease out with the arms, unless a new clip or reach owns them.
+        b.weight=act || A.bl.on || an.pin || an.fall || A.reach?.[0] ||
+          A.reach?.[1] || an.fresh ? 0 : b.weight*(1-fast);
+        if(b.weight<.001)b.weight=0;
+      }
+    }
     if(intro)this.nod+=.062*(this.accent-smooth(.37,.64,t)*(1-smooth(.68,.99,t)));
   }
 }

@@ -172,8 +172,9 @@ export class Rally {
     const change=late && before<=0 && after>=0 ?
       (after===0?'追平':before<0?'反超':'取得領先'):'';
     const close=shot && ['dunk','layup','tip','hook'].includes(shot.kind);
-    const label=change || (close?{dunk:'灌籃',layup:'上籃',tip:'補籃',hook:'勾射'}[shot.kind]:'');
-    this.moment=label?{team,points,label,clutch:!!change,until:now+(change?2.15:1.1)}:null;
+    const horn=shot?.buzzer && match?.pendingEnd && match.clock===0 && shot.kind!=='ft';
+    const label=horn ? '壓哨'+(change||'命中') : change || (close?{dunk:'灌籃',layup:'上籃',tip:'補籃',hook:'勾射'}[shot.kind]:'');
+    this.moment=label?{team,points,label,clutch:!!(change||horn),until:now+(change||horn?2.15:1.1)}:null;
     this.points=(team===this.team&&quarter===this.quarter?this.points:0)+points;
     this.team=team;this.quarter=quarter;this.at=now;
     this.until=now+(this.points>=5?4.3:0);

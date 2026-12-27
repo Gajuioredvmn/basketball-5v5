@@ -179,8 +179,11 @@ function arms(p, dt) {
     if(h)R=T;else L=T;
   }
   else if (p.screening) { const P = A.body.P, u = BN.Hips * 3, f = 0.2 * k; L = { x: P[u] + s * f + c * 0.05, y: P[u + 1] + 0.12 * k, z: P[u + 2] + c * f - s * 0.05, w: 1, hl: 0.06, n: [-s, 0, -c] }; R = { x: P[u] + s * (f + 0.04) - c * 0.05, y: P[u + 1] + 0.2 * k, z: P[u + 2] + c * (f + 0.04) + s * 0.05, w: 1, hl: 0.06, n: [-s, 0, -c] }; }
-  else if (S.phase === 'live' && !p.action && p !== ctrlShooter() && (ball.state === 'shot' || (ball.state === 'loose' && ball.pos.y > 1.5)) && ball.shot && distB(p, ball.shot.team) < 3.8) { // 等籃板：雙手舉到肩膀上方、手掌張開
-    const P = A.body.P, w = 0.8; for (const h of [0, 1]) { const g = h ? -1 : 1, i = (h ? BN.RArm : BN.LArm) * 3, T = { x: P[i] + (c * g * 0.13 + s * 0.3) * k, y: P[i + 1] + 0.16 * k, z: P[i + 2] + (-s * g * 0.13 + c * 0.3) * k, w, hl: 0.09, n: [s * 0.9 - c * g * 0.35, 0.25, c * 0.9 + s * g * 0.35] }; if (h) R = T; else L = T; } }
+  else if(S.phase==='live' && !p.action && ball.shot && p!==ctrlShooter() &&
+          (ball.state==='shot' || ball.state==='loose' && ball.pos.y>1.5)){
+    const prep=A.an.reaction?.prepareRebound(p,ball,distB(p,ball.shot.team),s,c,dt);
+    if(prep){L=prep[0];R=prep[1]}
+  }
   const meet=p.pairing;
   if(meet?.bump && !p.action && !A.bl.on){
     // Clear the lane between the torsos before driving up from the knees.

@@ -130,13 +130,24 @@ export function articulate(anim,dt){
     a=r.stance;
   }
   if(r && !anim.pin && !anim.fall && !anim.bq && (!anim.act || anim.act.amb)){
-    const turn=r.turn*r.lean*.115+(a ? mix*a.yaw : 0);
-    const pitch=r.chest+(a ? mix*a.pitch : 0),roll=r.sway+(a ? mix*a.roll : 0);
+    let turn=r.turn*r.lean*.115+(a ? mix*a.yaw : 0);
+    let pitch=r.chest+(a ? mix*a.pitch : 0),roll=r.sway+(a ? mix*a.roll : 0);
+    // Hinge into a box-out above the planted hips. The contact-side
+    // shoulder sets back first, then the ball-side shoulder leads up.
+    const board=r.board;
+    let lead=0;
+    if(board?.weight){
+      const w=board.weight;
+      lead=w*board.side*board.rise;
+      pitch+=w*(.116*board.box-.067*board.rise);
+      turn+=.112*w*board.brace-.087*lead;
+      roll+=.053*w*board.brace+.047*lead;
+    }
     bend(L,2,pitch*.51,turn*.45,roll*.42);
     bend(L,3,pitch*.49,turn*.55,roll*.58);
     bend(L,4,r.nod+(a ? mix*a.nod : 0)-pitch*.4,a ? mix*(a.shake-.27*a.yaw) : 0,-roll*.38);
     // Small differences in shoulder timing avoid a bilateral shrug.
-    const offset=r.side*(r.sway*.28+.39*(a ? mix*a.shoulder : 0));
+    const offset=r.side*(r.sway*.28+.39*(a ? mix*a.shoulder : 0))+.057*lead;
     const raise=r.raise+(a ? mix*a.shoulder : 0),front=a ? mix*a.forward : 0;
     bend(L,6,0,-front,raise+offset);
     bend(L,10,0,front,-raise+offset);
