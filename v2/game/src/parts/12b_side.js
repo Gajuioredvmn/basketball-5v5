@@ -131,7 +131,7 @@ function deskChairs() {
 function dress(p) {
   if (!p.wear) { p.dressed = true; fgAdd(p); return; }   // Meshy 直接生成的西裝：不用另外裁
   const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m);
-  b.m0.geometry = trimBody(b.m0.geometry, s.hide, s.over); b.m1.geometry = trimBody(b.m1.geometry, s.hide, s.over); p.dressed = m; p.fit = s; fgAdd(p);
+  b.m0.geometry = trimBody(b.m0.geometry, s.hide, s.over); b.m1.geometry = trimBody(b.m1.geometry, s.hide, s.over); if (b.m3) b.m3.geometry = trimBody(b.m3.geometry, s.hide, s.over); p.dressed = m; p.fit = s; fgAdd(p);
 }
 // 轉播台近景的前景：主播、記錄台人員、耳機
 function fgAdd(p) { for (const m of p.A.body.group.children) m.layers.enable(3); if (!stage.fg.includes(p.A.body.group)) stage.fg.push(p.A.body.group); if (p.set && !stage.fg.includes(p.set)) stage.fg.push(p.set); }

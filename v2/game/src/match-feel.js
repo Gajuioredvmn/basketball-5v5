@@ -5,10 +5,14 @@ import {clamp,smooth,len2} from './skel.js';
 export class MatchFeel {
   constructor(id){
     this.id=id;
+    // Individual reservoirs in garment order: neckline, underarms, torso,
+    // waistband. The state stays with the player through substitutions.
+    this.cloth=new Float32Array(4);
     this.reset();
   }
   reset(){
     this.run=0;
+    this.cloth.fill(0);
     this.confidence=this.mood=this.wear=this.wet=0;
     this.age=100;
     this.lastHabit='';this.apology=null;this.apologyLife=0;
@@ -34,15 +38,31 @@ export class MatchFeel {
       this.age=0;
     }
   }
-  tick(p,r,dt,phase,quarter){
+  tick(p,r,dt,phase,quarter,elapsed=dt){
     const live=phase==='live',bench=p.onCourt===false;
     this.age+=dt;
     if(this.age>45)this.run=0;
     const tired=1-(p.sta??1);
     const activity=live && !bench ? clamp(.42*r.effort+.55*tired+.09*Math.max(0,quarter-1)) : 0;
     this.wear+=dt*(activity-this.wear)*(activity>this.wear?.30:bench?.065:.018);
-    const sweat=live && !bench?clamp(.09+.54*r.effort+.47*this.wear+.32*tired):0;
-    this.wet+=dt*(sweat-this.wet)*(sweat>this.wet?.21:bench?.035:.012);
+    // Solo play has no game clock. React to actual movement without
+    // introducing fatigue or changing match reactions in training.
+    const solo=phase==='practice'||phase==='contest3'||phase==='contestD';
+    const sweat=bench?0:live?clamp(.09+.77*r.effort+.54*this.wear+.32*tired):solo?.97*r.effort:0;
+    this.wet+=elapsed*(sweat-this.wet)*(sweat>this.wet?.21:bench?.035:.012);
+    // Only exertion feeds new moisture. Moisture already in the yoke
+    // wicks down into the shirt, then into the waistband. Cloth dries
+    // more slowly than skin, even on the bench or during a whistle.
+    const w=this.cloth;
+    const contact=clamp((this.wet-.12)*1.24)*clamp(sweat*2.8);
+    const dry=bench?.015:.007;
+    const collar=clamp(contact*1.07), pits=clamp(contact*1.18);
+    const trunk=.53*contact+.29*w[0]+.18*w[1];
+    const belt=.31*contact+.57*w[2];
+    w[0]+=elapsed*(collar-w[0])*(collar>w[0]?.16:dry);
+    w[1]+=elapsed*(pits-w[1])*(pits>w[1]?.21:.79*dry);
+    w[2]+=elapsed*(trunk-w[2])*(trunk>w[2]?.108:.87*dry);
+    w[3]+=elapsed*(belt-w[3])*(belt>w[3]?.074:.67*dry);
     this.confidence*=1-dt*(bench?.024:.012);
     this.mood+=dt*3.8*(this.confidence-this.mood);
     this.pair=p.pairing?.pulse||0;

@@ -20305,7 +20305,7 @@
             const vecHash1 = hashes[jNext];
             const v0 = _triangle[vertKeys[j]];
             const v1 = _triangle[vertKeys[jNext]];
-            const hash = `${vecHash0}_${vecHash1}`;
+            const hash2 = `${vecHash0}_${vecHash1}`;
             const reverseHash = `${vecHash1}_${vecHash0}`;
             const sibling = edgeData.get(reverseHash);
             if (sibling) {
@@ -20314,8 +20314,8 @@
                 vertices.push(v1.x, v1.y, v1.z);
               }
               edgeData.set(reverseHash, null);
-            } else if (!edgeData.has(hash)) {
-              edgeData.set(hash, {
+            } else if (!edgeData.has(hash2)) {
+              edgeData.set(hash2, {
                 index0: indexArr[j],
                 index1: indexArr[jNext],
                 normal: _normal.clone()
@@ -26269,10 +26269,10 @@
      * @param {string} key - The key to reference the cached file.
      * @param {Object} file -  The file to be cached.
      */
-    add: function(key, file) {
+    add: function(key, file2) {
       if (this.enabled === false) return;
       if (isBlobURL(key)) return;
-      this.files[key] = file;
+      this.files[key] = file2;
     },
     /**
      * Gets the cached value for the given key.
@@ -26381,12 +26381,12 @@
         }
         return this;
       };
-      this.getHandler = function(file) {
+      this.getHandler = function(file2) {
         for (let i2 = 0, l = handlers.length; i2 < l; i2 += 2) {
           const regex = handlers[i2];
           const loader = handlers[i2 + 1];
           if (regex.global) regex.lastIndex = 0;
-          if (regex.test(file)) {
+          if (regex.test(file2)) {
             return loader;
           }
         }
@@ -40198,8 +40198,8 @@
       state.ambient[0] = r;
       state.ambient[1] = g;
       state.ambient[2] = b;
-      const hash = state.hash;
-      if (hash.sunLength !== sunLength || hash.directionalLength !== directionalLength || hash.pointLength !== pointLength || hash.spotLength !== spotLength || hash.rectAreaLength !== rectAreaLength || hash.hemiLength !== hemiLength || hash.numSunShadows !== numSunShadows || hash.numDirectionalShadows !== numDirectionalShadows || hash.numPointShadows !== numPointShadows || hash.numSpotShadows !== numSpotShadows || hash.numSpotMaps !== numSpotMaps || hash.numLightProbes !== numLightProbes) {
+      const hash2 = state.hash;
+      if (hash2.sunLength !== sunLength || hash2.directionalLength !== directionalLength || hash2.pointLength !== pointLength || hash2.spotLength !== spotLength || hash2.rectAreaLength !== rectAreaLength || hash2.hemiLength !== hemiLength || hash2.numSunShadows !== numSunShadows || hash2.numDirectionalShadows !== numDirectionalShadows || hash2.numPointShadows !== numPointShadows || hash2.numSpotShadows !== numSpotShadows || hash2.numSpotMaps !== numSpotMaps || hash2.numLightProbes !== numLightProbes) {
         state.sun.length = sunLength;
         state.directional.length = directionalLength;
         state.spot.length = spotLength;
@@ -40222,18 +40222,18 @@
         state.spotLightMap.length = numSpotMaps;
         state.numSpotLightShadowsWithMaps = numSpotShadowsWithMaps;
         state.numLightProbes = numLightProbes;
-        hash.sunLength = sunLength;
-        hash.directionalLength = directionalLength;
-        hash.pointLength = pointLength;
-        hash.spotLength = spotLength;
-        hash.rectAreaLength = rectAreaLength;
-        hash.hemiLength = hemiLength;
-        hash.numSunShadows = numSunShadows;
-        hash.numDirectionalShadows = numDirectionalShadows;
-        hash.numPointShadows = numPointShadows;
-        hash.numSpotShadows = numSpotShadows;
-        hash.numSpotMaps = numSpotMaps;
-        hash.numLightProbes = numLightProbes;
+        hash2.sunLength = sunLength;
+        hash2.directionalLength = directionalLength;
+        hash2.pointLength = pointLength;
+        hash2.spotLength = spotLength;
+        hash2.rectAreaLength = rectAreaLength;
+        hash2.hemiLength = hemiLength;
+        hash2.numSunShadows = numSunShadows;
+        hash2.numDirectionalShadows = numDirectionalShadows;
+        hash2.numPointShadows = numPointShadows;
+        hash2.numSpotShadows = numSpotShadows;
+        hash2.numSpotMaps = numSpotMaps;
+        hash2.numLightProbes = numLightProbes;
         state.version = nextVersion++;
       }
     }
@@ -50475,10 +50475,377 @@ void main() {
     };
   })();
 
+  // src/meshopt.js
+  var MeshoptDecoder = {};
+  MeshoptDecoder.supported = true;
+  MeshoptDecoder.ready = Promise.resolve();
+  function assert(cond) {
+    if (!cond) {
+      throw new Error("Assertion failed");
+    }
+  }
+  function dezig(v) {
+    return v >>> 1 ^ -(v & 1);
+  }
+  MeshoptDecoder.decodeVertexBuffer = (target, elementCount, byteStride, source, filter) => {
+    assert(source[0] === 160 || source[0] === 161);
+    const version = source[0] & 15;
+    const maxBlockElements = Math.min(8192 / byteStride & ~15, 256);
+    const deltas = new Uint8Array(maxBlockElements * byteStride);
+    const tailSize = version === 0 ? byteStride : byteStride + byteStride / 4;
+    const tailDataOffs = source.length - tailSize;
+    const tempData = source.slice(tailDataOffs, tailDataOffs + byteStride);
+    const channels = version === 0 ? null : source.slice(tailDataOffs + byteStride, tailDataOffs + tailSize);
+    let srcOffs = 1;
+    const headerModes = [
+      [0, 2, 4, 8],
+      // v0
+      [0, 1, 2, 4],
+      // v1, when control is 0
+      [1, 2, 4, 8]
+      // v1, when control is 1
+    ];
+    for (let dstElemBase = 0; dstElemBase < elementCount; dstElemBase += maxBlockElements) {
+      const attrBlockElementCount = Math.min(elementCount - dstElemBase, maxBlockElements);
+      const groupCount = (attrBlockElementCount + 15 & ~15) >>> 4;
+      const headerByteCount = (groupCount + 3 & ~3) >>> 2;
+      const controlBitsOffs = srcOffs;
+      srcOffs += version === 0 ? 0 : byteStride / 4;
+      deltas.fill(0);
+      for (let byte = 0; byte < byteStride; byte++) {
+        const deltaBase = byte * attrBlockElementCount;
+        const controlMode = version === 0 ? 0 : source[controlBitsOffs + (byte >>> 2)] >>> ((byte & 3) << 1) & 3;
+        if (controlMode === 2) {
+          continue;
+        } else if (controlMode === 3) {
+          deltas.set(source.subarray(srcOffs, srcOffs + attrBlockElementCount), deltaBase);
+          srcOffs += attrBlockElementCount;
+          continue;
+        }
+        const headerBitsOffs = srcOffs;
+        srcOffs += headerByteCount;
+        for (let group = 0; group < groupCount; group++) {
+          const mode = source[headerBitsOffs + (group >>> 2)] >>> ((group & 3) << 1) & 3;
+          const modeBits = headerModes[version === 0 ? 0 : controlMode + 1][mode];
+          const deltaOffs = deltaBase + (group << 4);
+          if (modeBits === 0) {
+          } else if (modeBits === 1) {
+            const srcBase = srcOffs;
+            srcOffs += 2;
+            for (let m = 0; m < 16; m++) {
+              const shift2 = m & 7;
+              let delta = source[srcBase + (m >>> 3)] >>> shift2 & 1;
+              if (delta === 1) delta = source[srcOffs++];
+              deltas[deltaOffs + m] = delta;
+            }
+          } else if (modeBits === 2) {
+            const srcBase = srcOffs;
+            srcOffs += 4;
+            for (let m = 0; m < 16; m++) {
+              const shift2 = 6 - ((m & 3) << 1);
+              let delta = source[srcBase + (m >>> 2)] >>> shift2 & 3;
+              if (delta === 3) delta = source[srcOffs++];
+              deltas[deltaOffs + m] = delta;
+            }
+          } else if (modeBits === 4) {
+            const srcBase = srcOffs;
+            srcOffs += 8;
+            for (let m = 0; m < 16; m++) {
+              const shift2 = 4 - ((m & 1) << 2);
+              let delta = source[srcBase + (m >>> 1)] >>> shift2 & 15;
+              if (delta === 15) delta = source[srcOffs++];
+              deltas[deltaOffs + m] = delta;
+            }
+          } else {
+            deltas.set(source.subarray(srcOffs, srcOffs + 16), deltaOffs);
+            srcOffs += 16;
+          }
+        }
+      }
+      for (let elem = 0; elem < attrBlockElementCount; elem++) {
+        const dstElem = dstElemBase + elem;
+        for (let byteGroup = 0; byteGroup < byteStride; byteGroup += 4) {
+          let channelMode = version === 0 ? 0 : channels[byteGroup >>> 2] & 3;
+          assert(channelMode !== 3);
+          if (channelMode === 0) {
+            for (let byte = byteGroup; byte < byteGroup + 4; byte++) {
+              const delta = dezig(deltas[byte * attrBlockElementCount + elem]);
+              const temp = tempData[byte] + delta & 255;
+              const dstOffs = dstElem * byteStride + byte;
+              target[dstOffs] = tempData[byte] = temp;
+            }
+          } else if (channelMode === 1) {
+            for (let byte = byteGroup; byte < byteGroup + 4; byte += 2) {
+              const delta = dezig(deltas[byte * attrBlockElementCount + elem] + (deltas[(byte + 1) * attrBlockElementCount + elem] << 8));
+              let temp = tempData[byte] + (tempData[byte + 1] << 8);
+              temp = temp + delta & 65535;
+              const dstOffs = dstElem * byteStride + byte;
+              target[dstOffs] = tempData[byte] = temp & 255;
+              target[dstOffs + 1] = tempData[byte + 1] = temp >>> 8;
+            }
+          } else if (channelMode === 2) {
+            const byte = byteGroup;
+            const delta = deltas[byte * attrBlockElementCount + elem] + (deltas[(byte + 1) * attrBlockElementCount + elem] << 8) + (deltas[(byte + 2) * attrBlockElementCount + elem] << 16) + (deltas[(byte + 3) * attrBlockElementCount + elem] << 24);
+            let temp = tempData[byte] + (tempData[byte + 1] << 8) + (tempData[byte + 2] << 16) + (tempData[byte + 3] << 24);
+            const rot = channels[byteGroup >>> 2] >>> 4;
+            temp = temp ^ (delta >>> rot | delta << 32 - rot);
+            const dstOffs = dstElem * byteStride + byte;
+            target[dstOffs] = tempData[byte] = temp & 255;
+            target[dstOffs + 1] = tempData[byte + 1] = temp >>> 8 & 255;
+            target[dstOffs + 2] = tempData[byte + 2] = temp >>> 16 & 255;
+            target[dstOffs + 3] = tempData[byte + 3] = temp >>> 24;
+          }
+        }
+      }
+    }
+    const tailSizePadded = Math.max(tailSize, version === 0 ? 32 : 24);
+    assert(srcOffs == source.length - tailSizePadded);
+    if (filter === "OCTAHEDRAL") {
+      assert(byteStride === 4 || byteStride === 8);
+      const dst = new (byteStride === 4 ? Int8Array : Int16Array)(target.buffer, target.byteOffset, elementCount * 4);
+      const maxInt = byteStride === 4 ? 127 : 32767;
+      for (let i2 = 0; i2 < elementCount * 4; i2 += 4) {
+        let x2 = dst[i2 + 0], y = dst[i2 + 1], one = dst[i2 + 2];
+        x2 /= one;
+        y /= one;
+        const z = 1 - Math.abs(x2) - Math.abs(y);
+        const t9 = Math.max(-z, 0);
+        x2 -= x2 >= 0 ? t9 : -t9;
+        y -= y >= 0 ? t9 : -t9;
+        const h = maxInt / Math.sqrt(x2 * x2 + y * y + z * z);
+        dst[i2 + 0] = Math.round(x2 * h);
+        dst[i2 + 1] = Math.round(y * h);
+        dst[i2 + 2] = Math.round(z * h);
+      }
+    } else if (filter === "QUATERNION") {
+      assert(byteStride === 8);
+      const dst = new Int16Array(target.buffer, target.byteOffset, elementCount * 4);
+      for (let i2 = 0; i2 < elementCount * 4; i2 += 4) {
+        const inputW = dst[i2 + 3];
+        const maxComponent = inputW & 3;
+        const s = Math.SQRT1_2 / (inputW | 3);
+        let x2 = dst[i2 + 0] * s;
+        let y = dst[i2 + 1] * s;
+        let z = dst[i2 + 2] * s;
+        let w = Math.sqrt(Math.max(0, 1 - x2 * x2 - y * y - z * z));
+        dst[i2 + (maxComponent + 1) % 4] = Math.round(x2 * 32767);
+        dst[i2 + (maxComponent + 2) % 4] = Math.round(y * 32767);
+        dst[i2 + (maxComponent + 3) % 4] = Math.round(z * 32767);
+        dst[i2 + (maxComponent + 0) % 4] = Math.round(w * 32767);
+      }
+    } else if (filter === "EXPONENTIAL") {
+      assert((byteStride & 3) === 0);
+      const expBits = new Uint32Array(1);
+      const expFloat = new Float32Array(expBits.buffer);
+      const src = new Int32Array(target.buffer, target.byteOffset, elementCount * (byteStride / 4));
+      const dst = new Float32Array(target.buffer, target.byteOffset, elementCount * (byteStride / 4));
+      for (let i2 = 0; i2 < elementCount * (byteStride / 4); i2++) {
+        const v = src[i2];
+        const exp = v >> 24, mantissa = v << 8 >> 8;
+        expBits[0] = exp + 127 << 23;
+        dst[i2] = expFloat[0] * mantissa;
+      }
+    } else if (filter === "COLOR") {
+      assert(byteStride === 4 || byteStride === 8);
+      const maxInt = (1 << byteStride * 2) - 1;
+      const data = new (byteStride === 4 ? Uint8Array : Uint16Array)(target.buffer, target.byteOffset, elementCount * 4);
+      const dataSigned = new (byteStride === 4 ? Int8Array : Int16Array)(target.buffer, target.byteOffset, elementCount * 4);
+      for (let i2 = 0; i2 < elementCount * 4; i2 += 4) {
+        const y = data[i2 + 0];
+        const co = dataSigned[i2 + 1];
+        const cg = dataSigned[i2 + 2];
+        const alphaInput = data[i2 + 3];
+        const alphaBit = 31 - Math.clz32(alphaInput);
+        const as = (1 << alphaBit + 1) - 1;
+        const r = y + co - cg;
+        const g = y + cg;
+        const b = y - co - cg;
+        let a = alphaInput & as >> 1;
+        a = a << 1 | a & 1;
+        const ss = maxInt / as;
+        data[i2 + 0] = Math.round(r * ss);
+        data[i2 + 1] = Math.round(g * ss);
+        data[i2 + 2] = Math.round(b * ss);
+        data[i2 + 3] = Math.round(a * ss);
+      }
+    }
+  };
+  function readfifo(fifo, n) {
+    return fifo[fifo.offset - 1 - n & fifo.length - 1];
+  }
+  function pushfifo(fifo, n) {
+    const offset = fifo.offset;
+    fifo[offset] = n;
+    fifo.offset = offset + 1 & fifo.length - 1;
+  }
+  MeshoptDecoder.decodeIndexBuffer = (target, count, byteStride, source) => {
+    assert(source[0] === 225);
+    assert(count % 3 === 0);
+    assert(byteStride === 2 || byteStride === 4);
+    let dst;
+    if (byteStride === 2) dst = new Uint16Array(target.buffer);
+    else dst = new Uint32Array(target.buffer);
+    const triCount = count / 3;
+    let codeOffs = 1;
+    let dataOffs = codeOffs + triCount;
+    let codeauxOffs = source.length - 16;
+    function readLEB128() {
+      let n = 0;
+      for (let i2 = 0; ; i2 += 7) {
+        const b = source[dataOffs++];
+        n |= (b & 127) << i2;
+        if (b < 128) return n;
+      }
+    }
+    let next = 0, last2 = 0;
+    const edgefifo = new Uint32Array(32);
+    const vertexfifo = new Uint32Array(16);
+    edgefifo.offset = 0;
+    vertexfifo.offset = 0;
+    function decodeIndex(v) {
+      return last2 += dezig(v);
+    }
+    let dstOffs = 0;
+    for (let i2 = 0; i2 < triCount; i2++) {
+      const code = source[codeOffs++];
+      const b0 = code >>> 4, b1 = code & 15;
+      if (b0 < 15) {
+        const a = readfifo(edgefifo, (b0 << 1) + 0), b = readfifo(edgefifo, (b0 << 1) + 1);
+        let c = -1;
+        if (b1 === 0) {
+          c = next++;
+          pushfifo(vertexfifo, c);
+        } else if (b1 < 13) {
+          c = readfifo(vertexfifo, b1);
+        } else if (b1 === 13) {
+          c = --last2;
+          pushfifo(vertexfifo, c);
+        } else if (b1 === 14) {
+          c = ++last2;
+          pushfifo(vertexfifo, c);
+        } else if (b1 === 15) {
+          const v = readLEB128();
+          c = decodeIndex(v);
+          pushfifo(vertexfifo, c);
+        }
+        pushfifo(edgefifo, b);
+        pushfifo(edgefifo, c);
+        pushfifo(edgefifo, c);
+        pushfifo(edgefifo, a);
+        dst[dstOffs++] = a;
+        dst[dstOffs++] = b;
+        dst[dstOffs++] = c;
+      } else {
+        let a = -1, b = -1, c = -1;
+        if (b1 < 14) {
+          const e = source[codeauxOffs + b1];
+          const z = e >>> 4, w = e & 15;
+          a = next++;
+          if (z === 0) b = next++;
+          else b = readfifo(vertexfifo, z - 1);
+          if (w === 0) c = next++;
+          else c = readfifo(vertexfifo, w - 1);
+          pushfifo(vertexfifo, a);
+          if (z === 0) pushfifo(vertexfifo, b);
+          if (w === 0) pushfifo(vertexfifo, c);
+        } else {
+          const e = source[dataOffs++];
+          if (e === 0) next = 0;
+          const z = e >>> 4, w = e & 15;
+          if (b1 === 14) a = next++;
+          else a = decodeIndex(readLEB128());
+          if (z === 0) b = next++;
+          else if (z === 15) b = decodeIndex(readLEB128());
+          else b = readfifo(vertexfifo, z - 1);
+          if (w === 0) c = next++;
+          else if (w === 15) c = decodeIndex(readLEB128());
+          else c = readfifo(vertexfifo, w - 1);
+          pushfifo(vertexfifo, a);
+          if (z === 0 || z === 15) pushfifo(vertexfifo, b);
+          if (w === 0 || w === 15) pushfifo(vertexfifo, c);
+        }
+        pushfifo(edgefifo, a);
+        pushfifo(edgefifo, b);
+        pushfifo(edgefifo, b);
+        pushfifo(edgefifo, c);
+        pushfifo(edgefifo, c);
+        pushfifo(edgefifo, a);
+        dst[dstOffs++] = a;
+        dst[dstOffs++] = b;
+        dst[dstOffs++] = c;
+      }
+    }
+  };
+  MeshoptDecoder.decodeIndexSequence = (target, count, byteStride, source) => {
+    assert(source[0] === 209);
+    assert(byteStride === 2 || byteStride === 4);
+    let dst;
+    if (byteStride === 2) dst = new Uint16Array(target.buffer);
+    else dst = new Uint32Array(target.buffer);
+    let dataOffs = 1;
+    function readLEB128() {
+      let n = 0;
+      for (let i2 = 0; ; i2 += 7) {
+        const b = source[dataOffs++];
+        n |= (b & 127) << i2;
+        if (b < 128) return n;
+      }
+    }
+    const last2 = new Uint32Array(2);
+    for (let i2 = 0; i2 < count; i2++) {
+      const v = readLEB128();
+      const b = v & 1;
+      const delta = dezig(v >>> 1);
+      dst[i2] = last2[b] += delta;
+    }
+  };
+  MeshoptDecoder.decodeGltfBuffer = (target, count, size, source, mode, filter) => {
+    const table2 = {
+      ATTRIBUTES: MeshoptDecoder.decodeVertexBuffer,
+      TRIANGLES: MeshoptDecoder.decodeIndexBuffer,
+      INDICES: MeshoptDecoder.decodeIndexSequence
+    };
+    assert(table2[mode] !== void 0);
+    table2[mode](target, count, size, source, filter);
+  };
+  MeshoptDecoder.decodeGltfBufferAsync = (count, size, source, mode, filter) => {
+    const target = new Uint8Array(count * size);
+    MeshoptDecoder.decodeGltfBuffer(target, count, size, source, mode, filter);
+    return Promise.resolve(target);
+  };
+
   // src/court-lod.js
   var COURT = 6800;
   var FAR = 2600;
-  async function courtLevels(index, at) {
+  var CREW = 1100;
+  var file = null;
+  var read = async (get2) => {
+    try {
+      const b = await get2("court.bin"), n = new DataView(b).getUint32(0, true);
+      return { dir: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), data: inflateSync(new Uint8Array(b, 4 + n)) };
+    } catch (e) {
+      return null;
+    }
+  };
+  var hash = (index, n) => {
+    let h = 2166136261 ^ n;
+    for (let i2 = 0; i2 < index.length; i2++) h = Math.imul(h ^ index[i2], 16777619);
+    return h >>> 0;
+  };
+  async function courtLevels(name, index, at, crew2, get2) {
+    const h = hash(index, at.position.count), made = globalThis.__court;
+    const f = made ? null : await (file || (file = read(get2))), e = f?.dir[name];
+    if (e && e.h === h) return e.at.map(([from, size, count]) => {
+      const u = new Uint8Array(count * 4);
+      MeshoptDecoder.decodeIndexBuffer(u, count, 4, f.data.subarray(from, from + size));
+      return new Uint32Array(u.buffer);
+    });
+    const levels = await cutLevels(index, at, crew2);
+    if (made) made[name] = { h, levels };
+    else (globalThis.__courtMissed || (globalThis.__courtMissed = [])).push(name);
+    return levels;
+  }
+  async function cutLevels(index, at, crew2) {
     await MeshoptSimplifier.ready;
     const n = at.position.count, N4 = at.normal.array, C = at.aCl.array, U2 = at.uv.array;
     const A = new Float32Array(n * 8);
@@ -50503,6 +50870,7 @@ void main() {
       error2,
       ["ErrorAbsolute"]
     )[0];
+    if (crew2) return [cut(new Uint32Array(index), CREW, 0.1)];
     const court = cut(new Uint32Array(index), COURT, 0.03);
     return [court, cut(court, FAR, 0.1)];
   }
@@ -50929,345 +51297,6 @@ vec4 portrait(vec3 raw) {
   // src/skintone.json
   var skintone_default = { c1: [165, 127, 110], c2: [167, 129, 110], k1: [179, 151, 134], k2: [174, 138, 120], p1: [165, 127, 106], p2: [163, 120, 89], p3: [183, 148, 126], p4: [187, 143, 121], p5: [169, 128, 103], p6: [140, 95, 69], p7: [178, 138, 118], p8: [166, 122, 98], q1: [185, 146, 125], q2: [154, 104, 75], q3: [182, 146, 129], q4: [144, 112, 89], q5: [113, 72, 49], q6: [165, 132, 113], q7: [186, 147, 124], q8: [156, 121, 101] };
 
-  // src/meshopt.js
-  var MeshoptDecoder = {};
-  MeshoptDecoder.supported = true;
-  MeshoptDecoder.ready = Promise.resolve();
-  function assert(cond) {
-    if (!cond) {
-      throw new Error("Assertion failed");
-    }
-  }
-  function dezig(v) {
-    return v >>> 1 ^ -(v & 1);
-  }
-  MeshoptDecoder.decodeVertexBuffer = (target, elementCount, byteStride, source, filter) => {
-    assert(source[0] === 160 || source[0] === 161);
-    const version = source[0] & 15;
-    const maxBlockElements = Math.min(8192 / byteStride & ~15, 256);
-    const deltas = new Uint8Array(maxBlockElements * byteStride);
-    const tailSize = version === 0 ? byteStride : byteStride + byteStride / 4;
-    const tailDataOffs = source.length - tailSize;
-    const tempData = source.slice(tailDataOffs, tailDataOffs + byteStride);
-    const channels = version === 0 ? null : source.slice(tailDataOffs + byteStride, tailDataOffs + tailSize);
-    let srcOffs = 1;
-    const headerModes = [
-      [0, 2, 4, 8],
-      // v0
-      [0, 1, 2, 4],
-      // v1, when control is 0
-      [1, 2, 4, 8]
-      // v1, when control is 1
-    ];
-    for (let dstElemBase = 0; dstElemBase < elementCount; dstElemBase += maxBlockElements) {
-      const attrBlockElementCount = Math.min(elementCount - dstElemBase, maxBlockElements);
-      const groupCount = (attrBlockElementCount + 15 & ~15) >>> 4;
-      const headerByteCount = (groupCount + 3 & ~3) >>> 2;
-      const controlBitsOffs = srcOffs;
-      srcOffs += version === 0 ? 0 : byteStride / 4;
-      deltas.fill(0);
-      for (let byte = 0; byte < byteStride; byte++) {
-        const deltaBase = byte * attrBlockElementCount;
-        const controlMode = version === 0 ? 0 : source[controlBitsOffs + (byte >>> 2)] >>> ((byte & 3) << 1) & 3;
-        if (controlMode === 2) {
-          continue;
-        } else if (controlMode === 3) {
-          deltas.set(source.subarray(srcOffs, srcOffs + attrBlockElementCount), deltaBase);
-          srcOffs += attrBlockElementCount;
-          continue;
-        }
-        const headerBitsOffs = srcOffs;
-        srcOffs += headerByteCount;
-        for (let group = 0; group < groupCount; group++) {
-          const mode = source[headerBitsOffs + (group >>> 2)] >>> ((group & 3) << 1) & 3;
-          const modeBits = headerModes[version === 0 ? 0 : controlMode + 1][mode];
-          const deltaOffs = deltaBase + (group << 4);
-          if (modeBits === 0) {
-          } else if (modeBits === 1) {
-            const srcBase = srcOffs;
-            srcOffs += 2;
-            for (let m = 0; m < 16; m++) {
-              const shift2 = m & 7;
-              let delta = source[srcBase + (m >>> 3)] >>> shift2 & 1;
-              if (delta === 1) delta = source[srcOffs++];
-              deltas[deltaOffs + m] = delta;
-            }
-          } else if (modeBits === 2) {
-            const srcBase = srcOffs;
-            srcOffs += 4;
-            for (let m = 0; m < 16; m++) {
-              const shift2 = 6 - ((m & 3) << 1);
-              let delta = source[srcBase + (m >>> 2)] >>> shift2 & 3;
-              if (delta === 3) delta = source[srcOffs++];
-              deltas[deltaOffs + m] = delta;
-            }
-          } else if (modeBits === 4) {
-            const srcBase = srcOffs;
-            srcOffs += 8;
-            for (let m = 0; m < 16; m++) {
-              const shift2 = 4 - ((m & 1) << 2);
-              let delta = source[srcBase + (m >>> 1)] >>> shift2 & 15;
-              if (delta === 15) delta = source[srcOffs++];
-              deltas[deltaOffs + m] = delta;
-            }
-          } else {
-            deltas.set(source.subarray(srcOffs, srcOffs + 16), deltaOffs);
-            srcOffs += 16;
-          }
-        }
-      }
-      for (let elem = 0; elem < attrBlockElementCount; elem++) {
-        const dstElem = dstElemBase + elem;
-        for (let byteGroup = 0; byteGroup < byteStride; byteGroup += 4) {
-          let channelMode = version === 0 ? 0 : channels[byteGroup >>> 2] & 3;
-          assert(channelMode !== 3);
-          if (channelMode === 0) {
-            for (let byte = byteGroup; byte < byteGroup + 4; byte++) {
-              const delta = dezig(deltas[byte * attrBlockElementCount + elem]);
-              const temp = tempData[byte] + delta & 255;
-              const dstOffs = dstElem * byteStride + byte;
-              target[dstOffs] = tempData[byte] = temp;
-            }
-          } else if (channelMode === 1) {
-            for (let byte = byteGroup; byte < byteGroup + 4; byte += 2) {
-              const delta = dezig(deltas[byte * attrBlockElementCount + elem] + (deltas[(byte + 1) * attrBlockElementCount + elem] << 8));
-              let temp = tempData[byte] + (tempData[byte + 1] << 8);
-              temp = temp + delta & 65535;
-              const dstOffs = dstElem * byteStride + byte;
-              target[dstOffs] = tempData[byte] = temp & 255;
-              target[dstOffs + 1] = tempData[byte + 1] = temp >>> 8;
-            }
-          } else if (channelMode === 2) {
-            const byte = byteGroup;
-            const delta = deltas[byte * attrBlockElementCount + elem] + (deltas[(byte + 1) * attrBlockElementCount + elem] << 8) + (deltas[(byte + 2) * attrBlockElementCount + elem] << 16) + (deltas[(byte + 3) * attrBlockElementCount + elem] << 24);
-            let temp = tempData[byte] + (tempData[byte + 1] << 8) + (tempData[byte + 2] << 16) + (tempData[byte + 3] << 24);
-            const rot = channels[byteGroup >>> 2] >>> 4;
-            temp = temp ^ (delta >>> rot | delta << 32 - rot);
-            const dstOffs = dstElem * byteStride + byte;
-            target[dstOffs] = tempData[byte] = temp & 255;
-            target[dstOffs + 1] = tempData[byte + 1] = temp >>> 8 & 255;
-            target[dstOffs + 2] = tempData[byte + 2] = temp >>> 16 & 255;
-            target[dstOffs + 3] = tempData[byte + 3] = temp >>> 24;
-          }
-        }
-      }
-    }
-    const tailSizePadded = Math.max(tailSize, version === 0 ? 32 : 24);
-    assert(srcOffs == source.length - tailSizePadded);
-    if (filter === "OCTAHEDRAL") {
-      assert(byteStride === 4 || byteStride === 8);
-      const dst = new (byteStride === 4 ? Int8Array : Int16Array)(target.buffer, target.byteOffset, elementCount * 4);
-      const maxInt = byteStride === 4 ? 127 : 32767;
-      for (let i2 = 0; i2 < elementCount * 4; i2 += 4) {
-        let x2 = dst[i2 + 0], y = dst[i2 + 1], one = dst[i2 + 2];
-        x2 /= one;
-        y /= one;
-        const z = 1 - Math.abs(x2) - Math.abs(y);
-        const t9 = Math.max(-z, 0);
-        x2 -= x2 >= 0 ? t9 : -t9;
-        y -= y >= 0 ? t9 : -t9;
-        const h = maxInt / Math.sqrt(x2 * x2 + y * y + z * z);
-        dst[i2 + 0] = Math.round(x2 * h);
-        dst[i2 + 1] = Math.round(y * h);
-        dst[i2 + 2] = Math.round(z * h);
-      }
-    } else if (filter === "QUATERNION") {
-      assert(byteStride === 8);
-      const dst = new Int16Array(target.buffer, target.byteOffset, elementCount * 4);
-      for (let i2 = 0; i2 < elementCount * 4; i2 += 4) {
-        const inputW = dst[i2 + 3];
-        const maxComponent = inputW & 3;
-        const s = Math.SQRT1_2 / (inputW | 3);
-        let x2 = dst[i2 + 0] * s;
-        let y = dst[i2 + 1] * s;
-        let z = dst[i2 + 2] * s;
-        let w = Math.sqrt(Math.max(0, 1 - x2 * x2 - y * y - z * z));
-        dst[i2 + (maxComponent + 1) % 4] = Math.round(x2 * 32767);
-        dst[i2 + (maxComponent + 2) % 4] = Math.round(y * 32767);
-        dst[i2 + (maxComponent + 3) % 4] = Math.round(z * 32767);
-        dst[i2 + (maxComponent + 0) % 4] = Math.round(w * 32767);
-      }
-    } else if (filter === "EXPONENTIAL") {
-      assert((byteStride & 3) === 0);
-      const expBits = new Uint32Array(1);
-      const expFloat = new Float32Array(expBits.buffer);
-      const src = new Int32Array(target.buffer, target.byteOffset, elementCount * (byteStride / 4));
-      const dst = new Float32Array(target.buffer, target.byteOffset, elementCount * (byteStride / 4));
-      for (let i2 = 0; i2 < elementCount * (byteStride / 4); i2++) {
-        const v = src[i2];
-        const exp = v >> 24, mantissa = v << 8 >> 8;
-        expBits[0] = exp + 127 << 23;
-        dst[i2] = expFloat[0] * mantissa;
-      }
-    } else if (filter === "COLOR") {
-      assert(byteStride === 4 || byteStride === 8);
-      const maxInt = (1 << byteStride * 2) - 1;
-      const data = new (byteStride === 4 ? Uint8Array : Uint16Array)(target.buffer, target.byteOffset, elementCount * 4);
-      const dataSigned = new (byteStride === 4 ? Int8Array : Int16Array)(target.buffer, target.byteOffset, elementCount * 4);
-      for (let i2 = 0; i2 < elementCount * 4; i2 += 4) {
-        const y = data[i2 + 0];
-        const co = dataSigned[i2 + 1];
-        const cg = dataSigned[i2 + 2];
-        const alphaInput = data[i2 + 3];
-        const alphaBit = 31 - Math.clz32(alphaInput);
-        const as = (1 << alphaBit + 1) - 1;
-        const r = y + co - cg;
-        const g = y + cg;
-        const b = y - co - cg;
-        let a = alphaInput & as >> 1;
-        a = a << 1 | a & 1;
-        const ss = maxInt / as;
-        data[i2 + 0] = Math.round(r * ss);
-        data[i2 + 1] = Math.round(g * ss);
-        data[i2 + 2] = Math.round(b * ss);
-        data[i2 + 3] = Math.round(a * ss);
-      }
-    }
-  };
-  function readfifo(fifo, n) {
-    return fifo[fifo.offset - 1 - n & fifo.length - 1];
-  }
-  function pushfifo(fifo, n) {
-    const offset = fifo.offset;
-    fifo[offset] = n;
-    fifo.offset = offset + 1 & fifo.length - 1;
-  }
-  MeshoptDecoder.decodeIndexBuffer = (target, count, byteStride, source) => {
-    assert(source[0] === 225);
-    assert(count % 3 === 0);
-    assert(byteStride === 2 || byteStride === 4);
-    let dst;
-    if (byteStride === 2) dst = new Uint16Array(target.buffer);
-    else dst = new Uint32Array(target.buffer);
-    const triCount = count / 3;
-    let codeOffs = 1;
-    let dataOffs = codeOffs + triCount;
-    let codeauxOffs = source.length - 16;
-    function readLEB128() {
-      let n = 0;
-      for (let i2 = 0; ; i2 += 7) {
-        const b = source[dataOffs++];
-        n |= (b & 127) << i2;
-        if (b < 128) return n;
-      }
-    }
-    let next = 0, last2 = 0;
-    const edgefifo = new Uint32Array(32);
-    const vertexfifo = new Uint32Array(16);
-    edgefifo.offset = 0;
-    vertexfifo.offset = 0;
-    function decodeIndex(v) {
-      return last2 += dezig(v);
-    }
-    let dstOffs = 0;
-    for (let i2 = 0; i2 < triCount; i2++) {
-      const code = source[codeOffs++];
-      const b0 = code >>> 4, b1 = code & 15;
-      if (b0 < 15) {
-        const a = readfifo(edgefifo, (b0 << 1) + 0), b = readfifo(edgefifo, (b0 << 1) + 1);
-        let c = -1;
-        if (b1 === 0) {
-          c = next++;
-          pushfifo(vertexfifo, c);
-        } else if (b1 < 13) {
-          c = readfifo(vertexfifo, b1);
-        } else if (b1 === 13) {
-          c = --last2;
-          pushfifo(vertexfifo, c);
-        } else if (b1 === 14) {
-          c = ++last2;
-          pushfifo(vertexfifo, c);
-        } else if (b1 === 15) {
-          const v = readLEB128();
-          c = decodeIndex(v);
-          pushfifo(vertexfifo, c);
-        }
-        pushfifo(edgefifo, b);
-        pushfifo(edgefifo, c);
-        pushfifo(edgefifo, c);
-        pushfifo(edgefifo, a);
-        dst[dstOffs++] = a;
-        dst[dstOffs++] = b;
-        dst[dstOffs++] = c;
-      } else {
-        let a = -1, b = -1, c = -1;
-        if (b1 < 14) {
-          const e = source[codeauxOffs + b1];
-          const z = e >>> 4, w = e & 15;
-          a = next++;
-          if (z === 0) b = next++;
-          else b = readfifo(vertexfifo, z - 1);
-          if (w === 0) c = next++;
-          else c = readfifo(vertexfifo, w - 1);
-          pushfifo(vertexfifo, a);
-          if (z === 0) pushfifo(vertexfifo, b);
-          if (w === 0) pushfifo(vertexfifo, c);
-        } else {
-          const e = source[dataOffs++];
-          if (e === 0) next = 0;
-          const z = e >>> 4, w = e & 15;
-          if (b1 === 14) a = next++;
-          else a = decodeIndex(readLEB128());
-          if (z === 0) b = next++;
-          else if (z === 15) b = decodeIndex(readLEB128());
-          else b = readfifo(vertexfifo, z - 1);
-          if (w === 0) c = next++;
-          else if (w === 15) c = decodeIndex(readLEB128());
-          else c = readfifo(vertexfifo, w - 1);
-          pushfifo(vertexfifo, a);
-          if (z === 0 || z === 15) pushfifo(vertexfifo, b);
-          if (w === 0 || w === 15) pushfifo(vertexfifo, c);
-        }
-        pushfifo(edgefifo, a);
-        pushfifo(edgefifo, b);
-        pushfifo(edgefifo, b);
-        pushfifo(edgefifo, c);
-        pushfifo(edgefifo, c);
-        pushfifo(edgefifo, a);
-        dst[dstOffs++] = a;
-        dst[dstOffs++] = b;
-        dst[dstOffs++] = c;
-      }
-    }
-  };
-  MeshoptDecoder.decodeIndexSequence = (target, count, byteStride, source) => {
-    assert(source[0] === 209);
-    assert(byteStride === 2 || byteStride === 4);
-    let dst;
-    if (byteStride === 2) dst = new Uint16Array(target.buffer);
-    else dst = new Uint32Array(target.buffer);
-    let dataOffs = 1;
-    function readLEB128() {
-      let n = 0;
-      for (let i2 = 0; ; i2 += 7) {
-        const b = source[dataOffs++];
-        n |= (b & 127) << i2;
-        if (b < 128) return n;
-      }
-    }
-    const last2 = new Uint32Array(2);
-    for (let i2 = 0; i2 < count; i2++) {
-      const v = readLEB128();
-      const b = v & 1;
-      const delta = dezig(v >>> 1);
-      dst[i2] = last2[b] += delta;
-    }
-  };
-  MeshoptDecoder.decodeGltfBuffer = (target, count, size, source, mode, filter) => {
-    const table2 = {
-      ATTRIBUTES: MeshoptDecoder.decodeVertexBuffer,
-      TRIANGLES: MeshoptDecoder.decodeIndexBuffer,
-      INDICES: MeshoptDecoder.decodeIndexSequence
-    };
-    assert(table2[mode] !== void 0);
-    table2[mode](target, count, size, source, filter);
-  };
-  MeshoptDecoder.decodeGltfBufferAsync = (count, size, source, mode, filter) => {
-    const target = new Uint8Array(count * size);
-    MeshoptDecoder.decodeGltfBuffer(target, count, size, source, mode, filter);
-    return Promise.resolve(target);
-  };
-
   // src/face-performance.js
   var FacePerformance = class {
     constructor() {
@@ -51385,7 +51414,8 @@ vec3 faceMove(vec3 p) {
   return p + o;
 }`;
   var FACE_FRAG = `
-uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
+uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;
+float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
   var FACE_UV = `
   vec2 fUv = vMapUv; float fLid = 0., fLash = 0., fEye = 0.; bool fOn = uE[5].w > .5 && vBP.y > uF[0].x && vBP.z > .02; float fs = uF[0].y;
   { vec2 jx = dFdx(vBP.xy), jy = dFdy(vBP.xy), ux = dFdx(vMapUv), uy = dFdy(vMapUv); float dt = jx.x * jy.y - jx.y * jy.x;
@@ -51397,18 +51427,25 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
       vec2 gz = vec2(uE[3].x * .0040, uE[3].y * .0022) * fs; float w = pow(max(0., 1. - u * u), 1.4) * (1. - smoothstep(.55, 1.25, abs(y) / max(hh.x, hh.y))); vec2 d = -gz * w; if (abs(dt) > 1e-12) { vec2 k = vec2(d.x * jy.y - d.y * jy.x, d.y * jx.x - d.x * jx.y) / dt; fUv += ux * k.x + uy * k.y; } } }
   vec4 sampledDiffuseColor = texture2D(map, fUv); diffuseColor *= sampledDiffuseColor;`;
   var FACE_PAINT = `
-  #ifdef ATELIER
-  // Grafted heads use their original atlas and landmark space. Filter the
-  // close-up shading out before the arena camera can resolve individual texels.
+  #if defined(ATELIER) || defined(PRESENTER)
+  // Use the undeformed landmarks for both the studio and the court. Fade out
+  // the smallest forms before an arena camera can resolve individual texels.
   vec2 du=dFdx(fUv), dv=dFdy(fUv);
-  float mm=max(footprint.x,footprint.y)/fs;
-  if (fOn && vCl<.12 && mm<.0048 && uInk<.5) {
+  #ifdef ATELIER
+    float mm=max(footprint.x,footprint.y)/fs;
+    float faceMask=vCl<.12 ? 1.-vJoin : 0.;
+  #else
+    vec2 span=fwidth(vBP.xy);
+    float mm=max(span.x,span.y)/fs;
+    float faceMask=1.-clo;
+  #endif
+  if (fOn && faceMask>.001 && mm<.0048 && uInk<.5) {
     vec2 p=vBP.xy;
-    float closeUp=(1.-smoothstep(.0012,.0048,mm))*smoothstep(.024,.069,vBP.z/fs)*(1.-vJoin);
+    float closeUp=(1.-smoothstep(.0012,.0048,mm))*smoothstep(.024,.069,vBP.z/fs)*faceMask*(1.-scalp);
     vec3 coarse=textureGrad(map,fUv,du*5.0,dv*5.0).rgb;
     vec3 albedo=diffuseColor.rgb;
     vec3 relief=clamp(albedo-coarse,-.28*albedo,.23*albedo);
-    albedo+=.60*relief;
+    albedo+=.81*relief;
     float skin=smoothstep(.055,.20,albedo.r)*(1.-fEye);
     vec2 cheek=(vec2(abs(p.x-uF[4].x),p.y)-uF[9].xy)/(fs*vec2(.024,.019));
     vec2 nose=(p-vec2(uF[4].x,uF[8].z))/(fs*vec2(.013,.023));
@@ -51424,6 +51461,26 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     bool leftEye=p.x>.5*(uF[1].x+uF[2].x);
     vec4 eye=leftEye?uF[1]:uF[2];
     vec2 local=(p-eye.xy)/fs;
+    // Soft occlusion behind the brow, at the alae and below the lip.
+    // Heights stay in the bind pose, including when speaking or blinking.
+    float xx=abs(p.x-uF[4].x)/fs;
+    float wing=uF[8].x/fs, above=(p.y-uF[8].z)/fs;
+    float socket=faceFalloff((local-vec2(0.,.005))/vec2(.021,.012));
+    float ridge=faceFalloff((local-vec2(.0,.018))/vec2(.025,.006));
+    float orbit=faceFalloff((local-vec2(.0,-.014))/vec2(.020,.008));
+    float bridge=faceFalloff(vec2(xx/.007,(above-.021)/.027));
+    float side=faceFalloff(vec2((xx-.61*wing)/.0065,(above-.022)/.022));
+    float ala=faceFalloff(vec2((xx-.84*wing)/.0058,(above-.003)/.007));
+    float base=faceFalloff(vec2(xx/wing,(above+.003)/.0048));
+    float lipU=xx*fs/uF[4].z;
+    float lipV=(p.y-uF[4].y-uF[4].w*lipU*lipU-uF[5].w*(p.x-uF[4].x))/fs;
+    float lower=faceFalloff(vec2(lipU/.64,(lipV+.64*uF[5].y/fs)/.0026));
+    float hollow=faceFalloff(vec2(lipU/.67,(lipV+uF[5].y/fs+.004)/.0048));
+    float cupid=faceFalloff(vec2(lipU/.77,(lipV-.51*uF[5].x/fs)/.004));
+    float shape=.094*ridge-.245*socket+.092*orbit+.18*bridge-.161*side
+               -.198*ala-.232*base+.106*flush+.106*lower-.175*hollow-.129*cupid;
+    albedo*=1.+skin*(shape+vec3(.041,-.048,-.026)*(cupid+lower));
+    gloss-=skin*(.094*bridge+.062*orbit+.132*lower);
     float x=local.x*fs/eye.z;
     if (abs(x)<1.15 && abs(local.y)<.012) {
       vec2 lid=(leftEye?uF[3].xy:uF[3].zw)/fs;
@@ -52292,16 +52349,18 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     }
     return moved;
   }
+  var PHONE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  var texSize = (file2, i2) => i2 === 2 || i2 === 1 && PHONE && /^(pro_|hu50)/.test(file2) ? 512 : 0;
   async function loadChar(base, n, get2) {
     const legacy = new URLSearchParams(location.search);
     const fitted = sleeves_default[n] && !legacy.has("legacyRoster") && !(n === "k2" && legacy.has("legacy50"));
-    const file = fitted ? n === "k2" ? "hu50" : "pro_" + n : n;
-    const pk = await get2(`${base}${file}.bin`), h = new Uint32Array(pk, 4, 4);
+    const file2 = fitted ? n === "k2" ? "hu50" : "pro_" + n : n;
+    const pk = await get2(`${base}${file2}.bin`), h = new Uint32Array(pk, 4, 4);
     let o = 20;
     const sl = [...h].map((l) => {
       o += l;
       return pk.slice(o - l, o);
-    }), bin = sl[0], [tb, tn, tm] = await Promise.all(sl.slice(1).map((b) => get2.bitmap(new Blob([b], { type: "image/webp" }))));
+    }), bin = sl[0], [tb, tn, tm] = await Promise.all(sl.slice(1).map((b, i2) => get2.bitmap(new Blob([b], { type: "image/webp" }), texSize(file2, i2))));
     const hl = new DataView(bin).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, hl))), sec = (k) => new Uint8Array(bin, 4 + hl + m.secs[k][0], m.secs[k][1]);
     const at = { position: new BufferAttribute(new Int16Array(dv(m.n, 8, sec("pos"))), 4), normal: new BufferAttribute(new Int8Array(dv(m.n, 4, sec("nor"))), 4, true), uv: new BufferAttribute(new Uint16Array(dv(m.n, 4, sec("uv"))), 2, true), skinIndex: new BufferAttribute(new Uint8Array(dv(m.n, 4, sec("jnt"))), 4), skinWeight: new BufferAttribute(new Uint8Array(dv(m.n, 4, sec("wgt"))), 4, true) };
     const pf = new Float32Array(m.n * 3), ps = at.position.array;
@@ -52384,8 +52443,8 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
     if (build && !m.atelier) at.aPattern = new BufferAttribute(ps, 4);
     const leg = Math.hypot(off[B.LLeg * 3], off[B.LLeg * 3 + 1], off[B.LLeg * 3 + 2]) + Math.hypot(off[B.LFoot * 3], off[B.LFoot * 3 + 1], off[B.LFoot * 3 + 2]);
     const uvA = at.uv.array, c = { build, name: n, H: m.H, off, Ai, J0, W0, skinUV: skinV < 0 ? null : [uvA[skinV * 2] / 65535, uvA[skinV * 2 + 1] / 65535], jp: jp0, geo0: geo("i0", m.t0), geo1: geo("i1", m.t1), base: tex(tb, true), nrm: tex(tn), msk: tex(tm), leg, k: leg / LEG, hem: m.hemY };
-    if (m.parts) {
-      const [a, b] = await courtLevels(c.geo0.index.array, at);
+    {
+      const cut = await courtLevels(n, (m.parts ? c.geo0 : c.geo1).index.array, at, !m.parts, get2);
       const level = (u) => {
         const g = new BufferGeometry();
         for (const k in at) g.setAttribute(k, at[k]);
@@ -52393,8 +52452,8 @@ uniform vec4 uF[11]; uniform vec4 uE[6]; uniform vec3 uLid;`;
         g.boundingSphere = c.geo1.boundingSphere;
         return g;
       };
-      c.geo2 = level(a);
-      c.geo3 = level(b);
+      if (m.parts) c.geo2 = level(cut[0]);
+      c.geo3 = level(cut[cut.length - 1]);
     }
     c.tris = [c.geo0, c.geo1, c.geo2, c.geo3].filter(Boolean).map((g) => g.index.count / 3);
     c.ankleY = c.jp[B.LFoot * 3 + 1];
@@ -52458,17 +52517,81 @@ uniform vec3 uBodyTint;
 uniform vec4 uStrain;
 varying vec3 vNeck;
 #endif
-varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec4 uTone; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uInk;
+varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? "varying vec3 vDbg;" : ""} uniform vec2 uSkin; uniform vec4 uTone; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uSweatTime, uInk; uniform vec4 uClothWet;
 vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u59CB\u59FF\u52E2\u7684\u4F4D\u7F6E\u6295\u5F71
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
   vec2 uv = uNumR.xy + vec2((q.x + (1. - fr)) * .5, 1. - q.y) * uNumR.zw; return texture2D(uNum, uv, -.57); }`;
+  var FACE_SWEAT = `
+  #ifdef ATELIER
+  // Distant faces skip expression deformation, but still reflect light.
+  if(vCl<.12 && vBP.y>uF[0].x && vBP.z>.02 && uSweat>.005 && uInk<.5) {
+    bool left=vBP.x>.5*(uF[1].x+uF[2].x);
+    vec4 eye=left?uF[1]:uF[2], brow=left?uF[6]:uF[7];
+    float side=left?1.:-1.;
+    vec2 uv=(vBP.xy-vec2(uF[4].x,eye.y))/fs;
+    float outer=(side*(vBP.x-eye.x)-eye.z)/fs;
+    float above=(vBP.y-max(brow.y,brow.w))/fs;
+    float forehead=smoothstep(.003,.014,above)*(1.-smoothstep(.043,.066,above));
+    float temple=smoothstep(.003,.014,outer)*smoothstep(-.062,-.023,uv.y)*
+      (1.-smoothstep(.02,.048,above));
+    float cheek=smoothstep(.007,.017,-uv.y)*(1.-smoothstep(.026,.056,-uv.y))*
+      smoothstep(.017,.032,abs(uv.x));
+    float nose=(1.-smoothstep(.005,.014,abs(uv.x)))*smoothstep(-.043,-.028,uv.y)*
+      (1.-smoothstep(.001,.016,uv.y));
+    // A broad wet film survives minification. Only subpixel drops are
+    // filtered out. Keep the hair, headband, eyes and brows dry.
+    float red=diffuseColor.r;
+    float skin=smoothstep(.041,.133,red)*smoothstep(.16,.37,(red-diffuseColor.b)/max(red,.001));
+    float zone=max(max(forehead,temple),max(.94*cheek,.98*nose))*
+      smoothstep(.016,.036,vBP.z/fs)*(1.-scalp)*(1.-vJoin)*(1.-max(fEye,fLid))*skin;
+    float wet=zone*film;
+    if(wet>.001) {
+      sweatFilm=wet;
+      float span=pixelSpan/fs;
+      if(span<.0062) {
+        uv.x+=side*smoothstep(.028,.065,abs(uv.x))*.58*(uF[0].w-vBP.z)/fs;
+        vec2 cell=mat2(1.,.37,-.33,1.)*uv/vec2(.0051,.0064);
+        cell+=fract(uJer.x*vec2(41.,23.))+vec2(.23,.28)*sin(cell.yx*vec2(1.27,.85));
+        vec3 h=fract(floor(cell).xyx*vec3(.1031,.11369,.13787));
+        h+=dot(h,h.yzx+19.19);
+        vec3 seed=fract((h.xxy+h.yzz)*h.zyx);
+        vec2 d=(fract(cell)-.23-.54*seed.xy)/vec2(.175,.195+.04*temple);
+        d/=.41+.72*seed.x*seed.x;
+        float islands=.5+.5*sin(116.*uv.x+45.*uv.y)*sin(219.*uv.y-36.*uv.x);
+        float present=wet*smoothstep(.24,.68,seed.z+.21*islands-.18*cheek)*
+          (1.-smoothstep(.00072,.0027,span));
+        faceBead=present*(1.-smoothstep(.04,1.,dot(d,d)));
+        // A drop grows above the outer brow and runs past the eye towards
+        // the cheek. The two temples have different travel times.
+        float t=fract(uSweatTime*(left?.178:.149)+(left?.11:.63));
+        float travel=smoothstep(.12,.89,t);
+        float depth=.045-uv.y;
+        float x=outer-.011-.003*sin(80.*depth)+.006*smoothstep(.05,.1,depth)
+          +.00051*sin(544.*depth+side)+.00034*sin(922.*depth);
+        float dy=depth-.096*travel;
+        float run=wet*smoothstep(.38,.88,uSweat)*smoothstep(.0,.14,t)*
+          (1.-smoothstep(.75,1.,t))*(1.-smoothstep(.002,.0062,span));
+        vec2 bulb=vec2(x/.00142,dy/.00248);
+        float tip=1.-smoothstep(.1,1.,dot(bulb,bulb));
+        float trail=(1.-smoothstep(.00008,.00084,abs(x)))*
+          smoothstep(-.032,-.008,dy)*(1.-smoothstep(-.004,.001,dy));
+        faceBead=max(faceBead,run*(tip+.54*trail));
+        beadHeight=faceBead+run*(.14*tip+.105*trail);
+        relief+=.00036*beadHeight;
+      }
+      diffuseColor.rgb*=1.-.18*wet-.145*faceBead;
+      mk.g=mix(mk.g,min(mk.g,.39),wet);
+      mk.g=mix(mk.g,min(mk.g,.19),faceBead);
+    }
+  }
+  #endif`;
   function charMaterial(c, o = {}) {
     const m = new MeshStandardMaterial({ map: c.base, normalMap: c.nrm, roughness: 1, metalness: 0 });
     m.normalScale.set(0.9, 0.9);
     m.userData.boothSpeech = c.name === "ca3";
     const ref = c.build?.base || c.jp;
-    const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new Vector4(0, -10, 0, 0) }, uShoulder: { value: new Vector2(ref[B.LArm * 3 + 1], ref[B.RArm * 3 + 1]) }, uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, ref[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 }, uInk: { value: 0 }, uSkin: { value: new Vector2(...c.skinUV || [0.5, 0.5]) }, uTone: { value: skintone_default[c.name] ? new Vector4(...new Color().setRGB(skintone_default[c.name][0] / 255, skintone_default[c.name][1] / 255, skintone_default[c.name][2] / 255, SRGBColorSpace).toArray(), 1) : new Vector4(0, 0, 0, 0) }, uScC: { value: new Vector3() }, uScR: { value: new Vector3(1, 1, 1) }, uScCol: { value: new Color(1380365) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name);
+    const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new Vector4(0, -10, 0, 0) }, uShoulder: { value: new Vector2(ref[B.LArm * 3 + 1], ref[B.RArm * 3 + 1]) }, uMask: { value: c.msk }, uPri: { value: new Color(o.pri ?? 16777215) }, uTrim: { value: new Color(o.trim ?? 2236962) }, uNumC: { value: new Color(16777215) }, uNum: { value: o.num || null }, uNumR: { value: new Vector4(...o.rect || [0, 0, 1, 1]) }, uJer: { value: new Vector4(c.H, ref[B.Neck * 3 + 1] - 0.27 * c.H / 1.9, 0.42 * c.H / 1.9, 0) }, uSway: { value: new Vector3() }, uHem: { value: new Vector4(c.hem, c.jp[B.Hips * 3 + 1], 0, 0) }, uSweat: { value: 0 }, uSweatTime: { value: 0 }, uClothWet: { value: new Vector4(0, 0, 0, 0) }, uInk: { value: 0 }, uSkin: { value: new Vector2(...c.skinUV || [0.5, 0.5]) }, uTone: { value: skintone_default[c.name] ? new Vector4(...new Color().setRGB(skintone_default[c.name][0] / 255, skintone_default[c.name][1] / 255, skintone_default[c.name][2] / 255, SRGBColorSpace).toArray(), 1) : new Vector4(0, 0, 0, 0) }, uScC: { value: new Vector3() }, uScR: { value: new Vector3(1, 1, 1) }, uScCol: { value: new Color(1380365) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name);
     if (fu) Object.assign(u, fu);
     if (o.cut) u.uCut = { value: o.cut };
     if (o.nk) u.uNk = { value: new Color(o.nk) };
@@ -52486,7 +52609,7 @@ vec4 jerseyNum(vec3 p, vec3 n){ // \u524D\u5F8C\u865F\u78BC\uFF1A\u4F9D\u539F\u5
     }
     const deform = (s) => {
       Object.assign(s.uniforms, u);
-      const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${c.build?.parts ? ".36" : SH.FS.toFixed(2)})); }` : "vFw = 0.;";
+      const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${c.build?.parts ? ".36" : /^ca[123]$/.test(c.name) ? ".44" : SH.FS.toFixed(2)})); }` : "vFw = 0.;";
       s.vertexShader = s.vertexShader.replace("#include <common>", VP + (fu ? FACE_VERT + "\nvarying vec3 vJaw;" : "")).replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n" + FSM).replace("#include <begin_vertex>", `#include <begin_vertex>
 vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.w;
       vBend = 0.;
@@ -52620,7 +52743,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       float vJoin=max(vNeck.z,smoothstep(1.74,1.835,vNeck.x)*
         (1.-smoothstep(1.862,1.92,vNeck.x+.017*smoothstep(.035,.077,vNeck.y))));
       vec3 footprint = fwidth(vBP);
-      float relief=0.;
+      float relief=0.,faceBead=0.,beadHeight=0.,sweatFilm=0.,kitWet=0.;
+      float film=uInk<.5 ? uSweat*(1.48-.48*uSweat) : 0.;
       float pixelSpan=max(footprint.x,max(footprint.y,footprint.z));
       if(vCl>.12) {
         diffuseColor.rgb = (vCl<.4 ? uBodyTint : vec3(.91))*vSd;
@@ -52701,7 +52825,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
             // Damp cloth gathers in narrower, irregular wrinkles near
             // the waistband, with the same side loads as the cloth solve.
             float pleat=sin(phase*1.41+3.*ridge+1.5*load)*edge;
-            relief=.0046*wave+.00088*pleat*(load+.38*uSweat);
+            relief=.0046*wave+.00088*pleat*(load+.38*(shirt?uClothWet.z:uClothWet.w));
             diffuseColor.rgb*=1.+.124*wave;
             mk.g-=.046*wave;
             // Rolled binding: a soft ridge and a narrow shadow along
@@ -52739,31 +52863,67 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       }
       // Sweat stays pinned in rest space. Filter the highlights at
       // broadcast distance and keep marks, hair, eyes and trim readable.
-      if(uSweat>.005) {
+      if(uInk<.5 && vCl>.65 && dot(uClothWet,vec4(1.))>.002) {
+        // Wicking is attached to the original pattern, independent of skin
+        // sheen and camera angle. Preserve printed numbers and binding.
         vec3 dry=vBP*(2.14/uJer.x);
         float ax=abs(dry.x);
-        if(vCl>.65){
-          float chest=smoothstep(1.29,1.65,dry.y)*(1.-smoothstep(.042,.17,ax));
-          float side=smoothstep(.11,.205,ax)*smoothstep(1.21,1.48,dry.y);
-          float belt=1.-smoothstep(.012,.105,abs(dry.y-1.14));
-          float dampness=uSweat*pr*clamp(.19+.66*chest+.58*side+.31*belt,0.,1.);
-          diffuseColor.rgb*=1.-dampness*vec3(.217,.236,.21);
-          mk.g-=.083*dampness;
-        }else if(vCl<.4){
-          float temple=smoothstep(.053,.082,ax)*smoothstep(1.89,1.94,dry.y);
-          float beadMask=clamp(temple+smoothstep(1.979,2.02,dry.y)+
-            (1.-smoothstep(1.75,1.835,dry.y))*smoothstep(1.32,1.70,dry.y),0.,1.);
-          float fade=(1.-smoothstep(.0009,.0035,pixelSpan))*beadMask*uSweat;
-          if(fade>.001){
-            vec2 cell=vec2(dry.x+.44*dry.z,.76*dry.y)/.007;
-            float seed=fract(dot(fract(floor(cell)*vec2(.3727,.8137)),vec2(13.63,29.17)));
-            vec2 off=fract(cell)-.29-.42*vec2(seed,fract(seed*4.73));
-            float bead=fade*smoothstep(.26,.71,seed)*(1.-smoothstep(.001,.023,dot(off,off)));
-            relief+=.00031*bead;
-            mk.g-=.19*bead;
+        float back=1.-smoothstep(-.055,.022,dry.z);
+        float ripple=.008*sin(64.*dry.x+36.*dry.y)+.005*sin(129.*dry.y-41.*dry.x);
+        float y=dry.y+ripple;
+        vec4 w=uClothWet;
+        float width=.035+.084*w.z+.064*smoothstep(1.38,1.68,y)-.033*back;
+        float centre=1.-smoothstep(width-.057,width+.021,ax+ripple);
+        float chest=w.z*centre*smoothstep(1.57-.37*w.z-.075*back,1.7-.29*w.z,y);
+        float collar=w.x*smoothstep(1.58-.105*w.x,1.73,y)*(1.-smoothstep(.05,.17,ax));
+        float pits=w.y*smoothstep(.185-.077*w.y,.202,ax+ripple)*smoothstep(1.44-.21*w.y,1.61,y);
+        // Shorts absorb from the waistband down the hips. Keep the lower
+        // leg, sock and the interior of the shorts clear of the effect.
+        float belt=w.w*(1.-smoothstep(.024,.075+.071*w.w,abs(y-1.132)));
+        float hip=w.w*smoothstep(.078,.155,ax)*smoothstep(1.06-.194*w.w,1.121,y)
+          *(1.-smoothstep(1.13,1.21,y));
+        kitWet=pr*max(max(chest,collar),max(pits,max(.71*belt,.54*hip)));
+      }else if(film>.005 && vCl>.12 && vCl<.4){
+        vec3 dry=vBP*(2.14/uJer.x);
+        float ax=abs(dry.x);
+        // Fade below the atlas seam before it reaches the jaw. The same
+        // band is used on the front and back regardless of head tilt.
+        float neck=1.-smoothstep(1.753,1.824,dry.y);
+        float shoulder=neck*smoothstep(1.33,1.67,dry.y);
+        sweatFilm=film*max(.61*smoothstep(.99,1.26,dry.y)*neck,shoulder);
+        float fade=(1.-smoothstep(.0008,.0039,pixelSpan))*sweatFilm;
+        if(fade>.001){
+          // Sample a volume in rest space. A planar projection stretches
+          // into stripes where the arm turns away from the projector.
+          vec3 cell=dry*vec3(248.,222.,248.)+fract(uJer.x*vec3(11.,31.,47.));
+          vec3 hash=fract(floor(cell)*vec3(.1031,.11369,.13787));
+          hash+=dot(hash,hash.yzx+19.19);
+          vec3 seed=fract((hash.xxy+hash.yzz)*hash.zyx);
+          float size=.148+.186*seed.x*seed.x;
+          vec3 off=(fract(cell)-.5-(seed.yzx-.5)*(1.-2.*size))/size;
+          float present=fade*(.63+.37*seed.x);
+          float bead=present*(1.-smoothstep(.035,1.,dot(off,off)));
+          // A thin uneven runnel follows the lateral upper arm.
+          float run=0.;
+          if(ax>.2 && dry.y>1.39 && dry.y<1.7 && uSweat>.62){
+            float side=sign(dry.x);
+            float t=fract(uSweatTime*.115+side*.68);
+            float dy=dry.y-(1.604-.165*smoothstep(.07,.85,t));
+            float drift=.0031*sin(149.*dry.y+side)+.0016*sin(408.*dry.y)+.00061*sin(871.*dry.y);
+            float x=dry.z-.026-.18*(dry.y-1.56)+drift;
+            float flow=fade*smoothstep(.62,.93,uSweat)*smoothstep(.20,.266,ax)
+              *smoothstep(.01,.19,t)*(1.-smoothstep(.78,1.,t));
+            float line=smoothstep(-.002,.004,dy)*(1.-smoothstep(.058,.113,dy));
+            float bulb=1.-smoothstep(.001,.0034,length(vec2(x,dy*.52)));
+            run=flow*max(bulb,.84*line*(1.-smoothstep(.00016,.002,abs(x))));
           }
-          mk.g-=.12*uSweat*beadMask;
+          beadHeight=max(bead,run);
+          relief+=.00032*bead+.00074*run;
+          mk.g-=.135*beadHeight;
+          diffuseColor.rgb*=1.-.15*beadHeight;
         }
+        diffuseColor.rgb*=1.-.185*sweatFilm;
+        mk.g=max(.365,mk.g-.296*sweatFilm);
       }
       #else
       vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // \u6574\u7247\u90FD\u662F\u5E03\u6599\u7684\u5730\u65B9\u4E0D\u53D7\u8CBC\u5716\u63A5\u7E2B\u5F71\u97FF
@@ -52791,14 +52951,23 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       cc = mix(cc, nm.rgb, printMask * pr);
       #endif
       ${o.cut ? "if (clo > .5 && vBP.y > uCut) discard;" : ""}${o.nk && fu ? "if (vBP.y < uF[5].z - .006) diffuseColor.rgb = mix(uNk, diffuseColor.rgb, smoothstep(.05, .13, diffuseColor.r - diffuseColor.b) * smoothstep(.12, .24, diffuseColor.r) * .45);" : ""}
+      #ifdef ATELIER
+      // Keep lettering and trim distinct from the absorbent fabric.
+      #ifdef HASNUM
+      kitWet*=1.-.92*printMask;
+      #endif
+      diffuseColor.rgb*=1.-kitWet*vec3(.71,.735,.66);
+      mk.g-=.136*kitWet;
+      #endif
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cc, clo);
       #ifndef ATELIER
       if (vPit > .002) { vec3 pSk = mix(texture2D(map, uSkin, 3.).rgb, uTone.rgb, uTone.a); float pA = smoothstep(0., .22, vPit); if (vCl < .25) pA *= 1. - smoothstep(.10, .24, distance(diffuseColor.rgb, pSk)); else pA *= 1. - clo; diffuseColor.rgb = mix(diffuseColor.rgb, pSk * mix(.72, .9, vArm), pA); }   // \u814B\u4E0B\uFF1A\u9670\u5F71\u88E1\u7684\u819A\u8272\u3002\u6C92\u6709\u6A19\u5E03\u6599\u7684\u4EBA\u7269\uFF08\u5DE5\u4F5C\u4EBA\u54E1\u3001\u5566\u5566\u968A\uFF09\u53EA\u67D3\u672C\u4F86\u5C31\u662F\u819A\u8272\u7684\u5730\u65B9\uFF0C\u8863\u670D\u4FDD\u6301\u539F\u8272   // \u814B\u4E0B\uFF1A\u62C9\u958B\u7684\u90A3\u5E7E\u7247\u4E00\u5F8B\u662F\u9670\u5F71\u88E1\u7684\u76AE\u819A\u8272\uFF0C\u4E0D\u6703\u628A\u7403\u8863\u6EFE\u908A\u7684\u767D\u8272\u62D6\u51FA\u4F86
       #endif
+      float scalp=0.;
       #ifdef SCALP
-      { vec3 sd = (vBP - uScC) / uScR; float sl = length(sd); if (sl > .55 && vBP.y > uScC.y - uScR.y * 1.35) { float sx = (atan(sd.x, sd.z) / 6.2831853 + .5) * 24. - .5, s0 = floor(sx); int sa = int(mod(s0 + 24., 24.)), sb = int(mod(s0 + 25., 24.)); float hl = mix(uScH[sa], uScH[sb], sx - s0); diffuseColor.rgb = mix(diffuseColor.rgb, uScCol, smoothstep(hl + .03, hl + .12, sd.y / sl)); } }   // \u982D\u9AEE\u5E95\u4E0B\u7684\u982D\u76AE\uFF1A\u9AEE\u8272\uFF08\u9AEE\u675F\u4E4B\u9593\u4E0D\u6703\u9732\u51FA\u5149\u982D\uFF09
+      { vec3 sd = (vBP - uScC) / uScR; float sl = length(sd); if (sl > .55 && vBP.y > uScC.y - uScR.y * 1.35) { float sx = (atan(sd.x, sd.z) / 6.2831853 + .5) * 24. - .5, s0 = floor(sx); int sa = int(mod(s0 + 24., 24.)), sb = int(mod(s0 + 25., 24.)); float hl = mix(uScH[sa], uScH[sb], sx - s0); scalp=smoothstep(hl + .03, hl + .12, sd.y / sl); diffuseColor.rgb = mix(diffuseColor.rgb, uScCol, scalp); } }   // \u982D\u9AEE\u5E95\u4E0B\u7684\u982D\u76AE\uFF1A\u9AEE\u8272\uFF08\u9AEE\u675F\u4E4B\u9593\u4E0D\u6703\u9732\u51FA\u5149\u982D\uFF09
       #endif
-     ${o.legs ? "if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));" : ""}${fu ? FACE_PAINT : ""}`).replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+     ${o.legs ? "if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));" : ""}${fu ? FACE_PAINT + FACE_SWEAT : ""}`).replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
       reflectedLight.indirectDiffuse *= 1. + .50 * vArm * (1. - clo);
       #ifdef ATELIER
       if (vCl<.4 && (vCl>.12 || vJoin>0.)) {
@@ -52832,6 +53001,37 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         reflectedLight.indirectSpecular*=1.-.94*edge;
         reflectedLight.directSpecular*=1.-.93*edge;
       }
+      if(sweatFilm>.001) {
+        // A thin film catches the reflected arena lights. Keep pores and
+        // beads attached to the player, while their highlights change as the
+        // viewing angle changes. Filter both before they become subpixel.
+        vec3 ray=(vec4(reflect(-geometryViewDir,normal),0.)*viewMatrix).xyz;
+        float fill=smoothstep(.12,.94,ray.y);
+        float bank=max(dot(ray,vec3(.462,.814,.349)),dot(ray,vec3(-.506,.803,-.315)));
+        // A second stand of lights reflects off the back of the shoulder.
+        float key=max(dot(ray,vec3(-.496,.648,.578)),dot(ray,vec3(.39,.646,-.656)));
+        float topLight=max(smoothstep(.883,.999,bank),.86*smoothstep(.881,.998,key));
+        float grain=0.;
+        float detail=1.-smoothstep(.00072,.00275,pixelSpan);
+        if(detail>.001){
+          vec3 h=fract(floor(vBP*vec3(1020.,1190.,1260.))*.1031);
+          h+=dot(h,h.yzx+33.33);
+          grain=detail*(fract((h.x+h.y)*h.z)-.5);
+        }
+        float flash=topLight*topLight;
+        vec2 q=vec2(vBP.x+.63*vBP.z,vBP.y-.42*vBP.z);
+        float contour=sin(115.*q.x+86.*q.y)*sin(151.*q.y-53.*q.x);
+        float breakup=1.+detail*(.187*contour+.125*sin(502.*q.y+2.*contour+q.x*182.));
+        float wrap=smoothstep(.12,.93,-ray.z)*smoothstep(.09,.71,ray.y);
+        float filmLight=(.04*fill+.082*wrap+.115*topLight+.208*flash*flash)*breakup;
+        if(vCl<.12){
+          float sideLight=smoothstep(.91,.998,dot(ray,vec3(.734,.47,.487)));
+          filmLight+=.116*sideLight*breakup;
+        }
+        float glint=beadHeight*(.021+.158*fill+.57*flash);
+        reflectedLight.indirectSpecular+=vec3(1.,.975,.948)*
+          (sweatFilm*filmLight+glint)*(1.+grain*.87);
+      }
       #endif`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;
       ${fu ? "if (uInk > 2.5 && fOn && clo < .1) gl_FragColor = portrait(gl_FragColor.rgb);" : ""}${SH.dbg ? "gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);" : ""}`).replace("#include <normal_fragment_maps>", ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1. - vFw);") + `
@@ -52840,24 +53040,29 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       // frame. Derivatives must run before branching at a material edge.
       vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);
       vec2 dh=vec2(dFdx(relief),dFdy(relief))*(uJer.x/2.14);
-      if(vCl>.12) {
-        // The skin has a single exterior. A compressed axillary fold should
-        // retain this normal when its triangles briefly turn edge-on.
-        normal=normalize(vNormal)*(vCl<.4?1.:faceDirection);
+      // Preserve the smoothed head normal under the droplet gradient.
+      if(vCl>.12) normal=normalize(vNormal)*(vCl<.4?1.:faceDirection);
+      else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
+      if(vCl>.12 || faceBead>.001) {
         vec3 tx=cross(py,normal),ty=cross(normal,px);
         float area=dot(px,tx);
         vec3 slope=sign(area)*(tx*dh.x+ty*dh.y)/max(1.e-10,abs(area));
         float vis=1.-smoothstep(.018,.052,pixelSpan);
         float clothRelief=smoothstep(.6,.8,vCl);
-        float bump=min(1.+.24*clothRelief,(.32+.10*clothRelief)/max(.001,length(slope)));
+        float limit=vCl<.12?.19:.32+.10*clothRelief;
+        float bump=min(1.+.24*clothRelief,limit/max(.001,length(slope)));
         normal=normalize(normal-slope*vis*bump);
       }
-      else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
       #else
       if (vPit > .002) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), smoothstep(0., .3, vPit) * ${SH.FN.toFixed(2)}));
-      #endif`).replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .235, 1., max(clo, step(.4,vCl))), .05, 1.);`);
+      #endif`).replace("#include <roughnessmap_fragment>", `
+      #ifdef ATELIER
+        float roughnessFactor=clamp(mk.g,.05,1.);
+      #else
+        float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .235, 1., max(clo, step(.4,vCl))), .05, 1.);
+      #endif`);
     };
-    m.defines = { ...m.defines || {}, ...c.build?.parts ? { ATELIER: 1 } : {}, ...sleeves_default[c.name] ? { KIT: 1 } : {}, ...o.num ? { HASNUM: 1 } : {} };
+    m.defines = { ...m.defines || {}, ...c.build?.parts ? { ATELIER: 1 } : /^ca[123]$/.test(c.name) ? { PRESENTER: 1 } : {}, ...sleeves_default[c.name] ? { KIT: 1 } : {}, ...o.num ? { HASNUM: 1 } : {} };
     m.customProgramCacheKey = () => "char" + (m.defines.KIT ? "k" : "") + (o.num ? 1 : 0) + (fu ? "f" : "") + (o.cut ? "c" : "") + (o.nk ? "n" : "") + (o.legs ? "l" : "") + (m.defines.SCALP ? "s" : "");
     return m;
   }
@@ -52919,12 +53124,11 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       if (mat.playerDepth) this.m0.customDepthMaterial = this.m1.customDepthMaterial = mat.playerDepth;
       this.m1.visible = false;
       this.group.add(this.m0, this.m1);
-      if (c.geo2) {
-        this.m2 = mk(c.geo2);
-        this.m3 = mk(c.geo3);
-        this.m2.customDepthMaterial = this.m3.customDepthMaterial = this.m0.customDepthMaterial;
-        this.m2.visible = this.m3.visible = false;
-        this.group.add(this.m2, this.m3);
+      for (const [k, g] of [["m2", c.geo2], ["m3", c.geo3]]) if (g) {
+        const m = this[k] = mk(g);
+        m.customDepthMaterial = this.m0.customDepthMaterial;
+        m.visible = false;
+        this.group.add(m);
       }
     }
     // Compact signed offsets in metres, shared by both levels of detail.
@@ -56286,9 +56490,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
   var BROAD = [[-1, 0, -0.86, 0.5], [-0.55, 0.74, -0.45, 0.89], [0, 1, 0, 1], [0.55, 0.74, 0.45, 0.89], [1, 0, 0.86, 0.5], [0, -0.4, 0, -1]];
   var FINE = [[-1, 0, -0.82, 0.55], [0, 1, 0, 1], [1, 0, 0.82, 0.55], [0, -0.5, 0, -1]];
   var THIN = [[-1, 0, -0.8, 0.6], [0, 1, 0, 1], [1, 0, 0.8, 0.6]];
-  function grow(file) {
-    const h = file.h, take = reader(file.d), nv0 = h.nv, q0 = take(Uint16Array, nv0 * 4), n0 = take(Int8Array, nv0 * 4), uv0 = take(Uint16Array, nv0 * 2), j0 = take(Uint8Array, nv0 * 4), w0 = take(Uint8Array, nv0 * 4), x0 = take(Uint8Array, nv0 * 4), i0 = take(Uint16Array, h.nt * 3);
-    const gt = reader(file.g), gq = gt(Uint16Array, h.ng * NG * 4), go = gt(Int8Array, h.ng * NG * 4), gp = gt(Float32Array, h.ng * 12), R = rng(h.seed * 7919 + 13);
+  function grow(file2) {
+    const h = file2.h, take = reader(file2.d), nv0 = h.nv, q0 = take(Uint16Array, nv0 * 4), n0 = take(Int8Array, nv0 * 4), uv0 = take(Uint16Array, nv0 * 2), j0 = take(Uint8Array, nv0 * 4), w0 = take(Uint8Array, nv0 * 4), x0 = take(Uint8Array, nv0 * 4), i0 = take(Uint16Array, h.nt * 3);
+    const gt = reader(file2.g), gq = gt(Uint16Array, h.ng * NG * 4), go = gt(Int8Array, h.ng * NG * 4), gp = gt(Float32Array, h.ng * 12), R = rng(h.seed * 7919 + 13);
     const P = [], N4 = [], T9 = [], UV = [], X = [], SW = [], BJ = [], BW = [], HI = [], LO = [];
     const count = () => P.length / 3;
     for (let i2 = 0; i2 < nv0; i2++) {
@@ -56707,8 +56911,8 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
   }
   var Hair = class {
     // file：髮型檔（JSON）；c：人物模型；body：Body；o：{ fit 調整, base/tip 顏色… }
-    constructor(file, c, body, o = {}) {
-      const m = grow(file), h = m.h, fit = this.fit = fitHead(c, o.fit || {}), S2 = fit.s, T9 = fit.t, nv = h.nv, sa = (S2[0] + S2[1] + S2[2]) / 3;
+    constructor(file2, c, body, o = {}) {
+      const m = grow(file2), h = m.h, fit = this.fit = fitHead(c, o.fit || {}), S2 = fit.s, T9 = fit.t, nv = h.nv, sa = (S2[0] + S2[1] + S2[2]) / 3;
       this.c = c;
       this.body = body;
       this.sa = sa;
@@ -58539,7 +58743,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       }
     };
   }
-  var PHONE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  var PHONE2 = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   function buildStage({ scene: scene2, renderer: renderer2, tex, quality }) {
     const U2 = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, uBlur: { value: 0 }, leds: [], pad: new MeshStandardMaterial({ color: 1320013, roughness: 0.62 }) }, FU = {};
     scene2.background = new Color(263431);
@@ -58678,12 +58882,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         S2.resize();
       },
       resize() {
-        const v = renderer2.getDrawingBufferSize(new Vector2()), k = q2 === "high" ? Math.min(PHONE ? 0.5 : 0.69, Math.sqrt(125e4 / (v.x * v.y))) : PHONE ? 0.34 : 0.4;
+        const v = renderer2.getDrawingBufferSize(new Vector2()), k = q2 === "high" ? Math.min(PHONE2 ? 0.5 : 0.69, Math.sqrt(125e4 / (v.x * v.y))) : PHONE2 ? 0.34 : 0.4;
         rt.setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k)));
         FU.uReflPx.value.set(1 / rt.width, 1 / rt.height);
         FU.uReflK.value = q2 === "low" ? 0 : 1;
         key.castShadow = q2 !== "low";
-        const ms = q2 === "high" ? Math.min(PHONE ? 2048 : 3072, renderer2.capabilities.maxTextureSize) : 1024;
+        const ms = q2 === "high" ? Math.min(PHONE2 ? 2048 : 3072, renderer2.capabilities.maxTextureSize) : 1024;
         if (key.shadow.mapSize.x !== ms) {
           key.shadow.mapSize.set(ms, ms);
           if (key.shadow.map) {
@@ -59552,10 +59756,12 @@ void main(){
   var MatchFeel = class {
     constructor(id) {
       this.id = id;
+      this.cloth = new Float32Array(4);
       this.reset();
     }
     reset() {
       this.run = 0;
+      this.cloth.fill(0);
       this.confidence = this.mood = this.wear = this.wet = 0;
       this.age = 100;
       this.lastHabit = "";
@@ -59583,15 +59789,26 @@ void main(){
         this.age = 0;
       }
     }
-    tick(p, r, dt, phase, quarter) {
+    tick(p, r, dt, phase, quarter, elapsed = dt) {
       const live = phase === "live", bench = p.onCourt === false;
       this.age += dt;
       if (this.age > 45) this.run = 0;
       const tired = 1 - (p.sta ?? 1);
       const activity = live && !bench ? clamp2(0.42 * r.effort + 0.55 * tired + 0.09 * Math.max(0, quarter - 1)) : 0;
       this.wear += dt * (activity - this.wear) * (activity > this.wear ? 0.3 : bench ? 0.065 : 0.018);
-      const sweat = live && !bench ? clamp2(0.09 + 0.54 * r.effort + 0.47 * this.wear + 0.32 * tired) : 0;
-      this.wet += dt * (sweat - this.wet) * (sweat > this.wet ? 0.21 : bench ? 0.035 : 0.012);
+      const solo = phase === "practice" || phase === "contest3" || phase === "contestD";
+      const sweat = bench ? 0 : live ? clamp2(0.09 + 0.77 * r.effort + 0.54 * this.wear + 0.32 * tired) : solo ? 0.97 * r.effort : 0;
+      this.wet += elapsed * (sweat - this.wet) * (sweat > this.wet ? 0.21 : bench ? 0.035 : 0.012);
+      const w = this.cloth;
+      const contact = clamp2((this.wet - 0.12) * 1.24) * clamp2(sweat * 2.8);
+      const dry = bench ? 0.015 : 7e-3;
+      const collar = clamp2(contact * 1.07), pits = clamp2(contact * 1.18);
+      const trunk = 0.53 * contact + 0.29 * w[0] + 0.18 * w[1];
+      const belt = 0.31 * contact + 0.57 * w[2];
+      w[0] += elapsed * (collar - w[0]) * (collar > w[0] ? 0.16 : dry);
+      w[1] += elapsed * (pits - w[1]) * (pits > w[1] ? 0.21 : 0.79 * dry);
+      w[2] += elapsed * (trunk - w[2]) * (trunk > w[2] ? 0.108 : 0.87 * dry);
+      w[3] += elapsed * (belt - w[3]) * (belt > w[3] ? 0.074 : 0.67 * dry);
       this.confidence *= 1 - dt * (bench ? 0.024 : 0.012);
       this.mood += dt * 3.8 * (this.confidence - this.mood);
       this.pair = p.pairing?.pulse || 0;
@@ -59739,6 +59956,7 @@ void main(){
       }
       this.fresh = an.fresh;
       if (!(dt > 0)) return;
+      const elapsed = Math.min(dt, 0.25);
       dt = Math.min(dt, 0.1);
       this.time += dt;
       const act2 = p.action;
@@ -59763,7 +59981,7 @@ void main(){
       this.release *= Math.exp(-dt * 4.8);
       this.load += (clamp2(this.effort + 0.72 * (1 - (p.sta ?? 1))) - this.load) * soft2;
       const feel = this.feel;
-      feel.tick(p, this, dt, phase, quarter);
+      feel.tick(p, this, dt, phase, quarter, elapsed);
       this.breath += dt * (6.283 / this.period + 2.32 * this.load + 1.07 * feel.wear);
       this.inhale = Math.sin(this.breath);
       this.airflow = Math.max(0, -Math.cos(this.breath)) * (1 - this.press);
@@ -60088,9 +60306,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     progress();
     return img ? get.bitmap(b) : b;
   }
-  get.bitmap = async (b) => {
+  get.bitmap = async (b, size) => {
     if (window.createImageBitmap) try {
-      return await createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+      return await createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none", ...size ? { resizeWidth: size, resizeHeight: size, resizeQuality: "high" } : {} });
     } catch (e) {
       try {
         return await createImageBitmap(b);
@@ -60439,11 +60657,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (p.action === "dunk" || p.appr && p.dkpick) return "\u704C\u7C43";
     if (p.action === "layup" || p.appr && p.lupick || p.queue?.drive) return "\u62C9\u687F";
     if (p.action === "shoot") return p.fade ? "\u5F8C\u4EF0" : p.act?.pullUp ? "\u6025\u505C" : "\u6295\u7C43";
-    const read = p.queue?.shot ? p.queue.read : shotRead(p);
-    if (read === "fade") return "\u5F8C\u4EF0";
-    if (read === "float") return "\u9AD8\u62CB";
-    if (read === "pull") return "\u6025\u505C";
-    if (read === "two" || read === "tom") return hasDunkReach(p) ? "\u704C\u7C43" : "\u4E0A\u7C43";
+    const read2 = p.queue?.shot ? p.queue.read : shotRead(p);
+    if (read2 === "fade") return "\u5F8C\u4EF0";
+    if (read2 === "float") return "\u9AD8\u62CB";
+    if (read2 === "pull") return "\u6025\u505C";
+    if (read2 === "two" || read2 === "tom") return hasDunkReach(p) ? "\u704C\u7C43" : "\u4E0A\u7C43";
     if (!p.post && distB(p) < 5.7 && p.vel.dot(toRim(p)) > Math.max(1.6, speedOf(p) * 0.62)) return "\u4E0A\u7C43";
     return "\u6295\u7C43";
   }
@@ -60748,7 +60966,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     inp.sprintHeld = on && inp.dashT > (ball2.holder && ball2.holder === ctrl ? 0.1 : 0) || inp.dashTail > 0;
     inp.idleT = inp.mag < 0.15 ? inp.idleT + dt : 0;
   }
-  var CREW = { A: ["\u660E\u5CF0", "#ffd34d", 0], C: ["\u963F\u7FD4", "#86d8ff", -0.34], D: ["\u96C5\u742A", "#ffabcb", 0.34] };
+  var CREW2 = { A: ["\u660E\u5CF0", "#ffd34d", 0], C: ["\u963F\u7FD4", "#86d8ff", -0.34], D: ["\u96C5\u742A", "#ffabcb", 0.34] };
   var VTXT = {};
   var VVAR = {};
   var PID = {};
@@ -60835,7 +61053,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     return c ? c.c[2] / 1e3 : 0.4 + (VTXT[k] || "").length * 0.165;
   };
   function subtitle(v, t9, sec) {
-    const el = $("sub"), c = CREW[v];
+    const el = $("sub"), c = CREW2[v];
     el.textContent = t9;
     if (c && VO.side.length) {
       const b = document.createElement("b");
@@ -60903,7 +61121,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const c = voFind(v, key), txt = o.txt || VTXT[key] || "", dur = clipDur(v, key);
     hush(v, 0.05);
     let h = null;
-    if (c && SET.voice && !muted && (!MANUAL || params.has("vo"))) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]), o.gain || 1, CREW[v][2]);
+    if (c && SET.voice && !muted && (!MANUAL || params.has("vo"))) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]), o.gain || 1, CREW2[v][2]);
     SP[v] = { key, h, t0: CA.t, end: CA.t + dur, dur };
     if (!CA.duck) {
       CA.duck = 1;
@@ -61910,16 +62128,16 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     return null;
   }
-  function startShot(p, read = shotRead(p)) {
+  function startShot(p, read2 = shotRead(p)) {
     if (!canAct(p) || ball2.holder !== p) return;
     if (p.A.bl.fly) {
-      const drive = !p.post && (!read || read === "spin" || read === "float") && distB(p) < 5.7 && p.vel.dot(toRim(p)) > Math.max(1.6, speedOf(p) * 0.62);
-      const approachVelocity = read === "pull" ? { x: p.vel.x, z: p.vel.z } : null;
-      p.queue = { fn: () => startShot(p, read), read, drive, approachVelocity, t: p.post ? 0.42 : 0.24, age: 0, shot: true };
+      const drive = !p.post && (!read2 || read2 === "spin" || read2 === "float") && distB(p) < 5.7 && p.vel.dot(toRim(p)) > Math.max(1.6, speedOf(p) * 0.62);
+      const approachVelocity = read2 === "pull" ? { x: p.vel.x, z: p.vel.z } : null;
+      p.queue = { fn: () => startShot(p, read2), read: read2, drive, approachVelocity, t: p.post ? 0.42 : 0.24, age: 0, shot: true };
       return;
     }
     const d = distB(p), [nd0, cd] = nearestOpp(p), bx = basketX(p.team), B2 = V32(bx - p.pos.x, 0, -p.pos.z).normalize(), v = speedOf(p), toward = p.vel.x * B2.x + p.vel.z * B2.z;
-    if (read === "fade") return jumpShot(p, true);
+    if (read2 === "fade") return jumpShot(p, true);
     if (stepThrough(p)) return;
     if (p.post && isUser(p) && stickTo(p, B2) > 0.6 && dropStep(p)) return;
     if (p.post) {
@@ -61928,10 +62146,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (Math.abs(lat) > 0.4 && d < 4.4) return hookShot(p, Math.sign(lat));
       return jumpShot(p, true, true);
     }
-    if (read === "pull") return jumpShot(p, false, false, true);
-    if ((read === "two" || read === "tom") && d > 1.35 && toward > 1.6) return layup(p, read);
-    if (read === "spin" && d > 1.55) return layup(p, read);
-    if (read === "float" && d > 2.85) return layup(p, read);
+    if (read2 === "pull") return jumpShot(p, false, false, true);
+    if ((read2 === "two" || read2 === "tom") && d > 1.35 && toward > 1.6) return layup(p, read2);
+    if (read2 === "spin" && d > 1.55) return layup(p, read2);
+    if (read2 === "float" && d > 2.85) return layup(p, read2);
     const wantBack = isUser(p) ? inp.mag > 0.5 && inp.x * B2.x + inp.z * B2.z < -0.5 : cd < 1.2 && v < 1.5 && Math.random() < 0.3;
     if (d < 1.9 && toward < 2 || d < 1.35) return closeShot(p);
     if (d < 5.7 && toward > 1.6 && toward > v * 0.62) return layup(p);
@@ -62026,16 +62244,16 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const available = p.runLift - 0.145 * (1 - smooth(2.4, 4.7, speedOf(p))) - 0.14 * (1 - smooth(0.28, 0.82, p.sta));
     return p.canDunk && RIM_H + 0.155 - p.reach <= available && p.sta > 0.28 && speedOf(p) > 2.6;
   }
-  function layup(p, read = null) {
+  function layup(p, read2 = null) {
     const s = S.attack[p.team], bx = basketX(p.team), rim = V32(bx, RIM_H, 0), d = distB(p), cd = nearestOpp(p)[1], lat = p.pos.z * s, user = isUser(p);
     const rg = rimGuard(p), wideOpen = !rg && cd > 2;
-    const power = read === "two" || read === "tom";
+    const power = read2 === "two" || read2 === "tom";
     const can = hasDunkReach(p) && (user && power || p.role >= 2 || wideOpen && speedOf(p) > 4.15);
     const dunk = p.forceStyle || p.forceDK || can && (user ? inp.sprintHeld : d < 5 && cd > (p.slash ? 0.55 : 0.75) && Math.random() < (wideOpen ? 0.72 : (p.slash ? 0.42 : 0.24) * (rg && rg.role >= 3 ? 0.75 : 1)));
-    if ((dunk || power && can) && (!read || power) && !(p.appr && p.lupick)) return runDunk(p, read);
+    if ((dunk || power && can) && (!read2 || power) && !(p.appr && p.lupick)) return runDunk(p, read2);
     let K2 = p.appr ? p.lupick : null;
     p.reverse = !!(K2 && K2.rev);
-    if (read === "float") {
+    if (read2 === "float") {
       const n = sig(p, "lF") || "lF7", U3 = floatU(p, n, d), mir2 = !!p.lefty;
       K2 = { n, U: U3, mir: mir2, P: layPlan(p, n, mir2, rim, U3, cd) };
     } else if (user && !p.forceLU && inp.mag > 0.5 && Math.abs(p.pos.x) > HX - 4.4 && Math.sign(inp.z) === -Math.sign(p.pos.z) && Math.abs(inp.z) > 0.35 && Math.abs(p.pos.z) > 0.8) {
@@ -62057,7 +62275,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     const { n: name, mir, U: U2, P } = K2;
     p.lupick = K2;
-    if (approach(p, P, () => layup(p, read))) return;
+    if (approach(p, P, () => layup(p, read2))) return;
     p.lupick = null;
     if (P.sc > 1.9) return jumpShot(p, false);
     if (p.reverse) {
@@ -62214,7 +62432,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var DUNKS = { one: ["\u55AE\u624B\u704C\u7C43", 7], two: ["\u96D9\u624B\u66B4\u6263", 7.4], windmill: ["\u98A8\u8ECA\u704C\u7C43", 8.6], "360": ["360 \u8F49\u8EAB\u704C\u7C43", 9], reverse: ["\u80CC\u6263", 8.3] };
   var RIMV = (s) => V32(s * BASKET_X, RIM_H, 0);
   var DCLIP = { one: ["gd1", "gd2"], two: ["gd6"], windmill: ["gd3"], "360": ["gd4"], reverse: ["gd5"] };
-  function runDunk(p, read = null) {
+  function runDunk(p, read2 = null) {
     const requested = p.forceStyle;
     const s = S.attack[p.team], rim = RIMV(s), lat = p.pos.z * s, left = Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0;
     let style = p.forceStyle, K2 = p.appr && p.dkpick && (!style || p.dkpick.style === style) ? p.dkpick : null;
@@ -62231,11 +62449,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       } else L = DCLIP[style || (style = Math.random() < 0.6 ? "one" : "two")].map((n2) => [n2, 0]);
       if (!requested && !p.forceDK && !rimGuard(p) && nearestOpp(p)[1] > 1.7) {
         const B2 = toRim(p), straight = Math.abs(p.vel.x * B2.z - p.vel.z * B2.x) < 1.5;
-        const power = read === "two" || distB(p) < 2.25 || read !== "tom" && (distB(p) < 3.45 || isUser(p) && Math.abs(stickSide(p, B2)) > 0.5);
+        const power = read2 === "two" || distB(p) < 2.25 || read2 !== "tom" && (distB(p) < 3.45 || isUser(p) && Math.abs(stickSide(p, B2)) > 0.5);
         if (power) {
           const two = [sig(p, "dP"), own].find((n2) => n2 && glOf(n2).two);
           L = [[two || "gd6", 0]];
-        } else if (read === "tom" || straight && speedOf(p) > 4.25 && (isUser(p) || Math.random() < 0.55)) {
+        } else if (read2 === "tom" || straight && speedOf(p) > 4.25 && (isUser(p) || Math.random() < 0.55)) {
           L = [[["dD7", "dD42", "dD114", "dD125"].includes(own) ? own : "dD7", 0]];
         }
       }
@@ -62247,7 +62465,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     } else K2.P = dunkPlan(p, K2.n, K2.mir, rim, K2.U);
     const { n, U: U2, mir, P } = K2;
     p.dkpick = K2;
-    if (approach(p, P, () => runDunk(p, read))) return;
+    if (approach(p, P, () => runDunk(p, read2))) return;
     p.dkpick = null;
     if (p.drib) pickUp(p);
     dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, scale: clamp4(P.sc, 0.72, 1.3), rate: U2.rate }, K2.style, P);
@@ -67545,6 +67763,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     q2.x = lerp(q2.x, p.vel.x, w);
     q2.z = lerp(q2.z, p.vel.z, w);
   }
+  function syncSweat(A) {
+    const r = A.an.reaction, skin = A.body.mat.userData.u;
+    skin.uSweat.value = r ? r.feel.wet : 0;
+    skin.uSweatTime.value = r ? r.time + r.phase : 0;
+    if (r) skin.uClothWet.value.fromArray(r.feel.cloth);
+    else skin.uClothWet.value.set(0, 0, 0, 0);
+  }
   function stepActor(p, dt) {
     const A = p.A;
     if (p.cel) celebHands(p);
@@ -67553,7 +67778,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const opposite = 1 - p.team;
       const mark = S.phase === "live" && ball2.holder?.team === opposite && p.onCourt ? teams[opposite][dmapOf(p.team)?.[p.idx] ?? p.idx] : null;
       r.step(p, dt, S.phase, ball2, mark, S.quarter);
-      A.body.mat.userData.u.uSweat.value = r.feel.wet;
+      syncSweat(A);
     }
     A.dunkPose = p.dunk;
     A.unhookAge = p.unhook?.t ?? (p.dunk?.releasedGrip ? Math.min(1, (A.unhookAge ?? 0) + dt) : 1);
@@ -69683,6 +69908,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     b.group.add(m);
     b.m0.geometry = trimBody(b.m0.geometry, s.hide, s.over);
     b.m1.geometry = trimBody(b.m1.geometry, s.hide, s.over);
+    if (b.m3) b.m3.geometry = trimBody(b.m3.geometry, s.hide, s.over);
     p.dressed = m;
     p.fit = s;
     fgAdd(p);
@@ -70372,12 +70598,16 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       f.e = new Float32Array(cap * 24);
       f.kit = new Float32Array(cap * 5);
       f.sweat = new Float32Array(cap);
+      f.sweatTime = new Float32Array(cap);
+      f.clothWet = new Float32Array(4 * cap);
     }
     f.L = L;
     f.dt = t9;
     for (let i2 = 0; i2 < count; i2++) {
       const p = L[i2], body = p.A.body, u = body.mat.userData.u, o = i2 * 5;
       f.sweat[i2] = u.uSweat?.value || 0;
+      f.sweatTime[i2] = u.uSweatTime?.value || 0;
+      u.uClothWet.value.toArray(f.clothWet, 4 * i2);
       u.uSway.value.toArray(f.kit, o);
       f.kit[o + 3] = u.uHem.value.z;
       f.kit[o + 4] = u.uHem.value.w;
@@ -70478,6 +70708,14 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       p.A.body.sk.boneTexture.needsUpdate = true;
       const cloth = p.A.body.mat.userData.u, j = k * 5;
       if (cloth.uSweat && a.sweat) cloth.uSweat.value = lerp(a.sweat[k], b.sweat[k], u);
+      if (cloth.uSweatTime && a.sweatTime) cloth.uSweatTime.value = lerp(a.sweatTime[k], b.sweatTime[k], u);
+      const w = 4 * k;
+      cloth.uClothWet.value.set(
+        lerp(a.clothWet[w], b.clothWet[w], u),
+        lerp(a.clothWet[w + 1], b.clothWet[w + 1], u),
+        lerp(a.clothWet[w + 2], b.clothWet[w + 2], u),
+        lerp(a.clothWet[w + 3], b.clothWet[w + 3], u)
+      );
       cloth.uSway.value.set(lerp(a.kit[j], b.kit[j], u), lerp(a.kit[j + 1], b.kit[j + 1], u), lerp(a.kit[j + 2], b.kit[j + 2], u));
       cloth.uHem.value.z = lerp(a.kit[j + 3], b.kit[j + 3], u);
       cloth.uHem.value.w = lerp(a.kit[j + 4], b.kit[j + 4], u);
@@ -70505,7 +70743,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     BSH.k = BSH.kv = 0;
     BSH.ct = 9;
     for (const p of [...players, ...refs]) if (p.A && p.A.body._keep) {
-      if (p.A.an.reaction) p.A.body.mat.userData.u.uSweat.value = p.A.an.reaction.feel.wet;
+      if (p.A.an.reaction) syncSweat(p.A);
       p.A.body.sk.data.set(p.A.body._keep);
       p.A.body.sk.boneTexture.needsUpdate = true;
     }
@@ -71390,6 +71628,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function soloSetup(p) {
     p.A.an.reaction?.reset();
+    syncSweat(p.A);
     S.goal = null;
     for (const q2 of [...roster[0], ...roster[1]]) {
       q2.hidden = q2 !== p;
@@ -72030,7 +72269,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     for (const squad of roster) for (const p of squad) {
       p.A?.an.reaction?.reset();
       p.blh = p.blq = p.blOn = p.lookQ = p.emo = p.chat = null;
-      if (p.A) p.A.body.mat.userData.u.uSweat.value = 0;
+      if (p.A) syncSweat(p.A);
     }
     endLobBreak();
     exitSolo();
@@ -73325,9 +73564,34 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       console.error(e);
     }
   }
+  var FPS = params.has("fps") && { el: null, t: 0, n: 0, cpu: 0, max: 0, low: 999, gpu: "" };
+  function meter(raw2, cpu) {
+    const m = FPS;
+    if (raw2 > 0.5) return;
+    if (!m.el) {
+      m.el = document.createElement("div");
+      m.el.style.cssText = "position:fixed;left:max(8px,env(safe-area-inset-left));top:8px;z-index:9999;font:12px/1.45 ui-monospace,monospace;color:#fff;background:#000a;padding:5px 8px;border-radius:6px;pointer-events:none;white-space:pre";
+      document.body.append(m.el);
+      const gl = renderer.getContext(), x2 = gl.getExtension("WEBGL_debug_renderer_info");
+      m.gpu = String(gl.getParameter(x2 ? x2.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 44);
+    }
+    m.t += raw2;
+    m.n++;
+    m.cpu += cpu;
+    m.max = Math.max(m.max, raw2 * 1e3);
+    if (m.t < 2) return;
+    const fps = m.n / m.t, c = renderer.domElement;
+    if (S.phase === "live") m.low = Math.min(m.low, fps);
+    m.el.textContent = `${fps.toFixed(0)} \u5F35/\u79D2\u3000\u6BD4\u8CFD\u4E2D\u6700\u4F4E ${m.low > 900 ? "\u2014" : m.low.toFixed(0)}
+\u904B\u7B97 ${(m.cpu / m.n).toFixed(1)} \u6BEB\u79D2\u3000\u6700\u6162\u4E00\u5F35 ${m.max.toFixed(0)}
+\u756B\u9762 ${c.width}\xD7${c.height}\uFF08${Math.round(resK * 100)}%\uFF09\u3000${DYN2.light ? "\u7C21\u5316\u5149\u5F71" : "\u5B8C\u6574\u5149\u5F71"}
+${m.gpu}`;
+    m.t = m.n = m.cpu = m.max = 0;
+  }
   function frame(now2) {
     requestAnimationFrame(frame);
     if (skipRefresh(now2, last)) return;
+    const work = FPS ? performance.now() : 0;
     const raw2 = (now2 - last) / 1e3;
     let dt = Math.min(0.1, raw2);
     last = now2;
@@ -73349,10 +73613,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       hudT = 0.08;
       updateHUD();
     }
+    if (FPS) meter(raw2, performance.now() - work);
   }
   async function boot() {
     const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map((p) => p.model).concat("rf", ...crew.map((p) => p.model).filter((m) => m !== "rf")), rest = [...roster[0].slice(5), ...roster[1].slice(5)].map((p) => p.model).concat("ch3", "ch4", "co1", "co2", "ms").filter((n) => !crew.some((p) => p.model === n));
-    LOAD.total = 1 + first.length + STAGE_FILES.length + HAIR_FILES().length;
+    LOAD.total = 2 + first.length + STAGE_FILES.length + HAIR_FILES().length;
     try {
       const st = {};
       const [mo] = await Promise.all([get("mo.bin"), ...first.map(async (n) => {

@@ -39,8 +39,8 @@ async function get(url, img) {
   if (!r || !r.ok) throw new Error('讀取失敗：' + url);
   const b = img ? await r.blob() : await r.arrayBuffer(); LOAD.done++; progress(); return img ? get.bitmap(b) : b;
 }
-get.bitmap = async b => {
-  if (window.createImageBitmap) try { return await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch (e) { try { return await createImageBitmap(b); } catch (e2) { } }
+get.bitmap = async (b, size) => {   // size：縮成這個邊長再上傳，省顯示卡記憶體
+  if (window.createImageBitmap) try { return await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(size ? { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' } : {}) }); } catch (e) { try { return await createImageBitmap(b); } catch (e2) { } }
   return await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(b); });
 };
 function progress() { const p = Math.min(100, Math.round(LOAD.done / LOAD.total * 100)), el = $('ldbar'); if (el) el.style.width = p + '%'; const t = $('ldtxt'); if (t) t.textContent = `載入中 ${p}%`; }
@@ -3318,6 +3318,15 @@ function swayKit(p, dt) {
   h.w = lerp(h.w, lag((q.r - r)*.006/dt - twist, .014), w);
   q.l = l; q.r = r; q.y = P[1]; q.x = lerp(q.x, p.vel.x, w); q.z = lerp(q.z, p.vel.z, w);
 }
+// Replay writes historical values into the same uniforms. Restore the
+// athlete's own clock together with the wetness when live poses resume.
+function syncSweat(A) {
+  const r=A.an.reaction, skin=A.body.mat.userData.u;
+  skin.uSweat.value=r ? r.feel.wet : 0;
+  skin.uSweatTime.value=r ? r.time+r.phase : 0;
+  if(r)skin.uClothWet.value.fromArray(r.feel.cloth);
+  else skin.uClothWet.value.set(0,0,0,0);
+}
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   const r=A.an.reaction;
   if(r){
@@ -3325,7 +3334,7 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
     const mark=S.phase==='live' && ball.holder?.team===opposite && p.onCourt
       ? teams[opposite][dmapOf(p.team)?.[p.idx]??p.idx] : null;
     r.step(p,dt,S.phase,ball,mark,S.quarter);
-    A.body.mat.userData.u.uSweat.value=r.feel.wet;
+    syncSweat(A);
   }
   // Spot the landing as the player unwinds from a one-handed hang.
   A.dunkPose=p.dunk;
@@ -4089,7 +4098,7 @@ function deskChairs() {
 function dress(p) {
   if (!p.wear) { p.dressed = true; fgAdd(p); return; }   // Meshy 直接生成的西裝：不用另外裁
   const b = p.A.body, s = tailor(CH[p.model], p.wear, b, p.home), m = new THREE.SkinnedMesh(s.geo, s.mat); m.bind(b.sk, new THREE.Matrix4()); m.bindMode = 'detached'; m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e5); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.layers.enable(1); b.group.add(m);
-  b.m0.geometry = trimBody(b.m0.geometry, s.hide, s.over); b.m1.geometry = trimBody(b.m1.geometry, s.hide, s.over); p.dressed = m; p.fit = s; fgAdd(p);
+  b.m0.geometry = trimBody(b.m0.geometry, s.hide, s.over); b.m1.geometry = trimBody(b.m1.geometry, s.hide, s.over); if (b.m3) b.m3.geometry = trimBody(b.m3.geometry, s.hide, s.over); p.dressed = m; p.fit = s; fgAdd(p);
 }
 // 轉播台近景的前景：主播、記錄台人員、耳機
 function fgAdd(p) { for (const m of p.A.body.group.children) m.layers.enable(3); if (!stage.fg.includes(p.A.body.group)) stage.fg.push(p.A.body.group); if (p.set && !stage.fg.includes(p.set)) stage.fg.push(p.set); }
@@ -4278,11 +4287,15 @@ function recordFrame(dt) {
     f.e=new Float32Array(cap*24);
     f.kit=new Float32Array(cap*5);
     f.sweat=new Float32Array(cap);
+    f.sweatTime=new Float32Array(cap);
+    f.clothWet=new Float32Array(4*cap);
   }
   f.L=L;f.dt=t;
   for(let i=0;i<count;i++){
     const p=L[i],body=p.A.body,u=body.mat.userData.u,o=i*5;
     f.sweat[i]=u.uSweat?.value||0;
+    f.sweatTime[i]=u.uSweatTime?.value||0;
+    u.uClothWet.value.toArray(f.clothWet,4*i);
     u.uSway.value.toArray(f.kit,o);
     f.kit[o+3]=u.uHem.value.z;f.kit[o+4]=u.uHem.value.w;
     const E=p.face?.E;
@@ -4314,11 +4327,16 @@ function replayCam(R) {
 function tooClose(p) { if (S.replay && S.replay.who === p) return false; const b = p.A.body, o = tooClose.o || (tooClose.o = [0, 0, 0]), c = camera.position; bonePt(b.sk.data, BN.Head * 16, b.c.jp, BN.Head, o); return Math.hypot(o[0] - c.x, o[1] - c.y, o[2] - c.z) < 1.9; }
 function applyFrame(t) { const R = S.replay, F = R.F; let i = 0; while (i < F.length - 2 && F[i + 1].t <= t) i++; const a = F[i], b = F[i + 1], u = clamp((t - a.t) / Math.max(1e-3, b.t - a.t), 0, 1); a.L.forEach((p, k) => { const D_ = p.A.body.sk.data, o = k * RBN, A = a.m, B = b.m; for (let j = 0; j < RBN; j++) D_[j] = A[o + j] + (B[o + j] - A[o + j]) * u; p.A.body.sk.boneTexture.needsUpdate = true; const cloth = p.A.body.mat.userData.u, j = k*5;
     if(cloth.uSweat && a.sweat)cloth.uSweat.value=lerp(a.sweat[k],b.sweat[k],u);
+    if(cloth.uSweatTime && a.sweatTime)cloth.uSweatTime.value=lerp(a.sweatTime[k],b.sweatTime[k],u);
+    const w=4*k;
+    cloth.uClothWet.value.set(lerp(a.clothWet[w],b.clothWet[w],u),
+      lerp(a.clothWet[w+1],b.clothWet[w+1],u),lerp(a.clothWet[w+2],b.clothWet[w+2],u),
+      lerp(a.clothWet[w+3],b.clothWet[w+3],u));
     cloth.uSway.value.set(lerp(a.kit[j], b.kit[j], u), lerp(a.kit[j+1], b.kit[j+1], u), lerp(a.kit[j+2], b.kit[j+2], u));
     cloth.uHem.value.z = lerp(a.kit[j+3], b.kit[j+3], u); cloth.uHem.value.w = lerp(a.kit[j+4], b.kit[j+4], u);
     const E = p.face && p.face.E; if (E && a.e) for (let q = 0; q < 6; q++) { const o2 = k * 24 + q * 4; E[q].set(lerp(a.e[o2], b.e[o2], u), lerp(a.e[o2 + 1], b.e[o2 + 1], u), lerp(a.e[o2 + 2], b.e[o2 + 2], u), q === 5 ? 1 : lerp(a.e[o2 + 3], b.e[o2 + 3], u)); } }); replayPoint(ball.pos,a.b,b.b,u,b.hit); ballMesh.quaternion.fromArray(a.q).slerp(replaySpin.fromArray(b.q),u); if (a.sq && b.sq) for (let i = 0; i < 9; i++) BSH.d[i] = lerp(a.sq[i], b.sq[i], u); }
 function updateReplay(dt) { const R = S.replay, slow = R.t > R.T - 2.3 && R.t < R.T - 0.4 ? 0.36 : 0.8; R.t += dt * slow; applyFrame(Math.min(R.t, R.T)); if (R.t >= R.T) finishReplay(); }
-function finishReplay() { const R = S.replay; S.replay = null; ball.pos.copy(R.saved); BSH.d.set([1, 1, 1, 0, 0, 0, 0, 0, 0]); BSH.k = BSH.kv = 0; BSH.ct = 9; for (const p of [...players, ...refs]) if (p.A && p.A.body._keep) { if(p.A.an.reaction)p.A.body.mat.userData.u.uSweat.value=p.A.an.reaction.feel.wet; p.A.body.sk.data.set(p.A.body._keep); p.A.body.sk.boneTexture.needsUpdate = true; } S.phase = 'dead'; S.timer = 0.01; S.afterReplay = true; CAM.cut = true; }
+function finishReplay() { const R = S.replay; S.replay = null; ball.pos.copy(R.saved); BSH.d.set([1, 1, 1, 0, 0, 0, 0, 0, 0]); BSH.k = BSH.kv = 0; BSH.ct = 9; for (const p of [...players, ...refs]) if (p.A && p.A.body._keep) { if(p.A.an.reaction)syncSweat(p.A); p.A.body.sk.data.set(p.A.body._keep); p.A.body.sk.boneTexture.needsUpdate = true; } S.phase = 'dead'; S.timer = 0.01; S.afterReplay = true; CAM.cut = true; }
 function skipCinematic() { if (S.phase === 'replay') finishReplay(); else if (S.phase === 'intro') S.introT = 99; }
 
 // ================= 賽前介紹 =================
@@ -4707,6 +4725,7 @@ function buildRacks() {
 }
 function soloSetup(p) {
   p.A.an.reaction?.reset();
+  syncSweat(p.A);
   S.goal = null;
   for (const q of [...roster[0], ...roster[1]]) { q.hidden = q !== p; q.onCourt = q === p; q.walkTo = null; q.action = null; q.post = null; q.oop = null; q.queue = null; if (q.A) { if (q.A.an.act) q.A.an.endAct(); q.A.drop(); q.A.an.pin = null; q.amb = null; q.A.an.hipY = 0; } } for (const s of staff) s.hidden = true;
   p.dunk = p.unhook = p.A.an.pinFn = p.A.hook = p.A.rim = p.A.fix = null;
@@ -4896,7 +4915,7 @@ function newGame() {
   for(const squad of roster)for(const p of squad){
     p.A?.an.reaction?.reset();
     p.blh=p.blq=p.blOn=p.lookQ=p.emo=p.chat=null;
-    if(p.A)p.A.body.mat.userData.u.uSweat.value=0;
+    if(p.A)syncSweat(p.A);
   }
   endLobBreak();
   exitSolo(); S.attack = [1, -1]; S.score = [0, 0]; S.quarter = 1; S.clock = S.qlen; S.shotClock = 24; S.pendingEnd = false; S.pendingFT = null; S.ft = null; S.ib = null; S.replay = null;
@@ -5431,16 +5450,29 @@ function rescue() {
     S.replay = S.ft = S.next = S.pendingFT = S.keepAfterFT = null; S.screen = [null, null]; ball.pass = ball.shot = null; ball.holder = null; startInbound({ team: Math.max(0, S.poss || 0), kind: 'side', x: 0, z: -(HZ + 0.45), keepClock: true });
   } catch (e) { console.error(e); }
 }
+// 網址加 ?fps：左上角顯示這支手機實際跑幾張、每張花多少、畫面縮到多少（只給測試看，平常不出現）
+const FPS = params.has('fps') && { el: null, t: 0, n: 0, cpu: 0, max: 0, low: 999, gpu: '' };
+function meter(raw, cpu) {
+  const m = FPS; if (raw > 0.5) return; if (!m.el) {
+    m.el = document.createElement('div'); m.el.style.cssText = 'position:fixed;left:max(8px,env(safe-area-inset-left));top:8px;z-index:9999;font:12px/1.45 ui-monospace,monospace;color:#fff;background:#000a;padding:5px 8px;border-radius:6px;pointer-events:none;white-space:pre'; document.body.append(m.el);
+    const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); m.gpu = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 44);
+  }
+  m.t += raw; m.n++; m.cpu += cpu; m.max = Math.max(m.max, raw * 1000); if (m.t < 2) return;
+  const fps = m.n / m.t, c = renderer.domElement; if (S.phase === 'live') m.low = Math.min(m.low, fps);
+  m.el.textContent = `${fps.toFixed(0)} 張/秒　比賽中最低 ${m.low > 900 ? '—' : m.low.toFixed(0)}\n運算 ${(m.cpu / m.n).toFixed(1)} 毫秒　最慢一張 ${m.max.toFixed(0)}\n畫面 ${c.width}×${c.height}（${Math.round(resK * 100)}%）　${DYN.light ? '簡化光影' : '完整光影'}\n${m.gpu}`;
+  m.t = m.n = m.cpu = m.max = 0;
+}
 function frame(now) {
-  requestAnimationFrame(frame); if (skipRefresh(now, last)) return; const raw = (now - last) / 1000; let dt = Math.min(0.1, raw);   // 張數掉到 10 張以上都照真實時間走（細分成小步算），不會變成慢動作
+  requestAnimationFrame(frame); if (skipRefresh(now, last)) return; const work = FPS ? performance.now() : 0; const raw = (now - last) / 1000; let dt = Math.min(0.1, raw);   // 張數掉到 10 張以上都照真實時間走（細分成小步算），不會變成慢動作
   last = now; dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (!MANUAL) dt = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
   if (!MANUAL) { if (dt > 0) for (let i = 0; i < steps; i++) safe(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
+  if (FPS) meter(raw, performance.now() - work);
 }
 
 // ================= 啟動：先載先發十人與場館，其餘在背景載入 =================
 async function boot() {
   const first = [...roster[0].slice(0, 5), ...roster[1].slice(0, 5)].map(p => p.model).concat('rf', ...crew.map(p => p.model).filter(m => m !== 'rf')), rest = [...roster[0].slice(5), ...roster[1].slice(5)].map(p => p.model).concat('ch3', 'ch4', 'co1', 'co2', 'ms').filter(n => !crew.some(p => p.model === n)); // 三位主播先載：一開場就要坐在位子上
-  LOAD.total = 1 + first.length + STAGE_FILES.length + HAIR_FILES().length;
+  LOAD.total = 2 + first.length + STAGE_FILES.length + HAIR_FILES().length;
   try {
     const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(async n => { CH[n] = await loadChar('', n, get); }), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); }), ...HAIR_FILES().map(async n => { HAIRF[n] = JSON.parse(new TextDecoder().decode(new Uint8Array(await get('hair_' + n + '.json')))); })]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of [...roster[0], ...roster[1]]) if (CH[p.model]) { attach(p); if (!p.onCourt) p.chair = -1; } for (const r of staff) if (CH[r.model]) attachStaff(r); for (let i = 0; i < 4; i++) for (const p of crew) updateCaster(p, 1 / 30); const env = stage.env; scene.environment = env;

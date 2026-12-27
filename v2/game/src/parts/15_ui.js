@@ -60,7 +60,7 @@ function newGame() {
   for(const squad of roster)for(const p of squad){
     p.A?.an.reaction?.reset();
     p.blh=p.blq=p.blOn=p.lookQ=p.emo=p.chat=null;
-    if(p.A)p.A.body.mat.userData.u.uSweat.value=0;
+    if(p.A)syncSweat(p.A);
   }
   endLobBreak();
   exitSolo(); S.attack = [1, -1]; S.score = [0, 0]; S.quarter = 1; S.clock = S.qlen; S.shotClock = 24; S.pendingEnd = false; S.pendingFT = null; S.ft = null; S.ib = null; S.replay = null;

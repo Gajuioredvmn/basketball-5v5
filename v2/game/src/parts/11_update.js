@@ -36,6 +36,15 @@ function swayKit(p, dt) {
   h.w = lerp(h.w, lag((q.r - r)*.006/dt - twist, .014), w);
   q.l = l; q.r = r; q.y = P[1]; q.x = lerp(q.x, p.vel.x, w); q.z = lerp(q.z, p.vel.z, w);
 }
+// Replay writes historical values into the same uniforms. Restore the
+// athlete's own clock together with the wetness when live poses resume.
+function syncSweat(A) {
+  const r=A.an.reaction, skin=A.body.mat.userData.u;
+  skin.uSweat.value=r ? r.feel.wet : 0;
+  skin.uSweatTime.value=r ? r.time+r.phase : 0;
+  if(r)skin.uClothWet.value.fromArray(r.feel.cloth);
+  else skin.uClothWet.value.set(0,0,0,0);
+}
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   const r=A.an.reaction;
   if(r){
@@ -43,7 +52,7 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
     const mark=S.phase==='live' && ball.holder?.team===opposite && p.onCourt
       ? teams[opposite][dmapOf(p.team)?.[p.idx]??p.idx] : null;
     r.step(p,dt,S.phase,ball,mark,S.quarter);
-    A.body.mat.userData.u.uSweat.value=r.feel.wet;
+    syncSweat(A);
   }
   // Spot the landing as the player unwinds from a one-handed hang.
   A.dunkPose=p.dunk;

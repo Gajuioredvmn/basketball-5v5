@@ -78,6 +78,8 @@ export class PlayerReaction {
     }
     this.fresh=an.fresh;
     if(!(dt>0))return;
+    // A distant substitute can be stepped once every six frames.
+    const elapsed=Math.min(dt,.25);
     dt=Math.min(dt,.1);
     this.time+=dt;
     const act=p.action;
@@ -101,7 +103,7 @@ export class PlayerReaction {
     this.release*=Math.exp(-dt*4.8);
     this.load+=(clamp(this.effort+.72*(1-(p.sta??1)))-this.load)*soft;
     const feel=this.feel;
-    feel.tick(p,this,dt,phase,quarter);
+    feel.tick(p,this,dt,phase,quarter,elapsed);
     this.breath+=dt*(6.283/this.period+2.32*this.load+1.07*feel.wear);
     this.inhale=Math.sin(this.breath);
     this.airflow=Math.max(0,-Math.cos(this.breath))*(1-this.press);
