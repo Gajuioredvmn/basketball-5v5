@@ -325,6 +325,20 @@ export function charMaterial(c, o = {}) {
       #endif
       ` + (fu ? 'vJaw = faceMove(REST_POS); transformed += (vJaw - REST_POS) * uHeadScale;' : ''));
     if (c.build?.parts) s.vertexShader = s.vertexShader.replace('step(.4, aCl.x)', '1.');
+    // The body under a jersey is a real surface, and in a hard twist the skin of
+    // the belly or the shoulder can come a few millimetres through the cloth.
+    // Sort the trunk 24 mm further from the camera than it is: its own garment
+    // then always wins, and nothing moves on screen. The arms keep their depth.
+    s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      #if defined(ATELIER) && !defined(PLAYER_DEPTH)
+        if(aCl.x<.65){
+          vec4 trunk=vec4(lessThan(skinIndex,vec4(3.5)))+
+            vec4(lessThan(abs(skinIndex-6.),vec4(.5)))+vec4(lessThan(abs(skinIndex-10.),vec4(.5)));
+          float under=.024*smoothstep(.08,.40,dot(trunk,skinWeight));
+          vec4 back=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-under,1.);
+          gl_Position.z=back.z/back.w*gl_Position.w;
+        }
+      #endif`);
     // 掌心和指腹最後幾毫米的形變在蒙皮後處理。只推近球面的手部，並限制最大位移。
     s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
       #ifdef ATELIER

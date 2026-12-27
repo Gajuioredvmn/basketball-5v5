@@ -105,6 +105,8 @@ node test/motion_search.mjs
 - 找慢格用 `python test/tick_spikes.py`：同一場完全相同的比賽重複跑幾次，每格取最快的一次，每次都慢的才是遊戲的問題。`frame_spikes.py` 只跑一次，會混進測試機自己的停頓（同一版有時 2 格、有時 100 多格超過 12 毫秒），適合看趨勢；它的 `--strict` 在共用的雲端機器上不可能穩定通過，不當成發布條件。
 - 只為了加速、不該改到動作的修改，用 `python test/same_play.py 舊版資料夾 新版資料夾` 逐格比對每個關節和球，要完全相同。
 - 不要在一格裡讓十個人都跑很多步。換節、暫停回來直接站好的 `settle` 原本一格 33～57 毫秒，現在只算骨架、只找兩次片段，約 20 毫秒。
+- 比賽中只算輕量模型用到的布料點（`cloth.few`）。換成精細模型之前，整件球衣要先算過一次（`b.dense`），不然沒算到的點停在舊位置，下襬會像被撕破一兩格。改模型分級或布料排程後跑 `python test/fabric_lod.py`。
+- 軀幹和肩膀的皮膚在深度上往後排 2.4 公分（`chars.js` 的 `under`），自己的球衣永遠蓋得住，只改前後順序、不改位置。手臂不往後排，手才會在球衣前面。改身體、球衣或肩膀動作後跑 `python test/strap_poke.py 8 11 14`。
 - 特寫時球衣算太慢，整件衣服一起晚幾格更新（`clothRest`）；不可以只停縫合修正、讓布料照動，皮膚會透出來。改動後跑 `python test/skin_poke.py 3`（當成慢 3 倍的手機）。
 - 比賽鏡頭裡不可以再打開縫合檢查（`resolveSeams`）或完整布料；要更細緻請加在特寫、重播和動作室。
 - 手機解析度最高 2 倍，跑不動時自動降（`display.js` 的 `nextScale`，最低 0.6，會先試著降再判斷是不是省電模式鎖 30 張）；倒影在手機上是一半大小。
@@ -209,6 +211,8 @@ python test/refgap.py 240 3
 python test/perf.py
 python test/skin_poke.py 3
 python test/tick_spikes.py
+python test/fabric_lod.py
+python test/strap_poke.py
 node test/shot_flight.mjs
 node test/net_motion.mjs
 node test/cuff_clearance.mjs

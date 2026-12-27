@@ -18,6 +18,21 @@ const kfm = (k, u, m0) => { const n = k.length; let i = 0; while (i < n - 2 && u
 const _hq = new Float32Array(16), hx_ = (o, i, a) => qaxis(o, i, 1, 0, 0, a * D2R);
 // 局部旋轉＝左右轉 y、前後傾 x、側傾 z（度）
 function hrot(L, b, x, y = 0, z = 0) { qaxis(_hq, 0, 0, 1, 0, y * D2R); hx_(_hq, 4, x); qmul(_hq, 8, _hq, 0, _hq, 4); qaxis(_hq, 4, 0, 0, 1, z * D2R); qmul(L, b * 4, _hq, 8, _hq, 4); }
+// 載入時先跑幾次「手抓到籃框」的計算。瀏覽器第一次執行那幾段程式要現場編譯，不先跑的話，整場第一次灌籃扣下去的
+// 那一格會多花十幾毫秒，手機在最關鍵的瞬間頓一下。用一個不進場景的替身，不碰任何球員的狀態。
+function warmRim() {
+  const p = [...roster[0], ...roster[1]].find(p => p.A && CH[p.model]); if (!p) return;
+  try {
+    const c = CH[p.model], A = new Actor(db, c, charMaterial(c, { pri: 0xffffff, trim: 0xffffff }), sets, 0), P = A.body.P, x = BASKET_X;
+    A.an.place(x - 0.6, 0, Math.PI / 2); A.setMode('free'); A.update(1 / 60); const from = Float32Array.from(P);
+    for (let n = 0; n < 16; n++) {
+      for (let i = 0; i < P.length; i++) P[i] = from[i] + (i % 3 === 1 ? 1.2 : 0);
+      const held = n % 2 === 0, d = { rim: { x, z: 0 }, dir: { x: 1, z: 0 }, two: n % 4 > 1, hand: 1, t: held ? 0 : 0.02, T: 0.5, tilt: 0, grip: true, gripBall: { x: x - 0.2, y: RIM_H + 0.1, z: 0 }, g: held ? null : [-1, 0] };
+      Object.assign(A.bl, { on: held, x: x - 0.25, y: RIM_H + 0.12, z: 0 }); A.fixU = 0.9; A.rim = d; for (const l of A.last) l[6] = 1; A.finishAtRim(d, null);
+    }
+    window.__warm = 1;
+  } catch (e) { console.warn('warmRim', e); }
+}
 function startHang(p) {
   const A = p.A, an = A.an, d = p.dunk; if (!d || !an.act) return; const P = A.body.P, rim = d.rim, s = Math.sign(rim.x), vx = p.vel.x, vz = p.vel.z, sp = hyp(vx, vz); let gx = P[0] - rim.x, gz = P[2]; const gl = hyp(gx, gz); if (gl < 0.18) { gx = d.dir.x; gz = d.dir.z; } else { gx /= gl; gz /= gl; } if (gx * s > 0.12) { gx = 0.12 * s; gz = Math.sign(gz || 1) * Math.sqrt(1 - 0.0144); }
   if (d.grip) {
