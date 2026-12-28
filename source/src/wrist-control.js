@@ -1,6 +1,6 @@
 // Shared guard for each player's left and right wrist. Test contact
 // independently of the clip: a dunk continues well after the rim is clear.
-import {smooth,lerp,qrot,qbetween,qmul,qnlerp,qexp} from './skel.js';
+import {smooth,lerp,qinvmul,qnorm,qrot,qbetween,qmul,qnlerp,qexp} from './skel.js';
 import {limitWrist} from './shape.js';
 import {followPalm} from './arm-motion.js';
 
@@ -16,9 +16,55 @@ export function releaseWeight(a,h){
 }
 
 
+// Measure swing in the palm's axes, including after pronation. The hand
+// trails changes in forearm direction, not changes in world position. No
+// inertia from pure roll, a cut to a new pose or an interrupted grip.
+function carryPalm(a,h,dt,continuous){
+  const D=a.body.D,j=h?52:36,sg=h?-1:1;
+  // Previous forearm quaternion, two loads, live flag and displayed angles.
+  const u=(a.palmCarry ??= [new Float32Array(9),new Float32Array(9)])[h];
+  qinvmul(T,0,D,j,D,j-4);
+  qrot(T,4,T,0,sg,0,0);
+  const x=T[4],y=T[5],z=T[6];
+  let bend=0,side=0;
+  if(continuous){
+    qinvmul(T,0,D,j,u,0);
+    qrot(T,7,T,0,sg,0,0);
+    const w=1-Math.exp(-dt*26);
+    // Resolve the two independent tangent directions. A quick change
+    // of direction loads the heel of the palm before it recoils.
+    bend=lerp(u[4],.033*sg*(y*T[7]-x*T[8])/dt,w);
+    side=lerp(u[5],.022*(z-T[9])/dt,w);
+  }
+  for(let i=0;i<4;i++)u[i]=D[j-4+i];
+  u[4]=bend;u[5]=side;u[6]=1;
+  // Approach the stop progressively. Hard clamping here used to hold
+  // the same wrist angle through an entire change of stride.
+  const f=Math.atan2(y,sg*x)+bend,v=Math.asin(Math.max(-1,Math.min(1,z)))+side;
+  const range=f<0?.42:.45;
+  let flex=range*Math.tanh(f/range),dev=.20*Math.tanh(v/.20);
+  if(continuous){
+    // A quick plant or a reversal of the palm normal can otherwise add
+    // the whole change in load to a single frame. Limit only wrist swing
+    // in its two local axes. Arm travel and forearm roll still pass through.
+    const df=flex-u[7],dv=dev-u[8],w=1-Math.exp(-65*dt),rate=w/(5.25*dt);
+    const step=w/Math.sqrt(1+(df*df+dv*dv)*rate*rate);
+    flex=u[7]+step*df;
+    dev=u[8]+step*dv;
+  }
+  u[7]=flex;u[8]=dev;
+  const c=Math.cos(dev);
+  qbetween(T,0,sg*c*Math.cos(flex),c*Math.sin(flex),Math.sin(dev),x,y,z);
+  qmul(D,j,D,j,T,0);
+  qnorm(D,j);
+  return true;
+}
+
 // Keep the fingers and wrist trailing the forearm, including through
 // the transition from follow-through or a contested shot to a celebration.
 export function softenWrist(a,h,history,dt,reset){
+  const live=a.palmCarry?.[h][6];
+  if(live)a.palmCarry[h][6]=0;
   if(a.last[h][6]>.1 || a.hook?.[h] || a.receiveT || a.fold || a.seat)return false;
   const off=a.looseArm===h,landing=releaseWeight(a,h);
   const d=a.dunkPose;
@@ -38,7 +84,9 @@ export function softenWrist(a,h,history,dt,reset){
   // it. Keep active throws, catches, dribbles and posed signs intact.
   if(!amount){
     if(an.act || a.rw[h]>.1 || an.ov?.gs || a.fp?.[h])return false;
-    return !!limitWrist(a.body.D,h,.42,.45,.20);
+    if(a.passFinish || an.over || a.hands?.[h] && a.hands[h]!=='relax' || !(dt>0))
+      return !!limitWrist(a.body.D,h,.42,.45,.20);
+    return carryPalm(a,h,dt,live && !reset);
   }
   const D=a.body.D,j=(h?13:9)*4,sg=h?-1:1;
   // Retain forearm pronation from the clip. Swing the long axis of the

@@ -1,3 +1,18 @@
+// Art direction per athlete, in the order of the home/away depth charts.
+// Resting deltoid, biceps, triceps, then recruitment when lifting/curling.
+// Lean handlers and shooters, quick tension for explosive wings, more
+// resting volume (especially behind the arm) for post and rim players.
+export const ARM_BUILD = {
+  p1:[.26,.27,.20,.49], p3:[.32,.21,.27,.35], p5:[.69,.66,.52,.97],
+  p7:[.93,.78,.90,.76], c1:[.97,.74,.98,.45], q1:[.25,.20,.23,.61],
+  q3:[.76,.62,.81,.53], q5:[.64,.54,.60,.80], q7:[.51,.45,.57,.43],
+  k1:[.88,.85,.93,.67],
+  p2:[.29,.31,.21,.65], p4:[.81,.69,.79,.57], p6:[.73,.72,.58,.99],
+  p8:[.55,.43,.53,.41], c2:[.95,.87,.96,.85], q2:[.22,.24,.17,.53],
+  q4:[.36,.23,.29,.38], q6:[.60,.58,.55,.82], q8:[.83,.73,.77,.71],
+  k2:[.99,.80,.94,.48],
+};
+
 // In the athlete's bind space, metres at 2.14 m. Interpolate a volume
 // instead of projecting a repeating pattern onto both sides of the arm.
 // The scales are filtered by the rest-space pixel footprint at the caller.
@@ -18,7 +33,7 @@ float skinVariation(vec3 q){
 // of the elbow. Signed heights only change the lighting, not the rig,
 // cloth contact, silhouettes or the grip on the ball.
 float armPlanes(vec3 p,float flex,float lift,out float valley){
-  vec3 e=p-vec3(.356,1.414,-.067);
+  vec3 e=p-vec3(uJoints.x,1.414,uJoints.y);
   float along=dot(e,vec3(.35,-.935,-.05));
   float outwards=dot(e.xy,vec2(.936,.35));
   float front=smoothstep(-.023,.045,e.z+.05*along);
@@ -34,7 +49,13 @@ float armPlanes(vec3 p,float flex,float lift,out float valley){
   float ridge=belly*exp(-1030.*radial*radial)*(.55+.45*front);
   float line=belly*exp(-3020.*(radial+.035)*(radial+.035))*front;
   float back=exp(-720.*along*along)*(1.-front);
-  valley=groove+.72*line;
-  return .0036*shoulder*(.72+.28*lift)+.0032*ridge+.0019*back-
-    (.0016+.0011*flex)*valley;
+  // The lateral head of the triceps runs behind the deltoid and
+  // flattens as the elbow flexes. The forearm crest wraps underneath.
+  float tr=outwards-.040-.15*(along+.175);
+  float longHead=exp(-1410.*tr*tr-109.*(along+.16)*(along+.16))*(1.-front);
+  float wrap=radial+.012+.13*fore;
+  float extensor=belly*exp(-1010.*wrap*wrap)*(1.-front);
+  valley=groove*(1.+.27*uArmBuild.y)+.83*line+.24*longHead;
+  return .0038*shoulder*(.72+.28*lift)+.0042*ridge+.0026*back+
+    (.0043+.0011*uArmBuild.z-.0015*flex)*longHead+.0031*extensor-(.0021+.0012*flex)*valley;
 }`;

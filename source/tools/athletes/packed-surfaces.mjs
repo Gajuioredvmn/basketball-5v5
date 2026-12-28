@@ -1,3 +1,4 @@
+import {fitCalves} from '../../src/calf-fit.js';
 import {fitNeck} from '../../src/neck.js';
 // Recreate the exact on-court inputs for a seam audit. Meshopt can cycle
 // the three indices of a face, which changes cloth edge iteration order.
@@ -35,6 +36,7 @@ export async function courtRig(id,clips){
   fitNeck(m,attrs);
   const replaceHands=fitHands(m,attrs);
   if(replaceHands)index=replaceHands(index);
+  if(m.atelier&&m.parts)fitCalves(m,attrs,index);
   if(!clips)return {attrs,index,rig:m,lowDetail(){
     const low=new Uint32Array(m.t1);
     decoder.decodeIndexBuffer(new Uint8Array(low.buffer),m.t1,4,section('i1'));

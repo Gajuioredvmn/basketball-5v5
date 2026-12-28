@@ -1279,7 +1279,7 @@ function sendStroke(p,stroke){
   throwPass(p);
   const v=ball.vel;
   stroke.angle=Math.atan2(v.x,v.z);
-  stroke.release(p.A);
+  stroke.release(p.A,v);
   p.A.path=null;
 }
 function throwPass(p) {
@@ -1750,7 +1750,29 @@ function updateFT(dt) {
 // 罰球習慣：[拍球幾秒, 小動作（frA 深呼吸、frB 拋一下、frC 比劃、frD 左右轉）, 停多久]
 const FTR = { 3: [1.0, 'frB', 0.2], 11: [1.6, 'frA', 0.25], 7: [0.6, 'frC', 0.3], 23: [0, 'frA', 0.2], 34: [1.0, null, 0.6], 0: [0.6, 'frB', 0.15], 8: [1.6, null, 0.35], 15: [1.0, 'frD', 0.25], 20: [0, 'frC', 0.3], 42: [2.1, 'frA', 0.2], 101: [0.6, 'frD', 0.15], 105: [1.6, 'frC', 0.25], 109: [1.0, 'frB', 0.3], 121: [0, 'frB', 0.4], 133: [1.6, 'frA', 0.35], 102: [2.1, 'frD', 0.15], 110: [1.0, 'frA', 0.2], 114: [0.6, 'frB', 0.3], 125: [1.6, 'frD', 0.3], 150: [0, 'frA', 0.6] };
 const FTS = [['ss1', -15, 8], ['ss2', -21, 8], ['ss3', -27, 16], ['ss4', -27, 8]];
-function ftShoot(sh) { if (sh.A.bl.fly) return; if (sh.A.an.ov) sh.A.an.ov = null; if (sh.drib) pickUp(sh); const own = sig(sh, 'h'), J = own && jsOf(own), [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4], mir = !!(own && sh.lefty), yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R; sh.shotKind = 'ft'; sh.released = false; const A = act(sh, 'ftshoot', clip, { freeThrow:true, mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1, on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); }, end: () => { sh.sh = null; } }); { const rT = secTo(A, 'rel'); sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 }; } if (isUser(sh)) setZone(sh.sh); }
+function ftShoot(sh) {
+  if (sh.A.bl.fly) return;
+  if (sh.drib) pickUp(sh);
+  const own = sig(sh, 'h'), J = own && jsOf(own);
+  const [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4];
+  const mir = !!sh.lefty, yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R;
+  sh.shotKind = 'ft';
+  sh.released = false;
+  // act() absorbs the current ritual into the incoming pose. Clearing
+  // the overlay first would snap the arms back to the plain hold.
+  const A = act(sh, 'ftshoot', clip, {
+    freeThrow: true, gripYaw: az * (mir ? -1 : 1) * D2R, mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1,
+    on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); },
+    end: () => { sh.sh = null; }
+  });
+  // Both forefeet stay planted in the recorded shots. The generic
+  // jump markers would add a second rise and a landing impact. Keep
+  // the original knee drive, heel lift, release and meter clock.
+  A.ev = { load: A.ev.load, rel: A.ev.rel };
+  const rT = secTo(A, 'rel');
+  sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 };
+  if (isUser(sh)) setZone(sh.sh);
+}
 function releaseFT(sh) {
   const ft = S.ft; sh.released = true; followThrough(sh); if (!ft) return; let prob = 0.77 * sh.ft * (0.92 + 0.08 * sh.sta); const q = sh.sh;
   const mark=isUser(sh) && q?releaseReading(q):null;
@@ -1927,7 +1949,18 @@ function shootFlight(from,s,kind,make,mark,reverse=false){
 // 出手後手舉著看球：手臂照片段裡「舉著、慢慢放鬆一點」的那一段播（不是完全定格），球碰到籃框或時間到就放下
 function followThrough(p) { const A = p.A.an.act; if (!A || A.ev.rel == null) return; const f = A.ev.rel - A.c.s + 4, j = A.c.j, max = Math.min(j?.fh||1.25, .56+.095*Math.sin(p.A.an.handSeed||0)), to = Math.max(f + 2.4, Math.min(j && j.ft != null ? j.ft : f + 2.4, A.c.e - A.c.s - 2)); p.follow = { clip: A.name, mir: A.mir, at: A.ev.rel + 4, f, to, rate: clamp((to - f) / (30 * max), 0.05, 0.6), t: 0, O: null, max }; }
 function updateFollow(p, dt) {
-  const F = p.follow, an = p.A.an; if (!F.O) { if (an.act && an.f < F.at) return; if (an.ov || (p.action && !['shoot', 'ftshoot'].includes(p.action))) { p.follow = null; return; } F.O = an.overlay(F.clip, { from: F.f, to: F.to, rate: F.rate, mir: F.mir, arms: true, inT: 0.1, outT: 0.23 }); return; }
+  const F = p.follow, an = p.A.an;
+  if (!F.O) {
+    if (an.act && an.f < F.at) return;
+    if (an.ov || (p.action && !['shoot', 'ftshoot'].includes(p.action))) { p.follow = null; return; }
+    // Only the shooting arm holds its finish at the line. The guide
+    // arm falls away on the original clip's clock from shoulder to hand.
+    const skip = an.act?.freeThrow ? (F.mir
+      ? [BN.RShoulder, BN.RArm, BN.RForeArm, BN.RHand]
+      : [BN.LShoulder, BN.LArm, BN.LForeArm, BN.LHand]) : undefined;
+    F.O = an.overlay(F.clip, { from: F.f, to: F.to, rate: F.rate, mir: F.mir, arms: true, skip, inT: 0.1, outT: 0.23 });
+    return;
+  }
   F.t += dt; if (an.ov !== F.O) { p.follow = null; return; } if ((ball.state !== 'shot' && F.t > Math.min(0.3, F.max)) || (ball.missed && F.t > 0.45) || F.t > F.max || speedOf(p) > 1.4 || hyp(an.goal.vx, an.goal.vz) > 1.8 || (p.action && !['shoot', 'ftshoot'].includes(p.action))) { F.O.out = true; p.follow = null; }   // 一開始跑（搶籃板、回防）手就放下，不會舉著手邊走
 }
 function releaseShot(p) {

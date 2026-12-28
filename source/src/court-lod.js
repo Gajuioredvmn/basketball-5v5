@@ -33,7 +33,7 @@ const hash = (index, n) => { let h = 2166136261 ^ n; for (let i = 0; i < index.l
 // Players: [court, far]. Crew, whose half model is small already: [far].
 export async function courtLevels(name, index, at, crew, get) {
   // Bump the player recipe when the cut changes but the studio mesh does not.
-  const h = (hash(index, at.position.count) ^ (crew ? 0 : 2)) >>> 0, made = globalThis.__court;
+  const h = (hash(index, at.position.count) ^ (crew ? 0 : 3)) >>> 0, made = globalThis.__court;
   const f = made ? null : await (file ||= read(get)), e = f?.dir[name];
   if (e && e.h === h) return e.at.map(([from, size, count]) => {
     const u = new Uint8Array(count * 4); MD.decodeIndexBuffer(u, count, 4, f.data.subarray(from, from + size)); return new Uint32Array(u.buffer);
@@ -104,6 +104,7 @@ function refineLimbs(index, court, at, attributes, weights) {
   // The outside of the elbow rounds off as the joint closes. Give
   // changes of normal within the actual two-bone blend more weight
   // than equally small changes on a straight segment of the forearm.
+  const blend = new Float32Array(n);
   const W = at.skinWeight.array, P = at.position.array;
   for (let i = 0; i < n; i++) {
     if (part(i) !== 0) continue;
@@ -119,6 +120,7 @@ function refineLimbs(index, court, at, attributes, weights) {
       if (bone === 8 || bone === 9 || bone === 12 || bone === 13 || bone === 22 || bone === 23)
         forearm += W[4*i+j]/255;
     }
+    blend[i] = forearm;
     const extensor = (1-Math.abs(2*forearm-1))*Math.max(0,-attributes[8*i+2]);
     // Spend less of the normal budget on the chest under the shirt.
     const weight = .4 + .8*(C[4*i+3]/255) + 1.9*mix + .95*extensor;
@@ -166,6 +168,7 @@ function refineLimbs(index, court, at, attributes, weights) {
       attributes, 8, w, k === 0 ? locks : null, Math.min(shells[k].length, 3 * budget[k]), .05,
       ['ErrorAbsolute', 'Sparse', 'RegularizeLight']);
     if (cursor + cut.length > out.length) return court;
+    if (k === 0) roundArms(cut, shells[k], at, blend);
     out.set(cut, cursor);
     cursor += cut.length;
   }
@@ -229,4 +232,71 @@ function legStrips(shell, P, n, sock, sides) {
     }
   }
   return out;
+}
+
+// A long diagonal up a curved forearm looks straight in the bind pose
+// but cuts across the muscle after the arm twists. Shift whole triangle
+// fans one studio edge at a time. Keep the existing topology, weights
+// and triangle count. The game loads the result from court.bin.
+function roundArms(cut, source, at, forearm) {
+  const P = at.position.array, N = at.normal.array, C = at.aCl.array;
+  const arm = i => C[4*i] === 64 && !C[4*i+1] && C[4*i+3] > 128;
+  const corner = (i, n) => i-i%3+(i+n)%3;
+  // Record every corner referring to the same vertex. Do not move
+  // boundary vertices at the wrist, UV seams, or nonmanifold junctions.
+  function incidence(index) {
+    const around = new Map();
+    for (let j = 0; j < index.length; j++) {
+      const i = index[j];
+      if (!arm(i)) continue;
+      if (!around.has(i)) around.set(i, []);
+      around.get(i).push(j);
+    }
+    for (const [i, fan] of around) {
+      const ring = new Set();
+      for (const j of fan) ring.add(index[corner(j,1)]);
+      if (ring.size !== fan.length || fan.some(j => !ring.delete(index[corner(j,2)])))
+        around.delete(i);
+    }
+    return around;
+  }
+  const full = incidence(source), fans = incidence(cut), used = new Set(cut);
+  const cost = (i, fan) => {
+    let sum = 0;
+    for (const p of fan) {
+      const a = cut[corner(p,1)], b = cut[corner(p,2)];
+      const x = P[3*a]-P[3*i], y = P[3*a+1]-P[3*i+1], z = P[3*a+2]-P[3*i+2];
+      const u = P[3*b]-P[3*i], v = P[3*b+1]-P[3*i+1], t = P[3*b+2]-P[3*i+2];
+      const nx = N[4*i], ny = N[4*i+1], nz = N[4*i+2];
+      const ax = y*t-z*v, ay = z*u-x*t, az = x*v-y*u;
+      if (ax*nx+ay*ny+az*nz < .003 ||
+          ax*N[4*a]+ay*N[4*a+1]+az*N[4*a+2] < .003 ||
+          ax*N[4*b]+ay*N[4*b+1]+az*N[4*b+2] < .003) return Infinity;
+      // Approximate the arc lost to each chord from the endpoint
+      // normals. Prefer smaller triangles where elbow weights differ.
+      const dx = (nx-N[4*a])/127, dy = (ny-N[4*a+1])/127, dz = (nz-N[4*a+2])/127;
+      const chord = 16*(x*dx+y*dy+z*dz), angle = dx*dx+dy*dy+dz*dz;
+      const length2 = 100*(x*x+y*y+z*z), bend = forearm[i]-forearm[a];
+      sum += chord*chord + .1*(angle*angle + length2*length2) + 3*bend*bend*length2;
+      if (length2 > 1) sum += 20*length2;
+    }
+    return sum;
+  };
+  for (let pass = 0; pass < 4; pass++) {
+    for (const fan of fans.values()) {
+      const i = cut[fan[0]];
+      if (!full.has(i)) continue;
+      let score = cost(i,fan), best = i;
+      for (const j of full.get(i)) {
+        const a = source[corner(j,1)];
+        if (!full.has(a) || used.has(a)) continue;
+        const value = cost(a,fan);
+        if (value < score) { best = a; score = value; }
+      }
+      if (best === i) continue;
+      for (const j of fan) cut[j] = best;
+      used.delete(i);
+      used.add(best);
+    }
+  }
 }

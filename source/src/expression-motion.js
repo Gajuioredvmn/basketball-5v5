@@ -287,6 +287,21 @@ export function shapeHand(actor,h,dt){
     const outer=smooth(.38,1,Math.sin(t*2.11+seed));
     pose[6]+=.061*outer;pose[7]+=.137*outer;
     pose[10]+=.079*outer;pose[11]+=.174*outer;
+    // The thumb can oppose while the index stays extended. Pick up
+    // the previous wrist load, then let the outer pair settle first.
+    const carry=actor.palmCarry?.[h];
+    if(carry?.[6] && !actor.bl.on && !actor.reach[h] && !actor.receiveT && !actor.fr_ &&
+       !actor.fold && !actor.seat && !actor.rim && !actor.fix &&
+       !actor.passFinish && !an.act && !an.ov?.gs && !explicit && !released && actor.looseArm!==h){
+      const fold=Math.tanh(3.6*carry[4]),edge=Math.tanh(5*carry[5]);
+      pose[1]+=.18*edge;
+      pose[3]+=.10*edge;
+      pose[6]-=.092*fold;
+      pose[7]-=.155*fold;
+      pose[10]-=.115*fold;
+      pose[11]-=.18*fold;
+      pose[12]+=.016*fold;
+    }
     const r=an.reaction,a=r?.stance;
     if(a?.active && !actor.bl.on && !actor.reach[h] && !actor.receiveT &&
       !actor.fold && actor.looseArm!==h && !explicit && !released){

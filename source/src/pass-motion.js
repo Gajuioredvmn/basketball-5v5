@@ -126,25 +126,58 @@ export class PassStroke {
   }
   // Anchor the first free frame to the solved wrists, including any
   // change of launch direction that happened during the gather.
-  release(a){
-    const p=a.body.P;
+  release(a,velocity){
+    const p=a.body.P,D=a.body.D;
+    // A wing push uses one hand even when the lane calls for a chest
+    // or bounce pass. It finishes through the ball, without the outward
+    // thumb turn of a two-handed push.
+    this.finishKind=this.one && this.kind==='passC'?'lead':
+      this.one && this.kind==='passB'?'pocket':this.kind;
+    const pitch=slope[this.finishKind];
+    const launch=velocity ? velocity.y/Math.max(.1,Math.hypot(velocity.x,velocity.z)) : pitch;
+    const dy=pitch+clamp((launch-pitch)*.64,-.19,.43);
+    const style=releaseStyle[this.finishKind];
+    this.finishRise=style.rise+clamp((dy-pitch)*.27,-.04,.09);
+    const sn=Math.sin(this.angle),cs=Math.cos(this.angle);
     for(let h=0;h<2;h++){
       if(this.one && this.hand!==h)continue;
       const g=this.grips[h],o=h?33:21;
-      const start=g.start=new Float32Array(6);
+      const start=g.start=new Float32Array(14);
       a.palm(h,start);
       for(let i=0;i<3;i++)start[i]-=p[o+i];
-      qrot(start,3,a.body.D,h?52:36,0,-1,0);
+      const j=h?52:36,sign=h?-1:1,side=sign*style.side;
+      qrot(start,3,D,j,0,-1,0);
+      // Use the displayed grip as the starting pose. Roll about the
+      // extended fingers so both hands agree on the launch direction,
+      // but their palms still turn out in opposite directions.
+      for(let i=0;i<4;i++)start[6+i]=D[j+i];
+      const x=sn+side*cs,z=cs-side*sn;
+      qrot(temp,0,D,j,sign,0,0);
+      qbetween(temp,3,temp[0],temp[1],temp[2],x,dy,z);
+      qmul(start,10,temp,3,D,j);
+      qrot(temp,0,start,10,0,-1,0);
+      const out=sign*style.out,up=this.shovel?1:-1;
+      const along=(out*side+up*dy)/(1+side*side+dy*dy);
+      qbetween(temp,3,temp[0],temp[1],temp[2],cs*out-x*along,up-dy*along,-sn*out-z*along);
+      qmul(start,10,temp,3,start,10);
+      // The last pad solve happens after the arm springs. Resume from
+      // that pose, not the uncorrected arm one frame before it.
+      const hist=a.motionHistory;
+      if(hist)for(let i=0;i<6;i++){
+        const n=h*12+(i<3?i:i+3);
+        hist[n]=p[o+3+i]-p[o+i];
+        hist[n+3]*=.5;
+      }
     }
     a.passFinish=this;
   }
   follow(a){
     const P=a.body.P,sn=Math.sin(this.angle),cs=Math.cos(this.angle),t=this.age;
-    const style=releaseStyle[this.kind];
+    const style=releaseStyle[this.finishKind];
     const w=1-smooth(.047,.208,t),roll=smooth(.004,style.roll,t);
     // A short return needs less extension than a cross-court delivery.
     // Account for the palm beyond the wrist and retain a soft elbow.
-    const finish=smooth(0,.061,t);
+    const finish=smooth(-.009,this.high?.092:.078,t);
     const reach=a.aA+a.aB;
     const reachEnd=reach*.977+a.k*(.049+.030*smooth(2.2,6.5,this.range));
     for(let h=0;h<2;h++){
@@ -152,7 +185,7 @@ export class PassStroke {
       if(!start || a.reach[h])continue;
       const s=h?33:21,sign=h?-1:1;
       const d=lerp(reach*.96,reachEnd,finish);
-      const y=style.rise*a.k;
+      const y=this.finishRise*a.k;
       const len=Math.sqrt(Math.max(.04,d*d-y*y-style.side*style.side*a.k*a.k));
       // A two-hand chest pass turns the palms apart. An outside hook
       // finishes across the shoulder, the underhand shovel stays cupped.
@@ -204,7 +237,7 @@ export function finishPass(a,dt){
 // Let the thumb release first, with the last pressure along the index and
 // middle fingertips. The two outside fingers fold earlier as the wrist rolls.
 export function passFingers(f,h,pose){
-  const s=releaseStyle[f.kind];
+  const s=releaseStyle[f.finishKind||f.kind];
   if(!s || f.hand>=0 && f.hand!==h)return;
   const t=f.age,open=smooth(0,.038,t)*(1-smooth(.105,.20,t));
   const flick=smooth(s.roll*.44,s.roll+.043,t);
@@ -232,17 +265,15 @@ const temp=new Float64Array(16);
 export function rollPassWrist(a,h){
   const f=a.passFinish;
   if(f.hand>=0 && f.hand!==h || a.reach[h] || a.bl.on || a.hook?.[h] || a.rim)return false;
-  const dy=slope[f.kind];
-  if(dy==null)return false;
-  const w=smooth(.003,.086,f.age)*(1-smooth(.118,.209,f.age));
+  const start=f.grips?.[h].start;
+  if(!start)return false;
+  const t=f.age,w=1-smooth(.109,.209,t);
   if(!w)return false;
-  const D=a.body.D,o=h?52:36,sign=h?-1:1;
-  const sn=Math.sin(f.angle),cs=Math.cos(f.angle);
-  const side=sign*releaseStyle[f.kind].side;
-  const inv=1/Math.hypot(1,dy,side);
-  qrot(temp,0,D,o,sign,0,0);
-  qbetween(temp,3,temp[0],temp[1],temp[2],(sn+side*cs)*inv,dy*inv,(cs-side*sn)*inv);
-  qmul(temp,7,temp,3,D,o);
-  qnlerp(D,o,D,o,temp,7,w);
+  // Let the elbows start extending before the thumb turns down. Allow
+  // extra time for the long arc from an overhead grip or a hook.
+  const phase=clamp(t/(f.high || f.hook?.108:.094));
+  const D=a.body.D,o=h?52:36;
+  qnlerp(temp,0,start,6,start,10,lerp(phase,smooth(0,1,phase),.44));
+  qnlerp(D,o,D,o,temp,0,w);
   return true;
 }

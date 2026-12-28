@@ -68,7 +68,10 @@ export const FACE_PAINT = `
   float skinDepth=0.,poreDepth=0.;
   vec2 du=dFdx(fUv), dv=dFdy(fUv);
   #ifdef ATELIER
-    float mm=max(footprint.x,footprint.y)/fs;
+    // Projected pixel pitch stays continuous across the bridge and cheek.
+    // A rest-position derivative alone jumps at every change of slope.
+    float pitch=abs(dFdx(vViewPosition.x*gl_FragCoord.w))/max(gl_FragCoord.w,.00001);
+    float mm=clamp(max(footprint.x,footprint.y),pitch,1.35*pitch)/fs;
     float faceMask=portraitSkin ? 1.-vJoin : 0.;
     // Recover detail from each player's own atlas. Compare luminance at
     // two scales, not individual colour channels. Fade at the neck seam,
@@ -78,15 +81,26 @@ export const FACE_PAINT = `
         (1.-smoothstep(.011,.022,mm))*(1.-fLid);
       vec3 luma=vec3(.24,.66,.10);
       float light=dot(sampledDiffuseColor.rgb,luma);
-      float soft=dot(textureGrad(map,fUv,atlasX*3.6,atlasY*3.6).rgb,luma);
+      // The cheek and the side of the nose may be separate UV islands.
+      // Limit the unsharp filter here so a coarse mip cannot pull colour
+      // from a neighbouring island into the fold. Keep lashes and lips sharp.
+      float below=(min(uF[1].y,uF[2].y)-vBP.y)/fs;
+      float cheekBand=smoothstep(.003,.012,below)*(1.-smoothstep(.037,.063,below))
+                     *smoothstep(.003,.013,abs(vBP.x-uF[4].x)/fs);
+      // At court distance the entire band fits in a few pixels.
+      // Hand off to the broader filter to keep the nose readable.
+      float gameScale=smoothstep(.0016,.0065,mm);
+      cheekBand*=1.-.78*gameScale;
+      float width=3.6-2.16*cheekBand;
+      float soft=dot(textureGrad(map,fUv,atlasX*width,atlasY*width).rgb,luma);
       float detail=clamp((light-soft)/max(.042,soft),-.48,.37);
-      faceNormal=.42*focus*(1.-max(fEye,fLid))*(1.-smoothstep(.003,.012,mm));
+      faceNormal=(.42-.28*cheekBand)*focus*(1.-max(fEye,fLid))*(1.-smoothstep(.003,.012,mm));
       // A small two-scale contrast lift survives the match camera.
       // Keep deep shadows and bright highlights from clipping. Preserve
       // the original mip footprint so camera motion stays filtered.
       float mids=smoothstep(.025,.125,light)*(1.-smoothstep(.52,.86,light));
-      float gain=.94+.13*fEye+mids*(.13+.21*smoothstep(.0015,.005,mm));
-      diffuseColor.rgb*=1.+focus*detail*gain;
+      float gain=.94+.13*fEye+.095*gameScale+mids*(.13+.25*gameScale);
+      diffuseColor.rgb*=1.+focus*detail*gain*(1.-.64*cheekBand);
     }
   #else
     vec2 span=fwidth(vBP.xy);
@@ -159,6 +173,12 @@ export const FACE_PAINT = `
     float cupid=faceFalloff(vec2(lipU/.77,(lipV-.51*uF[5].x/fs)/.004));
     float shape=.094*ridge-.245*socket+.092*orbit+.18*bridge-.161*side
                -.198*ala-.232*base+.106*flush+.106*lower-.175*hollow-.129*cupid;
+    #ifdef ATELIER
+    // The overhead lights already catch the cheek, even on the shadow
+    // side. Let the lower orbit roll into it without a second bright band.
+    shape-=.103*orbit+.077*flush+.053*bridge;
+    gloss+=skin*(.116*orbit+.068*flush+.051*bridge);
+    #endif
     albedo*=1.+skin*(shape+vec3(.041,-.048,-.026)*(cupid+lower));
     gloss+=skin*(.10*pore-.123*bridge-.089*orbit-.148*lower);
     vec2 rimLip=vec2(lipU/.49,(lipV+.55*uF[5].y/fs+.0006*cos(lipU*8.))/.00115);
@@ -182,12 +202,18 @@ export const FACE_PAINT = `
       vec3 cornea=mix(albedo*vec3(.96,1.07,1.12),mix(hue,vec3(.006,.004,.003),pupil),dark*.74);
       cornea*=(1.-.48*rim)*(1.-.33*exp(-max(top,0.)*580.));
       vec2 shine=(iris-vec2(.00155,.00124))/vec2(1.,.78);
-      cornea+=vec3(.71,.77,.80)*exp(-dot(shine,shine)/(.00000080+aa*aa))*(1.-smoothstep(.0006,.002,mm));
       #ifdef ATELIER
-      // A small area light stays legible when the point highlight
-      // goes subpixel. The existing lid mask occludes both on a blink.
-      float lamp=exp(-dot(shine,shine)/.0000026)*(1.-smoothstep(.0013,.0033,mm));
-      cornea+=vec3(.21,.24,.28)*dark*lamp;
+      // Shade the corners under the lids and let the floor light reach
+      // the lower iris. Widen the catchlight with its pixel footprint,
+      // conserving its energy as it shrinks below a pixel.
+      float bounce=smoothstep(.05,.84,-iris.y/radius)*(1.-pupil)*dark;
+      float area=.00000123+aa*aa;
+      float lamp=exp(-dot(shine,shine)/area)*(.00000123/area);
+      cornea*=1.-.30*x*x;
+      cornea+=vec3(.079,.044,.023)*bounce*(1.-rim);
+      cornea+=vec3(.64,.75,.87)*dark*lamp;
+      #else
+      cornea+=vec3(.71,.77,.80)*exp(-dot(shine,shine)/(.00000080+aa*aa))*(1.-smoothstep(.0006,.002,mm));
       #endif
       albedo=mix(albedo,cornea,wet);
       albedo*=1.-.26*arch*exp(-top*top/.0000012)*opened;
@@ -201,40 +227,51 @@ export const FACE_PAINT = `
   // facial planes with a soft handoff, without sampling the close-up pores.
   if (faceMask>.001 && mm<.019) {
     float plane=smoothstep(.024,.069,vBP.z/fs)*faceMask*(1.-scalp)*(1.-smoothstep(.009,.019,mm));
-    float middle=smoothstep(.0012,.0048,mm)*plane*(1.-max(fEye,fLid));
+    float skinPlane=plane*(1.-max(fEye,fLid));
+    float middle=(fOn?smoothstep(.0012,.0048,mm):1.)*skinPlane;
     vec2 p=vBP.xy;
-    vec2 eye=p.x>.5*(uF[1].x+uF[2].x)?uF[1].xy:uF[2].xy;
-    vec2 local=(p-eye)/fs;
+    vec4 eye=p.x>.5*(uF[1].x+uF[2].x)?uF[1]:uF[2];
+    vec2 local=(p-eye.xy)/fs;
+    local.y-=eye.w*local.x;
     float x=abs(p.x-uF[4].x)/fs, y=(p.y-uF[8].z)/fs;
     float socket=faceFalloff((local-vec2(0.,.004))/vec2(.026,.014));
-    // Tilt the cheekbone out toward the temple. A vertical section
-    // centred on the eye catches a straight bar of light across the face.
-    float cheek=faceFalloff(vec2((x-uF[9].x/fs)/.024,
-      (local.y+.029-.38*(x-.036))/.021));
+    // The zygomatic arch slopes up towards the ear. Below it the
+    // surface recedes, then turns out again over the masseter. Follow
+    // each player's cheek and jaw landmarks as the head turns.
+    vec2 cheekPos=(vec2(abs(p.x-uF[4].x),p.y)-uF[9].xy)/fs;
+    vec2 jawPos=(vec2(abs(p.x-uF[4].x),p.y)-uF[9].zw)/fs;
+    float cheek=faceFalloff(vec2(cheekPos.x/.022,
+      (cheekPos.y-.014-.42*cheekPos.x)/.018));
+    vec2 inset=mix(cheekPos,jawPos,.44);
+    float hollow=faceFalloff(vec2((inset.x+.003)/.019,(inset.y-.56*inset.x)/.021));
+    float jaw=faceFalloff(vec2((jawPos.x+.004)/.014,(jawPos.y-.018)/.025));
     float bridge=faceFalloff(vec2(x/.009,(y-.021)/.026));
     float side=faceFalloff(vec2((x-.013)/.009,(y-.009)/.024));
-    float chin=faceFalloff(vec2(x/.023,((p.y-uF[4].y)/fs+.015)/.009));
+    float grooveY=uF[4].y-uF[5].y-.005*fs;
+    float groove=faceFalloff(vec2(x/.019,(p.y-grooveY)/(.008*fs)));
+    float chin=faceFalloff(vec2(x/.023,(p.y-mix(grooveY,uF[5].z,.50))/(.015*fs)));
     // Keep the crease under the nostrils and the plane of the lower
     // lip distinct from the cheek even when pupils are subpixel.
     float base=faceFalloff(vec2(x/(uF[8].x/fs),(y+.003)/.008));
     float lip=faceFalloff(vec2(x/(uF[4].z/fs),((p.y-uF[4].y)/fs+.002)/.007));
     // The face atlas is glossier than the body at this scale. Soften
     // its broad reflection before the separate film and bead lighting.
-    float skin=smoothstep(.055,.2,diffuseColor.r);
+    float skin=smoothstep(.030,.135,diffuseColor.r);
     // Keep the cheekbone, nose and eye socket responsive to the arena
     // lighting even when the eyelid animation sleeps. Form a continuous
     // height field, then apply the eye mask after taking derivatives.
-    float infra=faceFalloff(vec2(local.x/.021,(local.y+.012)/.0058));
+    float infra=faceFalloff(vec2(local.x/.021,(local.y+.012-10.*local.x*local.x)/.0067));
     float ridge=faceFalloff(vec2(local.x/.027,(local.y-.018)/.009));
-    relief+=plane*(.00126*cheek+.00182*bridge-.00094*socket-.00058*side-
-      .00078*chin+.00086*ridge);
+    relief+=plane*(.00167*cheek-.00127*hollow+.00089*jaw+.00182*bridge-
+      .00115*socket-.00058*side-.00073*groove+.00124*chin+.00103*ridge);
     // Warmth at the cheeks and a cooler lower orbit stay visible while
     // the fine pore pass fades. Preserve each player's source hue.
-    diffuseColor.rgb*=1.+middle*skin*(vec3(.083,-.042,-.056)*cheek+.091*ridge)-
-      plane*skin*vec3(.153,.130,.103)*infra*(1.-max(fEye,fLid));
-    mk.g=mix(mk.g,.723-.071*bridge-.033*cheek,.74*skin*middle);
-    diffuseColor.rgb*=1.+middle*(.201*bridge-.31*socket-.159*side-.187*chin-.213*base-.139*lip+
-      vec3(.113,.066,.048)*cheek);
+    diffuseColor.rgb*=1.+middle*skin*(vec3(.104,-.021,-.052)*cheek+.091*ridge)-
+      skinPlane*skin*(vec3(.143,.122,.090)*infra+vec3(.124,.154,.172)*hollow+
+        vec3(.055,.027,.005)*jaw);
+    mk.g=mix(mk.g,.752-.089*bridge+.035*hollow,.74*skin*middle);
+    diffuseColor.rgb*=1.+middle*(.177*bridge-.31*socket-.159*side-.187*groove-
+      .213*base-.139*lip+.051*chin);
   }
   #endif
   #endif

@@ -247,7 +247,29 @@ function updateFT(dt) {
 // 罰球習慣：[拍球幾秒, 小動作（frA 深呼吸、frB 拋一下、frC 比劃、frD 左右轉）, 停多久]
 const FTR = { 3: [1.0, 'frB', 0.2], 11: [1.6, 'frA', 0.25], 7: [0.6, 'frC', 0.3], 23: [0, 'frA', 0.2], 34: [1.0, null, 0.6], 0: [0.6, 'frB', 0.15], 8: [1.6, null, 0.35], 15: [1.0, 'frD', 0.25], 20: [0, 'frC', 0.3], 42: [2.1, 'frA', 0.2], 101: [0.6, 'frD', 0.15], 105: [1.6, 'frC', 0.25], 109: [1.0, 'frB', 0.3], 121: [0, 'frB', 0.4], 133: [1.6, 'frA', 0.35], 102: [2.1, 'frD', 0.15], 110: [1.0, 'frA', 0.2], 114: [0.6, 'frB', 0.3], 125: [1.6, 'frD', 0.3], 150: [0, 'frA', 0.6] };
 const FTS = [['ss1', -15, 8], ['ss2', -21, 8], ['ss3', -27, 16], ['ss4', -27, 8]];
-function ftShoot(sh) { if (sh.A.bl.fly) return; if (sh.A.an.ov) sh.A.an.ov = null; if (sh.drib) pickUp(sh); const own = sig(sh, 'h'), J = own && jsOf(own), [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4], mir = !!(own && sh.lefty), yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R; sh.shotKind = 'ft'; sh.released = false; const A = act(sh, 'ftshoot', clip, { freeThrow:true, mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1, on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); }, end: () => { sh.sh = null; } }); { const rT = secTo(A, 'rel'); sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 }; } if (isUser(sh)) setZone(sh.sh); }
+function ftShoot(sh) {
+  if (sh.A.bl.fly) return;
+  if (sh.drib) pickUp(sh);
+  const own = sig(sh, 'h'), J = own && jsOf(own);
+  const [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4];
+  const mir = !!sh.lefty, yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R;
+  sh.shotKind = 'ft';
+  sh.released = false;
+  // act() absorbs the current ritual into the incoming pose. Clearing
+  // the overlay first would snap the arms back to the plain hold.
+  const A = act(sh, 'ftshoot', clip, {
+    freeThrow: true, gripYaw: az * (mir ? -1 : 1) * D2R, mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1,
+    on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); },
+    end: () => { sh.sh = null; }
+  });
+  // Both forefeet stay planted in the recorded shots. The generic
+  // jump markers would add a second rise and a landing impact. Keep
+  // the original knee drive, heel lift, release and meter clock.
+  A.ev = { load: A.ev.load, rel: A.ev.rel };
+  const rT = secTo(A, 'rel');
+  sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 };
+  if (isUser(sh)) setZone(sh.sh);
+}
 function releaseFT(sh) {
   const ft = S.ft; sh.released = true; followThrough(sh); if (!ft) return; let prob = 0.77 * sh.ft * (0.92 + 0.08 * sh.sta); const q = sh.sh;
   const mark=isUser(sh) && q?releaseReading(q):null;

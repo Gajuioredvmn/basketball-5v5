@@ -58,7 +58,7 @@ class Grade:
             d=(p-self.jp[parent])-(J[i]-J[parent])
             rig['off'].append(list(V(self.ref['off'][i])+q.inverted()@d))
         (root/'fitted.json').write_text(json.dumps(rig))
-    def map(self,p,hand=False):
+    def map(self,p,hand=False,leg=False):
         J=self.J;k=self.scale
         def ease(a,b,t):
             t=max(0,min(1,(t-a)/(b-a)))
@@ -67,6 +67,8 @@ class Grade:
         trunk=lambda p:V((self.sx*p.x,k*p.y,self.sz*p.z))
         if p.y>1.78:return trunk(p).lerp(p*k,ease(1.78,1.83,p.y))
         if p.y<.35:return trunk(p).lerp(p*k,ease(.35,.275,p.y))
+        # Wide calves can cross the inner edge of the arm influence.
+        if leg:return trunk(p)
         w=J[s+2]
         r=self.arm[s]
         if hand:return trunk(J[s])+(w-J[s])*r+p-w
@@ -78,9 +80,10 @@ class Grade:
         return trunk(p).lerp(arm,reach)
     def fit(self,part):
         hands=part.name.startswith('Hands')
+        leg=part.name.endswith(('quadriceps + calf','ribbed sock'))
         feet=part.name.startswith('Shoes')
         for rec in part.v:
-            p=self.map(V(rec['p']),hands)
+            p=self.map(V(rec['p']),hands,leg)
             rec['p']=list(p)
             if hands:
                 j=9 if p.x>0 else 13
