@@ -1,0 +1,1 @@
+cd /home/claude/work/forge/people; (for n in h1 h2 h3 h4 h5; do python3 fade.py $n; python3 hairs.py $n; done > /tmp/cty/a.log 2>&1 &) ; for n in h6 h7 h8 h9 h10; do python3 fade.py $n; python3 hairs.py $n; done 2>&1 | grep "髮束\|Error"; sleep 8; grep "髮束\|Error" /tmp/cty/a.log; cd /home/claude/work/game; node build.mjs | tail -1
