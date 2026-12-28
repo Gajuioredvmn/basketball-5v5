@@ -166,6 +166,7 @@ const delivery={
   wrap:['gps3',14,22,1.32],lead:['gps3',15,22,1.42],lookaway:['gps3',14,22,1.36],oop:['ps1',.5,-4,1.04]
 };
 function doPass(p,to,speed=12.5,called=false){
+  if(isUser(p) && to && S.phase==='live'){scNote(p,'act','p',.95);scNote(p,'to',to.num,.94)}
   if(!to || ball.holder!==p || p.action || !p.A)return;
   // 已經過半場：電腦不把球傳給還在後場、或正往後場退的隊友（回場違例）。搶到進攻籃板就往後長傳時最常發生
   // 自己快跨過中線時也一樣：起手到放手之間人已經過線，球就變成往後場傳

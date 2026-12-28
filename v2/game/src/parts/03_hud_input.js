@@ -25,7 +25,7 @@ function shotLabel(p) {
   if (read==='fade') return '後仰';
   if (read==='float') return '高拋';
   if (read==='pull') return '急停';
-  if (read==='two' || read==='tom') return hasDunkReach(p) ? '灌籃' : '上籃';
+  if (read==='two' || read==='tom') return hasDunkReach(p) && rimWall(p) <= postering(p) ? '灌籃' : '上籃';
   if (!p.post && distB(p)<5.7 && p.vel.dot(toRim(p))>Math.max(1.6,speedOf(p)*.62)) return '上籃';
   return '投籃';
 }
