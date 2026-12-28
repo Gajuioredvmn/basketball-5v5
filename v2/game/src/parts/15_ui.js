@@ -153,7 +153,7 @@ $('tac').addEventListener('click', e => {
 renderTac();
 $('resume').addEventListener('click', togglePause);
 $('callTO').addEventListener('click', () => { if (!canUserTimeout()) return; S.paused = false; $('pause').classList.remove('show'); callTimeout(0); });
-$('lineup').addEventListener('click', () => { $('pause').classList.remove('show'); openSubPanel(false); });
+$('lineup').addEventListener('click', () => { $('pause').classList.remove('show'); openSubPanel(); });
 $('boxBtn').addEventListener('click', () => { boxTab = 0; renderBox(); $('pause').classList.remove('show'); $('brkTitle').textContent = '比賽數據'; $('brkSub').textContent = `${TEAM_INFO[0].name} ${S.score[0]} : ${S.score[1]} ${TEAM_INFO[1].name}`; $('brkBtn').textContent = '回到比賽'; S.boxFromPause = true; $('brk').classList.add('show'); });
 $('restart').addEventListener('click', () => { S.paused = false; $('pause').classList.remove('show'); if (['three', 'dunk', 'practice', 'tutorial'].includes(S.mode)) { exitSolo(); rebuildAfterSolo(); $('title').classList.remove('show'); $('hud').classList.add('show'); startMode(); } else if (!$('lobReset').hidden) startLobBreak(); else newGame(); });
 $('quit').addEventListener('click', () => { if (linked()) { linkSend({ k: 'bye' }); const g = LINK.guest; $('pause').classList.remove('show', 'guest'); linkEnd(); if (g) return; } castReset(); S.paused = false; $('pause').classList.remove('show'); $('hud').classList.remove('show'); exitSolo(); S.phase = 'title'; $('title').classList.add('show'); rebuildAfterSolo(); });

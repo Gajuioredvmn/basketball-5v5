@@ -67,7 +67,7 @@ for(const [index,player] of squad.entries()){
   }
   assert(Math.max(...peaks)-Math.min(...peaks)<.012,'inconsistent gesture peak');
 }
-assert.equal(variations.size,30);
+assert.equal(variations.size,ROSTER.flat().length);
 
 // All opening clips have look metadata. That alone must not suppress a
 // weight shift. Ball handling, on the other hand, owns the original pose.
@@ -88,7 +88,7 @@ for(const [i,player] of squad.entries()){
   if(hasBall)carry++;
   else free++;
 }
-assert.ok(free && carry && free+carry===30);
+assert.ok(free && carry && free+carry===ROSTER.flat().length);
 
 // Verify the change in tension has an appropriate sign. An offered hand
 // opens, the lead hand gathers as a fist, and the shooting opponent slumps.

@@ -32,7 +32,18 @@ const people=[
   [217,'安靜認真','hShorts',.22,.55,.79],
   [224,'火爆表演家','gKong',.98,.25,.42],
   [231,'老大哥','gThumb',.52,.96,.98],
-  [244,'開心果','gHouse',.69,.66,.95]
+  [244,'開心果','gHouse',.69,.66,.95],
+  // 台中
+  [302,'冷靜算計','tSide',.20,.94,.58],
+  [322,'大嗓門','dRaise',.88,.50,.86],
+  [316,'嚴格隊長','dStop',.74,.90,.76],
+  [332,'溫柔大塊頭','wClasp',.24,.75,.99],
+  [345,'面無表情','hBehind',.11,.99,.45],
+  [301,'調皮搗蛋','gYap',.71,.30,.60],
+  [319,'老江湖','gCalm',.31,.91,.82],
+  [327,'熱血戰士','gFistB',.93,.61,.87],
+  [335,'愛碎念','tTell',.55,.48,.66],
+  [352,'兇臉愛撒嬌','aBig',.84,.37,.89]
 ];
 export const profiles=people.map(([id,nature,favorite,fire,poise,empathy],actor)=>
   ({id,nature,favorite,fire,poise,empathy,actor,style:actor}));
@@ -81,8 +92,10 @@ const quiet='think cool sideEye calm focus inhale exhale soft nod tired press br
 // Live play visits one situation at a time. Keep the same frozen cards as
 // the film room, but only allocate a card when it is actually inspected.
 const cardsByActor=profiles.map(()=>new Array(contexts.length*10));
-// 第二十一位以後的球員從另外十種神情裡挑，跟原本二十位不會重複
-const EXTRA=['evil tongueBite kiss halfL lick stare yell cry browUp sideR','gasp quiver cry exhale gulp dizzy stare seal blink2 meh','yawn seal chew doze content smirk smile giggle sigh quiver'].map(s=>s.split(' '));
+// 第二十一位以後每十位（一隊）換一組神情：得分、緊張、平靜各十種，跟別隊的組合不會重複。
+// 挑的時候避開那一類動作本來就會用到的神情，否則會出現兩拍一樣的臉
+const EXTRA=['evil tongueBite kiss halfL lick stare yell cry browUp sideR|gasp quiver cry exhale gulp dizzy stare seal blink2 meh|yawn seal chew doze content smirk smile giggle sigh quiver',
+  'tongue call aim2 focus calm gasp bite gulp ooh hush|scream pant blow puff bite squint evil cold browUp chew|proud awe tongue strain wink moved worry grin smug dizzy'].map(t=>t.split('|').map(s=>s.split(' ')));
 const contextIndex=new Map(contexts.map((c,i)=>[c.key,i]));
 function cardFor(p,i,j){
   const list=cardsByActor[p.actor],slot=10*i+j;
@@ -92,7 +105,7 @@ function cardFor(p,i,j){
   // Skip the primary expression without creating a filtered array.
   const at=(p.actor+7*j+3*i)%20,skip=moods.indexOf(face);
   let accent=moods[skip>=0 && skip<=at ? at+1 : at];
-  if(p.actor>=20){accent=EXTRA[i<3?0:i>=4&&i<=6?1:2][(p.actor+7*j+3*i)%10]}
+  if(p.actor>=20){accent=EXTRA[Math.floor(p.actor/10)-2][i<3?0:i>=4&&i<=6?1:2][(p.actor+7*j+3*i)%10]}
   const {id,nature,favorite,fire,poise,empathy,actor,style}=p;
   return list[slot]=Object.freeze({id,nature,favorite,fire,poise,empathy,actor,style,
     slot,context:group.key,label:group.label,title:titles[i][j],clip,face,accent});

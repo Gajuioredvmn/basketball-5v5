@@ -5,7 +5,7 @@ import {ROSTER} from '../src/roster.js';
 
 const roster=ROSTER.flatMap((team,t)=>team.map(([,,,num])=>num+100*t));
 const rates=[30,60,90,120,144,165,240];
-assert.equal(new Set(roster).size,30);
+assert.equal(new Set(roster).size,ROSTER.flat().length);
 
 function simulate(id,hz){
   const m=new MatchFeel(id),samples=[],tag=`player ${id}, ${hz} Hz`;

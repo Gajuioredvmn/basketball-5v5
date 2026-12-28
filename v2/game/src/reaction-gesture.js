@@ -40,7 +40,17 @@ const phrasing=[
   ['躬身縮肘，手心朝內', [.26, 4, 2, 2,gather,gather], [.53, 2, 4, 1,gather,turn], [.80, 3, 1, 0,rest,gather]],
   ['仰頭張臂，猛然下劈', [.18,-6,-2,-1,raise,raise], [.40, 7, 3, 2,press,sweep], [.63,-3,-4, 1,open,open]],
   ['穩站送肩，掌心慢推', [.25, 0, 3,-1,ease,reach], [.56, 3, 1, 1,press,reach], [.82, 1,-1, 0,ease,press]],
-  ['抖肚聳肩，雙手拍打', [.17, 2, 4, 6,shrug,shrug], [.37, 4,-4,-6,press,open], [.64,-2, 3, 4,shrug,press]]
+  ['抖肚聳肩，雙手拍打', [.17, 2, 4, 6,shrug,shrug], [.37, 4,-4,-6,press,open], [.64,-2, 3, 4,shrug,press]],
+  ['微偏半身，掌刃劃線', [.23, 1, 6, 1,rest,draw], [.49, 2,-2, 0,ease,sweep], [.77, 0, 3,-1,rest,ease]],
+  ['連點三拍，拉開嗓門', [.13, 5, 2, 1,press,press], [.31,-4,-3,-1,raise,raise], [.56, 6, 1, 2,open,open]],
+  ['沉胯定住，沉掌橫切', [.29, 4,-1, 0,press,draw], [.52, 3, 6, 0,press,sweep], [.84, 2,-1, 0,ease,press]],
+  ['拱背收手，輕輕合掌', [.24, 5, 2, 3,gather,gather], [.58, 1,-2, 2,draw,draw], [.83, 2, 0, 1,gather,ease]],
+  ['紋風不動，指尖微抬', [.33, 1, 0, 0,rest,rest], [.59, 0, 1, 0,rest,flick], [.88, 1, 0, 0,rest,rest]],
+  ['歪頭弓身，手腕亂轉', [.16, 3,-5, 6,flick,turn], [.36,-2, 7,-5,turn,flick], [.61, 4,-4, 4,flick,shrug]],
+  ['先頓後開，袖手轉身', [.30,-1, 2,-2,ease,ease], [.63, 1, 5,-1,open,turn], [.87, 0,-1, 0,ease,rest]],
+  ['蹬地前壓，雙拳齊上', [.18, 7, 0, 0,gather,gather], [.41,-6, 1, 1,raise,reach], [.67, 4,-2, 0,press,press]],
+  ['碎步點頭，手指不停', [.14, 2, 4, 2,turn,flick], [.33, 3,-4, 2,flick,turn], [.57, 1, 4,-2,turn,flick]],
+  ['鼓胸甩肩，拳掌相碰', [.20,-5, 3, 3,open,draw], [.46, 6,-2,-4,sweep,press], [.72, 1, 2, 3,draw,shrug]]
 ];
 export const GESTURE_STYLES=phrasing.map(p=>p[0]);
 export const GESTURE_CHANNELS=15;

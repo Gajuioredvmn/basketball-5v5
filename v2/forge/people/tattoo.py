@@ -98,4 +98,11 @@ def h8():
     try: _h8()
     finally: Ink.save=keep
     s=Ink._last; a=np.frombuffer(s.sf.get_data(),np.uint8).reshape(H,W,4); a[:,512:]=0; A=np.zeros((H,W),np.float32); put(A,1,art('tat_h8/image_0.png',(.105,.205,.895,.735)),706,962,feather=3); A[964:974,512:]=.95; A[980:984,512:]=.95; merge(s,A,'h8')
+# ---- 台中隊：圖在 tc/dl/tat_*（白底黑墨），貼到手臂的位置（px：x 0～512 一圈，y 0～1024 肩到手腕）
+def tc(n,side,box,y0,y1,x0,x1,hi=.80,feather=4):
+    global SRC; keep=SRC; SRC='/home/claude/ext/meshywork/tc/dl/'; A=np.zeros((H,W),np.float32); put(A,side,art(f'tat_{n}/image_0.png',box,.12,hi),y0,y1,x0,x1,feather); SRC=keep; D=np.asarray(Image.fromarray((A*255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))).astype(np.float32)/255; return np.maximum(A,D*.72)   # 線條加粗一點，深膚色、遠一點也看得到
+def j3(): merge(Ink(),tc('j3',1,(.205,.150,.795,.868),70,424,150,362),'j3')
+def j7(): merge(Ink(),tc('j7',0,(.205,.115,.80,.868),580,956,156,356),'j7')
+def j8(): merge(Ink(),tc('j8',1,(.1425,.310,.8545,.688),206,392,0,512,.74,1),'j8')
+def j10(): merge(Ink(),tc('j10',0,(.19,.172,.81,.815),96,376,164,348),'j10')
 for n in sys.argv[1:] or ('h2','h5','h8','h10'): globals()[n]()

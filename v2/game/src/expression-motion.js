@@ -7,7 +7,8 @@ import {applyReactionGesture} from './reaction-gesture.js';
 import {clamp, smooth, qexp, qmul, len2} from './skel.js';
 import {fittedPoses} from './hand-poses.js';
 import {releaseWeight} from './wrist-control.js';
-const clips = [3,11,7,23,34,0,8,15,20,42,101,105,109,121,133,102,110,114,125,150,204,230,206,212,255,213,217,224,231,244];
+const clips = [3,11,7,23,34,0,8,15,20,42,101,105,109,121,133,102,110,114,125,150,204,230,206,212,255,213,217,224,231,244,
+  302,322,316,332,345,301,319,327,335,352];
 const accents = [
   // pitch, turn, roll, arm elevation, forearm roll, time of peak
   [.10,.16,-.06,.09,.11,.36], [-.12,-.10,.06,.16,-.17,.51],

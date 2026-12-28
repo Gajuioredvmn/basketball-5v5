@@ -128,7 +128,33 @@ function clearHorn(){
   horn.gain.cancelScheduledValues(t);
   horn.gain.setTargetAtTime(0,t,.12);
 }
+// ---- 啦啦隊的音樂：自己編的八小節電子舞曲（120 拍，跟舞步的十秒、十六秒對得上），第一次要用時算好存起來循環播 ----
+let danceBuf=null,danceSrc=null,danceGain=null,danceWant=false;
+function danceLoop(){
+  const OA=window.OfflineAudioContext||window.webkitOfflineAudioContext; if(!OA)return Promise.resolve(null);
+  const sr=ctx.sampleRate,B=.5,len=16,o=new OA(2,len*sr,sr),out=o.createDynamicsCompressor(); out.threshold.value=-14; out.ratio.value=5; out.connect(o.destination);
+  const nb=o.createBuffer(1,sr,sr),nd=nb.getChannelData(0); for(let i=0;i<nd.length;i++)nd[i]=RD()*2-1;
+  const env=(t,a,d,v)=>{const g=o.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0008,t+a+d);return g};
+  const pan=x=>{if(!o.createStereoPanner)return out;const p=o.createStereoPanner();p.pan.value=x;p.connect(out);return p};
+  const hit=(t,type,f,q,d,v,x=0)=>{const s=o.createBufferSource(),b=o.createBiquadFilter(),g=env(t,.001,d,v);s.buffer=nb;b.type=type;b.frequency.value=f;b.Q.value=q;s.connect(b);b.connect(g);g.connect(pan(x));s.start(t,RD()*.5);s.stop(t+d+.05)};
+  const osc=(t,type,f,d,v,cut,x=0,det=0)=>{const s=o.createOscillator(),b=o.createBiquadFilter(),g=env(t,.006,d,v);s.type=type;s.frequency.value=f;s.detune.value=det;b.type='lowpass';b.frequency.setValueAtTime(cut,t);b.frequency.exponentialRampToValueAtTime(cut*.35,t+d);b.Q.value=2;s.connect(b);b.connect(g);g.connect(pan(x));s.start(t);s.stop(t+d+.05)};
+  const kick=t=>{const s=o.createOscillator(),g=env(t,.002,.24,.95);s.frequency.setValueAtTime(165,t);s.frequency.exponentialRampToValueAtTime(44,t+.11);s.connect(g);g.connect(out);s.start(t);s.stop(t+.3)};
+  const hz=n=>440*2**((n-69)/12),bars=[[33,[57,60,64]],[29,[57,60,65]],[36,[55,60,64]],[31,[55,59,62]]],hook=[[0,76],[.75,74],[1.5,72],[2,74],[2.75,72],[3.5,69]],hook2=[[0,72],[.75,72],[1.5,74],[2,76],[2.75,79],[3.5,76]];
+  for(let b=0;b<8;b++){const t0=b*4*B,[root,ch]=bars[b%4];
+    for(let k=0;k<4;k++){kick(t0+k*B);hit(t0+(k+.5)*B,'highpass',7800,.7,.05,.20,.25);hit(t0+(k+.25)*B,'highpass',9500,.7,.025,.07,-.3);hit(t0+(k+.75)*B,'highpass',9500,.7,.025,.09,-.3);if(k%2)for(const d of [0,.012,.025])hit(t0+k*B+d,'bandpass',1500,.9,.13,.34)}
+    [0,.75,1.5,2.5,3,3.5].forEach((k,i)=>osc(t0+k*B,'sawtooth',hz(root+(i===4?12:0)),.19,.34,620));
+    [.5,1.5,2.25,3.5].forEach(k=>ch.forEach((n,i)=>{osc(t0+k*B,'sawtooth',hz(n),.16,.075,2600,-.35+.35*i,-7);osc(t0+k*B,'sawtooth',hz(n),.16,.075,2600,.35-.35*i,8)}));
+    if(b>=2)(b%2?hook2:hook).forEach(([k,n])=>osc(t0+k*B,'square',hz(n),.17,.085,3400,.12));
+    if(b===7)for(let k=0;k<8;k++)hit(t0+(2+k*.25)*B,'bandpass',1900,1.1,.07,.10+.03*k,-.2+.05*k)}
+  return new Promise((ok,no)=>{o.oncomplete=e=>ok(e.renderedBuffer);const p=o.startRendering();if(p&&p.catch)p.catch(no)});
+}
 export const sfx = {
+  dance(on){
+    danceWant=on; if(!ctx)return;
+    if(!on){if(danceSrc){const s=danceSrc;danceSrc=null;danceGain.gain.setTargetAtTime(0,now(),.16);s.stop(now()+.9)}return}
+    const go=()=>{if(!danceWant||danceSrc||!danceBuf)return;danceGain=ctx.createGain();danceGain.gain.value=0;danceGain.gain.setTargetAtTime(.34,now(),.05);danceGain.connect(crowdBus);danceSrc=ctx.createBufferSource();danceSrc.buffer=danceBuf;danceSrc.loop=true;danceSrc.connect(danceGain);danceSrc.start()};
+    danceBuf?go():danceLoop().then(b=>{danceBuf=b;go()}).catch(()=>{});
+  },
   dribble(v=1,pos,camera) { ball(v,pos,camera); },
   bounce(v=1,pos,camera) { ball(.85*v,pos,camera); },
   catch(v=1) { if(audible())leather(master,v); },

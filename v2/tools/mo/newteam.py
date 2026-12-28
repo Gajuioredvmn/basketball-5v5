@@ -46,7 +46,7 @@ def cele():
     c = lambda g, u: lambda f: W_(f, ((.040 + .13 * u) * g, -.13 + .01 * u, .36), (-.30 * g, .42, .86), (-.95 * g, -.05, -.25), (.80 * g, -.60, -.05))
     C_(231, 64, beat(10, 11, 4, c(1, 1), c(1, 0)) + [c(1, 1)(54)], beat(10, 11, 4, c(-1, 1), c(-1, 0)) + [c(-1, 1)(54)], hands=('open', 'open'), pitch=[(0, 0), (12, 4), (52, 4), (64, 0)])
     # 244 頭上比大愛心，左右搖
-    v = lambda g, u: lambda f: W_(f, (.060 * g, .475, .13), (-.72 * g, -.62, .10), (-.30 * g, -.60, -.74), (.96 * g, .20, .10))
+    v = lambda g, u: lambda f: W_(f, (.160 * g, .415, .12), (-.88 * g, .32, .05), (-.25 * g, -.60, -.74), (.96 * g, .10, .15))
     C_(244, 72, [v(1, 0)(14), v(1, 0)(58)], [v(-1, 0)(14), v(-1, 0)(58)], hands=('open', 'open'), roll=[(0, 0), (14, 0), (24, 7), (36, -7), (48, 7), (58, 0), (72, 0)], pitch=[(0, 0), (14, -3), (58, -3), (72, 0)])
 def uis(ALL):
     b2 = lambda c: [(0, c), (NF, c)]; g2 = lambda *a: [('b', 0, *a), ('b', NF, *a)]
@@ -70,7 +70,7 @@ def uis(ALL):
     P(ALL, 231, ('thumb', 'ball'), None, Lh((.235, -.13, .37), (-.55, .10, .82), (-.80, .05, -.55), (.72, -.68, -.05)), ball=b2((.300, -.315, .05)), gR=g2((.74, -.58, .32), (-.25, -.30, .92), (.75, -.10, -.90)), hip=(-.02, 0), hr=2, sp=(-2, 3, -2), hd=(0, 4, -4), L=(.17, .06, 22), R=(-.15, -.02, -16), yaw=-8, ph=.9)
     # 244 兩手往外攤、身體左右晃
     o = lambda g, u: lambda f: W_(f, (.40 * g, -.17 + .02 * u, .28), (.62 * g, .18, .74), (-.12 * g, .97, -.12), (.40 * g, -.88, -.25)); P(ALL, 244, ('open', 'open'), beatm(0, 75, 2, o(1, 0), o(1, 1)) + [o(1, 0)(NF)], beatm(0, 75, 2, o(-1, 1), o(-1, 0)) + [o(-1, 1)(NF)], sp=(-4, 0, 0), hd=(-3, 0, 7), L=(.20, .04, 26), R=(-.20, .02, -26), sway=2.2, ph=.0)
-if __name__ == '__main__':
+def main(FORM, PULL, FT, cele, uis):
     import build_db
     t = time.time(); ALL = build_db.ALL; ALL[:] = pickle.load(open('/tmp/all2.pkl', 'rb')); n0 = len(ALL); names = {e['name']: i for i, e in enumerate(ALL)}; sig.PULL.update(PULL); only = [a for a in sys.argv[1:] if a != 'write']
     if not only or 'form' in only:
@@ -84,7 +84,7 @@ if __name__ == '__main__':
         if e['name'] in names: ALL[names[e['name']]] = e; k += 1
         else: names[e['name']] = len(ALL); ALL.append(e)
     print('新增', len(new) - k, '換掉', k); pickle.dump(ALL, open('/tmp/all2.pkl', 'wb'))
-    import cv2; from sheet import strip; from mo import *; import types
+    import cv2, numpy as np; from sheet import strip
     R = []
     for e in new:
         if e['name'][:2] not in ('ce', 'ui'): continue
@@ -94,3 +94,4 @@ if __name__ == '__main__':
         cv2.putText(g, e['name'], (4, 14), 0, .5, (0, 0, 200), 1, cv2.LINE_AA); R.append(g)
     if R: cv2.imwrite('/tmp/cty/newteam.png', np.vstack(R))
     'write' in sys.argv and (build_db.extra(), build_db.write()); print(round(time.time() - t, 1), '秒')
+if __name__ == '__main__': main(FORM, PULL, FT, cele, uis)
