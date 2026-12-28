@@ -66,6 +66,12 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   }
   // Spot the landing as the player unwinds from a one-handed hang.
   A.dunkPose=p.dunk;
+  // 空接先由指掌承接球速，再把手臂的控制權交給抓框動作。
+  if (p.dunk?.lobAge != null) {
+    p.dunk.lobAge += dt;
+    const load = p.dunk.two ? .036 + .010 * smooth(.16, .26, A.fixU) : .036;
+    p.dunk.lobLoad = smooth(0, load, p.dunk.lobAge);
+  }
   // The reach target is discarded at 0.20 s. Let the fingers finish
   // relaxing on the same clock without skipping straight to one second.
   A.unhookAge=p.unhook?.t??(p.dunk?.releasedGrip?Math.min(1,(A.unhookAge??0)+dt):1);
@@ -90,6 +96,10 @@ function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
   // update 的動作結束回呼可能在這一格已清掉空接灌籃。仍要更新手臂歷史。
   if (grip && p.dunk?.grip) A.finishAtRim(p.dunk, p.unhook?.t);
   if(A.rim || grip) A.steadyArms(dt,p.dunk,p.unhook?.t);
+  if (p.dunk?.lobAge != null && A.bl.on && A.fixU < .6) {
+    if (p.dunk.lobLoad < 1) A.openLob(p.dunk, p.dunk.spread * (1 - p.dunk.lobLoad));
+    p.dunk.padContact = A.catchLob(A.bl, dt, p.dunk, true);
+  }
   p.pos.set(A.an.root.x, 0, A.an.root.z); p.facing = A.an.root.yaw; if (A.an.act) p.vel.set(A.an.vx, 0, A.an.vz); else p.vel.set(A.an.sim.vx, 0, A.an.sim.vz); p.jy = A.an.airH + (A.an.pin ? Math.max(0, A.an.pin.y - A.k) : 0);
   swayKit(p, dt);
   // 沿用原本的抽樣節奏選替換音色，實際出聲由鞋底接觸決定
@@ -295,7 +305,12 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   if (live && S.fc && S.poss === p.team && ball.holder && ball.holder !== p && ball.holder.team === p.team && !(p.cutting > 0) && !(p.vcutT > 0) && !p.post && !user) { const g = guardOf(p), hb = ball.holder; if (g) { const gd = hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z), deny = gd < 1.2 && ((g.pos.x - p.pos.x) * (hb.pos.x - p.pos.x) + (g.pos.z - p.pos.z) * (hb.pos.z - p.pos.z)) > 0.3; if (deny && distB(p) > 4 && canCut(p) && Math.random() < dt * 0.7) { p.cutting = 1.6; p.cutSide = clamp(p.pos.z * 0.15, -1, 1); } else if (gd < 1.6 && !S.screen[p.team] && !S.off?.[p.team] && speedOf(p) < 1.2 && distB(p) > 5 && Math.random() < dt * 0.35) p.vcutT = 1.3; } }
   if (live && S.poss === p.team) freeCut(p, dt);   // 沒人防就往籃下切（10e_rotate.js）
   if (p.cutting > 0) p.cutting -= dt; else if (S.poss === p.team && ball.holder !== p && live) { p.cutT -= dt; if (p.cutT < 0) { p.cutT = rand(4, 9); if (p.idx !== 0 && canCut(p) && S.play[p.team] !== 'post' && Math.random() < (p.canDunk ? 0.75 : 0.5)) { p.cutting = 1.7; p.cutSide = rand(-1.0, 1.0); } } }
-  if (p.oop) { p.oop.t += dt; if (!(ball.state === 'pass' && ball.pass && ball.pass.to === p)) p.oop = null; else if (canAct(p)) oopJump(p); else if (p.action === 'dunkcatch') oopSync(p); }
+  if (p.oop) {
+    p.oop.t += dt;
+    if (!(ball.state === 'pass' && ball.pass?.to === p)) { cancelLobGrip(p); p.oop = null; }
+    else if (canAct(p)) oopJump(p);
+    else if (p.action === 'dunkcatch') oopSync(p);
+  }
   if (!user && p.contestT > 0) { p.contestT -= dt; if (p.contestT <= 0) { const sh = p.contestOf; if (sh && (ball.holder === sh || (ball.shot && ball.shot.shooter === sh))) { const d = hyp(sh.pos.x - p.pos.x, sh.pos.z - p.pos.z); if (p.bitFake && d < 2.6 && canAct(p)) { p.bitFake = 0; contestJump(p, sh); } else if (d < (p.rimT > 0 ? 2.0 : 1.7) && canAct(p) && Math.random() < (p === nearestOpp(sh)[0] || p.rimT > 0 ? 0.42 + 0.26 * p.blk : 0.10 + 0.14 * p.blk)) contestJump(p, sh); else p.handsUp = 0.65; } } }
   if (p.rimT > 0) p.rimT -= dt;
   // 籃板：算準時間起跳

@@ -201,7 +201,7 @@ export class Actor {
   finishAtRim(d, exit) {
     const {body,bl}=this, {D,P}=body, held=bl.on && !d.g;
     if (!held && (!d.g || (exit==null && d.releasedGrip))) return;
-    const weight=held ? smooth(.075,.48,this.fixU) : 1-smooth(.115,.20,exit||0);
+    const weight=held ? smooth(.075,.48,this.fixU)*(d.lobLoad??1) : 1-smooth(.115,.20,exit||0);
     if (!weight) return;
     const t=d.t, u=exit||0, s=Math.sign(d.rim.x);
     const tilt=s*(d.tilt||0), c=Math.cos(tilt), n=Math.sin(tilt), hinge=s*(BOARD_X-.02);
@@ -433,7 +433,7 @@ export class Actor {
   }
   // 換手時球可能被夾在兩掌之間，移動球心會讓另一隻手陷進去。
   // 先在手臂座標內反向旋轉球心試算，找到容得下球的方向後才轉動整條手臂。
-  clearLayupHand(h,p,bl=this.bl,follow=null,trapDt=0,track=null) {
+  clearLayupHand(h,p,bl=this.bl,follow=null,trapDt=0,track=null,dir=null) {
     const {body}=this, P=body.P, k=(h?B.RArm:B.LArm)*3;
     const x=bl.x-P[k],y=bl.y-P[k+1],z=bl.z-P[k+2],len=len3(x,y,z);
     const wx=bl.x-P[k+6],wy=bl.y-P[k+7],wz=bl.z-P[k+8];
@@ -487,11 +487,14 @@ export class Actor {
     const target=(BR+.0007)**2;
     let best=start*start,angle=0,tx=0,ty=0,tz=0;
     const maxAngle=trapDt ? Math.min(.12,6*trapDt) : .40;
+    // 接空拋的扣球手只往球的外側讓位。若逐格選最短路徑，指尖會突然從球的一側跳到另一側。
+    const side=h?-1:1;
+    const angle0=dir?Math.atan2(side*(dir.z*i-dir.x*kz),side*(dir.z*u-dir.x*w)):0;
     search: for(const step of [.015,.03,.05,.07,.092,.12,.15,.18,.22,.26,.30,.335,.37,.40]){
       const t=Math.min(step,maxAngle);
       const cr=Math.cos(t)-1,sr=len*Math.sin(t);
-      for(let sector=0;sector<24;sector++){
-        const phi=(sector%2?-1:1)*Math.ceil(sector/2)*Math.PI/12;
+      for(let sector=0;sector<(dir?5:24);sector++){
+        const phi=angle0+(sector%2?-1:1)*Math.ceil(sector/2)*Math.PI/12;
         const cs=Math.cos(phi),sn=Math.sin(phi);
         const fx=u*cs+i*sn,fy=v*cs+j*sn,fz=w*cs+kz*sn;
         const dist=gap(x*cr+fx*sr,y*cr+fy*sr,z*cr+fz*sr,best);
@@ -521,8 +524,8 @@ export class Actor {
   // A swept palm is only a proxy. Once possession is secured, the
   // nearest pad can still be a few millimetres short of the ball.
   // Rotate the arm toward it without changing the ball or finger pose.
-  cupCatch(h,bl,dt,d,u,v,w,limit) {
-    if(!(dt>0 && d>BR+.003 && d<BR+.04))return false;
+  cupCatch(h,bl,dt,d,u,v,w,limit,maxGap=.04) {
+    if(!(dt>0 && d>BR+.003 && d<BR+maxGap))return false;
     const P=this.body.P,s=(h?B.RArm:B.LArm)*3;
     const x=bl.x-P[s],y=bl.y-P[s+1],z=bl.z-P[s+2],r=len3(x,y,z);
     const ax=y*w-z*v,ay=z*u-x*w,az=x*v-y*u,lever=len3(ax,ay,az);
@@ -553,6 +556,37 @@ export class Actor {
     if(!held)this.pendingGive=left||right;
     if(left||right||this.cupCatch(near[1],ball,dt,near[0],near[2],near[3],near[4],BR+(held?.055:.05)))
       this.body.skin();
+  }
+  // 預留球寬，僅繞肩旋轉，保留片段中的肘、腕和手指姿勢。
+  openLob({dir,two,hand},w) {
+    for(let h=0;h<2;h++){
+      const turn=(h?-1:1)*(two || h===hand ? .125 : .055)*w;
+      this.turnArm(h,dir.x*turn,0,dir.z*turn);
+    }
+    this.body.skin();
+  }
+  // 球路不變，接觸判定和接住後的短暫換手都量實際指掌表面。
+  catchLob(ball,dt,{dir,two,hand},closest) {
+    const p=this.contactProbe??=new Float32Array(3);
+    const near=this.catchPad??=new Float64Array(5);
+    near[0]=Infinity;
+    const left=this.clearLayupHand(0,p,ball,null,0,near,two || hand===0 ? dir : null);
+    const right=this.clearLayupHand(1,p,ball,null,0,near,two || hand===1 ? dir : null);
+    if(left || right){
+      this.body.skin();
+      return true;
+    }
+    const held=ball===this.bl;
+    if(near[0]>BR+(held ? .065 : closest ? .032 : .023))return false;
+    const h=near[1];
+    let d=near[0];
+    p[0]=near[2];p[1]=near[3];p[2]=near[4];
+    for(let i=0;i<(held?6:3) && d>BR+.003;i++){
+      if(!this.cupCatch(h,ball,dt,d,p[0],p[1],p[2],Infinity,.065))break;
+      this.body.skin();
+      d=this.handContact(h,p,null,ball);
+    }
+    return d<=BR+.008;
   }
   // Limit compression before resolving individual fingers. The wrist
   // may still be turning into position as the second hand joins.
@@ -594,7 +628,7 @@ export class Actor {
   closeDunkGrip() {
     const {body, rim} = this, P=body.P;
     const n=this._cp || (this._cp=[0,0,0]);
-    const limit=.083*smooth(.20,.49,this.fixU);
+    const limit=.083*smooth(.20,.49,this.fixU)*(this.dunkPose?.lobLoad??1);
     for (let i=0;i<3;i++) {
       let moved=false;
       for (let h=0;h<2;h++) {
@@ -1059,7 +1093,10 @@ export class Actor {
       else if (s < 3) this.dribHand(s - 1, dt, q);
       else this.fly(dt, i, c, q);
     } else if ((an.act && c.b != null && bl.m !== 'hold2') || (bl.m === 'ov' && an.ov && an.ov.c.b != null)) { // 動作片段裡錄到的球
-      const ov = bl.m === 'ov' && an.ov; this.sid = ov ? ov.c.n : c.n; const fr = ov ? ov.f : an.f, mr = ov ? ov.mir : an.mir, o = db.ball(fr, mr, this.tmp), y = ov && ov.yaw != null ? an.root.yaw + clamp(wrap(ov.yaw - an.root.yaw), -1.5, 1.5) : an.root.yaw, cs = Math.cos(y), sn = Math.sin(y); if (o.wl + o.wr <= .02) this.holdBall(dt, q); else { let X = 0, Y = 0, Z = 0, W = 0; const pr = this._r || (this._r = new Float32Array(3)), pp = this._pp || (this._pp = new Float32Array(3));
+      const ov = bl.m === 'ov' && an.ov; this.sid = ov ? ov.c.n : c.n;
+      // 指尖可能比動畫頂點早一格接到球。沿用接球點相對手掌的偏移，避免掉回胸前持球。
+      const fr = ov ? ov.f : this.dunkPose?.lobAge != null ? Math.max(an.f, an.act.ev.top) : an.f;
+      const mr = ov ? ov.mir : an.mir, o = db.ball(fr, mr, this.tmp), y = ov && ov.yaw != null ? an.root.yaw + clamp(wrap(ov.yaw - an.root.yaw), -1.5, 1.5) : an.root.yaw, cs = Math.cos(y), sn = Math.sin(y); if (o.wl + o.wr <= .02) this.holdBall(dt, q); else { let X = 0, Y = 0, Z = 0, W = 0; const pr = this._r || (this._r = new Float32Array(3)), pp = this._pp || (this._pp = new Float32Array(3));
           for (let h = 0; h < 2; h++) { const w = h ? o.wr : o.wl; if (w < .02) continue; db.palmLerp(fr, mr, h, pr); this.palm(h, pp); const dx = (o.x - pr[0]) * k, dy = (o.y - pr[1]) * k, dz = (o.z - pr[2]) * k; X += w * (pp[0] + cs * dx + sn * dz); Y += w * (pp[1] + dy); Z += w * (pp[2] - sn * dx + cs * dz); W += w; } q[0] = X / W; q[1] = Y / W; q[2] = Z / W; if (this.fix && !ov) this.fixGrip(q, dt, o); else { this.mark(q); this.settle(q, dt, .04); this.grip(0, o.wl, dt); this.grip(1, o.wr, dt); } if (o.wl > .3) this.fp[0] = 'ball'; if (o.wr > .3) this.fp[1] = 'ball'; }
     } else this.holdBall(dt, q);
     if (dt > 0) { bl.vx = (bl.x - px) / dt; bl.vy = (bl.y - py) / dt; bl.vz = (bl.z - pz) / dt; }
@@ -1481,7 +1518,7 @@ export class Actor {
     //（每格往目標拉的比例除以 n），120 Hz 以上運球接到球的那一刻手會晃過頭、離開球（手掌離球 >6 公分的格從 1.7% 變 4%）
     const acc=(reset?0:this.armT||0)+n, steps=Math.min(3,Math.floor(acc+1e-4)), frac=clamp(acc-steps,0,.999);
     this.armT=frac;
-    const lock=dunk?.grip ? (dunk.g?1-smooth(.043,.145,exit):smooth(.17,.40,this.fixU||0)) : 0;
+    const lock=dunk?.grip ? (dunk.g?1-smooth(.043,.145,exit):smooth(.17,.40,this.fixU||0)*(dunk.lobLoad??1)) : 0;
     let changed=false;
     for(let h=0;h<2;h++){
       const s=h?B.RArm:B.LArm;

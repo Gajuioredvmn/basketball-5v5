@@ -61,7 +61,7 @@ function dunkFix(p, rim) {
   const W = p.dunk && p.dunk.two ? 7.1 : 6.8; p.A.fix = (q, dt) => { if (p.released) return; const f = p.A.an.f, u = p.A.fixU = clamp((f - (e.rel - W)) / W, 0, 1), go = u * u * (1.6 - 0.6 * u), up = smooth(0, 0.62, u), d0 = p.dunk ? p.dunk.dir : V3(), R = p.dunk?.two ? .455 : .405;
     const out = () => { const x = q[0] - rim.x, z = q[2] - rim.z; if (q[1] > RIM_H + 0.145 || q[1] < RIM_H - 0.72 || hyp(x, z) >= R) return; const a = x * d0.x + z * d0.z, b = clamp(-x * d0.z + z * d0.x, -R * 0.9, R * 0.9), w = smooth(RIM_H - 0.72, RIM_H - 0.5, q[1]) * (1 - smooth(RIM_H + 0.10, RIM_H + 0.145, q[1])), A = lerp(a, Math.max(a, Math.sqrt(R * R - b * b)), w); q[0] = rim.x + d0.x * A - d0.z * b; q[2] = rim.z + d0.z * A + d0.x * b; };
     // 球越過籃圈後，手腕向下壓，球離手繼續向下，手順勢去抓框。
-    const uu = (f - (e.rel - W)) / W, dk = p.dunk; if (dk && dt > 0) { const P = p.A.body.P, o = dk.pp; if (o) dk.pv = [(P[0] - o[0]) / dt, (P[1] - o[1]) / dt, (P[2] - o[2]) / dt]; dk.pp = [P[0], P[1], P[2]]; } if (dk && uu > 0.5 && dk.mk == null) { if (p.forceMake != null) dk.mk = p.forceMake; else { const cd = contest(p)[1]; let pr = shotProb(p, hyp(p.pos.x - rim.x, p.pos.z), cd, false, 'dunk'); if (p.team === 1) pr += (D().ai - 1) * 0.4 * (1 - openness(cd)); dk.mk = Math.random() < clamp(pr, 0.02, 0.99); } }   // 進不進在往下砸之前就決定（只記在這一次灌籃上，動作被打斷也不會留到下一次出手）
+    const uu = (f - (e.rel - W)) / W, dk = p.dunk; if (dk && dt > 0) { const P = p.A.body.P, o = dk.pp; if (o) dk.pv = [(P[0] - o[0]) / dt, (P[1] - o[1]) / dt, (P[2] - o[2]) / dt]; dk.pp = [P[0], P[1], P[2]]; } if (dk && !dk.guiding && uu > 0.5 && dk.mk == null) { if (p.forceMake != null) dk.mk = p.forceMake; else { const cd = contest(p)[1]; let pr = shotProb(p, hyp(p.pos.x - rim.x, p.pos.z), cd, false, 'dunk'); if (p.team === 1) pr += (D().ai - 1) * 0.4 * (1 - openness(cd)); dk.mk = Math.random() < clamp(pr, 0.02, 0.99); } }   // 進不進在往下砸之前就決定（只記在這一次灌籃上，動作被打斷也不會留到下一次出手）
     const two = dk && dk.two, top = two ? .214 : .30;
     const release = two ? .98 : .94, low = dk && dk.mk === false ? .155 : two ? .14 : .165;
     const sl = clamp((uu - .5) / (release - .5), 0, 1);
@@ -272,7 +272,7 @@ function oopPlan(to) {
   const n = sig(to, 'dO') || (db.by.dO7 ? 'dO7' : null), ux = -dir.x, uz = -dir.z, k = to.scale;
   if (!n) return { dir, T: V3(rim.x + dir.x * 0.62, 0, dir.z * 0.62), at: V3(rim.x + dir.x * 0.5, RIM_H + 0.32, dir.z * 0.5) };
   const c = db.by[n], U = glParam(n), mir = !!to.lefty && !U.two, sg = mir ? -1 : 1, t0 = Math.round(c.s + c.i.top), t1 = Math.round(c.s + c.i.rel), D = db.rootDelta(t0, t1, false, {}), a = db.palmAt(t0, false, 0, new Float32Array(3)), b = db.palmAt(t0, false, 1, new Float32Array(3)), al = (a[2] + b[2]) / 2 * k, hs = oopHs(to, n, c.j.rt), an = to.A.an, tr = clamp((an.airSec(c.i, c.i.rel, hs, c.j.rt) - an.airSec(c.i, c.i.top, hs, c.j.rt)) * 2.3, hyp(D.x, D.z) * k, 0.8);   // 接到球之後還會往籃框飄多遠：接球點往外移，扣的那一刻人剛好在籃框前面
-  const T = V3(rim.x + ux * U.along * k - uz * sg * U.right * k, 0, uz * U.along * k + ux * sg * U.right * k), R = T.clone(); T.x -= ux * tr; T.z -= uz * tr; return { dir, n, U, mir, T, R, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, at: V3(T.x + ux * al, RIM_H + 0.09, T.z + uz * al) };
+  const T = V3(rim.x + ux * U.along * k - uz * sg * U.right * k, 0, uz * U.along * k + ux * sg * U.right * k), R = T.clone(); T.x -= ux * tr; T.z -= uz * tr; return { dir, n, U, mir, two: !!U.two, hand: !!U.left !== mir ? 0 : 1, T, R, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, at: V3(T.x + ux * al, RIM_H + 0.09, T.z + uz * al) };
 }
 // 高球的飛行時間至少要夠接球的人把助跑、起跳做完（太短的話球到了手還沒舉起來）
 function lobPass(p, to) {
@@ -292,7 +292,42 @@ function oopSync(p) { const q = p.oop, a = p.act, an = p.A.an; if (!q || !a || !
 const _os = [new Float32Array(3), new Float32Array(3)];
 function oopSpot(t, out) { const A = t.A, an = A.an, a = an.act; if (!a || a.ev.top == null || a.c.b == null) return null; let o = null, fr = 0; for (let f = Math.max(an.f, a.ev.top); f <= a.ev.top + 4 && !o; f++) { const q = db.ball(f, a.mir, {}); if (q.wl + q.wr > 0.3) { o = q; fr = f; } } if (!o) return null;
   const y = an.root.yaw, cs = Math.cos(y), sn = Math.sin(y), k = A.k; let X = 0, Y = 0, Z = 0, W = 0; for (let h = 0; h < 2; h++) { const w = h ? o.wr : o.wl; if (w < 0.02) continue; db.palmLerp(fr, a.mir, h, _os[0]); A.palm(h, _os[1]); const dx = (o.x - _os[0][0]) * k, dy = (o.y - _os[0][1]) * k, dz = (o.z - _os[0][2]) * k; X += w * (_os[1][0] + cs * dx + sn * dz); Y += w * (_os[1][1] + dy); Z += w * (_os[1][2] - sn * dx + cs * dz); W += w; } out.set(X / W, Y / W, Z / W); return out; }
-function oopCatch(t) { const o = t.oop; t.oop = null; giveBall(t, 'pass'); t.oopGo = true; if (!t.act) return; if (!o.o || !o.o.n) { dunkFromAir(t, o); return; } const U = o.o.U, rim = RIMV(S.attack[t.team]); t.action = 'dunk'; t.actT = 0; t.shotKind = 'dunk'; t.released = false; t.sh = null; t.reachBall = null; t.dunk = { style: U.two ? 'two' : 'one', hand: !!U.left !== !!o.o.mir ? 0 : 1, two: !!U.two, t: 0, slam: false, dir: V3(o.o.dir.x, 0, o.o.dir.z), rim }; dunkFix(t, rim); notifyShot(t); cineQueue(t); }
+// 指尖先接觸，手臂帶球減速。球還沒進到掌心，防守者仍能碰掉這次空拋。
+function startLobGrip(t) {
+  const { two, hand, dir } = t.oop.o, rim = RIMV(S.attack[t.team]);
+  const { x, y, z } = ball.pos;
+  t.released = false;
+  t.A.take(x, y, z, 'act');
+  t.A.reach[0] = t.A.reach[1] = null;
+  // 不沿用上一球的避身位移或抓框進度。
+  t.A.fixU = 0;
+  t.A.bo.fill(0);
+  t.dunk = { guiding: true, padContact: true, lobAge: 0, spread: t.oop.spread, style: two ? 'two' : 'one',
+    hand, two, t: 0, slam: false, dir: dir.clone(), rim };
+  dunkFix(t, rim);
+}
+function cancelLobGrip(t) {
+  if (!t.dunk?.guiding) return;
+  t.A.drop();
+  t.A.fix = t.A.rim = t.dunk = null;
+}
+function oopCatch(t) {
+  const o = t.oop;
+  t.oop = null;
+  const guiding = t.dunk?.guiding;
+  giveBall(t, 'pass');
+  t.oopGo = true;
+  if (!t.act) return;
+  if (!o.o?.n) { dunkFromAir(t, o); return; }
+  t.action = 'dunk'; t.actT = 0; t.shotKind = 'dunk'; t.released = false; t.sh = null; t.reachBall = null;
+  if (guiding) t.dunk.guiding = false;
+  else {
+    const { two, hand, dir } = o.o, rim = RIMV(S.attack[t.team]);
+    t.dunk = { style: two ? 'two' : 'one', hand, two, t: 0, slam: false, dir: dir.clone(), rim };
+    dunkFix(t, rim);
+  }
+  notifyShot(t); cineQueue(t);
+}
 
 function dunkFromAir(p, o) {
   const A = p.A, an = A.an, rim = RIMV(S.attack[p.team]), e = an.act.ev, P0 = [ball.pos.x, ball.pos.y, ball.pos.z], d0 = o.dir.clone(); let t = 0; p.action = 'dunk'; p.actT = 0; p.shotKind = 'dunk'; p.released = false; p.sh = null; p.reachBall = null; p.dunk = { style: 'two', hand: 1, two: true, t: 0, dir: d0, rim }; A.bl.m = 'path'; A.bl.src = '';

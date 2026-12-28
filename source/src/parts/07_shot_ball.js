@@ -133,6 +133,20 @@ function stepBall(dt) {
   ball.freeT = (ball.freeT || 0) + dt;
   const flight=ball.state==='shot' && ball.shot?.flight;
   let n=4,h=dt/n;
+  const guide = ball.state === 'pass' && ball.pass?.lob && ball.pass.to;
+  if (guide && guide.dunk?.guiding) {
+    // 指尖已開始承重，不再疊加一格自由飛行。保留真實速度供攔截與鬆球。
+    const b = guide.A.bl;
+    if (guide.oop && guide.act && b.on && guide.dunk.padContact) {
+      ball.prevY = ball.pos.y;
+      ball.vel.set(b.x - ball.pos.x, b.y - ball.pos.y, b.z - ball.pos.z).divideScalar(Math.max(dt, 1e-5));
+      ball.pos.set(b.x, b.y, b.z);
+      n = 0;
+    } else {
+      cancelLobGrip(guide);
+      ball.state = 'loose';
+    }
+  }
   if(flight){
     flight.remainder+=dt;
     n=Math.floor(flight.remainder/SHOT_STEP+1e-9);
@@ -189,8 +203,34 @@ function stepBall(dt) {
       }
       if (ps.tried.has(q)) continue; const rx = ball.pos.x - q.pos.x, rz = ball.pos.z - q.pos.z, vx = ball.vel.x - q.vel.x, vz = ball.vel.z - q.vel.z, tc = clamp(-(rx * vx + rz * vz) / (vx * vx + vz * vz + 1e-3), 0, 9); if (tc > 0.24 || hyp(rx, rz) > 4) continue;
       const dc = hyp(rx + vx * tc, rz + vz * tc), y = ball.pos.y + ball.vel.y * tc - 4.9 * tc * tc; if (dc > 0.8 || y > q.reach + 0.1 + q.jy) continue; ps.tried.add(q); if (tc === 0 && dc > 0.6) continue; q.lane = { ps, tc, ok: dc < 0.6 && Math.random() < 0.12 * q.def / (ps.from.pass || 1) * (q.team === 1 ? D().steal : 1) }; }
-    const t = ps.to; if (ps.lob) { { const left = ps.T - ps.t, H = airborne(t) ? oopSpot(t, _op) : null; if (H) { const pv = ps.hp; if (pv && left > 0.02 && left < 0.4) { const tl = Math.max(left, 0.05), ax = (H.x + (H.x - pv.x) / dt * left - ball.pos.x) / tl - ball.vel.x, ay = (Math.max(H.y + (H.y - pv.y) / dt * left * 0.6, ps.tgt.y - 0.22) - ball.pos.y + 4.9 * tl * tl) / tl - ball.vel.y, az = (H.z + (H.z - pv.z) / dt * left - ball.pos.z) / tl - ball.vel.z, l = Math.hypot(ax, ay, az), m = Math.min(1, 16 * dt / (l || 1)); ball.vel.x += ax * m; ball.vel.y += ay * m; ball.vel.z += az * m; } ps.hp = (ps.hp || V3()).copy(H); } else ps.hp = null;
-      const d = H ? H.distanceTo(ball.pos) : airborne(t) ? topHand(t).distanceTo(ball.pos) : 9, l = ps.near ?? 9; ps.near = d; if (d < (H ? 0.34 : 0.46) && (d < (H ? 0.07 : 0.17) || d > l) && (!H || ball.pos.y > ps.tgt.y - 0.38)) { oopCatch(t); return; } } /* 手離球最近的那一刻才接 */ } else { // 接球：球真的飛到手上那一刻才算接到（不會隔空吸過去）；接球的人臨時變向時，球在飛行途中微調落點，修正量小到看不出來
+    const t = ps.to;
+    if (ps.lob && t.dunk?.guiding) {
+      if (palmGap(t) <= .05) oopCatch(t);
+      else if (t.dunk.lobAge >= .08 || t.A.fixU >= .5) {
+        cancelLobGrip(t); ball.state = 'loose';
+      }
+      return;
+    }
+    if (ps.lob) {
+      const left = ps.T - ps.t, H = airborne(t) ? oopSpot(t, _op) : null; if (H) { const pv = ps.hp; if (pv && left > 0.02 && left < 0.4) { const tl = Math.max(left, 0.05), ax = (H.x + (H.x - pv.x) / dt * left - ball.pos.x) / tl - ball.vel.x, ay = (Math.max(H.y + (H.y - pv.y) / dt * left * 0.6, ps.tgt.y - 0.22) - ball.pos.y + 4.9 * tl * tl) / tl - ball.vel.y, az = (H.z + (H.z - pv.z) / dt * left - ball.pos.z) / tl - ball.vel.z, l = Math.hypot(ax, ay, az), m = Math.min(1, 16 * dt / (l || 1)); ball.vel.x += ax * m; ball.vel.y += ay * m; ball.vel.z += az * m; } ps.hp = (ps.hp || V3()).copy(H); } else ps.hp = null;
+      const d = H ? H.distanceTo(ball.pos) : airborne(t) ? topHand(t).distanceTo(ball.pos) : 9, l = ps.near ?? 9; ps.near = d;
+      const grip = t.oop?.o;
+      if (grip?.n && t.A.body.c.build?.hands) {
+        // 空接片段的落點只用來預備接球。30 Hz 等到距離回升才接，球可能已穿過雙手。
+        // 先張臂迎球，進入掌間再收攏。片段過了接球窗口就不能用手腕高度補判。
+        if (H && d < 1.3) {
+          t.oop.spread = (1 - smooth(.34, 1.3, d)) * (.55 + .45 * smooth(.10, .23, d));
+          t.A.openLob(grip, t.oop.spread);
+          if (d < .34 && ball.pos.y > ps.tgt.y - .38 && t.A.catchLob(ball.pos, dt, grip, d < .07 || d > l)) {
+            startLobGrip(t);
+            if (palmGap(t) <= .05) oopCatch(t);
+            return;
+          }
+        }
+      } else if (d < (H ? .34 : .46) && (d < (H ? .07 : .17) || d > l) && (!H || ball.pos.y > ps.tgt.y - .38)) {
+        oopCatch(t); return;
+      }
+    } else { // 接球：球真的飛到手上那一刻才算接到（不會隔空吸過去）；接球的人臨時變向時，球在飛行途中微調落點，修正量小到看不出來
       const c = chest(t), near = c.distanceTo(ball.pos), left = ps.T - ps.t; if (left > 0.05 && (!ps.bounce || ps.bounced)) { let ax = (c.x + t.vel.x * left * 0.92 - ball.pos.x) / left - ball.vel.x, az = (c.z + t.vel.z * left * 0.92 - ball.pos.z) / left - ball.vel.z; const l = hyp(ax, az), m = Math.min(1, 9 * dt / (l || 1)); ball.vel.x += ax * m; ball.vel.z += az * m; }
       if(!ps.bounce || ps.bounced){
         // Leave the dead-ball inbound timeout independent of the live catch.
