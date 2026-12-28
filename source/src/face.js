@@ -45,7 +45,7 @@ export const FACE_UV = `
   { vec2 jx = dFdx(vBP.xy), jy = dFdy(vBP.xy), ux = dFdx(vMapUv), uy = dFdy(vMapUv); float dt = jx.x * jy.y - jx.y * jy.x;
     if (fOn) for (int i = 0; i < 2; i++) { vec4 e = i == 0 ? uF[1] : uF[2]; vec2 hh = i == 0 ? uF[3].xy : uF[3].zw; float u = (vBP.x - e.x) / e.z, y = vBP.y - e.y - e.w * (vBP.x - e.x); if (abs(u) > 1.12 || abs(y) > .014 * fs) continue;
       float c = pow(max(0., 1. - u * u), .55), yu = hh.x * c, yl = -hh.y * c, bl = i == 0 ? uE[0].x : uE[0].y, hp = clamp(uE[3].z * bl, 0., 1.), L = mix(yu + .0007 * fs, mix(yl * .85, yu * .22, hp), bl), Lb = yl + uE[0].z * .42 * (yu - yl);
-      float ins = smoothstep(1.06, .98, abs(u)); fEye = max(fEye, ins * step(yl, y) * step(y, yu));
+      float ins = 1. - smoothstep(.98, 1.06, abs(u)); fEye = max(fEye, ins * step(yl, y) * step(y, yu));
       fLid = max(fLid, ins * smoothstep(.02, .10, bl) * smoothstep(L - .0003 * fs, L + .0003 * fs, y) * (1. - smoothstep(yu + .0010 * fs, yu + .0028 * fs, y))); fLid = max(fLid, ins * smoothstep(.05, .2, uE[0].z) * (1. - smoothstep(Lb - .0004 * fs, Lb + .0004 * fs, y)) * smoothstep(yl - .0022 * fs, yl - .0008 * fs, y)); fLid = max(fLid, ins * smoothstep(.3, .8, bl) * (1. - smoothstep(L - .0002 * fs, L + .0002 * fs, y)) * smoothstep(yl - .0022 * fs, yl - .0008 * fs, y));
       float q = (y - L) / (.00085 * fs * (.5 + .5 * c)); fLash = max(fLash, ins * smoothstep(.02, .12, bl) * exp(-q * q));
       vec2 gz = vec2(uE[3].x * .0040, uE[3].y * .0022) * fs; float w = pow(max(0., 1. - u * u), 1.4) * (1. - smoothstep(.55, 1.25, abs(y) / max(hh.x, hh.y))); vec2 d = -gz * w; if (abs(dt) > 1e-12) { vec2 k = vec2(d.x * jy.y - d.y * jy.x, d.y * jx.x - d.x * jx.y) / dt; fUv += ux * k.x + uy * k.y; } } }
@@ -80,7 +80,13 @@ export const FACE_PAINT = `
       float light=dot(sampledDiffuseColor.rgb,luma);
       float soft=dot(textureGrad(map,fUv,atlasX*3.6,atlasY*3.6).rgb,luma);
       float detail=clamp((light-soft)/max(.042,soft),-.48,.37);
-      diffuseColor.rgb*=1.+focus*detail*(.89+.14*fEye);
+      faceNormal=.42*focus*(1.-max(fEye,fLid))*(1.-smoothstep(.003,.012,mm));
+      // A small two-scale contrast lift survives the match camera.
+      // Keep deep shadows and bright highlights from clipping. Preserve
+      // the original mip footprint so camera motion stays filtered.
+      float mids=smoothstep(.025,.125,light)*(1.-smoothstep(.52,.86,light));
+      float gain=.94+.13*fEye+mids*(.13+.21*smoothstep(.0015,.005,mm));
+      diffuseColor.rgb*=1.+focus*detail*gain;
     }
   #else
     vec2 span=fwidth(vBP.xy);
@@ -125,9 +131,12 @@ export const FACE_PAINT = `
     vec4 noise=fract(dot(grid,vec2(.107,.371))+vec4(0.,.107,.371,.478));
     noise=fract(noise*(noise+19.19)*73.13);
     float tone=mix(mix(noise.x,noise.y,uv.x),mix(noise.z,noise.w,uv.x),uv.y)-.5;
-    albedo*=1.+skin*(.085*tone+vec3(.052,.094,.115)*micro);
+    albedo*=1.+skin*(vec3(.122,.177,.19)*tone+vec3(.052,.094,.115)*micro);
     #endif
     float gloss=mix(mk.g,.69-.138*tip-.053*flush+.124*micro,.64*skin);
+    #ifdef ATELIER
+      gloss+=skin*(.062+.047*tone-.029*tip);
+    #endif
     // Track the iris through the same gaze displacement as the source UVs.
     bool leftEye=p.x>.5*(uF[1].x+uF[2].x);
     vec4 eye=leftEye?uF[1]:uF[2];
@@ -190,15 +199,18 @@ export const FACE_PAINT = `
   #ifdef ATELIER
   // At match scale the fine skin pass has faded out. Keep the broader
   // facial planes with a soft handoff, without sampling the close-up pores.
-  if (faceMask>.001 && mm>.0012 && mm<.020) {
-    float middle=smoothstep(.0012,.0048,mm)*(1.-smoothstep(.009,.019,mm))*
-      smoothstep(.024,.069,vBP.z/fs)*faceMask*(1.-scalp)*(1.-max(fEye,fLid));
+  if (faceMask>.001 && mm<.019) {
+    float plane=smoothstep(.024,.069,vBP.z/fs)*faceMask*(1.-scalp)*(1.-smoothstep(.009,.019,mm));
+    float middle=smoothstep(.0012,.0048,mm)*plane*(1.-max(fEye,fLid));
     vec2 p=vBP.xy;
     vec2 eye=p.x>.5*(uF[1].x+uF[2].x)?uF[1].xy:uF[2].xy;
     vec2 local=(p-eye)/fs;
     float x=abs(p.x-uF[4].x)/fs, y=(p.y-uF[8].z)/fs;
     float socket=faceFalloff((local-vec2(0.,.004))/vec2(.026,.014));
-    float cheek=faceFalloff((local+vec2(0.,.023))/vec2(.024,.014));
+    // Tilt the cheekbone out toward the temple. A vertical section
+    // centred on the eye catches a straight bar of light across the face.
+    float cheek=faceFalloff(vec2((x-uF[9].x/fs)/.024,
+      (local.y+.029-.38*(x-.036))/.021));
     float bridge=faceFalloff(vec2(x/.009,(y-.021)/.026));
     float side=faceFalloff(vec2((x-.013)/.009,(y-.009)/.024));
     float chin=faceFalloff(vec2(x/.023,((p.y-uF[4].y)/fs+.015)/.009));
@@ -209,8 +221,19 @@ export const FACE_PAINT = `
     // The face atlas is glossier than the body at this scale. Soften
     // its broad reflection before the separate film and bead lighting.
     float skin=smoothstep(.055,.2,diffuseColor.r);
-    mk.g=mix(mk.g,.665,.57*skin*middle*(1.-.8*smoothstep(.22,.9,uSweat)));
-    diffuseColor.rgb*=1.+middle*(.173*bridge-.24*socket-.123*side-.146*chin-.161*base-.119*lip+
+    // Keep the cheekbone, nose and eye socket responsive to the arena
+    // lighting even when the eyelid animation sleeps. Form a continuous
+    // height field, then apply the eye mask after taking derivatives.
+    float infra=faceFalloff(vec2(local.x/.021,(local.y+.012)/.0058));
+    float ridge=faceFalloff(vec2(local.x/.027,(local.y-.018)/.009));
+    relief+=plane*(.00126*cheek+.00182*bridge-.00094*socket-.00058*side-
+      .00078*chin+.00086*ridge);
+    // Warmth at the cheeks and a cooler lower orbit stay visible while
+    // the fine pore pass fades. Preserve each player's source hue.
+    diffuseColor.rgb*=1.+middle*skin*(vec3(.083,-.042,-.056)*cheek+.091*ridge)-
+      plane*skin*vec3(.153,.130,.103)*infra*(1.-max(fEye,fLid));
+    mk.g=mix(mk.g,.723-.071*bridge-.033*cheek,.74*skin*middle);
+    diffuseColor.rgb*=1.+middle*(.201*bridge-.31*socket-.159*side-.187*chin-.213*base-.139*lip+
       vec3(.113,.066,.048)*cheek);
   }
   #endif

@@ -33,7 +33,7 @@ const hash = (index, n) => { let h = 2166136261 ^ n; for (let i = 0; i < index.l
 // Players: [court, far]. Crew, whose half model is small already: [far].
 export async function courtLevels(name, index, at, crew, get) {
   // Bump the player recipe when the cut changes but the studio mesh does not.
-  const h = (hash(index, at.position.count) ^ (crew ? 0 : 1)) >>> 0, made = globalThis.__court;
+  const h = (hash(index, at.position.count) ^ (crew ? 0 : 2)) >>> 0, made = globalThis.__court;
   const f = made ? null : await (file ||= read(get)), e = f?.dir[name];
   if (e && e.h === h) return e.at.map(([from, size, count]) => {
     const u = new Uint8Array(count * 4); MD.decodeIndexBuffer(u, count, 4, f.data.subarray(from, from + size)); return new Uint32Array(u.buffer);
@@ -68,7 +68,7 @@ async function cutLevels(index, at, crew) {
 
 // Long, narrow faces on a bent elbow or calf make the silhouette hinge
 // on just two points. Regularise only the connected skin and sock shells.
-// Each uses its share of the original cut plus a small fixed allowance.
+// The shells share their original allowance and 400 more triangles.
 // Retain the exact face, hand, tape, shoe, kit and shadow triangles.
 function refineLimbs(index, court, at, attributes, weights) {
   const C = at.aCl.array, J = at.skinIndex.array;
@@ -104,13 +104,24 @@ function refineLimbs(index, court, at, attributes, weights) {
   // The outside of the elbow rounds off as the joint closes. Give
   // changes of normal within the actual two-bone blend more weight
   // than equally small changes on a straight segment of the forearm.
-  const W = at.skinWeight.array;
+  const W = at.skinWeight.array, P = at.position.array;
   for (let i = 0; i < n; i++) {
-    if (C[4*i] !== 64) continue;
+    if (part(i) !== 0) continue;
     const a = J[4*i], b = J[4*i+1];
-    if (!((a === 7 && b === 8) || (a === 8 && b === 7) ||
-          (a === 11 && b === 12) || (a === 12 && b === 11))) continue;
-    const weight = 1 + 1.7 * Math.min(W[4*i], W[4*i+1]) / 127;
+    const bend = (a === 7 && b === 8) || (a === 8 && b === 7) ||
+                 (a === 11 && b === 12) || (a === 12 && b === 11);
+    const mix = bend ? Math.min(W[4*i],W[4*i+1])/127 : 0;
+    // The twist helpers also move with the forearm. Account for them
+    // around the back of the elbow, where flexion exposes a longer arc.
+    let forearm = 0;
+    for (let j = 0; j < 4; j++) {
+      const bone = J[4*i+j];
+      if (bone === 8 || bone === 9 || bone === 12 || bone === 13 || bone === 22 || bone === 23)
+        forearm += W[4*i+j]/255;
+    }
+    const extensor = (1-Math.abs(2*forearm-1))*Math.max(0,-attributes[8*i+2]);
+    // Spend less of the normal budget on the chest under the shirt.
+    const weight = .4 + .8*(C[4*i+3]/255) + 1.9*mix + .95*extensor;
     for (let j = 0; j < 3; j++) attributes[8*i+j] *= weight;
   }
   const shells = [[], [], []], budget = [262, 108, 30];
@@ -135,9 +146,22 @@ function refineLimbs(index, court, at, attributes, weights) {
       out[cursor++] = court[i+2];
     }
   }
-  for (let k = 0; k < shells.length; k++) {
+  // Reserve enough samples on the upper body of players whose head
+  // and kit take more of the fixed budget. No geometry is added at runtime.
+  const available = (out.length-cursor)/3;
+  const legs = legStrips(shells[1], P, n, false, 12);
+  const socks = legStrips(shells[2], P, n, true, available < 1750 ? 12 : 16);
+  const regular = legs && socks && available > (legs.length+socks.length)/3;
+  if (regular) {
+    out.set(legs,cursor);
+    cursor += legs.length;
+    out.set(socks,cursor);
+    cursor += socks.length;
+    budget[0] = (out.length-cursor)/3;
+  }
+  for (let k = 0; k < (regular ? 1 : shells.length); k++) {
     if (!shells[k].length) continue;
-    const w = k === 2 ? [.2, .2, .2, ...weights.slice(3)] : weights;
+    const w = k === 0 ? [.29, .29, .29, ...weights.slice(3)] : weights;
     const [cut] = MS.simplifyWithAttributes(new Uint32Array(shells[k]), at.position.array, 3,
       attributes, 8, w, k === 0 ? locks : null, Math.min(shells[k].length, 3 * budget[k]), .05,
       ['ErrorAbsolute', 'Sparse', 'RegularizeLight']);
@@ -146,4 +170,63 @@ function refineLimbs(index, court, at, attributes, weights) {
     cursor += cut.length;
   }
   return out.slice(0, cursor);
+}
+
+// The studio shins and socks are open tubes of samples. A generic collapse
+// takes neighbouring points off different sides of successive rings. Those
+// zigzags show up as holes along the sock edge during knee flexion.
+// Follow connectivity from the lower border, so vertex IDs and triangle
+// order are immaterial. Use only original points and their skin weights.
+function legStrips(shell, P, n, sock, sides) {
+  const width = sock ? 32 : 24, height = sock ? 18 : 8;
+  const adj = new Map(), edges = new Set();
+  for (let t = 0; t < shell.length; t++) {
+    const i = shell[t], j = shell[t%3 === 2 ? t-2 : t+1];
+    if (!edges.delete(j*n+i)) edges.add(i*n+j);
+    if (!adj.has(i)) adj.set(i, new Set());
+    if (!adj.has(j)) adj.set(j, new Set());
+    adj.get(i).add(j);
+    adj.get(j).add(i);
+  }
+  // Leave an unfamiliar future model on the general simplification path.
+  if (adj.size !== 2*width*height || edges.size !== 4*width) return;
+  const rim = Array.from(edges, pair => Math.floor(pair/n)), out = [];
+  const distance = (a,b) => (P[3*a]-P[3*b])**2 + (P[3*a+1]-P[3*b+1])**2 + (P[3*a+2]-P[3*b+2])**2;
+  for (const side of [-1,1]) {
+    const ends = rim.filter(i => P[3*i]*side > 0);
+    if (ends.length !== 2*width) return;
+    let row = ends.sort((i,j) => P[3*i+1]-P[3*j+1]).slice(0,width);
+    const rows = [], done = new Set();
+    for (let r = 0; r < height; r++) {
+      if (row.length !== width) return;
+      const x = row.reduce((v,i) => v+P[3*i],0)/width, z = row.reduce((v,i) => v+P[3*i+2],0)/width;
+      const turn = Math.PI*2;
+      const angle = i => (Math.atan2(P[3*i]-x, P[3*i+2]-z) + turn + Math.PI/width) % turn;
+      rows.push(row.sort((i,j) => angle(i)-angle(j)));
+      row.forEach(i => done.add(i));
+      const next = new Set();
+      for (const i of row) for (const j of adj.get(i)) if (!done.has(j)) next.add(j);
+      row = [...next];
+    }
+    // Retain every knee bend ring, plus both sides of the rolled cuff.
+    // Some short socks have a deep fold in the outer calf. Stay above
+    // the fold and split each quad across its shorter diagonal.
+    let last;
+    for (const r of sock ? [0,3,9,12,16,17] : [0,1,2,3,4,5,6,7]) {
+      const ring = Array.from({length:sides}, (_,j) => {
+        const q = Math.round(j*width/sides);
+        let k = r;
+        if (r === 12) while (k < 14 && P[rows[k][q]*3+1] < P[rows[9][q]*3+1]+.027) k++;
+        return rows[k][q];
+      });
+      if (last) for (let i = 0; i < sides; i++) {
+        const j = (i+1)%sides;
+        if (distance(last[i],ring[j]) <= distance(last[j],ring[i]))
+          out.push(last[i],last[j],ring[j], last[i],ring[j],ring[i]);
+        else out.push(last[i],last[j],ring[i], last[j],ring[j],ring[i]);
+      }
+      last = ring;
+    }
+  }
+  return out;
 }

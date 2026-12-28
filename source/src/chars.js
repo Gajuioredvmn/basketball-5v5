@@ -9,6 +9,7 @@ import {FPOSE, fittedPoses, fingerSpread} from './hand-poses.js';
 export {FPOSE};
 import {fitHands} from './hand-rig.js';
 import { extendFlanks } from './skin-contact.js';
+import { SKIN_LIGHT } from './skin-light.js';
 import { PORTRAIT } from './portrait.js';
 import { fitAthlete } from './proportions.js';
 import sleeves from './sleeves.json';
@@ -249,6 +250,7 @@ attribute vec4 aDrape; attribute vec4 aCl; varying float vCl; varying float vPit
 const FP = `#include <common>
 #ifdef ATELIER
 ${ARM_RELIEF}
+${SKIN_LIGHT}
 uniform vec3 uBodyTint;
 uniform vec4 uStrain;
 uniform sampler2D uHand; varying vec4 vHand;
@@ -271,18 +273,23 @@ const FACE_SWEAT = `
     vec2 uv=(vBP.xy-vec2(uF[4].x,eye.y))/fs;
     float outer=(side*(vBP.x-eye.x)-eye.z)/fs;
     float above=(vBP.y-max(brow.y,brow.w))/fs;
-    float forehead=smoothstep(.003,.014,above)*(1.-smoothstep(.043,.066,above));
+    // Use rounded, sloping wet zones. A horizontal lower edge reads
+    // like a white stripe beneath both eyes on the broadcast camera.
+    float lateral=min(1.,abs(uv.x)/.058);
+    float arch=above+.014*lateral*lateral;
+    float forehead=smoothstep(-.002,.021,above)*(1.-smoothstep(.037,.071,arch));
     float temple=smoothstep(.003,.014,outer)*smoothstep(-.062,-.023,uv.y)*
       (1.-smoothstep(.02,.048,above));
-    float cheek=smoothstep(.007,.017,-uv.y)*(1.-smoothstep(.026,.056,-uv.y))*
-      smoothstep(.017,.032,abs(uv.x));
+    vec2 malar=vec2((abs(uv.x)-uF[9].x/fs)/.025,
+      (uv.y+.024-.24*(abs(uv.x)-.034))/.016);
+    float cheek=faceFalloff(malar);
     float nose=(1.-smoothstep(.005,.014,abs(uv.x)))*smoothstep(-.043,-.028,uv.y)*
       (1.-smoothstep(.001,.016,uv.y));
     // A broad wet film survives minification. Only subpixel drops are
     // filtered out. Keep the hair, headband, eyes and brows dry.
     float red=diffuseColor.r;
     float skin=smoothstep(.041,.133,red)*smoothstep(.16,.37,(red-diffuseColor.b)/max(red,.001));
-    float zone=max(max(forehead,temple),max(.94*cheek,.98*nose))*
+    float zone=max(max(forehead,temple),max(.83*cheek,.98*nose))*
       smoothstep(.016,.036,vBP.z/fs)*(1.-scalp)*(1.-vJoin)*(1.-max(fEye,fLid))*skin;
     // Wipe contact sweeps across the forehead. Keep the nose, eyes and
     // cheek wet. Each side starts beading again on its own clock.
@@ -291,8 +298,10 @@ const FACE_SWEAT = `
       (1.-smoothstep(.047,.079,abs(uv.x)));
     float wet=zone*film*(1.-.95*wiped*path);
     if(wet>.001) {
-      sweatFilm=wet;
       float span=pixelSpan/fs;
+      float patchiness=1.-smoothstep(.002,.009,span);
+      if(patchiness>0.)surface=patchiness*skinVariation(vBP*(97./fs)+uBodyTint);
+      sweatFilm=min(1.,wet*(.85+.14*nose+.18*surface));
       if(span<.0062) {
         uv.x+=side*smoothstep(.028,.065,abs(uv.x))*.58*(uF[0].w-vBP.z)/fs;
         vec2 cell=mat2(1.,.37,-.33,1.)*uv/vec2(.0051,.0064);
@@ -324,8 +333,8 @@ const FACE_SWEAT = `
         beadHeight=faceBead+run*(.14*tip+.105*trail);
         relief+=.00036*beadHeight;
       }
-      diffuseColor.rgb*=1.-.155*wet-.135*faceBead;
-      mk.g=mix(mk.g,min(mk.g,.39),wet);
+      diffuseColor.rgb*=1.-.135*sweatFilm-.135*faceBead;
+      mk.g=mix(mk.g,min(mk.g,.505-.073*nose+.068*surface),sweatFilm);
       mk.g=mix(mk.g,min(mk.g,.19),faceBead);
     }
   }
@@ -497,7 +506,7 @@ export function charMaterial(c, o = {}) {
         (1.-smoothstep(1.862,1.92,vNeck.x+.017*smoothstep(.035,.077,vNeck.y))));
       vec3 footprint = fwidth(vBP);
       vec2 handX=dFdx(vHand.xy),handY=dFdy(vHand.xy);
-      float relief=0.,faceBead=0.,beadHeight=0.,sweatFilm=0.,kitWet=0.;
+      float faceNormal=0.,surface=0.,relief=0.,faceBead=0.,beadHeight=0.,sweatFilm=0.,kitWet=0.;
       float film=uInk<.5 ? uSweat*(1.48-.48*uSweat) : 0.;
       float pixelSpan=max(footprint.x,max(footprint.y,footprint.z));
       if(vCl>.12) {
@@ -527,12 +536,32 @@ export function charMaterial(c, o = {}) {
           float fine=1.-smoothstep(.00045,.0024,pixelSpan);
           // Continuous, body-locked texture avoids glitter on moving wrists.
           vec2 cell=vec2(vBP.x+.61*vBP.z,vBP.y-.39*vBP.z);
-          vec2 seed=cell*vec2(1592.,1861.)+sin(cell.yx*748.)*1.35;
-          float pore=sin(seed.x)*sin(seed.y)*fine;
-          float tissue=sin(134.*cell.x+49.*cell.y)*sin(126.*cell.y-28.*cell.x);
+          float pore=0.;
+          if(fine>0.){
+            vec2 seed=cell*vec2(1592.,1861.)+sin(cell.yx*748.)*1.35;
+            pore=sin(seed.x)*sin(seed.y)*fine;
+          }
+          float tissue;
+          // Keep pigment, circulation and roughness correlated as the
+          // athlete turns. Fade the finer field before the broad one.
+          float skinDetail=0.;
+          if(vHand.w<.5 && uInk<.5){
+            vec3 site=vBP*(2.14/uJer.x)+uBodyTint;
+            if(pixelSpan<.028)surface=skinVariation(site*22.)*(1.-smoothstep(.012,.028,pixelSpan));
+            if(pixelSpan<.008)skinDetail=skinVariation(site*97.)*(1.-smoothstep(.002,.008,pixelSpan));
+            tissue=skinDetail;
+          }else tissue=sin(134.*cell.x+49.*cell.y)*sin(126.*cell.y-28.*cell.x);
           float bodyMask=(1.-vJoin)*(1.-vPit);
           relief=bodyMask*(.000033*pore+.00011*tissue);
-          if(vAw>.01)relief+=1.25*vAw*armRelief(p,vBend,vLift);
+          if(vAw>.01){
+            relief+=1.25*vAw*armRelief(p,vBend,vLift);
+            if(vHand.w<.5 && uInk<.5){
+              float valley;
+              float shape=armPlanes(p,vBend,vLift,valley);
+              relief+=vAw*shape;
+              diffuseColor.rgb*=1.+vAw*(17.*shape-.107*valley);
+            }
+          }
           // The patella sits above the tibial crest. Keep both forms in
           // the pattern frame so they follow a planted or a swinging shin.
           if(p.y<.75){
@@ -544,6 +573,15 @@ export function charMaterial(c, o = {}) {
             relief+=(.0038*cap+.0019*tendon)*patella+
               .0032*calf*(1.-smoothstep(-.083,-.019,p.z));
             diffuseColor.rgb*=1.+.052*cap*patella-.057*calf;
+            if(uInk<.5){
+              // The tibial crest narrows downhill and the calf is
+              // fuller on its inner side. Keep the edge under the sock soft.
+              float crest=ax-.015+.095*(p.y-.52);
+              float shin=exp(-1010.*crest*crest-124.*(p.y-.45)*(p.y-.45))*patella;
+              float crease=exp(-3050.*(p.y-.556)*(p.y-.556)-242.*ax*ax);
+              relief+=.0026*shin-.0013*crease;
+              diffuseColor.rgb*=1.+.054*shin-.096*crease;
+            }
           }
           diffuseColor.rgb*=1.+bodyMask*vec3(.012,.021,.025)*tissue;
           float pigment=sin(p.x*48.+p.y*31.)*sin(p.z*58.-p.y*16.);
@@ -562,6 +600,10 @@ export function charMaterial(c, o = {}) {
           // A subtle sheen on the loaded shoulder and forearm.
           float load=vAw*(.45*vBend+.55*vLift);
           mk.g=.786+.036*elbow+.045*pore+.031*pigment-.074*load;
+          if(vHand.w<.5 && uInk<.5){
+            diffuseColor.rgb*=1.+bodyMask*(vec3(.045,.069,.084)*surface+vec3(.024,.037,.048)*skinDetail);
+            mk.g+=.031*surface+.052*skinDetail+.025*load;
+          }
           diffuseColor.rgb*=1.+vAw*vec3(.041,.017,.009)*vBend;
           if(vHand.w>.5){
             // Shared hand sculpt: creases, nails and palm lines, projected
@@ -673,6 +715,13 @@ export function charMaterial(c, o = {}) {
         float neck=1.-smoothstep(1.753,1.824,dry.y);
         float shoulder=neck*smoothstep(1.33,1.67,dry.y);
         sweatFilm=film*max(.61*smoothstep(.99,1.26,dry.y)*neck,shoulder);
+        if(vHand.w<.5){
+          // The lateral shoulder and forearm carry separate highlights.
+          // Do not wet the whole upper arm like a polished tube.
+          float cap=smoothstep(.165,.248,ax)*(1.-smoothstep(.31,.395,ax));
+          float knee=smoothstep(.405,.62,dry.y)*(1.-smoothstep(.65,.745,dry.y));
+          sweatFilm=clamp(sweatFilm*(.81+.16*cap+.22*surface)+.32*film*knee,0.,1.);
+        }
         float fade=(1.-smoothstep(.0008,.0039,pixelSpan))*sweatFilm;
         if(fade>.001){
           // Sample a volume in rest space. A planar projection stretches
@@ -705,7 +754,7 @@ export function charMaterial(c, o = {}) {
           diffuseColor.rgb*=1.-.15*beadHeight;
         }
         diffuseColor.rgb*=1.-.185*sweatFilm;
-        mk.g=max(.365,mk.g-(vHand.w>.5?.296:.244)*sweatFilm);
+        mk.g=max(.365,mk.g-(vHand.w>.5?.296:.171)*sweatFilm);
       }
       #else
       vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // 整片都是布料的地方不受貼圖接縫影響
@@ -777,7 +826,17 @@ export function charMaterial(c, o = {}) {
           shade=mix(shade,1.-smoothstep(.14,.86,key),body);
           float edge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
           float up=(vec4(normal,0.)*viewMatrix).y;
-          reflectedLight.indirectDiffuse*=1.-body*(.085+.23*vArm+.073*max(0.,-up));
+          // Skin scatters more red than blue into the terminator.
+          // Keep a blue-white specular response on actual sweat beads.
+          float transition=4.*shade*(1.-shade);
+          reflectedLight.indirectDiffuse*=1.-body*(.121+.286*vArm+.076*max(0.,-up));
+          // The same broad lamp also lights the top of a shoulder.
+          // Roll off its peak before the wet glints are added, using
+          // incident radiance so darker players keep the same falloff.
+          reflectedLight.directDiffuse*=1.-.23*body*smoothstep(.78,2.3,key);
+          reflectedLight.directSpecular*=1.-body*(.31+.11*vAw);
+          reflectedLight.indirectSpecular*=1.-body*(.37+.10*vAw);
+          reflectedLight.indirectDiffuse+=body*diffuseColor.rgb*transition*vec3(.088,.025,.009);
           reflectedLight.indirectDiffuse+=body*diffuseColor.rgb*shade*
             (vec3(.106,.055,.035)*edge*edge+vec3(.072,.035,.019)*max(0.,-up));
         }
@@ -825,27 +884,60 @@ export function charMaterial(c, o = {}) {
           grain=detail*(fract((h.x+h.y)*h.z)-.5);
         }
         float flash=topLight*topLight;
-        vec2 q=vec2(vBP.x+.63*vBP.z,vBP.y-.42*vBP.z);
-        float contour=sin(115.*q.x+86.*q.y)*sin(151.*q.y-53.*q.x);
-        float breakup=1.+detail*(.187*contour+.125*sin(502.*q.y+2.*contour+q.x*182.));
+        float breakup=1.;
+        if(detail>.001){
+          vec2 q=vec2(vBP.x+.63*vBP.z,vBP.y-.42*vBP.z);
+          float contour=sin(115.*q.x+86.*q.y)*sin(151.*q.y-53.*q.x);
+          breakup+=detail*(.187*contour+.125*sin(502.*q.y+2.*contour+q.x*182.));
+        }
         float wrap=smoothstep(.12,.93,-ray.z)*smoothstep(.09,.71,ray.y);
         float filmLight=(.04*fill+.082*wrap+.115*topLight+.208*flash*flash)*breakup;
         if(vCl<.12){
           float sideLight=smoothstep(.91,.998,dot(ray,vec3(.734,.47,.487)));
           // Keep the glints on the illuminated planes. A uniform
           // highlight would wash out the eyes and mouth at court scale.
-          filmLight+=(.154*sideLight+.029*fill+.052*topLight)*breakup;
+          filmLight+=(.138*sideLight+.026*fill+.045*topLight)*breakup;
+          // Keep distinct bright droplets without stacking two full
+          // reflections (material specular and the arena light bank).
+          filmLight*=1.+.25*surface;
+          filmLight/=1.+filmLight*(1.76-.88*smoothstep(.52,.9,uSweat));
         }
         // The broad sweat film and the stadium lamps can coincide.
         // Compress the film alone and keep individual bead glints sharp.
-        if(vCl>.12 && vHand.w<.5)filmLight/=1.+1.62*filmLight;
-        float glint=beadHeight*(.021+.158*fill+.57*flash)+faceBead*(.078+.16*fill);
+        if(vCl>.12 && vHand.w<.5){
+          // A broad additive lobe can bleach dark skin before any
+          // droplets are visible. Scale only that lobe, never the glints.
+          float tint=dot(uBodyTint,vec3(.27,.57,.16));
+          filmLight*=(.52+.48*smoothstep(.07,.235,tint))*(1.+.26*surface);
+          // An uninterrupted lamp reflection across the cylindrical arm
+          // reads as a stripe. Soften the broad film on the long bones,
+          // with a little more sheen over the loaded deltoid.
+          float arm=vAw*(.53-.14*vLift);
+          filmLight/=1.+(3.95+4.6*arm)*filmLight;
+          filmLight*=1.-arm*(.24-.27*surface);
+          // A backlit rim on the shoulder stays readable when individual
+          // droplets fall below a pixel. Let the glancing light break up
+          // with the skin and retain a crisp specular core at the lamps.
+          float back=(1.-smoothstep(-.088,.038,vBP.z*(2.14/uJer.x)))*
+            (1.-smoothstep(-.16,.45,vBN.z));
+          filmLight+=back*(.072*wrap+.098*flash*flash)*(.9+.39*surface)*(1.-.36*arm);
+        }
+        float spec=vHand.w>.5 ? .021+.158*fill+.57*flash : .033+.183*fill+.62*flash;
+        float glint=beadHeight*spec+faceBead*(.105+.19*fill);
         reflectedLight.indirectSpecular+=vec3(1.,.975,.948)*
           (sweatFilm*filmLight+glint)*(1.+grain*.87);
       }
       #endif`).replace('#include <opaque_fragment>', `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;
-      ${fu ? 'if (uInk > 2.5 && fOn && clo < .1) gl_FragColor = portrait(gl_FragColor.rgb);' : ''}${SH.dbg ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);' : ''}`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1. - vFw);') + `
+      ${fu ? 'if (uInk > 2.5 && fOn && clo < .1) gl_FragColor = portrait(gl_FragColor.rgb);' : ''}${SH.dbg ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);' : ''}`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', `
+        #ifdef ATELIER
+          // The studio atlas contains nose and brow normals. Retain a
+          // portion while visible, without restoring a halo at the jaw.
+          mapN.xy *= normalScale*(1.-vFw*(1.-faceNormal));
+        #else
+          mapN.xy *= normalScale*(1.-vFw);
+        #endif
+      `) + `
       ${fu ? `#if defined(ATELIER) || defined(PRESENTER)
       vec2 poreSlope=vec2(dFdx(poreDepth),dFdy(poreDepth));
       #endif` : ''}
@@ -857,7 +949,7 @@ export function charMaterial(c, o = {}) {
       // Preserve the smoothed head normal under the droplet gradient.
       if(vCl>.12) normal=normalize(vNormal)*(vCl<.4?1.:faceDirection);
       else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
-      if(vCl>.12 || faceBead>.001) {
+      if(vCl>.12 || relief!=0.) {
         vec3 tx=cross(py,normal),ty=cross(normal,px);
         float area=dot(px,tx);
         vec3 slope=sign(area)*(tx*dh.x+ty*dh.y)/max(1.e-10,abs(area));
@@ -865,6 +957,7 @@ export function charMaterial(c, o = {}) {
         float clothRelief=smoothstep(.6,.8,vCl);
         float limit=vCl<.12?.19:.32+.10*clothRelief;
         float bump=min(1.+.24*clothRelief,limit/max(.001,length(slope)));
+        ${fu ? 'if(vCl<.12)bump*=1.-max(fEye,fLid);' : ''}
         normal=normalize(normal-slope*vis*bump);
       }
       #else
