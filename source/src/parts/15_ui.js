@@ -67,7 +67,7 @@ function newGame() {
   }
   endLobBreak();
   exitSolo(); S.attack = [1, -1]; S.score = [0, 0]; S.quarter = 1; S.clock = S.qlen; S.shotClock = 24; S.pendingEnd = false; S.pendingFT = null; S.ft = null; S.ib = null; S.replay = null;
-  S.teamFouls = [0, 0]; S.timeouts = [7, 7]; S.gameT = 0; S.lastReplay = -99; S.run = [0, 0]; S.aiTOused = false; S.subQueue = []; S.highlight = null; S.keepAfterFT = null; S.play[1] = 'motion'; S.defense[1] = 'man'; coachStart(); S.runClock = false;
+  S.teamFouls = [0, 0]; S.timeouts = [7, 7]; S.gameT = 0; S.lastReplay = -99; S.run = [0, 0]; S.aiTOused = false; S.subQueue = []; S.highlight = null; S.keepAfterFT = null; S.play[1] = 'motion'; S.defense[1] = 'man'; coachStart(); S.tacBy = [false, false]; S.runClock = false;
   S.shots = []; S.stats = [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 }));
   for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => { p.onCourt = i < 5; p.idx = i < 5 ? p.role : -1; p.chair = -1; p.walkTo = null; p.sta = 1; p.st = newStats(); p.ftSpot = null; p.scripted = null; p.oop = null; p.post = null; clearBenchPose(p); if (p.A) { if (p.A.an.act) p.A.an.endAct(); p.A.an.hipY = 0; p.A.an.hipC = 0; p.A.an.ov = null; } });
   rebuildLists(); REC.f.length = 0; $('title').classList.remove('show'); $('brk').classList.remove('show'); $('hud').classList.add('show'); CAM.cut = true; for (const p of players) p.action = null; if (AUTO || LINK.host) startTipoff(); else { placeTeams(); startIntro(); }
@@ -139,13 +139,14 @@ const fsSync = () => document.body.classList.toggle('fs', isFull());
 document.addEventListener('fullscreenchange', fsSync); document.addEventListener('webkitfullscreenchange', fsSync); fsSync();
 function renderTac() {
   const b = (k, v, cur, name) => `<button data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${name}</button>`;
-  $('tacO').innerHTML = Object.entries(PLAY_NAMES).map(([v, n]) => b('o', v, S.play[0], n)).join('');
-  $('tacD').innerHTML = Object.entries(DEF_NAMES).map(([v, n]) => b('d', v, S.defense[0], n)).join('');
-  $('tbtn').textContent = '戰術：' + PLAY_NAMES[S.play[0]].replace('進攻', '') + '／' + { man: '人盯人', zone: '區域', press: '緊迫' }[S.defense[0]];
+  $('tacO').innerHTML = Object.entries(PLAY_NAMES).map(([v, n]) => b('o', v, S.play[myTeam()], n)).join('');
+  $('tacD').innerHTML = Object.entries(DEF_NAMES).map(([v, n]) => b('d', v, S.defense[myTeam()], n)).join('');
+  $('tbtn').textContent = '戰術：' + PLAY_NAMES[S.play[myTeam()]].replace('進攻', '') + '／' + { man: '人盯人', zone: '區域', press: '緊迫' }[S.defense[myTeam()]];
 }
 $('tbtn').addEventListener('click', () => { $('tac').classList.toggle('show'); renderTac(); });
 $('tac').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (LINK.guest && b.dataset.k) { linkSend({ k: 'tac', o: b.dataset.k, v: b.dataset.v }); $('tac').classList.remove('show'); return; }
   if (b.dataset.k === 'o') S.play[0] = b.dataset.v; else if (b.dataset.k === 'd') S.defense[0] = b.dataset.v; else { $('tac').classList.remove('show'); return; }
   renderTac(); if (b.dataset.k === 'o') msg('進攻：' + PLAY_NAMES[S.play[0]]); else cast([S.defense[0] + '_t'], { team: 0, pri: 4, ttl: 2 });
 });

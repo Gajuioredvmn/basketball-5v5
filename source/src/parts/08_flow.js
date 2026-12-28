@@ -113,7 +113,12 @@ function updateInbound(dt) {
   } else if (ib.step === 'wait' && ib.t > 5) { sfx.whistle(); pbpViolation('發球 5 秒'); S.stats[ib.team].tov++; ib.thrower.st.tov++; releaseBall(th, 'dead'); S.ib = null; deadBall({ team: 1 - ib.team, kind: ib.kind, x: ib.spot.x, z: ib.spot.z }, 1.3); return; }
   else if (ib.step === 'wait') {
     if (th.action) { ib.t = Math.min(ib.t, 0.1); return; } const at = hyp(th.pos.x - ib.spot.x, th.pos.z - ib.spot.z) < 0.55; if (!at && !ib.at && ib.t < 4) { ib.w = (ib.w || 0) + dt; if (ib.w < 4) ib.t = 0.05; return; } ib.at = true;
-    if (ib.team === 0 && !AUTO) { if (!ib.hinted) { ib.hinted = true; if (PB.ibn++ < 2) cast(['ibhint'], { pri: 3, ttl: 1.5 }); else say('由你發球：按「手掌」或直接點隊友（5 秒內）'); } if (ctrl === th) ctrl = ib.receiver; if (inp.b2Down || ib.tapTo) { const to = ib.tapTo || ctrl; ib.receiver = to; ibPass(th, to); ctrl = to; } }
+    const seats = ibSeats(ib.team);
+    if (seats) {   // 這隊有真人：由真人決定傳給誰（按手掌傳給自己操作的人、或點隊友）
+      if (!ib.hinted) { ib.hinted = true; if (ib.team === 0 && PB.ibn++ < 2) cast(['ibhint'], { pri: 3, ttl: 1.5 }); else for (const h of seats) h.tell('由你這隊發球：按「手掌」或直接點隊友（5 秒內）'); }
+      for (const h of seats) if (h.p === th) h.p = seats.some(k => k.p === ib.receiver) ? teams[ib.team].find(q => q !== th && !seats.some(k => k.p === q)) || h.p : ib.receiver;
+      const go = seats.find(h => h.inp.b2Down); if (go || ib.tapTo) { let to = ib.tapTo || go.p; if (to === th) to = ib.receiver; if (to === th) return; ib.receiver = to; ibPass(th, to); if (!seats.some(h => h.p === to)) { const h = ib.tapBy && seats.find(k => k.p === ib.tapBy) || go || seats[0]; h.p = to; } }
+    }
     else if (ib.t > 0.7) { const pl = ibPlan(); if (pl) { const q = ibRead(th, ib.t); if (q) { ib.receiver = q; ibPass(th, q); return; } if (ib.t < 3.6) return; } const rec = ib.receiver, open = nearestOpp(rec)[1]; if (open > 0.8 || ib.t > 2.2) ibPass(th, rec); }
   } else if (ib.step === 'passed') { if (ball.state === 'held' && ball.holder === th && !th.action && !th.queue && ib.t > 0.5) { ib.step = 'wait'; ib.t = 0.4; ib.at = true; } else if ((ball.state === 'loose' && ib.t > 2.0) || (ball.state === 'held' && ball.holder !== th)) { S.phase = 'live'; S.ib = null; } }
 }
@@ -147,6 +152,11 @@ function autoSubs() {
 }
 
 // ================= 暫停 =================
+// 發球那隊的真人（單機就是玩家自己）；沒有真人回傳 null，照電腦的方式發
+function ibSeats(t) {
+  if (AUTO) return null; const L = []; if (ctrl && ctrl.team === t && (!LINK.host || t === 0)) L.push({ get p() { return ctrl; }, set p(v) { ctrl = v; }, inp, tell: say });
+  for (const h of humans) if (h.p && h.p.team === t) L.push({ get p() { return h.p; }, set p(v) { h.p = v; }, inp: h.inp, tell: m => tellSeat(h, m) }); return L.length ? L : null;
+}
 function canUserTimeout() { if (S.timeouts[0] <= 0 || !['live', 'dead', 'inbound'].includes(S.phase)) return false; if (S.phase === 'dead' && (S.next === 'end' || (S.next && S.next.ft))) return false; if (S.phase === 'live') return ball.state === 'held' && ball.holder.team === 0; return true; }
 function callTimeout(team) {
   S.timeouts[team]--; sfx.whistle(); { const d = S.score[team] - S.score[1 - team], ok = () => S.phase === 'timeout'; cast(['to_t'], { team, pri: 6, ttl: 2.5, then: [() => { talk(S.quarter >= 4 && Math.abs(d) <= 6 ? ['toclose', 'to'] : d <= -9 ? ['tolead', 'to'] : 'to', { pri: 5, ok, wait: 0.3, gap: 400 }) || cast(['kto'], { side: true, pri: 6, ttl: 1 }); }] }); } let resume;

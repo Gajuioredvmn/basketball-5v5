@@ -12,7 +12,7 @@ async def main():
             for want,off in (('perfect',0),('early',-.16)):
                 R=collections.Counter(); D=[]
                 for k in range(8):
-                    await P.h.evaluate("""()=>{const g=__g,S=g.S;g.resetPossession(0,'man',null);S.shotClock=22;const p=g.teams[0][0],s=S.attack[0];g.LINK.seat.p=p;g.setCtrl(g.teams[0][2]);window.Q=p;p.shotGrade=undefined;for(const q of g.teams[1])if(Math.hypot(q.pos.x-p.pos.x,q.pos.z-p.pos.z)<3)g.setPos(q,-s*4,5,0);window.__shots=[]}""")
+                    await P.h.evaluate("""()=>{const g=__g,S=g.S;g.resetPossession(0,'man',null);S.shotClock=22;const p=g.teams[0][0],s=S.attack[0];g.humans[0].p=p;g.setCtrl(g.teams[0][2]);window.Q=p;p.shotGrade=undefined;for(const q of g.teams[1])if(Math.hypot(q.pos.x-p.pos.x,q.pos.z-p.pos.z)<3)g.setPos(q,-s*4,5,0);window.__shots=[]}""")
                     for i in range(3): await P.step(6)
                     await P.g.evaluate("([o])=>{window.PR=0;window.OFF=o;window.LOG=null}",[off])
                     G="const p=g.ctrl2(),I=g.inp;I.x=I.z=I.mag=0;if(!PR){PR=1;I.b1Down=true;I.b1=true}else if(PR===1&&p&&p.sh&&p.sh.R>0&&p.sh.t>=p.sh.T+OFF){PR=2;I.b1=false;I.b1Up=true;LOG=[p.sh.t,p.sh.T]}"
@@ -22,7 +22,7 @@ async def main():
                 print(f'單程延遲 {lag} 毫秒｜客人在{"正中央" if off==0 else "太早"}放開 →',dict(R),'誤差毫秒',D,'來回',round(await P.g.evaluate("()=>__g.LINK.rtt||0"),3),flush=True); ok&=lag>60 or (R['perfect']>=6 if off==0 else R['perfect']<=1+lag/12)
             if lag==60:   # 傳球鍵（搖桿指方向）、直接點隊友、切換防守的人
                 for how in ('btn','tap','swap'):
-                    await P.h.evaluate("(how)=>{const g=__g,S=g.S;g.resetPossession(how==='swap'?1:0,'man',null);S.shotClock=22;const p=g.teams[0][0];g.LINK.seat.p=how==='swap'?g.teams[0][4]:p;g.setCtrl(g.teams[0][2]);window.LP=null;window.LO=null}",how)
+                    await P.h.evaluate("(how)=>{const g=__g,S=g.S;g.resetPossession(how==='swap'?1:0,'man',null);S.shotClock=22;const p=g.teams[0][0];g.humans[0].p=how==='swap'?g.teams[0][4]:p;g.setCtrl(g.teams[0][2]);window.LP=null;window.LO=null}",how)
                     for i in range(6): await P.step(6)
                     await P.g.evaluate("()=>{window.PR=0}")
                     G={'btn':"const p=g.ctrl2(),I=g.inp,q=g.teams[0][1],x=q.pos.x-p.pos.x,z=q.pos.z-p.pos.z,l=Math.hypot(x,z);I.x=x/l;I.z=z/l;I.mag=1;if(i===5&&!PR){PR=1;I.b2Down=true}",

@@ -122,10 +122,11 @@ function ballRoom(p, w) {
 function userSwitch(h, dt) {
   if (S.dmap && (S.phase !== 'live' || S.poss !== 1)) S.dmap = null;
   if (S.dmapB && (S.phase !== 'live' || S.poss !== 0)) S.dmapB = null;   // 球權轉換或死球：回到照位置對位
-  if (AUTO || !h || h.team !== 1 || !ctrl || ctrl.team !== 0 || S.phase !== 'live' || !solid(ctrl)) { S.swT = 0; return; }
-  const g = guardOf(h); if (!g || g === ctrl || hyp(ctrl.pos.x - h.pos.x, ctrl.pos.z - h.pos.z) > 1.9) { S.swT = 0; return; }
-  S.swT = (S.swT || 0) + dt; if (S.swT < 0.3) return;
-  const m = S.dmap || (S.dmap = [0, 1, 2, 3, 4]), a = m[ctrl.idx]; m[ctrl.idx] = m[g.idx]; m[g.idx] = a; S.swT = 0; g.swAt = S.gameT;
+  const one = (c, k) => {   // c：某個真人操作的人；k：記秒數的地方
+    if (AUTO || !h || !c || c.team === h.team || S.phase !== 'live' || !solid(c)) { k.swT = 0; return; } const g = guardOf(h); if (!g || g === c || hyp(c.pos.x - h.pos.x, c.pos.z - h.pos.z) > 1.9 || humans.length && isUser(g)) { k.swT = 0; return; }
+    k.swT = (k.swT || 0) + dt; if (k.swT < 0.3) return; const n = c.team ? 'dmapB' : 'dmap', m = S[n] || (S[n] = [0, 1, 2, 3, 4]), a = m[c.idx]; m[c.idx] = m[g.idx]; m[g.idx] = a; k.swT = 0; g.swAt = S.gameT;
+  };
+  one(ctrl, S); for (const s of humans) one(s.p, s);
 }
 // 協防只在這幾種情況才上：持球人真的往籃框切、已經殺到籃下、防他的人倒了、或被過了而且對方還在往裡面走。
 // 站在中距離運球、背框拿球都不夾——不然對方一個人運球，三四個防守者圍過去
