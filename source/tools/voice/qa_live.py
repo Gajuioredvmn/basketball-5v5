@@ -1,6 +1,6 @@
 # 檢查實況短句：辨識拼音、長度、語速、中間有沒有怪停頓 → bad_live.json（給 gen3.py 重錄）   python qa_live.py [--del] 會把壞的刪掉
 import sys, os, json, re, difflib, numpy as np, soundfile as sf; sys.path.insert(0, '/home/claude/work/voice')
-from live import live_lines; from opencc import OpenCC; from pypinyin import lazy_pinyin; from chk import asr
+from live import live_lines; from talk import talk_lines; from opencc import OpenCC; from pypinyin import lazy_pinyin; from chk import asr
 cc = OpenCC('t2s'); C = 'live_qa.json'; old = json.load(open(C)) if os.path.exists(C) else {}; bad = []; n = tot = 0
 NUM = '零一二三四五六七八九'
 def cn(m):
@@ -16,7 +16,7 @@ def norm(t):
 def trim(x, sr):
     w = int(.01 * sr); m = len(x) // w; e = 20 * np.log10(np.sqrt((x[:m * w].reshape(m, w) ** 2).mean(1)) + 1e-6); on = np.where(e > max(e.max() - 36, -48))[0]; return (max(0, on[0] - 3) * w, min(len(x), (on[-1] + 8) * w)) if len(on) else (0, len(x))
 for v in 'ACD':
-    for k, m, t in live_lines(v):
+    for k, m, t in live_lines(v) + [x for P_ in talk_lines(v) for x in P_ if x[0].startswith('Tx')]:
         f = f'out{v}/{k.replace(":", "-")}.wav'; key = f'{v}|{k}'
         if not os.path.exists(f): continue
         mt = os.path.getmtime(f); r = old.get(key)

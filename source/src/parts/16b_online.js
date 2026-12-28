@@ -10,7 +10,7 @@ const LHEAD = linkPose.HEAD;
 const takenBy = p => LINK.guest ? LINK.taken.includes(pid(p)) : humans.length > 0 && isUser(p);
 // ---- 房主 ----
 // 每位客人一個座位：{p 操作的球員, inp 他的按鍵, tr 他的通道, team, name}。humans 就是這些座位
-const linkVersion = 3;
+const linkVersion = 4;
 function linkHost(list) { Object.assign(LINK, { host: true, guest: false, vs: false, tr: null, ev: [], last: '', seq: 0, acc: 0, sAcc: 0 }); humans.length = 0; S.tacBy = [false, false]; hookSounds(); for (const g of list) addSeat(g); }
 function addSeat(g) {
   const seat = { p: null, inp: { x: 0, z: 0, mag: 0 }, tr: g.tr, team: g.team, name: g.name || '', heard: performance.now(), inSeq: null }; g.tr.onmsg = m => hostMsg(seat, m); humans.push(seat); LINK.seat = humans[0]; seatPick(seat); LINK.vs = humans.some(h => h.team === 1); LINK.last = '';
