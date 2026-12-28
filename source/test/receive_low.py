@@ -2,6 +2,7 @@
 
 Set FRESH_120=1 to start the mirror drill at 120 Hz without the earlier
 games. This exercises a different approach and turn for the same roster.
+Set LOW_ROSTER=1 to repeat the bounce drill with all 20 players per rate.
 Set UPPER_CATCH=1 in a fresh process for chest passes and moving cuts.
 Set UPPER_ROSTER=1 to rotate all 20 receivers on both sides at each rate.
 """
@@ -33,6 +34,8 @@ TRACE = """([hz,seed])=>{
   }
   let got=-1,kind,bounced=false,loose=false;
   const palm=[],pad=[];
+  let peak=0,handPeak=0,previous;
+  const palms=[[],[]];
   for(let i=0;i<2.58*hz;i++){
     if(g.CIN.p){g.CIN.skip=true;g.cineStep(dt)}
     g.tick(1,dt);
@@ -47,9 +50,14 @@ TRACE = """([hz,seed])=>{
     if(got<0)continue;
     if(i-got<Math.ceil(.10*hz)){
       if(b.holder!==q)throw Error('Lost possession during the catch');
+      if(previous)peak=Math.max(peak,b.pos.distanceTo(previous)/dt);
+      else previous=b.pos.clone();
+      previous.copy(b.pos);
       const a=q.A;
       const dist=[0,1].map(h=>{
-        const v=[];a.palm(h,v);
+        const v=[],p=palms[h];a.palm(h,v);
+        if(p.length)handPeak=Math.max(handPeak,Math.hypot(v[0]-p[0],v[1]-p[1],v[2]-p[2])/dt);
+        p[0]=v[0];p[1]=v[1];p[2]=v[2];
         return Math.hypot(v[0]-b.pos.x,v[1]-b.pos.y,v[2]-b.pos.z);
       });
       const near=Math.min(a.handContact(0,[],null,b.pos),a.handContact(1,[],null,b.pos));
@@ -58,7 +66,7 @@ TRACE = """([hz,seed])=>{
     }
     if(i-got>hz*.18)break;
   }
-  return {model:q.model,kind,got,bounced,loose,palm,pad}
+  return {model:q.model,kind,got,bounced,loose,palm,pad,peak:+peak.toFixed(2),handPeak:+handPeak.toFixed(2)}
 }"""
 
 
@@ -69,12 +77,13 @@ async def main():
         await g.pg.wait_for_function('()=>__g.roster.flat().every(p=>!!p.A)', timeout=110000)
         roster=os.environ.get('UPPER_ROSTER')=='1'
         upper=roster or os.environ.get('UPPER_CATCH')=='1'
+        low_roster=not upper and os.environ.get('LOW_ROSTER')=='1'
         rates=(120,) if os.environ.get('FRESH_120')=='1' else (30,60,120)
         for hz in rates:
             rows=[]
             # Keep the original order in the short and low-pass drills.
             slots=[4,0] if upper else [4,0,1,2]
-            if roster or (not upper and hz==30):
+            if roster or low_roster or (not upper and hz==30):
                 slots=[4,0,1,2,3,*range(5,20)]
             kinds=('chest','lead') if upper else ('passB',)
             for i in slots:
@@ -96,6 +105,8 @@ async def main():
             # receiver. Dropping a hard catch must not hide its measurements.
             if roster:
                 assert len({(r['model'],r['kind'],r['side']) for r in rows})==80
+            if low_roster:
+                assert len({(r['model'],r['side']) for r in rows})==40
             missed=[r for r in rows if r['got']<0 or r['loose'] or not r['palm']]
             assert not missed, missed
             for r in rows:
@@ -108,6 +119,19 @@ async def main():
                     assert min(r['pad'][1:])>=-25,r
                 else:
                     assert max(r['pad'])<=30 and min(r['pad'])>=-50,r
+            if low_roster:
+                # A legal palm distance can conceal fingers inside the ball.
+                # Check that frame separately from the following knee rise.
+                for r in rows:
+                    assert r['pad'][0]>=(-20 if hz==30 else -32),r
+                    assert min(r['pad'][1:])>=-35 and max(r['pad'])<=20,r
+                    assert r['peak']<=15 and r['handPeak']<=12,r
+            if not upper and not low_roster and hz==120 and rates[0]==30:
+                # Check the second tick separately after a low pass.
+                # A second full arm swing here can more than double
+                # penetration even when the initial contact is clean.
+                for r in rows:
+                    assert r['pad'][1]>=-20 and r['handPeak']<=12,r
             if hz==30 and not upper:
                 # A palm inside the catch radius can still leave daylight at
                 # the surface. Include the first contact on both sides.

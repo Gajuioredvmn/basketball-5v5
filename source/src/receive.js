@@ -1,3 +1,4 @@
+import {depth,LEGS_} from './shape.js';
 import {BALL_R,G} from './const.js';
 import {clamp,lerp,smooth} from './skel.js';
 
@@ -34,7 +35,8 @@ export function receiveHands(A,upper,s,c,ball,pass,dt){
     // Leave at most half a sample for a rising bounce. A fixed lead
     // at high refresh rates puts the pocket behind the ball on a turn.
     const lead=pass.bounce ? Math.min(.007,.5*dt) : .012;
-    const B=receivePoint(pair.aim??={},ball.pos,v,Math.max(0,left-lead),dt);
+    let at=Math.max(0,left-lead);
+    const B=receivePoint(pair.aim??={},ball.pos,v,at,dt);
     const l=Math.hypot(v.x,v.z)||1,fx=-v.x/l,fz=-v.z/l;
     // Across a cut the hands stay on their respective sides of the chest.
     const along=fx*s+fz*c,side=fx*c-fz*s;
@@ -42,10 +44,23 @@ export function receiveHands(A,upper,s,c,ball,pass,dt){
       // When a cutter turns across a bounce, the projected catch can
       // end up directly under the chest. Ease into the earlier meeting
       // point while turning, before both palms have passed the ball.
-      const depth=(B.x-P[upper])*s+(B.z-P[upper+2])*c;
+      const frontDepth=(B.x-P[upper])*s+(B.z-P[upper+2])*c;
       const earlier=smooth(.21,.1,left)*smooth(.32,.72,along)*smooth(.025,.052,pair.take)*
-        smooth(.165,.012,depth/k)*Math.min(.051,Math.max(0,.29*k-depth)/(along*l));
-      if(earlier>0)receivePoint(B,ball.pos,v,Math.max(0,left-lead-earlier),dt);
+        smooth(.165,.012,frontDepth/k)*Math.min(.051,Math.max(0,.29*k-frontDepth)/(along*l));
+      if(earlier>0){
+        at=Math.max(0,at-earlier);
+        receivePoint(B,ball.pos,v,at,dt);
+      }
+    }
+    // A rising pass aimed through a planted thigh would be ejected
+    // from the leg on the first held frame. Show the palms sooner on
+    // the same trajectory while the receiver is still reaching for it.
+    if(pass.bounced && left>lead && left<.18 && A.S && along>.15){
+      const overlap=depth(A.S,A.body,B.x,B.y,B.z,BALL_R+.015,LEGS_);
+      if(overlap>.004){
+        const ahead=Math.min(.024,overlap/l)*smooth(.18,.08,left);
+        receivePoint(B,ball.pos,v,Math.max(0,at-ahead),dt);
+      }
     }
     // When the pass arrives across the chest, the nearer hand would
     // otherwise cut through the flight path before the far palm can
@@ -106,7 +121,7 @@ export function meetPass(pass,actor,ball,dt){
   const palm=pass.probe??=new Float64Array(3);
   const continuous=pass.sampleAt!=null && Math.abs(pass.t-pass.sampleAt-dt)<.00001;
   pass.sampleAt=pass.t;
-  let first=2,x=0,y=0,z=0,hand,rx,ry,rz;
+  let skim=0,first=2,x=0,y=0,z=0,hand,rx,ry,rz;
   for(let h=0;h<2;h++){
     actor.palm(h,palm);
     const j=h*3,X=ball.x-palm[0],Y=ball.y-palm[1],Z=ball.z-palm[2];
@@ -115,6 +130,7 @@ export function meetPass(pass,actor,ball,dt){
     const u=X-a,v=Y-b,w=Z-c,d=u*u+v*v+w*w;
     let f=1;
     if(continuous && d>1e-9){
+      if(pass.bounced && X*u+Y*v+Z*w>=0)skim|=1<<h;
       const t=-(a*u+b*v+c*w)/d;
       const ax=a+t*u,ay=b+t*v,az=c+t*w;
       const q=ax*ax+ay*ay+az*az;
@@ -124,6 +140,21 @@ export function meetPass(pass,actor,ball,dt){
     if(f<first && dx*dx+dy*dy+dz*dz<=limit*limit){
       first=f;hand=h;x=palm[0]+dx;y=palm[1]+dy;z=palm[2]+dz;
       rx=-f*u;ry=-f*v;rz=-f*w;
+    }
+  }
+  // On a cut the low arm can trail its target after both elbows have
+  // reached their inward limit. When the pass starts to skim away, turn
+  // the near arm into it. Only count a catch inside the usual radius.
+  if(first>1 && skim && dt>0 && actor.receivePair?.take>.048 &&
+     pass.T-pass.t<.035 && !actor.an.air && !actor.an.act && actor.body.c.build?.parts){
+    const a=prev[0]**2+prev[1]**2+prev[2]**2,b=prev[3]**2+prev[4]**2+prev[5]**2;
+    const h=b<a?1:0;
+    if(Math.min(a,b)<.22**2 && (skim & (1<<h))){
+      const d=actor.handContact(h,palm,null,ball);
+      if(actor.cupCatch(h,ball,dt,d,palm[0],palm[1],palm[2],limit,.085,.115,8)){
+        actor.body.skin();
+        first=1;hand=h;x=ball.x;y=ball.y;z=ball.z;
+      }
     }
   }
   if(first>1)return false;
@@ -159,7 +190,10 @@ export function meetPass(pass,actor,ball,dt){
       if(actor.handContact(hand,palm,null,ball)<d){
         ball.x=x;ball.y=y;ball.z=z;
       }
-      if(d<BALL_R-.014 && actor.clearLayupHand?.(hand,palm,ball,null,dt))actor.body.skin();
+      if(d<BALL_R-.014){
+        if(actor.clearLayupHand?.(hand,palm,ball,null,dt))actor.body.skin();
+        actor.cradlePass?.(hand,ball,dt,x,y,z);
+      }
     }
   }else if(!pass.bounce && !pass.bounced && dt>0 && actor.clearCatch &&
            !actor.an.air && !actor.an.act && actor.body.c.build?.parts){
