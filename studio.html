@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<meta name="claude:search" content="全場 5v5 籃球是橫放手機玩的 3D 籃球遊戲，台北、高雄、新竹三隊任選，採 NBA 場地與規則。用搖桿和三顆按鍵（籃球、手掌、球鞋）操作一隊，進攻防守同一套，對手由電腦控制，也有季後賽、三分大賽、灌籃大賽、練習與教學。畫面是電視轉播視角，球員是寫實的亞洲人物模型，動作來自真人動作捕捉。也可以叫它籃球遊戲、basketball game。">
+<meta name="claude:search" content="全場 5v5 籃球是橫放手機玩的 3D 籃球遊戲，台北、高雄、新竹、台中任選，採 NBA 場地與規則。用搖桿和三顆按鍵（籃球、手掌、球鞋）操作一隊，進攻防守同一套，對手由電腦控制，也有季後賽、三分大賽、灌籃大賽、練習與教學。畫面是電視轉播視角，球員是寫實的亞洲人物模型，動作來自真人動作捕捉。也可以叫它籃球遊戲、basketball game。">
 <style>
 :root{--ink:#f4f1ea;--dim:rgba(244,241,234,.62);--bg:#07090f;--panel:rgba(9,12,20,.86);--line:rgba(244,241,234,.16);--hot:#ff6a1a;--gold:#ffcf3a;--c0:#c62828;--c1:#1d3f91;--cond:"Avenir Next Condensed","AvenirNextCondensed-Heavy","sans-serif-condensed","Roboto Condensed","Arial Narrow",Impact,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--sl:max(16px,env(safe-area-inset-left));--sr:max(16px,env(safe-area-inset-right));--st:max(7px,env(safe-area-inset-top));--sb:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -219,7 +219,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 #title h1{font-size:clamp(31px,min(6.8vw,10.8vh),77px);margin:.16em 0 .17em;letter-spacing:-.035em;white-space:nowrap;transform:skew(-7deg);transform-origin:bottom left;text-shadow:0 4px 0 #344155,0 9px 24px #0008}
 #title h1 span{font:italic 1000 1.17em/.92 Arial,sans-serif;letter-spacing:-.065em;color:#ff7931;text-shadow:0 4px 0 #9d3611,0 9px 24px #0008}
 #title .tag{font-size:var(--small);color:#d9e2ef;letter-spacing:.14em;margin:0 0 clamp(10px,3vh,28px);display:flex;align-items:center;gap:.8em;font-weight:650}
-#title .tag button{display:inline-flex;align-items:center;gap:.45em;padding:.42em .8em .42em .55em;font:900 1.42em/1 var(--cond);letter-spacing:.06em;color:#fff;background:#1b2636eb;border:1px solid #97acc555;border-radius:4px 14px 14px 4px}#title .tag button i{width:.52em;height:1.1em;border-radius:1px}#title .tag button:active{transform:translateY(1px)}
+#title .tag button{display:inline-flex;align-items:center;gap:.45em;padding:.42em .8em .42em .55em;font:900 1.42em/1 var(--cond);letter-spacing:.06em;color:#fff;background:#1b2636eb;border:1px solid #97acc555;border-radius:4px 14px 14px 4px}#title .tag button i{width:.52em;height:1.1em;border-radius:1px;box-shadow:0 0 0 1px rgba(255,255,255,.34)}#title .tag button:active{transform:translateY(1px)}
 #clubp{background:linear-gradient(#0a0d15f2,#141b29f7);gap:0;justify-content:flex-start;padding:max(8px,env(safe-area-inset-top)) 14px 8px;box-sizing:border-box}#clubp h2{margin:2px 0 6px;font:900 clamp(17px,5.6vh,28px)/1 var(--cond)}
 .beam{width:min(94vw,860px);height:7px;border-radius:2px;background:repeating-linear-gradient(90deg,#3b465a 0 20px,#29323f 20px 24px);box-shadow:0 3px 6px #0008}
 #clubRow{display:flex;gap:clamp(12px,2.4vw,26px);max-width:94vw;overflow-x:auto;padding:0 10px 10px;scrollbar-width:none}
@@ -479,7 +479,7 @@ body> :not(#filmroom){display:none!important}
 <div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button data-c="4" hidden>看臉部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
 <div id="filmLoading"><b>5v5　動作室</b><div>載入兩隊球員…</div></div>
 </div>
-<script src="game.js?v=7698e7cc"></script><script>
+<script src="game.js?v=4dd40d8c"></script><script>
 // The inspector records actual 60 Hz controller input. Store only one take at
 // a time, so a new selection has the same cost on mobile as on desktop.
 const drills={

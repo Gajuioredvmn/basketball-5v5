@@ -37,7 +37,7 @@ export const CLUBS = [
   { name: '台北', city: 'TAIPEI', color: 0, feat: '攻守平衡', note: '外線準，籃下有人守', style: { tempo: 1, three: 1, move: 1, press: 0, glass: 1, rim: 1.1 } },
   { name: '高雄', city: 'KAOHSIUNG', color: 1, feat: '速度與力量', note: '反擊快，低位能單打', style: { tempo: .94, three: .94, move: 1, press: .05, glass: 1.1, rim: 1 } },
   { name: '新竹', city: 'HSINCHU', color: 7, feat: '風城快打', note: '球一直跑，外線狂投', style: { tempo: .8, three: 1.22, move: 1.3, press: .12, glass: .8, rim: .92 }, ai: { tempo: .72, three: 1.35, move: 1.5 } },
-  { soon: true, name: '台中', city: 'TAICHUNG', color: 4, feat: '鐵壁防守', note: '貼身緊逼，慢慢磨', style: { tempo: 1.16, three: .88, move: .95, press: .45, glass: 1.15, rim: 1.2 }, ai: { tempo: 1.16, guard: 1, press: .3 } },
+  { name: '台中', city: 'TAICHUNG', color: 4, feat: '鐵壁防守', note: '貼身緊逼，慢慢磨', style: { tempo: 1.16, three: .88, move: .95, press: .45, glass: 1.15, rim: 1.2 }, ai: { tempo: 1.1, guard: 1, press: .3 } },
 ];
 export const HEIGHT = { p1: 1.83, p2: 1.85, p3: 1.90, p4: 1.92, p5: 1.98, p6: 1.96, p7: 2.03, p8: 2.05, c1: 2.11, c2: 2.13, q1: 1.80, q2: 1.88, q3: 1.93, q4: 1.91, q5: 1.99, q6: 1.97, q7: 2.04, q8: 2.06, k1: 2.10, k2: 2.14,
   h1: 1.83, h2: 1.88, h3: 1.96, h4: 2.04, h5: 2.12, h6: 1.78, h7: 1.90, h8: 1.97, h9: 2.06, h10: 2.09,
