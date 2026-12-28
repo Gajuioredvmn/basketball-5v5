@@ -295,7 +295,7 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
       an.cutRead=null;
       if(p.biteDir===r.fake)p.biteT=0;
       if(result==='fall' && canAct(p) && fallDown(p,dirTo(p,r.p.pos.x,r.p.pos.z))){
-        cast(['ankle'],{pri:6,ttl:.6,yell:'wow',ypr:1,then:[pbpAfter(null,'aank',.85,{side:['kx','wow']})]});
+        cast(['ankle'],{pri:6,ttl:.6,yell:'wow',ypr:1,then:[()=>talkFact(Object.assign(new Set(['ankle']),{p}))]});
         sfx.oh();stage.cheer(p.team===1?.8:.4);
       }
     }

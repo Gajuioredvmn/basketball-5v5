@@ -12,7 +12,7 @@ function scored(s) {
   sfx.swish(netKind(sh),ball,camera);
   if (sh && sh.kind === 'ft') {
     relaxAfterScore();
-    S.score[team] += 1; faceEvent('ft', sh.shooter, { made: true, team, shot:sh }); S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; cast(['ftin'], { pri: 5, ttl: 1.6, pr: 0.85, ins: true }); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; showGoal(s, 1, sh); return; }
+    S.score[team] += 1; faceEvent('ft', sh.shooter, { made: true, team, shot:sh }); S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; ftCall(true); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; showGoal(s, 1, sh); return; }
     ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; showGoal(s, 1, sh); S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
@@ -85,13 +85,13 @@ function creditBasket(team, shooter, pts, s, crossed=true) {
   const cue=arenaPlay(team,pts,sh,rally,rally.moment);
   if(cue)stage.scoreRibbon(team,TEAM_INFO[team].name,cue);
   if(rally.moment && shooter)rally.moment.scorer=shooter.name;
-  if (!short && big && sh && S.gameT - S.lastReplay > 40 && !AUTO && !linked()) { S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three }; S.lastReplay = S.gameT; }
+  if (!short && big && sh && S.gameT - S.lastReplay > 40 && !AUTO && !linked()) { S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three, clean: sh.finish === 'clean', clu: !!(shooter && shooter.clutched) }; S.lastReplay = S.gameT; }
   ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.75; S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
   if (crossed) showGoal(s, pts, sh);
   if (andOne) { S.next = { ft: true, shooter, n: 1 }; S.pendingFT = null; S.timer = 1.8; } else if (S.pendingEnd) { S.next = 'end'; S.timer = 1.8; } else S.next = { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true };
 }
 function outOfBounds(x, z, lastTeam) {
-  sfx.whistle(); const team = 1 - lastTeam; PB.shot = null; cast(['out'], { pri: 5, ttl: 1, then: [[['ball_t'], { team, pri: 3, ttl: 1.6, pr: 0.6, then: [CHAT('dead', 0.5)] }]] }); refSignal('out', { dir: S.attack[team] }); if (ball.holder) { S.stats[lastTeam].tov++; ball.holder.st.tov++; } let ix, iz;
+  sfx.whistle(); const team = 1 - lastTeam; PB.shot = null; pbpOut(team, !!(ball.pass && ball.pass.from && ball.pass.from.team === lastTeam)); refSignal('out', { dir: S.attack[team] }); if (ball.holder) { S.stats[lastTeam].tov++; ball.holder.st.tov++; } let ix, iz;
   if (Math.abs(x) > HX && Math.abs(z) < HZ) { ix = Math.sign(x) * (HX + 0.45); iz = Math.abs(z) < 1.4 ? 1.9 * (z < 0 ? -1 : 1) : clamp(z, -HZ + 0.5, HZ - 0.5); } else { iz = Math.sign(z) * (HZ + 0.45); ix = clamp(x, -12.5, 12.5); } deadBall({ team, kind: 'side', x: ix, z: iz, keepClock: team === S.poss }, 1.2);
 }
 function deadBall(next, t) {
@@ -146,9 +146,9 @@ function doSub(out, inn) {
 function autoSubs() {
   const msgs = [];
   for (let t = 0; t < 2; t++) { if (t === 0 && !S.autoSub && !AUTO) continue;
-    for (const p of teams[t].slice()) { if (S.ft && S.ft.shooter === p) continue; const fouledOut = p.st.pf >= 6; if (!fouledOut && p.sta > 0.42) continue; const cands = roster[t].filter(q => !q.onCourt && q.A && q.st.pf < 6 && (fouledOut || q.sta > 0.82)).sort((a, b) => (b.role === p.role) - (a.role === p.role) || b.sta - a.sta); if (cands[0] && doSub(p, cands[0])) msgs.push(t); }
-    for (const q of roster[t]) { if (q.onCourt || roster[t].indexOf(q) >= 5 || q.sta < 0.92 || q.st.pf >= 6) continue; const cur = teams[t].find(p => p.role === q.role && roster[t].indexOf(p) >= 5 && p.sta < 0.7); if (cur && !(S.ft && S.ft.shooter === cur) && doSub(cur, q)) msgs.push(t); } }
-  for (const [o, i] of S.subQueue) doSub(o, i); S.subQueue = []; if (msgs.length) cast(['sub_t'], { team: msgs[0], pri: 2, ttl: 3, cd: 20, cdk: 'sub' });
+    for (const p of teams[t].slice()) { if (S.ft && S.ft.shooter === p) continue; const fouledOut = p.st.pf >= 6; if (!fouledOut && p.sta > 0.42) continue; const cands = roster[t].filter(q => !q.onCourt && q.A && q.st.pf < 6 && (fouledOut || q.sta > 0.82)).sort((a, b) => (b.role === p.role) - (a.role === p.role) || b.sta - a.sta); if (cands[0] && doSub(p, cands[0])) msgs.push([p, cands[0]]); }
+    for (const q of roster[t]) { if (q.onCourt || roster[t].indexOf(q) >= 5 || q.sta < 0.92 || q.st.pf >= 6) continue; const cur = teams[t].find(p => p.role === q.role && roster[t].indexOf(p) >= 5 && p.sta < 0.7); if (cur && !(S.ft && S.ft.shooter === cur) && doSub(cur, q)) msgs.push([cur, q]); } }
+  for (const [o, i] of S.subQueue) if (doSub(o, i)) msgs.push([o, i]); S.subQueue = []; msgs.slice(0, 2).forEach(([o, i], k) => pbpSub(o, i, k === 0));
 }
 
 // ================= 暫停 =================
@@ -159,7 +159,7 @@ function ibSeats(t) {
 }
 function canUserTimeout() { if (S.timeouts[0] <= 0 || !['live', 'dead', 'inbound'].includes(S.phase)) return false; if (S.phase === 'dead' && (S.next === 'end' || (S.next && S.next.ft))) return false; if (S.phase === 'live') return ball.state === 'held' && ball.holder.team === 0; return true; }
 function callTimeout(team) {
-  S.timeouts[team]--; sfx.whistle(); { const d = S.score[team] - S.score[1 - team], ok = () => S.phase === 'timeout'; cast(['to_t'], { team, pri: 6, ttl: 2.5, then: [() => { talk(S.quarter >= 4 && Math.abs(d) <= 6 ? ['toclose', 'to'] : d <= -9 ? ['tolead', 'to'] : 'to', { pri: 5, ok, wait: 0.3, gap: 400 }) || cast(['kto'], { side: true, pri: 6, ttl: 1 }); }] }); } let resume;
+  S.timeouts[team]--; sfx.whistle(); { const d = S.score[team] - S.score[1 - team], ok = () => S.phase === 'timeout'; cast(['to_t'], { team, pri: 6, ttl: 2.5, then: [chain(statLines(1), () => { talk(S.quarter >= 4 && Math.abs(d) <= 6 ? ['toclose', 'to'] : d <= -9 ? ['tolead', 'to'] : 'to', { pri: 5, ok, wait: 0.3, gap: 400 }) || cast(['kto'], { side: true, pri: 6, ttl: 1 }); })] }); } let resume;
   if (S.phase === 'live') { const bp = ball.holder.pos; resume = { team: 0, kind: 'side', x: clamp(bp.x, -12, 12), z: (bp.z < 0 ? -1 : 1) * (HZ + 0.45), keepClock: true }; } else if (S.phase === 'inbound' && S.ib) resume = { team: S.ib.team, kind: S.ib.kind, x: S.ib.spot.x, z: S.ib.spot.z, keepClock: true }; else resume = S.next;
   S.toResume = resume; S.rb = null; if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.holder = null; S.phase = 'timeout'; S.runClock = false; for (const p of [...roster[0], ...roster[1]]) p.sta = Math.min(1, p.sta + 0.12);
   for (const t of [0, 1]) teams[t].forEach((p, i) => { const a = i / 5 * Math.PI * 2; p.huddle = V3((t === 0 ? -1 : 1) * 6.4 + Math.cos(a) * 0.95, 0, -(HZ + 0.6) + Math.sin(a) * 0.62); });

@@ -13,12 +13,13 @@ const scSum = o => { let s = 0; for (const k in o) s += o[k]; return s; };
 const scSpot = (x, z, t) => { const s = S.attack[t], a = Math.atan2(z * s, Math.max(0.2, BASKET_X - x * s)); return (isThreeSpot(x, z, t) ? 't' : 'm') + clamp(Math.round(a / 0.62), -2, 2); };   // 三分線外、線內各五個方位
 // 記下出手的點（以籃框為準，兩邊半場通用），同一個方位取平均
 function scShot(p, x, z, three) { const k = scSpot(x, z, p.team), s = S.attack[p.team], M = scMem(p); scNote(p, 'act', three ? 't' : 'm', 0.95); scNote(p, 'sp', k, 0.94); if (!M || AUTO) return; const u = BASKET_X - x * s, v = z * s, o = M.xy[k]; M.xy[k] = o ? [lerp(o[0], u, 0.3), lerp(o[1], v, 0.3)] : [u, v]; }
+const SCW = { shade: 0.4, gap: 0, pack: 1, help: 1 };   // 各項針對的力道（test/user_habit.py 用隨機搭配測出來的：收縮、提早協防各少失 0.05 分左右，偏站太多反而沒用）
 function scoutRead(p) {
-  if (!p || !isUser(p) || AUTO) return null; const M = scMem(p); if (!M) return null; if (M.rd) return M.rd;
+  if (!p || !isUser(p) || AUTO || globalThis.NOSCOUT) return null; const M = scMem(p); if (!M) return null; if (M.rd) return M.rd;
   const lv = LINK.vs ? 1 : [0.35, 1, 1.2][S.diff] ?? 1, share = (o, k, n) => (o[k] || 0) / (scSum(o) + n), L = M.sd.l || 0, R = M.sd.r || 0; let top = null, tv = 0; for (const k in M.to) { const v = share(M.to, k, 3); if (v > tv) { tv = v; top = +k; } }
   let fav = null, fv = 0; const sn = scSum(M.sp) + 4; for (const k in M.sp) { const v = clamp((M.sp[k] / sn - 0.16) / 0.45, 0, 1) * lv; if (v > fv && M.xy[k]) { fv = v; fav = { k: v, u: M.xy[k][0], v: M.xy[k][1] }; } }
   const bias = (R - L) / (R + L + 2.5);
-  return M.rd = { lv, side: Math.sign(bias) * Math.max(0, Math.abs(bias) - 0.18) / 0.72 * lv, drive: Math.max(0, share(M.act, 'd', 4) - 0.3) / 0.6 * lv, three: Math.max(0, share(M.act, 't', 4) - 0.25) / 0.6 * lv, spots: M.sp, sn, fav,
+  return M.rd = { lv, side: Math.sign(bias) * Math.max(0, Math.abs(bias) - 0.18) / 0.72 * lv, drive: Math.max(0, share(M.act, 'd', 4) - 0.3) / 0.6 * lv, three: Math.max(0, share(M.act, 't', 4) - 0.25) / 0.6 * lv, hog: clamp((share(M.act, 'd', 4) - 0.42) / 0.4, 0, 1) * clamp(1.2 - 2.4 * share(M.act, 'p', 0.01), 0, 1) * lv, spots: M.sp, sn, fav,
     top: tv > 0.34 ? top : null, topK: clamp((tv - 0.3) / 0.45, 0, 1) * lv, fake: Math.max(0, share(M.fk, 'f', 3) - 0.18) / 0.6 * lv, mv: M.mv, mvn: scSum(M.mv) + 3, reach: share(M.df, 's', 4), leap: share(M.df, 'j', 4) };
 }
 // 這個點是不是他的熱點（0～1）
@@ -61,6 +62,6 @@ function takeFoul(p) {
 const guardLine = t => fresh3(t) && S.quarter >= 4 && S.clock < 10 && S.score[t] - S.score[1 - t] === 3;
 // 運球穿過人群：從旁邊經過的防守者伸手撥球（不是防他的那個人），一次切入最多撥一次
 function digSteal(p, dt) {
-  const h = ball.holder; if (!fresh3(p.team) || !h.drib || !S.fc || h.action || airborne(h) || guardOf(h) === p || !canAct(p) || p.stealCD > 0 || S.gameT - (h.digAt || -9) < 1.4 || speedOf(h) < 2.6) return; const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz); if (d > 1.12 || d < 0.3) return;
+  const h = ball.holder; if (!h || h.team === p.team || S.phase !== 'live' || !fresh3(p.team) || !h.drib || !S.fc || h.action || airborne(h) || guardOf(h) === p || !canAct(p) || p.stealCD > 0 || S.gameT - (h.digAt || -9) < 1.4 || speedOf(h) < 2.6) return; const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz); if (d > 1.12 || d < 0.3) return;
   if (hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) > d + 0.12) return; h.digAt = S.gameT; if (Math.random() < 0.34 * p.def * D().steal) doSteal(p);   // 球在靠他這一側才撥得到
 }

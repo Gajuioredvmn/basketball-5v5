@@ -3,11 +3,11 @@
 每種習慣前三分之一是「剛開打」，後三分之二是「打久了」；記得住的防守，後面的期望得分要比較低，沒有習慣的人（both、mix）不該被多扣"""
 import asyncio,json,sys,statistics as st
 from play import G
-JS='''([N,seed,habit,opt])=>{const g=__g,S=g.S,b=g.ball,I=g.inp;let r=seed;Math.random=()=>{r=(r+0x6D2B79F5)>>>0;let t=Math.imul(r^r>>>15,1|r);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};Object.assign(globalThis,opt.globals||{});
+JS='''([N,seed,habit,opt])=>{const g=__g,S=g.S,b=g.ball,I=g.inp;let r=seed;Math.random=()=>{r=(r+0x6D2B79F5)>>>0;let t=Math.imul(r^r>>>15,1|r);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};Object.assign(globalThis,opt.globals||{});if(opt.scw)Object.assign(g.SCW,opt.scw);const RS=()=>{if(!opt.rand)return null;const o={};for(const k in opt.rand){const a=opt.rand[k];o[k]=a[Math.floor(rnd()*a.length)]}Object.assign(g.SCW,o);return o};
  const out=[];let own=seed*7+3;const rnd=()=>{own=(own*16807)%2147483647;return own/2147483647};S.diff=opt.diff??1;
- for(let n=0;n<N;n++){g.resetPossession(0,opt.df||'man',null);const p=g.teams[0][0];
+ for(let n=0;n<N;n++){const sw=RS();g.resetPossession(0,opt.df||'man',null);const p=g.teams[0][0];
   g.setCtrl(p);S.shotClock=20;S.next=null;const s=S.attack[0],bx=s*12.725,mode=habit==='mix'?['right','left','three','three2','pass'][Math.floor(rnd()*5)]:habit,side=mode==='right'?1:mode==='left'?-1:rnd()<.5?1:-1;
-  const rec={n,mode,side,ev:0,k:null,d:null,cd:null,to:0};let nS=(window.__shots||[]).length,sr=null,t=0,st0=0,fired=0,s0=S.score[0],wait=.5+rnd()*.7,press=0;const spot={x:bx-s*5.2,z:side*0+(-s)*5.9};if(mode==='three2')spot.z*=-1;
+  const rec={n,sw,mode,side,ev:0,k:null,d:null,cd:null,to:0};let nS=(window.__shots||[]).length,sr=null,t=0,st0=0,fired=0,s0=S.score[0],wait=.5+rnd()*.7,press=0;const spot={x:bx-s*5.2,z:side*0+(-s)*5.9};if(mode==='three2')spot.z*=-1;
   I.x=I.z=I.mag=0;I.b1=I.b2=false;I.sprintHeld=false;
   for(let f=0;f<60*16;f++){t+=1/60;I.b1Down=I.b1Up=I.b2Down=false;const mine=b.holder===p;I.x=I.z=I.mag=0;I.sprintHeld=false;
    if(mine){const D=Math.hypot(p.pos.x-bx,p.pos.z);let tx=bx-s*1.1,tz=0,go=t>wait;
