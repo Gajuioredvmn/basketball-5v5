@@ -33,7 +33,17 @@ const anticipation=[
   {gy:-.21,ll:-.14,bi:.17},
   {nw:.33,ur:.18,as:-.21},
   {sq:.20,ck:.15,cr:.13},
-  {pf:.29,sm:-.17,bo:.17}
+  {pf:.29,sm:-.17,bo:.17},
+  {sq:.27,lid:.12,gx:-.11}, // 302 narrows his eyes first
+  {jw:.24,wd:.15,fu:.12},
+  {cr:.31,ll:-.21,nw:.13},
+  {co:-.19,sm:.12,bi:.14},
+  {lid:.21,cr:.05,ll:-.10},
+  {as:.33,ck:.11,gy:-.10},
+  {bi:.12,sm:.08,sq:.23,co:-.10},
+  {fu:.22,wd:.26,bo:-.12},
+  {ur:.27,gx:.22,co:-.12},
+  {pf:.18,cr:.20,ur:.14,jw:-.05}
 ];
 
 // Use the same expression library as the speech and action controller.

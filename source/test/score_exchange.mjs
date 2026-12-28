@@ -1,3 +1,4 @@
+import {ROSTER} from '../src/roster.js';
 import assert from 'node:assert/strict';
 import {PlayerReaction} from '../src/player-reaction.js';
 import {profiles} from '../src/response-book.js';
@@ -67,7 +68,7 @@ function motion(i,hz,side,reverse){
 const rng=Math.random;
 Math.random=()=>{throw Error('unexpected gameplay RNG draw')};
 try{
-  assert.equal(profiles.length,30);
+  assert.equal(profiles.length,ROSTER.flat().length);
   for(let i=0;i<profiles.length;i++)for(const hz of [30,60,120,240]){
     const baseline=motion(i,hz,1,false);
     assert.deepEqual(motion(i,hz,1,true),baseline,'player update order changed the reply');

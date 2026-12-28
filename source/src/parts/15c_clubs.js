@@ -23,7 +23,7 @@ let GMAX = null;
 function renderClubs() {
   GMAX ||= GAUGE.map(([, f]) => { const v = CLUBS.map((_, i) => f(i)); return [Math.min(...v), Math.max(...v)]; }); for (let t = 0; t < 2; t++) { const c = CLUBS[S.clubs[t]], b = $('club' + t); b.innerHTML = `<i style="background:${PALETTE[S.colors[t]].ui}"></i>${c.name}`; }
   const t = CLUBSW.side, cur = CLUBSW.want ?? S.clubs[t]; $('clubHd').textContent = t ? '對手是誰？' : '今天帶哪一隊？';
-  $('clubRow').innerHTML = CLUBS.map((c, i) => `<button class="flag${i === cur ? ' on' : ''}" data-c="${i}" style="--f:${PALETTE[c.color].ui};--g:${PALETTE[c.color].trim}"><b>${c.name}</b><small>${c.city}</small><em>${c.feat}</em>${S.clubs[1 - t] === i ? `<u>${t ? '我方' : '對手'}</u>` : ''}</button>`).join('');
+  $('clubRow').innerHTML = CLUBS.map((c, i) => c.soon ? '' : `<button class="flag${i === cur ? ' on' : ''}" data-c="${i}" style="--f:${PALETTE[c.color].ui};--g:${PALETTE[c.color].trim}"><b>${c.name}</b><small>${c.city}</small><em>${c.feat}</em>${S.clubs[1 - t] === i ? `<u>${t ? '我方' : '對手'}</u>` : ''}</button>`).join('');
   const c = CLUBS[cur]; $('clubInfo').innerHTML = `<div class="cg">${GAUGE.map(([n, f], k) => { const v = GMAX[k][1] > GMAX[k][0] ? (f(cur) - GMAX[k][0]) / (GMAX[k][1] - GMAX[k][0]) : .5, d = Math.round(3 + v * 6); return `<p><span>${n}</span>${'<s></s>'.repeat(d)}${'<s class="o"></s>'.repeat(9 - d)}</p>`; }).join('')}</div><div class="cm"><h3>${c.feat}</h3><p>${c.note}</p><ol>${ROSTER[cur].slice(0, 5).map(r => `<li><b>${r[3]}</b>${r[1]}<span>${ARCH[r[4]].name}</span></li>`).join('')}</ol></div>`;
 }
 function openClubs(t) { if (!READY || LINK.guest) return; CLUBSW.side = t; CLUBSW.want = null; renderClubs(); $('clubp').classList.add('show'); }

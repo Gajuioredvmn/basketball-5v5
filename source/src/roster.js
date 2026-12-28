@@ -31,23 +31,30 @@ export const ROSTER = [
 // 球員的固定編號 uid＝球隊×100＋背號：招牌動作、表情、語音都用它，不管這隊今天是主場還是客場
 ROSTER.push([['h1', '彭子翔', 'PENG', 4, 'handle'], ['h2', '范凱傑', 'FAN', 30, 'shooter'], ['h3', '曾宥廷', 'TSENG', 6, 'all'], ['h4', '羅世勳', 'LO', 12, 'stretch'], ['h5', '鍾國維', 'CHUNG', 55, 'rim'],
    ['h6', '邱品睿', 'CHIU', 13, 'speed'], ['h7', '葉承恩', 'YEH', 17, 'shooter'], ['h8', '詹育銘', 'CHAN', 24, 'slasher'], ['h9', '溫柏翰', 'WEN', 31, 'board'], ['h10', '賴俊豪', 'LAI', 44, 'post']]);
+ROSTER.push([['j1', '廖晉宇', 'LIAO', 2, 'stopper'], ['j2', '洪啟倫', 'HUNG', 22, 'shooter'], ['j3', '郭冠霆', 'KUO', 16, 'stopper'], ['j4', '江孟哲', 'CHIANG', 32, 'board'], ['j5', '石磊', 'SHIH', 45, 'rim'],
+   ['j6', '游尚恩', 'YU', 1, 'speed'], ['j7', '蘇靖堯', 'SU', 19, 'handle'], ['j8', '沈英傑', 'SHEN', 27, 'stopper'], ['j9', '呂文斌', 'LU', 35, 'stretch'], ['j10', '朱大為', 'CHU', 52, 'post']]);
 export const CLUBS = [
   { name: '台北', city: 'TAIPEI', color: 0, feat: '攻守平衡', note: '外線準，籃下有人守', style: { tempo: 1, three: 1, move: 1, press: 0, glass: 1, rim: 1.1 } },
   { name: '高雄', city: 'KAOHSIUNG', color: 1, feat: '速度與力量', note: '反擊快，低位能單打', style: { tempo: .94, three: .94, move: 1, press: .05, glass: 1.1, rim: 1 } },
   { name: '新竹', city: 'HSINCHU', color: 7, feat: '風城快打', note: '球一直跑，外線狂投', style: { tempo: .8, three: 1.22, move: 1.3, press: .12, glass: .8, rim: .92 }, ai: { tempo: .72, three: 1.35, move: 1.5 } },
+  { soon: true, name: '台中', city: 'TAICHUNG', color: 4, feat: '鐵壁防守', note: '貼身緊逼，慢慢磨', style: { tempo: 1.16, three: .88, move: .95, press: .45, glass: 1.15, rim: 1.2 }, ai: { tempo: 1.16, guard: 1, press: .3 } },
 ];
 export const HEIGHT = { p1: 1.83, p2: 1.85, p3: 1.90, p4: 1.92, p5: 1.98, p6: 1.96, p7: 2.03, p8: 2.05, c1: 2.11, c2: 2.13, q1: 1.80, q2: 1.88, q3: 1.93, q4: 1.91, q5: 1.99, q6: 1.97, q7: 2.04, q8: 2.06, k1: 2.10, k2: 2.14,
-  h1: 1.83, h2: 1.88, h3: 1.96, h4: 2.04, h5: 2.12, h6: 1.78, h7: 1.90, h8: 1.97, h9: 2.06, h10: 2.09 };
+  h1: 1.83, h2: 1.88, h3: 1.96, h4: 2.04, h5: 2.12, h6: 1.78, h7: 1.90, h8: 1.97, h9: 2.06, h10: 2.09,
+  j1: 1.86, j2: 1.91, j3: 1.98, j4: 2.07, j5: 2.15, j6: 1.79, j7: 1.89, j8: 1.97, j9: 2.05, j10: 2.11 };
 // 髮片（光頭素體＋接上去的頭髮）：髮型檔 assets/hair_*.json、髮根和髮尾的顏色、漸層從哪裡開始
 export const HAIRDO = {
   204: { style: 'h1', base: 0x17110e, tip: 0x2b1d15 }, 230: { style: 'h2', base: 0x120e0d, tip: 0x1f1714 }, 206: { style: 'h3', base: 0x1a120d, tip: 0x4a2f1e }, 212: { style: 'h4', base: 0x15100e, tip: 0x1c1512, spec: .6 }, 255: { style: 'h5', base: 0x14100f, tip: 0x261b16 },
   213: { style: 'h6', base: 0x24170f, tip: 0x5b3a22 }, 217: { style: 'h7', base: 0x19120f, tip: 0x33231a }, 224: { style: 'h8', base: 0x2b3340, tip: 0xa9b8c9, root: .10, end: .85 }, 231: { style: 'h9', base: 0x1b1817, tip: 0x3a3532 }, 244: { style: 'h10', base: 0x1a120d, tip: 0xd9a441, root: .45, end: .95 },
+  302: { style: 'j1', base: 0x14100e, tip: 0x241a15 }, 322: { style: 'j2', base: 0x120e0c, tip: 0x1c1512 }, 316: { style: 'j3', base: 0x100d0c, tip: 0x1d1613 }, 345: { style: 'j5', base: 0x15110f, tip: 0x2a1f19 },
+  301: { style: 'j6', base: 0x3a1a0c, tip: 0xc8551f, root: .15, end: .8 }, 319: { style: 'j7', base: 0x1d1613, tip: 0x4a3a30 }, 327: { style: 'j8', base: 0x15100d, tip: 0x5a3a20, root: .5, end: 1 }, 335: { style: 'j9', base: 0x1a1412, tip: 0x33261f }, 352: { style: 'j10', base: 0x8f8468, tip: 0xe9dfc0, root: .1, end: .7 },
 };
 // 刺青（照個性）：范凱傑整隻左手的風雲和鶴、鍾國維左上臂一圈山和月亮、詹育銘左前臂閃電右前臂火焰、賴俊豪右上臂一碗飯
-export const TATTOO = { 230: 'h2', 255: 'h5', 224: 'h8', 244: 'h10' };
+export const TATTOO = { 230: 'h2', 255: 'h5', 224: 'h8', 244: 'h10', 316: 'j3', 319: 'j7', 327: 'j8', 352: 'j10' };
 // 平常的嗜好（賽前介紹會出現）
 export const HOBBY = { 3: '下圍棋', 11: '魔術', 7: '街舞', 23: '健身', 34: '釣魚', 0: '蒐集球鞋', 8: '木工', 15: '唱歌', 20: '看推理小說', 42: '逛夜市', 101: '電玩', 105: '跑山路', 109: '飆風帆船', 121: '煮咖啡', 133: '摔角', 102: '滑板', 110: '彈吉他', 114: '養貓', 125: '畫漫畫', 150: '種蘭花',
-  204: '放風箏', 230: '畫刺青圖', 206: '爬山', 212: '煮麵', 255: '看星星', 213: '扯鈴', 217: '拍底片', 224: '騎越野車', 231: '帶女兒學游泳', 244: '吃便當' };
+  204: '放風箏', 230: '畫刺青圖', 206: '爬山', 212: '煮麵', 255: '看星星', 213: '扯鈴', 217: '拍底片', 224: '騎越野車', 231: '帶女兒學游泳', 244: '吃便當',
+  302: '解數獨', 322: '打鼓', 316: '打拳擊', 332: '種多肉植物', 345: '刻印章', 301: '溜直排輪', 319: '泡茶', 327: '衝浪', 335: '看棒球', 352: '養柴犬' };
 export const uidOf = p => p.uid;
 export const RATE = { three: [0.4, 1.4], shoot: [0.8, 1.2], spd: [0.85, 1.2], handle: [0.7, 1.45], def: [0.9, 1.35], reb: [0.65, 1.6], blk: [0.5, 1.8], jmp: [0.95, 1.15], postA: [0.9, 1.4] };
 export const RATE_NAME = { three: '三分', shoot: '中投', spd: '速度', handle: '運球', def: '防守', reb: '籃板', blk: '火鍋', jmp: '彈跳', postA: '背打' };

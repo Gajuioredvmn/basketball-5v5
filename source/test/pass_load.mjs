@@ -36,7 +36,7 @@ function catchPass(model,id,dt,yaw,side,speed=16,kind={}){
 
 let receivers=0,minShare=1,maxShare=0;
 for(const [i,[name,,,id]] of ROSTER.flat().entries()){
-  const data=readFileSync(new URL('../../assets/'+(name[0]==='h'?'pro_':'')+name+'.bin',import.meta.url));
+  const data=readFileSync(new URL('../../assets/'+('hj'.includes(name[0])?'pro_':'')+name+'.bin',import.meta.url));
   const model=JSON.parse(data.subarray(24,24+data.readUInt32LE(20)));
   const yaw=i*.81;
   for(const hz of [30,60,90,120,144,165,240])for(const side of [-1,1]){

@@ -4,7 +4,7 @@ import {POSE_COUNT,celebration,nextCelebration,signAt,articulate,shapeHand,accen
 
 const m=readFileSync(new URL('../../assets/mo.bin',import.meta.url));
 const clips=new Map(JSON.parse(m.subarray(4,4+m.readUInt32LE(0))).clips.map(c=>[c.n,c]));
-assert.equal(POSE_COUNT,15000);
+assert.equal(POSE_COUNT,20000);
 const identities=new Set(),used=new Set(),p={team:0,num:3,uid:3};
 for(let i=0;i<POSE_COUNT;i++){
   const v=celebration(i),c=clips.get(v.clip);

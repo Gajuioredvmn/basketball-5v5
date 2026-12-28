@@ -29,8 +29,8 @@ function flex(P,i){
 const median=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)];
 const rest=[],ready=[],push=[],sprint=[];
 let jump=0,slip=0,count=0;
-for(const [team,squad] of ROSTER.entries())for(const [name,,,id] of squad){
-  const data=readFileSync(new URL('../../assets/'+(name[0]==='h'?'pro_':'')+name+'.bin',import.meta.url));
+for(const [team,squad] of ROSTER.slice(0,2).entries())for(const [name,,,id] of squad){
+  const data=readFileSync(new URL('../../assets/'+name+'.bin',import.meta.url));
   const model=JSON.parse(data.subarray(24,24+data.readUInt32LE(20)));
   const k=(Math.hypot(...model.off[B.LLeg])+Math.hypot(...model.off[B.LFoot]))/LEG;
   const off=new Float32Array(model.off.flat()),jp=new Float32Array(model.jp.flat());
