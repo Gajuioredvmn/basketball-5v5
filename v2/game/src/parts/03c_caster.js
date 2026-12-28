@@ -86,8 +86,8 @@ const talkDur = d => d.t.reduce((s, [v, , k]) => s + clipDur(v, k) + 0.12, 0), t
 // 起一段對話。ctx＝場合；pr 機率；max 最多幾秒；gap 同一段至少隔幾秒才能再講；ok() 變成 false 就不講了；wait 停多久才開口
 function talk(ctx, o = {}) {
   if (!VO.side.length || (TK.d && (o.pri || 0) <= TK.pri && !TK.until) || (o.pr != null && Math.random() > o.pr) || $('title').classList.contains('show')) return false;
-  const L = []; for (const c of [].concat(ctx)) for (const d of TALKS[c] || []) if (CA.t - (TK.last[d.id] ?? -1e9) > (o.gap ?? 600) && talkable(d) && talkOK(d) && !(o.max && talkDur(d) > o.max) && !(o.id && d.id !== o.id)) L.push(d);
-  if (!L.length) return false; const nw = L.filter(d => !TK.seen.includes(d.id)), d = nw.length ? pick(nw) : L.sort((a, b) => TK.seen.lastIndexOf(a.id) - TK.seen.lastIndexOf(b.id))[0];
+  const L = []; for (const c of [].concat(ctx)) for (const d of TALKS[c] || []) if (CA.t - (TK.last[d.id] ?? -1e9) > (o.gap ?? 600) && talkable(d) && talkOK(d) && !(o.max && talkDur(d) > o.max + (d.id[0] === 'x' ? 3.5 : 0)) && !(o.id && d.id !== o.id)) L.push(d);
+  if (!L.length) return false; const old = d => TK.seen.lastIndexOf(d.id) > TK.seen.length - 45 && TK.seen.includes(d.id), x0 = L.filter(d => d.id[0] === 'x' && !old(d)), xs = Math.random() < 0.7 ? x0 : []; if (o.max && L.every(old) && Math.random() < 0.6) return false;   /* 最近幾場才聊過的，多半改講單句 */ if (xs.length) L.splice(0, L.length, ...xs); const nw = L.filter(d => !TK.seen.includes(d.id)), d = nw.length ? pick(nw) : L.sort((a, b) => TK.seen.lastIndexOf(a.id) - TK.seen.lastIndexOf(b.id))[0];
   if (TK.d) for (const v in SP) { const q = speaking(v); if (q && q.key.startsWith('T' + TK.d.id + '.')) soften(v, 0.8, 0.4); }
   TK.seen.push(d.id); if (TK.seen.length > 100) TK.seen.shift(); store.set('tkseen', TK.seen); TK.last[d.id] = CA.t; Object.assign(TK, { d, i: 0, at: CA.t + (o.wait ?? 0.12), end: 0, v: null, cut: 0, until: 0, rep: -1, pri: o.pri || 0, ok: o.ok || null, then: o.then || null, redo: 0, w0: 0, cutT: 0 }); return true;
 }
