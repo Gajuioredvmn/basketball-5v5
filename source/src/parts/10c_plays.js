@@ -9,7 +9,7 @@ function updateScreens(dt) {
   for (let t = 0; t < 2; t++) {
     S.screenCD[t] -= dt; const h = ball.holder, mine = h && h.team === t, live = S.phase === 'live', user = mine && isUser(h); let sc = S.screen[t];
     // Let a backdoor cut finish before starting the next pick and roll.
-    if (!sc && live && mine && S.poss === t && S.fc && !h.post && !h.action && S.shotClock > 8 &&
+    if (!sc && !bookOn(t) && live && mine && S.poss === t && S.fc && !h.post && !h.action && S.shotClock > 8 &&
         !teams[t].some(p=>p!==h && (p.cutting>0 || p.oop))) {
       const pnr = S.play[t] === 'pnr', d = distB(h), g = guardOf(h), gd = g ? hyp(g.pos.x - h.pos.x, g.pos.z - h.pos.z) : 9, wait = user ? (inp.mag < 0.55 ? 1.1 : 2.0) : pnr ? 0.4 : 1.0;
       if (g && !downed(g) && gd < 2.6 && d > 5.8 && d < 10 && h.holdT > wait && h.role < 3 && (S.screenCD[t] < 0 || (pnr && S.screenCD[t] < 4))) {
@@ -17,7 +17,7 @@ function updateScreens(dt) {
         if (C.length) { const p = C[0], side = openSide(h); p.cutting = 0; p.relocT = 0; p.vcutT = 0; S.screen[t] = sc = { screener: p, handler: h, stage: 'set', t: 0, side, spot: V3(p.pos.x, 0, p.pos.z), pop: p.three > 1.05 && Math.random() < 0.65, used: false, user }; S.screenCD[t] = user ? rand(5, 8) : pnr ? rand(5, 8) : rand(8, 13); cast(['pnr'], { pri: 2, ttl: 0.8, pr: 0.5, cd: 16 }); }
       }
     }
-    if (!sc) { offBall(t, dt, h, live && S.poss === t && (mine || ball.state === 'pass'), mine); continue; }
+    if (!sc) { if (bookOn(t)) { if (S.off) S.off[t] = null; continue; } offBall(t, dt, h, live && S.poss === t && (mine || ball.state === 'pass'), mine); continue; }
     if (S.off && S.off[t]) S.off[t] = null; sc.t += dt; const p = sc.screener, H = sc.handler; if (!p.onCourt || !live || downed(p) || (ball.holder !== H && sc.stage !== 'roll' && sc.stage !== 'pop')) { endScreen(t); continue; }
     if ((sc.stage === 'roll' || sc.stage === 'pop') && (ball.holder && ball.holder.team !== t || S.poss !== t)) { endScreen(t); continue; }
     const g = guardOf(H), s = S.attack[t], bx = basketX(t);
@@ -27,7 +27,7 @@ function updateScreens(dt) {
       else {
         const pass = distB(H) < distB(p) - 0.15 || Math.sign((H.pos.x - p.pos.x) * lx + (H.pos.z - p.pos.z) * lz) === sd && hyp(H.pos.x - p.pos.x, H.pos.z - p.pos.z) < 1.9; if (pass) sc.used = true;
         if (g && g.slowT <= 0 && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 0.8 && speedOf(g) > 0.8) { // 防守者撞上掩護
-          g.slowT = 0.75; g.screenHitT = 1.5; sfx.bump && sfx.bump(0.35); const sd2 = guardOf(p); if (sd2 && !sc.switched && hyp(sd2.pos.x - H.pos.x, sd2.pos.z - H.pos.z) < 2.8 && Math.random() < 0.6) { const i1 = g.idx; g.idx = sd2.idx; sd2.idx = i1; sc.switched = true; rebuildLists(); }
+          g.slowT = fresh(g.team) ? 0.42 : 0.75; g.screenHitT = 1.5; sfx.bump && sfx.bump(0.35);
         }
         // 兩名防守者都上來包夾，提早順下。
         const second = guardOf(p);
@@ -74,7 +74,7 @@ function offBall(t, dt, h, ok, mine) {
   else if (o.t > 1.1) { B.screening = false; O[t] = null; CD[t] = rand(2, 4.5); }
 }
 function offSpot(p) { const o = S.off && S.off[p.team]; if (!o) return null; if (p === o.big) return { x: o.b.x, z: o.b.z, run: hyp(o.b.x - p.pos.x, o.b.z - p.pos.z) > 2 }; if (p === o.run) { if (o.stage === 'set') return { x: o.a.x, z: o.a.z, run: false }; const past = (basketX(p.team) - p.pos.x) * S.attack[p.team] > 3.1; return past ? { x: o.c.x, z: o.c.z, run: true } : { x: o.b.x, z: o.b.z + o.sd * 0.85, run: true }; } return null; }
-const isScreening = p => { const c = S.screen[p.team], o = S.off && S.off[p.team]; return (c && c.screener === p && c.stage === 'hold') || (o && o.big === p && o.stage === 'run'); };
+const isScreening = p => { if (bookScreening(p)) return true; const c = S.screen[p.team], o = S.off && S.off[p.team]; return (c && c.screener === p && c.stage === 'hold') || (o && o.big === p && o.stage === 'run'); };
 // 可以接高球直接灌：會灌、正往籃下跑、離籃框近、頭上沒人擋
 function lobOK(p, to) { if (!to.canDunk || to.sta < 0.3 || !canAct(to) || distB(p) < 3.4 || distB(p) > 11) return false; const c = S.screen[to.team], roll = to.cutting > 0 || (c && c.screener === to && c.stage === 'roll') || (S.trans && S.trans.team === to.team && speedOf(to) > 4), d = distB(to), bx = basketX(to.team), v = (to.vel.x * (bx - to.pos.x) - to.vel.z * to.pos.z) / Math.max(0.3, d); if (d > 4.8 || d < 0.9 || v < 1.2) return false;
   // Reward an open hard cut even before the play assigns a roll.

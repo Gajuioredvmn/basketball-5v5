@@ -103,7 +103,7 @@ function startInbound(n) {
   const receiver = thrower.idx === 0 ? tm[1] : tm[0], spot = V3(n.x, 0, n.z), inward = V3(-Math.sign(n.x) * (Math.abs(n.x) > HX ? 1 : 0), 0, -Math.sign(n.z) * (Math.abs(n.z) > HZ ? 1 : 0)).normalize(); if (!S.rb) { ball.state = 'dead'; ball.holder = null; } ball.shot = null;
   if (!n.live && !S.rb) { ball.vel.set(0, 0, 0); ball.pos.set(n.x + inward.x * 0.1, BALL_R, n.z + inward.z * 0.1); CAM.cut = true; }
   S.ib = { thrower, receiver, spot, inward, t: 0, step: S.rb ? 'ref' : 'fetch', kind: n.kind, team: n.team }; const keep = n.keepClock && S.poss === n.team; if (S.poss !== n.team || !keep) S.shotClock = n.keepClock ? Math.max(S.shotClock, 14) : 24;
-  S.poss = n.team; S.fc = false; S.bcT = 0; S.ibFront = inFront(n.team, n.x); if (S.ibFront) S.fc = true; if (n.team === 0 && Math.random() < (S.clutch ? 0.4 : 0.12)) sfx.goTeam(); if (n.team === 0) ctrl = receiver; else ctrl = guardOf(receiver);
+  S.poss = n.team; S.fc = false; S.bcT = 0; S.ibFront = inFront(n.team, n.x); if (S.ibFront) S.fc = true; if (n.team === 0 && Math.random() < (S.clutch ? 0.4 : 0.12)) sfx.goTeam(); if (humans.length) followBall(receiver, true, null); else if (n.team === 0) ctrl = receiver; else ctrl = guardOf(receiver);
 }
 function updateInbound(dt) {
   const ib = S.ib; ib.t += dt; const th = ib.thrower;
@@ -114,7 +114,7 @@ function updateInbound(dt) {
   else if (ib.step === 'wait') {
     if (th.action) { ib.t = Math.min(ib.t, 0.1); return; } const at = hyp(th.pos.x - ib.spot.x, th.pos.z - ib.spot.z) < 0.55; if (!at && !ib.at && ib.t < 4) { ib.w = (ib.w || 0) + dt; if (ib.w < 4) ib.t = 0.05; return; } ib.at = true;
     if (ib.team === 0 && !AUTO) { if (!ib.hinted) { ib.hinted = true; if (PB.ibn++ < 2) cast(['ibhint'], { pri: 3, ttl: 1.5 }); else say('由你發球：按「手掌」或直接點隊友（5 秒內）'); } if (ctrl === th) ctrl = ib.receiver; if (inp.b2Down || ib.tapTo) { const to = ib.tapTo || ctrl; ib.receiver = to; ibPass(th, to); ctrl = to; } }
-    else if (ib.t > 0.7) { const rec = ib.receiver, open = nearestOpp(rec)[1]; if (open > 0.8 || ib.t > 2.2) ibPass(th, rec); }
+    else if (ib.t > 0.7) { const pl = ibPlan(); if (pl) { const q = ibRead(th, ib.t); if (q) { ib.receiver = q; ibPass(th, q); return; } if (ib.t < 3.6) return; } const rec = ib.receiver, open = nearestOpp(rec)[1]; if (open > 0.8 || ib.t > 2.2) ibPass(th, rec); }
   } else if (ib.step === 'passed') { if (ball.state === 'held' && ball.holder === th && !th.action && !th.queue && ib.t > 0.5) { ib.step = 'wait'; ib.t = 0.4; ib.at = true; } else if ((ball.state === 'loose' && ib.t > 2.0) || (ball.state === 'held' && ball.holder !== th)) { S.phase = 'live'; S.ib = null; } }
 }
 function ibTake(th) { const ib = S.ib; ball.state = 'held'; ball.holder = th; ball.lastTeam = th.team; ball.shot = null; th.drib = false; th.usedDrib = true; th.A.take(ball.pos.x, ball.pos.y, ball.pos.z, th.act && th.act.c.b != null ? 'act' : 'hold'); ib.step = 'wait'; ib.t = 0; ib.w = 0; }

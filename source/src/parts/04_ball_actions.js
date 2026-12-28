@@ -20,7 +20,7 @@ function setPoss(team) { if (team !== S.poss) { S.shotClock = 24; S.poss = team;
 function aiCoach(offTeam) {
   if (offTeam === 1 || AUTO) { const r = Math.random(); S.play[offTeam] = r < 0.4 ? 'motion' : r < 0.7 ? 'pnr' : r < 0.88 ? 'post' : 'three'; }
   const dt = 1 - offTeam;
-  if (dt === 1 || AUTO) { const old = S.defense[dt], late = S.quarter >= 4 && S.clock < S.qlen * 0.3; if (late && S.score[dt] < S.score[offTeam] - 2) S.defense[dt] = 'press'; else if (Math.random() < 0.25) { const r = Math.random(); S.defense[dt] = r < 0.65 ? 'man' : r < 0.9 ? 'zone' : 'press'; } if (old !== S.defense[dt] && dt === 1 && !AUTO) cast([S.defense[1] + '_t'], { team: 1, pri: 2, ttl: 5 }); }
+  if (dt === 1 || AUTO) { const old = S.defense[dt], late = S.quarter >= 4 && S.clock < S.qlen * 0.3; if (late && S.score[dt] < S.score[offTeam] - 2) S.defense[dt] = 'press'; else if (Math.random() < 0.3) S.defense[dt] = pickDefense(dt); if (old !== S.defense[dt] && dt === 1 && !AUTO) cast([S.defense[1] + '_t'], { team: 1, pri: 2, ttl: 5 }); }
 }
 const DEF_NAMES = { man: '人盯人', zone: '2-3 區域聯防', press: '全場緊迫盯人' }, PLAY_NAMES = { motion: '自由進攻', pnr: '擋拆', post: '低位單打', three: '三分戰術' };
 function giveBall(p, how) {
@@ -36,20 +36,21 @@ function giveBall(p, how) {
   if(S.phase==='live')sfx.receive(ball,p,camera,how,p===ctrl);
   else if(how!=='loose')sfx.catch(how==='pass' ? (p===ctrl?.9:.55) : 1.2);
   ball.state = 'held'; ball.holder = p; ball.shot = null; ball.pass = null; ball.lastTeam = p.team; ball.vel.set(0, 0, 0);
-  p.holdT = 0; p.decT = rand(0.15, 0.35); p.drib = false; p.usedDrib = false; p.catchT = S.gameT; p.combo = 0; p.lastMove = null; p.lastMoveT = 0; p.space = null; p.moveOn = 0; p.closeT = 0;
+  p.holdT = 0; p.pickAt = -9; p.decT = rand(0.15, 0.35); p.drib = false; p.usedDrib = false; p.catchT = S.gameT; p.combo = 0; p.lastMove = null; p.lastMoveT = 0; p.space = null; p.moveOn = 0; p.closeT = 0;
   // 空接已從觸球點沿手掌滾入。取得球權時保留這段動量。
   if (!p.dunk?.guiding) p.A.take(ball.pos.x, ball.pos.y, ball.pos.z, p.act && p.act.c.b != null ? 'act' : 'hold');
   p.A.reach[0] = p.A.reach[1] = null;
   if (how === 'rebound' || (wasShot && how !== 'pass')) { S.stats[p.team].reb++; p.st.reb++; if (p.team === S.poss && ball.rimTouched) S.shotClock = 14; else setPoss(p.team); S.fc = inFront(p.team, p.pos.x); } else setPoss(p.team);
   if (how === 'pass' && S.phase === 'live') triCatch(p);
   if (how === 'loose' || how === 'steal') S.fc = inFront(p.team, p.pos.x);
+  if (globalThis.CAL && changed) calTurn(p, how);
   if (S.phase === 'live' && changed && (how === 'steal' || how === 'loose' || (how === 'rebound' && wasShot))) { S.trans = { team: p.team, t: 4.5 }; S.back = { team: p.team, t0: S.gameT }; transMatch(p); }   // 攻守轉換：對位照現在站的位置重新分（10e_rotate.js），要在下面決定玩家接手誰之前
   if (how === 'pass' && S.phase === 'live') { const g = guardOf(p); if (g && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) > 1.8) g.closeT = 1.1; }
   ball.missed = false; ball.rimTouched = false; if (how === 'pass' && S.phase === 'live') pbpCatch(p, nearestOpp(p)[1]);
   if (how === 'pass' && passer && passer.team === p.team) { S.assist = { passer, to: p, t: S.gameT }; if (S.phase === 'live' && S.fc && !inFront(p.team, p.pos.x)) { violation('回場違例'); return; } }
   if (S.phase === 'inbound') { S.phase = 'live'; S.ib = null; if (inFront(p.team, p.pos.x) && S.ibFront) S.fc = true; }
   if (S.phase === 'tipoff') S.phase = 'live';
-  if (p.team === 0) ctrl = p; else if (changed || !ctrl) ctrl = guardOf(p);
+  followBall(p, changed, how === 'pass' ? passer : null);
 }
 // 對位：預設照位置（第幾個防第幾個）。防守時可能換過防（S.dmap：我方第 i 個人現在防對方第幾個；S.dmapB：對方防守時的同一張表。見 10c_plays.js 的 userSwitch、10e_rotate.js），
 // 所以一律用這兩個函式查，不要直接寫 teams[..][p.idx]
@@ -59,7 +60,7 @@ function manOf(p) { const m = dmapOf(p.team); return teams[1 - p.team][m ? m[p.i
 // 傳球：手只在離手的位置留一下下（不然會彈），馬上照動作本身把手臂送出去——留太久會變成球走了、手停在半路
 function releaseBall(p, state) { const b = p.A.bl; ball.pos.set(b.x, b.y, b.z); p.A.drop(state === 'shot', state === 'pass' ? 0.03 : 0); if (state === 'shot') p.A.snapT = 0.3; ball.state = state; ball.holder = null; ball.lastTeam = p.team; p.drib = false; p.usedDrib = false; }
 function startDribble(p, hand) { if (p.drib || p.usedDrib || ball.holder !== p || p.action) return false; const A = p.A; p.drib = true; A.bl.m = 'drib'; if (hand == null) { const g = nearestOpp(p)[0]; hand = A.hand; if (g && S.phase === 'live') { const a = wrap(dirTo(p, g.pos.x, g.pos.z) - p.facing); if (Math.abs(a) > 0.35 && Math.abs(a) < 2.4) hand = a > 0 ? 1 : 0; } } A.hand = hand; A.bl.h = hand; A.mode = ''; A.setMode('drib'); A.an.startDrib = 1; A.an.dribGo = 1; A.an.want = true; return true; }
-function pickUp(p) { if (p.drib) { p.drib = false; p.usedDrib = true; } if (p.A.bl.on) p.A.bl.m = 'hold'; }
+function pickUp(p) { if (p.drib) p.pickAt = S.gameT; if (p.drib) { p.drib = false; p.usedDrib = true; } if (p.A.bl.on) p.A.bl.m = 'hold'; }
 function launch(from, target, apexExtra) { const H = Math.max(from.y, target.y) + apexExtra, vy = Math.sqrt(2 * G * (H - from.y)), t = vy / G + Math.sqrt(2 * (H - target.y) / G); return V3((target.x - from.x) / t, vy, (target.z - from.z) / t); }
 
 // ================= 投籃 =================
@@ -71,8 +72,10 @@ function shotProb(p, d, cd, three, kind) {
   if (kind === 'dunk') { a = 0.92; b = 0.99; } else if (flt) { const k = 0.6 + 0.4 * p.floatSk; a = clamp(0.50 - (d - 2.2) * 0.07, 0.30, 0.50) * k; b = clamp(0.72 - (d - 2.2) * 0.06, 0.52, 0.72) * k; } else if (kind === 'layup') { a = 0.58; b = 0.96; }
   else if (kind === 'hook') { a = (d < 2.5 ? 0.48 : d < 4 ? 0.40 : 0.28) * p.shoot; b = (d < 2.5 ? 0.80 : d < 4 ? 0.68 : 0.50) * p.shoot; }
   else { const T = [[0, 0.46, 0.91], [2.5, 0.40, 0.84], [4.5, 0.34, 0.75], [7.0, 0.30, 0.67], [7.3, 0.24, 0.60], [8.4, 0.20, 0.54], [9.4, 0.12, 0.33], [10.6, 0.06, 0.15], [13, 0.02, 0.04]]; let k = 0; while (k < T.length - 2 && d > T[k + 1][0]) k++; const u = clamp((d - T[k][0]) / (T[k + 1][0] - T[k][0]), 0, 1), sk = three ? p.three : p.shoot; a = lerp(T[k][1], T[k + 1][1], u) * sk; b = lerp(T[k][2], T[k + 1][2], u) * (0.5 + 0.5 * sk); if (speedOf(p) > 2.4) { a -= 0.03; b -= 0.06; } }
-  let q = lerp(a - (dq - 1) * (kind === 'dunk' ? 0.08 : 0.22) * (1 - o), b, o); if (rimP) q -= kind === 'dunk' ? 0.05 : kind === 'layup' ? 0.10 : 0; if (kind === 'layup' && p.slash) q += 0.04 * (1 - o); return q - crowdTax(p, kind) - (1 - p.sta) * (0.12 - 0.06 * o);
+  let q = lerp(a - (dq - 1) * (kind === 'dunk' ? 0.08 : 0.22) * (1 - o), b, o); if (rimP) q -= kind === 'dunk' ? 0.05 : kind === 'layup' ? 0.10 : 0; if (kind === 'layup' && p.slash) q += 0.04 * (1 - o); return q - crowdTax(p, kind) - pullTax(p, kind, three, o) - (1 - p.sta) * (0.12 - 0.06 * o);
 }
+// 自己運球拔起來投，比接到球就投難：腳步還沒停穩、球剛從地上收起來。控球越好的人差越少；真的大空檔只差一點
+function pullTax(p, kind, three, o) { if (kind !== 'jump' || !(ball.holder === p && p.drib || S.gameT - (p.pickAt ?? -9) < 1.1)) return 0; return (three ? 0.085 : 0.035) * clamp(1.75 - 0.7 * p.handle, 0.55, 1.2) * (1 - 0.45 * o); }
 // 除了最近的那個防守者，身邊每多一個人擋在前面或旁邊就更難進（被甩在身後的不算）。原本只看最近的一個，兩個人包夾跟一個人守一樣好進
 function crowdTax(p, kind) {
   const near = nearestOpp(p)[0], bx = basketX(p.team), fx = bx - p.pos.x, fz = -p.pos.z, fl = hyp(fx, fz) || 1, cost = { layup: 0.11, hook: 0.07, jump: 0.07, dunk: 0.04 }[kind] || 0.05; let t = 0;
@@ -137,7 +140,7 @@ function jumpShot(p, fade, turn, pullUp = false) {
   p.fade = !!A.fadeAway;
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
   if (!p.forceJS) A.rangeForm = rangeShot(A, d, tag);
-  const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh); notifyShot(p);
+  const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh); if (globalThis.CAL) p.est = calShot(p, d, three); notifyShot(p);
 }
 const METER = 1.18; // 力道條全長＝理想放開時間的 1.18 倍。動作照自己的速度做完、不等手指：條跑滿的那一刻球離手，綠色區在那之前一點（手開始往上推的時候）
 // 弧形力道條：小籃球沿著弧線往上跑，在綠色區放開

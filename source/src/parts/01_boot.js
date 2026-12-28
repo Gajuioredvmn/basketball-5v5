@@ -13,6 +13,7 @@ import { buildSets } from './animator.js';
 import { pushOut, depth, TORSO_, LEGS_ } from './shape.js';
 import { Actor } from './actor.js';
 import { loadChar, charMaterial } from './chars.js';
+import { BOOK, TUNE, IBOOK } from './playbook.js';
 import { Hair } from './hair.js';
 import { makeHeadset, headDims } from './suit.js';
 import { Face, EX } from './face.js';

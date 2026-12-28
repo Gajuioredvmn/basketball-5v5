@@ -24,7 +24,7 @@ const {helpWanted,yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transiti
   lerp:(a,b,t)=>a+(b-a)*t, toWorld:(t,u,z)=>({x:basketX(t)-(t?-1:1)*u,z}),
   guardOf:p=>S.dmap && p.team===1?teams[0][S.dmap.indexOf(p.idx)]:teams[1-p.team][p.idx],
   manOf:p=>teams[1-p.team][S.dmap && p.team===0?S.dmap[p.idx]:p.idx],
-  solid:()=>true, downed:p=>p.down,
+  solid:()=>true, downed:p=>p.down, bookOn:()=>false, bookOf:()=>null, fresh:()=>true,
   isUser:p=>p.user, isThreeSpot:(x,z,t)=>hyp(x-basketX(t),z)>=7.24
 });
 

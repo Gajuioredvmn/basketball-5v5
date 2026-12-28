@@ -167,11 +167,16 @@ const delivery={
 };
 function doPass(p,to,speed=12.5,called=false){
   if(!to || ball.holder!==p || p.action || !p.A)return;
+  // 已經過半場：電腦不把球傳給還在後場、或正往後場退的隊友（回場違例）。搶到進攻籃板就往後長傳時最常發生
+  // 自己快跨過中線時也一樣：起手到放手之間人已經過線，球就變成往後場傳
+  if(S.phase==='live' && !called && !isUser(p) && (to.pos.x+to.vel.x*.45)*S.attack[p.team]<.5 &&
+     (S.fc || (p.pos.x+p.vel.x*.55)*S.attack[p.team]>-.4))return;
   if(p.A.bl.fly){p.queue={fn:()=>doPass(p,to,speed,called),t:.4};return}
   const lane=readLane(p,to,opp(p)),side=Math.sign(lane.turn)||1;
   const want=called || p.wantLob && lobOK(p,to);
   const live=S.phase==='live';
   const kind=want?'oop':passStyle(lane,p.post,handOff(p,to),live?p:null);
+  if(globalThis.CAL && live)calPass(p,to);
   p.passTo=to;p.passSpd=speed;p.passKind=kind;p.wantLob=false;
   if(p.drib)pickUp(p);
   p.post=null;
