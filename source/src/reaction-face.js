@@ -23,7 +23,17 @@ const anticipation=[
   {ck:.21,sq:.17,sm:-.10},
   {bi:.23,co:-.17,gy:.08},
   {gy:-.27,lid:.13,cr:.09},
-  {bi:-.22,cr:.18,fu:.15}
+  {bi:-.22,cr:.18,fu:.15},
+  {ck:.17,lid:.10,sm:.09},  // 204 softens before he speaks
+  {lid:.17,as:.27,jw:.12,sm:.15},
+  {cr:.27,ll:-.12,gy:-.13,bi:-.09},
+  {pf:.24,ck:.20,bo:.14},
+  {lid:.27,bi:.14,co:-.08},
+  {wd:.33,bo:.21,ck:.15},
+  {gy:-.21,ll:-.14,bi:.17},
+  {nw:.33,ur:.18,as:-.21},
+  {sq:.20,ck:.15,cr:.13},
+  {pf:.29,sm:-.17,bo:.17}
 ];
 
 // Use the same expression library as the speech and action controller.

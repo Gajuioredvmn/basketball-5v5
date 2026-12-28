@@ -23,7 +23,8 @@ const BLG = {
   ftDone: WL('gPump hWipe hShoulder hShake hBrow gRaise hSweat'), ftMiss: WL('gPalm gDang wFace hHips gDrop eShrug2 hNape'),
 };
 const TB = { hot: /^(aWide|aPoint|aBig|aSky|aThrow|aFinger|gMadClap|gClean|gDang|gKong|gAnd1|eFlex|eCrab|fStomp|gHouse|iHipB|gBack)/, joker: /^(eShrug|gMe|eLaugh|eBelly|gYap|gSmall|gSleep|gBeg|gBye|gMoney|gWhisper|tFlow|hScratch|iKnee)/, cool: /^(gRaise|eShrug2|gDrop|oHair|hHair|hWaist|hHip1|gBrush|hBack|iHipOne|hChin)/, heart: /^(gMyBad|gClap|gPalm|aHands|eHappy|eCry|dUp|hCollar|iClasp|gFistB|gThumb)/, iron: /^(gRaise|gMyBad|gNo|iStill|iTall|hBack|hHips|gPump|hChin|gCalm|aChop|fKnee1)/, young: /^(gHead|aSelf|iRestless|iTeen|hNose|hScratch|gThumb|eJoy|sTwist|fFeet|wHead|hHem)/ };
-const HAB = { 3: 'hWaist hHip1 hNose iHipOne', 11: 'hBehind hAir gWhisper hScratch', 7: 'oBand hShake fFeet hBehind', 23: 'hWrist hBrow iHipB hTuck', 34: 'iShift hHips hWipe fKnee1', 0: 'hHem hShoulder iRestless fSole', 8: 'oHair hChin hBack iTall', 15: 'hCollar hHair iClasp hFront', 20: 'hShorts hNape iStill hCross', 42: 'hHair hSweat iTeen hAir', 101: 'hHip1 oHair hNose iKnee', 105: 'hSleeve hBack iTall hWipe', 109: 'hShake hBrow fFeet hShorts', 121: 'hBack hChin iStill hFront', 133: 'oBand2 hHips fSquat hTuck', 102: 'oHair iRestless hScratch sTwist', 110: 'hSleeve hWaist iTeen hAir', 114: 'hHair hCollar iSway hShoulder', 125: 'hHem fQuad iRestless hCross', 150: 'hNape hBrow fKnees iShift' };
+const HAB = { 3: 'hWaist hHip1 hNose iHipOne', 11: 'hBehind hAir gWhisper hScratch', 7: 'oBand hShake fFeet hBehind', 23: 'hWrist hBrow iHipB hTuck', 34: 'iShift hHips hWipe fKnee1', 0: 'hHem hShoulder iRestless fSole', 8: 'oHair hChin hBack iTall', 15: 'hCollar hHair iClasp hFront', 20: 'hShorts hNape iStill hCross', 42: 'hHair hSweat iTeen hAir', 101: 'hHip1 oHair hNose iKnee', 105: 'hSleeve hBack iTall hWipe', 109: 'hShake hBrow fFeet hShorts', 121: 'hBack hChin iStill hFront', 133: 'oBand2 hHips fSquat hTuck', 102: 'oHair iRestless hScratch sTwist', 110: 'hSleeve hWaist iTeen hAir', 114: 'hHair hCollar iSway hShoulder', 125: 'hHem fQuad iRestless hCross', 150: 'hNape hBrow fKnees iShift',
+  204: 'hFront hChin iClasp gWhisper', 230: 'hAir oHair hCollar iHipOne', 206: 'hWrist hTuck iStill hSleeve', 212: 'hNape hScratch hShorts iShift', 255: 'iTall hNose iSway hBack', 213: 'hShake fFeet iRestless sTwist', 217: 'hBrow hShorts iStill hWaist', 224: 'oBand hShoulder iTeen fSole', 231: 'iHipB hHips fQuad hWipe', 244: 'hHem hHair hCross fSquat' };
 for (const k in HAB) HAB[k] = HAB[k].split(' ');
 const LEGS = /^[sf]/;   // 要用到腳的動作：走路時不能疊
 // 全身動作（站著等、伸展、大笑…）：播整段，要走動就提早結束
@@ -33,7 +34,7 @@ function playFull(p, n, o = {}) {
 }
 const blLen = c => { const L = c.j && c.j.lp; return (L ? c.l - (L[1] - L[0]) : c.l) / 30; }, blBusy = p => !p.A || !!p.action || !!p.A.an.ov || p.fallen || p.pairing;
 function blPick(p, L, o = {}) {
-  const me = p.blh || (p.blh = []), T = TB[p.fc ? p.fc[0] : 'cool'], H = HAB[sigId(p)] || [], C = []; let tot = 0;
+  const me = p.blh || (p.blh = []), T = TB[p.fc ? p.fc[0] : 'cool'], H = HAB[p.uid] || [], C = []; let tot = 0;
   for (const [n, w0] of L) { const c = db.by[n]; if (!c || me.includes(n) || (o.move && LEGS.test(n))) continue; const J = c.j || {}; if (o.T && blLen(c) > o.T + 0.6 && !(J.full && o.T > 1.6)) continue; let w = w0; if (BLQ.hist.includes(n)) w *= 0.05; if (T && T.test(n)) w *= 2.4; if (H.includes(n)) w *= 3.2; C.push([n, w]); tot += w; }
   let r = Math.random() * tot; for (const [n, w] of C) if ((r -= w) <= 0) return n; return C.length ? C[0][0] : null;
 }
@@ -216,7 +217,7 @@ function bodyLang(dt) {
     if (ph === 'live') { livePlayer(p, dt); continue; } p.blT = (p.blT ?? rand(0.3, 2)) - dt; if (p.blT > 0 || free <= 0.5 || blBusy(p) || (p.blq && p.blq.length) || u && inp.mag > 0.12) continue; if (ball.holder === p) { p.blT = 1; continue; }
     const mv_ = speedOf(p) > 0.7; p.blT = rand(0.8, 3.6); if (Math.random() < (ph === 'inbound' ? 0.6 : 0.22)) continue; const tired = p.sta < 0.5 && Math.random() < 0.75 - p.sta * 0.8, q1 = S.quarter === 1 && ph === 'tipoff';
     if(!mv_ && idleResponse(p,free,tired))continue;
-    if (!mv_ && !tired && ph !== 'inbound' && free > 1.8 && Math.random() < 0.34 && blTalk(p, dt)) continue; const own=habit(p,{T:free,move:mv_||ph==='inbound'},db,BLQ.hist,blh0(p),HAB[sigId(p)]||[]);
+    if (!mv_ && !tired && ph !== 'inbound' && free > 1.8 && Math.random() < 0.34 && blTalk(p, dt)) continue; const own=habit(p,{T:free,move:mv_||ph==='inbound'},db,BLQ.hist,blh0(p),HAB[p.uid]||[]);
     if(own && blDo(p,own,{move:mv_||ph==='inbound'}))continue;
     const L = mv_ ? BLG.walk : tired ? BLG.tired : ph === 'tipoff' || Math.random() < 0.16 ? BLG.warm : p.chat ? BLG.talk : BLG.idle, n = blPick(p, L, { T: ph === 'ft' ? 5 : Math.max(1.6, free), move: mv_ || ph === 'inbound' }); if (n) blDo(p, n, { move: mv_ || ph === 'inbound' });
   }

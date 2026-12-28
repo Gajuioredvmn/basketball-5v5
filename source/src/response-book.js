@@ -21,7 +21,18 @@ const people=[
   [110,'俏皮帶氣氛','gMoney',.49,.66,.80],
   [114,'熱心調停','gThumb',.41,.82,1],
   [125,'害羞敏感','gMyBad',.36,.42,.72],
-  [150,'嚴肅領袖','dStop',.43,.97,.94]
+  [150,'嚴肅領袖','dStop',.43,.97,.94],
+  // 新竹
+  [204,'溫和指揮','tFlow',.28,.90,.93],
+  [230,'酷帥耍帥','gSleep',.62,.78,.46],
+  [206,'沉默苦幹','gFistB',.37,.93,.74],
+  [212,'憨厚搞笑','gClap2',.44,.73,.90],
+  [255,'慢半拍巨人','hNape',.19,.80,.72],
+  [213,'活力弟弟','gPump2',.79,.34,.83],
+  [217,'安靜認真','hShorts',.22,.55,.79],
+  [224,'火爆表演家','gKong',.98,.25,.42],
+  [231,'老大哥','gThumb',.52,.96,.98],
+  [244,'開心果','gHouse',.69,.66,.95]
 ];
 export const profiles=people.map(([id,nature,favorite,fire,poise,empathy],actor)=>
   ({id,nature,favorite,fire,poise,empathy,actor,style:actor}));
@@ -70,6 +81,8 @@ const quiet='think cool sideEye calm focus inhale exhale soft nod tired press br
 // Live play visits one situation at a time. Keep the same frozen cards as
 // the film room, but only allocate a card when it is actually inspected.
 const cardsByActor=profiles.map(()=>new Array(contexts.length*10));
+// 第二十一位以後的球員從另外十種神情裡挑，跟原本二十位不會重複
+const EXTRA=['evil tongueBite kiss halfL lick stare yell cry browUp sideR','gasp quiver cry exhale gulp dizzy stare seal blink2 meh','yawn seal chew doze content smirk smile giggle sigh quiver'].map(s=>s.split(' '));
 const contextIndex=new Map(contexts.map((c,i)=>[c.key,i]));
 function cardFor(p,i,j){
   const list=cardsByActor[p.actor],slot=10*i+j;
@@ -78,7 +91,8 @@ function cardFor(p,i,j){
   const moods=i<3?positive:i>=4&&i<=6?tense:quiet;
   // Skip the primary expression without creating a filtered array.
   const at=(p.actor+7*j+3*i)%20,skip=moods.indexOf(face);
-  const accent=moods[skip>=0 && skip<=at ? at+1 : at];
+  let accent=moods[skip>=0 && skip<=at ? at+1 : at];
+  if(p.actor>=20){accent=EXTRA[i<3?0:i>=4&&i<=6?1:2][(p.actor+7*j+3*i)%10]}
   const {id,nature,favorite,fire,poise,empathy,actor,style}=p;
   return list[slot]=Object.freeze({id,nature,favorite,fire,poise,empathy,actor,style,
     slot,context:group.key,label:group.label,title:titles[i][j],clip,face,accent});
@@ -93,7 +107,7 @@ export function book(id){
   }
   return list;
 }
-export const responseCards=p=>book(p.team*100+p.num);
+export const responseCards=p=>book(p.uid);
 
 // A player's rotation belongs to that player across substitutions. Do not
 // repeat an eligible performance until its context has been exhausted.

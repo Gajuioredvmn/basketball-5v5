@@ -9,7 +9,7 @@ patch(m, [p.ref_code for d in P.values() for p in d.values()], f32=False)
 NT = lambda t: int(len(t) * 4 + 24); T0 = time.time(); tot = 0; import ctypes; trim = ctypes.CDLL('libc.so.6').malloc_trim
 HOT = ('n:', 'nm:', 'nx:', 'qin', 'qclean', 'qrim', 'qbank', 'qlay', 'qshort', 'qlong', 'qside', 'qinout', 'qup', 'qdrive', 'qbeat', 'qreb', 'qoreb', 'qdunk', 'qblk', 'qpoke', 'qcut', 'qfloat', 'qput', 'qfb')
 def grp(v, k): return 0 if v == 'A' and k.startswith(HOT) else 1 if v == 'A' and not k.startswith(('d:', 'nb:')) else 2 if v == 'D' else 3 if v == 'C' else 4 if k.startswith('nb:') else 5
-A = [(grp(v, k), v, k, s, t) for v in 'ACD' for k, s, t in live_lines(v) if (only is None or f'{v}|{k}' in only) and not os.path.exists(f'out{v}/{k.replace(":", "-")}.wav')]; A += [(3, v, k, s, t) for v in 'ACD' for P_ in talk_lines(v) for k, s, t in P_ if not os.path.exists(f'out{v}/{k.replace(":", "-")}.wav')]; A.sort(key=lambda x: (x[0], x[1], len(x[4]), x[3])); print(len(A), '句', flush=True); i = 0
+A = [(grp(v, k), v, k, s, t) for v in 'ACD' for k, s, t in live_lines(v) if (only is None or f'{v}|{k}' in only) and not os.path.exists(f'out{v}/{k.replace(":", "-")}.wav')]; A += [(3, v, k, s, t) for v in 'ACD' for P_ in talk_lines(v) for k, s, t in P_ if not os.path.exists(f'out{v}/{k.replace(":", "-")}.wav')]; from script import lines as base_lines; A += [(0 if k.endswith('_t2') else 1, 'A', k, s, t) for k, s, t in base_lines() if not os.path.exists(f'outA/{k.replace(":", "-")}.wav')]; A.sort(key=lambda x: (x[0], x[1], len(x[4]), x[3])); print(len(A), '句', flush=True); i = 0
 while i < len(A):
     n = 1
     while n < BM and i + n < len(A) and A[i + n][:2] == A[i][:2] and (n + 1) * max(NT(x[4]) for x in A[i:i + n + 1]) <= LIM: n += 1

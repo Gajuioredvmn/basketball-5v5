@@ -22,7 +22,7 @@ function frame(f,dt){
   for(const v of f.E)assert(Number.isFinite(v.x+v.y+v.z+v.w));
 }
 const hzList=[30,60,90,120,144,165,240];
-assert.equal(players.length,20);
+assert.equal(players.length,30);
 for(const p of players){
   for(const hz of hzList){
     const f=face(p),dt=1/hz;

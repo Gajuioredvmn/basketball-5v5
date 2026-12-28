@@ -44,7 +44,7 @@ function cycle(id,hz){
   assert(puff>.10 && seal>.18,'cheek movement and closure between breaths');
   return timeline;
 }
-assert.equal(roster.length,20);
+assert.equal(roster.length,30);
 const poses=new Set();
 for(const id of roster){
   const baseline=cycle(id,rates[0]);
@@ -54,7 +54,7 @@ for(const id of roster){
     assert(test.every((v,i)=>Math.abs(v-baseline[i])<1e-6),'refresh-dependent expression');
   }
 }
-assert.equal(poses.size,20);
+assert.equal(poses.size,30);
 
 const r=new PlayerReaction(3),layer=new FacePerformance();
 r.phase=0;r.relax=1;r.time=.22;

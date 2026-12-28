@@ -12,9 +12,10 @@ const TEMPER = {
   iron: { score: ['nod', 'proud', 'fierce', 'resolve', 'chinUp', 'snarl'], miss: ['press', 'stern', 'sigh', 'resolve', 'exhale', 'grimace'], def: ['stern', 'glare', 'grit', 'stare', 'resolve', 'grimace'], idle: ['stern', 'calm', 'focus', 'resolve', 'hmm', 'exhale', 'squint', 'seal'], foul: ['stern', 'glare', 'sigh', 'meh', 'doubt', 'suspect', 'tsk'] },
   young: { score: ['wow', 'joy', 'grin', 'scream', 'beam', 'gasp', 'tongueOut'], miss: ['oops', 'worry', 'bite', 'pout', 'grimace', 'awkward', 'gulp'], def: ['awe', 'worry', 'focus', 'grit', 'gulp', 'tongueBite'], idle: ['awe', 'calm', 'bite', 'shy', 'gulp', 'lick', 'pout', 'sniff', 'sideR'], foul: ['shock', 'disbelief', 'oops', 'panic', 'gasp', 'plead', 'pout'] },
 };
-// 背號 → [個性, 招牌表情, 出手時的表情]
-const FACEOF = [{ 3: ['cool', 'cool', 'aim'], 11: ['joker', 'smirk', 'tongue'], 7: ['hot', 'roar', 'grit'], 23: ['hot', 'fierce', 'aim2'], 34: ['iron', 'glare', 'press'], 0: ['joker', 'tongue', 'aim'], 8: ['iron', 'stern', 'aim2'], 15: ['heart', 'joy', 'aim'], 20: ['cool', 'proud', 'press'], 42: ['heart', 'laugh', 'bite'] },
-  { 1: ['joker', 'wink', 'tongue'], 5: ['iron', 'press', 'aim2'], 9: ['hot', 'scream', 'grit'], 21: ['cool', 'nod', 'aim'], 33: ['hot', 'grit', 'bite'], 2: ['young', 'awe', 'aim'], 10: ['joker', 'kiss', 'aim'], 14: ['heart', 'grin', 'press'], 25: ['young', 'smile', 'aim2'], 50: ['iron', 'angry', 'puff'] }];
+// uid → [個性, 招牌表情, 出手時的表情]
+const FACEOF = { ...{ 3: ['cool', 'cool', 'aim'], 11: ['joker', 'smirk', 'tongue'], 7: ['hot', 'roar', 'grit'], 23: ['hot', 'fierce', 'aim2'], 34: ['iron', 'glare', 'press'], 0: ['joker', 'tongue', 'aim'], 8: ['iron', 'stern', 'aim2'], 15: ['heart', 'joy', 'aim'], 20: ['cool', 'proud', 'press'], 42: ['heart', 'laugh', 'bite'] },
+  ...{ 101: ['joker', 'wink', 'tongue'], 105: ['iron', 'press', 'aim2'], 109: ['hot', 'scream', 'grit'], 121: ['cool', 'nod', 'aim'], 133: ['hot', 'grit', 'bite'], 102: ['young', 'awe', 'aim'], 110: ['joker', 'kiss', 'aim'], 114: ['heart', 'grin', 'press'], 125: ['young', 'smile', 'aim2'], 150: ['iron', 'angry', 'puff'] },
+  ...{ 204: ['cool', 'calm', 'aim'], 230: ['cool', 'smirk', 'aim2'], 206: ['iron', 'proud', 'press'], 212: ['joker', 'grin', 'tongue'], 255: ['iron', 'stern', 'puff'], 213: ['young', 'joy', 'bite'], 217: ['young', 'shy', 'aim'], 224: ['hot', 'fierce', 'grit'], 231: ['iron', 'resolve', 'aim2'], 244: ['heart', 'laugh', 'bite'] } };
 const CEFACE = { 3: 'cool', 11: 'smirk', 7: 'roar', 23: 'yell', 34: 'tease', 0: 'laugh', 8: 'proud', 15: 'huh', 20: 'nod', 42: 'scream', 101: 'kiss', 105: 'fierce', 109: 'tease', 121: 'grin', 133: 'roar', 102: 'laugh', 110: 'blow', 114: 'kiss', 125: 'fierce', 150: 'joy' };   // 招牌慶祝動作配的表情
 const temper = p => TEMPER[p.fc ? p.fc[0] : 'cool'];
 function emo(p, name, sec = 1.4, pri = 2, wait = 0) { if (!p || !p.face) return; if (wait > 0) (p.emq = p.emq || []).push([wait, name, sec, pri]); else p.face.play(Array.isArray(name) ? pick(name) : name, sec, pri); }
@@ -56,7 +57,7 @@ function faceCaster(p, dt) {
 }
 // Substitutions change onCourt, never membership. Staff slots are
 // populated before play, and later model loads fill their existing A.
-const courtPeople = [...roster[0], ...roster[1], ...staff];
+let courtPeople = []; const setCourtPeople = () => { courtPeople = [...roster[0], ...roster[1], ...staff]; }; setCourtPeople();
 function updateFaces(dt) {
   const ppm = viewHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position; for (const p of courtPeople) { const F = p.face; if (!F) continue; const b = p.A.body, P = b.P, h = BN.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15; if (p.emq) { for (let i = p.emq.length - 1; i >= 0; i--) if ((p.emq[i][0] -= dt) <= 0) { const [, n, s, q] = p.emq.splice(i, 1)[0]; emo(p, n, s, q); } } if ((S.phase === 'replay' || LINK.guest) && (!p.kind && p.onCourt || p.kind === 'ref')) continue; const calc = on || !p.kind && p.onCourt && vis; if (calc) { if (p.kind) faceStaff(p, dt); else faceMood(p, dt); } F.update(dt, b, p.A.look, on, calc);
     if(F.scoreBeat)applyScoreFace(p,S,calc);

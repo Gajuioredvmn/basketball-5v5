@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<meta name="claude:search" content="全場 5v5 籃球是橫放手機玩的 3D 籃球遊戲，台北對高雄，採 NBA 場地與規則。用搖桿和三顆按鍵（籃球、手掌、球鞋）操作一隊，進攻防守同一套，對手由電腦控制，也有季後賽、三分大賽、灌籃大賽、練習與教學。畫面是電視轉播視角，球員是寫實的亞洲人物模型，動作來自真人動作捕捉。也可以叫它籃球遊戲、basketball game。">
+<meta name="claude:search" content="全場 5v5 籃球是橫放手機玩的 3D 籃球遊戲，台北、高雄、新竹三隊任選，採 NBA 場地與規則。用搖桿和三顆按鍵（籃球、手掌、球鞋）操作一隊，進攻防守同一套，對手由電腦控制，也有季後賽、三分大賽、灌籃大賽、練習與教學。畫面是電視轉播視角，球員是寫實的亞洲人物模型，動作來自真人動作捕捉。也可以叫它籃球遊戲、basketball game。">
 <style>
 :root{--ink:#f4f1ea;--dim:rgba(244,241,234,.62);--bg:#07090f;--panel:rgba(9,12,20,.86);--line:rgba(244,241,234,.16);--hot:#ff6a1a;--gold:#ffcf3a;--c0:#c62828;--c1:#1d3f91;--cond:"Avenir Next Condensed","AvenirNextCondensed-Heavy","sans-serif-condensed","Roboto Condensed","Arial Narrow",Impact,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--sl:max(16px,env(safe-area-inset-left));--sr:max(16px,env(safe-area-inset-right));--st:max(7px,env(safe-area-inset-top));--sb:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -162,7 +162,7 @@ body.tshow #pad,body.tshow .btn,body.tshow #tbtn,body.tshow #tac{visibility:hidd
 #introCard{display:flex;align-items:stretch;gap:0;animation:inC .5s ease-out;border-radius:8px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.5)}@keyframes inC{from{opacity:0;transform:translateY(16px)}}
 .lu{background:rgba(8,10,17,.9);padding:8px 15px 9px;min-width:250px;border-top:4px solid var(--c0)}.lu.c1{border-color:var(--c1)}.lu h3{margin:0 0 4px;font:900 17px/1.2 var(--cond)}
 .lu div{display:flex;gap:9px;align-items:baseline;font-size:13px;padding:1.5px 0}.lu b{width:22px;text-align:right;font:900 15px/1 var(--cond);color:var(--gold)}.lu span{width:52px;font-weight:700}.lu small{color:var(--dim);flex:1}.lu em{font-style:normal;font-size:11px;color:var(--dim)}
-.lu.one{display:flex;align-items:center;gap:13px;min-width:0;padding:7px 20px 8px 14px;animation:inC .32s ease-out}.lu.one b{width:auto;font-size:40px;line-height:1}.lu.one p{margin:0;display:flex;flex-direction:column;gap:2px}.lu.one span{width:auto;font:900 20px/1.2 var(--cond);letter-spacing:.06em}.lu.one small{font-size:12px;flex:none}
+.lu.one .hb{color:var(--gold);font-size:12px}.lu.one{display:flex;align-items:center;gap:13px;min-width:0;padding:7px 20px 8px 14px;animation:inC .32s ease-out}.lu.one b{width:auto;font-size:40px;line-height:1}.lu.one p{margin:0;display:flex;flex-direction:column;gap:2px}.lu.one span{width:auto;font:900 20px/1.2 var(--cond);letter-spacing:.06em}.lu.one small{font-size:12px;flex:none}
 .vs{background:#0a0c13;display:flex;align-items:center;padding:0 12px;font:900 24px/1 var(--cond);color:var(--gold)}
 /* ---- 各種面板 ---- */
 #brk,#pause,#subp,#setp,#fstip{background:rgba(5,7,13,.9)}
@@ -209,6 +209,15 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 #title h1{font-size:clamp(31px,min(6.8vw,10.8vh),77px);margin:.16em 0 .17em;letter-spacing:-.035em;white-space:nowrap;transform:skew(-7deg);transform-origin:bottom left;text-shadow:0 4px 0 #344155,0 9px 24px #0008}
 #title h1 span{font:italic 1000 1.17em/.92 Arial,sans-serif;letter-spacing:-.065em;color:#ff7931;text-shadow:0 4px 0 #9d3611,0 9px 24px #0008}
 #title .tag{font-size:var(--small);color:#d9e2ef;letter-spacing:.14em;margin:0 0 clamp(10px,3vh,28px);display:flex;align-items:center;gap:.8em;font-weight:650}
+#title .tag button{display:inline-flex;align-items:center;gap:.45em;padding:.42em .8em .42em .55em;font:900 1.42em/1 var(--cond);letter-spacing:.06em;color:#fff;background:#1b2636eb;border:1px solid #97acc555;border-radius:4px 14px 14px 4px}#title .tag button i{width:.52em;height:1.1em;border-radius:1px}#title .tag button:active{transform:translateY(1px)}
+#clubp{background:linear-gradient(#0a0d15f2,#141b29f7);gap:0;justify-content:flex-start;padding:max(8px,env(safe-area-inset-top)) 14px 8px;box-sizing:border-box}#clubp h2{margin:2px 0 6px;font:900 clamp(17px,5.6vh,28px)/1 var(--cond)}
+.beam{width:min(94vw,860px);height:7px;border-radius:2px;background:repeating-linear-gradient(90deg,#3b465a 0 20px,#29323f 20px 24px);box-shadow:0 3px 6px #0008}
+#clubRow{display:flex;gap:clamp(12px,2.4vw,26px);max-width:94vw;overflow-x:auto;padding:0 10px 10px;scrollbar-width:none}
+.flag{position:relative;flex:none;width:clamp(74px,12.5vw,112px);height:clamp(96px,35vh,168px);padding:12% 0 0;color:#fff;background:linear-gradient(100deg,#ffffff14,transparent 30% 62%,#00000038),var(--f);clip-path:polygon(0 0,100% 0,100% 80%,50% 100%,0 80%);transform-origin:50% 0;filter:brightness(.62) saturate(.8);transition:filter .2s;display:flex;flex-direction:column;align-items:center;gap:2%}
+.flag::before{content:"";position:absolute;inset:5px 5px auto;height:3px;background:var(--g);opacity:.85;box-shadow:0 5px 0 -1px var(--g)}.flag b{font:900 clamp(23px,8.6vh,42px)/1.05 var(--cond);letter-spacing:.05em;margin-top:12px}.flag small{font:800 clamp(7px,2vh,10px)/1 Arial,sans-serif;letter-spacing:.16em;opacity:.8}.flag em{font-style:normal;font-weight:700;font-size:clamp(10px,2.9vh,13px);margin-top:auto;margin-bottom:34%}
+.flag u{position:absolute;top:15px;right:4px;font-size:10px;text-decoration:none;background:#0009;border-radius:3px;padding:1px 4px}.flag.on{filter:none;animation:sway 1.5s cubic-bezier(.3,.1,.4,1)}@keyframes sway{0%{transform:rotate(0)}18%{transform:rotate(7deg)}40%{transform:rotate(-5deg)}62%{transform:rotate(3deg)}82%{transform:rotate(-1.4deg)}}
+#clubInfo{display:flex;gap:clamp(16px,4vw,44px);align-items:center;justify-content:center;flex:1;min-height:0;font-size:clamp(11px,3.2vh,14px)}#clubInfo p{margin:0}.cg p{display:flex;align-items:center;gap:3px;height:clamp(14px,4.5vh,22px)}.cg span{width:2.9em;color:var(--dim)}.cg s{width:clamp(7px,1.4vw,12px);height:clamp(8px,2.6vh,12px);border-radius:50%;background:var(--hot)}.cg s.o{background:#ffffff1c}
+.cm h3{margin:0;font:900 clamp(16px,5vh,24px)/1.1 var(--cond);color:var(--gold)}.cm ol{list-style:none;margin:5px 0 0;padding:0;display:grid;grid-template-columns:auto auto;gap:2px 16px}.cm li b{display:inline-block;width:2em;font:italic 900 1.05em Arial;color:var(--hot)}.cm li span{margin-left:.6em;font-size:.82em;color:var(--dim)}#clubp .row{margin-top:4px}
 #title .tag b{font:italic 900 .94em Arial;color:#ff904f}
 #title .tag small{letter-spacing:.08em;color:#a7b3c8;border-left:1px solid #59677e;padding-left:1em}
 #title .opt{display:flex;padding:0 0 0 5.1em;gap:clamp(5px,.72vw,10px);align-items:center;margin:clamp(3px,.65vh,8px) 0;font-size:var(--small);min-height:0}
@@ -297,7 +306,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 <div id="title" class="ov show"><div id="tin" class="scrollable">
   <div class="league"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><circle cx="14" cy="14" r="13"/><g fill="none" stroke="#0c111b" stroke-width="1.9" transform="rotate(-28 14 14)"><path d="M14 0v28M0 14h28M4 4q12 10 0 20M24 4q-12 10 0 20"/></g></svg>FULL COURT</div>
   <h1>全場 <span>5v5</span> 籃球</h1>
-  <p class="tag">台北 <b>VS</b> 高雄 <small>NBA 規格全場賽</small></p>
+  <p class="tag"><button id="club0" aria-label="換我方球隊"></button><b>VS</b><button id="club1" aria-label="換對手球隊"></button><small>點隊名換隊</small></p>
   <div class="opt" data-k="m"><label>模式</label><button data-v="game" class="on">單場比賽</button><button data-v="series">季後賽搶四</button><button data-v="three">三分大賽</button><button data-v="dunk">灌籃大賽</button><button data-v="practice">練習</button><button data-v="tutorial">教學</button></div>
   <div class="opt" data-k="c0"><label>我的球衣</label></div>
   <div class="opt" data-k="c1"><label>對手球衣</label></div>
@@ -313,12 +322,12 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <b>切入終結</b>　推方向連點球鞋轉身後接投籃。一般切入按籃球上籃，收球到出手前再點籃球或球鞋做拉桿。按住球鞋直衝，顯示「灌籃」時滑到籃球。空檔約 4～5 公尺偏向戰斧，約 3 公尺偏向雙手扣籃，體力或速度不足改上籃。<br>
   <b>運球招式</b>（快點球鞋，方向照螢幕）：不推搖桿＝原地胯下換手，連點球鞋或按住鍵盤 I／Q 讓左右腳輪流跨前・左／右＝換手切入 Crossover・左下／右下＝胯下運球・正下＝背後運球・正上＝猶豫步・左上／右上＝後撤步・推方向連點兩下＝轉身。離框約 4.5 公尺內，放開搖桿後長按球鞋＝背打，再點一下＝夢幻腳步；背打時投籃＝勾射（搖桿往側邊）或轉身後仰。<br><b>進階腳步</b>：投籃假動作之後馬上往籃框推＋籃球＝跨一步上籃・前場外圍接球還沒運球時原地長按球鞋＝試探步・上籃時搖桿往旁邊推＝歐洲步・背打時往籃框推＋籃球＝轉身切入・搶進攻籃板跳起來後再按一次籃球＝補籃。<br><b>發界外球</b>：按手掌，或直接點要傳的隊友（5 秒內）。<br><b>時間規則</b>：進攻 3 秒・防守 3 秒（技術犯規罰 1 球）・背身運球 5 秒・發球 5 秒・過半場 8 秒・進攻 24 秒・罰球 10 秒。左上「戰術」可換打法；右上 ❚❚ 可叫暫停、換人、看數據。<br><small>真人動作：CMU Graphics Lab Motion Capture Database、SkillMimic BallPlay-M（Apache 2.0）、JLPM22/MotionMatching（MIT）、Meshy 動作庫。球員模型：Meshy。木紋：Poly Haven（CC0）。</small></div>
 </div>
-<button id="browsePoses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="5" r="2.4"/><path d="M3 5l4 5h10l4-5M12 10v5m-6 6 6-6 6 6"/></svg>慶祝動作<span>10,000</span></button>
+<button id="browsePoses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="5" r="2.4"/><path d="M3 5l4 5h10l4-5M12 10v5m-6 6 6-6 6 6"/></svg>慶祝動作<span>15,000</span></button>
 <div id="poseDeck" class="scrollable">
   <button id="poseExit">‹　回主畫面</button>
   <h2>慶祝動作</h2>
   <select id="posePlayer" aria-label="球員"></select>
-  <div><button id="posePrev" aria-label="上一個動作">❮</button><input type="number" id="poseIndex" min="1" max="10000" value="1" aria-label="動作編號"><span>/ 10,000</span><button id="poseNext" aria-label="下一個動作">❯</button></div>
+  <div><button id="posePrev" aria-label="上一個動作">❮</button><input type="number" id="poseIndex" min="1" max="15000" value="1" aria-label="動作編號"><span>/ 15,000</span><button id="poseNext" aria-label="下一個動作">❯</button></div>
   <output id="poseInfo"></output>
   <div><button id="poseShuffle">換一組</button><button id="poseZoom">上身特寫</button></div>
   <div><label for="poseOrbit">視角</label><input type="range" id="poseOrbit" min="-180" max="180" value="0"></div>
@@ -327,6 +336,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 <div id="pause" class="ov"><h2>暫停</h2><button class="big" id="resume">繼續比賽</button><div class="g"><button class="sm" id="callTO">叫暫停</button><button class="sm" id="lineup">陣容與換人</button><button class="sm" id="boxBtn">比賽數據</button><button class="sm" id="mute">音效：開</button><button class="sm" id="setBtn2">設定</button><button class="sm" id="restart">重新開始</button><button class="sm" id="quit">回主畫面</button></div></div>
 <div id="subp" class="ov"><h2 id="subTitle">陣容與換人</h2><div class="subcols"><div><h4>場上</h4><div id="subCourt"></div></div><div><h4>板凳</h4><div id="subBench"></div></div></div><div id="subQ" class="note"></div><div class="row"><button class="sm" id="autoSub">電腦自動換人：開</button><button class="big" id="subGo">回到比賽</button></div></div>
 <div id="intro"><div id="introCard"></div></div>
+<div id="clubp" class="ov"><h2 id="clubHd"></h2><div class="beam"></div><div id="clubRow"></div><div id="clubInfo"></div><div class="row"><button class="big" id="clubGo">就這隊</button><button class="sm" id="clubNo">先不換</button></div></div>
 <div id="setp" class="ov"><h2>設定</h2>
   <div class="opt" data-s="size"><label>按鈕大小</label><button data-v="0.85">小</button><button data-v="1">中</button><button data-v="1.18">大</button></div>
   <div class="opt" data-s="lefty"><label>左右手</label><button data-v="0">搖桿在左</button><button data-v="1">搖桿在右</button></div>
@@ -458,7 +468,7 @@ body> :not(#filmroom){display:none!important}
 <div id="filmPoint"><button class="active" data-c="0">全身</button><button data-c="1">側面</button><button data-c="2">俯視</button><button data-c="3">看手部</button><button data-c="4" hidden>看臉部</button><button id="filmPeak">關鍵格</button><button id="filmGrip">掛框</button></div></footer>
 <div id="filmLoading"><b>5v5　動作室</b><div>載入兩隊球員…</div></div>
 </div>
-<script src="game.js?v=620e7f3d"></script><script>
+<script src="game.js?v=57a16051"></script><script>
 // The inspector records actual 60 Hz controller input. Store only one take at
 // a time, so a new selection has the same cost on mobile as on desktop.
 const drills={

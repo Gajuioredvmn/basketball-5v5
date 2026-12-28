@@ -7,7 +7,7 @@ import {applyReactionGesture} from './reaction-gesture.js';
 import {clamp, smooth, qexp, qmul, len2} from './skel.js';
 import {fittedPoses} from './hand-poses.js';
 import {releaseWeight} from './wrist-control.js';
-const clips = [3,11,7,23,34,0,8,15,20,42,101,105,109,121,133,102,110,114,125,150];
+const clips = [3,11,7,23,34,0,8,15,20,42,101,105,109,121,133,102,110,114,125,150,204,230,206,212,255,213,217,224,231,244];
 const accents = [
   // pitch, turn, roll, arm elevation, forearm roll, time of peak
   [.10,.16,-.06,.09,.11,.36], [-.12,-.10,.06,.16,-.17,.51],
@@ -27,11 +27,14 @@ export function celebration(index){
   return {id,clip:'ce'+clips[Math.floor(id/500)],style,l,r,point,sweep,
     left:signs[l],right:signs[r],peak:accents[style][5]};
 }
+const own=s=>Math.max(0,clips.indexOf(s))*500+((s*113+21)%500);
+// The gesture this athlete is known for, without advancing his cycle.
+export const trademark=p=>celebration(own(p.uid));
 // Relatively prime stride walks the entire library before repeating.
 // No calls to the random stream used by game physics.
 export function nextCelebration(p,signature=false) {
-  const s=p.sid ?? p.num+100*p.team;
-  const old=p.celebrationIndex ?? Math.max(0,clips.indexOf(s))*500+((s*113+21)%500);
+  const s=p.uid;
+  const old=p.celebrationIndex ?? own(s);
   const id=p.celebrationIndex=signature && !p.usedSignature ? old : (old+3571)%POSE_COUNT;
   p.usedSignature=true;
   return celebration(id);

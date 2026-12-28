@@ -38,12 +38,12 @@ for(const t of [0,1])assert(faceTrack(card,t).every(x=>x===0));
 // emotion should retain their own tell. Hold fire and poise fixed.
 for(const face of names){
   const leads=new Set();
-  for(let actor=0;actor<20;actor++){
+  for(let actor=0;actor<30;actor++){
     const c={...card,actor,face};
     const pose=faceTrack(c,.215);
     leads.add(Array.from(pose,x=>Math.round(x*20)).join(' '));
   }
-  assert.equal(leads.size,20,face);
+  assert.equal(leads.size,30,face);
 }
 
 function model(boothSpeech=false){
@@ -78,7 +78,7 @@ for(const p of profiles){
     rendered.add(key);
   }
 }
-assert.equal(rendered.size,2000);
+assert.equal(rendered.size,3000);
 for(const hz of [30,60,90,120,144,165,240]){
   const f=model(),dt=1/hz;
   assert(f.respond(card,1.6,2));

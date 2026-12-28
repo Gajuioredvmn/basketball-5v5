@@ -17,23 +17,25 @@ for (const k in TD.K || {}) for (const v in TD.K[k]) TD.K[k][v].forEach((t, i) =
 const vtx = (v, k) => { const t = VTXT[k]; return t && typeof t === 'object' ? t[v] || '' : t || ''; };
 const VO = { main: 'A', side: ['C', 'D'], P: {}, want: [], busy: false, fail: 0, any: false };
 // 語音包：X_g＝播球、X_s＝短評、X_n＝喊名字、X_d＝對話（球賽中）、X_e＝對話（節間、暫停、介紹球員）、X_w＝來賓喊名字與比數；A_t＝教學
+// 台北、高雄以外的球隊（X_c2＝新竹…）：喊名字、隊名、介紹球員，那一隊上場才下載；換掉的隊伍從記憶體清掉
+function clubVo() { for (const f in VO.P) { const c = f.match(/_c(\d+)$/); if (c && !S.clubs.includes(+c[1])) delete VO.P[f]; } VO.want = VO.want.filter(f => !/_c\d+$/.test(f)); return S.clubs.filter(c => c > 1).flatMap(c => ['A_c' + c, 'C_c' + c, 'D_c' + c]); }
 async function voLoad(...fs) {
   for (const f of fs) if (!VO.P[f] && !VO.want.includes(f) && VT.f && VT.f.includes(f)) VO.want.push(f);
   if (VO.busy || !SET.voice || (MANUAL && !params.has('vo'))) return; VO.busy = true;
   while (VO.want.length) {
     const f = VO.want[0], u = `vo${f}.bin`;
-    try { const r = await fetch('assets/' + u + (__VER__[u] ? '?v=' + __VER__[u] : '')); if (!r.ok) throw new Error(u); const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true); VO.P[f] = { ix: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n }; VO.any = true; VO.want.shift(); }
-    catch (e) { if (++VO.fail > 8) { VO.want.length = 0; break; } VO.want.push(VO.want.shift()); await new Promise(q => setTimeout(q, 2500)); }
+    try { const r = await fetch('assets/' + u + (__VER__[u] ? '?v=' + __VER__[u] : '')); if (!r.ok) throw new Error(u); const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true); VO.P[f] = { ix: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n }; VO.any = true; VO.want = VO.want.filter(x => x !== f); }
+    catch (e) { if (++VO.fail > 8) { VO.want.length = 0; break; } VO.want.push(...VO.want.splice(VO.want.indexOf(f) < 0 ? VO.want.length : VO.want.indexOf(f), 1)); await new Promise(q => setTimeout(q, 2500)); }
   }
   VO.busy = false;
 }
-function voFind(v, key) { for (const s of ['l', 'g', 's', 'd', 'n', 'e', 'w', 'u', 't']) { const P = VO.P[v + '_' + s]; if (P && P.ix[key]) return { P, c: P.ix[key] }; } return null; }
+function voFind(v, key) { for (const s of ['l', 'g', 's', 'd', 'n', 'e', 'w', 'u', 't', 'c' + S.clubs[0], 'c' + S.clubs[1]]) { const P = VO.P[v + '_' + s]; if (P && P.ix[key]) return { P, c: P.ix[key] }; } return null; }
 async function sndLoad() { // 現場音效（真人觀眾、拍球、球鞋、喇叭）
   if (MANUAL && !params.has('vo')) return; const u = 'snd.bin';
   for (let k = 0; k < 5; k++) { try { const r = await fetch('assets/' + u + (__VER__[u] ? '?v=' + __VER__[u] : '')); if (r.ok) { loadSounds(await r.arrayBuffer()); return; } } catch (e) { } await new Promise(q => setTimeout(q, 2500)); }
 }
 // 誰坐在轉播台：平常三個人一起，設定可以改成只有主播
-function booth(solo) { VO.side = solo || SET.caster === 'A' ? [] : ['C', 'D']; voLoad('A_l', 'A_g', 'C_l', 'D_l', 'A_u', 'A_s', 'C_s', 'D_s', 'A_d', 'C_d', 'D_d', 'A_n', 'A_e', 'C_e', 'D_e', 'A_w', 'C_w', 'D_w'); }
+function booth(solo) { VO.side = solo || SET.caster === 'A' ? [] : ['C', 'D']; voLoad('A_l', 'A_g', 'C_l', 'D_l', ...clubVo(), 'A_u', 'A_s', 'C_s', 'D_s', 'A_d', 'C_d', 'D_d', 'A_n', 'A_e', 'C_e', 'D_e', 'A_w', 'C_w', 'D_w'); }
 
 const CA = { t: 0, cur: null, q: [], fx: [], free: 0, hist: [], who: 0, cd: {}, duck: 0 };
 // ---------- 開口、閉嘴（每個人一條聲道，可以疊在一起） ----------
@@ -66,7 +68,7 @@ function cast(list, o = {}) {
 }
 function castPick(L, v) {
   const all = [];
-  for (const k of L.list) { const ks = k.endsWith(':p') ? (L.o.p && PID[L.o.p.name] != null ? [k.slice(0, -1) + PID[L.o.p.name]] : []) : k.endsWith('_t') ? [k + (L.o.team || 0)] : VVAR[k] || (VTXT[k] || k.startsWith('tut') ? [k] : []), ok = VO.any && VO.P[VO.main + '_g'] || L.o.v ? ks.filter(x => voFind(v, x)) : ks; if (ok.length) all.push(ok); }
+  for (const k of L.list) { const ks = k.endsWith(':p') ? (L.o.p && PID[L.o.p.name] != null ? [k.slice(0, -1) + PID[L.o.p.name]] : []) : k.endsWith('_t') ? [k + S.clubs[L.o.team || 0]] : VVAR[k] || (VTXT[k] || k.startsWith('tut') ? [k] : []), ok = VO.any && VO.P[VO.main + '_g'] || L.o.v ? ks.filter(x => voFind(v, x)) : ks; if (ok.length) all.push(ok); }
   if (!all.length) return null; const fresh = all.map(a => a.filter(x => !CA.hist.includes(x))).filter(a => a.length); if (fresh.length) return pick(pick(fresh));
   let best = null, b = 1e9; for (const x of all.flat()) { const i = CA.hist.lastIndexOf(x); if (i < b) { b = i; best = x; } } return best;
 }

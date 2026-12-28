@@ -31,5 +31,6 @@ export const PALETTE = [
   { name: '黑隊', color: '#1e1e1e', dark: '#000000', num: '#ffffff', trim: '#e53935', ui: '#2a2a2a' },
   { name: '金隊', color: '#d4a017', dark: '#8a6508', num: '#1c1c1c', trim: '#1c1c1c', ui: '#b8860b' },
   { name: '白隊', color: '#eeeeee', dark: '#b0b0b0', num: '#1d3f91', trim: '#1d3f91', ui: '#6b7280' },
+  { name: '青隊', color: '#0b8f8a', dark: '#065450', num: '#ffffff', trim: '#d9fff6', ui: '#0b8f8a' },
 ];
 export const POS_NAMES = ['PG', 'SG', 'SF', 'PF', 'C'];

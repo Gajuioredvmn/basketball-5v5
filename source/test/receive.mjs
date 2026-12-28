@@ -31,7 +31,7 @@ for(const hz of rates){
   }
 }
 for(const [name] of ROSTER.flat()){
-  const data=readFileSync(new URL('../../assets/'+name+'.bin',import.meta.url));
+  const data=readFileSync(new URL('../../assets/'+(name[0]==='h'?'pro_':'')+name+'.bin',import.meta.url));
   const {off}=JSON.parse(data.subarray(24,24+data.readUInt32LE(20)));
   const k=(Math.hypot(...off[B.LLeg])+Math.hypot(...off[B.LFoot]))/LEG;
   for(const hz of rates)for(const side of [-1,1]){

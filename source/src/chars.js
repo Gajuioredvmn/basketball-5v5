@@ -274,7 +274,7 @@ uniform vec4 uStrain;
 uniform sampler2D uHand; varying vec4 vHand;
 varying vec3 vNeck;
 #endif
-varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec4 uTone; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uSweatTime, uInk; uniform vec2 uBrowDry; uniform vec4 uClothWet;
+varying float vCl; varying float vPit; varying float vSd; varying float vArm; varying float vAw; varying float vBend; varying float vLift; uniform vec2 uShoulder; varying float vFw; varying vec3 vBP; varying vec3 vBN; ${SH.dbg ? 'varying vec3 vDbg;' : ''} uniform vec2 uSkin; uniform vec4 uTone; uniform sampler2D uTat; uniform vec3 uScC, uScR, uScCol; uniform float uScH[24]; uniform vec3 uPri, uTrim, uNumC; uniform sampler2D uMask, uNum; uniform vec4 uNumR, uJer; uniform float uSweat, uSweatTime, uInk; uniform vec2 uBrowDry; uniform vec4 uClothWet;
 vec4 jerseyNum(vec3 p, vec3 n){ // 前後號碼：依原始姿勢的位置投影
   float fr = step(0., n.z), H = uJer.x; vec2 c = vec2(0., uJer.y), s = vec2(uJer.z);
   vec2 q = vec2(p.x * mix(-1., 1., fr), p.y - c.y) / s + .5; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || abs(n.z) < .18 * length(n)) return vec4(0.);
@@ -366,7 +366,7 @@ export function charMaterial(c, o = {}) {
   const ref = c.build?.base || c.jp;
   // uTone：這個人袖口內側的膚色（src/skintone.json，tools/chars/skintone.mjs 從貼圖算的）。腋下和袖口下半圈補膚色時用它；
   // 沒有資料的角色（工作人員、啦啦隊…）照舊在貼圖上取樣（uSkin：上臂靠手肘的一個頂點，取模糊過的顏色——戴袖套的人會取到袖套的顏色，所以球員不用）。
-  const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new THREE.Vector4(0, -10, 0, 0) }, uShoulder: { value: new THREE.Vector2(ref[B.LArm*3+1], ref[B.RArm*3+1]) }, uMask: { value: c.msk }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, ref[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uSweatTime: { value: 0 }, uBrowDry: { value: new THREE.Vector2() }, uClothWet: { value: new THREE.Vector4(0,0,0,0) }, uInk: { value: 0 }, uSkin: { value: new THREE.Vector2(...(c.skinUV || [.5, .5])) }, uTone: { value: tones[c.name] ? new THREE.Vector4(...new THREE.Color().setRGB(tones[c.name][0] / 255, tones[c.name][1] / 255, tones[c.name][2] / 255, THREE.SRGBColorSpace).toArray(), 1) : new THREE.Vector4(0, 0, 0, 0) }, uScC: { value: new THREE.Vector3() }, uScR: { value: new THREE.Vector3(1, 1, 1) }, uScCol: { value: new THREE.Color(0x15100d) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut }; if (o.nk) u.uNk = { value: new THREE.Color(o.nk) }; if (o.legs) { u.uLegY = { value: o.legs[0] }; u.uLegC = { value: new THREE.Color(o.legs[1]) }; }   // legs：[高度, 顏色]＝這個高度以下一律當深色長褲與皮鞋
+  const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new THREE.Vector4(0, -10, 0, 0) }, uShoulder: { value: new THREE.Vector2(ref[B.LArm*3+1], ref[B.RArm*3+1]) }, uMask: { value: c.msk }, uTat: { value: o.tat || null }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, ref[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uSweatTime: { value: 0 }, uBrowDry: { value: new THREE.Vector2() }, uClothWet: { value: new THREE.Vector4(0,0,0,0) }, uInk: { value: 0 }, uSkin: { value: new THREE.Vector2(...(c.skinUV || [.5, .5])) }, uTone: { value: tones[c.name] ? new THREE.Vector4(...new THREE.Color().setRGB(tones[c.name][0] / 255, tones[c.name][1] / 255, tones[c.name][2] / 255, THREE.SRGBColorSpace).toArray(), 1) : new THREE.Vector4(0, 0, 0, 0) }, uScC: { value: new THREE.Vector3() }, uScR: { value: new THREE.Vector3(1, 1, 1) }, uScCol: { value: new THREE.Color(0x15100d) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut }; if (o.nk) u.uNk = { value: new THREE.Color(o.nk) }; if (o.legs) { u.uLegY = { value: o.legs[0] }; u.uLegC = { value: new THREE.Color(o.legs[1]) }; }   // legs：[高度, 顏色]＝這個高度以下一律當深色長褲與皮鞋
   if (c.build?.parts) {
     u.uBodyTint = {value:c.build.tint};
     const e=3*B.LForeArm, k=3*B.LLeg;
@@ -833,6 +833,23 @@ export function charMaterial(c, o = {}) {
       if (vPit > .002) { vec3 pSk = mix(texture2D(map, uSkin, 3.).rgb, uTone.rgb, uTone.a); float pA = smoothstep(0., .22, vPit); if (vCl < .25) pA *= 1. - smoothstep(.10, .24, distance(diffuseColor.rgb, pSk)); else pA *= 1. - clo; diffuseColor.rgb = mix(diffuseColor.rgb, pSk * mix(.72, .9, vArm), pA); }   // 腋下：陰影裡的膚色。沒有標布料的人物（工作人員、啦啦隊）只染本來就是膚色的地方，衣服保持原色   // 腋下：拉開的那幾片一律是陰影裡的皮膚色，不會把球衣滾邊的白色拖出來
       #endif
       float scalp=0.;
+      #ifdef TATTOO
+      // 刺青：照原始姿勢繞著手臂的軸貼上去，所以手肘彎、手臂轉都跟著皮膚走。貼圖左半左手、右半右手，直向從肩膀到手腕
+      if(vCl<.3 && vHand.w<.5){
+        vec3 tp=vBP*(2.14/uJer.x); float ts=tp.x>0.?1.:-1.;
+        if(tp.x*ts>.19 && tp.y<1.80){
+          vec3 tq=vec3(tp.x*ts,tp.yz), tS=vec3(.2424,1.7238,-.051), tE=vec3(.3582,1.415,-.0677), tW=vec3(.5368,1.1422,-.0236);
+          vec3 u1=tE-tS,u2=tW-tE; float k1=dot(tq-tS,u1)/dot(u1,u1),k2=dot(tq-tE,u2)/dot(u2,u2),low=smoothstep(-.02,.02,k1-1.+k2*.7);
+          vec3 td=normalize(mix(u1,u2,low)), tr=normalize(cross(vec3(0.,0.,1.),td)), tf=cross(td,tr), tO=tq-mix(tS+u1*k1,tE+u2*k2,low);
+          float tt=mix(min(k1,1.02),1.+max(k2,-.02),low), an=atan(dot(tO,tr),dot(tO,tf))/6.2831853+.25;
+          vec2 tu=vec2(fract(an),(tt+.24)/2.29), dx=dFdx(tu), dy=dFdy(tu); dx.x-=floor(dx.x+.5); dy.x-=floor(dy.x+.5);
+          if(tu.y>.004 && tu.y<.996){
+            vec2 hs=vec2(.5,1.); vec4 ink=textureGrad(uTat,vec2(clamp(tu.x,.004,.996)*.5+(ts>0.?0.:.5),tu.y),dx*hs,dy*hs);
+            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.09+vec3(.008,.010,.015),min(1.,ink.a*1.12)*.94);
+          }
+        }
+      }
+      #endif
       #ifdef SCALP
       { vec3 sd = (vBP - uScC) / uScR; float sl = length(sd); if (sl > .55 && vBP.y > uScC.y - uScR.y * 1.35) { float sx = (atan(sd.x, sd.z) / 6.2831853 + .5) * 24. - .5, s0 = floor(sx); int sa = int(mod(s0 + 24., 24.)), sb = int(mod(s0 + 25., 24.)); float hl = mix(uScH[sa], uScH[sb], sx - s0); scalp=smoothstep(hl + .03, hl + .12, sd.y / sl); diffuseColor.rgb = mix(diffuseColor.rgb, uScCol, scalp); } }   // 頭髮底下的頭皮：髮色（髮束之間不會露出光頭）
       #endif
@@ -1020,7 +1037,7 @@ export function charMaterial(c, o = {}) {
       #else
         float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .235, 1., max(clo, step(.4,vCl))), .05, 1.);
       #endif`); };
-  m.defines = { ...(m.defines || {}), ...(c.build?.parts ? { ATELIER:1 } : /^ca[123]$/.test(c.name) ? { PRESENTER:1 } : {}), ...(sleeves[c.name] ? { KIT: 1 } : {}), ...(o.num ? { HASNUM: 1 } : {}) }; m.customProgramCacheKey = () => 'char' + (m.defines.KIT ? 'k' : '') + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : '') + (o.nk ? 'n' : '') + (o.legs ? 'l' : '') + (m.defines.SCALP ? 's' : ''); return m;
+  m.defines = { ...(m.defines || {}), ...(c.build?.parts ? { ATELIER:1 } : /^ca[123]$/.test(c.name) ? { PRESENTER:1 } : {}), ...(sleeves[c.name] ? { KIT: 1 } : {}), ...(o.num ? { HASNUM: 1 } : {}), ...(o.tat ? { TATTOO: 1 } : {}) }; m.customProgramCacheKey = () => 'char' + (m.defines.KIT ? 'k' : '') + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : '') + (o.nk ? 'n' : '') + (o.legs ? 'l' : '') + (m.defines.SCALP ? 's' : '') + (o.tat ? 't' : ''); return m;
 }
 // ---------- 骨架（直接寫骨頭矩陣貼圖） ----------
 class Skel { constructor() { this.data = new Float32Array(16 * 16 * 4); this.boneTexture = new THREE.DataTexture(this.data, 16, 16, THREE.RGBAFormat, THREE.FloatType); this.boneTexture.needsUpdate = true; this.bones = []; this.boneInverses = []; } update() {} computeBoneTexture() {} dispose() {} }
@@ -1085,7 +1102,7 @@ export class Body {
     if (k === 2 && !this.m2) k = 1;
     this.m0.visible = k === 0; this.m1.visible = k === 1;
     if (this.m2) this.m2.visible = k === 2;
-    if (this.hair) this.hair.lod(Math.min(k, 1));
+    if (this.hair) this.hair.lod(k);
   }
   get shown() { return this.m0.visible || this.m1.visible || !!this.m2?.visible; }
   // Swap in the light model while the shadow map or the reflection is drawn.

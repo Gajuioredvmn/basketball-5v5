@@ -93,20 +93,20 @@ export function hairMaterial(o = {}) {
 export class Hair {
   // file：髮型檔（JSON）；c：人物模型；body：Body；o：{ fit 調整, base/tip 顏色… }
   constructor(file, c, body, o = {}) {
-    const m = grow(file), h = m.h, fit = this.fit = fitHead(c, o.fit || {}), S = fit.s, T = fit.t, nv = h.nv, sa = (S[0] + S[1] + S[2]) / 3; this.c = c; this.body = body; this.sa = sa;
+    const m = grow(file), h = m.h, fit = this.fit = file.h.fit || fitHead(c, o.fit || {}), S = fit.s, T = fit.t, nv = h.nv, sa = (S[0] + S[1] + S[2]) / 3; this.c = c; this.body = body; this.sa = sa;
     const tr = (a, i = 0) => V(S[0] * a[i] + T[0], S[1] * a[i+1] + T[1], S[2] * a[i+2] + T[2]);
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), tan = new Float32Array(nv * 3), sw = new Float32Array(nv * 2), hx = new Uint8Array(nv * 4), ji = new Uint8Array(nv * 4);
     for (let i = 0; i < nv; i++) { for (let q = 0; q < 3; q++) pos[i*3+q] = S[q] * m.p[i*3+q] + T[q]; let x = m.n[i*4] / S[0], y = m.n[i*4+1] / S[1], z = m.n[i*4+2] / S[2], l = len3(x, y, z) || 1; nor[i*3] = x / l; nor[i*3+1] = y / l; nor[i*3+2] = z / l; x = m.t[i*4] * S[0]; y = m.t[i*4+1] * S[1]; z = m.t[i*4+2] * S[2]; l = len3(x, y, z) || 1; tan[i*3] = x / l; tan[i*3+1] = y / l; tan[i*3+2] = z / l;
       sw[i*2] = m.n[i*4+3] / 63.5 * sa; sw[i*2+1] = m.t[i*4+3]; for (let q = 0; q < 4; q++) { hx[i*4+q] = m.x[i*4+q]; const b = m.j[i*4+q]; ji[i*4+q] = b >= 28 ? HB0 + b - 28 : B.Head; } }
     const at = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), aTan: new THREE.BufferAttribute(tan, 3), uv: new THREE.BufferAttribute(m.uv, 2, true), aSw: new THREE.BufferAttribute(sw, 2), aHx: new THREE.BufferAttribute(hx, 4, true), skinIndex: new THREE.BufferAttribute(ji, 4), skinWeight: new THREE.BufferAttribute(m.w, 4, true) };
-    const mk = ix => { const g = new THREE.BufferGeometry(); for (const k in at) g.setAttribute(k, at[k]); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3); return g; }; this.gH = mk(m.ix); this.gL = mk(m.lo);
+    const mk = ix => { const g = new THREE.BufferGeometry(); for (const k in at) g.setAttribute(k, at[k]); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3); return g; }; this.gH = mk(m.ix); this.gL = mk(m.lo); this.gF = file.h.far ? mk(m.far) : this.gL;
     this.mat = hairMaterial(o); const u = this.u = this.mat.userData.u; u.uHc.value.set(fit.C[0], fit.C[1], fit.C[2]); u.uHr.value.set(S[0] * R0[0], S[1] * R0[1], S[1] * R0[2], S[2] * (R0[3] + R0[4]) / 2);
-    if (o.trim !== false && FACES[c.name]) u.uHcut.value.set((o.trimW ?? .054) * fit.k, fit.brow + (o.trimY ?? .004) * fit.k, fit.C[2] + .03 * fit.k, .012 * fit.k);
+    if (o.trim !== false && FACES[c.name]) u.uHcut.value.set((o.trimW ?? .054) * fit.k, fit.brow + (o.trimY ?? (file.h.fit ? -.010 : .004)) * fit.k, fit.C[2] + .03 * fit.k, .012 * fit.k);
     const mesh = this.mesh = new THREE.SkinnedMesh(this.gH, this.mat); mesh.bind(body.sk, new THREE.Matrix4()); mesh.bindMode = 'detached'; mesh.frustumCulled = false; mesh.boundingSphere = new THREE.Sphere(V(), 1e5); mesh.matrixAutoUpdate = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.layers.enable(1); body.group.add(mesh); body.hair = this;
     // 頭髮蓋住的範圍（每個方位蓋到多低）→ 交給身體的材質，把底下的頭皮塗成髮色
     if (body.mat && body.mat.userData.u && body.mat.userData.u.uScH) { const bu = body.mat.userData.u, hl = new Float32Array(24).fill(2), rx = u.uHr.value.x, ry = u.uHr.value.y, rz = u.uHr.value.w;
       for (let i = 0; i < nv; i++) { if (m.x[i*4] !== 7 || m.x[i*4+3] !== 6) continue; const x = (pos[i*3] - fit.C[0]) / rx, y = (pos[i*3+1] - fit.C[1]) / ry, z = (pos[i*3+2] - fit.C[2]) / rz, l = len3(x, y, z) || 1, a = (Math.atan2(x, z) / 6.2831853 + .5) * 24 - .5, b = ((Math.round(a) % 24) + 24) % 24; if (y / l < hl[b]) hl[b] = y / l; }
-      const sm = hl.map((v, i) => Math.max(hl[(i + 23) % 24], v, hl[(i + 1) % 24])); bu.uScH.value.set(sm.map(v => v > 1 ? 2 : v)); bu.uScC.value.set(fit.C[0], fit.C[1], fit.C[2]); bu.uScR.value.set(rx, ry, rz); bu.uScCol.value.set(o.base ?? 0x1b1411).multiplyScalar(.8); body.mat.defines = { ...(body.mat.defines || {}), SCALP: 1 }; body.mat.needsUpdate = true; this.hl = sm; }
+      const sm = file.h.hl ? file.h.hl : hl.map((v, i) => Math.max(hl[(i + 23) % 24], v, hl[(i + 1) % 24])); bu.uScH.value.set(sm.map(v => v > 1 ? 2 : v)); { const hs = file.h.fit && c.build ? c.build.headScale || 1 : 1, b5 = c.build && c.build.base, j = B.Head * 3; if (file.h.fit && b5) bu.uScC.value.set(b5[j] + fit.C[0] / hs, c.H - (c.H - fit.C[1]) / hs, b5[j+2] + (fit.C[2] - c.jp[j+2]) / hs); else bu.uScC.value.set(fit.C[0], fit.C[1], fit.C[2]); bu.uScR.value.set(rx / hs, ry / hs, rz / hs); } bu.uScCol.value.set(o.base ?? 0x1b1411).multiplyScalar(.8); body.mat.defines = { ...(body.mat.defines || {}), SCALP: 1 }; body.mat.needsUpdate = true; this.hl = sm; }
     // 骨鏈
     const jb = h.j.map(a => tr(a)), JN = V(c.jp[B.Neck*3], c.jp[B.Neck*3+1], c.jp[B.Neck*3+2]), JH = V(c.jp[0], c.jp[1], c.jp[2]); this.jb = jb; this.chains = [];
     for (const ch of h.ch) { const pts = [...ch.b.map(b => jb[b - 28].clone()), tr(ch.tip)], seg = pts.slice(1), ax = t1.copy(JH).sub(JN);
@@ -127,7 +127,8 @@ export class Hair {
     this.tfill = this.tufts.length ? (m.sway || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
     this.wp = {}; for (const b of [B.Hips, B.Spine, B.Neck, B.LArm, B.RArm, B.LForeArm, B.RForeArm, B.LHand, B.RHand, B.LUpLeg, B.LLeg, B.RUpLeg, B.RLeg]) this.wp[b] = V(); this.hc = V(); this.hr = Math.max(u.uHr.value.x, u.uHr.value.w) * 1.0; this.still(); this.write();
   }
-  lod(k) { const g = k ? this.gL : this.gH; if (this.mesh.geometry !== g) this.mesh.geometry = g; }
+  // 2＝比賽遠鏡頭：髮束減量，影子和地板倒影只畫頭（頭皮已經塗成髮色，差別看不出來），兩隊都接髮片時少二十次繪製
+  lod(k) { const g = k > 1 ? this.gF : k ? this.gL : this.gH, m = this.mesh; if (m.geometry === g && m.castShadow === k < 2) return; m.geometry = g; m.castShadow = k < 2; k < 2 ? m.layers.enable(1) : m.layers.disable(1); }
   still() { for (const c of this.chains) c.init = false; for (const t of this.tufts) t.on = false; }
   // 頭的位置與轉動（原始姿勢 → 現在）
   head() { const b = this.body, D = b.D, Ai = this.c.Ai, k = B.Head * 4; qa.set(D[k], D[k+1], D[k+2], D[k+3]); qb.set(Ai[k], Ai[k+1], Ai[k+2], Ai[k+3]); HQ.copy(qa).multiply(qb); IQ.copy(HQ).invert(); HP.set(b.P[B.Head*3], b.P[B.Head*3+1], b.P[B.Head*3+2]); JP.set(this.c.jp[B.Head*3], this.c.jp[B.Head*3+1], this.c.jp[B.Head*3+2]); for (const i in this.wp) this.wp[i].set(b.P[i*3], b.P[i*3+1], b.P[i*3+2]); }

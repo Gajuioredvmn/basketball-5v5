@@ -27,7 +27,28 @@ export const ROSTER = [
   [['p2', '李俊逸', 'LEE', 1, 'speed'], ['p4', '王浩宇', 'WANG', 5, 'stopper'], ['p6', '劉志遠', 'LIU', 9, 'slasher'], ['p8', '楊振邦', 'YANG', 21, 'stretch'], ['c2', '趙鎮雄', 'CHAO', 33, 'post'],
    ['q2', '周彥廷', 'CHOU', 2, 'handle'], ['q4', '徐紹安', 'SHU', 10, 'shooter'], ['q6', '孫立群', 'SUN', 14, 'all'], ['q8', '馬維中', 'MA', 25, 'board'], ['k2', '胡天佑', 'HU', 50, 'rim']],
 ];
-export const CITY = ['TAIPEI', 'KAOHSIUNG'];
+// 球隊：名冊、招牌特色、打法。tempo＝多快出手（小＝快）、three＝愛投三分的程度、move＝球和人跑動多少、press＝壓迫、glass＝衝進攻籃板、rim＝守籃下
+// 球員的固定編號 uid＝球隊×100＋背號：招牌動作、表情、語音都用它，不管這隊今天是主場還是客場
+ROSTER.push([['h1', '彭子翔', 'PENG', 4, 'handle'], ['h2', '范凱傑', 'FAN', 30, 'shooter'], ['h3', '曾宥廷', 'TSENG', 6, 'all'], ['h4', '羅世勳', 'LO', 12, 'stretch'], ['h5', '鍾國維', 'CHUNG', 55, 'rim'],
+   ['h6', '邱品睿', 'CHIU', 13, 'speed'], ['h7', '葉承恩', 'YEH', 17, 'shooter'], ['h8', '詹育銘', 'CHAN', 24, 'slasher'], ['h9', '溫柏翰', 'WEN', 31, 'board'], ['h10', '賴俊豪', 'LAI', 44, 'post']]);
+export const CLUBS = [
+  { name: '台北', city: 'TAIPEI', color: 0, feat: '攻守平衡', note: '外線準，籃下有人守', style: { tempo: 1, three: 1, move: 1, press: 0, glass: 1, rim: 1.1 } },
+  { name: '高雄', city: 'KAOHSIUNG', color: 1, feat: '速度與力量', note: '反擊快，低位能單打', style: { tempo: .94, three: .94, move: 1, press: .05, glass: 1.1, rim: 1 } },
+  { name: '新竹', city: 'HSINCHU', color: 7, feat: '風城快打', note: '球一直跑，外線狂投', style: { tempo: .8, three: 1.22, move: 1.3, press: .12, glass: .8, rim: .92 }, ai: { tempo: .72, three: 1.35, move: 1.5 } },
+];
+export const HEIGHT = { p1: 1.83, p2: 1.85, p3: 1.90, p4: 1.92, p5: 1.98, p6: 1.96, p7: 2.03, p8: 2.05, c1: 2.11, c2: 2.13, q1: 1.80, q2: 1.88, q3: 1.93, q4: 1.91, q5: 1.99, q6: 1.97, q7: 2.04, q8: 2.06, k1: 2.10, k2: 2.14,
+  h1: 1.83, h2: 1.88, h3: 1.96, h4: 2.04, h5: 2.12, h6: 1.78, h7: 1.90, h8: 1.97, h9: 2.06, h10: 2.09 };
+// 髮片（光頭素體＋接上去的頭髮）：髮型檔 assets/hair_*.json、髮根和髮尾的顏色、漸層從哪裡開始
+export const HAIRDO = {
+  204: { style: 'h1', base: 0x17110e, tip: 0x2b1d15 }, 230: { style: 'h2', base: 0x120e0d, tip: 0x1f1714 }, 206: { style: 'h3', base: 0x1a120d, tip: 0x4a2f1e }, 212: { style: 'h4', base: 0x15100e, tip: 0x1c1512, spec: .6 }, 255: { style: 'h5', base: 0x14100f, tip: 0x261b16 },
+  213: { style: 'h6', base: 0x24170f, tip: 0x5b3a22 }, 217: { style: 'h7', base: 0x19120f, tip: 0x33231a }, 224: { style: 'h8', base: 0x2b3340, tip: 0xa9b8c9, root: .10, end: .85 }, 231: { style: 'h9', base: 0x1b1817, tip: 0x3a3532 }, 244: { style: 'h10', base: 0x1a120d, tip: 0xd9a441, root: .45, end: .95 },
+};
+// 刺青（照個性）：范凱傑整隻左手的風雲和鶴、鍾國維左上臂一圈山和月亮、詹育銘左前臂閃電右前臂火焰、賴俊豪右上臂一碗飯
+export const TATTOO = { 230: 'h2', 255: 'h5', 224: 'h8', 244: 'h10' };
+// 平常的嗜好（賽前介紹會出現）
+export const HOBBY = { 3: '下圍棋', 11: '魔術', 7: '街舞', 23: '健身', 34: '釣魚', 0: '蒐集球鞋', 8: '木工', 15: '唱歌', 20: '看推理小說', 42: '逛夜市', 101: '電玩', 105: '跑山路', 109: '飆風帆船', 121: '煮咖啡', 133: '摔角', 102: '滑板', 110: '彈吉他', 114: '養貓', 125: '畫漫畫', 150: '種蘭花',
+  204: '放風箏', 230: '畫刺青圖', 206: '爬山', 212: '煮麵', 255: '看星星', 213: '扯鈴', 217: '拍底片', 224: '騎越野車', 231: '帶女兒學游泳', 244: '吃便當' };
+export const uidOf = p => p.uid;
 export const RATE = { three: [0.4, 1.4], shoot: [0.8, 1.2], spd: [0.85, 1.2], handle: [0.7, 1.45], def: [0.9, 1.35], reb: [0.65, 1.6], blk: [0.5, 1.8], jmp: [0.95, 1.15], postA: [0.9, 1.4] };
 export const RATE_NAME = { three: '三分', shoot: '中投', spd: '速度', handle: '運球', def: '防守', reb: '籃板', blk: '火鍋', jmp: '彈跳', postA: '背打' };
 export const rating = (p, k) => Math.round(clamp(40 + (p[k] - RATE[k][0]) / (RATE[k][1] - RATE[k][0]) * 59, 40, 99));

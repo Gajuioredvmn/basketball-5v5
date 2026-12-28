@@ -19,7 +19,7 @@ async def main():
           const change=(id,value)=>{const el=by(id);el.value=value;el.dispatchEvent(new Event('change'))};
           g.tick(3);click('browsePoses');
           click('posePrev');
-          if(+by('poseIndex').value!==10000)throw Error('previous pose');
+          if(+by('poseIndex').value!==15000)throw Error('previous pose');
           click('poseNext');
           if(+by('poseIndex').value!==1)throw Error('next pose');
           const clips=new Set(),angles=new Set();

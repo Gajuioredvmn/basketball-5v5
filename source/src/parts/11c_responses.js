@@ -1,5 +1,5 @@
 // Shared with the film room. No control, locomotion, referee or score writes.
-import {Rally, responseCards} from './response-book.js';
+import {Rally, responseCards, profileOf} from './response-book.js';
 import {planExchange,exchangeStep} from './score-exchange.js';
 const rally=new Rally();
 const reactionsOf=p=>p?.A?.an?.reaction?.feel?.responses;

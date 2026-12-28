@@ -82,4 +82,4 @@ assert(hot.contact(101,5,1));
 assert(!cool.contact(101,5,1));
 hot.disputeUntil=40;assert(!hot.contact(101,25,1));
 hot.reset();assert.equal(hot.heat,0);
-console.log('20 profiles, 2000 unique primary + secondary pairs, rotations, wipe, recovery and runs passed');
+console.log(`${ids.length} profiles, ${all.size} unique primary + secondary pairs, rotations, wipe, recovery and runs passed`);
