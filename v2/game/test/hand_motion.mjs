@@ -211,4 +211,52 @@ for(const h of [0,1]){
     });
   }
 }
+
+// Rotate the entire forearm and an initially rigid palm together, then
+// stop. The palm lags on its own axes and settles even at 240 Hz.
+function swing(h,hz,axis,rate){
+  const dt=1/hz,sg=h?-1:1,j=(h?B.RHand:B.LHand)*4;
+  const D=new Float64Array(88),v=new Float64Array(3);
+  const body={c:{build:{parts:{}}},P:new Float32Array(66),D,
+    fp:[new Float32Array(16),new Float32Array(16)],
+    setFingers(h,name){this.fp[h].set(fittedPoses[name]);}};
+  const a={body,k:1,an:{sim:{vx:0,vz:0},handSeed:.3,handClock:0},
+    bl:{on:false},last:[[],[]],fp:[],hands:[],rw:[0,0],reach:[]};
+  const finger=body.fp[h],history=new Float64Array(8);
+  let peak,last=0;
+  for(let n=0;n<=hz;n++){
+    const t=n*dt,angle=rate*Math.min(t,.5);
+    qaxis(D,j-4,0,axis?-sg:0,axis?0:sg,angle);
+    for(let i=0;i<4;i++)D[j+i]=D[j-4+i];
+    a.an.handClock=t;
+    shapeHand(a,h,dt);
+    softenWrist(a,h,history,dt,!n);
+    qrot(v,0,D,j,sg,0,0);
+    const lag=angle-Math.atan2(v[axis?2:1],sg*v[0]);
+    assert(Math.abs(lag)<(axis?.201:.451));
+    assert(Math.abs(lag-last)<=dt*5.251,'wrist speed');
+    last=lag;
+    if(n===hz/2)peak={lag,index:finger[4],little:finger[7],thumb:finger[1]};
+    if(n===hz)assert(Math.abs(lag)<1e-5,'wrist recovery');
+  }
+  a.receiveT=.12;
+  const before=D.slice();
+  assert(!softenWrist(a,h,history,dt,false));
+  assert.deepEqual(D,before);
+  assert(!a.palmCarry[h][6],'grip clears wrist momentum');
+  a.receiveT=0;
+  D.fill(0);
+  D[j-1]=D[j+3]=1;
+  softenWrist(a,h,history,dt,false);
+  assert(Math.abs(D[j+3]-1)<1e-6,'no drift after catch');
+  return peak;
+}
+for(const h of [0,1])for(const hz of [30,60,90,120,144,240]){
+  const up=swing(h,hz,0,5),down=swing(h,hz,0,-5);
+  const out=swing(h,hz,1,5),back=swing(h,hz,1,-5);
+  assert(up.lag>.14 && up.lag<.17 && down.lag<-.14,'palm trails flexion');
+  assert(out.lag>.09 && out.lag<.11 && back.lag<-.09,'palm trails deviation');
+  assert(Math.abs(up.index-down.index)<1e-6 && down.little-up.little>.13,'outer fingers yield');
+  assert(out.thumb-back.thumb>.15 && Math.abs(out.little-back.little)<1e-6,'independent thumb');
+}
 console.log(roster.length+' players, closed mirrored hands, independent fan, cue timing and contact OK');

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {PlayerReaction} from '../src/player-reaction.js';
-import {articulate} from '../src/expression-motion.js';
+import {articulate,shapeHand} from '../src/expression-motion.js';
+import {fittedPoses} from '../src/hand-poses.js';
 import {ROSTER} from '../src/roster.js';
 import {MoDB} from '../src/mocap.js';
-import {B,NB,clamp,smooth} from '../src/skel.js';
+import {B,NB,clamp,smooth,damp} from '../src/skel.js';
 const source=readFileSync(new URL('../src/parts/11_update.js',import.meta.url),'utf8');
 const mo=readFileSync(new URL('../../assets/mo.bin',import.meta.url));
 const db=new MoDB(mo.buffer.slice(mo.byteOffset,mo.byteOffset+mo.byteLength));
@@ -36,7 +37,7 @@ function setup([name,id],dir=1){
   }
   return {r,p,A,an,body,ball,tick};
 }
-let maxStep=0,reads=new Set();
+let maxStep=0,maxTurn=0,maxFinger=0,reads=new Set();
 for(const [n,player] of roster.entries()){
   const c=db.by.dStance;
   db.sample(c.s+.4*c.l,n%2,frame);
@@ -46,18 +47,37 @@ for(const [n,player] of roster.entries()){
     const {r,p,A,body,ball,tick}=setup(player,sign);
     const near=sign>0?0:1;
     const dt=1/hz;
-    let previous,seal;
+    body.fp=[new Float32Array(16),new Float32Array(16)];
+    body.setFingers=(h,name)=>body.fp[h].set(fittedPoses[name]);
+    A.last=[[],[]];A.fp=[];
+    let previous,seal,sealNormal,sealGrip,lastNormal;
     for(let i=0;i<hz;i++){
       if(i===Math.floor(hz*.5)){
         seal=A.reach[near].y;
+        sealNormal=A.reach[near].n.slice();
+        sealGrip=body.fp[near].slice();
         assert(r.board.box>.96 && r.board.brace*sign>.54 && seal<1.57);
         ball.vel.y=-4;
       }
       tick(dt);
+      for(let h=0;h<2;h++){
+        // Actor.reachArms applies a 50 ms half-life before shapeHand.
+        const target=A.reach[h],f=body.fp[h];
+        A.rw[h]+=(target.w-A.rw[h])*(1-damp(.05,dt));
+        const prior=h===near && sealNormal ? f.slice() : null;
+        shapeHand(A,h,dt);
+        if(prior){
+          const last=lastNormal || sealNormal;
+          maxTurn=Math.max(maxTurn,hz*Math.hypot(...target.n.map((v,j)=>v-last[j])));
+          lastNormal=target.n.slice();
+          for(let j=0;j<13;j++)maxFinger=Math.max(maxFinger,hz*Math.abs(f[j]-prior[j]));
+        }
+      }
       if(hz===60 && i===6)reads.add(r.board.weight);
       const [left,right]=A.reach;
       assert(left.x>0 && right.x<0);
       for(const t of A.reach){
+        assert(Math.abs(Math.hypot(...t.n)-1)<1e-6);
         assert(t.w>=0 && t.w<.91 && t.hl>.025);
         assert(Math.hypot(t.x,t.y-1.6,t.z)<.55);
       }
@@ -67,6 +87,11 @@ for(const [n,player] of roster.entries()){
       assert.deepEqual(body.L.subarray(4*B.LUpLeg),frame.L.subarray(4*B.LUpLeg));
     }
     assert(A.reach[near].y>seal+.36 && A.reach[near].y>A.reach[1-near].y+.09);
+    const palm=A.reach[near].n,f=body.fp[near];
+    assert(palm[1]>sealNormal[1]+.16 && -sign*palm[0]>.59,'turn up and in');
+    assert(palm[1]>A.reach[1-near].n[1]+.02,'near hand leads');
+    assert(f[1]<sealGrip[1]-.27 && f[12]>sealGrip[12]+.1,'thumb clears and pads spread');
+    assert(f[8]>.15 && f[11]>f[8]+.04,'fingers still cupped');
     snapshots.push(A.reach[near].y);
     p.action='rebound';
     tick(dt);
@@ -104,6 +129,7 @@ for(const dir of [1,-1]){
   }
   for(let i=0;i<2;i++){
     const a=straight.A.reach[i],b=reverse.A.reach[i];
+    assert(Math.hypot(a.n[0]+b.n[0],a.n[1]-b.n[1],a.n[2]+b.n[2])<1e-6);
     assert(Math.abs(a.y-b.y)<1e-6 && Math.abs(a.x+b.x)<1e-6 && Math.abs(a.z+b.z)<1e-6);
   }
   assert.deepEqual(straight.body.L,reverse.body.L);
@@ -131,4 +157,5 @@ tick(1/60);
 assert(r.board.weight>.7 && r.board.weight<1);
 for(let i=0;i<40;i++)tick(1/60);
 assert.equal(r.board.weight,0);
-console.log('Rebound posture passed for 20 players at seven rates, both shoulder leads, release and higher-priority actions');
+assert(maxTurn<6 && maxFinger<2.5,[maxTurn,maxFinger]);
+console.log('Rebound posture passed for 20 players at seven rates, both shoulder leads, palm and finger preparation, release and higher-priority actions');

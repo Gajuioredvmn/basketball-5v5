@@ -9,6 +9,8 @@ import {FPOSE, fittedPoses, fingerSpread} from './hand-poses.js';
 export {FPOSE};
 import {fitHands} from './hand-rig.js';
 import { extendFlanks } from './skin-contact.js';
+import { SKIN_LIGHT, ARM_BUILD } from './skin-light.js';
+import { fitCalves } from './calf-fit.js';
 import { PORTRAIT } from './portrait.js';
 import { fitAthlete } from './proportions.js';
 import sleeves from './sleeves.json';
@@ -198,6 +200,7 @@ export async function loadChar(base, n, get) {
     if(m.parts)c.geo2=level(cut[0]);
     c.geo3=level(cut[cut.length-1]);
   }
+  if(m.atelier && m.parts)fitCalves(m,at,c.geo0.index.array);
   c.tris=[c.geo0,c.geo1,c.geo2,c.geo3].filter(Boolean).map(g=>g.index.count/3);
   c.ankleY = c.jp[B.LFoot*3+1]; c.toeY = c.jp[B.LToe*3+1];
   c.cl0 = new Float32Array(4); for (let s = 0; s < 2; s++) { const cl = s ? B.RShoulder : B.LShoulder, x = jp0[(cl+1)*3] - jp0[cl*3], y = jp0[(cl+1)*3+1] - jp0[cl*3+1], z = jp0[(cl+1)*3+2] - jp0[cl*3+2], l = Math.hypot(x, y, z) || 1; c.cl0[s*2] = Math.asin(y / l); c.cl0[s*2+1] = Math.asin(z / l); }   // 原始姿勢時鎖骨的上提角、前引角
@@ -209,8 +212,11 @@ export async function loadChar(base, n, get) {
 // Axes match the two sections of the Blender arm. The cuff, inside of
 // the sleeve opening and elbow hinge keep their original clearance.
 const ARM_RELIEF = `
-float armRelief(vec3 ref,float flex,float lift){
-  vec3 p=vec3(abs(ref.x),ref.yz)-vec3(.356,1.414,-.067);
+// Pattern-space elbow (x,z), knee (x,z) for this athlete. The y
+// landmarks are constant after height normalization, the widths vary.
+uniform vec4 uJoints, uArmBuild;
+float armRelief(vec3 ref,float flex,float lift,float shade){
+  vec3 p=vec3(abs(ref.x),ref.yz)-vec3(uJoints.x,1.414,uJoints.y);
   float s=dot(p,vec3(.35,-.935,-.05));
   float lateral=p.x-.35*s;
   float front=smoothstep(-.012,.069,p.z+.05*s);
@@ -227,8 +233,21 @@ float armRelief(vec3 ref,float flex,float lift){
   float forearm=exp(-232.*radius*radius)*smoothstep(.004,.041,lateral-.19*s);
   float tendon=exp(-750.*(s+.045)*(s+.045))*front;
   float split=exp(-980.*(shoulder-.062)*(shoulder-.062))*outer;
-  return (.0080*taut*biceps+.00265*(1.-flex)*triceps-.00095*flex*tendon+
-    lift*(.0046*cap-.00135*split)+.0025*flex*forearm)*smoothstep(-.395,-.315,s)*
+  // Hold the shoulder cap at rest too. The deltoid tapers into the
+  // upper arm; leave the hinge, armpit and wrist on the rig.
+  // Only add bulk on the exposed lateral surface. The upper limit is
+  // below the jersey seam even at full reach, the lower one above the hinge.
+  // Lighting falls off more gradually than vertex motion so the seam
+  // constraint does not show up as a horizontal shine across the cap.
+  float exposed=smoothstep(-.011-.022*shade,.030+.012*shade,lateral)*
+    smoothstep(-.294-.065*shade,-.232,s)*
+    (1.-smoothstep(-.090,-.036,s));
+  float muscle=uArmBuild.x*((.009+.004*lift*uArmBuild.w)*cap-.0015*split)
+    +uArmBuild.y*(.005+.006*taut*uArmBuild.w)*biceps
+    +uArmBuild.z*(.008-.002*flex)*triceps;
+  return exposed*min(.013,muscle*(1.-.62*shade))+((.0018+.0069*taut)*biceps+(.0037-.0025*flex)*triceps-.00125*flex*tendon+
+    (.0022+.0039*lift)*cap-(.0008+.0011*lift)*split+
+    (.0011+.0023*flex)*forearm)*smoothstep(-.395,-.315,s)*
     (1.-smoothstep(.136,.202,s))*smoothstep(-.061,-.008,lateral);
 }`;
 const VP = `#include <common>
@@ -249,6 +268,7 @@ attribute vec4 aDrape; attribute vec4 aCl; varying float vCl; varying float vPit
 const FP = `#include <common>
 #ifdef ATELIER
 ${ARM_RELIEF}
+${SKIN_LIGHT}
 uniform vec3 uBodyTint;
 uniform vec4 uStrain;
 uniform sampler2D uHand; varying vec4 vHand;
@@ -271,18 +291,23 @@ const FACE_SWEAT = `
     vec2 uv=(vBP.xy-vec2(uF[4].x,eye.y))/fs;
     float outer=(side*(vBP.x-eye.x)-eye.z)/fs;
     float above=(vBP.y-max(brow.y,brow.w))/fs;
-    float forehead=smoothstep(.003,.014,above)*(1.-smoothstep(.043,.066,above));
+    // Use rounded, sloping wet zones. A horizontal lower edge reads
+    // like a white stripe beneath both eyes on the broadcast camera.
+    float lateral=min(1.,abs(uv.x)/.058);
+    float arch=above+.014*lateral*lateral;
+    float forehead=smoothstep(-.002,.021,above)*(1.-smoothstep(.037,.071,arch));
     float temple=smoothstep(.003,.014,outer)*smoothstep(-.062,-.023,uv.y)*
       (1.-smoothstep(.02,.048,above));
-    float cheek=smoothstep(.007,.017,-uv.y)*(1.-smoothstep(.026,.056,-uv.y))*
-      smoothstep(.017,.032,abs(uv.x));
+    vec2 malar=vec2((abs(uv.x)-uF[9].x/fs)/.025,
+      (uv.y+.024-.24*(abs(uv.x)-.034))/.016);
+    float cheek=faceFalloff(malar);
     float nose=(1.-smoothstep(.005,.014,abs(uv.x)))*smoothstep(-.043,-.028,uv.y)*
       (1.-smoothstep(.001,.016,uv.y));
     // A broad wet film survives minification. Only subpixel drops are
     // filtered out. Keep the hair, headband, eyes and brows dry.
     float red=diffuseColor.r;
     float skin=smoothstep(.041,.133,red)*smoothstep(.16,.37,(red-diffuseColor.b)/max(red,.001));
-    float zone=max(max(forehead,temple),max(.94*cheek,.98*nose))*
+    float zone=max(max(forehead,temple),max(.83*cheek,.98*nose))*
       smoothstep(.016,.036,vBP.z/fs)*(1.-scalp)*(1.-vJoin)*(1.-max(fEye,fLid))*skin;
     // Wipe contact sweeps across the forehead. Keep the nose, eyes and
     // cheek wet. Each side starts beading again on its own clock.
@@ -291,8 +316,13 @@ const FACE_SWEAT = `
       (1.-smoothstep(.047,.079,abs(uv.x)));
     float wet=zone*film*(1.-.95*wiped*path);
     if(wet>.001) {
-      sweatFilm=wet;
       float span=pixelSpan/fs;
+      float patchiness=1.-smoothstep(.002,.009,span);
+      if(patchiness>0.)surface=patchiness*skinVariation(vBP*(97./fs)+uBodyTint);
+      // The cheek takes a much softer lobe than the nose, especially
+      // in profile where the malar plane can face the lights directly.
+      float malarFilm=cheek*(1.-nose)*(1.-temple);
+      sweatFilm=min(1.,wet*(.85+.14*nose+.18*surface-.28*malarFilm));
       if(span<.0062) {
         uv.x+=side*smoothstep(.028,.065,abs(uv.x))*.58*(uF[0].w-vBP.z)/fs;
         vec2 cell=mat2(1.,.37,-.33,1.)*uv/vec2(.0051,.0064);
@@ -324,8 +354,8 @@ const FACE_SWEAT = `
         beadHeight=faceBead+run*(.14*tip+.105*trail);
         relief+=.00036*beadHeight;
       }
-      diffuseColor.rgb*=1.-.18*wet-.145*faceBead;
-      mk.g=mix(mk.g,min(mk.g,.39),wet);
+      diffuseColor.rgb*=1.-.135*sweatFilm-.135*faceBead;
+      mk.g=mix(mk.g,min(mk.g,.505-.073*nose+.068*surface),sweatFilm);
       mk.g=mix(mk.g,min(mk.g,.19),faceBead);
     }
   }
@@ -339,6 +369,9 @@ export function charMaterial(c, o = {}) {
   const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new THREE.Vector4(0, -10, 0, 0) }, uShoulder: { value: new THREE.Vector2(ref[B.LArm*3+1], ref[B.RArm*3+1]) }, uMask: { value: c.msk }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, ref[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uSweatTime: { value: 0 }, uBrowDry: { value: new THREE.Vector2() }, uClothWet: { value: new THREE.Vector4(0,0,0,0) }, uInk: { value: 0 }, uSkin: { value: new THREE.Vector2(...(c.skinUV || [.5, .5])) }, uTone: { value: tones[c.name] ? new THREE.Vector4(...new THREE.Color().setRGB(tones[c.name][0] / 255, tones[c.name][1] / 255, tones[c.name][2] / 255, THREE.SRGBColorSpace).toArray(), 1) : new THREE.Vector4(0, 0, 0, 0) }, uScC: { value: new THREE.Vector3() }, uScR: { value: new THREE.Vector3(1, 1, 1) }, uScCol: { value: new THREE.Color(0x15100d) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut }; if (o.nk) u.uNk = { value: new THREE.Color(o.nk) }; if (o.legs) { u.uLegY = { value: o.legs[0] }; u.uLegC = { value: new THREE.Color(o.legs[1]) }; }   // legs：[高度, 顏色]＝這個高度以下一律當深色長褲與皮鞋
   if (c.build?.parts) {
     u.uBodyTint = {value:c.build.tint};
+    const e=3*B.LForeArm, k=3*B.LLeg;
+    u.uArmBuild = {value:new THREE.Vector4(...(ARM_BUILD[c.name] || [0,0,0,0]))};
+    u.uJoints = {value:new THREE.Vector4(c.jp[e],c.jp[e+2],c.jp[k],c.jp[k+2]).multiplyScalar(2.14/c.H)};
     u.uHand = {value:c.hand};
     u.uStrain = {value:new THREE.Vector4(0,0,0,0)};
     u.uJer.value.y=1.438*c.H/2.14;
@@ -351,11 +384,14 @@ export function charMaterial(c, o = {}) {
   // as colour. Otherwise the original shorts cast stripes on the bent leg.
   const deform = s => { Object.assign(s.uniforms, u);
     // 臉的打光用「圓順的頭」的法線：貼圖本身已經有五官的明暗，低面數網格上的小凹凸和法線貼圖再打一次光，臉會髒、嘴邊多出一圈紋路。眉毛上面一點到下巴、臉的正面才套用，往耳朵、髮際淡出
-    const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${c.build?.parts?".36":/^ca[123]$/.test(c.name)?".44":SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
+    const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${c.build?.parts?".23":/^ca[123]$/.test(c.name)?".44":SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
     s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT + '\nvarying vec3 vJaw;' : '')).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FSM).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.w;
       vBend = 0.;
       vLift = 0.;
       #ifdef ATELIER
+        // Cloth and arms are separate surfaces. Share the varying so the
+        // drape normal uses the same signed height as the fabric solver.
+        if(aCl.x>.65)vBend=(255.*aDrape.w-128.)/80.;
         // Both UV islands share the same rest-space band below the jaw.
         vec3 ref=position*(2.14/uJer.x);
         // The stitch flag shares a channel with the nail tint. Separate
@@ -365,6 +401,10 @@ export function charMaterial(c, o = {}) {
           vNeck.z=aCl.y;
           vPit=0.;
         }
+        // Ease the covered end of the shin under the top of the sock.
+        // Its last skin loop otherwise peeks through on a bent ankle.
+        if(aCl.x>.12 && aCl.x<.4 && ref.y<.46)
+          transformed.xz-=normal.xz*(uJer.x/2.14)*.005*(1.-smoothstep(.415,.46,ref.y));
         // Project the left and right clavicles into the rib cage frame.
         // A shrug fills in the hollow even with the elbow still down.
         if(aCl.x>.12 && aCl.x<.4 && position.y>uJer.x*.66) {
@@ -384,7 +424,7 @@ export function charMaterial(c, o = {}) {
           float elevate=smoothstep(-.90,.57,dot(up,getBoneMatrix(3.)[1].xyz));
           vLift=max(vLift,.86*elevate);
           vBend=aCl.w*(1.-smoothstep(-.45,.965,dot(up,fore)));
-          transformed+=normal*(uJer.x/2.14)*aCl.w*armRelief(ref,vBend,vLift);
+          transformed+=normal*(uJer.x/2.14)*aCl.w*armRelief(ref,vBend,vLift,0.);
         }
       #endif
       #ifdef KIT
@@ -490,7 +530,7 @@ export function charMaterial(c, o = {}) {
         (1.-smoothstep(1.862,1.92,vNeck.x+.017*smoothstep(.035,.077,vNeck.y))));
       vec3 footprint = fwidth(vBP);
       vec2 handX=dFdx(vHand.xy),handY=dFdy(vHand.xy);
-      float relief=0.,faceBead=0.,beadHeight=0.,sweatFilm=0.,kitWet=0.;
+      float faceNormal=0.,surface=0.,relief=0.,faceBead=0.,beadHeight=0.,sweatFilm=0.,kitWet=0.;
       float film=uInk<.5 ? uSweat*(1.48-.48*uSweat) : 0.;
       float pixelSpan=max(footprint.x,max(footprint.y,footprint.z));
       if(vCl>.12) {
@@ -499,7 +539,8 @@ export function charMaterial(c, o = {}) {
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.74,.63),.22*vPit);
           // Warmth over joints, clavicle ridge, crease beneath the jaw.
           vec3 p=vec3(abs(vBP.x),vBP.y,vBP.z)*(2.14/uJer.x);
-          float elbow=exp(-170.*dot(p-vec3(.357,1.416,-.068),p-vec3(.357,1.416,-.068)));
+          vec3 e=p-vec3(uJoints.x,1.414,uJoints.y);
+          float elbow=exp(-170.*dot(e,e));
           float neck=1.-smoothstep(.070,.111,p.x);
           float collar=p.y-1.713-.174*p.x+.011*exp(-567.*(p.x-.146)*(p.x-.146));
           float hollow=exp(-1420.*(collar-.024)*(collar-.024))*smoothstep(-.016,.029,p.z);
@@ -520,29 +561,83 @@ export function charMaterial(c, o = {}) {
           float fine=1.-smoothstep(.00045,.0024,pixelSpan);
           // Continuous, body-locked texture avoids glitter on moving wrists.
           vec2 cell=vec2(vBP.x+.61*vBP.z,vBP.y-.39*vBP.z);
-          vec2 seed=cell*vec2(1592.,1861.)+sin(cell.yx*748.)*1.35;
-          float pore=sin(seed.x)*sin(seed.y)*fine;
-          float tissue=sin(134.*cell.x+49.*cell.y)*sin(126.*cell.y-28.*cell.x);
+          float pore=0.;
+          if(fine>0.){
+            vec2 seed=cell*vec2(1592.,1861.)+sin(cell.yx*748.)*1.35;
+            pore=sin(seed.x)*sin(seed.y)*fine;
+          }
+          float tissue;
+          // Keep pigment, circulation and roughness correlated as the
+          // athlete turns. Fade the finer field before the broad one.
+          float skinDetail=0.;
+          if(vHand.w<.5 && uInk<.5){
+            vec3 site=vBP*(2.14/uJer.x)+uBodyTint;
+            if(pixelSpan<.028)surface=skinVariation(site*22.)*(1.-smoothstep(.012,.028,pixelSpan));
+            if(pixelSpan<.008)skinDetail=skinVariation(site*97.)*(1.-smoothstep(.002,.008,pixelSpan));
+            tissue=skinDetail;
+          }else tissue=sin(134.*cell.x+49.*cell.y)*sin(126.*cell.y-28.*cell.x);
           float bodyMask=(1.-vJoin)*(1.-vPit);
           relief=bodyMask*(.000033*pore+.00011*tissue);
-          if(vAw>.01)relief+=vAw*armRelief(p,vBend,vLift);
+          if(vAw>.01){
+            relief+=1.25*vAw*armRelief(p,vBend,vLift,1.);
+            if(vHand.w<.5 && uInk<.5){
+              float valley;
+              float shape=armPlanes(p,vBend,vLift,valley);
+              relief+=vAw*shape;
+              // Distinguish the muscle boundaries from a uniform tube.
+              // Keep the trough warmer than the exposed plane.
+              diffuseColor.rgb*=1.+vAw*(14.*shape-vec3(.084,.129,.153)*valley);
+            }
+          }
+          // The patella sits above the tibial crest. Keep both forms in
+          // the pattern frame so they follow a planted or a swinging shin.
+          if(p.y<.75){
+            float ax=p.x-uJoints.z+.093*(p.y-.618);
+            float cap=exp(-472.*ax*ax-476.*(p.y-.59)*(p.y-.59));
+            float tendon=exp(-1720.*ax*ax-416.*(p.y-.508)*(p.y-.508));
+            float calf=exp(-351.*ax*ax-220.*(p.y-.453)*(p.y-.453));
+            float patella=smoothstep(-.026,.034,p.z-uJoints.w);
+            float back=1.-smoothstep(-.083,-.019,p.z);
+            relief+=(.0043*cap+.0023*tendon)*patella+.0032*calf*back;
+            diffuseColor.rgb*=1.+.061*cap*patella-.044*calf;
+            if(uInk<.5){
+              // The tibial crest narrows downhill and the calf is
+              // fuller on its inner side. Keep the edge under the sock soft.
+              float crest=ax-.015+.095*(p.y-.52);
+              float shin=exp(-1010.*crest*crest-124.*(p.y-.45)*(p.y-.45))*patella;
+              float crease=exp(-3050.*(p.y-.556)*(p.y-.556)-242.*ax*ax);
+              // The two heads of the calf meet behind the knee. Its
+              // inner belly reaches farther down than the outer one.
+              float inner=ax+.034-.19*(p.y-.45);
+              float innerHead=calf*back*exp(-710.*inner*inner);
+              relief+=.0034*shin-.0017*crease+.0042*innerHead;
+              diffuseColor.rgb*=1.+.065*shin-.12*crease+.067*innerHead;
+            }
+          }
           diffuseColor.rgb*=1.+bodyMask*vec3(.012,.021,.025)*tissue;
-          float pigment=sin(p.x*48.+p.y*31.)*sin(p.z*58.-p.y*16.);
+          // Use the same filtered field for blood tone and breakup
+          // of reflected light. Keep the separate hand material intact.
+          bool body=vHand.w<.5 && uInk<.5;
+          float pigment=body ? surface : sin(p.x*48.+p.y*31.)*sin(p.z*58.-p.y*16.);
           float knee=exp(-110.*(p.y-.587)*(p.y-.587));
           diffuseColor.rgb*=1.+.038*pore+vec3(.016,.026,.031)*pigment;
           diffuseColor.rgb*=1.-vec3(.012,.053,.075)*knee;
           // The elbow fold closes under flexion. Keep its warmth and
           // soft shadow tied to the arm, even under a moving arena light.
-          vec3 e=p-vec3(.356,1.414,-.067);
           float crease=e.y-.26*e.x-.018*e.z;
           float pit=exp(-2850.*crease*crease-245.*e.x*e.x)*smoothstep(.002,.050,e.z);
           float joint=exp(-235.*dot(e,e));
           diffuseColor.rgb*=1.-vBend*joint*(vec3(.155,.19,.21)*pit+vec3(.003,.019,.023));
-          float warmth=sin(38.*p.x+21.*p.z)*sin(9.*p.y-15.*p.x);
+          float warmth=body ? elbow+vBend*.4 : sin(38.*p.x+21.*p.z)*sin(9.*p.y-15.*p.x);
           diffuseColor.rgb*=1.+vec3(.027,.020,.014)*warmth;
           // A subtle sheen on the loaded shoulder and forearm.
           float load=vAw*(.45*vBend+.55*vLift);
           mk.g=.786+.036*elbow+.045*pore+.031*pigment-.074*load;
+          if(body){
+            // Preserve mottling without painted spots on lighter calves.
+            diffuseColor.rgb*=1.+bodyMask*(vec3(.019,.042,.060)*surface+vec3(.026,.043,.061)*skinDetail);
+            mk.g+=.025*surface+.068*skinDetail+.038*load;
+          }
           diffuseColor.rgb*=1.+vAw*vec3(.041,.017,.009)*vBend;
           if(vHand.w>.5){
             // Shared hand sculpt: creases, nails and palm lines, projected
@@ -587,7 +682,9 @@ export function charMaterial(c, o = {}) {
             // the waistband, with the same side loads as the cloth solve.
             float pleat=sin(phase*1.41+3.*ridge+1.5*load)*edge;
             relief=.0046*wave+.00088*pleat*(load+.38*(shirt?uClothWet.z:uClothWet.w));
-            diffuseColor.rgb*=1.+.124*wave;
+            float drape=vBend*(1.-smoothstep(.012,.028,pixelSpan));
+            relief+=.00185*drape;
+            diffuseColor.rgb*=1.+.124*wave+.068*drape;
             mk.g-=.046*wave;
             // Rolled binding: a soft ridge and a narrow shadow along
             // the seam. Filter the ribs at game-camera distances.
@@ -652,6 +749,13 @@ export function charMaterial(c, o = {}) {
         float neck=1.-smoothstep(1.753,1.824,dry.y);
         float shoulder=neck*smoothstep(1.33,1.67,dry.y);
         sweatFilm=film*max(.61*smoothstep(.99,1.26,dry.y)*neck,shoulder);
+        if(vHand.w<.5){
+          // The lateral shoulder and forearm carry separate highlights.
+          // Do not wet the whole upper arm like a polished tube.
+          float cap=smoothstep(.165,.248,ax)*(1.-smoothstep(.31,.395,ax));
+          float knee=smoothstep(.405,.62,dry.y)*(1.-smoothstep(.65,.745,dry.y));
+          sweatFilm=clamp(sweatFilm*(.79+.16*cap+.28*surface)+.29*film*knee,0.,1.);
+        }
         float fade=(1.-smoothstep(.0008,.0039,pixelSpan))*sweatFilm;
         if(fade>.001){
           // Sample a volume in rest space. A planar projection stretches
@@ -684,7 +788,11 @@ export function charMaterial(c, o = {}) {
           diffuseColor.rgb*=1.-.15*beadHeight;
         }
         diffuseColor.rgb*=1.-.185*sweatFilm;
-        mk.g=max(.365,mk.g-.296*sweatFilm);
+        // The sweat film already adds the large reflection. Keep
+        // the underlying skin rough between droplets, especially on
+        // the shoulder where both area lights can strike at once.
+        float polish=vHand.w>.5 ? .296 : .152+.019*beadHeight;
+        mk.g=max(.365,mk.g-polish*sweatFilm);
       }
       #else
       vec4 mk = texture2D(uMask, vMapUv); float fwR = max(fwidth(mk.r) * .75, .012), fwB = max(fwidth(mk.b) * .75, .012), clo = smoothstep(.5 - fwR, .5 + fwR, mk.r), pr = 1. - smoothstep(.5 - fwB, .5 + fwB, mk.b); if (vCl > .988) { diffuseColor.rgb = mix(vec3(max(.62, dot(diffuseColor.rgb, vec3(.33)))), diffuseColor.rgb, clo); clo = 1.; } else if (vCl > .4 && vCl < .512) clo = 0.; // 整片都是布料的地方不受貼圖接縫影響
@@ -744,8 +852,35 @@ export function charMaterial(c, o = {}) {
       if (vCl<.4 && (vCl>.12 || vJoin>0.)) {
         // Soft fill on the shadow side of the arm. Keep the direct
         // lighting and the Meshy face atlas independent of the fill.
-        float shade=1.-smoothstep(.09,.59,dot(reflectedLight.directDiffuse,vec3(.27,.57,.16)));
+        vec3 luma=vec3(.27,.57,.16);
+        float direct=dot(reflectedLight.directDiffuse,luma);
+        float shade=1.-smoothstep(.09,.59,direct);
         float fill=vCl>.12?1.:vJoin;
+        if(uInk<.5 && vCl>.12 && vHand.w<.5){
+          // Measure the incident light, so a darker skin tone under a
+          // spotlight does not get the same fill as the underside of an arm.
+          float body=(1.-vJoin)*(1.-smoothstep(.04,.5,vHand.w));
+          float key=direct/max(.045,dot(diffuseColor.rgb,luma));
+          shade=mix(shade,1.-smoothstep(.14,.86,key),body);
+          float edge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
+          float up=(vec4(normal,0.)*viewMatrix).y;
+          // Skin scatters more red than blue into the terminator.
+          // Keep a blue-white specular response on actual sweat beads.
+          float transition=4.*shade*(1.-shade);
+          reflectedLight.indirectDiffuse*=1.-body*(.121+.286*vArm+.076*max(0.,-up));
+          // The same broad lamp also lights the top of a shoulder.
+          // Roll off its peak before the wet glints are added, using
+          // incident radiance so darker players keep the same falloff.
+          float highlight=smoothstep(.72,2.16,key);
+          reflectedLight.directDiffuse*=1.-.31*body*highlight;
+          reflectedLight.directSpecular*=1.-body*(.31+.11*vAw);
+          reflectedLight.indirectSpecular*=1.-body*(.37+.10*vAw);
+          // A warm light falloff across the terminator softens hard
+          // changes of normal without lifting the occluded side to grey.
+          reflectedLight.indirectDiffuse+=body*diffuseColor.rgb*transition*vec3(.138,.042,.012);
+          reflectedLight.indirectDiffuse+=body*diffuseColor.rgb*shade*
+            (vec3(.106,.055,.035)*edge*edge+vec3(.072,.035,.019)*max(0.,-up));
+        }
         reflectedLight.indirectDiffuse += fill*diffuseColor.rgb *
           (vArm*vec3(.039,.031,.028)+shade*vec3(.031,.019,.015));
         reflectedLight.directSpecular*=1.-.37*fill;
@@ -761,7 +896,7 @@ export function charMaterial(c, o = {}) {
         vec3 wn=(vec4(normal,0.)*viewMatrix).xyz;
         float facing=max(0.,dot(normal,geometryViewDir));
         float gloss=(1.-smoothstep(.04,.5,facing))*smoothstep(.06,.78,dot(wn,vec3(-.36,.52,-.77)));
-        reflectedLight.indirectSpecular+=vec3(.061,.078,.103)*gloss;
+        reflectedLight.indirectSpecular+=vec3(.055,.066,.082)*gloss*(1.-.25*max(0.,-vBend));
         reflectedLight.indirectDiffuse*=1.-.115*smoothstep(.0001,.0042,-relief);
         reflectedLight.indirectDiffuse*=occlusion;
         reflectedLight.indirectSpecular*=occlusion;
@@ -790,22 +925,65 @@ export function charMaterial(c, o = {}) {
           grain=detail*(fract((h.x+h.y)*h.z)-.5);
         }
         float flash=topLight*topLight;
-        vec2 q=vec2(vBP.x+.63*vBP.z,vBP.y-.42*vBP.z);
-        float contour=sin(115.*q.x+86.*q.y)*sin(151.*q.y-53.*q.x);
-        float breakup=1.+detail*(.187*contour+.125*sin(502.*q.y+2.*contour+q.x*182.));
+        float breakup=1.;
+        if(detail>.001){
+          vec2 q=vec2(vBP.x+.63*vBP.z,vBP.y-.42*vBP.z);
+          float contour=sin(115.*q.x+86.*q.y)*sin(151.*q.y-53.*q.x);
+          breakup+=detail*(.187*contour+.125*sin(502.*q.y+2.*contour+q.x*182.));
+        }
         float wrap=smoothstep(.12,.93,-ray.z)*smoothstep(.09,.71,ray.y);
         float filmLight=(.04*fill+.082*wrap+.115*topLight+.208*flash*flash)*breakup;
         if(vCl<.12){
           float sideLight=smoothstep(.91,.998,dot(ray,vec3(.734,.47,.487)));
-          filmLight+=.116*sideLight*breakup;
+          // Keep the glints on the illuminated planes. A uniform
+          // highlight would wash out the eyes and mouth at court scale.
+          filmLight+=(.138*sideLight+.026*fill+.045*topLight)*breakup;
+          // Keep distinct bright droplets without stacking two full
+          // reflections (material specular and the arena light bank).
+          filmLight*=(.78+.22*smoothstep(.06,.24,uBodyTint.g))*(1.+.33*surface);
+          filmLight/=1.+filmLight*(1.76-.88*smoothstep(.52,.9,uSweat));
         }
-        float glint=beadHeight*(.021+.158*fill+.57*flash);
+        // The broad sweat film and the stadium lamps can coincide.
+        // Compress the film alone and keep individual bead glints sharp.
+        if(vCl>.12 && vHand.w<.5){
+          // A broad additive lobe can bleach dark skin before any
+          // droplets are visible. Scale only that lobe, never the glints.
+          float tint=dot(uBodyTint,vec3(.27,.57,.16));
+          filmLight*=(.52+.48*smoothstep(.07,.235,tint))*(1.+.26*surface);
+          // An uninterrupted lamp reflection across the cylindrical arm
+          // reads as a stripe. Soften the broad film on the long bones,
+          // with a little more sheen over the loaded deltoid.
+          float arm=vAw*(.53-.14*vLift);
+          // A fine broken sheen instead of a continuous bright line.
+          // Filter the fine term with footprint just like the pigment.
+          filmLight/=1.+(4.35+5.1*arm)*filmLight;
+          filmLight*=1.-arm*(.22-.43*surface);
+          // A backlit rim on the shoulder stays readable when individual
+          // droplets fall below a pixel. Let the glancing light break up
+          // with the skin and retain a crisp specular core at the lamps.
+          float back=(1.-smoothstep(-.088,.038,vBP.z*(2.14/uJer.x)))*
+            (1.-smoothstep(-.16,.45,vBN.z));
+          filmLight+=back*(.072*wrap+.098*flash*flash)*(.9+.39*surface)*(1.-.36*arm);
+          // Preserve the rim, break up the reflection running down an
+          // arm. The same filtered pigment drives the specular response.
+          filmLight*=1.-vAw*(.084-.18*surface)*topLight;
+        }
+        float spec=vHand.w>.5 ? .021+.158*fill+.57*flash : .033+.183*fill+.62*flash;
+        float glint=beadHeight*spec+faceBead*(.105+.19*fill);
         reflectedLight.indirectSpecular+=vec3(1.,.975,.948)*
           (sweatFilm*filmLight+glint)*(1.+grain*.87);
       }
       #endif`).replace('#include <opaque_fragment>', `#include <opaque_fragment>
       if (uInk > .5) gl_FragColor.a = uInk < 1.5 || uInk > 2.5 ? mix(1., .8, clo) : .35;
-      ${fu ? 'if (uInk > 2.5 && fOn && clo < .1) gl_FragColor = portrait(gl_FragColor.rgb);' : ''}${SH.dbg ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);' : ''}`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1. - vFw);') + `
+      ${fu ? 'if (uInk > 2.5 && fOn && clo < .1) gl_FragColor = portrait(gl_FragColor.rgb);' : ''}${SH.dbg ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb * .35, vDbg, .85);' : ''}`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', `
+        #ifdef ATELIER
+          // The studio atlas contains nose and brow normals. Retain a
+          // portion while visible, without restoring a halo at the jaw.
+          mapN.xy *= normalScale*(1.-vFw*(1.-faceNormal));
+        #else
+          mapN.xy *= normalScale*(1.-vFw);
+        #endif
+      `) + `
       ${fu ? `#if defined(ATELIER) || defined(PRESENTER)
       vec2 poreSlope=vec2(dFdx(poreDepth),dFdy(poreDepth));
       #endif` : ''}
@@ -817,7 +995,7 @@ export function charMaterial(c, o = {}) {
       // Preserve the smoothed head normal under the droplet gradient.
       if(vCl>.12) normal=normalize(vNormal)*(vCl<.4?1.:faceDirection);
       else normal=normalize(mix(normal,normalize(vNormal),max(vJoin,1.-vSd)));
-      if(vCl>.12 || faceBead>.001) {
+      if(vCl>.12 || relief!=0.) {
         vec3 tx=cross(py,normal),ty=cross(normal,px);
         float area=dot(px,tx);
         vec3 slope=sign(area)*(tx*dh.x+ty*dh.y)/max(1.e-10,abs(area));
@@ -825,6 +1003,7 @@ export function charMaterial(c, o = {}) {
         float clothRelief=smoothstep(.6,.8,vCl);
         float limit=vCl<.12?.19:.32+.10*clothRelief;
         float bump=min(1.+.24*clothRelief,limit/max(.001,length(slope)));
+        ${fu ? 'if(vCl<.12)bump*=1.-max(fEye,fLid);' : ''}
         normal=normalize(normal-slope*vis*bump);
       }
       #else

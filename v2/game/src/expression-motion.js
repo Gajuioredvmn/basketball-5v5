@@ -20,7 +20,11 @@ export const POSE_COUNT=clips.length*accents.length*signs.length**2;
 export function celebration(index){
   const id=((Math.trunc(index)%POSE_COUNT)+POSE_COUNT)%POSE_COUNT;
   const l=Math.floor(id/10)%10,r=id%10,style=Math.floor(id/100)%5;
-  return {id,clip:'ce'+clips[Math.floor(id/500)],style,l,r,
+  // A pointing hand with a compact counter-hand can make two
+  // distinct beats. A raised thumb can instead open out of a chest fist.
+  const point=l===1 && (r===0||r===4) ? 0 : r===1 && (l===0||l===4) ? 1 : -1;
+  const sweep=l===4 && (r===0||r===3||r===9) ? 0 : r===4 && (l===0||l===3||l===9) ? 1 : -1;
+  return {id,clip:'ce'+clips[Math.floor(id/500)],style,l,r,point,sweep,
     left:signs[l],right:signs[r],peak:accents[style][5]};
 }
 // Relatively prime stride walks the entire library before repeating.
@@ -34,10 +38,44 @@ export function nextCelebration(p,signature=false) {
 }
 export function signAt(pose,phase,h){
   const i=h?pose.r:pose.l, t=phase-pose.peak+(h?-.041:.041);
+  const u=phase-pose.peak;
+  if(pose.point===h && u>=-.22 && u<.29){
+    if(u<-.11)return 'pinch';
+    if(u>.064 && u<.159)return 'grip';
+    return 'point';
+  }
+  if(pose.sweep===h && u>=-.255 && u<-.064)return 'fist';
   if(t<-.24 || t>.40)return 'relax';
   if(t<-.12)return beats[i];
   if(t>.23)return i===0||i===7?'flick':'relax';
   return signs[i];
+}
+// Aim relative to the current shoulder line so the same gesture
+// travels with a running player. Never claim a catching or carrying arm.
+export function accentHands(a,o){
+  const v=o.variant,point=v.point>=0,h=point?v.point:v.sweep;
+  if(!(h>=0) || a.bl.on || a.reach[0] || a.reach[1] || a.rim || a.fix ||
+     a.passFinish || a.fold || a.seat || a.an.fall || a.an.pin || a.an.act && !a.an.act.amb)return;
+  const t=(o.f-o.c.s)/(o.c.l-1)-v.peak;
+  const w=o.w*smooth(-.28,-.10,t)*(1-smooth(point?.25:.13,point?.39:.33,t));
+  if(!(w>0))return;
+  const P=a.body.P,s=h?-1:1,k=a.k;
+  const dx=P[21]-P[33],dz=P[23]-P[35],r=Math.hypot(dx,dz);
+  if(r<.1)return;
+  const x=.5*(P[21]+P[33]),y=.5*(P[22]+P[34]),z=.5*(P[23]+P[35]);
+  const cs=dx/r,sn=-dz/r;
+  const beat=point ? smooth(-.126,.014,t)*(1-smooth(.036,.132,t))+
+    smooth(.136,.239,t)*(1-smooth(.26,.38,t)) : smooth(-.19,.075,t);
+  const side=s*(point?.14+.045*beat:-.065+.416*beat)*k;
+  const depth=point?.32*k+.48*(a.aA+a.aB)*beat:(.28+.039*Math.sin(beat*Math.PI))*k;
+  const lift=(point?.07-.13*beat:-.103+.112*beat)*k;
+  a.palmTo(h,x+cs*side+sn*depth,y+lift,z-sn*side+cs*depth,
+    -s*cs,-.16,s*sn,w,.76);
+  if(point){
+    const near=-s*.107*k,d=.238*k;
+    a.palmTo(1-h,x+cs*near+sn*d,y-k*(.112-.045*beat),z-sn*near+cs*d,
+      s*cs,.08,-s*sn,w,.60);
+  }
 }
 const tmp=new Float32Array(4);
 function bend(L,b,x,y,z){
@@ -187,6 +225,11 @@ export function articulate(anim,dt){
     const f=(o.f-o.c.s)/(o.c.l-1);
     const pulse=d=>smooth(peak-.29,peak,f-d)*(1-smooth(peak+.055,peak+.35,f-d));
     const accent=o.w*(pulse(-.047)-.24*pulse(.18));
+    if(v.sweep>=0){
+      const turn=(v.sweep?-1:1)*o.w*(pulse(.05)-.28*pulse(-.15));
+      bend(L,3,-.04*turn*turn,.115*turn,0);
+      bend(L,4,.016*turn*turn,.18*turn,0);
+    }
     for(let j=1;j<=3;j++)bend(L,j,pitch*accent/3,yaw*accent/3,roll*accent/3);
     bend(L,4,-pitch*accent*.36,-yaw*accent*.39,roll*accent*.25);
     for(let h=0;h<2;h++){
@@ -287,6 +330,44 @@ export function shapeHand(actor,h,dt){
     const outer=smooth(.38,1,Math.sin(t*2.11+seed));
     pose[6]+=.061*outer;pose[7]+=.137*outer;
     pose[10]+=.079*outer;pose[11]+=.174*outer;
+    // The thumb can oppose while the index stays extended. Pick up
+    // the previous wrist load, then let the outer pair settle first.
+    const carry=actor.palmCarry?.[h];
+    if(carry?.[6] && !actor.bl.on && !actor.reach[h] && !actor.receiveT && !actor.fr_ &&
+       !actor.fold && !actor.seat && !actor.rim && !actor.fix &&
+       !actor.passFinish && !an.act && !an.ov?.gs && !explicit && !released && actor.looseArm!==h){
+      const fold=Math.tanh(3.6*carry[4]),edge=Math.tanh(5*carry[5]);
+      pose[1]+=.18*edge;
+      pose[3]+=.10*edge;
+      pose[6]-=.092*fold;
+      pose[7]-=.155*fold;
+      pose[10]-=.115*fold;
+      pose[11]-=.18*fold;
+      pose[12]+=.016*fold;
+      // On a straight run the leading elbow brings a loosely cupped hand
+      // up with it. Relax on the way back, letting the wrist load and the
+      // existing per-joint lag carry the fingers through each reversal.
+      if(speed>.55 && (actor.mode==='ready' || actor.mode==='free') &&
+         !an.reaction?.stance?.active && !(actor.scoreAge!=null && actor.scoreAge<3)){
+        const {vx,vz}=an.sim, yaw=an.root.yaw;
+        const forward=vx*Math.sin(yaw)+vz*Math.cos(yaw);
+        const run=smooth(2.75,4.9,forward);
+        // The midpoint of the elbow swing lies behind the shoulder
+        // (~13 cm at 5.8 m/s), even when moving straight ahead.
+        const swing=Math.tanh(.76+((P[e]-P[e-3])*vx+(P[e+2]-P[e-1])*vz)/actor.k);
+        const close=.56+.13*swing-.085*fold+.035*pulse;
+        for(let i=0;i<4;i++){
+          const curl=close+.068*i-.019*i*fold;
+          pose[4+i]+=run*(curl-pose[4+i]);
+          pose[8+i]+=run*(.125+1.21*curl-pose[8+i]);
+        }
+        pose[0]+=run*(.41*close-pose[0]);
+        pose[1]+=run*(-.13+.09*edge-pose[1]);
+        pose[2]+=run*(.15+.1*close-pose[2]);
+        pose[3]+=run*(.56*close+.06*edge-pose[3]);
+        pose[12]+=run*(.031-.019*close-pose[12]);
+      }
+    }
     const r=an.reaction,a=r?.stance;
     if(a?.active && !actor.bl.on && !actor.reach[h] && !actor.receiveT &&
       !actor.fold && actor.looseArm!==h && !explicit && !released){
@@ -349,6 +430,18 @@ export function shapeHand(actor,h,dt){
       pose[2]+=.12*gather;
       pose[3]+=.19*gather;
     }else pose[12]+=.012*Math.sin(t*3.3+seed);
+  }
+  // A box-out uses the body to hold space. Only open into a catch
+  // as the ball comes down, before the actual grab owns the fingers.
+  const board=an.reaction?.board;
+  if(board?.weight && actor.reach?.[h]===board.targets[h] && !actor.bl.on &&
+     !an.act && !explicit && !gesture && !released && !grip){
+    const cup=board.targets[h].cup,w=smooth(.03,.55,actor.rw[h]);
+    const loose=fittedPoses.relax,catching=fittedPoses.ball;
+    for(let i=0;i<13;i++){
+      const goal=loose[i]+cup*(catching[i]-loose[i]);
+      pose[i]+=w*(goal-pose[i]);
+    }
   }
   const scale=.92+.12*Math.sin(seed);
   const cue=timed && state.age<.27*scale;

@@ -430,7 +430,7 @@ function subtitle(v, t, sec) { const el = $('sub'), c = CREW[v]; el.textContent 
 function hush(v, t = 0.07) { const s = SP[v]; if (s && s.h && s.end > CA.t) voice.stop(s.h, t); SP[v] = null; }
 // 被打斷時自然收口：在接下來 hi 秒內找說話的停頓（音量最小的地方）收住；duck＝先壓低到幾成（別人疊上來講）。回傳還要幾秒才安靜
 function soften(v, hi = 0.9, duck = 0.5) {
-  const s = speaking(v); if (!s) { SP[v] = null; return 0; } if (s.ks) { s.end = Math.min(s.end, s.c0 + s.D[s.i]); s.nx = 1e9; s.ks = s.ks.slice(0, s.i + 1); } const left = s.end - CA.t; if (left < 0.22) return left; const E = s.h && s.h.env, i0 = Math.round((CA.t - (s.c0 ?? s.t0)) * 40); let cut = Math.min(left, hi * 0.6), b = 1e9;
+  const s = speaking(v); if (!s) { SP[v] = null; return 0; } if (s.ks) { let i = 0; while (i + 1 < s.ks.length && s.t0 + s.B[i + 1] <= CA.t) i++; s.end = Math.min(s.end, s.t0 + s.B[i] + s.D[i]); } const left = s.end - CA.t; if (left < 0.22) return left; const E = s.h && s.h.env, i0 = Math.round((CA.t - s.t0) * 40); let cut = Math.min(left, hi * 0.6), b = 1e9;
   if (E) { const n = Math.min(Math.round(hi * 40), E.length - i0 - 1); for (let i = 3; i <= n; i++) { const e = ((E[i0 + i - 1] || 0) + 2 * (E[i0 + i] || 0) + (E[i0 + i + 1] || 0)) / 4, c = e + i / n * 0.12; if (c < b) { b = c; cut = i / 40; } if (e < 0.05) break; } }
   if (s.h) voice.fade(s.h, duck, cut); s.end = CA.t + cut; s.off = true; if (window.__cast) window.__cast.push([CA.t, v, '~~', cut, '（收口）']); return cut;
 }
@@ -440,7 +440,6 @@ function lull() {
   const ph = S.phase; if (ph !== 'live') return ph === 'dead' ? (S.next && S.next.live ? 5 : 8) : ph === 'ft' ? 3.6 : ph === 'inbound' ? 5.5 : 30; if (!['held', 'pass'].includes(ball.state)) return 0; const h = ball.holder, o = h || (ball.pass && ball.pass.to); if (!o) return 0; const d = distB(o), bx = basketX(o.team), tv = o.vel.x * Math.sign(bx - o.pos.x);
   if (!S.fc) return tv > 5 && opp(o).filter(q => Math.abs(q.pos.x - bx) < Math.abs(o.pos.x - bx)).length < 3 ? 0.8 : 6; if (S.shotClock < 7) return 0.5; if (o.post || (h && h.drib && speedOf(h) > 2.8 && d < 8)) return 0.3; return clamp((S.shotClock - 8) * 0.42, 0.8, 5.5) * (d < 4.5 ? 0.4 : 1);
 }
-const playClip = (v, k, g = 1) => { const c = voFind(v, k); return c && SET.voice && !muted && (!MANUAL || params.has('vo')) ? voice.play(v + k, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]), g, CREW[v][2]) : null; };
 function utter(v, key, o = {}) { if (typeof lvUse === 'function') lvUse(key); linkEvent('say', [v, key, o.txt || null]);
   const c = voFind(v, key), txt = o.txt || vtx(v, key), dur = clipDur(v, key); hush(v, 0.05); let h = null; if (c && SET.voice && !muted && (!MANUAL || params.has('vo'))) h = voice.play(v + key, () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]), o.gain || 1, CREW[v][2]);
   SP[v] = { key, h, t0: CA.t, end: CA.t + dur, dur }; if (!CA.duck) { CA.duck = 1; voice.duck(true); } if (o.sub !== false) { subtitle(v, txt, dur + 0.5); (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} [${v}] ${txt}`); } if (window.__cast) window.__cast.push([CA.t, v, key, dur, txt || '♪' + key]); return dur;
@@ -491,7 +490,6 @@ function talkTick() {
   if (LAUGH.test(VTXT[k])) { if (o.length && Math.random() < 0.7) later(rand(0.12, 0.35), () => backch(pick(o), true)); } else if (dur > 2 && o.length && Math.random() < 0.36) later(dur * rand(0.55, 0.86), () => backch(pick(o), false));
 }
 function castTick(dt) {
-  if (!S.paused) seqTick();
   if (S.paused) { if (CA.cur || TK.d || anyone()) { for (const v in SP) hush(v); CA.cur = null; CA.q.length = CA.fx.length = 0; TK.d = null; } return; }
   CA.t += S.slowmo > 0 && !MANUAL ? dt / 0.4 : dt;   // 慢動作時語音照正常速度播
   for (let i = CA.fx.length - 1; i >= 0; i--) if (CA.t >= CA.fx[i][0]) CA.fx.splice(i, 1)[0][1]();
@@ -555,13 +553,14 @@ function live(alts, o = {}) {
   if ($('title').classList.contains('show') || o.pr != null && Math.random() > o.pr) return null; if (o.cd) { const c = 'cd' + o.cdk; if ((CA.cd[c] || 0) > CA.t) return null; CA.cd[c] = CA.t + o.cd; }
   const L = { list: [o.id || 'live'], alts, o, t0: CA.t, pri: o.pri || 1, ttl: o.ttl ?? 0.4 }; CA.q.push(L); return L;
 }
-// 連著播好幾段：前一段快結束就接下一段
+// 連著播好幾段：由聲音卡的時鐘排好（voice.chain），前後重疊一點點，聽起來是一句話
+const seqClips = (v, ks, D_, g) => { if (!SET.voice || muted || MANUAL && !params.has('vo')) return null; const L = ks.map((k, i) => { const c = voFind(v, k); return c && { id: v + k, dur: D_[i], bytes: () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]) }; }); return L.every(x => x) ? voice.chain(L, g, CREW[v][2], 0.05) : null; };
 function utterSeq(v, ks, o = {}) {
-  linkEvent('seq', [v, ks.join('+')]); const D_ = ks.map(k => clipDur(v, k)), J = 0.05, dur = D_.reduce((a, b) => a + b, 0) - J * (ks.length - 1), txt = ks.map((k, i) => (/^n:/.test(k) && !ks[i + 1] ? (VTXT[k] || '').replace('，', '。') : /^d:/.test(ks[i + 1] || '') ? (VTXT[k] || '').replace(/。$/, '，') : VTXT[k] || '') + (k.startsWith('d:') && ks[i + 1] && /^(up|q(even|now))/.test(ks[i + 1]) ? '，' : k.startsWith('d:') && !ks[i + 1] ? '。' : '')).join(''); hush(v, 0.05);
-  const s = SP[v] = { key: ks[0], ks, D: D_, i: 0, t0: CA.t, c0: CA.t, end: CA.t + dur, dur, nx: ks.length > 1 ? CA.t + D_[0] - J : 1e9, gain: o.gain || 1 }; s.h = playClip(v, ks[0], s.gain); if (!CA.duck) { CA.duck = 1; voice.duck(true); }
+  linkEvent('seq', [v, ks.join('+')]); const D_ = ks.map(k => clipDur(v, k)), J = 0.05, B = []; let t = 0; for (const d of D_) { B.push(t); t += d - J; } const dur = t + J; hush(v, 0.05);
+  const txt = ks.map((k, i) => (/^n:/.test(k) && !ks[i + 1] ? (VTXT[k] || '').replace('，', '。') : /^d:/.test(ks[i + 1] || '') ? (VTXT[k] || '').replace(/。$/, '，') : VTXT[k] || '') + (k.startsWith('d:') && ks[i + 1] && /^(up|q(even|now))/.test(ks[i + 1]) ? '，' : k.startsWith('d:') && !ks[i + 1] ? '。' : '')).join('');
+  SP[v] = { key: ks[0], ks, D: D_, B, txt, t0: CA.t, end: CA.t + dur, dur, h: seqClips(v, ks, D_, o.gain || 1) }; if (!CA.duck) { CA.duck = 1; voice.duck(true); }
   if (o.sub !== false) { subtitle(v, txt, dur + 0.5); (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} [${v}] ${txt}`); } if (window.__cast) window.__cast.push([CA.t, v, ks.join('+'), dur, txt, o.why || '']); return dur;
 }
-function seqTick() { for (const v in SP) { const s = SP[v]; if (!s || !s.ks || CA.t < s.nx || CA.t > s.end) continue; const k = s.ks[++s.i]; if (!k) { s.nx = 1e9; continue; } s.key = k; s.c0 = CA.t; s.h = playClip(v, k, s.gain); s.nx = s.i + 1 < s.ks.length ? CA.t + s.D[s.i] - 0.05 : 1e9; } }
 
 // ---------- 事實 ----------
 const rimRel = (p, q) => { const bx = basketX(p.team), d = distB(p) || 1, ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z; return [dx * ux + dz * uz, dx * uz - dz * ux, hyp(dx, dz)]; };   // 在我和籃框這條線上：前後、左右、距離
@@ -1408,7 +1407,7 @@ function sendStroke(p,stroke){
   throwPass(p);
   const v=ball.vel;
   stroke.angle=Math.atan2(v.x,v.z);
-  stroke.release(p.A);
+  stroke.release(p.A,v);
   p.A.path=null;
 }
 function throwPass(p) {
@@ -1879,7 +1878,29 @@ function updateFT(dt) {
 // 罰球習慣：[拍球幾秒, 小動作（frA 深呼吸、frB 拋一下、frC 比劃、frD 左右轉）, 停多久]
 const FTR = { 3: [1.0, 'frB', 0.2], 11: [1.6, 'frA', 0.25], 7: [0.6, 'frC', 0.3], 23: [0, 'frA', 0.2], 34: [1.0, null, 0.6], 0: [0.6, 'frB', 0.15], 8: [1.6, null, 0.35], 15: [1.0, 'frD', 0.25], 20: [0, 'frC', 0.3], 42: [2.1, 'frA', 0.2], 101: [0.6, 'frD', 0.15], 105: [1.6, 'frC', 0.25], 109: [1.0, 'frB', 0.3], 121: [0, 'frB', 0.4], 133: [1.6, 'frA', 0.35], 102: [2.1, 'frD', 0.15], 110: [1.0, 'frA', 0.2], 114: [0.6, 'frB', 0.3], 125: [1.6, 'frD', 0.3], 150: [0, 'frA', 0.6] };
 const FTS = [['ss1', -15, 8], ['ss2', -21, 8], ['ss3', -27, 16], ['ss4', -27, 8]];
-function ftShoot(sh) { if (sh.A.bl.fly) return; if (sh.A.an.ov) sh.A.an.ov = null; if (sh.drib) pickUp(sh); const own = sig(sh, 'h'), J = own && jsOf(own), [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4], mir = !!(own && sh.lefty), yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R; sh.shotKind = 'ft'; sh.released = false; const A = act(sh, 'ftshoot', clip, { freeThrow:true, mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1, on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); }, end: () => { sh.sh = null; } }); { const rT = secTo(A, 'rel'); sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 }; } if (isUser(sh)) setZone(sh.sh); }
+function ftShoot(sh) {
+  if (sh.A.bl.fly) return;
+  if (sh.drib) pickUp(sh);
+  const own = sig(sh, 'h'), J = own && jsOf(own);
+  const [clip, az, from] = own ? [own, J.az, J.from[0]] : FTS[sh.num % 4];
+  const mir = !!sh.lefty, yaw = dirTo(sh, basketX(sh.team), 0) - az * (mir ? -1 : 1) * D2R;
+  sh.shotKind = 'ft';
+  sh.released = false;
+  // act() absorbs the current ritual into the incoming pose. Clearing
+  // the overlay first would snap the arms back to the plain hold.
+  const A = act(sh, 'ftshoot', clip, {
+    freeThrow: true, gripYaw: az * (mir ? -1 : 1) * D2R, mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1,
+    on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); },
+    end: () => { sh.sh = null; }
+  });
+  // Both forefeet stay planted in the recorded shots. The generic
+  // jump markers would add a second rise and a landing impact. Keep
+  // the original knee drive, heel lift, release and meter clock.
+  A.ev = { load: A.ev.load, rel: A.ev.rel };
+  const rT = secTo(A, 'rel');
+  sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 };
+  if (isUser(sh)) setZone(sh.sh);
+}
 function releaseFT(sh) {
   const ft = S.ft; sh.released = true; followThrough(sh); if (!ft) return; let prob = 0.77 * sh.ft * (0.92 + 0.08 * sh.sta); const q = sh.sh;
   const mark=isUser(sh) && q?releaseReading(q):null;
@@ -2056,7 +2077,18 @@ function shootFlight(from,s,kind,make,mark,reverse=false){
 // 出手後手舉著看球：手臂照片段裡「舉著、慢慢放鬆一點」的那一段播（不是完全定格），球碰到籃框或時間到就放下
 function followThrough(p) { const A = p.A.an.act; if (!A || A.ev.rel == null) return; const f = A.ev.rel - A.c.s + 4, j = A.c.j, max = Math.min(j?.fh||1.25, .56+.095*Math.sin(p.A.an.handSeed||0)), to = Math.max(f + 2.4, Math.min(j && j.ft != null ? j.ft : f + 2.4, A.c.e - A.c.s - 2)); p.follow = { clip: A.name, mir: A.mir, at: A.ev.rel + 4, f, to, rate: clamp((to - f) / (30 * max), 0.05, 0.6), t: 0, O: null, max }; }
 function updateFollow(p, dt) {
-  const F = p.follow, an = p.A.an; if (!F.O) { if (an.act && an.f < F.at) return; if (an.ov || (p.action && !['shoot', 'ftshoot'].includes(p.action))) { p.follow = null; return; } F.O = an.overlay(F.clip, { from: F.f, to: F.to, rate: F.rate, mir: F.mir, arms: true, inT: 0.1, outT: 0.23 }); return; }
+  const F = p.follow, an = p.A.an;
+  if (!F.O) {
+    if (an.act && an.f < F.at) return;
+    if (an.ov || (p.action && !['shoot', 'ftshoot'].includes(p.action))) { p.follow = null; return; }
+    // Only the shooting arm holds its finish at the line. The guide
+    // arm falls away on the original clip's clock from shoulder to hand.
+    const skip = an.act?.freeThrow ? (F.mir
+      ? [BN.RShoulder, BN.RArm, BN.RForeArm, BN.RHand]
+      : [BN.LShoulder, BN.LArm, BN.LForeArm, BN.LHand]) : undefined;
+    F.O = an.overlay(F.clip, { from: F.f, to: F.to, rate: F.rate, mir: F.mir, arms: true, skip, inT: 0.1, outT: 0.23 });
+    return;
+  }
   F.t += dt; if (an.ov !== F.O) { p.follow = null; return; } if ((ball.state !== 'shot' && F.t > Math.min(0.3, F.max)) || (ball.missed && F.t > 0.45) || F.t > F.max || speedOf(p) > 1.4 || hyp(an.goal.vx, an.goal.vz) > 1.8 || (p.action && !['shoot', 'ftshoot'].includes(p.action))) { F.O.out = true; p.follow = null; }   // 一開始跑（搶籃板、回防）手就放下，不會舉著手邊走
 }
 function releaseShot(p) {
@@ -5673,7 +5705,7 @@ function faceStaff(p, dt) {
 // 主播：講話時嘴型對著台詞，表情看內容；聽別人講時會笑、點頭、思考
 const TALKFACE = t => LAUGH.test(t) ? pick(['laugh', 'joy']) : /？/.test(t) ? pick(['huh', 'awe', 'think', 'soft']) : /漂亮|太強|厲害|精彩|好球|帥/.test(t) ? pick(['joy', 'wow', 'grin']) : /可惜|糟|麻煩|失誤|受傷|不妙/.test(t) ? pick(['worry', 'oops', 'disbelief', 'press']) : /！/.test(t) ? pick(['joy', 'awe', 'shout', 'grin']) : pick(['soft', 'smile', 'stern', 'think', 'calm', 'nod']);
 function faceCaster(p, dt) {
-  const F = p.face, s = speaking(p.v); if (s) { const t = vtx(p.v, s.key) || (s.key.startsWith('Tb') ? (TD.B[p.v] || [])[+s.key.slice(3)] : '') || ''; if (s !== p.fsaid) { p.fsaid = s; p.lip = mouthOf(t); const y = s.key.startsWith('Ty'); F.ev = null; const lf = !y && LAUGH.test(t); emo(p, y ? pick(['wow', 'scream', 'shock', 'joy', 'laugh']) : lf ? 'laugh' : TALKFACE(t), lf ? Math.min(1.5, s.dur) : Math.max(0.7, s.dur), y ? 3 : 2); F.base = lf ? 'smile' : pick(['soft', 'calm', 'smile']); F.amt = 1; p.fmT = s.dur; } const E = s.h && s.h.env, tt = CA.t - s.t0 + 0.04, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round(tt * 40)))] : 0.45 + 0.4 * Math.sin(tt * 9); F.talk = { s: p.lip, t: tt, d: s.dur, a: clamp((q - 0.06) * 1.7, 0, 1) }; return; }
+  const F = p.face, s = speaking(p.v); if (s) { const t = s.txt || vtx(p.v, s.key) || (s.key.startsWith('Tb') ? (TD.B[p.v] || [])[+s.key.slice(3)] : '') || ''; if (s !== p.fsaid) { p.fsaid = s; p.lip = mouthOf(t); const y = s.key.startsWith('Ty'); F.ev = null; const lf = !y && LAUGH.test(t); emo(p, y ? pick(['wow', 'scream', 'shock', 'joy', 'laugh']) : lf ? 'laugh' : TALKFACE(t), lf ? Math.min(1.5, s.dur) : Math.max(0.7, s.dur), y ? 3 : 2); F.base = lf ? 'smile' : pick(['soft', 'calm', 'smile']); F.amt = 1; p.fmT = s.dur; } const E = s.h && s.h.env, tt = CA.t - s.t0 + 0.04, q = E ? E[Math.min(E.length - 1, Math.max(0, Math.round(tt * 40)))] : 0.45 + 0.4 * Math.sin(tt * 9); F.talk = { s: p.lip, t: tt, d: s.dur, a: clamp((q - 0.06) * 1.7, 0, 1) }; return; }
   F.talk = null; if (p.fmT > 0) return; p.fmT = rand(1.4, 3.4); const o = crew.find(q => q !== p && speaking(q.v)); F.base = o ? pick(['soft', 'nod', 'smile', 'think', 'awe', 'smirk', 'content', 'hmm', 'doubt', 'giggle', 'ooh', 'browUp', 'sideEye']) : S.phase === 'live' && ball.state === 'shot' ? pick(['awe', 'aim']) : pick(['soft', 'calm', 'focus', 'smile', 'think']); F.amt = rand(0.8, 1);
 }
 // Substitutions change onCourt, never membership. Staff slots are
@@ -5800,7 +5832,7 @@ function finishReplay() { const R = S.replay; S.replay = null; ball.pos.copy(R.s
 function skipCinematic() { if (S.phase === 'replay') finishReplay(); else if (S.phase === 'intro') S.introT = 99; }
 
 // ================= 賽前介紹 =================
-const IN = { t0: 2.98, per: .96 }, introWho = k => k < 5 ? teams[0][4 - k] : teams[1][k - 5];
+const IN = { t0: 2.98, per: .9 }, introWho = k => k < 5 ? teams[0][4 - k] : teams[1][k - 5];
 function startIntro() {
   leaveShowcase();
   S.phase = 'intro'; S.introT = S.boothElapsed = 0; S.introCard = S.introB = false; S.introH = 0; ball.pos.set(0, -5, 0);
@@ -5836,7 +5868,7 @@ function updateIntro(dt) {
   if(S.introB && (!chat || (S.boothElapsed+=dt)>2.1 || S.introT>=90)){
     S.introB=false;
     if(S.introT<90)S.introT=IN.t0;
-  } if (!S.introB && !(S.introT >= IN.t0 && S.introT < IN.t0 + 0.12 && speaking('A') && (S.introH += dt) < 3.4)) S.introT += dt;   // 主播把話講完，才一個一個唱名
+  } if (!S.introB && !(S.introT >= IN.t0 && S.introT < IN.t0 + 0.12 && speaking('A') && (S.introH += dt) < 2.6)) S.introT += dt;   // 主播把話講完，才一個一個唱名
   // 主播開場白配空拍 → 切到轉播台聊天 → 最後一句回到場上介紹先發
   // 先發介紹：鏡頭從左到右一個一個帶過去，帶到誰就換誰的名字，那個人也會換上自己的招牌表情
   const k = S.introB || S.introT < IN.t0 ? -1 : Math.floor((S.introT - IN.t0) / IN.per + 0.12); if (k !== S.introCard && k >= 0 && k < 10) { S.introCard = k; const p = introWho(k); live([['nm']], { p, pri: 6.5, ttl: 0.3, must: true, gap: 0 }); $('introCard').innerHTML = `<div class="lu one c${p.team}" key="${k}"><b>${p.num}</b><p><span>${p.name}</span><small>${TEAM_INFO[p.team].name}　${POS_NAMES[p.role]}　${p.hcm} cm　${p.arch}</small></p></div>`; $('intro').classList.add('show'); if (p.fc) emo(p, p.fc[1], IN.per + 0.9, 4); } if (S.introT > IN.t0 + IN.per * 10 + 0.35) { S.introB = false; $('intro').classList.remove('show'); unpose(); startTipoff(); CAM.cut = true; } }
@@ -7388,5 +7420,5 @@ async function boot() {
     let qi = 0; const bring = async () => { while (qi < rest.length) { const n = rest[qi++]; try { CH[n] = await loadChar('', n, get); for (const t of [0, 1]) for (const p of roster[t]) if (p.model === n) { attach(p); if (!p.onCourt) p.chair = -1; } for (const s of staff) if (s.model === n) attachStaff(s); if (S.colors[0] !== 0 || S.colors[1] !== 1) applyTeamColors(); } catch (e) { console.warn(e); } if (!params.has('fast')) await new Promise(r => setTimeout(r, 30)); } }; await Promise.all([bring(), bring()]); ALLIN = true; window.__loaded = true;
   } catch (e) { console.error(e); $('ldtxt').textContent = '載入失敗，請檢查網路後重新整理（' + (e.message || e) + '）'; }
 }
-window.__g = { booth, LV, PB, factsOf, regionOf, VTXT, VVAR, SP, SCW, scoutReset, scoutRead, scMem, lateGame, foulNow, rimWall, sfx, linkPose, LINK, linkHost, linkGuest, linkEnd, linkGuestStep, linkHostFrame, addSeat, dropSeat, bcTransport, advance,  resetPossession, BOOK, cutStep, humans, asSeat, ctrl2: () => ctrl, responseCards, performResponse, rally, portraitSight, Net, ftShoot, biteCheck, fallDown, updateFallen, setCtrl: p => { ctrl = p; }, oopSpot, deadBall, outOfBounds, HX, HZ, pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() { return INKER; }, cineFrame(dt = 1 / 60) { realDt = dt; let d = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= d; d *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - d * 1.5); if (d > 0 && !LINK.guest) update(d); render(d); return [CIN.st, d]; }, stageStep, BLQ, BLG, blPair, blDo, bodyLang, langEvent, stepActor, gesture, playFull, CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE, ballMesh, spinBall, bounceKey, replayPoint, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() { return stage; }, get extras() { return extras; }, get db() { return db; }, get sets() { return sets; }, get players() { return players; }, get teams() { return teams; }, get ctrl() { return ctrl; }, set ctrl(p) { ctrl = p; }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, guardOf, basketX, aiTarget, exitSolo, swapTo, /* 測試用：window.SUB＝每 1/60 秒拆成幾格來算（2＝120 Hz、3＝180 Hz 的手機；'j'＝每格長短不一），用來檢查動作在高更新率螢幕上有沒有壞 */ tick(n, dt = 1 / 60) { const m = window.SUB; for (let i = 0; i < n; i++) { if (m === 'j') { const a = dt * (0.3 + 0.4 * Math.random()); update(a); update(dt - a); } else if (m > 1) for (let k = 0; k < m; k++) update(dt / m); else update(dt); } }, step(n, dt = 1 / 60) { this.tick(n, dt); realDt = n * dt; render(dt); }, render(dt = 1 / 60) { render(dt); }, CLOTH, camStep(dt = 1 / 60) { realDt = dt; updateCamera(dt); camera.updateMatrixWorld(); }, drawBall(dt = 1 / 60) { ballShape(dt); ballMesh.position.copy(ball.pos); ballMatrix(); return ballMesh.matrix.elements; }, hud: updateHUD };
+window.__g = { booth, utterSeq, voiceIO: voice, LV, PB, factsOf, regionOf, VTXT, VVAR, SP, SCW, scoutReset, scoutRead, scMem, lateGame, foulNow, rimWall, sfx, linkPose, LINK, linkHost, linkGuest, linkEnd, linkGuestStep, linkHostFrame, addSeat, dropSeat, bcTransport, advance,  resetPossession, BOOK, cutStep, humans, asSeat, ctrl2: () => ctrl, responseCards, performResponse, rally, portraitSight, Net, ftShoot, biteCheck, fallDown, updateFallen, setCtrl: p => { ctrl = p; }, oopSpot, deadBall, outOfBounds, HX, HZ, pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() { return INKER; }, cineFrame(dt = 1 / 60) { realDt = dt; let d = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= d; d *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - d * 1.5); if (d > 0 && !LINK.guest) update(d); render(d); return [CIN.st, d]; }, stageStep, BLQ, BLG, blPair, blDo, bodyLang, langEvent, stepActor, gesture, playFull, CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE, ballMesh, spinBall, bounceKey, replayPoint, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() { return stage; }, get extras() { return extras; }, get db() { return db; }, get sets() { return sets; }, get players() { return players; }, get teams() { return teams; }, get ctrl() { return ctrl; }, set ctrl(p) { ctrl = p; }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, guardOf, basketX, aiTarget, exitSolo, swapTo, /* 測試用：window.SUB＝每 1/60 秒拆成幾格來算（2＝120 Hz、3＝180 Hz 的手機；'j'＝每格長短不一），用來檢查動作在高更新率螢幕上有沒有壞 */ tick(n, dt = 1 / 60) { const m = window.SUB; for (let i = 0; i < n; i++) { if (m === 'j') { const a = dt * (0.3 + 0.4 * Math.random()); update(a); update(dt - a); } else if (m > 1) for (let k = 0; k < m; k++) update(dt / m); else update(dt); } }, step(n, dt = 1 / 60) { this.tick(n, dt); realDt = n * dt; render(dt); }, render(dt = 1 / 60) { render(dt); }, CLOTH, camStep(dt = 1 / 60) { realDt = dt; updateCamera(dt); camera.updateMatrixWorld(); }, drawBall(dt = 1 / 60) { ballShape(dt); ballMesh.position.copy(ball.pos); ballMatrix(); return ballMesh.matrix.elements; }, hud: updateHUD };
 boot();

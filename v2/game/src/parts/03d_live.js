@@ -37,13 +37,14 @@ function live(alts, o = {}) {
   if ($('title').classList.contains('show') || o.pr != null && Math.random() > o.pr) return null; if (o.cd) { const c = 'cd' + o.cdk; if ((CA.cd[c] || 0) > CA.t) return null; CA.cd[c] = CA.t + o.cd; }
   const L = { list: [o.id || 'live'], alts, o, t0: CA.t, pri: o.pri || 1, ttl: o.ttl ?? 0.4 }; CA.q.push(L); return L;
 }
-// 連著播好幾段：前一段快結束就接下一段
+// 連著播好幾段：由聲音卡的時鐘排好（voice.chain），前後重疊一點點，聽起來是一句話
+const seqClips = (v, ks, D_, g) => { if (!SET.voice || muted || MANUAL && !params.has('vo')) return null; const L = ks.map((k, i) => { const c = voFind(v, k); return c && { id: v + k, dur: D_[i], bytes: () => c.P.b.slice(c.P.o + c.c[0], c.P.o + c.c[0] + c.c[1]) }; }); return L.every(x => x) ? voice.chain(L, g, CREW[v][2], 0.05) : null; };
 function utterSeq(v, ks, o = {}) {
-  linkEvent('seq', [v, ks.join('+')]); const D_ = ks.map(k => clipDur(v, k)), J = 0.05, dur = D_.reduce((a, b) => a + b, 0) - J * (ks.length - 1), txt = ks.map((k, i) => (/^n:/.test(k) && !ks[i + 1] ? (VTXT[k] || '').replace('，', '。') : /^d:/.test(ks[i + 1] || '') ? (VTXT[k] || '').replace(/。$/, '，') : VTXT[k] || '') + (k.startsWith('d:') && ks[i + 1] && /^(up|q(even|now))/.test(ks[i + 1]) ? '，' : k.startsWith('d:') && !ks[i + 1] ? '。' : '')).join(''); hush(v, 0.05);
-  const s = SP[v] = { key: ks[0], ks, D: D_, i: 0, t0: CA.t, c0: CA.t, end: CA.t + dur, dur, nx: ks.length > 1 ? CA.t + D_[0] - J : 1e9, gain: o.gain || 1 }; s.h = playClip(v, ks[0], s.gain); if (!CA.duck) { CA.duck = 1; voice.duck(true); }
+  linkEvent('seq', [v, ks.join('+')]); const D_ = ks.map(k => clipDur(v, k)), J = 0.05, B = []; let t = 0; for (const d of D_) { B.push(t); t += d - J; } const dur = t + J; hush(v, 0.05);
+  const txt = ks.map((k, i) => (/^n:/.test(k) && !ks[i + 1] ? (VTXT[k] || '').replace('，', '。') : /^d:/.test(ks[i + 1] || '') ? (VTXT[k] || '').replace(/。$/, '，') : VTXT[k] || '') + (k.startsWith('d:') && ks[i + 1] && /^(up|q(even|now))/.test(ks[i + 1]) ? '，' : k.startsWith('d:') && !ks[i + 1] ? '。' : '')).join('');
+  SP[v] = { key: ks[0], ks, D: D_, B, txt, t0: CA.t, end: CA.t + dur, dur, h: seqClips(v, ks, D_, o.gain || 1) }; if (!CA.duck) { CA.duck = 1; voice.duck(true); }
   if (o.sub !== false) { subtitle(v, txt, dur + 0.5); (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} [${v}] ${txt}`); } if (window.__cast) window.__cast.push([CA.t, v, ks.join('+'), dur, txt, o.why || '']); return dur;
 }
-function seqTick() { for (const v in SP) { const s = SP[v]; if (!s || !s.ks || CA.t < s.nx || CA.t > s.end) continue; const k = s.ks[++s.i]; if (!k) { s.nx = 1e9; continue; } s.key = k; s.c0 = CA.t; s.h = playClip(v, k, s.gain); s.nx = s.i + 1 < s.ks.length ? CA.t + s.D[s.i] - 0.05 : 1e9; } }
 
 // ---------- 事實 ----------
 const rimRel = (p, q) => { const bx = basketX(p.team), d = distB(p) || 1, ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z; return [dx * ux + dz * uz, dx * uz - dz * ux, hyp(dx, dz)]; };   // 在我和籃框這條線上：前後、左右、距離

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {POSE_COUNT,celebration,nextCelebration,signAt,articulate,shapeHand} from '../src/expression-motion.js';
+import {POSE_COUNT,celebration,nextCelebration,signAt,articulate,shapeHand,accentHands} from '../src/expression-motion.js';
 
 const m=readFileSync(new URL('../../assets/mo.bin',import.meta.url));
 const clips=new Map(JSON.parse(m.subarray(4,4+m.readUInt32LE(0))).clips.map(c=>[c.n,c]));
@@ -42,3 +42,35 @@ for(const name of ['p1','k1','q8','c2']){
 }
 assert.equal(hands.size,8);
 console.log(identities.size,'combinations, full cycle, idle hands OK');
+
+// Shoulder-relative gestures stay mirrored and release both hands when
+// catching interrupts the second beat, even with the overlay still playing.
+for(const hz of [30,60,120,144,240])for(const h of [0,1]){
+  for(const point of [true,false]){
+    const v=celebration(1100+(point?1:4)*(h?1:10)),o={variant:v,w:1,c:{s:0,l:61}};
+    const P=new Float32Array(42);
+    P.set([.2,1.5,0],21);P.set([-.2,1.5,0],33);
+    const poses=[],a={body:{P},an:{},bl:{},reach:[],k:1,aA:.32,aB:.31,
+      palmTo(side,x,y,z,nx,ny,nz,w){if(side===h)poses.push([x,y,z,w]);}};
+    for(let i=0;i<=2*hz;i++){
+      o.f=i*30/hz;
+      accentHands(a,o);
+    }
+    assert(poses.length>.8*hz && poses.every(p=>p.every(Number.isFinite)&&p[3]<=1));
+    if(point){
+      let peaks=0;
+      for(let i=1;i<poses.length;i++)if(poses[i-1][2]<.56 && poses[i][2]>=.56)peaks++;
+      assert.equal(peaks,2);
+      assert.equal(signAt(v,v.peak+.11,h),'grip');
+      assert.equal(signAt(v,v.peak+.24,h),'point');
+    }else{
+      assert.equal(signAt(v,v.peak-.17,h),'fist');
+      assert.equal(signAt(v,v.peak,h),'thumb');
+      assert((poses.at(-1)[0]-poses[0][0])*(h?-1:1)>.35);
+    }
+    const n=poses.length;
+    o.f=v.peak*60;a.bl.on=true;accentHands(a,o);
+    a.bl.on=false;a.reach[h^1]={};accentHands(a,o);
+    assert.equal(poses.length,n);
+  }
+}

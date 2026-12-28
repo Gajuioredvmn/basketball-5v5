@@ -102,7 +102,7 @@ function finishReplay() { const R = S.replay; S.replay = null; ball.pos.copy(R.s
 function skipCinematic() { if (S.phase === 'replay') finishReplay(); else if (S.phase === 'intro') S.introT = 99; }
 
 // ================= 賽前介紹 =================
-const IN = { t0: 2.98, per: .96 }, introWho = k => k < 5 ? teams[0][4 - k] : teams[1][k - 5];
+const IN = { t0: 2.98, per: .9 }, introWho = k => k < 5 ? teams[0][4 - k] : teams[1][k - 5];
 function startIntro() {
   leaveShowcase();
   S.phase = 'intro'; S.introT = S.boothElapsed = 0; S.introCard = S.introB = false; S.introH = 0; ball.pos.set(0, -5, 0);
@@ -138,7 +138,7 @@ function updateIntro(dt) {
   if(S.introB && (!chat || (S.boothElapsed+=dt)>2.1 || S.introT>=90)){
     S.introB=false;
     if(S.introT<90)S.introT=IN.t0;
-  } if (!S.introB && !(S.introT >= IN.t0 && S.introT < IN.t0 + 0.12 && speaking('A') && (S.introH += dt) < 3.4)) S.introT += dt;   // 主播把話講完，才一個一個唱名
+  } if (!S.introB && !(S.introT >= IN.t0 && S.introT < IN.t0 + 0.12 && speaking('A') && (S.introH += dt) < 2.6)) S.introT += dt;   // 主播把話講完，才一個一個唱名
   // 主播開場白配空拍 → 切到轉播台聊天 → 最後一句回到場上介紹先發
   // 先發介紹：鏡頭從左到右一個一個帶過去，帶到誰就換誰的名字，那個人也會換上自己的招牌表情
   const k = S.introB || S.introT < IN.t0 ? -1 : Math.floor((S.introT - IN.t0) / IN.per + 0.12); if (k !== S.introCard && k >= 0 && k < 10) { S.introCard = k; const p = introWho(k); live([['nm']], { p, pri: 6.5, ttl: 0.3, must: true, gap: 0 }); $('introCard').innerHTML = `<div class="lu one c${p.team}" key="${k}"><b>${p.num}</b><p><span>${p.name}</span><small>${TEAM_INFO[p.team].name}　${POS_NAMES[p.role]}　${p.hcm} cm　${p.arch}</small></p></div>`; $('intro').classList.add('show'); if (p.fc) emo(p, p.fc[1], IN.per + 0.9, 4); } if (S.introT > IN.t0 + IN.per * 10 + 0.35) { S.introB = false; $('intro').classList.remove('show'); unpose(); startTipoff(); CAM.cut = true; } }

@@ -66,6 +66,9 @@ export class Fabric {
     for(let n=0;n<N;n++){
       const i=n+first,x=p[3*i]/k,y=p[3*i+1]/k,z=p[3*i+2]/k;
       const top=this.j[i*4]<14 && sw[4*i+1]===0 && (y>1.22 || sw[i*4]>0);
+      // Store the signed long fold once, in the unused fourth sway byte.
+      // The pinned seams have zero height and neither face of a hem drifts.
+      sw[4*i+3]=128;
       const part=regions[n]=top?0:x>=0?1:2;
       const u=Math.abs(x);
       if(top && y>1.38){
@@ -112,6 +115,7 @@ export class Fabric {
         const phi=Math.atan2(dx,dz), len=Math.hypot(dx,dz)||1;
         const fold=top?Math.sin(8*phi+3.6*y)+.53*Math.sin(13*phi-6*y):
           Math.sin(6*phi-3*y)+.43*Math.sin(9*phi+5.4*y);
+        sw[4*i+3]=128+Math.round(80*f*fold);
         const width=k*f*((top ? .0038 : .0052)+.0034*fold)/len;
         this.drape[n*3]=dx*width;
         this.drape[n*3+1]=-k*f*((top ? .004 : .001)+.001*fold);

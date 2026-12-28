@@ -121,7 +121,14 @@ export class PlayerReaction {
       target.y=P[i+1]+height;
       target.w=load*(.59+.17*r.rise+.065*lead+.073*r.box);
       target.hl=.076-.043*r.rise;
-      target.n[0]=s*.9-c*sign*.35;target.n[2]=c*.9+s*sign*.35;
+      // While sealing, the palms face out. Present the pads to the
+      // descending ball, leading a little with the nearer hand.
+      const cup=target.cup=r.rise*(.90+.10*lead);
+      const inward=.35+.31*cup,up=.25+.22*cup;
+      const front=Math.sqrt(1-inward*inward-up*up);
+      target.n[0]=s*front-c*sign*inward;
+      target.n[1]=up;
+      target.n[2]=c*front+s*sign*inward;
     }
     return r.targets;
   }

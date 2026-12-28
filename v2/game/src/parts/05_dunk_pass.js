@@ -236,7 +236,7 @@ function sendStroke(p,stroke){
   throwPass(p);
   const v=ball.vel;
   stroke.angle=Math.atan2(v.x,v.z);
-  stroke.release(p.A);
+  stroke.release(p.A,v);
   p.A.path=null;
 }
 function throwPass(p) {

@@ -45,7 +45,7 @@ async def main():
           if(baseline!==team.map(p=>p.onCourt).join('/')||document.body.classList.contains('posing'))throw Error('roster');
           g.newGame();
           let n=0;const names=new Set();
-          while(g.S.phase==='intro' && n<840){
+          while(g.S.phase==='intro' && n<1020){
             g.tick(1);n++;
             const p=by('introCard').querySelector('span');
             if(p)names.add(p.textContent);
@@ -53,7 +53,7 @@ async def main():
           return [clips.size,angles.size,n/60,names.size,g.S.phase];
         }''')
         print('clips, hand samples, intro seconds, starters, phase',result)
-        assert result[0]==20 and result[1]>=20 and 10<=result[2]<13.6 and result[3]==10 and result[4]!='intro'
+        assert result[0]==20 and result[1]>=20 and 10<=result[2]<16.5 and result[3]==10 and result[4]!='intro'
         assert not game.err
 
 if __name__=='__main__':

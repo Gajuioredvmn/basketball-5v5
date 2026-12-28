@@ -2,11 +2,11 @@
 // selection, hand ownership, interruption and the release arc independent.
 import assert from 'node:assert/strict';
 import {readLane, passStyle} from '../src/passing.js';
-import {PassStroke,passHand,finishPass,passFingers,catchPoint} from '../src/pass-motion.js';
+import {PassStroke,passHand,finishPass,passFingers,catchPoint,recoverGuide,rollPassWrist} from '../src/pass-motion.js';
 import {BALL_R,G} from '../src/const.js';
 import {ROSTER} from '../src/roster.js';
 import {readFileSync} from 'node:fs';
-import {B,LEG} from '../src/skel.js';
+import {B,LEG,qrot} from '../src/skel.js';
 
 let runs=0,mirrored=0;
 const hzList=[30,60,90,120,144,165,240];
@@ -44,7 +44,8 @@ for(const [model] of ROSTER.flat()){
     check('skip',2,8,1.92);
     check('passH',.45,.9,1.2,{give:true});
     for(const hz of hzList)for(const kind of ['hook','passC','shovel','passB','pocket','passO','high',
-      'lead','lookaway','wrap','touch','outlet','skip','oop']){
+      'lead','lookaway','wrap','touch','outlet','skip','oop'])
+    for(const wing of (kind==='passC'||kind==='passB'?[false,true]:[false])){
       const P=new Float32Array(42),D=new Float32Array(56),dt=1/hz;
       const a=p.A={body:{P,D},k,hand,bl:{x:0,y:1.28*k,z:-3.8},aA:Math.hypot(...off[B.LForeArm]),
         aB:Math.hypot(...off[B.LHand]),an:{root:{yaw:0}},reach:[],palm(h,v){v.set(palms[h])}};
@@ -53,8 +54,8 @@ for(const [model] of ROSTER.flat()){
       P.set([0,1.51*k,-4],9);
       P.set([.21*k,1.54*k,-4],21);P.set([-.21*k,1.54*k,-4],33);
       D[39]=D[55]=1;
-      const to={pos:{x:side*2.7,z:.8},vel:{x:0,z:0},facing:Math.PI,scale:1};
-      const stroke=new PassStroke(p,to,kind,passHand({turn:side*.5},p,kind),clip,0,0);
+      const to={pos:{x:side*(wing?5:2.7),z:wing?-3:.8},vel:{x:0,z:0},facing:Math.PI,scale:1};
+      const stroke=new PassStroke(p,to,kind,passHand({turn:side*(wing?1.4:.5)},p,kind),clip,0,0);
       let peak=0;
       const out=new Float64Array(3);
       for(let i=0;i<=hz;i++){
@@ -73,7 +74,39 @@ for(const [model] of ROSTER.flat()){
         assert(v>0 && from.y+v*v/(2*G)>2.34);
       }
       if(kind==='shovel')assert(out[1]<P[22]-.22*k && stroke.grips[hand].y<-.4);
-      stroke.sent=true;stroke.age=0;stroke.release(a);
+      const sn=Math.sin(stroke.angle),cs=Math.cos(stroke.angle);
+      const pitch=stroke.bounce?-.52:stroke.high?.60:stroke.shovel?.18:.08;
+      stroke.sent=true;stroke.age=0;stroke.release(a,{x:10*sn,y:10*pitch,z:10*cs});
+      const axis=new Float64Array(3);
+      for(let h=0;h<2;h++){
+        const active=!stroke.one || h===hand,o=h?52:36,sign=h?-1:1;
+        stroke.age=0;
+        assert.equal(rollPassWrist(a,h),active);
+        assert.equal(D[o+3],1,'no jump away from solved grip');
+        if(!active)continue;
+        stroke.age=.109;
+        assert(rollPassWrist(a,h));
+        qrot(axis,0,D,o,sign,0,0);
+        const dot=(sn*axis[0]+pitch*axis[1]+cs*axis[2])/Math.hypot(1,pitch);
+        assert(dot>.93,[kind,model,h,dot]);
+        qrot(axis,0,D,o,0,-1,0);
+        if(kind==='passC' && !wing)assert(sign*(cs*axis[0]-sn*axis[2])>.4);
+        if(kind==='shovel')assert(axis[1]>.7);
+        if(kind==='lead'||wing)assert(sign*(cs*axis[0]-sn*axis[2])<-.2);
+      }
+      stroke.age=0;
+      if(kind==='hook'||kind==='outlet'){
+        let calls=0;
+        a.palmTo=(h,x,y,z,nx,ny,nz,w)=>{
+          assert.equal(h,hand^1);
+          assert((h?-x:x)>.10*k && z>-4+.19*k && z<-4+.33*k);
+          assert(y<P[22] && w>.9);
+          calls++;
+        };
+        recoverGuide(a);
+        a.reach[hand^1]={};recoverGuide(a);a.reach[hand^1]=null;
+        assert.equal(calls,1);
+      }
       let first=0;
       a.palmTo=(h,x,y,z,nx,ny,nz,w)=>{
         assert(!stroke.one||hand===h);

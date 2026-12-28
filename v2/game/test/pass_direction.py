@@ -70,12 +70,18 @@ SHOT = r"""([angle,d,hz,idx,mark,finish])=>{
        Math.round(Math.hypot(...h.pos.map((x,i)=>x-m.ball[i]))*100)]);
      if(finish){
        const hand=A.passFinish?.hand,style=b.pass.kind;
+       const flight=b.vel.clone().normalize(),axis=new g.THREE.Vector3(),rot=new g.THREE.Quaternion();
        const measure=h=>{
          const D=A.body.D,j=4*(9+h*4),s=h?-1:1,v=[],f=A.body.fp[h];
          A.palm(h,v);
-         const axisY=s*2*(D[j]*D[j+1]+D[j+2]*D[j+3]);
+         rot.fromArray(D,j);
+         axis.set(s,0,0).applyQuaternion(rot);
+         const axisY=axis.y,aim=axis.dot(flight);
+         axis.set(0,-1,0).applyQuaternion(rot);
+         const outward=s*(axis.x*Math.cos(line)-axis.z*Math.sin(line));
+         const pad=A.handContact(h,[],null,A.bl)-.12;
          const gap=Math.hypot(v[0]-A.bl.x,v[1]-A.bl.y,v[2]-A.bl.z);
-         return {axisY,gap,side:v[0]*Math.cos(line)-v[2]*Math.sin(line),
+         return {axisY,gap,pad,aim,outward,side:v[0]*Math.cos(line)-v[2]*Math.sin(line),
            y:v[1],index:f[4],little:f[7],elbow:A.body.P[j/4*3-2]};
        };
        const at=[measure(0),measure(1)];
@@ -114,19 +120,33 @@ async def main():
                ('shovel',45,2.38,1,0),('shovel',-45,2.38,3,0),
                ('pocket',35,5,0,4),('touch',0,4,3,5),('skip',25,8.35,1,6),
                ('passB',0,5,3,1)]
-        for kind,ang,d,idx,mark in cases:
-            r=await game.ev(SHOT,[ang,d,60,idx,mark,True])
+        checks=[(*row,60) for row in cases]
+        for hz in (30,144):
+            for side in (-1,1):
+                checks.append(('passC',45*side,5,1,0,hz))
+                checks.append(('passB',45*side,5,3,1,hz))
+        for kind,ang,d,idx,mark,hz in checks:
+            r=await game.ev(SHOT,[ang,d,hz,idx,mark,True])
             hand=r['hand']
-            print(kind,ang,hand,r['style'],[(round(x['gap'],3),round(y['axisY'],3))
+            print(kind,ang,hz,hand,r['style'],[(round(x['gap'],3),round(y['axisY'],3),
+                  round(x['pad']*1000,1),round(y['aim'],3),round(y['outward'],3))
                   for x,y in zip(r['at'],r['follow'])],flush=True)
             assert r['style']==kind, r
             assert hand==((0 if ang>0 else 1) if kind in ('hook','shovel','pocket') else -1), r
             for h in ([hand] if hand>=0 else [0,1]):
                 at,after=r['at'][h],r['follow'][h]
                 assert at['gap']<.19 and after['index']<after['little'], r
+                # The palms can appear close enough while the actual pads
+                # cross into opposite sides of the ball and cancel out.
+                if kind in ('passC','passB','touch'):
+                    assert abs(at['pad'])<.012, r
+                if kind=='passC' and hz>=60:
+                    assert after['outward']>.24, r
+                if kind=='skip':
+                    assert after['axisY']>.18 and after['aim']>.90, r
                 if kind=='hook':
                     assert at['y']>at['elbow']+.22 and after['axisY']<at['axisY']-.25, r
-                if kind in ('passC','passB','pocket','touch'):
+                if kind in ('passC','passB','pocket','touch') and hz==60:
                     assert after['axisY']<.21, r
             if kind=='passC':
                 assert r['at'][0]['side']-r['at'][1]['side']>.15, r
