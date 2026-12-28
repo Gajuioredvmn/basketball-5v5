@@ -7,7 +7,7 @@ if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged 
 function speakText(t) { return t.replace(/#(\d+)\s*(PG|SG|SF|PF|C)?/g, '$1號').replace(/（第 (\d+) 犯）/g, '，第 $1 次犯規').replace(/2\+1/g, '二加一').replace(/24 秒/g, '二十四秒').replace(/[　]+/g, '，'); }
 let muted = false;
 function say(text) { // 介面類的提示：只出字幕
-  (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} ${text}`); if ($('title').classList.contains('show')) return; const t = speakText(text); subtitle(t, Math.max(1.8, t.length * 0.23));
+  (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} ${text}`); if ($('title').classList.contains('show')) return; const t = speakText(text); subtitle(null, t, Math.max(1.8, t.length * 0.23));
 }
 function robot(t) { // 語音檔完全載不到時的備用：手機內建語音
   if (!SET.voice || muted || !('speechSynthesis' in window)) return;
@@ -107,7 +107,7 @@ function updateHUD() {
     setTxt('f' + t, '犯規 ' + Math.min(S.teamFouls[t], 9)); $('bn' + t).style.visibility = S.teamFouls[1 - t] >= 5 ? 'visible' : 'hidden';
     setTxt('to' + t, '●'.repeat(S.timeouts[t]) + '○'.repeat(7 - S.timeouts[t])); $('poss' + t).style.visibility = S.poss === t && S.phase !== 'title' ? 'visible' : 'hidden';
   }
-  const offense = ball.holder && ball.holder.team === 0 && S.phase !== 'ft', ftUser = S.phase === 'ft' && S.ft && S.ft.shooter === ctrl && !AUTO;
+  const mt = myTeam(), offense = ball.holder && ball.holder.team === mt && S.phase !== 'ft', ftUser = S.phase === 'ft' && S.ft && S.ft.shooter === ctrl && !AUTO;
   // 按鍵上只寫現在按下去會做什麼（兩三個字）
   const solo = ['three', 'dunk', 'practice', 'tutorial'].includes(S.mode) && S.phase !== 'title', mine = !!ctrl && ball.holder === ctrl, toB = ctrl ? hyp(ball.pos.x - ctrl.pos.x, ball.pos.z - ctrl.pos.z) : 9;
   const candidate=mine && !AUTO && !S.paused && !solo ? lobTarget(ctrl,inp.mag>.3?inp:null) : null;
@@ -120,7 +120,7 @@ function updateHUD() {
   const skills=mine && !AUTO && (S.phase==='practice' || S.phase==='live');
   const shot=skills ? shotLabel(ctrl) : '投籃';
   $('b1').classList.toggle('ready', skills && ['拉桿','後仰','灌籃'].includes(shot));
-  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? '跳球' : offense || solo ? shot : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === 0 ? '傳球' : '抄球');
+  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? '跳球' : offense || solo ? shot : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === mt ? '傳球' : '抄球');
   setTxt('b3t', S.mode === 'dunk' && solo ? '換動作' : skills ? footLabel(ctrl) : mine ? '招式' : offense || solo ? '衝刺' : swapTo() ? '換人' : ball.holder && toB < 4 ? '貼防' : '衝刺');
   $('replayTag').style.display = S.phase === 'replay' ? 'block' : 'none';
   const clutch = S.mode !== 'three' && S.mode !== 'dunk' && S.quarter >= 4 && S.clock <= S.qlen / 4 && Math.abs(S.score[0] - S.score[1]) <= 5 && ['live', 'dead', 'inbound', 'ft'].includes(S.phase);
@@ -129,7 +129,7 @@ function updateHUD() {
 }
 
 // 防守時快點一下球鞋鍵要換給誰：離球最近的隊友（自己就是最近的就不換）
-function swapTo() { if (!ctrl || ball.holder && ball.holder.team === 0 || S.phase === 'ft') return null; const d = p => hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); let b = ctrl; for (const p of teams[0]) if (d(p) + 0.45 < d(b)) b = p; return b === ctrl ? null : b; }
+function swapTo() { const mt = myTeam(); if (!ctrl || ball.holder && ball.holder.team === mt || S.phase === 'ft') return null; const d = p => hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); let b = ctrl; for (const p of teams[mt]) if (d(p) + 0.45 < d(b) && !takenBy(p)) b = p; return b === ctrl ? null : b; }
 // ================= 輸入 =================
 // 三顆鍵，進攻防守同一個位置、同一種意思：
 //  籃球（b1）＝跳起來：投籃、上籃、灌籃／蓋火鍋、搶籃板　　手掌（b2）＝用手：傳球／抄球
@@ -160,18 +160,18 @@ const joy = { id: null, cx: 0, cy: 0, dx: 0, dy: 0 }, pad = $('pad');
 // 點場上的隊友：持球時直接傳給他；防守時改控制他。用「輕點」判斷，不會跟搖桿衝突
 const taps = new Map();
 function tapPlayer(cx, cy) {
-  const ibTap = S.phase === 'inbound' && S.ib && S.ib.team === 0 && S.ib.step === 'wait' && !AUTO;
+  const mt = myTeam(), ibTap = S.phase === 'inbound' && S.ib && S.ib.team === mt && S.ib.step === 'wait' && !AUTO;
   if ((S.phase !== 'live' && !ibTap) || !ctrl || S.paused) return false;
   const rect = renderer.domElement.getBoundingClientRect(), v = V3(); let best = null, bd = 1e9;
-  for (const t of teams[0]) { if (ibTap ? t === S.ib.thrower : t === ctrl) continue; for (const hgt of [0.5, 1.1, 1.7]) { v.set(t.pos.x, hgt * t.scale + t.jy, t.pos.z).project(camera); if (v.z > 1) continue; const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height, d = hyp(sx - cx, sy - cy); if (d < bd) { bd = d; best = t; } } }
+  for (const t of teams[mt]) { if (ibTap ? t === S.ib.thrower : t === ctrl) continue; for (const hgt of [0.5, 1.1, 1.7]) { v.set(t.pos.x, hgt * t.scale + t.jy, t.pos.z).project(camera); if (v.z > 1) continue; const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height, d = hyp(sx - cx, sy - cy); if (d < bd) { bd = d; best = t; } } }
   if (!best || bd > Math.max(48, rect.height * 0.12)) return false;
   if (LINK.guest) { linkSend({ k: 'tap', p: pid(best) }); buzz(12); return true; }
   return tapDo(best);
 }
 function tapDo(best) {
-  const ibTap = S.phase === 'inbound' && S.ib && S.ib.team === 0 && S.ib.step === 'wait' && !AUTO; if (!best || best.team !== 0 || !ctrl || S.paused || S.phase !== 'live' && !ibTap) return false;
+  const mt = myTeam(), ibTap = S.phase === 'inbound' && S.ib && S.ib.team === mt && S.ib.step === 'wait' && !AUTO; if (!best || best.team !== mt || !ctrl || S.paused || S.phase !== 'live' && !ibTap) return false;
   if (ibTap) { if (best === S.ib.thrower) return false; S.ib.tapTo = best; if (!(humans.length && isUser(best))) ctrl = best; buzz(15); return true; }
-  if (ball.holder === ctrl) { if (canAct(ctrl)) { doPass(ctrl, best); buzz(15); } } else if ((!ball.holder || ball.holder.team !== 0) && !(humans.length && isUser(best))) { ctrl = best; buzz(10); } else return false; return true;
+  if (ball.holder === ctrl) { if (canAct(ctrl)) { doPass(ctrl, best); buzz(15); } } else if ((!ball.holder || ball.holder.team !== mt) && !(humans.length && isUser(best))) { ctrl = best; buzz(10); } else return false; return true;
 }
 addEventListener('pointerup', e => { const t = taps.get(e.pointerId); taps.delete(e.pointerId); if (t && performance.now() - t.t < 280 && hyp(e.clientX - t.x, e.clientY - t.y) < 14) tapPlayer(e.clientX, e.clientY); });
 pad.addEventListener('pointerdown', e => {

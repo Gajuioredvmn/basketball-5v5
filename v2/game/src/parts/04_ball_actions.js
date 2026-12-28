@@ -20,7 +20,7 @@ function setPoss(team) { if (team !== S.poss) { S.shotClock = 24; S.poss = team;
 function aiCoach(offTeam) {
   if (offTeam === 1 || AUTO) { const r = Math.random(); S.play[offTeam] = r < 0.4 ? 'motion' : r < 0.7 ? 'pnr' : r < 0.88 ? 'post' : 'three'; }
   const dt = 1 - offTeam;
-  if (dt === 1 || AUTO) { const old = S.defense[dt], late = S.quarter >= 4 && S.clock < S.qlen * 0.3; if (late && S.score[dt] < S.score[offTeam] - 2) S.defense[dt] = 'press'; else if (Math.random() < 0.3) S.defense[dt] = pickDefense(dt); if (old !== S.defense[dt] && dt === 1 && !AUTO) cast([S.defense[1] + '_t'], { team: 1, pri: 2, ttl: 5 }); }
+  if (dt === 1 || AUTO) { const old = S.defense[dt], late = S.quarter >= 4 && S.clock < S.qlen * 0.3; if (!(S.tacBy && S.tacBy[dt]) && late && S.score[dt] < S.score[offTeam] - 2) S.defense[dt] = 'press'; else if (!(S.tacBy && S.tacBy[dt]) && Math.random() < 0.3) S.defense[dt] = pickDefense(dt); if (old !== S.defense[dt] && dt === 1 && !AUTO) cast([S.defense[1] + '_t'], { team: 1, pri: 2, ttl: 5 }); }
 }
 const DEF_NAMES = { man: '人盯人', zone: '2-3 區域聯防', press: '全場緊迫盯人' }, PLAY_NAMES = { motion: '自由進攻', pnr: '擋拆', post: '低位單打', three: '三分戰術' };
 function giveBall(p, how) {

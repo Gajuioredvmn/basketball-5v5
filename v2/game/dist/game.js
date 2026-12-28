@@ -53626,16 +53626,16 @@ float faceFalloff(vec2 q) { return exp(-dot(q,q)); }`;
       }
       const h = (y - hip) / k, cuff = (y - hem) / k;
       if (h > 0.42 || cuff < -0.03 || Math.abs(x2) > 0.32 * k || !fabric) continue;
-      const shirt = fabric * smooth(5e-3, 0.075, h) * smooth(0.36, 0.14, h) * smooth(0.1, 0.21, down);
+      const shirt2 = fabric * smooth(5e-3, 0.075, h) * smooth(0.36, 0.14, h) * smooth(0.1, 0.21, down);
       const pants = fabric * smooth(5e-3, -0.095, h) * smooth(-0.025, 0.028, cuff);
       const leg = (x2 > 0 ? B.LUpLeg : B.RUpLeg) * 3, t9 = clamp2((jp[leg + 1] - y) / (jp[leg + 1] - jp[leg + 4]));
       const dx = x2 - (h < 0 ? lerp3(jp[leg], jp[leg + 3], t9) : 0), dz = z - (h < 0 ? lerp3(jp[leg + 2], jp[leg + 5], t9) : jp[2]);
       const wave = Math.sin(6 * Math.atan2(dx, dz) + 3 * h), free = smooth(0.035, 0.11, Math.abs(x2) / k);
-      const extra = k * ((0.031 + 6e-3 * wave) * shirt + (0.016 + 0.01 * t9 + 4e-3 * wave) * pants);
+      const extra = k * ((0.031 + 6e-3 * wave) * shirt2 + (0.016 + 0.01 * t9 + 4e-3 * wave) * pants);
       const len5 = Math.max(0.06 * k, Math.hypot(dx, dz));
       P[j] += extra * dx / len5 * (h < 0 ? free : 1);
       P[j + 2] += extra * dz / len5 * 0.62;
-      drape[i2 * 4] = Math.round(127 * shirt);
+      drape[i2 * 4] = Math.round(127 * shirt2);
       drape[i2 * 4 + 1] = Math.round(127 * pants * free * t9);
       drape[i2 * 4 + 2] = Math.round(2500 * (P[j] - x2));
       drape[i2 * 4 + 3] = Math.round(2500 * (P[j + 2] - z));
@@ -63811,6 +63811,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   } };
   var SET = Object.assign({ voice: true, caster: "R", size: 1, lefty: false, vib: true, quality: "high", pos: {} }, store.get("settings", {}));
   function buzz(ms) {
+    if (LINK.host && LINK.inSeat) {
+      linkSend({ k: "bz", v: ms }, LINK.inSeat);
+      return;
+    }
     if (SET.vib && navigator.vibrate) try {
       navigator.vibrate(ms);
     } catch (e) {
@@ -64094,7 +64098,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     stats: [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 }))
   };
   var DIFF = [{ ai: 0.85, react: 1.4, steal: 0.7 }, { ai: 1, react: 1, steal: 1 }, { ai: 1.12, react: 0.75, steal: 1.25 }];
-  var D = () => DIFF[S.diff] || DIFF[1];
+  var D = () => LINK.vs ? DIFF[1] : DIFF[S.diff] || DIFF[1];
+  var myTeam = () => ctrl ? ctrl.team : 0;
   var humans = [];
   var homeCtrl = null;
   var seatOf = (p) => {
@@ -64108,7 +64113,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     for (const k in inp) if (!(k in s.inp)) s.inp[k] = typeof inp[k] === "number" ? 0 : typeof inp[k] === "boolean" ? false : null;
     Object.assign(inp, s.inp);
     ctrl = s.p;
-    LINK.inSeat = true;
+    LINK.inSeat = s;
     try {
       return fn();
     } finally {
@@ -64117,7 +64122,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       Object.assign(inp, keep);
       ctrl = c;
       homeCtrl = h;
-      LINK.inSeat = false;
+      LINK.inSeat = null;
     }
   }
   var asUser = (p, fn) => {
@@ -64207,7 +64212,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} ${text}`);
     if ($("title").classList.contains("show")) return;
     const t9 = speakText(text);
-    subtitle(t9, Math.max(1.8, t9.length * 0.23));
+    subtitle(null, t9, Math.max(1.8, t9.length * 0.23));
   }
   function robot(t9) {
     if (!SET.voice || muted || !("speechSynthesis" in window)) return;
@@ -64326,7 +64331,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       setTxt("to" + t9, "\u25CF".repeat(S.timeouts[t9]) + "\u25CB".repeat(7 - S.timeouts[t9]));
       $("poss" + t9).style.visibility = S.poss === t9 && S.phase !== "title" ? "visible" : "hidden";
     }
-    const offense = ball2.holder && ball2.holder.team === 0 && S.phase !== "ft", ftUser = S.phase === "ft" && S.ft && S.ft.shooter === ctrl && !AUTO;
+    const mt = myTeam(), offense = ball2.holder && ball2.holder.team === mt && S.phase !== "ft", ftUser = S.phase === "ft" && S.ft && S.ft.shooter === ctrl && !AUTO;
     const solo = ["three", "dunk", "practice", "tutorial"].includes(S.mode) && S.phase !== "title", mine = !!ctrl && ball2.holder === ctrl, toB = ctrl ? hyp2(ball2.pos.x - ctrl.pos.x, ball2.pos.z - ctrl.pos.z) : 9;
     const candidate = mine && !AUTO && !S.paused && !solo ? lobTarget(ctrl, inp.mag > 0.3 ? inp : null) : null;
     const call = $("callLob");
@@ -64339,7 +64344,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const shot = skills ? shotLabel(ctrl) : "\u6295\u7C43";
     $("b1").classList.toggle("ready", skills && ["\u62C9\u687F", "\u5F8C\u4EF0", "\u704C\u7C43"].includes(shot));
     setTxt("b1t", ftUser ? "\u7F70\u7403" : S.phase === "tipoff" ? "\u8DF3\u7403" : offense || solo ? shot : ball2.holder ? "\u706B\u934B" : "\u7C43\u677F");
-    setTxt("b2t", offense || S.phase === "inbound" && S.ib && S.ib.team === 0 ? "\u50B3\u7403" : "\u6284\u7403");
+    setTxt("b2t", offense || S.phase === "inbound" && S.ib && S.ib.team === mt ? "\u50B3\u7403" : "\u6284\u7403");
     setTxt("b3t", S.mode === "dunk" && solo ? "\u63DB\u52D5\u4F5C" : skills ? footLabel(ctrl) : mine ? "\u62DB\u5F0F" : offense || solo ? "\u885D\u523A" : swapTo() ? "\u63DB\u4EBA" : ball2.holder && toB < 4 ? "\u8CBC\u9632" : "\u885D\u523A");
     $("replayTag").style.display = S.phase === "replay" ? "block" : "none";
     const clutch = S.mode !== "three" && S.mode !== "dunk" && S.quarter >= 4 && S.clock <= S.qlen / 4 && Math.abs(S.score[0] - S.score[1]) <= 5 && ["live", "dead", "inbound", "ft"].includes(S.phase);
@@ -64351,10 +64356,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (S.mode === "three" || S.mode === "dunk") updateContestHUD();
   }
   function swapTo() {
-    if (!ctrl || ball2.holder && ball2.holder.team === 0 || S.phase === "ft") return null;
+    const mt = myTeam();
+    if (!ctrl || ball2.holder && ball2.holder.team === mt || S.phase === "ft") return null;
     const d = (p) => hyp2(p.pos.x - ball2.pos.x, p.pos.z - ball2.pos.z);
     let b = ctrl;
-    for (const p of teams[0]) if (d(p) + 0.45 < d(b)) b = p;
+    for (const p of teams[mt]) if (d(p) + 0.45 < d(b) && !takenBy(p)) b = p;
     return b === ctrl ? null : b;
   }
   var inp = { x: 0, z: 0, mag: 0, b1: false, b1Down: false, b1Up: false, b2Down: false, b3: false, b4Down: false, footHold: false, dashNew: false, dashD: false, dashU: false, dashT: 0, dashTail: 0, idleT: 0, sprintHeld: false };
@@ -64411,11 +64417,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var pad = $("pad");
   var taps = /* @__PURE__ */ new Map();
   function tapPlayer(cx, cy) {
-    const ibTap = S.phase === "inbound" && S.ib && S.ib.team === 0 && S.ib.step === "wait" && !AUTO;
+    const mt = myTeam(), ibTap = S.phase === "inbound" && S.ib && S.ib.team === mt && S.ib.step === "wait" && !AUTO;
     if (S.phase !== "live" && !ibTap || !ctrl || S.paused) return false;
     const rect = renderer.domElement.getBoundingClientRect(), v = V32();
     let best = null, bd = 1e9;
-    for (const t9 of teams[0]) {
+    for (const t9 of teams[mt]) {
       if (ibTap ? t9 === S.ib.thrower : t9 === ctrl) continue;
       for (const hgt of [0.5, 1.1, 1.7]) {
         v.set(t9.pos.x, hgt * t9.scale + t9.jy, t9.pos.z).project(camera);
@@ -64436,8 +64442,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     return tapDo(best);
   }
   function tapDo(best) {
-    const ibTap = S.phase === "inbound" && S.ib && S.ib.team === 0 && S.ib.step === "wait" && !AUTO;
-    if (!best || best.team !== 0 || !ctrl || S.paused || S.phase !== "live" && !ibTap) return false;
+    const mt = myTeam(), ibTap = S.phase === "inbound" && S.ib && S.ib.team === mt && S.ib.step === "wait" && !AUTO;
+    if (!best || best.team !== mt || !ctrl || S.paused || S.phase !== "live" && !ibTap) return false;
     if (ibTap) {
       if (best === S.ib.thrower) return false;
       S.ib.tapTo = best;
@@ -64450,7 +64456,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         doPass(ctrl, best);
         buzz(15);
       }
-    } else if ((!ball2.holder || ball2.holder.team !== 0) && !(humans.length && isUser(best))) {
+    } else if ((!ball2.holder || ball2.holder.team !== mt) && !(humans.length && isUser(best))) {
       ctrl = best;
       buzz(10);
     } else return false;
@@ -65447,8 +65453,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const dt = 1 - offTeam;
     if (dt === 1 || AUTO) {
       const old = S.defense[dt], late = S.quarter >= 4 && S.clock < S.qlen * 0.3;
-      if (late && S.score[dt] < S.score[offTeam] - 2) S.defense[dt] = "press";
-      else if (Math.random() < 0.3) S.defense[dt] = pickDefense(dt);
+      if (!(S.tacBy && S.tacBy[dt]) && late && S.score[dt] < S.score[offTeam] - 2) S.defense[dt] = "press";
+      else if (!(S.tacBy && S.tacBy[dt]) && Math.random() < 0.3) S.defense[dt] = pickDefense(dt);
       if (old !== S.defense[dt] && dt === 1 && !AUTO) cast([S.defense[1] + "_t"], { team: 1, pri: 2, ttl: 5 });
     }
   }
@@ -68174,7 +68180,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function meterFlash(kind) {
     if (LINK.host && LINK.inSeat) {
-      linkEvent("meter", [kind]);
+      linkSend({ k: "meter", v: kind }, LINK.inSeat);
       return;
     }
     S.meterHold = 0.55;
@@ -69043,18 +69049,25 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         return;
       }
       ib.at = true;
-      if (ib.team === 0 && !AUTO) {
+      const seats2 = ibSeats(ib.team);
+      if (seats2) {
         if (!ib.hinted) {
           ib.hinted = true;
-          if (PB.ibn++ < 2) cast(["ibhint"], { pri: 3, ttl: 1.5 });
-          else say("\u7531\u4F60\u767C\u7403\uFF1A\u6309\u300C\u624B\u638C\u300D\u6216\u76F4\u63A5\u9EDE\u968A\u53CB\uFF085 \u79D2\u5167\uFF09");
+          if (ib.team === 0 && PB.ibn++ < 2) cast(["ibhint"], { pri: 3, ttl: 1.5 });
+          else for (const h of seats2) h.tell("\u7531\u4F60\u9019\u968A\u767C\u7403\uFF1A\u6309\u300C\u624B\u638C\u300D\u6216\u76F4\u63A5\u9EDE\u968A\u53CB\uFF085 \u79D2\u5167\uFF09");
         }
-        if (ctrl === th) ctrl = ib.receiver;
-        if (inp.b2Down || ib.tapTo) {
-          const to = ib.tapTo || ctrl;
+        for (const h of seats2) if (h.p === th) h.p = seats2.some((k) => k.p === ib.receiver) ? teams[ib.team].find((q2) => q2 !== th && !seats2.some((k) => k.p === q2)) || h.p : ib.receiver;
+        const go = seats2.find((h) => h.inp.b2Down);
+        if (go || ib.tapTo) {
+          let to = ib.tapTo || go.p;
+          if (to === th) to = ib.receiver;
+          if (to === th) return;
           ib.receiver = to;
           ibPass(th, to);
-          ctrl = to;
+          if (!seats2.some((h) => h.p === to)) {
+            const h = ib.tapBy && seats2.find((k) => k.p === ib.tapBy) || go || seats2[0];
+            h.p = to;
+          }
         }
       } else if (ib.t > 0.7) {
         const pl = ibPlan();
@@ -69163,6 +69176,21 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     for (const [o, i2] of S.subQueue) doSub(o, i2);
     S.subQueue = [];
     if (msgs.length) cast(["sub_t"], { team: msgs[0], pri: 2, ttl: 3, cd: 20, cdk: "sub" });
+  }
+  function ibSeats(t9) {
+    if (AUTO) return null;
+    const L = [];
+    if (ctrl && ctrl.team === t9 && (!LINK.host || t9 === 0)) L.push({ get p() {
+      return ctrl;
+    }, set p(v) {
+      ctrl = v;
+    }, inp, tell: say });
+    for (const h of humans) if (h.p && h.p.team === t9) L.push({ get p() {
+      return h.p;
+    }, set p(v) {
+      h.p = v;
+    }, inp: h.inp, tell: (m) => tellSeat(h, m) });
+    return L.length ? L : null;
   }
   function canUserTimeout() {
     if (S.timeouts[0] <= 0 || !["live", "dead", "inbound"].includes(S.phase)) return false;
@@ -71333,22 +71361,26 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function userSwitch(h, dt) {
     if (S.dmap && (S.phase !== "live" || S.poss !== 1)) S.dmap = null;
     if (S.dmapB && (S.phase !== "live" || S.poss !== 0)) S.dmapB = null;
-    if (AUTO || !h || h.team !== 1 || !ctrl || ctrl.team !== 0 || S.phase !== "live" || !solid(ctrl)) {
-      S.swT = 0;
-      return;
-    }
-    const g = guardOf(h);
-    if (!g || g === ctrl || hyp2(ctrl.pos.x - h.pos.x, ctrl.pos.z - h.pos.z) > 1.9) {
-      S.swT = 0;
-      return;
-    }
-    S.swT = (S.swT || 0) + dt;
-    if (S.swT < 0.3) return;
-    const m = S.dmap || (S.dmap = [0, 1, 2, 3, 4]), a = m[ctrl.idx];
-    m[ctrl.idx] = m[g.idx];
-    m[g.idx] = a;
-    S.swT = 0;
-    g.swAt = S.gameT;
+    const one = (c, k) => {
+      if (AUTO || !h || !c || c.team === h.team || S.phase !== "live" || !solid(c)) {
+        k.swT = 0;
+        return;
+      }
+      const g = guardOf(h);
+      if (!g || g === c || hyp2(c.pos.x - h.pos.x, c.pos.z - h.pos.z) > 1.9 || humans.length && isUser(g)) {
+        k.swT = 0;
+        return;
+      }
+      k.swT = (k.swT || 0) + dt;
+      if (k.swT < 0.3) return;
+      const n = c.team ? "dmapB" : "dmap", m = S[n] || (S[n] = [0, 1, 2, 3, 4]), a = m[c.idx];
+      m[c.idx] = m[g.idx];
+      m[g.idx] = a;
+      k.swT = 0;
+      g.swAt = S.gameT;
+    };
+    one(ctrl, S);
+    for (const s of humans) one(s.p, s);
   }
   function helpWanted(h) {
     const d = distB(h), prim = guardOf(h), bx = basketX(h.team), drive = ((bx - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / Math.max(0.3, d);
@@ -77513,6 +77545,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     S.play[1] = "motion";
     S.defense[1] = "man";
     coachStart();
+    S.tacBy = [false, false];
     S.runClock = false;
     S.shots = [];
     S.stats = [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 }));
@@ -77702,9 +77735,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   fsSync();
   function renderTac() {
     const b = (k, v, cur, name) => `<button data-k="${k}" data-v="${v}" class="${cur === v ? "on" : ""}">${name}</button>`;
-    $("tacO").innerHTML = Object.entries(PLAY_NAMES).map(([v, n]) => b("o", v, S.play[0], n)).join("");
-    $("tacD").innerHTML = Object.entries(DEF_NAMES).map(([v, n]) => b("d", v, S.defense[0], n)).join("");
-    $("tbtn").textContent = "\u6230\u8853\uFF1A" + PLAY_NAMES[S.play[0]].replace("\u9032\u653B", "") + "\uFF0F" + { man: "\u4EBA\u76EF\u4EBA", zone: "\u5340\u57DF", press: "\u7DCA\u8FEB" }[S.defense[0]];
+    $("tacO").innerHTML = Object.entries(PLAY_NAMES).map(([v, n]) => b("o", v, S.play[myTeam()], n)).join("");
+    $("tacD").innerHTML = Object.entries(DEF_NAMES).map(([v, n]) => b("d", v, S.defense[myTeam()], n)).join("");
+    $("tbtn").textContent = "\u6230\u8853\uFF1A" + PLAY_NAMES[S.play[myTeam()]].replace("\u9032\u653B", "") + "\uFF0F" + { man: "\u4EBA\u76EF\u4EBA", zone: "\u5340\u57DF", press: "\u7DCA\u8FEB" }[S.defense[myTeam()]];
   }
   $("tbtn").addEventListener("click", () => {
     $("tac").classList.toggle("show");
@@ -77713,6 +77746,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   $("tac").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (LINK.guest && b.dataset.k) {
+      linkSend({ k: "tac", o: b.dataset.k, v: b.dataset.v });
+      $("tac").classList.remove("show");
+      return;
+    }
     if (b.dataset.k === "o") S.play[0] = b.dataset.v;
     else if (b.dataset.k === "d") S.defense[0] = b.dataset.v;
     else {
@@ -78585,6 +78623,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       ring.rotation.y = ctrl.facing;
       ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy));
     }
+    linkRings();
     cineClear();
     updateFaces(realDt || dt);
     uiBalls();
@@ -78640,7 +78679,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (stage) stage.resize();
   }
   addEventListener("resize", resize);
-  var LINK = { host: false, guest: false, tr: null, seat: null, ev: [], acc: 0, sAcc: 0, inAcc: 0, seq: 0, last: "", buf: [], jobs: [], off: null, delay: 0.1, rt: null, gone: 0, ids: "", in_: "" };
+  var LINK = { host: false, guest: false, vs: false, tr: null, seat: null, taken: [], ev: [], acc: 0, sAcc: 0, inAcc: 0, seq: 0, last: "", buf: [], jobs: [], off: null, delay: 0.1, rt: null, gone: 0, ids: "", in_: "" };
   var LACT = ["", "shoot", "ftshoot", "layup", "dunk", "hang", "pass", "dunkcatch", "move", "steal", "block", "contest", "rebound", "pickup", "dive", "save", "fall", "getup", "fake", "pfake", "jab", "gest", "tipset", "other"];
   var LPH = ["live", "dead", "inbound", "ft", "tipoff", "break", "over", "timeout", "intro", "title", "replay"];
   var LBS = ["held", "pass", "shot", "loose", "dead"];
@@ -78648,19 +78687,53 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var pid = (p) => !p ? 255 : p.kind === "ref" ? 64 + refs.indexOf(p) : p.team * 32 + roster[p.team].indexOf(p);
   var byPid = (i2) => i2 === 255 ? null : i2 >= 64 ? refs[i2 - 64] : roster[i2 >> 5] && roster[i2 >> 5][i2 & 31];
   var LHEAD = HEAD;
-  function linkHost(tr) {
-    Object.assign(LINK, { host: true, guest: false, tr, ev: [], last: "", seq: 0, acc: 0, sAcc: 0 });
+  var takenBy = (p) => LINK.guest ? LINK.taken.includes(pid(p)) : humans.length > 0 && isUser(p);
+  var linkVersion = 2;
+  function linkHost(list) {
+    Object.assign(LINK, { host: true, guest: false, vs: false, tr: null, ev: [], last: "", seq: 0, acc: 0, sAcc: 0 });
     humans.length = 0;
-    LINK.seat = { p: teams[0].find((q2) => q2 !== ctrl) || teams[0][1], inp: { x: 0, z: 0, mag: 0 } };
-    humans.push(LINK.seat);
-    tr.onmsg = hostMsg;
+    S.tacBy = [false, false];
     hookSounds();
-    linkSend({ k: "hi", v: linkVersion, colors: S.colors, qlen: S.qlen });
+    for (const g of list) addSeat(g);
   }
-  var linkVersion = 1;
-  function linkSend(o) {
-    if (LINK.tr) LINK.tr.send(JSON.stringify(o), true);
+  function addSeat(g) {
+    const seat = { p: null, inp: { x: 0, z: 0, mag: 0 }, tr: g.tr, team: g.team, name: g.name || "", heard: performance.now(), inSeq: null };
+    g.tr.onmsg = (m) => hostMsg(seat, m);
+    humans.push(seat);
+    LINK.seat = humans[0];
+    seatPick(seat);
+    LINK.vs = humans.some((h) => h.team === 1);
+    LINK.last = "";
+    seat.tr.send(JSON.stringify({ k: "hi", v: linkVersion, colors: S.colors, qlen: S.qlen, team: g.team }), true);
+    return seat;
   }
+  function seatPick(seat) {
+    const L = teams[seat.team].filter((q2) => q2 && q2 !== ctrl && !humans.some((h) => h !== seat && h.p === q2));
+    seat.p = (seat.team === 0 ? L.find((q2) => q2.role > 0) : L[0]) || L[0] || null;
+  }
+  function dropSeat(seat, msg2) {
+    const k = humans.indexOf(seat);
+    if (k < 0) return;
+    humans.splice(k, 1);
+    seat.p = null;
+    seat.gone = true;
+    try {
+      seat.tr.close();
+    } catch (e) {
+    }
+    LINK.seat = humans[0] || null;
+    LINK.vs = humans.some((h) => h.team === 1);
+    if (msg2) say((seat.name || "\u670B\u53CB") + msg2);
+    roomView();
+  }
+  function linkSend(o, to) {
+    const d = JSON.stringify(o);
+    if (LINK.guest) {
+      if (LINK.tr) LINK.tr.send(d, true);
+    } else if (to) to.tr.send(d, true);
+    else for (const h of humans) h.tr.send(d, true);
+  }
+  var tellSeat = (h, m) => linkSend({ k: "msg", m }, h);
   function linkEvent(name, args) {
     if (LINK.host && LINK.ev.length < 60) LINK.ev.push([name, args]);
   }
@@ -78692,14 +78765,16 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       return c.call(this, b);
     };
   }
-  function hostMsg(m) {
-    const I = LINK.seat.inp;
+  function hostMsg(seat, m) {
+    const I = seat.inp;
+    seat.heard = performance.now();
+    if (seat.gone) return;
     if (typeof m !== "string") {
       const v = new DataView(m);
       if (v.getUint8(0) !== 2) return;
       const q2 = v.getUint16(1, true);
-      if (LINK.inSeq != null && (q2 - LINK.inSeq & 65535) > 32768) return;
-      LINK.inSeq = q2;
+      if (seat.inSeq != null && (q2 - seat.inSeq & 65535) > 32768) return;
+      seat.inSeq = q2;
       const f = v.getUint8(5);
       I.x = v.getInt8(3) / 127;
       I.z = v.getInt8(4) / 127;
@@ -78708,20 +78783,27 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       I.b1 = !!(f & 2);
       I.b3 = !!(f & 4);
       I.idleT = v.getUint8(6) / 20;
-      LINK.heard = performance.now();
       return;
     }
     const o = JSON.parse(m);
-    LINK.heard = performance.now();
     if (o.k === "in") {
       for (const n of o.e) if (["b1Down", "b1Up", "b2Down", "b4Down", "passLob", "footHold", "dashNew"].includes(n)) I[n] = true;
       if (o.up != null) I.upT = o.up;
       if (o.lob === true) I.lob = true;
       else if (o.lob != null) I.lob = byPid(o.lob);
-    } else if (o.k === "pi") linkSend({ k: "po", t: o.t });
-    else if (o.k === "bye") linkEnd("\u670B\u53CB\u96E2\u958B\u4E86\uFF0C\u6539\u7531\u96FB\u8166\u64CD\u4F5C\u4ED6\u7684\u7403\u54E1");
-    else if (o.k === "tap") asSeat(LINK.seat, () => tapDo(byPid(o.p)));
-    else if (o.k === "cont" && S.phase === "break") {
+    } else if (o.k === "pi") linkSend({ k: "po", t: o.t }, seat);
+    else if (o.k === "bye") dropSeat(seat, "\u96E2\u958B\u4E86\uFF0C\u6539\u7531\u96FB\u8166\u64CD\u4F5C\u4ED6\u7684\u7403\u54E1");
+    else if (o.k === "tap") asSeat(seat, () => tapDo(byPid(o.p)));
+    else if (o.k === "tac") {
+      const t9 = seat.team;
+      if (o.o === "o" && PLAY_NAMES[o.v]) S.play[t9] = o.v;
+      else if (o.o === "d" && DEF_NAMES[o.v]) {
+        S.defense[t9] = o.v;
+        S.tacBy[t9] = true;
+      }
+      renderTac();
+      for (const h of humans) if (h.team === t9) tellSeat(h, o.o === "o" ? "\u9032\u653B\uFF1A" + PLAY_NAMES[S.play[t9]] : "\u9632\u5B88\uFF1A" + DEF_NAMES[S.defense[t9]]);
+    } else if (o.k === "cont" && S.phase === "break") {
       $("brk").classList.remove("show");
       continueBreak();
     }
@@ -78746,17 +78828,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     for (let i2 = 0; i2 < 9; i2++) v.setInt8(18 + i2, clamp4(Math.round(BSH.d[i2] * 63), -127, 127));
     v.setUint8(27, Math.max(0, LBS.indexOf(ball2.state)));
     v.setUint8(28, pid(ball2.holder));
-    v.setUint8(29, pid(LINK.seat.p));
+    v.setUint8(29, 255);
     v.setUint8(30, pid(ctrl));
     v.setUint8(31, (S.paused ? 1 : 0) | (ball2.pass && ball2.pass.lob ? 2 : 0) | (ball2.missed ? 4 : 0));
     v.setUint16(32, clamp4(S.clock * 50, 0, 65535), true);
     v.setUint16(34, clamp4(S.shotClock * 500, 0, 65535), true);
-    const g = LINK.seat.p, sh = g && g.sh;
-    v.setUint8(36, sh ? 1 | (sh.tap ? 2 : 0) | (g.released ? 4 : 0) | (sh.up != null ? 8 : 0) : 0);
     v.setUint8(37, Math.max(0, LPH.indexOf(S.phase)));
-    v.setUint16(38, sh ? clamp4(sh.t * 1e3, 0, 65535) : 0, true);
-    v.setUint16(40, sh ? clamp4(sh.R * 1e3, 0, 65535) : 0, true);
-    v.setUint16(42, sh ? clamp4(sh.win * 1e4, 0, 65535) : 0, true);
+    v.setUint8(44, humans.length + 1);
+    v.setUint8(45, pid(ctrl));
+    humans.forEach((h, i2) => v.setUint8(46 + i2, pid(h.p)));
     let o = LHEAD;
     for (const p of L) {
       const b = p.A.body, u = b.mat.userData.u;
@@ -78781,7 +78861,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       _lx.oz = p.pos.z - b.P[2];
       o = packPerson(v, o, _lx);
     }
-    return _lbuf.slice(0, o);
+    return o;
+  }
+  function seatHead(h) {
+    const v = _lv, g = h.p, sh = g && g.sh;
+    v.setUint8(29, pid(g));
+    v.setUint8(36, sh ? 1 | (sh.tap ? 2 : 0) | (g.released ? 4 : 0) | (sh.up != null ? 8 : 0) : 0);
+    v.setUint16(38, sh ? clamp4(sh.t * 1e3, 0, 65535) : 0, true);
+    v.setUint16(40, sh ? clamp4(sh.R * 1e3, 0, 65535) : 0, true);
+    v.setUint16(42, sh ? clamp4(sh.win * 1e4, 0, 65535) : 0, true);
   }
   function hostState() {
     const ib = S.ib, ft = S.ft, n = S.next;
@@ -78809,18 +78897,30 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       tip: S.tip ? { t: 1 } : null,
       sT: S.showT > 0 ? 1 : 0,
       brk: $("brk").classList.contains("show") ? 1 : 0,
+      nm: ["", ...humans.map((h) => h.name)],
       goal: S.goal ? { side: S.goal.side, pts: S.goal.pts, finish: S.goal.finish, phase: S.goal.phase } : null
     };
   }
   function linkHostFrame(dt) {
-    if (!LINK.host || !LINK.tr) return;
-    if (LINK.tr.pump) LINK.tr.pump();
     if (!LINK.host) return;
+    for (const h of humans.slice()) {
+      if (h.tr.pump) h.tr.pump();
+      if (h.p && !h.p.onCourt || !h.p) seatPick(h);
+    }
+    if (!humans.length) {
+      LINK.ev.length = 0;
+      return;
+    }
+    const gap = humans.length > 3 ? 0.0655 : 0.0485;
     LINK.acc += dt;
     LINK.sAcc += dt;
-    if (LINK.acc >= 0.0485) {
-      LINK.acc = LINK.acc > 0.2 ? 0 : LINK.acc - 0.0485;
-      LINK.tr.send(hostSnapshot(), false);
+    if (LINK.acc >= gap) {
+      LINK.acc = LINK.acc > 0.2 ? 0 : LINK.acc - gap;
+      const n = hostSnapshot();
+      for (const h of humans) {
+        seatHead(h);
+        h.tr.send(_lbuf.slice(0, n), false);
+      }
     }
     if (LINK.sAcc >= 0.05) {
       LINK.sAcc = 0;
@@ -78831,6 +78931,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         LINK.last = s;
         o.s = JSON.parse(s);
         go = true;
+        if (!was) o.box = hostBox();
         if ((o.s.ph === "break" || o.s.ph === "over") && (!was || was.ph !== o.s.ph)) o.box = hostBox();
       }
       if (LINK.ev.length) {
@@ -78843,7 +78944,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   var hostBox = () => ({ st: roster.map((t9) => t9.map((p) => p.st)), stats: S.stats, title: $("brkTitle").textContent, sub: $("brkSub").textContent, shots: S.shots });
   function linkGuest(tr) {
-    Object.assign(LINK, { guest: true, host: false, tr, buf: [], jobs: [], off: null, rt: null, ids: "", gone: 0 });
+    Object.assign(LINK, { guest: true, host: false, vs: false, taken: [], tr, buf: [], jobs: [], off: null, rt: null, ids: "", gone: 0 });
     tr.onmsg = guestMsg;
     endLobBreak();
     exitSolo();
@@ -78866,6 +78967,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (typeof m === "string") {
       const o2 = JSON.parse(m);
       if (o2.k === "hi") {
+        LINK.team = o2.team || 0;
         S.qlen = o2.qlen;
         if (o2.colors) {
           S.colors = o2.colors;
@@ -78875,7 +78977,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       else if (o2.k === "po") {
         const r = (now2 - o2.t) / 1e3;
         LINK.rtt = LINK.rtt == null ? r : lerp(LINK.rtt, r, 0.25);
-      } else if (o2.k === "bye") linkEnd("\u5C0D\u65B9\u96E2\u958B\u4E86");
+      } else if (o2.k === "bye") linkEnd("\u623F\u4E3B\u96E2\u958B\u4E86");
+      else if (o2.k === "msg") say(o2.m);
+      else if (o2.k === "bz") buzz(o2.v);
+      else if (o2.k === "meter") meterFlash(o2.v);
       return;
     }
     const v = new DataView(m);
@@ -78899,6 +79004,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     f.fl = v.getUint8(31);
     f.clk = v.getUint16(32, true) / 50;
     f.shc = v.getUint16(34, true) / 500;
+    f.hu = [];
+    for (let i2 = 0, k = v.getUint8(44); i2 < k; i2++) f.hu.push(v.getUint8(45 + i2));
     f.sh = v.getUint8(36);
     f.ph = v.getUint8(37);
     f.st = v.getUint16(38, true) / 1e3;
@@ -78959,8 +79066,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       S.runClock = s.rc;
       S.pendingEnd = s.pe;
       S.mode = s.md;
-      S.defense = s.df;
-      S.play = s.pl;
+      if (S.defense.join() !== s.df.join() || S.play.join() !== s.pl.join()) {
+        S.defense = s.df;
+        S.play = s.pl;
+        renderTac();
+      }
+      LINK.names = s.nm;
       S.showT = s.sT;
       if (s.col[0] !== S.colors[0] || s.col[1] !== S.colors[1]) {
         S.colors = s.col;
@@ -79001,8 +79112,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (s.goal && (!S.goal || S.goal.pts !== s.goal.pts || S.goal.side !== s.goal.side)) S.goal = { ...s.goal, age: 0, slot: -1 };
       else if (!s.goal) S.goal = null;
       if (was !== S.phase) CAM.cut = CAM.cut || ["break", "timeout", "tipoff"].includes(S.phase) || was === "break" || was === "timeout";
-      if (o.box) {
-        $("brkTitle").textContent = o.box.title;
+      if (o.box && (s.ph === "break" || s.ph === "over")) {
+        const won = s.sc[LINK.team] > s.sc[1 - LINK.team];
+        $("brkTitle").textContent = s.ph === "over" ? won ? "\u52DD\u5229\uFF01" : "\u6BD4\u8CFD\u7D50\u675F" : o.box.title;
         $("brkSub").textContent = o.box.sub;
         boxTab = 0;
         renderBox();
@@ -79021,7 +79133,6 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       } else if (n.startsWith("g.")) stage[n.slice(2)]?.(...v);
       else if (n === "x.cheer") extras.cheer(v[0]);
       else if (n === "say") utter(v[0], v[1], { txt: v[2] });
-      else if (n === "meter") meterFlash(v[0]);
     }
   }
   var _lq = new Quaternion();
@@ -79058,6 +79169,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       say(paused ? "\u623F\u4E3B\u6309\u4E86\u66AB\u505C" : "\u6BD4\u8CFD\u7E7C\u7E8C");
     }
     ctrl = byPid(n.me) || ctrl;
+    LINK.taken = n.hu;
     for (let k = 0; k < b.n; k++) {
       const Y2 = b.p[k];
       let X = same ? a.p[k] : null;
@@ -79116,25 +79228,59 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     castTick(dt);
   }
   function linkEnd(msg2) {
-    const was = linked2();
+    const was = linked2(), g = LINK.guest;
+    for (const h of humans.splice(0)) {
+      h.gone = true;
+      try {
+        h.tr.close();
+      } catch (e) {
+      }
+    }
     if (LINK.tr) try {
       LINK.tr.close();
     } catch (e) {
     }
-    LINK.tr = null;
-    const g = LINK.guest;
-    LINK.host = LINK.guest = false;
-    humans.length = 0;
-    LINK.seat = null;
+    LINK.tr = LINK.seat = null;
+    LINK.host = LINK.guest = LINK.vs = false;
+    LINK.taken = [];
+    closeRoom();
     if (!was) return;
     if (msg2) say(msg2);
     if (g) {
       S.paused = false;
       $("hud").classList.remove("show");
       $("brk").classList.remove("show");
+      $("pause").classList.remove("show", "guest");
       $("title").classList.add("show");
       S.phase = "title";
+      S.attack = [1, -1];
       rebuildAfterSolo();
+      renderTac();
+    }
+  }
+  var PCOL = [16747069, 5231103, 8257402, 16740270, 11832575, 16777215, 3530944, 16735324, 10467327, 14221146];
+  var RING2 = [];
+  var pcss = (i2) => "#" + PCOL[i2 % 10].toString(16).padStart(6, "0");
+  function linkRings() {
+    const L = !linked2() || !ring.visible ? [] : LINK.guest ? LINK.taken.map(byPid) : [ctrl, ...humans.map((h) => h.p)];
+    for (let i2 = 0; i2 < Math.max(L.length, RING2.length); i2++) {
+      const p = L[i2] !== ctrl ? L[i2] : null;
+      let m = RING2[i2];
+      if (!p) {
+        if (m) m.visible = false;
+        continue;
+      }
+      if (!m) {
+        m = RING2[i2] = ring.clone();
+        m.material = ring.material.clone();
+        m.material.color.set(PCOL[i2 % 10]);
+        m.scale.setScalar(0.86);
+        scene.add(m);
+      }
+      m.visible = !p.hidden;
+      m.position.set(p.pos.x, 0.011, p.pos.z);
+      m.rotation.y = p.facing;
+      m.material.opacity = 0.75 * (1 - Math.min(0.6, p.jy || 0));
     }
   }
   function bcTransport(room, side, lag = +(params.get("lag") || 0), loss = +(params.get("loss") || 0)) {
@@ -79174,32 +79320,41 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     };
     return T10;
   }
-  var ROOM = { peer: null, conn: null, code: "", side: "" };
+  var ROOM = { peer: null, conn: null, tr: null, code: "", side: "", list: [], me: 0 };
   var ROOMID = "tw5v5-";
   var netOK = () => /(^|\.)github\.io$|^localhost$|^127\.|^192\.168\./.test(location.hostname) && "RTCPeerConnection" in window;
   var netSay = (t9) => {
     $("netMsg").textContent = t9;
   };
+  var myName = () => $("netName").value.trim().slice(0, 6);
+  var devId = () => {
+    let d = params.get("dev") || store.get("dev", "");
+    if (!d) store.set("dev", d = Math.random().toString(36).slice(2, 10));
+    return d;
+  };
   function netView(k) {
-    for (const [id, on] of Object.entries({ netPick: k === "pick", netCode: k === "wait" || k === "ready", netShare: k === "wait", netGo: k === "ready" })) $(id).hidden = !on;
+    for (const [id, on] of Object.entries({ netPick: k === "pick", netTeams: k === "room", netTop: k === "room", netShare: k === "room" && ROOM.side === "host", netGo: k === "room" && ROOM.side === "host" })) $(id).hidden = !on;
+    $("net").classList.toggle("room", k === "room");
     $("netClose").textContent = k === "pick" ? "\u56DE\u4E3B\u756B\u9762" : "\u96E2\u958B\u623F\u9593";
   }
   function openNet(code) {
     $("net").classList.add("show");
     netView("pick");
+    $("netName").value = store.get("name", "");
     if (!netOK()) {
       $("netPick").hidden = true;
-      netSay("\u9019\u500B\u756B\u9762\u4E0D\u80FD\u9023\u7DDA\u3002\n\u8ACB\u5169\u500B\u4EBA\u90FD\u7528\u700F\u89BD\u5668\u958B gajuioredvmn.github.io/basketball-5v5");
+      netSay("\u9019\u500B\u756B\u9762\u4E0D\u80FD\u9023\u7DDA\u3002\n\u8ACB\u5927\u5BB6\u90FD\u7528\u700F\u89BD\u5668\u958B gajuioredvmn.github.io/basketball-5v5");
       return;
     }
-    netSay(code ? `\u670B\u53CB\u627E\u4F60\u4E00\u8D77\u6253\uFF0C\u623F\u865F ${code}` : "\u5169\u500B\u4EBA\u540C\u4E00\u968A\uFF0C\u4E00\u8D77\u6253\u96FB\u8166\u3002\n\u4E00\u500B\u4EBA\u958B\u623F\u9593\uFF0C\u53E6\u4E00\u500B\u4EBA\u8F38\u5165\u623F\u865F\u52A0\u5165\u3002");
+    netSay(code ? `\u670B\u53CB\u627E\u4F60\u6253\u7403\uFF0C\u623F\u865F ${code}` : "\u540C\u968A\u6253\u96FB\u8166\uFF0C\u6216\u5206\u5169\u968A\u5C0D\u6253\u3002\u6700\u591A\u5341\u500B\u4EBA\uFF0C\u7A7A\u4F4D\u7531\u96FB\u8166\u88DC\u3002");
     $("netIn").value = code || "";
     $("netPick").classList.toggle("join", !!code);
   }
   function closeRoom() {
     const P = ROOM.peer;
-    ROOM.peer = ROOM.conn = null;
+    ROOM.peer = ROOM.conn = ROOM.tr = null;
     ROOM.side = "";
+    ROOM.list = [];
     if (P) try {
       P.destroy();
     } catch (e) {
@@ -79216,21 +79371,24 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const p = params.get("peer");
     return p ? { host: p.split(":")[0], port: +p.split(":")[1], path: "/", secure: false, debug: 1, config: { iceServers: [] } } : { debug: 1 };
   };
-  var netErr = (e) => ({ "peer-unavailable": "\u627E\u4E0D\u5230\u9019\u500B\u623F\u9593\u3002\u78BA\u8A8D\u623F\u865F\uFF0C\u6216\u8ACB\u670B\u53CB\u91CD\u65B0\u958B\u623F\u9593\u3002", "browser-incompatible": "\u9019\u500B\u700F\u89BD\u5668\u4E0D\u652F\u63F4\u9023\u7DDA\uFF0C\u8ACB\u63DB Chrome \u6216 Safari\u3002", network: "\u9023\u4E0D\u5230\u914D\u5C0D\u4F3A\u670D\u5668\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u518D\u8A66\u3002", "server-error": "\u914D\u5C0D\u4F3A\u670D\u5668\u66AB\u6642\u9023\u4E0D\u4E0A\uFF0C\u7B49\u4E00\u4E0B\u518D\u8A66\u3002", "socket-error": "\u9023\u4E0D\u5230\u914D\u5C0D\u4F3A\u670D\u5668\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u518D\u8A66\u3002" })[e.type] || "\u9023\u7DDA\u5931\u6557\uFF08" + (e.type || e.message || e) + "\uFF09\u3002\n\u5169\u652F\u624B\u6A5F\u90FD\u6539\u7528\u540C\u4E00\u500B Wi\u2011Fi\uFF0C\u6216\u5176\u4E2D\u4E00\u652F\u958B\u71B1\u9EDE\uFF0C\u518D\u8A66\u4E00\u6B21\u3002";
-  function rtcTransport(conn) {
+  var netErr = (e) => ({ "peer-unavailable": "\u627E\u4E0D\u5230\u9019\u500B\u623F\u9593\u3002\u78BA\u8A8D\u623F\u865F\uFF0C\u6216\u8ACB\u670B\u53CB\u91CD\u65B0\u958B\u623F\u9593\u3002", "browser-incompatible": "\u9019\u500B\u700F\u89BD\u5668\u4E0D\u652F\u63F4\u9023\u7DDA\uFF0C\u8ACB\u63DB Chrome \u6216 Safari\u3002", network: "\u9023\u4E0D\u5230\u914D\u5C0D\u4F3A\u670D\u5668\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u518D\u8A66\u3002", "server-error": "\u914D\u5C0D\u4F3A\u670D\u5668\u66AB\u6642\u9023\u4E0D\u4E0A\uFF0C\u7B49\u4E00\u4E0B\u518D\u8A66\u3002", "socket-error": "\u9023\u4E0D\u5230\u914D\u5C0D\u4F3A\u670D\u5668\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u518D\u8A66\u3002" })[e.type] || "\u9023\u7DDA\u5931\u6557\uFF08" + (e.type || e.message || e) + "\uFF09\u3002\n\u624B\u6A5F\u90FD\u6539\u7528\u540C\u4E00\u500B Wi\u2011Fi\uFF0C\u6216\u5176\u4E2D\u4E00\u652F\u958B\u71B1\u9EDE\uFF0C\u518D\u8A66\u4E00\u6B21\u3002";
+  function rtcTransport(conn, onGone) {
     const pc = conn.peerConnection, fast = pc.createDataChannel("pose", { negotiated: true, id: 90, ordered: false, maxRetransmits: 0 });
     fast.binaryType = "arraybuffer";
+    let dead = false;
     const T10 = { onmsg: null, bytes: 0, send(d, sure) {
       this.bytes += d.byteLength || d.length;
       if (!sure && fast.readyState === "open") {
         if (fast.bufferedAmount < 4e4) fast.send(d);
       } else if (conn.open) conn.send(d);
     }, close() {
-      try {
-        conn.close();
-      } catch (e) {
-      }
-      closeRoom();
+      dead = true;
+      setTimeout(() => {
+        try {
+          conn.close();
+        } catch (e) {
+        }
+      }, 250);
     } };
     fast.onmessage = (e) => T10.onmsg && T10.onmsg(e.data);
     conn.on("data", (d) => {
@@ -79238,14 +79396,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       T10.onmsg(typeof d === "string" ? d : d instanceof ArrayBuffer ? d : d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d);
     });
     const gone = () => {
-      if (ROOM.conn !== conn) return;
-      ROOM.conn = null;
-      if (linked2()) linkEnd(LINK.host ? "\u670B\u53CB\u96E2\u7DDA\u4E86\uFF0C\u6539\u7531\u96FB\u8166\u64CD\u4F5C\u4ED6\u7684\u7403\u54E1" : "\u8DDF\u623F\u4E3B\u65B7\u7DDA\u4E86");
-      else {
-        closeRoom();
-        netView("pick");
-        netSay("\u5C0D\u65B9\u96E2\u958B\u4E86\uFF0C\u53EF\u4EE5\u91CD\u65B0\u958B\u623F\u9593\u3002");
-      }
+      if (dead) return;
+      dead = true;
+      onGone();
     };
     conn.on("close", gone);
     conn.on("error", gone);
@@ -79254,10 +79407,35 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     });
     return T10;
   }
+  var shirt = (t9, x2, i2, me) => `<button class="shirt${x2 ? "" : " empty"}${me ? " me" : ""}" data-t="${t9}" style="--c:${PALETTE[S.colors[t9]].ui};--p:${x2 ? pcss(i2) : "transparent"}"${x2 ? " disabled" : ""}><svg viewBox="0 0 48 50" aria-hidden="true"><path d="M15 3 5 9l3 12 5-1v27h22V20l5 1 3-12-10-6c-2 5-5 7-9 7s-7-2-9-7z"/></svg><span></span></button>`;
+  function roomView() {
+    if (!ROOM.side) return;
+    const L = ROOM.list, el = $("netTeams");
+    $("netCode").textContent = ROOM.code;
+    for (const t9 of [0, 1]) {
+      const T10 = L.map((x2, i2) => ({ x: x2, i: i2 })).filter((o) => o.x.team === t9), box = el.querySelector(`[data-t="${t9}"]`);
+      box.querySelector("h3").textContent = TEAM_INFO[t9].name;
+      const rack = box.querySelector("div");
+      rack.innerHTML = Array.from({ length: 5 }, (_, k) => shirt(t9, T10[k] && T10[k].x, T10[k] ? T10[k].i : 0, T10[k] && T10[k].i === ROOM.me)).join("");
+      [...rack.children].forEach((b, k) => {
+        b.querySelector("span").textContent = T10[k] ? T10[k].i === ROOM.me ? "\u4F60" : T10[k].x.name || "\u670B\u53CB" + (T10[k].i || "") : "\u96FB\u8166";
+      });
+    }
+    const vs = L.some((x2) => x2.team === 1);
+    $("netGo").disabled = L.length < 2 || L.some((x2) => x2.away);
+    $("netGo").textContent = vs ? "\u958B\u59CB\u5C0D\u6253" : "\u958B\u59CB\u6BD4\u8CFD";
+    netSay(ROOM.side === "host" ? L.length < 2 ? "\u628A\u623F\u865F\u544A\u8A34\u670B\u53CB\uFF0C\u6216\u76F4\u63A5\u50B3\u9023\u7D50\u7D66\u4ED6\u3002" : vs ? "\u5206\u5169\u968A\u5C0D\u6253\uFF0C\u96FB\u8166\u88DC\u7A7A\u4F4D\u3002" : "\u540C\u4E00\u968A\u6253\u96FB\u8166\u3002\u60F3\u5C0D\u6253\uFF0C\u8ACB\u670B\u53CB\u9EDE\u5C0D\u9762\u7684\u7403\u8863\u3002" : vs ? "\u5206\u5169\u968A\u5C0D\u6253\u3002\u7B49\u623F\u4E3B\u958B\u59CB\u3002" : "\u9EDE\u7A7A\u7684\u7403\u8863\u53EF\u4EE5\u63DB\u968A\u3002\u7B49\u623F\u4E3B\u958B\u59CB\u3002");
+  }
+  var roomCast = () => {
+    const l = ROOM.list.map((x2) => ({ name: x2.name, team: x2.team }));
+    ROOM.list.forEach((x2, i2) => x2.tr && !x2.seat && x2.tr.send(JSON.stringify({ k: "room", list: l, i: i2, code: ROOM.code, col: S.colors }), true));
+    roomView();
+  };
   async function hostRoom(n = 0) {
     netView("none");
     netSay("\u958B\u623F\u9593\u4E2D\u2026\u2026");
     initAudio();
+    store.set("name", myName());
     try {
       await loadPeer();
     } catch (e) {
@@ -79266,11 +79444,20 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     const code = String(1e3 + Math.floor(Math.random() * 9e3)), P = ROOM.peer = new window.Peer(ROOMID + code, peerOpt());
     ROOM.side = "host";
+    ROOM.me = 0;
+    ROOM.list = [{ name: myName(), team: 0 }];
     P.on("open", () => {
       ROOM.code = code;
-      $("netCode").textContent = code;
-      netView("wait");
-      netSay("\u628A\u623F\u865F\u544A\u8A34\u670B\u53CB\uFF0C\u6216\u76F4\u63A5\u50B3\u9023\u7D50\u7D66\u4ED6\u3002\n\u7B49\u4ED6\u52A0\u5165\u2026\u2026");
+      netView("room");
+      roomView();
+    });
+    P.on("disconnected", () => {
+      if (ROOM.peer === P && !P.destroyed) setTimeout(() => {
+        try {
+          P.reconnect();
+        } catch (e) {
+        }
+      }, 1500);
     });
     P.on("error", (e) => {
       if (ROOM.peer !== P) return;
@@ -79278,35 +79465,50 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         P.destroy();
         return hostRoom(n + 1);
       }
-      if (linked2() || ROOM.conn) return;
+      if (linked2() || ROOM.list.length > 1) return;
       closeRoom();
       netView("pick");
       netSay(netErr(e));
     });
-    P.on("connection", (c) => {
-      if (ROOM.conn || linked2()) {
-        c.on("open", () => {
-          c.send('{"k":"full"}');
-          setTimeout(() => c.close(), 400);
-        });
-        return;
-      }
-      c.on("open", () => {
-        ROOM.conn = c;
-        ROOM.tr = rtcTransport(c);
-        ROOM.tr.onmsg = () => {
-        };
-        netView("ready");
-        netSay("\u670B\u53CB\u52A0\u5165\u4E86\uFF01\n\u96E3\u5EA6\u3001\u6BCF\u7BC0\u6642\u9593\u548C\u7403\u8863\u7167\u4F60\u4E3B\u756B\u9762\u9078\u7684\u3002");
-        buzz(30);
+    P.on("connection", (c) => c.on("open", () => {
+      if (ROOM.peer !== P) return;
+      const g = { name: "", team: 0, tr: null };
+      g.tr = rtcTransport(c, () => {
+        if (g.seat) dropSeat(g.seat, "\u96E2\u7DDA\u4E86\uFF0C\u6539\u7531\u96FB\u8166\u64CD\u4F5C\u4ED6\u7684\u7403\u54E1");
+        ROOM.list = ROOM.list.filter((x2) => x2 !== g);
+        roomCast();
       });
-    });
+      g.tr.onmsg = (m) => {
+        const o = typeof m === "string" && JSON.parse(m);
+        if (o.k === "me" && !ROOM.list.includes(g)) {
+          if (o.v !== linkVersion) return g.tr.send('{"k":"old"}', true);
+          if (ROOM.list.length >= 10) return g.tr.send('{"k":"full"}', true);
+          g.name = String(o.name || "").slice(0, 6);
+          g.dev = o.dev;
+          const was = LINK.host && LINK.back && LINK.back[o.dev];
+          g.team = was != null && was !== false ? was : roomFor(0) ? 0 : 1;
+          ROOM.list.push(g);
+          buzz(30);
+          if (LINK.host) {
+            (LINK.back || (LINK.back = {}))[g.dev] = g.team;
+            g.seat = addSeat(g);
+            say((g.name || "\u670B\u53CB") + "\u52A0\u5165\u4E86");
+          }
+          roomCast();
+        } else if (o.k === "team" && !g.seat && roomFor(o.t)) {
+          g.team = o.t ? 1 : 0;
+          roomCast();
+        }
+      };
+    }));
   }
+  var roomFor = (t9) => ROOM.list.filter((x2) => x2.team === (t9 ? 1 : 0)).length < 5;
   async function joinRoom(code) {
     if (!/^\d{4}$/.test(code)) return netSay("\u623F\u865F\u662F\u56DB\u500B\u6578\u5B57\u3002");
     netView("none");
     netSay("\u52A0\u5165\u4E2D\u2026\u2026");
     initAudio();
+    store.set("name", myName());
     if (matchMedia("(pointer:coarse)").matches && !isFull()) goFullscreen(false);
     try {
       await loadPeer();
@@ -79316,6 +79518,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     const P = ROOM.peer = new window.Peer(void 0, peerOpt());
     ROOM.side = "guest";
+    ROOM.code = code;
     const fail = (e) => {
       if (ROOM.peer !== P || ROOM.conn) return;
       closeRoom();
@@ -79328,69 +79531,105 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       setTimeout(() => fail({ type: "timeout" }), 2e4);
       c.on("open", () => {
         ROOM.conn = c;
-        const T10 = ROOM.tr = rtcTransport(c);
+        const back = (t9) => {
+          closeRoom();
+          netView("pick");
+          netSay(t9);
+        }, T10 = ROOM.tr = rtcTransport(c, () => LINK.guest ? linkEnd("\u8DDF\u623F\u4E3B\u65B7\u7DDA\u4E86\u3002\u7528\u540C\u4E00\u500B\u623F\u865F\u53EF\u4EE5\u518D\u52A0\u5165") : back("\u623F\u4E3B\u96E2\u958B\u4E86\uFF0C\u8ACB\u4ED6\u91CD\u65B0\u958B\u623F\u9593\u3002"));
         T10.onmsg = (m) => {
           const o = typeof m === "string" && JSON.parse(m);
           if (o.k === "hi") {
-            if (o.v !== linkVersion) return netSay("\u5169\u652F\u624B\u6A5F\u7684\u904A\u6232\u7248\u672C\u4E0D\u4E00\u6A23\uFF0C\u90FD\u91CD\u65B0\u6574\u7406\u7DB2\u9801\u518D\u8A66\u3002");
             $("net").classList.remove("show");
             linkGuest(T10);
             guestMsg(m);
-          } else if (o.k === "full") {
-            ROOM.conn = null;
-            closeRoom();
-            netView("pick");
-            netSay("\u9019\u500B\u623F\u9593\u5DF2\u7D93\u6709\u5169\u500B\u4EBA\u4E86\u3002");
-          }
+          } else if (o.k === "room") {
+            ROOM.list = o.list;
+            ROOM.me = o.i;
+            ROOM.code = o.code;
+            S.colors = o.col;
+            netView("room");
+            roomView();
+          } else if (o.k === "full") back("\u9019\u500B\u623F\u9593\u6EFF\u4E86\u3002");
+          else if (o.k === "old") back("\u904A\u6232\u7248\u672C\u4E0D\u4E00\u6A23\uFF0C\u5927\u5BB6\u90FD\u91CD\u65B0\u6574\u7406\u7DB2\u9801\u518D\u8A66\u3002");
         };
-        netSay("\u9023\u4E0A\u4E86\uFF01\n\u7B49\u670B\u53CB\u6309\u300C\u958B\u59CB\u6BD4\u8CFD\u300D\u3002");
-        buzz(30);
+        T10.send(JSON.stringify({ k: "me", v: linkVersion, name: myName(), dev: devId() }), true);
       });
     });
   }
   $("netBtn").addEventListener("click", () => openNet());
   $("netHost").addEventListener("click", () => hostRoom());
   $("netJoin").addEventListener("click", () => joinRoom($("netIn").value.trim()));
-  $("netIn").addEventListener("keydown", (e) => {
+  for (const id of ["netIn", "netName"]) for (const ev of ["keydown", "keyup"]) $(id).addEventListener(ev, (e) => {
     e.stopPropagation();
-    if (e.key === "Enter") joinRoom($("netIn").value.trim());
+    if (ev === "keydown" && e.key === "Enter" && id === "netIn") joinRoom($("netIn").value.trim());
   });
   $("netClose").addEventListener("click", () => {
+    const inRoom = !!ROOM.side;
     closeRoom();
-    $("net").classList.remove("show");
+    if (inRoom) {
+      openNet();
+      renderColorOpts();
+      S.colors = store.get("colors", [0, 1]);
+    } else $("net").classList.remove("show");
+  });
+  $("netTeams").addEventListener("click", (e) => {
+    const b = e.target.closest(".shirt.empty");
+    if (!b) return;
+    if (ROOM.side === "guest") {
+      if (ROOM.tr) ROOM.tr.send(JSON.stringify({ k: "team", t: +b.dataset.t }), true);
+    } else netSay("\u958B\u623F\u9593\u7684\u4EBA\u56FA\u5B9A\u5728" + TEAM_INFO[0].name + "\u3002\u60F3\u5C0D\u6253\uFF0C\u8ACB\u670B\u53CB\u9EDE" + TEAM_INFO[1].name + "\u7684\u7403\u8863\u3002");
   });
   $("netShare").addEventListener("click", async () => {
     const url = location.origin + location.pathname + "?room=" + ROOM.code + (params.get("peer") ? "&peer=" + params.get("peer") : "");
     try {
-      if (navigator.share) await navigator.share({ title: "\u5168\u5834 5v5 \u7C43\u7403", text: "\u4E00\u8D77\u6253\u7C43\u7403\uFF0C\u623F\u865F " + ROOM.code, url });
+      if (navigator.share) await navigator.share({ title: "\u5168\u5834 5v5 \u7C43\u7403", text: "\u4F86\u6253\u7C43\u7403\uFF0C\u623F\u865F " + ROOM.code, url });
       else {
         await navigator.clipboard.writeText(url);
-        netSay("\u9023\u7D50\u8907\u88FD\u597D\u4E86\uFF0C\u8CBC\u7D66\u670B\u53CB\u3002\n\u7B49\u4ED6\u52A0\u5165\u2026\u2026");
+        netSay("\u9023\u7D50\u8907\u88FD\u597D\u4E86\uFF0C\u8CBC\u7D66\u670B\u53CB\u3002");
       }
     } catch (e) {
     }
   });
   $("netGo").addEventListener("click", () => {
-    if (!READY || !ROOM.tr) return;
+    if (!READY || ROOM.list.length < 2) return;
     if (matchMedia("(pointer:coarse)").matches && !isFull()) goFullscreen(false);
     $("net").classList.remove("show");
     S.mode = "game";
     renderColorOpts();
     whenIn(() => {
       applyTeamColors();
-      linkHost(ROOM.tr);
+      const L = ROOM.list.filter((x2) => x2.tr);
+      LINK.back = {};
+      for (const x2 of L) LINK.back[x2.dev] = x2.team;
+      linkHost([]);
+      for (const x2 of L) x2.seat = addSeat(x2);
       newGame();
+      for (const h of humans) seatPick(h);
     });
   });
   if (/^\d{4}$/.test(params.get("room") || "")) setTimeout(() => openNet(params.get("room")), 0);
   function linkWatch() {
     if (!linked2()) return;
-    const q2 = performance.now() - (LINK.heard || (LINK.heard = performance.now()));
-    if (q2 > 9e3) {
-      linkEnd(LINK.host ? "\u670B\u53CB\u96E2\u7DDA\u4E86\uFF0C\u6539\u7531\u96FB\u8166\u64CD\u4F5C\u4ED6\u7684\u7403\u54E1" : "\u8DDF\u623F\u4E3B\u65B7\u7DDA\u4E86");
-    } else if (q2 > 1500 && !LINK.warned) {
+    const now2 = performance.now();
+    if (LINK.host) {
+      for (const h of humans.slice()) {
+        const q4 = now2 - h.heard;
+        if (q4 > 9e3) {
+          const g = ROOM.list.find((x2) => x2.seat === h);
+          dropSeat(h, "\u96E2\u7DDA\u4E86\uFF0C\u6539\u7531\u96FB\u8166\u64CD\u4F5C\u4ED6\u7684\u7403\u54E1");
+          if (g) ROOM.list = ROOM.list.filter((x2) => x2 !== g);
+        } else if (q4 > 1500 && !h.slow) {
+          h.slow = true;
+          say((h.name || "\u670B\u53CB") + "\u7684\u7DB2\u8DEF\u6709\u9EDE\u5361\u2026\u2026");
+        } else if (q4 < 400) h.slow = false;
+      }
+      return;
+    }
+    const q2 = now2 - (LINK.heard || (LINK.heard = now2));
+    if (q2 > 9e3) linkEnd("\u8DDF\u623F\u4E3B\u65B7\u7DDA\u4E86\u3002\u7528\u540C\u4E00\u500B\u623F\u865F\u53EF\u4EE5\u518D\u52A0\u5165");
+    else if (q2 > 1500 && !LINK.warned) {
       LINK.warned = true;
-      say(LINK.host ? "\u670B\u53CB\u7684\u7DB2\u8DEF\u6709\u9EDE\u5361\u2026\u2026" : "\u7DB2\u8DEF\u6709\u9EDE\u5361\uFF0C\u7B49\u623F\u4E3B\u7684\u756B\u9762\u2026\u2026");
+      say("\u7DB2\u8DEF\u6709\u9EDE\u5361\uFF0C\u7B49\u623F\u4E3B\u7684\u756B\u9762\u2026\u2026");
     } else if (q2 < 400) LINK.warned = false;
   }
   var WD = { k: "", t: 0 };
@@ -79501,7 +79740,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     S.gameT += dt;
     const swap = () => {
-      if (inp.b4Down && ball2.holder?.team !== 0 && S.phase !== "ft") {
+      if (inp.b4Down && ball2.holder?.team !== myTeam() && S.phase !== "ft") {
         const q2 = swapTo();
         if (q2 && !(humans.length && isUser(q2))) {
           ctrl = q2;
@@ -79524,7 +79763,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         } else {
           S.afterReplay = false;
           S.highlight = null;
-          if (!AUTO && !S.aiTOused && S.run[0] >= 8 && S.timeouts[1] > 0 && S.next && S.next.team === 1 && !S.next.ft) {
+          if (!AUTO && !LINK.vs && !S.aiTOused && S.run[0] >= 8 && S.timeouts[1] > 0 && S.next && S.next.team === 1 && !S.next.ft) {
             S.aiTOused = true;
             S.run[0] = 0;
             callTimeout(1);
@@ -79807,6 +80046,8 @@ ${m.gpu}`;
     linkEnd,
     linkGuestStep,
     linkHostFrame,
+    addSeat,
+    dropSeat,
     bcTransport,
     advance,
     resetPossession,

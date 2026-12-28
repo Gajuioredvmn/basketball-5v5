@@ -27,7 +27,7 @@ import { initAudio, sfx, setMuted, loadSounds, audioSleep } from './audio.js';
 const params = new URLSearchParams(document.getElementById('filmroom') ? 'manual&norender&fast&botinput&seed=7' : location.search);
 const store = { get(k, d) { try { const v = localStorage.getItem('bb5v5.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bb5v5.' + k, JSON.stringify(v)); } catch (e) { } } };
 const SET = Object.assign({ voice: true, caster: 'R', size: 1, lefty: false, vib: true, quality: 'high', pos: {} }, store.get('settings', {}));
-function buzz(ms) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { } }
+function buzz(ms) { if (LINK.host && LINK.inSeat) { linkSend({ k: 'bz', v: ms }, LINK.inSeat); return; } if (SET.vib && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { } }
 const AUTO = params.has('auto'), MANUAL = params.has('manual'), NORENDER = params.has('norender');
 const $ = id => document.getElementById(id);
 const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
@@ -139,7 +139,9 @@ const S = { play: ['motion', 'motion'], defense: ['man', 'man'], slowmo: 0, shak
   replay: null, lastReplay: -99, highlight: null, lastScoreSide: 0, goal: null, chargeCD: 0, mode: 'game', colors: store.get('colors', [0, 1]),
   stats: [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 })) };
 const DIFF = [{ ai: 0.85, react: 1.4, steal: 0.7 }, { ai: 1.0, react: 1.0, steal: 1.0 }, { ai: 1.12, react: 0.75, steal: 1.25 }];
-const D = () => DIFF[S.diff] || DIFF[1];
+const D = () => LINK.vs ? DIFF[1] : DIFF[S.diff] || DIFF[1];   // 兩隊都有真人時，難度加成不算
+// 現在操作的人是哪一隊。單機永遠是 0；連線時可能是 1（輪到對方的真人時 ctrl 會暫時換成他的球員）
+const myTeam = () => ctrl ? ctrl.team : 0;
 // 座位：場上每個由真人操作的球員。本機玩家永遠是 ctrl／inp；其他真人（連線進來的）各有一份 {p, inp}。
 // 輪到算他的球員時，用 asSeat 把 ctrl／inp 暫時換成他的，算完換回來，原本只認一個玩家的程式就能照用。沒有其他真人時完全不走這裡
 const humans = []; let homeCtrl = null;
@@ -147,7 +149,7 @@ const seatOf = p => { for (const s of humans) if (s.p === p) return s; return nu
 const isUser = p => !AUTO && (p === ctrl || humans.length > 0 && !!p && (p === homeCtrl || !!seatOf(p)));
 function asSeat(s, fn) {
   const keep = { ...inp }, c = ctrl, h = homeCtrl; homeCtrl = h || c; for (const k in inp) if (!(k in s.inp)) s.inp[k] = typeof inp[k] === 'number' ? 0 : typeof inp[k] === 'boolean' ? false : null;
-  Object.assign(inp, s.inp); ctrl = s.p; LINK.inSeat = true; try { return fn(); } finally { s.p = ctrl; Object.assign(s.inp, inp); Object.assign(inp, keep); ctrl = c; homeCtrl = h; LINK.inSeat = false; }
+  Object.assign(inp, s.inp); ctrl = s.p; LINK.inSeat = s; try { return fn(); } finally { s.p = ctrl; Object.assign(s.inp, inp); Object.assign(inp, keep); ctrl = c; homeCtrl = h; LINK.inSeat = null; }
 }
 const asUser = (p, fn) => { const s = humans.length ? seatOf(p) : null; return s ? asSeat(s, fn) : fn(); };
 // 球到了 p 手上：同隊的真人誰接手操作他。已經有真人在操作就不動；傳球的是真人就由他跟著球走，不然是離球最近的真人。對方剛拿到球時，守的那隊由最近的真人去顧持球人
@@ -182,7 +184,7 @@ if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged 
 function speakText(t) { return t.replace(/#(\d+)\s*(PG|SG|SF|PF|C)?/g, '$1號').replace(/（第 (\d+) 犯）/g, '，第 $1 次犯規').replace(/2\+1/g, '二加一').replace(/24 秒/g, '二十四秒').replace(/[　]+/g, '，'); }
 let muted = false;
 function say(text) { // 介面類的提示：只出字幕
-  (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} ${text}`); if ($('title').classList.contains('show')) return; const t = speakText(text); subtitle(t, Math.max(1.8, t.length * 0.23));
+  (window.__log = window.__log || []).push(`${S.gameT.toFixed(1)} ${text}`); if ($('title').classList.contains('show')) return; const t = speakText(text); subtitle(null, t, Math.max(1.8, t.length * 0.23));
 }
 function robot(t) { // 語音檔完全載不到時的備用：手機內建語音
   if (!SET.voice || muted || !('speechSynthesis' in window)) return;
@@ -282,7 +284,7 @@ function updateHUD() {
     setTxt('f' + t, '犯規 ' + Math.min(S.teamFouls[t], 9)); $('bn' + t).style.visibility = S.teamFouls[1 - t] >= 5 ? 'visible' : 'hidden';
     setTxt('to' + t, '●'.repeat(S.timeouts[t]) + '○'.repeat(7 - S.timeouts[t])); $('poss' + t).style.visibility = S.poss === t && S.phase !== 'title' ? 'visible' : 'hidden';
   }
-  const offense = ball.holder && ball.holder.team === 0 && S.phase !== 'ft', ftUser = S.phase === 'ft' && S.ft && S.ft.shooter === ctrl && !AUTO;
+  const mt = myTeam(), offense = ball.holder && ball.holder.team === mt && S.phase !== 'ft', ftUser = S.phase === 'ft' && S.ft && S.ft.shooter === ctrl && !AUTO;
   // 按鍵上只寫現在按下去會做什麼（兩三個字）
   const solo = ['three', 'dunk', 'practice', 'tutorial'].includes(S.mode) && S.phase !== 'title', mine = !!ctrl && ball.holder === ctrl, toB = ctrl ? hyp(ball.pos.x - ctrl.pos.x, ball.pos.z - ctrl.pos.z) : 9;
   const candidate=mine && !AUTO && !S.paused && !solo ? lobTarget(ctrl,inp.mag>.3?inp:null) : null;
@@ -295,7 +297,7 @@ function updateHUD() {
   const skills=mine && !AUTO && (S.phase==='practice' || S.phase==='live');
   const shot=skills ? shotLabel(ctrl) : '投籃';
   $('b1').classList.toggle('ready', skills && ['拉桿','後仰','灌籃'].includes(shot));
-  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? '跳球' : offense || solo ? shot : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === 0 ? '傳球' : '抄球');
+  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? '跳球' : offense || solo ? shot : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === mt ? '傳球' : '抄球');
   setTxt('b3t', S.mode === 'dunk' && solo ? '換動作' : skills ? footLabel(ctrl) : mine ? '招式' : offense || solo ? '衝刺' : swapTo() ? '換人' : ball.holder && toB < 4 ? '貼防' : '衝刺');
   $('replayTag').style.display = S.phase === 'replay' ? 'block' : 'none';
   const clutch = S.mode !== 'three' && S.mode !== 'dunk' && S.quarter >= 4 && S.clock <= S.qlen / 4 && Math.abs(S.score[0] - S.score[1]) <= 5 && ['live', 'dead', 'inbound', 'ft'].includes(S.phase);
@@ -304,7 +306,7 @@ function updateHUD() {
 }
 
 // 防守時快點一下球鞋鍵要換給誰：離球最近的隊友（自己就是最近的就不換）
-function swapTo() { if (!ctrl || ball.holder && ball.holder.team === 0 || S.phase === 'ft') return null; const d = p => hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); let b = ctrl; for (const p of teams[0]) if (d(p) + 0.45 < d(b)) b = p; return b === ctrl ? null : b; }
+function swapTo() { const mt = myTeam(); if (!ctrl || ball.holder && ball.holder.team === mt || S.phase === 'ft') return null; const d = p => hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); let b = ctrl; for (const p of teams[mt]) if (d(p) + 0.45 < d(b) && !takenBy(p)) b = p; return b === ctrl ? null : b; }
 // ================= 輸入 =================
 // 三顆鍵，進攻防守同一個位置、同一種意思：
 //  籃球（b1）＝跳起來：投籃、上籃、灌籃／蓋火鍋、搶籃板　　手掌（b2）＝用手：傳球／抄球
@@ -335,18 +337,18 @@ const joy = { id: null, cx: 0, cy: 0, dx: 0, dy: 0 }, pad = $('pad');
 // 點場上的隊友：持球時直接傳給他；防守時改控制他。用「輕點」判斷，不會跟搖桿衝突
 const taps = new Map();
 function tapPlayer(cx, cy) {
-  const ibTap = S.phase === 'inbound' && S.ib && S.ib.team === 0 && S.ib.step === 'wait' && !AUTO;
+  const mt = myTeam(), ibTap = S.phase === 'inbound' && S.ib && S.ib.team === mt && S.ib.step === 'wait' && !AUTO;
   if ((S.phase !== 'live' && !ibTap) || !ctrl || S.paused) return false;
   const rect = renderer.domElement.getBoundingClientRect(), v = V3(); let best = null, bd = 1e9;
-  for (const t of teams[0]) { if (ibTap ? t === S.ib.thrower : t === ctrl) continue; for (const hgt of [0.5, 1.1, 1.7]) { v.set(t.pos.x, hgt * t.scale + t.jy, t.pos.z).project(camera); if (v.z > 1) continue; const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height, d = hyp(sx - cx, sy - cy); if (d < bd) { bd = d; best = t; } } }
+  for (const t of teams[mt]) { if (ibTap ? t === S.ib.thrower : t === ctrl) continue; for (const hgt of [0.5, 1.1, 1.7]) { v.set(t.pos.x, hgt * t.scale + t.jy, t.pos.z).project(camera); if (v.z > 1) continue; const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height, d = hyp(sx - cx, sy - cy); if (d < bd) { bd = d; best = t; } } }
   if (!best || bd > Math.max(48, rect.height * 0.12)) return false;
   if (LINK.guest) { linkSend({ k: 'tap', p: pid(best) }); buzz(12); return true; }
   return tapDo(best);
 }
 function tapDo(best) {
-  const ibTap = S.phase === 'inbound' && S.ib && S.ib.team === 0 && S.ib.step === 'wait' && !AUTO; if (!best || best.team !== 0 || !ctrl || S.paused || S.phase !== 'live' && !ibTap) return false;
+  const mt = myTeam(), ibTap = S.phase === 'inbound' && S.ib && S.ib.team === mt && S.ib.step === 'wait' && !AUTO; if (!best || best.team !== mt || !ctrl || S.paused || S.phase !== 'live' && !ibTap) return false;
   if (ibTap) { if (best === S.ib.thrower) return false; S.ib.tapTo = best; if (!(humans.length && isUser(best))) ctrl = best; buzz(15); return true; }
-  if (ball.holder === ctrl) { if (canAct(ctrl)) { doPass(ctrl, best); buzz(15); } } else if ((!ball.holder || ball.holder.team !== 0) && !(humans.length && isUser(best))) { ctrl = best; buzz(10); } else return false; return true;
+  if (ball.holder === ctrl) { if (canAct(ctrl)) { doPass(ctrl, best); buzz(15); } } else if ((!ball.holder || ball.holder.team !== mt) && !(humans.length && isUser(best))) { ctrl = best; buzz(10); } else return false; return true;
 }
 addEventListener('pointerup', e => { const t = taps.get(e.pointerId); taps.delete(e.pointerId); if (t && performance.now() - t.t < 280 && hyp(e.clientX - t.x, e.clientY - t.y) < 14) tapPlayer(e.clientX, e.clientY); });
 pad.addEventListener('pointerdown', e => {
@@ -667,7 +669,7 @@ function setPoss(team) { if (team !== S.poss) { S.shotClock = 24; S.poss = team;
 function aiCoach(offTeam) {
   if (offTeam === 1 || AUTO) { const r = Math.random(); S.play[offTeam] = r < 0.4 ? 'motion' : r < 0.7 ? 'pnr' : r < 0.88 ? 'post' : 'three'; }
   const dt = 1 - offTeam;
-  if (dt === 1 || AUTO) { const old = S.defense[dt], late = S.quarter >= 4 && S.clock < S.qlen * 0.3; if (late && S.score[dt] < S.score[offTeam] - 2) S.defense[dt] = 'press'; else if (Math.random() < 0.3) S.defense[dt] = pickDefense(dt); if (old !== S.defense[dt] && dt === 1 && !AUTO) cast([S.defense[1] + '_t'], { team: 1, pri: 2, ttl: 5 }); }
+  if (dt === 1 || AUTO) { const old = S.defense[dt], late = S.quarter >= 4 && S.clock < S.qlen * 0.3; if (!(S.tacBy && S.tacBy[dt]) && late && S.score[dt] < S.score[offTeam] - 2) S.defense[dt] = 'press'; else if (!(S.tacBy && S.tacBy[dt]) && Math.random() < 0.3) S.defense[dt] = pickDefense(dt); if (old !== S.defense[dt] && dt === 1 && !AUTO) cast([S.defense[1] + '_t'], { team: 1, pri: 2, ttl: 5 }); }
 }
 const DEF_NAMES = { man: '人盯人', zone: '2-3 區域聯防', press: '全場緊迫盯人' }, PLAY_NAMES = { motion: '自由進攻', pnr: '擋拆', post: '低位單打', three: '三分戰術' };
 function giveBall(p, how) {
@@ -1898,7 +1900,7 @@ function notifyShot(shooter) { const near = nearestOpp(shooter)[0];
     for (const q of opp(shooter)) { if (isUser(q) || !canAct(q) || downed(q) || (hyp(q.pos.x - bx, q.pos.z) > sl + 0.2 && sl > 1.6)) continue; const r = hyp(q.pos.x - mx, q.pos.z - mz); if (r < rd) { rd = r; rp = q; } }   // 出手的人已經在框下（接到就放）：不限「比他靠近籃框」，附近的人都算
     if (rp) { rp.rimT = rel + 0.25; rp.contestT = Math.max(0.03, rel - 0.40 + rand(0.0, 0.14) * D().react); rp.contestOf = shooter; } }
   for (const q of opp(shooter)) { if (q.rimT > 0 && q.contestOf === shooter) continue; if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = A ? secTo(A, A.ev.rel ? 'rel' : 'apex') : 0.5; q.contestT = Math.max(0.03, rel - 0.42 + rand(0.0, 0.16) * D().react); q.contestOf = shooter; if (q === near && shooter.action === 'shoot') q.upAt = S.gameT + rand(0.09, 0.2) * D().react / clamp(q.def, 0.85, 1.3); } else if (q === near && d < 4.6 && canAct(q)) { q.closeT = 0.9; q.contestT = 0.12; q.contestOf = shooter; if (shooter.action === 'shoot') q.upAt = S.gameT + 0.05; } /* 離比較遠：衝過去、手舉高 */ } }
-function meterFlash(kind) { if (LINK.host && LINK.inSeat) { linkEvent('meter', [kind]); return; } S.meterHold = 0.55; if (kind === 'perfect') { sfx.perfect(); buzz(35); if (S.phase !== 'live' && S.phase !== 'ft') cast(['perfect'], { pri: 4, ttl: 0.2, pr: 0.45, cd: 6 }); } else buzz(12); const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
+function meterFlash(kind) { if (LINK.host && LINK.inSeat) { linkSend({ k: 'meter', v: kind }, LINK.inSeat); return; } S.meterHold = 0.55; if (kind === 'perfect') { sfx.perfect(); buzz(35); if (S.phase !== 'live' && S.phase !== 'ft') cast(['perfect'], { pri: 4, ttl: 0.2, pr: 0.45, cd: 6 }); } else buzz(12); const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
 // 凍結亮條與計算放手誤差時使用同一個時間點。
 function releaseReading(q){
   const mark=timing(q);
@@ -2286,7 +2288,12 @@ function updateInbound(dt) {
   } else if (ib.step === 'wait' && ib.t > 5) { sfx.whistle(); pbpViolation('發球 5 秒'); S.stats[ib.team].tov++; ib.thrower.st.tov++; releaseBall(th, 'dead'); S.ib = null; deadBall({ team: 1 - ib.team, kind: ib.kind, x: ib.spot.x, z: ib.spot.z }, 1.3); return; }
   else if (ib.step === 'wait') {
     if (th.action) { ib.t = Math.min(ib.t, 0.1); return; } const at = hyp(th.pos.x - ib.spot.x, th.pos.z - ib.spot.z) < 0.55; if (!at && !ib.at && ib.t < 4) { ib.w = (ib.w || 0) + dt; if (ib.w < 4) ib.t = 0.05; return; } ib.at = true;
-    if (ib.team === 0 && !AUTO) { if (!ib.hinted) { ib.hinted = true; if (PB.ibn++ < 2) cast(['ibhint'], { pri: 3, ttl: 1.5 }); else say('由你發球：按「手掌」或直接點隊友（5 秒內）'); } if (ctrl === th) ctrl = ib.receiver; if (inp.b2Down || ib.tapTo) { const to = ib.tapTo || ctrl; ib.receiver = to; ibPass(th, to); ctrl = to; } }
+    const seats = ibSeats(ib.team);
+    if (seats) {   // 這隊有真人：由真人決定傳給誰（按手掌傳給自己操作的人、或點隊友）
+      if (!ib.hinted) { ib.hinted = true; if (ib.team === 0 && PB.ibn++ < 2) cast(['ibhint'], { pri: 3, ttl: 1.5 }); else for (const h of seats) h.tell('由你這隊發球：按「手掌」或直接點隊友（5 秒內）'); }
+      for (const h of seats) if (h.p === th) h.p = seats.some(k => k.p === ib.receiver) ? teams[ib.team].find(q => q !== th && !seats.some(k => k.p === q)) || h.p : ib.receiver;
+      const go = seats.find(h => h.inp.b2Down); if (go || ib.tapTo) { let to = ib.tapTo || go.p; if (to === th) to = ib.receiver; if (to === th) return; ib.receiver = to; ibPass(th, to); if (!seats.some(h => h.p === to)) { const h = ib.tapBy && seats.find(k => k.p === ib.tapBy) || go || seats[0]; h.p = to; } }
+    }
     else if (ib.t > 0.7) { const pl = ibPlan(); if (pl) { const q = ibRead(th, ib.t); if (q) { ib.receiver = q; ibPass(th, q); return; } if (ib.t < 3.6) return; } const rec = ib.receiver, open = nearestOpp(rec)[1]; if (open > 0.8 || ib.t > 2.2) ibPass(th, rec); }
   } else if (ib.step === 'passed') { if (ball.state === 'held' && ball.holder === th && !th.action && !th.queue && ib.t > 0.5) { ib.step = 'wait'; ib.t = 0.4; ib.at = true; } else if ((ball.state === 'loose' && ib.t > 2.0) || (ball.state === 'held' && ball.holder !== th)) { S.phase = 'live'; S.ib = null; } }
 }
@@ -2320,6 +2327,11 @@ function autoSubs() {
 }
 
 // ================= 暫停 =================
+// 發球那隊的真人（單機就是玩家自己）；沒有真人回傳 null，照電腦的方式發
+function ibSeats(t) {
+  if (AUTO) return null; const L = []; if (ctrl && ctrl.team === t && (!LINK.host || t === 0)) L.push({ get p() { return ctrl; }, set p(v) { ctrl = v; }, inp, tell: say });
+  for (const h of humans) if (h.p && h.p.team === t) L.push({ get p() { return h.p; }, set p(v) { h.p = v; }, inp: h.inp, tell: m => tellSeat(h, m) }); return L.length ? L : null;
+}
 function canUserTimeout() { if (S.timeouts[0] <= 0 || !['live', 'dead', 'inbound'].includes(S.phase)) return false; if (S.phase === 'dead' && (S.next === 'end' || (S.next && S.next.ft))) return false; if (S.phase === 'live') return ball.state === 'held' && ball.holder.team === 0; return true; }
 function callTimeout(team) {
   S.timeouts[team]--; sfx.whistle(); { const d = S.score[team] - S.score[1 - team], ok = () => S.phase === 'timeout'; cast(['to_t'], { team, pri: 6, ttl: 2.5, then: [() => { talk(S.quarter >= 4 && Math.abs(d) <= 6 ? ['toclose', 'to'] : d <= -9 ? ['tolead', 'to'] : 'to', { pri: 5, ok, wait: 0.3, gap: 400 }) || cast(['kto'], { side: true, pri: 6, ttl: 1 }); }] }); } let resume;
@@ -3358,10 +3370,11 @@ function ballRoom(p, w) {
 function userSwitch(h, dt) {
   if (S.dmap && (S.phase !== 'live' || S.poss !== 1)) S.dmap = null;
   if (S.dmapB && (S.phase !== 'live' || S.poss !== 0)) S.dmapB = null;   // 球權轉換或死球：回到照位置對位
-  if (AUTO || !h || h.team !== 1 || !ctrl || ctrl.team !== 0 || S.phase !== 'live' || !solid(ctrl)) { S.swT = 0; return; }
-  const g = guardOf(h); if (!g || g === ctrl || hyp(ctrl.pos.x - h.pos.x, ctrl.pos.z - h.pos.z) > 1.9) { S.swT = 0; return; }
-  S.swT = (S.swT || 0) + dt; if (S.swT < 0.3) return;
-  const m = S.dmap || (S.dmap = [0, 1, 2, 3, 4]), a = m[ctrl.idx]; m[ctrl.idx] = m[g.idx]; m[g.idx] = a; S.swT = 0; g.swAt = S.gameT;
+  const one = (c, k) => {   // c：某個真人操作的人；k：記秒數的地方
+    if (AUTO || !h || !c || c.team === h.team || S.phase !== 'live' || !solid(c)) { k.swT = 0; return; } const g = guardOf(h); if (!g || g === c || hyp(c.pos.x - h.pos.x, c.pos.z - h.pos.z) > 1.9 || humans.length && isUser(g)) { k.swT = 0; return; }
+    k.swT = (k.swT || 0) + dt; if (k.swT < 0.3) return; const n = c.team ? 'dmapB' : 'dmap', m = S[n] || (S[n] = [0, 1, 2, 3, 4]), a = m[c.idx]; m[c.idx] = m[g.idx]; m[g.idx] = a; k.swT = 0; g.swAt = S.gameT;
+  };
+  one(ctrl, S); for (const s of humans) one(s.p, s);
 }
 // 協防只在這幾種情況才上：持球人真的往籃框切、已經殺到籃下、防他的人倒了、或被過了而且對方還在往裡面走。
 // 站在中距離運球、背框拿球都不夾——不然對方一個人運球，三四個防守者圍過去
@@ -6246,7 +6259,7 @@ function newGame() {
   }
   endLobBreak();
   exitSolo(); S.attack = [1, -1]; S.score = [0, 0]; S.quarter = 1; S.clock = S.qlen; S.shotClock = 24; S.pendingEnd = false; S.pendingFT = null; S.ft = null; S.ib = null; S.replay = null;
-  S.teamFouls = [0, 0]; S.timeouts = [7, 7]; S.gameT = 0; S.lastReplay = -99; S.run = [0, 0]; S.aiTOused = false; S.subQueue = []; S.highlight = null; S.keepAfterFT = null; S.play[1] = 'motion'; S.defense[1] = 'man'; coachStart(); S.runClock = false;
+  S.teamFouls = [0, 0]; S.timeouts = [7, 7]; S.gameT = 0; S.lastReplay = -99; S.run = [0, 0]; S.aiTOused = false; S.subQueue = []; S.highlight = null; S.keepAfterFT = null; S.play[1] = 'motion'; S.defense[1] = 'man'; coachStart(); S.tacBy = [false, false]; S.runClock = false;
   S.shots = []; S.stats = [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 }));
   for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => { p.onCourt = i < 5; p.idx = i < 5 ? p.role : -1; p.chair = -1; p.walkTo = null; p.sta = 1; p.st = newStats(); p.ftSpot = null; p.scripted = null; p.oop = null; p.post = null; clearBenchPose(p); if (p.A) { if (p.A.an.act) p.A.an.endAct(); p.A.an.hipY = 0; p.A.an.hipC = 0; p.A.an.ov = null; } });
   rebuildLists(); REC.f.length = 0; $('title').classList.remove('show'); $('brk').classList.remove('show'); $('hud').classList.add('show'); CAM.cut = true; for (const p of players) p.action = null; if (AUTO || LINK.host) startTipoff(); else { placeTeams(); startIntro(); }
@@ -6318,13 +6331,14 @@ const fsSync = () => document.body.classList.toggle('fs', isFull());
 document.addEventListener('fullscreenchange', fsSync); document.addEventListener('webkitfullscreenchange', fsSync); fsSync();
 function renderTac() {
   const b = (k, v, cur, name) => `<button data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${name}</button>`;
-  $('tacO').innerHTML = Object.entries(PLAY_NAMES).map(([v, n]) => b('o', v, S.play[0], n)).join('');
-  $('tacD').innerHTML = Object.entries(DEF_NAMES).map(([v, n]) => b('d', v, S.defense[0], n)).join('');
-  $('tbtn').textContent = '戰術：' + PLAY_NAMES[S.play[0]].replace('進攻', '') + '／' + { man: '人盯人', zone: '區域', press: '緊迫' }[S.defense[0]];
+  $('tacO').innerHTML = Object.entries(PLAY_NAMES).map(([v, n]) => b('o', v, S.play[myTeam()], n)).join('');
+  $('tacD').innerHTML = Object.entries(DEF_NAMES).map(([v, n]) => b('d', v, S.defense[myTeam()], n)).join('');
+  $('tbtn').textContent = '戰術：' + PLAY_NAMES[S.play[myTeam()]].replace('進攻', '') + '／' + { man: '人盯人', zone: '區域', press: '緊迫' }[S.defense[myTeam()]];
 }
 $('tbtn').addEventListener('click', () => { $('tac').classList.toggle('show'); renderTac(); });
 $('tac').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (LINK.guest && b.dataset.k) { linkSend({ k: 'tac', o: b.dataset.k, v: b.dataset.v }); $('tac').classList.remove('show'); return; }
   if (b.dataset.k === 'o') S.play[0] = b.dataset.v; else if (b.dataset.k === 'd') S.defense[0] = b.dataset.v; else { $('tac').classList.remove('show'); return; }
   renderTac(); if (b.dataset.k === 'o') msg('進攻：' + PLAY_NAMES[S.play[0]]); else cast([S.defense[0] + '_t'], { team: 0, pri: 4, ttl: 2 });
 });
@@ -6823,7 +6837,7 @@ function render(dt) {
   }
   updateCamera(realDt); camera.updateMatrixWorld(); rimPoints(); updateTrail(S.paused ? 0 : dt);
   bodyDetail(ph); stepCloth(dt, ph);
-  ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); }
+  ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); } linkRings();
   cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of courtPeople) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
   stageStep(dt);
   // Changing a class, even to the same value, invalidates the HUD layout.
@@ -6851,20 +6865,28 @@ function resize() {
 addEventListener('resize', resize);
 
 // ================= 連線（兩支手機一起打） =================
-// 房主的手機跑整場比賽；另一支（客人）不算比賽，只把房主送來的姿勢、球、比分畫出來，並把自己的搖桿和按鍵送回去。
+// 房主的手機跑整場比賽；其他手機（客人，最多九支，跟房主同隊或對面那隊都可以）不算比賽，只把房主送來的姿勢、球、比分畫出來，並把自己的搖桿和按鍵送回去。
 // 走重播那條路：畫面只需要每個人的骨架。姿勢每秒送 20 次（掉一包沒關係，下一包補上），比分、聲音、按鍵走「一定送到」的通道。
-const LINK = { host: false, guest: false, tr: null, seat: null, ev: [], acc: 0, sAcc: 0, inAcc: 0, seq: 0, last: '', buf: [], jobs: [], off: null, delay: 0.1, rt: null, gone: 0, ids: '', in_: '' };
+const LINK = { host: false, guest: false, vs: false, tr: null, seat: null, taken: [], ev: [], acc: 0, sAcc: 0, inAcc: 0, seq: 0, last: '', buf: [], jobs: [], off: null, delay: 0.1, rt: null, gone: 0, ids: '', in_: '' };
 const LACT = ['', 'shoot', 'ftshoot', 'layup', 'dunk', 'hang', 'pass', 'dunkcatch', 'move', 'steal', 'block', 'contest', 'rebound', 'pickup', 'dive', 'save', 'fall', 'getup', 'fake', 'pfake', 'jab', 'gest', 'tipset', 'other'], LPH = ['live', 'dead', 'inbound', 'ft', 'tipoff', 'break', 'over', 'timeout', 'intro', 'title', 'replay'], LBS = ['held', 'pass', 'shot', 'loose', 'dead'];
 const linked = () => LINK.host || LINK.guest;
 const pid = p => !p ? 255 : p.kind === 'ref' ? 64 + refs.indexOf(p) : p.team * 32 + roster[p.team].indexOf(p), byPid = i => i === 255 ? null : i >= 64 ? refs[i - 64] : roster[i >> 5] && roster[i >> 5][i & 31];
 const LHEAD = linkPose.HEAD;
+// 這個人是不是已經有別的真人在操作
+const takenBy = p => LINK.guest ? LINK.taken.includes(pid(p)) : humans.length > 0 && isUser(p);
 // ---- 房主 ----
-function linkHost(tr) {
-  Object.assign(LINK, { host: true, guest: false, tr, ev: [], last: '', seq: 0, acc: 0, sAcc: 0 }); humans.length = 0; LINK.seat = { p: teams[0].find(q => q !== ctrl) || teams[0][1], inp: { x: 0, z: 0, mag: 0 } }; humans.push(LINK.seat); tr.onmsg = hostMsg; hookSounds(); linkSend({ k: 'hi', v: linkVersion, colors: S.colors, qlen: S.qlen });
+// 每位客人一個座位：{p 操作的球員, inp 他的按鍵, tr 他的通道, team, name}。humans 就是這些座位
+const linkVersion = 2;
+function linkHost(list) { Object.assign(LINK, { host: true, guest: false, vs: false, tr: null, ev: [], last: '', seq: 0, acc: 0, sAcc: 0 }); humans.length = 0; S.tacBy = [false, false]; hookSounds(); for (const g of list) addSeat(g); }
+function addSeat(g) {
+  const seat = { p: null, inp: { x: 0, z: 0, mag: 0 }, tr: g.tr, team: g.team, name: g.name || '', heard: performance.now(), inSeq: null }; g.tr.onmsg = m => hostMsg(seat, m); humans.push(seat); LINK.seat = humans[0]; seatPick(seat); LINK.vs = humans.some(h => h.team === 1); LINK.last = '';
+  seat.tr.send(JSON.stringify({ k: 'hi', v: linkVersion, colors: S.colors, qlen: S.qlen, team: g.team }), true); return seat;
 }
-const linkVersion = 1;
-const linkLost = () => { const q = performance.now() - (LINK.heard || performance.now()); return q; };
-function linkSend(o) { if (LINK.tr) LINK.tr.send(JSON.stringify(o), true); }
+// 給這位客人一個還沒有真人操作的球員（換場、重新開賽、球員下場時也用）；輪到第幾位就拿第幾個位置
+function seatPick(seat) { const L = teams[seat.team].filter(q => q && q !== ctrl && !humans.some(h => h !== seat && h.p === q)); seat.p = (seat.team === 0 ? L.find(q => q.role > 0) : L[0]) || L[0] || null; }
+function dropSeat(seat, msg) { const k = humans.indexOf(seat); if (k < 0) return; humans.splice(k, 1); seat.p = null; seat.gone = true; try { seat.tr.close(); } catch (e) { } LINK.seat = humans[0] || null; LINK.vs = humans.some(h => h.team === 1); if (msg) say((seat.name || '朋友') + msg); roomView(); }
+function linkSend(o, to) { const d = JSON.stringify(o); if (LINK.guest) { if (LINK.tr) LINK.tr.send(d, true); } else if (to) to.tr.send(d, true); else for (const h of humans) h.tr.send(d, true); }
+const tellSeat = (h, m) => linkSend({ k: 'msg', m }, h);
 function linkEvent(name, args) { if (LINK.host && LINK.ev.length < 60) LINK.ev.push([name, args]); }
 // 聲音：房主這邊算比賽時叫到的音效，記下名字和參數，客人那邊照樣播
 const LSKIP = new Set(['pressure', 'courtFeet', 'init', 'setCrowd', 'update', 'tick']); let soundsHooked = false;
@@ -6876,13 +6898,15 @@ function hookSounds() {
   for (const k of ['cheer', 'clearRibbon', 'scoreRibbon']) { const f = stage[k]; if (typeof f === 'function') stage[k] = function (...a) { if (LINK.host && LINK.sim) linkEvent('g.' + k, a.map(lenc)); return f.apply(this, a); }; }
   const c = extras.cheer; extras.cheer = function (b) { if (LINK.host && LINK.sim) linkEvent('x.cheer', [!!b]); return c.call(this, b); };
 }
-function hostMsg(m) {
-  const I = LINK.seat.inp; if (typeof m !== 'string') { const v = new DataView(m); if (v.getUint8(0) !== 2) return; const q = v.getUint16(1, true); if (LINK.inSeq != null && ((q - LINK.inSeq) & 65535) > 32768) return; LINK.inSeq = q; const f = v.getUint8(5); I.x = v.getInt8(3) / 127; I.z = v.getInt8(4) / 127; I.mag = Math.min(1, hyp(I.x, I.z)); I.sprintHeld = !!(f & 1); I.b1 = !!(f & 2); I.b3 = !!(f & 4); I.idleT = v.getUint8(6) / 20; LINK.heard = performance.now(); return; }
-  const o = JSON.parse(m); LINK.heard = performance.now();
+function hostMsg(seat, m) {
+  const I = seat.inp; seat.heard = performance.now(); if (seat.gone) return;
+  if (typeof m !== 'string') { const v = new DataView(m); if (v.getUint8(0) !== 2) return; const q = v.getUint16(1, true); if (seat.inSeq != null && ((q - seat.inSeq) & 65535) > 32768) return; seat.inSeq = q; const f = v.getUint8(5); I.x = v.getInt8(3) / 127; I.z = v.getInt8(4) / 127; I.mag = Math.min(1, hyp(I.x, I.z)); I.sprintHeld = !!(f & 1); I.b1 = !!(f & 2); I.b3 = !!(f & 4); I.idleT = v.getUint8(6) / 20; return; }
+  const o = JSON.parse(m);
   if (o.k === 'in') { for (const n of o.e) if (['b1Down', 'b1Up', 'b2Down', 'b4Down', 'passLob', 'footHold', 'dashNew'].includes(n)) I[n] = true; if (o.up != null) I.upT = o.up; if (o.lob === true) I.lob = true; else if (o.lob != null) I.lob = byPid(o.lob); }
-  else if (o.k === 'pi') linkSend({ k: 'po', t: o.t });
-  else if (o.k === 'bye') linkEnd('朋友離開了，改由電腦操作他的球員');
-  else if (o.k === 'tap') asSeat(LINK.seat, () => tapDo(byPid(o.p)));
+  else if (o.k === 'pi') linkSend({ k: 'po', t: o.t }, seat);
+  else if (o.k === 'bye') dropSeat(seat, '離開了，改由電腦操作他的球員');
+  else if (o.k === 'tap') asSeat(seat, () => tapDo(byPid(o.p)));
+  else if (o.k === 'tac') { const t = seat.team; if (o.o === 'o' && PLAY_NAMES[o.v]) S.play[t] = o.v; else if (o.o === 'd' && DEF_NAMES[o.v]) { S.defense[t] = o.v; S.tacBy[t] = true; } renderTac(); for (const h of humans) if (h.team === t) tellSeat(h, (o.o === 'o' ? '進攻：' + PLAY_NAMES[S.play[t]] : '防守：' + DEF_NAMES[S.defense[t]])); }
   else if (o.k === 'cont' && S.phase === 'break') { $('brk').classList.remove('show'); continueBreak(); }
 }
 const _lbuf = new ArrayBuffer(LHEAD + 16 * linkPose.PERSON), _lv = new DataView(_lbuf), _lx = { kit: [0, 0, 0, 0, 0] };
@@ -6890,31 +6914,34 @@ function hostSnapshot() {
   const L = []; for (const p of players) if (p.A && !p.hidden) L.push(p); for (const p of refs) if (p.A && !p.hidden) L.push(p); const v = _lv, q16 = (o, x, k) => v.setInt16(o, clamp(Math.round(x * k), -32767, 32767), true);
   v.setUint8(0, 1); v.setUint8(1, L.length); v.setUint16(2, LINK.seq = LINK.seq + 1 & 65535, true); v.setUint32(4, performance.now() >>> 0, true); q16(8, ball.pos.x, 1900); q16(10, ball.pos.y, 3000); q16(12, ball.pos.z, 1900);
   const Q = ballMesh.quaternion; [Q.x, Q.y, Q.z, Q.w].forEach((x, i) => v.setInt8(14 + i, Math.round(x * 127))); for (let i = 0; i < 9; i++) v.setInt8(18 + i, clamp(Math.round(BSH.d[i] * 63), -127, 127));
-  v.setUint8(27, Math.max(0, LBS.indexOf(ball.state))); v.setUint8(28, pid(ball.holder)); v.setUint8(29, pid(LINK.seat.p)); v.setUint8(30, pid(ctrl)); v.setUint8(31, (S.paused ? 1 : 0) | (ball.pass && ball.pass.lob ? 2 : 0) | (ball.missed ? 4 : 0)); v.setUint16(32, clamp(S.clock * 50, 0, 65535), true); v.setUint16(34, clamp(S.shotClock * 500, 0, 65535), true);
-  const g = LINK.seat.p, sh = g && g.sh; v.setUint8(36, sh ? 1 | (sh.tap ? 2 : 0) | (g.released ? 4 : 0) | (sh.up != null ? 8 : 0) : 0); v.setUint8(37, Math.max(0, LPH.indexOf(S.phase))); v.setUint16(38, sh ? clamp(sh.t * 1000, 0, 65535) : 0, true); v.setUint16(40, sh ? clamp(sh.R * 1000, 0, 65535) : 0, true); v.setUint16(42, sh ? clamp(sh.win * 10000, 0, 65535) : 0, true);
+  v.setUint8(27, Math.max(0, LBS.indexOf(ball.state))); v.setUint8(28, pid(ball.holder)); v.setUint8(29, 255); v.setUint8(30, pid(ctrl)); v.setUint8(31, (S.paused ? 1 : 0) | (ball.pass && ball.pass.lob ? 2 : 0) | (ball.missed ? 4 : 0)); v.setUint16(32, clamp(S.clock * 50, 0, 65535), true); v.setUint16(34, clamp(S.shotClock * 500, 0, 65535), true);
+  v.setUint8(37, Math.max(0, LPH.indexOf(S.phase))); v.setUint8(44, humans.length + 1); v.setUint8(45, pid(ctrl)); humans.forEach((h, i) => v.setUint8(46 + i, pid(h.p)));
   let o = LHEAD; for (const p of L) { const b = p.A.body, u = b.mat.userData.u; _lx.id = pid(p); _lx.body = b; _lx.E = p.face && p.face.E; const K = _lx.kit; if (u && u.uSway) { u.uSway.value.toArray(K); K[3] = u.uHem.value.z; K[4] = u.uHem.value.w; } else K.fill(0); _lx.yaw = wrap(p.facing); _lx.vx = p.vel.x; _lx.vz = p.vel.z; _lx.jy = Math.max(0, p.jy || 0); const a = LACT.indexOf(p.action || ''); _lx.act = a < 0 ? LACT.length - 1 : a; _lx.sta = p.sta ?? 1; _lx.flags = (p.drib ? 1 : 0) | (p.usedDrib ? 2 : 0) | (p.post ? 4 : 0) | (p.mv ? 8 : 0) | (p.holdT > 0.3 ? 16 : 0); _lx.ox = p.pos.x - b.P[0]; _lx.oz = p.pos.z - b.P[2]; o = linkPose.packPerson(v, o, _lx); }
-  return _lbuf.slice(0, o);
+  return o;
 }
+// 每位客人的那一小段不一樣：他操作誰、他的力道條
+function seatHead(h) { const v = _lv, g = h.p, sh = g && g.sh; v.setUint8(29, pid(g)); v.setUint8(36, sh ? 1 | (sh.tap ? 2 : 0) | (g.released ? 4 : 0) | (sh.up != null ? 8 : 0) : 0); v.setUint16(38, sh ? clamp(sh.t * 1000, 0, 65535) : 0, true); v.setUint16(40, sh ? clamp(sh.R * 1000, 0, 65535) : 0, true); v.setUint16(42, sh ? clamp(sh.win * 10000, 0, 65535) : 0, true); }
 function hostState() {
   const ib = S.ib, ft = S.ft, n = S.next; return { ph: S.phase, q: S.quarter, ql: S.qlen, sc: S.score, po: S.poss, at: S.attack, fc: S.fc, tf: S.teamFouls, to: S.timeouts, run: S.run, rc: S.runClock, pe: S.pendingEnd, md: S.mode, col: S.colors, tm: teams.map(t => t.map(pid)), df: S.defense, pl: S.play,
-    ib: ib ? { team: ib.team, step: ib.step, at: !!ib.at, th: pid(ib.thrower), re: pid(ib.receiver), kind: ib.kind } : null, ft: ft ? { team: ft.team, k: ft.k, n: ft.n, stage: ft.stage, sh: pid(ft.shooter) } : null, nx: n && n !== 'end' ? { team: n.team, ft: !!n.ft, live: !!n.live } : n, tip: S.tip ? { t: 1 } : null, sT: S.showT > 0 ? 1 : 0, brk: $('brk').classList.contains('show') ? 1 : 0, goal: S.goal ? { side: S.goal.side, pts: S.goal.pts, finish: S.goal.finish, phase: S.goal.phase } : null };
+    ib: ib ? { team: ib.team, step: ib.step, at: !!ib.at, th: pid(ib.thrower), re: pid(ib.receiver), kind: ib.kind } : null, ft: ft ? { team: ft.team, k: ft.k, n: ft.n, stage: ft.stage, sh: pid(ft.shooter) } : null, nx: n && n !== 'end' ? { team: n.team, ft: !!n.ft, live: !!n.live } : n, tip: S.tip ? { t: 1 } : null, sT: S.showT > 0 ? 1 : 0, brk: $('brk').classList.contains('show') ? 1 : 0, nm: ['', ...humans.map(h => h.name)],  goal: S.goal ? { side: S.goal.side, pts: S.goal.pts, finish: S.goal.finish, phase: S.goal.phase } : null };
 }
 function linkHostFrame(dt) {
-  if (!LINK.host || !LINK.tr) return; if (LINK.tr.pump) LINK.tr.pump(); if (!LINK.host) return; LINK.acc += dt; LINK.sAcc += dt; if (LINK.acc >= 0.0485) { LINK.acc = LINK.acc > 0.2 ? 0 : LINK.acc - 0.0485; LINK.tr.send(hostSnapshot(), false); }
-  if (LINK.sAcc >= 0.05) { LINK.sAcc = 0; const s = JSON.stringify(hostState()), o = { k: 's', t: Math.round(performance.now()) }; let go = false; if (s !== LINK.last) { const was = LINK.last && JSON.parse(LINK.last); LINK.last = s; o.s = JSON.parse(s); go = true; if ((o.s.ph === 'break' || o.s.ph === 'over') && (!was || was.ph !== o.s.ph)) o.box = hostBox(); } if (LINK.ev.length) { o.e = LINK.ev; LINK.ev = []; go = true; } if (go) linkSend(o); }
+  if (!LINK.host) return; for (const h of humans.slice()) { if (h.tr.pump) h.tr.pump(); if (h.p && !h.p.onCourt || !h.p) seatPick(h); } if (!humans.length) { LINK.ev.length = 0; return; }
+  const gap = humans.length > 3 ? 0.0655 : 0.0485; LINK.acc += dt; LINK.sAcc += dt; if (LINK.acc >= gap) { LINK.acc = LINK.acc > 0.2 ? 0 : LINK.acc - gap; const n = hostSnapshot(); for (const h of humans) { seatHead(h); h.tr.send(_lbuf.slice(0, n), false); } }
+  if (LINK.sAcc >= 0.05) { LINK.sAcc = 0; const s = JSON.stringify(hostState()), o = { k: 's', t: Math.round(performance.now()) }; let go = false; if (s !== LINK.last) { const was = LINK.last && JSON.parse(LINK.last); LINK.last = s; o.s = JSON.parse(s); go = true; if (!was) o.box = hostBox(); if ((o.s.ph === 'break' || o.s.ph === 'over') && (!was || was.ph !== o.s.ph)) o.box = hostBox(); } if (LINK.ev.length) { o.e = LINK.ev; LINK.ev = []; go = true; } if (go) linkSend(o); }
 }
 const hostBox = () => ({ st: roster.map(t => t.map(p => p.st)), stats: S.stats, title: $('brkTitle').textContent, sub: $('brkSub').textContent, shots: S.shots });
 // ---- 客人 ----
 function linkGuest(tr) {
-  Object.assign(LINK, { guest: true, host: false, tr, buf: [], jobs: [], off: null, rt: null, ids: '', gone: 0 }); tr.onmsg = guestMsg; endLobBreak(); exitSolo(); newGameView();
+  Object.assign(LINK, { guest: true, host: false, vs: false, taken: [], tr, buf: [], jobs: [], off: null, rt: null, ids: '', gone: 0 }); tr.onmsg = guestMsg; endLobBreak(); exitSolo(); newGameView();
 }
 // 客人的畫面準備：收掉選單、顯示比分列，球員先放到場上等第一包
 function newGameView() { S.mode = 'game'; S.phase = 'tipoff'; S.paused = false; S.replay = S.ib = S.ft = S.goal = null; for (const p of players) p.action = null; $('title').classList.remove('show'); $('brk').classList.remove('show'); $('hud').classList.add('show'); CAM.cut = true; }
 function guestMsg(m) {
-  const now = performance.now(); LINK.heard = now; if (typeof m === 'string') { const o = JSON.parse(m); if (o.k === 'hi') { S.qlen = o.qlen; if (o.colors) { S.colors = o.colors; applyTeamColors(); } } else if (o.k === 's') LINK.jobs.push(o); else if (o.k === 'po') { const r = (now - o.t) / 1000; LINK.rtt = LINK.rtt == null ? r : lerp(LINK.rtt, r, 0.25); } else if (o.k === 'bye') linkEnd('對方離開了'); return; }
+  const now = performance.now(); LINK.heard = now; if (typeof m === 'string') { const o = JSON.parse(m); if (o.k === 'hi') { LINK.team = o.team || 0; S.qlen = o.qlen; if (o.colors) { S.colors = o.colors; applyTeamColors(); } } else if (o.k === 's') LINK.jobs.push(o); else if (o.k === 'po') { const r = (now - o.t) / 1000; LINK.rtt = LINK.rtt == null ? r : lerp(LINK.rtt, r, 0.25); } else if (o.k === 'bye') linkEnd('房主離開了'); else if (o.k === 'msg') say(o.m); else if (o.k === 'bz') buzz(o.v); else if (o.k === 'meter') meterFlash(o.v); return; }
   const v = new DataView(m); if (v.getUint8(0) !== 1) return; const t = v.getUint32(4, true), B = LINK.buf, free = LINK.free || (LINK.free = []); if (B.length && t <= B[B.length - 1].t) return; const d = t - now; LINK.off = LINK.off == null ? d : Math.max(d, LINK.off - 0.05);   // 時差：用最快到的那幾包估，慢慢放鬆
   const f = free.pop() || { p: Array.from({ length: 16 }, linkPose.blankPerson), sq: new Float32Array(9), q: new THREE.Quaternion() }; f.t = t; f.n = v.getUint8(1); f.bx = v.getInt16(8, true) / 1900; f.by = v.getInt16(10, true) / 3000; f.bz = v.getInt16(12, true) / 1900; f.q.set(v.getInt8(14), v.getInt8(15), v.getInt8(16), v.getInt8(17)).normalize(); for (let i = 0; i < 9; i++) f.sq[i] = v.getInt8(18 + i) / 63;
-  f.bs = v.getUint8(27); f.h = v.getUint8(28); f.me = v.getUint8(29); f.he = v.getUint8(30); f.fl = v.getUint8(31); f.clk = v.getUint16(32, true) / 50; f.shc = v.getUint16(34, true) / 500; f.sh = v.getUint8(36); f.ph = v.getUint8(37); f.st = v.getUint16(38, true) / 1000; f.sR = v.getUint16(40, true) / 1000; f.sw = v.getUint16(42, true) / 10000;
+  f.bs = v.getUint8(27); f.h = v.getUint8(28); f.me = v.getUint8(29); f.he = v.getUint8(30); f.fl = v.getUint8(31); f.clk = v.getUint16(32, true) / 50; f.shc = v.getUint16(34, true) / 500; f.hu = []; for (let i = 0, k = v.getUint8(44); i < k; i++) f.hu.push(v.getUint8(45 + i)); f.sh = v.getUint8(36); f.ph = v.getUint8(37); f.st = v.getUint16(38, true) / 1000; f.sR = v.getUint16(40, true) / 1000; f.sw = v.getUint16(42, true) / 10000;
   let o = LHEAD; for (let i = 0; i < f.n; i++) o = linkPose.readPerson(v, o, f.p[i]); B.push(f); while (B.length > 40) free.push(B.shift());
 }
 function guestInput(dt) {
@@ -6925,12 +6952,12 @@ function guestInput(dt) {
 function guestState(o) {
   if (o.box) { roster.forEach((t, i) => t.forEach((p, k) => { p.st = o.box.st[i][k]; })); S.stats = o.box.stats; S.shots = o.box.shots || []; }
   const s = o.s; if (s) {
-    const was = S.phase; S.phase = s.ph; S.quarter = s.q; S.qlen = s.ql; S.score = s.sc; S.poss = s.po; S.attack = s.at; S.fc = s.fc; S.teamFouls = s.tf; S.timeouts = s.to; S.run = s.run; S.runClock = s.rc; S.pendingEnd = s.pe; S.mode = s.md; S.defense = s.df; S.play = s.pl; S.showT = s.sT; if (s.col[0] !== S.colors[0] || s.col[1] !== S.colors[1]) { S.colors = s.col; applyTeamColors(); }
+    const was = S.phase; S.phase = s.ph; S.quarter = s.q; S.qlen = s.ql; S.score = s.sc; S.poss = s.po; S.attack = s.at; S.fc = s.fc; S.teamFouls = s.tf; S.timeouts = s.to; S.run = s.run; S.runClock = s.rc; S.pendingEnd = s.pe; S.mode = s.md; if (S.defense.join() !== s.df.join() || S.play.join() !== s.pl.join()) { S.defense = s.df; S.play = s.pl; renderTac(); } LINK.names = s.nm; S.showT = s.sT; if (s.col[0] !== S.colors[0] || s.col[1] !== S.colors[1]) { S.colors = s.col; applyTeamColors(); }
     const ids = s.tm.join(); if (ids !== LINK.ids) { LINK.ids = ids; for (let t = 0; t < 2; t++) { const on = s.tm[t].map(byPid); for (const p of roster[t]) { const k = on.indexOf(p); if (k >= 0) { if (!p.onCourt) { clearBenchPose(p); p.walkTo = null; p.chair = -1; } p.onCourt = true; p.idx = k; } else { if (p.onCourt) { p.action = null; p.walkTo = null; } p.onCourt = false; p.idx = -1; if (p.chair < 0) benchSeat(p); } } } rebuildLists(); }
     S.ib = s.ib ? { ...s.ib, thrower: byPid(s.ib.th), receiver: byPid(s.ib.re) } : null; S.ft = s.ft ? { ...s.ft, shooter: byPid(s.ft.sh) } : null; S.next = s.nx; S.tip = s.tip; if (s.goal && (!S.goal || S.goal.pts !== s.goal.pts || S.goal.side !== s.goal.side)) S.goal = { ...s.goal, age: 0, slot: -1 }; else if (!s.goal) S.goal = null;
-    if (was !== S.phase) CAM.cut = CAM.cut || ['break', 'timeout', 'tipoff'].includes(S.phase) || was === 'break' || was === 'timeout'; if (o.box) { $('brkTitle').textContent = o.box.title; $('brkSub').textContent = o.box.sub; boxTab = 0; renderBox(); $('brkBtn').textContent = s.ph === 'over' ? '等房主' : '繼續'; } $('brk').classList.toggle('show', !!s.brk);
+    if (was !== S.phase) CAM.cut = CAM.cut || ['break', 'timeout', 'tipoff'].includes(S.phase) || was === 'break' || was === 'timeout'; if (o.box && (s.ph === 'break' || s.ph === 'over')) { const won = s.sc[LINK.team] > s.sc[1 - LINK.team]; $('brkTitle').textContent = s.ph === 'over' ? won ? '勝利！' : '比賽結束' : o.box.title; $('brkSub').textContent = o.box.sub; boxTab = 0; renderBox(); $('brkBtn').textContent = s.ph === 'over' ? '等房主' : '繼續'; } $('brk').classList.toggle('show', !!s.brk);
   }
-  for (const [n, a] of o.e || []) { const v = a.map(ldec); if (n.startsWith('s.')) { const f = sfx[n.slice(2)]; if (f) try { f.apply(sfx, v); } catch (e) { } } else if (n.startsWith('g.')) stage[n.slice(2)]?.(...v); else if (n === 'x.cheer') extras.cheer(v[0]); else if (n === 'say') utter(v[0], v[1], { txt: v[2] }); else if (n === 'meter') meterFlash(v[0]); }
+  for (const [n, a] of o.e || []) { const v = a.map(ldec); if (n.startsWith('s.')) { const f = sfx[n.slice(2)]; if (f) try { f.apply(sfx, v); } catch (e) { } } else if (n.startsWith('g.')) stage[n.slice(2)]?.(...v); else if (n === 'x.cheer') extras.cheer(v[0]); else if (n === 'say') utter(v[0], v[1], { txt: v[2] }); }
 }
 const _lq = new THREE.Quaternion();
 function linkGuestStep(dt) {
@@ -6940,14 +6967,23 @@ function linkGuestStep(dt) {
   while (LINK.jobs.length && LINK.jobs[0].t <= rt + 20) guestState(LINK.jobs.shift());
   while (B.length > 2 && B[1].t <= rt) LINK.free.push(B.shift()); const a = B[0], b = B[1], u = clamp((rt - a.t) / Math.max(1, b.t - a.t), 0, 1.25); LINK.starve = rt > b.t ? (LINK.starve || 0) + dt : 0; LINK.delay = clamp(LINK.delay + (LINK.starve > 0.03 ? dt * 0.25 : -dt * 0.004), 0.075, 0.25);
   const n = u < 0.5 ? a : b, same = a.n === b.n; ball.pos.set(lerp(a.bx, b.bx, u), Math.max(BALL_R * 0.9, lerp(a.by, b.by, u)), lerp(a.bz, b.bz, u)); ballMesh.quaternion.copy(a.q).slerp(_lq.copy(b.q), Math.min(1, u)); for (let i = 0; i < 9; i++) BSH.d[i] = lerp(a.sq[i], b.sq[i], Math.min(1, u)); const bdt = Math.max(0.02, (b.t - a.t) / 1000); ball.vel.set((b.bx - a.bx) / bdt, (b.by - a.by) / bdt, (b.bz - a.bz) / bdt);
-  ball.state = LBS[n.bs]; ball.holder = byPid(n.h); ball.missed = !!(n.fl & 4); ball.pass = n.fl & 2 ? { lob: true } : null; S.clock = n.clk; S.shotClock = n.shc; const paused = !!(n.fl & 1); if (paused !== S.paused) { S.paused = paused; say(paused ? '房主按了暫停' : '比賽繼續'); } ctrl = byPid(n.me) || ctrl;
+  ball.state = LBS[n.bs]; ball.holder = byPid(n.h); ball.missed = !!(n.fl & 4); ball.pass = n.fl & 2 ? { lob: true } : null; S.clock = n.clk; S.shotClock = n.shc; const paused = !!(n.fl & 1); if (paused !== S.paused) { S.paused = paused; say(paused ? '房主按了暫停' : '比賽繼續'); } ctrl = byPid(n.me) || ctrl; LINK.taken = n.hu;
   for (let k = 0; k < b.n; k++) { const Y = b.p[k]; let X = same ? a.p[k] : null; if (!X || X.id !== Y.id) X = a.p.find((z, i) => i < a.n && z.id === Y.id) || Y; const p = byPid(Y.id); if (!p || !p.A) continue; const far = hyp(X.root[0] - Y.root[0], X.root[2] - Y.root[2]) > 1.2, w = far ? 1 : u, bd = p.A.body, an = p.A.an, Z = far ? Y : X; linkPose.posePerson(bd, Z, Y, w); bd.skin(); const U = bd.mat.userData.u;
     if (U && U.uSway) { U.uSway.value.set(lerp(Z.kit[0], Y.kit[0], w), lerp(Z.kit[1], Y.kit[1], w), lerp(Z.kit[2], Y.kit[2], w)); U.uHem.value.z = lerp(Z.kit[3], Y.kit[3], w); U.uHem.value.w = lerp(Z.kit[4], Y.kit[4], w); } const E = p.face && p.face.E; if (E) for (let q = 0; q < 6; q++) E[q].set(lerp(Z.E[q * 4], Y.E[q * 4], w), lerp(Z.E[q * 4 + 1], Y.E[q * 4 + 1], w), lerp(Z.E[q * 4 + 2], Y.E[q * 4 + 2], w), lerp(Z.E[q * 4 + 3], Y.E[q * 4 + 3], w));
     p.facing = wrap(Z.yaw + wrap(Y.yaw - Z.yaw) * w); p.pos.set(bd.P[0] + lerp(Z.ox, Y.ox, w), 0, bd.P[2] + lerp(Z.oz, Y.oz, w)); p.vel.set(Y.vx, 0, Y.vz); p.jy = lerp(Z.jy, Y.jy, w); an.root.x = p.pos.x; an.root.z = p.pos.z; an.root.yaw = p.facing; an.airH = p.jy; p.action = LACT[Y.act] || null; p.sta = Y.sta; p.drib = !!(Y.flags & 1); p.usedDrib = !!(Y.flags & 2); p.post = Y.flags & 4 ? p.post || {} : null; p.hidden = false; }
   if (ctrl && n.sh & 1) { const q = ctrl.sh || (ctrl.sh = {}); q.t = Math.min(n.sR, n.st + (rt - n.t) / 1000 + LINK.delay + (LINK.rtt || 0.06)); q.R = n.sR; q.up = n.sh & 8 && q.shown != null ? q.shown : null; q.T = n.sR / METER; q.win = n.sw; q.tap = !!(n.sh & 2); ctrl.released = !!(n.sh & 4); if (!q.zone) { q.zone = 1; setZone(q); } } else if (ctrl) ctrl.sh = null;
   S.gameT += dt; if (S.goal) { S.goal.age += dt; if (S.goal.age > 1.2) S.goal = null; } sfx.pressure(S, ball); if (!S.paused) sfx.courtFeet(players, dt, S.phase, camera, ball.pos, ctrl); updateBench(dt); extras.update(dt, S.phase === 'break' || S.phase === 'timeout'); castTick(dt);
 }
-function linkEnd(msg) { const was = linked(); if (LINK.tr) try { LINK.tr.close(); } catch (e) { } LINK.tr = null; const g = LINK.guest; LINK.host = LINK.guest = false; humans.length = 0; LINK.seat = null; if (!was) return; if (msg) say(msg); if (g) { S.paused = false; $('hud').classList.remove('show'); $('brk').classList.remove('show'); $('title').classList.add('show'); S.phase = 'title'; rebuildAfterSolo(); } }
+function linkEnd(msg) {
+  const was = linked(), g = LINK.guest; for (const h of humans.splice(0)) { h.gone = true; try { h.tr.close(); } catch (e) { } } if (LINK.tr) try { LINK.tr.close(); } catch (e) { } LINK.tr = LINK.seat = null; LINK.host = LINK.guest = LINK.vs = false; LINK.taken = []; closeRoom(); if (!was) return; if (msg) say(msg);
+  if (g) { S.paused = false; $('hud').classList.remove('show'); $('brk').classList.remove('show'); $('pause').classList.remove('show', 'guest'); $('title').classList.add('show'); S.phase = 'title'; S.attack = [1, -1]; rebuildAfterSolo(); renderTac(); }
+}
+// 其他真人操作的球員腳下也有一圈，一人一個顏色（自己永遠是黃色）
+const PCOL = [0xff8a3d, 0x4fd1ff, 0x7dff7a, 0xff6fae, 0xb48cff, 0xffffff, 0x35e0c0, 0xff5c5c, 0x9fb7ff, 0xd8ff5a], RING2 = [];
+const pcss = i => '#' + PCOL[i % 10].toString(16).padStart(6, '0');
+function linkRings() {
+  const L = !linked() || !ring.visible ? [] : LINK.guest ? LINK.taken.map(byPid) : [ctrl, ...humans.map(h => h.p)]; for (let i = 0; i < Math.max(L.length, RING2.length); i++) { const p = L[i] !== ctrl ? L[i] : null; let m = RING2[i]; if (!p) { if (m) m.visible = false; continue; } if (!m) { m = RING2[i] = ring.clone(); m.material = ring.material.clone(); m.material.color.set(PCOL[i % 10]); m.scale.setScalar(0.86); scene.add(m); } m.visible = !p.hidden; m.position.set(p.pos.x, 0.011, p.pos.z); m.rotation.y = p.facing; m.material.opacity = 0.75 * (1 - Math.min(0.6, p.jy || 0)); }
+}
 // 測試用的傳輸：同一台電腦兩個分頁（?net=bc-host、?net=bc-guest）
 function bcTransport(room, side, lag = +(params.get('lag') || 0), loss = +(params.get('loss') || 0)) {
   const c = new globalThis.BroadcastChannel('tw5v5-' + room), q = [], T = { onmsg: null, bytes: 0, send(d, sure) { this.bytes += d.byteLength || d.length; if (!sure && Math.random() < loss) return; c.postMessage({ side, d, sure }); }, close() { c.close(); },
@@ -6955,44 +6991,59 @@ function bcTransport(room, side, lag = +(params.get('lag') || 0), loss = +(param
   c.onmessage = e => { const m = e.data; if (m.side === side) return; if (!lag) { if (T.onmsg) T.onmsg(m.d); return; } let due = performance.now() + lag * (0.8 + Math.random() * 0.5); if (m.sure) due = last = Math.max(due, last); q.push({ d: m.d, due }); }; return T;
 }
 
-// ---- 房間：用 PeerJS 的公開伺服器配對（只負責介紹兩支手機認識，比賽資料直接在兩支手機之間傳） ----
-const ROOM = { peer: null, conn: null, code: '', side: '' }, ROOMID = 'tw5v5-', netOK = () => /(^|\.)github\.io$|^localhost$|^127\.|^192\.168\./.test(location.hostname) && 'RTCPeerConnection' in window;
-const netSay = t => { $('netMsg').textContent = t; };
-function netView(k) { for (const [id, on] of Object.entries({ netPick: k === 'pick', netCode: k === 'wait' || k === 'ready', netShare: k === 'wait', netGo: k === 'ready' })) $(id).hidden = !on; $('netClose').textContent = k === 'pick' ? '回主畫面' : '離開房間'; }
+// ---- 房間：用 PeerJS 的公開伺服器配對（只負責介紹手機互相認識，比賽資料直接在手機之間傳） ----
+const ROOM = { peer: null, conn: null, tr: null, code: '', side: '', list: [], me: 0 }, ROOMID = 'tw5v5-', netOK = () => /(^|\.)github\.io$|^localhost$|^127\.|^192\.168\./.test(location.hostname) && 'RTCPeerConnection' in window;
+const netSay = t => { $('netMsg').textContent = t; }, myName = () => $('netName').value.trim().slice(0, 6), devId = () => { let d = params.get('dev') || store.get('dev', ''); if (!d) store.set('dev', d = Math.random().toString(36).slice(2, 10)); return d; };
+function netView(k) { for (const [id, on] of Object.entries({ netPick: k === 'pick', netTeams: k === 'room', netTop: k === 'room', netShare: k === 'room' && ROOM.side === 'host', netGo: k === 'room' && ROOM.side === 'host' })) $(id).hidden = !on; $('net').classList.toggle('room', k === 'room'); $('netClose').textContent = k === 'pick' ? '回主畫面' : '離開房間'; }
 function openNet(code) {
-  $('net').classList.add('show'); netView('pick'); if (!netOK()) { $('netPick').hidden = true; netSay('這個畫面不能連線。\n請兩個人都用瀏覽器開 gajuioredvmn.github.io/basketball-5v5'); return; }
-  netSay(code ? `朋友找你一起打，房號 ${code}` : '兩個人同一隊，一起打電腦。\n一個人開房間，另一個人輸入房號加入。'); $('netIn').value = code || ''; $('netPick').classList.toggle('join', !!code);
+  $('net').classList.add('show'); netView('pick'); $('netName').value = store.get('name', ''); if (!netOK()) { $('netPick').hidden = true; netSay('這個畫面不能連線。\n請大家都用瀏覽器開 gajuioredvmn.github.io/basketball-5v5'); return; }
+  netSay(code ? `朋友找你打球，房號 ${code}` : '同隊打電腦，或分兩隊對打。最多十個人，空位由電腦補。'); $('netIn').value = code || ''; $('netPick').classList.toggle('join', !!code);
 }
-function closeRoom() { const P = ROOM.peer; ROOM.peer = ROOM.conn = null; ROOM.side = ''; if (P) try { P.destroy(); } catch (e) { } }
+function closeRoom() { const P = ROOM.peer; ROOM.peer = ROOM.conn = ROOM.tr = null; ROOM.side = ''; ROOM.list = []; if (P) try { P.destroy(); } catch (e) { } }
 const loadPeer = () => window.Peer ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'), v = typeof __VER__ !== 'undefined' && __VER__['peer.js']; s.src = 'assets/peer.js' + (v ? '?v=' + v : ''); s.onload = ok; s.onerror = no; document.head.append(s); });
 const peerOpt = () => { const p = params.get('peer'); return p ? { host: p.split(':')[0], port: +p.split(':')[1], path: '/', secure: false, debug: 1, config: { iceServers: [] } } : { debug: 1 }; };
-const netErr = e => ({ 'peer-unavailable': '找不到這個房間。確認房號，或請朋友重新開房間。', 'browser-incompatible': '這個瀏覽器不支援連線，請換 Chrome 或 Safari。', network: '連不到配對伺服器，請檢查網路後再試。', 'server-error': '配對伺服器暫時連不上，等一下再試。', 'socket-error': '連不到配對伺服器，請檢查網路後再試。' })[e.type] || '連線失敗（' + (e.type || e.message || e) + '）。\n兩支手機都改用同一個 Wi‑Fi，或其中一支開熱點，再試一次。';
+const netErr = e => ({ 'peer-unavailable': '找不到這個房間。確認房號，或請朋友重新開房間。', 'browser-incompatible': '這個瀏覽器不支援連線，請換 Chrome 或 Safari。', network: '連不到配對伺服器，請檢查網路後再試。', 'server-error': '配對伺服器暫時連不上，等一下再試。', 'socket-error': '連不到配對伺服器，請檢查網路後再試。' })[e.type] || '連線失敗（' + (e.type || e.message || e) + '）。\n手機都改用同一個 Wi‑Fi，或其中一支開熱點，再試一次。';
 // 一條通道一定送到（按鍵、比分、聲音），另一條掉了就算了（姿勢、搖桿）：網路卡一下時舊姿勢不會排隊擋住新的
-function rtcTransport(conn) {
-  const pc = conn.peerConnection, fast = pc.createDataChannel('pose', { negotiated: true, id: 90, ordered: false, maxRetransmits: 0 }); fast.binaryType = 'arraybuffer';
-  const T = { onmsg: null, bytes: 0, send(d, sure) { this.bytes += d.byteLength || d.length; if (!sure && fast.readyState === 'open') { if (fast.bufferedAmount < 40000) fast.send(d); } else if (conn.open) conn.send(d); }, close() { try { conn.close(); } catch (e) { } closeRoom(); } };
+function rtcTransport(conn, onGone) {
+  const pc = conn.peerConnection, fast = pc.createDataChannel('pose', { negotiated: true, id: 90, ordered: false, maxRetransmits: 0 }); fast.binaryType = 'arraybuffer'; let dead = false;
+  const T = { onmsg: null, bytes: 0, send(d, sure) { this.bytes += d.byteLength || d.length; if (!sure && fast.readyState === 'open') { if (fast.bufferedAmount < 40000) fast.send(d); } else if (conn.open) conn.send(d); }, close() { dead = true; setTimeout(() => { try { conn.close(); } catch (e) { } }, 250); } };
   fast.onmessage = e => T.onmsg && T.onmsg(e.data); conn.on('data', d => { if (!T.onmsg) return; T.onmsg(typeof d === 'string' ? d : d instanceof ArrayBuffer ? d : d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d); });
-  const gone = () => { if (ROOM.conn !== conn) return; ROOM.conn = null; if (linked()) linkEnd(LINK.host ? '朋友離線了，改由電腦操作他的球員' : '跟房主斷線了'); else { closeRoom(); netView('pick'); netSay('對方離開了，可以重新開房間。'); } }; conn.on('close', gone); conn.on('error', gone); pc.addEventListener('iceconnectionstatechange', () => { if (['failed', 'closed'].includes(pc.iceConnectionState)) gone(); }); return T;
+  const gone = () => { if (dead) return; dead = true; onGone(); }; conn.on('close', gone); conn.on('error', gone); pc.addEventListener('iceconnectionstatechange', () => { if (['failed', 'closed'].includes(pc.iceConnectionState)) gone(); }); return T;
 }
+// 兩隊的球衣架：有人的位置寫名字，空的可以點（換到那一隊）
+const shirt = (t, x, i, me) => `<button class="shirt${x ? '' : ' empty'}${me ? ' me' : ''}" data-t="${t}" style="--c:${PALETTE[S.colors[t]].ui};--p:${x ? pcss(i) : 'transparent'}"${x ? ' disabled' : ''}><svg viewBox="0 0 48 50" aria-hidden="true"><path d="M15 3 5 9l3 12 5-1v27h22V20l5 1 3-12-10-6c-2 5-5 7-9 7s-7-2-9-7z"/></svg><span></span></button>`;
+function roomView() {
+  if (!ROOM.side) return; const L = ROOM.list, el = $('netTeams'); $('netCode').textContent = ROOM.code; for (const t of [0, 1]) { const T = L.map((x, i) => ({ x, i })).filter(o => o.x.team === t), box = el.querySelector(`[data-t="${t}"]`); box.querySelector('h3').textContent = TEAM_INFO[t].name; const rack = box.querySelector('div'); rack.innerHTML = Array.from({ length: 5 }, (_, k) => shirt(t, T[k] && T[k].x, T[k] ? T[k].i : 0, T[k] && T[k].i === ROOM.me)).join(''); [...rack.children].forEach((b, k) => { b.querySelector('span').textContent = T[k] ? (T[k].i === ROOM.me ? '你' : T[k].x.name || '朋友' + (T[k].i || '')) : '電腦'; }); }
+  const vs = L.some(x => x.team === 1); $('netGo').disabled = L.length < 2 || L.some(x => x.away); $('netGo').textContent = vs ? '開始對打' : '開始比賽'; netSay(ROOM.side === 'host' ? L.length < 2 ? '把房號告訴朋友，或直接傳連結給他。' : vs ? '分兩隊對打，電腦補空位。' : '同一隊打電腦。想對打，請朋友點對面的球衣。' : vs ? '分兩隊對打。等房主開始。' : '點空的球衣可以換隊。等房主開始。');
+}
+const roomCast = () => { const l = ROOM.list.map(x => ({ name: x.name, team: x.team })); ROOM.list.forEach((x, i) => x.tr && !x.seat && x.tr.send(JSON.stringify({ k: 'room', list: l, i, code: ROOM.code, col: S.colors }), true)); roomView(); };
 async function hostRoom(n = 0) {
-  netView('none'); netSay('開房間中……'); initAudio(); try { await loadPeer(); } catch (e) { netView('pick'); return netSay(netErr({ type: 'network' })); }
-  const code = String(1000 + Math.floor(Math.random() * 9000)), P = ROOM.peer = new window.Peer(ROOMID + code, peerOpt()); ROOM.side = 'host';
-  P.on('open', () => { ROOM.code = code; $('netCode').textContent = code; netView('wait'); netSay('把房號告訴朋友，或直接傳連結給他。\n等他加入……'); });
-  P.on('error', e => { if (ROOM.peer !== P) return; if (e.type === 'unavailable-id' && n < 5) { P.destroy(); return hostRoom(n + 1); } if (linked() || ROOM.conn) return; closeRoom(); netView('pick'); netSay(netErr(e)); });
-  P.on('connection', c => { if (ROOM.conn || linked()) { c.on('open', () => { c.send('{"k":"full"}'); setTimeout(() => c.close(), 400); }); return; } c.on('open', () => { ROOM.conn = c; ROOM.tr = rtcTransport(c); ROOM.tr.onmsg = () => { }; netView('ready'); netSay('朋友加入了！\n難度、每節時間和球衣照你主畫面選的。'); buzz(30); }); });
+  netView('none'); netSay('開房間中……'); initAudio(); store.set('name', myName()); try { await loadPeer(); } catch (e) { netView('pick'); return netSay(netErr({ type: 'network' })); }
+  const code = String(1000 + Math.floor(Math.random() * 9000)), P = ROOM.peer = new window.Peer(ROOMID + code, peerOpt()); ROOM.side = 'host'; ROOM.me = 0; ROOM.list = [{ name: myName(), team: 0 }];
+  P.on('open', () => { ROOM.code = code; netView('room'); roomView(); });
+  P.on('disconnected', () => { if (ROOM.peer === P && !P.destroyed) setTimeout(() => { try { P.reconnect(); } catch (e) { } }, 1500); });   // 跟配對伺服器斷線：重新登記，比賽中也能讓人再加入
+  P.on('error', e => { if (ROOM.peer !== P) return; if (e.type === 'unavailable-id' && n < 5) { P.destroy(); return hostRoom(n + 1); } if (linked() || ROOM.list.length > 1) return; closeRoom(); netView('pick'); netSay(netErr(e)); });
+  P.on('connection', c => c.on('open', () => { if (ROOM.peer !== P) return; const g = { name: '', team: 0, tr: null }; g.tr = rtcTransport(c, () => { if (g.seat) dropSeat(g.seat, '離線了，改由電腦操作他的球員'); ROOM.list = ROOM.list.filter(x => x !== g); roomCast(); });
+    g.tr.onmsg = m => { const o = typeof m === 'string' && JSON.parse(m); if (o.k === 'me' && !ROOM.list.includes(g)) { if (o.v !== linkVersion) return g.tr.send('{"k":"old"}', true); if (ROOM.list.length >= 10) return g.tr.send('{"k":"full"}', true); g.name = String(o.name || '').slice(0, 6); g.dev = o.dev; const was = LINK.host && LINK.back && LINK.back[o.dev]; g.team = was != null && was !== false ? was : roomFor(0) ? 0 : 1; ROOM.list.push(g); buzz(30); if (LINK.host) { (LINK.back || (LINK.back = {}))[g.dev] = g.team; g.seat = addSeat(g); say((g.name || '朋友') + '加入了'); } roomCast(); } else if (o.k === 'team' && !g.seat && roomFor(o.t)) { g.team = o.t ? 1 : 0; roomCast(); } }; }));
 }
+const roomFor = t => ROOM.list.filter(x => x.team === (t ? 1 : 0)).length < 5;
 async function joinRoom(code) {
-  if (!/^\d{4}$/.test(code)) return netSay('房號是四個數字。'); netView('none'); netSay('加入中……'); initAudio(); if (matchMedia('(pointer:coarse)').matches && !isFull()) goFullscreen(false); try { await loadPeer(); } catch (e) { netView('pick'); return netSay(netErr({ type: 'network' })); }
-  const P = ROOM.peer = new window.Peer(undefined, peerOpt()); ROOM.side = 'guest'; const fail = e => { if (ROOM.peer !== P || ROOM.conn) return; closeRoom(); netView('pick'); netSay(netErr(e)); }; P.on('error', fail);
-  P.on('open', () => { const c = P.connect(ROOMID + code, { reliable: true, serialization: 'raw' }); setTimeout(() => fail({ type: 'timeout' }), 20000); c.on('open', () => { ROOM.conn = c; const T = ROOM.tr = rtcTransport(c); T.onmsg = m => { const o = typeof m === 'string' && JSON.parse(m); if (o.k === 'hi') { if (o.v !== linkVersion) return netSay('兩支手機的遊戲版本不一樣，都重新整理網頁再試。'); $('net').classList.remove('show'); linkGuest(T); guestMsg(m); } else if (o.k === 'full') { ROOM.conn = null; closeRoom(); netView('pick'); netSay('這個房間已經有兩個人了。'); } }; netSay('連上了！\n等朋友按「開始比賽」。'); buzz(30); }); });
+  if (!/^\d{4}$/.test(code)) return netSay('房號是四個數字。'); netView('none'); netSay('加入中……'); initAudio(); store.set('name', myName()); if (matchMedia('(pointer:coarse)').matches && !isFull()) goFullscreen(false); try { await loadPeer(); } catch (e) { netView('pick'); return netSay(netErr({ type: 'network' })); }
+  const P = ROOM.peer = new window.Peer(undefined, peerOpt()); ROOM.side = 'guest'; ROOM.code = code; const fail = e => { if (ROOM.peer !== P || ROOM.conn) return; closeRoom(); netView('pick'); netSay(netErr(e)); }; P.on('error', fail);
+  P.on('open', () => { const c = P.connect(ROOMID + code, { reliable: true, serialization: 'raw' }); setTimeout(() => fail({ type: 'timeout' }), 20000); c.on('open', () => { ROOM.conn = c; const back = t => { closeRoom(); netView('pick'); netSay(t); }, T = ROOM.tr = rtcTransport(c, () => LINK.guest ? linkEnd('跟房主斷線了。用同一個房號可以再加入') : back('房主離開了，請他重新開房間。'));
+    T.onmsg = m => { const o = typeof m === 'string' && JSON.parse(m); if (o.k === 'hi') { $('net').classList.remove('show'); linkGuest(T); guestMsg(m); } else if (o.k === 'room') { ROOM.list = o.list; ROOM.me = o.i; ROOM.code = o.code; S.colors = o.col; netView('room'); roomView(); } else if (o.k === 'full') back('這個房間滿了。'); else if (o.k === 'old') back('遊戲版本不一樣，大家都重新整理網頁再試。'); }; T.send(JSON.stringify({ k: 'me', v: linkVersion, name: myName(), dev: devId() }), true); }); });
 }
-$('netBtn').addEventListener('click', () => openNet()); $('netHost').addEventListener('click', () => hostRoom()); $('netJoin').addEventListener('click', () => joinRoom($('netIn').value.trim())); $('netIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') joinRoom($('netIn').value.trim()); });
-$('netClose').addEventListener('click', () => { closeRoom(); $('net').classList.remove('show'); });
-$('netShare').addEventListener('click', async () => { const url = location.origin + location.pathname + '?room=' + ROOM.code + (params.get('peer') ? '&peer=' + params.get('peer') : ''); try { if (navigator.share) await navigator.share({ title: '全場 5v5 籃球', text: '一起打籃球，房號 ' + ROOM.code, url }); else { await navigator.clipboard.writeText(url); netSay('連結複製好了，貼給朋友。\n等他加入……'); } } catch (e) { } });
-$('netGo').addEventListener('click', () => { if (!READY || !ROOM.tr) return; if (matchMedia('(pointer:coarse)').matches && !isFull()) goFullscreen(false); $('net').classList.remove('show'); S.mode = 'game'; renderColorOpts(); whenIn(() => { applyTeamColors(); linkHost(ROOM.tr); newGame(); }); });
+$('netBtn').addEventListener('click', () => openNet()); $('netHost').addEventListener('click', () => hostRoom()); $('netJoin').addEventListener('click', () => joinRoom($('netIn').value.trim())); for (const id of ['netIn', 'netName']) for (const ev of ['keydown', 'keyup']) $(id).addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter' && id === 'netIn') joinRoom($('netIn').value.trim()); });
+$('netClose').addEventListener('click', () => { const inRoom = !!ROOM.side; closeRoom(); if (inRoom) { openNet(); renderColorOpts(); S.colors = store.get('colors', [0, 1]); } else $('net').classList.remove('show'); });
+$('netTeams').addEventListener('click', e => { const b = e.target.closest('.shirt.empty'); if (!b) return; if (ROOM.side === 'guest') { if (ROOM.tr) ROOM.tr.send(JSON.stringify({ k: 'team', t: +b.dataset.t }), true); } else netSay('開房間的人固定在' + TEAM_INFO[0].name + '。想對打，請朋友點' + TEAM_INFO[1].name + '的球衣。'); });
+$('netShare').addEventListener('click', async () => { const url = location.origin + location.pathname + '?room=' + ROOM.code + (params.get('peer') ? '&peer=' + params.get('peer') : ''); try { if (navigator.share) await navigator.share({ title: '全場 5v5 籃球', text: '來打籃球，房號 ' + ROOM.code, url }); else { await navigator.clipboard.writeText(url); netSay('連結複製好了，貼給朋友。'); } } catch (e) { } });
+$('netGo').addEventListener('click', () => { if (!READY || ROOM.list.length < 2) return; if (matchMedia('(pointer:coarse)').matches && !isFull()) goFullscreen(false); $('net').classList.remove('show'); S.mode = 'game'; renderColorOpts(); whenIn(() => { applyTeamColors(); const L = ROOM.list.filter(x => x.tr); LINK.back = {}; for (const x of L) LINK.back[x.dev] = x.team; linkHost([]); for (const x of L) x.seat = addSeat(x); newGame(); for (const h of humans) seatPick(h); }); });
 if (/^\d{4}$/.test(params.get('room') || '')) setTimeout(() => openNet(params.get('room')), 0);
 // 太久沒收到對方的資料：先提示，再久就當作斷線
-function linkWatch() { if (!linked()) return; const q = performance.now() - (LINK.heard || (LINK.heard = performance.now())); if (q > 9000) { linkEnd(LINK.host ? '朋友離線了，改由電腦操作他的球員' : '跟房主斷線了'); } else if (q > 1500 && !LINK.warned) { LINK.warned = true; say(LINK.host ? '朋友的網路有點卡……' : '網路有點卡，等房主的畫面……'); } else if (q < 400) LINK.warned = false; }
+function linkWatch() {
+  if (!linked()) return; const now = performance.now(); if (LINK.host) { for (const h of humans.slice()) { const q = now - h.heard; if (q > 9000) { const g = ROOM.list.find(x => x.seat === h); dropSeat(h, '離線了，改由電腦操作他的球員'); if (g) ROOM.list = ROOM.list.filter(x => x !== g); } else if (q > 1500 && !h.slow) { h.slow = true; say((h.name || '朋友') + '的網路有點卡……'); } else if (q < 400) h.slow = false; } return; }
+  const q = now - (LINK.heard || (LINK.heard = now)); if (q > 9000) linkEnd('跟房主斷線了。用同一個房號可以再加入'); else if (q > 1500 && !LINK.warned) { LINK.warned = true; say('網路有點卡，等房主的畫面……'); } else if (q < 400) LINK.warned = false;
+}
 
 
 // ================= 主迴圈 =================
@@ -7033,11 +7084,11 @@ function update(dt) {
   if (ph0 === 'contest3') { updateContest3(dt); return clearInp(); } if (ph0 === 'practice') { updatePractice(dt); return clearInp(); } if (ph0 === 'contestD') { updateDunk(dt); return clearInp(); } if (ph0 === 'replay') { updateReplay(dt); return clearInp(); }
   if (ph0 === 'timeout') { updateBench(dt); updateHuddle(dt); updateReferee(dt); extras.update(dt, true); return clearInp(); }
   S.gameT += dt;
-  const swap = () => { if (inp.b4Down && ball.holder?.team !== 0 && S.phase !== 'ft') { const q = swapTo(); if (q && !(humans.length && isUser(q))) { ctrl = q; buzz(10); } } }; swap(); for (const k of humans) asSeat(k, swap);
+  const swap = () => { if (inp.b4Down && ball.holder?.team !== myTeam() && S.phase !== 'ft') { const q = swapTo(); if (q && !(humans.length && isUser(q))) { ctrl = q; buzz(10); } } }; swap(); for (const k of humans) asSeat(k, swap);
   watchdog(dt); if (S.rb && (S.phase === 'dead' || S.phase === 'inbound')) rbTick(dt); else if (S.rb && S.phase !== 'ft') S.rb = null; if (S.phase === 'tipoff') updateTipoff(dt); if (S.phase === 'inbound') updateInbound(dt); if (S.phase === 'ft') updateFT(dt);
   if (S.phase === 'dead') { S.timer -= dt; if (S.timer <= 0 && !players.some(p => p.action === 'hang')) {
     if (S.highlight && !S.afterReplay && startReplay()) { /* 重播中 */ } else { S.afterReplay = false; S.highlight = null;
-      if (!AUTO && !S.aiTOused && S.run[0] >= 8 && S.timeouts[1] > 0 && S.next && S.next.team === 1 && !S.next.ft) { S.aiTOused = true; S.run[0] = 0; callTimeout(1); } // 電腦被打出一波攻勢時叫暫停
+      if (!AUTO && !LINK.vs && !S.aiTOused && S.run[0] >= 8 && S.timeouts[1] > 0 && S.next && S.next.team === 1 && !S.next.ft) { S.aiTOused = true; S.run[0] = 0; callTimeout(1); } // 電腦被打出一波攻勢時叫暫停
       else { const nx = S.next; autoSubs(); if (nx === 'end') endQuarter(); else if (nx.ft) startFT(nx.shooter.onCourt ? nx.shooter : teams[nx.shooter.team][nx.shooter.idx >= 0 ? nx.shooter.idx : 0], nx.n, nx.keep); else startInbound(nx); } } } }
   if ((S.phase === 'dead' || S.phase === 'inbound') && S.runClock && !S.pendingEnd) { S.clock -= dt; if (S.clock <= 0) { S.clock = 0; S.runClock = false; endQuarter(); } }
   if (S.phase === 'live' && S.poss === 1 && S.fc && S.chant && S.shotClock < 18) { S.chantT = (S.chantT || 0) - dt; if (S.chantT <= 0) { S.chantT = 1.5; sfx.chant(); } }
@@ -7111,5 +7162,5 @@ async function boot() {
     let qi = 0; const bring = async () => { while (qi < rest.length) { const n = rest[qi++]; try { CH[n] = await loadChar('', n, get); for (const t of [0, 1]) for (const p of roster[t]) if (p.model === n) { attach(p); if (!p.onCourt) p.chair = -1; } for (const s of staff) if (s.model === n) attachStaff(s); if (S.colors[0] !== 0 || S.colors[1] !== 1) applyTeamColors(); } catch (e) { console.warn(e); } if (!params.has('fast')) await new Promise(r => setTimeout(r, 30)); } }; await Promise.all([bring(), bring()]); ALLIN = true; window.__loaded = true;
   } catch (e) { console.error(e); $('ldtxt').textContent = '載入失敗，請檢查網路後重新整理（' + (e.message || e) + '）'; }
 }
-window.__g = { sfx, linkPose, LINK, linkHost, linkGuest, linkEnd, linkGuestStep, linkHostFrame, bcTransport, advance,  resetPossession, BOOK, cutStep, humans, asSeat, ctrl2: () => ctrl, responseCards, performResponse, rally, portraitSight, Net, ftShoot, biteCheck, fallDown, updateFallen, setCtrl: p => { ctrl = p; }, oopSpot, deadBall, outOfBounds, HX, HZ, pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() { return INKER; }, cineFrame(dt = 1 / 60) { realDt = dt; let d = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= d; d *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - d * 1.5); if (d > 0 && !LINK.guest) update(d); render(d); return [CIN.st, d]; }, stageStep, BLQ, BLG, blPair, blDo, bodyLang, langEvent, stepActor, gesture, playFull, CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE, ballMesh, spinBall, bounceKey, replayPoint, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() { return stage; }, get extras() { return extras; }, get db() { return db; }, get sets() { return sets; }, get players() { return players; }, get teams() { return teams; }, get ctrl() { return ctrl; }, set ctrl(p) { ctrl = p; }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, guardOf, basketX, aiTarget, exitSolo, swapTo, /* 測試用：window.SUB＝每 1/60 秒拆成幾格來算（2＝120 Hz、3＝180 Hz 的手機；'j'＝每格長短不一），用來檢查動作在高更新率螢幕上有沒有壞 */ tick(n, dt = 1 / 60) { const m = window.SUB; for (let i = 0; i < n; i++) { if (m === 'j') { const a = dt * (0.3 + 0.4 * Math.random()); update(a); update(dt - a); } else if (m > 1) for (let k = 0; k < m; k++) update(dt / m); else update(dt); } }, step(n, dt = 1 / 60) { this.tick(n, dt); realDt = n * dt; render(dt); }, render(dt = 1 / 60) { render(dt); }, CLOTH, camStep(dt = 1 / 60) { realDt = dt; updateCamera(dt); camera.updateMatrixWorld(); }, drawBall(dt = 1 / 60) { ballShape(dt); ballMesh.position.copy(ball.pos); ballMatrix(); return ballMesh.matrix.elements; }, hud: updateHUD };
+window.__g = { sfx, linkPose, LINK, linkHost, linkGuest, linkEnd, linkGuestStep, linkHostFrame, addSeat, dropSeat, bcTransport, advance,  resetPossession, BOOK, cutStep, humans, asSeat, ctrl2: () => ctrl, responseCards, performResponse, rally, portraitSight, Net, ftShoot, biteCheck, fallDown, updateFallen, setCtrl: p => { ctrl = p; }, oopSpot, deadBall, outOfBounds, HX, HZ, pushOut, depth, crew, desk, TORSO_, LEGS_, CIN, cineStep, cineQueue, cineShot, get INKER() { return INKER; }, cineFrame(dt = 1 / 60) { realDt = dt; let d = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= d; d *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - d * 1.5); if (d > 0 && !LINK.guest) update(d); render(d); return [CIN.st, d]; }, stageStep, BLQ, BLG, blPair, blDo, bodyLang, langEvent, stepActor, gesture, playFull, CU, closeup, EX, updateFaces, faceEvent, VO, CA, lobPass, oopPlan, sigCeleb, celebHands, initAudio, THREE, ballMesh, spinBall, bounceKey, replayPoint, scene, camera, renderer, S, ball, roster, staff, refs, side: { amb, seq, coaches, dancers }, inp, CAM, get stage() { return stage; }, get extras() { return extras; }, get db() { return db; }, get sets() { return sets; }, get players() { return players; }, get teams() { return teams; }, get ctrl() { return ctrl; }, set ctrl(p) { ctrl = p; }, newGame, startThree, startDunk, startPractice, startShot, doMove, doPass, giveBall, callTimeout, startFT, runDunk, setPos, startReplay, titleScene, updateCamera, guardOf, basketX, aiTarget, exitSolo, swapTo, /* 測試用：window.SUB＝每 1/60 秒拆成幾格來算（2＝120 Hz、3＝180 Hz 的手機；'j'＝每格長短不一），用來檢查動作在高更新率螢幕上有沒有壞 */ tick(n, dt = 1 / 60) { const m = window.SUB; for (let i = 0; i < n; i++) { if (m === 'j') { const a = dt * (0.3 + 0.4 * Math.random()); update(a); update(dt - a); } else if (m > 1) for (let k = 0; k < m; k++) update(dt / m); else update(dt); } }, step(n, dt = 1 / 60) { this.tick(n, dt); realDt = n * dt; render(dt); }, render(dt = 1 / 60) { render(dt); }, CLOTH, camStep(dt = 1 / 60) { realDt = dt; updateCamera(dt); camera.updateMatrixWorld(); }, drawBall(dt = 1 / 60) { ballShape(dt); ballMesh.position.copy(ball.pos); ballMatrix(); return ballMesh.matrix.elements; }, hud: updateHUD };
 boot();

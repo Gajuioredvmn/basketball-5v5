@@ -78,7 +78,9 @@ const S = { play: ['motion', 'motion'], defense: ['man', 'man'], slowmo: 0, shak
   replay: null, lastReplay: -99, highlight: null, lastScoreSide: 0, goal: null, chargeCD: 0, mode: 'game', colors: store.get('colors', [0, 1]),
   stats: [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 })) };
 const DIFF = [{ ai: 0.85, react: 1.4, steal: 0.7 }, { ai: 1.0, react: 1.0, steal: 1.0 }, { ai: 1.12, react: 0.75, steal: 1.25 }];
-const D = () => DIFF[S.diff] || DIFF[1];
+const D = () => LINK.vs ? DIFF[1] : DIFF[S.diff] || DIFF[1];   // 兩隊都有真人時，難度加成不算
+// 現在操作的人是哪一隊。單機永遠是 0；連線時可能是 1（輪到對方的真人時 ctrl 會暫時換成他的球員）
+const myTeam = () => ctrl ? ctrl.team : 0;
 // 座位：場上每個由真人操作的球員。本機玩家永遠是 ctrl／inp；其他真人（連線進來的）各有一份 {p, inp}。
 // 輪到算他的球員時，用 asSeat 把 ctrl／inp 暫時換成他的，算完換回來，原本只認一個玩家的程式就能照用。沒有其他真人時完全不走這裡
 const humans = []; let homeCtrl = null;
@@ -86,7 +88,7 @@ const seatOf = p => { for (const s of humans) if (s.p === p) return s; return nu
 const isUser = p => !AUTO && (p === ctrl || humans.length > 0 && !!p && (p === homeCtrl || !!seatOf(p)));
 function asSeat(s, fn) {
   const keep = { ...inp }, c = ctrl, h = homeCtrl; homeCtrl = h || c; for (const k in inp) if (!(k in s.inp)) s.inp[k] = typeof inp[k] === 'number' ? 0 : typeof inp[k] === 'boolean' ? false : null;
-  Object.assign(inp, s.inp); ctrl = s.p; LINK.inSeat = true; try { return fn(); } finally { s.p = ctrl; Object.assign(s.inp, inp); Object.assign(inp, keep); ctrl = c; homeCtrl = h; LINK.inSeat = false; }
+  Object.assign(inp, s.inp); ctrl = s.p; LINK.inSeat = s; try { return fn(); } finally { s.p = ctrl; Object.assign(s.inp, inp); Object.assign(inp, keep); ctrl = c; homeCtrl = h; LINK.inSeat = null; }
 }
 const asUser = (p, fn) => { const s = humans.length ? seatOf(p) : null; return s ? asSeat(s, fn) : fn(); };
 // 球到了 p 手上：同隊的真人誰接手操作他。已經有真人在操作就不動；傳球的是真人就由他跟著球走，不然是離球最近的真人。對方剛拿到球時，守的那隊由最近的真人去顧持球人
