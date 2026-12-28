@@ -12,7 +12,7 @@ const all=roster.flat(),reaction=p=>p.A.an.reaction;
 const tick=(p,phase='dead',ball={state:'dead'})=>reaction(p).step(p,1/60,phase,ball);
 const advance=n=>{for(let i=0;i<n;i++)for(const p of all)tick(p)};
 const reset=()=>all.forEach(p=>reaction(p).reset());
-for(const [team,squad] of roster.entries()){
+for(const [team,squad] of roster.slice(0,2).entries()){
   const other=roster[1-team];
   for(const [i,scorer] of squad.entries()){
     reset();

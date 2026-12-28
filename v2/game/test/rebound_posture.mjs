@@ -15,7 +15,7 @@ const ctx={S:{phase:'live'},BN:B,hyp:Math.hypot,clamp,smooth,distB:p=>p.range,
   looseReach:()=>false,fetching:()=>false};
 const arms=runInNewContext(source.slice(source.indexOf('function arms(p,'),source.indexOf('function think(p,'))+'\narms',ctx);
 const roster=ROSTER.flatMap((squad,t)=>squad.map(([name,,,num])=>[name,num+t*100]));
-assert.equal(roster.length,20);
+assert.equal(roster.length,30);
 const rates=[30,60,90,120,144,165,240];
 const frame={L:new Float32Array(4*NB),h:new Float32Array(3)};
 function setup([name,id],dir=1){

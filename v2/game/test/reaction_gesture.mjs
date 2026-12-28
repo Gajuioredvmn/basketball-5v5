@@ -14,7 +14,7 @@ const clips=contexts.flatMap(group=>group.clips);
 const frame={L:new Float32Array(4*NB),h:new Float32Array(3)};
 const out=new Float32Array(GESTURE_CHANNELS);
 const tracks=new Set(),poses=new Set();
-assert.equal(new Set(GESTURE_STYLES).size,20);
+assert.equal(new Set(GESTURE_STYLES).size,30);
 assert.equal(new Set(clips).size,100);
 for(const p of profiles)for(const card of book(p.id)){
   const {slot,clip}=card;
@@ -55,6 +55,6 @@ for(const p of profiles)for(const card of book(p.id)){
     anim[blocker]=null;
   }
 }
-assert.equal(tracks.size,2000);
-assert.equal(poses.size,2000);
+assert.equal(tracks.size,3000);
+assert.equal(poses.size,3000);
 console.log(poses.size,'distinct pre-IK performances, matching contact arms, locked roots, feet and interruptions');

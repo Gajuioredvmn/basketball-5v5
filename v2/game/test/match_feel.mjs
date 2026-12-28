@@ -68,6 +68,6 @@ for(const id of roster){
     assert(Math.max(...range)-Math.min(...range)<.015,[id,i,range]);
   }
 }
-assert.equal(roster.length,20);
+assert.equal(roster.length,30);
 for(const key of ['hSweat','hAir','hWrist','hShake','hNose','gDrop','fLace'])assert(names.has(key));
 console.log('20 athletes x 7 rates, one support step, motion interruptions, streaks, drying, and',names.size,'available habits passed');

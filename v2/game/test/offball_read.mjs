@@ -5,7 +5,7 @@ import {ROSTER} from '../src/roster.js';
 import {PlayerReaction} from '../src/player-reaction.js';
 
 const roster=ROSTER.flatMap((squad,team)=>squad.map(([,,,num])=>num+team*100));
-assert.equal(roster.length,20);
+assert.equal(roster.length,30);
 function setup(id,hz){
   const r=new PlayerReaction(id);
   const p={team:0,onCourt:true,pos:Object.freeze({x:0,z:0}),vel:{x:0,z:0},

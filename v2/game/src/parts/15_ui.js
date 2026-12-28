@@ -48,8 +48,8 @@ function whenIn(fn) {
 }
 function startMode() { if (S.mode === 'three') startThree(); else if (S.mode === 'dunk') startDunk(); else if (S.mode === 'practice' || S.mode === 'tutorial') startPractice(S.mode === 'tutorial'); else { if (S.mode === 'series' && !S.series) S.series = store.get('series', null) || { wins: [0, 0], game: 1 }; whenIn(newGame); } }
 function applyTeamColors() {
-  for (let t = 0; t < 2; t++) { const c = PALETTE[S.colors[t]]; Object.assign(TEAM_INFO[t], { name: ['台北', '高雄'][t], color: c.color, dark: c.dark, num: c.num, trim: c.trim });
-    for (const p of roster[t]) if (p.A) { const j = jerseyOf(p), u = p.A.body.mat.userData.u; u.uPri.value.copy(j.pri); u.uTrim.value.copy(j.trim); numberTexture(p.numTex, CITY[t], p.en, p.num, j.num, j.edge); } }
+  for (let t = 0; t < 2; t++) { const c = PALETTE[S.colors[t]]; Object.assign(TEAM_INFO[t], { name: CLUBS[S.clubs[t]].name, color: c.color, dark: c.dark, num: c.num, trim: c.trim });
+    for (const p of roster[t]) if (p.A) { const j = jerseyOf(p), u = p.A.body.mat.userData.u; u.uPri.value.copy(j.pri); u.uTrim.value.copy(j.trim); numberTexture(p.numTex, CLUBS[p.club].city, p.en, p.num, j.num, j.edge); } }
   PROPS.pomMat.color.set(PALETTE[S.colors[0]].color); for (const s of staff) if (s.A && s.team >= 0) { const c = PALETTE[S.colors[s.team]], u = s.A.body.mat.userData.u; u.uPri.value.set(c.color); u.uTrim.value.set(c.trim); }
   for (let t = 0; t < 2; t++) { document.querySelector('#board .t' + t).style.setProperty('--tc', PALETTE[S.colors[t]].ui); $('tn' + t).textContent = TEAM_INFO[t].name; document.documentElement.style.setProperty('--c' + t, PALETTE[S.colors[t]].ui); }
   if (stage) stage.setTeams(PALETTE[S.colors[0]], PALETTE[S.colors[1]]);

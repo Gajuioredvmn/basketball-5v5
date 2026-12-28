@@ -8,6 +8,13 @@ SRC = '/home/claude/ext/tts/out'; OUT = '/home/claude/work/game/assets/'; SR = 2
 SIDE = set(K) | {'wow', 'tie', 'close', 'back', 'fill', 'swing', 'lead', 'run', 'ten', 'hot'}   # 接話、比數變化
 LV = {'c': -20.0, 't': -18.8, 'm': -18.0, 'x': -15.5}
 CTX = {k: c for k, c, _ in TALK}
+CLUB_TALK = {'preh': 2}   # 只有某一隊在場才會講的對話：開頭 → 第幾隊
+def club(k):   # 這一句屬於第幾隊：0、1（台北、高雄）和共用的跟主要語音包放一起；2 以後每隊自己一包，那一隊上場才下載
+    import re; b = k.split('.')[0]
+    if k[0] == 'T' and k[1] not in 'byk':
+        m = re.match(r'Tpl(\d+)$', b); return int(m[1]) // 10 if m else next((c for p, c in CLUB_TALK.items() if b[1:].startswith(p)), 0)
+    m = re.search(r'_t(\d+)$', k); c = int(m[1]) if m else 0
+    m = re.match(r'(\w+):(\d+)$', k); return int(m[2]) // 10 if m and m[1] != 'd' else c
 def lines(v): return list({x[0]: x for x in base_lines() + [x for p in talk_lines(v) for x in p]}.values())
 def part(k):
     if k[0] == 'T': return 'd' if k[1] in 'byk' else 'd' if CTX[k[1:].split('.')[0]] in D_CTX else 'e'
@@ -22,7 +29,7 @@ def ff(x, args, out='f32le'): return subprocess.run(['ffmpeg', '-v', 'error', '-
 def one(v, k, s):
     x, sr = sf.read(f'{SRC}{v}/{k.replace(":", "-")}.wav'); assert sr == SR; x = trim(x.astype('f8')); y = np.frombuffer(ff(x / max(1e-6, np.abs(x).max()) * .6, ['-af', FX]), '<f4').astype('f8'); y = y * 10 ** ((LV[s] - loud(y)) / 20); m = .89; y = np.where(np.abs(y) > .7, np.sign(y) * (.7 + (m - .7) * np.tanh((np.abs(y) - .7) / (m - .7))), y); return y, ff(y, ['-c:a', 'libmp3lame', '-b:a', '32k', '-id3v2_version', '0', '-write_id3v1', '0'], 'mp3')
 def pack(v, PARTS='sgntdew'):
-    L = [(k, s) for k, s, _ in lines(v) if not k.startswith('z') and os.path.exists(f'{SRC}{v}/{k.replace(":", "-")}.wav')]
+    L = [(k, s) for k, s, _ in lines(v) if not k.startswith('z') and club(k) < 2 and os.path.exists(f'{SRC}{v}/{k.replace(":", "-")}.wav')]
     with ThreadPoolExecutor(2) as ex: R = list(ex.map(lambda a: one(v, *a), L))
     tot = 0
     for p in PARTS:
@@ -33,7 +40,7 @@ def pack(v, PARTS='sgntdew'):
         j = json.dumps(ix, separators=(',', ':')).encode(); open(f'{OUT}vo{v}_{p}.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(B)); tot += o; print(v, p, len(ix), '句', round((o + len(j)) / 1024), 'KB', round(sum(x[2] for x in ix.values()) / 1000), '秒')
     print(v, '共', len(L), '句', round(tot / 1048576, 2), 'MB')
 def pack_live(v):   # 實況短句：l＝先載（名字、動作、進球、來賓短評），u＝晚一點載（數字、名字的另一種講法）
-    from live import live_lines; L = [(k, s) for k, s, _ in live_lines(v) if os.path.exists(f'{SRC}{v}/{k.replace(":", "-")}.wav')]
+    from live import live_lines; L = [(k, s) for k, s, _ in live_lines(v) if club(k) < 2 and os.path.exists(f'{SRC}{v}/{k.replace(":", "-")}.wav')]
     with ThreadPoolExecutor(2) as ex: R = list(ex.map(lambda a: one(v, *a), L))
     for p in 'lu':
         ix, B, o = {}, [], 0
@@ -41,6 +48,14 @@ def pack_live(v):   # 實況短句：l＝先載（名字、動作、進球、來
             if ('u' if k.startswith(('d:', 'nb:')) else 'l') == p: ix[k] = [o, len(b), round(len(y) / SR * 1000)]; B.append(b); o += len(b)
         if not ix: continue
         j = json.dumps(ix, separators=(',', ':')).encode(); open(f'{OUT}vo{v}_{p}.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(B)); print(v, p, len(ix), '句', round((o + len(j)) / 1024), 'KB', round(sum(x[2] for x in ix.values()) / 1000), '秒')
+def pack_clubs(v):   # 台北、高雄以外的球隊：喊名字、隊名、介紹球員的對話，一隊一包（X_c2＝新竹…）
+    from live import live_lines; A = {k: s for k, s, _ in [*lines(v), *live_lines(v)] if club(k) >= 2 and os.path.exists(f'{SRC}{v}/{k.replace(":", "-")}.wav')}; L = list(A.items())
+    with ThreadPoolExecutor(2) as ex: R = list(ex.map(lambda a: one(v, *a), L))
+    for c in sorted({club(k) for k in A}):
+        ix, B, o = {}, [], 0
+        for (k, s), (y, b) in zip(L, R):
+            if club(k) == c: ix[k] = [o, len(b), round(len(y) / SR * 1000)]; B.append(b); o += len(b)
+        j = json.dumps(ix, separators=(',', ':')).encode(); open(f'{OUT}vo{v}_c{c}.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(B)); print(v, f'c{c}', len(ix), '句', round((o + len(j)) / 1024), 'KB', round(sum(x[2] for x in ix.values()) / 1000), '秒')
 def ready():   # 寫進字幕表給遊戲用：三人對話、台詞、有哪些語音包
     from script import table; T = table(); T['talk'] = talk_table(); from live import live_table; T['live'] = live_table(); T['f'] = sorted(f[2:-4] for f in os.listdir(OUT) if f.startswith('vo') and f.endswith('.bin')); T.pop('v', None); T.pop('sv', None)
     json.dump(T, open('/home/claude/work/game/src/voice.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('語音包', T['f'], '對話', len(T['talk']['D']), '段')
@@ -48,5 +63,6 @@ if __name__ == '__main__':
     os.environ['VOX'] = 'A'
     for v in sys.argv[1].split(','):
         if v[0] == '+': pack_live(v[1])
+        elif v[0] == '=': pack_clubs(v[1])
         elif v != '-': pack(v[0], v[1:] or 'sgntdew')
     ready()

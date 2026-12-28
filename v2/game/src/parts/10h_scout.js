@@ -35,9 +35,11 @@ function scoutTick() {
 
 // ================= 最後兩分鐘 =================
 // 落後：算還差幾球、剩多少時間，決定要多快出手、要不要找三分；守的時候時間不夠就故意犯規停錶。領先：把進攻時間磨掉。每一節最後：來得及打兩波就早一點出手。
+// 球隊的打法（roster.js 的 ai）：tempo 小＝早一點出手、三分看得比較重、空手切入比較勤；沒寫的隊伍就是一般打法
+const clubAI = t => globalThis.NOCLUB === t || globalThis.NOCLUB === 2 ? {} : CLUBS[S.clubs[t]].ai || {};
 const lateWin = () => Math.min(120, S.qlen * 0.4);
 function lateGame(t) {
-  const L = S.lateG || (S.lateG = []); if (L[t] && L[t].at === S.gameT) return L[t]; const o = L[t] = { at: S.gameT, eff: S.shotClock, hurry: false, burn: 0, w2: 1, w3: 1 }; if (!fresh3(t) || S.phase !== 'live' && S.phase !== 'inbound' || ['practice', 'tutorial', 'three', 'dunk'].includes(S.mode)) return o;
+  const L = S.lateG || (S.lateG = []); if (L[t] && L[t].at === S.gameT) return L[t]; const o = L[t] = { at: S.gameT, eff: S.shotClock, hurry: false, burn: 0, w2: 1, w3: 1 }; { const A = clubAI(t); if (A.tempo) o.eff = Math.max(2.5, S.shotClock - (1 - A.tempo) * 26 * smooth(8, 16, S.shotClock)); if (A.tempo) o.burn = (A.tempo - 1) * 0.6; if (A.three) o.w3 = 1 + (A.three - 1) * 0.32; } if (!fresh3(t) || S.phase !== 'live' && S.phase !== 'inbound' || ['practice', 'tutorial', 'three', 'dunk'].includes(S.mode)) return o;
   const c = S.clock, d = S.score[t] - S.score[1 - t], used = 24 - S.shotClock;
   if (S.quarter >= 4 && c < lateWin()) {
     if (d < 0) {
@@ -46,7 +48,7 @@ function lateGame(t) {
       if (d === -3 && c < 13) o.w2 = 0.35; else if (need > 1 && c < 16 * need) { o.w3 = 1.14; o.w2 = c < 9 * need ? 0.86 : 0.95; }
     } else if (d > 0 && S.shotClock > 7 && c > 5) o.burn = 0.34 * smooth(7, 13, S.shotClock) * (d > 9 ? 0.6 : 1);
   }
-  if (!o.hurry && !o.burn && c > 27 && c < 41 && c - S.shotClock > 4) { o.eff = Math.min(o.eff, Math.max(2.5, c - 30)); o.hurry = true; }   // 一節快結束：現在出手，等一下還拿得到最後一波
+  if (!o.hurry && o.burn <= 0 && c > 27 && c < 41 && c - S.shotClock > 4) { o.eff = Math.min(o.eff, Math.max(2.5, c - 30)); o.hurry = true; }   // 一節快結束：現在出手，等一下還拿得到最後一波
   return o;
 }
 // 守方要不要故意犯規：落後、對方可以把時間拖完、而且還追得上

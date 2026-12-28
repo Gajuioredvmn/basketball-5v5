@@ -8,7 +8,7 @@ const bundle=await build({entryPoints:[new URL('../src/face.js',import.meta.url)
   bundle:true,format:'esm',write:false,logLevel:'silent'});
 const {Face,faceUniforms}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 const players=ROSTER.flatMap((squad,team)=>squad.map(([model,,,num])=>({model,id:num+team*100})));
-assert.equal(players.length,20);
+assert.equal(players.length,30);
 function rig(id,model){
   const r=new PlayerReaction(id),an={fresh:true,act:{c:{}},root:{yaw:0}};
   const f=new Face({userData:{u:faceUniforms(model)}},id);

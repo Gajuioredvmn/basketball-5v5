@@ -10,11 +10,11 @@ const LHEAD = linkPose.HEAD;
 const takenBy = p => LINK.guest ? LINK.taken.includes(pid(p)) : humans.length > 0 && isUser(p);
 // ---- 房主 ----
 // 每位客人一個座位：{p 操作的球員, inp 他的按鍵, tr 他的通道, team, name}。humans 就是這些座位
-const linkVersion = 4;
+const linkVersion = 5;
 function linkHost(list) { Object.assign(LINK, { host: true, guest: false, vs: false, tr: null, ev: [], last: '', seq: 0, acc: 0, sAcc: 0 }); humans.length = 0; S.tacBy = [false, false]; hookSounds(); for (const g of list) addSeat(g); }
 function addSeat(g) {
   const seat = { p: null, inp: { x: 0, z: 0, mag: 0 }, tr: g.tr, team: g.team, name: g.name || '', heard: performance.now(), inSeq: null }; g.tr.onmsg = m => hostMsg(seat, m); humans.push(seat); LINK.seat = humans[0]; seatPick(seat); LINK.vs = humans.some(h => h.team === 1); LINK.last = '';
-  seat.tr.send(JSON.stringify({ k: 'hi', v: linkVersion, colors: S.colors, qlen: S.qlen, team: g.team }), true); return seat;
+  seat.tr.send(JSON.stringify({ k: 'hi', v: linkVersion, clubs: S.clubs, colors: S.colors, qlen: S.qlen, team: g.team }), true); return seat;
 }
 // 給這位客人一個還沒有真人操作的球員（換場、重新開賽、球員下場時也用）；輪到第幾位就拿第幾個位置
 function seatPick(seat) { const L = teams[seat.team].filter(q => q && q !== ctrl && !humans.some(h => h !== seat && h.p === q)); seat.p = (seat.team === 0 ? L.find(q => q.role > 0) : L[0]) || L[0] || null; }
@@ -150,7 +150,7 @@ function roomView() {
   if (!ROOM.side) return; const L = ROOM.list, el = $('netTeams'); $('netCode').textContent = ROOM.code; for (const t of [0, 1]) { const T = L.map((x, i) => ({ x, i })).filter(o => o.x.team === t), box = el.querySelector(`[data-t="${t}"]`); box.querySelector('h3').textContent = TEAM_INFO[t].name; const rack = box.querySelector('div'); rack.innerHTML = Array.from({ length: 5 }, (_, k) => shirt(t, T[k] && T[k].x, T[k] ? T[k].i : 0, T[k] && T[k].i === ROOM.me)).join(''); [...rack.children].forEach((b, k) => { b.querySelector('span').textContent = T[k] ? (T[k].i === ROOM.me ? '你' : T[k].x.name || '朋友' + (T[k].i || '')) : '電腦'; }); }
   const vs = L.some(x => x.team === 1); $('netGo').disabled = L.length < 2 || L.some(x => x.away); $('netGo').textContent = vs ? '開始對打' : '開始比賽'; netSay(ROOM.side === 'host' ? L.length < 2 ? '把房號告訴朋友，或直接傳連結給他。' : vs ? '分兩隊對打，電腦補空位。' : '同一隊打電腦。想對打，請朋友點對面的球衣。' : vs ? '分兩隊對打。等房主開始。' : '點空的球衣可以換隊。等房主開始。');
 }
-const roomCast = () => { const l = ROOM.list.map(x => ({ name: x.name, team: x.team })); ROOM.list.forEach((x, i) => x.tr && !x.seat && x.tr.send(JSON.stringify({ k: 'room', list: l, i, code: ROOM.code, col: S.colors }), true)); roomView(); };
+const roomCast = () => { const l = ROOM.list.map(x => ({ name: x.name, team: x.team })); ROOM.list.forEach((x, i) => x.tr && !x.seat && x.tr.send(JSON.stringify({ k: 'room', list: l, i, code: ROOM.code, clubs: S.clubs, col: S.colors }), true)); roomView(); };
 async function hostRoom(n = 0) {
   netView('none'); netSay('開房間中……'); initAudio(); store.set('name', myName()); try { await loadPeer(); } catch (e) { netView('pick'); return netSay(netErr({ type: 'network' })); }
   const code = String(1000 + Math.floor(Math.random() * 9000)), P = ROOM.peer = new window.Peer(ROOMID + code, peerOpt()); ROOM.side = 'host'; ROOM.me = 0; ROOM.list = [{ name: myName(), team: 0 }];
@@ -165,7 +165,7 @@ async function joinRoom(code) {
   if (!/^\d{4}$/.test(code)) return netSay('房號是四個數字。'); netView('none'); netSay('加入中……'); initAudio(); store.set('name', myName()); if (matchMedia('(pointer:coarse)').matches && !isFull()) goFullscreen(false); try { await loadPeer(); } catch (e) { netView('pick'); return netSay(netErr({ type: 'network' })); }
   const P = ROOM.peer = new window.Peer(undefined, peerOpt()); ROOM.side = 'guest'; ROOM.code = code; const fail = e => { if (ROOM.peer !== P || ROOM.conn) return; closeRoom(); netView('pick'); netSay(netErr(e)); }; P.on('error', fail);
   P.on('open', () => { const c = P.connect(ROOMID + code, { reliable: true, serialization: 'raw' }); setTimeout(() => fail({ type: 'timeout' }), 20000); c.on('open', () => { ROOM.conn = c; const back = t => { closeRoom(); netView('pick'); netSay(t); }, T = ROOM.tr = rtcTransport(c, () => LINK.guest ? linkEnd('跟房主斷線了。用同一個房號可以再加入') : back('房主離開了，請他重新開房間。'));
-    T.onmsg = m => { const o = typeof m === 'string' && JSON.parse(m); if (o.k === 'hi') { $('net').classList.remove('show'); linkGuest(T); guestMsg(m); } else if (o.k === 'room') { ROOM.list = o.list; ROOM.me = o.i; ROOM.code = o.code; S.colors = o.col; netView('room'); roomView(); } else if (o.k === 'full') back('這個房間滿了。'); else if (o.k === 'old') back('遊戲版本不一樣，大家都重新整理網頁再試。'); }; T.send(JSON.stringify({ k: 'me', v: linkVersion, name: myName(), dev: devId() }), true); }); });
+    T.onmsg = m => { const o = typeof m === 'string' && JSON.parse(m); if (o.k === 'hi') { let on = true; const wait = [], ping = () => { if (on) { T.send(JSON.stringify({ k: 'pi', t: performance.now() }), true); setTimeout(ping, 900); } }; ping(); T.onmsg = x => { wait.push(x); if (wait.length > 240) wait.unshift(...wait.splice(0, 120).filter(y => typeof y === 'string')); }; clubsReady(o.clubs).then(() => { on = false; if (ROOM.side !== 'guest') return; $('net').classList.remove('show'); linkGuest(T); guestMsg(m); for (const x of wait) guestMsg(x); }); } else if (o.k === 'room') { ROOM.list = o.list; ROOM.me = o.i; ROOM.code = o.code; netView('room'); clubsReady(o.clubs).then(() => { if (ROOM.side !== 'guest') return; S.colors = o.col; applyTeamColors(); roomView(); }); } else if (o.k === 'full') back('這個房間滿了。'); else if (o.k === 'old') back('遊戲版本不一樣，大家都重新整理網頁再試。'); }; T.send(JSON.stringify({ k: 'me', v: linkVersion, name: myName(), dev: devId() }), true); }); });
 }
 $('netBtn').addEventListener('click', () => openNet()); $('netHost').addEventListener('click', () => hostRoom()); $('netJoin').addEventListener('click', () => joinRoom($('netIn').value.trim())); for (const id of ['netIn', 'netName']) for (const ev of ['keydown', 'keyup']) $(id).addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter' && id === 'netIn') joinRoom($('netIn').value.trim()); });
 $('netClose').addEventListener('click', () => { const inRoom = !!ROOM.side; closeRoom(); if (inRoom) { openNet(); renderColorOpts(); S.colors = store.get('colors', [0, 1]); } else $('net').classList.remove('show'); });

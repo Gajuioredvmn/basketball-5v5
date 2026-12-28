@@ -11,9 +11,9 @@ const BROAD = [[-1, 0, -.86, .50], [-.55, .74, -.45, .89], [0, 1, 0, 1], [.55, .
 export function grow(file) {
   const h = file.h, take = reader(file.d), nv0 = h.nv, q0 = take(Uint16Array, nv0 * 4), n0 = take(Int8Array, nv0 * 4), uv0 = take(Uint16Array, nv0 * 2), j0 = take(Uint8Array, nv0 * 4), w0 = take(Uint8Array, nv0 * 4), x0 = take(Uint8Array, nv0 * 4), i0 = take(Uint16Array, h.nt * 3);
   const gt = reader(file.g), gq = gt(Uint16Array, h.ng * NG * 4), go = gt(Int8Array, h.ng * NG * 4), gp = gt(Float32Array, h.ng * 12), R = rng(h.seed * 7919 + 13);
-  const P = [], N = [], T = [], UV = [], X = [], SW = [], BJ = [], BW = [], HI = [], LO = []; const count = () => P.length / 3;
+  const P = [], N = [], T = [], UV = [], X = [], SW = [], BJ = [], BW = [], HI = [], LO = [], FAR = []; const count = () => P.length / 3;
   for (let i = 0; i < nv0; i++) { for (let k = 0; k < 3; k++) { P.push(h.lo[k] + q0[i * 4 + k] * h.s); N.push(n0[i * 4 + k] / 127); } const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2], d = -ny, l = Math.hypot(-nx * d, -1 - ny * d, -nz * d) || 1; T.push(-nx * d / l, (-1 - ny * d) / l, -nz * d / l); UV.push(uv0[i * 2] / 65535, uv0[i * 2 + 1] / 65535); X.push(x0[i * 4], x0[i * 4 + 1], 255, x0[i * 4] === 7 ? 6 : x0[i * 4 + 3]); SW.push(0, 0); for (let k = 0; k < 4; k++) { BJ.push(j0[i * 4 + k]); BW.push(w0[i * 4 + k]); } }
-  for (const i of i0) { HI.push(i); LO.push(i); }
+  for (const i of i0) { HI.push(i); LO.push(i); FAR.push(i); }
   // hanging hair follows a little chain of bones, everything else the head
   const chains = h.ch.map(c => { const J = [...c.b.map(b => h.j[b - 28]), c.tip], d = [], cum = [0]; for (let i = 0; i < J.length - 1; i++) { d.push(Math.hypot(J[i + 1][0] - J[i][0], J[i + 1][1] - J[i][1], J[i + 1][2] - J[i][2])); cum.push(cum[i] + d[i]); } return { b: c.b, J, d, cum, soft: !!c.lim }; });
   const bone = (ci, x, y, z) => {
@@ -41,6 +41,7 @@ export function grow(file) {
     if (sw > .05) { const q = G_[gi], k = wm * L; q.w += k; q.L += L * k; for (let c = 0; c < 3; c++) { q.r[c] += K[0][c] * k; q.t[c] += tp[c] * k; } }
     const main = (nr, sec, to) => { const rows = []; for (let i = 0; i <= nr; i++) { const t = i / nr, q = at(t); rows.push({ p: q.p, o: q.o, w: q.w, h: q.h, v: mix(va, vb, t), m: bend(q.a) }); } sweep(sec, rows, { shade, part, jit, st, ch, to, cap: true, grp }); };
     main(cl(Math.round(L / .0165), L < .045 ? 3 : 6, 22), wm > .010 ? BROAD : FINE, HI); main(cl(Math.round(L / .045), L < .045 ? 2 : 3, 8), FINE, LO);
+    if (h.far && (hair || part === 7)) { if (g % h.far === 0) { const nr = L < .03 ? 1 : L < .10 ? 3 : 5, rows = [], k = Math.min(2.4, .72 * h.far); for (let i = 0; i <= nr; i++) { const t = i / nr, q = at(t); rows.push({ p: q.p, o: q.o, w: q.w * k, h: q.h * 1.5, v: mix(va, vb, t), m: bend(q.a) }); } sweep(THIN, rows, { shade, part, jit, st, ch, to: FAR, cap: false, grp }); } }
     for (let j = 0; j < kids; j++) { // finer locks that leave the edge of the big one
       const sd = kids === 1 ? (R() < .5 ? -1 : 1) : j % 2 ? 1 : -1, c0 = sd * (.35 + .45 * R()), cw = wm * (.16 + .20 * R()), t0 = .22 + .30 * R(), t1 = .84 + .26 * R(), out = sd * wm * (.25 + .70 * R()), up = .0012 + .0035 * R(), nr = cl(Math.round(L * (t1 - t0) / .02), 5, 12), rows = [], ji = cl(jit * .5 + R() * .5, 0, 1); for (let i = 0; i <= nr - (cw < .0022 ? 1 : 0); i++) { const u = i / nr, t = mix(t0, t1, u), q = at(t), f = u * u, lat = c0 * q.w + out * f, w = cw * (u < .4 ? .15 + .85 * sm(0, .4, u) : Math.pow(1 - Math.pow((u - .4) / .6, 1.4), .85)), lift = q.h * .55 + up * sm(0, .4, u); rows.push({ p: q.p.map((v, e) => v + q.s[e] * lat + q.o[e] * lift), o: q.o, w: Math.max(w, .0007), h: Math.max(w, .0007) * .5, v: mix(va, vb, Math.min(1, t)), m: bend(q.a) * (1 + .25 * R()) }); } sweep(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
     }
@@ -53,5 +54,5 @@ export function grow(file) {
   for (let i = 0; i < nv; i++) if (X[i * 4] === 7) { const [a, e, r] = bin(i), d = r > .185 ? 0 : look(a, e) - r; X[i * 4 + 2] *= 1 - .78 * sm(.004, .030, d); }
   const p = Float32Array.from(P), n = new Int8Array(nv * 4), t = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), x = new Uint8Array(nv * 4), j = Uint8Array.from(BJ), wt = Uint8Array.from(BW); for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { n[i * 4 + k] = Math.round(N[i * 3 + k] * 127); t[i * 4 + k] = Math.round(T[i * 3 + k] * 127); } n[i * 4 + 3] = Math.round(cl(SW[i * 2] / 2, 0, 1) * 127); t[i * 4 + 3] = SW[i * 2 + 1]; uv[i * 2] = cl(UV[i * 2], 0, 1) * 65535; uv[i * 2 + 1] = cl(UV[i * 2 + 1], 0, 1) * 65535; for (let k = 0; k < 4; k++) x[i * 4 + k] = cl(X[i * 4 + k], 0, 255); }
   const sway = G_.map(g => g.w ? { L: g.L / g.w, r: g.r.map(v => v / g.w), t: g.t.map(v => v / g.w) } : null);
-  const T_ = nv > 65535 ? Uint32Array : Uint16Array; return { h: { ...h, nv, nt: HI.length / 3, nl: LO.length / 3 }, p, n, t, uv, j, w: wt, x, ix: T_.from(HI), lo: T_.from(LO), j2: j, w2: wt, sway };
+  const T_ = nv > 65535 ? Uint32Array : Uint16Array; return { h: { ...h, nv, nt: HI.length / 3, nl: LO.length / 3 }, p, n, t, uv, j, w: wt, x, ix: T_.from(HI), lo: T_.from(LO), far: T_.from(h.far ? FAR : LO), j2: j, w2: wt, sway };
 }

@@ -3,7 +3,7 @@ import {timing,meterRange,planShot,hoopImpact,through,newFlight,SHOT_STEP,shotFi
 import {kitGap,uniformStep,spaceRebounds} from './court-contact.js';
 import {courtRatio,nextScale,skipRefresh} from './display.js';
 import {absorbContact,braceLeg} from './body-motion.js';
-import {celebration, nextCelebration, signAt, POSE_COUNT} from './expression-motion.js';
+import {celebration, nextCelebration, trademark, signAt, POSE_COUNT} from './expression-motion.js';
 import * as THREE from 'three';
 import { Net } from './net.js';
 import { HX, HZ, RIM_H, RIM_R, BALL_R, BASKET_X, BOARD_X, BOARD_BOTTOM, BOARD_W, BOARD_H, THREE_R, THREE_SIDE, KEY_HALF, FT_X, CIRCLE_R, RA_R, G, TEAM_INFO, POS_NAMES, PALETTE } from './const.js';
@@ -19,7 +19,7 @@ import { Hair } from './hair.js';
 import { makeHeadset, headDims } from './suit.js';
 import { Face, EX } from './face.js';
 import { tailor, trimBody } from './tailor.js';
-import { ATTR, ARCH, ROSTER, CITY, topRatings, numberTexture } from './roster.js';
+import { ATTR, ARCH, ROSTER, CLUBS, HEIGHT, HAIRDO, TATTOO, HOBBY, topRatings, numberTexture } from './roster.js';
 import { buildStage, STAGE_FILES } from './stage.js';
 import { Ink } from './ink.js';
 import { initAudio, sfx, setMuted, loadSounds, audioSleep } from './audio.js';
@@ -56,5 +56,5 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = SET.quality !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;
 $('game').appendChild(renderer.domElement); renderer.domElement.addEventListener('webglcontextrestored', () => location.reload()); // 手機切到背景太久顯示卡會清空，回來就重新載入
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(26, 2, 0.1, 160);
-let stage = null, db = null, sets = null; const CH = {}, HAIRF = {};   // HAIRF：髮型檔
+let stage = null, db = null, sets = null; const CH = {}, HAIRF = {}, TATF = {};   // HAIRF：髮型檔
 const ball = { pos: V3(0, BALL_R, 0), vel: V3(), state: 'dead', holder: null, lastTeam: 0, shot: null, pass: null, prevY: 0, rimT: 0, boardT: 0, rimTouched: false, missed: false };

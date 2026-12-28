@@ -25,6 +25,7 @@ const {helpWanted,yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transiti
   guardOf:p=>S.dmap && p.team===1?teams[0][S.dmap.indexOf(p.idx)]:teams[1-p.team][p.idx],
   manOf:p=>teams[1-p.team][S.dmap && p.team===0?S.dmap[p.idx]:p.idx],
   solid:()=>true, downed:p=>p.down, bookOn:()=>false, bookOf:()=>null, fresh:()=>true,
+  scoutRead:()=>null, SCW:{help:0,drive:0}, guardLine:()=>false,
   isUser:p=>p.user, isThreeSpot:(x,z,t)=>hyp(x-basketX(t),z)>=7.24
 });
 

@@ -8,7 +8,7 @@ const {clips}=JSON.parse(file.subarray(4,4+file.readUInt32LE(0)));
 const db=Object.fromEntries(clips.map(c=>[c.n,c]));
 const used=new Set();
 let n=0;
-for(const [team,roster] of ROSTER.entries())for(const [,,,num] of roster){
+for(const [team,roster] of ROSTER.slice(0,2).entries())for(const [,,,num] of roster){
   for(const side of [-1,1]){
     const opp=1-team;
     const p={team,num,facing:0,pos:{x:0,z:0},vel:{x:0,z:0},sta:1,canDunk:true,

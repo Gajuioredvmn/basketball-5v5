@@ -19,6 +19,7 @@ async def main():
     if make: os.environ['INIT'] = 'globalThis.__court={}'
     async with G(port=8893, q='auto&manual&fast&pr=.4&norender', size=(400, 240)) as g:
         await g.pg.wait_for_function('()=>[...__g.roster[0],...__g.roster[1]].every(p=>p.A)', timeout=120000); await asyncio.sleep(3)
+        for i in range(2, await g.ev('__g.CLUBS.length')): await g.ev(f'__g.useClubs({i},{i-1},false)')   # 其他縣市的隊伍也要做
         if make:
             d = await g.ev("()=>Object.fromEntries(Object.entries(__court).map(([n,e])=>[n,{h:e.h,levels:e.levels.map(u=>{const b=new Uint8Array(u.buffer,u.byteOffset,u.byteLength);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)})}]))")
             r = json.loads(subprocess.run(['node', '--input-type=module', '-e', PACK], input=json.dumps(d), capture_output=True, text=True, check=True, cwd=SRC).stdout)
