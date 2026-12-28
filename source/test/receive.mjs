@@ -338,3 +338,29 @@ for(const h of [0,1])for(const mode of ['reach','blocked','wide','closing','high
   assert.equal(bakes,Number(moved));
   assert.deepEqual(b,{x:0,y:1,z:0});
 }
+
+// A wrist can skim a lateral delivery before the palm closes. A missed
+// offer must leave the free ball alone. The next sweep starts at the
+// displayed wrist correction and cannot use the old, closer hand.
+for(const hz of rates)for(const kind of ['behind','shovel'])for(const side of [-1,1]){
+  const dt=1/hz,pass={kind,T:1,t:.9};
+  const h=side>0?0:1,ball={x:0,y:1,z:0};
+  let offset=.18;
+  const actor={
+    an:{},body:{c:{build:{parts:true}}},
+    palm(hand,out){
+      out[0]=side*(hand===h?offset:-.42);out[1]=1;out[2]=0;
+    },
+    seatPass(p,step,phase,only){
+      assert.equal(p,ball);assert.equal(step,dt);
+      if(phase==='offer'){assert.equal(only,h);return false}
+      assert.equal(phase,'brush');
+      offset=.195;
+    }
+  };
+  assert.equal(meetPass(pass,actor,ball,dt),false);
+  pass.t+=dt;
+  assert.equal(meetPass(pass,actor,ball,dt),false);
+  assert.deepEqual(ball,{x:0,y:1,z:0});
+  assert.equal(pass.palmPath[3*h],-side*.195);
+}

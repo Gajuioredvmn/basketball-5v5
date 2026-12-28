@@ -1,7 +1,7 @@
 """Measure the palms and skinned pads after a contested bounce pass.
 
-Set FRESH_120=1 to start the mirror drill at 120 Hz without the earlier
-games. This exercises a different approach and turn for the same roster.
+Set FRESH_120=1 or FRESH_144=1 to start the mirror drill directly at that
+rate. This exercises a different approach and turn for the same roster.
 Set LOW_ROSTER=1 to repeat the bounce drill with all 20 players per rate.
 Set UPPER_CATCH=1 in a fresh process for chest passes and moving cuts.
 Set UPPER_ROSTER=1 to rotate all 20 receivers on both sides at each rate.
@@ -9,6 +9,7 @@ Set UPPER_ROSTER=1 to rotate all 20 receivers on both sides at each rate.
 import asyncio
 import json
 import os
+from math import ceil
 from itertools import product
 from lob_roster import SWAP
 from passing import START, SETUP
@@ -79,6 +80,8 @@ async def main():
         upper=roster or os.environ.get('UPPER_CATCH')=='1'
         low_roster=not upper and os.environ.get('LOW_ROSTER')=='1'
         rates=(120,) if os.environ.get('FRESH_120')=='1' else (30,60,120)
+        if os.environ.get('FRESH_144')=='1':
+            rates=(144,)
         for hz in rates:
             rows=[]
             # Keep the original order in the short and low-pass drills.
@@ -110,7 +113,7 @@ async def main():
             missed=[r for r in rows if r['got']<0 or r['loose'] or not r['palm']]
             assert not missed, missed
             for r in rows:
-                assert len(r['palm'])==hz//10 and r['palm'][0]<=170,r
+                assert len(r['palm'])==ceil(.1*hz) and r['palm'][0]<=170,r
                 if upper:
                     # Check the grip after contact separately. A lateral
                     # pass used to travel through the guiding fingers as
@@ -123,8 +126,8 @@ async def main():
                 # A legal palm distance can conceal fingers inside the ball.
                 # Check that frame separately from the following knee rise.
                 for r in rows:
-                    assert r['pad'][0]>=(-20 if hz==30 else -32),r
-                    assert min(r['pad'][1:])>=-35 and max(r['pad'])<=20,r
+                    assert r['pad'][0]>=-20,r
+                    assert min(r['pad'][1:])>=-20 and max(r['pad'])<=12,r
                     assert r['peak']<=15 and r['handPeak']<=12,r
             if not upper and not low_roster and hz==120 and rates[0]==30:
                 # Check the second tick separately after a low pass.

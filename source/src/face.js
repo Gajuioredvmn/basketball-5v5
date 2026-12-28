@@ -49,7 +49,17 @@ export const FACE_UV = `
       fLid = max(fLid, ins * smoothstep(.02, .10, bl) * smoothstep(L - .0003 * fs, L + .0003 * fs, y) * (1. - smoothstep(yu + .0010 * fs, yu + .0028 * fs, y))); fLid = max(fLid, ins * smoothstep(.05, .2, uE[0].z) * (1. - smoothstep(Lb - .0004 * fs, Lb + .0004 * fs, y)) * smoothstep(yl - .0022 * fs, yl - .0008 * fs, y)); fLid = max(fLid, ins * smoothstep(.3, .8, bl) * (1. - smoothstep(L - .0002 * fs, L + .0002 * fs, y)) * smoothstep(yl - .0022 * fs, yl - .0008 * fs, y));
       float q = (y - L) / (.00085 * fs * (.5 + .5 * c)); fLash = max(fLash, ins * smoothstep(.02, .12, bl) * exp(-q * q));
       vec2 gz = vec2(uE[3].x * .0040, uE[3].y * .0022) * fs; float w = pow(max(0., 1. - u * u), 1.4) * (1. - smoothstep(.55, 1.25, abs(y) / max(hh.x, hh.y))); vec2 d = -gz * w; if (abs(dt) > 1e-12) { vec2 k = vec2(d.x * jy.y - d.y * jy.x, d.y * jx.x - d.x * jx.y) / dt; fUv += ux * k.x + uy * k.y; } } }
-  vec4 sampledDiffuseColor = texture2D(map, fUv); diffuseColor *= sampledDiffuseColor;`;
+  #ifdef ATELIER
+    // Expression LOD may sleep while an athlete is still visible. Use
+    // the actual projected UV footprint, independent of the eye motion.
+    bool portraitSkin=vCl<.12 && vBP.y>uF[0].x && vBP.z>.02 && uInk<.5;
+    vec2 atlasX=dFdx(vMapUv),atlasY=dFdy(vMapUv);
+    float faceMip=portraitSkin ? .70 : 1.;
+    vec4 sampledDiffuseColor=textureGrad(map,fUv,atlasX*faceMip,atlasY*faceMip);
+  #else
+    vec4 sampledDiffuseColor=texture2D(map,fUv);
+  #endif
+  diffuseColor*=sampledDiffuseColor;`;
 // 上色後：眼皮、睫毛、口腔、牙齒、舌頭、皺紋
 export const FACE_PAINT = `
   #if defined(ATELIER) || defined(PRESENTER)
@@ -59,7 +69,19 @@ export const FACE_PAINT = `
   vec2 du=dFdx(fUv), dv=dFdy(fUv);
   #ifdef ATELIER
     float mm=max(footprint.x,footprint.y)/fs;
-    float faceMask=vCl<.12 ? 1.-vJoin : 0.;
+    float faceMask=portraitSkin ? 1.-vJoin : 0.;
+    // Recover detail from each player's own atlas. Compare luminance at
+    // two scales, not individual colour channels. Fade at the neck seam,
+    // hairline and at distances where a face is only a few pixels tall.
+    if(faceMask>.001 && mm<.022){
+      float focus=smoothstep(.021,.065,vBP.z/fs)*faceMask*(1.-scalp)*
+        (1.-smoothstep(.011,.022,mm))*(1.-fLid);
+      vec3 luma=vec3(.24,.66,.10);
+      float light=dot(sampledDiffuseColor.rgb,luma);
+      float soft=dot(textureGrad(map,fUv,atlasX*3.6,atlasY*3.6).rgb,luma);
+      float detail=clamp((light-soft)/max(.042,soft),-.48,.37);
+      diffuseColor.rgb*=1.+focus*detail*(.89+.14*fEye);
+    }
   #else
     vec2 span=fwidth(vBP.xy);
     float mm=max(span.x,span.y)/fs;
@@ -68,10 +90,12 @@ export const FACE_PAINT = `
   if (fOn && faceMask>.001 && mm<.0048 && uInk<.5) {
     vec2 p=vBP.xy;
     float closeUp=(1.-smoothstep(.0012,.0048,mm))*smoothstep(.024,.069,vBP.z/fs)*faceMask*(1.-scalp);
-    vec3 coarse=textureGrad(map,fUv,du*5.0,dv*5.0).rgb;
     vec3 albedo=diffuseColor.rgb;
+    #ifndef ATELIER
+    vec3 coarse=textureGrad(map,fUv,du*5.0,dv*5.0).rgb;
     vec3 relief=clamp(albedo-coarse,-.28*albedo,.23*albedo);
     albedo+=.81*relief;
+    #endif
     float skin=smoothstep(.055,.20,albedo.r)*(1.-fEye);
     vec2 cheek=(vec2(abs(p.x-uF[4].x),p.y)-uF[9].xy)/(fs*vec2(.024,.019));
     vec2 nose=(p-vec2(uF[4].x,uF[8].z))/(fs*vec2(.013,.023));
@@ -90,6 +114,19 @@ export const FACE_PAINT = `
     skinDepth=skin*closeUp*(1.-fLid)*smoothstep(uF[5].z-.003*fs,uF[5].z+.023*fs,p.y);
     poreDepth=.000047*skinDepth*pore*(.54+.35*flush+.24*tip);
     albedo*=1.+skin*(vec3(.074,-.08,-.066)*(flush+.63*tip)+.073*micro-.094*pore);
+    #ifdef ATELIER
+    // Broader pigment mottling remains visible just beyond pore scale.
+    // It is fixed to the head through changes of pose and expression.
+    vec2 grain=(p+vec2(-.23,.41)*vBP.z)/fs;
+    vec2 patchUV=grain*148.;
+    vec2 uv=fract(patchUV);
+    uv=uv*uv*(3.-2.*uv);
+    vec2 grid=mod(floor(patchUV),127.);
+    vec4 noise=fract(dot(grid,vec2(.107,.371))+vec4(0.,.107,.371,.478));
+    noise=fract(noise*(noise+19.19)*73.13);
+    float tone=mix(mix(noise.x,noise.y,uv.x),mix(noise.z,noise.w,uv.x),uv.y)-.5;
+    albedo*=1.+skin*(.085*tone+vec3(.052,.094,.115)*micro);
+    #endif
     float gloss=mix(mk.g,.69-.138*tip-.053*flush+.124*micro,.64*skin);
     // Track the iris through the same gaze displacement as the source UVs.
     bool leftEye=p.x>.5*(uF[1].x+uF[2].x);
@@ -137,6 +174,12 @@ export const FACE_PAINT = `
       cornea*=(1.-.48*rim)*(1.-.33*exp(-max(top,0.)*580.));
       vec2 shine=(iris-vec2(.00155,.00124))/vec2(1.,.78);
       cornea+=vec3(.71,.77,.80)*exp(-dot(shine,shine)/(.00000080+aa*aa))*(1.-smoothstep(.0006,.002,mm));
+      #ifdef ATELIER
+      // A small area light stays legible when the point highlight
+      // goes subpixel. The existing lid mask occludes both on a blink.
+      float lamp=exp(-dot(shine,shine)/.0000026)*(1.-smoothstep(.0013,.0033,mm));
+      cornea+=vec3(.21,.24,.28)*dark*lamp;
+      #endif
       albedo=mix(albedo,cornea,wet);
       albedo*=1.-.26*arch*exp(-top*top/.0000012)*opened;
       gloss=mix(gloss,.39,wet);
@@ -144,6 +187,33 @@ export const FACE_PAINT = `
     diffuseColor.rgb=mix(diffuseColor.rgb,albedo,closeUp);
     mk.g=mix(mk.g,gloss,closeUp);
   }
+  #ifdef ATELIER
+  // At match scale the fine skin pass has faded out. Keep the broader
+  // facial planes with a soft handoff, without sampling the close-up pores.
+  if (faceMask>.001 && mm>.0012 && mm<.020) {
+    float middle=smoothstep(.0012,.0048,mm)*(1.-smoothstep(.009,.019,mm))*
+      smoothstep(.024,.069,vBP.z/fs)*faceMask*(1.-scalp)*(1.-max(fEye,fLid));
+    vec2 p=vBP.xy;
+    vec2 eye=p.x>.5*(uF[1].x+uF[2].x)?uF[1].xy:uF[2].xy;
+    vec2 local=(p-eye)/fs;
+    float x=abs(p.x-uF[4].x)/fs, y=(p.y-uF[8].z)/fs;
+    float socket=faceFalloff((local-vec2(0.,.004))/vec2(.026,.014));
+    float cheek=faceFalloff((local+vec2(0.,.023))/vec2(.024,.014));
+    float bridge=faceFalloff(vec2(x/.009,(y-.021)/.026));
+    float side=faceFalloff(vec2((x-.013)/.009,(y-.009)/.024));
+    float chin=faceFalloff(vec2(x/.023,((p.y-uF[4].y)/fs+.015)/.009));
+    // Keep the crease under the nostrils and the plane of the lower
+    // lip distinct from the cheek even when pupils are subpixel.
+    float base=faceFalloff(vec2(x/(uF[8].x/fs),(y+.003)/.008));
+    float lip=faceFalloff(vec2(x/(uF[4].z/fs),((p.y-uF[4].y)/fs+.002)/.007));
+    // The face atlas is glossier than the body at this scale. Soften
+    // its broad reflection before the separate film and bead lighting.
+    float skin=smoothstep(.055,.2,diffuseColor.r);
+    mk.g=mix(mk.g,.665,.57*skin*middle*(1.-.8*smoothstep(.22,.9,uSweat)));
+    diffuseColor.rgb*=1.+middle*(.173*bridge-.24*socket-.123*side-.146*chin-.161*base-.119*lip+
+      vec3(.113,.066,.048)*cheek);
+  }
+  #endif
   #endif
   if (fOn) { vec3 P = vBP; diffuseColor.rgb = mix(diffuseColor.rgb, uLid, fLid * .94); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.018, .011, .010), clamp(fLash, 0., 1.) * .88);
     float dx = P.x - uF[4].x, u = dx / uF[4].z, ym = uF[4].y + uF[4].w * u * u + uF[5].w * dx, sh = 1.;
