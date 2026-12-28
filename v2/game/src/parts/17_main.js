@@ -97,7 +97,7 @@ function meter(raw, cpu) {
 }
 function frame(now) {
   requestAnimationFrame(frame); if (skipRefresh(now, last)) return; const work = FPS ? performance.now() : 0; const raw = (now - last) / 1000; let dt = Math.min(0.1, raw);   // 張數掉到 10 張以上都照真實時間走（細分成小步算），不會變成慢動作
-  last = now; dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (!MANUAL) dt = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
+  last = now; linkWatch(); dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (!MANUAL) dt = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
   if (!MANUAL) { if (dt > 0) for (let i = 0; i < steps; i++) safe(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
   if (FPS) meter(raw, performance.now() - work);
 }

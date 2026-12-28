@@ -54923,6 +54923,15 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
   var bentAngles = [0, 0, 0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8];
   var elbowCos = [SW_.map(Math.cos), bentAngles.map(Math.cos)];
   var elbowSin = [SW_.map(Math.sin), bentAngles.map(Math.sin)];
+  function padClearanceSq(points, size, dx, dy, dz, min) {
+    let r = Infinity;
+    for (let i2 = 0; i2 < size; i2 += 3) {
+      const x2 = points[i2] + dx, y = points[i2 + 1] + dy, z = points[i2 + 2] + dz;
+      r = Math.min(r, x2 * x2 + y * y + z * z);
+      if (r < min) break;
+    }
+    return r;
+  }
   function armDepth(S2, body, fitted, kk, elbowR, upperR, sx, sy, sz, WX, WY, WZ, X, Y2, Z, limit) {
     let m = depth(S2, body, X, Y2, Z, elbowR, ARM_);
     for (let i2 = 0; i2 < 3 && m < limit; i2++) {
@@ -55630,7 +55639,9 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         W2 += w;
       }
       if (!W2) return;
-      const l = len3(X, Y2, Z) / W2, recv = smooth(0, 0.1, this.receiveT), g = fu * lerp(smooth(0.02, 0.15, this.hq), 0.72, recv) * Math.min(1, lerp(0.15, 0.085, recv) / (l || 1)) / W2;
+      const l = len3(X, Y2, Z) / W2, recv = smooth(0, 0.1, this.receiveT);
+      const reach2 = lerp(0.085, Math.min(0.085, 3.5 * dt), scoop);
+      const g = fu * lerp(smooth(0.02, 0.15, this.hq), 0.72, recv) * Math.min(1, lerp(0.15, reach2, recv) / (l || 1)) / W2;
       sh[0] = X * g;
       sh[1] = Math.max(BR, bl.y + Y2 * g) - bl.y;
       sh[2] = Z * g;
@@ -55716,13 +55727,7 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       const gap = (dx2, dy2, dz2, min) => {
         if (trapDt && (px2 + dx2) ** 2 + (py2 + dy2) ** 2 + (pz2 + dz2) ** 2 > cap * cap) return 0;
         if ((nx + dx2) ** 2 + (ny + dy2) ** 2 + (nz + dz2) ** 2 < min - 1e-8) return 0;
-        let r = Infinity;
-        for (let l = 0; l < size; l += 3) {
-          const X = points[l] + dx2, Y2 = points[l + 1] + dy2, Z = points[l + 2] + dz2;
-          r = Math.min(r, X * X + Y2 * Y2 + Z * Z);
-          if (r < min) break;
-        }
-        return r;
+        return padClearanceSq(points, size, dx2, dy2, dz2, min);
       };
       const target3 = (BR + 7e-4) ** 2;
       let best = start2 * start2, angle = 0, tx = 0, ty = 0, tz = 0;
@@ -55766,16 +55771,108 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       }
       return true;
     }
+    // The shoulder can rotate the hand around the ball but cannot shorten
+    // the shoulder-to-ball radius. Release some of the elbow bend reserved
+    // during the reach. Solve both rotations in hand space before skinning.
+    cradlePass(h, ball3, dt, x2, y, z) {
+      const P = this.body.P, k = (h ? B.RArm : B.LArm) * 3;
+      const probe = this.contactProbe ?? (this.contactProbe = new Float32Array(3));
+      const size = this.S.hand[h].surface.length * 3;
+      if (!this.contactOffsets || this.contactOffsets.length < size) this.contactOffsets = new Float32Array(size);
+      const points = this.contactOffsets;
+      const start2 = this.handContact(h, probe, points, ball3);
+      if (start2 >= BR - 9e-3) return;
+      const nx = probe[0], ny = probe[1], nz = probe[2];
+      this.palm(h, probe);
+      const px2 = ball3.x - probe[0], py2 = ball3.y - probe[1], pz2 = ball3.z - probe[2], r = len3(px2, py2, pz2);
+      const folding = ball3 === this.bl;
+      if (r < 0.09 || r > BR + (folding ? 0.055 : 0.05001)) return;
+      const a = px2 / r, b = py2 / r, c = pz2 / r;
+      const d = nx * a + ny * b + nz * c;
+      let u = nx - a * d, v = ny - b * d, w = nz - c * d;
+      const l = len3(u, v, w);
+      if (l < 1e-6) return;
+      u /= l;
+      v /= l;
+      w /= l;
+      const i2 = b * w - c * v, j = c * u - a * w, kz = a * v - b * u;
+      const sx = ball3.x - P[k], sy = ball3.y - P[k + 1], sz = ball3.z - P[k + 2], length = len3(sx, sy, sz);
+      const ex = P[k + 3] - P[k], ey = P[k + 4] - P[k + 1], ez = P[k + 5] - P[k + 2];
+      const fx = P[k + 6] - P[k + 3], fy = P[k + 7] - P[k + 4], fz = P[k + 8] - P[k + 5];
+      let ax = ey * fz - ez * fy, ay = ez * fx - ex * fz, az = ex * fy - ey * fx;
+      const m = len3(ax, ay, az);
+      if (m < 1e-6 || length < 0.2) return;
+      ax /= m;
+      ay /= m;
+      az /= m;
+      const bend3 = Math.atan2(m, ex * fx + ey * fy + ez * fz);
+      const load = folding ? smooth(0.042, 0.051, BR - start2) : 0;
+      const extend = Math.min(0.28, (folding ? 9 - 4 * load : 18) * dt, Math.max(0, bend3 - 0.18));
+      const turn2 = Math.min(0.125, (folding ? 4 + 3 * load : 8) * dt), budget = Math.min(0.038, 3 * dt);
+      const guide = this.handContact(h ^ 1, probe, null, ball3);
+      const room = Math.min(0.032, 2 * dt, guide - BR + 2e-3);
+      if (room <= 0) return;
+      const cap = folding ? Math.min(BR + 0.0548 + 8e-3 * load, r + (2 + 2 * load) * dt) : BR + 0.0498, target3 = BR - 1e-3;
+      let best = start2, elbow, rx, ry, rz, bx, by, bz;
+      for (let t9 = 0.04; t9 < Math.min(0.84, dt * (folding ? 26 + 6 * load : 60)); t9 += 0.055) {
+        const cr = cap * Math.cos(t9) - r, sr = cap * Math.sin(t9);
+        for (let sector = -9; sector <= 9; sector++) {
+          const phi = sector * Math.PI / 12, cs = sr * Math.cos(phi), sn = sr * Math.sin(phi);
+          const dx = a * cr + u * cs + i2 * sn, dy = b * cr + v * cs + j * sn, dz = c * cr + w * cs + kz * sn;
+          if ((nx + dx) ** 2 + (ny + dy) ** 2 + (nz + dz) ** 2 <= best * best) continue;
+          let gap;
+          const X = sx - ex + dx, Y2 = sy - ey + dy, Z = sz - ez + dz, along = X * ax + Y2 * ay + Z * az;
+          for (let f = 0; f <= (extend ? 4 : 0); f++) {
+            const angle = -extend * f * 0.25, co = Math.cos(angle), si = Math.sin(angle);
+            const A = ex + X * co + (ay * Z - az * Y2) * si + ax * along * (1 - co);
+            const B1 = ey + Y2 * co + (az * X - ax * Z) * si + ay * along * (1 - co);
+            const C2 = ez + Z * co + (ax * Y2 - ay * X) * si + az * along * (1 - co);
+            const dist = len3(A, B1, C2), diff = dist - length;
+            if (Math.abs(diff) > room) continue;
+            const tx = B1 * sz - C2 * sy, ty = C2 * sx - A * sz, tz = A * sy - B1 * sx;
+            const cross2 = len3(tx, ty, tz), theta = Math.atan2(cross2, A * sx + B1 * sy + C2 * sz);
+            if (theta > turn2) continue;
+            const xx = sx * diff / length, yy = sy * diff / length, zz = sz * diff / length;
+            const X1 = ball3.x + xx, Y1 = ball3.y + yy, Z1 = ball3.z + zz;
+            if ((X1 - x2) ** 2 + (Y1 - y) ** 2 + (Z1 - z) ** 2 > budget * budget) continue;
+            if (gap == null) {
+              gap = padClearanceSq(points, size, dx, dy, dz, best * best);
+              if (gap <= best * best) break;
+              gap = Math.min(target3, Math.sqrt(gap));
+            }
+            const score = gap - 0.025 * Math.abs(angle) - 0.04 * theta - 0.12 * Math.abs(diff);
+            if (score <= best) continue;
+            best = score;
+            elbow = angle;
+            const scale = theta / (cross2 || 1);
+            rx = tx * scale;
+            ry = ty * scale;
+            rz = tz * scale;
+            bx = X1;
+            by = Y1;
+            bz = Z1;
+          }
+        }
+        if (best > BR - 8e-3) break;
+      }
+      if (elbow == null) return;
+      if (elbow) this.turnArm(h, ax * elbow, ay * elbow, az * elbow, 1);
+      this.turnArm(h, rx, ry, rz);
+      ball3.x = bx;
+      ball3.y = by;
+      ball3.z = bz;
+      this.body.skin();
+    }
     // A swept palm is only a proxy. Once possession is secured, the
     // nearest pad can still be a few millimetres short of the ball.
     // Rotate the arm toward it without changing the ball or finger pose.
-    cupCatch(h, bl, dt, d, u, v, w, limit, maxGap = 0.04) {
+    cupCatch(h, bl, dt, d, u, v, w, limit, maxGap = 0.04, turn2 = 0.048, rate = 4) {
       if (!(dt > 0 && d > BR + 3e-3 && d < BR + maxGap)) return false;
       const P = this.body.P, s = (h ? B.RArm : B.LArm) * 3;
       const x2 = bl.x - P[s], y = bl.y - P[s + 1], z = bl.z - P[s + 2], r = len3(x2, y, z);
       const ax = y * w - z * v, ay = z * u - x2 * w, az = x2 * v - y * u, lever = len3(ax, ay, az);
       if (r < 0.2 || lever < 0.18 * r * d) return false;
-      const angle = Math.min(0.048, dt * 4, (d - BR - 1e-3) / r);
+      const angle = Math.min(turn2, dt * rate, (d - BR - 1e-3) / r);
       const q2 = this.cupProbe ?? (this.cupProbe = new Float32Array(3));
       this.palm(h, q2);
       const a = bl.x - q2[0], b = bl.y - q2[1], c = bl.z - q2[2];
@@ -55799,6 +55896,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       if (!held) this.pendingGive = left || right;
       if (left || right || this.cupCatch(near[1], ball3, dt, near[0], near[2], near[3], near[4], BR + (held ? 0.055 : 0.05)))
         this.body.skin();
+      if (held && this.receiveT > 0.19 && this.an.receiveDrop > 0.045 && near[0] < BR - 0.02)
+        this.cradlePass(near[1], ball3, dt, ball3.x, ball3.y, ball3.z);
     }
     // 預留球寬，僅繞肩旋轉，保留片段中的肘、腕和手指姿勢。
     openLob({ dir, two, hand }, w) {
@@ -56542,13 +56641,13 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
       P[e * 3 + 1] = P[s * 3 + 1] + T7[9];
       P[e * 3 + 2] = P[s * 3 + 2] + T7[10];
     }
-    turnArm(h, x2, y, z) {
-      const { P, D: D2 } = this.body, s = h ? B.RArm : B.LArm, a = len3(x2, y, z) || 1e-6, sn = Math.sin(a / 2) / a;
+    turnArm(h, x2, y, z, joint2 = 0) {
+      const { P, D: D2 } = this.body, s = (h ? B.RArm : B.LArm) + joint2, a = len3(x2, y, z) || 1e-6, sn = Math.sin(a / 2) / a;
       T7[0] = x2 * sn;
       T7[1] = y * sn;
       T7[2] = z * sn;
       T7[3] = Math.cos(a / 2);
-      for (let i2 = 0; i2 < 3; i2++) {
+      for (let i2 = 0; i2 < 3 - joint2; i2++) {
         const b = s + i2;
         if (i2) {
           qrot(T7, 8, T7, 0, P[b * 3] - P[s * 3], P[b * 3 + 1] - P[s * 3 + 1], P[b * 3 + 2] - P[s * 3 + 2]);
@@ -56836,7 +56935,8 @@ vBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.
         bl.src = "h";
       }
       bl.fly = false;
-      const give = this.catchGive ? 0.078 * smooth(0.12, 0.18, this.receiveT) : 0;
+      const cushion = bl.m === "hold" && an.receiveDrop > 0.045 ? 0.026 * smooth(1 / 60, 1 / 120, dt) : 0;
+      const give = (this.catchGive ? 0.078 : cushion) * smooth(0.12, 0.18, this.receiveT);
       this.settle(q2, dt, this.receiveT ? 0.038 + give : 0.055);
       const sx = cs, sz = -sn;
       for (let h = 0; h < 2; h++) {
@@ -63195,13 +63295,24 @@ void main(){
     if (meet > 0) {
       const v = ball3.vel;
       const lead2 = pass.bounce ? Math.min(7e-3, 0.5 * dt) : 0.012;
-      const B2 = receivePoint(pair.aim ?? (pair.aim = {}), ball3.pos, v, Math.max(0, left - lead2), dt);
+      let at = Math.max(0, left - lead2);
+      const B2 = receivePoint(pair.aim ?? (pair.aim = {}), ball3.pos, v, at, dt);
       const l = Math.hypot(v.x, v.z) || 1, fx = -v.x / l, fz = -v.z / l;
       const along = fx * s + fz * c, side = fx * c - fz * s;
       if (pass.bounce && along > 0.32 && left < 0.21 && left > 0 && pair.take > 0.025) {
-        const depth2 = (B2.x - P[upper]) * s + (B2.z - P[upper + 2]) * c;
-        const earlier = smooth(0.21, 0.1, left) * smooth(0.32, 0.72, along) * smooth(0.025, 0.052, pair.take) * smooth(0.165, 0.012, depth2 / k) * Math.min(0.051, Math.max(0, 0.29 * k - depth2) / (along * l));
-        if (earlier > 0) receivePoint(B2, ball3.pos, v, Math.max(0, left - lead2 - earlier), dt);
+        const frontDepth = (B2.x - P[upper]) * s + (B2.z - P[upper + 2]) * c;
+        const earlier = smooth(0.21, 0.1, left) * smooth(0.32, 0.72, along) * smooth(0.025, 0.052, pair.take) * smooth(0.165, 0.012, frontDepth / k) * Math.min(0.051, Math.max(0, 0.29 * k - frontDepth) / (along * l));
+        if (earlier > 0) {
+          at = Math.max(0, at - earlier);
+          receivePoint(B2, ball3.pos, v, at, dt);
+        }
+      }
+      if (pass.bounced && left > lead2 && left < 0.18 && A.S && along > 0.15) {
+        const overlap = depth(A.S, A.body, B2.x, B2.y, B2.z, BALL_R + 0.015, LEGS_);
+        if (overlap > 4e-3) {
+          const ahead = Math.min(0.024, overlap / l) * smooth(0.18, 0.08, left);
+          receivePoint(B2, ball3.pos, v, Math.max(0, at - ahead), dt);
+        }
       }
       if ((pass.kind === "passC" || pass.kind === "lead") && !pass.bounce) {
         cut = smooth(0.22, 0.075, left) * smooth(0.35, 0.88, Math.abs(side)) * Math.sign(side) * (pass.kind === "lead" ? 0.65 : 0.43);
@@ -63255,7 +63366,7 @@ void main(){
     const palm = pass.probe ?? (pass.probe = new Float64Array(3));
     const continuous = pass.sampleAt != null && Math.abs(pass.t - pass.sampleAt - dt) < 1e-5;
     pass.sampleAt = pass.t;
-    let first = 2, x2 = 0, y = 0, z = 0, hand, rx, ry, rz;
+    let skim = 0, first = 2, x2 = 0, y = 0, z = 0, hand, rx, ry, rz;
     for (let h = 0; h < 2; h++) {
       actor.palm(h, palm);
       const j = h * 3, X = ball3.x - palm[0], Y2 = ball3.y - palm[1], Z = ball3.z - palm[2];
@@ -63266,6 +63377,7 @@ void main(){
       const u = X - a, v = Y2 - b, w = Z - c, d = u * u + v * v + w * w;
       let f = 1;
       if (continuous && d > 1e-9) {
+        if (pass.bounced && X * u + Y2 * v + Z * w >= 0) skim |= 1 << h;
         const t9 = -(a * u + b * v + c * w) / d;
         const ax = a + t9 * u, ay = b + t9 * v, az = c + t9 * w;
         const q2 = ax * ax + ay * ay + az * az;
@@ -63281,6 +63393,21 @@ void main(){
         rx = -f * u;
         ry = -f * v;
         rz = -f * w;
+      }
+    }
+    if (first > 1 && skim && dt > 0 && actor.receivePair?.take > 0.048 && pass.T - pass.t < 0.035 && !actor.an.air && !actor.an.act && actor.body.c.build?.parts) {
+      const a = prev[0] ** 2 + prev[1] ** 2 + prev[2] ** 2, b = prev[3] ** 2 + prev[4] ** 2 + prev[5] ** 2;
+      const h = b < a ? 1 : 0;
+      if (Math.min(a, b) < 0.22 ** 2 && skim & 1 << h) {
+        const d = actor.handContact(h, palm, null, ball3);
+        if (actor.cupCatch(h, ball3, dt, d, palm[0], palm[1], palm[2], limit, 0.085, 0.115, 8)) {
+          actor.body.skin();
+          first = 1;
+          hand = h;
+          x2 = ball3.x;
+          y = ball3.y;
+          z = ball3.z;
+        }
       }
     }
     if (first > 1) return false;
@@ -63315,7 +63442,10 @@ void main(){
           ball3.y = y;
           ball3.z = z;
         }
-        if (d < BALL_R - 0.014 && actor.clearLayupHand?.(hand, palm, ball3, null, dt)) actor.body.skin();
+        if (d < BALL_R - 0.014) {
+          if (actor.clearLayupHand?.(hand, palm, ball3, null, dt)) actor.body.skin();
+          actor.cradlePass?.(hand, ball3, dt, x2, y, z);
+        }
       }
     } else if (!pass.bounce && !pass.bounced && dt > 0 && actor.clearCatch && !actor.an.air && !actor.an.act && actor.body.c.build?.parts) {
       if (continuous && actor.handContact) {
@@ -68744,7 +68874,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const cue = arenaPlay(team, pts, sh, rally, rally.moment);
     if (cue) stage.scoreRibbon(team, TEAM_INFO[team].name, cue);
     if (rally.moment && shooter) rally.moment.scorer = shooter.name;
-    if (!short && big && sh && S.gameT - S.lastReplay > 40 && !AUTO) {
+    if (!short && big && sh && S.gameT - S.lastReplay > 40 && !AUTO && !linked2()) {
       S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three };
       S.lastReplay = S.gameT;
     }
@@ -69004,6 +69134,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     out.action = null;
     out.walkTo = benchSeat(out);
     if (ctrl === out) ctrl = inn;
+    for (const k of humans) if (k.p === out) k.p = inn;
     if (ball2.holder === out) {
       ball2.holder = inn;
       out.A.drop();
@@ -69571,7 +69702,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     S.quarter++;
     startQuarter();
   }
-  $("brkBtn").addEventListener("click", continueBreak);
+  $("brkBtn").addEventListener("click", () => LINK.guest ? linkSend({ k: "cont" }) : continueBreak());
   var SPOTS = [[7.9, 0], [6.1, 5], [6.1, -5], [1, 7.05], [1.6, -2.95]];
   function toWorld(team, u, v) {
     const s = S.attack[team];
@@ -72883,7 +73014,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function shotButtonUp(p) {
     const h = p.act, q2 = p.sh;
     if (!q2 || q2.up != null || p.released || !h) return;
-    const seen = q2.shown != null && q2.t - q2.shown < 0.08 ? q2.shown : q2.t;
+    const seen = LINK.inSeat ? clamp4(inp.upT ?? q2.t, q2.t - 0.24, q2.t + 0.24) : q2.shown != null && q2.t - q2.shown < 0.08 ? q2.shown : q2.t;
     if (q2.t + (q2.held || 0) < fakeWindow && p.action === "shoot" && seen < q2.T - q2.win) {
       if (S.phase === "contest3" || h.fadeAway && !h.fadeAway.turn || p.fade && p.shotKind !== "jump") {
         q2.tap = true;
@@ -76041,7 +76172,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function cineQueue(p) {
     if (CIN.p && CIN.p.action !== "hang" && CIN.st === "back") cineEnd();
-    if (!INKON || !INKER || CIN.p || SET.quality === "low" && Math.random() < 0.5 || !["live", "practice", "contestD"].includes(S.phase)) return;
+    if (!INKON || !INKER || CIN.p || linked2() || SET.quality === "low" && Math.random() < 0.5 || !["live", "practice", "contestD"].includes(S.phase)) return;
     Object.assign(CIN, { p, st: "wait", t: 0, T: 0, skip: false, cover: false, tr: [], act: p.A.an.act, dunk: p.dunk, through: false, netTime: 0, clearTime: 0, nextTrace: 0, full: p.team === 0 || Math.random() < 0.5 });
   }
   function cineEnd() {
@@ -77411,7 +77542,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     $("hud").classList.add("show");
     CAM.cut = true;
     for (const p of players) p.action = null;
-    if (AUTO) startTipoff();
+    if (AUTO || LINK.host) startTipoff();
     else {
       placeTeams();
       startIntro();
@@ -77436,6 +77567,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     updateCamera(0);
   }
   function togglePause() {
+    if (LINK.guest) {
+      $("pause").classList.add("guest");
+      $("pause").classList.toggle("show");
+      return;
+    }
+    $("pause").classList.remove("guest");
     if (["title", "over", "break", "timeout", "intro", "replay"].includes(S.phase)) return;
     S.paused = !S.paused;
     const solo = ["three", "dunk", "practice", "tutorial"].includes(S.mode);
@@ -77621,6 +77758,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     else newGame();
   });
   $("quit").addEventListener("click", () => {
+    if (linked2()) {
+      linkSend({ k: "bye" });
+      const g = LINK.guest;
+      $("pause").classList.remove("show", "guest");
+      linkEnd();
+      if (g) return;
+    }
     castReset();
     S.paused = false;
     $("pause").classList.remove("show");
@@ -78520,7 +78664,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   function linkEvent(name, args) {
     if (LINK.host && LINK.ev.length < 60) LINK.ev.push([name, args]);
   }
-  var LSKIP = /* @__PURE__ */ new Set(["pressure", "init", "setCrowd", "update", "tick"]);
+  var LSKIP = /* @__PURE__ */ new Set(["pressure", "courtFeet", "init", "setCrowd", "update", "tick"]);
   var soundsHooked = false;
   var lenc = (a) => a == null || typeof a === "number" || typeof a === "string" || typeof a === "boolean" ? typeof a === "number" ? Math.round(a * 1e3) / 1e3 : a : a === ball2 ? { B: 1 } : a === camera ? { C: 1 } : a.num != null && a.team != null ? { p: pid(a) } : typeof a.x === "number" && typeof a.z === "number" ? { v: [a.x, a.y || 0, a.z].map((n) => Math.round(n * 100) / 100) } : null;
   var ldec = (a) => a == null || typeof a !== "object" ? a : a.B ? ball2 : a.C ? camera : a.p != null ? byPid(a.p) : a.v ? new Vector3(...a.v) : null;
@@ -78571,10 +78715,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     LINK.heard = performance.now();
     if (o.k === "in") {
       for (const n of o.e) if (["b1Down", "b1Up", "b2Down", "b4Down", "passLob", "footHold", "dashNew"].includes(n)) I[n] = true;
-      if (o.up != null) LINK.seat.up = o.up;
+      if (o.up != null) I.upT = o.up;
       if (o.lob === true) I.lob = true;
       else if (o.lob != null) I.lob = byPid(o.lob);
-    } else if (o.k === "tap") asSeat(LINK.seat, () => tapDo(byPid(o.p)));
+    } else if (o.k === "pi") linkSend({ k: "po", t: o.t });
+    else if (o.k === "bye") linkEnd("\u670B\u53CB\u96E2\u958B\u4E86\uFF0C\u6539\u7531\u96FB\u8166\u64CD\u4F5C\u4ED6\u7684\u7403\u54E1");
+    else if (o.k === "tap") asSeat(LINK.seat, () => tapDo(byPid(o.p)));
     else if (o.k === "cont" && S.phase === "break") {
       $("brk").classList.remove("show");
       continueBreak();
@@ -78668,6 +78814,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function linkHostFrame(dt) {
     if (!LINK.host || !LINK.tr) return;
+    if (LINK.tr.pump) LINK.tr.pump();
+    if (!LINK.host) return;
     LINK.acc += dt;
     LINK.sAcc += dt;
     if (LINK.acc >= 0.0485) {
@@ -78724,7 +78872,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
           applyTeamColors();
         }
       } else if (o2.k === "s") LINK.jobs.push(o2);
-      else if (o2.k === "bye") linkEnd("\u5C0D\u65B9\u96E2\u958B\u4E86");
+      else if (o2.k === "po") {
+        const r = (now2 - o2.t) / 1e3;
+        LINK.rtt = LINK.rtt == null ? r : lerp(LINK.rtt, r, 0.25);
+      } else if (o2.k === "bye") linkEnd("\u5C0D\u65B9\u96E2\u958B\u4E86");
       return;
     }
     const v = new DataView(m);
@@ -78762,7 +78913,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     readInput(dt);
     const e = [];
     for (const n of ["b1Down", "b1Up", "b2Down", "b4Down", "passLob", "footHold", "dashNew"]) if (inp[n]) e.push(n);
-    if (e.length || inp.lob) linkSend({ k: "in", e, lob: inp.lob ? inp.lob === true ? true : pid(inp.lob) : void 0 });
+    if (e.length || inp.lob) linkSend({ k: "in", e, up: inp.b1Up && ctrl && ctrl.sh ? Math.round(ctrl.sh.t * 1e3) / 1e3 : void 0, lob: inp.lob ? inp.lob === true ? true : pid(inp.lob) : void 0 });
+    LINK.pAcc = (LINK.pAcc || 0) - dt;
+    if (LINK.pAcc <= 0) {
+      LINK.pAcc = 1;
+      linkSend({ k: "pi", t: performance.now() });
+    }
     LINK.inAcc += dt;
     const s = [inp.x, inp.z].map((x2) => Math.round(x2 * 24)).join() + inp.sprintHeld + inp.b1 + inp.b3;
     if (LINK.inAcc > 0.1 || LINK.inAcc > 0.03 && s !== LINK.in_) {
@@ -78856,13 +79012,13 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     for (const [n, a] of o.e || []) {
       const v = a.map(ldec);
-      if (n[0] === "s") {
+      if (n.startsWith("s.")) {
         const f = sfx[n.slice(2)];
         if (f) try {
           f.apply(sfx, v);
         } catch (e) {
         }
-      } else if (n[0] === "g") stage[n.slice(2)]?.(...v);
+      } else if (n.startsWith("g.")) stage[n.slice(2)]?.(...v);
       else if (n === "x.cheer") extras.cheer(v[0]);
       else if (n === "say") utter(v[0], v[1], { txt: v[2] });
       else if (n === "meter") meterFlash(v[0]);
@@ -78870,6 +79026,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   var _lq = new Quaternion();
   function linkGuestStep(dt) {
+    if (LINK.tr.pump) LINK.tr.pump();
+    if (!LINK.guest) return;
     guestInput(dt);
     const B2 = LINK.buf;
     if (B2.length < 2) return;
@@ -78934,8 +79092,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     if (ctrl && n.sh & 1) {
       const q2 = ctrl.sh || (ctrl.sh = {});
-      q2.t = n.st;
+      q2.t = Math.min(n.sR, n.st + (rt - n.t) / 1e3 + LINK.delay + (LINK.rtt || 0.06));
       q2.R = n.sR;
+      q2.up = n.sh & 8 && q2.shown != null ? q2.shown : null;
       q2.T = n.sR / METER;
       q2.win = n.sw;
       q2.tap = !!(n.sh & 2);
@@ -78951,6 +79110,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (S.goal.age > 1.2) S.goal = null;
     }
     sfx.pressure(S, ball2);
+    if (!S.paused) sfx.courtFeet(players, dt, S.phase, camera, ball2.pos, ctrl);
     updateBench(dt);
     extras.update(dt, S.phase === "break" || S.phase === "timeout");
     castTick(dt);
@@ -78977,19 +79137,261 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       rebuildAfterSolo();
     }
   }
-  function bcTransport(room, side) {
-    const c = new globalThis.BroadcastChannel("tw5v5-" + room), T10 = { onmsg: null, lag: +(params.get("lag") || 0), loss: +(params.get("loss") || 0), bytes: 0, send(d, sure) {
-      this.bytes += d.byteLength || d.length;
-      if (!sure && Math.random() < this.loss) return;
-      const go = () => c.postMessage({ side, d });
-      this.lag ? setTimeout(go, this.lag * (0.8 + (sure ? 0.2 : Math.random() * 0.6))) : go();
-    }, close() {
-      c.close();
-    } };
+  function bcTransport(room, side, lag = +(params.get("lag") || 0), loss = +(params.get("loss") || 0)) {
+    const c = new globalThis.BroadcastChannel("tw5v5-" + room), q2 = [], T10 = {
+      onmsg: null,
+      bytes: 0,
+      send(d, sure) {
+        this.bytes += d.byteLength || d.length;
+        if (!sure && Math.random() < loss) return;
+        c.postMessage({ side, d, sure });
+      },
+      close() {
+        c.close();
+      },
+      pump() {
+        const now2 = performance.now();
+        let k = 0;
+        while (k < q2.length) {
+          if (q2[k].due <= now2) {
+            const m = q2.splice(k, 1)[0];
+            if (T10.onmsg) T10.onmsg(m.d);
+          } else k++;
+        }
+      }
+    };
+    let last2 = 0;
     c.onmessage = (e) => {
-      if (e.data.side !== side && T10.onmsg) T10.onmsg(e.data.d);
+      const m = e.data;
+      if (m.side === side) return;
+      if (!lag) {
+        if (T10.onmsg) T10.onmsg(m.d);
+        return;
+      }
+      let due = performance.now() + lag * (0.8 + Math.random() * 0.5);
+      if (m.sure) due = last2 = Math.max(due, last2);
+      q2.push({ d: m.d, due });
     };
     return T10;
+  }
+  var ROOM = { peer: null, conn: null, code: "", side: "" };
+  var ROOMID = "tw5v5-";
+  var netOK = () => /(^|\.)github\.io$|^localhost$|^127\.|^192\.168\./.test(location.hostname) && "RTCPeerConnection" in window;
+  var netSay = (t9) => {
+    $("netMsg").textContent = t9;
+  };
+  function netView(k) {
+    for (const [id, on] of Object.entries({ netPick: k === "pick", netCode: k === "wait" || k === "ready", netShare: k === "wait", netGo: k === "ready" })) $(id).hidden = !on;
+    $("netClose").textContent = k === "pick" ? "\u56DE\u4E3B\u756B\u9762" : "\u96E2\u958B\u623F\u9593";
+  }
+  function openNet(code) {
+    $("net").classList.add("show");
+    netView("pick");
+    if (!netOK()) {
+      $("netPick").hidden = true;
+      netSay("\u9019\u500B\u756B\u9762\u4E0D\u80FD\u9023\u7DDA\u3002\n\u8ACB\u5169\u500B\u4EBA\u90FD\u7528\u700F\u89BD\u5668\u958B gajuioredvmn.github.io/basketball-5v5");
+      return;
+    }
+    netSay(code ? `\u670B\u53CB\u627E\u4F60\u4E00\u8D77\u6253\uFF0C\u623F\u865F ${code}` : "\u5169\u500B\u4EBA\u540C\u4E00\u968A\uFF0C\u4E00\u8D77\u6253\u96FB\u8166\u3002\n\u4E00\u500B\u4EBA\u958B\u623F\u9593\uFF0C\u53E6\u4E00\u500B\u4EBA\u8F38\u5165\u623F\u865F\u52A0\u5165\u3002");
+    $("netIn").value = code || "";
+    $("netPick").classList.toggle("join", !!code);
+  }
+  function closeRoom() {
+    const P = ROOM.peer;
+    ROOM.peer = ROOM.conn = null;
+    ROOM.side = "";
+    if (P) try {
+      P.destroy();
+    } catch (e) {
+    }
+  }
+  var loadPeer = () => window.Peer ? Promise.resolve() : new Promise((ok, no) => {
+    const s = document.createElement("script"), v = typeof define_VER_default !== "undefined" && define_VER_default["peer.js"];
+    s.src = "assets/peer.js" + (v ? "?v=" + v : "");
+    s.onload = ok;
+    s.onerror = no;
+    document.head.append(s);
+  });
+  var peerOpt = () => {
+    const p = params.get("peer");
+    return p ? { host: p.split(":")[0], port: +p.split(":")[1], path: "/", secure: false, debug: 1, config: { iceServers: [] } } : { debug: 1 };
+  };
+  var netErr = (e) => ({ "peer-unavailable": "\u627E\u4E0D\u5230\u9019\u500B\u623F\u9593\u3002\u78BA\u8A8D\u623F\u865F\uFF0C\u6216\u8ACB\u670B\u53CB\u91CD\u65B0\u958B\u623F\u9593\u3002", "browser-incompatible": "\u9019\u500B\u700F\u89BD\u5668\u4E0D\u652F\u63F4\u9023\u7DDA\uFF0C\u8ACB\u63DB Chrome \u6216 Safari\u3002", network: "\u9023\u4E0D\u5230\u914D\u5C0D\u4F3A\u670D\u5668\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u518D\u8A66\u3002", "server-error": "\u914D\u5C0D\u4F3A\u670D\u5668\u66AB\u6642\u9023\u4E0D\u4E0A\uFF0C\u7B49\u4E00\u4E0B\u518D\u8A66\u3002", "socket-error": "\u9023\u4E0D\u5230\u914D\u5C0D\u4F3A\u670D\u5668\uFF0C\u8ACB\u6AA2\u67E5\u7DB2\u8DEF\u5F8C\u518D\u8A66\u3002" })[e.type] || "\u9023\u7DDA\u5931\u6557\uFF08" + (e.type || e.message || e) + "\uFF09\u3002\n\u5169\u652F\u624B\u6A5F\u90FD\u6539\u7528\u540C\u4E00\u500B Wi\u2011Fi\uFF0C\u6216\u5176\u4E2D\u4E00\u652F\u958B\u71B1\u9EDE\uFF0C\u518D\u8A66\u4E00\u6B21\u3002";
+  function rtcTransport(conn) {
+    const pc = conn.peerConnection, fast = pc.createDataChannel("pose", { negotiated: true, id: 90, ordered: false, maxRetransmits: 0 });
+    fast.binaryType = "arraybuffer";
+    const T10 = { onmsg: null, bytes: 0, send(d, sure) {
+      this.bytes += d.byteLength || d.length;
+      if (!sure && fast.readyState === "open") {
+        if (fast.bufferedAmount < 4e4) fast.send(d);
+      } else if (conn.open) conn.send(d);
+    }, close() {
+      try {
+        conn.close();
+      } catch (e) {
+      }
+      closeRoom();
+    } };
+    fast.onmessage = (e) => T10.onmsg && T10.onmsg(e.data);
+    conn.on("data", (d) => {
+      if (!T10.onmsg) return;
+      T10.onmsg(typeof d === "string" ? d : d instanceof ArrayBuffer ? d : d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d);
+    });
+    const gone = () => {
+      if (ROOM.conn !== conn) return;
+      ROOM.conn = null;
+      if (linked2()) linkEnd(LINK.host ? "\u670B\u53CB\u96E2\u7DDA\u4E86\uFF0C\u6539\u7531\u96FB\u8166\u64CD\u4F5C\u4ED6\u7684\u7403\u54E1" : "\u8DDF\u623F\u4E3B\u65B7\u7DDA\u4E86");
+      else {
+        closeRoom();
+        netView("pick");
+        netSay("\u5C0D\u65B9\u96E2\u958B\u4E86\uFF0C\u53EF\u4EE5\u91CD\u65B0\u958B\u623F\u9593\u3002");
+      }
+    };
+    conn.on("close", gone);
+    conn.on("error", gone);
+    pc.addEventListener("iceconnectionstatechange", () => {
+      if (["failed", "closed"].includes(pc.iceConnectionState)) gone();
+    });
+    return T10;
+  }
+  async function hostRoom(n = 0) {
+    netView("none");
+    netSay("\u958B\u623F\u9593\u4E2D\u2026\u2026");
+    initAudio();
+    try {
+      await loadPeer();
+    } catch (e) {
+      netView("pick");
+      return netSay(netErr({ type: "network" }));
+    }
+    const code = String(1e3 + Math.floor(Math.random() * 9e3)), P = ROOM.peer = new window.Peer(ROOMID + code, peerOpt());
+    ROOM.side = "host";
+    P.on("open", () => {
+      ROOM.code = code;
+      $("netCode").textContent = code;
+      netView("wait");
+      netSay("\u628A\u623F\u865F\u544A\u8A34\u670B\u53CB\uFF0C\u6216\u76F4\u63A5\u50B3\u9023\u7D50\u7D66\u4ED6\u3002\n\u7B49\u4ED6\u52A0\u5165\u2026\u2026");
+    });
+    P.on("error", (e) => {
+      if (ROOM.peer !== P) return;
+      if (e.type === "unavailable-id" && n < 5) {
+        P.destroy();
+        return hostRoom(n + 1);
+      }
+      if (linked2() || ROOM.conn) return;
+      closeRoom();
+      netView("pick");
+      netSay(netErr(e));
+    });
+    P.on("connection", (c) => {
+      if (ROOM.conn || linked2()) {
+        c.on("open", () => {
+          c.send('{"k":"full"}');
+          setTimeout(() => c.close(), 400);
+        });
+        return;
+      }
+      c.on("open", () => {
+        ROOM.conn = c;
+        ROOM.tr = rtcTransport(c);
+        ROOM.tr.onmsg = () => {
+        };
+        netView("ready");
+        netSay("\u670B\u53CB\u52A0\u5165\u4E86\uFF01\n\u96E3\u5EA6\u3001\u6BCF\u7BC0\u6642\u9593\u548C\u7403\u8863\u7167\u4F60\u4E3B\u756B\u9762\u9078\u7684\u3002");
+        buzz(30);
+      });
+    });
+  }
+  async function joinRoom(code) {
+    if (!/^\d{4}$/.test(code)) return netSay("\u623F\u865F\u662F\u56DB\u500B\u6578\u5B57\u3002");
+    netView("none");
+    netSay("\u52A0\u5165\u4E2D\u2026\u2026");
+    initAudio();
+    if (matchMedia("(pointer:coarse)").matches && !isFull()) goFullscreen(false);
+    try {
+      await loadPeer();
+    } catch (e) {
+      netView("pick");
+      return netSay(netErr({ type: "network" }));
+    }
+    const P = ROOM.peer = new window.Peer(void 0, peerOpt());
+    ROOM.side = "guest";
+    const fail = (e) => {
+      if (ROOM.peer !== P || ROOM.conn) return;
+      closeRoom();
+      netView("pick");
+      netSay(netErr(e));
+    };
+    P.on("error", fail);
+    P.on("open", () => {
+      const c = P.connect(ROOMID + code, { reliable: true, serialization: "raw" });
+      setTimeout(() => fail({ type: "timeout" }), 2e4);
+      c.on("open", () => {
+        ROOM.conn = c;
+        const T10 = ROOM.tr = rtcTransport(c);
+        T10.onmsg = (m) => {
+          const o = typeof m === "string" && JSON.parse(m);
+          if (o.k === "hi") {
+            if (o.v !== linkVersion) return netSay("\u5169\u652F\u624B\u6A5F\u7684\u904A\u6232\u7248\u672C\u4E0D\u4E00\u6A23\uFF0C\u90FD\u91CD\u65B0\u6574\u7406\u7DB2\u9801\u518D\u8A66\u3002");
+            $("net").classList.remove("show");
+            linkGuest(T10);
+            guestMsg(m);
+          } else if (o.k === "full") {
+            ROOM.conn = null;
+            closeRoom();
+            netView("pick");
+            netSay("\u9019\u500B\u623F\u9593\u5DF2\u7D93\u6709\u5169\u500B\u4EBA\u4E86\u3002");
+          }
+        };
+        netSay("\u9023\u4E0A\u4E86\uFF01\n\u7B49\u670B\u53CB\u6309\u300C\u958B\u59CB\u6BD4\u8CFD\u300D\u3002");
+        buzz(30);
+      });
+    });
+  }
+  $("netBtn").addEventListener("click", () => openNet());
+  $("netHost").addEventListener("click", () => hostRoom());
+  $("netJoin").addEventListener("click", () => joinRoom($("netIn").value.trim()));
+  $("netIn").addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") joinRoom($("netIn").value.trim());
+  });
+  $("netClose").addEventListener("click", () => {
+    closeRoom();
+    $("net").classList.remove("show");
+  });
+  $("netShare").addEventListener("click", async () => {
+    const url = location.origin + location.pathname + "?room=" + ROOM.code + (params.get("peer") ? "&peer=" + params.get("peer") : "");
+    try {
+      if (navigator.share) await navigator.share({ title: "\u5168\u5834 5v5 \u7C43\u7403", text: "\u4E00\u8D77\u6253\u7C43\u7403\uFF0C\u623F\u865F " + ROOM.code, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        netSay("\u9023\u7D50\u8907\u88FD\u597D\u4E86\uFF0C\u8CBC\u7D66\u670B\u53CB\u3002\n\u7B49\u4ED6\u52A0\u5165\u2026\u2026");
+      }
+    } catch (e) {
+    }
+  });
+  $("netGo").addEventListener("click", () => {
+    if (!READY || !ROOM.tr) return;
+    if (matchMedia("(pointer:coarse)").matches && !isFull()) goFullscreen(false);
+    $("net").classList.remove("show");
+    S.mode = "game";
+    renderColorOpts();
+    whenIn(() => {
+      applyTeamColors();
+      linkHost(ROOM.tr);
+      newGame();
+    });
+  });
+  if (/^\d{4}$/.test(params.get("room") || "")) setTimeout(() => openNet(params.get("room")), 0);
+  function linkWatch() {
+    if (!linked2()) return;
+    const q2 = performance.now() - (LINK.heard || (LINK.heard = performance.now()));
+    if (q2 > 9e3) {
+      linkEnd(LINK.host ? "\u670B\u53CB\u96E2\u7DDA\u4E86\uFF0C\u6539\u7531\u96FB\u8166\u64CD\u4F5C\u4ED6\u7684\u7403\u54E1" : "\u8DDF\u623F\u4E3B\u65B7\u7DDA\u4E86");
+    } else if (q2 > 1500 && !LINK.warned) {
+      LINK.warned = true;
+      say(LINK.host ? "\u670B\u53CB\u7684\u7DB2\u8DEF\u6709\u9EDE\u5361\u2026\u2026" : "\u7DB2\u8DEF\u6709\u9EDE\u5361\uFF0C\u7B49\u623F\u4E3B\u7684\u756B\u9762\u2026\u2026");
+    } else if (q2 < 400) LINK.warned = false;
   }
   var WD = { k: "", t: 0 };
   function watchdog(dt) {
@@ -79308,6 +79710,7 @@ ${m.gpu}`;
     const raw2 = (now2 - last) / 1e3;
     let dt = Math.min(0.1, raw2);
     last = now2;
+    linkWatch();
     dynRes(raw2);
     const steps = AUTO && params.get("speed") ? +params.get("speed") : 1;
     realDt = dt;

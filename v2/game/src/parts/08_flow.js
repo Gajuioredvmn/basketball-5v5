@@ -85,7 +85,7 @@ function creditBasket(team, shooter, pts, s, crossed=true) {
   const cue=arenaPlay(team,pts,sh,rally,rally.moment);
   if(cue)stage.scoreRibbon(team,TEAM_INFO[team].name,cue);
   if(rally.moment && shooter)rally.moment.scorer=shooter.name;
-  if (!short && big && sh && S.gameT - S.lastReplay > 40 && !AUTO) { S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three }; S.lastReplay = S.gameT; }
+  if (!short && big && sh && S.gameT - S.lastReplay > 40 && !AUTO && !linked()) { S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three }; S.lastReplay = S.gameT; }
   ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.75; S.runClock = !(S.quarter >= 4 && S.clock <= S.qlen / 6);
   if (crossed) showGoal(s, pts, sh);
   if (andOne) { S.next = { ft: true, shooter, n: 1 }; S.pendingFT = null; S.timer = 1.8; } else if (S.pendingEnd) { S.next = 'end'; S.timer = 1.8; } else S.next = { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true };
@@ -136,7 +136,7 @@ function clearBenchPose(p) {
 }
 function doSub(out, inn) {
   if (!out.onCourt || inn.onCourt || inn.st.pf >= 6 || !inn.A) return false; inn.onCourt = true; inn.idx = out.idx; inn.chair = -1; inn.walkTo = null; amb(inn, null); inn.benchLook = null; inn.action = null; inn.cheerT = 0;
-  out.onCourt = false; out.idx = -1; if (out.A && out.A.an.act) out.A.an.endAct(); out.action = null; out.walkTo = benchSeat(out); if (ctrl === out) ctrl = inn; if (ball.holder === out) { ball.holder = inn; out.A.drop(); inn.A.take(inn.pos.x, 1, inn.pos.z, 'hold'); } rebuildLists(); return true;
+  out.onCourt = false; out.idx = -1; if (out.A && out.A.an.act) out.A.an.endAct(); out.action = null; out.walkTo = benchSeat(out); if (ctrl === out) ctrl = inn; for (const k of humans) if (k.p === out) k.p = inn; if (ball.holder === out) { ball.holder = inn; out.A.drop(); inn.A.take(inn.pos.x, 1, inn.pos.z, 'hold'); } rebuildLists(); return true;
 }
 function autoSubs() {
   const msgs = [];

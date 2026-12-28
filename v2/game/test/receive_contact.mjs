@@ -8,7 +8,8 @@ import {B,len3,lerp,smooth,qrot,qmul,qnorm} from '../src/skel.js';
 import {pushOut,LEGS_,TORSO_} from '../src/shape.js';
 
 const src=readFileSync(new URL('../src/actor.js',import.meta.url),'utf8');
-const Actor=runInNewContext(src.slice(src.indexOf('class Actor {'))+'\nActor',{
+const scan=src.slice(src.indexOf('function padClearanceSq('),src.indexOf('function armDepth('));
+const Actor=runInNewContext(scan+src.slice(src.indexOf('class Actor {'))+'\nActor',{
   window:{},BR,B,len3,lerp,smooth,qrot,qmul,qnorm,T:new Float32Array(32),pushOut,BODY_:[...LEGS_,...TORSO_]
 });
 
@@ -182,4 +183,54 @@ for(const h of [0,1])for(const hz of [30,60,90,120,144,165,240]){
   if(hz<=144)assert(distance>=BR,[h,hz,distance]);
   assert(Math.abs(D[4*(s/3)+1])<=Math.min(.12,6/hz)*.5+1e-7);
   assert.equal(a.bl.x,0);
+}
+
+// Frame 4350 of the 30 Hz live game (seed 7681). The original shoulder
+// correction left q7's fingertips 42 mm inside the ball. Replay the
+// local contact patch in each hand, including the original swept point.
+for(const h of [0,1])for(const blocked of [false,true]){
+  const a=receiver(30,0,0),{P}=a.body,k=h?11:7,sign=h?-1:1;
+  const mirror=([x,y,z])=>[sign*x,y,z];
+  const shoulder=mirror([.087449,.576459,.464664]);
+  const elbow=mirror([-.135094,.391881,.337772]);
+  const wrist=mirror([-.158601,.143600,.149730]);
+  const palm=mirror([-.109094,.110546,.067959]);
+  const swept=mirror([-.031648,.020923,-.002162]);
+  const ball={x:0,y:0,z:0};
+  const patch=[[.0678,-.0372,-.0101],[.0682,-.0529,.014],[.0745,-.0267,-.0452],
+               [.0708,-.0593,.0245],[.0696,-.0651,.0117],[.0823,-.0251,-.0553]].map(mirror);
+  a.S.hand[h].surface=patch.map((_,i)=>i);
+  P.set([...shoulder,...elbow,...wrist],k*3);
+  const D=a.body.D=new Float32Array(56);
+  for(let i=3;i<D.length;i+=4)D[i]=1;
+  let skins=0;
+  a.body.skin=()=>skins++;
+  const point=(p,out)=>{
+    qrot(out,0,D,(k+2)*4,...p.map((x,i)=>x-wrist[i]));
+    for(let i=0;i<3;i++)out[i]+=P[(k+2)*3+i];
+  };
+  a.palm=(side,out)=>{assert.equal(side,h);point(palm,out)};
+  a.handContact=(side,out,offsets,b)=>{
+    if(side!==h)return blocked?BR-.002:.45;
+    let best=Infinity;
+    for(const [i,v] of patch.entries()){
+      const tip=[];point(v.map(x=>-x),tip);
+      const delta=[b.x-tip[0],b.y-tip[1],b.z-tip[2]],d=Math.hypot(...delta);
+      if(offsets)offsets.set(delta,3*i);
+      if(d<best){best=d;out.set(delta)}
+    }
+    return best;
+  };
+  const p=new Float32Array(3);
+  const bone=j=>Math.hypot(...[0,1,2].map(i=>P[j*3+i]-P[j*3+3+i]));
+  const upper=bone(k),fore=bone(k+1);
+  assert(a.handContact(h,p,null,ball)<BR-.041);
+  a.cradlePass(h,ball,1/30,...swept);
+  assert.equal(skins,blocked?0:1);
+  if(blocked){assert.deepEqual(ball,{x:0,y:0,z:0});continue}
+  assert(Math.abs(bone(k)-upper)<1e-6 && Math.abs(bone(k+1)-fore)<1e-6);
+  assert(Math.abs(a.handContact(h,p,null,ball)-BR)<.006);
+  a.palm(h,p);
+  const dist=v=>Math.hypot(ball.x-v[0],ball.y-v[1],ball.z-v[2]);
+  assert(dist(p)<=BR+.05 && dist(swept)<=.038);
 }

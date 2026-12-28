@@ -246,7 +246,7 @@ function shotButtonUp(p){
   if(!q || q.up!=null || p.released || !h)return;
   // Score the marker actually displayed before this input tick. In a
   // suspended tab a stale marker is no longer a useful release time.
-  const seen=q.shown!=null && q.t-q.shown<.08 ? q.shown : q.t;
+  const seen=LINK.inSeat ? clamp(inp.upT ?? q.t,q.t-.24,q.t+.24) : q.shown!=null && q.t-q.shown<.08 ? q.shown : q.t;
   if(q.t+(q.held||0)<fakeWindow && p.action==='shoot' && seen<q.T-q.win){
     if(S.phase==='contest3' || (h.fadeAway && !h.fadeAway.turn) || p.fade && p.shotKind!=='jump'){
       q.tap=true;q.up=q.T;

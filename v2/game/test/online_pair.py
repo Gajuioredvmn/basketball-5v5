@@ -16,9 +16,9 @@ class Pair:
             await p.goto(f'http://127.0.0.1:{s.port}/index.html?{s.q}'); await p.wait_for_function('window.__loaded',timeout=120000); await p.wait_for_function('()=>__g.roster.flat().every(p=>p.A)',timeout=120000); s.p.append(p)
         s.h,s.g=s.p; return s
     async def __aexit__(s,*a): await s.b.close(); await s.pw.stop()
-    async def start(s,room='t'):
-        await s.h.evaluate("()=>{__vt=1000;const g=__g;g.S.qlen=600;g.newGame();for(let i=0;i<900&&g.S.phase!=='live';i++){if(g.S.phase==='intro')g.S.introT=99;g.tick(1,1/60)}g.linkHost(g.bcTransport('%s','h'))}"%room)
-        await s.g.evaluate("()=>{__vt=5000;const g=__g;g.linkGuest(g.bcTransport('%s','g'))}"%room)
+    async def start(s,room='t',qlen=600,lag=0,loss=0):
+        await s.g.evaluate("([r,a,b])=>{__vt=5000;const g=__g;g.linkGuest(g.bcTransport(r,'g',a,b))}",[room,lag,loss])
+        await s.h.evaluate("([r,q,a,b])=>{__vt=1000;const g=__g;g.S.qlen=q;g.linkHost(g.bcTransport(r,'h',a,b));g.newGame()}",[room,qlen,lag,loss])
     async def step(s,n=4,hjs='',gjs='',render=False):
         """兩邊各走 n 格（每格 1/60 秒），訊息在中間送達"""
         await s.h.evaluate("([n,js])=>{const f=js&&new Function('g','i',js);for(let i=0;i<n;i++){__vt+=1000/60;f&&f(__g,i);__g.advance(1/60);if(__g.CIN.p){__g.CIN.skip=true;__g.cineStep(1/60)}}}",[n,hjs])

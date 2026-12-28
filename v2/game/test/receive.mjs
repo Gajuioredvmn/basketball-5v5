@@ -302,3 +302,39 @@ for(const hz of rates)for(const sign of [-1,1])for(const depth of [.01,.4]){
     assert(Math.abs(aim.x/vel.x-(aim.z-base.z)/vel.z)<1e-6);
   }else assert(Math.hypot(aim.x-base.x,aim.y-base.y,aim.z-base.z)<1e-6);
 }
+
+// At 60 Hz the ball skimmed past a moving receiver, then a chest
+// fallback took possession three ticks later with a 413 mm palm gap.
+// A turn must physically bring the palm into the existing 170 mm gate.
+for(const h of [0,1])for(const mode of ['reach','blocked','wide','closing','high']){
+  const dt=1/60,sign=h?-1:1;
+  const b={x:0,y:1,z:0},p={T:.4,t:.39-dt,bounced:mode!=='high',bounce:mode!=='high'};
+  let now=false,moved=false,tries=0,bakes=0;
+  const a={
+    an:{receiveDrop:.14},body:{skin(){bakes++},c:{build:{parts:true}}},
+    receivePair:{take:.054},
+    palm(side,out){
+      out[0]=side!==h?.5:now?0:-.14;
+      out[1]=1;
+      out[2]=sign*(moved?.151:mode==='wide'?.245:mode==='closing'&&!now?.225:now?.194:.192);
+    },
+    handContact(side,out){
+      const d=moved?.12:.179;
+      out[0]=0;out[1]=0;out[2]=-sign*d;
+      return d;
+    },
+    cupCatch(side,ball,step,d,u,v,w,limit){
+      tries++;
+      assert.equal(side,h);assert.equal(ball,b);
+      assert.equal(step,dt);assert.equal(limit,BALL_R+.05);
+      assert.equal(w,-sign*.179);
+      return moved=mode==='reach';
+    }
+  };
+  assert(!meetPass(p,a,b,dt));
+  now=true;p.t+=dt;
+  assert.equal(meetPass(p,a,b,dt),mode==='reach',mode);
+  assert.equal(tries,Number(mode==='reach'||mode==='blocked'),mode);
+  assert.equal(bakes,Number(moved));
+  assert.deepEqual(b,{x:0,y:1,z:0});
+}
