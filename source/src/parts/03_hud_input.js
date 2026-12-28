@@ -165,8 +165,13 @@ function tapPlayer(cx, cy) {
   const rect = renderer.domElement.getBoundingClientRect(), v = V3(); let best = null, bd = 1e9;
   for (const t of teams[0]) { if (ibTap ? t === S.ib.thrower : t === ctrl) continue; for (const hgt of [0.5, 1.1, 1.7]) { v.set(t.pos.x, hgt * t.scale + t.jy, t.pos.z).project(camera); if (v.z > 1) continue; const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height, d = hyp(sx - cx, sy - cy); if (d < bd) { bd = d; best = t; } } }
   if (!best || bd > Math.max(48, rect.height * 0.12)) return false;
-  if (ibTap) { S.ib.tapTo = best; ctrl = best; buzz(15); return true; }
-  if (ball.holder === ctrl) { if (canAct(ctrl)) { doPass(ctrl, best); buzz(15); } } else if (!ball.holder || ball.holder.team !== 0) { ctrl = best; buzz(10); } else return false; return true;
+  if (LINK.guest) { linkSend({ k: 'tap', p: pid(best) }); buzz(12); return true; }
+  return tapDo(best);
+}
+function tapDo(best) {
+  const ibTap = S.phase === 'inbound' && S.ib && S.ib.team === 0 && S.ib.step === 'wait' && !AUTO; if (!best || best.team !== 0 || !ctrl || S.paused || S.phase !== 'live' && !ibTap) return false;
+  if (ibTap) { if (best === S.ib.thrower) return false; S.ib.tapTo = best; if (!(humans.length && isUser(best))) ctrl = best; buzz(15); return true; }
+  if (ball.holder === ctrl) { if (canAct(ctrl)) { doPass(ctrl, best); buzz(15); } } else if ((!ball.holder || ball.holder.team !== 0) && !(humans.length && isUser(best))) { ctrl = best; buzz(10); } else return false; return true;
 }
 addEventListener('pointerup', e => { const t = taps.get(e.pointerId); taps.delete(e.pointerId); if (t && performance.now() - t.t < 280 && hyp(e.clientX - t.x, e.clientY - t.y) < 14) tapPlayer(e.clientX, e.clientY); });
 pad.addEventListener('pointerdown', e => {

@@ -29,4 +29,5 @@
 - three.js — MIT License，https://threejs.org
 - fflate — MIT License，https://github.com/101arrowz/fflate
 - meshoptimizer（製作時使用）— MIT License，https://github.com/zeux/meshoptimizer
+- PeerJS — MIT License，https://github.com/peers/peerjs （連線配對，`assets/peer.js`）
 - esbuild（打包時使用）— MIT License，https://esbuild.github.io

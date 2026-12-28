@@ -69,4 +69,4 @@ function continueBreak() {
   S.quarter++;
   startQuarter();
 }
-$('brkBtn').addEventListener('click', continueBreak);
+$('brkBtn').addEventListener('click', () => LINK.guest ? linkSend({ k: 'cont' }) : continueBreak());
