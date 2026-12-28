@@ -1,7 +1,7 @@
 
 // ================= 抄截、背打、運球招式 =================
 function doSteal(p) {
-  if (p.stealCD > 0 || !canAct(p)) return; p.stealCD = 0.9; p.action = 'steal'; p.actT = 0; p.stealHand = Math.random() < 0.5 ? 0 : 1; const h = ball.holder; if (!h || h.team === p.team || S.phase !== 'live') return;
+  if (p.stealCD > 0 || !canAct(p)) return; scNote(p, 'df', 's', 0.95); p.stealCD = 0.9; p.action = 'steal'; p.actT = 0; p.stealHand = Math.random() < 0.5 ? 0 : 1; const h = ball.holder; if (!h || h.team === p.team || S.phase !== 'live') return;
   const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz); { const a = wrap(Math.atan2(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) - p.facing); p.stealHand = a > 0 ? 0 : 1; p.A.an.overlay('gst', { from: 15, to: 32, rate: 1.35, bones: 13, inT: 0.05, outT: 0.16, mir: p.stealHand === 0 }); } if (d > 1.6) { p.slowT = 0.3; return; }
   if (airborne(h) || h.action === 'shoot') { if (Math.random() < 0.35) callFoul(p, h, 'shoot', isThreeSpot(h.pos.x, h.pos.z, h.team) ? 3 : 2, true); else p.slowT = 0.5; return; }
   const behind = fwd(h).dot(V3(-dx, 0, -dz).normalize()) < -0.3; let ch = 0.24 * p.def / h.handle * (p.team === 1 ? D().steal : 1); if (!h.drib) ch *= 0.6;
@@ -187,7 +187,7 @@ import {readCut,cutStep} from './cut-read.js';
 const BITE = { xover: 1, dbl: 1.05, cross: 0.95, behind: 0.9, spin: 1, hesi: 0.85, stepback: 0.65 };
 function biteCheck(p, kind, fake) {
   const g = guardOf(p); if (!g || !g.A) return; const d = hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z); if (d > 2.3 || g.action === 'fall' || g.action === 'getup') return;
-  const ch = 0.42 * p.handle / g.def * (BITE[kind] || 1) * (isUser(g) ? 0.7 : 1) * (p.lastMoveT > 0 && p.combo > 1 ? 1.2 : 1), r = Math.random();
+  const ch = 0.42 * p.handle / g.def * (BITE[kind] || 1) * (isUser(g) ? 0.7 : 1) * (p.lastMoveT > 0 && p.combo > 1 ? 1.2 : 1) * (isUser(g) ? 1 : 1 - 0.6 * scMove(scoutRead(p), kind)), r = Math.random(); scNote(p, 'mv', kind, 0.93);
   const read=readCut(g,p,fake,kind,r<ch,r/Math.max(.001,ch));
   if(read)g.A.an.cutRead=read;
   if(r<ch){
@@ -218,7 +218,7 @@ function startFT(shooter, n, keep) {
   const laneZ = KEY_HALF + 0.42, spot = (u, z) => V3(s * (HX - u), 0, z), off = teams[team].filter(p => p !== shooter).sort((a, b) => b.role - a.role), def = teams[1 - team].slice().sort((a, b) => b.role - a.role);
   if (!keep) { def[0].ftSpot = spot(2.75, laneZ); def[1].ftSpot = spot(2.75, -laneZ); def[2].ftSpot = spot(4.75, laneZ); off[0].ftSpot = spot(3.75, -laneZ); off[1].ftSpot = spot(3.75, laneZ); } else { def[0].ftSpot = spot(9.5, 4); def[1].ftSpot = spot(9.5, -4); def[2].ftSpot = spot(10, 1); off[0].ftSpot = spot(9.8, -2.5); off[1].ftSpot = spot(9.8, 2.5); }
   def[3].ftSpot = spot(10.2, -3.2); def[4].ftSpot = spot(11.5, 2.4); off[2].ftSpot = spot(10.0, 4.6); off[3].ftSpot = spot(11.2, -4.4); shooter.ftSpot = V3(s * (FT_X - 0.35), 0, 0);
-  if (humans.length) { if (!isUser(shooter)) followBall(shooter, false, null); } else if (team === 0) ctrl = shooter; else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0]; cast(['ft' + n], { pri: 3, ttl: 3, then: [[['ft:p'], { p: shooter, pri: 3, ttl: 1.5, then: [CHAT('ft', 0.75, { ok: () => S.phase === 'ft', gap: 500 })] }]] });
+  if (humans.length) { if (!isUser(shooter)) followBall(shooter, false, null); } else if (team === 0) ctrl = shooter; else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0]; pbpFtStart(shooter, n);
 }
 // 罰球的球：先回到底線裁判手上，等大家站好，裁判彈地傳給罰球的人
 const ftRef = () => refs.find(r => r.role === 1 && r.A && !r.hidden);

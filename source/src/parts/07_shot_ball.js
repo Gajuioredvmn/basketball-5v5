@@ -1,13 +1,13 @@
 
 // ================= 出手與球物理 =================
-function notifyShot(shooter) { const near = nearestOpp(shooter)[0];
+function notifyShot(shooter) { const near = nearestOpp(shooter)[0]; if (S.phase === 'live' && (shooter.action === 'layup' || shooter.action === 'dunk' || shooter.shotKind === 'hook')) pbpShotUp(shooter);   // 跳投要等真的離地才報（可能是假動作），在 jumpShot 裡
   // 上籃或灌籃：起步時人還在三四公尺外，原本只通知他身邊 2.6 公尺內的防守者（而且只有離他最近的那個比較會跳，通常是被甩在身後的人），
   // 站在籃下的人就看著他放進去。找一個擋得到的人：比出手的人靠近籃框、離「他和籃框之間、框前 0.9 公尺」那一點最近（3.4 公尺內）、不是玩家操作的。
   // 這段時間他跑到那一點（defenseSpot 的 rimT），出手的人到的時候起跳封
   if (shooter.action === 'layup' || shooter.action === 'dunk') { const bx = basketX(shooter.team), A = shooter.act, rel = A ? secTo(A, A.ev.rel ? 'rel' : 'apex') : 0.5, sx = shooter.pos.x - bx, sz = shooter.pos.z, sl = hyp(sx, sz) || 1, mx = bx + sx / sl * Math.min(0.9, sl * 0.5), mz = sz / sl * Math.min(0.9, sl * 0.5); let rp = null, rd = 3.4;
     for (const q of opp(shooter)) { if (isUser(q) || !canAct(q) || downed(q) || (hyp(q.pos.x - bx, q.pos.z) > sl + 0.2 && sl > 1.6)) continue; const r = hyp(q.pos.x - mx, q.pos.z - mz); if (r < rd) { rd = r; rp = q; } }   // 出手的人已經在框下（接到就放）：不限「比他靠近籃框」，附近的人都算
     if (rp) { rp.rimT = rel + 0.25; rp.contestT = Math.max(0.03, rel - 0.40 + rand(0.0, 0.14) * D().react); rp.contestOf = shooter; } }
-  for (const q of opp(shooter)) { if (q.rimT > 0 && q.contestOf === shooter) continue; if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = A ? secTo(A, A.ev.rel ? 'rel' : 'apex') : 0.5; q.contestT = Math.max(0.03, rel - 0.42 + rand(0.0, 0.16) * D().react); q.contestOf = shooter; if (q === near && shooter.action === 'shoot') q.upAt = S.gameT + rand(0.09, 0.2) * D().react / clamp(q.def, 0.85, 1.3); } else if (q === near && d < 4.6 && canAct(q)) { q.closeT = 0.9; q.contestT = 0.12; q.contestOf = shooter; if (shooter.action === 'shoot') q.upAt = S.gameT + 0.05; } /* 離比較遠：衝過去、手舉高 */ } }
+  for (const q of opp(shooter)) { if (q.rimT > 0 && q.contestOf === shooter) continue; if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = A ? secTo(A, A.ev.rel ? 'rel' : 'apex') : 0.5; q.contestT = Math.max(0.03, rel - 0.42 + rand(0.0, 0.16) * D().react); q.contestOf = shooter; if (q === near && shooter.action === 'shoot') q.upAt = S.gameT + rand(0.09, 0.2) * D().react / clamp(q.def, 0.85, 1.3) * (1 - 0.5 * scHot(scoutRead(shooter), shooter.pos.x, shooter.pos.z, shooter.team)); } else if (q === near && d < 4.6 && canAct(q)) { q.closeT = 0.9; q.contestT = 0.12; q.contestOf = shooter; if (shooter.action === 'shoot') q.upAt = S.gameT + 0.05; } /* 離比較遠：衝過去、手舉高 */ } }
 function meterFlash(kind) { if (LINK.host && LINK.inSeat) { linkSend({ k: 'meter', v: kind }, LINK.inSeat); return; } S.meterHold = 0.55; if (kind === 'perfect') { sfx.perfect(); buzz(35); if (S.phase !== 'live' && S.phase !== 'ft') cast(['perfect'], { pri: 4, ttl: 0.2, pr: 0.45, cd: 6 }); } else buzz(12); const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
 // 凍結亮條與計算放手誤差時使用同一個時間點。
 function releaseReading(q){
@@ -71,6 +71,7 @@ function releaseShot(p) {
   let fouled = false; const inside = kind === 'layup' || kind === 'dunk';   // 籃下衝撞、打手的機會比外線大得多
   if (nd && !p.fade && cd < (inside ? 1.1 : 0.85) && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (inside ? 0.33 : 0.2) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc) { fouled = true; prob -= 0.12; } }
   prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 1 : kind === 'dunk' ? 0.99 : 0.96); let make = Math.random() < prob; if (kind === 'dunk' && p.dunk && p.dunk.mk != null) make = p.dunk.mk; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
+  if (user) { if (kind === 'jump') { scShot(p, p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, three); } if (p.fakes && S.gameT - (p.fakeT || -9) < 2) scNote(p, 'fk', 'r', 0.95); else scNote(p, 'fk', 'r', 0.93); }
   if (globalThis.CAL) calRelease(p, cd, prob, three, kind);
   if (globalThis.CAL && p.est && kind === 'jump') { globalThis.CAL.push({ ...p.est, cdR: cd, pr: prob }); p.est = null; }
   (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), bk: S.co && S.co.used[p.team] || '', y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2), c: p.act ? p.act.c.n : '' }); ball.shotRec = window.__shots[window.__shots.length - 1];

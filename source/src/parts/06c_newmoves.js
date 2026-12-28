@@ -5,17 +5,17 @@ const stickSide = (p, B) => inp.mag > 0.45 ? (inp.x * B.z - inp.z * B.x) / inp.m
 // 剛做完投籃假動作，往籃框推＋籃球：防守的人還在空中，從他旁邊跨一大步上籃
 function stepThrough(p) {
   if (S.gameT - (p.fakeT || -9) > 1.5 || p.drib || ball.holder !== p) return false; const d = distB(p), B = toRim(p); if (d > 3.7) return false; if (isUser(p) ? stickTo(p, B) < 0.4 : !p.wantStep) return false; p.wantStep = false;
-  if (d < 1.95) { cast(['stepth'], { pri: 3, ttl: 0.4, pr: 0.6, cd: 12 }); closeShot(p, true); return true; }
+  if (d < 1.95) { cast(['stepth'], { pri: 3, ttl: 0.4, pr: 0.6, cd: 70 }); closeShot(p, true); return true; }
   const rim = V3(basketX(p.team), RIM_H, 0), cd = nearestOpp(p)[1], g = nearestOpp(p)[0], ss = isUser(p) ? stickSide(p, B) : g ? -Math.sign((g.pos.x - p.pos.x) * B.z - (g.pos.z - p.pos.z) * B.x) * 0.5 : 0; let best = null;
   for (const [n, fr] of [['lu1', [25, 32]], ['lu2', [30, 40]]]) for (const mir of [false, true]) { const U = { ...LU[n], from: fr }, P = pathPlan(p, n, mir, rim, U), c = P.cost + (P.sc > 1.5 ? (P.sc - 1.5) * 9 : 0) + ((mir ? -1 : 1) * ss > 0 ? 0.35 : 0) + rand(0, 0.15); if (!best || c < best.c) best = { c, n, mir, U, P }; }
-  if (!best || best.P.sc > 1.75) return false; const { n, mir, U, P } = best; p.reverse = false; p.released = false; p.shotKind = 'layup'; p.floater = false; p.sh = null; cast(['stepth'], { pri: 3, ttl: 0.4, pr: 0.6, cd: 12 });
+  if (!best || best.P.sc > 1.75) return false; const { n, mir, U, P } = best; p.reverse = false; p.released = false; p.shotKind = 'layup'; p.floater = false; p.sh = null; cast(['stepth'], { pri: 3, ttl: 0.4, pr: 0.6, cd: 70 });
   const A = act(p, 'layup', n, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp(P.sc, 0.74, 1.45), rate: U.rate, hs: layHop(p, n, p.jmp, U.rate), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
   A.maxWarp = 3.2; p.clutched = false; A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; tutEv('stepth'); notifyShot(p); return true;
 }
 // 試探步：還沒運球時，前腳往防守的人踩一步又收回來，看他退不退
 function jabStep(p) {
   if (!canAct(p) || p.drib || p.usedDrib || ball.holder !== p || p.A.bl.fly || S.gameT - (p.jabT || -9) < 0.75) return false; const B = toRim(p), g = guardOf(p), yaw = Math.atan2(B.x, B.z); if (Math.abs(wrap(yaw - p.facing)) > 1.4) return false;
-  p.jabT = S.gameT; act(p, 'jab', 'fJab', { from: 1, mir: !!p.lefty, rate: 1.25, gain: 1.3, tgt: { yaw }, key: 'top', hl: 0.09 }); cast(['jab'], { pri: 2, ttl: 0.3, pr: 0.3, cd: 16 }); tutEv('jab');
+  p.jabT = S.gameT; act(p, 'jab', 'fJab', { from: 1, mir: !!p.lefty, rate: 1.25, gain: 1.3, tgt: { yaw }, key: 'top', hl: 0.09 }); cast(['jab'], { pri: 2, ttl: 0.3, pr: 0.3, cd: 90 }); tutEv('jab');
   if (g && g.A && canAct(g) && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 2.0) { const ch = clamp(0.5 * p.handle / g.def, 0.2, 0.75) * (p.jabs > 1 ? 0.6 : 1); if (Math.random() < ch) { if (isUser(g)) g.slowT = Math.max(g.slowT, 0.25); else { g.biteT = 0.22; g.biteDir = B.clone().multiplyScalar(0.62); } p.openT = Math.max(p.openT, 0.5); } } p.jabs = (p.jabs || 0) + 1; return true;
 }
 // 傳球假動作：照真的傳球起手，球送出去到一半又收回來（球沒離手）。盯著那條傳球路線的防守者可能跟著撲過去一步，露出空檔
@@ -23,7 +23,7 @@ function passFake(p, to) {
   if (!to || !canAct(p) || ball.holder !== p || p.A.bl.fly || p.post || S.gameT - (p.pfT || -9) < 0.55) return false;
   const pi = (p.num + 2) % 3, clip = 'pp' + (pi + 1), az = shortDeliveries[pi][2], yaw = p.facing + clamp(wrap(dirTo(p, to.pos.x, to.pos.z) - az * D2R - p.facing), -0.55, 0.55);
   if (p.drib) pickUp(p); p.pfT = S.gameT; p.pfN = S.gameT - (p.pfL || -9) < 6 ? (p.pfN || 0) + 1 : 1; p.pfL = S.gameT;
-  act(p, 'pfake', clip, { from: 0, key: 'top', tgt: { yaw }, gain: 2.2, rate: 1.05 }); cast(['pfake'], { pri: 2, ttl: 0.3, pr: 0.3, cd: 16 });
+  act(p, 'pfake', clip, { from: 0, key: 'top', tgt: { yaw }, gain: 2.2, rate: 1.05 }); cast(['pfake'], { pri: 2, ttl: 0.3, pr: 0.3, cd: 90 });
   const lx = to.pos.x - p.pos.x, lz = to.pos.z - p.pos.z, ll = hyp(lx, lz) || 1, ux = lx / ll, uz = lz / ll; let bit = false;
   for (const q of opp(p)) {
     if (!q.A || !canAct(q) || q.biteT > 0 || downed(q)) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = hyp(dx, dz), along = dx * ux + dz * uz, px = along * ux - dx, pz = along * uz - dz, off = hyp(px, pz);

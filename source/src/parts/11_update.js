@@ -295,7 +295,7 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
       an.cutRead=null;
       if(p.biteDir===r.fake)p.biteT=0;
       if(result==='fall' && canAct(p) && fallDown(p,dirTo(p,r.p.pos.x,r.p.pos.z))){
-        cast(['ankle'],{pri:6,ttl:.6,yell:'wow',ypr:1,then:[pbpAfter(null,'aank',.85,{side:['kx','wow']})]});
+        cast(['ankle'],{pri:6,ttl:.6,yell:'wow',ypr:1,then:[()=>talkFact(Object.assign(new Set(['ankle']),{p}))]});
         sfx.oh();stage.cheer(p.team===1?.8:.4);
       }
     }
@@ -342,10 +342,11 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
       if(q!==true && teams[p.team].includes(q) && q!==p && canAct(q) && distB(q)<5.8)doPass(p,q,12.5,true);
       else requestPass(p,inp.mag>.3?inp:null,true);
     } else if (inp.b2Down && !p.action) { const dir = inp.mag > 0.3 ? { x: inp.x, z: inp.z } : { x: Math.sin(p.facing), z: Math.cos(p.facing) }; requestPass(p,dir,false,inp.passLob); } userMove(p, dt); }
-    else { if (inp.b1Down && canAct(p)) { const reb = !ball.holder && !(ball.state === 'shot' && !ball.missed); if (reb) { if (!trySave(p)) tryRebound(p, true); } else { const h = ball.holder || (ball.shot && ball.shot.shooter); if (h) contestJump(p, h); } } if (inp.b2Down && !(ball.state === 'loose' && ball.pos.y < 0.5 && tryDive(p, true))) doSteal(p); }   // 手掌：球在地上滾＝撲球，不然就是抄球
+    else { if (inp.b1Down && canAct(p)) { const reb = !ball.holder && !(ball.state === 'shot' && !ball.missed); if (reb) { if (!trySave(p)) tryRebound(p, true); } else { const h = ball.holder || (ball.shot && ball.shot.shooter); if (h) { scNote(p, 'df', 'j', 0.95); contestJump(p, h); } } } if (inp.b2Down && !(ball.state === 'loose' && ball.pos.y < 0.5 && tryDive(p, true))) doSteal(p); }   // 手掌：球在地上滾＝撲球，不然就是抄球
   }
   let tgt = null; if (ball.holder === p && !user && live) { const dv = aiHandler(p, dt); tgt = { x: dv.x, z: dv.z, spd: dv.spd ?? 1, sprint: dv.sprint }; }
-  if (!user && live && ball.holder && ball.holder.team !== p.team && guardOf(ball.holder) === p && canAct(p) && hyp(ball.holder.pos.x - p.pos.x, ball.holder.pos.z - p.pos.z) < 1.35 && Math.random() < dt * 0.05 * p.def * D().steal) doSteal(p);
+  if (!user && live && ball.holder && ball.holder.team !== p.team && guardOf(ball.holder) === p && canAct(p) && hyp(ball.holder.pos.x - p.pos.x, ball.holder.pos.z - p.pos.z) < 1.35 && Math.random() < dt * 0.05 * p.def * D().steal * (S.quarter >= 4 && S.clock < 30 && S.score[p.team] > S.score[1 - p.team] ? 0.3 : 1)) doSteal(p);
+  if (!user && live && ball.holder && ball.holder.team !== p.team) { takeFoul(p); digSteal(p, dt); }
   move(p, dt, tgt, ch, user);
 }
 // 按住球鞋貼防：面向持球的人，用滑步擋在他和籃框中間（預判他往哪邊走）；搖桿可以再往想去的方向多帶一點。被甩開就轉身直接追
@@ -479,6 +480,7 @@ function updatePlayers(dt) {
   const hh=ball.holder;
   userSwitch(hh, dt);   // 玩家操作的人自己上去防別人防的持球人：兩個人換防
   backState(dt);        // 對方快攻：回防狀態什麼時候結束
+  scoutTick();          // 記住玩家往哪一側切
   rotateOnPass();       // 球剛傳出去：協防之後照現在的位置重新分對位
   S.lowMan = pickLow(hh);   // 弱側低位：誰縮到禁區邊
   let assignment=hh && S.phase==='live' && helpWanted(hh)?helpAssignment(hh):null;

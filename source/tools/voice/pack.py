@@ -32,11 +32,21 @@ def pack(v, PARTS='sgntdew'):
         if not ix: continue
         j = json.dumps(ix, separators=(',', ':')).encode(); open(f'{OUT}vo{v}_{p}.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(B)); tot += o; print(v, p, len(ix), '句', round((o + len(j)) / 1024), 'KB', round(sum(x[2] for x in ix.values()) / 1000), '秒')
     print(v, '共', len(L), '句', round(tot / 1048576, 2), 'MB')
+def pack_live(v):   # 實況短句：l＝先載（名字、動作、進球、來賓短評），u＝晚一點載（數字、名字的另一種講法）
+    from live import live_lines; L = [(k, s) for k, s, _ in live_lines(v) if os.path.exists(f'{SRC}{v}/{k.replace(":", "-")}.wav')]
+    with ThreadPoolExecutor(2) as ex: R = list(ex.map(lambda a: one(v, *a), L))
+    for p in 'lu':
+        ix, B, o = {}, [], 0
+        for (k, s), (y, b) in zip(L, R):
+            if ('u' if k.startswith(('d:', 'nb:')) else 'l') == p: ix[k] = [o, len(b), round(len(y) / SR * 1000)]; B.append(b); o += len(b)
+        if not ix: continue
+        j = json.dumps(ix, separators=(',', ':')).encode(); open(f'{OUT}vo{v}_{p}.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(B)); print(v, p, len(ix), '句', round((o + len(j)) / 1024), 'KB', round(sum(x[2] for x in ix.values()) / 1000), '秒')
 def ready():   # 寫進字幕表給遊戲用：三人對話、台詞、有哪些語音包
-    from script import table; T = table(); T['talk'] = talk_table(); T['f'] = sorted(f[2:-4] for f in os.listdir(OUT) if f.startswith('vo') and f.endswith('.bin')); T.pop('v', None); T.pop('sv', None)
+    from script import table; T = table(); T['talk'] = talk_table(); from live import live_table; T['live'] = live_table(); T['f'] = sorted(f[2:-4] for f in os.listdir(OUT) if f.startswith('vo') and f.endswith('.bin')); T.pop('v', None); T.pop('sv', None)
     json.dump(T, open('/home/claude/work/game/src/voice.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('語音包', T['f'], '對話', len(T['talk']['D']), '段')
 if __name__ == '__main__':
     os.environ['VOX'] = 'A'
     for v in sys.argv[1].split(','):
-        if v != '-': pack(v[0], v[1:] or 'sgntdew')
+        if v[0] == '+': pack_live(v[1])
+        elif v != '-': pack(v[0], v[1:] or 'sgntdew')
     ready()

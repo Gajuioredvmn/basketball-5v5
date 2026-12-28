@@ -133,8 +133,9 @@ function userSwitch(h, dt) {
 function helpWanted(h) {
   const d = distB(h), prim = guardOf(h), bx = basketX(h.team), drive = ((bx - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / Math.max(0.3, d);   // drive：往籃框的速度（公尺／秒）
   const beaten = !prim || downed(prim) || (distB(prim, h.team) > d + 0.6 && drive > 0.8);
-  S.helpNeed = (drive > 1.7 && d < 7.5) || d < 2.6 || (beaten && d < 9);   // 籃下的人先到位（rimHelper）可以早一點：他只是站到籃框前面，不會跑出去。防守者從起步到跑起來要半秒以上，等對方進到七公尺才動就來不及
-  if ((drive > 1.7 && d < 6.5) || d < 2.6 || (beaten && d < 7.5)) { S.helpAt = S.gameT; S.helpH = h; return true; }
+  const sr = scoutRead(h), more = sr ? sr.drive * SCW.help : 0; if (guardLine(1 - h.team) && !isUser(h)) { S.helpNeed = false; return false; }
+  S.helpNeed = (drive > 1.7 - 0.4 * more && d < 7.5 + 1.2 * more) || d < 2.6 || (beaten && d < 9);   // 籃下的人先到位（rimHelper）可以早一點：他只是站到籃框前面，不會跑出去。防守者從起步到跑起來要半秒以上，等對方進到七公尺才動就來不及
+  if ((drive > 1.7 - 0.4 * more && d < 6.5 + more) || d < 2.6 || (beaten && d < 7.5)) { S.helpAt = S.gameT; S.helpH = h; return true; }
   // 換回原對位前留一小段反應時間。持球人急停，主防已回到
   // 他與籃框之間，協防就不必再往同一點追半秒。
   const age = S.gameT - (S.helpAt ?? -9);
@@ -173,7 +174,7 @@ function pickLow(h0) {
 }
 // 補防的人站的那一點：擋在持球人和籃框之間、靠籃框這一頭（離框 0.9～1.7 公尺，他越近就退得越靠框）。
 // 不是貼到他身邊夾，也不跑到外面去迎：站在他身邊的話加上防他的人就是兩個人圍著；站得太外面，他還在外線時籃下的人會被拉出來
-function helpSpot(h) { const lane = toRim(h), off = clamp(distB(h) - 1.9, 0.9, 1.7), bx = basketX(h.team); return { x: bx - lane.x * off, z: -lane.z * off, lane }; }
+function helpSpot(h) { const lane = toRim(h), sr = scoutRead(h), off = clamp(distB(h) - 1.9, 0.9, 1.7 + (sr ? 0.5 * sr.drive * SCW.help : 0)), bx = basketX(h.team); return { x: bx - lane.x * off, z: -lane.z * off, lane }; }   // 試過站到「他等一下會經過的線上」（用速度預判）：他繞弧線時會被帶偏，900 回合測下來每回合多失 0.15 分，所以還是照他現在的位置站
 // 這個人現在是不是在補防持球人（協防被指派、或對方起步上籃時負責封的那個）
 function helpingNow(p) { const hs = S.helpRot && S.helpRot[p.team]; return p.rimT > 0 || !!(hs && hs.helper === p && hs.handler === ball.holder); }
 // 補防的人可以留在禁區裡等：只到他的防守三秒數到 2 秒為止。協防一開一關很多次時，沒在協防的那幾段會一直累計、人卻始終沒離開禁區，

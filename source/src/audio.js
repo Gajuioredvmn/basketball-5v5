@@ -433,7 +433,16 @@ export const voice = {
     if (!ctx || !voiceBus) return null; const h = { stop: false, src: null, g: null };
     const go = buf => { if (h.stop) return; h.env = VE.get(buf) || envOf(buf); const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = gain; s.connect(g); if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(voiceBus); } else g.connect(voiceBus); s.start(); h.src = s; h.g = g; };
     const c = VC.get(id); if (c) { VC.delete(id); VC.set(id, c); go(c); return h; }
-    ctx.decodeAudioData(bytes(), buf => { VC.set(id, buf); if (VC.size > 40) VC.delete(VC.keys().next().value); go(buf); }, () => { }); return h;
+    ctx.decodeAudioData(bytes(), buf => { VC.set(id, buf); if (VC.size > 90) VC.delete(VC.keys().next().value); go(buf); }, () => { }); return h;
+  },
+  // 好幾小段接成一句：全部解好碼，再照聲音卡的時鐘一次排好，接縫不受畫面快慢影響。L＝[{id, bytes, dur}]，J＝前後重疊幾秒
+  chain(L, gain = 1, pan = 0, J = 0.05) {
+    if (!ctx || !voiceBus) return null; const h = { stop: false, src: null, g: null, all: [] };
+    Promise.all(L.map(({ id, bytes }) => new Promise(ok => { const c = VC.get(id); if (c) { VC.delete(id); VC.set(id, c); ok(c); return; } ctx.decodeAudioData(bytes(), b => { VC.set(id, b); if (VC.size > 90) VC.delete(VC.keys().next().value); ok(b); }, () => ok(null)); }))).then(B => {
+      if (h.stop) return; const g = h.g = ctx.createGain(); g.gain.value = gain; if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(voiceBus); } else g.connect(voiceBus);
+      const t0 = ctx.currentTime + 0.005; let t = 0, n = 0; for (const x of L) n += x.dur - J; const E = h.env = new Float32Array(Math.ceil((n + J + 0.2) * 40));
+      B.forEach((b, i) => { if (b) { const s = ctx.createBufferSource(); s.buffer = b; s.connect(g); s.start(t0 + t); h.all.push(s); h.src = s; const e = VE.get(b) || envOf(b), o = Math.round(t * 40); for (let k = 0; k < e.length && o + k < E.length; k++) E[o + k] = Math.max(E[o + k], e[k]); } t += L[i].dur - J; });
+    }); return h;
   },
   // 收口：先把聲音壓到 g 倍，at 秒後（講話的停頓點）才收掉，不會切在字中間
   fade(h, g, at, f = 0.1) { if (!h.src) { h.stop = true; return; } h.stop = true; const n = ctx.currentTime, p = h.g.gain, v = p.value, m = Math.min(0.16, at * 0.45); p.cancelScheduledValues(n); p.setValueAtTime(v, n); p.linearRampToValueAtTime(v * g, n + m); p.setValueAtTime(v * g, n + Math.max(m, at - f)); p.linearRampToValueAtTime(0, n + at); try { h.src.stop(n + at + 0.03); } catch (e) { } },
