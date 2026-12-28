@@ -3,6 +3,7 @@
 Set FRESH_120=1 to start the mirror drill at 120 Hz without the earlier
 games. This exercises a different approach and turn for the same roster.
 Set UPPER_CATCH=1 in a fresh process for chest passes and moving cuts.
+Set UPPER_ROSTER=1 to rotate all 20 receivers on both sides at each rate.
 """
 import asyncio
 import json
@@ -35,6 +36,7 @@ TRACE = """([hz,seed])=>{
   for(let i=0;i<2.58*hz;i++){
     if(g.CIN.p){g.CIN.skip=true;g.cineStep(dt)}
     g.tick(1,dt);
+    if(g.S.phase!=='live')throw Error('Interrupted catch: '+q.model+' '+g.S.phase+' at '+i);
     if(b.state==='pass'&&b.pass){
       kind=b.pass.kind;
       if(b.pass.bounced)bounced=true;
@@ -65,11 +67,15 @@ async def main():
     async with G(port=8879,q='manual&fast&pr=.35&botinput&norender&seed=7',size=(844,390)) as g:
         assert (await g.ev(START))[0]=='live'
         await g.pg.wait_for_function('()=>__g.roster.flat().every(p=>!!p.A)', timeout=110000)
-        upper=os.environ.get('UPPER_CATCH')=='1'
+        roster=os.environ.get('UPPER_ROSTER')=='1'
+        upper=roster or os.environ.get('UPPER_CATCH')=='1'
         rates=(120,) if os.environ.get('FRESH_120')=='1' else (30,60,120)
         for hz in rates:
             rows=[]
-            slots=[4,0] if upper else [4,0,1,2]+([3,*range(5,20)] if hz==30 else [])
+            # Keep the original order in the short and low-pass drills.
+            slots=[4,0] if upper else [4,0,1,2]
+            if roster or (not upper and hz==30):
+                slots=[4,0,1,2,3,*range(5,20)]
             kinds=('chest','lead') if upper else ('passB',)
             for i in slots:
                 model,_,_=await g.ev(SWAP,i)
@@ -83,18 +89,23 @@ async def main():
                         assert r['model']==model and r['kind']==('passC' if kind=='chest' else kind),r
                         assert bool(r['bounced'])==(kind=='passB'),r
                         print(json.dumps(dict(r,hz=hz,side=side,i=i)),flush=True)
-                        rows.append(r)
+                        rows.append(dict(r,side=side))
                 finally:
                     await g.ev(SWAP,i)
             # Each drill starts with a clear lane and an intended
             # receiver. Dropping a hard catch must not hide its measurements.
+            if roster:
+                assert len({(r['model'],r['kind'],r['side']) for r in rows})==80
             missed=[r for r in rows if r['got']<0 or r['loose'] or not r['palm']]
             assert not missed, missed
             for r in rows:
                 assert len(r['palm'])==hz//10 and r['palm'][0]<=170,r
                 if upper:
-                    # Chest and lead passes formerly buried fingers 74–75 mm deep.
-                    assert min(r['pad'])>=-55 and max(r['pad'])<=25,r
+                    # Check the grip after contact separately. A lateral
+                    # pass used to travel through the guiding fingers as
+                    # the second hand closed, even with a legal first touch.
+                    assert min(r['pad'])>=-40 and max(r['pad'])<=25,r
+                    assert min(r['pad'][1:])>=-25,r
                 else:
                     assert max(r['pad'])<=30 and min(r['pad'])>=-50,r
             if hz==30 and not upper:
