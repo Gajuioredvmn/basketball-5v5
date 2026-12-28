@@ -6885,7 +6885,7 @@ function addSeat(g) {
 // 給這位客人一個還沒有真人操作的球員（換場、重新開賽、球員下場時也用）；輪到第幾位就拿第幾個位置
 function seatPick(seat) { const L = teams[seat.team].filter(q => q && q !== ctrl && !humans.some(h => h !== seat && h.p === q)); seat.p = (seat.team === 0 ? L.find(q => q.role > 0) : L[0]) || L[0] || null; }
 function dropSeat(seat, msg) { const k = humans.indexOf(seat); if (k < 0) return; humans.splice(k, 1); seat.p = null; seat.gone = true; try { seat.tr.close(); } catch (e) { } LINK.seat = humans[0] || null; LINK.vs = humans.some(h => h.team === 1); if (msg) say((seat.name || '朋友') + msg); roomView(); }
-function linkSend(o, to) { const d = JSON.stringify(o); if (LINK.guest) { if (LINK.tr) LINK.tr.send(d, true); } else if (to) to.tr.send(d, true); else for (const h of humans) h.tr.send(d, true); }
+function linkSend(o, to) { const d = JSON.stringify(o); if (LINK.guest) { if (LINK.tr) LINK.tr.send(d, true); } else if (to) { if (to.tr) to.tr.send(d, true); } else for (const h of humans) if (h.tr) h.tr.send(d, true); }
 const tellSeat = (h, m) => linkSend({ k: 'msg', m }, h);
 function linkEvent(name, args) { if (LINK.host && LINK.ev.length < 60) LINK.ev.push([name, args]); }
 // 聲音：房主這邊算比賽時叫到的音效，記下名字和參數，客人那邊照樣播

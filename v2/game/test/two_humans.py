@@ -1,8 +1,8 @@
 """同一隊兩個真人：各自只動自己的球員、可以互相傳球、打完一節不會搶到同一個人，也沒有人失去控制。"""
 import asyncio,json
 from play import G
-JS='''async()=>{const g=__g,S=g.S,b=g.ball;let r=77;Math.random=()=>{r=(r+0x6D2B79F5)>>>0;let t=Math.imul(r^r>>>15,1|r);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
- g.newGame();const o={same:0,none:0,live:0,pass12:0,moveA:0,moveB:0,err:0,shots:[0,0],hold:[0,0]};const seat={p:null,inp:{x:0,z:0,mag:0}};g.humans.push(seat);let lastPass=null,ls=null;
+JS='''async(seed)=>{const g=__g,S=g.S,b=g.ball;let r=seed;g.humans.length=0;Math.random=()=>{r=(r+0x6D2B79F5)>>>0;let t=Math.imul(r^r>>>15,1|r);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+ g.newGame();const o={same:0,none:0,live:0,pass12:0,moveA:0,moveB:0,err:0,shots:[0,0],hold:[0,0]};const seat={p:null,team:0,inp:{x:0,z:0,mag:0}};g.humans.push(seat);let lastPass=null,ls=null;
  const drive=(I,p,f,w)=>{I.x=I.z=0;I.mag=0;I.sprintHeld=false;if(!p||S.phase!=='live')return;const s=S.attack[0],bx=s*12.725,h=b.holder;let tx,tz;
    if(h===p){const d=Math.hypot(p.pos.x-bx,p.pos.z);tx=bx-s*1.4;tz=0;I.sprintHeld=true;if(S.fc&&d<4.6&&f%40===0){I.b1Down=true;I.b1=true}if(f%40===12){I.b1=false;I.b1Up=true}if(S.fc&&f%170===85)I.b2Down=true}
    else if(h&&h.team===0){tx=bx-s*(w?5.5:6.5);tz=w?4.5:-4.5}else if(h){tx=(h.pos.x+-S.attack[1]*0+h.pos.x)/2;tz=h.pos.z*.6}else{tx=b.pos.x;tz=b.pos.z}
@@ -16,6 +16,9 @@ JS='''async()=>{const g=__g,S=g.S,b=g.ball;let r=77;Math.random=()=>{r=(r+0x6D2B
  o.score=S.score.slice();o.wd=(window.__wd||[]).length;return o}'''
 async def main():
     async with G(9060,(520,300),'manual&fast&pr=.3&norender&q=600&botinput') as g:
-        r=await g.ev(JS); print(json.dumps(r,ensure_ascii=False),g.err[:2],flush=True)
-        assert not g.err and not r['same'] and not r['none'] and min(r['hold'])>60 and min(r['shots'])>0 and not r['wd'],r
+        hold,shots=[0,0],[0,0]
+        for seed in (77,78,79):   # 三段加起來看：一段裡球剛好都沒給到某個人是正常的
+            r=await g.ev(JS,seed); print(json.dumps(r,ensure_ascii=False),g.err[:2],flush=True); hold=[a+b for a,b in zip(hold,r['hold'])]; shots=[a+b for a,b in zip(shots,r['shots'])]
+            assert not g.err and not r['same'] and not r['none'] and not r['wd'],r
+        assert min(hold)>60 and min(shots)>0,(hold,shots)
 asyncio.run(main())

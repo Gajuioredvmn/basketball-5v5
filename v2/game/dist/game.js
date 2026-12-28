@@ -78730,8 +78730,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const d = JSON.stringify(o);
     if (LINK.guest) {
       if (LINK.tr) LINK.tr.send(d, true);
-    } else if (to) to.tr.send(d, true);
-    else for (const h of humans) h.tr.send(d, true);
+    } else if (to) {
+      if (to.tr) to.tr.send(d, true);
+    } else for (const h of humans) if (h.tr) h.tr.send(d, true);
   }
   var tellSeat = (h, m) => linkSend({ k: "msg", m }, h);
   function linkEvent(name, args) {
