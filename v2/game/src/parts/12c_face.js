@@ -58,7 +58,7 @@ function faceCaster(p, dt) {
 // populated before play, and later model loads fill their existing A.
 const courtPeople = [...roster[0], ...roster[1], ...staff];
 function updateFaces(dt) {
-  const ppm = viewHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position; for (const p of courtPeople) { const F = p.face; if (!F) continue; const b = p.A.body, P = b.P, h = BN.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15; if (p.emq) { for (let i = p.emq.length - 1; i >= 0; i--) if ((p.emq[i][0] -= dt) <= 0) { const [, n, s, q] = p.emq.splice(i, 1)[0]; emo(p, n, s, q); } } if (S.phase === 'replay' && (!p.kind && p.onCourt || p.kind === 'ref')) continue; const calc = on || !p.kind && p.onCourt && vis; if (calc) { if (p.kind) faceStaff(p, dt); else faceMood(p, dt); } F.update(dt, b, p.A.look, on, calc);
+  const ppm = viewHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position; for (const p of courtPeople) { const F = p.face; if (!F) continue; const b = p.A.body, P = b.P, h = BN.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15; if (p.emq) { for (let i = p.emq.length - 1; i >= 0; i--) if ((p.emq[i][0] -= dt) <= 0) { const [, n, s, q] = p.emq.splice(i, 1)[0]; emo(p, n, s, q); } } if ((S.phase === 'replay' || LINK.guest) && (!p.kind && p.onCourt || p.kind === 'ref')) continue; const calc = on || !p.kind && p.onCourt && vis; if (calc) { if (p.kind) faceStaff(p, dt); else faceMood(p, dt); } F.update(dt, b, p.A.look, on, calc);
     if(F.scoreBeat)applyScoreFace(p,S,calc);
   }
 }
