@@ -2,7 +2,7 @@
 // selection, hand ownership, interruption and the release arc independent.
 import assert from 'node:assert/strict';
 import {readLane, passStyle} from '../src/passing.js';
-import {PassStroke,passHand,finishPass,passFingers,catchPoint,rollPassWrist} from '../src/pass-motion.js';
+import {PassStroke,passHand,finishPass,passFingers,catchPoint,recoverGuide,rollPassWrist} from '../src/pass-motion.js';
 import {BALL_R,G} from '../src/const.js';
 import {ROSTER} from '../src/roster.js';
 import {readFileSync} from 'node:fs';
@@ -95,6 +95,18 @@ for(const [model] of ROSTER.flat()){
         if(kind==='lead'||wing)assert(sign*(cs*axis[0]-sn*axis[2])<-.2);
       }
       stroke.age=0;
+      if(kind==='hook'||kind==='outlet'){
+        let calls=0;
+        a.palmTo=(h,x,y,z,nx,ny,nz,w)=>{
+          assert.equal(h,hand^1);
+          assert((h?-x:x)>.10*k && z>-4+.19*k && z<-4+.33*k);
+          assert(y<P[22] && w>.9);
+          calls++;
+        };
+        recoverGuide(a);
+        a.reach[hand^1]={};recoverGuide(a);a.reach[hand^1]=null;
+        assert.equal(calls,1);
+      }
       let first=0;
       a.palmTo=(h,x,y,z,nx,ny,nz,w)=>{
         assert(!stroke.one||hand===h);

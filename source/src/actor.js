@@ -1,10 +1,10 @@
 import {len2,len3} from './skel.js';
-import {finishPass,rollPassWrist} from './pass-motion.js';
+import {finishPass,rollPassWrist,settleGrip,recoverGuide} from './pass-motion.js';
 import {counterSwing} from './finish-motion.js';
 import {softenWrist} from './wrist-control.js';
 import {yieldArm} from './court-contact.js';
 import {balanceGaze} from './neck.js';
-import {shapeHand} from './expression-motion.js';
+import {shapeHand,accentHands} from './expression-motion.js';
 import {unfoldElbow,clearKit,sweepSleeveless,clearWaist} from './body-motion.js';
 // 球員演出層：持球／運球的球路、手臂 IK、手指、視線，疊在動作核心之上
 import { overheadPole, gatherGuide, followPalm } from './arm-motion.js';
@@ -132,7 +132,12 @@ export class Actor {
       // Do not carry the elbow room of a standing hold across a flight.
       if(this.an.receiveDrop<=.045)this.bm=0;
       if(this.po && this.body.c.build?.parts){
-        const previous=this.catchHands??=new Float32Array(9);
+        const previous=this.catchHands??=new Float32Array(17);
+        const D=this.body.D;
+        for(let j=0;j<4;j++){
+          previous[9+j]=D[4*B.LHand+j];
+          previous[13+j]=D[4*B.RHand+j];
+        }
         previous[6]=x;previous[7]=y;previous[8]=z;
         for(let h=0;h<2;h++)this.palm(h,previous,h*3);
       }
@@ -161,6 +166,8 @@ export class Actor {
     this.receiveT = !fresh && bl.on && (bl.m === 'hold' || bl.m === 'drib') ? Math.max(0, (this.receiveT || 0) - dt) : 0; if (bl.on) { this.inCarry = true; this.carry(dt); this.inCarry = false;
       if (!fresh && !this.noCS) { for (let h = 0; h < 2; h++) { if ((h ? w6b : w6a) > .5 && this.last[h][6] < .05 && !this.hf[h] && !this.reach[h] && this.rw[h] < .3) { this.letGo(h, .06); } } } } { const g = this.gw, n = this.gn; for (let h = 0; h < 2; h++) g[h] = fresh ? n[h] && 1 : Math.max(n[h], g[h] - dt * 9); } if (!this.noCS) this.relFade(dt); this.reachArms(dt);
     if(this.passFinish)finishPass(this,dt);
+    if(this.passFinish || (bl.on && bl.m==='path'))recoverGuide(this);
+    if(an.ov?.variant)accentHands(this,an.ov);
     if (this.fold || this.fw > .02) this.foldArms(dt); counterSwing(this,dt); this.avoidArms(dt); this.selfClear(dt); if (!this.noPL) this.poleLimit(dt, fresh || !!this.fold || this.fw > .02); this.armClear(dt); if (!window.NOJT) this.armBack();
     // 接球時，先解手掌和球的碰撞再限速，避免最後一次 IK 把手肘甩到另一側。
     if (this.receiveT && !window.NOBC) this.ballClear();
@@ -178,7 +185,12 @@ export class Actor {
       this.ballFollow(dt);
       if(!this.receiveT)this.ballClear();
     }
-    for(let h=0;h<2;h++)shapeHand(this,h,dt); this.fingers(dt); this.handRec(); b.rhythmEnd();
+    for(let h=0;h<2;h++)shapeHand(this,h,dt);
+    this.fingers(dt);
+    const fake=bl.on && bl.m==='act' && (an.act?.c.n==='pf1' || an.act?.c.n==='pf2');
+    if((fake || bl.on && bl.m==='path' || this.passFinish) && b.c.build?.parts && dt>0)
+      settleGrip(this,dt,fake);
+    this.handRec(); b.rhythmEnd();
     // A free arm is solved in joint space. Bake the display matrices once
     // after the correction. Ball and rim contacts need the earlier pose.
     const deferSkin=!bl.on && !this.rim && !finish && b.c.build?.parts && dt>0;
@@ -199,13 +211,13 @@ export class Actor {
         this.contactBall();
         // The knees rise faster than the settling pocket on the next
         // few ticks. Check both pads after the leg and sleeve constraints.
-        if(this.receiveT>.1 && dt>0 && b.c.build?.parts)this.clearCatch(bl,dt);
+        if(dt>0 && b.c.build?.parts)this.clearCatch(bl,dt);
         // Carry the catch correction into the damped pocket. Starting from
         // the pre-contact target again can yank the ball back next frame.
         const weight=smooth(.045,.08,an.receiveDrop)*smooth(0,.08,this.receiveT);
         bl.ox+=(bl.x-x)*weight;bl.oy+=(bl.y-y)*weight;bl.oz+=(bl.z-z)*weight;
       }else if(bl.m!=='path' || an.act?.scoop || rear!=null || stroke){
-        const holding=this.receiveT>.1 && bl.m==='hold' && !an.air && !an.act && dt>0 && b.c.build?.parts;
+        const holding=this.receiveT>0 && bl.m==='hold' && !an.air && !an.act && dt>0 && b.c.build?.parts;
         if(holding)this.protectPocket(dt);
         // Re-seat the palms after the arm springs and wrist stops,
         // then test each skinned hand against the same ball centre.
@@ -219,8 +231,18 @@ export class Actor {
         // Leave the launch point from contactBall intact. Correcting
         // opposing fingers before that solve could change the bounce
         // and put the ball behind the receiving arms on a turn.
-        if(bl.m==='path' && stroke?.hand===-1 && stroke.u>.24 && dt>0 && b.c.build?.parts)
-          this.seatPass(bl,dt,'brush');
+        if(bl.m==='path' && stroke && !stroke.shovel && dt>0 && b.c.build?.parts){
+          // The hands can cross the ball earlier while lifting it
+          // overhead. A one-hand wind-up only needs the throwing side.
+          if(stroke.u>((stroke.high || stroke.one)?.06:.24) && (!stroke.one || stroke.u<.68))
+            this.seatPass(bl,dt,'brush',stroke.hand);
+        }
+        if(fake && dt>0 && b.c.build?.parts){
+          this.seatPass(bl,dt,'pump');
+          const p=this.contactProbe;
+          const left=this.clearLayupHand(0,p,bl,null,dt),right=this.clearLayupHand(1,p,bl,null,dt);
+          if(left || right)b.skin();
+        }
         if(ft)this.freeThrowContact(an.act,dt);
         if(holding)this.clearCatch(bl,dt);
         if(dt>0 && bl.m==='path' && (rear!=null || stroke?.shovel))this.trackPass(rear??stroke.hand,rear!=null?an.act:null);
@@ -404,9 +426,36 @@ export class Actor {
   fingers(dt) {
     const { body, bl, S } = this, c = body.c, D = body.D, P = body.P; for (let h = 0; h < 2; h++) {
       const G = this.hook && this.hook[h], hold = bl.on && this.last[h][6] > .5; this.cf[h] = lerp(hold || G ? 1 : 0, this.cf[h], damp(hold || G ? .02 : .05, dt)); if (!hold && !G || this.cf[h] < .3) continue; const k = h ? B.RHand : B.LHand, o = k * 4;
+      if(!G && bl.m==='drib' && this.sid==='d' && !this.receiveT && c.build?.parts && h===(bl.fly?bl.to:bl.h)){
+        this.dribbleFingers(h,dt);
+        continue;
+      }
       if (G) { const L = this._lo || (this._lo = new Float32Array(3)); conform(S, c, h, body.fp[h], (x, y, z) => { qrot(L, 0, D, o, x, y, z); return G(P[k*3] + L[0], P[k*3+1] + L[1], P[k*3+2] + L[2]); }, { lo: -.1, h1: 1.5, h2: 2.0, scan: 20, nom: null, k: 1 - damp(.022, dt) }); continue; }
       const q = this._bc || (this._bc = new Float32Array(3)), ax = -D[o], ay = -D[o+1], az = -D[o+2], aw = D[o+3], x = bl.x - P[k*3], y = bl.y - P[k*3+1], z = bl.z - P[k*3+2], tx = 2 * (ay*z - az*y), ty = 2 * (az*x - ax*z), tz = 2 * (ax*y - ay*x); q[0] = x + aw*tx + ay*tz - az*ty; q[1] = y + aw*ty + az*tx - ax*tz; q[2] = z + aw*tz + ax*ty - ay*tx; if (len3(q[0], q[1], q[2]) > .3) continue;
-      conform(S, c, h, body.fp[h], (x, y, z) => len3(x - q[0], y - q[1], z - q[2]) - BR - .003); } }
+      conform(S, c, h, body.fp[h], (x, y, z) => len3(x - q[0], y - q[1], z - q[2]) - BR - .003);
+      if(this.receiveT>0 && bl.m==='hold' && !bl.fly && !this.an.act && !this.an.air)
+        this.receiveFingers(h,dt);
+    }
+  }
+  // A receiving finger may be between the pad and empty air for only a
+  // frame. Do not let the static contact solver treat that as a fist.
+  // Yield to pressure quickly; take up slack with the outer fingers
+  // first, the thumb opposing and the tips closing after the knuckles.
+  receiveFingers(h,dt) {
+    const old=this.gestureState?.[h]?.old;
+    if(!old || !(dt>0))return;
+    const f=this.body.fp[h],age=.20-this.receiveT;
+    for(let j=0;j<12;j++){
+      const tip=j>=8,thumb=j<4,outer=(j&3)/3;
+      const lead=thumb?.018:(tip?.014:0)+.013*(1-outer);
+      const onset=smooth(lead,lead+.036,age);
+      const goal=thumb?f[j]:Math.min(f[j],(tip?.52:.55)+.16*outer+.29*onset);
+      const delta=goal-old[j];
+      const speed=thumb?11:delta<0?16:(5+8*onset);
+      const step=dt*speed,amount=(1-Math.exp(-dt*(thumb?48:delta<0?70:45)))*delta;
+      f[j]=old[j]+clamp(amount,-step,step);
+    }
+  }
   // 球不插進自己的腿、身體：沿表面推出來，推的方向會記住，不會一格左一格右
   clearBall(x, y, z, dt) { const bl = this.bl, o = this.bo, e = dt > 0 ? damp(.06, dt) : 1, p = this._cp || (this._cp = [0, 0, 0]); p[0] = x + o[0] * e; p[1] = Math.max(BR, y); p[2] = z + o[2] * e; pushOut(this.S, this.body, p, BR + .014 + this.bm, BODY_, true, 3); o[0] = p[0] - x; o[2] = p[2] - z; bl.x = p[0]; bl.y = Math.max(BR, p[1]); bl.z = p[2]; }
   // 灌籃：手和前臂從籃框上面越過去，不從鐵管裡面穿過去
@@ -662,7 +711,7 @@ export class Actor {
     const held=phase==='hold',offer=phase==='offer',brush=phase==='brush';
     // A loaded shooting hand has no incoming impact to absorb. Leave
     // space for the pad surface between vertices while the elbow rises.
-    const line=phase==='freeThrow',giveAtContact=line?.0015:.006;
+    const pump=phase==='pump',line=phase==='freeThrow',giveAtContact=line?.0015:.006;
     const {body}=this,{P,D}=body;
     const p=this.contactProbe??=new Float32Array(3);
     const maxMove=Math.min(held?.072:offer?.113:.098,(held?5.5:this.an.receiveDrop>.045?6:8.5)*dt);
@@ -681,14 +730,14 @@ export class Actor {
       // try to close a gap that fits the actual movement budget.
       if(start>BR+(offer?maxMove+.003:.07))continue;
       let nx=p[0],ny=p[1],nz=p[2];
-      if(close && this.handContact(h^1,p,null,ball)<=start)continue;
+      if(close && !pump && this.handContact(h^1,p,null,ball)<=start)continue;
       this.palm(h,p);
       const a=ball.x-p[0],b=ball.y-p[1],c=ball.z-p[2],r=len3(a,b,c);
       // A glancing wrist may yield freely. Only accept a new grip
       // inside the same 170 mm radius as the continuous palm sweep.
       const give=held?smooth(1/30,1/60,dt):0;
-      const cap=brush?r+.08:offer?.164:held?Math.max(.174,r+.017*give):r>.17001?r+.022:.1699;
-      const limit=brush?cap:offer?.16999:held?Math.max(.1749+.038*give,r):Math.max(.16999,r);
+      const cap=brush || pump?r+.08:offer?.164:held?Math.max(.174,r+.017*give):r>.17001?r+.022:.1699;
+      const limit=brush || pump?cap:offer?.16999:held?Math.max(.1749+.038*give,r):Math.max(.16999,r);
       let x=0,y=0,z=0,d=start;
       for(let it=0;it<8;it++){
         const dot=((a+x)*nx+(b+y)*ny+(c+z)*nz)/(cap*d||1);
@@ -737,7 +786,24 @@ export class Actor {
         this.armIK(h,P[hand]+u*g,P[hand+1]+v*g,P[hand+2]+w*g,1,0,.998);
       }
       body.skin();
-      const gap=this.handContact(h,p,null,ball)-BR;
+      let gap=this.handContact(h,p,null,ball)-BR;
+      // A bent wrist can rotate the contact normal as the elbow moves.
+      // Correct the residual on the actual skin, inside the same budget.
+      if((pump || brush) && !far){
+        for(let n=0;n<3 && (gap<-.006 || gap>.004);n++){
+          const d=BR+gap;
+          if(d<.001)break;
+          const r=(gap+.001)/d;
+          const dx=P[hand]-wx+p[0]*r,dy=P[hand+1]-wy+p[1]*r,dz=P[hand+2]-wz+p[2]*r;
+          const frac=Math.min(1,maxMove/(len3(dx,dy,dz)||1));
+          this.armIK(h,wx+dx*frac,wy+dy*frac,wz+dz*frac,1,0,.998);
+          limitWrist(D,h,W[0],W[1]);
+          body.skin();
+          gap=this.handContact(h,p,null,ball)-BR;
+        }
+        this.palm(h,p);
+        far=len3(ball.x-p[0],ball.y-p[1],ball.z-p[2])>limit;
+      }
       if(far || (offer ? Math.abs(gap)>.012 : Math.abs(gap)>=Math.abs(start-BR) || gap>.004 && !close)){
         for(let j=0;j<6;j++)P[k+3+j]=saved[j];
         for(let j=0;j<12;j++)D[4*s+j]=saved[j+6];
@@ -781,7 +847,8 @@ export class Actor {
     // two complete impulses on the same tick. The body still has priority.
     if(ball===this.bl && this.catchHands){
       const a=this.catchHands,x=ball.x-a[6],y=ball.y-a[7],z=ball.z-a[8];
-      const d=len3(x,y,z),step=9*dt;
+      const load=smooth(.065,.11,this.an.receiveDrop||0)*smooth(.135,.17,this.receiveT);
+      const d=len3(x,y,z),step=(9-5.45*load)*dt;
       if(d>step){
         p[0]=a[6]+x*step/d;p[1]=a[7]+y*step/d;p[2]=a[8]+z*step/d;
         pushOut(this.S,this.body,p,BR+.005,BODY_,true,2);
@@ -800,22 +867,51 @@ export class Actor {
       this.cradlePass(near[1],ball,dt,ball.x,ball.y,ball.z);
     // Bound the combined motion from the wrist, elbow and contact
     // passes. At high refresh the elbow may clear the same pad twice.
-    if(!held || this.receiveT<=.1)return;
+    // Follow the pads through the whole catch. The trailing hand joins
+    // late as the player rises, sometimes after the first 100 ms.
+    if(!held || !(this.receiveT>0))return;
     this.cushionCatch(ball,dt,p,near[0]);
   }
   cushionCatch(ball,dt,p,nearest) {
     const previous=this.catchHands;
     let moved=false;
     if(previous){
+      const D=this.body.D,W=this.wl||WL;
       for(let h=0;h<2;h++){
+        // Match the actual incoming roll from the last frame before
+        // the arm springs and the grip solver can apply it a second time.
+        const j=9+4*h,o=4*(h?B.RHand:B.LHand);
+        const dot=Math.abs(D[o]*previous[j]+D[o+1]*previous[j+1]+D[o+2]*previous[j+2]+D[o+3]*previous[j+3]);
+        const start=dt*4;
+        if(dot<Math.cos(start)){
+          const angle=Math.acos(dot),width=dt*2.5;
+          const step=start+width*(1-Math.exp((start-angle)/width));
+          qnlerp(D,o,previous,j,D,o,Math.sin(step)/(Math.sin(step)+Math.sin(angle-step)));
+          limitWrist(D,h,W[0],W[1]);
+          moved=true;
+        }
         this.palm(h,p);
         const i=h*3,x=previous[i]-p[0],y=previous[i+1]-p[1],z=previous[i+2]-p[2];
         const l=len3(x,y,z), speed=8.5*dt;
         if(l<=speed)continue;
-        const k=1-speed/l,P=this.body.P,j=(h?B.RHand:B.LHand)*3,W=this.wl||WL;
-        this.armIK(h,P[j]+x*k,P[j+1]+y*k,P[j+2]+z*k,1,0,.998);
+        const k=1-speed/l,P=this.body.P,w=(h?B.RHand:B.LHand)*3;
+        this.armIK(h,P[w]+x*k,P[w+1]+y*k,P[w+2]+z*k,1,0,.998);
         limitWrist(this.body.D,h,W[0],W[1]);
         moved=true;
+      }
+      // As the player straightens, a sleeve sweep can spread both
+      // arms in opposite directions. Keep one loaded palm rolling with
+      // the ball until the other one has taken the weight.
+      if(nearest>BR+.014 && this.receiveT<=.10){
+        const left=len3(previous[0]-previous[6],previous[1]-previous[7],previous[2]-previous[8]);
+        const right=len3(previous[3]-previous[6],previous[4]-previous[7],previous[5]-previous[8]);
+        const h=left<right?0:1,i=3*h;
+        if(Math.min(left,right)<.175){
+          p[0]=ball.x+previous[i]-previous[6];
+          p[1]=ball.y+previous[i+1]-previous[7];
+          p[2]=ball.z+previous[i+2]-previous[8];
+          if(this.easePalm(h,p,.94*dt))moved=true;
+        }
       }
       if(moved)this.body.skin();
     }
@@ -824,9 +920,27 @@ export class Actor {
     if(previous){
       // When the supporting arm is already at its speed limit, finish
       // cushioning on the ball side instead of snapping the hand back.
-      if(moved || nearest<BR-.03 || nearest>BR+.006){
-        const d0=this.handContact(0,p),d1=this.handContact(1,p);
-        const d=d0<d1?this.handContact(0,p):d1;
+      if(moved || nearest<BR-.006 || nearest>BR+.006){
+        let d0=this.handContact(0,p),d1=this.handContact(1,p);
+        let d=d0<d1?this.handContact(0,p):d1;
+        // In a low trap the torso can eject the ball across the loaded
+        // hand on a single step. Near the centre a contact normal is
+        // ambiguous. Recover the last supported side before reseating.
+        if(d<BR-.018){
+          const h=d0<d1?0:1,i=h*3;
+          const prior=len3(previous[i]-previous[6],previous[i+1]-previous[7],previous[i+2]-previous[8]);
+          if(prior>.10 && prior<.246){
+            const x=ball.x-previous[6],y=ball.y-previous[7],z=ball.z-previous[8];
+            const k=Math.min(1,8.5*dt/(len3(x,y,z)||1));
+            p[0]=previous[i]+x*k;p[1]=previous[i+1]+y*k;p[2]=previous[i+2]+z*k;
+            if(this.easePalm(h,p,.4*dt)){
+              this.body.skin();
+              this.seatPass(ball,dt,'hold',h);
+              d0=this.handContact(0,p);d1=this.handContact(1,p);
+              d=d0<d1?this.handContact(0,p):d1;
+            }
+          }
+        }
         // The ball can travel a little faster than the braking elbow.
         // Close the last few millimetres with a small shoulder rotation
         // without pulling the ball back through the player's chest.
@@ -854,10 +968,39 @@ export class Actor {
               ball.x=x;ball.y=y;ball.z=z;
             }
           }
+          // If the chest blocks the ball from giving, let the loaded
+          // shoulder roll out with the arm's unused travel budget.
+          if(d<BR-.009){
+            const h=d0<d1?0:1,i=3*h;
+            this.palm(h,p);
+            const travel=len3(previous[i]-p[0],previous[i+1]-p[1],previous[i+2]-p[2]);
+            const spare=Math.min(2.8*dt,11.4*dt-travel);
+            if(spare>.001 && this.clearLayupHand(h,p,ball,null,spare/6))this.body.skin();
+          }
         }
       }
-      for(let h=0;h<2;h++)this.palm(h,previous,h*3);
+      // The elbow correction above can roll an unloaded guide wrist
+      // a second time. Preserve the settled grip and the forearm limits.
+      const D=this.body.D;
+      for(let h=0;h<2;h++){
+        const j=9+4*h,o=4*(h?B.RHand:B.LHand);
+        const dot=Math.abs(D[o]*previous[j]+D[o+1]*previous[j+1]+D[o+2]*previous[j+2]+D[o+3]*previous[j+3]);
+        if(dot<Math.cos(11*dt)){
+          this.palm(h,p);
+          if(len3(ball.x-p[0],ball.y-p[1],ball.z-p[2])>.33){
+            const angle=Math.acos(dot),w=Math.sin(9*dt),limits=this.wl||WL;
+            qnlerp(D,o,previous,j,D,o,w/(w+Math.sin(angle-9*dt)));
+            limitWrist(D,h,limits[0],limits[1]);
+            this.body.skin();
+          }
+        }
+        this.palm(h,previous,h*3);
+      }
       previous[6]=ball.x;previous[7]=ball.y;previous[8]=ball.z;
+      for(let j=0;j<4;j++){
+        previous[9+j]=D[4*B.LHand+j];
+        previous[13+j]=D[4*B.RHand+j];
+      }
     }
   }
   // 預留球寬，僅繞肩旋轉，保留片段中的肘、腕和手指姿勢。
@@ -1130,6 +1273,12 @@ export class Actor {
   clearDribble(){
     const p=this._cp ||= [0,0,0];
     for(let h=0;h<2;h++)this.clearFreeHand(h,p);
+    // At a sudden change of direction the outgoing hand can overtake
+    // the falling ball. Clear the residual overlap with a rigid arm arc,
+    // without steering the flight or rolling the fingers into a fist.
+    const {body,bl}=this;
+    const h=bl.up?bl.to:bl.from;
+    if(this.clearLayupHand(h,p))body.skin();
   }
   // Apply the same limit across the airborne / held boundary. Keep
   // the contact offset for a short give on the already intercepted ball.
@@ -1540,7 +1689,12 @@ export class Actor {
       // 指尖可能比動畫頂點早一格接到球。沿用接球點相對手掌的偏移，避免掉回胸前持球。
       const fr = ov ? ov.f : this.dunkPose?.lobAge != null ? Math.max(an.f, an.act.ev.top) : an.f;
       const mr = ov ? ov.mir : an.mir, o = db.ball(fr, mr, this.tmp), y = ov && ov.yaw != null ? an.root.yaw + clamp(wrap(ov.yaw - an.root.yaw), -1.5, 1.5) : an.root.yaw, cs = Math.cos(y), sn = Math.sin(y); if (o.wl + o.wr <= .02) this.holdBall(dt, q); else { let X = 0, Y = 0, Z = 0, W = 0; const pr = this._r || (this._r = new Float32Array(3)), pp = this._pp || (this._pp = new Float32Array(3));
-          for (let h = 0; h < 2; h++) { const w = h ? o.wr : o.wl; if (w < .02) continue; db.palmLerp(fr, mr, h, pr); this.palm(h, pp); const dx = (o.x - pr[0]) * k, dy = (o.y - pr[1]) * k, dz = (o.z - pr[2]) * k; X += w * (pp[0] + cs * dx + sn * dz); Y += w * (pp[1] + dy); Z += w * (pp[2] - sn * dx + cs * dz); W += w; } q[0] = X / W; q[1] = Y / W; q[2] = Z / W; if (this.fix && !ov) this.fixGrip(q, dt, o); else { this.mark(q); this.settle(q, dt, .04); this.grip(0, o.wl, dt); this.grip(1, o.wr, dt); } if (o.wl > .3) this.fp[0] = 'ball'; if (o.wr > .3) this.fp[1] = 'ball'; }
+          for (let h = 0; h < 2; h++) { const w = h ? o.wr : o.wl; if (w < .02) continue; db.palmLerp(fr, mr, h, pr); this.palm(h, pp); const dx = (o.x - pr[0]) * k, dy = (o.y - pr[1]) * k, dz = (o.z - pr[2]) * k; X += w * (pp[0] + cs * dx + sn * dz); Y += w * (pp[1] + dy); Z += w * (pp[2] - sn * dx + cs * dz); W += w; } q[0] = X / W; q[1] = Y / W; q[2] = Z / W;
+      // A pump stops near the forehead; the guide remains on the ball
+      // as the legs rise. Preserve the captured motion into and out of it.
+      if(!ov && (c.n==='pf1' || c.n==='pf2') && this.body.c.build?.parts)
+        q[1]-=.108*k*smooth(-.11,.273,(q[1]-this.body.P[16])/k);
+      if (this.fix && !ov) this.fixGrip(q, dt, o); else { this.mark(q); this.settle(q, dt, .04); this.grip(0, o.wl, dt); this.grip(1, o.wr, dt); } if (o.wl > .3) this.fp[0] = 'ball'; if (o.wr > .3) this.fp[1] = 'ball'; }
     } else this.holdBall(dt, q);
     if (dt > 0) { bl.vx = (bl.x - px) / dt; bl.vy = (bl.y - py) / dt; bl.vz = (bl.z - pz) / dt; }
   }
@@ -1651,16 +1805,83 @@ export class Actor {
   // 手伸過去握球要一點時間（約 0.11 秒從放開到完全貼住），不是一格就吸到球上
   gin(h, w, r = 9) { const g = this.gw[h]; if (w > g && !this.fr_) w = Math.min(w, g + Math.max(.02, this.dt_ * r)); this.gn[h] = w; return w; }
   // 手掌貼到球面
+  // A contact search can pick the fully folded end of a joint's arc
+  // when a finger is momentarily clear of the leather. Track the last
+  // displayed knuckles rather than closing an entire joint in one tick.
+  freeThrowFingers(h,dt,age=-1,shoot=false){
+    const f=this.body.fp[h],old=this.gestureState?.[h]?.old;
+    if(!old || this.fr_ || !(dt>0))return false;
+    if(age>=0){
+      // The last two pads to roll off are the index and middle finger.
+      // Keep a loose hook at the tips. The guide opens as it falls away.
+      const open=smooth(0,shoot?.064:.108,age)*(1-smooth(.217,.408,age));
+      const roll=smooth(.042,.163,age);
+      const settle=smooth(.13,.316,age);
+      f[1]=lerp(f[1],shoot?-.34+.19*roll:-.49+.18*settle,open);
+      f[3]=lerp(f[3],.064+.11*roll,open);
+      f[12]=lerp(f[12],shoot?.116-.059*roll:.174-.048*settle,open);
+      // A high release needs a little more fingertip flexion than a
+      // flat release to follow the same downward path in the palm plane.
+      let curl=0;
+      if(shoot){
+        const D=this.body.D,i=(h?B.RHand:B.LHand)*4;
+        const up=(h?-2:2)*(D[i]*D[i+1]+D[i+2]*D[i+3]);
+        const normal=1-2*(D[i]*D[i]+D[i+2]*D[i+2]);
+        curl=clamp((Math.atan2(up,normal)+.25)/2.18,.225,.416);
+      }
+      for(let d=0;d<4;d++){
+        const delay=d===0?.024:d===1?.028:d===2?.014:0;
+        const trail=smooth(.02+delay,.108+delay,age);
+        const fold=shoot ? .029+.025*d+(curl+.018*d)*trail : .032+.025*d+.12*settle;
+        f[4+d]=lerp(f[4+d],fold,open);
+        f[8+d]=lerp(f[8+d],.047+fold*(shoot?1.18:.87),open);
+      }
+    }
+    let changed=age>=0;
+    for(let i=0;i<13;i++){
+      const limit=dt*(i<4?6:i<8?12:i<12?13:1.9);
+      const next=i>=4 && i<12 ? Math.min(i<8?.68:.51,f[i]) : f[i];
+      const delta=next-old[i];
+      if(Math.abs(delta)>limit || next!==f[i]){
+        f[i]=old[i]+clamp(delta,-limit,limit);
+        changed=true;
+      }
+    }
+    return changed;
+  }
+  freeThrowTurn(h,dt,rate,w) {
+    const D=this.body.D,i=(h?B.RHand:B.LHand)*4,k=h*4,q=this.hq0;
+    const dot=Math.abs(q[k]*D[i]+q[k+1]*D[i+1]+q[k+2]*D[i+2]+q[k+3]*D[i+3]);
+    if(dot>=Math.cos(rate*dt/2))return false;
+    const f=rate*dt/(2*Math.acos(dot));
+    qnlerp(D,i,q,k,D,i,w===1 ? f : lerp(1,f,w));
+    return true;
+  }
   freeThrowContact(act,dt) {
     const h=act.mir?0:1, {body,bl}=this, {P,D}=body;
     const j=(h?B.RHand:B.LHand)*3, p=this._cp;
+    // Keep the guide pads open against the outside of the ball.
+    const u=body.fp[h^1];
+    for(let n=4;n<12;n++)u[n]=Math.min(n<8?.34:.29,u[n]);
+    this.freeThrowFingers(0,dt);
+    this.freeThrowFingers(1,dt);
+    const guide=h^1;
+    if(act.ftGuide)this.easePalm(guide,act.ftGuide,6.5*dt);
+    if(act.ftShootPad){
+      // Follow the last solved elbow during the lift. Leave space for
+      // the faster final extension as the ball passes eye height.
+      const left=act.ev.rel-this.an.f;
+      if(this.freeThrowTurn(h,dt,24,smooth(2,5,left)))limitWrist(D,h,WL[0],WL[1]);
+      this.easePalm(h,act.ftShootPad,(5.2+17*smooth(3.5,1.7,left))*dt);
+    }
+    body.skin();
     this.seatPass(bl,dt,'freeThrow',h);
     // The guide can already be touching the leather. Close the remaining
     // distance to the shooting pad using the elbow, never the ball. The
     // pad can roll to the index finger as the hand extends.
-    for(let n=0;n<3;n++){
+    for(let n=0;n<4;n++){
       const d=this.handContact(h,p);
-      if(!(d>BR+.0025 && d<BR+.066))break;
+      if(!(d>BR+.0025 && d<BR+.12))break;
       const k=Math.min(d-BR-.001,3.6*dt,.032)/d;
       this.armIK(h,P[j]+p[0]*k,P[j+1]+p[1]*k,P[j+2]+p[2]*k,1,0,.998);
       limitWrist(D,h,WL[0],WL[1]);
@@ -1668,6 +1889,63 @@ export class Actor {
     }
     const left=this.clearLayupHand(0,p),right=this.clearLayupHand(1,p);
     if(left || right)body.skin();
+    // As the shooting hand rolls from the side of the ball to underneath
+    // it, solving the elbow can undo the palm limit above. Take the short
+    // path around the ball and seat the pads before the guide adjusts.
+    if(act.ftShootPad){
+      const last=act.ftShootPad;
+      this.palm(h,p);
+      if(len3(p[0]-last[0],p[1]-last[1],p[2]-last[2])>9*dt){
+        this.freeThrowTurn(h,dt,26,1);
+        this.easePalm(h,last,7*dt);
+        limitWrist(D,h,WL[0],WL[1]);
+        body.skin();
+        for(let n=0;n<5;n++){
+          const d=this.handContact(h,p);
+          if(d<.01 || (d>=BR-.001 && d<=BR+.0025))break;
+          const a=(d-BR-.001)/d;
+          this.armIK(h,P[j]+p[0]*a,P[j+1]+p[1]*a,P[j+2]+p[2]*a,1,0,.998);
+          limitWrist(D,h,WL[0],WL[1]);
+          body.skin();
+        }
+        if(this.clearLayupHand(h,p))body.skin();
+      }
+    }
+    // If both hands slid to the tips on the way up, roll the guide
+    // back onto its side of the ball. Do not move the launch point.
+    this.palm(guide,act.ftSide??=new Float32Array(3));
+    if(act.ev.rel-this.an.f>2){
+      const q=act.ftSide;
+      const x=bl.x-q[0],y=bl.y-q[1],z=bl.z-q[2],d=len3(x,y,z);
+      if(d>.171){
+        this.palm(h,p);
+        if(len3(bl.x-p[0],bl.y-p[1],bl.z-p[2])>.173){
+          const r=(BR+.018)/d;
+          this.palmTo(guide,bl.x-x*r,bl.y-y*r,bl.z-z*r,x/d,y/d,z/d,1,0.43);
+          body.skin();
+          if(this.clearLayupHand(guide,p))body.skin();
+          this.palm(guide,q);
+        }
+      }
+    }
+    // Return the palm to the same contact point after damping its
+    // rotation. Let elbow flexion absorb the change, not the ball.
+    if(this.freeThrowTurn(guide,dt,28,1)){
+      const prev=act.ftSide;
+      this.palm(guide,p);
+      const j=(guide?B.RHand:B.LHand)*3;
+      this.armIK(guide,P[j]+prev[0]-p[0],P[j+1]+prev[1]-p[1],P[j+2]+prev[2]-p[2],1,0,.998);
+      limitWrist(D,guide,WL[0],WL[1]);
+      body.skin();
+      if(this.clearLayupHand(guide,p))body.skin();
+      this.palm(guide,prev);
+    }
+    if(act.ftGuide && this.easePalm(guide,act.ftGuide,7.2*dt)){
+      body.skin();
+      if(this.clearLayupHand(guide,p))body.skin();
+    }
+    this.palm(guide,act.ftGuide??=new Float32Array(3));
+    this.palm(h,act.ftShootPad??=new Float32Array(3));
     // The last held sample can be just past the clip's release marker.
     // Save the displayed contact, including the final elbow correction.
     if(act.ev.rel-this.an.f<3)this.palm(h,act.releasePad??=new Float32Array(3));
@@ -1676,11 +1954,12 @@ export class Actor {
   // extend. Keep the guide palm on the opposite side until its own
   // release marker. A radius from the raw wrist can change sign while
   // the elbow folds and send the throwing hand behind the shoulder.
-  freeThrowGrip(h, w, act) {
+  shotGrip(h, w, act, pump) {
     const {an,bl}=this;
-    const yaw=an.root.yaw+act.gripYaw;
-    const u=smooth(act.from+2,act.ev.rel-2,an.f);
-    const turn=smooth((act.ev.load??act.from)-2,act.ev.rel-3,an.f);
+    const yaw=an.root.yaw+(pump?0:act.gripYaw);
+    const t=an.f-act.ev.top;
+    const u=pump?smooth(-16,-3,t)*smooth(16,1,t):smooth(act.from+2,act.ev.rel-2,an.f);
+    const turn=pump?u:smooth((act.ev.load??act.from)-2,act.ev.rel-3,an.f);
     const shoot=h===(act.mir?0:1);
     const side=(h?-1:1)*(shoot ? .83-.65*u : .97);
     const back=shoot ? .31+.30*u : .12;
@@ -1693,14 +1972,44 @@ export class Actor {
   grip(h, w, dt, r) {
     if (w >= .02) w = this.gin(h, w, r);
     if (w < .05) return;
-    if(this.an.act?.freeThrow)return this.freeThrowGrip(h,w,this.an.act);
+    const act=this.an.act;
+    if(act?.freeThrow)return this.shotGrip(h,w,act,false);
+    if(act && (act.c.n==='pf1' || act.c.n==='pf2') && this.body.c.build?.parts)
+      return this.shotGrip(h,w,act,true);
     const bl = this.bl, p = this._g || (this._g = new Float32Array(3)); this.palm(h, p); let dx = p[0] - bl.x, dy = p[1] - bl.y, dz = p[2] - bl.z; const l = len3(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; this.palmTo(h, bl.x + dx * BR, bl.y + dy * BR, bl.z + dz * BR, -dx, -dy, -dz, w); }
+  // A dribble never calls for a fist. Until the rebound arrives keep
+  // the thumb clear and offer the pads. Let the outer fingers take up
+  // the curve first; the index and middle finish pushing the ball.
+  // contactBall seats the skinned pads after solving the wrist limits.
+  dribbleFingers(h,dt){
+    const {bl}=this,p=this.body.fp[h],old=this.gestureState[h].old;
+    const press=bl.pressure||0;
+    const load=bl.fly?0:1;
+    const thumb=1-Math.exp(-dt*24);
+    p[0]=lerp(old[0],.05+.06*load,thumb);
+    p[1]=lerp(old[1],-.48+.095*load+.055*press,thumb);
+    p[2]=lerp(old[2],.07+.071*load,thumb);
+    p[3]=lerp(old[3],.042+.121*load,thumb);
+    p[12]=lerp(old[12],.172-.022*load,thumb);
+    for(let i=0;i<4;i++){
+      const outer=i>=2?i-1:0;
+      const curl=.079-.019*(i===1)+.024*outer+load*(.31+.051*outer-press*(.12-.041*outer));
+      const tip=.102-.024*(i===1)+.028*outer+load*(.21+.045*outer-press*(.08-.022*outer));
+      const fold=1-Math.exp(-dt*(29+5*outer-3*(i===1)));
+      const ease=1-Math.exp(-dt*(21+3*outer-2*(i===1)));
+      p[4+i]=lerp(old[4+i],curl,fold);
+      p[8+i]=lerp(old[8+i],tip,ease);
+    }
+  }
   // Receive with the outside of the fingers. The pads roll over the
   // crown as the hand starts the next downstroke, never under the ball.
   dribblePalm(h,x,y,z,w){
     const an=this.an,yaw=an.root.yaw;
-    const side=(h?-1:1)*(an.act?.via ? .43 : .22);
-    const back=an.act?.via ? .12 : -.16;
+    const bl=this.bl,dt=this.dt_,load=bl.fly?0:smooth(2,-3,bl.dy);
+    bl.pressure=lerp(bl.pressure||0,load,1-Math.exp(-dt*26));
+    const roll=bl.pressure-.44;
+    const side=(h?-1:1)*(an.act?.via ? .43 : .22-.14*roll);
+    const back=an.act?.via ? .12 : -.16+.20*roll;
     const l=1/len3(1,side,back);
     const dx=l*(Math.cos(yaw)*side+Math.sin(yaw)*back);
     const dz=l*(Math.cos(yaw)*back-Math.sin(yaw)*side);
@@ -1977,6 +2286,7 @@ export class Actor {
         // guide wrist relaxes as its elbow drops, without a second snap.
         const age=(this.an.f-act.ev.rel)/(30*act.spd);
         const shoot=h===(act.mir?0:1);
+        if(this.freeThrowFingers(h,dt,age,shoot))changed=true;
         const weight=smooth(.01,shoot?.116:.19,age)*(1-smooth(.28,.51,age));
         if(weight>0){
           const sign=h?-1:1;
@@ -1999,9 +2309,11 @@ export class Actor {
         let dot=0;
         for(let k=0;k<4;k++)dot+=prev[j+k]*D[i+k];
         // 四元數夾角為實際轉角的一半。小幅瞄準不延遲。
-        const angle=Math.acos(Math.min(1,Math.abs(dot))), free=7*dt;
+        const soft=act.freeThrow && !this.bl.on;
+        const angle=Math.acos(Math.min(1,Math.abs(dot))), free=(soft?5:7)*dt;
         if(angle>free){
-          const step=free+6*dt*(1-Math.exp(-(angle-free)/(6*dt)));
+          const zone=(soft?3.3:6)*dt;
+          const step=free+zone*(1-Math.exp(-(angle-free)/zone));
           const w=Math.sin(step);
           qnlerp(D,i,prev,j,D,i,w/(w+Math.sin(angle-step)));
           limitWrist(D,h,this.wl?.[0]??WL[0],this.wl?.[1]??WL[1]);
@@ -2139,15 +2451,38 @@ export class Actor {
         if(this.palmCarry)this.palmCarry[h][6]=0;
         continue;
       }
+      // Match the wind-up to the forearm before seating the pads. Leave
+      // the final reach to the contact solve so the ball stays on time.
+      if(!reset && bl.on && bl.m==='path' && !this.reach[h]){
+        const stroke=this.an.ov?.stroke || this.an.act?.stroke;
+        if(stroke && stroke.u<.72){
+          const rate=.53+.47*smooth(.33,.72,stroke.u);
+          if(followPalm(D,h,palms,dt*rate,true,this.wl||WL))changed=true;
+        }
+      }
       // Resolve palm roll before sweeping fingers around the jersey.
       if(guide && !this.reach[h] && this.rw[h]<.1){
+        if(bl.on && bl.m==='drib' && this.sid==='d' && (bl.fly ? h===bl.from || h===bl.to : h===bl.h)){
+          // The palm trails the forearm after an open release, then
+          // catches up as the next contact approaches. Preserve wrist
+          // limits and keep the ball on its independent ballistic path.
+          const arrival=!bl.fly ? 1 : h===bl.to?smooth(.160,.060,bl.T):0;
+          const i=(h?B.RHand:B.LHand)*4,j=h*4;
+          const w=1-Math.exp(-(32+46*arrival)*dt);
+          const dot=Math.abs(D[i]*palms[j]+D[i+1]*palms[j+1]+D[i+2]*palms[j+2]+D[i+3]*palms[j+3]);
+          const angle=Math.acos(Math.min(1,dot));
+          const step=Math.min(w,(6+3*arrival+2*(bl.fly?arrival:0))*dt/Math.max(.001,angle));
+          qnlerp(D,i,palms,j,D,i,step);
+          limitWrist(D,h,this.wl?.[0]??WL[0],this.wl?.[1]??WL[1]);
+          changed=true;
+        }
         const contact=this.last[h][6]>.1 || (bl.on && (bl.fly?bl.to:this.hand)===h);
         if(followPalm(D,h,palms,dt,contact,this.wl||WL))changed=true;
       }
       if(softenWrist(this,h,palms,dt,reset))changed=true;
       if(!reset && this.passFinish && rollPassWrist(this,h)){
         limitWrist(D,h,this.wl?.[0]??WL[0],this.wl?.[1]??WL[1]);
-        followPalm(D,h,palms,dt,false,this.wl||WL);
+        followPalm(D,h,palms,dt*.74,false,this.wl||WL);
         changed=true;
       }
       if(rimHand)continue;

@@ -24,10 +24,14 @@ TRACE=setup+r"""
  if(h!==0 && h!==1)throw Error('missing hand '+[kind,p.model,h]);
  const v=[],bl=A.bl;
  let previous,peak=0,ballPeak=0,lo=Infinity,hi=-Infinity,palm=0,t=0;
- let release=-1,samples=0;
+ let release=-1,samples=0,fingerPeak=0;
+ const fingers=A.body.fp[h].slice();
  const mm=x=>Math.round(x*1000);
  const point=()=>{
     A.palm(h,v);
+    const pose=A.body.fp[h];
+    for(let j=0;j<13;j++)fingerPeak=Math.max(fingerPeak,hz*Math.abs(pose[j]-fingers[j]));
+    fingers.set(pose);
     const m=[...v,bl.x,bl.y,bl.z];
     if(previous){
       peak=Math.max(peak,hz*Math.hypot(m[0]-previous[0],m[1]-previous[1],m[2]-previous[2]));
@@ -55,7 +59,7 @@ TRACE=setup+r"""
     if(release>=0 && t-release>=Math.round(hz*.055))break;
  }
  return {model:p.model,angle,hz,kind,h,release,samples,lo:mm(lo),hi:mm(hi),palm:mm(palm),
-   peak:+peak.toFixed(2),ballPeak:+ballPeak.toFixed(2)};
+   fingerPeak:+fingerPeak.toFixed(2),peak:+peak.toFixed(2),ballPeak:+ballPeak.toFixed(2)};
 }"""
 
 
@@ -83,7 +87,7 @@ async def main():
                     assert r['h']==int(ang>0 if rear else ang<0),r
                     assert r['release']>0 and r['samples']>=hz*.18,r
                     if not (r['lo']>=-12 and r['hi']<=12 and r['palm']<=190 and
-                            r['peak']<=12 and r['ballPeak']<=12):
+                            r['peak']<=12 and r['ballPeak']<=12 and r['fingerPeak']<=14):
                         bad.append(r)
             finally:
                 await game.ev(SWAP,i)

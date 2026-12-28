@@ -40,12 +40,23 @@ SHOT = r"""([id,hz,left,live])=>{
    const A=a.act,deadline=p.sh.R;
    let airtime=0,release=-1,peak=0,hip=9,drive=0,drop=0,atRelease=0;
    let grip=0,finish=0,gap=0,free=0,pen=0,main=0,step=0,twist=0;
-   const before=[],after=[],last=new g.THREE.Quaternion();
+   // Compare final displayed poses, including the last contact solve.
+   let liftSpeed=0,guideSpeed=0,digit=0,wristRate=0,guideOpen=0,point=1;
+   const previous=new Float32Array(26);
+   const before=[],offHand=[],after=[],last=new g.THREE.Quaternion();
    const q=new g.THREE.Quaternion(),fore=q.clone(),axis=new g.THREE.Vector3();
    for(let i=0;i<hz*1.5;i++){
      p.A.palm(left?0:1,before);
+     p.A.palm(left?1:0,offHand);
      last.fromArray(D,wrist*4);
+     for(let h=0;h<2;h++)for(let k=0;k<13;k++)previous[13*h+k]=a.b.fp[h][k];
      g.tick(1,dt);
+     if(a.act===A && a.f>=A.ev.load){
+       for(let h=0;h<2;h++)for(let k=0;k<13;k++){
+         const delta=Math.abs(a.b.fp[h][k]-previous[13*h+k]);
+         digit=Math.max(digit,delta/dt);
+       }
+     }
      if(!P.every(Number.isFinite)||!D.every(Number.isFinite))throw Error('invalid pose');
      if(a.act===A && A.air)airtime+=dt;
      if(!p.released){
@@ -53,6 +64,14 @@ SHOT = r"""([id,hz,left,live])=>{
        if(a.f>=A.ev.load){
          // The ball can roll to the fingertips beyond the nominal
          // palm pad. Check the deformed surface separately.
+         // A one-frame switch from the side of the ball to underneath
+         // it can keep the pads touching while the wrist jumps across.
+         if(grip>0){
+           p.A.palm(left?0:1,after);
+           liftSpeed=Math.max(liftSpeed,Math.hypot(...before.map((v,j)=>after[j]-v))/dt);
+           p.A.palm(left?1:0,after);
+           guideSpeed=Math.max(guideSpeed,Math.hypot(...offHand.map((v,j)=>after[j]-v))/dt);
+         }
          grip++;
          const one=fingerDistance(left?0:1),two=fingerDistance(left?1:0);
          const d=Math.min(one.far,two.far);
@@ -73,6 +92,18 @@ SHOT = r"""([id,hz,left,live])=>{
        atRelease=P[guide*3+1]-P[16];
      }
      const elapsed=i*dt-release;
+     if(elapsed<.2){
+       wristRate=Math.max(wristRate,last.angleTo(q.fromArray(D,wrist*4))/dt);
+     }
+     if(elapsed>=.13 && elapsed<=.23){
+       // Index tip descends while the open guide hand stays upright.
+       const h=left?0:1;
+       const tip=(27+h*10)*4;
+       axis.set(left?1:-1,0,0).applyQuaternion(q.fromArray(D,tip));
+       point=Math.min(point,axis.y);
+       axis.set(left?-1:1,0,0).applyQuaternion(q.fromArray(D,guide*4));
+       if(axis.y>.2)guideOpen=Math.max(guideOpen,a.b.fp[h^1][12]);
+     }
      if(elapsed<.2)peak=Math.max(peak,Math.min(P[52],P[64])-c.toeY);
      if(elapsed>=.13 && elapsed<=.23){
        // Measure flexion in palm space so the mirrored pose is comparable.
@@ -83,7 +114,7 @@ SHOT = r"""([id,hz,left,live])=>{
      }
      if(elapsed>=.38){drop=atRelease-(P[guide*3+1]-P[16]);break;}
    }
-   return {id,hz,left,main,live,clip:A.name,peak,drive,drop,finish,deadline,release,airtime,grip,gap,free,pen,step,twist};
+   return {id,hz,left,main,liftSpeed,guideSpeed,digit,wristRate,guideOpen,point,live,clip:A.name,peak,drive,drop,finish,deadline,release,airtime,grip,gap,free,pen,step,twist};
  }finally{
    g.roster[0][2]=old;team[k]=p;p.team=t;p.sid=sid;p.lefty=hand;
  }
@@ -105,7 +136,7 @@ async def main():
                 for mirrored in (False,True):
                     rows.append(await game.ev(SHOT,[sid,hz,mirrored,False]))
         print(len(rows),'throws')
-        for key in ['peak','drive','drop','finish','airtime','gap','free','pen','main','step','twist']:
+        for key in ['peak','drive','drop','finish','airtime','gap','free','pen','main','step','twist','liftSpeed','guideSpeed','digit','wristRate','point','guideOpen']:
             print(key,round(min(r[key] for r in rows),4),round(max(r[key] for r in rows),4))
         for key in ['main','step','twist']:
             print(key,max(rows,key=lambda r:r[key]))
@@ -118,6 +149,9 @@ async def main():
             assert r['pen']<.004,r
             # A wrist snap or position reset at the ball handoff would
             # otherwise pass both the hold and the follow-through checks.
+            assert max(r['liftSpeed'],r['guideSpeed'])<12.5,r
+            assert r['digit']<13.1 and r['wristRate']<18,r
+            assert r['guideOpen']>.1 and r['point']<0,r
             assert r['step']<.10 and r['twist']<.90,r
         assert not game.err,game.err
 

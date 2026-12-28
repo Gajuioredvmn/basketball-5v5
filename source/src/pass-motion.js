@@ -84,7 +84,7 @@ export class PassStroke {
     const yaw=start+wrap(raw-start)*(.48+.52*smooth(.23,.80,u));
     const sn=Math.sin(yaw),cs=Math.cos(yaw);
     const reach=a.aA+a.aB;
-    const carry=this.hook?.025:this.shovel?-.49:this.high?.36:this.bounce?-.12:this.kind==='outlet'?.19:-.085;
+    const carry=this.hook?.025:this.shovel?-.49:this.kind==='passO'?.43:this.high?.36:this.bounce?-.12:this.kind==='outlet'?.19:-.085;
     const release=this.hook?.485:this.shovel?-.255:this.high?.39:this.bounce?-.32:
       this.wrap?-.19:this.kind==='outlet'?.21:-.035;
     const lift=this.hook?smooth(.19,.94,u):push;
@@ -150,7 +150,11 @@ export class PassStroke {
       // Use the displayed grip as the starting pose. Roll about the
       // extended fingers so both hands agree on the launch direction,
       // but their palms still turn out in opposite directions.
-      for(let i=0;i<4;i++)start[6+i]=D[j+i];
+      for(let i=0;i<4;i++){
+        start[6+i]=D[j+i];
+        // The wrist limiter must resume from the same seated grip.
+        if(a.palmHistory)a.palmHistory[4*h+i]=D[j+i];
+      }
       const x=sn+side*cs,z=cs-side*sn;
       qrot(temp,0,D,j,sign,0,0);
       qbetween(temp,3,temp[0],temp[1],temp[2],x,dy,z);
@@ -185,7 +189,10 @@ export class PassStroke {
       if(!start || a.reach[h])continue;
       const s=h?33:21,sign=h?-1:1;
       const d=lerp(reach*.96,reachEnd,finish);
-      const y=this.finishRise*a.k;
+      // The elbows extend toward the bounce point or over the
+      // defender. After that effort the arms settle under gravity.
+      const drop=this.bounce?.105:this.high?.086:this.hook?.034:.044;
+      const y=(this.finishRise-drop*smooth(.068,.172,t))*a.k;
       const len=Math.sqrt(Math.max(.04,d*d-y*y-style.side*style.side*a.k*a.k));
       // A two-hand chest pass turns the palms apart. An outside hook
       // finishes across the shoulder, the underhand shovel stays cupped.
@@ -234,25 +241,87 @@ export function finishPass(a,dt){
   f.follow?.(a);
 }
 
+// Let the guide peel off towards the ribs as the throwing elbow
+// rises. Keeping the hand in the chest frame lets a runner turn through
+// the pass without flinging the other arm behind the back.
+export function recoverGuide(a){
+  const f=a.passFinish;
+  const stroke=f || a.an.ov?.stroke || a.an.act?.stroke;
+  if(!stroke || !(stroke.hook || stroke.kind==='outlet') || a.reach[stroke.hand^1])return;
+  const w=f ? 1-smooth(.035,.20,f.age) : smooth(.55,.92,stroke.u);
+  if(w<=0)return;
+  const h=stroke.hand^1,s=h?-1:1,P=a.body.P;
+  const x=P[21]-P[33],z=P[23]-P[35],len=Math.hypot(x,z);
+  if(len<.1)return;
+  const cs=x/len,sn=-z/len;
+  const side=s*a.k*(.136+.068*(1-w)),depth=.27*a.k;
+  a.palmTo(h,(P[21]+P[33])*.5+cs*side+sn*depth,
+    (P[22]+P[34])*.5-(.08+.084*(1-w))*a.k,
+    (P[23]+P[35])*.5-sn*side+cs*depth,-s*cs,.12,s*sn,w,.7);
+}
+
 // Let the thumb release first, with the last pressure along the index and
 // middle fingertips. The two outside fingers fold earlier as the wrist rolls.
 export function passFingers(f,h,pose){
   const s=releaseStyle[f.finishKind||f.kind];
   if(!s || f.hand>=0 && f.hand!==h)return;
-  const t=f.age,open=smooth(0,.038,t)*(1-smooth(.105,.20,t));
+  const t=f.age,open=smooth(0,s.roll*.53,t)*(1-smooth(.112,.208,t));
   const flick=smooth(s.roll*.44,s.roll+.043,t);
   pose[0]=lerp(pose[0],.045,open);
   pose[1]=lerp(pose[1],-.29+.22*flick,open);
   pose[2]=lerp(pose[2],.06+.11*flick,open);
   pose[3]=lerp(pose[3],.09+.13*flick,open);
+  const tip=smooth(s.roll*.81,s.roll+.065,t);
   for(let i=0;i<4;i++){
     const delay=i<2?.019-i*.004:.008-(i-2)*.008;
     const fold=smooth(.018+delay,s.roll+delay,t)*s.curl;
-    const curl=.026+.019*i+fold*(i<2?.34+i*.14:.81+(i-2)*.24);
+    // The pads trail the releasing knuckles. Stay cupped under a
+    // shovel, curl over the top at the end of a high one-hand throw.
+    const curl=(f.shovel?.115:.034)+.019*i+fold*(f.bounce?.64:1)*(i<2?.34+i*.14:.81+(i-2)*.24);
     pose[4+i]=lerp(pose[4+i],curl,open);
-    pose[8+i]=lerp(pose[8+i],.035+curl*(.72+.40*flick),open);
+    pose[8+i]=lerp(pose[8+i],.06+curl*(.62+.47*flick)+tip*(f.hook?.21:f.high?.15:.072),open);
   }
-  pose[12]=lerp(pose[12],s.spread*(1-.47*flick),open);
+  pose[12]=lerp(pose[12],s.spread*(1-(f.bounce?.10:.47)*flick),open);
+}
+
+// Contact tests are solved a finger at a time. A missed surface
+// returns the end of the search (a fist), including on the release
+// frame. Keep the visible grip round and unload from the outside in.
+export function settleGrip(a,dt,fake){
+  const f=a.bl.on?null:a.passFinish;
+  const stroke=a.an.ov?.stroke || a.an.act?.stroke;
+  if(!fake && !f && !stroke && a.an.act?.rearHand==null)return;
+  const load=fake ? smooth(-12,-3,a.an.f-a.an.act.ev.top)*smooth(14,3,a.an.f-a.an.act.ev.top) : 0;
+  for(let h=0;h<2;h++){
+    if(a.reach[h] || a.hook?.[h])continue;
+    const p=a.body.fp[h],prev=a.gestureState[h].old;
+    if(!f && a.last[h][6]>.1){
+      const push=stroke?smooth(.72,1,stroke.u):0;
+      for(let i=0;i<4;i++){
+        const unload=push*(i<2?.012:.036*(i-1));
+        p[4+i]=Math.min(p[4+i],.75+.044*i)-unload;
+        p[8+i]=Math.min(p[8+i],.36+.043*i)-unload*.62;
+        if(load){
+          // The ball rises on the pads as in a real shot, but the
+          // guide stays on the side. Re-cup on the way back down.
+          const lead=h===(a.an.act.mir?0:1);
+          const amount=load*(lead?.49:.35);
+          p[4+i]=lerp(p[4+i],.36+.054*i,amount);
+          p[8+i]=lerp(p[8+i],.13+.04*i,amount);
+        }
+      }
+    }
+    // Also ease the support hand as it withdraws. Work from the
+    // displayed frame, so a short tap doesn't restart from a preset.
+    for(let j=0;j<13;j++){
+      const d=p[j]-prev[j],v=j<4?10:j===12?3.8:j<8?13:11;
+      const step=v*dt;
+      if(Math.abs(d)>step*.65){
+        const t=(Math.abs(d)/step-.65)/.35;
+        p[j]=prev[j]+Math.sign(d)*step*(1-.35/(1+t));
+      }
+    }
+  }
 }
 
 // Align the long axis of the hand separately from its palm normal. During
@@ -271,9 +340,19 @@ export function rollPassWrist(a,h){
   if(!w)return false;
   // Let the elbows start extending before the thumb turns down. Allow
   // extra time for the long arc from an overhead grip or a hook.
-  const phase=clamp(t/(f.high || f.hook?.108:.094));
+  const long=f.high || f.hook;
+  const duration=long?.108:f.bounce?.084:.096;
+  const phase=clamp(t/duration);
   const D=a.body.D,o=h?52:36;
-  qnlerp(temp,0,start,6,start,10,lerp(phase,smooth(0,1,phase),.44));
+  qnlerp(temp,0,start,6,start,10,lerp(phase,smooth(0,1,phase),long?.61:.48));
+  // The elbow finishes first. Let the palm follow over the fingertips
+  // after the launch line is established. Underhand passes stay palm up.
+  if(t>duration && !f.shovel){
+    const amount=(f.hook?.35:f.high?.30:f.bounce?.29:.14)*smooth(duration,.158,t);
+    const sign=h?-1:1;
+    qbetween(temp,4,sign,0,0,sign,-amount,0);
+    qmul(temp,0,temp,0,temp,4);
+  }
   qnlerp(D,o,D,o,temp,0,w);
   return true;
 }

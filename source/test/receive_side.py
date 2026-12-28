@@ -75,6 +75,9 @@ async def main():
             assert r['before']>=-20,r
             assert min(r['pad'])>=-20 and max(r['pad'])<=12,r
             assert r['handPeak']<=12 and r['peak']<=15,r
+            # Translation alone misses the unloaded wrist spinning in
+            # place after the elbow correction on a running trap.
+            assert r['fingerPeak']<=22 and r['rollPeak']<=24,r
 
 
 if __name__=='__main__':

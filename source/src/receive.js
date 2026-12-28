@@ -313,7 +313,7 @@ function intercept(pass,actor,ball,dt){
   }
   if(dt>0 && actor.seatPass && !actor.an.air && !actor.an.act && actor.body.c.build?.parts){
     actor.seatPass(ball,dt);
-    if(isSidePass(pass) && actor.handContact(hand,palm,null,ball)<BALL_R-.012){
+    if((isSidePass(pass) || pass.bounced) && actor.cradlePass && actor.handContact(hand,palm,null,ball)<BALL_R-.012){
       actor.cradlePass(hand,ball,dt,x,y,z);
       // The bend can expose a different finger. Use a small fraction
       // of the step for that residual, without moving the ball again.
