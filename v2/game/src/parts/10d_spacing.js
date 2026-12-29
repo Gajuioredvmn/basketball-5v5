@@ -3,6 +3,7 @@ function canCut(p) {
   const h = ball.holder, t = p.team, sc = S.screen[t], off = S.off && S.off[t];
   if (!h || h.team !== t || !S.fc || distB(h) < 4.6 || sc || off || S.trans || p.action || p.oop || bookOn(t)) return false;
   if(drivePressure(h)>.35)return false;
+  if(!leaveOutlet(h,p))return false;
   return !teams[t].some(q => q !== p && q !== h && (q.cutting > 0 || q.oop || distB(q) < 2.6));
 }
 
@@ -68,6 +69,9 @@ function spreadSpot(p, base) {
   // 持球的人被貼住、或已經收球不能再運：隊友要主動跑到「球傳得到、身邊沒人」的地方接應，不是照隊形站著等。
   // 長人留在籃下搶籃板，除非他已經收球、真的沒有人可以傳
   const need = globalThis.NORELIEF ? 0 : ballNeed(h) * (p.role >= 3 && p.three < .95 && !(h.usedDrib && !h.drib) ? .25 : 1), D5 = opp(p), hr = need ? lerp(3.7, 3.1, need) : 3.7;
+  // 玩家拿球時：外圍的人站在他傳得到的地方。防他的人就擋在面前，站在那個人身後等於不存在；往旁邊挪一步，傳球的路就通了
+  const valve = valveOf(h) === p, own = guardOf(p);
+  const vis = isUser(h) && !h.post ? (globalThis.VIS ?? 1) * (p.role >= 3 && p.three < .95 && !valve ? .35 : 1) * (1 - .5*drive) * (valve ? 1.8 : 1) : 0, hx = dx + clamp(h.vel.x*.35, -1.6, 1.6), hz = dz + clamp(h.vel.z*.35, -1.6, 1.6);
   const trySpot = (x, z) => {
     if (Math.abs(z) > HZ - .42 || Math.abs(x) > HX - .55 || x * S.attack[t] < .8) return;
     let cost = .36 * hyp(x-base.x, z-base.z) + .09 * hyp(x-p.pos.x, z-p.pos.z);
@@ -98,13 +102,16 @@ function spreadSpot(p, base) {
       for (const q of D5) { const qx = q.pos.x+q.vel.x*.2-dx, qz = q.pos.z+q.vel.z*.2-dz, k = (qx*ex+qz*ez)/el; room = Math.min(room, hyp(qx-ex, qz-ez)); if (k > .6 && k < el-.4) block = Math.max(block, 1-smooth(.45, 1.0, Math.abs(qx*ez-qz*ex)/el)); }
       cost += need * (1.3 * Math.max(0, 2.3-room) + 1.9 * block + .12 * Math.max(0, el-7.5));
     }
+    if (vis && cost < best) cost += vis * (6 * spotOdds(h, x, z, own, p.scale) + .15 * Math.max(0, hyp(x-hx, z-hz)-7.5));
     if (cost < best) { best = cost; X = x; Z = z; }
   };
   trySpot(base.x, base.z);
   for (const [u,v] of SUPPORT) trySpot(bx - S.attack[t]*u, v);
-  if (need > .3) for (const a of [-2.1, -1.4, -.7, .7, 1.4, 2.1]) trySpot(dx - Math.cos(a)*S.attack[t]*-4.2, dz + Math.sin(a)*4.2);   // 他身邊四公尺的一圈：過來接應
-  return p.space = { x: X, z: Z, h, driving: drive>.35, until: now + .28 + .02*p.idx, run: base.run };
+  if (vis > .5) for (const [u,v] of ARC) trySpot(bx - S.attack[t]*u, v);
+  if (need > .3 || valve) for (const a of [-2.1, -1.4, -.7, .7, 1.4, 2.1]) trySpot(dx - Math.cos(a)*S.attack[t]*-4.2, dz + Math.sin(a)*4.2);   // 他身邊四公尺的一圈：過來接應
+  return p.space = { x: X, z: Z, h, driving: drive>.35, until: now + .28 + .02*p.idx, run: base.run || valve, snug: vis > .3 && !outletOf(h, p) };   // snug：只差半步也要走，不然人站在防守者正後面就不動了
 }
+const ARC = (() => { const L = []; for (let a = -78; a <= 78; a += 13) { const r = a*Math.PI/180; if (Math.abs(Math.sin(r)*7.75) < 7.1) L.push([Math.cos(r)*7.75, Math.sin(r)*7.75]); } return L; })();   // 三分線外一圈
 const SUPPORT = [[8,0],[7.2,3.2],[7.2,-3.2],[5.1,5.9],[5.1,-5.9],[1.2,7.05],[1.2,-7.05],[2.1,3.6],[2.1,-3.6],[4.8,2.9],[4.8,-2.9]];
 
 // 同時看切入方向、邊線和下一步的防守位置。橫移過頭就反切，封死兩側時拉開再投。

@@ -179,9 +179,10 @@ function doPass(p,to,speed=12.5,called=false){
   const lane=readLane(p,to,opp(p)),side=Math.sign(lane.turn)||1;
   const want=called || p.wantLob && lobOK(p,to);
   const live=S.phase==='live';
-  const kind=want?'oop':passStyle(lane,p.post,handOff(p,to),live?p:null);
+  let kind=want?'oop':passStyle(lane,p.post,handOff(p,to),live?p:null);if(live && !want && !p.post && !globalThis.OLDCUT)kind=saferPass(p,to,kind);
   if(globalThis.CAL && live)calPass(p,to);
   p.passTo=to;p.passSpd=speed;p.passKind=kind;p.wantLob=false;
+  p.laneCut=live && !want && !globalThis.OLDCUT ? spotPass(p,to,kind) : null;   // 傳球的起手動作：站在路線旁的人看得出來，先往球路移
   if(want && live)p.lobPl=lobPlan(to);
   p.lobCv=want && live ? lobPick(to,p.lobPl.o.T,Math.max(.82,Math.min(LOBMAX,p.lobPl.need))+.25) : null;   // 傳高球的起手動作看得出來：守方在球離手之前就開始往接球點跑
   if(p.drib)pickUp(p);
@@ -268,7 +269,7 @@ function throwPass(p) {
     v.set((tgt.x-from.x)*flight.horizontal,flight.vy,(tgt.z-from.z)*flight.horizontal);
   }
   releaseBall(p,'pass');ball.pos.copy(from);ball.vel.copy(v);
-  ball.pass={from:p,to,t:0,T,tried:new Set(),kind,bounce,tgt:tgt.clone(),prep:p.actT};
+  ball.pass={from:p,to,t:0,T,tried:new Set(),kind,bounce,tgt:tgt.clone(),prep:p.actT};if(!globalThis.OLDCUT)planCut(ball.pass);
   sfx.pass(from,v,camera);
   if (S.phase === 'live' && S.fc && isUser(p)) p.gg = S.gameT;   // 玩家傳完球，操作權會跳到接球的人身上；留下來的這個人接著要做什麼，看 10i_mates.js
   if (S.phase === 'live' && S.fc && !isUser(p)) { if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3 &&
