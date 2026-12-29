@@ -8,7 +8,7 @@ SRC = '/home/claude/ext/tts/out'; OUT = '/home/claude/work/game/assets/'; SR = 2
 SIDE = set(K) | {'wow', 'tie', 'close', 'back', 'fill', 'swing', 'lead', 'run', 'ten', 'hot'}   # 接話、比數變化
 LV = {'c': -20.0, 't': -18.8, 'm': -18.0, 'x': -15.5}
 CTX = {k: c for k, c, _ in TALK}
-CLUB_TALK = {'preh': 2, 'prej': 3}   # 只有某一隊在場才會講的對話：開頭 → 第幾隊
+CLUB_TALK = {'preh': 2, 'prej': 3, 'pren': 4, 'prey': 5}   # 只有某一隊在場才會講的對話：開頭 → 第幾隊
 def club(k):   # 這一句屬於第幾隊：0、1（台北、高雄）和共用的跟主要語音包放一起；2 以後每隊自己一包，那一隊上場才下載
     import re; b = k.split('.')[0]
     if k[0] == 'T' and k[1] not in 'byk':

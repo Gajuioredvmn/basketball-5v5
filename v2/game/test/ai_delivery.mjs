@@ -10,6 +10,7 @@ const source=readFileSync(new URL('../src/parts/10_ai.js',import.meta.url),'utf8
 const teams=[[],[]],S={phase:'live',fc:true,clock:40,shotClock:15,gameT:4};
 const opp=p=>teams[1-p.team],basketX=t=>t?-12.725:12.725;
 const ai=runInNewContext(source+'\n;({laneClear,canFeed,shootOrShare})',{
+  clubAI:()=>({}),
   V3:()=>null,S,teams,opp,basketX,hyp:Math.hypot,indirectPass,
   clamp:(x,l,h)=>Math.max(l,Math.min(x,h)),isUser:p=>p.user,
   nearestOpp:p=>[opp(p)[0],1.65],isThreeSpot:()=>false,distB:()=>7,

@@ -43,7 +43,29 @@ const people=[
   [319,'老江湖','gCalm',.31,.91,.82],
   [327,'熱血戰士','gFistB',.93,.61,.87],
   [335,'愛碎念','tTell',.55,.48,.66],
-  [352,'兇臉愛撒嬌','aBig',.84,.37,.89]
+  [352,'兇臉愛撒嬌','aBig',.84,.37,.89],
+  // 台南
+  [412,'貼心助手','gThumb',.26,.87,.96],
+  [477,'天生主角','gThree2',.83,.79,.47],
+  [433,'捧場王','aClap1',.67,.57,.89],
+  [440,'慢條斯理','hFront',.13,.93,.70],
+  [499,'沉默保鑣','hCross',.16,.98,.53],
+  [403,'鬼靈精','gSmall',.64,.41,.63],
+  [428,'書呆子','gSpot',.30,.72,.69],
+  [421,'不服輸','gPump',.91,.39,.64],
+  [441,'硬漢','gNo',.57,.88,.55],
+  [466,'老闆','dUp',.48,.83,.93],
+  // 花蓮
+  [505,'陽光隊長','wBig',.63,.85,.97],
+  [511,'愛睏的天才','hHip1',.12,.70,.59],
+  [525,'鷹眼專注','dThere',.59,.87,.48],
+  [544,'熱心肚腸','wHi',.50,.76,.99],
+  [588,'害羞巨人','hHem',.18,.46,.85],
+  [507,'停不下來','dGo',.86,.28,.67],
+  [520,'樂天派','gBye',.54,.64,.91],
+  [529,'老船長','tHigh',.35,.92,.80],
+  [536,'暖心大男孩','wChest',.47,.67,.98],
+  [554,'鐵血老將','gRaise',.77,.81,.65]
 ];
 export const profiles=people.map(([id,nature,favorite,fire,poise,empathy],actor)=>
   ({id,nature,favorite,fire,poise,empathy,actor,style:actor}));
@@ -95,7 +117,9 @@ const cardsByActor=profiles.map(()=>new Array(contexts.length*10));
 // 第二十一位以後每十位（一隊）換一組神情：得分、緊張、平靜各十種，跟別隊的組合不會重複。
 // 挑的時候避開那一類動作本來就會用到的神情，否則會出現兩拍一樣的臉
 const EXTRA=['evil tongueBite kiss halfL lick stare yell cry browUp sideR|gasp quiver cry exhale gulp dizzy stare seal blink2 meh|yawn seal chew doze content smirk smile giggle sigh quiver',
-  'tongue call aim2 focus calm gasp bite gulp ooh hush|scream pant blow puff bite squint evil cold browUp chew|proud awe tongue strain wink moved worry grin smug dizzy'].map(t=>t.split('|').map(s=>s.split(' ')));
+  'tongue call aim2 focus calm gasp bite gulp ooh hush|scream pant blow puff bite squint evil cold browUp chew|proud awe tongue strain wink moved worry grin smug dizzy',
+  'aim grit strain pant blow puff press shy humble hmm|calm focus tongue think bored tired lick smirk cool laugh|fierce joy laugh shock doubt pout beam evil tsk tease',
+  'exhale blink2 oops sigh squint mutter chew yawn huh sideEye|soft humble hush chinUp yawn sniff inhale heaven relief nod|surprise wow regret kiss sneer grimace winkL eyeRoll whistle heaven'].map(t=>t.split('|').map(s=>s.split(' ')));
 const contextIndex=new Map(contexts.map((c,i)=>[c.key,i]));
 function cardFor(p,i,j){
   const list=cardsByActor[p.actor],slot=10*i+j;

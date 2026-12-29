@@ -22,9 +22,21 @@ function castRoles(t, h) {
   const L = teams[t].filter(p => p !== h && !downed(p)); if (L.length < 4) return null; const bigs = L.slice().sort((a, b) => b.role - a.role), B = bigs[0], F = bigs[1], rest = L.filter(p => p !== B && p !== F).sort((a, b) => b.three - a.three); return { 1: h, S: rest[0], W: rest[1], B, F };
 }
 function pickPlay(t, h) {
-  if (S.bookAsk) return BOOK[S.bookAsk] ? S.bookAsk : null; const df = S.defense[1 - t] === 'zone' ? 'zone' : 'man', fam = S.play[t]; let sum = 0; const L = [];
-  for (const id in BOOK) { const P = BOOK[id]; if (!P.vs.includes(df)) continue; let w = (tuned(id).w[df] ?? 1) * (S.co && S.co.play[t][id] || 1); if (S.lastBook && S.lastBook[t] === id) w *= 0.35; if (fam === 'post' && ['cross', 'iso'].includes(id) || fam === 'pnr' && ['horns', 'side', 'spain'].includes(id) || fam === 'three' && ['floppy', 'stagger', 'swing', 'over'].includes(id)) w *= 2.2; if (id === 'iso' && Math.max(h.handle, h.slash ? 1.15 : 0) < 1.08) w *= 0.3; if (w > 0) { L.push([id, w]); sum += w; } }
+  if (S.bookAsk) return BOOK[S.bookAsk] ? S.bookAsk : null; const df = S.defense[1 - t] === 'zone' ? 'zone' : 'man', fam = S.play[t], ace = starOf(t); let sum = 0; const L = [];
+  for (const id in BOOK) { const P = BOOK[id]; if (!P.vs.includes(df)) continue; let w = (tuned(id).w[df] ?? 1) * (S.co && S.co.play[t][id] || 1); if (S.lastBook && S.lastBook[t] === id) w *= 0.35; if (fam === 'post' && ['cross', 'iso'].includes(id) || fam === 'pnr' && ['horns', 'side', 'spain'].includes(id) || fam === 'three' && ['floppy', 'stagger', 'swing', 'over'].includes(id)) w *= 2.2; if (id === 'iso' && Math.max(h.handle, h.slash ? 1.15 : 0) < 1.08) w *= 0.3; if (ace) w *= ace === h ? id === 'iso' ? 5 : ['horns', 'side', 'spain'].includes(id) ? 2.5 : 0.35 : ['floppy', 'stagger', 'over'].includes(id) ? 3 : 0.6; if (clubAI(t).big && ['cross', 'flex', 'high'].includes(id)) w *= 2.6; if (w > 0) { L.push([id, w]); sum += w; } }
   let r = Math.random() * sum; for (const [id, w] of L) if ((r -= w) <= 0) return id; return null;
+}
+// 有王牌的球隊：進了前場先把球交到他手上，一次進攻最多交兩次
+function feedStar(t, h) {
+  const q = starOf(t), F = S.star && S.star[t]; if (!q || q === h || !F || F.n > 1 || isUser(h) || S.bookAsk || h.A.bl.fly || h.holdT < 0.25 || q.action || airborne(q) || lateGame(t).eff < 6) return false;
+  if (F.go == null) F.go = Math.random() < (F.n ? 0.5 : 0.92); if (!F.go) return false;   // 每次先決定這一波要不要找他
+  const g = hyp(q.pos.x - h.pos.x, q.pos.z - h.pos.z); if (g < 1.8 || g > 10 || distB(q) > 10.5 || nearestOpp(q)[1] < 0.75 || !laneClear(h, q)) return false; F.n++; F.go = null; doPass(h, q); return true;
+}
+// 愛打低位的球隊（ai.big，而且這一波要打低位）：長人在籃下附近要到位置就先餵進去，一次進攻一次
+function feedPost(t, h) {
+  if (!clubAI(t).big || S.play[t] !== 'post' || !S.star || S.star[t].n > 0 || isUser(h) || S.bookAsk || h.A.bl.fly || h.holdT < 0.25 || lateGame(t).eff < 7) return false;
+  let best = null, bv = -9; for (const q of teams[t]) { if (q === h || q.role < 3 || airborne(q) || q.action || distB(q) > 5.2 || !canFeed(h, q) || nearestOpp(q)[1] < 0.45) continue; const v = q.postA + 0.25 * Math.min(2, nearestOpp(q)[1]) - 0.08 * distB(q); if (v > bv) { bv = v; best = q; } }
+  if (!best) return false; S.star[t].n = 9; best.postUp = S.gameT; doPass(h, best); return true;
 }
 function endBook(t, cd = 1.6) { const K = S.book && S.book[t]; if (!K) return; for (const p of K.slot.keys()) p.screening = false; S.book[t] = null; BK[t] = cd; (S.lastBook || (S.lastBook = []))[t] = K.id; }
 const useBook = t => globalThis.NOBOOK !== t && globalThis.NOBOOK !== 2;
@@ -37,9 +49,9 @@ function enterStep(K, i) {
 }
 function updateBook(dt) {
   coachTick();
-  if (!S.book) { S.book = [null, null]; S.cover = [null, null]; }
+  if (!S.star) S.star = [{ n: 0 }, { n: 0 }]; if (!S.book) { S.book = [null, null]; S.cover = [null, null]; }
   for (let t = 0; t < 2; t++) {
-    BK[t] -= dt; const h = ball.holder, K = S.book[t], live = S.phase === 'live' && S.poss === t && S.fc;
+    if (S.poss !== t || !S.fc) { S.star[t].n = 0; S.star[t].go = null; } BK[t] -= dt; const h = ball.holder, K = S.book[t], live = S.phase === 'live' && S.poss === t && S.fc;
     if (!K) {
       if (!live || !h || h.team !== t || globalThis.NOBOOK === t || globalThis.NOBOOK === 2 || BK[t] > 0 && !S.bookAsk || h.role > 2 || h.post || h.action || h.holdT < 0.25 || distB(h) < 6 || (lateGame(t).eff < (S.bookAsk ? 9 : 11) && !(S.clock < 8.4 && S.shotClock > 6)) || lastShot(t) && !isUser(h) || S.trans && S.trans.team === t && S.trans.t > 1.5 || S.screen[t] || S.mode === 'practice' || S.mode === 'tutorial') continue;
       if (isUser(h) && h.holdT < 0.9) continue; const who = castRoles(t, h), id = who && pickPlay(t, h); if (!id) { BK[t] = 1; continue; }
@@ -101,16 +113,29 @@ function calRelease(p, cd, prob, three, kind) {
 function calTurn(p, how) { const D = S.calD, M = S.calP; if (D && D.p.team !== p.team) { const { p: q, t0, ...r } = D; if (how !== 'rebound') globalThis.CAL.push({ ...r, dt: S.gameT - t0, self: 0, kind: 'to', out: 0 }); S.calD = null; } if (M && M.to.team !== p.team) { const { to, t0, ...r } = M; if (how === 'steal' || how === 'loose') globalThis.CAL.push({ ...r, k: 'x' }); S.calP = null; } else if (M && M.to === p) globalThis.CAL.push({ k: 'o', risk: M.risk }); }
 // 看一輪，回傳最值得的選擇
 function bestChoice(p, d, cd, three, who) {
-  const G_ = lateGame(p.team), pt = three ? 3 * G_.w3 : 2 * G_.w2, out = { k: null, v: 0, q: null };
-  if (d < 8.8 && p.holdT > 0.16) { const near = d < 2.3, rd = near ? null : midrangeRead(p, ...nearestOpp(p), d, basketX(p.team)), v = shotProb(p, d, near ? contest(p)[1] : roomAtRelease(p), three, near ? 'layup' : 'jump') * (near ? 2 * G_.w2 : pt) + (rd === 'fade' ? (cd < 1.4 ? 0.12 : -0.06) : 0); if (v > out.v) { out.v = v; out.k = 'shoot'; } }
-  for (const q of who) { if (!q || q === p || airborne(q) || q.action || (q.pos.x + q.vel.x * 0.45) * S.attack[q.team] < 0.5) continue; const direct = laneClear(p, q); if (!direct && !canFeed(p, q)) continue; const v = (direct ? passWorth(p, q) : mateChance(p, q) - 0.16) * (isThreeSpot(q.pos.x, q.pos.z, q.team) ? G_.w3 : G_.w2); if (v > out.v + 0.02) { out.v = v; out.k = 'pass'; out.q = q; } }
+  const G_ = lateGame(p.team), pt = three ? 3 * G_.w3 : 2 * G_.w2, out = { k: null, v: 0, q: null }, star = starOf(p.team), big = clubAI(p.team).big, share = clubAI(p.team).pass || 0;
+  if (d < 8.8 && p.holdT > 0.16) { const near = d < 2.3, rd = near ? null : midrangeRead(p, ...nearestOpp(p), d, basketX(p.team)), v = shotProb(p, d, near ? contest(p)[1] : roomAtRelease(p), three, near ? 'layup' : 'jump') * (near ? 2 * G_.w2 : pt) + (rd === 'fade' ? (cd < 1.4 ? 0.12 : -0.06) + (p.bag.fade - 1) * 0.07 : rd === 'pull' ? (p.bag.pull - 1) * 0.07 : 0) + (p === star ? 0.24 : 0); if (v > out.v) { out.v = v; out.k = 'shoot'; } }
+  for (const q of who) { if (!q || q === p || airborne(q) || q.action || (q.pos.x + q.vel.x * 0.45) * S.attack[q.team] < 0.5) continue; const direct = laneClear(p, q); if (!direct && !canFeed(p, q)) continue; const v = (direct ? passWorth(p, q) + share : mateChance(p, q) - 0.16) * (isThreeSpot(q.pos.x, q.pos.z, q.team) ? G_.w3 : G_.w2) + (q === star ? 0.17 : 0) + (big && q.role >= 3 && distB(q) < 4.6 ? 0.12 : 0); if (v > out.v + 0.02) { out.v = v; out.k = 'pass'; out.q = q; } }
   return out;
 }
 // 沒在跑戰術時也用同一套算法：每個選擇值幾分，跟「再等一下」比。時間越少，標準越低
 const BAR = [[0, 0.5], [2.5, 0.72], [5, 0.95], [9, 1.08], [14, 1.18], [24, 1.24]];
 function barAt(c) { let k = 0; while (k < BAR.length - 2 && c > BAR[k + 1][0]) k++; return lerp(BAR[k][1], BAR[k + 1][1], clamp((c - BAR[k][0]) / (BAR[k + 1][0] - BAR[k][0]), 0, 1)); }
+// 傳導型的球隊：陣地戰還沒傳到三次以前，普通的機會先不投（籃下和快攻不算）
+const moreMove = (p, d) => clubAI(p.team).pass && d > 3 && S.shotClock > 9 && !(S.trans && S.trans.team === p.team) ? 0.10 * Math.max(0, 3 - (S.passN || 0)) : 0;
+// 傳導型的球隊（ai.pass）：球不黏手。接到球沒有馬上能投、能切的機會，就傳給下一個有空間的人；不馬上傳回去給剛剛傳給我的人。一次進攻最多這樣傳六次
+function swingTo(p, d, cd, three) {
+  const W = S.swing || (S.swing = { n: 0 }); if (W.t !== p.team || S.shotClock > W.c + 0.5) W.n = 0; W.t = p.team; W.c = S.shotClock;
+  if (p.holdT < 0.2 || p.holdT > 3 || W.n > 5 || p.A.bl.fly || S.shotClock < 7 || S.bookAsk || d < 4 || S.trans && S.trans.team === p.team && S.trans.t > 1.5) return null;
+  if ((S.passN || 0) > 2 && cd > 1.7 && d < 8.3 && shotProb(p, d, cd, three, 'jump') * (three ? 3 : 2) > 1.1 || rimOpen(p)) return null;
+  let best = null, bv = 0.3; for (const q of teams[p.team]) {
+    if (q === p || q === p.gotFrom && p.holdT < 1.2 || airborne(q) || q.action || !inFront(q.team, q.pos.x) || !canFeed(p, q)) continue; const g = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z); if (g < 2.6 || g > 9.5) continue;
+    const v = passWorth(p, q) + 0.08 * Math.min(2.5, nearestOpp(q)[1]) + (isThreeSpot(q.pos.x, q.pos.z, q.team) ? 0.1 : 0); if (v > bv) { bv = v; best = q; }
+  }
+  if (best) W.n++; return best;
+}
 function freeRead(p, d, cd, three) {
-  if (p.triT > 0 && p.holdT < 0.3 || d > 9.2 && p.holdT < 0.3) return null; const G_ = lateGame(p.team), c = Math.min(G_.eff, S.trans && S.trans.team === p.team ? 12 : 24), bar = barAt(c) + (d < 3 ? 0 : G_.burn) + (globalThis.BAR_ || 0) - (p.openT > 0 ? 0.1 : 0), B = bestChoice(p, d, cd, three, teams[p.team]);
+  if (p.triT > 0 && p.holdT < 0.3 || d > 9.2 && p.holdT < 0.3) return null; const G_ = lateGame(p.team), c = Math.min(G_.eff, S.trans && S.trans.team === p.team ? 12 : 24), bar = barAt(c) + (d < 3 ? 0 : G_.burn) + moreMove(p, d) + (globalThis.BAR_ || 0) - (p.openT > 0 ? 0.1 : 0), B = bestChoice(p, d, cd, three, teams[p.team]);
   if (B.v < bar || p.A.bl.fly) return null; if (B.k === 'shoot') { startShot(p); return p.drive; } if (B.k === 'pass' && S.gameT - (p.pasT || -9) > 0.5) { p.pasT = S.gameT; doPass(p, B.q); return p.drive; } return null;
 }
 // 電腦持球時照戰術做決定。回傳 null＝這一刻照平常的判斷
@@ -119,13 +144,13 @@ function bookHandler(p, d, cd, three) {
   const wait_ = K.i === 0 || st.pnr && sc && sc.stage === 'set', used = st.pnr && sc && (sc.used || sc.stage !== 'set');   // wait_：還在就位、或等隊友來擋
   const mates = (st.read && setT > 0.2 ? st.read.map(x => K.who[x]) : []); if (used && sc.screener && (sc.stage === 'roll' || sc.stage === 'pop')) mates.push(sc.screener);
   if (setT > 0.2 && !wait_) for (const q of teams[p.team]) if (q !== p && !mates.includes(q)) mates.push(q);   // 戰術指定以外的人突然空了也看得到
-  const bar = K.thr + (wait_ ? 0.22 : 0) - (st.last ? 0.08 : 0) - smooth(12, 5, lateGame(p.team).eff) * 0.22 + lateGame(p.team).burn, B = bestChoice(p, d, cd, three, mates);
+  const bar = K.thr + moreMove(p, d) + (wait_ ? 0.22 : 0) - (st.last ? 0.08 : 0) - smooth(12, 5, lateGame(p.team).eff) * 0.22 + lateGame(p.team).burn, B = bestChoice(p, d, cd, three, mates);
   p.decT = used || st.drive ? 0.1 : p.decT;
   if (B.k === 'pass' && B.v > bar && !p.A.bl.fly) { doPass(p, B.q); return p.drive; }
   if (B.k === 'shoot' && B.v > bar) { startShot(p); return p.drive; }
   if (st.pass) { const q = K.who[st.pass], g = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z), w = place(K, K.at[st.pass]); if (st.hand ? g < 1.5 : (nearTo(q, w, 1.4) || setT > 0.8) && laneClear(p, q) && !q.action) { doPass(p, q, st.hand ? 6 : 12.5); return p.drive; } if (st.hand) { p.drive = { x: p.pos.x, z: p.pos.z, spd: 0.2 }; return p.drive; } }
   if (st.post) { if (!p.post) enterPost(p); return null; }
-  const dv = driveWorth(p, d), F = p.drvF || {}, free_ = used || st.drive || st.iso || st.last || K.i === K.P.steps.length - 1, hot = d > 2.2 && dv > Math.max(bar - 0.1, B.v) && (free_ || F.front < 0.2 && F.a < 0.55 && cd > 0.9);   // 戰術還在跑的時候，只有前面真的空了才自己切
+  const dv = driveWorth(p, d) + (starOf(p.team) === p ? 0.12 : 0), F = p.drvF || {}, free_ = used || st.drive || st.iso || st.last || K.i === K.P.steps.length - 1, hot = d > 2.2 && dv > Math.max(bar - 0.1, B.v) && (free_ || F.front < 0.2 && F.a < 0.55 && cd > 0.9);   // 戰術還在跑的時候，只有前面真的空了才自己切
  
   if (st.pnr && wait_) { p.drive = { x: p.pos.x + Math.sin(S.gameT * 2.1 + p.num) * 0.22, z: p.pos.z + Math.sin(S.gameT * 1.6 + p.num) * 0.45, spd: 0.32 }; return p.drive; }
   if (st.pnr && sc && sc.stage === 'hold' && !sc.used) return null;   // 貼著掩護切過去（原本的判斷）

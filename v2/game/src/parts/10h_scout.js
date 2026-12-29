@@ -36,6 +36,10 @@ function scoutTick() {
 // ================= 最後兩分鐘 =================
 // 落後：算還差幾球、剩多少時間，決定要多快出手、要不要找三分；守的時候時間不夠就故意犯規停錶。領先：把進攻時間磨掉。每一節最後：來得及打兩波就早一點出手。
 // 球隊的打法（roster.js 的 ai）：tempo 小＝早一點出手、三分看得比較重、空手切入比較勤；沒寫的隊伍就是一般打法
+// 王牌單打的球隊（ai.star＝那位球員的 uid）：他在場上的話回傳他
+const starOf = t => { const u = clubAI(t).star; return u && teams[t].find(p => p.uid === u && !downed(p)) || null; };
+// 球隊的防守性格：line＝守外線和持球人的力道、paint＝守籃下的力道（0 普通、1 銅牆鐵壁、負的＝弱點）
+const lineD = t => clubAI(t).line || 0, paintD = t => clubAI(t).paint || 0;
 const clubAI = t => globalThis.NOCLUB === t || globalThis.NOCLUB === 2 ? {} : CLUBS[S.clubs[t]].ai || {};
 const lateWin = () => Math.min(120, S.qlen * 0.4);
 function lateGame(t) {
@@ -65,5 +69,5 @@ const guardLine = t => fresh3(t) && S.quarter >= 4 && S.clock < 10 && S.score[t]
 // 運球穿過人群：從旁邊經過的防守者伸手撥球（不是防他的那個人），一次切入最多撥一次
 function digSteal(p, dt) {
   const h = ball.holder; if (!h || h.team === p.team || S.phase !== 'live' || !fresh3(p.team) || !h.drib || !S.fc || h.action || airborne(h) || guardOf(h) === p || !canAct(p) || p.stealCD > 0 || S.gameT - (h.digAt || -9) < 1.4 || speedOf(h) < 2.6) return; const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz); if (d > 1.12 || d < 0.3) return;
-  if (hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) > d + 0.12) return; h.digAt = S.gameT; if (Math.random() < 0.34 * p.def * D().steal) doSteal(p);   // 球在靠他這一側才撥得到
+  if (hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) > d + 0.12) return; h.digAt = S.gameT; if (Math.random() < 0.34 * (1 + 0.5 * lineD(p.team)) * p.def * D().steal) doSteal(p);   // 球在靠他這一側才撥得到
 }

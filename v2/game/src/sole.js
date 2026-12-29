@@ -61,6 +61,7 @@ function row(P,D,b,i){
 // pelvis lift for any remaining heel or outside-edge contact. The ankle,
 // toe pivot and planted XZ coordinates stay fixed.
 export function seatShoe(body,h,foot,lift,dt){
+  if(globalThis.LITE)return 0;
   const {P,D,c}=body,f=h?B.RFoot:B.LFoot,i=3*f;
   const height=(P[i+4]-c.toeY+lift)/body.c.H;
   if(!c.build?.parts || !c.geo0 || (height>.11 && P[i+1]-c.ankleY+lift>.14))return lift;

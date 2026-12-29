@@ -41,7 +41,7 @@ function rig(model,yaw,side=0,flex=.7){
 }
 let settled=0,runs=0,lo=1,hi=0,offset=0;
 for(const [team,squad] of ROSTER.entries())for(const [name,,,id] of squad){
-  const data=readFileSync(new URL('../../assets/'+('hj'.includes(name[0])?'pro_':'')+name+'.bin',import.meta.url));
+  const data=readFileSync(new URL('../../assets/'+('hjny'.includes(name[0])?'pro_':'')+name+'.bin',import.meta.url));
   const model=JSON.parse(data.subarray(24,24+data.readUInt32LE(20)));
   const clip=db.by['j'+(id+100*team)];
   const yaw=id*.83;
@@ -130,7 +130,7 @@ globalThis.window={};
 const sets=buildSets(db);
 let count=0,raised=0,total=0,max=0;
 for(const [team,squad] of ROSTER.entries())for(const [name,,,id] of squad){
-  const data=readFileSync(new URL('../../assets/'+('hj'.includes(name[0])?'pro_':'')+name+'.bin',import.meta.url));
+  const data=readFileSync(new URL('../../assets/'+('hjny'.includes(name[0])?'pro_':'')+name+'.bin',import.meta.url));
   const model=JSON.parse(data.subarray(24,24+data.readUInt32LE(20)));
   const off=new Float32Array(model.off.flat()),jp=new Float32Array(model.jp.flat());
   const c={name,build:{parts:true},ankleY:jp[3*B.LFoot+1],toeY:jp[3*B.LToe+1],

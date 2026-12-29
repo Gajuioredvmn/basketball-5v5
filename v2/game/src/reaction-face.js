@@ -43,7 +43,27 @@ const anticipation=[
   {bi:.12,sm:.08,sq:.23,co:-.10},
   {fu:.22,wd:.26,bo:-.12},
   {ur:.27,gx:.22,co:-.12},
-  {pf:.18,cr:.20,ur:.14,jw:-.05}
+  {pf:.18,cr:.20,ur:.14,jw:-.05},
+  {bi:.27,sm:.14,ck:.09},   // 412 leans in with raised inner brows
+  {lid:.19,as:.15,cr:.17},
+  {wd:.18,ck:.28,jw:.13},
+  {sq:.12,gy:-.18,co:.10},
+  {ll:-.23,sq:.18,cr:.08},
+  {as:.21,sm:.23,gx:-.17},
+  {bo:.26,gy:-.15,ll:-.08},
+  {nw:.27,cr:.27,sq:.11},
+  {as:-.29,ur:.13,sq:.20},
+  {ck:.25,pf:.15,bi:.10},
+  {bo:.17,sm:.21,wd:.10},   // 505 lights up
+  {lid:.36,jw:.07,ck:.08},
+  {sq:.33,ll:-.07,bi:-.13},
+  {ck:.31,bi:.18,sm:.05},
+  {gy:-.32,bi:.24,cr:.11},
+  {wd:.35,jw:.17,as:.10},
+  {sm:.28,lid:.14,gx:.15},
+  {sq:.24,cr:.14,bo:.09},
+  {bi:.29,pf:.21,ck:.12},
+  {fu:.32,ll:-.22,ur:.10}
 ];
 
 // Use the same expression library as the speech and action controller.

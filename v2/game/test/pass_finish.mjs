@@ -11,7 +11,7 @@ import {B,LEG,qrot} from '../src/skel.js';
 let runs=0,mirrored=0;
 const hzList=[30,60,90,120,144,165,240];
 for(const [model] of ROSTER.flat()){
-  const data=readFileSync(new URL('../../assets/'+('hj'.includes(model[0])?'pro_':'')+model+'.bin',import.meta.url));
+  const data=readFileSync(new URL('../../assets/'+('hjny'.includes(model[0])?'pro_':'')+model+'.bin',import.meta.url));
   const {off}=JSON.parse(data.subarray(24,24+data.readUInt32LE(20)));
   const k=(Math.hypot(...off[B.LLeg])+Math.hypot(...off[B.LFoot]))/LEG;
   for(const side of [-1,1]){

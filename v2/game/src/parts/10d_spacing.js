@@ -112,13 +112,21 @@ function driveGap(p, B) {
 function dribbleRead(p, nd, cd, d) {
   const B = toRim(p), dir = driveGap(p, B), advance = p.vel.x*B.x + p.vel.z*B.z;
   const closing = -(nd.vel.x*B.x + nd.vel.z*B.z);
-  let kind;
-  if (dir.gap < .55 && d > 3.8 && d < 7.3) kind = 'stepback';
-  else if (nd.action === 'steal' || cd < 1 && advance > 1.8) kind = 'behind';
-  else if (cd < 1.35 && d < 5.3 && advance > .7 && dir.gap > .65) kind = 'spin';
-  else if (closing > 1.8) kind = 'cross';
-  else if (cd > 1.42 && advance > 1.5) kind = 'hesi';
-  else kind = p.lastMove === 'xover' ? 'dbl' : 'xover';
+  // 先看這個狀況下每一招有多合用（0～1），再乘上這個人多愛用、多會這一招（src/moves-bag.js）
+  const bag = p.bag, last = p.lastMove === 'xover' && p.lastMoveT > 0, W = {
+    stepback: d > 3.8 && d < 8 ? dir.gap < .55 && d < 7.3 ? 1 : bag.stepback > 1.4 && cd < 1.5 && dir.gap < 1.1 ? .45 : 0 : 0,
+    behind: nd.action === 'steal' || cd < 1 && advance > 1.8 ? 1 : cd < 1.35 ? .35 : .1,
+    spin: cd < 1.35 && dir.gap > .65 ? d < 5.3 && advance > .7 ? 1 : advance > .3 && d < 7.6 ? .3 : 0 : 0,
+    cross: closing > 1.8 ? 1 : .35,
+    hesi: cd > 1.42 && advance > 1.5 ? 1 : cd > 1.15 ? .35 : .1,
+    dbl: last ? 1 : cd < 1.6 ? .35 : .15,
+    xover: last ? .15 : .7,
+  };
+  // 招牌招式：狀況不算最合適，但做得出來，就比別人更常拿出來用
+  const go = bag.go; if (go in W && (go !== 'stepback' || d > 3.8 && d < 8.4) && (go !== 'spin' || cd < 1.7 && dir.gap > .5 && d > 2)) W[go] = Math.max(W[go], .55);
+  let kind = 'xover', sum = 0; for (const k in W) sum += W[k] = W[k] ** 1.3 * bag[k] * (p.lastMove === k && k !== 'xover' ? .55 : 1);
+  let r = Math.random() * sum; for (const k in W) if ((r -= W[k]) <= 0) { kind = k; break; }
+  if (kind === 'xover' && bag.dbl < .3 && (dir.x * Math.cos(p.facing) - dir.z * Math.sin(p.facing)) * (p.A.hand ? 1 : -1) < -.45) kind = 'hesi';   // 要往運球手那一側切時換手會變成連續換手兩次，長人不會那樣玩：頓一下直接壓過去
   doMove(p, kind, null, dir);
   if (kind !== 'stepback') p.plan = { k: 'drive', t: 1.3, sp: true };
 }

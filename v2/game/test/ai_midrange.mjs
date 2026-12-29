@@ -10,7 +10,7 @@ const src=readFileSync(new URL('../src/parts/10_ai.js',import.meta.url),'utf8');
 const start=src.indexOf('function midrangeRead(');
 assert(start>0);
 const read=runInNewContext(src.slice(start,src.indexOf('\n}',start)+2)+'\nmidrangeRead',{
-  HX,HZ,smart:()=>true,S:{phase:'live'},downed:p=>p.fallen,airborne:p=>p.air
+  HX,HZ,clubAI:()=>({}),smart:()=>true,S:{phase:'live'},downed:p=>p.fallen,airborne:p=>p.air
 });
 for(const [team,rows] of ROSTER.entries())for(const [model,,,,arch] of rows){
   for(const angle of [-.45,.45]){
@@ -40,7 +40,7 @@ for(const [team,rows] of ROSTER.entries())for(const [model,,,,arch] of rows){
 const decision=src.indexOf('function shootOrShare(');
 const court={S:{gameT:5,clock:25,shotClock:12},teams:[[]],smart:()=>true,
   nearestOpp:()=>[{},1],distB:()=>4,isThreeSpot:()=>false,basketX:()=>12.725,
-  roomAtRelease:()=>1,shotProb:()=>.45,airborne:()=>false,canFeed:()=>true,
+  clubAI:()=>({}),roomAtRelease:()=>1,shotProb:()=>.45,airborne:()=>false,canFeed:()=>true,
   inFront:()=>true,hyp:Math.hypot,mateChance:(p,t)=>t.value,
   startShot:(p,read)=>read,doPass:()=> 'pass'};
 const choose=runInNewContext(src.slice(decision,src.indexOf('\n}',decision)+2)+'\nshootOrShare',court);

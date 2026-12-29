@@ -146,8 +146,8 @@ function doSub(out, inn) {
 function autoSubs() {
   const msgs = [];
   for (let t = 0; t < 2; t++) { if (t === 0 && !S.autoSub && !AUTO) continue;
-    for (const p of teams[t].slice()) { if (S.ft && S.ft.shooter === p) continue; const fouledOut = p.st.pf >= 6; if (!fouledOut && p.sta > 0.42) continue; const cands = roster[t].filter(q => !q.onCourt && q.A && q.st.pf < 6 && (fouledOut || q.sta > 0.82)).sort((a, b) => (b.role === p.role) - (a.role === p.role) || b.sta - a.sta); if (cands[0] && doSub(p, cands[0])) msgs.push([p, cands[0]]); }
-    for (const q of roster[t]) { if (q.onCourt || roster[t].indexOf(q) >= 5 || q.sta < 0.92 || q.st.pf >= 6) continue; const cur = teams[t].find(p => p.role === q.role && roster[t].indexOf(p) >= 5 && p.sta < 0.7); if (cur && !(S.ft && S.ft.shooter === cur) && doSub(cur, q)) msgs.push([cur, q]); } }
+    for (const p of teams[t].slice()) { if (S.ft && S.ft.shooter === p) continue; const fouledOut = p.st.pf >= 6; if (!fouledOut && p.sta > (clubAI(t).star === p.uid ? 0.26 : 0.42)) continue; const cands = roster[t].filter(q => !q.onCourt && q.A && q.st.pf < 6 && (fouledOut || q.sta > 0.82)).sort((a, b) => (b.role === p.role) - (a.role === p.role) || b.sta - a.sta); if (cands[0] && doSub(p, cands[0])) msgs.push([p, cands[0]]); }
+    for (const q of roster[t]) { const ace = clubAI(t).star === q.uid; if (q.onCourt || roster[t].indexOf(q) >= 5 || q.sta < (ace ? 0.62 : 0.92) || q.st.pf >= 6) continue; const cur = teams[t].find(p => p.role === q.role && roster[t].indexOf(p) >= 5 && (ace || p.sta < 0.7)); if (cur && !(S.ft && S.ft.shooter === cur) && doSub(cur, q)) msgs.push([cur, q]); } }
   for (const [o, i] of S.subQueue) if (doSub(o, i)) msgs.push([o, i]); S.subQueue = []; msgs.slice(0, 2).forEach(([o, i], k) => pbpSub(o, i, k === 0));
 }
 

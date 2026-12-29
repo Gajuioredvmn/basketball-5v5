@@ -34,7 +34,7 @@ function tick(a,dt){
 let cases=0,minShare=1,maxShare=0,minRoll=1,maxRoll=0;
 const roster=ROSTER.flat();
 for(const [i,[id]] of roster.entries()){
-  const data=readFileSync(new URL('../../assets/'+('hj'.includes(id[0])?'pro_':'')+id+'.bin',import.meta.url));
+  const data=readFileSync(new URL('../../assets/'+('hjny'.includes(id[0])?'pro_':'')+id+'.bin',import.meta.url));
   const model=JSON.parse(data.subarray(24,24+data.readUInt32LE(20)));
   const yaw=-2.9+5.8*i/(roster.length-1);
   for(const hz of [30,60,90,120,144,165,240])for(const sign of [-1,1]){
