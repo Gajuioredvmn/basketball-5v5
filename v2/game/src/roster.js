@@ -41,7 +41,7 @@ ROSTER.push([['y1', '田浩恩', 'TIEN', 5, 'handle'], ['y2', '白振宇', 'PAI'
 export const CLUBS = [
   { name: '台北', city: 'TAIPEI', color: 0, feat: '攻守平衡', note: '每一項都不差，沒有弱點', style: { tempo: 1, three: 1, move: 1, press: 0, glass: 1, rim: 1.1 }, ai: { line: .25, paint: .3 } },
   { name: '高雄', city: 'KAOHSIUNG', color: 1, feat: '速度與力量', note: '搶到就跑，陣地戰打低位', style: { tempo: .94, three: .94, move: 1, press: .05, glass: 1.1, rim: 1 }, ai: { run: 1.8, big: 1, fam: [.16, .32, .95] } },
-  { name: '新竹', city: 'HSINCHU', color: 7, feat: '風城快打', note: '球不黏手，外線狂投，籃下較弱', style: { tempo: .8, three: 1.22, move: 1.3, press: .12, glass: .8, rim: .92 }, ai: { tempo: .7, three: 2.6, move: 1.5, pass: .13, paint: -1, cover: 'switch', fam: [.52, .66, .68] } },
+  { name: '新竹', city: 'HSINCHU', color: 7, feat: '風城快打', note: '球不黏手，外線狂投，籃下較弱', style: { tempo: .8, three: 1.22, move: 1.3, press: .12, glass: .8, rim: .92 }, ai: { tempo: .5, three: 4.6, move: 1.5, pass: .13, paint: -1, cover: 'switch', fam: [.52, .66, .68] } },
   { name: '台中', city: 'TAICHUNG', color: 4, feat: '鐵壁防守', note: '籃下難攻、抄截多，很難得分', style: { tempo: 1.16, three: .88, move: .95, press: .45, glass: 1.15, rim: 1.2 }, ai: { tempo: 1.16, line: 1, paint: 1, press: .05, zone: .5, cold: .03 } },
   { name: '台南', city: 'TAINAN', color: 5, feat: '王牌單打', note: '球給蕭亦辰，其他人拉開', style: { tempo: 1.02, three: 1, move: .9, press: 0, glass: .95, rim: 1 }, ai: { star: 477, cold: .02, fam: [.42, .86, .92] } },
   { name: '花蓮', city: 'HUALIEN', color: 2, feat: '籃板長城', note: '最高的一隊，沒進就搶回來', style: { tempo: 1.05, three: .85, move: 1, press: 0, glass: 1.4, rim: 1.15 }, ai: { tempo: 1.05, glass: 1, cover: 'drop', big: 1, paint: .1, cold: .045, fam: [.48, .8, .92] } },

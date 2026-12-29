@@ -123,7 +123,7 @@ function bestChoice(p, d, cd, three, who) {
 const BAR = [[0, 0.5], [2.5, 0.72], [5, 0.95], [9, 1.08], [14, 1.18], [24, 1.24]];
 function barAt(c) { let k = 0; while (k < BAR.length - 2 && c > BAR[k + 1][0]) k++; return lerp(BAR[k][1], BAR[k + 1][1], clamp((c - BAR[k][0]) / (BAR[k + 1][0] - BAR[k][0]), 0, 1)); }
 // 傳導型的球隊：陣地戰還沒傳到三次以前，普通的機會先不投（籃下和快攻不算）
-const moreMove = (p, d) => clubAI(p.team).pass && d > 3 && S.shotClock > 9 && !(S.trans && S.trans.team === p.team) ? 0.10 * Math.max(0, 3 - (S.passN || 0)) : 0;
+const moreMove = (p, d) => clubAI(p.team).pass && d > 3 && S.shotClock > 9 && !(S.trans && S.trans.team === p.team) ? 0.045 * Math.max(0, 3 - (S.passN || 0)) : 0;
 // 傳導型的球隊（ai.pass）：球不黏手。接到球沒有馬上能投、能切的機會，就傳給下一個有空間的人；不馬上傳回去給剛剛傳給我的人。一次進攻最多這樣傳六次
 function swingTo(p, d, cd, three) {
   const W = S.swing || (S.swing = { n: 0 }); if (W.t !== p.team || S.shotClock > W.c + 0.5) W.n = 0; W.t = p.team; W.c = S.shotClock;

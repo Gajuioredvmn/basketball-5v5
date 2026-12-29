@@ -47,18 +47,24 @@ JS='''([N,seed,mode0,opt])=>{const g=__g,S=g.S,b=g.ball,I=g.inp;let r=seed;Math.
    if(I.b1&&p&&p.sh&&p.sh.R>0&&p.sh.t>=p.sh.T+(opt.perfect?jit:1.6*p.sh.win)){I.b1=false;I.b1Up=true}else if(I.b1&&t-press>1.6){I.b1=false;I.b1Up=true}
    if(!isD&&h===p&&p){let ok=0,sp=0,cr=0;for(const m of g.teams[0]){if(m===p)continue;const o=near(m,1);if(o>1.7&&D(m)<8.6&&lane(p,m))ok=1;sp+=hy(m.vel.x,m.vel.z);if(hy(m.pos.x-p.pos.x,m.pos.z-p.pos.z)<2.5)cr++}rec.of++;rec.op+=ok;if(S.trap)rec.tr=(rec.tr||0)+1/60;if(near(p,1)<1.25&&t>1){rec.pn=(rec.pn||0)+1;rec.po=(rec.po||0)+ok}{let c=0;for(const o of g.teams[1])if(hy(o.pos.x-p.pos.x,o.pos.z-p.pos.z)<1.9)c++;if(c>1&&D(p)<6){rec.hn=(rec.hn||0)+1;rec.ho=(rec.ho||0)+ok}}if(!p.action&&t>1.2&&D(p)<9.4){rec.gs=(rec.gs||0)+Math.min(4,near(p,1));rec.gn=(rec.gn||0)+1}rec.sp+=sp/4;rec.cr+=cr>0?1:0}
    if(opt.tr&&f%12===0&&p&&!isD&&h===p){const G=g.guardOf(p)||g.teams[1][0],m=near(p,1),sc=S.screen[0];(rec.T=rec.T||[]).push([+t.toFixed(1),+D(p).toFixed(1),+m.toFixed(2),+hy(G.pos.x-p.pos.x,G.pos.z-p.pos.z).toFixed(2),+hy(p.vel.x,p.vel.z).toFixed(1),+hy(G.vel.x,G.vel.z).toFixed(1),p.action||(p.mv?'mv':''),G.slowT>0?'slow':'',sc?sc.stage:''])}
+   if(h&&h.team===T0&&S.phase==='live'&&S.fc&&D(h)<10.5&&!h.action){/* 防守方的站位：幾個人靠在持球者旁邊、有沒有人被放空、每個人離自己該守的人多遠 */const DF=g.teams[1-T0],G=g.guardOf(h);let c=0,open=0,md=0,mn=0;for(const o of DF){const q=hy(o.pos.x-h.pos.x,o.pos.z-h.pos.z);if(q<2.5)c++}
+    for(const m of g.teams[T0]){if(m===h||D(m)>9.2)continue;const o=near(m,1-T0);if(o>3.2)open++;const gd=g.guardOf(m);if(gd){md+=Math.min(6,hy(gd.pos.x-m.pos.x,gd.pos.z-m.pos.z));mn++}}
+    const K=rec.K||(rec.K=[0,0,0,0,0,0,0]);K[0]++;if(c>1)K[1]++;if(c>2)K[2]++;if(open)K[3]++;if(open>1)K[4]++;K[5]+=md;K[6]+=mn}
    g.tick(1,1/60);if(g.CIN.p){g.CIN.skip=true;g.cineStep(1/60)}
-   const W=window.__shots||[];if(W.length>nS){nS=W.length;const w=W[nS-1];if(w.team===T0&&!sr){sr=w;srT=t;rec.ev=(opt.perfect||w.b==null||T0?w.p:w.k==='jump'?Math.min(.96,w.b+.05):w.p)*(w.three?3:2);rec.k=w.k;const q=b.shot&&b.shot.shooter||h||p;rec.d=+D(q).toFixed(1);rec.cd=+near(q,1-T0).toFixed(2);rec.me=q===who?1:0;rec.u=q.uid;rec.sec=+t.toFixed(1)}}
+   const W=window.__shots||[];if(W.length>nS){nS=W.length;const w=W[nS-1];if(w.team===T0&&!sr){sr=w;srT=t;rec.ev=(opt.perfect||w.b==null||T0?w.p:w.k==='jump'?Math.min(.96,w.b+.05):w.p)*(w.three?3:2);rec.k=w.k;rec.b=w.b;rec.ce=w.cd;const q=b.shot&&b.shot.shooter||h||p;rec.d=+D(q).toFixed(1);rec.cd=+near(q,1-T0).toFixed(2);rec.me=q===who?1:0;rec.u=q.uid;rec.sec=+t.toFixed(1)}}
    const F=S.pendingFT||S.ft;if(F&&F.shooter&&F.shooter.team===T0){const pm=sr?(T0||sr.k!=='jump'?sr.p:sr.b+.05):0;rec.ev=pm*((sr&&sr.three?3:2)+.75)+(1-pm)*F.n*.75;rec.ft=1;break}
    if(S.score[T0]>s0||S.phase!=='live'){if(!sr){if(S.teamFouls[1-T0]>tf0){rec.rf=1;rec.ev=1}else rec.to=1}break}if(b.holder&&b.holder.team===1-T0){rec.to=sr?0:1;if(sr)rec.rb=0;break}if(sr&&b.holder&&b.holder.team===T0&&b.state==='held'&&t-srT>.8&&!b.shot){rec.rb=1;break}if(sr&&t-srT>4.5)break}
   if(sr&&/bl/i.test(sr.res||'')){rec.ev=0;rec.bl=1}I.b1=false;I.sprintHeld=false;I.x=I.z=I.mag=0;out.push(rec)}
  return out}'''.replace('__OFF__',json.dumps(OFF))
+def perfect(x):   # 跟 07_shot_ball.js 的 perfectProb 一樣：這一球如果放手完美，期望得幾分
+    d,b=x['d'],x.get('b') or .4; u=max(0,min(1,(x['ce']-.7)/1.8)); top=1 if d<=8.6 else .97*max(.05,min(.9,1-(d-8.6)*.16))
+    return (b+max(0,top-b)*(.2+.8*u*u*(3-2*u)))*(3 if d>7.2 else 2)
 def line(L):
     e=[x['ev'] for x in L]; sh=[x for x in L if x['d'] is not None]; N=len(L); pc=lambda k:100*sum(x.get(k,0) for x in L)/N
     s=f"{N:4d} 期望 {st.mean(e):.2f} ±{st.pstdev(e)/N**.5:.2f}｜失誤 {pc('to'):.0f}% 罰球 {pc('ft'):.0f}% 普通犯規 {pc('rf'):.0f}% 蓋 {pc('bl'):.0f}%｜籃下 {100*sum(x['d']<2.8 for x in sh)/max(1,len(sh)):.0f}% 防距 {st.mean(min(4,x['cd']) for x in sh) if sh else 0:.2f} 空檔>2 {100*sum(x['cd']>2 for x in sh)/max(1,len(sh)):.0f}% 第 {st.mean(x['sec'] for x in sh) if sh else 0:.1f} 秒"
     of=sum(x['of'] for x in L)
     js=[x for x in sh if x.get('k')=='jump']; gn=sum(x.get('gn',0) for x in L)
-    if js: s+=f"｜跳投 {len(js)}：貼<0.9 {100*sum(x['cd']<.9 for x in js)/len(js):.0f}% <1.5 {100*sum(x['cd']<1.5 for x in js)/len(js):.0f}% 完美放手 {st.mean((.72 if x['cd']<.9 else .88 if x['cd']<1.5 else 1)*(3 if x['d']>7.2 else 2) for x in js):.2f}"
+    if js: s+=f"｜跳投 {len(js)}：貼<0.9 {100*sum(x['cd']<.9 for x in js)/len(js):.0f}% <1.5 {100*sum(x['cd']<1.5 for x in js)/len(js):.0f}% 完美放手 {st.mean(perfect(x) for x in js):.2f}"
     rb=[x for x in L if x.get('rb') is not None]; pn=sum(x.get('pn',0) for x in L); hn=sum(x.get('hn',0) for x in L); tw=[x['tw'] for x in L if x.get('tw') is not None]
     if rb: s+=f"｜進攻籃板 {100*sum(x['rb'] for x in rb)/len(rb):.0f}%（{len(rb)}）"
     if pn: s+=f"｜被貼時有人可傳 {100*sum(x.get('po',0) for x in L)/pn:.0f}%"
@@ -67,6 +73,8 @@ def line(L):
     if tr: s+=f"｜被包夾 {100*len(tr)/N:.0f}% 的回合，平均 {st.mean(tr):.1f} 秒"
     ct=[c for x in L for c in x.get('ct',[])]
     if ct: s+=f"｜接到球那刻防距 {st.mean(ct):.2f}（{len(ct)} 次，超過 2 公尺 {100*sum(c>2 for c in ct)/len(ct):.0f}%）"
+    K=[sum(x['K'][i] for x in L if x.get('K')) for i in range(7)]
+    if K[0]: s+=f"｜防守站位：兩人以上靠在持球者旁 {100*K[1]/K[0]:.0f}% 三人以上 {100*K[2]/K[0]:.0f}%，有人被放空 {100*K[3]/K[0]:.0f}% 兩人以上被放空 {100*K[4]/K[0]:.0f}%，離自己的人 {K[5]/max(1,K[6]):.2f}"
     if tw: s+=f"｜收球後 {st.mean(tw):.2f} 秒才有人可傳（超過 2 秒 {100*sum(x>2 for x in tw)/len(tw):.0f}%）"
     if gn: s+=f"｜持球時防距 {sum(x.get('gs',0) for x in L)/gn:.2f}"
     if of: s+=f"｜隊友：有人可傳 {100*sum(x['op'] for x in L)/of:.0f}% 跑動 {sum(x['sp'] for x in L)/of:.2f} 擠在旁邊 {100*sum(x['cr'] for x in L)/of:.0f}%"

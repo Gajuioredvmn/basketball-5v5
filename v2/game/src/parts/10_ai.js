@@ -181,6 +181,11 @@ function onBallSpot(p, m, toB, into, gap) {
   let sx = 0, sz = 0; if (R && R.side) { const w = R.side * SCW.shade * smooth(3.5, 6, dB); sx = toB.z * w; sz = -toB.x * w; }   // 知道他愛往哪一側切：先站偏那一側，逼他走另一邊
   return { x: m.pos.x + m.vel.x * L + ux * gap + sx, z: m.pos.z + m.vel.z * L + uz * gap + sz, face: m, onb: sp };
 }
+// 弱側低位的人縮進去多深：對方在外面運球時縮一半，正往裡切、背框、或已經到罰球線附近才整個縮到籃下
+function lowIn(h, t) {
+  const want = !h || h.post || S.helpNeed ? 1 : Math.max(0.48 + 0.15 * paintD(t), smooth(0.15, 0.7, drivePressure(h)), smooth(7.4, 5.6, distB(h))), L = S.lowA || (S.lowA = [0.5, 0.5]);
+  return L[t] = clamp(lerp(L[t], want, 1 - Math.exp(-S.dt / (want > L[t] ? 0.12 : 0.4))), 0.3, 1);
+}
 // 防高球：會灌籃、外線不準的人站在籃下兩到五公尺，持球的人又看得到他的時候，守他的人要站在他和籃框之間深一點，球拋起來才來得及跳過去撥。
 // 對方很愛傳高球（10h_scout.js 記的 lob）就再深一點
 function lobSag(h, man, dB) {
@@ -209,7 +214,7 @@ function defenseSpot(p) {
     x = man.pos.x + toB.x * gap; z = man.pos.z + toB.z * gap;
   } else {
     const bp = h ? h.pos : ball.pos, low = S.lowMan && S.lowMan.p === p ? S.lowMan : null;
-    if (low) { x = low.x; z = low.z; jog = hyp(x - p.pos.x, z - p.pos.z) > 2; }   // 弱側低位的人：縮到禁區邊（pickLow）；離得遠就用跑的過去，不是一路滑步
+    if (low) { const a = lowIn(h, p.team), mx = lerp(man.pos.x, bx, 0.12), mz = man.pos.z * 0.88; x = lerp(mx, low.x, a); z = lerp(mz, low.z, a); jog = hyp(x - p.pos.x, z - p.pos.z) > 2; }   // 弱側低位的人：縮到禁區邊（pickLow）；離得遠就用跑的過去，不是一路滑步
     else {
     // 外線射手只放半步，弱側長人才縮進禁區。
     const shooter = isThreeSpot(man.pos.x, man.pos.z, man.team) && man.three >= .95;
@@ -271,10 +276,12 @@ function defenseSpot(p) {
     // 輪轉：有人去協防時，離得最近的隊友補到協防者原本盯的人和籃框之間
     if(hs?.rot===p){
       const m=hs.man, a=distB(m)<3?.7:.45;
-      x=lerp(x,m.pos.x*.84+bx*.16,a);z=lerp(z,m.pos.z*.84,a);
+      x=lerp(x,m.pos.x*.84+bx*.16,a);z=lerp(z,m.pos.z*.84,a); keepOff();   // 去補隊友的人，不是去夾持球的人
       jog=hyp(x-p.pos.x,z-p.pos.z)>1;   // 用跑的過去：滑步過去的話球都傳到了人還在半路
     }
   }
+  // 剛換對位、剛協防完，離自己的人太遠：用跑的回去。原本是蹲著慢慢滑過去，那幾秒他就站在持球人旁邊、自己的人沒人守
+  if (h !== man && h && h.team !== p.team && !hurry && !(S.lowMan && S.lowMan.p === p) && distB(man) < 9.6) { const g = hyp(p.pos.x - man.pos.x, p.pos.z - man.pos.z), far = hyp(x - p.pos.x, z - p.pos.z); if (g > 2.7 && far > 0.9) jog = true; if (g > 4 && far > 1.6) hurry = true; }
   // 防守 3 秒：沒貼人就別一直待在禁區
   if (!(hurry && helpStay(p)) && p.dkeyT > 1.4 && (inKey(x, z, S.attack[1 - p.team]) || inKey(p.pos.x, p.pos.z, S.attack[1 - p.team]))) { z = (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.6); x = p.pos.x; return { x, z, face: h || null, run: p.dkeyT > 2.2 }; }
   if ((x - bx) * -s > 15) x = bx - s * 15;
@@ -414,6 +421,7 @@ function aiTarget0(p, ch) {
       return { x: r.x, z: r.z, spd: 0.8 };
     }
   }
+  { const h = ball.holder; if (h && h.passTo === p && h.passKind === 'oop' && h.lobPl && h.team === p.team) return { x: h.lobPl.x, z: h.lobPl.z, spd: 1, sprint: true }; }   // 隊友正要拋高球過來：先往起跳點跑
   if (p.oop && ball.state === 'pass' && ball.pass && ball.pass.lob && ball.pass.to === p) return { x: p.oop.spot.x, z: p.oop.spot.z, spd: 1, sprint: true };
   if (ball.state === 'pass' && ball.pass && ball.pass.to === p) { const g2 = ball.pass.tgt; if (g2) return { x: g2.x, z: g2.z, spd: 1, sprint: hyp(g2.x - p.pos.x, g2.z - p.pos.z) > 1.5 }; return { x: p.pos.x + (ball.pos.x - p.pos.x) * 0.15, z: p.pos.z + (ball.pos.z - p.pos.z) * 0.15, spd: 0.5 }; } // 接球的人跑到球會到的位置
   if (reboundPhase()) { const rt = reboundTarget(p, ch); if (rt) return rt; }
