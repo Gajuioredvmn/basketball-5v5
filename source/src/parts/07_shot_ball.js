@@ -49,6 +49,12 @@ function updateFollow(p, dt) {
   }
   F.t += dt; if (an.ov !== F.O) { p.follow = null; return; } if ((ball.state !== 'shot' && F.t > Math.min(0.3, F.max)) || (ball.missed && F.t > 0.45) || F.t > F.max || speedOf(p) > 1.4 || hyp(an.goal.vx, an.goal.vz) > 1.8 || (p.action && !['shoot', 'ftshoot'].includes(p.action))) { F.O.out = true; p.follow = null; }   // 一開始跑（搶籃板、回防）手就放下，不會舉著手邊走
 }
+// 放手完美：真的空檔幾乎必進；被貼住、手在臉上時只是比原本準一些，不會變成必進。
+// base 是照距離、能力、防守算出來的命中率，cd 是防守距離（沒跳、沒舉手的人會算遠一點，見 contest）
+function perfectProb(base, cd, d) {
+  const top = d <= 8.6 ? 1 : .97 * clamp(1 - (d - 8.6) * .16, .05, .9);
+  return base + Math.max(0, top - base) * lerp(.2, 1, smooth(.7, 2.5, cd));
+}
 function releaseShot(p) {
   p.released = true; if (p.shotKind === 'jump') followThrough(p); const kind = p.shotKind, bx = basketX(p.team), s = S.attack[p.team], b = p.A.bl, from = V3(b.x, b.y, b.z), d = hyp(p.pos.x - bx, p.pos.z), three = kind === 'jump' && isThreeSpot(p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, p.team), [nd, cd] = contest(p), user = isUser(p), q = p.sh;
   let prob = shotProb(p, d, kind === 'hook' ? cd * 1.6 : cd, three, kind); p.shotGrade = null; p.timingErr = 0;
@@ -60,8 +66,7 @@ function releaseShot(p) {
       p.timingErr=mark.err;p.shotGrade=mark.grade;
       if(mark.grade==='perfect'){
         tutEv('perfect');
-        prob=cd<.9 ? .72 : cd<1.5 ? .88 : d<=8.6 ? 1 : .97;
-        if(d>8.6)prob*=clamp(1-(d-8.6)*.16,.05,.9);
+        prob=perfectProb(prob,cd,d);
       }else if(mark.grade==='good')prob+=.05;
       else prob*=.45;
     }

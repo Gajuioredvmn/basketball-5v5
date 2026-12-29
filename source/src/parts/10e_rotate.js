@@ -33,6 +33,12 @@ function assign(t, need, gain, free) {
   return true;
 }
 
+// 玩家自己上去守持球的人：其他四個電腦隊友馬上重新分剩下的四個人，離誰近就去顧誰，不會兩個人擠在球旁邊、另一個對手沒人守
+function userTook(c, h) {
+  const t = c.team, bx = basketX(h.team), old = manOf(c);
+  const need = teams[h.team].map(m => { if (m === h) return { x: h.pos.x, z: h.pos.z, r: 1, w: 6, t: q => q === c ? 0 : 4 }; const d = distB(m); return { x: lerp(m.pos.x, bx, 0.12), z: m.pos.z * 0.88, r: 0.8, w: d < 4 ? 1.5 : d < 9.2 ? 1.1 + (m.three >= 0.95 ? 0.2 : 0) : 0.5 }; });
+  if (!assign(t, need, -9, true)) { const n = t ? 'dmapB' : 'dmap', m = S[n] || (S[n] = [0, 1, 2, 3, 4]), g = guardOf(h), a = m[c.idx]; m[c.idx] = m[g.idx]; m[g.idx] = a; g.swAt = S.gameT; }
+}
 // 傳球出手的那一刻：接球的人最急，其他人照「離籃框多近、離球多遠」排
 function rotateOnPass() {
   const ps = ball.state === 'pass' ? ball.pass : null; if (!ps || ps === S.rotP) return; S.rotP = ps;
