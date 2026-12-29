@@ -54,6 +54,7 @@ function updateBook(dt) {
     if (S.poss !== t || !S.fc) { S.star[t].n = 0; S.star[t].go = null; } BK[t] -= dt; const h = ball.holder, K = S.book[t], live = S.phase === 'live' && S.poss === t && S.fc;
     if (!K) {
       if (!live || !h || h.team !== t || globalThis.NOBOOK === t || globalThis.NOBOOK === 2 || BK[t] > 0 && !S.bookAsk || h.role > 2 || h.post || h.action || h.holdT < 0.25 || distB(h) < 6 || (lateGame(t).eff < (S.bookAsk ? 9 : 11) && !(S.clock < 8.4 && S.shotClock > 6)) || lastShot(t) && !isUser(h) || S.trans && S.trans.team === t && S.trans.t > 1.5 || S.screen[t] || S.mode === 'practice' || S.mode === 'tutorial') continue;
+      if (isUser(h) && !globalThis.UBOOK) continue;   // 玩家拿球時不跑寫好的戰術：他不知道現在在跑哪一套，看到的只是四個人自顧自地跑來跑去。改成看他在做什麼來配合（10i_mates.js）
       if (isUser(h) && h.holdT < 0.9) continue; const who = castRoles(t, h), id = who && pickPlay(t, h); if (!id) { BK[t] = 1; continue; }
       const P = BOOK[id], T = tuned(id), v1 = P.start[1][1], m = v1 ? (Math.abs(h.pos.z) > 1 ? Math.sign(h.pos.z) * Math.sign(v1) : Math.random() < 0.5 ? 1 : -1) : Math.random() < 0.5 ? 1 : -1, slot = new Map(); for (const s in who) slot.set(who[s], s);
       if (S.off) S.off[t] = null; for (const p of teams[t]) { p.cutting = p.vcutT = p.relocT = 0; p.space = null; }
@@ -63,6 +64,7 @@ function updateBook(dt) {
     if (!live || ball.state === 'loose' || ball.state === 'shot' || ball.missed || h && h.team !== t || S.shotClock < 4.5 || K.T > 15 || [...K.slot.keys()].some(p => !p.onCourt || downed(p))) { endBook(t, live ? 1.5 : 0.8); continue; }
     if (!h) continue;   // 球在飛
     if (!globalThis.NORELIEF && isUser(h) && h.usedDrib && !h.drib && h.holdT > 0.5) { endBook(t, 1.2); continue; }   // 玩家已經收球、不能再運：戰術停掉，大家過來接應
+    if (isUser(h) && !globalThis.UBOOK) { endBook(t, 2); continue; }
     const s = K.slot.get(h);
     if (s !== st.ball) { const nx = K.P.steps.findIndex((q, i) => i > K.i && q.ball === s); if (nx === K.i + 1 || st.pass === s && nx > 0) { enterStep(K, nx); continue; } endBook(t, 2.2); continue; }   // 球跑到戰術以外的人手上：照平常打
     if (h.post && !st.post || ['shoot', 'layup', 'dunk'].includes(h.action)) { endBook(t, 1.5); continue; }

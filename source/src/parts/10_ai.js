@@ -30,6 +30,7 @@ function offenseSpot(p) {
   if (tr && tr.team === p.team && ball.holder !== p) {
     return transLane(p);
   }
+  if (p.vcutT > 0 && p.vc) { const c = p.vcutT > p.vc.pop ? p.vc.in : p.vc.out; return { x: c.x, z: c.z, run: true }; }
   if (p.vcutT > 0) { const base = SPOTS[p.idx]; return p.vcutT > 0.6 ? toWorld(p.team, Math.max(1.2, base[0] - 2.4), base[1] * 0.75) : toWorld(p.team, base[0] + 0.4, base[1] * 1.05); }
   const scr = S.screen[p.team];
   if (scr && scr.screener === p) return screenSpot(p, scr);
@@ -315,21 +316,38 @@ function reboundPhase() {
   if (ball.state === 'shot') return ball.missed || (ball.shot && ball.shot.kind !== 'ft' && ball.shot.t > 0.15 && ball.shot.kind !== 'dunk');
   return ball.state === 'loose' && ball.missed && ball.pos.y > 1.4;
 }
+// 卡位：球一出手就分好誰擋誰。不是「各自找自己防的人」——補防之後站的位置早就亂了，還去追自己的人就會跟在他背後跑，人家已經站在籃下。
+// 五個防守者對五個進攻者，挑「在他衝到籃下之前擋得到他前面」的分法；玩家操作的人只有真的站在對手前面才算數，不然那個對手由隊友去擋
+function boxDuty(t, offT, bx) {
+  const B = S.boxD; if (B && B.sh === ball.shot && B.t === t && S.gameT - B.at < 0.35) return B;
+  const rim = { x: bx - S.attack[offT] * 0.8, z: 0 }, need = teams[offT].map(m => {
+    const x = m.pos.x + m.vel.x * 0.25, z = m.pos.z + m.vel.z * 0.25, dx = rim.x - x, dz = -z, d = hyp(dx, dz) || 1, k = Math.min(0.75, d * 0.6), go = eta(m, rim.x, rim.z, 0.8);
+    return { m, d, go, x: x + dx / d * k, z: z + dz / d * k, w: downed(m) ? 0.1 : clamp(2.1 - 0.75 * go, 0.25, 1.8) * (m.role >= 3 ? 1.15 : 1) * (0.7 + 0.3 * m.reb) };
+  });
+  const cost = teams[t].map((q, i) => need.map(n => { const user = isUser(q), e = eta(q, n.x, n.z, 0.35), behind = distB(q, offT) > n.d + 0.5; if (user) return e < 0.35 && !behind ? 0 : n.w * 1.6; return n.w * Math.pow(e + (behind ? 0.25 : 0), 1.3) + (manOf(q) === n.m ? 0 : 0.06) + (B && B.sh === ball.shot && B.of[i] === n.m ? -0.12 : 0); }));
+  let best = null, bc = 1e9; for (const P of PERM5) { let c = 0; for (let i = 0; i < 5; i++) c += cost[i][P[i]]; if (c < bc) { bc = c; best = P; } }
+  return S.boxD = { sh: ball.shot, t, at: S.gameT, of: best.map(j => teams[offT][j]), rim };
+}
+function boxOut(p, offT, bx, lp) {
+  if (teams[p.team].length < 5 || teams[offT].length < 5) return null;
+  const B = boxDuty(p.team, offT, bx), m = B.of[p.idx], gx = ball.missed ? lp.x : B.rim.x, gz = ball.missed ? lp.z : 0, md = distB(m), pd = distB(p, offT), run = (m.vel.x * (gx - m.pos.x) + m.vel.z * (gz - m.pos.z)) / (hyp(gx - m.pos.x, gz - m.pos.z) || 1);
+  // 他要衝的人站在外面沒有要進來：不用出去頂他，往籃下縮、幫忙收球，留意他突然衝進來
+  if (md > 6.8 && run < 2.2) { p.boxing = null; const a = Math.atan2(p.pos.z - gz, p.pos.x - gx), R = p.role >= 3 ? 1.6 : 2.6, x = gx + Math.cos(a) * R, z = gz + Math.sin(a) * R; return pd > R + 0.5 ? { x, z, spd: 1, sprint: pd > R + 2.2, face: null } : null; }
+  // 他已經在我和球中間：貼在背後擋不到。繞到球那一側去搶，不要跟著他跑
+  const dx = gx - m.pos.x, dz = gz - m.pos.z, d = hyp(dx, dz) || 1, ahead = ((p.pos.x - m.pos.x) * dx + (p.pos.z - m.pos.z) * dz) / d;
+  if (ahead < -0.25 && d > 0.8) { p.boxing = null; const sd = Math.sign((p.pos.x - m.pos.x) * -dz + (p.pos.z - m.pos.z) * dx) || 1; const k = Math.min(1.1, d * 0.7), x = m.pos.x + dx / d * k - dz / d * 0.7 * sd, z = m.pos.z + dz / d * k + dx / d * 0.7 * sd; return { x, z, spd: 1, sprint: true }; }
+  p.boxing = m; const lead = clamp(run, 0, 4) * 0.22, k = Math.min(0.62 + lead, Math.max(0.35, d * 0.75)), tx = m.pos.x + dx / d * k, tz = m.pos.z + dz / d * k;
+  return { x: tx, z: tz, spd: 1, sprint: hyp(tx - p.pos.x, tz - p.pos.z) > 0.9 };
+}
 // 搶籃板：防守方轉身用屁股把自己的人卡在外面；進攻方長人衝籃下
 function reboundTarget(p, ch) {
   const offT = ball.lastTeam, bx = basketX(offT);
   const lp = ch ? ch.lp : ball.pos;
   const low = ball.missed && ball.pos.y < 2.6 && ball.vel.y < 0;
   if (p.team !== offT) {
-    const man = manOf(p);
+    if (globalThis.OLDBOX) { const man = manOf(p); if (low && ch && ch.set.has(p) && hyp(lp.x - p.pos.x, lp.z - p.pos.z) < 1.8) { p.boxing = null; return null; } if (man && hyp(man.pos.x - bx, man.pos.z) < 6.8) { const dx = bx - man.pos.x, dz = -man.pos.z, d = hyp(dx, dz) || 1; p.boxing = man; const tx = man.pos.x + dx / d * 0.62, tz = man.pos.z + dz / d * 0.62; return { x: tx, z: tz, spd: 1, sprint: hyp(tx - p.pos.x, tz - p.pos.z) > 1.4 }; } return null; }
     if (low && ch && ch.set.has(p) && hyp(lp.x - p.pos.x, lp.z - p.pos.z) < 1.8) { p.boxing = null; return null; } // 球下來了，離得近就去搶
-    if (man && hyp(man.pos.x - bx, man.pos.z) < 6.8) {
-      const dx = bx - man.pos.x, dz = -man.pos.z, d = hyp(dx, dz) || 1;
-      p.boxing = man;
-      const tx = man.pos.x + dx / d * 0.62, tz = man.pos.z + dz / d * 0.62;
-      return { x: tx, z: tz, spd: 1, sprint: hyp(tx - p.pos.x, tz - p.pos.z) > 1.4 };
-    }
-    return null;
+    return boxOut(p, offT, bx, lp);
   }
   const sh = ball.shot ? ball.shot.shooter : null;
   if (p !== sh && (p.role >= (clubAI(p.team).glass ? 2 : 3) || hyp(p.pos.x - bx, p.pos.z) < (clubAI(p.team).glass ? 5.6 : 4.2))) {
