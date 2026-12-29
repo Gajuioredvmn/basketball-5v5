@@ -40,6 +40,8 @@ function scoutTick() {
 const starOf = t => { const u = clubAI(t).star; return u && teams[t].find(p => p.uid === u && !downed(p)) || null; };
 // 球隊的防守性格：line＝守外線和持球人的力道、paint＝守籃下的力道（0 普通、1 銅牆鐵壁、負的＝弱點）
 const lineD = t => clubAI(t).line || 0, paintD = t => clubAI(t).paint || 0;
+// 對手籃下弱：聰明的球隊會一直往裡面打。自己本來就靠長人的隊（ai.big）平常就這樣打
+const goInside = t => !!clubAI(t).big || paintD(1 - t) < -0.5;
 const clubAI = t => globalThis.NOCLUB === t || globalThis.NOCLUB === 2 ? {} : CLUBS[S.clubs[t]].ai || {};
 const lateWin = () => Math.min(120, S.qlen * 0.4);
 function lateGame(t) {

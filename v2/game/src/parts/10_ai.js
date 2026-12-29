@@ -142,13 +142,13 @@ function closeOut(p) {
   if (S.gameT - p.upAt > 1.1 || sh.action !== 'shoot' || !(ball.holder === sh || ball.shot && ball.shot.shooter === sh && ball.state === 'shot' && S.gameT - p.upAt < 0.75)) { p.upAt = 0; return null; }
   const bx = basketX(sh.team), dx = p.pos.x - sh.pos.x, dz = p.pos.z - sh.pos.z, d = hyp(dx, dz) || 1, gx = bx - sh.pos.x, gz = -sh.pos.z, g = hyp(gx, gz) || 1, ux = dx / d * 0.6 + gx / g * 0.4, uz = dz / d * 0.6 + gz / g * 0.4, u = hyp(ux, uz) || 1;
   if (ball.holder === sh && d < 2.1 && !p.action) p.handsUp = Math.max(p.handsUp || 0, 0.42);
-  return { x: sh.pos.x + ux / u * 0.94, z: sh.pos.z + uz / u * 0.94, face: sh, spd: 1, lunge: true };
+  const r = 0.94 - 0.12 * lineD(p.team); return { x: sh.pos.x + ux / u * r, z: sh.pos.z + uz / u * r, face: sh, spd: 1, lunge: true };
 }
 // 守持球人：看他的速度預判，他一起步就往他要去的那條線前面擋（原本要等目標點偏了 0.7 公尺才動，每次都慢半拍被一步過）。
 // 難度低的對手預判得少
 function onBallSpot(p, m, toB, into, gap) {
   const sp = hyp(m.vel.x, m.vel.z), R = scoutRead(m), dB = distB(m), hot = scHot(R, m.pos.x, m.pos.z, m.team), OB = globalThis.OB || [1, 1], WL = lineD(p.team), L = 0.22 * (1 + 0.5 * WL) * clamp(p.def, 0.8, 1.25) / (p.team === 1 ? D().react : 1) * (fresh3(p.team) && dB > 6.6 && into < 2.4 ? OB[0] : 1); let ux = toB.x, uz = toB.z;
-  if (WL && dB < 9) gap *= 1 - 0.17 * WL;   // 防守型的球隊貼得更近，他一起步就更早擋到他要走的線上
+  if (WL && dB < 9) gap *= 1 - 0.22 * WL;   // 防守型的球隊貼得更近，他一起步就更早擋到他要走的線上
   if (guardLine(p.team)) gap = Math.min(gap, 0.85); if (R) gap = clamp(gap - 0.14 * R.three - 0.16 * hot + SCW.gap * R.drive * smooth(5, 7, dB) * (1 - hot), 0.8, 1.7);   // 愛投的貼近一點，愛切的退半步
   if (sp > 1.4 && into > 0.4) { const k = clamp((into - 0.4) / 2.6, 0, 1) * 0.55 * (1 + 0.3 * WL) * (fresh3(p.team) && dB > 6.6 && into < 2.4 ? OB[1] : 1) * (1 - 0.5 * hot); ux = ux * (1 - k) + m.vel.x / sp * k; uz = uz * (1 - k) + m.vel.z / sp * k; const l = hyp(ux, uz) || 1; ux /= l; uz /= l; }
   if (R && R.fav && R.fav.k > 0.15) {   // 他正往最愛的那個點走：先到那裡等，不是跟在旁邊跑
@@ -185,10 +185,10 @@ function defenseSpot(p) {
     // 外線射手只放半步，弱側長人才縮進禁區。
     const shooter = isThreeSpot(man.pos.x, man.pos.z, man.team) && man.three >= .95;
     const sr = h && h.team !== p.team ? scoutRead(h) : null, hog = sr ? sr.hog * SCW.pack : 0;   // 一直自己切、很少傳的人：大家往禁區縮，逼他把球傳出來
-    const sag = shooter ? (.105 + .15 * hog) * (1 - .3 * lineD(p.team)) : .205 + .13 * hog + .05 * paintD(p.team);
-    x = man.pos.x + (bx - man.pos.x) * sag; z = man.pos.z * (1 - sag);
+    const sag = shooter ? (.105 + .15 * hog) * (1 - .55 * lineD(p.team)) : .205 + .13 * hog + .05 * paintD(p.team), LA = .32 * lineD(p.team), mx = man.pos.x + man.vel.x * LA, mz = man.pos.z + man.vel.z * LA;   // 防守型的球隊跟著對手的跑動提前移動，不是等他跑開了才追
+    x = mx + (bx - mx) * sag; z = mz * (1 - sag);
     const tb = hyp(bp.x - x, bp.z - z) || 1;
-    const deny = sr && sr.top === man.num && distB(man) > 3.5 ? sr.topK : 0, help = Math.min(shooter ? .48 + .5 * hog : .87 + .4 * hog, tb * (.13 + .07 * hog));
+    const deny = sr && sr.top === man.num && distB(man) > 3.5 ? sr.topK : 0, help = Math.min(shooter ? (.48 + .5 * hog) * (1 - .5 * lineD(p.team)) : .87 + .4 * hog, tb * (.13 + .07 * hog));
     if (deny) { x = lerp(x, man.pos.x + (bp.x - man.pos.x) / (tb + 0.5) * 1.05, 0.75 * deny); z = lerp(z, man.pos.z + (bp.z - man.pos.z) / (tb + 0.5) * 1.05, 0.75 * deny); }   // 他最愛傳的那個人：站進傳球路線
     x += (bp.x - x) / tb * help; z += (bp.z - z) / tb * help;
     // 無球側若有隊友即將補到同一點，往自己的對位靠回，讓出協防路線。
@@ -405,7 +405,7 @@ function aiTarget0(p, ch) {
     const man = manOf(p), bx = basketX(man.team);
     const dx = bx - man.pos.x, dz = -man.pos.z, dd = hyp(dx, dz) || 1, tx = man.pos.x + dx / dd * 0.9, tz = man.pos.z + dz / dd * 0.9;
     const gap = hyp(tx - p.pos.x, tz - p.pos.z);
-    return { x: tx, z: tz, spd: gap < 1.6 ? 0.45 : 1, sprint: gap > 2.2, face: man };
+    const W = lineD(p.team); return { x: tx, z: tz, spd: gap < 1.6 - 0.6 * W ? 0.45 + 0.2 * W : 1, sprint: gap > 2.2 - 0.9 * W, face: man };
   }
   // 對方快攻：先退回來再說（10e_rotate.js）。放在撲防後面：球傳給自己防的人就出去撲，籃下換下一個離得最近的人守
   { const tb = transSpot(p); if (tb) return tb; }

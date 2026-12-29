@@ -34,7 +34,7 @@ function feedStar(t, h) {
 }
 // 愛打低位的球隊（ai.big，而且這一波要打低位）：長人在籃下附近要到位置就先餵進去，一次進攻一次
 function feedPost(t, h) {
-  if (!clubAI(t).big || S.play[t] !== 'post' || !S.star || S.star[t].n > 0 || isUser(h) || S.bookAsk || h.A.bl.fly || h.holdT < 0.25 || lateGame(t).eff < 7) return false;
+  if (!goInside(t) || S.play[t] !== 'post' || !S.star || S.star[t].n > 0 || isUser(h) || S.bookAsk || h.A.bl.fly || h.holdT < 0.25 || lateGame(t).eff < 7) return false;
   let best = null, bv = -9; for (const q of teams[t]) { if (q === h || q.role < 3 || airborne(q) || q.action || distB(q) > 5.2 || !canFeed(h, q) || nearestOpp(q)[1] < 0.45) continue; const v = q.postA + 0.25 * Math.min(2, nearestOpp(q)[1]) - 0.08 * distB(q); if (v > bv) { bv = v; best = q; } }
   if (!best) return false; S.star[t].n = 9; best.postUp = S.gameT; doPass(h, best); return true;
 }
@@ -113,7 +113,7 @@ function calRelease(p, cd, prob, three, kind) {
 function calTurn(p, how) { const D = S.calD, M = S.calP; if (D && D.p.team !== p.team) { const { p: q, t0, ...r } = D; if (how !== 'rebound') globalThis.CAL.push({ ...r, dt: S.gameT - t0, self: 0, kind: 'to', out: 0 }); S.calD = null; } if (M && M.to.team !== p.team) { const { to, t0, ...r } = M; if (how === 'steal' || how === 'loose') globalThis.CAL.push({ ...r, k: 'x' }); S.calP = null; } else if (M && M.to === p) globalThis.CAL.push({ k: 'o', risk: M.risk }); }
 // 看一輪，回傳最值得的選擇
 function bestChoice(p, d, cd, three, who) {
-  const G_ = lateGame(p.team), pt = three ? 3 * G_.w3 : 2 * G_.w2, out = { k: null, v: 0, q: null }, star = starOf(p.team), big = clubAI(p.team).big, share = clubAI(p.team).pass || 0;
+  const G_ = lateGame(p.team), pt = three ? 3 * G_.w3 : 2 * G_.w2, out = { k: null, v: 0, q: null }, star = starOf(p.team), big = goInside(p.team), share = clubAI(p.team).pass || 0;
   if (d < 8.8 && p.holdT > 0.16) { const near = d < 2.3, rd = near ? null : midrangeRead(p, ...nearestOpp(p), d, basketX(p.team)), v = shotProb(p, d, near ? contest(p)[1] : roomAtRelease(p), three, near ? 'layup' : 'jump') * (near ? 2 * G_.w2 : pt) + (rd === 'fade' ? (cd < 1.4 ? 0.12 : -0.06) + (p.bag.fade - 1) * 0.07 : rd === 'pull' ? (p.bag.pull - 1) * 0.07 : 0) + (p === star ? 0.24 : 0); if (v > out.v) { out.v = v; out.k = 'shoot'; } }
   for (const q of who) { if (!q || q === p || airborne(q) || q.action || (q.pos.x + q.vel.x * 0.45) * S.attack[q.team] < 0.5) continue; const direct = laneClear(p, q); if (!direct && !canFeed(p, q)) continue; const v = (direct ? passWorth(p, q) + share : mateChance(p, q) - 0.16) * (isThreeSpot(q.pos.x, q.pos.z, q.team) ? G_.w3 : G_.w2) + (q === star ? 0.17 : 0) + (big && q.role >= 3 && distB(q) < 4.6 ? 0.12 : 0); if (v > out.v + 0.02) { out.v = v; out.k = 'pass'; out.q = q; } }
   return out;
@@ -176,7 +176,7 @@ const fresh = t => globalThis.OLDDEF !== t && globalThis.OLDDEF !== 2;
 const swapDuty = (t, a, b) => { const k = t ? 'dmapB' : 'dmap', m = S[k] || (S[k] = [0, 1, 2, 3, 4]), x = m[a.idx]; m[a.idx] = m[b.idx]; m[b.idx] = x; a.swAt = b.swAt = S.gameT; a.closeT = b.closeT = 0; };
 function pickCover(sc) {
   if (globalThis.COVER) return globalThis.COVER; const h = sc.handler, g = guardOf(h), b = guardOf(sc.screener); if (!g || !b || g === b) return 'drop';
-  const gap = Math.abs(g.role - b.role), late = S.shotClock < 8, W_ = { drop: h.three < 0.95 ? 2.2 : 0.6, hedge: h.three >= 0.95 ? 1.8 : 0.6, switch: gap <= 1 ? 1.6 : gap === 2 ? 0.7 : 0.25 }; if (late) W_.switch += 1.2; if (sc.screener.three > 1.05) W_.switch += 0.6; if (isUser(g) || isUser(b)) W_.switch = 0;
+  const gap = Math.abs(g.role - b.role), late = S.shotClock < 8, W_ = { drop: h.three < 0.95 ? 2.2 : 0.6, hedge: h.three >= 0.95 ? 1.8 : 0.6, switch: gap <= 1 ? 1.6 : gap === 2 ? 0.7 : 0.25 }; if (late) W_.switch += 1.2; if (sc.screener.three > 1.05) W_.switch += 0.6; { const cv = clubAI(g.team).cover; if (cv) for (const k in W_) W_[k] *= k === cv ? 3 : 0.45; }   /* 有些隊對付擋拆有固定的習慣（roster.js 的 ai.cover）：新竹直接換防、花蓮長人沉退 */ if (isUser(g) || isUser(b)) W_.switch = 0;
   let r = Math.random() * (W_.drop + W_.hedge + W_.switch); for (const k in W_) if ((r -= W_[k]) <= 0) return k; return 'hedge';
 }
 function screenCover(p) {

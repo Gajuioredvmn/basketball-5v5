@@ -159,7 +159,7 @@ function pickLow(h0) {
   const t = 1 - h.team; if (S.defense[t] === 'zone') return null;
   const bx = basketX(h.team), prim = guardOf(h), sc = S.screen[h.team];
   const ok = q => q !== prim && !isUser(q) && solid(q) && !downed(q) && !(q.closeT > 0) && manOf(q) !== h && distB(manOf(q)) >= 4.8 && !(sc && sc.screener === manOf(q));
-  let best = null, bs = 5.5, inside = false;
+  let best = null, bs = 5.5 - clamp(1.8 * paintD(t), -2, 0.6), inside = false;   // 籃下強的球隊弱側縮得早，籃下弱的球隊捨不得放掉外線的人
   for (const q of teams[t]) {
     if (q !== prim && solid(q) && !downed(q) && hyp(q.pos.x - bx, q.pos.z) < 3.5 && (isUser(q) || distB(manOf(q)) < 4.8)) inside = true;   // 籃下已經有人
     if (!ok(q)) continue; const m = manOf(q), far = hyp(m.pos.x - h.pos.x, m.pos.z - h.pos.z); if (far < 5.5) continue;

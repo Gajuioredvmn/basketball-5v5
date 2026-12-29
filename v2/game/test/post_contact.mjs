@@ -94,7 +94,7 @@ console.log(duels,'post duels passed, all players and both hands, 30–240 Hz');
   g.pos.x=10.4;g.facing=-1.6;g.sta=g.spd=1;
   g.A.an.pvOn=true;g.A.setMode=function(mode){this.mode=mode};
   const sim={ball:{holder:h,state:'held',pos:h.pos},S:{phase:'live',defense:['man','man'],poss:0},
-    hyp:Math.hypot,RUN:4.5,basketX:()=>12.7,inp:{mag:0},dirTo:()=>-1.57,guardOf:()=>g,
+    hyp:Math.hypot,RUN:4.5,basketX:()=>12.7,lineD:()=>0,paintD:()=>0,inp:{mag:0},dirTo:()=>-1.57,guardOf:()=>g,
     manOf:()=>h,markPost,speedOf:()=>0,isScreening:()=>false,
     steer:(p,vx,vz,yaw)=>{p.A.an.goal={vx,vz,yaw,short:true}},
     walkTo:p=>{p.A.an.goal={vx:0,vz:0,yaw:0,short:false}}};
