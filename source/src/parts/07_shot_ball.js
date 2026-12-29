@@ -207,7 +207,7 @@ function stepBall(dt) {
   }
   if (ball.state === 'pass') {
     const ps = ball.pass; ps.t += dt;
-    for (const q of opp(ps.from)) { // 傳球路線旁的防守者：球快經過身邊時伸手去撈；撈到的那一刻才算抄截，沒撈到就是揮空
+    if (globalThis.OLDCUT) { for (const q of opp(ps.from)) { // 傳球路線旁的防守者：球快經過身邊時伸手去撈；撈到的那一刻才算抄截，沒撈到就是揮空
       const w = q.lane;
       if (w && w.ps === ps) {
         w.tc -= dt;
@@ -221,7 +221,8 @@ function stepBall(dt) {
         continue;
       }
       if (ps.tried.has(q)) continue; const rx = ball.pos.x - q.pos.x, rz = ball.pos.z - q.pos.z, vx = ball.vel.x - q.vel.x, vz = ball.vel.z - q.vel.z, tc = clamp(-(rx * vx + rz * vz) / (vx * vx + vz * vz + 1e-3), 0, 9); if (tc > 0.24 || hyp(rx, rz) > 4) continue;
-      const dc = hyp(rx + vx * tc, rz + vz * tc), y = ball.pos.y + ball.vel.y * tc - 4.9 * tc * tc; if (dc > 0.8 || y > q.reach + 0.1 + q.jy) continue; ps.tried.add(q); if (tc === 0 && dc > 0.6) continue; q.lane = { ps, tc, ok: dc < 0.6 && Math.random() < 0.12 * q.def / (ps.from.pass || 1) * (q.team === 1 ? D().steal : 1) }; }
+      const dc = hyp(rx + vx * tc, rz + vz * tc), y = ball.pos.y + ball.vel.y * tc - 4.9 * tc * tc; if (dc > 0.8 || y > q.reach + 0.1 + q.jy) continue; ps.tried.add(q); if (tc === 0 && dc > 0.6) continue; q.lane = { ps, tc, ok: dc < 0.6 && Math.random() < 0.12 * q.def / (ps.from.pass || 1) * (q.team === 1 ? D().steal : 1) }; } }
+    else { for (const q of opp(ps.from)) if (q.lane && q.lane.ps === ps && (q.lane.tc -= dt) < -.1) q.lane = null; if (runCut(ps, dt)) return; }   // 去攔這次傳球的人（10j_passcut.js）
     const t = ps.to;
     if (ps.lob && t.dunk?.guiding) {
       if (palmGap(t) <= .05) oopCatch(t);

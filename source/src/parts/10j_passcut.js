@@ -1,0 +1,77 @@
+
+// ================= 傳球會不會被抄 =================
+// 球照真的路線飛。每一次傳球，守方五個人各自算：球飛過來的路上，有沒有一點是我（反應過來、移過去、伸手或跳起來）碰得到的。
+// 最有把握的那個去攔，攔不攔得到看差多遠、他多會守、傳的人多會傳；手真的碰到球才算。
+// 傳球的人出手前（換一種傳法繞過去）、隊友站位、電腦選擇傳給誰，用的都是同一套算法，所以「看起來傳得到」跟「真的傳得到」是同一回事。
+const CUT_DT = 0.04, _cutP = [0, 0, 0];
+// 守的人 q：球出手 t 秒後飛到 (x, y, z)，他碰得到的把握 0～1。rt＝幾秒才反應過來
+function cutReach(q, x, y, z, t, rt, lead) {
+  const m = Math.min(t + lead, 0.4), gx = q.pos.x + q.vel.x * m, gz = q.pos.z + q.vel.z * m, mv = Math.max(0, t - rt), d = Math.max(0, hyp(x - gx, z - gz) - Math.min(2.1 * mv * mv, 1.3)), up = y - q.reach + 0.05;
+  if (d > 1.1) return 0;
+  if (up <= 0) { const dy = y - 1.5 * (q.scale || 1), h = y < 0.95 ? 0.45 : Math.sqrt(Math.max(0.03, 0.56 - dy * dy)); return smooth(h + 0.12, h - 0.55, d) * smooth(0.1, 0.3, t); }
+  const lim = (0.42 + 0.1 * q.blk) * (q.jmp || 1); if (up > lim || t < 0.34 || isUser(q)) return 0;
+  return -0.8 * smooth(0.65, 0.2, d) * smooth(lim * 1.05, lim * 0.45, up) * smooth(0.34, 0.5, t);   // 負的＝要跳起來
+}
+// 沿著球路找最危險的那一點。x0…：出手點；v：初速；T：飛多久
+function cutScan(x, y, z, vx, vy, vz, T, from, to, lead = 0, skip = null) {
+  let best = null, bv = 0.06; const h = CUT_DT; for (let t = h; t < T - 0.05; t += h) {
+    vy -= G * h; x += vx * h; y += vy * h; z += vz * h; if (y < BALL_R) { y = BALL_R; vy = Math.abs(vy) * 0.76; vx *= 0.88; vz *= 0.88; } if (t < 0.12) continue;
+    for (const q of opp(from)) { /* 最後 0.2 秒接球的人會迎上去、用身體護著 */ if (q === skip || downed(q) || !solid(q) || airborne(q) || q.action === 'fall' || q.slowT > 0.3) continue; const w = (t > T - 0.2 ? 0.4 : 1) * cutReach(q, x, y, z, t, 0.24 * (q.team === 1 ? D().react : 1) - (q.prd && q.prd.ok ? 0.1 : 0) - lead, lead), a = Math.abs(w); if (a > bv) { bv = a; best = { q, t, x, y, z, w: a, jump: w < 0 }; } }
+  }
+  if (best) best.p = clamp(best.w * 1.0 * best.q.def * (best.q.team === 1 ? D().steal : 1) / Math.pow(from.pass || 1, 0.8) * (globalThis.CUTK ?? 1), 0, 0.85);
+  return best;
+}
+const _cutT = V3();
+// 還沒傳：照這種傳法傳給他，會被抄的機會。lead＝起手動作大約要多久
+function passOdds(p, to, kind = 'passC', lead = 0.28, skip = null) {
+  const dx = to.pos.x - p.pos.x, dz = to.pos.z - p.pos.z, l = hyp(dx, dz) || 1, from = { x: p.pos.x + p.vel.x * lead * 0.6 + dx / l * 0.35, y: (kind === 'hook' || kind === 'skip' || kind === 'passO' || kind === 'high' ? 2.0 : 1.35) * (p.scale || 1), z: p.pos.z + p.vel.z * lead * 0.6 + dz / l * 0.35 };
+  const spd = p.passSpd; p.passSpd = 12.5; const T = catchPoint(_cutT, p, to, kind, from); p.passSpd = spd; let vx = (_cutT.x - from.x) / T, vz = (_cutT.z - from.z) / T, vy = (_cutT.y - from.y) / T + 0.5 * G * T;
+  if (kind === 'passB' || kind === 'pocket') { const f = bounceFlight(from.y, _cutT.y, BALL_R, G, T); vx = (_cutT.x - from.x) * f.horizontal; vz = (_cutT.z - from.z) * f.horizontal; vy = f.vy; }
+  return cutScan(from.x, from.y, from.z, vx, vy, vz, T, p, to, lead, skip);
+}
+// 換一種傳法繞得過去就換：地板、頭上、勾傳、大弧線
+const OTHER = [['passB', 2, 8.2], ['high', 3, 9.5], ['hook', 3.1, 8.5], ['skip', 6, 13], ['passO', 4, 12], ['passC', 1.5, 8.6]];
+function saferPass(p, to, kind) {
+  if (['passH', 'oop', 'outlet', 'behind', 'shovel', 'touch', 'wrap'].includes(kind)) return kind; const o = passOdds(p, to, kind); if (!o || o.p < 0.07) return kind;
+  const d = hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z); let best = kind, bp = o.p - 0.04; for (const [k, a, b] of OTHER) { if (k === kind || d < a || d > b) continue; const e = passOdds(p, to, k), v = e ? e.p : 0; if (v < bp) { bp = v; best = k; } }
+  return best;
+}
+// 傳給他（或站在某一點的人）最安全的傳法，會被抄的機會
+function bestOdds(p, to, skip) { const d = hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z); let b = 1; for (const k of ['passC', 'passB', 'high', 'passO']) { if (k === 'high' && d < 3 || k === 'passO' && d < 4 || k === 'passB' && d > 8.2) continue; const o = passOdds(p, to, k, 0.28, skip), v = o ? o.p : 0; if (v < b) b = v; if (b === 0) break; } return b; }
+// 電腦傳球前估風險用（同一刻同一對人只算一次）
+function feedRisk(p, q) { const M = p.frM && p.frT === S.gameT ? p.frM : (p.frT = S.gameT, p.frM = new Map()); let v = M.get(q); if (v == null) M.set(q, v = bestOdds(p, q)); return v; }
+const _ghost = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, facing: 0, scale: 1 };
+// 隊友如果站在 (x, z)：防他的人會跟著過來，不算；看其他人擋不擋得到
+function spotOdds(h, x, z, own, k) { _ghost.pos.x = x; _ghost.pos.z = z; _ghost.facing = Math.atan2(h.pos.x - x, h.pos.z - z); _ghost.scale = k || 1; return bestOdds(h, _ghost, own); }
+// 傳球的人一起手，路線旁最有機會的那個人看不看得出來（守得好、對手難度高的看得出來的次數多）
+function spotPass(p, to, kind) { const c = passOdds(p, to, kind); if (!c || isUser(c.q) || Math.random() > clamp(0.62 * c.q.def / (c.q.team === 1 ? D().react : 1), 0.25, 0.92)) return null; return c; }
+// 球離手那一刻：決定誰去攔、攔不攔得到
+function planCut(ps) {
+  if (S.phase !== 'live' || ps.lob || ps.hand) return; const v = ball.vel, c = cutScan(ball.pos.x, ball.pos.y, ball.pos.z, v.x, v.y, v.z, ps.T, ps.from, ps.to); if (!c) return;
+  const ok = Math.random() < c.p; if (!ok && Math.random() > 0.35 + 0.5 * c.w) return; ps.cut = { ...c, ok, clean: Math.random() < (c.jump ? 0.15 : 0.55) };
+}
+function tipPass(q, ps, clean) {
+  const h = ps.from, st = S.stats; st[q.team].stl++; q.st.stl++; st[h.team].tov++; h.st.tov++; pbpSteal(q, true); sfx.oh(); if (q.lane) q.lane = null; if (clean) { giveBall(q, 'steal'); return; }
+  const v = ball.vel, l = hyp(v.x, v.z) || 1, sd = Math.random() < 0.5 ? 1 : -1, k = rand(0.8, 1.8); sfx.poke(ball.pos, camera); ball.state = 'loose'; ball.lastTeam = q.team;
+  ball.vel.set(-v.x / l * rand(0.2, 1.4) - v.z / l * sd * k, rand(0.4, 1.4), -v.z / l * rand(0.2, 1.4) + v.x / l * sd * k); ps.to.noGrabT = Math.max(ps.to.noGrabT, 0.3); q.noGrabT = 0.12;
+}
+// 球一格會飛二十公分，只看每一格的位置會從手中間跳過去：看手掌離「這一格球走過的那一段」多近
+function palmSweep(q, dt) {
+  let best = 9, bu = 0; const vx = ball.vel.x * dt, vy = ball.vel.y * dt, vz = ball.vel.z * dt, l2 = vx * vx + vy * vy + vz * vz || 1e-6; q.A.palm(0, _th[0]); q.A.palm(1, _th[1]);
+  for (const h of _th) { const ax = h[0] - ball.pos.x, ay = h[1] - ball.pos.y, az = h[2] - ball.pos.z, u = clamp((ax * vx + ay * vy + az * vz) / l2, -1, 0), d = Math.hypot(ax - vx * u, ay - vy * u, az - vz * u); if (d < best) { best = d; bu = u; } }
+  return [best - BALL_R, bu];
+}
+// 每一格：去攔的人伸手或起跳，手真的碰到球才算。回傳 true＝球已經不是這次傳球了
+function runCut(ps, dt) {
+  const C = ps.cut; if (!C) return false; const q = C.q, left = C.t - ps.t; if (left < -0.16 || downed(q)) { ps.cut = null; return false; }
+  if (left > 0.02 && !(C.jump && C.j)) { const B = ballAt(left, _cutT); C.x = B.x; C.y = B.y; C.z = B.z; }   // 接球的人會移動，球路跟著微調：攔的人也跟著修正
+  if (!C.jump) { if (!C.j && left < 0.42 && !q.action) { C.j = 1; q.lane = { ps, tc: left, ok: C.ok, early: 1 }; } /* 手臂抬起來要時間：早一點就開始伸 */ }
+  else if (!C.j) {
+    const n = q.num % 3, clip = ['gb4', 'gb5', 'gb3'][n], from = [6, 4, 5][n], need = (db.by[clip].i.apex - from) / 30 / 1.14; if (left > need + 0.02) return false; C.j = 1; if (!canAct(q) || airborne(q) || hyp(C.x - q.pos.x, C.z - q.pos.z) > 0.85) { ps.cut = null; return false; }
+    const dx = C.x - q.pos.x, dz = C.z - q.pos.z, d = hyp(dx, dz) || 1, yaw = dirTo(q, ball.pos.x, ball.pos.z), go = clamp(d - 0.3, 0, 0.35), lh = dx * Math.cos(yaw) - dz * Math.sin(yaw) > 0;
+    act(q, 'block', clip, { from, mir: lh, key: 'apex', gain: 1.5, hs: q.A.an.hopFor(clip, 'apex', clamp(C.y - q.reach + (C.ok ? 0.03 : -0.16), 0.12, (0.5 + 0.12 * q.blk) * q.jmp), 1.14), rate: 1.14, tgt: { x: q.pos.x + dx / d * go, z: q.pos.z + dz / d * go, yaw }, on: k => { if (k === 'land') { q.landT = 0.2; q.lobTip = false; } }, end: () => { q.lobTip = false; } });
+    q.act.maxWarp = 1.3; q.act.leap = 0.35; q.act.to = Math.min(q.act.to, q.act.ev.land + 9); q.reachBall = lh ? 0 : 1; q.lobTip = C.ok; return false;
+  }
+  if (C.ok && C.j) { const [g, u] = palmSweep(q, dt); if (g < 0.07) { ball.pos.x += ball.vel.x * dt * u; ball.pos.y += ball.vel.y * dt * u; ball.pos.z += ball.vel.z * dt * u; ps.cut = null; tipPass(q, ps, C.clean); return true; } }
+  return false;
+}
