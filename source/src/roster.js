@@ -39,12 +39,12 @@ ROSTER.push([['n1', '顏廷軒', 'YEN', 12, 'handle'], ['n2', '蕭亦辰', 'HSIA
 ROSTER.push([['y1', '田浩恩', 'TIEN', 5, 'handle'], ['y2', '白振宇', 'PAI', 11, 'shooter'], ['y3', '傅立洋', 'FU', 25, 'slasher'], ['y4', '全志毅', 'CHUAN', 44, 'board'], ['y5', '古大山', 'KU', 88, 'rim'],
    ['y6', '鄧力行', 'TENG', 7, 'speed'], ['y7', '康樂', 'KANG', 20, 'handle'], ['y8', '韓海生', 'HAN', 29, 'stopper'], ['y9', '卓達勇', 'CHO', 36, 'board'], ['y10', '孔鐵男', 'KUNG', 54, 'post']]);
 export const CLUBS = [
-  { name: '台北', city: 'TAIPEI', color: 0, feat: '攻守平衡', note: '每一項都不差，沒有弱點', style: { tempo: 1, three: 1, move: 1, press: 0, glass: 1, rim: 1.1 } },
+  { name: '台北', city: 'TAIPEI', color: 0, feat: '攻守平衡', note: '每一項都不差，沒有弱點', style: { tempo: 1, three: 1, move: 1, press: 0, glass: 1, rim: 1.1 }, ai: { line: .25, paint: .3 } },
   { name: '高雄', city: 'KAOHSIUNG', color: 1, feat: '速度與力量', note: '搶到就跑，陣地戰打低位', style: { tempo: .94, three: .94, move: 1, press: .05, glass: 1.1, rim: 1 }, ai: { run: 1.8, big: 1, fam: [.16, .32, .95] } },
   { name: '新竹', city: 'HSINCHU', color: 7, feat: '風城快打', note: '球不黏手，外線狂投，籃下較弱', style: { tempo: .8, three: 1.22, move: 1.3, press: .12, glass: .8, rim: .92 }, ai: { tempo: .7, three: 2.6, move: 1.5, pass: .13, paint: -1, cover: 'switch', fam: [.52, .66, .68] } },
   { name: '台中', city: 'TAICHUNG', color: 4, feat: '鐵壁防守', note: '籃下難攻、抄截多，很難得分', style: { tempo: 1.16, three: .88, move: .95, press: .45, glass: 1.15, rim: 1.2 }, ai: { tempo: 1.16, line: 1, paint: 1, press: .05, zone: .5, cold: .03 } },
   { name: '台南', city: 'TAINAN', color: 5, feat: '王牌單打', note: '球給蕭亦辰，其他人拉開', style: { tempo: 1.02, three: 1, move: .9, press: 0, glass: .95, rim: 1 }, ai: { star: 477, cold: .02, fam: [.42, .86, .92] } },
-  { name: '花蓮', city: 'HUALIEN', color: 2, feat: '籃板長城', note: '最高的一隊，沒進就搶回來', style: { tempo: 1.05, three: .85, move: 1, press: 0, glass: 1.4, rim: 1.15 }, ai: { tempo: 1.05, glass: .95, cover: 'drop', big: 1, paint: .15, cold: .03, fam: [.48, .8, .92] } },
+  { name: '花蓮', city: 'HUALIEN', color: 2, feat: '籃板長城', note: '最高的一隊，沒進就搶回來', style: { tempo: 1.05, three: .85, move: 1, press: 0, glass: 1.4, rim: 1.15 }, ai: { tempo: 1.05, glass: 1, cover: 'drop', big: 1, paint: .1, cold: .045, fam: [.48, .8, .92] } },
 ];
 export const HEIGHT = { p1: 1.83, p2: 1.85, p3: 1.90, p4: 1.92, p5: 1.98, p6: 1.96, p7: 2.03, p8: 2.05, c1: 2.11, c2: 2.13, q1: 1.80, q2: 1.88, q3: 1.93, q4: 1.91, q5: 1.99, q6: 1.97, q7: 2.04, q8: 2.06, k1: 2.10, k2: 2.14,
   h1: 1.83, h2: 1.88, h3: 1.96, h4: 2.04, h5: 2.12, h6: 1.78, h7: 1.90, h8: 1.97, h9: 2.06, h10: 2.09,

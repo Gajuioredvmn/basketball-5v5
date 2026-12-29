@@ -1,0 +1,90 @@
+"""（出手一律放在「不錯」那一格，不是完美：量的是防守，不是手指）
+假玩家：用真的按鍵輸入，每一回合都打同一招，量電腦擋不擋得住、隊友有沒有幫上忙。
+human.py <每招幾回合> <亂數> [招,…|off|def] [選項 JSON] [輸出檔]　clubs 用環境變數 CLUBS（預設 0,1；玩家是第一隊）
+進攻的招：right left both three pull stepb pnr kick post lob iso pass hold stuck（收球後找人傳） brk（搶到籃板打快攻） tpass（投三分，被兩個人包夾就傳） mix　防守的招：good chase idle paint gamble lost dbrk（對方快攻、玩家不回防）（玩家控制的那個人怎麼守）、base（全部電腦守）"""
+import asyncio,json,sys,os,statistics as st
+from play import G
+OFF='right,left,both,three,pull,stepb,pnr,kick,post,lob,iso,pass,hold,stuck,brk,tpass,mix'.split(','); DEF='base,good,chase,idle,paint,gamble,lost,dbrk'.split(',')
+JS='''([N,seed,mode0,opt])=>{const g=__g,S=g.S,b=g.ball,I=g.inp;let r=seed;Math.random=()=>{r=(r+0x6D2B79F5)>>>0;let t=Math.imul(r^r>>>15,1|r);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};Object.assign(globalThis,opt.globals||{});globalThis.LITE=1;
+ let own=seed*7+3;const rnd=()=>{own=(own*16807)%2147483647;return own/2147483647};for(let i=0;i<9;i++)rnd();S.diff=opt.diff??1;const out=[];const OFFM=__OFF__,isD=!OFFM.includes(mode0),T0=isD?1:0;
+ const hy=Math.hypot,near=(q,t)=>{let m=9;for(const o of g.teams[t])m=Math.min(m,hy(o.pos.x-q.pos.x,o.pos.z-q.pos.z));return m};
+ const lane=(p,q)=>{const ex=q.pos.x-p.pos.x,ez=q.pos.z-p.pos.z,L=hy(ex,ez)||1;for(const o of g.teams[1]){const dx=o.pos.x-p.pos.x,dz=o.pos.z-p.pos.z,u=(dx*ex+dz*ez)/L;if(u<.5||u>L-.3)continue;if(Math.abs(dx*ez-dz*ex)/L<.62)return false}return true};
+ for(let n=0;n<N;n++){g.resetPossession(T0,opt.df||'man',null);if(T0===1)S.defense[0]=opt.df||'man';const s=S.attack[T0],bx=s*12.725;let mode=mode0==='mix'?OFFM[Math.floor(rnd()*(OFFM.length-1))]:mode0;const D=q=>hy(q.pos.x-bx,q.pos.z);
+  let who=g.teams[0][isD?[0,1,2,3][Math.floor(rnd()*4)]:0];if(!opt.auto)g.setCtrl(who);S.shotClock=20;S.next=null;const side=mode==='right'?1:mode==='left'?-1:rnd()<.5?1:-1;
+  const rec={n,mode,side,hot:who.hotN=opt.hot||(opt.hot===0?0:who.hotN||0),ev:0,d:null,cd:null,to:0,op:0,of:0,sp:0,sn:0,cr:0};let nS=(window.__shots||[]).length,sr=null,t=0,srT=0;const tf0=S.teamFouls[1-T0],s0=S.score[T0],wait=.4+rnd()*.6;let press=-1,fired=0,st=0,stT=0,lastH=null,hT=0,jit=((n*37)%11-5)*.018,lastSteal=0,moveN=0;
+  if(mode==='brk'||mode==='dbrk'){/* 球在另一頭：防守籃板剛被 T0 搶到，十個人都在那半場 */const ox=-bx,os=-s,Z=[[2.0,-1.2],[5.2,3.2],[6.4,-3.8],[3.0,2.4],[1.8,.9]],W=[[6.6,.6],[6.9,4.6],[7.4,-5.0],[3.6,3.4],[2.6,1.8]];g.teams[T0].forEach((q,i)=>g.setPos(q,ox-os*Z[i][0],Z[i][1]*os,0));g.teams[1-T0].forEach((q,i)=>g.setPos(q,ox-os*W[i][0],W[i][1]*os,0));S.fc=false;S.fcP=false;S.shotClock=24;S.trans={team:T0,t:4.5};S.back={team:T0,t0:S.gameT,q:0};g.giveBall(g.teams[T0][0],'reb');if(!opt.auto)g.setCtrl(who=isD?g.teams[0][1]:g.teams[0][0])}
+  I.x=I.z=I.mag=0;I.b1=I.b2=false;I.sprintHeld=false;const spot={x:bx-s*5.2,z:(-s)*5.9*(rnd()<.5?1:-1)};
+  const go=(p,x,z,sp,m)=>{const dx=x-p.pos.x,dz=z-p.pos.z,l=hy(dx,dz);if(l>.3){I.x=dx/l;I.z=dz/l;I.mag=m||1;I.sprintHeld=!!sp}return l};
+  const best=(p,minO)=>{let q=null,v=-9;for(const m of g.teams[0]){if(m===p||!lane(p,m))continue;const o=near(m,1),d=D(m);if(o<minO||d>9)continue;const w=o+(d<2.5?1.5:0)+(m.three>1&&d>6.7?.5:0)-.1*d;if(w>v){v=w;q=m}}return q};
+  const pass=(p,q)=>{const dx=q.pos.x-p.pos.x,dz=q.pos.z-p.pos.z,l=hy(dx,dz)||1;I.x=dx/l;I.z=dz/l;I.mag=1;I.sprintHeld=false;I.b2Down=true};
+  const shoot=()=>{I.b1Down=true;I.b1=true;press=t;fired=1};
+  for(let f=0;f<60*19;f++){t+=1/60;I.b1Down=I.b1Up=I.b2Down=I.b4Down=false;I.passLob=false;I.x=I.z=I.mag=0;I.sprintHeld=false;const p=opt.auto?null:g.ctrl2(),h=b.holder;
+   if(h!==lastH){if(h&&h.team===T0&&t>.3){(rec.ct=rec.ct||[]).push(+Math.min(4,near(h,1-T0)).toFixed(2))}if(h){hT=0;if(h!==who)fired=0}lastH=h}hT+=1/60;
+   if(p&&!isD&&h===p&&!I.b1&&!p.action){const d=D(p),cd=near(p,1),lat=-s*side,first=p===who;
+     if(!first&&mode!=='post'&&mode!=='lob'&&mode!=='brk'){/* 傳出去之後接球的人：有空就投，不然往裡面切 */if(hT>.12&&(cd>1.3&&d<8.4||d<3||hT>2.2||S.shotClock<4)&&!fired)shoot();else if(hT>.5)go(p,bx-s*1.1,0,true)}
+     else if(mode==='right'||mode==='left'||mode==='both'||mode==='kick'){if(t>wait){let tx=bx-s*1.1,tz;if(d>6.2){tx=p.pos.x+s*2.2;tz=p.pos.z+lat*2.4;if(Math.abs(tz)>5.5)tz=Math.sign(tz)*3}else tz=lat*Math.max(0,(d-2)*.45);
+        if(mode==='kick'&&d<5.2){const q=best(p,1.7);if(q)pass(p,q);else if(d<2.6||t>9)shoot();else go(p,tx,tz,true)}else if(d<3||t>9)shoot();else go(p,tx,tz,true)}}
+     else if(mode==='tpass'&&hT>.3&&g.teams[1].filter(o=>hy(o.pos.x-p.pos.x,o.pos.z-p.pos.z)<2).length>1&&best(p,1.5)){rec.tp=1;pass(p,best(p,1.5))}
+     else if(mode==='three'||mode==='tpass'){const l=hy(spot.x-p.pos.x,spot.z-p.pos.z);if(t>wait){if(l<.7&&(cd>1.6||t>6))shoot();else if(t>10)shoot();else go(p,spot.x,spot.z,false)}}
+     else if(mode==='pull'){const tx=bx-s*4,tz=lat*2.6;if(t>wait){if(d<5.2&&(cd>1||t>5))shoot();else if(t>9)shoot();else go(p,tx,tz,true)}}
+     else if(mode==='stepb'){if(t>wait){if(st===0){if(d>7.2)go(p,bx,0,true);else{const a=side*.7;I.x=-s*Math.cos(a);I.z=Math.sin(a);I.mag=1;I.b4Down=true;st=1;stT=t}}else if(t-stT>.45&&(cd>1.2||t-stT>1.4))shoot()}}
+     else if(mode==='pnr'){const c=S.screen[0];if(st===0){if(c&&c.stage==='hold'){st=1;stT=t}else if(t>6)st=2;else if(d>8.6)go(p,bx,0,false,.5)}
+        else if(st===1){const ss=c&&c.ox!=null?[c.ox,c.oz]:[0,lat];if(t-stT<.75)go(p,p.pos.x+ss[0]*3+s*1.2,p.pos.z+ss[1]*3,true);else{const q=c&&c.screener;if(q&&D(q)<3.4&&near(q,1)>1.1&&lane(p,q))pass(p,q);else if(cd>1.9&&d<8)shoot();else if(d<3)shoot();else st=2}}
+        else{if(d<3||t>11)shoot();else if(cd>2.2&&d<8.2)shoot();else go(p,bx-s*1.1,0,true)}}
+     else if(mode==='post'){const B=g.teams[0][4];if(p!==B){if(D(B)<5.5&&lane(p,B)&&t>wait||t>5)pass(p,B);}else if(d>4&&!p.post&&hT<2.5)go(p,bx-s*2,Math.sign(p.pos.z)*1.5,false);else if(!p.post&&hT<3){I.b4Down=(f%30===0)}else if(p.post&&p.post.t<1.6)go(p,bx,0,false);else shoot()}
+     else if(mode==='lob'){if(t>wait){const L=g.teams[0].filter(q=>q!==p&&q.canDunk&&D(q)<3.6&&near(q,1)>.9);if(L.length&&d<8.5||t>7){const q=L[0]||g.teams[0][4];pass(p,q);I.passLob=true;I.sprintHeld=true}else go(p,bx-s*5,lat*3,false,.6)}}
+     else if(mode==='iso'){if(t>wait){if(moveN<3){if(f%22===0){I.b4Down=true;moveN++}}else if(cd>1.7&&d<8)shoot();else if(d<3||t>9)shoot();else go(p,bx-s*1.1,lat*1.5,true)}}
+     else if(mode==='pass'){if(hT>.5){const q=best(p,1.3)||g.teams[0][1+Math.floor(rnd()*4)];pass(p,q)}}
+     else if(mode==='stuck'){/* 運到弧頂收球，之後不能再運，看隊友幾秒內有空 */if(st===0){if(d>8)go(p,bx,lat*1.5,false,.7);else{shoot();I.b1=false;I.b1Up=true;st=1;stT=t}}else{const q=best(p,1.3);if(q&&hT>.3){rec.tw=+(t-stT).toFixed(2);pass(p,q)}else if(t-stT>5){rec.tw=5;shoot()}}}
+     else if(mode==='brk'){/* 推快攻：前面有空的隊友就傳，不然自己衝到底 */const A=g.teams[0].filter(q=>q!==p&&(q.pos.x-p.pos.x)*s>2.5&&near(q,1)>1.8&&lane(p,q)).sort((a,b)=>D(a)-D(b));if(d<3)shoot();else if(A.length&&hT>.45&&D(A[0])<d-2)pass(p,A[0]);else if(d<8.2&&cd>1.7&&hT>.2||S.shotClock<9)shoot();else go(p,bx-s*1.1,d>7?p.pos.z*.8:0,true)}
+     else if(mode==='hold'){if(t>6){const q=best(p,1.2);if(q)pass(p,q);else if(t>9)shoot()}}
+   }else if(p&&!isD&&h===p&&I.b1){/* 出手中 */const l=D(p);if(p.action==='layup'||l<3.2)go(p,bx,0,false)}
+   if(p&&isD&&h&&h.team===1){const gd=who;const m=g.teams[1].find((q,i)=>g.guardOf(q)===p)||g.teams[1][p.idx];
+     if(mode==='chase')go(p,h.pos.x,h.pos.z,true);else if(mode==='good'){const x=m.pos.x+(bx-m.pos.x)*(m===h?.14:.2),z=m.pos.z*(m===h?.86:.8);const l=hy(x-p.pos.x,z-p.pos.z);if(l>.35)go(p,x,z,l>2)}
+     else if(mode==='paint')go(p,bx-s*1.8,0,false);else if(mode==='lost'){const o=g.teams[1][(p.idx+2)%5];go(p,o.pos.x+(bx-o.pos.x)*.15,o.pos.z*.85,true)}
+     else if(mode==='dbrk'){/* 站在前場不回防 */if(t<4)go(p,p.pos.x,p.pos.z,false,0)}
+     else if(mode==='gamble'){const l=go(p,m.pos.x+(h.pos.x-m.pos.x)*.3,m.pos.z+(h.pos.z-m.pos.z)*.3,true);if(l<1.6&&t-lastSteal>.8){lastSteal=t;I.b2Down=true}if(h.action==='shoot'&&hy(h.pos.x-p.pos.x,h.pos.z-p.pos.z)<2.5)I.b1Down=true}}
+   if(I.b1&&p&&p.sh&&p.sh.R>0&&p.sh.t>=p.sh.T+(opt.perfect?jit:1.6*p.sh.win)){I.b1=false;I.b1Up=true}else if(I.b1&&t-press>1.6){I.b1=false;I.b1Up=true}
+   if(!isD&&h===p&&p){let ok=0,sp=0,cr=0;for(const m of g.teams[0]){if(m===p)continue;const o=near(m,1);if(o>1.7&&D(m)<8.6&&lane(p,m))ok=1;sp+=hy(m.vel.x,m.vel.z);if(hy(m.pos.x-p.pos.x,m.pos.z-p.pos.z)<2.5)cr++}rec.of++;rec.op+=ok;if(S.trap)rec.tr=(rec.tr||0)+1/60;if(near(p,1)<1.25&&t>1){rec.pn=(rec.pn||0)+1;rec.po=(rec.po||0)+ok}{let c=0;for(const o of g.teams[1])if(hy(o.pos.x-p.pos.x,o.pos.z-p.pos.z)<1.9)c++;if(c>1&&D(p)<6){rec.hn=(rec.hn||0)+1;rec.ho=(rec.ho||0)+ok}}if(!p.action&&t>1.2&&D(p)<9.4){rec.gs=(rec.gs||0)+Math.min(4,near(p,1));rec.gn=(rec.gn||0)+1}rec.sp+=sp/4;rec.cr+=cr>0?1:0}
+   if(opt.tr&&f%12===0&&p&&!isD&&h===p){const G=g.guardOf(p)||g.teams[1][0],m=near(p,1),sc=S.screen[0];(rec.T=rec.T||[]).push([+t.toFixed(1),+D(p).toFixed(1),+m.toFixed(2),+hy(G.pos.x-p.pos.x,G.pos.z-p.pos.z).toFixed(2),+hy(p.vel.x,p.vel.z).toFixed(1),+hy(G.vel.x,G.vel.z).toFixed(1),p.action||(p.mv?'mv':''),G.slowT>0?'slow':'',sc?sc.stage:''])}
+   g.tick(1,1/60);if(g.CIN.p){g.CIN.skip=true;g.cineStep(1/60)}
+   const W=window.__shots||[];if(W.length>nS){nS=W.length;const w=W[nS-1];if(w.team===T0&&!sr){sr=w;srT=t;rec.ev=(opt.perfect||w.b==null||T0?w.p:w.k==='jump'?Math.min(.96,w.b+.05):w.p)*(w.three?3:2);rec.k=w.k;const q=b.shot&&b.shot.shooter||h||p;rec.d=+D(q).toFixed(1);rec.cd=+near(q,1-T0).toFixed(2);rec.me=q===who?1:0;rec.u=q.uid;rec.sec=+t.toFixed(1)}}
+   const F=S.pendingFT||S.ft;if(F&&F.shooter&&F.shooter.team===T0){const pm=sr?(T0||sr.k!=='jump'?sr.p:sr.b+.05):0;rec.ev=pm*((sr&&sr.three?3:2)+.75)+(1-pm)*F.n*.75;rec.ft=1;break}
+   if(S.score[T0]>s0||S.phase!=='live'){if(!sr){if(S.teamFouls[1-T0]>tf0){rec.rf=1;rec.ev=1}else rec.to=1}break}if(b.holder&&b.holder.team===1-T0){rec.to=sr?0:1;if(sr)rec.rb=0;break}if(sr&&b.holder&&b.holder.team===T0&&b.state==='held'&&t-srT>.8&&!b.shot){rec.rb=1;break}if(sr&&t-srT>4.5)break}
+  if(sr&&/bl/i.test(sr.res||'')){rec.ev=0;rec.bl=1}I.b1=false;I.sprintHeld=false;I.x=I.z=I.mag=0;out.push(rec)}
+ return out}'''.replace('__OFF__',json.dumps(OFF))
+def line(L):
+    e=[x['ev'] for x in L]; sh=[x for x in L if x['d'] is not None]; N=len(L); pc=lambda k:100*sum(x.get(k,0) for x in L)/N
+    s=f"{N:4d} 期望 {st.mean(e):.2f} ±{st.pstdev(e)/N**.5:.2f}｜失誤 {pc('to'):.0f}% 罰球 {pc('ft'):.0f}% 普通犯規 {pc('rf'):.0f}% 蓋 {pc('bl'):.0f}%｜籃下 {100*sum(x['d']<2.8 for x in sh)/max(1,len(sh)):.0f}% 防距 {st.mean(min(4,x['cd']) for x in sh) if sh else 0:.2f} 空檔>2 {100*sum(x['cd']>2 for x in sh)/max(1,len(sh)):.0f}% 第 {st.mean(x['sec'] for x in sh) if sh else 0:.1f} 秒"
+    of=sum(x['of'] for x in L)
+    js=[x for x in sh if x.get('k')=='jump']; gn=sum(x.get('gn',0) for x in L)
+    if js: s+=f"｜跳投 {len(js)}：貼<0.9 {100*sum(x['cd']<.9 for x in js)/len(js):.0f}% <1.5 {100*sum(x['cd']<1.5 for x in js)/len(js):.0f}% 完美放手 {st.mean((.72 if x['cd']<.9 else .88 if x['cd']<1.5 else 1)*(3 if x['d']>7.2 else 2) for x in js):.2f}"
+    rb=[x for x in L if x.get('rb') is not None]; pn=sum(x.get('pn',0) for x in L); hn=sum(x.get('hn',0) for x in L); tw=[x['tw'] for x in L if x.get('tw') is not None]
+    if rb: s+=f"｜進攻籃板 {100*sum(x['rb'] for x in rb)/len(rb):.0f}%（{len(rb)}）"
+    if pn: s+=f"｜被貼時有人可傳 {100*sum(x.get('po',0) for x in L)/pn:.0f}%"
+    if hn: s+=f" 被包夾時 {100*sum(x.get('ho',0) for x in L)/hn:.0f}%"
+    tr=[x['tr'] for x in L if x.get('tr')]
+    if tr: s+=f"｜被包夾 {100*len(tr)/N:.0f}% 的回合，平均 {st.mean(tr):.1f} 秒"
+    ct=[c for x in L for c in x.get('ct',[])]
+    if ct: s+=f"｜接到球那刻防距 {st.mean(ct):.2f}（{len(ct)} 次，超過 2 公尺 {100*sum(c>2 for c in ct)/len(ct):.0f}%）"
+    if tw: s+=f"｜收球後 {st.mean(tw):.2f} 秒才有人可傳（超過 2 秒 {100*sum(x>2 for x in tw)/len(tw):.0f}%）"
+    if gn: s+=f"｜持球時防距 {sum(x.get('gs',0) for x in L)/gn:.2f}"
+    if of: s+=f"｜隊友：有人可傳 {100*sum(x['op'] for x in L)/of:.0f}% 跑動 {sum(x['sp'] for x in L)/of:.2f} 擠在旁邊 {100*sum(x['cr'] for x in L)/of:.0f}%"
+    return s
+async def main():
+    N,seed=int(sys.argv[1]),int(sys.argv[2]); a=sys.argv[3] if len(sys.argv)>3 else 'off'; H=OFF if a=='off' else DEF if a=='def' else a.split(','); opt=json.loads(sys.argv[4]) if len(sys.argv)>4 else {}; out=sys.argv[5] if len(sys.argv)>5 else None; clubs=os.environ.get('CLUBS','0,1'); res=[]
+    for auto in (False,True):
+        M=[h for h in H if (h=='base')==auto]
+        if not M: continue
+        async with G(9170+(seed+os.getpid())%300,(300,200),('auto&' if auto else '')+f'manual&botinput&fast&pr=.3&norender&q=900&clubs={clubs}') as g:
+            await g.ev("()=>{__g.tick(60,1/60)}"); await g.pg.wait_for_function("()=>__g.roster.flat().every(p=>p.A)",timeout=90000)
+            for h in M:
+                await g.ev("()=>{const g=__g;g.scoutReset&&g.scoutReset()}"); L=[]
+                for i in range(0,N,20):
+                    L+=[dict(x,h=h) for x in await g.ev(JS,[min(20,N-i),seed*1000+i,h,dict(opt,auto=auto)])]; assert not g.err,g.err[:2]
+                print(h.ljust(6),line(L),flush=True); res+=L
+                if out: open(out,'a').write('\n'.join(map(json.dumps,L))+'\n')
+    O=[x['ev'] for x in res if x['h'] in OFF]; D=[x['ev'] for x in res if x['h'] in DEF and x['h']!='base']
+    if O: print('進攻全部',round(st.mean(O),3),'±',round(st.pstdev(O)/len(O)**.5,3))
+    if D: print('防守全部（對手期望得分）',round(st.mean(D),3),'±',round(st.pstdev(D)/len(D)**.5,3))
+if __name__=='__main__': asyncio.run(main())
