@@ -61738,9 +61738,9 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
   ]);
   var CLUBS = [
     { name: "\u53F0\u5317", city: "TAIPEI", color: 0, feat: "\u653B\u5B88\u5E73\u8861", note: "\u6BCF\u4E00\u9805\u90FD\u4E0D\u5DEE\uFF0C\u6C92\u6709\u5F31\u9EDE", style: { tempo: 1, three: 1, move: 1, press: 0, glass: 1, rim: 1.1 }, ai: { line: 0.25, paint: 0.3 } },
-    { name: "\u9AD8\u96C4", city: "KAOHSIUNG", color: 1, feat: "\u901F\u5EA6\u8207\u529B\u91CF", note: "\u6436\u5230\u5C31\u8DD1\uFF0C\u9663\u5730\u6230\u6253\u4F4E\u4F4D", style: { tempo: 0.94, three: 0.94, move: 1, press: 0.05, glass: 1.1, rim: 1 }, ai: { run: 1.8, big: 1, fam: [0.16, 0.32, 0.95] } },
+    { name: "\u9AD8\u96C4", city: "KAOHSIUNG", color: 1, feat: "\u901F\u5EA6\u8207\u529B\u91CF", note: "\u6436\u5230\u5C31\u8DD1\uFF0C\u9663\u5730\u6230\u6253\u4F4E\u4F4D", style: { tempo: 0.94, three: 0.94, move: 1, press: 0.05, glass: 1.1, rim: 1 }, ai: { line: -0.3, paint: -0.15, run: 1.8, big: 1, fam: [0.16, 0.32, 0.95] } },
     { name: "\u65B0\u7AF9", city: "HSINCHU", color: 7, feat: "\u98A8\u57CE\u5FEB\u6253", note: "\u7403\u4E0D\u9ECF\u624B\uFF0C\u5916\u7DDA\u72C2\u6295\uFF0C\u7C43\u4E0B\u8F03\u5F31", style: { tempo: 0.8, three: 1.22, move: 1.3, press: 0.12, glass: 0.8, rim: 0.92 }, ai: { tempo: 0.5, three: 4.6, move: 1.5, pass: 0.13, paint: -1, cover: "switch", fam: [0.52, 0.66, 0.68] } },
-    { name: "\u53F0\u4E2D", city: "TAICHUNG", color: 4, feat: "\u9435\u58C1\u9632\u5B88", note: "\u7C43\u4E0B\u96E3\u653B\u3001\u6284\u622A\u591A\uFF0C\u5F88\u96E3\u5F97\u5206", style: { tempo: 1.16, three: 0.88, move: 0.95, press: 0.45, glass: 1.15, rim: 1.2 }, ai: { tempo: 1.16, line: 1, paint: 1, press: 0.05, zone: 0.5, cold: 0.03 } },
+    { name: "\u53F0\u4E2D", city: "TAICHUNG", color: 4, feat: "\u9435\u58C1\u9632\u5B88", note: "\u7C43\u4E0B\u96E3\u653B\u3001\u6284\u622A\u591A\uFF0C\u5F88\u96E3\u5F97\u5206", style: { tempo: 1.16, three: 0.88, move: 0.95, press: 0.45, glass: 1.15, rim: 1.2 }, ai: { tempo: 1.16, line: 1.15, paint: 1.25, press: 0.05, zone: 0.5, cold: 0.03 } },
     { name: "\u53F0\u5357", city: "TAINAN", color: 5, feat: "\u738B\u724C\u55AE\u6253", note: "\u7403\u7D66\u856D\u4EA6\u8FB0\uFF0C\u5176\u4ED6\u4EBA\u62C9\u958B", style: { tempo: 1.02, three: 1, move: 0.9, press: 0, glass: 0.95, rim: 1 }, ai: { star: 477, cold: 0.02, fam: [0.42, 0.86, 0.92] } },
     { name: "\u82B1\u84EE", city: "HUALIEN", color: 2, feat: "\u7C43\u677F\u9577\u57CE", note: "\u6700\u9AD8\u7684\u4E00\u968A\uFF0C\u6C92\u9032\u5C31\u6436\u56DE\u4F86", style: { tempo: 1.05, three: 0.85, move: 1, press: 0, glass: 1.4, rim: 1.15 }, ai: { tempo: 1.05, glass: 1, cover: "drop", big: 1, paint: 0.1, cold: 0.045, fam: [0.48, 0.8, 0.92] } }
   ];
@@ -66302,7 +66302,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       this.burstT = this.sqT = this.fmT = this.freeT = this.closeT = this.svCD = void 0;
       this.stealHand = this.contestOf = this.handsUp = this.tipped = this.prevDistB = this.blT = this.blh = void 0;
       this.blOn = this.blq = this.swAt = this.slowAt = this.d3o = void 0;
-      this.gotFrom = this.postUp = this.postPick = this.rbT = this.beatBoxT = this.boxedT = this.boxing = this.pk_rb1 = this.pk_rb2 = this.pk_rb3 = void 0;
+      this.gg = this.wantAt = this.opT = this.vc = this.tgT = this.gotFrom = this.postUp = this.postPick = this.rbT = this.beatBoxT = this.boxedT = this.boxing = this.pk_rb1 = this.pk_rb2 = this.pk_rb3 = void 0;
       this.pk_rb4 = this.pk_rb5 = this.pk_rb6 = this.pk_rb7 = this.pk_gr1 = this.pk_gr2 = void 0;
       this.chat = this.fabric = this.cel = this.celebT = this.dejT = this.emo = this.emq = void 0;
       Object.assign(this, profile2);
@@ -69978,6 +69978,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     ball2.vel.copy(v);
     ball2.pass = { from: p, to, t: 0, T: T10, tried: /* @__PURE__ */ new Set(), kind, bounce: bounce2, tgt: tgt.clone(), prep: p.actT };
     sfx.pass(from, v, camera);
+    if (S.phase === "live" && S.fc && isUser(p)) p.gg = S.gameT;
     if (S.phase === "live" && S.fc && !isUser(p)) {
       if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3 && !S.screen[p.team] && !S.off?.[p.team] && !teams[p.team].some((q2) => q2 !== p && (q2.cutting > 0 || q2.oop))) {
         p.cutting = 1.5;
@@ -72373,7 +72374,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         ok = ball2.pos.y > 0.55 && ball2.pos.y < p.reach + 0.05 && d < 0.8 && (palmGap(p) < 0.1 || d < 0.38 && S.gameT - p.nearB0 > 0.12) && hyp2(ball2.vel.x, ball2.vel.z) < 9;
       }
       if (!ok) continue;
-      const sc = dh - p.reb * 0.15 + rand(0, 0.1) - (p.boxing ? 0.08 : 0) + (p.boxedT > 0 ? 0.1 : 0) - (grab ? 0.25 : 0) + ((ball2.state === "shot" || ball2.missed) && p.team === ball2.lastTeam ? 0.14 - 0.12 * (clubAI(p.team).glass || 0) : 0);
+      const sc = dh - p.reb * 0.15 + rand(0, 0.1) - (p.boxing ? 0.08 : 0) + (p.boxedT > 0 ? 0.1 : 0) - (grab ? 0.25 : 0) + ((ball2.state === "shot" || ball2.missed) && p.team === ball2.lastTeam ? 0.14 - 0.12 * (clubAI(p.team).glass || 0) + 0.09 * Math.max(0, paintD(1 - p.team)) : 0);
       if (sc < bd) {
         bd = sc;
         best = p;
@@ -73510,6 +73511,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (tr && tr.team === p.team && ball2.holder !== p) {
       return transLane(p);
     }
+    if (p.vcutT > 0 && p.vc) {
+      const c = p.vcutT > p.vc.pop ? p.vc.in : p.vc.out;
+      return { x: c.x, z: c.z, run: true };
+    }
     if (p.vcutT > 0) {
       const base2 = SPOTS[p.idx];
       return p.vcutT > 0.6 ? toWorld(p.team, Math.max(1.2, base2[0] - 2.4), base2[1] * 0.75) : toWorld(p.team, base2[0] + 0.4, base2[1] * 1.05);
@@ -74030,23 +74035,72 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (ball2.state === "shot") return ball2.missed || ball2.shot && ball2.shot.kind !== "ft" && ball2.shot.t > 0.15 && ball2.shot.kind !== "dunk";
     return ball2.state === "loose" && ball2.missed && ball2.pos.y > 1.4;
   }
+  function boxDuty(t9, offT, bx) {
+    const B3 = S.boxD;
+    if (B3 && B3.sh === ball2.shot && B3.t === t9 && S.gameT - B3.at < 0.35) return B3;
+    const rim = { x: bx - S.attack[offT] * 0.8, z: 0 }, need = teams[offT].map((m) => {
+      const x2 = m.pos.x + m.vel.x * 0.25, z = m.pos.z + m.vel.z * 0.25, dx = rim.x - x2, dz = -z, d = hyp2(dx, dz) || 1, k = Math.min(0.75, d * 0.6), go = eta(m, rim.x, rim.z, 0.8);
+      return { m, d, go, x: x2 + dx / d * k, z: z + dz / d * k, w: downed(m) ? 0.1 : clamp4(2.1 - 0.75 * go, 0.25, 1.8) * (m.role >= 3 ? 1.15 : 1) * (0.7 + 0.3 * m.reb) };
+    });
+    const cost = teams[t9].map((q2, i2) => need.map((n) => {
+      const user = isUser(q2), e = eta(q2, n.x, n.z, 0.35), behind = distB(q2, offT) > n.d + 0.5;
+      if (user) return e < 0.35 && !behind ? 0 : n.w * 1.6;
+      return n.w * Math.pow(e + (behind ? 0.25 : 0), 1.3) + (manOf(q2) === n.m ? 0 : 0.06) + (B3 && B3.sh === ball2.shot && B3.of[i2] === n.m ? -0.12 : 0);
+    }));
+    let best = null, bc = 1e9;
+    for (const P of PERM5) {
+      let c = 0;
+      for (let i2 = 0; i2 < 5; i2++) c += cost[i2][P[i2]];
+      if (c < bc) {
+        bc = c;
+        best = P;
+      }
+    }
+    return S.boxD = { sh: ball2.shot, t: t9, at: S.gameT, of: best.map((j) => teams[offT][j]), rim };
+  }
+  function boxOut(p, offT, bx, lp) {
+    if (teams[p.team].length < 5 || teams[offT].length < 5) return null;
+    const B3 = boxDuty(p.team, offT, bx), m = B3.of[p.idx], gx = ball2.missed ? lp.x : B3.rim.x, gz = ball2.missed ? lp.z : 0, md = distB(m), pd = distB(p, offT), run = (m.vel.x * (gx - m.pos.x) + m.vel.z * (gz - m.pos.z)) / (hyp2(gx - m.pos.x, gz - m.pos.z) || 1);
+    if (md > 6.8 && run < 2.2) {
+      p.boxing = null;
+      const a = Math.atan2(p.pos.z - gz, p.pos.x - gx), R = p.role >= 3 ? 1.6 : 2.6, x2 = gx + Math.cos(a) * R, z = gz + Math.sin(a) * R;
+      return pd > R + 0.5 ? { x: x2, z, spd: 1, sprint: pd > R + 2.2, face: null } : null;
+    }
+    const dx = gx - m.pos.x, dz = gz - m.pos.z, d = hyp2(dx, dz) || 1, ahead = ((p.pos.x - m.pos.x) * dx + (p.pos.z - m.pos.z) * dz) / d;
+    if (ahead < -0.25 && d > 0.8) {
+      p.boxing = null;
+      const sd = Math.sign((p.pos.x - m.pos.x) * -dz + (p.pos.z - m.pos.z) * dx) || 1;
+      const k2 = Math.min(1.1, d * 0.7), x2 = m.pos.x + dx / d * k2 - dz / d * 0.7 * sd, z = m.pos.z + dz / d * k2 + dx / d * 0.7 * sd;
+      return { x: x2, z, spd: 1, sprint: true };
+    }
+    p.boxing = m;
+    const lead2 = clamp4(run, 0, 4) * 0.22, k = Math.min(0.62 + lead2, Math.max(0.35, d * 0.75)), tx = m.pos.x + dx / d * k, tz = m.pos.z + dz / d * k;
+    return { x: tx, z: tz, spd: 1, sprint: hyp2(tx - p.pos.x, tz - p.pos.z) > 0.9 };
+  }
   function reboundTarget(p, ch) {
     const offT = ball2.lastTeam, bx = basketX(offT);
     const lp = ch ? ch.lp : ball2.pos;
     const low = ball2.missed && ball2.pos.y < 2.6 && ball2.vel.y < 0;
     if (p.team !== offT) {
-      const man = manOf(p);
+      if (globalThis.OLDBOX) {
+        const man = manOf(p);
+        if (low && ch && ch.set.has(p) && hyp2(lp.x - p.pos.x, lp.z - p.pos.z) < 1.8) {
+          p.boxing = null;
+          return null;
+        }
+        if (man && hyp2(man.pos.x - bx, man.pos.z) < 6.8) {
+          const dx = bx - man.pos.x, dz = -man.pos.z, d = hyp2(dx, dz) || 1;
+          p.boxing = man;
+          const tx = man.pos.x + dx / d * 0.62, tz = man.pos.z + dz / d * 0.62;
+          return { x: tx, z: tz, spd: 1, sprint: hyp2(tx - p.pos.x, tz - p.pos.z) > 1.4 };
+        }
+        return null;
+      }
       if (low && ch && ch.set.has(p) && hyp2(lp.x - p.pos.x, lp.z - p.pos.z) < 1.8) {
         p.boxing = null;
         return null;
       }
-      if (man && hyp2(man.pos.x - bx, man.pos.z) < 6.8) {
-        const dx = bx - man.pos.x, dz = -man.pos.z, d = hyp2(dx, dz) || 1;
-        p.boxing = man;
-        const tx = man.pos.x + dx / d * 0.62, tz = man.pos.z + dz / d * 0.62;
-        return { x: tx, z: tz, spd: 1, sprint: hyp2(tx - p.pos.x, tz - p.pos.z) > 1.4 };
-      }
-      return null;
+      return boxOut(p, offT, bx, lp);
     }
     const sh = ball2.shot ? ball2.shot.shooter : null;
     if (p !== sh && (p.role >= (clubAI(p.team).glass ? 2 : 3) || hyp2(p.pos.x - bx, p.pos.z) < (clubAI(p.team).glass ? 5.6 : 4.2))) {
@@ -75186,7 +75240,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (!o) return null;
     if (p === o.big) return { x: o.b.x, z: o.b.z, run: hyp2(o.b.x - p.pos.x, o.b.z - p.pos.z) > 2 };
     if (p === o.run) {
-      if (o.stage === "set") return { x: o.a.x, z: o.a.z, run: false };
+      if (o.stage === "set") return { x: o.a.x, z: o.a.z, run: isUser(ball2.holder) && hyp2(o.a.x - p.pos.x, o.a.z - p.pos.z) > 2.2 };
       const past = (basketX(p.team) - p.pos.x) * S.attack[p.team] > 3.1;
       return past ? { x: o.c.x, z: o.c.z, run: true } : { x: o.b.x, z: o.b.z + o.sd * 0.85, run: true };
     }
@@ -76089,6 +76143,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const h = ball2.holder, K2 = S.book[t9], live2 = S.phase === "live" && S.poss === t9 && S.fc;
       if (!K2) {
         if (!live2 || !h || h.team !== t9 || globalThis.NOBOOK === t9 || globalThis.NOBOOK === 2 || BK[t9] > 0 && !S.bookAsk || h.role > 2 || h.post || h.action || h.holdT < 0.25 || distB(h) < 6 || lateGame(t9).eff < (S.bookAsk ? 9 : 11) && !(S.clock < 8.4 && S.shotClock > 6) || lastShot(t9) && !isUser(h) || S.trans && S.trans.team === t9 && S.trans.t > 1.5 || S.screen[t9] || S.mode === "practice" || S.mode === "tutorial") continue;
+        if (isUser(h) && !globalThis.UBOOK) continue;
         if (isUser(h) && h.holdT < 0.9) continue;
         const who = castRoles(t9, h), id = who && pickPlay(t9, h);
         if (!id) {
@@ -76118,6 +76173,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (!h) continue;
       if (!globalThis.NORELIEF && isUser(h) && h.usedDrib && !h.drib && h.holdT > 0.5) {
         endBook(t9, 1.2);
+        continue;
+      }
+      if (isUser(h) && !globalThis.UBOOK) {
+        endBook(t9, 2);
         continue;
       }
       const s = K2.slot.get(h);
@@ -76797,6 +76856,77 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const x2 = B3.x * 0.45 + sx * 0.9, z = B3.z * 0.45 + sz * 0.9, l = hyp2(x2, z) || 1;
     return { x: clamp4(h.pos.x + h.vel.x * 0.2 + x2 / l * 0.92, -HX + 0.4, HX - 0.4), z: clamp4(h.pos.z + h.vel.z * 0.2 + z / l * 0.92, -HZ + 0.4, HZ - 0.4) };
   }
+  function helpUser(p, dt) {
+    const h = ball2.holder;
+    if (!h || h === p || h.team !== p.team || !S.fc) return;
+    if (p.gg != null) {
+      if (S.gameT - p.gg > 1.6) p.gg = null;
+      else if (h.holdT > 0.08) {
+        p.gg = null;
+        giveGo(p, h);
+      }
+    }
+    if (!isUser(h) || S.trans || h.action || p.action || p.cutting > 0 || S.phase !== "live") return;
+    if (p.vcutT <= 0) p.vc = null;
+    getFree(p, h, dt);
+    const T10 = S.want || (S.want = [0, 0]);
+    if (S.gameT < T10[p.team] || S.gameT - (p.wantAt ?? -9) < 7) return;
+    const d = distB(p), o = nearestOpp(p)[1], shot = isThreeSpot(p.pos.x, p.pos.z, p.team) && p.three >= 0.95 && d < 8.3 && o > 2.3, rim = d < 3.4 && o > 1.5;
+    p.opT = shot || rim ? (p.opT || 0) + dt : 0;
+    if (p.opT < 0.25 || speedOf(p) > 3) return;
+    p.wantAt = S.gameT;
+    T10[p.team] = S.gameT + 2.4;
+    p.opT = 0;
+    signal(p, rim && p.canDunk && distB(h) > 3.4 ? "lob" : "want");
+  }
+  function cutFree(p, side) {
+    const e = toWorld(p.team, 1.1, side);
+    for (const q2 of teams[p.team]) if (q2 !== p && q2 !== ball2.holder) {
+      for (const u of [0.55, 0.8, 1]) if (hyp2(lerp(p.pos.x, e.x, u) - q2.pos.x - q2.vel.x * 0.3, lerp(p.pos.z, e.z, u) - q2.pos.z - q2.vel.z * 0.3) < 2) return false;
+    }
+    return true;
+  }
+  function giveGo(p, h) {
+    const d = distB(p), g = guardOf(p), bx = basketX(p.team);
+    if (d < 3.4 || d > 10.5 || h.post && d < 4.5) return;
+    const ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, ex = g ? g.pos.x - p.pos.x : 9, ez = g ? g.pos.z - p.pos.z : 9, front = ex * ux + ez * uz, side = Math.abs(ex * uz - ez * ux);
+    const open2 = !g || downed(g) || front < 0.2 || side > 0.9 || hyp2(ex, ez) > 2.4;
+    if (canCut(p) && cutFree(p, clamp4(h.pos.z * 0.2, -1, 1)) && Math.random() < (open2 ? 0.85 : 0.4) * (d > 8.8 ? 0.6 : 1)) {
+      p.cutting = 1.7;
+      p.cutSide = clamp4(h.pos.z * 0.2, -1, 1);
+      return;
+    }
+    p.relocT = 3;
+    p.reloc = [rand(-1.5, 1), (h.pos.z > p.pos.z ? -1 : 1) * rand(1, 2.2)];
+  }
+  function getFree(p, h, dt) {
+    const g = guardOf(p), d = distB(p), sc = S.screen[p.team], o = S.off && S.off[p.team];
+    if (globalThis.NOFREE || !g || p.vcutT > 0 || p.oop || p.relocT > 2.2 || p.post || d < 4.6 || d > 9.4 || (basketX(p.team) - p.pos.x) * S.attack[p.team] < 2.6 || drivePressure(h) > 0.25 || sc && sc.screener === p || o && (o.run === p || o.big === p)) {
+      p.tgT = 0;
+      return;
+    }
+    const gd = hyp2(g.pos.x - p.pos.x, g.pos.z - p.pos.z);
+    p.tgT = gd < 1.55 && !downed(g) ? (p.tgT || 0) + dt : Math.max(0, (p.tgT || 0) - 2 * dt);
+    const F2 = S.freeAt || (S.freeAt = [0, 0]);
+    if (p.tgT < 0.5 || S.gameT < F2[p.team] || S.shotClock < 3 || hyp2(h.pos.x - p.pos.x, h.pos.z - p.pos.z) < 3 || teams[p.team].some((q2) => q2 !== p && (q2.vcutT > 0 || q2.cutting > 0))) return;
+    const bx = basketX(p.team), ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, deny = (g.pos.x - p.pos.x) * (h.pos.x - p.pos.x) + (g.pos.z - p.pos.z) * (h.pos.z - p.pos.z) > 0.35 * gd;
+    F2[p.team] = S.gameT + 2.2;
+    p.tgT = 0;
+    if (deny && canCut(p) && cutFree(p, clamp4(p.pos.z * 0.15, -1, 1)) && Math.random() < 0.6) {
+      p.cutting = 1.6;
+      p.cutSide = clamp4(p.pos.z * 0.15, -1, 1);
+      return;
+    }
+    const sd = Math.sign((g.pos.x - p.pos.x) * -uz + (g.pos.z - p.pos.z) * ux) || (p.pos.z > 0 ? 1 : -1), L = 2.1, out = { x: p.pos.x + uz * sd * 1.3, z: p.pos.z - ux * sd * 1.3 };
+    out.x = clamp4(out.x, -HX + 0.9, HX - 0.9);
+    out.z = clamp4(out.z, -HZ + 0.7, HZ - 0.7);
+    if (isThreeSpot(p.pos.x, p.pos.z, p.team) && !isThreeSpot(out.x, out.z, p.team)) {
+      out.x = p.pos.x;
+      out.z = p.pos.z;
+    }
+    p.vc = { in: { x: p.pos.x + ux * L, z: p.pos.z + uz * L }, out, pop: 0.85 };
+    p.vcutT = 1.5;
+  }
   var RUN = 4.5;
   var SPRINT = 1.36;
   function steer(p, vx, vz, yaw = null, hl) {
@@ -76846,8 +76976,25 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       aroundDown(p, g);
       if (p.team >= 0 && p.onCourt || p.kind === "ref") avoid(p, g);
     }
-    if (p.team >= 0 && p.onCourt) yieldLane(p, g);
+    if (p.team >= 0 && p.onCourt) {
+      yieldLane(p, g);
+      insideLines(p, g);
+    }
     return d;
+  }
+  function insideLines(p, g) {
+    if (S.phase !== "live" || S.poss !== p.team || ball2.holder === p || ball2.state === "loose" || ball2.missed || p.action || isUser(p)) return;
+    const lim = (x3, v, M2, now2) => {
+      const s = x3 < 0 ? -1 : 1, o = Math.abs(x3) + Math.max(0, now2 * s) * 0.24, w = v * s, room = M2 - o;
+      if (room < -0.04) return s * Math.min(w, -clamp4(-room * 2.6, 0.7, 2.4));
+      const top = Math.sqrt(Math.max(0, room) * 2 * 3.4);
+      return w > top ? s * top : v;
+    };
+    const x2 = lim(p.pos.x, g.vx, HX - 0.42, p.vel.x), z = lim(p.pos.z, g.vz, HZ - 0.42, p.vel.z);
+    if (x2 === g.vx && z === g.vz) return;
+    g.vx = x2;
+    g.vz = z;
+    g.tx = g.tz = null;
   }
   function swayKit(p, dt) {
     const b = p.A.body, u = b.mat.userData.u;
@@ -77449,6 +77596,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         } else if (gd < 1.6 && !S.screen[p.team] && !S.off?.[p.team] && speedOf(p) < 1.2 && distB(p) > 5 && Math.random() < dt * 0.35) p.vcutT = 1.3;
       }
     }
+    if (live2 && S.poss === p.team && !user) helpUser(p, dt);
     if (live2 && S.poss === p.team) freeCut(p, dt);
     if (p.cutting > 0) p.cutting -= dt;
     else if (S.poss === p.team && ball2.holder !== p && live2) {
@@ -77803,9 +77951,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (S.phase === "ft" && S.ft) face = dirTo(p, basketX(S.ft.team), 0);
       else if (p.boxing) {
         face = dirTo(p, basketX(p.boxing.team), 0);
-        keep = d < 1.6;
-        p.guard = true;
-        v = Math.min(v, 3.4);
+        const far2 = !globalThis.OLDBOX && d > 0.95;
+        keep = d < (far2 ? 0.95 : 1.6);
+        p.guard = !far2;
+        if (!far2) v = Math.min(v, 3.4);
       } else if (p.post && mine) {
         face = dirTo(p, basketX(p.team), 0) + Math.PI;
         keep = true;
@@ -81973,6 +82122,12 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     S.subQueue = [];
     S.trap = null;
     S.trapAt = 0;
+    S.want = S.freeAt = null;
+    S.boxD = null;
+    for (const L of roster) for (const p of L) {
+      p.wantAt = p.gg = null;
+      p.opT = 0;
+    }
     S.highlight = null;
     S.keepAfterFT = null;
     S.play[1] = "motion";
@@ -84646,6 +84801,10 @@ ${m.gpu}`;
     PID,
     palmGap,
     lobPlan,
+    passWorth,
+    drivePressure,
+    laneClear,
+    canFeed,
     booth,
     pbpReset,
     utterSeq,
