@@ -67,6 +67,7 @@ const beat = (p, n, k) => { const m = p.A.body.seen === false ? 6 : k; return n 
 import {BenchWatch,benchCue} from './bench-reaction.js';
 const benchWatch=new BenchWatch();
 function updateBench(dt) {
+  if (globalThis.LITE) return;   // 測試用：大量對打時不算板凳的動作
   const event=benchWatch.read(S,ball,rally);
   const beatId=event ? (S.score[0]+S.score[1]+S.quarter)%5 : 0;
   S.benchT = (S.benchT || 0) + 1; for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => {
@@ -212,6 +213,7 @@ const extras = {
   clear() { for (const d of [...dancers, mascot]) { if (!d || !d.A || d.hidden) continue; amb(d, null); if (d.A.an.act) d.A.an.endAct(); d.ch = null; d.big = null; setPos(d, d.home.x, d.home.z, d.homeYaw); } this.go = this.was = false; this.cut = true; },
   cheerT: 0, cheer(big) { this.cheerT = big ? 4 : 2; this.big = big; if (big && mascot.A) mascot.big = Math.random() < 0.5 ? 'flip' : 'cheer1'; },
   update(dt, show) {
+    if (globalThis.LITE) return;
     this.cheerT -= dt; if (show && !this.was) { danceNo = (danceNo + 1) % DANCE.length; this.showT = this.camT = 0; } this.was = show; this.showT = (this.showT || 0) + dt; if (show && !(S.phase === 'timeout' && S.showT > 0)) this.camT += dt; this.n = (this.n || 0) + 1;
     const inPlace = dancers.every(d => !d.A || hyp(d.pos.x - d.spot.x, d.pos.z - d.spot.z) < 0.5) || this.showT > 7, def = S.phase === 'live' && S.poss === 1 && S.fc && (S.clutch || S.quarter >= 4); if (!show) this.go = false; else if (inPlace && !this.go) { this.go = true; for (const d of dancers) d.amb = null; }
     // 一支跳完接下一支，不會一直重複同一段

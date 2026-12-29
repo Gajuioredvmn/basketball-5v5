@@ -1,6 +1,7 @@
 
 // ================= 灌籃 =================
 const DUNKS = { one: ['單手灌籃', 7.0], two: ['雙手暴扣', 7.4], windmill: ['風車灌籃', 8.6], '360': ['360 轉身灌籃', 9.0], reverse: ['背扣', 8.3] };
+const TOMA = new Set([7, 42, 114, 125, 206, 421, 525].map(n => 'dD' + n));
 const RIMV = s => V3(s * BASKET_X, RIM_H, 0);
 const DCLIP = { one: ['gd1', 'gd2'], two: ['gd6'], windmill: ['gd3'], '360': ['gd4'], reverse: ['gd5'] };
 function runDunk(p, read = null) {
@@ -20,8 +21,8 @@ function runDunk(p, read = null) {
         const two = [sig(p, 'dP'), own].find(n => n && glOf(n).two);
         L = [[two || 'gd6', 0]];
       } else if (read === 'tom' || straight && speedOf(p) > 4.25 && (isUser(p) || Math.random() < .55)) {
-        // dD7、dD42、dD114、dD125 是單手戰斧片段。
-        L = [[['dD7','dD42','dD114','dD125'].includes(own) ? own : 'dD7', 0]];
+        // TOMA：招牌就是單手戰斧的人。沒有指定戰斧時，招牌是單手灌的人用自己的（搖籃、單手點扣…），不要大家都灌同一種。
+        L = [[TOMA.has(own) || own && read !== 'tom' && !glOf(own).two ? own : 'dD7', 0]];
       }
     }
     if (p.forceDK) L = [[sig(p, p.forceDK) || p.forceDK, 0]];
@@ -168,6 +169,8 @@ const delivery={
 function doPass(p,to,speed=12.5,called=false){
   if(isUser(p) && to && S.phase==='live'){scNote(p,'act','p',.95);scNote(p,'to',to.num,.94)}
   if(!to || ball.holder!==p || p.action || !p.A)return;
+  to.gotFrom=p;
+  S.passN=(S.passN||0)+1;
   // 已經過半場：電腦不把球傳給還在後場、或正往後場退的隊友（回場違例）。搶到進攻籃板就往後長傳時最常發生
   // 自己快跨過中線時也一樣：起手到放手之間人已經過線，球就變成往後場傳
   if(S.phase==='live' && !called && !isUser(p) && (to.pos.x+to.vel.x*.45)*S.attack[p.team]<.5 &&

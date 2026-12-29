@@ -1551,7 +1551,7 @@ export class Actor {
     o[0] = sx; o[1] = sy; o[2] = sz; return Math.abs(sx) + Math.abs(sy) + Math.abs(sz); }
   ballClear() { const P = this.body.P, o = this._bp || (this._bp = [0, 0, 0]); for (let h = 0; h < 2; h++) { if (this.ballPen(h, o) > .001) { const w3 = (h ? B.RHand : B.LHand) * 3; this.armIK(h, P[w3] + o[0], P[w3+1] + o[1], P[w3+2] + o[2], 1); } } }
   // 空著的手：不插進自己的身體，也不插進正在飛的球
-  selfClear(dt) { const { body, bl, S } = this, P = body.P, D = body.D; for (let h = 0; h < 2; h++) { const v = this.hv[h], w = h ? B.RHand : B.LHand, hold = this.last[h][6] > .3, sg = h ? -1 : 1, kk = this.k; let sx = 0, sy = 0, sz = 0;
+  selfClear(dt) { if (globalThis.LITE) return; const { body, bl, S } = this, P = body.P, D = body.D; for (let h = 0; h < 2; h++) { const v = this.hv[h], w = h ? B.RHand : B.LHand, hold = this.last[h][6] > .3, sg = h ? -1 : 1, kk = this.k; let sx = 0, sy = 0, sz = 0;
       if (!hold) { for (const [ex, ey] of handProbes) { qrot(T, 0, D, w*4, ex * sg * kk, ey * kk, 0); const p = this._sp || (this._sp = [0, 0, 0]), x = P[w*3] + T[0] + sx, y = P[w*3+1] + T[1] + sy, z = P[w*3+2] + T[2] + sz; p[0] = x; p[1] = y; p[2] = z; pushOut(S, body, p, .020, SELF_, false, 1); if (bl.on) { const dx = p[0] - bl.x, dy = p[1] - bl.y, dz = p[2] - bl.z, d = len3(dx, dy, dz) || 1, pen = BR + .016 - d; if (pen > 0) { p[0] += dx / d * pen; p[1] += dy / d * pen; p[2] += dz / d * pen; } } sx += p[0] - x; sy += p[1] - y; sz += p[2] - z; } }
       const l = len3(sx, sy, sz); if (l > .22) { sx *= .22 / l; sy *= .22 / l; sz *= .22 / l; } const k = 1 - damp(l > .004 ? .018 : .07, dt); v[0] += (sx - v[0]) * k; v[1] += (sy - v[1]) * k; v[2] += (sz - v[2]) * k; const g = this.noCS ? (hold ? 0 : 1) : 1 - clamp(this.last[h][6]); if (g > .02 && Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > .003) this.armIK(h, P[w*3] + v[0] * g, P[w*3+1] + v[1] * g, P[w*3+2] + v[2] * g, 1); } }
   // 坐在椅子上：背碰到椅背就停住，不會躺進椅背裡（整個上半身繞著腰轉回來，頭少轉一點、眼睛仍看前面）
@@ -1572,6 +1572,7 @@ export class Actor {
   }
   // 手肘、前臂、上臂不插進自己的身體和大腿：先把手肘繞著「肩膀到手腕」這條軸轉開（手的位置不動）；空著的手還不夠就整隻手臂往外張一點
   armClear(dt) {
+    if (globalThis.LITE) return;   // 測試用：大量電腦對打時不算「手臂不穿進身體」這種只影響畫面的修正
     if (window.NOAC) return; const { body, S } = this, P = body.P, D = body.D, kk = this.k, st = this.ac || (this.ac = [{ a: 0, w: [0, 0, 0] }, { a: 0, w: [0, 0, 0] }]);
     if (this.fold) return; const an = this.an, soft = !!(an.act && an.act.amb) || !!(an.ov && an.ov.w > .3 && an.ov.gs), tol = soft ? .006 : .003, mxT = soft ? .40 : .5;   // 抱胸、扶腰這種本來就貼著身體的姿勢：只修明顯插進去的，不把姿勢拆掉
     // Wider upper arms and separate jersey on the rebuilt player. Account
@@ -2338,6 +2339,7 @@ export class Actor {
     return changed;
   }
   steadyArms(dt,dunk,exit=0,deferSkin=false) {
+    if (globalThis.LITE) return deferSkin ? this.body.skin() : undefined;
     const {body,bl}=this, {D,P}=body;
     if(!body.c.build?.parts || dt<=0)return;
     const reset=this.fr_ || !this.motionHistory || dt>.08;
@@ -2537,6 +2539,7 @@ export class Actor {
   // 角速度限制會讓兩個本來安全的姿勢在中間穿過胸腹。沿肩關節的圓弧補正，
   // 手肘和腕一起轉，並把實際姿勢存回下一格的起點。抓框、接球和持球交給原來的 IK。
   clearTransition(h, dt) {
+    if (globalThis.LITE) return;
     if (this.rim || this.fix || this.hook || this.last[h][6] > .2 ||
         this.rw[h] > .15 || this.receiveT || this.snapT > 0 || window.NOAC) return;
     const {body, S, k} = this, {P, D} = body;

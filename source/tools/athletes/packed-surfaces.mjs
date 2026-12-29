@@ -9,7 +9,7 @@ import {fitHands} from '../../src/hand-rig.js';
 import {extendFlanks} from '../../src/skin-contact.js';
 
 export async function courtRig(id,clips){
-  if(!/^([cpqk][1-8]|[hj](?:[1-9]|10))$/.test(id))throw Error('Unknown athlete '+id);
+  if(!/^([cpqk][1-8]|[hjny](?:[1-9]|10))$/.test(id))throw Error('Unknown athlete '+id);
   const file=fs.readFileSync(new URL('../../../assets/'+(id==='k2'?'hu50':'pro_'+id)+'.bin',import.meta.url)).subarray(20);
   const start=4+file.readUInt32LE(0);
   const m=JSON.parse(file.subarray(4,start));

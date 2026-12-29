@@ -5,7 +5,7 @@ from play import G
 JS=r'''([seed,qlen])=>{const g=__g,S=g.S,b=g.ball;let r=seed;Math.random=()=>{r=(r+0x6D2B79F5)>>>0;let t=Math.imul(r^r>>>15,1|r);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
  const NM=Object.keys(g.PID),id=p=>p?NM.indexOf(p.name):-1,out=[],EV=[];window.__cast=[];const rim=p=>S.attack[p.team]*12.725,D=p=>Math.hypot(p.pos.x-rim(p),p.pos.z);
  S.qlen=qlen;g.newGame();let lastS=S.score.slice(),lh=null,ls=null,nS=(window.__shots||[]).length,shot=null,runP=[0,0],lp=null,fouls=new Map();const seq={};
- const ev=(k,o)=>{EV.push({k,t:S.gameT,...o});if(EV.length>160)EV.shift()};const push=__cast.push.bind(__cast);let dirt=null;
+ const ev=(k,o)=>{EV.push({k,t:S.gameT,...o});if(EV.length>4000)EV.shift()};const push=__cast.push.bind(__cast);let dirt=null;
  __cast.push=x=>{if(!/^(~~|--)$/.test(x[2])){const h=b.holder;out.push({t:+x[0].toFixed(1),v:x[1],k:x[2],d:+x[3].toFixed(2),x:x[4],why:x[5]||'',ph:S.phase,q:S.quarter,clk:S.clock,sc:S.score.slice(),shc:S.shotClock,
    h:id(h),hd:h?+D(h).toFixed(1):null,hz:h?+Math.abs(h.pos.z).toFixed(1):null,hu:h?+(12.725-h.pos.x*S.attack[h.team]).toFixed(1):null,post:!!(h&&h.post),ev:EV.filter(e=>S.gameT-e.t<15).map(e=>({...e,ago:+(S.gameT-e.t).toFixed(2)})),pts:Object.fromEntries([...g.roster[0],...g.roster[1]].map(p=>[id(p),[p.st.pts,p.st.tpm,p.st.pf]])),def:S.defense.slice(),poss:S.poss,cl:S.clubs.slice(),gt:S.gameT})}return push(x)};
  let to=0,tpT=-1,tp0=0;for(let i=0;i<60*qlen*14;i++){if(S.phase==='over'&&++to>60*40)break;if(S.phase==='intro')S.introT=99;const h0=b.holder,pf0=new Map([...g.players].map(p=>[p,p.st.pf])),stl0=g.players.map(p=>p.st.stl+p.st.blk*100);

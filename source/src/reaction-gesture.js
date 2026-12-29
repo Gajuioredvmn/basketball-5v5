@@ -50,7 +50,27 @@ const phrasing=[
   ['先頓後開，袖手轉身', [.30,-1, 2,-2,ease,ease], [.63, 1, 5,-1,open,turn], [.87, 0,-1, 0,ease,rest]],
   ['蹬地前壓，雙拳齊上', [.18, 7, 0, 0,gather,gather], [.41,-6, 1, 1,raise,reach], [.67, 4,-2, 0,press,press]],
   ['碎步點頭，手指不停', [.14, 2, 4, 2,turn,flick], [.33, 3,-4, 2,flick,turn], [.57, 1, 4,-2,turn,flick]],
-  ['鼓胸甩肩，拳掌相碰', [.20,-5, 3, 3,open,draw], [.46, 6,-2,-4,sweep,press], [.72, 1, 2, 3,draw,shrug]]
+  ['鼓胸甩肩，拳掌相碰', [.20,-5, 3, 3,open,draw], [.46, 6,-2,-4,sweep,press], [.72, 1, 2, 3,draw,shrug]],
+  ['躬身湊近，雙手托住', [.21, 4,-1, 3,gather,show], [.47, 2, 4, 2,show,ease], [.75, 1,-2, 1,ease,gather]],
+  ['揚頭撥開，敞胸定格', [.26,-5,-3, 1,sweep,sweep], [.55,-7, 2,-2,open,open], [.86,-2, 1, 0,open,rest]],
+  ['拍掌前撲，轉身起鬨', [.15, 6, 3,-4,raise,press], [.36,-3,-7, 4,open,raise], [.60, 4, 5,-2,press,raise]],
+  ['凝神提腕，一筆一頓', [.32, 2, 1,-1,rest,gather], [.61, 3,-3, 1,rest,reach], [.89, 0,-1, 0,rest,ease]],
+  ['沉肩封身，側臉一瞥', [.28, 1, 5, 0,press,rest], [.56, 0,-6, 1,rest,rest], [.85, 1, 1, 0,ease,rest]],
+  ['縮脖搓指，忽然彈開', [.18, 6,-4, 5,gather,flick], [.35,-5, 2,-6,show,open], [.58, 3, 6, 3,flick,flick]],
+  ['扶額微頓，指尖數點', [.27, 3,-2, 2,draw,raise], [.51, 1, 3, 0,ease,flick], [.79, 2,-1,-1,rest,press]],
+  ['咬牙抬膝，雙臂交替', [.17, 7, 4, 1,press,raise], [.39, 5,-5,-1,raise,press], [.65, 6, 3, 1,draw,reach]],
+  ['斜身擰肘，粗聲一甩', [.22, 3, 7, 2,draw,sweep], [.53, 4,-4,-3,press,flick], [.80, 1, 2, 1,rest,draw]],
+  ['挺肚後仰，單掌招呼', [.23,-4, 1, 3,ease,open], [.50,-2,-3,-3,rest,show], [.76, 2, 2, 2,ease,open]],
+  ['迎風張肩，大臂一揮', [.20,-3, 5, 2,open,raise], [.46, 2,-6,-1,show,sweep], [.71,-1, 3, 0,ease,open]],
+  ['懶洋洋歪著，手腕一垂', [.34, 5, 2, 6,rest,rest], [.64, 4,-1, 7,rest,flick], [.90, 2, 1, 2,rest,ease]],
+  ['鎖肩凝視，指掌一收', [.24, 2,-4, 0,gather,press], [.49, 4, 1, 0,press,gather], [.78, 1,-1,-1,draw,ease]],
+  ['闊步迎上，兩掌搓揉', [.19, 4, 2,-2,reach,gather], [.44, 3,-3, 3,gather,reach], [.70, 0, 1,-2,show,ease]],
+  ['縮肩低頭，手指打結', [.30, 7,-1, 3,shrug,shrug], [.57, 6, 2,-3,gather,gather], [.84, 5, 0, 1,gather,rest]],
+  ['彈跳前傾，手停不住', [.12, 3,-5, 2,flick,raise], [.30,-3, 5,-3,raise,flick], [.54, 4,-2, 3,flick,sweep]],
+  ['左搖右擺，掌心打拍', [.18,-2, 3, 6,show,rest], [.43,-1,-4,-6,rest,show], [.68, 1, 3, 5,show,flick]],
+  ['叉腿穩住，伸臂指遠', [.27,-2, 6,-1,rest,raise], [.55, 0, 7,-2,ease,reach], [.83, 1, 2, 0,rest,reach]],
+  ['摟肩輕晃，胸口一拍', [.21, 2,-3,-4,open,gather], [.48, 3, 3, 4,gather,press], [.77, 1,-1,-2,open,ease]],
+  ['昂首沉氣，重拳落定', [.25,-3, 0,-1,raise,raise], [.45, 8,-1, 0,press,press], [.81, 3, 1, 0,press,rest]]
 ];
 export const GESTURE_STYLES=phrasing.map(p=>p[0]);
 export const GESTURE_CHANNELS=15;

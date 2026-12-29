@@ -48,6 +48,7 @@ function facingPartner(a,b,nx,nz){
 // Project the contact onto the court, sharing displacement according to
 // support. Protect the ball handler, the pivot foot and the hanging player.
 function clearUniforms(dt){
+  if(globalThis.LITE)return;
   const n=players.length;
   // A correction between two players may push one of them straight
   // back into a third. Identify just those groups, without adding

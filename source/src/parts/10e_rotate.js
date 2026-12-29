@@ -99,7 +99,7 @@ function getBack(p) {
   if (S.phase !== 'live' || S.poss !== p.team || !S.fc || ball.holder || p.role >= 3 || isUser(p)) return null;
   const sh = ball.shot; if (!sh || sh.kind === 'ft' || sh.shooter === p || !(ball.missed || (ball.state === 'shot' && sh.t > 0.12))) return null;
   const r = q => distB(q), L = teams[p.team].filter(q => q !== sh.shooter && q.role < 3 && !isUser(q) && solid(q) && !downed(q) && r(q) > 4.2).sort((a, b) => r(b) - r(a)), i = L.indexOf(p);
-  if (i < 0 || i > 1) return null;
+  if (i < 0 || i > (clubAI(p.team).glass ? 0 : 1)) return null;   // 搶籃板的球隊只留一個人回防：搶得多，也比較容易被快攻
   const w = toWorld(p.team, i ? 9.8 : 14.2, clamp(p.pos.z * 0.45, -3.2, 3.2)), e = hyp(w.x - p.pos.x, w.z - p.pos.z);
   return { x: w.x, z: w.z, spd: i ? 0.8 : 1, sprint: !i && e > 2 };
 }
