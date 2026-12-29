@@ -2,7 +2,7 @@
 // 訓練用：直接從前場開始一個回合（test/possessions.py）。t＝哪一隊進攻、df＝對方的防守、play＝指定跑哪一套（不給就照平常選）
 function resetPossession(t, df, play) {
   if (ball.holder) releaseBall(ball.holder, 'dead');
-  S.ft = S.ib = S.next = S.rb = S.pendingFT = S.replay = S.goal = S.highlight = S.keepAfterFT = S.trans = S.back = null; S.screen = [null, null]; S.off = [null, null]; S.dmap = S.dmapB = null; S.book = [null, null]; S.cover = [null, null];
+  S.trap = S.ft = S.ib = S.next = S.rb = S.pendingFT = S.replay = S.goal = S.highlight = S.keepAfterFT = S.trans = S.back = null; S.screen = [null, null]; S.off = [null, null]; S.dmap = S.dmapB = null; S.book = [null, null]; S.cover = [null, null];
   CIN.p && (CIN.skip = true); ball.shot = ball.pass = null; ball.missed = ball.rimTouched = false; S.pendingEnd = false; S.runClock = false; S.teamFouls = [0, 0]; S.quarter = 1; S.clock = 600; S.phase = 'live'; S.slowmo = 0;
   placeTeams(); const s = S.attack[t];
   for (const p of players) {
@@ -62,6 +62,7 @@ function updateBook(dt) {
     K.T += dt; K.sT += dt; const st = K.st;
     if (!live || ball.state === 'loose' || ball.state === 'shot' || ball.missed || h && h.team !== t || S.shotClock < 4.5 || K.T > 15 || [...K.slot.keys()].some(p => !p.onCourt || downed(p))) { endBook(t, live ? 1.5 : 0.8); continue; }
     if (!h) continue;   // 球在飛
+    if (!globalThis.NORELIEF && isUser(h) && h.usedDrib && !h.drib && h.holdT > 0.5) { endBook(t, 1.2); continue; }   // 玩家已經收球、不能再運：戰術停掉，大家過來接應
     const s = K.slot.get(h);
     if (s !== st.ball) { const nx = K.P.steps.findIndex((q, i) => i > K.i && q.ball === s); if (nx === K.i + 1 || st.pass === s && nx > 0) { enterStep(K, nx); continue; } endBook(t, 2.2); continue; }   // 球跑到戰術以外的人手上：照平常打
     if (h.post && !st.post || ['shoot', 'layup', 'dunk'].includes(h.action)) { endBook(t, 1.5); continue; }

@@ -20,7 +20,7 @@ function scoutRead(p) {
   let fav = null, fv = 0; const sn = scSum(M.sp) + 4; for (const k in M.sp) { const v = clamp((M.sp[k] / sn - 0.16) / 0.45, 0, 1) * lv; if (v > fv && M.xy[k]) { fv = v; fav = { k: v, u: M.xy[k][0], v: M.xy[k][1] }; } }
   const bias = (R - L) / (R + L + 2.5);
   return M.rd = { lv, side: Math.sign(bias) * Math.max(0, Math.abs(bias) - 0.18) / 0.72 * lv, drive: Math.max(0, share(M.act, 'd', 4) - 0.3) / 0.6 * lv, three: Math.max(0, share(M.act, 't', 4) - 0.25) / 0.6 * lv, hog: clamp((share(M.act, 'd', 4) - 0.42) / 0.4, 0, 1) * clamp(1.2 - 2.4 * share(M.act, 'p', 0.01), 0, 1) * lv, spots: M.sp, sn, fav,
-    top: tv > 0.34 ? top : null, topK: clamp((tv - 0.3) / 0.45, 0, 1) * lv, fake: Math.max(0, share(M.fk, 'f', 3) - 0.18) / 0.6 * lv, mv: M.mv, mvn: scSum(M.mv) + 3, reach: share(M.df, 's', 4), leap: share(M.df, 'j', 4) };
+    lob: clamp((share(M.act, 'l', 4) - 0.08) / 0.25, 0, 1) * lv, top: tv > 0.34 ? top : null, topK: clamp((tv - 0.3) / 0.45, 0, 1) * lv, fake: Math.max(0, share(M.fk, 'f', 3) - 0.18) / 0.6 * lv, mv: M.mv, mvn: scSum(M.mv) + 3, reach: share(M.df, 's', 4), leap: share(M.df, 'j', 4) };
 }
 // 這個點是不是他的熱點（0～1）
 const scHot = (R, x, z, t) => R ? clamp(((R.spots[scSpot(x, z, t)] || 0) / R.sn - 0.16) / 0.45, 0, 1) * R.lv : 0;
@@ -72,4 +72,23 @@ const guardLine = t => fresh3(t) && S.quarter >= 4 && S.clock < 10 && S.score[t]
 function digSteal(p, dt) {
   const h = ball.holder; if (!h || h.team === p.team || S.phase !== 'live' || !fresh3(p.team) || !h.drib || !S.fc || h.action || airborne(h) || guardOf(h) === p || !canAct(p) || p.stealCD > 0 || S.gameT - (h.digAt || -9) < 1.4 || speedOf(h) < 2.6) return; const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz); if (d > 1.12 || d < 0.3) return;
   if (hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) > d + 0.12) return; h.digAt = S.gameT; if (Math.random() < 0.34 * (1 + 0.5 * lineD(p.team)) * p.def * D().steal) doSteal(p);   // 球在靠他這一側才撥得到
+}
+
+// ================= 手感燙就包夾 =================
+// 玩家連續投進外線：電腦派第二個人上來一起守他，逼他把球傳出去。離開的那個隊友會空掉，傳得出來就有好機會（隊友也會過來接應，10d_spacing.js 的 ballNeed）。
+// 難度低的對手不會這招；球一傳出去、他切進去、或過了兩秒多就解除，照 rotateOnPass 重新分對位
+function heatNote(p, made, three) { if (p && isUser(p)) p.hotN = made ? Math.min(4, (p.hotN || 0) + (three ? 1 : 0.7)) : Math.max(0, (p.hotN || 0) - 1); }
+function trapTick() {
+  const h = ball.holder, T = S.trap;
+  if (T) { if (h === T.on && S.phase === 'live' && S.fc && distB(h) > 4.4 && S.gameT - T.t0 < 2.6 && !downed(T.q) && !isUser(T.q)) return; S.trap = null; S.trapAt = S.gameT + rand(2.5, 5); }
+  if (AUTO || !h || !isUser(h) || S.poss !== h.team || S.phase !== 'live' || !S.fc || (S.diff === 0 && !LINK.vs) || S.gameT < (S.trapAt || 0) || S.shotClock < 3 || S.clock < 4 || h.post || h.action || h.holdT < 0.35 || S.trans || S.defense[1 - h.team] === 'zone') return;
+  const hot = h.hotN || 0, d = distB(h), sc = S.screen[h.team]; if (hot < 1.7 || d < 6 || d > 9.8 || sc && sc.stage !== 'set' || Math.random() > S.dt * (0.8 + 0.7 * (hot - 1.7))) return;
+  const g = guardOf(h); let best = null, bc = 9; if (!g || isUser(g)) return;
+  for (const q of teams[1 - h.team]) { if (q === g || isUser(q) || !canAct(q) || downed(q) || airborne(q)) continue; const m = manOf(q), w = trapSpot(h, g, q), e = eta(q, w.x, w.z, 0.3); if (e > 1.05 || !m) continue; const c = e + (distB(m) < 3.6 ? 0.9 : 0) + Math.max(0, m.three - 0.95) * (isThreeSpot(m.pos.x, m.pos.z, m.team) ? 1.6 : 0) + (q.role >= 4 ? 0.25 : 0); if (c < bc) { bc = c; best = q; } }
+  if (best && bc < 1.5) S.trap = { on: h, q: best, t0: S.gameT };
+}
+// 第二個人站的位置：跟原本守他的人夾成一個角，擋在他往籃框和往中間的那一側，留一步的距離不撞上去
+function trapSpot(h, g, q) {
+  const gx = g.pos.x - h.pos.x, gz = g.pos.z - h.pos.z, gl = hyp(gx, gz) || 1, B = toRim(h); let sx = -B.z, sz = B.x; if ((q.pos.x - h.pos.x) * sx + (q.pos.z - h.pos.z) * sz < 0) { sx = -sx; sz = -sz; } if ((gx * sx + gz * sz) / gl > 0.45) { sx = -sx; sz = -sz; }
+  const x = B.x * 0.45 + sx * 0.9, z = B.z * 0.45 + sz * 0.9, l = hyp(x, z) || 1; return { x: clamp(h.pos.x + h.vel.x * 0.2 + x / l * 0.92, -HX + 0.4, HX - 0.4), z: clamp(h.pos.z + h.vel.z * 0.2 + z / l * 0.92, -HZ + 0.4, HZ - 0.4) };
 }

@@ -1,7 +1,7 @@
 # 用選定的主播音色（三種情緒的參考音）錄整套台詞：python gen.py <參考組> <輸出夾> [只錄哪些 key 前綴,逗號] [批次]
 import torch, time, soundfile as sf, sys, json, os, numpy as np; sys.path.insert(0, '/home/claude/work/voice')
 from qwen_tts import Qwen3TTSModel; from script import lines; from opencc import OpenCC
-cc = OpenCC('t2s'); FIX = {'黄柏勋': '黄伯勋', '柯旻佑': '柯民佑', '翁嘉泽': '翁家泽', '潘岳霖': '潘越霖', '卓达勇': '卓达永', '孔铁男': '孔铁南', '傅立洋': '付立阳', '魏广仁': '魏广人', '杜万全': '杜万泉', '邓力行': '邓力形'}   # 台灣唸法
+cc = OpenCC('t2s'); FIX = {'接牢':'接勞','黄柏勋': '黄伯勋', '柯旻佑': '柯民佑', '翁嘉泽': '翁家泽', '潘岳霖': '潘越霖', '卓达勇': '卓达永', '孔铁男': '孔铁南', '傅立洋': '付立阳', '魏广仁': '魏广人', '杜万全': '杜万泉', '邓力行': '邓力形'}   # 台灣唸法
 def say(t):
     t = cc.convert(t)
     for a, b in FIX.items(): t = t.replace(a, b)

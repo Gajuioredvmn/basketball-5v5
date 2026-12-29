@@ -44,6 +44,12 @@ function driveOutlet(p, h) {
 }
 
 // 在戰術原位附近挑落點。把隊友正在去的位置也算進來，留出持球人到籃框的路和傳球角度。
+// 持球的人多需要有人接應（0～1）：防守貼在身上、收球了不能再運、進攻時間快到
+function ballNeed(h) {
+  if (!h || h.post || h.action || h.team < 0) return 0; if (h.needG === S.gameT) return h.needV;
+  const near = nearestOpp(h)[1], tight = 1 - smooth(1.0, 1.9, near), stuck = h.usedDrib && !h.drib && h.holdT > .15 ? 1 : 0; h.needG = S.gameT;
+  return h.needV = clamp(Math.max(tight * .75 * smooth(.3, .9, h.holdT), stuck) + (S.shotClock < 6 ? .2 : 0), 0, 1);
+}
 function spreadSpot(p, base) {
   const h = ball.holder, t = p.team, sc = S.screen[t], off = S.off && S.off[t];
   if (S.phase !== 'live' || !S.fc || !h || h.team !== t || p === h || p.oop || p.cutting > 0 ||
@@ -59,6 +65,9 @@ function spreadSpot(p, base) {
   const from = ((p.pos.z-dz)*rx - (p.pos.x-dx)*rz)/length;
   const ahead = ((p.pos.x-dx)*rx + (p.pos.z-dz)*rz)/length;
   let best = Infinity, X = base.x, Z = base.z;
+  // 持球的人被貼住、或已經收球不能再運：隊友要主動跑到「球傳得到、身邊沒人」的地方接應，不是照隊形站著等。
+  // 長人留在籃下搶籃板，除非他已經收球、真的沒有人可以傳
+  const need = globalThis.NORELIEF ? 0 : ballNeed(h) * (p.role >= 3 && p.three < .95 && !(h.usedDrib && !h.drib) ? .25 : 1), D5 = opp(p), hr = need ? lerp(3.7, 3.1, need) : 3.7;
   const trySpot = (x, z) => {
     if (Math.abs(z) > HZ - .42 || Math.abs(x) > HX - .55 || x * S.attack[t] < .8) return;
     let cost = .36 * hyp(x-base.x, z-base.z) + .09 * hyp(x-p.pos.x, z-p.pos.z);
@@ -78,16 +87,22 @@ function spreadSpot(p, base) {
     }
     for (const q of mates) {
       if (q === p) continue;
-      const s = q.space, radius = q === h ? 3.7 : 3.15;
+      const s = q.space, radius = q === h ? hr : 3.15;
       let d = hyp(x-q.pos.x-q.vel.x*.26, z-q.pos.z-q.vel.z*.26);
       if (q !== h && s && s.h === h && s.until > now) d = Math.min(d, hyp(x-s.x, z-s.z));
       cost += 2.2 * Math.max(0, radius-d) ** 2;
     }
     for (const q of opp(p)) cost += .75 * Math.max(0, 1.55-hyp(x-q.pos.x, z-q.pos.z));
+    if (need) {
+      const ex = x-dx, ez = z-dz, el = hyp(ex, ez) || 1; let block = 0, room = 4;
+      for (const q of D5) { const qx = q.pos.x+q.vel.x*.2-dx, qz = q.pos.z+q.vel.z*.2-dz, k = (qx*ex+qz*ez)/el; room = Math.min(room, hyp(qx-ex, qz-ez)); if (k > .6 && k < el-.4) block = Math.max(block, 1-smooth(.45, 1.0, Math.abs(qx*ez-qz*ex)/el)); }
+      cost += need * (1.3 * Math.max(0, 2.3-room) + 1.9 * block + .12 * Math.max(0, el-7.5));
+    }
     if (cost < best) { best = cost; X = x; Z = z; }
   };
   trySpot(base.x, base.z);
   for (const [u,v] of SUPPORT) trySpot(bx - S.attack[t]*u, v);
+  if (need > .3) for (const a of [-2.1, -1.4, -.7, .7, 1.4, 2.1]) trySpot(dx - Math.cos(a)*S.attack[t]*-4.2, dz + Math.sin(a)*4.2);   // 他身邊四公尺的一圈：過來接應
   return p.space = { x: X, z: Z, h, driving: drive>.35, until: now + .28 + .02*p.idx, run: base.run };
 }
 const SUPPORT = [[8,0],[7.2,3.2],[7.2,-3.2],[5.1,5.9],[5.1,-5.9],[1.2,7.05],[1.2,-7.05],[2.1,3.6],[2.1,-3.6],[4.8,2.9],[4.8,-2.9]];

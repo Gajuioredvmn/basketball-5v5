@@ -50,13 +50,14 @@ function rotateOnPass() {
 }
 
 // 攻守轉換：p 剛把球搶過去往前場跑。擋球的人＝在他到籃下之前最早擋得到他前面的那個；其他人照各自要跑去的路線分
+const laneEnd = (t, m) => { const R = transRoles(t, ball.holder); if (!R || !R.has(m)) return null; const k = R.get(m), hs = S.trans.side || 1; return k < 2 ? toWorldZ(t, 1.5, (k ? 1 : -1) * 6.7) : k === 2 ? toWorldZ(t, 1.2, -hs) : toWorldZ(t, 8.2, -hs * 2.8); };
 function transMatch(p) {
   const t = 1 - p.team, bx = basketX(p.team), s = S.attack[p.team], hd = distB(p), ux = (bx - p.pos.x) / (hd || 1), uz = -p.pos.z / (hd || 1), V = 5.2;
   const stop = q => { const T = hd / V + 0.35; for (let k = 0.25; k < T; k += 0.15) { const l = Math.max(0, k - 0.35) * V + 1.1; if (l > hd - 0.8) break; if (eta(q, p.pos.x + ux * l, p.pos.z + uz * l, 0.35) <= k) return k; } return T + 0.8 + 0.35 * eta(q, bx - s * 1.5, 0); };
   const LN = [[7.6, 0], [1.6, 6.4], [1.6, -6.4], [6.8, 3.4], [1.3, 0.8]];   // 跟 offenseSpot 快攻的跑位同一組
   assign(t, teams[p.team].map(m => {
     if (m === p) return { x: p.pos.x + ux * 1.1, z: p.pos.z + uz * 1.1, r: 0.3, w: 2, t: stop };
-    const g = toWorld(p.team, LN[m.idx][0], LN[m.idx][1]), ex = g.x - m.pos.x, ez = g.z - m.pos.z, e = hyp(ex, ez) || 1, k = Math.min(1, 9 / e), x = m.pos.x + ex * k, z = m.pos.z + ez * k;   // 一秒半後大概在哪
+    const g = laneEnd(p.team, m) || toWorld(p.team, LN[m.idx][0], LN[m.idx][1]), ex = g.x - m.pos.x, ez = g.z - m.pos.z, e = hyp(ex, ez) || 1, k = Math.min(1, 9 / e), x = m.pos.x + ex * k, z = m.pos.z + ez * k;   // 一秒半後大概在哪
     return { x: lerp(x, bx, 0.3), z: z * 0.7, r: 0.8, w: distB(m) < hd - 1 ? 1.1 : 0.55 };
   }), 0.3, true);   // 這一刻玩家本來就要接手防持球人的那個，不用保留他原本操作的人
 }
