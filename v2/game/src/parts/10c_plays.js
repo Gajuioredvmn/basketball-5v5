@@ -1,9 +1,9 @@
 // ================= 隊友主動幫忙：持球掩護（擋拆、外彈）、無球掩護、空中接力 =================
 const SIGNAL = { call: 'sgF', lob: 'sgL', want: 'sgC' }, signal = (p, k) => { if (!p.action && p.A && !p.A.an.ov && !isUser(p) && db.by[SIGNAL[k]]) gesture(p, SIGNAL[k]); };
 // 往哪一邊擋：看兩側哪邊人少，就把持球者帶往那邊
-function openSide(h) { const s = S.attack[h.team], bx = basketX(h.team); let w = 0; for (const q of players) { if (q === h || q === guardOf(h)) continue; const u = (bx - q.pos.x) * s; if (u < -1 || u > 9) continue; const dz = q.pos.z - h.pos.z; if (Math.abs(dz) < 0.4) continue; w += Math.sign(dz) * (q.team === h.team ? 0.7 : 1) / (1 + Math.abs(dz) * 0.35); } if (h.pos.z > 3.4) w += 1.5; if (h.pos.z < -3.4) w -= 1.5; return w > 0 ? -1 : 1; }
+function openSide(h) { const s = S.attack[h.team], bx = basketX(h.team); let w = 0; for (const q of players) { if (q === h || q === guardOf(h)) continue; const u = (bx - q.pos.x) * s; if (u < -1 || u > 9) continue; const dz = q.pos.z - h.pos.z; if (Math.abs(dz) < 0.4) continue; w += Math.sign(dz) * (q.team === h.team ? 0.7 : 1) / (1 + Math.abs(dz) * 0.35); } if (h.pos.z > 3.4) w += 1.5; if (h.pos.z < -3.4) w -= 1.5; w += s * userStyle(h).side * 1.3; return w > 0 ? -1 : 1; }
 // 掩護結束。下一次掩護至少隔一段時間才來（從結束起算）：玩家持球時，用過的隔 6～8 秒、沒用到的隔 11～14 秒，不然他一站定隊友就一個接一個跑來擋，人全擠在球旁邊
-function endScreen(t, cd) { const c = S.screen[t]; if (c && c.screener) c.screener.screening = false; S.screen[t] = null; if (cd != null) S.screenCD[t] = cd; else if (c) S.screenCD[t] = Math.max(S.screenCD[t], c.user ? (c.used ? rand(6, 8) : rand(11, 14)) : 3); }
+function endScreen(t, cd) { const c = S.screen[t]; if (c && c.screener) c.screener.screening = false; S.screen[t] = null; if (cd != null) S.screenCD[t] = cd; else if (c) S.screenCD[t] = Math.max(S.screenCD[t], c.user ? (c.used ? rand(6, 8) : rand(11, 14)) * (1 - 0.35 * userStyle(c.handler).three) : 3); }
 function updateScreens(dt) {
   if (S.fc !== S.fcP) { S.fcP = S.fc; const t = S.poss; if (S.fc && t >= 0 && S.phase === 'live') { const O = S.offCD || (S.offCD = [3, 3]), r = Math.random(), pl = S.play[t]; if (pl === 'pnr' || (pl !== 'three' && r < 0.4)) { S.screenCD[t] = Math.min(S.screenCD[t], rand(0, 0.8)); O[t] = 3; } else { O[t] = rand(0, 0.6); S.screenCD[t] = Math.max(S.screenCD[t], 4.5); } } } // 過半場後先跑一套：擋拆，或先幫射手做無球掩護
   for (let t = 0; t < 2; t++) {
@@ -11,10 +11,10 @@ function updateScreens(dt) {
     // Let a backdoor cut finish before starting the next pick and roll.
     if (!sc && !bookOn(t) && live && mine && S.poss === t && S.fc && !h.post && !h.action && S.shotClock > 8 &&
         !teams[t].some(p=>p!==h && (p.cutting>0 || p.oop))) {
-      const pnr = S.play[t] === 'pnr', d = distB(h), g = guardOf(h), gd = g ? hyp(g.pos.x - h.pos.x, g.pos.z - h.pos.z) : 9, wait = user ? (inp.mag < 0.55 ? 1.1 : 2.0) : pnr ? 0.4 : 1.0;
+      const pnr = S.play[t] === 'pnr', d = distB(h), g = guardOf(h), gd = g ? hyp(g.pos.x - h.pos.x, g.pos.z - h.pos.z) : 9, wait = user ? (inp.mag < 0.55 ? 1.1 : 2.0) * (1 - 0.35 * userStyle(h).three) : pnr ? 0.4 : 1.0;
       if (g && !downed(g) && gd < 2.6 && d > 5.8 && d < 10 && h.holdT > wait && h.role < 3 && (S.screenCD[t] < 0 || (pnr && S.screenCD[t] < 4))) {
         const far = q => hyp(q.pos.x - h.pos.x, q.pos.z - h.pos.z), C = teams[t].filter(p => p !== h && !p.post && !downed(p) && !p.action && far(p) < 9.5 && (p.role >= 3 || (p.role === 2 && p.H > 1.95))).sort((a, b) => far(a) - (a.role >= 3 ? 1.5 : 0) - far(b) + (b.role >= 3 ? 1.5 : 0));
-        if (C.length) { const p = C[0], side = openSide(h); p.cutting = 0; p.relocT = 0; p.vcutT = 0; S.screen[t] = sc = { screener: p, handler: h, stage: 'set', t: 0, side, spot: V3(p.pos.x, 0, p.pos.z), pop: p.three > 1.05 && Math.random() < 0.65, used: false, user }; S.screenCD[t] = user ? rand(5, 8) : pnr ? rand(5, 8) : rand(8, 13); cast(['pnr'], { pri: 2, ttl: 0.8, pr: 0.5, cd: 16 }); }
+        if (C.length) { const p = C[0], side = openSide(h); p.cutting = 0; p.relocT = 0; p.vcutT = 0; S.screen[t] = sc = { screener: p, handler: h, stage: 'set', t: 0, side, spot: V3(p.pos.x, 0, p.pos.z), pop: p.three > 1.05 && Math.random() < 0.65 + 0.3 * userStyle(h).drive - 0.35 * userStyle(h).three, used: false, user }; S.screenCD[t] = user ? rand(5, 8) : pnr ? rand(5, 8) : rand(8, 13); cast(['pnr'], { pri: 2, ttl: 0.8, pr: 0.5, cd: 16 }); }
       }
     }
     if (!sc) { if (bookOn(t)) { if (S.off) S.off[t] = null; continue; } offBall(t, dt, h, live && S.poss === t && (mine || ball.state === 'pass'), mine); continue; }
@@ -51,7 +51,7 @@ function screenSpot(p, sc) {
 }
 // 無球掩護：大個子去擋射手的防守者，射手貼著他的肩膀繞出來接球
 function offBall(t, dt, h, ok, mine) {
-  const O = S.off || (S.off = [null, null]), CD = S.offCD || (S.offCD = [3, 3]); CD[t] -= dt; let o = O[t];
+  const O = S.off || (S.off = [null, null]), CD = S.offCD || (S.offCD = [3, 3]); CD[t] -= dt * (1 + 0.5 * userStyle(h).three); let o = O[t];
   // Once the ball handler commits, release the off-ball pair to the
   // wings. Let a pass already aimed at the runner finish.
   if (mine && h && drivePressure(h)>.35) {

@@ -66298,7 +66298,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       this.oop = this.tipYaw = void 0;
       this.act = this.evs = this.sh = this.shotX = this.shotZ = this.shotKind = this.shotGrade = void 0;
       this.timingErr = this.released = this.reachBall = void 0;
-      this.preShot = null;
+      this.preShot = this.outTo = this.dbuf = null;
       this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = void 0;
       this.pre = void 0;
       this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = void 0;
@@ -66995,6 +66995,32 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var syncSprint = () => {
     inp.b3 = [...fingers2.values()].some((f) => f.sprint);
   };
+  var fnow = () => globalThis.__fclk ?? performance.now();
+  function btnRects() {
+    const L = [];
+    for (const id of Object.keys(BTN)) {
+      const r = $(id).getBoundingClientRect();
+      if (r.width > 4 && getComputedStyle($(id)).visibility !== "hidden") L.push([id, r.x + r.width / 2, r.y + r.height / 2, r.width / 2]);
+    }
+    return L;
+  }
+  function btnAt(R, x2, y, cur, slop) {
+    let best = null, bd = slop;
+    for (const [id, cx, cy, r] of R) {
+      let d = hyp2(x2 - cx, y - cy) - r;
+      if (id === cur) d += d > 0 ? 7 : -4;
+      if (d < bd) {
+        bd = d;
+        best = id;
+      }
+    }
+    return best;
+  }
+  function fingerDown(e, id, R) {
+    fingers2.set(e.pointerId, { cur: id, sprint: id === "b3", R, x: e.clientX, y: e.clientY, t: fnow(), v: 0, pend: null });
+    if (id) pressBtn(id);
+    syncSprint();
+  }
   for (const id of Object.keys(BTN)) {
     const el = $(id);
     el.addEventListener("pointerdown", (e) => {
@@ -67007,30 +67033,55 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         el.releasePointerCapture?.(e.pointerId);
       } catch (err2) {
       }
-      fingers2.set(e.pointerId, { cur: id, sprint: id === "b3" });
-      pressBtn(id);
-      syncSprint();
+      fingerDown(e, id, btnRects());
     });
+  }
+  function enterBtn(f, id) {
+    f.pend = null;
+    const old = f.cur;
+    f.cur = id;
+    if (old === "b3") $("b3").classList.remove("pressed");
+    else if (old === "b1" && id === "b2") {
+      $("b1").classList.remove("pressed");
+      inp.b1 = false;
+    } else if (old) releaseBtn(old);
+    if (id === "b3") f.sprint = true;
+    if (id) pressBtn(id);
+    syncSprint();
+  }
+  function fingerSettle(f, now2) {
+    if (!f.pend) return;
+    const w = now2 - f.pend, B3 = f.R.find((r) => r[0] === "b1"), d = B3 ? hyp2(f.x - B3[1], f.y - B3[2]) / B3[3] : 0;
+    if (w > 120 || now2 - f.t > 45 || f.v < 0.25 || d < 0.62 && f.v < 0.9) enterBtn(f, "b1");
+  }
+  function pollFingers() {
+    const now2 = fnow();
+    for (const f of fingers2.values()) fingerSettle(f, now2);
   }
   addEventListener("pointermove", (e) => {
     const f = fingers2.get(e.pointerId);
     if (!f) return;
-    const hit = document.elementFromPoint(e.clientX, e.clientY), btn = hit && hit.closest && hit.closest(".btn"), nid = btn && BTN[btn.id] && getComputedStyle(btn).display !== "none" ? btn.id : null;
-    if (nid === f.cur) return;
-    if (f.cur) {
-      if (f.cur === "b3") $("b3").classList.remove("pressed");
-      else releaseBtn(f.cur);
+    const now2 = fnow(), dt = now2 - f.t, l = hyp2(e.clientX - f.x, e.clientY - f.y);
+    if (l < 0.5) return;
+    f.v = dt > 60 ? l / dt : lerp(f.v, l / Math.max(dt, 4), 0.6);
+    f.x = e.clientX;
+    f.y = e.clientY;
+    f.t = now2;
+    const on = f.pend ? "b1" : f.cur, nid = btnAt(f.R, f.x, f.y, on, on || f.slid ? 16 : 6);
+    if (nid === f.cur) {
+      f.pend = null;
+      return;
     }
-    if (nid) {
-      if (nid === "b3") f.sprint = true;
-      pressBtn(nid);
-    }
-    f.cur = nid;
-    syncSprint();
+    f.slid = true;
+    if (nid === "b1") {
+      f.pend ?? (f.pend = now2);
+      fingerSettle(f, now2);
+    } else enterBtn(f, nid);
   });
   var fingerEnd = (e) => {
     const f = fingers2.get(e.pointerId);
     if (!f) return;
+    if (f.pend) enterBtn(f, "b1");
     fingers2.delete(e.pointerId);
     if (f.cur) releaseBtn(f.cur);
     if (f.sprint) $("b3").classList.remove("pressed");
@@ -67038,12 +67089,22 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   };
   addEventListener("pointerup", fingerEnd);
   addEventListener("pointercancel", fingerEnd);
+  pad.addEventListener("pointerdown", (e) => {
+    if (e.target !== pad || e.pointerId === joy.id || S.phase === "replay" || S.phase === "intro" || document.body.classList.contains("edit")) return;
+    if (SET.lefty ? e.clientX > innerWidth * 0.5 : e.clientX < innerWidth * 0.5) return;
+    const R = btnRects();
+    if (!R.length) return;
+    const id = btnAt(R, e.clientX, e.clientY, null, 9);
+    if (id) taps.delete(e.pointerId);
+    fingerDown(e, id, R);
+  });
   document.addEventListener("contextmenu", (e) => e.preventDefault());
   document.addEventListener("touchmove", (e) => {
     if (!e.target.closest(".scrollable")) e.preventDefault();
   }, { passive: false });
   document.addEventListener("dblclick", (e) => e.preventDefault());
   function readInput(dt) {
+    pollFingers();
     if (params.has("botinput")) {
       inp.idleT = inp.mag < 0.15 ? inp.idleT + dt : 0;
       return;
@@ -69890,7 +69951,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     S.passN = (S.passN || 0) + 1;
     if (S.phase === "live" && !called && !isUser(p) && (to.pos.x + to.vel.x * 0.45) * S.attack[p.team] < 0.5 && (S.fc || (p.pos.x + p.vel.x * 0.55) * S.attack[p.team] > -0.4)) return;
     if (p.A.bl.fly) {
-      p.queue = { fn: () => doPass(p, to, speed, called), t: 0.4 };
+      const q2 = isUser(p) && !globalThis.OLDKEYS;
+      if (q2) p.A.bl.rush = 2.1;
+      p.queue = { fn: () => doPass(p, to, speed, called), t: q2 ? 0.14 : 0.4 };
       return;
     }
     const lane = readLane(p, to, opp(p)), side = Math.sign(lane.turn) || 1;
@@ -70610,9 +70673,27 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     p.action = "dunk";
   }
+  function passSwipe(p) {
+    const ps = ball2.pass;
+    if (!isUser(p) || ball2.state !== "pass" || !ps || ps.from.team === p.team || S.phase !== "live" || globalThis.OLDKEYS) return false;
+    p.stealCD = 0.7;
+    const rx = ball2.pos.x - p.pos.x, rz = ball2.pos.z - p.pos.z, vx = ball2.vel.x - p.vel.x, vz = ball2.vel.z - p.vel.z, tc = clamp4(-(rx * vx + rz * vz) / (vx * vx + vz * vz + 1e-3), 0, 9), dc = hyp2(rx + vx * tc, rz + vz * tc), y = ball2.pos.y + ball2.vel.y * tc - 4.9 * tc * tc;
+    if (tc < 0.5 && tc < ps.T - ps.t + 0.03 && dc < 0.95 && y > 0.3 && y < p.reach + 0.08) {
+      const B3 = ballAt(tc, V32());
+      ps.cut = { q: p, t: ps.t + tc, x: B3.x, y: B3.y, z: B3.z, p: 1, w: 1, jump: false, ok: Math.random() < clamp4(0.95 - 0.5 * dc, 0.3, 0.85) * Math.min(1.1, p.def), clean: Math.random() < 0.55 };
+      return true;
+    }
+    const a = wrap(Math.atan2(rx, rz) - p.facing);
+    p.action = "steal";
+    p.actT = 0;
+    p.stealHand = a > 0 ? 0 : 1;
+    if (Math.abs(a) < 1.9) p.A.an.overlay("gst", { from: 15, to: 32, rate: 1.35, bones: 13, inT: 0.05, outT: 0.16, mir: p.stealHand === 0 });
+    return true;
+  }
   function doSteal(p) {
     if (p.stealCD > 0 || !canAct(p)) return;
     scNote(p, "df", "s", 0.95);
+    if (passSwipe(p)) return;
     p.stealCD = 0.9;
     p.action = "steal";
     p.actT = 0;
@@ -71939,6 +72020,24 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     return base + Math.max(0, top - base) * lerp(0.2, 1, smooth(0.7, 2.5, cd));
   }
   function releaseShot(p) {
+    if (p.outTo) {
+      const q4 = p.outTo;
+      p.outTo = null;
+      if (canAct(q4) && !downed(q4)) {
+        p.released = true;
+        p.sh = null;
+        setMeter(0);
+        p.passTo = q4;
+        p.passSpd = 13;
+        p.passKind = "high";
+        if (isUser(p)) {
+          scNote(p, "act", "p", 0.95);
+          scNote(p, "to", q4.num, 0.94);
+        }
+        throwPass(p);
+        return;
+      }
+    }
     p.released = true;
     if (p.shotKind === "jump") followThrough(p);
     const kind = p.shotKind, bx = basketX(p.team), s = S.attack[p.team], b = p.A.bl, from = V32(b.x, b.y, b.z), d = hyp2(p.pos.x - bx, p.pos.z), three = kind === "jump" && isThreeSpot(p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, p.team), [nd, cd] = contest(p), user = isUser(p), q2 = p.sh;
@@ -75155,6 +75254,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     if (h.pos.z > 3.4) w += 1.5;
     if (h.pos.z < -3.4) w -= 1.5;
+    w += s * userStyle(h).side * 1.3;
     return w > 0 ? -1 : 1;
   }
   function endScreen(t9, cd) {
@@ -75162,7 +75262,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (c && c.screener) c.screener.screening = false;
     S.screen[t9] = null;
     if (cd != null) S.screenCD[t9] = cd;
-    else if (c) S.screenCD[t9] = Math.max(S.screenCD[t9], c.user ? c.used ? rand(6, 8) : rand(11, 14) : 3);
+    else if (c) S.screenCD[t9] = Math.max(S.screenCD[t9], c.user ? (c.used ? rand(6, 8) : rand(11, 14)) * (1 - 0.35 * userStyle(c.handler).three) : 3);
   }
   function updateScreens(dt) {
     if (S.fc !== S.fcP) {
@@ -75184,7 +75284,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       const h = ball2.holder, mine = h && h.team === t9, live2 = S.phase === "live", user = mine && isUser(h);
       let sc = S.screen[t9];
       if (!sc && !bookOn(t9) && live2 && mine && S.poss === t9 && S.fc && !h.post && !h.action && S.shotClock > 8 && !teams[t9].some((p2) => p2 !== h && (p2.cutting > 0 || p2.oop))) {
-        const pnr = S.play[t9] === "pnr", d = distB(h), g2 = guardOf(h), gd = g2 ? hyp2(g2.pos.x - h.pos.x, g2.pos.z - h.pos.z) : 9, wait = user ? inp.mag < 0.55 ? 1.1 : 2 : pnr ? 0.4 : 1;
+        const pnr = S.play[t9] === "pnr", d = distB(h), g2 = guardOf(h), gd = g2 ? hyp2(g2.pos.x - h.pos.x, g2.pos.z - h.pos.z) : 9, wait = user ? (inp.mag < 0.55 ? 1.1 : 2) * (1 - 0.35 * userStyle(h).three) : pnr ? 0.4 : 1;
         if (g2 && !downed(g2) && gd < 2.6 && d > 5.8 && d < 10 && h.holdT > wait && h.role < 3 && (S.screenCD[t9] < 0 || pnr && S.screenCD[t9] < 4)) {
           const far2 = (q2) => hyp2(q2.pos.x - h.pos.x, q2.pos.z - h.pos.z), C2 = teams[t9].filter((p2) => p2 !== h && !p2.post && !downed(p2) && !p2.action && far2(p2) < 9.5 && (p2.role >= 3 || p2.role === 2 && p2.H > 1.95)).sort((a, b) => far2(a) - (a.role >= 3 ? 1.5 : 0) - far2(b) + (b.role >= 3 ? 1.5 : 0));
           if (C2.length) {
@@ -75192,7 +75292,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
             p2.cutting = 0;
             p2.relocT = 0;
             p2.vcutT = 0;
-            S.screen[t9] = sc = { screener: p2, handler: h, stage: "set", t: 0, side, spot: V32(p2.pos.x, 0, p2.pos.z), pop: p2.three > 1.05 && Math.random() < 0.65, used: false, user };
+            S.screen[t9] = sc = { screener: p2, handler: h, stage: "set", t: 0, side, spot: V32(p2.pos.x, 0, p2.pos.z), pop: p2.three > 1.05 && Math.random() < 0.65 + 0.3 * userStyle(h).drive - 0.35 * userStyle(h).three, used: false, user };
             S.screenCD[t9] = user ? rand(5, 8) : pnr ? rand(5, 8) : rand(8, 13);
             cast(["pnr"], { pri: 2, ttl: 0.8, pr: 0.5, cd: 16 });
           }
@@ -75287,7 +75387,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   function offBall(t9, dt, h, ok, mine) {
     const O = S.off || (S.off = [null, null]), CD = S.offCD || (S.offCD = [3, 3]);
-    CD[t9] -= dt;
+    CD[t9] -= dt * (1 + 0.5 * userStyle(h).three);
     let o = O[t9];
     if (mine && h && drivePressure(h) > 0.35) {
       if (o) {
@@ -75624,6 +75724,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const need = globalThis.NORELIEF ? 0 : ballNeed(h) * (p.role >= 3 && p.three < 0.95 && !(h.usedDrib && !h.drib) ? 0.25 : 1), D5 = opp(p), hr = need ? lerp(3.7, 3.1, need) : 3.7;
     const valve = valveOf(h) === p, own2 = guardOf(p);
     const vis = isUser(h) && !h.post ? (globalThis.VIS ?? 1) * (p.role >= 3 && p.three < 0.95 && !valve ? 0.35 : 1) * (1 - 0.5 * drive) * (valve ? 1.8 : 1) : 0, hx = dx + clamp4(h.vel.x * 0.35, -1.6, 1.6), hz = dz + clamp4(h.vel.z * 0.35, -1.6, 1.6);
+    const US = userStyle(h), dr = US.drive, sx = dx + rx * 0.5 + rz / length * US.side * 1.7, sz = dz + rz * 0.5 - rx / length * US.side * 1.7, sw = dr * Math.abs(US.side);
     const trySpot = (x2, z) => {
       if (Math.abs(z) > HZ - 0.42 || Math.abs(x2) > HX - 0.55 || x2 * S.attack[t9] < 0.8) return;
       let cost = 0.36 * hyp2(x2 - base.x, z - base.z) + 0.09 * hyp2(x2 - p.pos.x, z - p.pos.z);
@@ -75631,7 +75732,8 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (prev && prev.h === h) cost += 0.18 * Math.min(3, hyp2(x2 - prev.x, z - prev.z));
       const u = clamp4(((x2 - dx) * rx + (z - dz) * rz) / Math.max(0.01, len22), 0, 1);
       const lane = hyp2(x2 - dx - u * rx, z - dz - u * rz);
-      if (u > 0.05 && !h.post) cost += 1.7 * Math.max(0, 2.35 - lane);
+      if (u > 0.05 && !h.post) cost += 1.7 * (1 + 0.4 * dr) * Math.max(0, 2.35 + 0.8 * dr - lane);
+      if (sw > 0.1 && !h.post) cost += 1.6 * sw * Math.max(0, 2.3 - hyp2(x2 - sx, z - sz));
       if (drive && Math.abs(from) > 0.25) {
         const to = ((z - dz) * rx - (x2 - dx) * rz) / length;
         if (from * to < 0) {
@@ -76757,9 +76859,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   var fresh3 = (t9) => globalThis.OLD3 !== t9 && globalThis.OLD3 !== 2;
   var scNew = () => ({ act: {}, sd: {}, sp: {}, to: {}, mv: {}, fk: {}, df: {}, xy: {} });
   var SCM = Object.assign(scNew(), store.get("scout", null) || {});
-  for (const g in SCM) if (g !== "xy" && g !== "rd") for (const k in SCM[g]) SCM[g][k] *= 0.5;
-  SCM.rd = null;
-  var scoutSave = () => store.set("scout", { ...SCM, rd: null });
+  for (const g in SCM) if (g !== "xy" && g !== "rd" && g !== "us") for (const k in SCM[g]) SCM[g][k] *= 0.5;
+  SCM.rd = SCM.us = null;
+  var scoutSave = () => store.set("scout", { ...SCM, rd: null, us: null });
   var scoutReset = () => {
     SCM = scNew();
     for (const h of humans) h.sc = null;
@@ -76775,7 +76877,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (o[q2] < 0.02) delete o[q2];
     }
     o[k] = (o[k] || 0) + 1;
-    M2.rd = null;
+    M2.rd = M2.us = null;
   }
   var scSum = (o) => {
     let s = 0;
@@ -76837,6 +76939,15 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       reach: share(M2.df, "s", 4),
       leap: share(M2.df, "j", 4)
     };
+  }
+  var NOSTYLE = { three: 0, drive: 0, pass: 0, side: 0 };
+  function userStyle(h) {
+    if (!h || AUTO || globalThis.NOHABIT || !isUser(h)) return NOSTYLE;
+    const M2 = scMem(h);
+    if (!M2) return NOSTYLE;
+    if (M2.us) return M2.us;
+    const A = M2.act, n = scSum(A), c = smooth(2.5, 8, n), sh = (k) => (A[k] || 0) / (n || 1), L = M2.sd.l || 0, R = M2.sd.r || 0, b = (R - L) / (R + L + 2);
+    return M2.us = { three: c * smooth(0.22, 0.55, sh("t")), drive: c * smooth(0.28, 0.6, sh("d")), pass: c * smooth(0.3, 0.62, sh("p")), side: Math.sign(b) * smooth(0.15, 0.7, Math.abs(b)) };
   }
   var scHot = (R, x2, z, t9) => R ? clamp4(((R.spots[scSpot(x2, z, t9)] || 0) / R.sn - 0.16) / 0.45, 0, 1) * R.lv : 0;
   var scMove = (R, kind) => R ? clamp4(((R.mv[kind] || 0) / R.mvn - 0.34) / 0.5, 0, 1) * R.lv : 0;
@@ -77016,6 +77127,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       if (g && !(p.openH > 0.1)) p.openS = (g.pos.x - p.pos.x) * Math.cos(p.facing) - (g.pos.z - p.pos.z) * Math.sin(p.facing);
       p.openH = clamp4((p.openH || 0) + (on ? 3 : -3.6) * dt, 0, 1);
     }
+    if (isUser(h) && p.cutting > 0 && !p.action && !h.action && S.phase === "live" && distB(p) < 5.6 && S.gameT - (p.wantAt ?? -9) > 3 && cutWorth(h, p) > 1.1) {
+      p.wantAt = S.gameT;
+      signal(p, "want");
+    }
     if (!isUser(h) || S.trans || h.action || p.action || p.cutting > 0 || S.phase !== "live") return;
     if (p.vcutT <= 0) p.vc = null;
     getFree(p, h, dt);
@@ -77041,7 +77156,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (d < 3.4 || d > 10.5 || h.post && d < 4.5) return;
     const ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, ex = g ? g.pos.x - p.pos.x : 9, ez = g ? g.pos.z - p.pos.z : 9, front = ex * ux + ez * uz, side = Math.abs(ex * uz - ez * ux);
     const open2 = !g || downed(g) || front < 0.2 || side > 0.9 || hyp2(ex, ez) > 2.4;
-    if (canCut(p) && leaveOutlet(h, p) && cutFree(p, clamp4(h.pos.z * 0.2, -1, 1)) && Math.random() < (open2 ? 0.85 : 0.4) * (d > 8.8 ? 0.6 : 1)) {
+    if (canCut(p) && leaveOutlet(h, p) && cutFree(p, clamp4(h.pos.z * 0.2, -1, 1)) && Math.random() < (open2 ? 0.85 : 0.4 + 0.25 * userStyle(h).pass) * (d > 8.8 ? 0.6 : 1)) {
       p.cutting = 1.7;
       p.cutSide = clamp4(h.pos.z * 0.2, -1, 1);
       return;
@@ -77060,7 +77175,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     const F2 = S.freeAt || (S.freeAt = [0, 0]);
     if (p.tgT < 0.5 || S.gameT < F2[p.team] || S.shotClock < 3 || hyp2(h.pos.x - p.pos.x, h.pos.z - p.pos.z) < 3 || teams[p.team].some((q2) => q2 !== p && (q2.vcutT > 0 || q2.cutting > 0)) || !leaveOutlet(h, p)) return;
     const bx = basketX(p.team), ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, deny = (g.pos.x - p.pos.x) * (h.pos.x - p.pos.x) + (g.pos.z - p.pos.z) * (h.pos.z - p.pos.z) > 0.35 * gd;
-    F2[p.team] = S.gameT + 2.2;
+    F2[p.team] = S.gameT + 2.2 * (1 - 0.35 * userStyle(h).pass);
     p.tgT = 0;
     if (deny && canCut(p) && cutFree(p, clamp4(p.pos.z * 0.15, -1, 1)) && Math.random() < 0.6) {
       p.cutting = 1.6;
@@ -77929,6 +78044,56 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
   }
   var ctrlShooter = () => ball2.shot && ball2.state === "shot" && !ball2.missed ? ball2.shot.shooter : null;
   var fakeWindow = 0.17;
+  function switchKey(p, dt) {
+    const an = p.A.an, X = an.act, ground = !airborne(p) && !(p.jy > 0.02) && (!X || X.ev.off == null || an.f < X.ev.off - 1.5);
+    if (ball2.holder === p) {
+      p.dbuf = null;
+      if (!inp.b2Down || p.released || !["shoot", "layup", "dunk"].includes(p.action)) return;
+      const dir = inp.mag > 0.3 ? { x: inp.x, z: inp.z } : { x: Math.sin(p.facing), z: Math.cos(p.facing) };
+      if (ground && X) {
+        an.endAct();
+        p.action = null;
+        p.act = p.sh = p.dunk = p.appr = p.outTo = null;
+        an.pin = null;
+        setMeter(0);
+        inp.b1Up = false;
+        requestPass(p, dir, false, inp.passLob);
+        inp.b2Down = false;
+      } else if (p.action !== "dunk") {
+        const q2 = passTarget(p, dir);
+        if (q2 && Math.abs(wrap(dirTo(p, q2.pos.x, q2.pos.z) - p.facing)) < 2.1) {
+          p.outTo = q2;
+          buzz(10);
+        }
+        inp.b2Down = false;
+      }
+      return;
+    }
+    p.outTo = null;
+    if (ball2.holder && ball2.holder.team === p.team) {
+      p.dbuf = null;
+      return;
+    }
+    if (inp.b2Down && p.action === "block" && ground && X) {
+      an.endAct();
+      p.action = null;
+      p.act = null;
+      p.reachBall = 0;
+      p.dbuf = null;
+    } else if (inp.b1Down && p.action === "steal") {
+      p.action = null;
+      p.dbuf = null;
+    } else if ((inp.b2Down && p.action !== "steal" || inp.b1Down && !["block", "rebound", "contest"].includes(p.action)) && !canAct(p) && !downed(p)) p.dbuf = { k: inp.b1Down ? 1 : 2, t: p.action === "block" || airborne(p) ? 1.2 : 0.7 };
+    if (p.dbuf) {
+      p.dbuf.t -= dt;
+      if (p.dbuf.t <= 0) p.dbuf = null;
+      else if (canAct(p) && (p.dbuf.k === 1 || !(p.stealCD > 0))) {
+        if (p.dbuf.k === 1) inp.b1Down = true;
+        else inp.b2Down = true;
+        p.dbuf = null;
+      }
+    }
+  }
   function shotButtonUp(p) {
     const h = p.act, q2 = p.sh;
     if (!q2 || q2.up != null || p.released || !h) return;
@@ -78080,10 +78245,11 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         p.cutFor = 0;
       }
     } else if (S.poss === p.team && ball2.holder !== p && live2) {
-      p.cutT -= dt;
+      const US = userStyle(ball2.holder);
+      p.cutT -= dt * (1 + 0.8 * US.pass);
       if (p.cutT < 0) {
         p.cutT = rand(4, 9) / (clubAI(p.team).move || 1);
-        if (p.idx !== 0 && canCut(p) && S.play[p.team] !== "post" && Math.random() < (p.canDunk ? 0.75 : 0.5)) {
+        if (p.idx !== 0 && canCut(p) && S.play[p.team] !== "post" && Math.random() < (p.canDunk ? 0.75 : 0.5) * (1 - 0.55 * US.drive) + 0.2 * US.pass) {
           p.cutting = 1.7;
           p.cutSide = rand(-1, 1);
         }
@@ -78178,6 +78344,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
         } else requestPass(p, b.dir || { x: Math.sin(p.facing), z: Math.cos(p.facing) }, false, b.lob);
       }
     }
+    if (user && live2 && !globalThis.OLDKEYS) switchKey(p, dt);
     if (user && live2) {
       if (ball2.holder === p) {
         if (p.action === "pass") earlyShot(p);

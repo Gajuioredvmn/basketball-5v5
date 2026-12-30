@@ -175,7 +175,7 @@ function doPass(p,to,speed=12.5,called=false){
   // 自己快跨過中線時也一樣：起手到放手之間人已經過線，球就變成往後場傳
   if(S.phase==='live' && !called && !isUser(p) && (to.pos.x+to.vel.x*.45)*S.attack[p.team]<.5 &&
      (S.fc || (p.pos.x+p.vel.x*.55)*S.attack[p.team]>-.4))return;
-  if(p.A.bl.fly){p.queue={fn:()=>doPass(p,to,speed,called),t:.4};return}
+  if(p.A.bl.fly){const q=isUser(p)&&!globalThis.OLDKEYS;if(q)p.A.bl.rush=2.1;p.queue={fn:()=>doPass(p,to,speed,called),t:q?.14:.4};return}   // 玩家按了傳球：球加快彈回來，不空等
   const lane=readLane(p,to,opp(p)),side=Math.sign(lane.turn)||1;
   const want=called || p.wantLob && lobOK(p,to);
   const live=S.phase==='live';
