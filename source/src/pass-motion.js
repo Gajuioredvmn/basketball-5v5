@@ -20,10 +20,115 @@ export function catchPoint(out,p,to,kind,from){
     T=Math.max(T,Math.sqrt(2*(top-from.y)/G)+Math.sqrt(2*(top-y)/G));
   }
   const lead=kind==='lead'||kind==='pocket'?1:high?.73:.92;
-  out.x=clamp(to.pos.x+to.vel.x*T*lead+Math.sin(to.facing)*.3,-HX+.6,HX-.6);
-  out.z=clamp(to.pos.z+to.vel.z*T*lead+Math.cos(to.facing)*.3,-HZ+.6,HZ-.6);
+  const x=to.pos.x+to.vel.x*T*lead,z=to.pos.z+to.vel.z*T*lead;
+  // A runner may have their back to the passer at release. Lead the
+  // stride, but aim for the near shoulder when they turn to receive.
+  // A short underhand toss arrives before a cutter can finish
+  // turning. Present it to the near hip, not the far side of the kit.
+  const near=kind==='outlet'?.41:kind==='shovel'?.32:0;
+  const back=near ? near/(Math.hypot(x-from.x,z-from.z)||1) : 0;
+  out.x=clamp(x+(back?(from.x-x)*back:Math.sin(to.facing)*.3),-HX+.6,HX-.6);
+  out.z=clamp(z+(back?(from.z-z)*back:Math.cos(to.facing)*.3),-HZ+.6,HZ-.6);
+  if(kind==='passB' && p.bounceLane){
+    // A high hand leaves the low lane open, but a defender stepping
+    // across that lane can meet the pass with the leading knee. Aim
+    // wide of the projected stance, to the receiver's free shoulder.
+    const lane=p.bounceLane,{q}=lane,dx=out.x-p.pos.x,dz=out.z-p.pos.z;
+    const d=Math.hypot(dx,dz)||1,ux=dx/d,uz=dz/d;
+    const rx=q.pos.x-p.pos.x,rz=q.pos.z-p.pos.z;
+    const t=clamp((rx*ux+rz*uz)/d,.15,.83),lead=Math.min(.27,T*t);
+    const shade=(rx+q.vel.x*lead)*uz-(rz+q.vel.z*lead)*ux;
+    // Allow for the next step of a moving receiver before planting.
+    // Preserve the selected side once the arms begin extending.
+    const cross=to.vel.x*uz-to.vel.z*ux;
+    // A single recovery step can briefly point across the lane.
+    // Only lead a committed cut far enough to switch shoulders.
+    const cut=cross*Math.min(.26,t*.52)*smooth(.42,.70,Math.abs(cross));
+    if(!lane.committed && lane.sign*(shade-cut)>.025){
+      lane.sign=-lane.sign;
+      lane.changeAt=lane.u||0;
+      lane.committed=true;
+    }
+    // Steer the ball AND the outside shoulder through the change.
+    // A sign flip alone moves a wrist across the belly in one frame.
+    const wing=lane.changeAt==null?1:2*smooth(lane.changeAt,lane.changeAt+.34,lane.u||0)-1;
+    lane.side=lane.sign*wing;
+    // A cutter can take a longer lateral stride. Keep a planted
+    // receiver's pocket within a single shoulder reach of the chest.
+    // Against a retreating defender, the next knee comes forward
+    // into the bounce even when the chest is outside the lane.
+    const retreat=smooth(1.1,1.8,q.vel.x*ux+q.vel.z*uz);
+    // A lateral velocity while opening the shoulders can be the tail
+    // of a plant. Don't lead that half-step a second time: the target
+    // already includes the receiver's expected travel during flight.
+    const facing=lane.sign*(Math.sin(to.facing)*uz-Math.cos(to.facing)*ux);
+    const turned=smooth(-.20,-.63,facing)*(1-smooth(1.05,2.25,Math.hypot(to.vel.x,to.vel.z)));
+    const stride=lerp(lerp(.52+.052*retreat,.86,smooth(.2,.85,Math.abs(cross))),.285,turned);
+    // When the receiver cuts back towards the ball and across this
+    // lane, the target already leads their next stride. Extra width
+    // beyond the outside shoulder makes the ball strike the back of
+    // the reaching hand. Deliver to that hip before releasing.
+    const closing=-(to.vel.x*ux+to.vel.z*uz);
+    const into=smooth(.26,.62,cross*lane.side)*smooth(.28,1.28,closing);
+    const reach=lerp(stride,Math.min(stride,.52*to.scale),into);
+    const amount=clamp((.67+shade*lane.sign)/t,0,Math.min(reach,.18*d));
+    const open=lane.side*amount;
+    out.x=clamp(out.x+open*uz,-HX+.6,HX-.6);
+    out.z=clamp(out.z-open*ux,-HZ+.6,HZ-.6);
+  }
   out.y=y;
   return T;
+}
+
+// A cutter and a retreating guard can meet head-on just as the
+// bounce rises. Plant short and outside before the shoulder contact,
+// rather than trying to catch across the back of the trailing hand.
+// Only plan the feet. Leave the throw and the defender's read intact.
+export function bouncePlant(lane,to,tgt,v,T){
+  const guard=lane.q,k=to.scale,speed=Math.hypot(v.x,v.z)||1;
+  const x=v.x/speed,z=v.z/speed;
+  const cut=-to.vel.x*x-to.vel.z*z;
+  const retreat=guard.vel.x*x+guard.vel.z*z;
+  if(cut<=.65 || retreat<=1.1)return null;
+  const t=T*.75;
+  const a=to.pos.x-guard.pos.x+(to.vel.x-guard.vel.x)*t;
+  const b=to.pos.z-guard.pos.z+(to.vel.z-guard.vel.z)*t;
+  const w=smooth(.84,.65,Math.hypot(a,b)/k)*smooth(.38,.14,Math.abs(a*z-b*x)/k)*
+    smooth(.65,1.5,cut)*smooth(1.1,1.68,retreat);
+  if(!w)return null;
+  const brake=.43*k*w,outside=lane.side*.25*k*w;
+  return {x:clamp(tgt.x+x*brake+z*outside,.61-HX,HX-.61),
+          z:clamp(tgt.z+z*brake-x*outside,.61-HZ,HZ-.61)};
+}
+
+// The overhead throw-in starts above the forehead, but a short
+// line drive drops through the marker's face. Use the real launch
+// point and crossing velocity to put the arc over his reach. Leave
+// the receiver's spot fixed and preserve a clear, quick throw.
+export function inboundArc(from,to,T,opponents){
+  if(T>=1)return T;
+  const vx=(to.x-from.x)/T,vz=(to.z-from.z)/T;
+  let time=T;
+  for(const q of opponents){
+    if(!q.onCourt || q.hidden || q.fallen)continue;
+    const x=q.pos.x-from.x,z=q.pos.z-from.z;
+    const dx=vx-q.vel.x,dz=vz-q.vel.z;
+    const s=(x*dx+z*dz)/((dx*dx+dz*dz || .01)*T);
+    // A player at the catch point can contest a pass. Floating the
+    // final metre only gives the defender time to get there first.
+    if(s<=.05 || s>=.78)continue;
+    const d=Math.hypot(x-dx*s*T,z-dz*s*T);
+    const w=smooth(.53,.25,d/q.scale)*smooth(.05,.15,s)*smooth(.78,.62,s);
+    if(!w)continue;
+    const y=q.reach+.15-lerp(from.y,to.y,s);
+    if(y<=0)continue;
+    const clear=Math.sqrt(2*y/(G*s*(1-s)));
+    time=Math.max(time,lerp(T,clear,w));
+  }
+  if(time===T)return T;
+  // Keep the apex below the rim on short baseline restarts.
+  const limit=Math.sqrt(2*Math.max(0,2.78-from.y)/G)+Math.sqrt(2*Math.max(0,2.78-to.y)/G);
+  return Math.max(T,Math.min(time,limit));
 }
 
 export function passHand(lane,p,kind){
@@ -47,7 +152,21 @@ export class PassStroke {
     this.wrap=kind==='wrap';
     this.trim=trim;
     this.start=p.facing;
+    // Keep the plant and the ball on the same shoulder when a runner's
+    // projected catch point crosses the straight-back line before frame 1.
+    if(clip.wingStep)this.angle=this.start+clip.turn;
+    this.pickup=clip.pickup??-1;
+    if(this.pickup>=0){
+      this.pads=new Float32Array(9);
+      for(let h=0;h<2;h++)a.palm(h,this.pads,h*3);
+      this.pads[6]=b.x;this.pads[7]=b.y;this.pads[8]=b.z;
+    }
+    if(clip.wheel)this.chest=Math.atan2(P[35]-P[23],P[21]-P[33]);
     this.x=b.x-P[9];this.y=b.y-P[10];this.z=b.z-P[11];
+    if(this.pickup>=0){
+      this.startRadius=Math.hypot(this.x,this.z);
+      this.startBearing=wrap(Math.atan2(this.x,this.z)-this.start);
+    }
     this.target={};this.grips=[{},{}];
     this.range=Math.hypot(p.pos.x-to.pos.x,p.pos.z-to.pos.z);
     this.aim();
@@ -56,8 +175,9 @@ export class PassStroke {
   }
   aim(){
     if(!this.sent){
-      const p=this.p,q=this.target;
-      catchPoint(q,p,this.to,this.kind,p.A.bl);
+      const p=this.p,q=this.target,at=this.clip.lobPoint;
+      if(at){q.x=at.x;q.y=at.y;q.z=at.z}
+      else catchPoint(q,p,this.to,this.kind,p.A.bl);
       const raw=Math.atan2(q.x-p.pos.x,q.z-p.pos.z);
       // Do not reverse a near-180-degree pivot at the angle seam.
       this.angle=this.angle==null ? this.start+wrap(raw-this.start) : this.angle+wrap(raw-this.angle);
@@ -68,12 +188,39 @@ export class PassStroke {
     const step=this.angle-this.start;
     return this.start+clamp(step*(this.hook?.43:.71),-1.77,1.77);
   }
+  // The running overlay only rotates the spine. Ease the underlying
+  // stride into the pass when a cross-step is carrying the hips away.
+  // Leave the last part of the turn for the shoulders and passing arm.
+  openStride(yaw,dt){
+    if(this.sent || !this.u)return yaw;
+    const turn=this.angle-this.start,side=Math.sign(turn);
+    const open=smooth(.38,1.32,Math.abs(turn));
+    if(!open)return yaw;
+    const behind=side*wrap(this.hips()-yaw);
+    if(behind<=.09)return yaw;
+    const drive=smooth(.04,.34,this.u)*(1-smooth(.72,1,this.u));
+    return wrap(yaw+side*open*drive*Math.min(3.45*dt,(behind-.09)*(1-Math.exp(-10*dt))));
+  }
   // Gather in the pocket, let the shoulders turn, then extend through the
   // receiver's line. Use the actual skeleton to scale the stroke.
   carry(dt,out){
     const a=this.p.A,P=a.body.P,c=this.clip;
     const u=this.u=clamp(((c===a.an.ov?c.f:a.an.f)-this.from)/(c.ev.rel-this.from));
-    const load=smooth(0,.52,u),push=smooth(.44,1.065,u),guide=1-smooth(.31,.71,u);
+    const lane=this.kind==='passB' && this.p.bounceLane;
+    if(lane){
+      lane.u=u;
+      if(u>.55)lane.committed=true;
+    }
+    const gather=this.pickup>=0;
+    const cross=gather && this.one && this.pickup!==this.hand;
+    const pivot=cross && c.wingStep && !this.high ? smooth(1.75,2.50,Math.abs(c.turn)) : 0;
+    const load=gather ? .4*clamp(u/.64)+.6*smooth(0,.64,u) : smooth(0,.52,u);
+    const push=smooth(gather?.52:.44,1.065,u);
+    // On a running hook the loading hand passes the temple while the
+    // free arm balances the turn. Leave at the sternum instead of
+    // folding the guide elbow against the ribs to chase that arc.
+    const guide=!gather && (this.hook || this.kind==='outlet') ?
+      1-smooth(.11,.415,u) : 1-smooth(gather?.46:.31,.71,u);
     const k=a.k,side=this.sign;
     const half=this.one ? .5*(1+side*-.84) : .5;
     const x=lerp(P[21],P[33],half),y=lerp(P[22],P[34],half),z=lerp(P[23],P[35],half);
@@ -81,20 +228,43 @@ export class PassStroke {
     const raw=Math.atan2(q.x-x,q.z-z);
     // The gather stays in front of the ribs, even on a pass to a trailer.
     const start=a.an.root.yaw;
-    const yaw=start+wrap(raw-start)*(.48+.52*smooth(.23,.80,u));
+    let yaw=start+wrap(raw-start)*(.48+.52*smooth(.23,.80,u));
+    let ox=this.x,oz=this.z;
+    if(c.wheel){
+      // Rotate the pocket with the actual shoulders. Keep both hands in
+      // front of the chest while the lead foot is still turning.
+      const chest=Math.atan2(P[35]-P[23],P[21]-P[33]);
+      const turn=chest-this.chest,s=Math.sin(turn),b=Math.cos(turn);
+      ox=b*this.x+s*this.z;oz=b*this.z-s*this.x;
+      const limit=.18+.52*smooth(.42,.92,u);
+      yaw=chest+clamp(wrap(raw-chest),-limit,limit);
+    }else if(gather){
+      const turn=clamp(this.angle-this.start,-2.8,2.8);
+      const cap=.30+1.52*smooth(.24,.84,u);
+      const delta=turn+wrap(raw-this.start-turn)-wrap(start-this.start);
+      // A two-hand push off the opposite hip has to meet the guide
+      // thumb in front of the sternum before it can open to the wing.
+      // Turning at full reach here would drive the ball through it.
+      const across=!this.one && !this.high && (this.pickup===1)===(turn>0);
+      const centre=across ? .39*smooth(.28,.74,Math.abs(turn))*(1-smooth(.48,.89,u)) : 0;
+      yaw=start+clamp(delta,-cap,cap)*(1-centre);
+    }
     const sn=Math.sin(yaw),cs=Math.cos(yaw);
     const reach=a.aA+a.aB;
     const carry=this.hook?.025:this.shovel?-.49:this.kind==='passO'?.43:this.high?.36:this.bounce?-.12:this.kind==='outlet'?.19:-.085;
     const release=this.hook?.485:this.shovel?-.255:this.high?.39:this.bounce?-.32:
       this.wrap?-.19:this.kind==='outlet'?.21:-.035;
     const lift=this.hook?smooth(.19,.94,u):push;
-    const dy=lerp(carry,release,lift)*k;
+    // On a set free throw the official has room for a chest-high
+    // load and a longer forward push than a low pass in traffic.
+    const dy=(this.lineFeed?lerp(.092,-.116,lift):lerp(carry,release,lift))*k;
     // A hook comes around the outside of the head before turning in to
     // the passing lane. A shovel stays below the forearm until the lift.
     const sweep=this.hook ? .32*Math.sin(Math.PI*lift)+.105*(1-push) :
       this.wrap ? .205*Math.sin(Math.PI*push) : this.shovel ? .095*(1-push) : 0;
-    const outside=side*k*sweep;
-    const extension=reach+(this.shovel?.01:this.one?.07:.018)*k;
+    const outside=side*k*sweep+(lane ? .115*lane.side*smooth(.32,.81,u) : 0);
+    // A low push is released on the pads with the elbow still soft.
+    const extension=reach+(this.shovel?.01:this.one?(this.bounce && gather?.043:.07):.018)*k;
     const end=Math.sqrt(Math.max(.05,extension*extension-dy*dy-outside*outside));
     const d=lerp((this.hook?.215:this.shovel?.25:this.high?.32:.355)*k,end,push);
     // Load a little ahead of the running chest. Otherwise its sideways
@@ -107,9 +277,53 @@ export class PassStroke {
     const lead=clamp(.064*this.crossSpeed,-.159,.159);
     const arc=lead*smooth(.16,.55,u)*(1-smooth(.64,1,u))+
       outside;
-    out[0]=lerp(P[9]+this.x,x+sn*d+cs*arc,load);
+    out[0]=x+sn*d+cs*arc;
     out[1]=lerp(P[10]+this.y,y+dy,load);
-    out[2]=lerp(P[11]+this.z,z+cs*d-sn*arc,load);
+    out[2]=z+cs*d-sn*arc;
+    if(gather && load<1){
+      // Arc from the loaded dribbling hip around the ribs. A straight
+      // chord between opposite hips goes through the waist and the
+      // torso collision solver then pushes the ball out behind the back.
+      const dx=out[0]-P[9],dz=out[2]-P[11];
+      const end=wrap(Math.atan2(dx,dz)-start);
+      const bearing=start+lerp(this.startBearing,end,load);
+      // Draw the pickup in front of the stomach to transfer it.
+      // A straight arm cannot take the long outside arc across a
+      // moving chest before the opposite foot finishes its pivot.
+      const reach=lerp(this.startRadius,Math.hypot(dx,dz),load);
+      // Leave room for the receiving heel as both hands overlap.
+      const pocket=clamp(reach,.334*k,.41*k);
+      const radius=lerp(reach,pocket,pivot*smooth(.04,.29,u)*smooth(.64,.54,u));
+      out[0]=P[9]+Math.sin(bearing)*radius;
+      out[2]=P[11]+Math.cos(bearing)*radius;
+    }else if(load<1){
+      out[0]=lerp(P[9]+ox,out[0],load);
+      out[2]=lerp(P[11]+oz,out[2],load);
+    }
+    if((gather || c.returnGrip) && dt>0){
+      // On a cross-body pickup the rising ball and the rotating torso
+      // can otherwise add two independent accelerations to one wrist.
+      // The last displayed centre already includes jersey clearance.
+      // Re-applying it to the next increment punches the ball through
+      // the receiving palm as the torso comes around.
+      a.bo?.fill(0);
+      const b=a.bl,X=out[0]-b.x,Y=out[1]-b.y,Z=out[2]-b.z;
+      // Let the receiving palm take the load before accelerating
+      // through the pass. An instantaneous speed change here makes
+      // the ball hit the base of the approaching hand on the switch.
+      // Keep the overhead gather within the dribbling elbow's reach.
+      // Let the second hand join, then accelerate through the release.
+      // A short return after a whistle starts from a stationary
+      // grip, sometimes beside the hip at the end of a pivot.
+      const speed=c.returnGrip?lerp(4.2,7.6,smooth(.35,.76,u)):
+        this.kind==='oop'?lerp(7.25,9.1,smooth(.46,.9,u)):
+        cross?lerp(7.6,9.1,Math.max(pivot*smooth(.13,.34,u),smooth(.63,.86,u))):9.1;
+      const dist=Math.hypot(X,Y,Z),cap=speed*dt;
+      if(dist>cap){
+        const t=cap/dist;
+        out[0]=b.x+t*X;out[1]=b.y+t*Y;out[2]=b.z+t*Z;
+      }
+    }
     for(let h=0;h<2;h++){
       const grip=this.grips[h],sign=h?-1:1;
       const lead=this.hand===h;
@@ -133,6 +347,10 @@ export class PassStroke {
     // thumb turn of a two-handed push.
     this.finishKind=this.one && this.kind==='passC'?'lead':
       this.one && this.kind==='passB'?'pocket':this.kind;
+    // In a short underhand toss the palm coasts slower than the ball.
+    // Otherwise the running shoulder carries the fingers back into it.
+    if(this.shovel && velocity)
+      this.coast=clamp(.5*Math.hypot(velocity.x,velocity.y,velocity.z),1.45,6);
     const pitch=slope[this.finishKind];
     const launch=velocity ? velocity.y/Math.max(.1,Math.hypot(velocity.x,velocity.z)) : pitch;
     const dy=pitch+clamp((launch-pitch)*.64,-.19,.43);
@@ -144,6 +362,10 @@ export class PassStroke {
       const g=this.grips[h],o=h?33:21;
       const start=g.start=new Float32Array(14);
       a.palm(h,start);
+      // A low pass off the dribble starts with two tracked hands.
+      // Keep the last world-space position for the unloaded follow-through.
+      if(this.shovel && this.hand===h && !this.clip.releaseGrip)
+        this.clip.releaseGrip=start.slice(0,3);
       for(let i=0;i<3;i++)start[i]-=p[o+i];
       const j=h?52:36,sign=h?-1:1,side=sign*style.side;
       qrot(start,3,D,j,0,-1,0);
@@ -178,7 +400,7 @@ export class PassStroke {
   follow(a){
     const P=a.body.P,sn=Math.sin(this.angle),cs=Math.cos(this.angle),t=this.age;
     const style=releaseStyle[this.finishKind];
-    const w=1-smooth(.047,.208,t),roll=smooth(.004,style.roll,t);
+    const w=1-smooth(.090,.304,t),roll=smooth(.004,style.roll,t);
     // A short return needs less extension than a cross-court delivery.
     // Account for the palm beyond the wrist and retain a soft elbow.
     const finish=smooth(-.009,this.high?.092:.078,t);
@@ -188,11 +410,12 @@ export class PassStroke {
       const start=this.grips[h].start;
       if(!start || a.reach[h])continue;
       const s=h?33:21,sign=h?-1:1;
-      const d=lerp(reach*.96,reachEnd,finish);
+      const settle=smooth(.110,.29,t);
+      const d=lerp(reach*.96,reachEnd,finish)-.112*a.k*settle;
       // The elbows extend toward the bounce point or over the
       // defender. After that effort the arms settle under gravity.
       const drop=this.bounce?.105:this.high?.086:this.hook?.034:.044;
-      const y=(this.finishRise-drop*smooth(.068,.172,t))*a.k;
+      const y=(this.finishRise-drop*smooth(.068,.172,t)-.16*settle)*a.k;
       const len=Math.sqrt(Math.max(.04,d*d-y*y-style.side*style.side*a.k*a.k));
       // A two-hand chest pass turns the palms apart. An outside hook
       // finishes across the shoulder, the underhand shovel stays cupped.
@@ -221,7 +444,7 @@ const releaseStyle={
   lead:style(-.053,-.038,-.31,-.46,.077,.087,.35),
   lookaway:style(-.088,.007,-.71,-.38,.067,.075,.36),
   wrap:style(-.22,.094,-.89,-.32,.074,.078,.39),
-  hook:style(.415,-.112,-.86,-.31,.092,.101,.38),
+  hook:style(.415,-.112,-.86,-.31,.082,.101,.38),
   shovel:style(-.19,.018,-.24,1.36,.095,.095,.25),
   pocket:style(-.42,.036,-.40,-1.14,.062,.071,.42),
   skip:style(.19,-.082,.21,-.89,.074,.088,.38),
@@ -233,7 +456,8 @@ const releaseStyle={
 export function finishPass(a,dt){
   const f=a.passFinish;
   if(a.bl.on || a.an.fall || a.rim || a.an.fresh || a.fix ||
-     (a.an.ov!==f.clip && a.an.act!==f.clip) || (f.age+=dt)>=.21){
+     (a.an.ov!==f.clip && a.an.act!==f.clip && (a.an.ov || a.an.act || !f.grips)) ||
+     (f.age+=dt)>=(f.grips?.31:.21)){
     a.passFinish=null;
     return;
   }
@@ -248,15 +472,16 @@ export function recoverGuide(a){
   const f=a.passFinish;
   const stroke=f || a.an.ov?.stroke || a.an.act?.stroke;
   if(!stroke || !(stroke.hook || stroke.kind==='outlet') || a.reach[stroke.hand^1])return;
-  const w=f ? 1-smooth(.035,.20,f.age) : smooth(.55,.92,stroke.u);
+  const w=f ? 1-smooth(.04,.253,f.age) : stroke.pads ?
+    smooth(.55,.92,stroke.u) : smooth(.13,.54,stroke.u);
   if(w<=0)return;
   const h=stroke.hand^1,s=h?-1:1,P=a.body.P;
   const x=P[21]-P[33],z=P[23]-P[35],len=Math.hypot(x,z);
   if(len<.1)return;
   const cs=x/len,sn=-z/len;
-  const side=s*a.k*(.136+.068*(1-w)),depth=.27*a.k;
+  const side=s*a.k*(.174+.054*(1-w)),depth=.326*a.k;
   a.palmTo(h,(P[21]+P[33])*.5+cs*side+sn*depth,
-    (P[22]+P[34])*.5-(.08+.084*(1-w))*a.k,
+    (P[22]+P[34])*.5-(.179+.067*(1-w))*a.k,
     (P[23]+P[35])*.5-sn*side+cs*depth,-s*cs,.12,s*sn,w,.7);
 }
 
@@ -265,7 +490,7 @@ export function recoverGuide(a){
 export function passFingers(f,h,pose){
   const s=releaseStyle[f.finishKind||f.kind];
   if(!s || f.hand>=0 && f.hand!==h)return;
-  const t=f.age,open=smooth(0,s.roll*.53,t)*(1-smooth(.112,.208,t));
+  const t=f.age,open=smooth(0,s.roll*.53,t)*(1-smooth(.121,.301,t));
   const flick=smooth(s.roll*.44,s.roll+.043,t);
   pose[0]=lerp(pose[0],.045,open);
   pose[1]=lerp(pose[1],-.29+.22*flick,open);
@@ -290,12 +515,16 @@ export function passFingers(f,h,pose){
 export function settleGrip(a,dt,fake){
   const f=a.bl.on?null:a.passFinish;
   const stroke=a.an.ov?.stroke || a.an.act?.stroke;
-  if(!fake && !f && !stroke && a.an.act?.rearHand==null)return;
+  // During a layup the last pad may briefly lose its grip target
+  // as the elbow unfolds. Apply the same joint speed limits without
+  // replacing the scoop's finger pose with a passing grip.
+  const layup=a.bl.on && a.an.act?.layup;
+  if(!fake && !f && !stroke && !layup && a.an.act?.rearHand==null)return;
   const load=fake ? smooth(-12,-3,a.an.f-a.an.act.ev.top)*smooth(14,3,a.an.f-a.an.act.ev.top) : 0;
   for(let h=0;h<2;h++){
     if(a.reach[h] || a.hook?.[h])continue;
     const p=a.body.fp[h],prev=a.gestureState[h].old;
-    if(!f && a.last[h][6]>.1){
+    if(!f && !layup && a.last[h][6]>.1){
       const push=stroke?smooth(.72,1,stroke.u):0;
       for(let i=0;i<4;i++){
         const unload=push*(i<2?.012:.036*(i-1));
@@ -336,12 +565,12 @@ export function rollPassWrist(a,h){
   if(f.hand>=0 && f.hand!==h || a.reach[h] || a.bl.on || a.hook?.[h] || a.rim)return false;
   const start=f.grips?.[h].start;
   if(!start)return false;
-  const t=f.age,w=1-smooth(.109,.209,t);
+  const t=f.age,w=1-smooth(.129,.296,t);
   if(!w)return false;
   // Let the elbows start extending before the thumb turns down. Allow
   // extra time for the long arc from an overhead grip or a hook.
   const long=f.high || f.hook;
-  const duration=long?.108:f.bounce?.084:.096;
+  const duration=f.hook?.081:f.high?.108:f.bounce?.084:f.finishKind==='passC'?.082:.096;
   const phase=clamp(t/duration);
   const D=a.body.D,o=h?52:36;
   qnlerp(temp,0,start,6,start,10,lerp(phase,smooth(0,1,phase),long?.61:.48));

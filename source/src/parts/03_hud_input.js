@@ -17,8 +17,11 @@ const msg = text => say(text);
 const QNAME = q => q <= 4 ? ['第一節', '第二節', '第三節', '第四節'][q - 1] : (q === 5 ? '延長賽' : '延長賽 ' + (q - 4));
 const setTxt = (id, v) => { const e = $(id); if (e._v !== v) { e._v = v; e.textContent = v; } };
 // 按鍵先顯示按下去的動作，收球後以真正選定的片段為準。
+const dunkTag={backOne:'反扣',backTwo:'倒扣',tom:'戰斧',sideTom:'側扣',twoTom:'戰斧',reach:'單扣',clutch:'拉桿',power:'暴扣',windmill:'風車',spin:'360'};
 function shotLabel(p) {
-  if (p.action==='dunk' || (p.appr && p.dkpick)) return '灌籃';
+  const finish=p.dunk?.form || (p.appr && p.dkpick?.form);
+  if (p.action==='dunk' || (p.appr && p.dkpick)) return dunkTag[finish] || '灌籃';
+  if (p.queue?.power) return '灌籃';
   if (p.action==='layup' || (p.appr && p.lupick) || p.queue?.drive) return '拉桿';
   if (p.action==='shoot') return p.fade ? '後仰' : p.act?.pullUp ? '急停' : '投籃';
   const read=p.queue?.shot ? p.queue.read : shotRead(p);
@@ -72,17 +75,28 @@ function updateScoreMoment(){
   const left=card.until-S.gameT;
   el.style.opacity=left<.26?smooth(0,.26,left):1;
 }
-function updateHUD() {
-  updateScoreMoment();
-  setTxt('s0', String(S.score[0])); setTxt('s1', String(S.score[1]));
-  setTxt('qtr', S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT' + (S.quarter > 5 ? S.quarter - 4 : ''));
+// The HUD normally polls at 80 ms. Publish the clocks and score
+// before drawing the court, including the first frame after a horn.
+// Clock textures and DOM writes only change when a digit or cue changes.
+const lastBoard={};
+function syncBoard(clock) {
   const live=S.phase==='live', game=S.mode==='game'||S.mode==='series';
-  const clock=fmtClock(S.clock), final=game && S.clock<=5 && (live || S.phase==='dead' || S.phase==='inbound');
+  const final=game && S.clock<=5 && (live || S.phase==='dead' || S.phase==='inbound');
   const timed=game && !S.pendingEnd && (live || S.phase==='inbound') && S.shotClock<S.clock;
   const shotText=timed?possessionClock(S.shotClock):'';
   const urgent=timed && S.shotClock<=5;
   const lamp=game && S.clock<=0?2:timed && S.shotClock<=0?1:0;
   const cue=possessionCue(S,ball,timed);
+  const d=lastBoard;
+  if(d.stage===stage && d.clock===clock && d.limit===shotText && d.cue===cue &&
+     d.lamp===lamp && d.final===final && d.urgent===urgent && d.period===S.quarter &&
+     d.home===S.score[0] && d.away===S.score[1])return d.label;
+  d.stage=stage;d.clock=clock;d.limit=shotText;d.cue=cue;
+  d.lamp=lamp;d.final=final;d.urgent=urgent;
+  d.period=S.quarter;d.home=S.score[0];d.away=S.score[1];
+  d.label=S.quarter<=4 ? ['1ST','2ND','3RD','4TH'][S.quarter-1] :
+    'OT'+(S.quarter>5 ? S.quarter-4 : '');
+  setTxt('s0',String(d.home));setTxt('s1',String(d.away));setTxt('qtr',d.label);
   setTxt('clk',clock); setTxt('sc',shotText); setTxt('stakes',cue);
   $('sc').classList.toggle('warn',urgent);
   const board=$('board');
@@ -99,12 +113,17 @@ function updateHUD() {
     }
   }
   if(stage)stage.setClock(shotText,clock,lamp);
+  return d.label;
+}
+function updateHUD() {
+  updateScoreMoment();
+  syncBoard(fmtClock(S.clock));
   for (let t = 0; t < 2; t++) {
     const showRun=rally.team===t && rally.points>=5 && S.gameT<rally.until &&
       S.quarter===rally.quarter && (S.phase==='live'||S.phase==='inbound'||S.phase==='dead'||S.phase==='ft') &&
       !['practice','tutorial','three','dunk'].includes(S.mode);
     setTxt('run'+t,showRun?rally.points+'–0':'');
-    setTxt('f' + t, '犯規 ' + Math.min(S.teamFouls[t], 9)); $('bn' + t).style.visibility = S.teamFouls[1 - t] >= 5 ? 'visible' : 'hidden';
+    setTxt('f' + t, '犯規 ' + Math.min(S.teamFouls[t], 9)); $('bn' + t).style.visibility = inPenalty(1-t) ? 'visible' : 'hidden';
     setTxt('to' + t, '●'.repeat(S.timeouts[t]) + '○'.repeat(7 - S.timeouts[t])); $('poss' + t).style.visibility = S.poss === t && S.phase !== 'title' ? 'visible' : 'hidden';
   }
   const mt = myTeam(), offense = ball.holder && ball.holder.team === mt && S.phase !== 'ft', ftUser = S.phase === 'ft' && S.ft && S.ft.shooter === ctrl && !AUTO;
@@ -119,8 +138,11 @@ function updateHUD() {
   }
   const skills=mine && !AUTO && (S.phase==='practice' || S.phase==='live');
   const shot=skills ? shotLabel(ctrl) : '投籃';
-  $('b1').classList.toggle('ready', skills && ['拉桿','後仰','灌籃'].includes(shot));
-  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? '跳球' : offense || solo ? shot : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === mt ? '傳球' : '抄球');
+  $('b1').classList.toggle('ready', skills && (ctrl.dunk || ctrl.appr && ctrl.dkpick || ['拉桿','後仰','灌籃'].includes(shot)));
+  const jumpLabel=S.tip?.auto ? '代跳' : ctrl?.idx===4 ? '跳球' : '預備';
+  const feed=ball.state==='pass' && ball.pass;
+  const catchShot=LINK.guest ? LINK.catchShot : ctrl && (shotOnPass(ctrl) || expectCatch(feed,ctrl));
+  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? jumpLabel : catchShot ? '接投' : offense || solo ? shot : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === mt ? '傳球' : '抄球');
   setTxt('b3t', S.mode === 'dunk' && solo ? '換動作' : skills ? footLabel(ctrl) : mine ? '招式' : offense || solo ? '衝刺' : swapTo() ? '換人' : ball.holder && toB < 4 ? '貼防' : '衝刺');
   $('replayTag').style.display = S.phase === 'replay' ? 'block' : 'none';
   const clutch = S.mode !== 'three' && S.mode !== 'dunk' && S.quarter >= 4 && S.clock <= S.qlen / 4 && Math.abs(S.score[0] - S.score[1]) <= 5 && ['live', 'dead', 'inbound', 'ft'].includes(S.phase);
@@ -170,6 +192,10 @@ function tapPlayer(cx, cy) {
 }
 function tapDo(best) {
   const mt = myTeam(), ibTap = S.phase === 'inbound' && S.ib && S.ib.team === mt && S.ib.step === 'wait' && !AUTO; if (!best || best.team !== mt || !ctrl || S.paused || S.phase !== 'live' && !ibTap) return false;
+  if(!best.onCourt || !teams[mt].includes(best))return false;
+  if((ibTap || ball.holder===ctrl) && !passOption(best)){
+    say('等隊友回場再傳');return false;
+  }
   if (ibTap) { if (best === S.ib.thrower) return false; S.ib.tapTo = best; if (!(humans.length && isUser(best))) ctrl = best; buzz(15); return true; }
   if (ball.holder === ctrl) { if (canAct(ctrl)) { doPass(ctrl, best); buzz(15); } } else if ((!ball.holder || ball.holder.team !== mt) && !(humans.length && isUser(best))) { ctrl = best; buzz(10); } else return false; return true;
 }
@@ -223,6 +249,12 @@ function readInput(dt) {
   pollFingers();
   if (params.has('botinput')) { inp.idleT = inp.mag < 0.15 ? inp.idleT + dt : 0; return; }
   let x = joy.dx, z = joy.dy; if (keys.KeyA || keys.ArrowLeft) x -= 1; if (keys.KeyD || keys.ArrowRight) x += 1; if (keys.KeyW || keys.ArrowUp) z -= 1; if (keys.KeyS || keys.ArrowDown) z += 1;
+  // Rotate local input exactly once, before local play or transmission.
+  // Bot input and guest packets are already in court coordinates.
+  if(followView.active && (x||z)){
+    const sn=followView.rightZ,cs=followView.rightX,right=x;
+    x=cs*right-sn*z;z=sn*right+cs*z;
+  }
   const m = hyp(x, z); if (m > 1) { x /= m; z /= m; } inp.x = x; inp.z = z; inp.mag = Math.min(1, m); const on = inp.b3 || keys.ShiftLeft || keys.KeyL;
   // 球鞋鍵：按不到 0.22 秒就放開＝快點一下（招式／換人）；按住＝衝刺。衝刺中放開再快點時，速度先保留一下，招式才不會卡住
   if (inp.dashD) { inp.dashD = false; inp.dashT = 0; inp.dashNew = true; inp.stillStart = m < .3 && ctrl && ball.holder === ctrl ? ctrl : null; } else if (on) inp.dashT += dt; inp.dashTail = Math.max(0, inp.dashTail - dt);

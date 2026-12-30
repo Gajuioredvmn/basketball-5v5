@@ -10,16 +10,73 @@ function passSwipe(p) {
 function doSteal(p) {
   if (p.stealCD > 0 || !canAct(p)) return; scNote(p, 'df', 's', 0.95); if (passSwipe(p)) return; p.stealCD = 0.9; p.action = 'steal'; p.actT = 0; p.stealHand = Math.random() < 0.5 ? 0 : 1; const h = ball.holder; if (!h || h.team === p.team || S.phase !== 'live') return;
   const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz); { const a = wrap(Math.atan2(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) - p.facing); p.stealHand = a > 0 ? 0 : 1; p.A.an.overlay('gst', { from: 15, to: 32, rate: 1.35, bones: 13, inT: 0.05, outT: 0.16, mir: p.stealHand === 0 }); } if (d > 1.6) { p.slowT = 0.3; return; }
-  if (airborne(h) || h.action === 'shoot') { if (Math.random() < 0.35) callFoul(p, h, 'shoot', isThreeSpot(h.pos.x, h.pos.z, h.team) ? 3 : 2, true); else p.slowT = 0.5; return; }
+  if (airborne(h) || h.action === 'shoot') { if (Math.random() < .35) beginSwipe(p,h,true); else p.slowT=.5; return; }
   const behind = fwd(h).dot(V3(-dx, 0, -dz).normalize()) < -0.3; let ch = 0.24 * p.def / h.handle * (p.team === 1 ? D().steal : 1); if (!h.drib) ch *= 0.6; ch *= smooth(1.45, 1.0, hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z));   // 球在手臂搆不到的地方就抄不到
   // 一直伸手的人越來越難抄到：對方看得出來，把球護到另一邊；伸手多了也容易打到手
   const rn = (p.reachN || 0) * Math.exp(-(S.gameT - (p.reachAt ?? -99)) / 5); p.reachN = rn + 1; p.reachAt = S.gameT; ch /= 1 + 0.75 * rn;
   if (Math.random() < ch) {
-    S.stats[p.team].stl++; p.st.stl++; S.stats[h.team].tov++; h.st.tov++; pbpSteal(p); sfx.oh(); if (p.team === 0) buzz(35); h.slowT = 0.4; h.noGrabT = 0.5; h.action = h.action === 'pass' ? null : h.action;
-    releaseBall(h, 'loose'); sfx.poke(ball.pos,camera); ball.lastTeam = p.team; const side = V3(-dz / d, 0, dx / d).multiplyScalar(rand(-1.4, 1.4)); ball.vel.set(-dx / d * 2.2 + side.x, 1.2, -dz / d * 2.2 + side.z); p.noGrabT = 0.12;
+    beginSwipe(p,h);
   } else {
-    p.slowT = 0.45; if (Math.random() < Math.min(0.5, (behind ? 0.35 : 0.15) + 0.08 * rn)) callFoul(p, h, 'reach');
+    p.slowT = 0.45; if (Math.random() < Math.min(0.5, (behind ? 0.35 : 0.15) + 0.08 * rn)) beginSwipe(p,h,true);
     else if (!isUser(h) && h.drib && !h.action && !h.post && S.fc && d < 1.6 && distB(h) > 2.5 && Math.random() < 0.6) { h.plan = { k: 'drive', t: 0.9, sp: true }; h.burstT = Math.max(h.burstT || 0, 0.3); h.decT = 0; }   // 他撲空、重心在前面：趁這一下過他
+  }
+}
+// Winning the reach roll opens an opportunity. A defender on the far
+// shoulder cannot dislodge the ball until the reaching hand gets to it.
+function beginSwipe(p,h,penalty=false){
+  const sweep=p.swipe??={p,at:V3()};
+  sweep.h=h;sweep.hand=p.stealHand;sweep.track=false;sweep.penalty=penalty;
+  (ball.swipes??=[]).push(sweep);
+}
+// A risky reach is not a whistle. The reaching forearm or palm
+// must actually meet the ball handler's torso or arm. Exclude the
+// hand on the ball and inadvertent contact by the other arm.
+function reachContact(sweep){
+  const {p,h,hand}=sweep,a=p.A,d=h.A,P=a.body.P,Q=d.body.P;
+  const palm=sweep.palm??=new Float32Array(6),w=hand?BN.RHand:BN.LHand;
+  for(let j=0;j<3;j++)palm[j]=P[3*w+j];
+  a.palm(hand,palm,3);
+  const width=.049*a.k;
+  const hit=(i,j,r)=>Math.min(segGap(P,w-1,w,Q,i,j),segGap(palm,0,1,Q,i,j))<=width+r*d.k;
+  return hit(0,4,TORSO) || hit(BN.LHand-2,BN.LHand-1,.065) || hit(BN.RHand-2,BN.RHand-1,.065) ||
+    hit(BN.LHand-1,BN.LHand,.049) || hit(BN.RHand-1,BN.RHand,.049);
+}
+// Called after both actors have skinned their hands and the live dribble
+// has advanced. A pass, shot or change of possession cancels the reach.
+function checkSwipes(){
+  const list=ball.swipes,h=ball.holder;
+  for(let i=list.length-1;i>=0;i--){
+    const sweep=list[i],{p,hand,at}=sweep;
+    if(S.phase!=='live' || h!==sweep.h || p.action!=='steal' || p.actT>.29 ||
+       p.hidden || !p.onCourt || !p.A || !h?.A ||
+       !sweep.penalty && (airborne(h) || h.action==='shoot' || h.action==='layup' || h.action==='dunk')){
+      list.splice(i,1);continue;
+    }
+    if(p.actT<.04)continue;
+    if(sweep.penalty){
+      if(!reachContact(sweep))continue;
+      list.length=0;
+      const shot=h.action==='shoot',finish=h.action==='layup' || h.action==='dunk';
+      if(shot || finish)callFoul(p,h,'shoot',shot && isThreeSpot(h.pos.x,h.pos.z,h.team)?3:2);
+      else callFoul(p,h,'reach');
+      return;
+    }
+    at.copy(ball.pos);
+    if(!tipLob(sweep,p.A,at,hand))continue;
+    const dx=h.pos.x-p.pos.x,dz=h.pos.z-p.pos.z,d=hyp(dx,dz)||1;
+    sfx.oh();if(p.team===0)buzz(35);
+    h.slowT=.4;h.noGrabT=.5;
+    if(h.action==='pass'){h.action=null;h.passTo=null;h.passYaw=null}
+    if(h.mv){
+      if(h.A.an.act)h.A.an.endAct();
+      h.mv=null;h.action=null;
+    }
+    pokeLoose(h,p);
+    ball.pos.copy(at);
+    const side=rand(-1.4,1.4);
+    ball.vel.set((-dx*2.2-dz*side)/d,1.2,(-dz*2.2+dx*side)/d);
+    p.noGrabT=.12;
+    return;
   }
 }
 function enterPost(p) { if (!canAct(p) || ball.holder !== p) return; if (!p.drib && !startDribble(p)) return; p.post = { t: 0, dur: rand(1.1, 2.9), away: 0 }; }
@@ -213,7 +270,14 @@ function biteCheck(p, kind, fake) {
       else{g.biteT=rand(.26,.4);g.biteDir=fake}
     }
   }
-  else if (r > 0.965 && d < 1.15) { S.stats[g.team].stl++; g.st.stl++; S.stats[p.team].tov++; p.st.tov++; pbpSteal(g); if (p.A.an.act) p.A.an.endAct(); p.action = null; p.mv = null; releaseBall(p, 'loose'); sfx.poke(ball.pos,camera); p.noGrabT = 0.6; ball.lastTeam = g.team; ball.vel.set((g.pos.x - p.pos.x) * 1.5, 0.6, (g.pos.z - p.pos.z) * 1.5); }
+  else if(r>.965 && d<1.15 && canAct(g) && g.stealCD<=0 && !isUser(g)){
+    // A read on a crossover gives the defender time to reach. It
+    // cannot knock a ball out of a protected dribble on its own.
+    g.action='steal';g.actT=0;g.stealCD=.9;
+    g.stealHand=wrap(dirTo(g,ball.pos.x,ball.pos.z)-g.facing)>0?0:1;
+    g.A.an.overlay('gst',{from:15,to:32,rate:1.35,bones:13,inT:.05,outT:.16,mir:g.stealHand===0});
+    beginSwipe(g,p);
+  }
 }
 // 跌坐在地 → 停一下 → 撐地站起來
 function fallDown(g, yaw) {
@@ -222,44 +286,239 @@ function fallDown(g, yaw) {
 function updateFallen(g) { if (!g.fallen || g.action) return; if (g.A.an.act) return; g.fallen = false; act(g, 'getup', pick(['gu1', 'gu2']), { from: 1, rate: 1.3, end: () => { g.slowT = 0.3; } }); }
 
 // ================= 犯規與罰球 =================
-function callFoul(def, off, kind, nShots) {
-  if (S.phase !== 'live') return; sfx.whistle(); (S.fk = S.fk || {})[kind] = (S.fk[kind] || 0) + 1; def.st.pf++; S.stats[def.team].pf++; def.dejT = 1.6; faceEvent('foul', def, { kind, on: off, ft: kind === 'shoot' || kind !== 'charge' && S.teamFouls[def.team] >= 4 }); refSignal(kind); coachReact(def.team, pick(['cAngry', 'aWide', 'aBig', 'gReplay', 'gMadClap', 'aSky', 'dStop', 'gDrop']), 0.65);
-  const offensive = kind === 'charge'; if (!offensive) S.teamFouls[def.team]++; pbpFoul(def, kind, S.teamFouls[def.team] >= 5); if (def.team === 0) buzz(20);
-  if (kind === 'shoot') { if (ball.state === 'shot') S.pendingFT = { shooter: off, n: nShots }; else { S.pendingFT = null; deadBall({ ft: true, shooter: off, n: nShots }, 1.3); } }
-  else if (kind === 'charge') { S.stats[def.team].tov++; def.st.tov++; deadBall({ team: 1 - def.team, kind: 'side', x: clamp(def.pos.x, -12, 12), z: (def.pos.z < 0 ? -1 : 1) * (HZ + 0.45) }, 1.4); }
-  else { const bonus = S.teamFouls[def.team] >= 5; if (bonus) deadBall({ ft: true, shooter: off, n: 2 }, 1.3); else { if (S.shotClock < 14 && inFront(off.team, off.pos.x)) S.shotClock = 14; deadBall({ team: off.team, kind: 'side', x: clamp(off.pos.x, -12, 12), z: (off.pos.z < 0 ? -1 : 1) * (HZ + 0.45), keepClock: true }, 1.3); } }
+// NBA Rule 12B, Section V. The score strip shows the penalty when the
+// next common defensive foul would award two free throws.
+function inPenalty(t){
+  return S.teamFouls[t]>=(S.quarter>=5?3:4) ||
+    S.clock<=120 && S.lateFouls[t]>0;
 }
-function violation(text) { if (globalThis.CAL || globalThis.__viol != null) globalThis.__viol = text; sfx.whistle(); faceEvent('viol', ball.holder); pbpViolation(text); const t = S.poss; refSignal(/走步|兩次運球/.test(text) ? 'travel' : 'viol', { dir: S.attack[1 - t] }); coachReact(t, pick(['cHead', 'gPalm', 'gDrop', 'wFace', 'aTurn', 'gHead']), 0.7); if (t >= 0) S.stats[t].tov++; const bp = ball.holder ? ball.holder.pos : ball.pos; if (ball.holder) ball.holder.st.tov++; deadBall({ team: 1 - t, kind: 'side', x: clamp(bp.x, -12, 12), z: (bp.z < 0 ? -1 : 1) * (HZ + 0.45) }, 1.3); }
+function callFoul(def,off,kind,nShots){
+  if(S.phase!=='live')return;
+  const t=def.team,offensive=kind==='charge',shot=kind==='shoot';
+  const bonus=!offensive && inPenalty(t);
+  sfx.whistle();
+  S.fk??={};S.fk[kind]=(S.fk[kind]||0)+1;
+  def.st.pf++;S.stats[t].pf++;def.dejT=1.6;
+  faceEvent('foul',def,{kind,on:off,ft:shot||bonus});
+  refSignal(kind);
+  coachReact(t,pick(['cAngry','aWide','aBig','gReplay','gMadClap','aSky','dStop','gDrop']),.65);
+  if(!offensive){
+    S.teamFouls[t]++;
+    if(S.clock<=120)S.lateFouls[t]++;
+  }
+  pbpFoul(def,kind,bonus && !shot);
+  if(t===0)buzz(20);
+  if(shot){
+    if(ball.state==='shot')S.pendingFT={shooter:off,n:nShots};
+    else{S.pendingFT=null;deadBall({ft:true,shooter:off,n:nShots},1.3)}
+    return;
+  }
+  const spot=offensive?def:off;
+  if(offensive){
+    S.stats[t].tov++;def.st.tov++;
+  }else if(bonus){
+    deadBall({ft:true,shooter:off,n:2},1.3);
+    return;
+  }else{
+    // A common foul in the backcourt starts a new possession clock.
+    // In front the offense keeps the longer of its clock and 14.
+    const rebound=kind==='loose' && ball.rimTouched && ball.missed;
+    S.shotClock=!inFront(off.team,spot.pos.x)?24:rebound?14:Math.max(S.shotClock,14);
+  }
+  deadBall({team:1-t,kind:'side',x:clamp(spot.pos.x,-FT_X,FT_X),
+    z:(spot.pos.z<0?-1:1)*(HZ+.45),keepClock:!offensive},offensive?1.4:1.3);
+}
+function violation(text,midcourt=false) { if (globalThis.CAL || globalThis.__viol != null) globalThis.__viol = text; sfx.whistle(); faceEvent('viol', ball.holder); pbpViolation(text); const t = S.poss; refSignal(/走步|兩次運球/.test(text) ? 'travel' : 'viol', { dir: S.attack[1 - t] }); coachReact(t, pick(['cHead', 'gPalm', 'gDrop', 'wFace', 'aTurn', 'gHead']), 0.7); if (t >= 0) S.stats[t].tov++; const bp = ball.holder ? ball.holder.pos : ball.pos; if (ball.holder) ball.holder.st.tov++; deadBall({ team: 1 - t, kind: 'side', x: midcourt?0:clamp(bp.x, -FT_X, FT_X), z: (bp.z < 0 ? -1 : 1) * (HZ + 0.45) }, 1.3); }
 function startFT(shooter, n, keep) {
   S.phase = 'ft'; S.pendingFT = null; const team = shooter.team, s = S.attack[team]; S.ft = { shooter, n, k: 0, t: 0, stage: 'setup', team, keep: !!keep }; S.poss = team; if (!S.rb) { if (ball.holder) releaseBall(ball.holder, 'dead'); ball.state = 'dead'; ball.vel.set(0, 0, 0); } ball.shot = null; ftToRef();
   const laneZ = KEY_HALF + 0.42, spot = (u, z) => V3(s * (HX - u), 0, z), off = teams[team].filter(p => p !== shooter).sort((a, b) => b.role - a.role), def = teams[1 - team].slice().sort((a, b) => b.role - a.role);
-  if (!keep) { def[0].ftSpot = spot(2.75, laneZ); def[1].ftSpot = spot(2.75, -laneZ); def[2].ftSpot = spot(4.75, laneZ); off[0].ftSpot = spot(3.75, -laneZ); off[1].ftSpot = spot(3.75, laneZ); } else { def[0].ftSpot = spot(9.5, 4); def[1].ftSpot = spot(9.5, -4); def[2].ftSpot = spot(10, 1); off[0].ftSpot = spot(9.8, -2.5); off[1].ftSpot = spot(9.8, 2.5); }
-  def[3].ftSpot = spot(10.2, -3.2); def[4].ftSpot = spot(11.5, 2.4); off[2].ftSpot = spot(10.0, 4.6); off[3].ftSpot = spot(11.2, -4.4); shooter.ftSpot = V3(s * (FT_X - 0.35), 0, 0);
+  if(!keep){
+    // Keep the designated rebounders in the right slots but give
+    // each pair its nearer side, avoiding two unnecessary crossings.
+    const pair=(group,depth)=>{
+      const z=group[0].pos.z>group[1].pos.z?laneZ:-laneZ;
+      group[0].ftSpot=spot(depth,z);
+      group[1].ftSpot=spot(depth,-z);
+    };
+    pair(def,2.75);
+    pair(off,3.75);
+    def[2].ftSpot=spot(4.75,def[2].pos.z<0?-laneZ:laneZ);
+  }else{ def[0].ftSpot = spot(9.5, 4); def[1].ftSpot = spot(9.5, -4); def[2].ftSpot = spot(10, 1); off[0].ftSpot = spot(9.8, -2.5); off[1].ftSpot = spot(9.8, 2.5); }
+  def[3].ftSpot = spot(10.2, -3.2); def[4].ftSpot = spot(11.5, 2.4); off[2].ftSpot = spot(10.0, 4.6); off[3].ftSpot = spot(11.2, -4.4); shooter.ftSpot = V3(s * (FT_X - .45*shooter.scale), 0, 0);
   if (humans.length) { if (!isUser(shooter)) followBall(shooter, false, null); } else if (team === 0) ctrl = shooter; else ctrl = teams[0].slice().sort((a, b) => b.role - a.role)[0]; pbpFtStart(shooter, n);
 }
 // 罰球的球：先回到底線裁判手上，等大家站好，裁判彈地傳給罰球的人
-const ftRef = () => refs.find(r => r.role === 1 && r.A && !r.hidden);
-function ftToRef() { if (!S.rb) rbStart({ ft: true }); if (S.rb) { S.ft.b = { rb: true, from: ball.pos.clone(), t: 0, T: 0.75, has: false }; if (!ball.holder) ball.state = 'dead'; return; } S.ft.b = { from: ball.pos.clone(), t: 0, T: 0.75, has: false }; ball.state = 'dead'; ball.vel.set(0, 0, 0); }
+// Track the official who actually receives the return. His grip, the
+// flight origin and the broadcast camera must all use the same body.
+function ftRef(){
+  const lead=S.ft?.b?.r;
+  return lead && rbFree(lead) ? lead : refs.find(r=>r.role===1 && rbFree(r));
+}
+function ftToRef() { if (!S.rb) rbStart({ ft: true }); if (S.rb) { S.ft.b = { rb: true, r:S.rb.r, from: ball.pos.clone(), t: 0, T: 0.75, has: false }; if (!ball.holder) ball.state = 'dead'; return; } S.ft.b = { from: ball.pos.clone(), t: 0, T: 0.75, has: false }; ball.state = 'dead'; ball.vel.set(0, 0, 0); }
+// Show both palms to the official before the last bounce. Meet the
+// return just in front of the chest, with room for the elbows to give.
+function ftPocket(p){
+  const c=chest(p),k=p.scale;
+  c.x+=Math.sin(p.facing)*.11*k;
+  c.y-=.09*k;
+  c.z+=Math.cos(p.facing)*.11*k;
+  return c;
+}
+function ftTargets(p,s,c){
+  const b=S.ft.b,at=b.pocket,w=smooth(.04,.49,b.t/b.T);
+  const hands=b.hands??=[{n:[]},{n:[]}];
+  for(let h=0;h<2;h++){
+    const t=hands[h],g=h?-1:1;
+    t.x=at.x+g*c*.135;t.y=at.y-.046;t.z=at.z-g*s*.135;
+    t.w=t.meet=w;t.hl=.022;
+    p.A.palm(h,t.returnFrom??=new Float32Array(3));
+    t.n[0]=.37*s-.86*g*c;t.n[1]=.35;t.n[2]=.37*c+.86*g*s;
+  }
+  return hands;
+}
 function ftBall(dt) {
   const b = S.ft.b, r = ftRef(); if (!b) return true; if (!r) { S.ft.b = null; return true; } if (b.rb) { if (S.rb && !rbTick(dt)) return false; b.rb = false; b.from.copy(ball.pos); if (S.rb) { b.has = true; b.r = S.rb.r; S.rb = null; } } ball.vel.set(0, 0, 0);
-  if (b.to) { b.t += dt; const u = Math.min(1, b.t / b.T), sh = S.ft.shooter, c = chest(sh), k = 0.56; ball.pos.set(lerp(b.from.x, c.x, u), u < k ? lerp(b.from.y, BALL_R, u / k) + Math.sin(u / k * Math.PI) * 0.12 : BALL_R + (c.y - BALL_R) * Math.sin((u - k) / (1 - k) * Math.PI / 2), lerp(b.from.z, c.z, u)); if (!b.bn && u >= k) { b.bn = true; sfx.bounce(0.5); } if (u < 1) return false; S.ft.b = null; return true; }
-  if (!b.has) { b.t += dt; const u = Math.min(1, b.t / b.T), c = chest(r); ball.pos.set(lerp(b.from.x, c.x, u), lerp(b.from.y, c.y, u) + Math.sin(u * Math.PI) * 0.9, lerp(b.from.z, c.z, u)); if (u >= 1) { b.has = true; r.A.take(ball.pos.x, ball.pos.y, ball.pos.z, 'hold'); } return false; }
+  if(b.to){
+    // One timed floor contact. Each leg follows a parabola with
+    // gravity, losing some forward speed on the hardwood.
+    b.t=Math.min(b.T,b.t+dt);
+    const t=b.t-b.floor,c=b.pocket;
+    const u=(b.t-.12*Math.max(0,t))/(b.floor+.88*(b.T-b.floor));
+    const y=BALL_R+t*((t<0?-b.down:b.up)-G*t*.5);
+    ball.pos.set(lerp(b.from.x,c.x,u),y,lerp(b.from.z,c.z,u));
+    // This dead ball is driven by the official. Pass its actual
+    // velocity to the leather, floor contact and spatial sound too.
+    const hit=t>=-1e-8,along=hit?.88:1;
+    ball.vel.set(b.vx*along,(hit?b.up:-b.down)-G*t,b.vz*along);
+    if(!b.bn && hit){
+      b.bn=true;
+      sfx.bounce(clamp(b.down/7,.1,.8),ball.pos,camera);
+      ballSquash(b.down);
+    }
+    if(b.t<b.T)return false;
+    ball.vel.set(0,0,0);
+    sfx.catch(.52);S.ft.b=null;return true;
+  }
+  if (!b.has) { b.t += dt; const u = Math.min(1, b.t / b.T), c = chest(r); ball.pos.set(lerp(b.from.x, c.x, u), lerp(b.from.y, c.y, u) + Math.sin(u * Math.PI) * 0.9, lerp(b.from.z, c.z, u)); if (u >= 1) { b.r = r; b.has = true; r.A.take(ball.pos.x, ball.pos.y, ball.pos.z, 'hold'); } return false; }
   const q = r.A.bl; ball.pos.set(q.x, q.y, q.z); return 'ref';
 }
-function ftGive() { const r = ftRef(), b = S.ft.b; if (!r || !b || !b.has) return; const q = r.A.bl; b.from.set(q.x, q.y, q.z); r.A.drop(); b.has = false; b.to = true; b.bn = false; b.t = 0; b.T = 0.78; const O = r.A.an.overlay('gps1', { from: 24, to: 40, rate: 1.4, arms: true, inT: 0.06, outT: 0.25 }); if (O) O.max = 0.6; }
-function ftHold(sh) { ball.state = 'held'; ball.holder = sh; sh.drib = false; sh.usedDrib = false; sh.A.take(ball.pos.x, ball.pos.y, ball.pos.z, 'hold'); }
+// The official turns to the shooter, loads the ball with both hands
+// and sends it towards the floor. Keep the final grip through skinning.
+function ftToes(p,sign){
+  const P=p.A.body.P;
+  return Math.max(sign*P[BN.LToe*3],sign*P[BN.RToe*3]);
+}
+function ftGive(){
+  const r=ftRef(),ft=S.ft,b=ft.b;
+  if(!r || !b?.has || b.serve)return;
+  const shooter=ft.shooter,a=r.A;
+  const since=b.readyAt;
+  b.readyAt=null;
+  // The ball retriever and an incoming substitute can still be
+  // crossing the lane. Keep the clock stopped and the ball with the
+  // official while they take their places (NBA Rule 9, I.4–5).
+  if(ft.t<12){
+    for(const p of players){
+      if(p===shooter || !p.onCourt || !p.ftSpot)continue;
+      const m=p.ftSpot;
+      if(Math.abs(m.x)>FT_X){
+        if(hyp(p.pos.x-m.x,p.pos.z-m.z)>.46 || speedOf(p)>.68 ||
+           Math.abs(p.pos.z)<KEY_HALF+.13)return;
+      }else if(Math.abs(p.pos.x)>FT_X-.25 || distB(p,ft.team)<THREE_R+.29)return;
+    }
+  }
+  // The shooter can be returning the previous miss. Give the last
+  // step time to brake and square the shoulders before the bounce.
+  const mark=shooter.ftSpot,sign=S.attack[ft.team];
+  if(mark && ft.t<12 && (hyp(mark.x-shooter.pos.x,mark.z-shooter.pos.z)>.355 ||
+     speedOf(shooter)>.39 || sign*Math.sin(shooter.facing)<.97 ||
+     ftToes(shooter,sign)>FT_X-.108*shooter.scale))return;
+  if(ft.t<12 && (r.sig || r.argue || r.A.an.pvS?.st || speedOf(r)>.95 ||
+     Math.abs(wrap(dirTo(r,shooter.pos.x,shooter.pos.z)-r.facing))>.34))return;
+  // Show a settled two-hand hold before the bounce. Nothing in this
+  // interval is charged to the ten seconds available to the shooter.
+  b.readyAt=since ?? ft.t;
+  if(ft.t-b.readyAt<.10)return;
+  shooter.A.an.absorb();shooter.emo=null;
+  const clip='ps3',from=6,rel=evFrame(clip,'rel');
+  // The player clip recovers into a defensive stance with its arms
+  // raised. Blend it out as the official follows the bounce down.
+  const motion=a.an.overlay(clip,{from,to:rel+1,max:.39,inT:.13,outT:.18,rate:(rel-from)/11,
+    on(key){if(key==='rel')b.serve.pending=true}});
+  motion.lobPoint=ftPocket(shooter);
+  const serve=b.serve=motion.stroke=new PassStroke(r,shooter,'passB',-1,motion,from,0);
+  serve.lineFeed=true;
+  a.bl.m='path';a.bl.src='p';a.bl.ox=a.bl.oy=a.bl.oz=0;
+  a.path=(dt,out)=>serve.carry(dt,out);
+}
+function ftServe(r,b,dt){
+  const a=r.A,q=a.bl;
+  ball.pos.set(q.x,q.y,q.z);
+  const stroke=b.serve;
+  if(!stroke)return a.carryReturn(dt);
+  a.seatPass(q,dt,'pump');
+  stroke.t=(stroke.t||0)+dt;
+  if(!stroke.pending && stroke.t<.55 && a.an.ov===stroke.clip)return;
+  b.from.copy(ball.pos);
+  const c=b.pocket=ftPocket(S.ft.shooter);
+  // Choose the launch speed so the floor impact lands on a visible
+  // frame. Both arcs still follow gravity; no snapping in mid-flight.
+  // Work backwards from the receiver's hands. The hardwood cannot
+  // add vertical speed. Account for the lost bounce energy on release.
+  const rise=.382,drop=q.y-BALL_R;
+  b.up=(c.y-BALL_R)/rise+.5*G*rise;
+  const impact=b.up/.84;
+  const target=clamp(2*drop/(impact+Math.sqrt(Math.max(0,impact*impact-2*G*drop))),.176,.352);
+  const frame=stroke.frame||dt,tail=stroke.toFrame||0;
+  b.floor=frame>0 && frame<=.042 ?
+    tail+Math.round((target-tail)/frame)*frame : target;
+  b.T=b.floor+rise;
+  b.down=drop/b.floor+.5*G*b.floor;
+  const yaw=Math.atan2(c.x-q.x,c.z-q.z),speed=hyp(c.x-q.x,c.z-q.z)/(b.floor+.88*rise);
+  a.drop(false,.03);a.path=null;
+  stroke.angle=yaw;stroke.sent=true;stroke.age=0;
+  b.vx=Math.sin(yaw)*speed;b.vz=Math.cos(yaw)*speed;
+  ball.vel.set(b.vx,G*b.floor-b.down,b.vz);
+  stroke.release(a,ball.vel);
+  b.has=false;b.to=true;b.bn=false;b.t=0;
+}
+function ftHold(sh) { S.ft.gatherUntil=0; ball.state = 'held'; ball.holder = sh; sh.drib = false; sh.usedDrib = false; sh.A.take(ball.pos.x, ball.pos.y, ball.pos.z, 'hold'); }
 // 罰球的人還沒走到罰球線就不給球（在後場被犯規要走半個球場；以前 4.5 秒一到就把球給他，人在中場就「罰球」，球飛過籃板）
 function updateFT(dt) {
   const ft = S.ft; ft.t += dt; const sh = ft.shooter;
   if (ft.stage === 'setup') { const ready = players.every(p => !p.ftSpot || hyp(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) < (p === sh || Math.abs(p.ftSpot.z) < 3.4 && Math.abs(p.ftSpot.x) > FT_X ? 0.4 : 9)); const st = ftBall(dt), r = ftRef(), shOK = !sh.ftSpot || hyp(sh.pos.x - sh.ftSpot.x, sh.pos.z - sh.ftSpot.z) < 0.4; if (st === 'ref' && ((ready && ft.t > 1.2 && hyp(r.pos.x - S.attack[ft.team] * (HX - 0.75), r.pos.z - 0.7) < 0.7) || (ft.t > 4.5 && shOK) || ft.t > 16)) ftGive(); else if (st === true) { if (hyp(ball.pos.x - sh.pos.x, ball.pos.z - sh.pos.z) > 0.9) ball.pos.copy(chest(sh)); ftHold(sh); ft.stage = 'aim'; ft.t = ft.rt = 0; } }
   else if (ft.stage === 'aim') {
     const R0 = (FTR[sh.uid] || FTR[sigId(sh)]) || [0.9, null, 0.4], R = ft.k > 0 ? [Math.min(R0[0], 1.0), ft.k > 1 ? null : R0[1], R0[2] * 0.6] : R0, own = sh.A.an; // 每個人罰球前的習慣：拍幾下、做什麼小動作、停多久
-    if (R[0] > 0 && ft.t > 0.35 && ft.t < 1.2 && !sh.drib && !sh.usedDrib && !sh.action) startDribble(sh, 1); if (sh.drib && ft.t > 0.35 + R[0] && !sh.A.bl.fly) { pickUp(sh); sh.usedDrib = true; }
-    if (!ft.rt && !sh.drib && !sh.action && !sh.A.bl.fly && ft.t > 0.65 + R[0]) { ft.rt = ft.t; if (R[1] && db.by[R[1]]) { own.overlay(R[1], { from: 0, to: db.by[R[1]].l - 1, inT: 0.14, outT: 0.16, mir: !!sh.lefty, bones: 13 }); sh.A.bl.m = 'ov'; ft.rt += (db.by[R[1]].l - 4) / 30; } }
+    if (R[0] > 0 && ft.t > 0.35 && ft.t < 1.2 && !sh.drib && !sh.usedDrib && !sh.action) startDribble(sh, 1);
+    if(sh.drib && ft.t>.35+R[0] && !sh.A.bl.fly){
+      pickUp(sh);
+      // Start the two-hand gather with the hand that took the last
+      // bounce. It may still be below the hip when the routine ends.
+      sh.A.gatherFreeThrow();
+      // A long bounce can outlast the scripted pause. Let the other
+      // palm settle before an automatic routine (never delay input).
+      ft.gatherUntil=ft.t+.20;
+    }
+    if (!ft.rt && !sh.drib && !sh.action && !sh.A.bl.fly &&
+        ft.t>=ft.gatherUntil && ft.t > 0.65 + R[0]) {
+      ft.rt=ft.t;
+      const clip=R[1] && db.by[R[1]];
+      if(clip){
+        own.overlay(R[1],{from:0,to:clip.l-1,inT:.14,outT:.16,mir:!!sh.lefty,bones:13});
+        sh.A.bl.m='ritual';
+        ft.rt+=(clip.l-4)/30;
+      }
+    }
     if (ft.t > 10 && !sh.action) { sfx.whistle(); pbpViolation('罰球'); S.stats[sh.team].fta++; sh.st.fta++; if (ft.k < ft.n - 1 || ft.keep) { releaseBall(sh, 'dead'); ft.stage = 'between'; ft.t = 0; } else { const s2 = S.attack[sh.team]; S.ft = null; deadBall({ team: 1 - sh.team, kind: 'side', x: s2 * FT_X, z: HZ + 0.45 }, 1.4); } return; }
     if (isUser(sh)) { if (inp.b1Down && !sh.action) ftShoot(sh); } else if (ft.rt && ft.t > ft.rt + R[2] && !sh.action && !sh.A.bl.fly) ftShoot(sh);
   } else if (ft.stage === 'flight') { const done = ft.made || (ball.state === 'shot' && ball.missed && ball.pos.y < 2.2) || ball.state === 'loose' || ball.pos.y < 0.5; if (done) { ft.stage = 'between'; ft.t = 0; } }
-  else if (ft.stage === 'between') { if (ft.t > 0.7 && !ft.b && !ft.got) { ft.got = true; ftToRef(); } const st = ft.b ? ftBall(dt) : ft.got; if (st === 'ref' && ft.t > 1.7 && !sh.action) ftGive(); else if (st === true && ft.got && !sh.action) { ft.got = false; ft.k++; ft.made = false; if (hyp(ball.pos.x - sh.pos.x, ball.pos.z - sh.pos.z) > 0.9) ball.pos.copy(chest(sh)); ftHold(sh); ft.stage = 'aim'; ft.t = ft.rt = 0; } }
+  // Start collecting the dead ball while the shooter is recovering.
+  // The lead still waits for all five lane spots before the next feed.
+  else if (ft.stage === 'between') { if (ft.t > .24 && !ft.b && !ft.got) {
+    // No substitutions between early attempts of a three-shot foul.
+    if(!ft.keep && ft.k===ft.n-2)autoSubs(sh);
+    ft.got = true; ftToRef();
+  } const st = ft.b ? ftBall(dt) : ft.got; if (st === 'ref' && ft.t > 1.7 && !sh.action) ftGive(); else if (st === true && ft.got && !sh.action) { ft.got = false; ft.k++; ft.made = false; if (hyp(ball.pos.x - sh.pos.x, ball.pos.z - sh.pos.z) > 0.9) ball.pos.copy(chest(sh)); ftHold(sh); ft.stage = 'aim'; ft.t = ft.rt = 0; } }
 }
 // 罰球習慣：[拍球幾秒, 小動作（frA 深呼吸、frB 拋一下、frC 比劃、frD 左右轉）, 停多久]
 const FTR = { 3: [1.0, 'frB', 0.2], 11: [1.6, 'frA', 0.25], 7: [0.6, 'frC', 0.3], 23: [0, 'frA', 0.2], 34: [1.0, null, 0.6], 0: [0.6, 'frB', 0.15], 8: [1.6, null, 0.35], 15: [1.0, 'frD', 0.25], 20: [0, 'frC', 0.3], 42: [2.1, 'frA', 0.2], 101: [0.6, 'frD', 0.15], 105: [1.6, 'frC', 0.25], 109: [1.0, 'frB', 0.3], 121: [0, 'frB', 0.4], 133: [1.6, 'frA', 0.35], 102: [2.1, 'frD', 0.15], 110: [1.0, 'frA', 0.2], 114: [0.6, 'frB', 0.3], 125: [1.6, 'frD', 0.3], 150: [0, 'frA', 0.6],
@@ -278,11 +537,21 @@ function ftShoot(sh) {
   sh.released = false;
   // act() absorbs the current ritual into the incoming pose. Clearing
   // the overlay first would snap the arms back to the plain hold.
+  const fromRitual=sh.A.bl.m==='ritual' && sh.A.bl.on;
   const A = act(sh, 'ftshoot', clip, {
     freeThrow: true, gripYaw: az * (mir ? -1 : 1) * D2R, mir, from, key: 'rel', tgt: { yaw }, gain: 1.6, rate: 1.1,
     on: k => { if (k === 'rel' && !sh.released) releaseFT(sh); },
     end: () => { sh.sh = null; }
   });
+  // Pressing shoot can interrupt the wrist turn anywhere. Begin the
+  // first lift sample at the two visible pads and the actual ball,
+  // with the same travel limits as every later frame of the lift.
+  if(fromRitual){
+    A.ftEntry=.16;
+    A.ftCentre=ball.pos.toArray(new Float32Array(3));
+    sh.A.palm(mir?0:1,A.ftShootPad=new Float32Array(3));
+    sh.A.palm(mir?1:0,A.ftGuide=new Float32Array(3));
+  }
   // Both forefeet stay planted in the recorded shots. The generic
   // jump markers would add a second rise and a landing impact. Keep
   // the original knee drive, heel lift, release and meter clock.

@@ -27,6 +27,12 @@ SETUP = """kind=>{
     g.setPos(h,s*4.4,-2.6,s*1.57);g.setPos(q,h.pos.x+s*x,h.pos.z+z,-s*1.57);
     q.vel.set(0,0,kind==='lead'?3:0);
     if(kind==='post')h.post={};
+    if(kind==='behind'){
+      // Independent drives with a defender closing the straight lane.
+      S.behindUntil[0]=0;
+      h.vel.set(s*2.9,0,0);
+      g.setPos(g.teams[1][0],h.pos.x+s*1.25,h.pos.z,-s*1.57);
+    }
     if(kind==='high'||kind==='passB'){
       const guard=g.teams[1][1];
       g.setPos(guard,h.pos.x+s*2.5,h.pos.z+.2,0);
@@ -57,6 +63,14 @@ PLAY = """([kind,txt])=>{
         closest=Math.min(closest,b.pos.y)
       }
       if(q.action==='dunkcatch')jump=true;
+      // The defense and pass-skill roll now run at the catch.
+      // Only a verified fumble can retry the input. Never count
+      // recovering the loose ball as finishing an alley-oop.
+      if(caught<0 && state==='oop' && b.state==='loose' && b.pass?.to===q && b.pass.rolled){
+        if(b.holder || q.oop || q.dunk || q.A.bl.on || q.A.fix || q.A.rim || q.noGrabT<.4)
+          throw Error('unfinished fumble');
+        return {dropped:true,txt,style,state,recipient,jump,release};
+      }
       if(b.holder===q&&caught<0){
         caught=i;
         gap=Math.min(...[0,1].map(h=>{
@@ -87,6 +101,17 @@ CASES = {
 
 
 async def run(game, kind):
+    for _ in range(6):
+        result=await play(game,kind)
+        if not result.get('dropped'):
+            return result
+        assert (CASES[kind]=='oop' and result['state']=='oop' and result['recipient']==34
+                and result['jump'] and result['release']>=0 and result['txt']=='空接 34 號'), result
+        print('Dropped at contact',kind,result,flush=True)
+    raise AssertionError(('No loaded catch',kind))
+
+
+async def play(game, kind):
     text = await game.ev(SETUP, kind)
     if kind == 'key':
         await game.pg.keyboard.press('o')

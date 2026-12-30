@@ -27,12 +27,16 @@ export function counterSwing(a,dt) {
   const catchUp=smooth(.035,.23,d.t)*(1-smooth(.23,.53,d.t));
   const drop=d.releasedGrip?smooth(0,.16,a.unhookAge):0;
   d.balanceOpen=clamp(.77*arc+.41*trail*(1-hang)+.29*Math.abs(sweep)+.68*drop);
-  const side=.49+.1*drop+.27*arc+.11*trail+.07*seed+.15*swing-.13*hang;
+  // The arm opens into the gather. On the way back the ulnar side
+  // of the palm relaxes first. A reverse tucks the arm in sooner.
+  const draw=d.load?smooth(d.rev?.17:.32,.79,t)*(1-smooth(.05,.38,d.t)):0;
+  d.balanceLoad=draw*(.85+.15*seed);
+  const side=.49+.1*drop+.27*arc+.11*trail+.07*seed+ .15*swing-.13*hang-.074*draw;
   const up=-.60+.36*arc-.04*trail+.19*swing-.19*hang+.075*catchUp;
   const fore=.47-.71*trail+.55*hang-.78*swing-.17*sweep;
   // Vary the elbow angle independently of the direction of the swing.
   const reach=.76+.16*smooth(.06,.76,t)-.051*hang+.043*swing+.018*seed
-    -.092*catchUp-.051*sweep-.065*drop;
+    -.092*catchUp-.051*sweep-.065*drop-.052*draw;
   const r=(a.aA+a.aB)*reach/Math.hypot(side,up,fore);
   const pole=d.balancePole ||= [0,0,0];
   const flare=sg*(.42+.18*arc+.10*sweep-.13*hang);

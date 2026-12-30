@@ -1,11 +1,10 @@
 // Exercise the actual broadcast projection from a shot through the loose
 // ball, secure possession and first move. No knowledge of shot.make.
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import {PerspectiveCamera,Vector3} from 'three';
-const source=readFileSync(new URL('../src/parts/16_render.js',import.meta.url),'utf8');
-const script=new Script(source.slice(0,source.indexOf('const camLook = V3'))+';({CAM,updateCamera})');
+import {cam,cameraScope} from './fixtures/broadcast.mjs';
+const script=new Script(cam+';({CAM,updateCamera})');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 const V3=(...xyz)=>new Vector3(...xyz);
@@ -16,6 +15,7 @@ function sequence(hz,side,{kind='layup',block=false,tip=false,dx=-1,z=1,defense=
  const ball={state:'shot',shot:{team:0,kind,shooter:player},holder:null,
    pos:block?V3(side*5,2.6,3):rim.clone(),vel:V3()};
  const {CAM,updateCamera}=script.runInNewContext({
+    ...cameraScope,
    camera,V3,innerWidth:width,innerHeight:390,basketX:t=>S.attack[t]*12.725,camLook:V3(),
    S,ball,players:[player],CIN:{},CU:{q:[]},cineCam:()=>false,boothTime:()=>false,
    BASKET_X:12.725,HX:14.325,hyp:Math.hypot,clamp,smooth,D2R:Math.PI/180,

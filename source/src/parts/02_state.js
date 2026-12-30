@@ -12,7 +12,7 @@ class PlayerState {
     // 運球、投籃和接傳球
     this.act = this.evs = this.sh = this.shotX = this.shotZ = this.shotKind = this.shotGrade = undefined;
     this.timingErr = this.released = this.reachBall = undefined;
-    this.preShot = this.outTo = this.dbuf = null; this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = undefined;
+    this.preShot = this.outTo = this.dbuf = null; this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = this.bounceLane = undefined;
     this.pre = undefined;
     this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = this.backC = undefined;
     this.triT = undefined;
@@ -82,7 +82,8 @@ function shift(p, dx, dz) { p.pos.x += dx; p.pos.z += dz; const a = p.A && p.A.a
 
 // ================= 遊戲狀態 =================
 const S = { play: ['motion', 'motion'], defense: ['man', 'man'], slowmo: 0, shake: 0, phase: 'title', paused: false, quarter: 1, qlen: 180, clock: 180, shotClock: 24, score: [0, 0], poss: 0, attack: [1, -1], arrow: 0, diff: 1, timer: 0, ib: null, next: null, pendingEnd: false, tip: null,
-  teamFouls: [0, 0], timeouts: [7, 7], fc: false, bcT: 0, ft: null, pendingFT: null, assist: null, gameT: 0, run: [0, 0], aiTOused: false, autoSub: true, subQueue: [], screen: [null, null], screenCD: [0, 0],
+  behindUntil: [0,0],
+  teamFouls: [0, 0], lateFouls: [0, 0], timeouts: [7, 7], periodTO: 0, fc: false, bcT: 0, ft: null, pendingFT: null, assist: null, gameT: 0, run: [0, 0], aiTOused: false, autoSub: true, subQueue: [], screen: [null, null], screenCD: [0, 0],
   replay: null, lastReplay: -99, highlight: null, lastScoreSide: 0, goal: null, chargeCD: 0, mode: 'game', clubs: CLUB_PAIR.slice(), colors: store.get('colors', null) || CLUB_PAIR.map(c => CLUBS[c].color),
   stats: [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 })) };
 const DIFF = [{ ai: 0.85, react: 1.4, steal: 0.7 }, { ai: 1.0, react: 1.0, steal: 1.0 }, { ai: 1.12, react: 0.75, steal: 1.25 }];

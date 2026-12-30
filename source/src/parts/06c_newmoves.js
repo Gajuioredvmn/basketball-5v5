@@ -6,11 +6,28 @@ const stickSide = (p, B) => inp.mag > 0.45 ? (inp.x * B.z - inp.z * B.x) / inp.m
 function stepThrough(p) {
   if (S.gameT - (p.fakeT || -9) > 1.5 || p.drib || ball.holder !== p) return false; const d = distB(p), B = toRim(p); if (d > 3.7) return false; if (isUser(p) ? stickTo(p, B) < 0.4 : !p.wantStep) return false; p.wantStep = false;
   if (d < 1.95) { cast(['stepth'], { pri: 3, ttl: 0.4, pr: 0.6, cd: 70 }); closeShot(p, true); return true; }
-  const rim = V3(basketX(p.team), RIM_H, 0), cd = nearestOpp(p)[1], g = nearestOpp(p)[0], ss = isUser(p) ? stickSide(p, B) : g ? -Math.sign((g.pos.x - p.pos.x) * B.z - (g.pos.z - p.pos.z) * B.x) * 0.5 : 0; let best = null;
-  for (const [n, fr] of [['lu1', [25, 32]], ['lu2', [30, 40]]]) for (const mir of [false, true]) { const U = { ...LU[n], from: fr }, P = pathPlan(p, n, mir, rim, U), c = P.cost + (P.sc > 1.5 ? (P.sc - 1.5) * 9 : 0) + ((mir ? -1 : 1) * ss > 0 ? 0.35 : 0) + rand(0, 0.15); if (!best || c < best.c) best = { c, n, mir, U, P }; }
+  // After a pump fake the player gets one step off his pivot. Use
+  // the last plant of the original motion. The remaining distance to
+  // the hoop belongs to the ball, not a stretched run-up.
+  const reach=Math.min(d,(1.54+.18*smooth(2.2,3.1,d))*p.scale);
+  const rim=V3(p.pos.x+B.x*reach,RIM_H,p.pos.z+B.z*reach);
+  const g = nearestOpp(p)[0], ss = isUser(p) ? stickSide(p, B) : g ? -Math.sign((g.pos.x - p.pos.x) * B.z - (g.pos.z - p.pos.z) * B.x) * 0.5 : 0; let best = null;
+  // From farther out favour the longer side step when its captured
+  // foot spacing also fits. Mirror the hip and the release together.
+  const longer=.55*smooth(2.65,3.12,d);
+  for(const [n,from] of [['lu1',[32,37]],['lu2',[31,36]]]){
+    const U={...LU[n],from};
+    for(const mir of [false,true]){
+      const P=pathPlan(p,n,mir,rim,U);
+      const c=P.cost+(n==='lu2'?longer:0)+Math.max(0,P.sc-1.5)*9+
+        ((mir?-1:1)*ss>0?.35:0)+rand(0,.15);
+      if(!best || c<best.c)best={c,n,mir,U,P};
+    }
+  }
   if (!best || best.P.sc > 1.75) return false; const { n, mir, U, P } = best; p.reverse = false; p.released = false; p.shotKind = 'layup'; p.floater = false; p.sh = null; cast(['stepth'], { pri: 3, ttl: 0.4, pr: 0.6, cd: 70 });
-  const A = act(p, 'layup', n, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.5, scale: clamp(P.sc, 0.74, 1.45), rate: U.rate, hs: layHop(p, n, p.jmp, U.rate), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
-  A.maxWarp = 3.2; p.clutched = false; A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; tutEv('stepth'); notifyShot(p); return true;
+  const A = act(p, 'layup', n, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.3, scale: clamp(P.sc, .80, 1.10), rate: U.rate, hs: layHop(p, n, p.jmp, U.rate), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
+  A.maxWarp=1.4;A.steer=1.6;A.leap=.65;
+  p.clutched = false; A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; tutEv('stepth'); notifyShot(p); return true;
 }
 // 試探步：還沒運球時，前腳往防守的人踩一步又收回來，看他退不退
 function jabStep(p) {

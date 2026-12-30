@@ -27,6 +27,42 @@ function receiver(hz,left,right){
   });
 }
 
+// Re-check a new ball centre and all offsets on the same skin. A
+// wrist update must invalidate even when the ball hasn't moved.
+{
+  const a=receiver(60,.172,-.469),sk=a.body.sk;
+  sk.boneTexture={version:1};
+  const q=[],out=[];
+  let samples=0;
+  a.samplePads=(...args)=>{samples++;Actor.prototype.samplePads.call(a,...args)};
+  assert.equal(a.handContact(0,q),.172);
+  a.bl.x=.11;
+  assert.equal(a.handContact(0,q,out),.172-.11);
+  assert.deepEqual(q,out);
+  assert.equal(samples,1);
+  assert.equal(a.handContact(1,q),.11+.469);
+  sk.data[12]=.09;sk.boneTexture.version++;
+  assert.equal(a.handContact(0,q),(.172+.09)-.11);
+  assert.equal(samples,3);
+  // A rigid collision correction translates the player and the ball
+  // after skinning. The same held grip must survive without a re-pose.
+  Object.defineProperty(sk.boneTexture,'needsUpdate',{set(v){if(v)this.version++}});
+  const source=readFileSync(new URL('../src/parts/10b_body.js',import.meta.url),'utf8');
+  const shift=runInNewContext(source.slice(source.indexOf('function rimAnchor('),
+    source.indexOf('const separation='))+'\nseparateBody',{shift(){},braceLeg(){return false},RBN:16});
+  const before=a.handContact(0,q);
+  shift({A:a},-.025,.042);
+  assert(Math.abs(a.handContact(0,q)-before)<1e-9);
+  assert.equal(samples,4);
+  // During a dunk the hands have closed on the rim. A body nudge
+  // must not shove the ball through the iron with the player's hips.
+  const x=a.bl.x,z=a.bl.z;
+  a.rim={};
+  shift({A:a,dunk:{g:true}},.031,.014);
+  assert.equal(a.bl.x,x);
+  assert.equal(a.bl.z,z);
+}
+
 for(const hz of [30,60,90,120,144,165,240])for(const side of [1,-1]){
   // Low bounce at 30 Hz had 52 mm separation, with the guide 349 mm away.
   const a=side>0?receiver(hz,.172,-.469):receiver(hz,.469,-.172);

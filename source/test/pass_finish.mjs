@@ -2,11 +2,85 @@
 // selection, hand ownership, interruption and the release arc independent.
 import assert from 'node:assert/strict';
 import {readLane, passStyle} from '../src/passing.js';
-import {PassStroke,passHand,finishPass,passFingers,catchPoint,recoverGuide,rollPassWrist} from '../src/pass-motion.js';
+import {PassStroke,bouncePlant,inboundArc,passHand,finishPass,passFingers,catchPoint,recoverGuide,rollPassWrist} from '../src/pass-motion.js';
 import {BALL_R,G} from '../src/const.js';
 import {ROSTER} from '../src/roster.js';
 import {readFileSync} from 'node:fs';
 import {B,LEG,qrot} from '../src/skel.js';
+
+// A cutter stepping back across a high guard's lane is already led
+// by their velocity. Mirror the same catch at both baskets and wings.
+for(const sx of [-1,1])for(const sz of [-1,1]){
+  for(const [x,z,vx,vz,angle,k] of [
+    [-8.93,2.82,1.86,.594,77,.985],[-8.92,2.811,1.873,.505,78,1.02]
+  ]){
+    const vec=(a,b)=>({x:sx*a,z:sz*b});
+    const theta=angle*Math.PI/180;
+    const to={pos:vec(x,z),vel:vec(vx,vz),scale:k,
+      facing:Math.atan2(sx*Math.sin(theta),sz*Math.cos(theta))};
+    const p={pos:vec(-4.5,2.60),passSpd:12.8,pass:.92};
+    const q={pos:vec(-6.704,2.708),vel:vec(.5,-.34)};
+    const from={...vec(-5,2.852),y:1.03},plain={},target={};
+    const t=catchPoint(plain,p,to,'passB',from);
+    p.bounceLane={q,sign:sx*sz,committed:true};
+    assert.equal(catchPoint(target,p,to,'passB',from),t);
+    const offset=Math.hypot(target.x-plain.x,target.z-plain.z)/k;
+    assert(offset>.42 && offset<=.53,offset);
+    assert((target.z-plain.z)*sz>0);
+    assert(Math.hypot(target.x-to.pos.x-to.vel.x*t,target.z-to.pos.z-to.vel.z*t)<.68*k);
+  }
+}
+
+// Two late sideline passes. A marker is closing the inbounder's
+// space in one and crossing the middle of the lane in the other.
+// Mirror the same releases. Do not change the receiver's spot or
+// float an unguarded throw.
+for(const sx of [-1,1])for(const sz of [-1,1]){
+  const point=(x,z,y=0)=>({x:sx*x,y,z:sz*z});
+  const check=(from,tgt,T,pos,vel,reach)=>{
+    const q={onCourt:true,pos,vel,reach,scale:reach/2.28};
+    const spot={...tgt};
+    const flight=inboundArc(from,tgt,T,[q]);
+    assert(flight>T+.14 && flight<1);
+    assert.deepEqual(spot,tgt);
+    const vy=(tgt.y-from.y)/flight+G*flight/2;
+    assert(from.y+vy*vy/(2*G)<=2.781);
+    let cross=false;
+    for(let i=0;i<=200;i++){
+      const u=i/200,t=u*flight;
+      const x=from.x+u*(tgt.x-from.x)-q.pos.x-t*q.vel.x;
+      const z=from.z+u*(tgt.z-from.z)-q.pos.z-t*q.vel.z;
+      if(Math.hypot(x,z)<.22){
+        cross=true;
+        assert(from.y+t*(vy-t*G/2)>reach);
+      }
+    }
+    assert(cross);
+    assert.equal(inboundArc(from,tgt,T,[]),T);
+    q.pos=point(3,3);
+    assert.equal(inboundArc(from,tgt,T,[q]),T);
+  };
+  check(point(6.195,7.807,1.918),point(9.045,4.44,1.139),.417,
+        point(7.031,6.782),point(-1.535,.64),2.35);
+  check(point(5.838,7.753,1.915),point(5.506,-.316,1.139),.630,
+        point(5.379,4.032),point(.649,-1.997),2.222);
+}
+
+// Commit to the free side when a retreating guard will meet the
+// receiver head on. With space to cut, retain the normal catch step.
+for(const sx of [-1,1])for(const sz of [-1,1]){
+  const point=(x,z)=>({x:sx*x,z:sz*z});
+  const to={pos:point(-8.844,2.747),vel:point(1.954,.056),scale:.969};
+  const q={pos:point(-7.210,2.769),vel:point(-1.683,.124)};
+  const lane={q,side:sx*sz},target=point(-7.838,3.365);
+  const v=point(-8.579,1.614),t=.364;
+  const plant=bouncePlant(lane,to,target,v,t);
+  assert(plant && (target.x-plant.x)*sx>.2 && (plant.z-target.z)*sz>.2);
+  assert(Math.hypot(plant.x-target.x,plant.z-target.z)<.5);
+  assert.deepEqual(target,point(-7.838,3.365));
+  q.pos=point(-6.70,2.769);
+  assert.equal(bouncePlant(lane,to,target,v,t),null);
+}
 
 let runs=0,mirrored=0;
 const hzList=[30,60,90,120,144,165,240];
@@ -43,6 +117,18 @@ for(const [model] of ROSTER.flat()){
     check('touch',.3,4,0,{caught:true});
     check('skip',2,8,1.92);
     check('passH',.45,.9,1.2,{give:true});
+    // The trailer starts just to one side of the spine. The pass leads
+    // them across it. Do not change pivot feet or take a full turn.
+    {
+      const to={pos:{x:side*.14,z:-6.92},vel:{x:-side*2.6,z:0},scale:1,facing:0};
+      const clip={c:{s:0},wingStep:true,turn:readLane(p,to,[]).turn};
+      const body={P:new Float32Array(42)},bl={x:0,y:1.3,z:-3.6};
+      const stroke=new PassStroke({...p,A:{body,bl}},to,'lead',hand,clip,0,0);
+      assert(stroke.angle*side>Math.PI && stroke.hips()*side>1.5);
+      to.vel.x*=-1;
+      stroke.aim();
+      assert(stroke.angle*side<Math.PI && stroke.hips()*side>1.5);
+    }
     for(const hz of hzList)for(const kind of ['hook','passC','shovel','passB','pocket','passO','high',
       'lead','lookaway','wrap','touch','outlet','skip','oop'])
     for(const wing of (kind==='passC'||kind==='passB'?[false,true]:[false])){
@@ -121,7 +207,14 @@ for(const [model] of ROSTER.flat()){
           assert(fingers[4]<fingers[7] && fingers[8]<fingers[11]);
         }
       };
-      for(let i=0;i<Math.ceil(.24*hz) && a.passFinish;i++)finishPass(a,dt);
+      // Retain the wrist through the last finger's return (.301 s).
+      // The very next step at .31 s must give control back to locomotion.
+      const end=Math.ceil(.31*hz);
+      for(let i=1;i<end;i++){
+        finishPass(a,dt);
+        assert.equal(a.passFinish,stroke);
+      }
+      finishPass(a,dt);
       assert(first>0 && !a.passFinish);
       a.passFinish=stroke;a.bl.on=true;stroke.age=0;
       finishPass(a,dt);assert(!a.passFinish);

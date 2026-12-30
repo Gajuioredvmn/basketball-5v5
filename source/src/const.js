@@ -3,6 +3,9 @@ export const HX = 14.325;      // 半場長（47 呎）
 export const HZ = 7.62;        // 半場寬（25 呎）
 export const RIM_H = 3.048;    // 10 呎
 export const RIM_R = 0.2286;   // 籃框直徑 18 吋
+// 18 吋是內徑。球碰框、手掛框和顯示的圓管要用同一組尺寸。
+export const RIM_MID = RIM_R + .009;
+export const RIM_TUBE = .0095;
 export const BALL_R = 0.12;
 export const BASKET_X = 12.725; // 籃框中心在底線內 5.25 呎
 export const BOARD_X = 13.106;  // 籃板正面在底線內 4 呎

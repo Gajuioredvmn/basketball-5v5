@@ -73,10 +73,85 @@ function updateFaces(dt) {
 // ================= 特寫鏡頭 =================
 // 死球、走去罰球、兩罰之間：像電視轉播那樣切到球員或教練的臉，一兩秒就切回來；背景做散景
 const CU = { p: null, t: 0, T: 0, q: [], a: 0.5 }, _cu = V3();
-const cuOK = () => S.phase === 'dead' && !(S.next && S.next.live) && !S.runClock || S.phase === 'ft' && S.ft && (S.ft.stage === 'setup' || S.ft.stage === 'between');
+const cuOK = () => S.phase === 'dead' && !(S.next && S.next.live) && !S.runClock || S.phase === 'ft' && S.ft && !(LINK.guest && LINK.delivery) && !S.ft.b?.serve && !S.ft.b?.to && (S.ft.stage === 'setup' || S.ft.stage === 'between');
 function closeup(p, T = 1.9, wait = 0.4) { if (p && p.A && !p.hidden && S.mode !== 'practice' && S.mode !== 'tutorial') CU.q.push([p, T, wait]); }
 function cuEnd() { if (!CU.p) return; for (const m of CU.p.A.body.group.children) m.layers.disable(4); CU.p = null; stage.fgNow = null; stage.blur(0); CAM.cut = true; }
-function cuCam(dt) {
-  if (!cuOK()) { if (!S.pendingFT) CU.q.length = 0; if (CU.p) cuEnd(); return false; } if (!CU.p && CU.q.length && (CU.q[0][2] -= dt) <= 0) { const [p, T] = CU.q.shift(); let ba = 0.5, bs = 1e9; for (const a of [0.45, -0.45, 0.8, -0.8, 0.1]) { const yaw = p.facing + a, x = p.pos.x + Math.sin(yaw), z = p.pos.z + Math.cos(yaw); let s = Math.abs(a) * 0.3 - Math.cos(yaw) * 0.5; for (const q of [...players, ...refs]) if (q !== p) { const dx = q.pos.x - x, dz = q.pos.z - z; s += Math.max(0, 1.1 - hyp(dx, dz)) * 2; } if (s < bs) { bs = s; ba = a; } } CU.p = p; CU.t = 0; CU.T = T; CU.w = p.A.an.act || p.A.an.ov ? 1 : 0; CU.a = ba; CU.yaw = p.facing + ba; CU.h = null; for (const m of p.A.body.group.children) m.layers.enable(4); stage.fgNow = [p.A.body.group]; }
-  if (!CU.p) return false; CU.t += dt; if (CU.t > CU.T) { cuEnd(); return false; } const p = CU.p; headOf(p, _hd); if (!CU.h) CU.h = _hd.clone(); else CU.h.lerp(_hd, 1 - Math.exp(-dt * 9)); CU.yaw += wrap(p.facing + CU.a - CU.yaw) * (1 - Math.exp(-dt * 1.6)); const u = CU.t / CU.T, d = lerp(2.5, 2.3, u); camera.position.set(CU.h.x + Math.sin(CU.yaw) * d, CU.h.y + 0.02, CU.h.z + Math.cos(CU.yaw) * d); camera.lookAt(_cu.set(CU.h.x, CU.h.y - 0.075 - CU.w * 0.10, CU.h.z)); CU.w = lerp(CU.w ?? 0, p.A.an.act || p.A.an.ov ? 1 : 0, 1 - Math.exp(-dt * 6)); setFov(0.9, d, lerp(0.86, 0.80, u) + CU.w * 0.24); stage.blur(5.5); CAM.cut = true; return true;
+// The background pass clears depth for the portrait. A body between the
+// lens and the face would therefore look like a giant behind the subject.
+// Measure the *cone* from the real lens to the moving head, including
+// the two shoulders, and reject shallow backgrounds before cutting in.
+function portraitLane(p,h,yaw,d,height,ahead){
+  const sn=Math.sin(yaw),cs=Math.cos(yaw);
+  const slope=height*viewWidth/(2*viewHeight*d);
+  let cost=0;
+  for(const q of courtPeople){
+    if(q===p || !q.A || q.hidden)continue;
+    let x=q.pos.x-h.x,z=q.pos.z-h.z;
+    if(x*x+z*z>49)continue;
+    if(ahead){
+      x+=(q.vel.x-p.vel.x)*ahead;
+      z+=(q.vel.z-p.vel.z)*ahead;
+    }
+    const depth=d-sn*x-cs*z;
+    if(depth<-.44 || depth>3.4*d)continue;
+    const side=Math.abs(cs*x-sn*z),edge=side-depth*slope;
+    if(edge>.45)continue;
+    const scale=depth/d;
+    if(scale<1.51)return Infinity;
+    // Leave breathing space around the head, even for distant faces.
+    cost+=Math.max(0,1.1-side/scale)*(.8/scale)+Math.max(0,2.3-scale);
+  }
+  return cost;
+}
+function startPortrait(p,T){
+  if(!p.A || p.hidden)return;
+  const weight=p.A.an.act || p.A.an.ov ? 1 : 0;
+  const h=headOf(p,_hd),height=.88+weight*.19;
+  let angle,best=Infinity;
+  for(const a of [.38,-.38,.68,-.68,.10,-.10,.94,-.94]){
+    const yaw=p.facing+a;
+    let score=.55*Math.abs(a)-.18*Math.cos(yaw);
+    for(const ahead of [0,.22,.48]){
+      score+=portraitLane(p,h,yaw,1.56,height,ahead);
+      if(score>=best)break;
+    }
+    if(score<best){best=score;angle=a}
+  }
+  if(angle==null)return;
+  CU.p=p;CU.t=0;CU.T=T;CU.w=weight;CU.a=angle;CU.yaw=p.facing+angle;
+  CU.h=h.clone();
+  for(const m of p.A.body.group.children)m.layers.enable(4);
+  stage.fgNow=[p.A.body.group];
+}
+function cuCam(dt){
+  if(!cuOK()){
+    if(!S.pendingFT)CU.q.length=0;
+    cuEnd();return false;
+  }
+  if(!CU.p && CU.q.length && (CU.q[0][2]-=dt)<=0){
+    const [p,T]=CU.q.shift();
+    startPortrait(p,T);
+  }
+  if(!CU.p)return false;
+  const p=CU.p;
+  CU.t+=dt;
+  if(CU.t>CU.T || p.hidden || !p.A){cuEnd();return false}
+  headOf(p,_hd);
+  CU.h.lerp(_hd,1-Math.exp(-dt*13));
+  // Keep a walking player's face centred without copying the head bob.
+  const drift=CU.h.distanceTo(_hd);
+  if(drift>.078)CU.h.lerp(_hd,1-.078/drift);
+  CU.yaw+=wrap(p.facing+CU.a-CU.yaw)*(1-Math.exp(-dt*2));
+  CU.w=lerp(CU.w,p.A.an.act || p.A.an.ov ? 1 : 0,1-Math.exp(-dt*6));
+  const u=smooth(0,1,CU.t/CU.T),d=lerp(1.56,1.46,u);
+  const height=lerp(.88,.83,u)+CU.w*.19;
+  if(!isFinite(portraitLane(p,CU.h,CU.yaw,d,height,0)) ||
+     !isFinite(portraitLane(p,CU.h,CU.yaw,d,height,.095))){
+    // Cut back before someone walks through the lens. No actors are
+    // hidden and the line-up keeps advancing at game time.
+    cuEnd();return false;
+  }
+  camera.position.set(CU.h.x+Math.sin(CU.yaw)*d,CU.h.y+.026,CU.h.z+Math.cos(CU.yaw)*d);
+  camera.lookAt(_cu.set(CU.h.x,CU.h.y-.064-CU.w*.078,CU.h.z));
+  setFov(.9,d,height);stage.blur(3.4);CAM.cut=true;return true;
 }

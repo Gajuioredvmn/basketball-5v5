@@ -79,14 +79,39 @@ function updateContest3(dt) {
 function contest3Scored() { const c = S.c3; if (c.scoredThis) return; const pts = c.k === 4 ? 2 : 1; c.score += pts; c.scoredThis = true; relaxAfterScore(); showGoal(1, pts); sfx.swish(netKind(ball.shot),ball,camera); sfx.cheer(pts === 2 ? 0.8 : 0.4); buzz(20); if (pts === 2) cast(['c3ball'], { pri: 6, ttl: 0.6 }); else cast(['in3', 'good'], { pri: 5, ttl: 0.2, pr: 0.35, cd: 4 }); }
 function startDunk() { S.mode = 'dunk'; pbpReset(); booth(true); const p = roster[0][2]; soloSetup(p); S.cd = { n: 0, total: 0, style: 'two', state: 'ready', t: 0, results: [] }; resetDunker(p); S.phase = 'contestD'; cast(['cdgo'], { pri: 6, ttl: 3 }); }
 function resetDunker(p) { const w = toWorld(0, 9.2, rand(-2.5, 2.5)); if (p.A.an.act) p.A.an.endAct(); p.A.an.over = p.A.an.pinFn = p.A.an.pin = null; p.A.reach[0] = p.A.reach[1] = null; p.action = null; p.dunk = null; p.released = false; setPos(p, w.x, w.z, Math.atan2(BASKET_X - w.x, -w.z)); ball.pos.set(0, -5, 0); giveSoloBall(p); S.cd.state = 'ready'; S.cd.t = 0; CAM.cut = true; }
+function contestTakeoff(p,c) {
+  if (distB(p)<1.9) {
+    standDunk(p);
+    // Grade the finish actually attempted, even on a late press.
+    c.style=p.dunk?.two?'two':'one';
+  } else runDunk(p);
+}
 function updateDunk(dt) {
   const c = S.cd, p = ctrl; c.t += dt;
-  if (c.state === 'ready') { if (inp.b4Down) { const ks = Object.keys(DUNKS); c.style = ks[(ks.indexOf(c.style) + 1) % ks.length]; cast(['sty.' + ks.indexOf(c.style)], { pri: 5, ttl: 0.4, txt: DUNKS[c.style][0] }); }
-    if (inp.b1Down && ball.holder === p && !p.action) { const d = distB(p), sp = speedOf(p); if (d > 5.2) cast(['cdfar'], { pri: 5, ttl: 0.5, cd: 2 }); else { c.quality = (d >= 2.6 && d <= 4.6 ? 0.4 : d < 1.8 ? -0.8 : -0.1) + clamp((sp - 4.0) * 0.2, -0.6, 0.4); p.forceStyle = c.style; p.forceMake = d >= 1.4 && Math.random() < (c.style === '360' ? 0.82 : c.style === 'windmill' ? 0.88 : 0.95); if (d < 1.9) standDunk(p); else runDunk(p); c.state = 'air'; c.t = 0; } } }
+  if (c.state === 'ready') {
+    if (inp.b4Down) {
+      c.style = dunkOrder[(dunkOrder.indexOf(c.style) + 1) % dunkOrder.length];
+      const [txt,,form]=DUNKS[c.style],voice=dunkVoice.indexOf(dunkStyle[form]);
+      cast(['sty.'+voice], { pri: 5, ttl: 0.4, txt });
+    }
+    if (inp.b1Down && ball.holder === p && !p.action) {
+      const d = distB(p), sp = speedOf(p);
+      if (d > 5.2) cast(['cdfar'], { pri: 5, ttl: 0.5, cd: 2 });
+      else {
+        c.quality = (d >= 2.6 && d <= 4.6 ? 0.4 : d < 1.8 ? -0.8 : -0.1) + clamp((sp - 4.0) * 0.2, -0.6, 0.4);
+        p.forceStyle = c.style;
+        p.forceMake = d >= 1.4 && Math.random() < (c.style === '360' ? 0.82 : c.style === 'windmill' ? 0.88 : 0.95);
+        // The contest uses the same last bounce as a full-court drive.
+        if(p.A.bl.fly)p.queue={fn:()=>contestTakeoff(p,c),t:.52,power:true};
+        else contestTakeoff(p,c);
+        c.state = 'air'; c.t = 0;
+      }
+    }
+  }
   else if (c.state === 'air') { if (c.t > 1.8 && !p.action && (ball.state !== 'shot' || ball.pos.y < 1.5)) judgeDunk(c.made); } else if (c.state === 'judge' && c.t > 3.2) { $('judges').classList.remove('show'); if (c.n >= 3) return endContest(); resetDunker(p); }
   updatePlayers(dt); stepBall(dt);
 }
-function contestDScored() { if (S.cd.state === 'air') { S.cd.made = true; relaxAfterScore(); sfx.swish('dunk',ball,camera); buzz(60); } }
+function contestDScored() { if (S.cd.state === 'air' && !S.cd.made) { S.cd.made = true; relaxAfterScore(); sfx.swish('dunk',ball,camera); buzz(60); } }
 function judgeDunk(made) {
   const c = S.cd; c.n++; c.state = 'judge'; c.t = 0; const base = DUNKS[c.style][1], scores = made ? Array.from({ length: 5 }, () => Math.round(clamp(base + c.quality + rand(-0.8, 0.8), 6, 10))) : [0, 0, 0, 0, 0], sum = scores.reduce((a, b) => a + b, 0); c.total += sum; c.made = false; c.results.push(sum);
   $('judges').innerHTML = `<div class="jt">${made ? DUNKS[c.style][0] : '沒灌進'}</div><div class="jc">${scores.map(v => `<b class="${v === 10 ? 'ten' : ''}">${v}</b>`).join('')}</div><div class="js">${sum} 分</div>`; $('judges').classList.add('show'); if (made) { sfx.cheer(sum >= 45 ? 1 : 0.6); stage.cheer(sum >= 45 ? 1 : 0.5); } else sfx.groan();

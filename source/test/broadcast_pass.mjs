@@ -1,11 +1,9 @@
 // Project the ball and receiver with the actual broadcast perspective.
 // Deliberately keep frontcourt status unchanged until a long pass is caught.
-import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {PerspectiveCamera,Vector3} from 'three';
 import assert from 'node:assert/strict';
-const source=readFileSync(new URL('../src/parts/16_render.js',import.meta.url),'utf8');
-const cam=source.slice(0,source.indexOf('const camLook = V3'));
+import {cam,cameraScope} from './fixtures/broadcast.mjs';
 const V3=(x,y,z)=>new Vector3(x,y,z),hyp=Math.hypot;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -17,6 +15,7 @@ function follow({hz=60,side=1,start=-10,end=11,z1=-1,z2=6.2,T=1.2,lob=false,hand
   const S={phase:'live',fc:start>0,attack:[side,-side],poss:0};
   const ball={holder:from,state:'held',pos:from.pos.clone(),vel:V3()};
   const {CAM,updateCamera}=runInNewContext(cam+';({CAM,updateCamera})',{
+    ...cameraScope,
     innerWidth:width,innerHeight:390,camera,S,ball,players:[from,to],
     V3,camLook:V3(),basketX,BASKET_X:12.725,HX:14.325,hyp,clamp,smooth,D2R:Math.PI/180,
     distB:p=>hyp(p.pos.x-basketX(),p.pos.z),lerp:(a,b,f)=>a+(b-a)*f,

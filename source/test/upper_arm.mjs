@@ -6,7 +6,8 @@ import {inflateRawSync} from 'node:zlib';
 import {MeshoptDecoder} from 'meshoptimizer';
 import {Vector3,Triangle} from 'three';
 import {courtRig} from '../tools/athletes/packed-surfaces.mjs';
-import {ROSTER} from '../src/roster.js';
+import {closerCourt} from '../src/court-lod.js';
+
 import {B,smooth} from '../src/skel.js';
 import {ARM_BUILD} from '../src/skin-light.js';
 
@@ -66,11 +67,12 @@ const body=source.match(/float armRelief\([^]*?(float lateral=[^]*?)\n}/)[1];
 const relief=new Function('smoothstep','min','exp',
   'return (p,s,flex,lift,uArmBuild,shade=0)=>{'+body.replaceAll('float ','let ')+'}')(smooth,Math.min,Math.exp);
 
-const totals=[0,0,0],profiles=new Set(),neutral={x:0,y:0,z:0,w:0};
+const totals=[0,0,0,0],profiles=new Set(),neutral={x:0,y:0,z:0,w:0};
 let maximum=0,clearance=Infinity;
-for(const [id] of ROSTER.flat()){
+for(const id of Object.keys(ARM_BUILD)){
   const {rig,attrs,index}=await courtRig(id),scale=rig.H/2.14;
-  const levels=[index,...directory[id].at.map(decode)];
+  const [court,upper,far]=directory[id].at.map(decode);
+  const levels=[index,court,closerCourt(court,upper,index,attrs),far];
   const P=attrs.position.array,N=attrs.normal.array,C=attrs.aCl.array;
   const elbow=rig.jp[B.LForeArm],distance=jerseyDistance(rig,P,index,scale);
   const [x,y,z,w]=ARM_BUILD[id],profile={x,y,z,w};
@@ -111,6 +113,6 @@ for(const [id] of ROSTER.flat()){
   assert(peaks[2].belly>peaks[0].belly+.001,id+' biceps not engaging on bend');
 }
 assert(clearance>.02,'less than 20 mm of bind-space clearance to jersey');
-assert.equal(profiles.size,ROSTER.flat().length,'missing or duplicate profile');
+assert.equal(profiles.size,Object.keys(ARM_BUILD).length,'missing or duplicate profile');
 console.log(profiles.size,'arm profiles, affected faces by LOD',totals,'peak change',(maximum*1000).toFixed(2),'mm, jersey clearance at least',
   (clearance*1000).toFixed(1),'mm at 2.14 m');

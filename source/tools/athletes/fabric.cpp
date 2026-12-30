@@ -216,7 +216,7 @@ struct Segment {
   }
 };
 static Segment axis[132];
-static inline void repel(int i,int a,double r,double R,double limit,float *v=x){
+__attribute__((always_inline)) static inline void repel(int i,int a,double r,double R,double limit,float *v=x){
   const Segment &s=axis[a];
   const double px=v[i],py=v[i+1],pz=v[i+2],outer=max(r,R)*k;
   if(abs(py-s.cy)>s.hy+outer || abs(px-s.cx)>s.hx+outer || abs(pz-s.cz)>s.hz+outer)return;

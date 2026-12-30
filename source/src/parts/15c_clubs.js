@@ -3,7 +3,7 @@
 const CLUBSW = { busy: false, side: 0, want: null };
 function dropPlayer(p, keep) {
   const A = p.A; if (!A) return; const b = A.body, c = b.c; scene.remove(b.group); b.mat.dispose(); p.numTex?.dispose(); b.sk.boneTexture.dispose(); if (p.hair) { p.hair.mat.dispose(); for (const g of [p.hair.gH, p.hair.gL, p.hair.gF]) g.dispose(); } p.A = p.hair = p.face = null;
-  if (keep) return; for (const k of ['geo0', 'geo1', 'geo2', 'geo3']) c[k]?.dispose(); for (const k of ['base', 'nrm', 'msk']) c[k]?.dispose(); if (CH[p.model] === c) delete CH[p.model];
+  if (keep) return; for (const k of ['geo0', 'geo1', 'geo2', 'geo3', 'geoFocus']) c[k]?.dispose(); for (const k of ['base', 'nrm', 'msk']) c[k]?.dispose(); if (CH[p.model] === c) delete CH[p.model];
 }
 // 連線：客人要先把房主選的兩隊載好才開始（不改自己存的球隊）
 async function clubsReady(want) { if (!want) return; for (let k = 0; k < 400 && (!READY || !ALLIN || CLUBSW.busy); k++) await new Promise(r => setTimeout(r, 100)); if (S.clubs.join() !== want.join()) await useClubs(want[0], want[1], false); for (let k = 0; k < 400 && !ALLIN; k++) await new Promise(r => setTimeout(r, 100)); }

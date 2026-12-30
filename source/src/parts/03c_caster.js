@@ -113,7 +113,10 @@ function castTick(dt) {
   const Q=CA.q;
   for(let i=Q.length-1;i>=0;i--){
     const {o,t0,ttl}=Q[i];
-    if(CA.t-t0>ttl || (o.moveCall && (S.phase!=='live' || ball.state!=='held' ||
+    // A conversation can stretch the relative TTL. A live call still
+    // has to belong to this possession when the announcer starts it.
+    const staleSteal=o.id==='stl' && (CA.t-t0>1.05 || S.phase!=='live' || S.poss!==o.p.team);
+    if(staleSteal || CA.t-t0>ttl || (o.moveCall && (S.phase!=='live' || ball.state!=='held' ||
         !moveCurrent(o.moveCall,ball.holder))))Q.splice(i,1);
   }
   const c = CA.cur; let n = null; for (const L of Q) if (!n || L.pri > n.pri) n = L;
@@ -124,7 +127,7 @@ function castTick(dt) {
   }
   if (CA.duck && !anyone() && !Q.length && CA.t - CA.free > 0.35 && (!TK.d || TK.until)) { CA.duck = 0; voice.duck(false); }
   const T = TK.d && !TK.until; if (!n) { talkTick(); return; }
-  if (T) { const mid = CA.t < TK.end - 0.12; if (n.pri < 3 || n.o.ins) { if (n.pri < 3 || mid) { talkTick(); return; } } else { const s = ['C', 'D', 'A'].map(speaking).find(x => x && !x.off && x.key.startsWith('T' + TK.d.id + '.')); if (n.pri <= 4 && s && s.end - CA.t < 0.95) return; /* 快講完了，讓他講完 */ let w = cutTalk(n); if (n.pri < 6 && /^(drive|beat|stl|oreb)/.test(n.list[0]) && Math.random() < 0.3) { const k = linkKey('in', 'A'); if (k) { later(w, () => utter('A', k)); w += clipDur('A', k) + 0.02; } } if (w > 0.03) { n.ttl += w + 0.1; CA.hold = CA.t + w; return; } } } // 聊天中：小事不插嘴；罰球進不進在句子中間插一句；大事直接打斷
+  if (T) { const mid = CA.t < TK.end - 0.12; if (n.pri < 3 || n.o.ins) { if (n.pri < 3 || mid) { talkTick(); return; } } else { const s = ['C', 'D', 'A'].map(speaking).find(x => x && !x.off && x.key.startsWith('T' + TK.d.id + '.')); if (n.pri <= 4 && s && s.end - CA.t < 0.95) return; /* 快講完了，讓他講完 */ let w = cutTalk(n); if (n.pri < 6 && /^(drive|beat|oreb)/.test(n.list[0]) && Math.random() < 0.3) { const k = linkKey('in', 'A'); if (k) { later(w, () => utter('A', k)); w += clipDur('A', k) + 0.02; } } if (w > 0.03) { n.ttl += w + 0.1; CA.hold = CA.t + w; return; } } } // 聊天中：小事不插嘴；罰球進不進在句子中間插一句；大事直接打斷
   const idle = CA.t - CA.free; if (!T && (idle < (n.alts ? (n.pri <= 1 ? 0.12 : 0) : n.pri <= 1 ? 0.8 : n.pri === 2 ? 0.35 : 0) || (!n.alts && n.pri <= 2 && CA.t - n.t0 < 0.1))) return;
   Q.splice(Q.indexOf(n), 1); if (!castStart(n)) for (const x of n.o.then || []) if (typeof x === 'function') x();
 }

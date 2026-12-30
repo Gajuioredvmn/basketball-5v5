@@ -40,6 +40,16 @@ def check(o,NM):
     names=[int(k.split(':')[1]) for k in ks if re.match(r'^(n|nb|nm|nx|[a-z0-9]+):\d+$',k) and not k.startswith('d:')]
     groups=[re.match(r'^q?([a-zA-Z0-9]+?)(?:\.\d+)?$',k).group(1) if re.match(r'^q?([a-zA-Z0-9]+?)(?:\.\d+)?$',k) else k.split(':')[0] for k in ks]
     G=set(g for g in groups); t=o['x']
+    # 轉播整理全場得分時，榜首可能在板凳上。用當下的得分榜核對人名及數字。
+    if 'topsc' in G:
+        player=str(names[0]) if len(names)==1 else None
+        points=[int(k[2:]) for k in ks if k.startswith('d:')]
+        if player not in o['pts'] or o['pts'][player][0]!=max(v[0] for v in o['pts'].values()):
+            bad.append('不是得分最高')
+        elif points!=[o['pts'][player][0]]:
+            bad.append(('得分',points,o['pts'][player]))
+        else:
+            who.add(names[0])
     sub=G&{'subin','suboff','subs','screen','roll','ft','one','two','three','mvp','top','asts','rebs','sub_t0','sub_t1'} or o['k'].startswith('sub_t')
     if not sub and o['ph'] not in('over','break','timeout','intro','replay') and not o['k'].startswith(('T','pl')):
         for n in names:
@@ -64,7 +74,6 @@ def check(o,NM):
     if ms and ms['c'] is not None:
         if 'short' in G and ms['c']>.05: bad.append(('不是短',ms['c']))
         if 'long' in G and ms['c']<-.05: bad.append(('不是長',ms['c']))
-    if 'topsc' in G and names and not(o['pts'][str(names[0])][0]>=max(v[0] for v in o['pts'].values())): bad.append('不是得分最高')
     if 'air' in G and ms and ms['rim']: bad.append('有碰框')
     if G&{'up3','up3cs','up3far'} and not(last('shot',1) or o['h']>=0 or True): pass
     if G&{'reb','oreb'} and not last('hold',1.6): bad.append('沒有人抓到')

@@ -1,6 +1,6 @@
 // 連線用：把一個人的姿勢壓成一小包（159 位元組），另一支手機照同一套骨架還原。
 // 骨頭方向存「最小三個分量」（每根 4 位元組，誤差約 0.16 度），位置只存骨盆，其餘由骨長推出來，手腳不會被拉長。
-import {NB,qmul,qrot,XP} from './skel.js';
+import {NB,qmul,qrot,XP,smooth} from './skel.js';
 export const PERSON = 159, HEAD = 62;
 const Q = Math.SQRT1_2, T = new Float32Array(8);
 export function packQuat(v, o, a, i) {
@@ -42,4 +42,42 @@ export function posePerson(body, a, b, u) {
   for (let k = 0; k < 3; k++) P[k] = a.root[k] + (b.root[k] - a.root[k]) * u;
   for (let k = 1; k < NB; k++) { const p = XP[k]; qrot(T, 0, D, p * 4, off[k * 3], off[k * 3 + 1], off[k * 3 + 2]); P[k * 3] = P[p * 3] + T[0]; P[k * 3 + 1] = P[p * 3 + 1] + T[1]; P[k * 3 + 2] = P[p * 3 + 2] + T[2]; }
   for (let h = 0; h < 2; h++) for (let i = 0; i < 13; i++) body.fp[h][i] = a.fp[h * 13 + i] + (b.fp[h * 13 + i] - a.fp[h * 13 + i]) * u;
+}
+
+// A linear chord between two snapshots either side of a bounce
+// misses the floor. Split at the actual contact, keeping the same
+// horizontal loss and gravity as ftBall. Interpolate poses as usual.
+export function deliveryBall(a,b,u,p,r,g,frame,line){
+  if(a.floorT===-128 || b.floorT<=a.floorT)return;
+  const lo=a.floorT/300,hi=b.floorT/300,dt=hi-lo,t=lo+u*dt;
+  if(lo<0 && (hi>0 || t>0)){
+    const f=(Math.min(0,t)+.88*Math.max(0,t)-lo)/(Math.min(0,hi)+.88*Math.max(0,hi)-lo);
+    p.x=a.bx+(b.bx-a.bx)*f;
+    p.z=a.bz+(b.bz-a.bz)*f;
+  }
+  // Show ground contact on the nearest display frame, regardless
+  // of network phase. Ease out the small time offset on the vertical
+  // axis only. Neither the throw nor the catch should shift.
+  let yTime=t;
+  if(Math.abs(t)<.125 && frame>0 && frame<.042){
+    if(!line.hit && t>=-frame*.5 && t<frame){
+      line.shift=t;
+      line.hit=true;
+    }
+    line.shift??=t-Math.round(t/frame)*frame;
+    yTime-=line.shift*smooth(.125,.025,Math.abs(t));
+  }
+  // Times are quantized independently of heights. A time of zero
+  // may arrive with a residual millimetre or two of elevation.
+  if(yTime===0){p.y=r;return}
+  if(lo>=0 || hi<0 && yTime<=0){
+    const v=(yTime-lo)/dt;
+    p.y=Math.max(r,a.by+(b.by-a.by)*v+.5*g*dt*dt*v*(1-v));
+    return;
+  }
+  // One packet of prediction can reach impact before the first
+  // rising sample. Use the same .84 restitution as the official.
+  const down=(a.by-r)/-lo-g*lo*.5;
+  const speed=yTime<=0?-down:hi>0?(b.by-r)/hi+g*hi*.5:.84*down;
+  p.y=r+Math.max(0,yTime*(speed-g*yTime*.5));
 }

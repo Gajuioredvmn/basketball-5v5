@@ -44,19 +44,67 @@ function updateReferee(dt) {
     else if (r.role === 1) { const adm = ft && S.ft.stage !== 'aim' && S.ft.stage !== 'flight'; tx = adm ? fs * (HX - 0.75) : fs * (HX + 0.62); tz = adm ? 0.7 : ft ? 3.2 : clamp(bz * 0.5 + 2.6, -1.4, 5.2); if (S.phase === 'inbound' && S.ib && Math.abs(S.ib.spot.x - tx) < 1.5 && Math.abs(S.ib.spot.z - tz) < 1.8) tz = S.ib.spot.z + 2.2; }
     else if (r.role === 0) { tx = ft ? fs * (HX - 8.6) : S.fc ? fs * (HX - 9.4) + clamp((bx - fs * 7) * 0.3, -1.4, 1.4) : clamp(bx - s * 3.2, -12.6, 12.6); tz = -HZ - 0.32; if (S.ib && S.phase === 'inbound' && hyp(S.ib.spot.x - tx, S.ib.spot.z - tz) < 1.6) tx += (tx < S.ib.spot.x ? -1 : 1) * 1.8; }
     else { tx = ft ? fs * (HX - 6) : S.fc ? fs * (HX - 5.6) : clamp(bx + s * 1.4, -8.5, 8.5); tz = HZ + 0.42; if (S.ib && S.phase === 'inbound' && hyp(S.ib.spot.x - tx, S.ib.spot.z - tz) < 1.6) tx += 1.9; }
-    const rs = rbSpot(r); if (rs) { tx = rs[0]; tz = rs[1]; } else if (S.refCut) { r.sig = r.argue = r.arm = null; amb(r, null); setPos(r, tx, tz, dirTo({ pos: { x: tx, z: tz } }, bx, bz)); }   /* 畫面切回球場：另外兩位裁判也直接在自己的位置上，不會從記錄台邊穿過球場跑過去 */
+    const rs = rbSpot(r); if (rs) { tx = rs[0]; tz = rs[1]; } else if (S.refCut && !w) { r.sig = r.argue = r.arm = null; amb(r, null); setPos(r, tx, tz, dirTo({ pos: { x: tx, z: tz } }, bx, bz)); }   /* 畫面切回球場：另外兩位裁判也直接在自己的位置上，不會從記錄台邊穿過球場跑過去 */
     // 手勢
     const g = r.sig; if (g && !w) { const C = refClips(r); if (!ambOn(r) || (g.n === 0 && !g.on)) { if (g.n < C.length) { g.on = true; const n = C[g.n++], mir = (n === 'rOut' || n === 'rTravel') && sigMir(r, g.dir); seq(r, n, { hl: 0.13, mir, start: n === 'rThree' ? 66 : n[0] === 's' ? 6 : 0 }); } else { r.sig = null; amb(r, null); } } w = 'sig'; }
     else if (!w && shot3 && r.role !== 1 && !r.amb && (r.role === 0) === (shot3.shooter.pos.z < 1.5)) { seq(r, 'rThree', { hl: 0.14, start: 8, hold: { f: db.by.rThree.s + 32, r: 0.02 } }); r.arm = shot3; }
     if (r.arm) { if (ball.shot !== r.arm || ball.missed || ball.state !== 'shot') { r.arm = null; if (r.amb === 'rThree' && an.act && !r.sig) { an.act.hold = null; an.act.to = db.by.rThree.s + 58; } } w = w || 'arm'; }
     if (r.argue && !w && !g) { const q = r.argue; q.t -= dt; q.w -= dt; if (q.t <= 0 || S.phase === 'live' || S.phase === 'inbound') { r.argue = null; if (r.amb) amb(r, null); } else if (q.w <= 0) { w = 'talk'; if (!q.on) { q.on = true; seq(r, pick(['gCalm', 'gNo', 'aOpen', 'eShrug2', 'aHands', 'hBack', 'aSelf', 'gEyes', 'tSmall'].filter(n => db.by[n])), { hl: 0.2, tgt: null }); } else if (!ambOn(r)) { r.argue = null; amb(r, null); } } }
     if (r.amb === 'rThree' && ambOn(r)) w = w || 'arm'; if (r.amb && !ambOn(r) && !r.sig) amb(r, null);
-    if (r.A.bl.on && !(ft && S.ft.b && S.ft.b.has && r.role === 1) && !(S.rb && S.rb.r === r)) r.A.drop(); if (!(S.rb && S.rb.r === r && S.rb.st === 'air')) r.A.reach[0] = r.A.reach[1] = null;
+    const offering=ft && ft.b?.has && r===ftRef();
+    // After collecting a miss the lead can stop facing the baseline.
+    // Step around a planted foot to square up before the bounce. The
+    // tiny yaw correction used by an idle pose can take ten seconds.
+    if(offering && !w && !ft.b.serve){
+      const b=ft.b;
+      const behind=Math.abs(wrap(dirTo(r,ft.shooter.pos.x,ft.shooter.pos.z)-r.facing));
+      // Let the last walking stride finish before planting a pivot.
+      b.settled=speedOf(r)<.25 && !r.going && behind>.51 ? (b.settled||0)+dt : 0;
+      an.pvOn=!!an.pvS?.st || b.settled>.14;
+    }else if(an.pvOn)an.pvOn=false;
+    if(!an.pvOn && an.pvH>=0)an.pvH=-1;
+    // The lead can still be sprinting to the baseline on an early
+    // foul. Open toward the return pass and brake before the catch,
+    // then turn down court once both hands have absorbed the ball.
+    const back=S.rb?.ft && S.rb.r===r ? S.rb : null;
+    const collect=back && (back.st==='pass' || back.st==='air' || back.st==='ref');
+    if (r.A.bl.on && !offering && !(S.rb && S.rb.r === r)) r.A.drop(); if (!(S.rb && S.rb.r === r && S.rb.st === 'air')) r.A.reach[0] = r.A.reach[1] = null;
+    if(back?.st==='loose' && (back.ask || back.cu)){
+      // For a return from beyond the court the cut hides the fetch,
+      // but the official must already have both hands ready on return.
+      const H=rbHands(r,1,ft?.shooter.pos || S.next?.shooter?.pos || ball.pos);
+      r.A.reach[0]=H[0];r.A.reach[1]=H[1];
+    }
     if (!w) { let dodge = false; for (const p of players) { if (rs || dodge || !p.onCourt) continue; const dx = tx - p.pos.x, dz = tz - p.pos.z, ex = dx - p.vel.x * 0.45, ez = dz - p.vel.z * 0.45; if (hyp(dx, dz) < 0.9 || hyp(ex, ez) < 1.15 || hyp(r.pos.x - p.pos.x - p.vel.x * 0.3, r.pos.z - p.pos.z - p.vel.z * 0.3) < 0.95) { tz += tz > 0 || r.role === 1 ? 0.8 : -0.5; dodge = true; } }   /* 有球員衝過來（救球、撲球、踩出界）：提早往外讓開，不會被穿過去 */
+      // Go around the outside of the two rebounders instead of
+      // queuing behind one on the way in from the sideline.
+      const corner=offering && Math.abs(r.pos.z)>KEY_HALF+.05 && fs*r.pos.x<HX-1.32;
+      if(corner)tz=Math.sign(r.pos.z)*(KEY_HALF+1.66);
       const via = !rs && !dodge && S.phase !== 'timeout' && S.phase !== 'break' ? refWay(r, tx, tz) : null; if (via) { tx = via[0]; tz = via[1]; }
-      const d = hyp(tx - r.pos.x, tz - r.pos.z) + (via ? 6 : 0), v = dodge && d > 0.15 ? 3.4 : d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null); walkTo(r, tx, tz, !(dodge && d > 0.15) && d < 1.0 && !(r.going && d > 0.3) ? 0 : v, S.phase === 'timeout' || S.phase === 'break' ? [0.35, 0.5, -0.9][i] : dirTo(r, bx, bz)); r.going = d > 0.35 && (r.going || d > 1.0); r.A.setMode('free'); }
-    r.A.look = w === 'talk' && r.argue ? headOf(r.argue.q, _hd).clone() : w === 'sig' || S.phase === 'timeout' ? null : ball.pos; stepActor(r, dt); if (w === 'talk' && r.argue) turnTo(r, dirTo(r, r.argue.q.pos.x, r.argue.q.pos.z), dt * 2); else if (w === 'sig' || w === 'arm') turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5); });
+      const d = hyp(tx - r.pos.x, tz - r.pos.z) + (via ? 6 : 0), v = dodge && d > 0.15 ? 3.4 : d > 6 ? 5.8 : d > 2.4 ? 4 : 1.6; if (r.amb) amb(r, null);
+      const speed=!corner && !(dodge && d>.15) && d<1 && !(r.going && d>.3) ? 0 : v;
+      const face=collect && back.st!=='pass' ? dirTo(r,back.from.x,back.from.z) :
+        S.phase==='timeout' || S.phase==='break' ? [.35,.5,-.9][i] :
+        offering ? dirTo(r,ft.shooter.pos.x,ft.shooter.pos.z) : dirTo(r,bx,bz);
+      walkTo(r,tx,tz,collect?Math.min(speed,1.1):speed,face,false,collect);
+      r.going=d>.35 && (r.going || d>1);
+      r.A.setMode(collect && back.st==='ref' || offering && !speed ? 'hold' : 'free');
+    }
+    r.A.look = offering ? headOf(ft.shooter,ft.b.sight??=V3()) : w === 'talk' && r.argue ? headOf(r.argue.q, _hd).clone() : w === 'sig' || S.phase === 'timeout' ? null : ball.pos; stepActor(r, dt);
+    if (w === 'talk' && r.argue) turnTo(r, dirTo(r, r.argue.q.pos.x, r.argue.q.pos.z), dt * 2); else if (w === 'sig' || w === 'arm') turnTo(r, Math.abs(r.pos.x) > HX ? dirTo(r, 0, 0) : r.pos.z < 0 ? 0 : Math.PI, dt * 1.5); });
   S.refCut = false; refBodies(dt);
+  // The lead sometimes collects the return near midcourt. Resolve
+  // contact *after* players and officials have stepped around each
+  // other, including the handoff tick before the walk to the line.
+  if(ft?.b?.has){
+    const r=ftRef();
+    if(r?.A.bl.on)ftServe(r,ft.b,dt);
+  }else if(S.rb?.ft){
+    const R=S.rb,a=R.r.A;
+    if(R.st==='ref' && a.bl.on)ftServe(R.r,R,dt);
+    else if(R.st==='air' && R.T-R.t<.12)a.seatPass(ball.pos,dt,'brush');
+  }
+  if(tip && !S.tip.tossed && referee.A)holdToss();
 }
 
 // ---- 板凳球員：前傾看球、靠著椅背、拍手、聊天、擦汗、喝水；好球跳起來慶祝再坐下 ----
@@ -220,7 +268,13 @@ const extras = {
     if (show && this.go) { const d = dancers.find(q => q.A && !q.hidden && ambOn(q)); if (d && d.A.an.f > d.A.an.act.to - 4) danceNo = (danceNo + 1) % DANCE.length; }
     const mus = !!(show && this.go && !S.paused); if (mus !== !!this.mus) { this.mus = mus; sfx.dance(mus); }
     dancers.forEach((d, i) => { if (!d.A || d.hidden) return; const tg = show ? d.spot : d.home, far = hyp(d.pos.x - tg.x, d.pos.z - tg.z), ch = this.cheerT > 0 ? (this.big ? 'kJump' : 'kShake') : def ? 'kDef' : null;
-      if (show && this.go) amb(d, DANCE[danceNo], { from0: true, sync: true }); else if (far > (d.amb ? 1.6 : 0.3)) { amb(d, null); walkTo(d, tg.x, tg.z, far > 3 ? 4.0 : 1.7, show ? 0 : d.homeYaw, true); d.A.setMode('free'); }
+      // A sideline routine can end a metre away from its home mark.
+      // Return while the ball is being collected, before the thrower
+      // has to back around someone standing in the inbound space.
+      const mark=!show && S.phase==='inbound' && S.ib?.stance;
+      const crowded=mark && hyp(d.pos.x-mark.x,d.pos.z-mark.z)<1.18 &&
+        hyp(tg.x-mark.x,tg.z-mark.z)>1.1;
+      if (show && this.go) amb(d, DANCE[danceNo], { from0: true, sync: true }); else if (far > (d.amb && !crowded ? 1.6 : 0.3)) { amb(d, null); walkTo(d, tg.x, tg.z, far > 3 ? 4.0 : 1.7, show ? 0 : d.homeYaw, true); d.A.setMode('free'); }
       else if (ch && d.ch !== ch) { d.ch = ch; seq(d, ch, { start: ch === 'kJump' ? 4 : ch === 'kShake' ? 8 : 0, sync: true }); } else if (!ambOn(d) || (!ch && d.ch)) { d.ch = ch; seq(d, ch || (Math.random() < 0.75 ? 'kIdle' : 'kShake'), { start: ch ? 4 : Math.floor(rand(0, 40)) }); }
       d.A.look = d.amb && (d.amb.startsWith('dn') || d.amb.startsWith('kR')) ? null : ball.pos; const n = this.cut ? 2 : show ? 1 : beat(d, this.n + i, 2); if (n) { stepActor(d, dt * n); if (d.amb && !show && far < 0.5) turnTo(d, d.homeYaw, dt * n); if (d.amb && show) turnTo(d, 0, dt); } });
     this.cut = false;   // 平常啦啦隊一人隔一格算一次；剛換位置的那一格每個人都要算，不然有一半的人在原地多留一格

@@ -31,7 +31,13 @@ function passOdds(p, to, kind = 'passC', lead = 0.28, skip = null) {
 }
 // 換一種傳法繞得過去就換：地板、頭上、勾傳、大弧線
 const OTHER = [['passB', 2, 8.2], ['high', 3, 9.5], ['hook', 3.1, 8.5], ['skip', 6, 13], ['passO', 4, 12], ['passC', 1.5, 8.6]];
-function saferPass(p, to, kind) {
+function saferPass(p, to, kind, lane) {
+  // The generic risk estimate starts the flight on the centre line.
+  // A single committed defender has already shown which side is
+  // open. Preserve the wide bounce under raised arms, or the high
+  // arc over low hands. Further traffic still needs a second read.
+  if(lane.guards===1 && (kind==='passB' && lane.bounceLane && lane.low<.28 ||
+      kind==='high' && lane.low>.55 && lane.high<.24))return kind;
   if (['passH', 'oop', 'outlet', 'behind', 'shovel', 'touch', 'wrap'].includes(kind)) return kind; const o = passOdds(p, to, kind); if (!o || o.p < 0.07) return kind;
   const d = hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z); let best = kind, bp = o.p - 0.04; for (const [k, a, b] of OTHER) { if (k === kind || d < a || d > b) continue; const e = passOdds(p, to, k), v = e ? e.p : 0; if (v < bp) { bp = v; best = k; } }
   return best;
@@ -51,7 +57,23 @@ function planCut(ps) {
   const ok = Math.random() < c.p; if (!ok && Math.random() > 0.35 + 0.5 * c.w) return; ps.cut = { ...c, ok, clean: Math.random() < (c.jump ? 0.15 : 0.55) };
 }
 function tipPass(q, ps, clean) {
-  const h = ps.from, st = S.stats; st[q.team].stl++; q.st.stl++; st[h.team].tov++; h.st.tov++; pbpSteal(q, true); sfx.oh(); if (q.lane) q.lane = null; if (clean) { giveBall(q, 'steal'); return; }
+  const h=ps.from;
+  sfx.oh();
+  if(clean){
+    S.stats[q.team].stl++;q.st.stl++;
+    S.stats[h.team].tov++;h.st.tov++;
+    pbpSteal(q,true);
+    // giveBall reads the live reach to carry the interception grip
+    // through the first gather. Retire it after the transition.
+    giveBall(q,'steal');
+    q.lane=null;
+    return;
+  }
+  q.lane=null;
+  // A tip is a live ball. Settle the steal and turnover only when
+  // the defense controls it, including a teammate chasing it down.
+  ps.deflected=true;
+  ball.poke={handler:h,defender:q,pass:true};
   const v = ball.vel, l = hyp(v.x, v.z) || 1, sd = Math.random() < 0.5 ? 1 : -1, k = rand(0.8, 1.8); sfx.poke(ball.pos, camera); ball.state = 'loose'; ball.lastTeam = q.team;
   ball.vel.set(-v.x / l * rand(0.2, 1.4) - v.z / l * sd * k, rand(0.4, 1.4), -v.z / l * rand(0.2, 1.4) + v.x / l * sd * k); ps.to.noGrabT = Math.max(ps.to.noGrabT, 0.3); q.noGrabT = 0.12;
 }
@@ -65,13 +87,34 @@ function palmSweep(q, dt) {
 function runCut(ps, dt) {
   const C = ps.cut; if (!C) return false; const q = C.q, left = C.t - ps.t; if (left < -0.16 || downed(q)) { ps.cut = null; return false; }
   if (left > 0.02 && !(C.jump && C.j)) { const B = ballAt(left, _cutT); C.x = B.x; C.y = B.y; C.z = B.z; }   // 接球的人會移動，球路跟著微調：攔的人也跟著修正
-  if (!C.jump) { if (!C.j && left < 0.42 && !q.action) { C.j = 1; q.lane = { ps, tc: left, ok: C.ok, early: 1 }; } /* 手臂抬起來要時間：早一點就開始伸 */ }
+  if (!C.jump) { if (!C.j && left < 0.42 && !q.action) { C.j = 1; q.lane = { ps, tc: left, ok: C.ok, early: 1 };
+    if(C.ok)(ps.readers??=[]).push(q); } /* 手臂抬起來要時間：早一點就開始伸 */ }
   else if (!C.j) {
     const n = q.num % 3, clip = ['gb4', 'gb5', 'gb3'][n], from = [6, 4, 5][n], need = (db.by[clip].i.apex - from) / 30 / 1.14; if (left > need + 0.02) return false; C.j = 1; if (!canAct(q) || airborne(q) || hyp(C.x - q.pos.x, C.z - q.pos.z) > 0.85) { ps.cut = null; return false; }
     const dx = C.x - q.pos.x, dz = C.z - q.pos.z, d = hyp(dx, dz) || 1, yaw = dirTo(q, ball.pos.x, ball.pos.z), go = clamp(d - 0.3, 0, 0.35), lh = dx * Math.cos(yaw) - dz * Math.sin(yaw) > 0;
     act(q, 'block', clip, { from, mir: lh, key: 'apex', gain: 1.5, hs: q.A.an.hopFor(clip, 'apex', clamp(C.y - q.reach + (C.ok ? 0.03 : -0.16), 0.12, (0.5 + 0.12 * q.blk) * q.jmp), 1.14), rate: 1.14, tgt: { x: q.pos.x + dx / d * go, z: q.pos.z + dz / d * go, yaw }, on: k => { if (k === 'land') { q.landT = 0.2; q.lobTip = false; } }, end: () => { q.lobTip = false; } });
     q.act.maxWarp = 1.3; q.act.leap = 0.35; q.act.to = Math.min(q.act.to, q.act.ev.land + 9); q.reachBall = lh ? 0 : 1; q.lobTip = C.ok; return false;
   }
-  if (C.ok && C.j) { const [g, u] = palmSweep(q, dt); if (g < 0.07) { ball.pos.x += ball.vel.x * dt * u; ball.pos.y += ball.vel.y * dt * u; ball.pos.z += ball.vel.z * dt * u; ps.cut = null; tipPass(q, ps, C.clean); return true; } }
+  if(!C.j)return false;
+  // Keep the lane read, jump and palm sweep. Close a clean catch
+  // on the actual pads. An airborne block, or a brush between two
+  // samples, can knock it loose without granting possession.
+  const lane=q.lane?.ps===ps?q.lane:null;
+  if(!C.ok){
+    if(lane)laneGrip(q,lane,dt);
+    return false;
+  }
+  const [gap]=palmSweep(q,dt);
+  if(gap>.38){C.track=false;return false}
+  if(C.clean && !C.jump && lane?.ok && laneGrip(q,lane,dt)){
+    ps.cut=null;
+    tipPass(q,ps,true);
+    return true;
+  }
+  if(tipLob(C,q.A,ball.pos)){
+    ps.cut=null;
+    tipPass(q,ps,false);
+    return true;
+  }
   return false;
 }

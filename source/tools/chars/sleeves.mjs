@@ -38,4 +38,12 @@ for (const file of fs.readdirSync(assets).filter(n => /^[pqck]\d\.bin$/.test(n))
     return Math.round(1000 * sum / w);
   });
 }
-fs.writeFileSync(out ? path.resolve(out) : new URL('../../src/sleeves.json', import.meta.url), JSON.stringify(curves) + '\n');
+// Only update the legacy roster in the game's combined table.
+// An explicit output is still a standalone extract.
+const target = out ? path.resolve(out) : new URL('../../src/sleeves.json', import.meta.url);
+if(!out && fs.existsSync(target)){
+  const existing=JSON.parse(fs.readFileSync(target,'utf8'));
+  for(const [id,value] of Object.entries(existing))
+    if(!/^[pqck]\d$/.test(id)) curves[id]=value;
+}
+fs.writeFileSync(target, JSON.stringify(curves) + (out ? '\n' : ''));

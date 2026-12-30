@@ -6,9 +6,9 @@ import {Script} from 'node:vm';
 import {PerspectiveCamera,Vector3} from 'three';
 import {BASKET_X,BOARD_BOTTOM,BOARD_H,BOARD_X,G,HX,RIM_H} from '../src/const.js';
 import {SHOT_STEP,hoopImpact,newFlight,planShot,through} from '../src/shot-flight.js';
-const source=readFileSync(new URL('../src/parts/16_render.js',import.meta.url),'utf8');
+import {cam,cameraScope} from './fixtures/broadcast.mjs';
 const flow=readFileSync(new URL('../src/parts/08_flow.js',import.meta.url),'utf8');
-const script=new Script(source.slice(0,source.indexOf('const camLook = V3'))+
+const script=new Script(cam+
   flow.slice(flow.indexOf('function showGoal('),flow.indexOf('function creditBasket('))+
   ';({CAM,updateCamera,showGoal})');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -23,6 +23,7 @@ function run(hz,width,side,{kind='jump',x,z,fade=false,skip=false,pace=0},late=f
   if(late)Object.assign(S,{quarter:4,clock:4,score:[70,72]});
   const ball={state:'held',holder:p,pos:p.pos.clone().setY(1.2),vel:V3()};
   const {CAM,updateCamera,showGoal}=script.runInNewContext({
+    ...cameraScope,
     camera,V3,innerWidth:width,innerHeight:390,basketX:t=>S.attack[t]*BASKET_X,camLook:V3(),
     S,ball,teams:[[p],[]],players:[p],CIN:{},CU:{q:[]},cineCam:()=>false,boothTime:()=>false,
     BASKET_X,HX,hyp:Math.hypot,clamp,smooth,D2R:Math.PI/180,

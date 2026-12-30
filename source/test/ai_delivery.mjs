@@ -9,8 +9,10 @@ const source=readFileSync(new URL('../src/parts/10_ai.js',import.meta.url),'utf8
   .replace(/^import .*indirectPass.*$/m,'');
 const teams=[[],[]],S={phase:'live',fc:true,clock:40,shotClock:15,gameT:4};
 const opp=p=>teams[1-p.team],basketX=t=>t?-12.725:12.725;
-const ai=runInNewContext(source+'\n;({laneClear,canFeed,shootOrShare})',{
-  clubAI:()=>({}),
+const options=readFileSync(new URL('../src/parts/05_dunk_pass.js',import.meta.url),'utf8');
+const eligibility=options.slice(options.indexOf('function passOption('),options.indexOf('function passTarget('));
+const ai=runInNewContext(eligibility+source+'\n;({laneClear,canFeed,shootOrShare})',{
+  clubAI:()=>({}),HX:14.325,HZ:7.62,inboundFeet:[0,1],
   V3:()=>null,S,teams,opp,basketX,hyp:Math.hypot,indirectPass,
   clamp:(x,l,h)=>Math.max(l,Math.min(x,h)),isUser:p=>p.user,
   nearestOpp:p=>[opp(p)[0],1.65],isThreeSpot:()=>false,distB:()=>7,
@@ -25,7 +27,7 @@ for(const team of [0,1])for(const [model] of ROSTER[team])for(const side of [-1,
   const along=(d,s=0)=>vec(.6*d-.8*s,.8*d+.6*s);
   const p={team,vel:vec(0,0),pos:vec(1,0),facing:dir*Math.PI/2,
     A:{hand:+(side<0),bl:{}},pass:1,holdT:1};
-  const to={team,pos:vec(4,4),vel:vec(0,0),open:true};
+  const to={team,pos:vec(4,4),vel:vec(0,0),open:true,onCourt:true,scale:1,A:{body:{P:new Float32Array(6)}}};
   teams[team]=[p,to];
   function guard(distance,offset=0,height=1.2){
     const v=along(distance,offset),pos={x:p.pos.x+v.x,z:p.pos.z+v.z},P=new Float32Array(42);
@@ -42,6 +44,12 @@ for(const team of [0,1])for(const [model] of ROSTER[team])for(const side of [-1,
   const close=guard(1.65);
   check('lookaway');                         // unchanged direct pass
   check('hook',close);
+  const saved=to.pos.z;
+  for(const z of [-7.8,7.8]){
+    to.pos.z=z;
+    assert.equal(ai.canFeed(p,to),false,'no direct or indirect feed over the line');
+  }
+  to.pos.z=saved;
   check('shot',guard(1.65,0,1.9));           // raised hands close the high lane
   check('shot',{...close,jy:.14});
   check('shot',guard(.74));                  // cannot gather beside the body

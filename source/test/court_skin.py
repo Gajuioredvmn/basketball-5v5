@@ -74,6 +74,10 @@ async def main():
         worst = max(rows, key=peak)
         print(f"brightest arm {side}: {worst['id']} P95 {peak(worst):.1f}/255")
         assert peak(worst) < 48, worst['id']
+        # Wet skin absorbs diffuse light. Even on light skin at
+        # least some arm pixels should still catch the overhead lamps.
+        for row in rows:
+            assert peak(row)>0, (row['id'], side, peak(row))
         values = sorted(d for row in rows for d in row['arms'][side])
         p95 = values[int(.95*len(values))]
         print(f'arm {side}, {len(values)} samples, P95 increase {p95:.1f}/255')

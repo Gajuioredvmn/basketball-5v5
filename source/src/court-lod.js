@@ -1,14 +1,16 @@
-// Two extra levels of detail for the broadcast camera, made while loading.
+// Precomputed detail levels for the broadcast and player cameras.
 //
 // A player is some 230 pixels tall on a phone. The studio model has 40,000
 // triangles and the next level 19,000, so one triangle covers about a pixel.
 // GPUs shade pixels in blocks of four: with triangles that small nearly all
 // of the work is thrown away, and the players cost four times the whole floor.
 //   court: on screen during a match. Up to 7,200 triangles per athlete.
+//   nearer match: keep the same fabric pass and draw call. Reuse the
+//   calibrated leg rings, with a denser cut around the shoulders and elbow.
 //   far:   the same player in the shadow map and in the floor reflection.
 // Made from the studio model, not from the 19,000 one: that one cut across the
 // hem and gave the shorts a torn edge.
-// Both only select vertices of the studio model. Skinning, cloth offsets, faces
+// All three only select vertices of the studio model. Skinning, cloth offsets, faces
 // and uniforms therefore need no data of their own.
 //
 // Cutting twenty players takes a second on a desktop and longer on a phone, so
@@ -30,10 +32,10 @@ const read = async get => {
 };
 const hash = (index, n) => { let h = 2166136261 ^ n; for (let i = 0; i < index.length; i++) h = Math.imul(h ^ index[i], 16777619); return h >>> 0; };
 
-// Players: [court, far]. Crew, whose half model is small already: [far].
+// Players: [court, optional upper body for closer play, far]. Crew, whose half model is small already: [far].
 export async function courtLevels(name, index, at, crew, get) {
   // Bump the player recipe when the cut changes but the studio mesh does not.
-  const h = (hash(index, at.position.count) ^ (crew ? 0 : 3)) >>> 0, made = globalThis.__court;
+  const h = (hash(index, at.position.count) ^ (crew ? 0 : 8)) >>> 0, made = globalThis.__court;
   const f = made ? null : await (file ||= read(get)), e = f?.dir[name];
   if (e && e.h === h) return e.at.map(([from, size, count]) => {
     const u = new Uint8Array(count * 4); MD.decodeIndexBuffer(u, count, 4, f.data.subarray(from, from + size)); return new Uint32Array(u.buffer);
@@ -58,12 +60,21 @@ async function cutLevels(index, at, crew) {
     A[i*8+7] = U[i*2+1] / 65535;
   }
   const weights = [.35, .35, .35, 1.5, .4, .3, .5, .5];
-  const cut = (src, tris, error) => MS.simplifyWithAttributes(src, at.position.array, 3, A, 8, weights, null,
+  const cut = (src, tris, error, locks=null) => MS.simplifyWithAttributes(src, at.position.array, 3, A, 8, weights, locks,
     Math.min(src.length, tris * 3), error, ['ErrorAbsolute'])[0];
   if (crew) return [cut(new Uint32Array(index), CREW, .1)];
-  const court = cut(new Uint32Array(index), COURT, .03);
+  // Keep the short arc at the folded binding under each arm. Permit
+  // regular simplification up the two sides and in the floor reflection.
+  const keep=new Uint8Array(n),P=at.position.array;
+  for(let i=0;i<n;i++){
+    if(C[4*i]!==192 || C[4*i+2]!==176 || C[4*i+1]<160)continue;
+    const y=P[3*i+1];
+    if(Math.abs(P[3*i])>.098*y && Math.abs(P[3*i+2]+.0245*y)<.027*y)keep[i]=1;
+  }
+  const court = cut(new Uint32Array(index), COURT, .03, keep);
   const far = cut(court, FAR, .1);
-  return [refineLimbs(index, court, at, A, weights), far];
+  const [base,upper] = refineLimbs(index, court, at, A, weights);
+  return upper ? [base,upper,far] : [base,far];
 }
 
 // Long, narrow faces on a bent elbow or calf make the silhouette hinge
@@ -97,7 +108,7 @@ function refineLimbs(index, court, at, attributes, weights) {
     let i = start, remaining = next.size;
     do {
       i = next.get(i);
-      if (i === undefined || --remaining < 0) return court;
+      if (i === undefined || --remaining < 0) return [court];
     } while (!locks[i]);
     collapse.set(start, i);
   }
@@ -123,14 +134,14 @@ function refineLimbs(index, court, at, attributes, weights) {
     blend[i] = forearm;
     const extensor = (1-Math.abs(2*forearm-1))*Math.max(0,-attributes[8*i+2]);
     // Spend less of the normal budget on the chest under the shirt.
-    const weight = .4 + .8*(C[4*i+3]/255) + 1.9*mix + .95*extensor;
+    const weight = .4 + .8*(C[4*i+3]/255) + 2.35*mix + 1.14*extensor;
     for (let j = 0; j < 3; j++) attributes[8*i+j] *= weight;
   }
   const shells = [[], [], []], budget = [262, 108, 30];
   for (let i = 0; i < index.length; i += 3) {
     const k = part(index[i]);
     // A future model could stitch across these regions. Never split a seam.
-    if (k !== part(index[i+1]) || k !== part(index[i+2])) return court;
+    if (k !== part(index[i+1]) || k !== part(index[i+2])) return [court];
     if (k < 0) continue;
     const a = collapse.get(index[i]) ?? index[i];
     const b = collapse.get(index[i+1]) ?? index[i+1];
@@ -167,12 +178,21 @@ function refineLimbs(index, court, at, attributes, weights) {
     const [cut] = MS.simplifyWithAttributes(new Uint32Array(shells[k]), at.position.array, 3,
       attributes, 8, w, k === 0 ? locks : null, Math.min(shells[k].length, 3 * budget[k]), .05,
       ['ErrorAbsolute', 'Sparse', 'RegularizeLight']);
-    if (cursor + cut.length > out.length) return court;
+    if (cursor + cut.length > out.length) return [court];
     if (k === 0) roundArms(cut, shells[k], at, blend);
     out.set(cut, cursor);
     cursor += cut.length;
   }
-  return out.slice(0, cursor);
+  const base = out.slice(0,cursor);
+  if (!regular) return [base];
+  // Spend extra samples on the rounded head of the humerus and on
+  // the fast-changing normals over the elbow. The neck retains the
+  // exact same boundary at both broadcast distances.
+  const [upper] = MS.simplifyWithAttributes(new Uint32Array(shells[0]), P, 3,
+    attributes, 8, [.29,.29,.29,...weights.slice(3)], locks,
+    Math.min(shells[0].length, 3300*3), .05, ['ErrorAbsolute','Sparse','RegularizeLight']);
+  roundArms(upper,shells[0],at,blend);
+  return [base,upper];
 }
 
 // The studio shins and socks are open tubes of samples. A generic collapse
@@ -181,7 +201,8 @@ function refineLimbs(index, court, at, attributes, weights) {
 // Follow connectivity from the lower border, so vertex IDs and triangle
 // order are immaterial. Use only original points and their skin weights.
 function legStrips(shell, P, n, sock, sides) {
-  const width = sock ? 32 : 24, height = sock ? 18 : 8;
+  const width = sock ? 32 : 24;
+  const height = sock ? 18 : shell.length === 2*24*14*6 ? 15 : 8;
   const adj = new Map(), edges = new Set();
   for (let t = 0; t < shell.length; t++) {
     const i = shell[t], j = shell[t%3 === 2 ? t-2 : t+1];
@@ -215,20 +236,28 @@ function legStrips(shell, P, n, sock, sides) {
     // Some short socks have a deep fold in the outer calf. Stay above
     // the fold and split each quad across its shorter diagonal.
     let last;
-    for (const r of sock ? [0,3,9,12,16,17] : [0,1,2,3,4,5,6,7]) {
+    const rowsToKeep = sock ? (sides>16 ? [0,2,3,5,7,9,10,11,12,14,15,16,17] : [0,3,9,12,16,17]) :
+      height === 15 ? [0,2,4,6,8,10,12,14] : [0,1,2,3,4,5,6,7];
+    // A column of long quads reads as a flat facet up the calf.
+    // Interleave the two halves of the 24-sample knee rings and join
+    // angular neighbours. Keep the sock's folded rim in phase.
+    const stagger = !sock && height===15 && sides*2===width;
+    let offset=0;
+    for (const r of rowsToKeep) {
       const ring = Array.from({length:sides}, (_,j) => {
-        const q = Math.round(j*width/sides);
+        const q = Math.round(j*width/sides)+offset;
         let k = r;
-        if (r === 12) while (k < 14 && P[rows[k][q]*3+1] < P[rows[9][q]*3+1]+.027) k++;
+        if (sock && sides<=16 && r === 12) while (k < 14 && P[rows[k][q]*3+1] < P[rows[9][q]*3+1]+.027) k++;
         return rows[k][q];
       });
       if (last) for (let i = 0; i < sides; i++) {
         const j = (i+1)%sides;
-        if (distance(last[i],ring[j]) <= distance(last[j],ring[i]))
+        if (stagger ? offset===0 : distance(last[i],ring[j]) <= distance(last[j],ring[i]))
           out.push(last[i],last[j],ring[j], last[i],ring[j],ring[i]);
         else out.push(last[i],last[j],ring[i], last[j],ring[j],ring[i]);
       }
       last = ring;
+      if (stagger) offset=1-offset;
     }
   }
   return out;
@@ -277,8 +306,9 @@ function roundArms(cut, source, at, forearm) {
       const dx = (nx-N[4*a])/127, dy = (ny-N[4*a+1])/127, dz = (nz-N[4*a+2])/127;
       const chord = 16*(x*dx+y*dy+z*dz), angle = dx*dx+dy*dy+dz*dz;
       const length2 = 100*(x*x+y*y+z*z), bend = forearm[i]-forearm[a];
-      sum += chord*chord + .1*(angle*angle + length2*length2) + 3*bend*bend*length2;
-      if (length2 > 1) sum += 20*length2;
+      sum += chord*chord + .1*(angle*angle + length2*length2) + 5*bend*bend*length2;
+      if (length2 > .976) sum += 20*length2;
+      if (angle > 1.93) sum += 20*angle;
     }
     return sum;
   };
@@ -299,4 +329,31 @@ function roundArms(cut, source, at, forearm) {
       used.add(best);
     }
   }
+}
+
+// Reuse the match kit down to the vertex IDs. No high-res cloth or
+// hidden stitches become visible while a player approaches the lens.
+// Only the new upper-body indices need to be stored in court.bin.
+export function closerCourt(match,upper,source,at) {
+  const kit=at.aCl.array,J=at.skinIndex.array;
+  const sock=i=>kit[4*i]===124 && (J[4*i]===15 || J[4*i]===19);
+  const kept=[],loft=[],sockMesh=[];
+  for(let j=0;j<match.length;j+=3){
+    if(kit[4*match[j]]!==64 && !sock(match[j]))kept.push(match[j],match[j+1],match[j+2]);
+  }
+  for(let j=0;j<source.length;j+=3){
+    const k=4*source[j];
+    if(sock(source[j]))sockMesh.push(source[j],source[j+1],source[j+2]);
+    if(kit[k]===64 && J[k]>=14 && J[k]<=19)loft.push(source[j],source[j+1],source[j+2]);
+  }
+  // Packed-surface checks use raw attribute arrays. Resolve the same
+  // vertex count there as on the live BufferAttribute.
+  const n=at.position.array.length/3;
+  const socks=legStrips(sockMesh,at.position.array,n,true,24)||sockMesh;
+  const idx=new Uint32Array(kept.length+loft.length+upper.length+socks.length);
+  idx.set(kept);
+  idx.set(loft,kept.length);
+  idx.set(upper,kept.length+loft.length);
+  idx.set(socks,kept.length+loft.length+upper.length);
+  return idx;
 }

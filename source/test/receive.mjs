@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {BALL_R,G} from '../src/const.js';
-import {receiveHands,receivePoint,meetPass} from '../src/receive.js';
+import {receiveHands,receivePoint,meetPass,resolvePass,deflectPass,outletFacing,tipLob} from '../src/receive.js';
 import {bounceFlight} from '../src/passing.js';
 import {damp,lerp} from '../src/skel.js';
 import {ROSTER} from '../src/roster.js';
@@ -284,6 +284,18 @@ for(const kind of ['passC','lead'])for(const hz of rates)for(const sign of [-1,1
   assert.equal(pair[0].n[1],pair[1].n[1]);
 }
 
+// A fast shovel from behind the shoulder. At the last reach before
+// contact the tilted palm cannot sit below the bottom of the ball.
+for(const hz of rates)for(const side of [-1,1])for(const kind of ['shovel','behind']){
+  const A={body:{P:[0,1.617,0]},k:1};
+  const ball={pos:{x:-.316*side,y:1.189,z:.128},vel:{x:5.32*side,y:-.536,z:-5.69}};
+  const pass={kind,T:.42,t:.343};
+  const s=.24*side,c=-Math.sqrt(1-s*s);
+  const hands=receiveHands(A,0,s,c,ball,pass,1/hz);
+  const near=hands[side>0?0:1],drop=A.receivePair.aim.y-near.y;
+  assert.ok(near.n[1]>.55 && drop>0 && drop<=BALL_R,[hz,side,kind,drop]);
+}
+
 // A receiver half-way through a turn can overrun a low bounce. If both
 // arms are already trying to close on the ball, meet it on the rising
 // path before it reaches the torso. Keep a clear target out in front.
@@ -363,4 +375,231 @@ for(const hz of rates)for(const kind of ['behind','shovel'])for(const side of [-
   assert.equal(meetPass(pass,actor,ball,dt),false);
   assert.deepEqual(ball,{x:0,y:1,z:0});
   assert.equal(pass.palmPath[3*h],-side*.195);
+}
+
+// The closest approach on a cutting pass can be a few millimetres
+// outside the catch radius. Moving the palm is allowed only on an
+// imminent near miss. A free ball must keep its full flight.
+for(const hz of rates)for(const kind of ['passC','lead'])for(const h of [0,1]){
+  for(const mode of ['close','blocked','wide','early','away','airborne','late']){
+    const dt=1/hz,pass={kind,T:1,t:mode==='early'?.6:.94};
+    const ball={x:(h?-1:1)*(mode==='wide'?.205:.173),y:1,z:mode==='away'?.01:mode==='late'?.08:.06};
+    let off=0,offers=0,brushes=0;
+    const a={
+      an:{air:mode==='airborne'},body:{c:{build:{parts:true}}},
+      palm(side,p){p[0]=side===h?off:0;p[1]=1;p[2]=side===h?0:.6},
+      seatPass(p,t,phase,side){
+        assert.equal(p,ball);assert.equal(t,dt);
+        if(phase==='brush'){
+          assert.equal(side,h^1);brushes++;return false;
+        }
+        assert.equal(phase,'offer');assert.equal(side,h);offers++;
+        if(mode==='blocked')return false;
+        off=h?-.01:.01;
+        return Math.hypot(ball.x-off,ball.z)<.17;
+      }
+    };
+    assert.equal(meetPass(pass,a,ball,dt),false);
+    pass.t+=dt;
+    ball.z=mode==='late'?.05:.02;
+    const before={...ball};
+    assert.equal(meetPass(pass,a,ball,dt),mode==='close',mode);
+    assert.equal(offers,Number(mode==='close'||mode==='blocked'),mode);
+    assert.equal(brushes,Number(mode==='close'));
+    assert.deepEqual(ball,before);
+  }
+}
+
+// Returning the ball to the jumper. The initial sphere may register
+// a catch before braking the hand takes it outside the legal radius.
+// A late brush must preserve the live pass and the next sweep origin.
+for(const kind of ['shovel','behind'])for(const h of [0,1])for(const clearance of [-.055,0]){
+  const dt=1/120,pass={kind,T:.6,t:.51},ball={x:0,y:1.24,z:0};
+  let r=.231,depth=.003,blocked=true;
+  const a={
+    an:{},body:{c:{build:{parts:true}}},
+    palm(j,p){p[0]=j===h?r:.48;p[1]=1.24;p[2]=0},
+    seatPass(b,t,stage){
+      if(stage==='brush'){r=.218;depth=-.006}
+    },
+    brakeTrap(b){
+      if(blocked){b.x=.014;r=.198;depth=clearance;this.pendingGive=true}
+    },
+    handContact(j){return j===h?BALL_R+depth:.33}
+  };
+  assert.equal(meetPass(pass,a,ball,dt),false);
+  pass.t+=dt;r=.165;
+  assert.equal(meetPass(pass,a,ball,dt),false);
+  assert.deepEqual(ball,{x:0,y:1.24,z:0});
+  assert.equal(a.pendingGive,false);
+  assert.equal(pass.palmPath[h*3],Math.fround(-.218));
+  pass.t+=dt;r=.159;depth=-.003;blocked=false;
+  assert.equal(meetPass(pass,a,ball,dt),true);
+}
+
+// A straight pass can touch a long finger one sample before reaching
+// the palm. Only the overlapped arm may yield. The pass stays live.
+for(const kind of ['passC','lead','passO'])for(const h of [0,1])for(const gap of [-.042,.012]){
+  const dt=1/144,pass={kind,T:.36,t:.28},ball={x:0,y:1.3,z:.12};
+  let brushes=0;
+  const actor={
+    an:{},body:{c:{build:{parts:true}}},
+    palm(j,p){p[0]=j===h?.235:.34;p[1]=1.3;p[2]=0},
+    handContact(j,p,o,b){
+      assert.equal(b,ball);assert.equal(j,h);
+      return .12+gap;
+    },
+    seatPass(b,t,phase,j){
+      assert.equal(b,ball);assert.equal(t,dt);
+      assert.equal(phase,'brush');assert.equal(j,h);brushes++;
+    }
+  };
+  assert.equal(meetPass(pass,actor,ball,dt),false);
+  pass.t+=dt;ball.z=.063;
+  assert.equal(meetPass(pass,actor,ball,dt),false);
+  assert.equal(brushes,+(gap<0));
+  assert.deepEqual(ball,{x:0,y:1.3,z:.063});
+}
+
+// The solved elbows can still be 45 cm apart on a low pass. Let the
+// arms narrow around the flight without moving the ball or bypassing
+// the usual 17 cm palm test. Mirror the same posture across both wings.
+for(const hz of rates)for(const side of [-1,1])for(const mode of ['close','off','air','late','turn']){
+  const dt=1/hz,pass={bounce:true,bounced:true,T:.6,t:.581};
+  const ball={x:0,y:.9,z:0},P=new Float32Array(42),hands=[[0,.91,.232*side],[0,.93,-.22*side]];
+  const pair={aim:{x:.05*side,y:.91,z:0},axisX:0,axisZ:side,take:.054,
+    frontal:mode==='turn'?.25:.98,probe:[]};
+  if(mode==='late')pass.t=.42;
+  if(mode==='off')pair.aim.z=.35*side;
+  let changed=0;
+  for(let h=0;h<2;h++){
+    const i=3*(h?B.RArm:B.LArm);
+    P[i]=.44*side;P[i+2]=(h?-.2:.2)*side;
+  }
+  const a={body:{P,c:{},skin(){changed++}},receivePair:pair,an:{air:mode==='air'},
+    palm(h,p){for(let k=0;k<3;k++)p[k]=hands[h][k]},
+    turnArm(h,x,angle,z){
+      const v=hands[h],i=3*(h?B.RArm:B.LArm),dx=v[0]-P[i],dz=v[2]-P[i+2];
+      assert.equal(x,0);assert.equal(z,0);assert(Math.abs(angle)<=.22);
+      v[0]=P[i]+dx*Math.cos(angle)+dz*Math.sin(angle);
+      v[2]=P[i+2]+dz*Math.cos(angle)-dx*Math.sin(angle);
+    }};
+  const before={...ball};
+  assert.equal(meetPass(pass,a,ball,dt),mode==='close',[mode,side,hz]);
+  assert.equal(changed,Number(mode==='close'));
+  assert.deepEqual(ball,before);
+  assert.equal(hands.every(v=>Math.hypot(v[0],v[1]-.9,v[2])<=.17),mode==='close');
+}
+
+// Miss both hands. A real shirt contact rebounds in the moving
+// player's frame, while a near miss or a separating ball gets no kick.
+for(const hz of rates)for(const side of [-1,1])for(const mode of ['graze','hit','leaving']){
+  const seg={b:0,u:[0,1,0],L:.25,t0:0,t1:1,rr:.45,mx:.16,
+    e1:[1,0,0],e2:[0,0,1],r:new Float32Array(84).fill(.16)};
+  const to={A:{S:{segs:[seg]},body:{P:[0,1,0],D:[0,0,0,1]}},pos:{x:0,z:0},vel:{x:side,z:0}};
+  const ball={pos:{x:side*(mode==='graze'?.29:.28-2/hz),y:1.1,z:0},
+    vel:{x:side*(mode==='leaving'?4:-7),y:.6,z:1}};
+  const pass={to},v={...ball.vel};
+  const stop=deflectPass(pass,ball);
+  if(mode==='hit'){
+    assert(stop && stop.vx===v.x && stop.vz===v.z);
+    const speed=side*(ball.vel.x-to.vel.x);
+    assert(speed>0 && speed<2);
+    assert(ball.vel.z>0 && ball.vel.z<1);
+  }else{
+    assert(!stop);
+    assert.deepEqual(ball.vel,v);
+  }
+  assert(Math.abs(ball.pos.x*side-(mode==='graze'?.29:.28))<.00001);
+}
+
+// A substep may already have computed the residual shirt bounce.
+// The first hand on the incoming segment wins. A hand only on the
+// reflected segment must wait for the next sweep.
+for(const hz of rates)for(const side of [-1,1])for(const caught of [true,false]){
+  const brushes=[];
+  const actor={palm(h,v){v[0]=side*.42;v[1]=1.1;v[2]=h||!caught?.6:0},an:{},
+    yieldToBall(h,p,dt){brushes.push([h,p.x,dt])}};
+  const pass={kind:'outlet',to:{A:actor},T:1,t:1-1/hz};
+  const ball={pos:{x:side*.79,y:1.1,z:0,copy(q){this.x=q.x;this.y=q.y;this.z=q.z}},
+    vel:{x:side,y:0,z:1,set(x,y,z){Object.assign(this,{x,y,z})}}};
+  assert(!resolvePass(pass,ball,1/hz));
+  pass.t+=1/hz;
+  ball.pos.x=side*.32;
+  const stop={x:side*.28,y:1.1,z:0,vx:-11*side,vy:-2,vz:.35};
+  assert.equal(resolvePass(pass,ball,1/hz,stop),caught);
+  assert.equal(!!pass.deflected,!caught);
+  assert.deepEqual(brushes,caught?[]:[[0,side*.32,.25/hz],[1,side*.32,.25/hz]]);
+  if(caught){
+    assert(ball.pos.x*side>.5 && Math.abs(ball.pos.x*side-.42)<.17);
+    assert.equal(ball.vel.x,-11*side);
+  }else{
+    assert.equal(ball.pos.x,.32*side);
+    assert.equal(ball.vel.x,side);
+  }
+}
+
+// A running outlet at 144 Hz entered the palm radius one frame
+// before the pads reached it. Keep the live pass moving until the
+// same palm and its fingertips are both close enough.
+for(const hz of rates)for(const side of [-1,1]){
+  const dt=1/hz,pass={kind:'outlet',T:1,t:1-2*dt};
+  const actor={body:{c:{build:{parts:true}}},an:{},pendingGive:false,
+    palm(h,v){v[0]=0;v[1]=1.3;v[2]=h?.32:0},
+    handContact(h,v,n,b){return Math.hypot(b.x-side*.014,b.z-(h?.32:0))},
+    seatPass(){this.pendingGive=true}
+  };
+  const ball={x:side*.244,y:1.3,z:0};
+  assert(!meetPass(pass,actor,ball,dt));
+  pass.t+=dt;ball.x=side*.167;
+  assert(!meetPass(pass,actor,ball,dt));
+  assert.equal(actor.pendingGive,false);
+  assert.equal(ball.x,side*.167);
+  pass.t+=dt;ball.x=side*.133;
+  assert(meetPass(pass,actor,ball,dt));
+  assert(Math.abs(ball.x*side-.135)<.00001);
+}
+
+// The lane can cross straight behind a runner between frames. Do not
+// swing through the other shoulder or turn an already open player away.
+for(const side of [-1,1]){
+  const ps={T:.76,t:.02},v={x:0,z:-17};
+  const early=outletFacing(ps,v,side*(Math.PI-.01));
+  assert(early*side>.6 && early*side<.9);
+  assert.equal(outletFacing(ps,v,-side*(Math.PI-.02)),early);
+  ps.t=.66;
+  assert(outletFacing(ps,v,side*1.5)*side<.25);
+  assert.equal(outletFacing(ps,v,0),0);
+}
+
+// A lob can miss the palm sphere while touching the end of the
+// index finger. At 30 Hz it can clear that fingertip in one tick.
+for(const side of [-1,1])for(const h of [0,1])for(const hz of rates){
+  const tip=[0,.05,.1],far=[1,1,1];
+  const actor={
+    padPositions(i){ return i===h ? tip : far; },
+    handContact(i,n,_,b){
+      const v=this.padPositions(i);
+      n[0]=b.x-v[0];n[1]=b.y-v[1];n[2]=b.z-v[2];
+      return Math.hypot(...n);
+    }
+  };
+  const c={},pos={x:side*.19,y:.05,z:.1};
+  assert.equal(tipLob(c,actor,pos),false);
+  pos.x-=side*10/hz;
+  tip[0]+=side*.8/hz;
+  for(let i=0;i<hz;i++){
+    if(tipLob(c,actor,pos))break;
+    pos.x-=side*10/hz;
+    tip[0]+=side*.8/hz;
+  }
+  assert.ok(Math.abs(side*(pos.x-tip[0])-BALL_R)<.001);
+  assert.equal(pos.z,.1);
+  // A near miss is still a live pass. No possession or correction
+  // for a fingertip just outside the leather.
+  const miss={},wide={x:-side*.2,y:.05,z:.1+BALL_R+.004};
+  assert.equal(tipLob(miss,actor,wide),false);
+  wide.x=side*.2;
+  assert.equal(tipLob(miss,actor,wide),false);
+  assert.deepEqual(wide,{x:side*.2,y:.05,z:.1+BALL_R+.004});
 }

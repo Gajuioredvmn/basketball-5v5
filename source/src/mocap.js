@@ -47,7 +47,30 @@ export class MoDB {
     const kc = this.K[t < .5 ? i : j]; o.c0 = mir ? kc >> 1 & 1 : kc & 1; o.c1 = mir ? kc & 1 : kc >> 1 & 1; return o;
   }
   // 動作片段裡的球：根座標位置與左右手持球比重
-  ball(f, mir, o) { const c = this.clips[this.cid[f | 0]]; if (c.b == null) { o.wl = o.wr = 0; return o; } const i = clamp(Math.floor(f) - c.s, 0, c.l - 1), j = Math.min(i + 1, c.l - 1), wi = this.WB[c.b + i], wj = this.WB[c.b + j], t0 = clamp(f - c.s - i), t = wi && !wj ? 0 : wj && !wi ? 1 : t0, a = (c.b + i) * 3, b = (c.b + j) * 3, B_ = this.BL, sg = mir ? -1 : 1; o.x = (B_[a] * (1-t) + B_[b] * t) / 4000 * sg; o.y = (B_[a+1] * (1-t) + B_[b+1] * t) / 4000; o.z = (B_[a+2] * (1-t) + B_[b+2] * t) / 4000; const w = t0 < .5 ? wi : wj, l = (w & 15) / 15, r = (w >> 4) / 15; o.wl = mir ? r : l; o.wr = mir ? l : r; return o; }
+  ball(f, mir, o, blend=false) {
+    const c = this.clips[this.cid[f | 0]];
+    if (c.b == null) { o.wl = o.wr = 0; return o; }
+    const i=clamp(Math.floor(f)-c.s,0,c.l-1), j=Math.min(i+1,c.l-1);
+    const wi=this.WB[c.b+i],wj=this.WB[c.b+j],t0=clamp(f-c.s-i);
+    const t=wi&&!wj?0:wj&&!wi?1:t0;
+    const a=(c.b+i)*3,b=(c.b+j)*3,B_=this.BL;
+    o.x = (B_[a] * (1-t) + B_[b] * t) / 4000 * (mir ? -1 : 1);
+    o.y = (B_[a+1] * (1-t) + B_[b+1] * t) / 4000;
+    o.z = (B_[a+2] * (1-t) + B_[b+2] * t) / 4000;
+    // Free throws roll from two palms to one. Interpolate the packed
+    // weights independently. Preserve all discrete bounce and release
+    // events and never blend across a free ball.
+    let l,r;
+    if(blend && wi && wj){
+      l=((wi&15)*(1-t0)+(wj&15)*t0)/15;
+      r=((wi>>4)*(1-t0)+(wj>>4)*t0)/15;
+    }else{
+      const w=t0<.5 ? wi : wj;
+      l=(w&15)/15;r=(w>>4)/15;
+    }
+    o.wl=mir?r:l;o.wr=mir?l:r;
+    return o;
+  }
   // 任一格的手心位置（根座標）；h：0 左 1 右
   palmAt(i, mir, h, o) { const { X, C, W } = this, w = i * 21 + ((h ^ (mir ? 1 : 0)) ? 18 : 15), dx = W[w] - X[i*C+69] / 2000, dz = W[w+2] - X[i*C+70] / 2000, a = X[i*C+71] / 10000, c = Math.cos(a), s = Math.sin(a); o[0] = (c * dx - s * dz) * (mir ? -1 : 1); o[1] = W[w+1]; o[2] = s * dx + c * dz; return o; }
   footAt(i, mir, h, o) { const { X, C, W } = this, sw = h ^ (mir ? 1 : 0), wa = i * 21 + (sw ? 6 : 3), wt = i * 21 + (sw ? 12 : 9), dx = (W[wa] + W[wt]) / 2 - X[i*C+69] / 2000, dz = (W[wa+2] + W[wt+2]) / 2 - X[i*C+70] / 2000, a = X[i*C+71] / 10000, c = Math.cos(a), s = Math.sin(a); o[0] = (c * dx - s * dz) * (mir ? -1 : 1); o[1] = 0; o[2] = s * dx + c * dz; return o; }   // 腳掌中心（腳踝與腳尖中間），相對該格的根

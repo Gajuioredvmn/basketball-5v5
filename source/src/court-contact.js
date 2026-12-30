@@ -15,7 +15,7 @@ const head=[[4,5,.148]];
 const limbs=[
   // A ducking cutter can put his chin in another player's shoulder
   // opening while both torsos still clear. Cover the neck and jaw.
-  [4,5,.132],
+  [4,5,.132],[5,5,.143],
   [7,8,.09],[11,12,.09],[8,9,.066],[12,13,.066],
   [9,29,.069],[13,39,.069],[28,29,.064],[38,39,.064],[30,31,.060],[40,41,.060],[9,25,.034],[13,35,.034],
   [9,27,.063],[13,37,.063],[9,33,.047],[13,43,.047],
@@ -31,6 +31,15 @@ function check(a,b,parts,out,sign,kit){
   const A=a.body.P,B=b.body.P;
   for(let i=0;i<parts.length;i++){
     const s=parts[i],x=s[0]*3,y=s[1]*3;
+    let ox=0,oy=0,oz=0;
+    if(s[0]===5){
+      // A low cutter can put the crown into a jersey while the neck
+      // clears it. Follow the head's up axis, not the vertical axis.
+      const M=a.body.sk?.data;
+      if(!out.drape || !M || A[16]-A[1]>.60*a.k)continue;
+      const height=.137*a.k;
+      ox=M[84]*height;oy=M[85]*height;oz=M[86]*height;
+    }
     const ux=A[y]-A[x],uy=A[y+1]-A[x+1],uz=A[y+2]-A[x+2];
     const U=ux*ux+uy*uy+uz*uz;
     // A swinging cuff can reach a fingertip even when the wrist clears
@@ -48,11 +57,11 @@ function check(a,b,parts,out,sign,kit){
       const depth=s[0]===4 && out.greeting && t[0]===2 ? frontKit[2][2] : t[2];
       const r=radius+b.k*depth+(t[0]<14 ? pad : cuff);
       // Midpoint bounds reject separated axes before the closest-pair solve.
-      const dx=A[x]-B[z],vx=B[w]-B[z];
+      const dx=A[x]+ox-B[z],vx=B[w]-B[z];
       if(Math.abs(dx+mx-.5*vx)>r+ex+.5*Math.abs(vx))continue;
-      const dz=A[x+2]-B[z+2],vz=B[w+2]-B[z+2];
+      const dz=A[x+2]+oz-B[z+2],vz=B[w+2]-B[z+2];
       if(Math.abs(dz+mz-.5*vz)>r+ez+.5*Math.abs(vz))continue;
-      const dy=A[x+1]-B[z+1],vy=B[w+1]-B[z+1];
+      const dy=A[x+1]+oy-B[z+1],vy=B[w+1]-B[z+1];
       if(Math.abs(dy+my-.5*vy)>r+ey+.5*Math.abs(vy))continue;
       const V=vx*vx+vy*vy+vz*vz,C=ux*vx+uy*vy+uz*vz;
       const L=ux*dx+uy*dy+uz*dz,H=vx*dx+vy*dy+vz*dz,D=U*V-C*C;
@@ -70,6 +79,7 @@ function check(a,b,parts,out,sign,kit){
       const u=gx+out.nx*blend,v=gz+out.nz*blend,k=1/len2(u,v);
       out.x=u*k;out.z=v*k;out.pen=pen;
       out.handShirt=hand && t[0]<14 && !!out.palm;
+      out.caught=hand && t[0]>=14 ? sign*(s[0]===13||s[0]>=34?2:1) : 0;
     }
   }
 }
@@ -81,7 +91,7 @@ export function kitGap(a,b,out,nx,nz,crowd=false,front=false,moving=false){
   // the knit thickness and one interval of sway at the exposed palm.
   // Cuffs already have their own allowance below, never add both.
   out.palm=moving?(crowd?.019:.014)*Math.max(a.k,b.k):0;
-  out.nx=nx;out.nz=nz;out.pen=0;out.handShirt=false;
+  out.nx=nx;out.nz=nz;out.pen=0;out.handShirt=false;out.caught=0;
   // Cloth keeps moving during ordinary strides, too. Each thigh needs
   // room for the hanging side panel even outside a named action.
   const gathering=a.an.act?.gw && b.an.act?.gw;
@@ -104,6 +114,30 @@ export function uniformStep(contact,pass,cluster,dt){
   const extra=!cluster && contact.handShirt && (pass===1 || pass===2)
     ? Math.min(.011,.72*dt)*smooth(.055,.087,contact.pen) : 0;
   return Math.min(contact.pen+.001,dt*speed+extra);
+}
+
+// When a cuff sweeps into the extended fingers in a cluster, the
+// body separation budget is shared with other defenders. Withdraw the
+// unloaded arm once about the shoulder, leaving the pivot and grip alone.
+export function withdrawArm(actor,hit,dt){
+  const h=Math.abs(hit.caught)-1;
+  if(actor.rim || actor.last[h][6]>.25 || actor.an.act || actor.an.ov)return;
+  const P=actor.body.P,s=h?33:21,ball=actor.bl;
+  if(ball.on && (ball.h===h || ball.to===h)){
+    // A downward bounce is free flight even though the same player
+    // will receive it. Fold the arm only after the leather has cleared
+    // the fingertips, and leave the path back up to the receiver alone.
+    if(!ball.fly || ball.m!=='drib' || ball.up ||
+        len3(P[s+6]-ball.x,P[s+7]-ball.y,P[s+8]-ball.z)<.338)return;
+  }
+  const x=P[s+6]-P[s],y=P[s+7]-P[s+1],z=P[s+8]-P[s+2];
+  const ax=y*hit.z,ay=z*hit.x-x*hit.z,az=-y*hit.x;
+  const radius=len3(ax,ay,az);
+  if(radius<.18)return;
+  const step=Math.min(.128,6.8*dt,(hit.pen-.054)/radius);
+  const u=step*Math.sign(hit.caught)/radius;
+  actor.turnArm(h,ax*u,ay*u,az*u);
+  actor.body.skin();
 }
 
 // Deflect a free forearm before impact. Both actors read the same pre-step
