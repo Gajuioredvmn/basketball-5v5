@@ -97,10 +97,14 @@ function update(dt) {
   clearInp();
 }
 // 動態解析度：手機跑不動時逐步降低解析度維持流暢（省電模式鎖 30 fps 時降了沒用，就還原不再動）
-const DYN = { t: 0, n: 0, wait: 3, prev: 0, bad: 0, off: MANUAL || params.has('pr') };
+const DYN = { t: 0, n: 0, wait: IOS ? 1 : 3, prev: 0, bad: 0, cpu: 0, ease: { rest: 0 }, off: MANUAL || params.has('pr') };
+// 省力程度（display.js 的 nextLevel）：0 全部照算、1 三十張時一張只走一步、布料少算一點、2 再關掉地板倒影、陰影用小一號。iPhone 從 1 開始，順了才往上加
+const EASE = { lv: params.has('ease') ? +params.get('ease') : IOS ? 1 : 0, fixed: params.has('ease') };
+function setEase(lv) { EASE.lv = lv; stage.ease(lv > 1); }
 function dynRes(raw) {
-  if (DYN.off || S.phase === 'title' || S.paused || document.hidden || raw > 0.3) { DYN.t = DYN.n = 0; return; }
-  DYN.t += raw; DYN.n++; if (DYN.t < 1.5) return; const fps = DYN.n / DYN.t; DYN.t = DYN.n = 0;
+  if (DYN.off || S.phase === 'title' || S.paused || document.hidden || raw > 1.5) { DYN.t = DYN.n = DYN.cpu = 0; return; }
+  DYN.t += raw; DYN.n++; if (DYN.t < 1.5) return; const fps = DYN.n / DYN.t, cpu = DYN.cpu / DYN.n; DYN.t = DYN.n = DYN.cpu = 0;
+  if (!EASE.fixed) { const lv = nextLevel(DYN.ease, EASE.lv, fps, cpu, resK <= .7); if (lv !== EASE.lv) setEase(lv); }
   const next=nextScale(DYN,SET.quality,resK,fps);
   if(next!==resK){resK=next;applyQuality()}
   // 解析度降到底還是不順：陰影和倒影也用小一號
@@ -108,7 +112,7 @@ function dynRes(raw) {
 }
 let last = performance.now(), hudT = 0;
 function advance(dt) { if (LINK.guest) return linkGuestStep(dt); LINK.sim = true; try { advanceSim(dt); } finally { LINK.sim = false; } linkHostFrame(dt); }
-function advanceSim(dt,n=Math.max(1,Math.ceil(dt/.0225))){
+function advanceSim(dt,n=Math.max(1,Math.ceil(dt/(EASE.lv ? .0345 : .0225)))){
   const step=dt/n,serve=S.ft?.b?.serve;
   for(let i=0;i<n;i++){
     // At 30 fps two physics steps contribute to a single picture.
@@ -135,14 +139,14 @@ function meter(raw, cpu) {
   }
   m.t += raw; m.n++; m.cpu += cpu; m.max = Math.max(m.max, raw * 1000); if (m.t < 2) return;
   const fps = m.n / m.t, c = renderer.domElement; if (S.phase === 'live') m.low = Math.min(m.low, fps);
-  m.el.textContent = `${fps.toFixed(0)} 張/秒　比賽中最低 ${m.low > 900 ? '—' : m.low.toFixed(0)}\n運算 ${(m.cpu / m.n).toFixed(1)} 毫秒　最慢一張 ${m.max.toFixed(0)}\n畫面 ${c.width}×${c.height}（${Math.round(resK * 100)}%）　${DYN.light ? '簡化光影' : '完整光影'}\n${m.gpu}`;
+  m.el.textContent = `${fps.toFixed(0)} 張/秒　比賽中最低 ${m.low > 900 ? '—' : m.low.toFixed(0)}\n運算 ${(m.cpu / m.n).toFixed(1)} 毫秒　最慢一張 ${m.max.toFixed(0)}\n畫面 ${c.width}×${c.height}（${Math.round(resK * 100)}%）　${DYN.light ? '簡化光影' : '完整光影'}　省力 ${EASE.lv}\n${m.gpu}`;
   m.t = m.n = m.cpu = m.max = 0;
 }
 function frame(now) {
-  requestAnimationFrame(frame); if (skipRefresh(now, last)) return; const work = FPS ? performance.now() : 0; const raw = (now - last) / 1000; let dt = Math.min(0.1, raw);   // 張數掉到 10 張以上都照真實時間走（細分成小步算），不會變成慢動作
+  requestAnimationFrame(frame); if (skipRefresh(now, last)) return; const work = performance.now(); const raw = (now - last) / 1000; let dt = Math.min(0.1, raw);   // 張數掉到 10 張以上都照真實時間走（細分成小步算），不會變成慢動作
   last = now; linkWatch(); dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (!MANUAL) dt = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
   if (!MANUAL) { if (dt > 0) for (let i = 0; i < steps; i++) safe(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
-  if (FPS) meter(raw, performance.now() - work);
+  const spent = performance.now() - work; DYN.cpu += spent; if (FPS) meter(raw, spent);
 }
 
 // ================= 啟動：先載先發十人與場館，其餘在背景載入 =================
@@ -155,7 +159,7 @@ async function boot() {
   try {
     const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(getMan), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); }), ...HAIR_FILES().map(getHair)]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of [...roster[0], ...roster[1]]) if (CH[p.model]) { attach(p); if (!p.onCourt) p.chair = -1; } for (const r of staff) if (CH[r.model]) attachStaff(r); for (let i = 0; i < 4; i++) for (const p of crew) updateCaster(p, 1 / 30); const env = stage.env; scene.environment = env;
-    warmRim(); applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth()); inkLoad(); document.body.classList.add('ready');
+    warmRim(); applyTeamColors(); resize(); titleScene(); READY = true; setEase(EASE.lv); sndLoad().then(() => booth()); inkLoad(); document.body.classList.add('ready');
     if (params.has('lob') && !AUTO) startLobBreak();
     if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
     let qi = 0; const bring = async () => { while (qi < rest.length) { const n = rest[qi++]; try { await getMan(n); for (const t of [0, 1]) for (const p of roster[t]) if (p.model === n) { attach(p); if (!p.onCourt) p.chair = -1; } for (const s of staff) if (s.model === n) attachStaff(s); if (S.colors[0] !== 0 || S.colors[1] !== 1) applyTeamColors(); } catch (e) { console.warn(e); } if (!params.has('fast')) await new Promise(r => setTimeout(r, 30)); } }; await Promise.all([bring(), bring()]); ALLIN = true; window.__loaded = true;

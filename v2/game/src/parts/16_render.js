@@ -513,7 +513,7 @@ function stepCloth(dt, ph) {
     const busy = p.A.bl.on || p.action || p.jy > 0.04 || p === ctrl, gap = b.near ? (ph === 'title' && !showcase || ph === 'intro' ? 0.045 : 0.001) : busy ? 0.030 : 0.060;
     b.clothDue = !b.cloth.active ? 99 : b.fabricTime / gap + (b.near ? 9 : 0); if (b.clothDue >= 1) Q.push(b);
   }
-  Q.sort((a, b) => b.clothDue - a.clothDue); let room = ['live', 'inbound', 'dead', 'ft'].includes(ph) && !CU.p && !CIN.p && !CLOTH.full ? 3 : CLOTH.full ? 99 : 4; const full = room;   // 額度：近拍算 3、完整不縫合算 2、比賽距離算 1
+  Q.sort((a, b) => b.clothDue - a.clothDue); let room = ['live', 'inbound', 'dead', 'ft'].includes(ph) && !CU.p && !CIN.p && !CLOTH.full ? EASE.lv && dt < 0.028 ? 3 - EASE.lv : EASE.lv ? 2 : 3 : CLOTH.full ? 99 : 4; const full = room;   // 額度：近拍算 3、完整不縫合算 2、比賽距離算 1
   for (const b of Q) {
     const cost = b.near ? 3 : b.fine ? 2 : 1; if (room < cost && room < full) continue;
     // 近拍的縫合檢查算太久（手腳壓著衣服要重算很多次）：整件衣服晚幾格再算。布料和修正一定要同一刻一起更新，只停修正的話皮膚會透出來（test/skin_poke.py）
@@ -579,3 +579,6 @@ function resize() {
   if(stage)stage.resize();
 }
 addEventListener('resize', resize);
+// 轉橫、網址列出現或收起來之後，Safari 會把整頁推開一小段，按鍵看得到卻按不到：推回原位
+const settleView = () => { const v = window.visualViewport; if (window.scrollX || window.scrollY || v && (v.offsetTop > 1 || v.offsetLeft > 1)) window.scrollTo(0, 0); };
+if (IOS) for (const [o, n] of [[window, 'resize'], [window, 'orientationchange'], [window.visualViewport, 'resize'], [window.visualViewport, 'scroll']]) o?.addEventListener(n, () => { if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) return; settleView(); setTimeout(() => { settleView(); if (viewWidth !== innerWidth || viewHeight !== innerHeight) resize(); }, 350); });

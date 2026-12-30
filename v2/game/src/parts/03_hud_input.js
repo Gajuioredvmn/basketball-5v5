@@ -199,16 +199,15 @@ function tapDo(best) {
   if (ibTap) { if (best === S.ib.thrower) return false; S.ib.tapTo = best; if (!(humans.length && isUser(best))) ctrl = best; buzz(15); return true; }
   if (ball.holder === ctrl) { if (canAct(ctrl)) { doPass(ctrl, best); buzz(15); } } else if ((!ball.holder || ball.holder.team !== mt) && !(humans.length && isUser(best))) { ctrl = best; buzz(10); } else return false; return true;
 }
-addEventListener('pointerup', e => { const t = taps.get(e.pointerId); taps.delete(e.pointerId); if (t && performance.now() - t.t < 280 && hyp(e.clientX - t.x, e.clientY - t.y) < 14) tapPlayer(e.clientX, e.clientY); });
-pad.addEventListener('pointerdown', e => {
+const tapEnd = e => { const t = taps.get(e.pointerId); taps.delete(e.pointerId); if (t && performance.now() - t.t < 280 && hyp(e.clientX - t.x, e.clientY - t.y) < 14) tapPlayer(e.clientX, e.clientY); };
+const joyStart = e => {
   if (S.phase === 'replay' || S.phase === 'intro') { skipCinematic(); return; } if (document.body.classList.contains('edit')) return;
   if (e.target === pad) taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   if (e.target !== pad || joy.id !== null || (SET.lefty ? e.clientX < innerWidth * 0.5 : e.clientX > innerWidth * 0.5)) return;
   joy.id = e.pointerId; joy.cx = e.clientX; joy.cy = e.clientY; joy.dx = joy.dy = 0; const base = $('joy'); base.style.left = (e.clientX - 60) + 'px'; base.style.top = (e.clientY - 60) + 'px'; base.classList.add('on'); $('knob').style.transform = 'translate(0px,0px)';
-});
-addEventListener('pointermove', e => { if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy; const l = hyp(dx, dy), R = 55; if (l > R) { dx *= R / l; dy *= R / l; } joy.dx = dx / R; joy.dy = dy / R; $('knob').style.transform = `translate(${dx}px,${dy}px)`; });
+};
+const joyMove = e => { if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy; const l = hyp(dx, dy), R = 55; if (l > R) { dx *= R / l; dy *= R / l; } joy.dx = dx / R; joy.dy = dy / R; $('knob').style.transform = `translate(${dx}px,${dy}px)`; };
 const joyEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.dx = joy.dy = 0; const jb = $('joy'); jb.classList.remove('on'); jb.style.left = ''; jb.style.top = ''; $('knob').style.transform = ''; };
-addEventListener('pointerup', joyEnd); addEventListener('pointercancel', joyEnd);
 // 按鍵可以「滑」：手指不用放開，從任何一顆鍵滑到任何一顆鍵就等於按下那顆鍵；從「球鞋」滑出去時加速會一直維持到放開。test/slidekeys.py 會把每一種組合都測一遍
 const BTN = { b1: { down: () => { inp.b1 = true; inp.b1Down = true; }, up: () => { if (inp.b1) { inp.b1 = false; inp.b1Up = true; } } }, b2: { down: pressPass }, b3: { down: () => { inp.b3 = true; inp.dashD = true; }, up: () => { inp.dashU = true; } } };
 const fingers = new Map(), pressBtn = id => { $(id).classList.add('pressed'); BTN[id].down(); }, releaseBtn = id => { $(id).classList.remove('pressed'); BTN[id].up && BTN[id].up(); }, syncSprint = () => { inp.b3 = [...fingers.values()].some(f => f.sprint); };
@@ -217,7 +216,7 @@ const fnow = () => globalThis.__fclk ?? performance.now();
 function btnRects() { const L = []; for (const id of Object.keys(BTN)) { const r = $(id).getBoundingClientRect(); if (r.width > 4 && getComputedStyle($(id)).visibility !== 'hidden') L.push([id, r.x + r.width / 2, r.y + r.height / 2, r.width / 2]); } return L; }
 function btnAt(R, x, y, cur, slop) { let best = null, bd = slop; for (const [id, cx, cy, r] of R) { let d = hyp(x - cx, y - cy) - r; if (id === cur) d += d > 0 ? 7 : -4; if (d < bd) { bd = d; best = id; } } return best; }
 function fingerDown(e, id, R) { fingers.set(e.pointerId, { cur: id, sprint: id === 'b3', R, x: e.clientX, y: e.clientY, t: fnow(), v: 0, pend: null }); if (id) pressBtn(id); syncSprint(); }
-for (const id of Object.keys(BTN)) { const el = $(id); el.addEventListener('pointerdown', e => { e.preventDefault(); if (S.phase === 'replay' || S.phase === 'intro') { skipCinematic(); return; } try { el.releasePointerCapture?.(e.pointerId); } catch (err) { } fingerDown(e, id, btnRects()); }); }
+const btnStart = (id, e) => { e.preventDefault(); if (S.phase === 'replay' || S.phase === 'intro') { skipCinematic(); return; } try { $(id).releasePointerCapture?.(e.pointerId); } catch (err) { } fingerDown(e, id, btnRects()); };
 // 滑到新的鍵。先離開舊的：從投籃鍵直接滑到手掌＝改成傳球／抄球，不算「放開投籃」
 function enterBtn(f, id) {
   f.pend = null; const old = f.cur; f.cur = id;
@@ -230,20 +229,47 @@ function fingerSettle(f, now) {
   if (w > 120 || now - f.t > 45 || f.v < .25 || d < .62 && f.v < .9) enterBtn(f, 'b1');
 }
 function pollFingers() { const now = fnow(); for (const f of fingers.values()) fingerSettle(f, now); }
-addEventListener('pointermove', e => {
+const fingerMove = e => {
   const f = fingers.get(e.pointerId); if (!f) return; const now = fnow(), dt = now - f.t, l = hyp(e.clientX - f.x, e.clientY - f.y); if (l < .5) return;
   f.v = dt > 60 ? l / dt : lerp(f.v, l / Math.max(dt, 4), .6); f.x = e.clientX; f.y = e.clientY; f.t = now;
   const on = f.pend ? 'b1' : f.cur, nid = btnAt(f.R, f.x, f.y, on, on || f.slid ? 16 : 6);
   if (nid === f.cur) { f.pend = null; return; }
   f.slid = true; if (nid === 'b1') { f.pend ??= now; fingerSettle(f, now); } else enterBtn(f, nid);
-});
+};
 const fingerEnd = e => { const f = fingers.get(e.pointerId); if (!f) return; if (f.pend) enterBtn(f, 'b1'); fingers.delete(e.pointerId); if (f.cur) releaseBtn(f.cur); if (f.sprint) $('b3').classList.remove('pressed'); syncSprint(); };
-addEventListener('pointerup', fingerEnd); addEventListener('pointercancel', fingerEnd);
 // 沒按準：右半邊（左手模式是左半邊）落在鍵外面一點點也算按到；離得更遠的先跟著，滑進哪顆鍵就按哪顆
-pad.addEventListener('pointerdown', e => {
+const padStart = e => {
   if (e.target !== pad || e.pointerId === joy.id || S.phase === 'replay' || S.phase === 'intro' || document.body.classList.contains('edit')) return;
   if (SET.lefty ? e.clientX > innerWidth * .5 : e.clientX < innerWidth * .5) return; const R = btnRects(); if (!R.length) return; const id = btnAt(R, e.clientX, e.clientY, null, 9); if (id) taps.delete(e.pointerId); fingerDown(e, id, R);
-});
+};
+// 有些手指「放開」的通知會漏掉（系統手勢搶走、畫面太忙）。漏掉的話搖桿或按鍵會一直卡在按住的狀態，之後怎麼按都沒反應。
+// 所以每次有新的手指碰到螢幕，就把已經不在螢幕上的手指全部清掉
+function dropFingers(alive) {
+  if (joy.id !== null && !alive(joy.id)) joyEnd({ pointerId: joy.id });
+  for (const id of [...fingers.keys()]) if (!alive(id)) fingerEnd({ pointerId: id }); for (const id of [...taps.keys()]) if (!alive(id)) taps.delete(id);
+}
+// iPhone 上直接讀觸控事件：Safari 的指標事件在畫面忙的時候會被系統手勢取消，按了沒反應。其他裝置照舊用指標事件
+const TOUCHIN = IOS || params.has('touchin'), byPointer = f => e => { if (!(TOUCHIN && e.pointerType === 'touch')) f(e); };
+addEventListener('pointerdown', byPointer(e => { if (e.pointerType === 'touch' && e.isPrimary) dropFingers(id => id === e.pointerId); }), true);
+for (const id of Object.keys(BTN)) $(id).addEventListener('pointerdown', byPointer(e => btnStart(id, e)));
+pad.addEventListener('pointerdown', byPointer(e => { joyStart(e); padStart(e); }));
+addEventListener('pointermove', byPointer(e => { joyMove(e); fingerMove(e); }));
+addEventListener('pointerup', byPointer(e => { tapEnd(e); joyEnd(e); fingerEnd(e); }));
+addEventListener('pointercancel', byPointer(e => { taps.delete(e.pointerId); joyEnd(e); fingerEnd(e); }));
+if (TOUCHIN) {
+  const each = (e, f) => { for (const t of e.changedTouches) f({ pointerId: 't' + t.identifier, clientX: t.clientX, clientY: t.clientY, target: t.target, preventDefault() { } }); };
+  // iOS 26 的網址列收起來以後，畫面上的按鍵和實際碰得到的位置可能會錯開，手指會落在球場上：一樣照按鍵畫在哪裡來判斷
+  const onPad = t => pad.contains(t) || (t === document.body || t === document.documentElement || $('game').contains(t)) && getComputedStyle(pad).display !== 'none' && getComputedStyle(pad).visibility !== 'hidden';
+  const alive = e => { const L = new Set([...e.touches].map(t => 't' + t.identifier)); return id => typeof id !== 'string' || L.has(id); };
+  addEventListener('touchstart', e => {
+    if (document.body.classList.contains('edit')) return; dropFingers(alive(e)); let hit = false;
+    each(e, q => { const b = q.target.closest?.('.btn'); if (b && BTN[b.id]) { hit = true; btnStart(b.id, q); } else if (onPad(q.target)) { hit = true; q.target = pad; joyStart(q); padStart(q); } });
+    if (hit && e.cancelable) e.preventDefault();
+  }, { passive: false, capture: true });
+  addEventListener('touchmove', e => each(e, q => { joyMove(q); fingerMove(q); }), { passive: true });
+  addEventListener('touchend', e => { each(e, q => { tapEnd(q); joyEnd(q); fingerEnd(q); }); dropFingers(alive(e)); }, { passive: true });
+  addEventListener('touchcancel', e => { each(e, q => { taps.delete(q.pointerId); joyEnd(q); fingerEnd(q); }); dropFingers(alive(e)); }, { passive: true });
+}
 document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest('.scrollable')) e.preventDefault(); }, { passive: false }); document.addEventListener('dblclick', e => e.preventDefault());
 function readInput(dt) {
   pollFingers();

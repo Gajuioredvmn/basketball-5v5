@@ -126,7 +126,7 @@ $('pbtn').addEventListener('click', togglePause);
 // ================= 全螢幕 =================
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
-const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isIOS = IOS;
 function isFull() { return standalone || !!(document.fullscreenElement || document.webkitFullscreenElement); }
 function fsTip() {
   let t;

@@ -717,12 +717,12 @@
   }
 
   // src/display.js
-  function courtRatio(quality, dpr, width, height, touch = false) {
+  function courtRatio(quality, dpr, width, height, touch = false, ios = false) {
     const native = dpr || 1;
     if (quality === "low") return Math.min(native, 1.1);
     const high = quality === "high", pixels = Math.max(1, width * height);
     const cap = Math.sqrt((high ? 39e5 : 23e5) / pixels);
-    const target3 = high ? Math.max(1.32, Math.min(touch ? 2 : 2.6, native)) : Math.min(1.6, native);
+    const target3 = high ? Math.max(1.32, Math.min(ios ? 1.6 : touch ? 2 : 2.6, native)) : Math.min(ios ? 1.4 : 1.6, native);
     return Math.min(target3, Math.max(1, cap));
   }
   function nextScale(state, quality, scale, fps) {
@@ -763,6 +763,30 @@
     const next = Math.max(floor, scale - (fps < 37 ? 0.15 : 0.08));
     if (next !== scale) state.wait = 1;
     return next;
+  }
+  function nextLevel(q2, lv, fps, cpu, low, min = 0) {
+    if (q2.rest > 0) {
+      q2.rest--;
+      return lv;
+    }
+    const cap = Math.abs(fps - 30) < 1.6 && cpu < 11;
+    if (lv < 2 && !cap && fps < 52 && (cpu > 11.5 || low)) {
+      if (q2.back === lv) {
+        q2.span = Math.min(240, (q2.span || 20) * 2);
+        q2.back = -1;
+      }
+      q2.rest = 1;
+      q2.fine = 0;
+      return lv + 1;
+    }
+    q2.fine = fps >= 57 && cpu < (lv === 2 ? 7 : 8.5) ? (q2.fine || 0) + 1 : 0;
+    if (lv > min && q2.fine >= (q2.span || 6)) {
+      q2.fine = 0;
+      q2.rest = 1;
+      q2.back = lv - 1;
+      return lv - 1;
+    }
+    return lv;
   }
   function skipRefresh(now2, last2) {
     return now2 - last2 < 10.3;
@@ -65140,6 +65164,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     };
   }
   var PHONE2 = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  var IOS = typeof navigator === "object" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) || typeof location === "object" && /[?&]ios\b/.test(location.search);
   function buildStage({ scene: scene2, renderer: renderer2, tex, quality }) {
     const U2 = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, response: new CrowdResponse(), uBlur: { value: 0 }, leds: [], pad: new MeshStandardMaterial({ color: 1320013, roughness: 0.62 }) }, FU = {};
     scene2.background = new Color(263431);
@@ -65202,7 +65227,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
       l.layers.enable(4);
       l.layers.enable(5);
     }
-    let q2 = quality;
+    let q2 = quality, easy = false;
     const sr = renderer2.shadowMap.render;
     renderer2.shadowMap.render = function(a, b, c) {
       if (!this.enabled || !this.autoUpdate && !this.needsUpdate) return;
@@ -65299,13 +65324,19 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         q2 = k;
         S2.resize();
       },
+      ease(k) {
+        if (easy !== k) {
+          easy = k;
+          S2.resize();
+        }
+      },
       resize() {
         const v = renderer2.getDrawingBufferSize(new Vector2()), k = q2 === "high" ? Math.min(PHONE2 ? 0.5 : 0.69, Math.sqrt(125e4 / (v.x * v.y))) : PHONE2 ? 0.34 : 0.4;
         rt.setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k)));
         FU.uReflPx.value.set(1 / rt.width, 1 / rt.height);
-        FU.uReflK.value = q2 === "low" ? 0 : 1;
+        FU.uReflK.value = q2 === "low" || easy ? 0 : 1;
         key.castShadow = q2 !== "low";
-        const ms = q2 === "high" ? Math.min(PHONE2 ? 2048 : 3072, renderer2.capabilities.maxTextureSize) : 1024;
+        const ms = q2 === "high" && !easy ? Math.min(IOS ? 1536 : PHONE2 ? 2048 : 3072, renderer2.capabilities.maxTextureSize) : 1024;
         if (key.shadow.mapSize.x !== ms) {
           key.shadow.mapSize.set(ms, ms);
           if (key.shadow.map) {
@@ -65393,6 +65424,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
           return;
         }
         U2.near(camera2.position.z < 11.3);
+        for (const B3 of S2.bodies) if (B3.group.visible) renderer2.initTexture(B3.sk.boneTexture);
+        renderer2.initTexture(shade.tex);
         if (S2.look) jumbo.feed(renderer2, camera2, S2.look);
         if (FU.uReflK.value > 0) {
           camera2.getWorldPosition(v1);
@@ -69077,6 +69110,7 @@ float dots(vec3 p) {
 
   // src/main.js
   var params = new URLSearchParams(document.getElementById("filmroom") ? "manual&norender&fast&botinput&seed=7" : location.search);
+  var IOS2 = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1 || params.has("ios");
   var store = { get(k, d) {
     try {
       const v = localStorage.getItem("bb5v5." + k);
@@ -69151,8 +69185,8 @@ float dots(vec3 p) {
     const t9 = $("ldtxt");
     if (t9) t9.textContent = `\u8F09\u5165\u4E2D ${p}%`;
   }
-  var renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  var PR2 = () => courtRatio(SET.quality, window.devicePixelRatio, innerWidth, innerHeight, matchMedia("(pointer: coarse)").matches);
+  var renderer = new WebGLRenderer({ antialias: true, powerPreference: IOS2 ? "default" : "high-performance" });
+  var PR2 = () => courtRatio(SET.quality, window.devicePixelRatio, innerWidth, innerHeight, matchMedia("(pointer: coarse)").matches, IOS2);
   renderer.setPixelRatio(params.has("pr") ? +params.get("pr") : PR2());
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
@@ -69834,12 +69868,12 @@ float dots(vec3 p) {
     } else return false;
     return true;
   }
-  addEventListener("pointerup", (e) => {
+  var tapEnd = (e) => {
     const t9 = taps.get(e.pointerId);
     taps.delete(e.pointerId);
     if (t9 && performance.now() - t9.t < 280 && hyp2(e.clientX - t9.x, e.clientY - t9.y) < 14) tapPlayer(e.clientX, e.clientY);
-  });
-  pad.addEventListener("pointerdown", (e) => {
+  };
+  var joyStart = (e) => {
     if (S.phase === "replay" || S.phase === "intro") {
       skipCinematic();
       return;
@@ -69856,8 +69890,8 @@ float dots(vec3 p) {
     base.style.top = e.clientY - 60 + "px";
     base.classList.add("on");
     $("knob").style.transform = "translate(0px,0px)";
-  });
-  addEventListener("pointermove", (e) => {
+  };
+  var joyMove = (e) => {
     if (e.pointerId !== joy.id) return;
     let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy;
     const l = hyp2(dx, dy), R = 55;
@@ -69868,7 +69902,7 @@ float dots(vec3 p) {
     joy.dx = dx / R;
     joy.dy = dy / R;
     $("knob").style.transform = `translate(${dx}px,${dy}px)`;
-  });
+  };
   var joyEnd = (e) => {
     if (e.pointerId !== joy.id) return;
     joy.id = null;
@@ -69879,8 +69913,6 @@ float dots(vec3 p) {
     jb.style.top = "";
     $("knob").style.transform = "";
   };
-  addEventListener("pointerup", joyEnd);
-  addEventListener("pointercancel", joyEnd);
   var BTN = { b1: { down: () => {
     inp.b1 = true;
     inp.b1Down = true;
@@ -69933,21 +69965,18 @@ float dots(vec3 p) {
     if (id) pressBtn(id);
     syncSprint();
   }
-  for (const id of Object.keys(BTN)) {
-    const el = $(id);
-    el.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      if (S.phase === "replay" || S.phase === "intro") {
-        skipCinematic();
-        return;
-      }
-      try {
-        el.releasePointerCapture?.(e.pointerId);
-      } catch (err2) {
-      }
-      fingerDown(e, id, btnRects());
-    });
-  }
+  var btnStart = (id, e) => {
+    e.preventDefault();
+    if (S.phase === "replay" || S.phase === "intro") {
+      skipCinematic();
+      return;
+    }
+    try {
+      $(id).releasePointerCapture?.(e.pointerId);
+    } catch (err2) {
+    }
+    fingerDown(e, id, btnRects());
+  };
   function enterBtn(f, id) {
     f.pend = null;
     const old = f.cur;
@@ -69970,7 +69999,7 @@ float dots(vec3 p) {
     const now2 = fnow();
     for (const f of fingers2.values()) fingerSettle(f, now2);
   }
-  addEventListener("pointermove", (e) => {
+  var fingerMove = (e) => {
     const f = fingers2.get(e.pointerId);
     if (!f) return;
     const now2 = fnow(), dt = now2 - f.t, l = hyp2(e.clientX - f.x, e.clientY - f.y);
@@ -69989,7 +70018,7 @@ float dots(vec3 p) {
       f.pend ?? (f.pend = now2);
       fingerSettle(f, now2);
     } else enterBtn(f, nid);
-  });
+  };
   var fingerEnd = (e) => {
     const f = fingers2.get(e.pointerId);
     if (!f) return;
@@ -69999,9 +70028,7 @@ float dots(vec3 p) {
     if (f.sprint) $("b3").classList.remove("pressed");
     syncSprint();
   };
-  addEventListener("pointerup", fingerEnd);
-  addEventListener("pointercancel", fingerEnd);
-  pad.addEventListener("pointerdown", (e) => {
+  var padStart = (e) => {
     if (e.target !== pad || e.pointerId === joy.id || S.phase === "replay" || S.phase === "intro" || document.body.classList.contains("edit")) return;
     if (SET.lefty ? e.clientX > innerWidth * 0.5 : e.clientX < innerWidth * 0.5) return;
     const R = btnRects();
@@ -70009,7 +70036,87 @@ float dots(vec3 p) {
     const id = btnAt(R, e.clientX, e.clientY, null, 9);
     if (id) taps.delete(e.pointerId);
     fingerDown(e, id, R);
-  });
+  };
+  function dropFingers(alive) {
+    if (joy.id !== null && !alive(joy.id)) joyEnd({ pointerId: joy.id });
+    for (const id of [...fingers2.keys()]) if (!alive(id)) fingerEnd({ pointerId: id });
+    for (const id of [...taps.keys()]) if (!alive(id)) taps.delete(id);
+  }
+  var TOUCHIN = IOS2 || params.has("touchin");
+  var byPointer = (f) => (e) => {
+    if (!(TOUCHIN && e.pointerType === "touch")) f(e);
+  };
+  addEventListener("pointerdown", byPointer((e) => {
+    if (e.pointerType === "touch" && e.isPrimary) dropFingers((id) => id === e.pointerId);
+  }), true);
+  for (const id of Object.keys(BTN)) $(id).addEventListener("pointerdown", byPointer((e) => btnStart(id, e)));
+  pad.addEventListener("pointerdown", byPointer((e) => {
+    joyStart(e);
+    padStart(e);
+  }));
+  addEventListener("pointermove", byPointer((e) => {
+    joyMove(e);
+    fingerMove(e);
+  }));
+  addEventListener("pointerup", byPointer((e) => {
+    tapEnd(e);
+    joyEnd(e);
+    fingerEnd(e);
+  }));
+  addEventListener("pointercancel", byPointer((e) => {
+    taps.delete(e.pointerId);
+    joyEnd(e);
+    fingerEnd(e);
+  }));
+  if (TOUCHIN) {
+    const each = (e, f) => {
+      for (const t9 of e.changedTouches) f({ pointerId: "t" + t9.identifier, clientX: t9.clientX, clientY: t9.clientY, target: t9.target, preventDefault() {
+      } });
+    };
+    const onPad = (t9) => pad.contains(t9) || (t9 === document.body || t9 === document.documentElement || $("game").contains(t9)) && getComputedStyle(pad).display !== "none" && getComputedStyle(pad).visibility !== "hidden";
+    const alive = (e) => {
+      const L = new Set([...e.touches].map((t9) => "t" + t9.identifier));
+      return (id) => typeof id !== "string" || L.has(id);
+    };
+    addEventListener("touchstart", (e) => {
+      if (document.body.classList.contains("edit")) return;
+      dropFingers(alive(e));
+      let hit = false;
+      each(e, (q2) => {
+        const b = q2.target.closest?.(".btn");
+        if (b && BTN[b.id]) {
+          hit = true;
+          btnStart(b.id, q2);
+        } else if (onPad(q2.target)) {
+          hit = true;
+          q2.target = pad;
+          joyStart(q2);
+          padStart(q2);
+        }
+      });
+      if (hit && e.cancelable) e.preventDefault();
+    }, { passive: false, capture: true });
+    addEventListener("touchmove", (e) => each(e, (q2) => {
+      joyMove(q2);
+      fingerMove(q2);
+    }), { passive: true });
+    addEventListener("touchend", (e) => {
+      each(e, (q2) => {
+        tapEnd(q2);
+        joyEnd(q2);
+        fingerEnd(q2);
+      });
+      dropFingers(alive(e));
+    }, { passive: true });
+    addEventListener("touchcancel", (e) => {
+      each(e, (q2) => {
+        taps.delete(q2.pointerId);
+        joyEnd(q2);
+        fingerEnd(q2);
+      });
+      dropFingers(alive(e));
+    }, { passive: true });
+  }
   document.addEventListener("contextmenu", (e) => e.preventDefault());
   document.addEventListener("touchmove", (e) => {
     if (!e.target.closest(".scrollable")) e.preventDefault();
@@ -87581,7 +87688,7 @@ float dots(vec3 p) {
       return true;
     }
   })();
-  var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  var isIOS = IOS2;
   function isFull() {
     return standalone || !!(document.fullscreenElement || document.webkitFullscreenElement);
   }
@@ -88630,7 +88737,7 @@ float dots(vec3 p) {
       if (b.clothDue >= 1) Q5.push(b);
     }
     Q5.sort((a, b) => b.clothDue - a.clothDue);
-    let room = ["live", "inbound", "dead", "ft"].includes(ph) && !CU.p && !CIN.p && !CLOTH.full ? 3 : CLOTH.full ? 99 : 4;
+    let room = ["live", "inbound", "dead", "ft"].includes(ph) && !CU.p && !CIN.p && !CLOTH.full ? EASE.lv && dt < 0.028 ? 3 - EASE.lv : EASE.lv ? 2 : 3 : CLOTH.full ? 99 : 4;
     const full = room;
     for (const b of Q5) {
       const cost = b.near ? 3 : b.fine ? 2 : 1;
@@ -88756,6 +88863,18 @@ float dots(vec3 p) {
     if (stage) stage.resize();
   }
   addEventListener("resize", resize);
+  var settleView = () => {
+    const v = window.visualViewport;
+    if (window.scrollX || window.scrollY || v && (v.offsetTop > 1 || v.offsetLeft > 1)) window.scrollTo(0, 0);
+  };
+  if (IOS2) for (const [o, n] of [[window, "resize"], [window, "orientationchange"], [window.visualViewport, "resize"], [window.visualViewport, "scroll"]]) o?.addEventListener(n, () => {
+    if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
+    settleView();
+    setTimeout(() => {
+      settleView();
+      if (viewWidth !== innerWidth || viewHeight !== innerHeight) resize();
+    }, 350);
+  });
   var LINK = { host: false, guest: false, vs: false, tr: null, seat: null, taken: [], ev: [], acc: 0, sAcc: 0, inAcc: 0, seq: 0, last: "", buf: [], jobs: [], off: null, delay: 0.1, rt: null, gone: 0, ids: "", in_: "" };
   var LACT = ["", "shoot", "ftshoot", "layup", "dunk", "hang", "pass", "dunkcatch", "move", "steal", "block", "contest", "rebound", "pickup", "dive", "save", "fall", "getup", "fake", "pfake", "jab", "gest", "tipset", "other"];
   var LPH = ["live", "dead", "inbound", "ft", "tipoff", "break", "over", "timeout", "intro", "title", "replay"];
@@ -90041,17 +90160,26 @@ float dots(vec3 p) {
     }
     clearInp();
   }
-  var DYN2 = { t: 0, n: 0, wait: 3, prev: 0, bad: 0, off: MANUAL || params.has("pr") };
+  var DYN2 = { t: 0, n: 0, wait: IOS2 ? 1 : 3, prev: 0, bad: 0, cpu: 0, ease: { rest: 0 }, off: MANUAL || params.has("pr") };
+  var EASE = { lv: params.has("ease") ? +params.get("ease") : IOS2 ? 1 : 0, fixed: params.has("ease") };
+  function setEase(lv) {
+    EASE.lv = lv;
+    stage.ease(lv > 1);
+  }
   function dynRes(raw2) {
-    if (DYN2.off || S.phase === "title" || S.paused || document.hidden || raw2 > 0.3) {
-      DYN2.t = DYN2.n = 0;
+    if (DYN2.off || S.phase === "title" || S.paused || document.hidden || raw2 > 1.5) {
+      DYN2.t = DYN2.n = DYN2.cpu = 0;
       return;
     }
     DYN2.t += raw2;
     DYN2.n++;
     if (DYN2.t < 1.5) return;
-    const fps = DYN2.n / DYN2.t;
-    DYN2.t = DYN2.n = 0;
+    const fps = DYN2.n / DYN2.t, cpu = DYN2.cpu / DYN2.n;
+    DYN2.t = DYN2.n = DYN2.cpu = 0;
+    if (!EASE.fixed) {
+      const lv = nextLevel(DYN2.ease, EASE.lv, fps, cpu, resK <= 0.7);
+      if (lv !== EASE.lv) setEase(lv);
+    }
     const next = nextScale(DYN2, SET.quality, resK, fps);
     if (next !== resK) {
       resK = next;
@@ -90074,7 +90202,7 @@ float dots(vec3 p) {
     }
     linkHostFrame(dt);
   }
-  function advanceSim(dt, n = Math.max(1, Math.ceil(dt / 0.0225))) {
+  function advanceSim(dt, n = Math.max(1, Math.ceil(dt / (EASE.lv ? 0.0345 : 0.0225)))) {
     const step = dt / n, serve = S.ft?.b?.serve;
     for (let i2 = 0; i2 < n; i2++) {
       if (serve) {
@@ -90140,14 +90268,14 @@ float dots(vec3 p) {
     if (S.phase === "live") m.low = Math.min(m.low, fps);
     m.el.textContent = `${fps.toFixed(0)} \u5F35/\u79D2\u3000\u6BD4\u8CFD\u4E2D\u6700\u4F4E ${m.low > 900 ? "\u2014" : m.low.toFixed(0)}
 \u904B\u7B97 ${(m.cpu / m.n).toFixed(1)} \u6BEB\u79D2\u3000\u6700\u6162\u4E00\u5F35 ${m.max.toFixed(0)}
-\u756B\u9762 ${c.width}\xD7${c.height}\uFF08${Math.round(resK * 100)}%\uFF09\u3000${DYN2.light ? "\u7C21\u5316\u5149\u5F71" : "\u5B8C\u6574\u5149\u5F71"}
+\u756B\u9762 ${c.width}\xD7${c.height}\uFF08${Math.round(resK * 100)}%\uFF09\u3000${DYN2.light ? "\u7C21\u5316\u5149\u5F71" : "\u5B8C\u6574\u5149\u5F71"}\u3000\u7701\u529B ${EASE.lv}
 ${m.gpu}`;
     m.t = m.n = m.cpu = m.max = 0;
   }
   function frame(now2) {
     requestAnimationFrame(frame);
     if (skipRefresh(now2, last)) return;
-    const work = FPS ? performance.now() : 0;
+    const work = performance.now();
     const raw2 = (now2 - last) / 1e3;
     let dt = Math.min(0.1, raw2);
     last = now2;
@@ -90170,7 +90298,9 @@ ${m.gpu}`;
       hudT = 0.08;
       updateHUD();
     }
-    if (FPS) meter(raw2, performance.now() - work);
+    const spent = performance.now() - work;
+    DYN2.cpu += spent;
+    if (FPS) meter(raw2, spent);
   }
   var getHair = async (n) => {
     HAIRF[n] || (HAIRF[n] = JSON.parse(new TextDecoder().decode(new Uint8Array(await get("hair_" + n + ".json")))));
@@ -90214,6 +90344,7 @@ ${m.gpu}`;
       resize();
       titleScene();
       READY = true;
+      setEase(EASE.lv);
       sndLoad().then(() => booth());
       inkLoad();
       document.body.classList.add("ready");

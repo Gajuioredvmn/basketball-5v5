@@ -264,6 +264,7 @@ function buildJumbo(scene) {
 
 // Phones draw the mirrored court at half size: it is a whole second pass.
 const PHONE=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').matches;
+const IOS=typeof navigator==='object' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform==='MacIntel' && navigator.maxTouchPoints>1) || typeof location==='object' && /[?&]ios\b/.test(location.search);
 export function buildStage({ scene, renderer, tex, quality }) {
   const U = { ink: { value: 0 }, uT: { value: 0 }, uCheer: { value: 0 }, response: new CrowdResponse(), uBlur: { value: 0 }, leds: [], pad: new THREE.MeshStandardMaterial({ color: 0x14244d, roughness: .62 }) }, FU = {}; scene.background = new THREE.Color(0x040507);
   const floor = buildFloor(scene, tex['st_maple.webp'], FU); buildStands(scene, U, tex['st_crowd.webp']); buildSides(scene, U, tex['st_crowd.webp']); buildRoof(scene, U); const hoops = [buildHoop(-1, U), buildHoop(1, U)]; hoops.forEach(h => scene.add(h.g)); const jumbo = buildJumbo(scene), env = envMap(renderer);
@@ -277,7 +278,7 @@ export function buildStage({ scene, renderer, tex, quality }) {
   const rt = new THREE.WebGLRenderTarget(512, 256, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, samples: 0, type: THREE.UnsignedByteType }), mc = new THREE.PerspectiveCamera(), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), up = new THREE.Vector3(); FU.uRefl.value = rt.texture;
   rt.depthTexture = new THREE.DepthTexture(512,256,THREE.UnsignedIntType);
   FU.uMirrorZ.value = rt.depthTexture;
-  mc.layers.set(1); for (const l of [hemi, key, back, side]) { l.layers.enable(1); l.layers.enable(3); l.layers.enable(4); l.layers.enable(5); } let q = quality;
+  mc.layers.set(1); for (const l of [hemi, key, back, side]) { l.layers.enable(1); l.layers.enable(3); l.layers.enable(4); l.layers.enable(5); } let q = quality, easy = false;
   // 陰影與倒影用較低面數的模型
   const sr = renderer.shadowMap.render; renderer.shadowMap.render = function (a, b, c) { if (!this.enabled || !this.autoUpdate && !this.needsUpdate) return; for (const B of S.bodies) B.thin(true); sr.call(this, a, b, c); for (const B of S.bodies) B.thin(false); };
   const drawScore = (h, t) => { if (h.last === t) return; h.last = t; const c = h.sc.g, [a, b, r] = t.split('|'); c.fillStyle = '#050505'; c.fillRect(0, 0, 256, 192); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ff2b18'; c.font = `900 132px ${FONT}`; c.fillText(a, 128, 74, 248); c.fillStyle = '#ffb21a'; c.font = `900 48px ${FONT}`; c.fillText(b, 128, 162); h.sc.needsUpdate = true; h.red.color.set(r==='2'?0xff1a0c:r==='1'?0xffbf19:0x2a0606); };
@@ -310,7 +311,7 @@ export function buildStage({ scene, renderer, tex, quality }) {
     },
     clearRibbon(){ribT=0;},
     setScore(d) { jumbo.score(d); }, fg: U.fg, dof: 0, blur(v) { S.dof = v; }, cheer(l) { cheerTo = Math.max(cheerTo, l); S.hold = Math.max(S.hold || 0, .9 + l * 1.4); }, net(i, u = 0) { hoops[i].net.kick(u); }, dust() { },
-    feed(look) { S.look = look; }, quality(k) { q = k; S.resize(); }, resize() { const v = renderer.getDrawingBufferSize(new THREE.Vector2()), k = q === 'high' ? Math.min(PHONE?.5:.69,Math.sqrt(1250000/(v.x*v.y))) : PHONE?.34:.40; rt.setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k))); FU.uReflPx.value.set(1 / rt.width, 1 / rt.height); FU.uReflK.value = q === 'low' ? 0 : 1; key.castShadow = q !== 'low'; const ms = q === 'high' ? Math.min(PHONE?2048:3072,renderer.capabilities.maxTextureSize) : 1024; if (key.shadow.mapSize.x !== ms) { key.shadow.mapSize.set(ms, ms); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } } },
+    feed(look) { S.look = look; }, quality(k) { q = k; S.resize(); }, ease(k) { if (easy !== k) { easy = k; S.resize(); } }, resize() { const v = renderer.getDrawingBufferSize(new THREE.Vector2()), k = q === 'high' ? Math.min(PHONE?.5:.69,Math.sqrt(1250000/(v.x*v.y))) : PHONE?.34:.40; rt.setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k))); FU.uReflPx.value.set(1 / rt.width, 1 / rt.height); FU.uReflK.value = q === 'low' || easy ? 0 : 1; key.castShadow = q !== 'low'; const ms = q === 'high' && !easy ? Math.min(IOS?1536:PHONE?2048:3072,renderer.capabilities.maxTextureSize) : 1024; if (key.shadow.mapSize.x !== ms) { key.shadow.mapSize.set(ms, ms); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } } },
     update(dt, I) {
       // Bias the existing crowd mipmaps without an extra render pass.
       const fade = I.crowdFade || 0;
@@ -369,6 +370,8 @@ export function buildStage({ scene, renderer, tex, quality }) {
     render(camera) {
       if (S.dof > 0) { renderDof(camera); return; }
       U.near(camera.position.z < 11.3);
+      // 骨架和影子的小貼圖先一次送完再開始畫。夾在繪製中間送的話，手機的顯示卡每送一張就得把整張畫布存出去再讀回來（test/gltrace.py 會數）
+      for (const B of S.bodies) if (B.group.visible) renderer.initTexture(B.sk.boneTexture); renderer.initTexture(shade.tex);
       if (S.look) jumbo.feed(renderer, camera, S.look);
       if (FU.uReflK.value > 0) { camera.getWorldPosition(v1); mc.fov = camera.fov; mc.aspect = camera.aspect; mc.near = camera.near; mc.far = 90; FU.uClip.value.set(mc.near,mc.far); mc.updateProjectionMatrix(); v2.set(0, 0, -1).applyQuaternion(camera.quaternion).add(v1); up.set(0, 1, 0).applyQuaternion(camera.quaternion); mc.position.set(v1.x, -v1.y, v1.z); mc.up.set(up.x, -up.y, up.z); mc.lookAt(v2.x, -v2.y, v2.z); mc.updateMatrixWorld(); FU.uReflM.value.copy(bias).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
         for (const B of S.bodies) B.thin(true); const au = renderer.shadowMap.autoUpdate, en = renderer.shadowMap.enabled; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.render(scene, mc); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = au; for (const B of S.bodies) B.thin(false); }

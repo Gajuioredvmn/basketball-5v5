@@ -1,8 +1,8 @@
 """按鍵測試（真的觸控事件）：手指不放開，從每一顆鍵滑到每一顆鍵，看有沒有動作、動作對不對；也測兩根手指同時按。
-slidekeys.py [種子] [JSON globals]。「路徑」：straight 直線、fast 三格就到、arc 往籃球鍵那邊彎（拇指自然的弧線，會擦過中間的鍵）、short 只滑到目標邊緣外 8 像素就停"""
+slidekeys.py [種子] [JSON globals]。環境變數 TOUCH=1：走 iPhone 用的觸控事件。「路徑」：straight 直線、fast 三格就到、arc 往籃球鍵那邊彎（拇指自然的弧線，會擦過中間的鍵）、short 只滑到目標邊緣外 8 像素就停"""
 import json,os
 from play import *
-JS=r'''()=>{window.FP={};const E=(t,id,x,y)=>(document.elementFromPoint(x,y)||document.body).dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:x,clientY:y,bubbles:true,cancelable:true,pointerType:"touch",isPrimary:id===1}));
+JS=r'''()=>{window.FP={};const TG={},ET=(t,id,x,y)=>{const k={pointerdown:"touchstart",pointermove:"touchmove",pointerup:"touchend"}[t];if(k==="touchstart")TG[id]=document.elementFromPoint(x,y)||document.body;const mk=(i,q)=>new Touch({identifier:+i,target:TG[i],clientX:q[0],clientY:q[1]}),me=mk(id,[x,y]),L=Object.keys(FP).filter(i=>+i!==id).map(i=>mk(i,FP[i]));if(k!=="touchend")L.push(me);TG[id].dispatchEvent(new TouchEvent(k,{bubbles:true,cancelable:true,touches:L,targetTouches:L,changedTouches:[me]}))};const E=window.TOUCHKIND?ET:(t,id,x,y)=>(document.elementFromPoint(x,y)||document.body).dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:x,clientY:y,bubbles:true,cancelable:true,pointerType:"touch",isPrimary:id===1}));
 window.touch=(list)=>{const now={};for(const [i,x,y] of list)now[i]=[x,y];for(const i in FP)if(!now[i]){E("pointerup",+i,FP[i][0],FP[i][1]);delete FP[i];}for(const i in now){const o=FP[i];if(!o)E("pointerdown",+i,...now[i]);else if(o[0]!==now[i][0]||o[1]!==now[i][1])E("pointermove",+i,...now[i]);FP[i]=now[i];}};
 window.C=i=>{const r=document.getElementById(i).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,r.width/2]};
 window.setup=(sit,seed)=>{const g=__g,S=g.S;let s=seed*7919+1;Math.random=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};touch([]);g.tick(2);const D=sit[0]==='D';g.resetPossession(D?1:0,'man');if(D)S.defense[0]='man';S.offCD=[99,99];S.screenCD=[99,99];const h=g.ball.holder,p=D?g.guardOf(h):h;g.setCtrl(p);S.shotClock=20;
@@ -23,7 +23,8 @@ def path(a,b,kind,c1):
     return P
 async def main():
     seed=int(sys.argv[1]) if len(sys.argv)>1 else 1; NN=int(os.environ.get('N','3')); ONLY=os.environ.get('SIT','OD'); gl=json.loads(sys.argv[2]) if len(sys.argv)>2 else {}
-    async with G(q='manual&fast&pr=.3&norender&clubs=0,1',size=(844,390)) as g:
+    async with G(q='manual&fast&pr=.3&norender&clubs=0,1'+('&touchin' if os.environ.get('TOUCH') else ''),size=(844,390)) as g:
+        if os.environ.get('TOUCH'): await g.ev('window.TOUCHKIND=1')
         await g.pg.wait_for_function("()=>__g.roster.flat().every(p=>p.A)",timeout=90000); await g.ev(JS); await g.ev('(o)=>{document.getElementById("start").click();__g.S.phase="live";Object.assign(globalThis,o)}',gl); await g.ev('__g.tick(5)')
         c={i:await g.ev('(i)=>C(i)',i) for i in NM}; bad=0
         want={'D':{'b1':lambda r:any(a.split('@')[0] in('block','rebound') for a in r['acts']) or r['jump'],'b2':lambda r:any(a.startswith(('steal','dive')) for a in r['acts'])},'O':{'b1':lambda r:any(a.split('@')[0] in('shoot','layup','dunk') for a in r['acts']),'b2':lambda r:any(a.startswith('pass') for a in r['acts'])}}
