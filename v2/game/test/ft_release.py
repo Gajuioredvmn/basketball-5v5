@@ -40,7 +40,7 @@ SHOT = r"""([id,hz,left,live])=>{
      g.S.ft={team:0,shooter:p,n:2,k:0,t:0,stage:'aim'};
    }
    g.ftShoot(p);
-   const A=a.act,deadline=p.sh.R;
+   const A=a.act,deadline=p.sh.T;
    let airtime=0,release=-1,peak=0,hip=9,drive=0,drop=0,atRelease=0;
    let grip=0,finish=0,gap=0,free=0,pen=0,main=0,step=0,twist=0;
    // Compare final displayed poses, including the last contact solve.

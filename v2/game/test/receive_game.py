@@ -59,6 +59,8 @@ async def main():
                 for attempt in range(6):
                     if attempt:
                         await g.ev('n=>{resetRandom(n);__g.newGame();__g.S.introT=99}',7+101*attempt)
+                    # Each catch draws its own numbers, whatever the plays before it used.
+                    await g.ev('n=>resetRandom(n)',int(os.getenv('RSEED','7'))+101*attempt)
                     await g.ev(OUTLET if kind=='outlet' else SETUP, kind)
                     row = await g.ev(MEASURE, hz)
                     if not row.get('dropped'):

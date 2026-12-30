@@ -27,7 +27,7 @@ function stepThrough(p) {
   if (!best || best.P.sc > 1.75) return false; const { n, mir, U, P } = best; p.reverse = false; p.released = false; p.shotKind = 'layup'; p.floater = false; p.sh = null; cast(['stepth'], { pri: 3, ttl: 0.4, pr: 0.6, cd: 70 });
   const A = act(p, 'layup', n, { mir, from: P.f, key: 'rel', tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, gain: 1.3, scale: clamp(P.sc, .80, 1.10), rate: U.rate, hs: layHop(p, n, p.jmp, U.rate), on: k => { if (k === 'rel' && !p.released && !p.clutched && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
   A.maxWarp=1.4;A.steer=1.6;A.leap=.65;
-  p.clutched = false; A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; tutEv('stepth'); notifyShot(p); return true;
+  p.clutched = false; A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; tutEv('stepth'); finishMeter(p, A); notifyShot(p); return true;
 }
 // 試探步：還沒運球時，前腳往防守的人踩一步又收回來，看他退不退
 function jabStep(p) {

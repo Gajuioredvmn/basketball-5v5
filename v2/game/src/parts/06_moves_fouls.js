@@ -557,20 +557,19 @@ function ftShoot(sh) {
   // the original knee drive, heel lift, release and meter clock.
   A.ev = { load: A.ev.load, rel: A.ev.rel };
   const rT = secTo(A, 'rel');
-  sh.sh = { t: 0, T: rT / METER, R: rT, up: null, win: 0.075 };
+  sh.sh = { t: 0, T: rT, R: rT + LATE, up: null, win: 0.075 };
   if (isUser(sh)) setZone(sh.sh);
 }
 function releaseFT(sh) {
   const ft = S.ft; sh.released = true; followThrough(sh); if (!ft) return; let prob = 0.77 * sh.ft * (0.92 + 0.08 * sh.sta); const q = sh.sh;
-  const mark=isUser(sh) && q?releaseReading(q):null;
-  if(mark){
-    if(mark.grade==='perfect')prob=1;
-    else if(mark.grade==='bad')prob-=.3;
-  }else prob+=(D().ai-1)*.5;
-  const make=Math.random()<clamp(prob,.05,mark?.grade==='perfect'?1:.97);
+  const user=isUser(sh) && !!q,held=user && q.up==null,mark=!user?null:held?timing({...q,up:q.R}):releaseReading(q);
+  if(!user)prob+=(D().ai-1)*.5;
+  const base=prob,odds=m=>m?.grade==='perfect'?1:clamp(base-(m?.grade==='bad'?.3:0),.05,.97);
+  const u=Math.random(),rnd=[Math.random(),Math.random(),Math.random(),Math.random()],make=u<odds(mark),s=S.attack[sh.team];let i=0;
   releaseBall(sh,'shot');ball.rimTouched=false;ball.missed=false;ball.netV=2.4;
   ball.shot={team:sh.team,shooter:sh,three:false,t:0,tried:new Set(),kind:'ft',make};
-  shootFlight(ball.pos,S.attack[sh.team],'ft',make,mark);
+  shootFlight(ball.pos,s,'ft',make,mark,false,()=>rnd[i++] ?? Math.random());
+  if(held)ball.shot.late={p:sh,q,u,s,rnd,rvs:false,kind:'ft',t:q.t,prob:odds};
   S.stats[sh.team].fta++;sh.st.fta++;
   const last = ft.k >= ft.n - 1; if (last && !ft.keep) { S.phase = 'live'; S.ft = null; for (const p of players) p.ftSpot = null; sh.noGrabT = 0.8; } else { ft.stage = 'flight'; ft.t = 0; }
 }

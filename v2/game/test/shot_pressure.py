@@ -40,7 +40,7 @@ PLAY=reset.replace("kind=>{", "([side,hz,dist,coverage,seed,offset])=>{").replac
   const v=[],span=()=>Math.min(...[0,1].map(j=>d.A.handContact(j,v,null,b.pos)));
   for(let i=0;i<Math.round(hz*4.4);i++){
     const met=p.sh;
-    if(met && !p.released && I.b1 && met.t>=met.T+met.win*offset-dt*.49){
+    if(met && (!p.released || b.shot?.late?.q===met) && I.b1 && met.t>=met.T+met.win*(offset || -.5)-dt*.49){
       g.render(dt);
       deep=document.getElementById('meter').classList.contains('deep');
       zone=document.getElementById('mz').getAttribute('stroke-dasharray').split(' ').map(Number);
@@ -56,6 +56,7 @@ PLAY=reset.replace("kind=>{", "([side,hz,dist,coverage,seed,offset])=>{").replac
       guard=[d.action,d.jy,d.handsUp,...start()];
     }
     if(shot){
+      raw=shot.mark;perfect=p.shotGrade==='perfect';fill=100*(raw?.fill??0);   // 離手後 0.12 秒內放開還會重算
       if(i-released<.42*hz){
         const r=span(); near=Math.min(near,r);
         if(r<.122)touch++;

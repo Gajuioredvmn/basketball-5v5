@@ -37,14 +37,14 @@ SHOT = setup + r"""
        I.b1Down=I.b1=true;
      }
    }
-   if(q.sh && I.b1 && q.sh.shown>=q.sh.T){
+   if(q.sh && I.b1 && q.sh.shown>=q.sh.T-q.sh.win*.6){
      I.b1Up=true;I.b1=false;shown=q.sh.shown/q.sh.R;
    }
    g.tick(1,dt);
    if(req<0)continue;
    if(i===req){
      if(q.action!=='ftshoot' || !q.sh)throw Error('Dropped shoot input '+q.model);
-     deadline=q.sh.R;
+     deadline=q.sh.T;
    }
    if(q.released){
      mark=b.shot?.mark;
