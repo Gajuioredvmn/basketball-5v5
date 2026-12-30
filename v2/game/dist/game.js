@@ -76135,6 +76135,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     if (S.defense[t9] !== "press" && rd(p) > hd - 0.6) {
       const m = manOf(p);
+      if (!globalThis.OLDBREAK && S.defense[t9] === "man" && teams[t9].filter((q2) => q2 !== p && solid(q2) && !downed(q2) && rd(q2) < hd - 0.6).length >= 2) {
+        const k = clamp4(0.3 - 0.012 * rd(m), 0.14, 0.26), mx = m.pos.x + m.vel.x * 0.35, mz = m.pos.z + m.vel.z * 0.35;
+        return { x: lerp(mx, bx, k), z: mz * (1 - k), spd: 1, sprint: true, run: true, face: h };
+      }
       return { x: bx - s * 2.6, z: clamp4(m.pos.z * 0.3, -2.2, 2.2), spd: 1, sprint: true, run: true, face: h };
     }
     return null;
