@@ -56,3 +56,48 @@ function getFree(p, h, dt) {
   out.x = clamp(out.x, -HX + 0.9, HX - 0.9); out.z = clamp(out.z, -HZ + 0.7, HZ - 0.7); if (isThreeSpot(p.pos.x, p.pos.z, p.team) && !isThreeSpot(out.x, out.z, p.team)) { out.x = p.pos.x; out.z = p.pos.z; }
   p.vc = { in: { x: p.pos.x + ux * L, z: p.pos.z + uz * L }, out, pop: 0.85 }; p.vcutT = 1.5;
 }
+
+// ================= 籃下的配合 =================
+// 防守的人擋不擋在 p 和籃框中間（回傳最近的那個離 p 幾公尺；沒有就 9）
+function rimFront(p, wide = 0.75) { const d = distB(p) || 1, ux = (basketX(p.team) - p.pos.x) / d, uz = -p.pos.z / d; let f = 9; for (const o of opp(p)) { if (downed(o)) continue; const ex = o.pos.x + o.vel.x * 0.15 - p.pos.x, ez = o.pos.z + o.vel.z * 0.15 - p.pos.z, a = ex * ux + ez * uz; if (a > -0.1 && a < d + 0.4 && Math.abs(ex * uz - ez * ux) < wide) f = Math.min(f, Math.max(0.1, a)); } return f; }
+// 玩家的球要傳給籃下附近的人：邊接邊往籃框去，接到就能上，不要往外迎。正前方有人擋著就往空的那一側繞
+function catchIn(p, h) {
+  const d = distB(p); if (d > 5.2 || d < 1.1) return null; const bx = basketX(p.team), ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, f = rimFront(p); let x = bx - ux * 0.95, z = -uz * 0.95;
+  if (f < 1.5) { const g = nearestOpp(p)[0], sd = g && (g.pos.x - p.pos.x) * -uz + (g.pos.z - p.pos.z) * ux > 0 ? -1 : 1; if (d > 3.4) return null; x = p.pos.x + ux * 0.7 - uz * sd * 1.1; z = p.pos.z + uz * 0.7 + ux * sd * 1.1; }
+  return { x, z, spd: 1, sprint: d > 2.2, run: true, face: h };
+}
+// 玩家往裡切、防守的人過來補的時候，籃下的隊友該移到哪：補防的人看不到、玩家又傳得到、接到一步就能上的那一點；不擋玩家的路，也不站在禁區裡等三秒
+const RIMSPOTS = [[0.2, 2.75], [1.3, 2.8], [2.5, 3.0], [0.3, 3.8]];
+function rimSpot(p, h) {
+  if (globalThis.NORIM || !isUser(h) || h === p || !S.fc || S.trans || h.post || p.oop || p.cutting > 0 || p.screening || p.action || h.action && h.action !== 'move') return null;
+  const dh = distB(h), drv = drivePressure(h), d = distB(p); if (drv < 0.3 || dh > 8.2 || d > 5.4 || S.screen[p.team] && S.screen[p.team].screener === p) { p.rsp = null; return null; }
+  const R = p.rsp; if (R && S.gameT >= R.at && S.gameT - R.at < 0.16) return R; const bx = basketX(p.team), s = S.attack[p.team], hx = h.pos.x + h.vel.x * 0.3, hz = h.pos.z + h.vel.z * 0.3, lx = bx - hx, lz = -hz, ll = hyp(lx, lz) || 1; let best = null, bv = -9;
+  for (const [u, v] of RIMSPOTS) for (const sd of [-1, 1]) {
+    const x = bx - s * u, z = v * sd; if (Math.abs(x) > HX - 0.5) continue; const k = clamp(((x - hx) * lx + (z - hz) * lz) / (ll * ll), 0, 1), lane = hyp(x - hx - k * lx, z - hz - k * lz); let first = 1.2;
+    for (const q of opp(p)) { if (downed(q) || q === guardOf(h) && dh > 3) continue; first = Math.min(first, eta(q, bx - s * 0.9, z * 0.45, 0.6)); }
+    let mate = 0; for (const q of teams[p.team]) if (q !== p && q !== h) mate = Math.max(mate, 2 - hyp(q.pos.x - x, q.pos.z - z));
+    const val = 1.1 * first - 3 * spotOdds(h, x, z, null, p.scale) - 1.6 * Math.max(0, 1.8 - lane) - 0.3 * hyp(x - p.pos.x, z - p.pos.z) - 1.2 * mate + (R && R.u === u && R.sd === sd ? 0.35 : 0); if (val > bv) { bv = val; best = { x, z, u, sd }; }
+  }
+  return p.rsp = best ? { ...best, run: true, at: S.gameT } : null;
+}
+
+// 切入。先騙再切：往球的方向上來兩步，防守的人一跟上來就轉身往籃下；切的時候從防守的人外側繞過去，不是一頭撞上他
+function startCut(p, h, fake) {
+  const d = distB(p) || 1, bx = basketX(p.team), g = guardOf(p), ux = (bx - p.pos.x) / d, uz = -p.pos.z / d, lat = g ? (g.pos.x - p.pos.x) * -uz + (g.pos.z - p.pos.z) * ux : 0, bl = hyp(h.pos.x - p.pos.x, h.pos.z - p.pos.z) || 1;
+  p.cutWay = Math.abs(lat) > 0.12 ? -Math.sign(lat) : Math.sign((h.pos.x - p.pos.x) * -uz + (h.pos.z - p.pos.z) * ux) || 1;   // 從哪一側過去：防守的人偏哪邊就走另一邊；他站正中間就走靠球那邊
+  p.cutSide = clamp(p.cutWay * -uz * 1.1 + p.pos.z * 0.12, -1.2, 1.2);
+  if (fake) { p.fkT = 0.5; p.fk = { x: clamp(p.pos.x + (h.pos.x - p.pos.x) / bl * 1.7 - ux * 0.5, -HX + 0.8, HX - 0.8), z: clamp(p.pos.z + (h.pos.z - p.pos.z) / bl * 1.7 - uz * 0.5, -HZ + 0.7, HZ - 0.7) }; } else { p.fkT = 0; p.cutting = 1.7; p.cutFor = 0; }
+}
+// 還在往籃框衝、前面也沒有人擋住：切到底，不要因為時間到了就在半路停下來（原本只給 1.7 秒，從三分線外常常還差三公尺就停了，所以怎麼切都沒有機會）
+function cutAlive(p) { const d = distB(p); if (d < 1.4) return false; const v = ((basketX(p.team) - p.pos.x) * p.vel.x - p.pos.z * p.vel.z) / d; return v > 1.6 && rimFront(p) > 0.7; }
+// 現在把球傳給正在切的人，值幾分：球到的時候他在哪、到籃下要多久，跟每個防守的人趕到籃框前比。lead 秒之後才出手也算
+function cutWorth(h, q) {
+  const d = distB(q), bx = basketX(q.team); if (d > 7 || d < 0.6) return 0; const v = ((bx - q.pos.x) * q.vel.x - q.pos.z * q.vel.z) / d; if (v < 1.8) return 0;
+  const L = hyp(q.pos.x - h.pos.x, q.pos.z - h.pos.z), tc = 0.3 + L / 12.5, sp = Math.min(5.2, speedOf(q) + 0.8), rest = Math.max(0, d - sp * tc - 1.7), fin = tc + Math.max(0.12, rest / 4.8) + 0.42, ux = (q.pos.x - bx) / d, uz = q.pos.z / d; let first = 9; for (const o of opp(q)) { if (downed(o)) continue; first = Math.min(first, eta(o, bx + ux * 0.8, uz * 0.8, 0.55)); }
+  const t = Math.max(0.02, tc), ghost = { x: q.pos.x + q.vel.x * t * 0.9, z: q.pos.z + q.vel.z * t * 0.9 }, o = spotOdds(h, ghost.x, ghost.z, null, q.scale); return 2 * (0.42 + 0.48 * smooth(-0.45, 0.25, first - fin)) * (1 - o) - 0.6 * o;
+}
+// 切到一半，防守的人還在前面：先繞過他的肩膀
+function cutAround(p, w) {
+  const g = guardOf(p); if (!g || p.cutWay == null || downed(g)) return w; const dx = w.x - p.pos.x, dz = w.z - p.pos.z, l = hyp(dx, dz) || 1, ux = dx / l, uz = dz / l, ex = g.pos.x + g.vel.x * 0.12 - p.pos.x, ez = g.pos.z + g.vel.z * 0.12 - p.pos.z, a = ex * ux + ez * uz, lat = ex * -uz + ez * ux;
+  if (a < -0.1 || a > 2.2 || a > l || Math.abs(lat) > 0.85) return w; const k = p.cutWay * 0.95; return { ...w, x: p.pos.x + ex + -uz * k, z: p.pos.z + ez + ux * k };
+}

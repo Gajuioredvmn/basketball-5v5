@@ -2127,6 +2127,13 @@ export class Actor {
       bl.y+=(arc.vy-.5*G*t)*t;arc.vy-=G*t;
       arc.left=Math.max(0,arc.left-t);
     };
+    // 按了投籃、球還在地上：這一拍打快一點，球早點回到手上（相對身體最快每秒 12 公尺，人往前跑的那一份不加快）
+    if(bl.rush>1){
+      const pvx=an.vx||0,pvz=an.vz||0;
+      const rs=clamp(12/(Math.hypot(arc.vx-pvx,arc.vy,arc.vz-pvz)||1),1,bl.rush),ex=dt*(rs-1);
+      bl.x-=pvx*ex;bl.z-=pvz*ex;arc.x-=pvx*ex;arc.z-=pvz*ex;
+      dt+=ex;
+    }
     let step=Math.min(dt,arc.left);
     if(!bl.up){
       const t=Math.min(step,arc.down);

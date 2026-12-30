@@ -160,6 +160,11 @@ function doMove(p, kind, side, dir, repeat = 0) {
 function updateMove(p, dt) {
   const M = p.mv; if (!M) return;
   const an = p.A.an, on = an.act === M.A;
+  // 招式做到一半玩家按了投籃：球在手上就直接收球出手，球還在換手的路上就加快接住；轉身要轉完才能投
+  if (on && p.action === 'move' && p.buf?.k === 1 && isUser(p) && !globalThis.OLDSHOT) {
+    if (!p.A.bl.fly && M.kind !== 'spin' && ball.holder === p) { p.mv = p.action = null; p.burstT = 0; p.A.setMode('drib'); return; }
+    if (!M.hurry) { M.hurry = true; M.A.spd *= M.kind === 'spin' ? 1.2 : 1.35; }
+  }
   if (on && p.action === 'move' && an.f >= M.c && !(M.A.stationary && p.A.bl.fly)) {
     p.action = null; p.A.setMode('drib'); p.burstT = M.A.stationary ? 0 : .55;
   }
