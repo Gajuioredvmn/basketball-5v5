@@ -5,10 +5,10 @@
 const fresh3 = t => globalThis.OLD3 !== t && globalThis.OLD3 !== 2;   // 測試用：OLD3＝哪一隊用這一輪之前的打法
 const scNew = () => ({ act: {}, sd: {}, sp: {}, to: {}, mv: {}, fk: {}, df: {}, xy: {} });
 let SCM = Object.assign(scNew(), store.get('scout', null) || {});
-for (const g in SCM) if (g !== 'xy' && g !== 'rd') for (const k in SCM[g]) SCM[g][k] *= 0.5; SCM.rd = null;   // 隔了一場：記得，但沒那麼肯定
-const scoutSave = () => store.set('scout', { ...SCM, rd: null }), scoutReset = () => { SCM = scNew(); for (const h of humans) h.sc = null; };
+for (const g in SCM) if (g !== 'xy' && g !== 'rd' && g !== 'us') for (const k in SCM[g]) SCM[g][k] *= 0.5; SCM.rd = SCM.us = null;   // 隔了一場：記得，但沒那麼肯定
+const scoutSave = () => store.set('scout', { ...SCM, rd: null, us: null }), scoutReset = () => { SCM = scNew(); for (const h of humans) h.sc = null; };
 const scMem = p => p === ctrl ? SCM : (h => h ? h.sc || (h.sc = scNew()) : null)(humans.find(q => q.p === p));
-function scNote(p, g, k, keep = 0.94) { if (AUTO || S.mode === 'practice' || S.mode === 'tutorial' || !isUser(p)) return; const M = scMem(p); if (!M) return; const o = M[g]; for (const q in o) { o[q] *= keep; if (o[q] < 0.02) delete o[q]; } o[k] = (o[k] || 0) + 1; M.rd = null; }
+function scNote(p, g, k, keep = 0.94) { if (AUTO || S.mode === 'practice' || S.mode === 'tutorial' || !isUser(p)) return; const M = scMem(p); if (!M) return; const o = M[g]; for (const q in o) { o[q] *= keep; if (o[q] < 0.02) delete o[q]; } o[k] = (o[k] || 0) + 1; M.rd = M.us = null; }
 const scSum = o => { let s = 0; for (const k in o) s += o[k]; return s; };
 const scSpot = (x, z, t) => { const s = S.attack[t], a = Math.atan2(z * s, Math.max(0.2, BASKET_X - x * s)); return (isThreeSpot(x, z, t) ? 't' : 'm') + clamp(Math.round(a / 0.62), -2, 2); };   // 三分線外、線內各五個方位
 // 記下出手的點（以籃框為準，兩邊半場通用），同一個方位取平均
@@ -21,6 +21,14 @@ function scoutRead(p) {
   const bias = (R - L) / (R + L + 2.5);
   return M.rd = { lv, side: Math.sign(bias) * Math.max(0, Math.abs(bias) - 0.18) / 0.72 * lv, drive: Math.max(0, share(M.act, 'd', 4) - 0.3) / 0.6 * lv, three: Math.max(0, share(M.act, 't', 4) - 0.25) / 0.6 * lv, hog: clamp((share(M.act, 'd', 4) - 0.42) / 0.4, 0, 1) * clamp(1.2 - 2.4 * share(M.act, 'p', 0.01), 0, 1) * lv, spots: M.sp, sn, fav,
     lob: clamp((share(M.act, 'l', 4) - 0.08) / 0.25, 0, 1) * lv, top: tv > 0.34 ? top : null, topK: clamp((tv - 0.3) / 0.45, 0, 1) * lv, fake: Math.max(0, share(M.fk, 'f', 3) - 0.18) / 0.6 * lv, mv: M.mv, mvn: scSum(M.mv) + 3, reach: share(M.df, 's', 4), leap: share(M.df, 'j', 4) };
+}
+// 隊友也認識玩家：同一份習慣拿來配合，不是拿來針對（0～1；看得還不夠多就接近 0）。
+// three 愛投三分、drive 愛自己切、pass 愛傳球、side 愛往哪一側（+1 右、-1 左，照進攻方向看）
+const NOSTYLE = { three: 0, drive: 0, pass: 0, side: 0 };
+function userStyle(h) {
+  if (!h || AUTO || globalThis.NOHABIT || !isUser(h)) return NOSTYLE; const M = scMem(h); if (!M) return NOSTYLE; if (M.us) return M.us;
+  const A = M.act, n = scSum(A), c = smooth(2.5, 8, n), sh = k => (A[k] || 0) / (n || 1), L = M.sd.l || 0, R = M.sd.r || 0, b = (R - L) / (R + L + 2);
+  return M.us = { three: c * smooth(0.22, 0.55, sh('t')), drive: c * smooth(0.28, 0.6, sh('d')), pass: c * smooth(0.3, 0.62, sh('p')), side: Math.sign(b) * smooth(0.15, 0.7, Math.abs(b)) };
 }
 // 這個點是不是他的熱點（0～1）
 const scHot = (R, x, z, t) => R ? clamp(((R.spots[scSpot(x, z, t)] || 0) / R.sn - 0.16) / 0.45, 0, 1) * R.lv : 0;

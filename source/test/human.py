@@ -18,7 +18,7 @@ JS='''([N,seed,mode0,opt])=>{const g=__g,S=g.S,b=g.ball,I=g.inp;let r=seed;Math.
   const best=(p,minO)=>{let q=null,v=-9;for(const m of g.teams[0]){if(m===p||!lane(p,m))continue;const o=near(m,1),d=D(m);if(o<minO||d>9)continue;const w=o+(d<2.5?1.5:0)+(m.three>1&&d>6.7?.5:0)-.1*d;if(w>v){v=w;q=m}}return q};
   const pass=(p,q)=>{const dx=q.pos.x-p.pos.x,dz=q.pos.z-p.pos.z,l=hy(dx,dz)||1;I.x=dx/l;I.z=dz/l;I.mag=1;I.sprintHeld=false;I.b2Down=true};
   const shoot=()=>{I.b1Down=true;I.b1=true;press=t;fired=1};
-  for(let f=0;f<60*19;f++){t+=1/60;I.b1Down=I.b1Up=I.b2Down=I.b4Down=false;I.passLob=false;I.x=I.z=I.mag=0;I.sprintHeld=false;const p=opt.auto?null:g.ctrl2(),h=b.holder;
+  for(let f=0;f<60*19;f++){t+=1/60;I.b1Down=I.b1Up=I.b2Down=I.b4Down=false;I.passLob=false;I.footHold=false;I.x=I.z=I.mag=0;I.sprintHeld=false;const p=opt.auto?null:g.ctrl2(),h=b.holder;
    if(h!==lastH){if(h&&h.team===T0&&t>.3){(rec.ct=rec.ct||[]).push(+Math.min(4,near(h,1-T0)).toFixed(2))}if(h){hT=0;if(h!==who)fired=0}lastH=h}hT+=1/60;
    if(p&&!isD&&h===p&&!I.b1&&!p.action){const d=D(p),cd=near(p,1),lat=-s*side,first=p===who;
      if(mode==='think'||mode==='feed'){const T=p.__th&&p.__th.n===n&&hT>.05?p.__th:(p.__th={n,u:.5+rnd()*1.3,sd:rnd()<.5?1:-1,dr:0});let c2=0;for(const o of g.teams[1])if(hy(o.pos.x-p.pos.x,o.pos.z-p.pos.z)<1.9)c2++;
@@ -37,7 +37,7 @@ JS='''([N,seed,mode0,opt])=>{const g=__g,S=g.S,b=g.ball,I=g.inp;let r=seed;Math.
      else if(mode==='pnr'){const c=S.screen[0];if(st===0){if(c&&c.stage==='hold'){st=1;stT=t}else if(t>6)st=2;else if(d>8.6)go(p,bx,0,false,.5)}
         else if(st===1){const ss=c&&c.ox!=null?[c.ox,c.oz]:[0,lat];if(t-stT<.75)go(p,p.pos.x+ss[0]*3+s*1.2,p.pos.z+ss[1]*3,true);else{const q=c&&c.screener;if(q&&D(q)<3.4&&near(q,1)>1.1&&lane(p,q))pass(p,q);else if(cd>1.9&&d<8)shoot();else if(d<3)shoot();else st=2}}
         else{if(d<3||t>11)shoot();else if(cd>2.2&&d<8.2)shoot();else go(p,bx-s*1.1,0,true)}}
-     else if(mode==='post'){const B=g.teams[0][4];if(p!==B){if(D(B)<5.5&&lane(p,B)&&t>wait||t>5)pass(p,B);}else if(d>4&&!p.post&&hT<2.5)go(p,bx-s*2,Math.sign(p.pos.z)*1.5,false);else if(!p.post&&hT<3){I.b4Down=(f%30===0)}else if(p.post&&p.post.t<1.6)go(p,bx,0,false);else shoot()}
+     else if(mode==='post'){const B=g.teams[0][4];if(p!==B){if(D(B)<5.5&&lane(p,B)&&t>wait||t>5)pass(p,B);}else if(d>4&&!p.post&&hT<2.5)go(p,bx-s*2,Math.sign(p.pos.z)*1.5,false);else if(!p.post&&hT<3){I.footHold=(f%30===0)}else if(p.post&&p.post.t<1.6)go(p,bx,0,false);else shoot()}
      else if(mode==='lob'){if(t>wait){const L=g.teams[0].filter(q=>q!==p&&q.canDunk&&D(q)<3.6&&near(q,1)>.9);if(L.length&&d<8.5||t>7){const q=L[0]||g.teams[0][4];pass(p,q);I.passLob=true;I.sprintHeld=true}else go(p,bx-s*5,lat*3,false,.6)}}
      else if(mode==='iso'){if(t>wait){if(moveN<3){if(f%22===0){I.b4Down=true;moveN++}}else if(cd>1.7&&d<8)shoot();else if(d<3||t>9)shoot();else go(p,bx-s*1.1,lat*1.5,true)}}
      else if(mode==='pass'){if(hT>.5){const q=best(p,1.3)||g.teams[0][1+Math.floor(rnd()*4)];pass(p,q)}}

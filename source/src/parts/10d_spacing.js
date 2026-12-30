@@ -72,6 +72,8 @@ function spreadSpot(p, base) {
   // 玩家拿球時：外圍的人站在他傳得到的地方。防他的人就擋在面前，站在那個人身後等於不存在；往旁邊挪一步，傳球的路就通了
   const valve = valveOf(h) === p, own = guardOf(p);
   const vis = isUser(h) && !h.post ? (globalThis.VIS ?? 1) * (p.role >= 3 && p.three < .95 && !valve ? .35 : 1) * (1 - .5*drive) * (valve ? 1.8 : 1) : 0, hx = dx + clamp(h.vel.x*.35, -1.6, 1.6), hz = dz + clamp(h.vel.z*.35, -1.6, 1.6);
+  // 玩家愛自己切：路讓得更寬，他習慣走的那一側不要站人（10h_scout.js 的 userStyle）
+  const US = userStyle(h), dr = US.drive, sx = dx + rx*.5 + rz/length*US.side*1.7, sz = dz + rz*.5 - rx/length*US.side*1.7, sw = dr * Math.abs(US.side);
   const trySpot = (x, z) => {
     if (Math.abs(z) > HZ - .42 || Math.abs(x) > HX - .55 || x * S.attack[t] < .8) return;
     let cost = .36 * hyp(x-base.x, z-base.z) + .09 * hyp(x-p.pos.x, z-p.pos.z);
@@ -79,7 +81,8 @@ function spreadSpot(p, base) {
     if (prev && prev.h === h) cost += .18 * Math.min(3, hyp(x-prev.x, z-prev.z));
     const u = clamp(((x-dx)*rx + (z-dz)*rz) / Math.max(.01, len2), 0, 1);
     const lane = hyp(x-dx-u*rx, z-dz-u*rz);
-    if (u > .05 && !h.post) cost += 1.7 * Math.max(0, 2.35-lane);
+    if (u > .05 && !h.post) cost += 1.7 * (1+.4*dr) * Math.max(0, 2.35+.8*dr-lane);
+    if (sw > .1 && !h.post) cost += 1.6 * sw * Math.max(0, 2.3-hyp(x-sx, z-sz));
     // A free corner on the far side can still require crossing in front
     // of the ball. Price the crossing itself, including diagonal drives.
     if (drive && Math.abs(from)>.25) {
