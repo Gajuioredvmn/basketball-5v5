@@ -63926,7 +63926,7 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }`).
     { name: "\u53F0\u5317", city: "TAIPEI", color: 0, feat: "\u653B\u5B88\u5E73\u8861", note: "\u6BCF\u4E00\u9805\u90FD\u4E0D\u5DEE\uFF0C\u6C92\u6709\u5F31\u9EDE", style: { tempo: 1, three: 1, move: 1, press: 0, glass: 1, rim: 1.1 }, ai: { line: 0.25, paint: 0.3 } },
     { name: "\u9AD8\u96C4", city: "KAOHSIUNG", color: 1, feat: "\u901F\u5EA6\u8207\u529B\u91CF", note: "\u6436\u5230\u5C31\u8DD1\uFF0C\u9663\u5730\u6230\u6253\u4F4E\u4F4D", style: { tempo: 0.94, three: 0.94, move: 1, press: 0.05, glass: 1.1, rim: 1 }, ai: { line: -0.3, paint: -0.15, run: 1.8, big: 1, fam: [0.16, 0.32, 0.95] } },
     { name: "\u65B0\u7AF9", city: "HSINCHU", color: 7, feat: "\u98A8\u57CE\u5FEB\u6253", note: "\u7403\u4E0D\u9ECF\u624B\uFF0C\u5916\u7DDA\u72C2\u6295\uFF0C\u7C43\u4E0B\u8F03\u5F31", style: { tempo: 0.8, three: 1.22, move: 1.3, press: 0.12, glass: 0.8, rim: 0.92 }, ai: { tempo: 0.5, three: 4.6, move: 1.5, pass: 0.13, paint: -1, cover: "switch", fam: [0.52, 0.66, 0.68] } },
-    { name: "\u53F0\u4E2D", city: "TAICHUNG", color: 4, feat: "\u9435\u58C1\u9632\u5B88", note: "\u7C43\u4E0B\u96E3\u653B\u3001\u6284\u622A\u591A\uFF0C\u5F88\u96E3\u5F97\u5206", style: { tempo: 1.16, three: 0.88, move: 0.95, press: 0.45, glass: 1.15, rim: 1.2 }, ai: { tempo: 1.16, line: 1.15, paint: 1.25, press: 0.05, zone: 0.5, cold: 0.03 } },
+    { name: "\u53F0\u4E2D", city: "TAICHUNG", color: 4, feat: "\u9435\u58C1\u9632\u5B88", note: "\u7C43\u4E0B\u96E3\u653B\u3001\u6284\u622A\u591A\uFF0C\u5F88\u96E3\u5F97\u5206", style: { tempo: 1.16, three: 0.88, move: 0.95, press: 0.45, glass: 1.15, rim: 1.2 }, ai: { tempo: 1.16, line: 1.15, paint: 1.25, press: 0.14, zone: 0.5, cold: 0.03 } },
     { name: "\u53F0\u5357", city: "TAINAN", color: 5, feat: "\u738B\u724C\u55AE\u6253", note: "\u7403\u7D66\u856D\u4EA6\u8FB0\uFF0C\u5176\u4ED6\u4EBA\u62C9\u958B", style: { tempo: 1.02, three: 1, move: 0.9, press: 0, glass: 0.95, rim: 1 }, ai: { star: 477, cold: 0.02, fam: [0.42, 0.86, 0.92] } },
     { name: "\u82B1\u84EE", city: "HUALIEN", color: 2, feat: "\u7C43\u677F\u9577\u57CE", note: "\u6700\u9AD8\u7684\u4E00\u968A\uFF0C\u6C92\u9032\u5C31\u6436\u56DE\u4F86", style: { tempo: 1.05, three: 0.85, move: 1, press: 0, glass: 1.4, rim: 1.15 }, ai: { tempo: 1.05, glass: 1, cover: "drop", big: 1, paint: 0.1, cold: 0.045, fam: [0.48, 0.8, 0.92] } }
   ];
@@ -71740,7 +71740,7 @@ float dots(vec3 p) {
       if (R.topK > 0.5) F2.add("deny");
     }
     if (S.defense[t9] === "zone" && S.fc) F2.add("zone");
-    if (S.defense[t9] === "press" && !S.fc) F2.add("press");
+    if (pressing(t9)) F2.add("press");
     {
       const C2 = S.cover && S.cover[t9];
       if (C2 && C2.k === "switch" && C2.done && C2.sc.handler === h && S.gameT - C2.t0 < 3) F2.add("switchd");
@@ -71947,6 +71947,7 @@ float dots(vec3 p) {
       S.passN = 0;
       S.shotClock = 24;
       S.poss = team;
+      S.prs = null;
       S.fc = false;
       S.bcT = 0;
       S.chant = team === 1 && Math.random() < (S.quarter >= 4 && Math.abs(S.score[0] - S.score[1]) <= 10 ? 0.85 : 0.3);
@@ -71968,9 +71969,8 @@ float dots(vec3 p) {
     }
     const dt = 1 - offTeam;
     if (dt === 1 || AUTO) {
-      const old = S.defense[dt], late = S.quarter >= 4 && S.clock < S.qlen * 0.3;
-      if (!(S.tacBy && S.tacBy[dt]) && late && S.score[dt] < S.score[offTeam] - 2) S.defense[dt] = "press";
-      else if (!(S.tacBy && S.tacBy[dt]) && Math.random() < 0.3) S.defense[dt] = pickDefense(dt);
+      const old = S.defense[dt], own2 = S.tacBy && S.tacBy[dt];
+      if (!own2 && (old === "press" || Math.random() < 0.3)) S.defense[dt] = pickDefense(dt);
       if (old !== S.defense[dt] && dt === 1 && !AUTO) cast([S.defense[1] + "_t"], { team: 1, pri: 2, ttl: 5, cd: 80, cdk: "def" });
     }
   }
@@ -76839,7 +76839,10 @@ float dots(vec3 p) {
     S.phase = "dead";
     S.timer = t9;
     S.next = next;
-    if (!next.ft && next !== "end") S.poss = next.team;
+    if (!next.ft && next !== "end") {
+      S.poss = next.team;
+      pressCall(next);
+    }
     if (ball2.holder && (downed(ball2.holder) || airborne(ball2.holder))) {
       const h = ball2.holder;
       releaseBall(h, "dead");
@@ -76880,6 +76883,7 @@ float dots(vec3 p) {
     }
   }
   function startInbound(n) {
+    pressCall(n);
     ball2.poke = null;
     if (S.rb && S.rb.ft) rbShift(n);
     if (!n.live && !S.rb) rbReady(n, n.cut);
@@ -78257,25 +78261,6 @@ float dots(vec3 p) {
     }
     return { x: x2, z, face: h || null };
   }
-  function pressSpot(p) {
-    const h = ball2.holder, offT = 1 - p.team;
-    if (!h || h.team !== offT) return null;
-    const man = manOf(p);
-    const fwdDir = S.attack[offT];
-    if (man === h) return { x: h.pos.x + fwdDir * 1, z: h.pos.z, face: h };
-    let trap = null, td2 = 1e9;
-    for (const q2 of teams[p.team]) {
-      if (manOf(q2) === h) continue;
-      const d = hyp2(q2.pos.x - h.pos.x, q2.pos.z - h.pos.z);
-      if (d < td2) {
-        td2 = d;
-        trap = q2;
-      }
-    }
-    if (trap === p && td2 < 7 && (Math.abs(h.pos.z) > HZ - 3.2 || S.bcT > 5)) return { x: h.pos.x + fwdDir * 0.5, z: h.pos.z + (h.pos.z > 0 ? 0.9 : -0.9), face: h };
-    const t9 = 0.3;
-    return { x: man.pos.x + (h.pos.x - man.pos.x) * t9, z: man.pos.z + (h.pos.z - man.pos.z) * t9, face: h };
-  }
   function closeOut(p) {
     const sh = p.contestOf;
     if (!(p.upAt > 0) || !fresh(p.team) || !sh || S.gameT < p.upAt) return null;
@@ -78338,7 +78323,7 @@ float dots(vec3 p) {
   function defenseSpot(p) {
     const sch = S.defense[p.team];
     if (sch === "zone" && !foulNow(p.team) && S.fc && S.poss === 1 - p.team) return zoneSpot(p);
-    if (sch === "press" && !S.fc && S.poss === 1 - p.team && S.phase === "live") {
+    if (sch === "press" && pressing(p.team)) {
       const ps = pressSpot(p);
       if (ps) return ps;
     }
@@ -78748,7 +78733,7 @@ float dots(vec3 p) {
   }
   function recoverLane(p) {
     const t9 = p.team, o = 1 - t9;
-    if (S.poss !== o || S.defense[t9] === "press" || t9 < 0) return null;
+    if (S.poss !== o || t9 < 0 || pressing(t9) && pressPlan(t9).up.includes(p)) return null;
     const ph = S.phase, dead = ph === "dead" && S.next?.live && S.next.team === o;
     const inbound = ph === "inbound" && S.ib?.team === o && !S.ibFront;
     const h = ball2.holder, s = S.attack[o];
@@ -78933,7 +78918,7 @@ float dots(vec3 p) {
       if (c) return c;
     }
     const early = ph === "live" && S.poss === 1 - p.team && globalThis.NOEARLY == null && passRead(p), toMine = early || ph === "live" && S.poss === 1 - p.team && ball2.state === "pass" && ball2.pass && !ball2.pass.lob && ball2.pass.to === manOf(p) && hyp2(ball2.pass.to.pos.x - p.pos.x, ball2.pass.to.pos.z - p.pos.z) > (globalThis.NOEARLY == null ? 1.35 : 1.8);
-    if ((p.closeT > 0 || toMine) && (S.fc || S.defense[p.team] === "press" || distB(manOf(p)) < 11)) {
+    if ((p.closeT > 0 || toMine) && (S.fc || pressing(p.team) && pressPlan(p.team).up.includes(p) || distB(manOf(p)) < 11)) {
       const man = manOf(p), bx = basketX(man.team);
       const dx = bx - man.pos.x, dz = -man.pos.z, dd = hyp2(dx, dz) || 1, tx = man.pos.x + dx / dd * 0.9, tz = man.pos.z + dz / dd * 0.9;
       const gap = hyp2(tx - p.pos.x, tz - p.pos.z);
@@ -80573,7 +80558,7 @@ float dots(vec3 p) {
       const r = clamp5(0.9 + 0.09 * hd, 1.2, 2.2), x2 = bx + ux * r, z = uz * r, e = hyp2(x2 - p.pos.x, z - p.pos.z);
       return { x: x2, z, spd: 1, sprint: e > 1.2, run: e > 0.6, face: h };
     }
-    if (S.defense[t9] !== "press" && rd(p) > hd - 0.6) {
+    if (!pressing(t9) && rd(p) > hd - 0.6) {
       const m = manOf(p);
       if (!globalThis.OLDBREAK && S.defense[t9] === "man" && teams[t9].filter((q2) => q2 !== p && solid(q2) && !downed(q2) && rd(q2) < hd - 0.6).length >= 2) {
         const k = clamp5(0.3 - 0.012 * rd(m), 0.14, 0.26), mx = m.pos.x + m.vel.x * 0.35, mz = m.pos.z + m.vel.z * 0.35;
@@ -81241,13 +81226,74 @@ float dots(vec3 p) {
     }
     return best || (t9 > 2.3 ? safe2 : null);
   }
+  var backIn = (o, x2) => x2 * S.attack[o] < -1;
+  function pressing(t9) {
+    if (t9 < 0 || S.defense[t9] !== "press") return false;
+    const o = 1 - t9;
+    if (S.poss !== o) return false;
+    if (S.phase === "dead") return !!S.next && S.next !== "end" && !S.next.ft && S.next.team === o && backIn(o, S.next.x ?? 0);
+    if (S.phase === "inbound") return !!S.ib && S.ib.team === o && !S.ibFront;
+    return S.phase === "live" && !S.fc && !!S.prs && S.prs.t === t9;
+  }
+  function pressPlan(t9) {
+    const o = 1 - t9, ib = S.phase === "inbound" ? S.ib : null;
+    if (S.prs && S.prs.t === t9 && (!ib || S.prs.ib === ib)) return S.prs;
+    const A = teams[o], T10 = ib && ib.thrower, Rv = ib ? ib.receiver : A[0], rest2 = A.filter((q2) => q2 !== T10 && q2 !== Rv).sort((a, b) => a.role - b.role), M2 = rest2[0];
+    const D2 = teams[t9].slice().sort((a, b) => a.role - b.role), g = guardOf(Rv), up = [g, ...D2.filter((q2) => q2 !== g)].slice(0, 3);
+    const K2 = { t: t9, ib, T: T10, R: Rv, M: M2, up, back: D2.filter((q2) => !up.includes(q2)) };
+    if (ib) S.prs = K2;
+    return K2;
+  }
+  function pressCall(next) {
+    if (!next || next === "end" || next.ft || S.pCalled === next || !(next.team >= 0)) return;
+    S.pCalled = next;
+    S.prs = null;
+    const t9 = 1 - next.team;
+    if (!(t9 === 1 || AUTO) || S.tacBy && S.tacBy[t9] || LINK.vs) return;
+    const B3 = S.defB || (S.defB = ["man", "man"]);
+    if (S.defense[t9] === "press") S.defense[t9] = B3[t9] === "press" ? "man" : B3[t9];
+    if (!backIn(next.team, next.x ?? 0)) return;
+    const late = S.quarter >= 4 && S.clock < S.qlen * 0.3 && S.score[t9] < S.score[next.team] - 2;
+    if (late || next.live && S.clock > 12 && Math.random() < (clubAI(t9).press || 0)) {
+      B3[t9] = S.defense[t9];
+      S.defense[t9] = "press";
+      if (t9 === 1 && !AUTO) cast(["press_t"], { team: 1, pri: 2, ttl: 5, cd: 80, cdk: "def" });
+    }
+  }
+  function pressSpot(p) {
+    const t9 = p.team, o = 1 - t9, K2 = pressPlan(t9), i2 = K2.up.indexOf(p);
+    if (i2 < 0) return null;
+    const s = S.attack[o], h = ball2.holder, live2 = S.phase === "live", C2 = live2 ? h && h.team === o ? h : ball2.state === "pass" && ball2.pass && ball2.pass.to.team === o ? ball2.pass.to : null : K2.R, man = manOf(p);
+    if (!C2) return live2 ? null : void 0;
+    const at = (q2) => q2.pos.x * s, prim = live2 ? guardOf(C2) === p : i2 === 0, side = C2.pos.z >= 0 ? 1 : -1, run = true;
+    if (live2 && !prim && at(p) < at(C2) - 0.8) return null;
+    if (prim) return { x: C2.pos.x + C2.vel.x * 0.18 + s * (live2 ? 1.05 : 1.4), z: C2.pos.z + C2.vel.z * 0.18, face: h || C2, run };
+    if (live2 && h === C2) {
+      let q0 = null, qd2 = 5.5;
+      for (const q2 of K2.up) {
+        if (guardOf(h) === q2 || downed(q2) || at(q2) < at(h) - 0.6) continue;
+        const d = hyp2(q2.pos.x - h.pos.x, q2.pos.z - h.pos.z);
+        if (d < qd2) {
+          qd2 = d;
+          q0 = q2;
+        }
+      }
+      if (q0 === p && (Math.abs(h.pos.z) > HZ - 3.2 || S.bcT > 5)) return { x: h.pos.x + s * 0.5, z: h.pos.z - side * 0.9, face: h, run };
+    }
+    if (man !== C2 && at(man) < 1.5 && at(man) > at(C2) - 1 && man !== K2.T) return { x: man.pos.x + (C2.pos.x - man.pos.x) * 0.3, z: man.pos.z + (C2.pos.z - man.pos.z) * 0.3, face: C2, run };
+    const first = K2.up.filter((q2) => q2 !== p && !(live2 ? guardOf(C2) === q2 : q2 === K2.up[0])).every((q2) => K2.up.indexOf(q2) > i2);
+    return { x: s * clamp5(at(C2) + (first ? 3.8 : 7.6), -9, first ? -1 : 1.4), z: C2.pos.z * (first ? 0.15 : 0.35) - (first ? side * 1.2 : 0), face: C2, run };
+  }
   function breakPress(p) {
-    const h = ball2.holder, t9 = p.team;
-    if (S.fc || S.phase !== "live" || S.poss !== t9 || S.defense[1 - t9] !== "press" || !h || h === p || h.team !== t9 || S.trans && S.trans.team === t9 || globalThis.NOBOOK === t9 || globalThis.NOBOOK === 2) return null;
-    const s = S.attack[t9], L = teams[t9].filter((q2) => q2 !== h).sort((a, b) => a.role - b.role), i2 = L.indexOf(p), z = h.pos.z > 0 ? -1 : 1;
-    if (i2 === 0) return { x: clamp5(h.pos.x - s * 0.6, -HX + 1, HX - 1), z: clamp5(h.pos.z + z * 5.4, -6.4, 6.4), run: true };
-    if (i2 === 1) return { x: s * Math.min(s * h.pos.x + 5.6, 1.5), z: z * 0.8, run: true };
-    const w = toWorld(t9, i2 === 2 ? 7.2 : 1.8, i2 === 2 ? -z * 5.6 : z * 4.6);
+    const t9 = p.team;
+    if (S.poss !== t9 || !pressing(1 - t9) || globalThis.NOBOOK === t9 || globalThis.NOBOOK === 2) return null;
+    const K2 = pressPlan(1 - t9), h = ball2.holder, live2 = S.phase === "live", C2 = live2 ? h && h.team === t9 ? h : ball2.state === "pass" && ball2.pass ? ball2.pass.to : null : K2.R, s = S.attack[t9];
+    if (!C2 || p === C2 || !live2 && (p === K2.R || p === K2.T)) return null;
+    const at = C2.pos.x * s, z = C2.pos.z > 0 ? -1 : 1, deep = teams[t9].filter((q2) => q2 !== K2.T && q2 !== K2.R && q2 !== K2.M);
+    if (p === K2.M) return { x: s * (live2 ? clamp5(at + 5.6, -4.5, 1.5) : -3), z: z * (live2 ? 0.8 : 1.8), run: true };
+    if (p === K2.T) return { x: s * Math.max(-HX + 1.2, at - (C2 === K2.R ? 0.6 : 2.6)), z: clamp5(C2.pos.z + z * 5.4, -6.4, 6.4), run: true };
+    if (p === K2.R) return { x: s * clamp5(at - (C2 === K2.T ? -3 : 0.4), -HX + 1.2, 1.5), z: clamp5(C2.pos.z + z * 5, -6.4, 6.4), run: true };
+    const i2 = deep.indexOf(p), w = toWorld(t9, i2 ? 1.8 : 7.2, i2 ? z * 4.6 : -z * 5.6);
     return { x: w.x, z: w.z, run: true };
   }
   function beatTrap(p) {
@@ -81290,7 +81336,7 @@ float dots(vec3 p) {
     C2.df = S.defense[1 - S.poss];
   }
   function pickDefense(t9) {
-    const R = S.co ? S.co.def[t9] : {}, pri = { man: [1.15, 1.9], zone: [1.22, 0.9 * (clubAI(t9).zone ?? 1)], press: [1.25, 0.35 + (clubAI(t9).press || 0) * 2] };
+    const R = S.co ? S.co.def[t9] : {}, pri = { man: [1.15, 1.9], zone: [1.22, 0.9 * (clubAI(t9).zone ?? 1)] };
     let sum = 0;
     const L = [];
     for (const k in pri) {

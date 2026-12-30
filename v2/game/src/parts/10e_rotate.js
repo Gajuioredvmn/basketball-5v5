@@ -96,7 +96,7 @@ function transSpot(p) {
   if (p === last) {
     const r = clamp(0.9 + 0.09 * hd, 1.2, 2.2), x = bx + ux * r, z = uz * r, e = hyp(x - p.pos.x, z - p.pos.z); return { x, z, spd: 1, sprint: e > 1.2, run: e > 0.6, face: h };   // 球還遠就站在框前兩公尺，越近退得越靠框
   }
-  if (S.defense[t] !== 'press' && rd(p) > hd - 0.6) { const m = manOf(p);
+  if (!pressing(t) && rd(p) > hd - 0.6) { const m = manOf(p);
     // 籃下和球前面已經有兩個人了：不再往禁區擠，直接跑去自己人和籃框中間。原本退守的人全擠進禁區，跟在後面的射手接到球時身邊四公尺沒有人
     if (!globalThis.OLDBREAK && S.defense[t] === 'man' && teams[t].filter(q => q !== p && solid(q) && !downed(q) && rd(q) < hd - 0.6).length >= 2) { const k = clamp(0.3 - 0.012 * rd(m), 0.14, 0.26), mx = m.pos.x + m.vel.x * 0.35, mz = m.pos.z + m.vel.z * 0.35; return { x: lerp(mx, bx, k), z: mz * (1 - k), spd: 1, sprint: true, run: true, face: h }; }
     return { x: bx - s * 2.6, z: clamp(m.pos.z * 0.3, -2.2, 2.2), spd: 1, sprint: true, run: true, face: h }; }
