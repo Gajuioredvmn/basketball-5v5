@@ -248,7 +248,20 @@ function airSave(p) {
   if (!to) return; p.passTo = to; p.passSpd = 9.5; p.passKind = 'passC'; p.wantLob = false; throwPass(p); p.noGrabT = 1.0; cast(['save'], { pri: 3, ttl: 0.6, pr: 0.7, cd: 12 });
 }
 function startPickup(p, still) { if (!canAct(p)) return false; const P = planGrab(p, PK, 0.62, still ? 2.2 : 1.5); if (P) { startGrab(p, P, 'pickup'); return true; } return false; }
-function contestJump(p, sh) { const d = hyp(sh.pos.x - p.pos.x, sh.pos.z - p.pos.z), yaw = dirTo(p, sh.pos.x, sh.pos.z), go = clamp(d - (p.upAt > 0 ? 0.92 : 0.72), 0, speedOf(p) > 2.2 ? 0.5 : 0.28); const run = speedOf(p) > 2.6 && go > 0.2, v = p.num % 3, clip = run ? 'gb1' : ['gb4', 'gb5', 'gb3'][v], bs = ball.holder === sh ? ball.pos : sh.pos, side = (bs.x - p.pos.x) * Math.cos(yaw) - (bs.z - p.pos.z) * Math.sin(yaw), left = Math.abs(side) > 0.07 ? side > 0 : p.num % 2 === 0; act(p, 'block', clip, { from: run ? 17 : [6, 4, 5][v], mir: left, key: 'apex', gain: 1.5, hs: p.A.an.hopFor(clip, 'apex', (0.44 + 0.09 * p.blk) * p.jmp, 1.14), rate: 1.14, tgt: { x: p.pos.x + Math.sin(yaw) * go, z: p.pos.z + Math.cos(yaw) * go, yaw }, on: k => { if (k === 'land') p.landT = 0.2; } }); p.act.maxWarp = 1.4; p.act.leap = 0.35; p.act.to = Math.min(p.act.to, p.act.ev.land + 9); p.reachBall = left ? 0 : 1; } // 用離球近的那隻手去擋，另一隻手放低
+// 籃下封阻：算好出手的地方和還剩多少時間。跳了碰得到球才跳；還差一兩步就繼續跑過去；來不及就只把手舉高，不在遠處亂跳
+function rimJump(p, sh) {
+  const A = sh.act, e = A && A.ev; if (!e || e.rel == null || ball.holder !== sh || !sh.A.an) return false;
+  const dunk = sh.action === 'dunk', bx = basketX(sh.team), T = A.tgt || sh.pos, x = dunk ? bx : lerp(T.x ?? sh.pos.x, bx, 0.35), z = dunk ? 0 : (T.z ?? sh.pos.z) * 0.65;
+  const left = relLeft(A, sh.A.an.f), lead = blockLead(p) + (dunk ? -0.05 : 0.02), d = hyp(x - p.pos.x, z - p.pos.z);
+  if (left > lead + 0.03) { p.contestT = Math.min(0.05, left - lead); return true; }
+  if (d < (speedOf(p) > 2.2 ? 1.35 : 1.05) && left > lead * 0.5 && canAct(p)) {
+    if (p.rimAct !== A) { p.rimAct = A; p.rimGo = Math.random() - 0.24 * paintD(p.team) < (p === nearestOpp(sh)[0] || p.rimT > 0 ? 0.42 + 0.26 * p.blk : 0.10 + 0.14 * p.blk); }
+    if (p.rimGo) contestJump(p, sh, { x, z }); else p.handsUp = 0.65; return true;
+  }
+  if (left > lead * 0.5) { p.contestT = 0.04; p.handsUp = Math.max(p.handsUp || 0, 0.2); return true; }
+  p.handsUp = 0.65; return true;
+}
+function contestJump(p, sh, at = null) { const d = hyp(sh.pos.x - p.pos.x, sh.pos.z - p.pos.z), yaw = dirTo(p, sh.pos.x, sh.pos.z), ta = at ? dirTo(p, at.x, at.z) : yaw, go = at ? clamp(hyp(at.x - p.pos.x, at.z - p.pos.z) - 0.45, 0, speedOf(p) > 2.2 ? 0.55 : 0.32) : clamp(d - (p.upAt > 0 ? 0.92 : 0.72), 0, speedOf(p) > 2.2 ? 0.5 : 0.28); const run = speedOf(p) > 2.6 && go > 0.2, v = p.num % 3, clip = run ? 'gb1' : ['gb4', 'gb5', 'gb3'][v], bs = ball.holder === sh ? ball.pos : sh.pos, side = (bs.x - p.pos.x) * Math.cos(yaw) - (bs.z - p.pos.z) * Math.sin(yaw), left = Math.abs(side) > 0.07 ? side > 0 : p.num % 2 === 0; act(p, 'block', clip, { from: run ? 17 : [6, 4, 5][v], mir: left, key: 'apex', gain: 1.5, hs: p.A.an.hopFor(clip, 'apex', (0.44 + 0.09 * p.blk) * p.jmp, 1.14), rate: 1.14, tgt: { x: p.pos.x + Math.sin(ta) * go, z: p.pos.z + Math.cos(ta) * go, yaw }, on: k => { if (k === 'land') p.landT = 0.2; } }); p.act.maxWarp = 1.4; p.act.leap = 0.35; p.act.to = Math.min(p.act.to, p.act.ev.land + 9); p.reachBall = left ? 0 : 1; } // 用離球近的那隻手去擋，另一隻手放低
 // 球在 0.3 秒內會到身邊、高度拿得到：雙手先伸過去迎球
 const _lr = [null, null]; const _open = { holder: { actT: 1 } };
 function looseReach(p, c, s, dt) {
@@ -425,11 +438,14 @@ function switchKey(p, dt) {
   if (p.dbuf) { p.dbuf.t -= dt; if (p.dbuf.t <= 0) p.dbuf = null; else if (canAct(p) && (p.dbuf.k === 1 || !(p.stealCD > 0))) { if (p.dbuf.k === 1) inp.b1Down = true; else inp.b2Down = true; p.dbuf = null; } }
 }
 function shotButtonUp(p){
-  const h=p.act,q=p.sh;
-  if(!q || q.up!=null || p.released || !h)return;
+  const h=p.act,q=p.sh,late=ball.state==='shot' && ball.shot?.late;
+  if(!q || q.up!=null || !h || p.released && late?.q!==q)return;
   // Score the marker actually displayed before this input tick. In a
   // suspended tab a stale marker is no longer a useful release time.
   const seen=LINK.inSeat ? clamp(inp.upT ?? q.t,q.t-.24,q.t+.24) : q.shown!=null && q.t-q.shown<.08 ? q.shown : q.t;
+  if(p.released){q.up=seen;settleLate(ball.shot);return}
+  // 上籃：離最高點還早就放開＝點一下就走，不看時機
+  if(q.lay){if(q.T-seen>Math.max(.2,3.2*q.win)){q.tap=true;q.up=q.T}else q.up=seen;return}
   if(q.t+(q.held||0)<fakeWindow && p.action==='shoot' && seen<q.T-q.win){
     if(S.phase==='contest3' || (h.fadeAway && !h.fadeAway.turn) || p.fade && p.shotKind!=='jump'){
       q.tap=true;q.up=q.T;
@@ -481,7 +497,7 @@ function readQuickShot(p){
 function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   const user = isUser(p), live = S.phase === 'live', A = p.A, an = A.an;
   p.slowT -= dt; p.stealCD -= dt; p.noGrabT -= dt; p.landT -= dt; p.moveCD -= dt; p.openT -= dt; p.boxedT = (p.boxedT || 0) - dt; p.beatBoxT = (p.beatBoxT || 0) - dt; p.closeT = (p.closeT || 0) - dt; p.vcutT = (p.vcutT || 0) - dt; p.relocT = (p.relocT || 0) - dt; p.pumpT = (p.pumpT || 0) - dt; p.triT = (p.triT || 0) - dt; p.pumpCD = (p.pumpCD || 0) - dt; p.celebT = (p.celebT || 0) - dt; p.dejT = (p.dejT || 0) - dt; if (p.lastMoveT > 0) { p.lastMoveT -= dt; if (p.lastMoveT <= 0) p.lastMove = null; }
-  if (ball.holder === p) p.holdT += dt; if (speedOf(p) < 2.2) p.slowAt = S.gameT; if (!reboundPhase() || p.action) p.boxing = null; if (p.action) p.actT += dt; if (p.sh) p.sh.t += dt;
+  if (ball.holder === p) p.holdT += dt; if (speedOf(p) < 2.2) p.slowAt = S.gameT; if (!reboundPhase() || p.action) p.boxing = null; if (p.action) p.actT += dt; if (p.sh) { if (p.sh.lay && !p.action) p.sh = null; else { p.sh.t += dt; if (p.sh.lay) aimFinish(p); } }
   const F = 720 / S.qlen; if (live) { p.st.sec += dt; p.sta = Math.max(0.05, p.sta - dt * F * (0.0007 + (p.sprint ? 0.0009 : 0))); }
   if (p.action === 'steal' && p.actT > 0.36) p.action = null;
   if (p.queue) {
@@ -534,7 +550,7 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
     else if (canAct(p)) oopJump(p);
     else if (p.action === 'dunkcatch') oopSync(p);
   }
-  if (!user && p.contestT > 0) { p.contestT -= dt; if (p.contestT <= 0) { const sh = p.contestOf; if (sh && (ball.holder === sh || (ball.shot && ball.shot.shooter === sh))) { const d = hyp(sh.pos.x - p.pos.x, sh.pos.z - p.pos.z); if (p.bitFake && d < 2.6 && canAct(p)) { p.bitFake = 0; contestJump(p, sh); } else if (d < (p.rimT > 0 || p.upAt > 0 ? 2.0 : 1.7) && canAct(p) && Math.random() - 0.24 * (sh.action === 'shoot' && sh.shotKind === 'jump' ? lineD(p.team) : paintD(p.team)) < (p.upAt > 0 && sh.action === 'shoot' && fresh(p.team) ? 0.5 + 0.22 * p.blk : p === nearestOpp(sh)[0] || p.rimT > 0 ? 0.42 + 0.26 * p.blk : 0.10 + 0.14 * p.blk)) contestJump(p, sh); else p.handsUp = 0.65; } } }
+  if (!user && p.contestT > 0) { p.contestT -= dt; if (p.contestT <= 0) { const sh = p.contestOf; if (sh && (ball.holder === sh || (ball.shot && ball.shot.shooter === sh))) { const d = hyp(sh.pos.x - p.pos.x, sh.pos.z - p.pos.z); if (p.bitFake && d < 2.6 && canAct(p)) { p.bitFake = 0; contestJump(p, sh); } else if (['layup', 'dunk'].includes(sh.action) && rimJump(p, sh)); else if (d < (p.rimT > 0 || p.upAt > 0 ? 2.0 : 1.7) && canAct(p) && Math.random() - 0.24 * (sh.action === 'shoot' && sh.shotKind === 'jump' ? lineD(p.team) : paintD(p.team)) < (p.upAt > 0 && sh.action === 'shoot' && fresh(p.team) ? 0.5 + 0.22 * p.blk : p === nearestOpp(sh)[0] || p.rimT > 0 ? 0.42 + 0.26 * p.blk : 0.10 + 0.14 * p.blk)) contestJump(p, sh); else p.handsUp = 0.65; } } }
   if (p.rimT > 0) p.rimT -= dt;
   // 籃板：算準時間起跳
   if (!user && live && canAct(p) && (ball.state === 'loose' || (ball.state === 'shot' && ball.missed)) && ball.pos.y > 1.3 && ball.vel.y < 2.5 && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 2.6) { p.rbT = (p.rbT || 0) - dt; if (p.rbT <= 0) { const off = p.team === ball.lastTeam; p.rbT = 0.05; const gl = off && clubAI(p.team).glass || 0; if (off && (p.boxedT > 0 || Math.random() < 0.6 - 0.4 * gl)) p.rbT = (p.boxedT > 0 ? 0.4 : 0.25) * (1 - 0.45 * gl); else tryRebound(p); } }

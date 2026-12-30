@@ -16,12 +16,12 @@ SHOT=r"""([hz,error,d])=>{
  let stopped=null,mark=null,f,scored=false,grade;
  for(let i=0;i<hz*4;i++){
    const q=p.sh;
-   if(q && !p.released && !stopped && q.shown>=q.T+error*q.win){
+   if(q && (!p.released || b.shot?.late?.q===q) && !stopped && q.shown>=q.T+error*q.win){
      stopped=Number(document.getElementById('mf').getAttribute('stroke-dasharray').split(' ')[0]);
      I.b1Up=true;I.b1=false;
    }
    g.tick(1,dt);I.b1Up=false;
-   if(!p.released)g.render(dt);
+   if(!p.released || b.shot?.late)g.render(dt);
    if(b.state==='shot' && b.shot?.mark){
      f=b.shot.flight;grade=p.shotGrade;mark=b.shot.mark;
      if(g.S.pr.counted===b.shot){scored=true;break}

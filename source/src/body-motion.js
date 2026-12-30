@@ -217,7 +217,7 @@ export function clearKit(actor,h,held){
   // When the hand is returning from a low dribble, its elbow can approach
   // the thigh from behind. Route the arm on the same side of the knee as
   // the previous pose, even if the raw target has already crossed the leg.
-  const prior=actor.motionHistory;
+  const prior=actor.motionHistory;if(!prior)return;
   const pi=h*12;
   const tx0=prior[pi]+prior[pi+6],ty0=prior[pi+1]+prior[pi+7],tz0=prior[pi+2]+prior[pi+8];
   let thigh=false;

@@ -16,6 +16,8 @@ function act(p, name, clip, o = {}) {
 }
 const evFrame = (clip, k) => db.by[clip].i[k];
 const secTo = (A, k) => { const q = A.fast ? clamp(A.fast.to - A.from, 0, Math.max(0, A.ev[k] - A.from)) : 0; return Math.max(0, (A.ev[k] - A.from - q) / 30 / A.spd + (q ? q / 30 / A.spd / A.fast.r : 0)); };
+// 從第 f 幀到出手還要幾秒：起跳前照收球的快慢、離地以後照跳多高（跳得高，在空中的時間就長）
+const relLeft = (A, f = A.from) => { const e = A.ev.rel, o = Math.min(e, A.ev.off ?? e), F = A.fast, q = F ? clamp(Math.min(F.to, e) - f, 0, Math.max(0, o - f)) : 0; return Math.max(0, (Math.max(0, o - f) - q + (q ? q / F.r : 0)) / 30 / A.spd + (e - Math.max(f, o)) / 30 / A.spd * Math.sqrt(A.hs || 1)); };
 // 球落點預測：t 秒後球的位置（含彈地）
 function ballAt(t, o = V3()) { const p = o.copy(ball.pos); let vx = ball.vel.x, vy = ball.vel.y, vz = ball.vel.z; const n = Math.max(1, Math.ceil(t / 0.033)), h = t / n; for (let i = 0; i < n; i++) { vy -= G * h; p.x += vx * h; p.y += vy * h; p.z += vz * h; if (p.y < BALL_R) { p.y = BALL_R; vy = Math.abs(vy) * 0.76; vx *= 0.88; vz *= 0.88; } } return p; }
 
@@ -189,12 +191,31 @@ function launch(from, target, apexExtra) { const H = Math.max(from.y, target.y) 
 // 命中率：先看有沒有人守。大空檔的機率高很多（但不會每球都進），有人貼著手就明顯變低
 // 防守的人離多遠（公尺） → 0 貼身、0.5 有點空、1 大空檔
 const openness = cd => smooth(0.85, 2.9, cd);
+// 籃下出手被干擾多少（0 沒人管、1 有人跳起來把手罩在球要走的路上）。
+// 看的是防守者離「出手的人到籃框」這條路線多近、手有沒有舉、有沒有跳；被甩在身後的人幾乎不算
+function finishPress(p) {
+  const fx = basketX(p.team) - p.pos.x, fz = -p.pos.z, fl = hyp(fx, fz) || 1; let w = 0, w2 = 0;
+  for (const q of opp(p)) {
+    if (!q.A || q.hidden || downed(q)) continue;
+    const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = hyp(dx, dz); if (d > fl + 1.6) continue;
+    const u = clamp((dx * fx + dz * fz) / (fl * fl), 0, 1), r = hyp(dx - fx * u, dz - fz * u) + (dx * fx + dz * fz < -0.2 * fl * d ? 0.35 : 0);
+    const up = airborne(q) || q.action === 'block' || q.action === 'contest', act = up ? 1 : q.handsUp > 0.12 ? 0.66 : 0.42;
+    const k = (1 - smooth(0.4, up ? 1.4 : 1.15, r)) * act * clamp(0.55 * q.def + 0.45 * q.blk, 0.8, 1.25) * (q.slowT > 0.15 ? 0.6 : 1);
+    if (k > w) { w2 = w; w = k; } else w2 = Math.max(w2, k);
+  }
+  return Math.min(1, w + w2 * 0.3) * (p.openT > 0 ? 0.6 : 1);
+}
 function shotProb(p, d, cd, three, kind) {
+  if (kind === 'layup' && !p.floater) {   // 上籃、挑籃：沒人干擾就該進；越靠近、手越高、跳得越準的防守越難進
+    const w = finishPress(p), nd = nearestOpp(p)[0], A = clubAI(p.team), k = 0.25 + 0.75 * w;
+    return lerp(0.985, isUser(p) ? 0.50 : 0.43, w)   // 電腦沒有手指可以對時機，被干擾時低一點
+      - (nd && nd.blk > 1.6 ? 0.06 * w : 0) - 0.11 * paintD(1 - p.team) * k + (p.slash ? 0.05 * w : 0) - (A.cold && A.star !== p.uid ? A.cold * k : 0) - (1 - p.sta) * (0.05 + 0.08 * w);
+  }
   if (p.openT > 0) cd += 1.0; if (kind === 'hook') cd *= 1; const flt = kind === 'layup' && p.floater, o = openness(cd), nd = nearestOpp(p)[0], dq = nd ? clamp(nd.def, 0.8, 1.35) : 1, rimP = nd && nd.blk > 1.6 && cd < 1.8 && hyp(nd.pos.x - basketX(p.team), nd.pos.z) < 2.2; let a, b;   // a 被貼住、b 大空檔
-  if (kind === 'dunk') { const w = rimWall(p); a = 0.92 - 0.46 * w * (1.35 - postering(p)); b = 0.99 - 0.2 * w; } else if (flt) { const k = 0.6 + 0.4 * p.floatSk; a = clamp(0.50 - (d - 2.2) * 0.07, 0.30, 0.50) * k; b = clamp(0.72 - (d - 2.2) * 0.06, 0.52, 0.72) * k; } else if (kind === 'layup') { a = 0.58; b = 0.96; }
+  if (kind === 'dunk') { const w = rimWall(p); a = 0.92 - 0.46 * w * (1.35 - postering(p)); b = 0.99 - 0.2 * w; } else if (flt) { const k = 0.6 + 0.4 * p.floatSk; a = clamp(0.50 - (d - 2.2) * 0.07, 0.30, 0.50) * k; b = clamp(0.84 - (d - 2.2) * 0.07, 0.62, 0.84) * k; } 
   else if (kind === 'hook') { a = (d < 2.5 ? 0.48 : d < 4 ? 0.40 : 0.28) * p.shoot; b = (d < 2.5 ? 0.80 : d < 4 ? 0.68 : 0.50) * p.shoot; }
   else { const T = [[0, 0.46, 0.91], [2.5, 0.40, 0.84], [4.5, 0.34, 0.75], [7.0, 0.30, 0.67], [7.3, 0.24, 0.60], [8.4, 0.20, 0.54], [9.4, 0.12, 0.33], [10.6, 0.06, 0.15], [13, 0.02, 0.04]]; let k = 0; while (k < T.length - 2 && d > T[k + 1][0]) k++; const u = clamp((d - T[k][0]) / (T[k + 1][0] - T[k][0]), 0, 1), sk = three ? p.three : p.shoot; a = lerp(T[k][1], T[k + 1][1], u) * sk; b = lerp(T[k][2], T[k + 1][2], u) * (0.5 + 0.5 * sk); if (speedOf(p) > 2.4) { a -= 0.03; b -= 0.06; } }
-  let q = lerp(a - (dq - 1) * (kind === 'dunk' ? 0.08 : 0.22) * (1 - o), b, o); if (rimP) q -= kind === 'dunk' ? 0.05 : kind === 'layup' ? 0.10 : 0; if (kind === 'layup') q -= 0.13 * rimWall(p) * (1 - 0.4 * o); if (kind === 'layup' && p.slash) q += 0.04 * (1 - o); q -= kind === 'jump' && d > 3.4 ? 0.085 * lineD(1 - p.team) * (1 - 0.85 * o) : 0.11 * paintD(1 - p.team) * (1 - 0.7 * o);   // 防守硬的球隊：同樣的距離也更難投（手一定在臉上、腳步站得住）；籃下弱的反過來
+  let q = lerp(a - (dq - 1) * (kind === 'dunk' ? 0.08 : 0.22) * (1 - o), b, o); if (rimP) q -= kind === 'dunk' ? 0.05 : 0; q -= kind === 'jump' && d > 3.4 ? 0.085 * lineD(1 - p.team) * (1 - 0.85 * o) : 0.11 * paintD(1 - p.team) * (1 - 0.7 * o);   // 防守硬的球隊：同樣的距離也更難投（手一定在臉上、腳步站得住）；籃下弱的反過來
   { const A = clubAI(p.team); if (A.cold && A.star !== p.uid && kind !== 'dunk') q -= A.cold; }   // 進攻不是強項的球隊（台中）、王牌以外的人（台南）
   return q - crowdTax(p, kind) - pullTax(p, kind, three, o) - (1 - p.sta) * (0.12 - 0.06 * o);
 }
@@ -234,6 +255,25 @@ function shotWindow(p,d,three,moving){
   // Reserve a little more time for a clean look in normal range.
   const floor=d<=NORMAL_RANGE ? .032-.008*smooth(0,.6,pressure) : .024;
   return clamp(w,floor,.10);
+}
+// 上籃、拋投、勾射也有甜蜜點：手舉到最高、球要離開手指的那一刻放開就進。防守越積極，綠色區越窄
+function finishWindow(p, kind) {
+  const w = finishPress(p); let r = kind === 'hook' ? 0.060 * p.shoot : p.floater ? 0.062 * p.floatSk : 0.080 * (p.slash ? 1.1 : 1);
+  r *= (1 - 0.55 * w) * (0.85 + 0.15 * p.sta) * [1.4, 1.15, 1][S.diff];
+  return clamp(r, 0.036 - 0.008 * w, 0.11);
+}
+// 手指已經放開（點一下就走）＝不看時機，照防守的狀況算；還按著的才出現力道條
+function finishMeter(p, A) {
+  p.sh = null; if (!isUser(p) || p.forceMake != null) return;
+  const rT = relLeft(A); if (!(rT > 0.05)) return;
+  p.sh = { t: 0, T: rT, R: rT + LATE, up: null, win: finishWindow(p, p.shotKind), lay: true };
+  if (inp.b1) setZone(p.sh); else { p.sh.tap = true; p.sh.up = rT; }
+}
+// 站穩、修正腳步會讓動作比原本估的慢一點：離出手還有一段時間時，照動作現在走到哪裡重新估，綠色區才會剛好在球離開手的那一刻
+function aimFinish(p) {
+  const q = p.sh, A = p.act, an = p.A.an; if (q.up != null || p.released || !A || A.scoop || an.act !== A) return;
+  const left = relLeft(A, an.f);
+  if (left > 0.1 && Math.abs(q.t + left - q.T) > 0.012) { q.T = q.t + left; q.R = q.T + LATE; if (isUser(p) && !q.tap) markZone(q); }
 }
 // 跳投片段：from＝切入點範圍（片段幀）、az＝球飛出去的方向相對身體朝向（度）、rate＝速度
 const JS = { js1: { from: [7, 13], az: -21, rate: 1.06 }, js2: { from: [4, 10], az: -19, rate: 1.0 }, js3: { from: [9, 15], az: -19, rate: 1.06 }, js4: { from: [15, 26], az: -6, rate: 1.24 }, js5: { from: [46, 53], az: -9, rate: 1.12 }, js6: { from: [5, 16], az: 6, rate: 1.1 }, js7: { from: [14, 26], az: -28, rate: 1.16 }, ss5: { from: [11, 16], az: -21, rate: 1.05 }, ss6: { from: [12, 17], az: -25, rate: 1.05 },
@@ -296,14 +336,17 @@ function jumpShot(p, fade, turn, pullUp = false) {
   // 玩家按投籃到離地太久的動作（多半是跑動中停下來的那幾種）：只加快收球、停步那一段，離地之後照真人速度
   if (isUser(p) && !p.forceJS && !globalThis.OLDSHOT && A.ev.off != null && A.ev.off < A.ev.rel) { const F = A.fast || { to: A.ev.load || A.ev.off - 2, r: 1 }, seg = Math.max(0, F.to - A.from) / 30 / A.spd / F.r; A.fast = F; const over = secTo(A, 'off') - 0.32; if (over > 0.01 && seg > 0.05) F.r *= seg / Math.max(seg * 0.6, seg - over); else if (F.r === 1) A.fast = null; }
   if (!p.forceJS) A.rangeForm = rangeShot(A, d, tag);
-  const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, range:d, deep:d>NORMAL_RANGE, win:shotWindow(p,d,three,v>2) }; if (isUser(p)) setZone(p.sh); if (globalThis.CAL) p.est = calShot(p, d, three); notifyShot(p);
+  const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT, R: rT + LATE, up: null, range:d, deep:d>NORMAL_RANGE, win:shotWindow(p,d,three,v>2) }; if (isUser(p)) setZone(p.sh); if (globalThis.CAL) p.est = calShot(p, d, three); notifyShot(p);
 }
-const METER = 1.18; // 力道條全長＝理想放開時間的 1.18 倍。動作照自己的速度做完、不等手指：條跑滿的那一刻球離手，綠色區在那之前一點（手開始往上推的時候）
+const LATE = 0.12; // 甜蜜點的正中央＝手舉到最高、球離開手的那一刻。動作照自己的速度做完、不等手指；力道條在那之後還留 0.12 秒，晚一點點放開也算得到
 // 弧形力道條：小籃球沿著弧線往上跑，在綠色區放開
 function setZone(q){
-  const [a,b]=meterRange(q);
   $('meter').classList.toggle('deep',!!q.deep);
   $('meter').classList.remove('flash');setMeter(0);
+  markZone(q);
+}
+function markZone(q){
+  const [a,b]=meterRange(q);
   $('mz').setAttribute('stroke-dasharray',`0 ${a*100} ${(b-a)*100} 200`);
 }
 function setMeter(u) { u = clamp(u, 0, 1); $('mf').setAttribute('stroke-dasharray', `${(u * 100).toFixed(2)} 200`); const a = (-38 + 76 * u) * D2R; $('mb').setAttribute('transform', `translate(${(-40 + 84 * Math.cos(a)).toFixed(2)} ${(64 - 84 * Math.sin(a)).toFixed(2)}) rotate(${(u * 300).toFixed(0)})`); }
@@ -495,7 +538,7 @@ function layup(p, read = null, cut = null) {
   A.maxWarp = 2.4;   // 照自己的步伐上籃，只容許修正一點點；以前上限 4，差太遠時人會被拉過去
   A.clutch = name===sig(p,'lC');
   p.clutched = false;
-  A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; notifyShot(p);
+  A.to = Math.min(A.to, A.ev.land + 11); p.euro = null; finishMeter(p, A); notifyShot(p);
 }
 // 籃下：不跑動，雙腳起跳直接放進（或雙手灌籃）
 function closeShot(p, st, requested=false) { p.floater = false;
@@ -547,11 +590,11 @@ function closeShot(p, st, requested=false) { p.floater = false;
     }});
   A.closeSide=Math.abs(lat)>.10 ? Math.sign(lat) : front<-.46 ? -hand : hand;
   A.plantBrake=brake;A.maxWarp=2;
-  p.clutched=false;A.to=Math.min(A.to,A.ev.land+10);notifyShot(p);
+  p.clutched=false;A.to=Math.min(A.to,A.ev.land+10);finishMeter(p,A);notifyShot(p);
 }
 function hookShot(p, side) { // side：沿著籃框方向的左(+)右(-)側出手
   const bx = basketX(p.team), yaw = dirTo(p, bx, 0), mir = side < 0; if (p.drib) pickUp(p); p.shotKind = 'hook'; p.released = false; p.sh = null; p.fade = false; act(p, 'shoot', 'lu4', { mir, from: 30, key: 'rel', tgt: { yaw: yaw + (mir ? -1 : 1) * 52 * D2R }, gain: 1.7, rate: 1.35, scale: 0.55, on: k => { if (k === 'rel' && !p.released && ball.holder === p) releaseShot(p); if (k === 'land') p.landT = 0.2; } });
-  p.act.layup=true;p.act.attack=S.attack[p.team];
+  p.act.layup=true;p.act.attack=S.attack[p.team];finishMeter(p,p.act);
   notifyShot(p);
 }
 // 球的路徑由程式指定（籃下放球、灌籃）：手和手臂用 IK 跟著球
@@ -634,6 +677,7 @@ function clutchLayup(p) {
   p.clutched=a.scoop=true;
   a.carrySide=null;
   tutEv('clutch');
+  if(p.sh && !p.sh.tap && p.sh.up==null){p.sh.T=p.sh.t+T;p.sh.R=p.sh.T+LATE}
   // The new scoop starts at the displayed centre, which already
   // includes the clearance from the ribs. Don't add that offset twice.
   A.bo.fill(0);
