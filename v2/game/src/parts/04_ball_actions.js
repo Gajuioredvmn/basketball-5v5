@@ -52,6 +52,16 @@ function giveBall(p, how) {
   if (S.phase === 'inbound') { S.phase = 'live'; S.ib = null; if (inFront(p.team, p.pos.x) && S.ibFront) S.fc = true; }
   if (S.phase === 'tipoff') S.phase = 'live';
   followBall(p, changed, how === 'pass' ? passer : null);
+  { const e = p.preShot; p.preShot = null; if (e && how === 'pass' && passer === e.by && S.phase === 'live' && S.gameT - e.t < 2.2 && isUser(p) && !isUser(passer) && distB(p) < 10.5) p.buf = { k: 1, t: 0.5, up: e.up, read: null }; }
+}
+// 球還在傳的路上就先按投籃：記在接球的人身上，球一到手就投（原本這一下會變成傳球的人原地跳起來，接到之後還要再按一次）
+function earlyShot(p) {
+  if (globalThis.OLDSHOT) return false;
+  const q = p.action === 'pass' && ball.holder === p ? p.passTo : ball.state === 'pass' && ball.pass && ball.pass.from === p ? ball.pass.to : null;
+  if (!q || !q.team !== !p.team || p.passKind === 'oop' || ball.pass?.lob) return false;
+  if (inp.b1Down) q.preShot = { by: p, t: S.gameT, up: false };
+  if (inp.b1Up && q.preShot && q.preShot.by === p) q.preShot.up = true;
+  return true;
 }
 // 對位：預設照位置（第幾個防第幾個）。防守時可能換過防（S.dmap：我方第 i 個人現在防對方第幾個；S.dmapB：對方防守時的同一張表。見 10c_plays.js 的 userSwitch、10e_rotate.js），
 // 所以一律用這兩個函式查，不要直接寫 teams[..][p.idx]
@@ -142,6 +152,8 @@ function jumpShot(p, fade, turn, pullUp = false) {
   }
   p.fade = !!A.fadeAway;
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
+  // 玩家按投籃到離地太久的動作（多半是跑動中停下來的那幾種）：只加快收球、停步那一段，離地之後照真人速度
+  if (isUser(p) && !p.forceJS && !globalThis.OLDSHOT && A.ev.off != null && A.ev.off < A.ev.rel) { const F = A.fast || { to: A.ev.load || A.ev.off - 2, r: 1 }, seg = Math.max(0, F.to - A.from) / 30 / A.spd / F.r; A.fast = F; const over = secTo(A, 'off') - 0.32; if (over > 0.01 && seg > 0.05) F.r *= seg / Math.max(seg * 0.6, seg - over); else if (F.r === 1) A.fast = null; }
   if (!p.forceJS) A.rangeForm = rangeShot(A, d, tag);
   const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT / METER, R: rT, up: null, win: shotWindow(p, d, close, three, v > 2) }; if (isUser(p)) setZone(p.sh); if (globalThis.CAL) p.est = calShot(p, d, three); notifyShot(p);
 }
@@ -216,7 +228,8 @@ function startShot(p, read = shotRead(p)) {
       distB(p)<5.7 && p.vel.dot(toRim(p))>Math.max(1.6,speedOf(p)*.62);
     // Keep the speed at the button press, before waiting for the bounce.
     const approachVelocity=read==='pull'?{x:p.vel.x,z:p.vel.z}:null;
-    p.queue = { fn: () => startShot(p, read), read, drive, approachVelocity, t: p.post ? .42 : .24, age:0, shot:true };
+    const quick = isUser(p) && !p.post && !globalThis.OLDSHOT; if (quick) p.A.bl.rush = 2.1;   // 玩家按了就要有反應：球加快彈回來，最多等 0.12 秒
+    p.queue = { fn: () => startShot(p, read), read, drive, approachVelocity, t: p.post ? .42 : quick ? .12 : .24, age:0, shot:true };
     return;
   } // 球還在地上彈：等球回到手上再收球出手
   const d = distB(p), [nd0, cd] = nearestOpp(p), bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), v = speedOf(p), toward = p.vel.x * B.x + p.vel.z * B.z;
@@ -229,6 +242,7 @@ function startShot(p, read = shotRead(p)) {
   if (read === 'float' && d > 2.85) return layup(p, read);
   const wantBack = isUser(p) ? (inp.mag > 0.5 && inp.x * B.x + inp.z * B.z < -0.5) : (!smart(p) && cd < 1.2 && v < 1.5 && Math.random() < 0.3);
   if (d < 1.9 && toward < 2 || d < 1.35) return closeShot(p);
+  if (isUser(p) && inp.sprintHeld && d >= 5.7 && d < 8.8 && toward > 3.2 && toward > v * .75 && p.drib && S.trans && S.trans.team === p.team && rimOpen(p)) return layup(p);   // 快攻、前面沒有人、按著加速：一路攻到底上籃，不要在三分線附近急停跳投
   if (d < 5.7 && toward > 1.6 && toward > v * 0.62) return layup(p); if (d < 6.8 && p.floatSk > 1 && !(isUser(p) && inp.sprintHeld) && toward > 2.2 && toward > v * 0.8 && p.drib && rimGuard(p) && cd > 0.8) return layup(p); // 籃下有人守：老遠就高拋
   jumpShot(p, wantBack && v < 2.4);
 }
