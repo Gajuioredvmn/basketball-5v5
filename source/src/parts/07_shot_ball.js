@@ -479,11 +479,18 @@ function stepBall(dt) {
         oopCatch(t); return;
       }
     } else { // 接球：球真的飛到手上那一刻才算接到（不會隔空吸過去）；接球的人臨時變向時，球在飛行途中微調落點，修正量小到看不出來
-      const c = chest(t), near = c.distanceTo(ball.pos), left = ps.T - ps.t; if (!shirt && !ps.deflected && left > 0.05 && (!ps.bounce || ps.bounced)) { let ax = (c.x + t.vel.x * left * 0.92 - ball.pos.x) / left - ball.vel.x, az = (c.z + t.vel.z * left * 0.92 - ball.pos.z) / left - ball.vel.z; const l = hyp(ax, az), m = Math.min(1, 9 * dt / (l || 1)); ball.vel.x += ax * m; ball.vel.z += az * m; }
+      const c = chest(t), near = c.distanceTo(ball.pos), left = ps.T - ps.t; if (!ps.lob && ps.kind !== 'outlet' && ps.kind !== 'shovel' && ps.kind !== 'high' && !globalThis.NORP && runPocket(_rp, t, t.pos.x, t.pos.z, ps.o || (ps.o = { x: ball.pos.x, z: ball.pos.z }))) { c.x = lerp(c.x, _rp.x, _rp.w); c.z = lerp(c.z, _rp.z, _rp.w); } if (!shirt && !ps.deflected && left > 0.05 && (!ps.bounce || ps.bounced)) { let ax = (c.x + t.vel.x * left * 0.92 - ball.pos.x) / left - ball.vel.x, az = (c.z + t.vel.z * left * 0.92 - ball.pos.z) / left - ball.vel.z; const l = hyp(ax, az), m = Math.min(1, 9 * dt / (l || 1)); ball.vel.x += ax * m; ball.vel.z += az * m; }
       if(!ps.bounce || ps.bounced){
         // An inbound becomes live on the same palm contact as a pass
         // in traffic. A near miss at the chest cannot award possession.
         if((shirt || near<1.35) && resolvePass(ps,ball,dt,shirt)){
+          giveBall(t,'pass');return;
+        }
+        // Both palms are around the ball and nobody else has touched it.
+        // Fingers close over those last few centimetres, and a ball that
+        // brushes his own shirt is trapped against the chest.
+        if(S.phase==='live' && left<.05 && left>-.16 && !ps.carom && !downed(t) &&
+           palmGap(t)<(speedOf(t)>2.6 && (ps.kind==='passB' || ps.kind==='lead') ? .085 : .05) && !globalThis.NOTRAP){
           giveBall(t,'pass');return;
         }
         if(S.phase==='inbound' && near<1.35 &&
@@ -509,6 +516,7 @@ function stepBall(dt) {
   }
   if (ball.state === 'loose' || ball.state === 'shot') tryGrab(dt);
 }
+const _rp = { x: 0, z: 0, w: 0 };
 const chest = p => p.A ? V3(p.A.body.P[BN.UpperChest * 3] + Math.sin(p.facing) * 0.28, p.A.body.P[BN.UpperChest * 3 + 1] - 0.12, p.A.body.P[BN.UpperChest * 3 + 2] + Math.cos(p.facing) * 0.28) : V3(p.pos.x, 1.3 * p.scale, p.pos.z);
 const _th = [new Float32Array(3), new Float32Array(3)];
 const palmGap = p => { p.A.palm(0, _th[0]); p.A.palm(1, _th[1]); return Math.min(hyp(_th[0][0] - ball.pos.x, _th[0][1] - ball.pos.y, _th[0][2] - ball.pos.z), hyp(_th[1][0] - ball.pos.x, _th[1][1] - ball.pos.y, _th[1][2] - ball.pos.z)) - BALL_R; };   // 最近的手掌離球面多遠

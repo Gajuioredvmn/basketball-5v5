@@ -480,8 +480,8 @@ function aiTarget(p, ch) {
   const reset=recoverLane(p);
   if(reset)return reset;
   if (S.trap && S.trap.q === p && ball.holder === S.trap.on) { const h = S.trap.on, w = trapSpot(h, guardOf(h) || p, p), d = hyp(w.x - p.pos.x, w.z - p.pos.z); return { x: w.x, z: w.z, spd: 1, sprint: d > 1.4, face: h, onb: d < 2.4 ? speedOf(h) : null }; }   // 包夾（10h_scout.js）
-  { const h = ball.holder, C = h && h.action === 'pass' && h.passTo && h.team !== p.team && h.laneCut; if (C && C.q === p) return { x: C.x, z: C.z, spd: 1, sprint: true, run: true, face: h }; }   // 看出他要傳到哪：先往球路上移（10j_passcut.js）
-  { const C = ball.state === 'pass' && ball.pass && ball.pass.cut; if (C && C.q === p && !(C.jump && C.j)) return { x: C.x, z: C.z, spd: 1, sprint: true, run: true, face: ball }; }   // 看到球要飛過去的地方，移過去攔
+  { const h = ball.holder, C = h && h.action === 'pass' && h.passTo && h.team !== p.team && h.laneCut; if (C && C.q === p) return { ...besideLane(p, C, h.passTo.pos.x - h.pos.x, h.passTo.pos.z - h.pos.z), spd: 1, sprint: true, run: true, face: h }; }   // 看出他要傳到哪：先往球路上移（10j_passcut.js）
+  { const C = ball.state === 'pass' && ball.pass && ball.pass.cut; if (C && C.q === p && !(C.jump && C.j)) return { ...besideLane(p, C, ball.vel.x, ball.vel.z), spd: 1, sprint: true, run: true, face: ball }; }   // 看到球要飛過去的地方，移過去攔
   { const H = ball.holder, C = ball.state === 'pass' && ball.pass ? ball.pass.cov : H && H.passTo && H.passKind === 'oop' ? H.lobCv : null; if (C && C.q === p && !C.j) return { x: C.x, z: C.z, spd: 1, sprint: true, run: true, face: ball.holder ? ball.holder.passTo : ball.pass.to }; }   // 去破壞高球（05_dunk_pass.js 的 lobGuard）
   // 正在協防切入的人、或對方起步上籃時負責封的人：先顧球，不去管防守三秒（那是在防持球的人，規則上不算）。
   // 原本只要在禁區站了一秒左右、身邊沒貼著人，就會被這裡叫去貼自己的人或走出禁區，而且一走就走到底——對方切進來時籃下的人正好在往外走
@@ -509,6 +509,11 @@ function passRead(p) {
   return p.prd.ok && hyp(h.passTo.pos.x - p.pos.x, h.passTo.pos.z - p.pos.z) > 1.35;
 }
 const _ibB = V3();
+// 去攔傳球的人站哪：球路旁邊半步、手伸得到的地方，不是整個人站到球路正中間（那樣球一定打到身體，等於每一球都被攔下來）
+function besideLane(p, C, dx, dz) {
+  if (globalThis.OLDLANE) return { x: C.x, z: C.z }; const l = hyp(dx, dz) || 1, ux = dx / l, uz = dz / l, lat = (p.pos.x - C.x) * uz - (p.pos.z - C.z) * ux, r = 0.47 * (p.scale || 1), sd = Math.sign(lat) || (p.idx % 2 ? 1 : -1), k = Math.abs(lat) < r ? lat : sd * r;   // 本來就站在球路上的人不用讓開
+  return { x: C.x + uz * k, z: C.z - ux * k };
+}
 function aiTarget0(p, ch) {
   const ph = S.phase;
   if (['tipoff', 'break', 'over', 'title', 'intro', 'timeout', 'replay'].includes(ph)) return { x: p.pos.x, z: p.pos.z, spd: 0 };

@@ -29,7 +29,7 @@ function checkViolations(dt) {
   }else if(!S.fc && ball.state==='pass' && !ball.pass?.deflected && ball.pos.x*s+BALL_R>0){
     // The leading edge of an unheld pass can break the plane before
     // anyone catches it. The eight-second count stops on that frame.
-    S.fc=true;
+    S.fc=true;ball.pass.crossed=true;
   }
   if(!S.fc){
     S.bcT+=dt;

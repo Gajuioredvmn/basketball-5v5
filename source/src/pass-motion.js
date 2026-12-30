@@ -3,6 +3,25 @@
 import {smooth,clamp,lerp,wrap,qrot,qbetween,qmul,qnlerp} from './skel.js';
 import {HX,HZ,G} from './const.js';
 
+// A runner with his back to the ball. A pass at his spine bounces off
+// the shirt, so throw it past the shoulder on the passer's side and
+// slightly ahead of him, where both hands can meet it on the run.
+// Keep the chosen shoulder for the whole pass.
+export function runPocket(out,to,x,z,from){
+  const sp=Math.hypot(to.vel.x,to.vel.z);
+  if(sp<2.6){to.runSide=0;return false}
+  const fx=to.vel.x/sp,fz=to.vel.z/sp,dx=x-from.x,dz=z-from.z,d=Math.hypot(dx,dz)||1;
+  const along=(dx*fx+dz*fz)/d;
+  const w=smooth(.30,.62,along)*smooth(2.6,4,sp);
+  if(!w)return false;
+  // Positive is towards the runner's left.
+  const across=(from.x-x)*fz-(from.z-z)*fx;
+  if(!to.runSide || Math.abs(across)>1.1)to.runSide=Math.sign(across)||1;
+  const R=globalThis.RP||[.54,.38],lat=R[0]*to.scale*to.runSide,fw=R[1]*to.scale;
+  out.x=x+fz*lat+fx*fw;out.z=z-fx*lat+fz*fw;out.w=w;
+  return true;
+}
+const pocketAt={x:0,z:0,w:0};
 export function catchPoint(out,p,to,kind,from){
   const d=Math.hypot(to.pos.x-from.x,to.pos.z-from.z);
   const bounce=kind==='passB'||kind==='pocket',high=kind==='high'||kind==='oop';
@@ -29,6 +48,10 @@ export function catchPoint(out,p,to,kind,from){
   const back=near ? near/(Math.hypot(x-from.x,z-from.z)||1) : 0;
   out.x=clamp(x+(back?(from.x-x)*back:Math.sin(to.facing)*.3),-HX+.6,HX-.6);
   out.z=clamp(z+(back?(from.z-z)*back:Math.cos(to.facing)*.3),-HZ+.6,HZ-.6);
+  if(!back && !high && !globalThis.NORP && runPocket(pocketAt,to,x,z,from)){
+    out.x=clamp(lerp(out.x,pocketAt.x,pocketAt.w),-HX+.6,HX-.6);
+    out.z=clamp(lerp(out.z,pocketAt.z,pocketAt.w),-HZ+.6,HZ-.6);
+  }
   if(kind==='passB' && p.bounceLane){
     // A high hand leaves the low lane open, but a defender stepping
     // across that lane can meet the pass with the leading knee. Aim

@@ -128,8 +128,11 @@ function giveBall(p, how) {
   if(how==='pass' && passer && passer.team===p.team){
     S.assist={passer,to:p,t:S.gameT};
     if(S.phase==='live' && S.fc && !inFront(p.team,p.pos.x)){
-      if(!knockedBack){violation('回場違例',true);return}
-      S.fc=false;S.bcT=0;
+      // The team never had control in the frontcourt: this same pass
+      // came from the backcourt and was caught on the run just short
+      // of the line. The leading edge crossing is not a backcourt.
+      if(!knockedBack && !feed?.crossed){violation('回場違例',true);return}
+      S.fc=false;if(knockedBack)S.bcT=0;
     }
   }
   if(S.phase==='inbound'){

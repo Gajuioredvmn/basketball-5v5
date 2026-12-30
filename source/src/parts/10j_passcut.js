@@ -21,24 +21,49 @@ function cutScan(x, y, z, vx, vy, vz, T, from, to, lead = 0, skip = null) {
   if (best) best.p = clamp(best.w * 1.0 * best.q.def * (best.q.team === 1 ? D().steal : 1) / Math.pow(from.pass || 1, 0.8) * (globalThis.CUTK ?? 1), 0, 0.85);
   return best;
 }
+// 球路上有沒有站著人（敵我都算，不管他有沒有要攔）：球會直接打到身體彈掉。回傳 0～1
+function bodyScan(x, y, z, vx, vy, vz, T, from, to, lead) {
+  if (globalThis.NOBODY || S.phase !== 'live') return 0; let w = 0; const h = 0.03;
+  for (let t = h; t < T - 0.07; t += h) {
+    vy -= G * h; x += vx * h; y += vy * h; z += vz * h; if (y < BALL_R) { y = BALL_R; vy = Math.abs(vy) * 0.76; vx *= 0.88; vz *= 0.88; }
+    for (const q of players) { if (q === from || q === to || !q.onCourt || q.hidden) continue; const k = q.scale || 1, top = (downed(q) ? 0.6 : 1.97 * k) + (q.jy || 0); if (y > top + 0.12) continue; const m = Math.min(lead + t, 0.45), d = hyp(x - q.pos.x - q.vel.x * m, z - q.pos.z - q.vel.z * m), r = (y < 0.95 ? 0.16 : y < 1.6 * k ? 0.23 : 0.15) * k + BALL_R + 0.13 * smooth(0.3, 1.5, hyp(q.vel.x, q.vel.z)); w = Math.max(w, smooth(r + 0.08, r - 0.03, d));   /* 正在動的人預測不準，多留一點 */ }
+    if (w > 0.98) break;
+  }
+  return w;
+}
 const _cutT = V3();
 // 還沒傳：照這種傳法傳給他，會被抄的機會。lead＝起手動作大約要多久
 function passOdds(p, to, kind = 'passC', lead = 0.28, skip = null) {
   const dx = to.pos.x - p.pos.x, dz = to.pos.z - p.pos.z, l = hyp(dx, dz) || 1, from = { x: p.pos.x + p.vel.x * lead * 0.6 + dx / l * 0.35, y: (kind === 'hook' || kind === 'skip' || kind === 'passO' || kind === 'high' ? 2.0 : 1.35) * (p.scale || 1), z: p.pos.z + p.vel.z * lead * 0.6 + dz / l * 0.35 };
+  // 單手傳是從身體側邊出手的（passHand）：從那一側算起，才看得出來繞不繞得過站在正前方的人
+  { const tn = wrap(Math.atan2(dx, dz) - p.facing), one = ONEHAND.has(kind) || (kind === 'passC' || kind === 'passB') && Math.abs(tn) > 1.13; if (one && p.A) { const sg = (Math.abs(tn) > 0.23 ? tn > 0 : p.A.hand === 0) ? 0.36 : -0.36; from.x += Math.cos(p.facing) * sg; from.z -= Math.sin(p.facing) * sg; } }
   const spd = p.passSpd; p.passSpd = 12.5; const T = catchPoint(_cutT, p, to, kind, from); p.passSpd = spd; let vx = (_cutT.x - from.x) / T, vz = (_cutT.z - from.z) / T, vy = (_cutT.y - from.y) / T + 0.5 * G * T;
   if (kind === 'passB' || kind === 'pocket') { const f = bounceFlight(from.y, _cutT.y, BALL_R, G, T); vx = (_cutT.x - from.x) * f.horizontal; vz = (_cutT.z - from.z) * f.horizontal; vy = f.vy; }
-  return cutScan(from.x, from.y, from.z, vx, vy, vz, T, p, to, lead, skip);
+  const c = cutScan(from.x, from.y, from.z, vx, vy, vz, T, p, to, lead, skip), hit = to === _ghost ? 0 : 0.85 * bodyScan(from.x, from.y, from.z, vx, vy, vz, T, p, to, lead);
+  return hit > (c ? c.p : 0.05) ? { ...(c || { q: null, t: 0, x: from.x, y: from.y, z: from.z, w: hit }), p: hit, body: true } : c;
 }
 // 換一種傳法繞得過去就換：地板、頭上、勾傳、大弧線
-const OTHER = [['passB', 2, 8.2], ['high', 3, 9.5], ['hook', 3.1, 8.5], ['skip', 6, 13], ['passO', 4, 12], ['passC', 1.5, 8.6]];
+const ONEHAND = new Set(['lead', 'hook', 'wrap', 'pocket', 'lookaway', 'shovel', 'outlet']);
+const OTHER = [['lead', 2.4, 8.6], ['passB', 2, 8.2], ['high', 3, 9.5], ['hook', 3.1, 8.5], ['skip', 6, 13], ['passO', 4, 12], ['passC', 1.5, 8.6]];
 function saferPass(p, to, kind, lane) {
   // The generic risk estimate starts the flight on the centre line.
   // A single committed defender has already shown which side is
   // open. Preserve the wide bounce under raised arms, or the high
   // arc over low hands. Further traffic still needs a second read.
-  if(lane.guards===1 && (kind==='passB' && lane.bounceLane && lane.low<.28 ||
+  // Test the wide bounce on the side it will really take, so only
+  // another body beyond that defender sends us looking for a new pass.
+  // A planted guard is already measured by the lane reader itself.
+  const wide=lane.bounceLane?.q;
+  let blocked=false;
+  if(lane.guards===1 && !(kind==='passB' && wide && speedOf(wide)<1)){
+    const was=p.bounceLane;
+    p.bounceLane=kind==='passB' && lane.bounceLane ? {...lane.bounceLane} : null;
+    blocked=!!passOdds(p,to,kind)?.body;
+    p.bounceLane=was;
+  }
+  if(lane.guards===1 && !blocked && (kind==='passB' && lane.bounceLane && lane.low<.28 ||
       kind==='high' && lane.low>.55 && lane.high<.24))return kind;
-  if (['passH', 'oop', 'outlet', 'behind', 'shovel', 'touch', 'wrap'].includes(kind)) return kind; const o = passOdds(p, to, kind); if (!o || o.p < 0.07) return kind;
+  if (['passH', 'oop', 'behind', 'shovel', 'touch', 'wrap'].includes(kind)) return kind; const o = passOdds(p, to, kind); if (!o || o.p < 0.07 || kind === 'outlet' && !o.body || kind === 'pocket' && o.body) return kind;
   const d = hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z); let best = kind, bp = o.p - 0.04; for (const [k, a, b] of OTHER) { if (k === kind || d < a || d > b) continue; const e = passOdds(p, to, k), v = e ? e.p : 0; if (v < bp) { bp = v; best = k; } }
   return best;
 }
@@ -50,7 +75,7 @@ const _ghost = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, facing: 0, scale: 1 }
 // 隊友如果站在 (x, z)：防他的人會跟著過來，不算；看其他人擋不擋得到
 function spotOdds(h, x, z, own, k) { _ghost.pos.x = x; _ghost.pos.z = z; _ghost.facing = Math.atan2(h.pos.x - x, h.pos.z - z); _ghost.scale = k || 1; return bestOdds(h, _ghost, own); }
 // 傳球的人一起手，路線旁最有機會的那個人看不看得出來（守得好、對手難度高的看得出來的次數多）
-function spotPass(p, to, kind) { const c = passOdds(p, to, kind); if (!c || isUser(c.q) || Math.random() > clamp(0.62 * c.q.def / (c.q.team === 1 ? D().react : 1), 0.25, 0.92)) return null; return c; }
+function spotPass(p, to, kind) { const c = passOdds(p, to, kind); if (!c || !c.q || isUser(c.q) || Math.random() > clamp(0.62 * c.q.def / (c.q.team === 1 ? D().react : 1), 0.25, 0.92)) return null; return c; }
 // 球離手那一刻：決定誰去攔、攔不攔得到
 function planCut(ps) {
   if (S.phase !== 'live' || ps.lob || ps.hand) return; const v = ball.vel, c = cutScan(ball.pos.x, ball.pos.y, ball.pos.z, v.x, v.y, v.z, ps.T, ps.from, ps.to); if (!c) return;

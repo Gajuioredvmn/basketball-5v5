@@ -230,7 +230,7 @@ function passTarget(p,dir){
   }
   return best;
 }
-import {PassStroke,passHand,catchPoint,bouncePlant,inboundArc} from './pass-motion.js';
+import {PassStroke,passHand,catchPoint,bouncePlant,inboundArc,runPocket} from './pass-motion.js';
 import {readLane,passStyle,bounceFlight} from './passing.js';
 
 // A deliberate lob call can start a cut. The AI still evaluates screens,
