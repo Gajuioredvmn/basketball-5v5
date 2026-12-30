@@ -1,13 +1,14 @@
 // Use screen pixels for the court. Reflections are rendered separately.
 // Bound supersampling on large desktops and high-DPI tablets.
-export function courtRatio(quality,dpr,width,height,touch=false){
+export function courtRatio(quality,dpr,width,height,touch=false,ios=false){
   const native=dpr||1;
   if(quality==='low')return Math.min(native,1.1);
   const high=quality==='high',pixels=Math.max(1,width*height);
   const cap=Math.sqrt((high?3900000:2300000)/pixels);
   // Phones: at most 2. They need the time for the match itself, and the
   // difference to 2.6 cannot be seen on a six inch screen in motion.
-  const target=high?Math.max(1.32,Math.min(touch?2:2.60,native)):Math.min(1.6,native);
+  // iPhones run the same scene through Safari with less to spare.
+  const target=high?Math.max(1.32,Math.min(ios?1.6:touch?2:2.60,native)):Math.min(ios?1.4:1.6,native);
   return Math.min(target,Math.max(1,cap));
 }
 
@@ -49,6 +50,23 @@ export function nextScale(state,quality,scale,fps){
   const next=Math.max(floor,scale-(fps<37 ? .15 : .08));
   if(next!==scale)state.wait=1;
   return next;
+}
+
+// How much of the match itself to thin out when the phone cannot keep up:
+// 0 everything, 1 one step per picture at 30 fps and fewer cloth updates,
+// 2 also no floor reflection and smaller shadows. `cpu` is the script time
+// per picture in ms, `low` tells that the buffer is already at its smallest.
+export function nextLevel(q,lv,fps,cpu,low,min=0){
+  if(q.rest>0){q.rest--;return lv}
+  const cap=Math.abs(fps-30)<1.6 && cpu<11;
+  if(lv<2 && !cap && fps<52 && (cpu>11.5 || low)){
+    // Going easier again was too much: wait twice as long before the next try.
+    if(q.back===lv){q.span=Math.min(240,(q.span||20)*2);q.back=-1}
+    q.rest=1;q.fine=0;return lv+1;
+  }
+  q.fine=fps>=57 && cpu<(lv===2?7:8.5) ? (q.fine||0)+1 : 0;
+  if(lv>min && q.fine>=(q.span||6)){q.fine=0;q.rest=1;q.back=lv-1;return lv-1}
+  return lv;
 }
 
 // Displays of 120 to 185 Hz: draw every second refresh. Computing the match

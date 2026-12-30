@@ -1,7 +1,7 @@
 import {fmtClock, possessionClock, periodHorn, arenaPlay, possessionCue} from './arena-clock.js';
 import {timing,meterRange,planShot,curveScoop,hoopImpact,through,newFlight,SHOT_STEP,shotFinish} from './shot-flight.js';
 import {kitGap,uniformStep,withdrawArm,spaceRebounds} from './court-contact.js';
-import {courtRatio,nextScale,skipRefresh} from './display.js';
+import {courtRatio,nextScale,nextLevel,skipRefresh} from './display.js';
 import {absorbContact,braceLeg} from './body-motion.js';
 import {celebration, nextCelebration, trademark, signAt, POSE_COUNT} from './expression-motion.js';
 import * as THREE from 'three';
@@ -26,6 +26,7 @@ import { Ink } from './ink.js';
 import { initAudio, sfx, setMuted, loadSounds, audioSleep } from './audio.js';
 
 const params = new URLSearchParams(document.getElementById('filmroom') ? 'manual&norender&fast&botinput&seed=7' : location.search);
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 || params.has('ios');   // ?ios：在電腦上走 iPhone 那條路
 const store = { get(k, d) { try { const v = localStorage.getItem('bb5v5.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bb5v5.' + k, JSON.stringify(v)); } catch (e) { } } };
 const SET = Object.assign({ voice: true, caster: 'R', size: 1, lefty: false, vib: true, view: 'broadcast', quality: 'high', pos: {} }, store.get('settings', {}));
 function buzz(ms) { if (LINK.host && LINK.inSeat) { linkSend({ k: 'bz', v: ms }, LINK.inSeat); return; } if (SET.vib && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { } }
@@ -50,8 +51,8 @@ get.bitmap = async (b, size) => {   // size：縮成這個邊長再上傳，省�
 function progress() { const p = Math.min(100, Math.round(LOAD.done / LOAD.total * 100)), el = $('ldbar'); if (el) el.style.width = p + '%'; const t = $('ldtxt'); if (t) t.textContent = `載入中 ${p}%`; }
 
 // ================= 渲染 =================
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-const PR = () => courtRatio(SET.quality,window.devicePixelRatio,innerWidth,innerHeight,matchMedia('(pointer: coarse)').matches);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: IOS ? 'default' : 'high-performance' });   // iPhone 上「高效能」加反鋸齒會讓有骨架的模型慢好幾倍（WebKit 276959）
+const PR = () => courtRatio(SET.quality,window.devicePixelRatio,innerWidth,innerHeight,matchMedia('(pointer: coarse)').matches,IOS);
 renderer.setPixelRatio(params.has('pr') ? +params.get('pr') : PR());
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = SET.quality !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -386,16 +387,15 @@ function tapDo(best) {
   if (ibTap) { if (best === S.ib.thrower) return false; S.ib.tapTo = best; if (!(humans.length && isUser(best))) ctrl = best; buzz(15); return true; }
   if (ball.holder === ctrl) { if (canAct(ctrl)) { doPass(ctrl, best); buzz(15); } } else if ((!ball.holder || ball.holder.team !== mt) && !(humans.length && isUser(best))) { ctrl = best; buzz(10); } else return false; return true;
 }
-addEventListener('pointerup', e => { const t = taps.get(e.pointerId); taps.delete(e.pointerId); if (t && performance.now() - t.t < 280 && hyp(e.clientX - t.x, e.clientY - t.y) < 14) tapPlayer(e.clientX, e.clientY); });
-pad.addEventListener('pointerdown', e => {
+const tapEnd = e => { const t = taps.get(e.pointerId); taps.delete(e.pointerId); if (t && performance.now() - t.t < 280 && hyp(e.clientX - t.x, e.clientY - t.y) < 14) tapPlayer(e.clientX, e.clientY); };
+const joyStart = e => {
   if (S.phase === 'replay' || S.phase === 'intro') { skipCinematic(); return; } if (document.body.classList.contains('edit')) return;
   if (e.target === pad) taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   if (e.target !== pad || joy.id !== null || (SET.lefty ? e.clientX < innerWidth * 0.5 : e.clientX > innerWidth * 0.5)) return;
   joy.id = e.pointerId; joy.cx = e.clientX; joy.cy = e.clientY; joy.dx = joy.dy = 0; const base = $('joy'); base.style.left = (e.clientX - 60) + 'px'; base.style.top = (e.clientY - 60) + 'px'; base.classList.add('on'); $('knob').style.transform = 'translate(0px,0px)';
-});
-addEventListener('pointermove', e => { if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy; const l = hyp(dx, dy), R = 55; if (l > R) { dx *= R / l; dy *= R / l; } joy.dx = dx / R; joy.dy = dy / R; $('knob').style.transform = `translate(${dx}px,${dy}px)`; });
+};
+const joyMove = e => { if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy; const l = hyp(dx, dy), R = 55; if (l > R) { dx *= R / l; dy *= R / l; } joy.dx = dx / R; joy.dy = dy / R; $('knob').style.transform = `translate(${dx}px,${dy}px)`; };
 const joyEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.dx = joy.dy = 0; const jb = $('joy'); jb.classList.remove('on'); jb.style.left = ''; jb.style.top = ''; $('knob').style.transform = ''; };
-addEventListener('pointerup', joyEnd); addEventListener('pointercancel', joyEnd);
 // 按鍵可以「滑」：手指不用放開，從任何一顆鍵滑到任何一顆鍵就等於按下那顆鍵；從「球鞋」滑出去時加速會一直維持到放開。test/slidekeys.py 會把每一種組合都測一遍
 const BTN = { b1: { down: () => { inp.b1 = true; inp.b1Down = true; }, up: () => { if (inp.b1) { inp.b1 = false; inp.b1Up = true; } } }, b2: { down: pressPass }, b3: { down: () => { inp.b3 = true; inp.dashD = true; }, up: () => { inp.dashU = true; } } };
 const fingers = new Map(), pressBtn = id => { $(id).classList.add('pressed'); BTN[id].down(); }, releaseBtn = id => { $(id).classList.remove('pressed'); BTN[id].up && BTN[id].up(); }, syncSprint = () => { inp.b3 = [...fingers.values()].some(f => f.sprint); };
@@ -404,7 +404,7 @@ const fnow = () => globalThis.__fclk ?? performance.now();
 function btnRects() { const L = []; for (const id of Object.keys(BTN)) { const r = $(id).getBoundingClientRect(); if (r.width > 4 && getComputedStyle($(id)).visibility !== 'hidden') L.push([id, r.x + r.width / 2, r.y + r.height / 2, r.width / 2]); } return L; }
 function btnAt(R, x, y, cur, slop) { let best = null, bd = slop; for (const [id, cx, cy, r] of R) { let d = hyp(x - cx, y - cy) - r; if (id === cur) d += d > 0 ? 7 : -4; if (d < bd) { bd = d; best = id; } } return best; }
 function fingerDown(e, id, R) { fingers.set(e.pointerId, { cur: id, sprint: id === 'b3', R, x: e.clientX, y: e.clientY, t: fnow(), v: 0, pend: null }); if (id) pressBtn(id); syncSprint(); }
-for (const id of Object.keys(BTN)) { const el = $(id); el.addEventListener('pointerdown', e => { e.preventDefault(); if (S.phase === 'replay' || S.phase === 'intro') { skipCinematic(); return; } try { el.releasePointerCapture?.(e.pointerId); } catch (err) { } fingerDown(e, id, btnRects()); }); }
+const btnStart = (id, e) => { e.preventDefault(); if (S.phase === 'replay' || S.phase === 'intro') { skipCinematic(); return; } try { $(id).releasePointerCapture?.(e.pointerId); } catch (err) { } fingerDown(e, id, btnRects()); };
 // 滑到新的鍵。先離開舊的：從投籃鍵直接滑到手掌＝改成傳球／抄球，不算「放開投籃」
 function enterBtn(f, id) {
   f.pend = null; const old = f.cur; f.cur = id;
@@ -417,20 +417,47 @@ function fingerSettle(f, now) {
   if (w > 120 || now - f.t > 45 || f.v < .25 || d < .62 && f.v < .9) enterBtn(f, 'b1');
 }
 function pollFingers() { const now = fnow(); for (const f of fingers.values()) fingerSettle(f, now); }
-addEventListener('pointermove', e => {
+const fingerMove = e => {
   const f = fingers.get(e.pointerId); if (!f) return; const now = fnow(), dt = now - f.t, l = hyp(e.clientX - f.x, e.clientY - f.y); if (l < .5) return;
   f.v = dt > 60 ? l / dt : lerp(f.v, l / Math.max(dt, 4), .6); f.x = e.clientX; f.y = e.clientY; f.t = now;
   const on = f.pend ? 'b1' : f.cur, nid = btnAt(f.R, f.x, f.y, on, on || f.slid ? 16 : 6);
   if (nid === f.cur) { f.pend = null; return; }
   f.slid = true; if (nid === 'b1') { f.pend ??= now; fingerSettle(f, now); } else enterBtn(f, nid);
-});
+};
 const fingerEnd = e => { const f = fingers.get(e.pointerId); if (!f) return; if (f.pend) enterBtn(f, 'b1'); fingers.delete(e.pointerId); if (f.cur) releaseBtn(f.cur); if (f.sprint) $('b3').classList.remove('pressed'); syncSprint(); };
-addEventListener('pointerup', fingerEnd); addEventListener('pointercancel', fingerEnd);
 // 沒按準：右半邊（左手模式是左半邊）落在鍵外面一點點也算按到；離得更遠的先跟著，滑進哪顆鍵就按哪顆
-pad.addEventListener('pointerdown', e => {
+const padStart = e => {
   if (e.target !== pad || e.pointerId === joy.id || S.phase === 'replay' || S.phase === 'intro' || document.body.classList.contains('edit')) return;
   if (SET.lefty ? e.clientX > innerWidth * .5 : e.clientX < innerWidth * .5) return; const R = btnRects(); if (!R.length) return; const id = btnAt(R, e.clientX, e.clientY, null, 9); if (id) taps.delete(e.pointerId); fingerDown(e, id, R);
-});
+};
+// 有些手指「放開」的通知會漏掉（系統手勢搶走、畫面太忙）。漏掉的話搖桿或按鍵會一直卡在按住的狀態，之後怎麼按都沒反應。
+// 所以每次有新的手指碰到螢幕，就把已經不在螢幕上的手指全部清掉
+function dropFingers(alive) {
+  if (joy.id !== null && !alive(joy.id)) joyEnd({ pointerId: joy.id });
+  for (const id of [...fingers.keys()]) if (!alive(id)) fingerEnd({ pointerId: id }); for (const id of [...taps.keys()]) if (!alive(id)) taps.delete(id);
+}
+// iPhone 上直接讀觸控事件：Safari 的指標事件在畫面忙的時候會被系統手勢取消，按了沒反應。其他裝置照舊用指標事件
+const TOUCHIN = IOS || params.has('touchin'), byPointer = f => e => { if (!(TOUCHIN && e.pointerType === 'touch')) f(e); };
+addEventListener('pointerdown', byPointer(e => { if (e.pointerType === 'touch' && e.isPrimary) dropFingers(id => id === e.pointerId); }), true);
+for (const id of Object.keys(BTN)) $(id).addEventListener('pointerdown', byPointer(e => btnStart(id, e)));
+pad.addEventListener('pointerdown', byPointer(e => { joyStart(e); padStart(e); }));
+addEventListener('pointermove', byPointer(e => { joyMove(e); fingerMove(e); }));
+addEventListener('pointerup', byPointer(e => { tapEnd(e); joyEnd(e); fingerEnd(e); }));
+addEventListener('pointercancel', byPointer(e => { taps.delete(e.pointerId); joyEnd(e); fingerEnd(e); }));
+if (TOUCHIN) {
+  const each = (e, f) => { for (const t of e.changedTouches) f({ pointerId: 't' + t.identifier, clientX: t.clientX, clientY: t.clientY, target: t.target, preventDefault() { } }); };
+  // iOS 26 的網址列收起來以後，畫面上的按鍵和實際碰得到的位置可能會錯開，手指會落在球場上：一樣照按鍵畫在哪裡來判斷
+  const onPad = t => pad.contains(t) || (t === document.body || t === document.documentElement || $('game').contains(t)) && getComputedStyle(pad).display !== 'none' && getComputedStyle(pad).visibility !== 'hidden';
+  const alive = e => { const L = new Set([...e.touches].map(t => 't' + t.identifier)); return id => typeof id !== 'string' || L.has(id); };
+  addEventListener('touchstart', e => {
+    if (document.body.classList.contains('edit')) return; dropFingers(alive(e)); let hit = false;
+    each(e, q => { const b = q.target.closest?.('.btn'); if (b && BTN[b.id]) { hit = true; btnStart(b.id, q); } else if (onPad(q.target)) { hit = true; q.target = pad; joyStart(q); padStart(q); } });
+    if (hit && e.cancelable) e.preventDefault();
+  }, { passive: false, capture: true });
+  addEventListener('touchmove', e => each(e, q => { joyMove(q); fingerMove(q); }), { passive: true });
+  addEventListener('touchend', e => { each(e, q => { tapEnd(q); joyEnd(q); fingerEnd(q); }); dropFingers(alive(e)); }, { passive: true });
+  addEventListener('touchcancel', e => { each(e, q => { taps.delete(q.pointerId); joyEnd(q); fingerEnd(q); }); dropFingers(alive(e)); }, { passive: true });
+}
 document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest('.scrollable')) e.preventDefault(); }, { passive: false }); document.addEventListener('dblclick', e => e.preventDefault());
 function readInput(dt) {
   pollFingers();
@@ -9848,7 +9875,7 @@ $('pbtn').addEventListener('click', togglePause);
 // ================= 全螢幕 =================
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
-const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isIOS = IOS;
 function isFull() { return standalone || !!(document.fullscreenElement || document.webkitFullscreenElement); }
 function fsTip() {
   let t;
@@ -10445,7 +10472,7 @@ function stepCloth(dt, ph) {
     const busy = p.A.bl.on || p.action || p.jy > 0.04 || p === ctrl, gap = b.near ? (ph === 'title' && !showcase || ph === 'intro' ? 0.045 : 0.001) : busy ? 0.030 : 0.060;
     b.clothDue = !b.cloth.active ? 99 : b.fabricTime / gap + (b.near ? 9 : 0); if (b.clothDue >= 1) Q.push(b);
   }
-  Q.sort((a, b) => b.clothDue - a.clothDue); let room = ['live', 'inbound', 'dead', 'ft'].includes(ph) && !CU.p && !CIN.p && !CLOTH.full ? 3 : CLOTH.full ? 99 : 4; const full = room;   // 額度：近拍算 3、完整不縫合算 2、比賽距離算 1
+  Q.sort((a, b) => b.clothDue - a.clothDue); let room = ['live', 'inbound', 'dead', 'ft'].includes(ph) && !CU.p && !CIN.p && !CLOTH.full ? EASE.lv && dt < 0.028 ? 3 - EASE.lv : EASE.lv ? 2 : 3 : CLOTH.full ? 99 : 4; const full = room;   // 額度：近拍算 3、完整不縫合算 2、比賽距離算 1
   for (const b of Q) {
     const cost = b.near ? 3 : b.fine ? 2 : 1; if (room < cost && room < full) continue;
     // 近拍的縫合檢查算太久（手腳壓著衣服要重算很多次）：整件衣服晚幾格再算。布料和修正一定要同一刻一起更新，只停修正的話皮膚會透出來（test/skin_poke.py）
@@ -10511,6 +10538,9 @@ function resize() {
   if(stage)stage.resize();
 }
 addEventListener('resize', resize);
+// 轉橫、網址列出現或收起來之後，Safari 會把整頁推開一小段，按鍵看得到卻按不到：推回原位
+const settleView = () => { const v = window.visualViewport; if (window.scrollX || window.scrollY || v && (v.offsetTop > 1 || v.offsetLeft > 1)) window.scrollTo(0, 0); };
+if (IOS) for (const [o, n] of [[window, 'resize'], [window, 'orientationchange'], [window.visualViewport, 'resize'], [window.visualViewport, 'scroll']]) o?.addEventListener(n, () => { if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) return; settleView(); setTimeout(() => { settleView(); if (viewWidth !== innerWidth || viewHeight !== innerHeight) resize(); }, 350); });
 
 // ================= 連線（兩支手機一起打） =================
 // 房主的手機跑整場比賽；其他手機（客人，最多九支，跟房主同隊或對面那隊都可以）不算比賽，只把房主送來的姿勢、球、比分畫出來，並把自己的搖桿和按鍵送回去。
@@ -10869,10 +10899,14 @@ function update(dt) {
   clearInp();
 }
 // 動態解析度：手機跑不動時逐步降低解析度維持流暢（省電模式鎖 30 fps 時降了沒用，就還原不再動）
-const DYN = { t: 0, n: 0, wait: 3, prev: 0, bad: 0, off: MANUAL || params.has('pr') };
+const DYN = { t: 0, n: 0, wait: IOS ? 1 : 3, prev: 0, bad: 0, cpu: 0, ease: { rest: 0 }, off: MANUAL || params.has('pr') };
+// 省力程度（display.js 的 nextLevel）：0 全部照算、1 三十張時一張只走一步、布料少算一點、2 再關掉地板倒影、陰影用小一號。iPhone 從 1 開始，順了才往上加
+const EASE = { lv: params.has('ease') ? +params.get('ease') : IOS ? 1 : 0, fixed: params.has('ease') };
+function setEase(lv) { EASE.lv = lv; stage.ease(lv > 1); }
 function dynRes(raw) {
-  if (DYN.off || S.phase === 'title' || S.paused || document.hidden || raw > 0.3) { DYN.t = DYN.n = 0; return; }
-  DYN.t += raw; DYN.n++; if (DYN.t < 1.5) return; const fps = DYN.n / DYN.t; DYN.t = DYN.n = 0;
+  if (DYN.off || S.phase === 'title' || S.paused || document.hidden || raw > 1.5) { DYN.t = DYN.n = DYN.cpu = 0; return; }
+  DYN.t += raw; DYN.n++; if (DYN.t < 1.5) return; const fps = DYN.n / DYN.t, cpu = DYN.cpu / DYN.n; DYN.t = DYN.n = DYN.cpu = 0;
+  if (!EASE.fixed) { const lv = nextLevel(DYN.ease, EASE.lv, fps, cpu, resK <= .7); if (lv !== EASE.lv) setEase(lv); }
   const next=nextScale(DYN,SET.quality,resK,fps);
   if(next!==resK){resK=next;applyQuality()}
   // 解析度降到底還是不順：陰影和倒影也用小一號
@@ -10880,7 +10914,7 @@ function dynRes(raw) {
 }
 let last = performance.now(), hudT = 0;
 function advance(dt) { if (LINK.guest) return linkGuestStep(dt); LINK.sim = true; try { advanceSim(dt); } finally { LINK.sim = false; } linkHostFrame(dt); }
-function advanceSim(dt,n=Math.max(1,Math.ceil(dt/.0225))){
+function advanceSim(dt,n=Math.max(1,Math.ceil(dt/(EASE.lv ? .0345 : .0225)))){
   const step=dt/n,serve=S.ft?.b?.serve;
   for(let i=0;i<n;i++){
     // At 30 fps two physics steps contribute to a single picture.
@@ -10907,14 +10941,14 @@ function meter(raw, cpu) {
   }
   m.t += raw; m.n++; m.cpu += cpu; m.max = Math.max(m.max, raw * 1000); if (m.t < 2) return;
   const fps = m.n / m.t, c = renderer.domElement; if (S.phase === 'live') m.low = Math.min(m.low, fps);
-  m.el.textContent = `${fps.toFixed(0)} 張/秒　比賽中最低 ${m.low > 900 ? '—' : m.low.toFixed(0)}\n運算 ${(m.cpu / m.n).toFixed(1)} 毫秒　最慢一張 ${m.max.toFixed(0)}\n畫面 ${c.width}×${c.height}（${Math.round(resK * 100)}%）　${DYN.light ? '簡化光影' : '完整光影'}\n${m.gpu}`;
+  m.el.textContent = `${fps.toFixed(0)} 張/秒　比賽中最低 ${m.low > 900 ? '—' : m.low.toFixed(0)}\n運算 ${(m.cpu / m.n).toFixed(1)} 毫秒　最慢一張 ${m.max.toFixed(0)}\n畫面 ${c.width}×${c.height}（${Math.round(resK * 100)}%）　${DYN.light ? '簡化光影' : '完整光影'}　省力 ${EASE.lv}\n${m.gpu}`;
   m.t = m.n = m.cpu = m.max = 0;
 }
 function frame(now) {
-  requestAnimationFrame(frame); if (skipRefresh(now, last)) return; const work = FPS ? performance.now() : 0; const raw = (now - last) / 1000; let dt = Math.min(0.1, raw);   // 張數掉到 10 張以上都照真實時間走（細分成小步算），不會變成慢動作
+  requestAnimationFrame(frame); if (skipRefresh(now, last)) return; const work = performance.now(); const raw = (now - last) / 1000; let dt = Math.min(0.1, raw);   // 張數掉到 10 張以上都照真實時間走（細分成小步算），不會變成慢動作
   last = now; linkWatch(); dynRes(raw); const steps = AUTO && params.get('speed') ? +params.get('speed') : 1; realDt = dt; if (!MANUAL) dt = cineStep(dt); if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.4; } S.shake = Math.max(0, (S.shake || 0) - dt * 1.5);
   if (!MANUAL) { if (dt > 0) for (let i = 0; i < steps; i++) safe(dt); if (!NORENDER) render(dt); } hudT -= realDt; if (hudT <= 0) { hudT = 0.08; updateHUD(); }
-  if (FPS) meter(raw, performance.now() - work);
+  const spent = performance.now() - work; DYN.cpu += spent; if (FPS) meter(raw, spent);
 }
 
 // ================= 啟動：先載先發十人與場館，其餘在背景載入 =================
@@ -10927,7 +10961,7 @@ async function boot() {
   try {
     const st = {}; const [mo] = await Promise.all([get('mo.bin'), ...first.map(getMan), ...STAGE_FILES.map(async f => { st[f] = await get(f, 1); }), ...HAIR_FILES().map(getHair)]);
     db = new MoDB(mo); sets = buildSets(db); stage = buildStage({ scene, renderer, tex: st, quality: SET.quality }); for (const p of [...roster[0], ...roster[1]]) if (CH[p.model]) { attach(p); if (!p.onCourt) p.chair = -1; } for (const r of staff) if (CH[r.model]) attachStaff(r); for (let i = 0; i < 4; i++) for (const p of crew) updateCaster(p, 1 / 30); const env = stage.env; scene.environment = env;
-    warmRim(); applyTeamColors(); resize(); titleScene(); READY = true; sndLoad().then(() => booth()); inkLoad(); document.body.classList.add('ready');
+    warmRim(); applyTeamColors(); resize(); titleScene(); READY = true; setEase(EASE.lv); sndLoad().then(() => booth()); inkLoad(); document.body.classList.add('ready');
     if (params.has('lob') && !AUTO) startLobBreak();
     if (AUTO) { S.qlen = +(params.get('q') || 60); S.diff = 1; newGame(); } requestAnimationFrame(t => { last = t; frame(t); });
     let qi = 0; const bring = async () => { while (qi < rest.length) { const n = rest[qi++]; try { await getMan(n); for (const t of [0, 1]) for (const p of roster[t]) if (p.model === n) { attach(p); if (!p.onCourt) p.chair = -1; } for (const s of staff) if (s.model === n) attachStaff(s); if (S.colors[0] !== 0 || S.colors[1] !== 1) applyTeamColors(); } catch (e) { console.warn(e); } if (!params.has('fast')) await new Promise(r => setTimeout(r, 30)); } }; await Promise.all([bring(), bring()]); ALLIN = true; window.__loaded = true;

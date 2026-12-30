@@ -8,7 +8,7 @@ import sys, asyncio
 from play import G
 JS = r"""([secs])=>{let s=7919*3+1;Math.random=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
  const g=__g,S=g.S,R=g.renderer;for(let i=0;i<60*60&&!(S.phase==='live'&&S.fc&&i>900);i++){if(S.phase==='intro')S.introT=99;g.tick(1);if(g.CIN.p){g.CIN.skip=true;g.cineStep(1/60)}}
- g.tick(1);g.render(1/60);R.info.autoReset=false;R.info.reset();g.tick(1);g.render(1/60);const tri=R.info.render.triangles,calls=R.info.render.calls;R.render=()=>{};
+ g.tick(1);g.render(1/60);R.info.autoReset=false;R.info.reset();g.tick(1);g.render(1/60);const tri=R.info.render.triangles,calls=R.info.render.calls;R.render=()=>{};R.initTexture=()=>{};
  const T=[],A=[],B=[];for(let i=0;i<secs*60;i++){if(S.phase==='over')g.newGame();if(S.phase==='intro')S.introT=99;const a=performance.now();g.tick(1);const b=performance.now();if(g.CIN.p){g.CIN.skip=true;g.cineStep(1/60)}const c=performance.now();g.render(1/60);const d=performance.now();if(i<120)continue;T.push(b-a+d-c);A.push(b-a);B.push(d-c);}
  const av=L=>L.reduce((a,b)=>a+b,0)/L.length;T.sort((a,b)=>a-b);return {avg:av(T),tick:av(A),prep:av(B),p95:T[Math.floor(T.length*.95)],max:T[T.length-1],tri,calls};}"""
 
