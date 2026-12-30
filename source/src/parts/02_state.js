@@ -14,7 +14,7 @@ class PlayerState {
     this.timingErr = this.released = this.reachBall = undefined;
     this.preShot = this.outTo = this.dbuf = null; this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = undefined;
     this.pre = undefined;
-    this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = undefined;
+    this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = this.backC = undefined;
     this.triT = undefined;
     this.pumpCD = this.pumpT = this.rimT = this.follow = this.fade = this.reverse = this.floater = undefined;
     this.euro = this.lupick = this.clutched = undefined;

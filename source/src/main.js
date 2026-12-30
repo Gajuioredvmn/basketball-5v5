@@ -76,7 +76,7 @@ class PlayerState {
     this.timingErr = this.released = this.reachBall = undefined;
     this.preShot = this.outTo = this.dbuf = null; this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = undefined;
     this.pre = undefined;
-    this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = undefined;
+    this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = this.backC = undefined;
     this.triT = undefined;
     this.pumpCD = this.pumpT = this.rimT = this.follow = this.fade = this.reverse = this.floater = undefined;
     this.euro = this.lupick = this.clutched = undefined;
@@ -1062,8 +1062,8 @@ function startShot(p, read = shotRead(p)) {
       distB(p)<5.7 && p.vel.dot(toRim(p))>Math.max(1.6,speedOf(p)*.62);
     // Keep the speed at the button press, before waiting for the bounce.
     const approachVelocity=read==='pull'?{x:p.vel.x,z:p.vel.z}:null;
-    const quick = isUser(p) && !p.post && !globalThis.OLDSHOT; if (quick) p.A.bl.rush = 2.1;   // 玩家按了就要有反應：球加快彈回來，最多等 0.12 秒
-    p.queue = { fn: () => startShot(p, read), read, drive, approachVelocity, t: p.post ? .42 : quick ? .12 : .24, age:0, shot:true };
+    const quick = isUser(p) && !globalThis.OLDSHOT; if (quick) p.A.bl.rush = 2.1;   // 玩家按了就要有反應：球加快彈回來，最多等 0.12 秒
+    p.queue = { fn: () => startShot(p, read), read, drive, approachVelocity, t: quick ? (p.post ? .2 : .12) : p.post ? .42 : .24, age:0, shot:true };
     return;
   } // 球還在地上彈：等球回到手上再收球出手
   const d = distB(p), [nd0, cd] = nearestOpp(p), bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), v = speedOf(p), toward = p.vel.x * B.x + p.vel.z * B.z;
@@ -6003,6 +6003,7 @@ function checkViolations(dt) {
   // 5 秒背身運球：罰球線延伸線以下，背對或側對籃框運球超過 5 秒
   if (h && h.team === t && h.drib && !h.action && !airborne(h)) {
     const bx = basketX(t), toB = Math.atan2(bx - h.pos.x, -h.pos.z), off = Math.abs(Math.atan2(Math.sin(h.facing - toB), Math.cos(h.facing - toB)));
+    if (h.backC !== h.catchT) { h.backC = h.catchT; h.backT = 0; }   // 每次接到球重新算；原本上一次背打累積的秒數會留著，下一次才頂兩三秒就被吹
     if (h.pos.x * s > FT_X && (h.post || off > 1.2)) { h.backT = (h.backT || 0) + dt; if (h.backT > 5) { h.backT = 0; violation(`5 秒背身運球違例 ${tag(h)}`); return; } } else h.backT = 0;
   }
   for (const p of teams[1 - t]) {

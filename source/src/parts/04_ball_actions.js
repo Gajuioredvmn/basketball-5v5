@@ -228,8 +228,8 @@ function startShot(p, read = shotRead(p)) {
       distB(p)<5.7 && p.vel.dot(toRim(p))>Math.max(1.6,speedOf(p)*.62);
     // Keep the speed at the button press, before waiting for the bounce.
     const approachVelocity=read==='pull'?{x:p.vel.x,z:p.vel.z}:null;
-    const quick = isUser(p) && !p.post && !globalThis.OLDSHOT; if (quick) p.A.bl.rush = 2.1;   // 玩家按了就要有反應：球加快彈回來，最多等 0.12 秒
-    p.queue = { fn: () => startShot(p, read), read, drive, approachVelocity, t: p.post ? .42 : quick ? .12 : .24, age:0, shot:true };
+    const quick = isUser(p) && !globalThis.OLDSHOT; if (quick) p.A.bl.rush = 2.1;   // 玩家按了就要有反應：球加快彈回來，最多等 0.12 秒
+    p.queue = { fn: () => startShot(p, read), read, drive, approachVelocity, t: quick ? (p.post ? .2 : .12) : p.post ? .42 : .24, age:0, shot:true };
     return;
   } // 球還在地上彈：等球回到手上再收球出手
   const d = distB(p), [nd0, cd] = nearestOpp(p), bx = basketX(p.team), B = V3(bx - p.pos.x, 0, -p.pos.z).normalize(), v = speedOf(p), toward = p.vel.x * B.x + p.vel.z * B.z;

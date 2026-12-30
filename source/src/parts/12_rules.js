@@ -33,6 +33,7 @@ function checkViolations(dt) {
   // 5 秒背身運球：罰球線延伸線以下，背對或側對籃框運球超過 5 秒
   if (h && h.team === t && h.drib && !h.action && !airborne(h)) {
     const bx = basketX(t), toB = Math.atan2(bx - h.pos.x, -h.pos.z), off = Math.abs(Math.atan2(Math.sin(h.facing - toB), Math.cos(h.facing - toB)));
+    if (h.backC !== h.catchT) { h.backC = h.catchT; h.backT = 0; }   // 每次接到球重新算；原本上一次背打累積的秒數會留著，下一次才頂兩三秒就被吹
     if (h.pos.x * s > FT_X && (h.post || off > 1.2)) { h.backT = (h.backT || 0) + dt; if (h.backT > 5) { h.backT = 0; violation(`5 秒背身運球違例 ${tag(h)}`); return; } } else h.backT = 0;
   }
   for (const p of teams[1 - t]) {
