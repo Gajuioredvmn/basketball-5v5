@@ -3,10 +3,10 @@ import asyncio
 from passing import START
 from play import G
 
-SHOT = r"""([angle,d,hz,idx,mark,finish])=>{
+RESET = r"""
  const g=__g,S=g.S,b=g.ball,dt=1/hz;
  if(g.CIN.p){g.CIN.skip=true;g.cineStep(dt)}
- Object.assign(S,{phase:'live',mode:'game',poss:0,fc:false,shotClock:22,clock:145,
+ Object.assign(S,{phase:'live',mode:'game',poss:0,fc:false,bcT:0,shotClock:22,clock:145,
    pendingFT:null,ib:null,trans:null,back:null});
  Object.assign(g.inp,{x:0,z:0,mag:0,b1:false,b2Down:false,b3:false,lob:null,sprintHeld:false});
  let j=0;
@@ -20,8 +20,13 @@ SHOT = r"""([angle,d,hz,idx,mark,finish])=>{
    g.setPos(p,-10+j*.52,-6.4,0);p.scripted={x:p.pos.x,z:p.pos.z};j++;
  }
  const p=g.teams[0][idx],A=p.A,q=g.teams[0][(idx+2)%5],an=A.an;
- g.setPos(p,0,-3.25,0);p.scripted=null;
- b.pass=null;b.state='loose';b.holder=null;b.pos.set(0,1.27,-2.87);
+"""
+SHOT = "([angle,d,hz,idx,mark,finish])=>{"+RESET+r"""
+ // A pivot straddling centre court can trigger a real backcourt
+ // whistle before the release. Start two metres clear of the line.
+ const laneX=-2*S.attack[0];
+ g.setPos(p,laneX,-3.25,0);p.scripted=null;
+ b.pass=null;b.state='loose';b.holder=null;b.pos.set(laneX,1.27,-2.87);
  g.giveBall(p,'pass');g.ctrl=p;
  A.hand=idx%2;A.setMode('free');
  an.pvOn=an.brk=an.stay=false;
@@ -45,6 +50,30 @@ SHOT = r"""([angle,d,hz,idx,mark,finish])=>{
  }
  if(mark===4){q.vel.set(1.9,0,1.3);q.cutting=.8}
  if(mark===5)A.receiveT=.16;
+ if(mark===7 || mark===8){
+   // The driver has been cut off. A trailer can stay behind the
+   // shoulder or keep accelerating into the front quadrant.
+   if(mark===8){
+     g.setPos(q,x,z,0);q.scripted={x,z:z+6};
+     q.vel.set(0,0,3.75);
+     Object.assign(q.A.an.sim,{vx:0,vz:3.75,ax:0,az:0,yr:0});
+     Object.assign(q.A.an.goal,{hl:.15,vx:0,vz:3.75,tx:null,tz:null,yaw:0});
+     q.cutting=.95;
+     // A velocity alone leaves the cutter in the previous game's
+     // stop pose. Establish a running stride like the passer above,
+     // retaining the requested separation and cutting direction.
+     const anq=q.A.an;
+     q.A.setMode('free');
+     anq.stay=anq.brk=anq.pvOn=false;
+     for(let j=0;j<Math.round(hz*.32);j++)g.stepActor(q,dt);
+     const x0=x-q.pos.x,z0=z-q.pos.z;
+     q.pos.set(x,0,z);
+     anq.root.x+=x0;anq.root.z+=z0;
+     anq.sim.x+=x0;anq.sim.z+=z0;
+     for(const f of anq.feet){f.px+=x0;f.pz+=z0}
+   }
+   g.setPos(g.teams[1][0],p.pos.x,p.pos.z+1.25,Math.PI);
+ }
  if(S.phase!=='live')throw Error(S.phase);
  g.doPass(p,q);
  const frames=[];
@@ -101,7 +130,9 @@ async def main():
         rows=[]
         for i,angle in enumerate([-90,90,-75,75,-90,90,-75,75,90,-90]):
             rows.append(await game.ev(SHOT,[angle,5,(60,60,30,120,60)[i%5],i%5,0]))
-        for angle,d,mark in [(0,5,0),(60,5,1),(-60,6,2),(90,9,0),(116,4,0),(-116,4,0),(0,6,1),(90,11.4,0)]:
+        for angle,d,mark in [(0,5,0),(60,5,1),(-60,6,2),(90,9,0),(116,4,7),(-116,4,7),(0,6,1),(90,11.4,0)]:
+            if mark==7:
+                await game.ev("()=>{__g.S.behindUntil[0]=0}")  # independent drives
             rows.append(await game.ev(SHOT,[angle,d,60,len(rows)%5,mark]))
         for r in rows:
             print(r,flush=True)

@@ -12,7 +12,7 @@ function ibSpot(p) {
 // 發球的人（電腦）看誰有機會：有好機會馬上給，沒有就給安全的人
 function ibRead(th, t) {
   const K = ibPlan(); if (!K) return null; let best = null, bv = 1.18, safe = null, so = 0.9;
-  for (const q of teams[th.team]) { if (q === th || downed(q) || q.action) continue; const L = hyp(q.pos.x - th.pos.x, q.pos.z - th.pos.z), open = nearestOpp(q)[1]; if (L < 1.6 || L > 12 || !laneClear(th, q)) continue; const v = passWorth(th, q); if (v > bv && open > 1.1) { bv = v; best = q; } const o = open + (q === K.who[K.P.safe] ? 0.8 : 0) - (L > 8 ? 0.6 : 0); if (o > so) { so = o; safe = q; } }
+  for (const q of teams[th.team]) { if (q === th || q.action || !inboundOption(q)) continue; const L = hyp(q.pos.x - th.pos.x, q.pos.z - th.pos.z), open = nearestOpp(q)[1]; if (L < 1.6 || L > 12 || !laneClear(th, q)) continue; const v = passWorth(th, q); if (v > bv && open > 1.1) { bv = v; best = q; } const o = open + (q === K.who[K.P.safe] ? 0.8 : 0) - (L > 8 ? 0.6 : 0); if (o > so) { so = o; safe = q; } }
   return best || (t > 2.3 ? safe : null);
 }
 // 對方全場緊迫、球還沒過半場：不要四個人都跑到前場去。一個人留在球的旁邊接應、一個站中圈、兩個人拉到前場底角

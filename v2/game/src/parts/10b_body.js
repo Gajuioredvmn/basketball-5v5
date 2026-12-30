@@ -15,7 +15,17 @@ function avoid(p, g) {
   for (let i = 0; i < (out ? N + sideFolk().length : N); i++) {
     const q = i < M ? players[i] : i < N ? refs[i - M] : _side[i - N];   /* 場上的裁判也要繞開，裁判自己走路也會繞開球員 */
     if (q === p || (p.pairing && p.pairing===q.pairing) || !solid(q) || q.boxing === p || p.boxing === q || q.action === 'hang' || (scr && q === guardOf(scr.handler))) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, D = hyp(dx, dz); if (D > 3.4 || D < 1e-3) continue;
-    const rx = g.vx - q.vel.x, rz = g.vz - q.vel.z, a = rx * rx + rz * rz; if (a < 0.2) continue; const t = clamp((dx * rx + dz * rz) / a, 0, 0.85); if (t <= 0) continue; const cx = dx - rx * t, cz = dz - rz * t, m = hyp(cx, cz), R = 0.37 * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0); if (m >= R) continue;
+    const rx = g.vx - q.vel.x, rz = g.vz - q.vel.z, a = rx * rx + rz * rz;
+    if(a<.2)continue;
+    let horizon=.85;
+    if(i>=N && S.phase==='inbound' && S.ib?.thrower===p && ball.holder===p){
+      // Predict up to the mark. A standing attendant BEYOND the spot
+      // cannot obstruct a back-step that ends a metre in front of them.
+      const mark=S.ib.stance;
+      horizon=Math.min(horizon,hyp(mark.x-p.pos.x,mark.z-p.pos.z)/sp);
+    }
+    const t=clamp((dx*rx+dz*rz)/a,0,horizon);
+    if(t<=0)continue; const cx = dx - rx * t, cz = dz - rz * t, m = hyp(cx, cz), R = 0.37 * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0); if (m >= R) continue;
     const lat = cx * nx + cz * nz; let sd = lat > 0 ? -1 : 1; if (Math.abs(lat) < 0.16 && p.avT > 0) sd = p.avS; p.avS = sd; p.avT = 0.45; // 一旦決定從哪邊繞就不要反覆
     const mine = ball.holder === q && q.team >= 0 && guardOf(q) === p, k = (1 - m / R) * (1 - t / 0.9) * (user ? 0.45 : mine ? 0.35 : ball.holder === p ? 0.85 : 1.15); side += sd * k; if (D < R * 1.25 && (dx * g.vx + dz * g.vz) / (D * sp) > 0.75) brake = Math.min(brake, user ? 0.8 : 0.55);
   }
@@ -24,6 +34,15 @@ function avoid(p, g) {
 // 被衝過來的人頂到：自己往後退一兩步
 function shoved(p, x, z, v) { if (p.action || airborne(p) || p === ball.holder) return; p.shoveT = 0.24; p.shoveX = x * v; p.shoveZ = z * v; }
 // 碰撞發生在蒙皮之後。把本格修正量同步到關節和骨架，下一對碰撞也看得到更新的位置。
+// The carry is relative to the athlete until the hands reach the rim.
+// Once the rim is the anchor, a late shoulder correction would move the
+// entire skeleton away from a stationary ball. Resolve that contact on
+// the free player, including the second pass for sleeves and shorts.
+function rimAnchor(p){
+  return p.action==='hang' || p.unhook && p.unhook.t<.13 && p.dunk?.grip ||
+    p.dunk && p.A.rim && !p.dunk.releasedGrip &&
+    (p.dunk.g || p.A.fixU>.28);
+}
 function separateBody(p, dx, dz) {
   if (!dx && !dz) return;
   shift(p, dx, dz);
@@ -31,8 +50,13 @@ function separateBody(p, dx, dz) {
   for (let i = 0; i < P.length; i += 3) { P[i] += dx; P[i+2] += dz; }
   const left=braceLeg(p.A.an,0,dx,dz),right=braceLeg(p.A.an,1,dx,dz);
   if(left || right)b.skin();
-  else for (let i = 0; i < RBN; i += 16) { M[i+12] += dx; M[i+14] += dz; }
-  if (ball.on && !ball.fly && !(p.dunk && p.A.fixU > 0)) { ball.x += dx; ball.z += dz; }
+  else {
+    for (let i = 0; i < RBN; i += 16) { M[i+12] += dx; M[i+14] += dz; }
+    // A rigid shift bypasses skin(). Invalidate the sampled hand
+    // positions before a second collision or the pass/catch test.
+    if(b.sk.boneTexture)b.sk.boneTexture.needsUpdate=true;
+  }
+  if (ball.on && !ball.fly && !rimAnchor(p)) { ball.x += dx; ball.z += dz; }
 }
 // 每一格：兩兩檢查身體有沒有疊到，疊到就沿著接觸方向推開；衝得快的停下來、站著的往後退，空中的人也算。
 // 拿著球站定（只能用軸心腳轉身）的人幾乎不會被擠動——貼上來的防守者自己退開；不然他被一路擠著走，軸心腳就得離地，看起來像走步
@@ -78,7 +102,7 @@ function clearUniforms(dt){
       const front=a.pairing && facingPartner(a,b,nx,nz);
       const gap=kitGap(b.A,a.A,separation,nx,nz,cluster,front,S.phase==='live' || S.phase==='tipoff' || S.phase==='practice');
       if(gap<.0006)continue;
-      const fixedA=a.A.an.pin||a.action==='hang',fixedB=b.A.an.pin||b.action==='hang';
+      const fixedA=a.A.an.pin||rimAnchor(a),fixedB=b.A.an.pin||rimAnchor(b);
       if(fixedA&&fixedB)continue;
       const wa=fixedA ? 0 : fixedB ? 1 : a===ball.holder ? .14 : b===ball.holder ? .86 :
         a.screening ? .18 : b.screening ? .82 : a.action&&!b.action ? .24 : b.action&&!a.action ? .76 : .5;
@@ -97,6 +121,8 @@ function clearUniforms(dt){
           if(!b.A.an.act){mb.vx+=nx*(1-wa)*brake;mb.vz+=nz*(1-wa)*brake;}
         }
       }
+      if(k===3 && separation.caught && gap>.074)
+        withdrawArm(separation.caught>0 ? b.A : a.A,separation,dt);
       const dist=uniformStep(separation,k,cluster,dt);
       const x=separation.x*dist,z=separation.z*dist;
       separateBody(a,-x*wa,-z*wa);
@@ -120,6 +146,9 @@ function bodies(dt) {
     { const ha = a === ball.holder && a.A.an.pvOn && !a.action && !a.drib, hb = b === ball.holder && b.A.an.pvOn && !b.action && !b.drib; if (ha && !hb) wa = Math.min(wa, 0.12); else if (hb && !ha) wa = Math.max(wa, 0.88); }
     // 隊友碰到持球的人：隊友讓開（正在幫他擋人的除外——那是他要貼著肩膀繞過去的）
     if (a.team === b.team && !pa && !pb) { if (a === ball.holder && !b.screening) wa = Math.min(wa, 0.15); else if (b === ball.holder && !a.screening) wa = Math.max(wa, 0.85); }
+    // Check the foul first, even if the player is reaching the rim.
+    if(rimAnchor(a))wa=0;
+    else if(rimAnchor(b))wa=1;
     const va = (a.vel.x * nx + a.vel.z * nz), vb = -(b.vel.x * nx + b.vel.z * nz), cl = Math.max(0, va) + Math.max(0, vb), ov = Math.min(pen, (2.2 + Math.min(5, pen * 24) + cl * 0.35) * dt); separateBody(a, -nx * ov * wa, -nz * ov * wa); separateBody(b, nx * ov * (1 - wa), nz * ov * (1 - wa)); a.A.an.pushT = b.A.an.pushT = 0.12;
     const closing=va+vb;
     absorbContact(a.A.an,b.A.an,-nx,-nz,closing,wa);

@@ -134,6 +134,8 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
 #meter svg{width:100%;height:100%;overflow:visible;display:block}#meter path{fill:none;stroke-linecap:round}
 #mt0{stroke:rgba(255,255,255,.92);stroke-width:15}#mt1{stroke:#121521;stroke-width:11.5}#mz{stroke:#3dff7a;stroke-width:11.5;stroke-linecap:butt!important}#mf{stroke:url(#mg);stroke-width:7}#mb circle{fill:#f2761b;stroke:#2a1206;stroke-width:1.6}#mb path{stroke:#2a1206;stroke-width:1.3}#mring{fill:none;stroke:#3dff7a;stroke-width:3;opacity:0}.mk{stroke:#eafff0;stroke-width:3;opacity:0;stroke-linecap:round}
 #meter.flash[data-r="perfect"] #mt0{stroke:#3dff7a}#meter.flash[data-r="perfect"] #mf{stroke:#3dff7a}#meter.flash[data-r="perfect"] #mring{animation:mring .5s ease-out}#meter.flash[data-r="perfect"] .mk{animation:mspark .5s ease-out}#meter.flash[data-r="perfect"] svg{animation:mpop .32s ease-out;transform-origin:30% 50%}
+#meter.deep #mz,#meter.deep.flash[data-r="perfect"] #mt0,#meter.deep.flash[data-r="perfect"] #mf,#meter.deep.flash[data-r="perfect"] #mring{stroke:#ffbf48}
+#meter.deep::after{content:"超遠";position:absolute;left:4px;top:-12px;color:#ffd989;background:#171b23df;font:bold 13px/21px system-ui;text-align:center;width:38px;border-radius:4px}
 #meter.flash[data-r="good"] #mt0{stroke:#ffd24a}#meter.flash[data-r="bad"] #mt0{stroke:#ff5a45}#meter.flash[data-r="bad"] #mf{stroke:#ff5a45}#meter.flash[data-r="bad"] svg{animation:mshake .3s linear}
 @keyframes mring{0%{r:6;opacity:1;stroke-width:6}100%{r:34;opacity:0;stroke-width:1}}@keyframes mspark{0%{opacity:1;stroke-dasharray:0 40}40%{opacity:1;stroke-dasharray:10 40;stroke-dashoffset:-8}100%{opacity:0;stroke-dasharray:4 40;stroke-dashoffset:-26}}@keyframes mpop{40%{transform:scale(1.14)}}@keyframes mshake{25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
 /* ---- 搖桿與按鈕 ---- */
@@ -151,7 +153,8 @@ body.cine #callLob,body.ink #callLob,body.edit #callLob,body.tshow #callLob{disp
 body.ink #hud,body.ink .btns,body.ink #joy,body.ink #tbtn,body.ink #tac,body.ink .ib{opacity:0!important;pointer-events:none!important}
 body.ink.ink-score #hud{opacity:1!important}
 body.ink.ink-score #hud>:not(#board):not(#scoreMoment){visibility:hidden}
-body.cine .btns,body.cine #joy,body.cine #tbtn,body.cine #tac,body.cine .ib{display:none!important}
+body.atLine #b2,body.atLine #b3,body.atLine #pad,body.atLine #tbtn,body.atLine #tac,
+body.officiating .btns,body.officiating #pad,body.officiating #tbtn,body.officiating #tac,body.cine .btns,body.cine #joy,body.cine #tbtn,body.cine #tac,body.cine .ib{display:none!important}
 body.tiphint #b1{animation:pulse .8s infinite}@keyframes pulse{50%{filter:brightness(1.5)}}
 body.tshow #pad,body.tshow .btn,body.tshow #tbtn,body.tshow #tac{visibility:hidden}
 /* ---- 開場先發名單 ---- */
@@ -174,12 +177,29 @@ table{border-collapse:collapse;font-size:14px;margin:5px 0;font-variant-numeric:
 /* 暫停：畫面留給啦啦隊，換人在左下角的小背號直接點 */
 #tos{position:fixed;inset:0;z-index:18;display:none;pointer-events:none}#tos.show{display:block}#tos button{pointer-events:auto}
 #toL{position:absolute;left:calc(12px + var(--sl,0px));bottom:calc(9px + var(--sb,0px))}#toR{position:absolute;right:calc(12px + var(--sr,0px));bottom:calc(9px + var(--sb,0px));display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+#toSpot:not([hidden]){display:flex;gap:2px;padding:3px;border-radius:9px;background:#08101eea;box-shadow:0 1px 8px #0005}
+#toSpot button{background:transparent;border:0;border-radius:6px;font-weight:700;font-size:clamp(11px,1.5vw,14px);color:#dce3ec;min-height:35px;padding:4px 7px}
+#toSpot button[aria-pressed=true]{background:#fff6e9;color:#101b28;box-shadow:inset 0 -3px #ff772d}
+#toSpot button:focus-visible{outline:2px solid #ffad62;outline-offset:-2px}
 #toLeft{font-size:12px;font-weight:700;text-shadow:0 1px 4px #000,0 0 8px #000}#toGo{background:var(--hot);color:#160700;border-radius:9px;padding:11px 18px;font:900 17px/1 var(--cond);letter-spacing:.05em}#toGo:active{filter:brightness(.88)}
 #toFive,#toBench{display:flex;gap:4px}#toBench{display:none;margin-bottom:5px}#toBench.show{display:flex;animation:toUp .16s ease-out}@keyframes toUp{from{opacity:0;transform:translateY(9px)}}
 .tc{position:relative;width:58px;height:43px;border-radius:8px;background:rgba(9,12,20,.74);overflow:hidden;text-align:left;box-shadow:inset 0 0 0 1px rgba(244,241,234,.13)}.tc b{position:absolute;left:6px;top:4px;font:italic 900 18px/1 Arial;color:var(--gold)}.tc em{position:absolute;right:6px;top:6px;font:700 10px/1 var(--cond);color:var(--dim)}.tc span{position:absolute;left:6px;bottom:7px;font-size:12px;line-height:1;font-weight:600;white-space:nowrap}.tc i{position:absolute;left:0;bottom:0;height:3px}
 .tc.sel{background:rgba(255,207,58,.92);color:#1a1200}.tc.sel b,.tc.sel em{color:#1a1200}.tc.q{box-shadow:inset 0 0 0 2px #5ec8ff}.tc.out{opacity:.4}#toBench .tc{background:rgba(24,34,56,.92)}#toBench .tc:active{background:rgba(94,200,255,.5)}
 #toAuto{height:43px;padding:0 8px;border-radius:8px;background:rgba(9,12,20,.6);font-size:10.5px;line-height:1.35;color:var(--dim)}#toAuto b{display:block;font-size:13px;color:var(--ink)}
-body.tshow #sub{left:64%;max-width:38%}
+body.tshow #sub{
+  top:calc(50px + var(--st));bottom:auto;max-width:70%;font-size:clamp(13px,1.8vw,16px);
+  padding:3px 9px;background:#080d19bf;border-radius:5px;text-wrap:balance
+}
+@media(max-width:575px){
+  #toFive,#toBench{gap:2px}
+  .tc{width:clamp(43px,9.9vw,55px)}
+  .tc b{left:3px;font-size:16px}
+  .tc em{right:3px;font-size:9px}
+  .tc span{left:3px;font-size:11px}
+  #toAuto{padding:0 4px}
+  #toL{left:var(--sl)}
+  #toR{right:var(--sr)}
+}
 @media (max-height:400px){#subp h2{font-size:18px;margin:0 0 2px}#subp .pl{padding:2px 9px;margin:2px 0}#subp .pl i.rt{display:none}#subp .note{margin:3px 0}#subp .big{padding:7px 24px;font-size:16px}#subp .sm{padding:6px 14px}}
 #subp{padding:8px}.subcols{display:flex;gap:16px}.subcols h4{margin:0 0 3px;font-size:12px;color:var(--dim)}
 .pl{display:flex;flex-wrap:wrap;align-items:center;column-gap:7px;width:310px;margin:3px 0;padding:4px 10px;border-radius:7px;background:rgba(244,241,234,.07);font-size:13px;text-align:left;box-shadow:inset 0 0 0 1px transparent}.pl b{width:30px;font:900 15px/1 var(--cond);color:var(--gold)}.pl .ps2{font-size:11px;color:var(--dim)}.pl small{color:var(--dim);margin-left:auto}.pl em.arch{font-style:normal;font-size:11px;color:#ffb98a}.pl i.rt{flex-basis:100%;font-style:normal;font-size:11px;color:var(--dim);padding-left:37px}.pl.sel{background:rgba(255,207,58,.16);box-shadow:inset 0 0 0 1px var(--gold)}.pl.q{box-shadow:inset 0 0 0 1px #5ec8ff}.pl.out{opacity:.35}
@@ -191,7 +211,19 @@ body.tshow #sub{left:64%;max-width:38%}
 #netTeams{display:flex;align-items:center;gap:clamp(8px,2vw,22px)}#netTeams>i{font:italic 900 clamp(20px,6vh,30px)/1 var(--cond);color:#ff874a}#netTeams h3{margin:0 0 4px;font:800 15px/1 var(--cond);letter-spacing:.1em}#netTeams section>div{display:flex;gap:2px;padding-top:9px;border-top:4px solid #b9a58a;border-radius:3px}
 .shirt{position:relative;background:none;padding:0 1px;width:clamp(44px,7.6vw,66px);display:flex;flex-direction:column;align-items:center;gap:3px;transform-origin:50% -9px}.shirt:before{content:"";position:absolute;top:-9px;left:50%;width:2px;height:12px;background:#b9a58a}.shirt svg{width:100%;fill:var(--c);stroke:#fff;stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 3px 4px #0009)}.shirt.empty svg{fill:rgba(244,241,234,.05);stroke:rgba(244,241,234,.4);stroke-dasharray:4 3}.shirt span{font-size:12px;font-weight:700;line-height:1.25;max-width:100%;overflow:hidden;white-space:nowrap;border-bottom:3px solid var(--p)}.shirt.empty span{font-weight:400;color:var(--dim)}.shirt.me span{color:#ffd23a;border-color:#ffd23a}.shirt:not(.empty){animation:hang 2.6s ease-in-out infinite alternate}.shirt:nth-child(2n){animation-delay:-1.3s}@keyframes hang{from{transform:rotate(-2.5deg)}to{transform:rotate(2.5deg)}}@media (prefers-reduced-motion:reduce){.shirt{animation:none!important}}
 #pause.guest .g>:not(#mute):not(#setBtn2):not(#quit):not(#boxBtn){display:none}
-#setp{background:rgba(5,7,13,.97)}#setp .opt{padding-left:84px;width:min(560px,86vw)}
+#setp{background:rgba(5,7,13,.97);padding:var(--st) var(--sr) var(--sb);overflow-y:auto;touch-action:pan-y;justify-content:safe center}
+#setp>*{flex-shrink:0}
+@media(max-height:440px){#setp h2{font-size:21px}#setp .opt{min-height:26px;margin:2px 0}#setp .opt button{padding:5px 10px}#setp .row .big{padding:8px 14px;font-size:16px}#setp .row .sm{padding:7px 12px;font-size:12px}}
+#setp{background:radial-gradient(ellipse at 50% 0,#1d2b3e 0,#0b121f 54%,#060911 100%);--sheet:min(504px,90vw)}
+#setp h2{font-style:italic;letter-spacing:.05em}
+#setp .opt{padding-left:80px;width:var(--sheet)}
+#setp .opt label{color:#cbd7e6;font-weight:600;top:50%;transform:translateY(-50%)}
+#setp .opt button{flex:1;background:#1b283a;border:1px solid #afc8f01f;color:#dbe6fa;white-space:nowrap}
+#setp .opt button.on{color:#151c27;background:#fff7eb;box-shadow:inset 0 -3px 0 var(--hot)}
+#setp .note{max-width:min(96vw,624px);text-align:center;color:#b8c6d9}
+#setp .row{width:var(--sheet);gap:7px}
+#setp .row button{flex:1}
+@media(max-height:360px){#setp .opt{margin:1px 0}#setp .opt button{padding-block:3px}#setp .note{margin:3px auto}#setp h2{margin-bottom:2px}}
 #chud{position:absolute;top:var(--st);left:50%;transform:translateX(-50%);display:none;background:var(--panel);padding:7px 17px;border-radius:9px;font-size:14px;text-align:center;white-space:nowrap}#chud b{font:900 18px/1 var(--cond);color:var(--gold)}#chud b.warn{color:#ff4a34}#chud div{font-size:12px;margin-top:4px}
 .rk{display:inline-flex;gap:2px;margin:0 5px}.rk i{width:9px;height:9px;border-radius:50%;background:var(--hot);display:inline-block}.rk i.money{background:linear-gradient(90deg,#c62828,#fff,#1d3f91)}.rk i.used{opacity:.2}
 body.solo3 #b3,body.solo3 #pad{display:none!important}body.solo #board,body.solo #tbtn,body.solo #tac,body.solo #b2{display:none!important}
@@ -317,7 +349,7 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <div class="opt" data-k="m"><label>模式</label><button data-v="game" class="on">單場比賽</button><button data-v="series">季後賽搶四</button><button data-v="three">三分大賽</button><button data-v="dunk">灌籃大賽</button><button data-v="practice">練習</button><button data-v="tutorial">教學</button></div>
   <div class="opt" data-k="c0"><label>我的球衣</label></div>
   <div class="opt" data-k="c1"><label>對手球衣</label></div>
-  <div class="opt" data-k="q"><label>每節</label><button data-v="2">2 分鐘</button><button data-v="3" class="on">3 分鐘</button><button data-v="5">5 分鐘</button></div>
+  <div class="opt" data-k="q"><label>每節</label><button data-v="2">2 分鐘</button><button data-v="3" class="on">3 分鐘</button><button data-v="5">5 分鐘</button><button data-v="12">12 分鐘</button></div>
   <div class="opt" data-k="d"><label>難度</label><button data-v="0">簡單</button><button data-v="1" class="on">普通</button><button data-v="2">困難</button></div>
   <div class="row"><button class="big" id="start">開始比賽</button><button class="sm" id="netBtn">連線對戰</button><button class="sm" id="setBtn">設定</button><button class="sm" id="fsBtn2">全螢幕</button><button class="sm" id="helpBtn">操作說明</button></div>
   <div id="helpBox"><b>連線對戰</b>：一個人開房間，朋友輸入房號或點連結加入，最多十個人。可以同一隊打電腦，也可以分兩隊對打，空位由電腦補。各自操作不同的球員，腳下的圈一人一個顏色，黃色是你；球傳給誰，傳球的人就接著操作誰。
@@ -326,7 +358,8 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
   <div class="hk"><i class="k2"></i><p><b>手掌＝手</b>　進攻：傳球（搖桿指向隊友，或直接點場上的隊友）；防守時可抄球。出現「空接」時，按該按鈕或鍵盤 O，可傳給指定背號。也可按住衝刺再傳球。 <a href="?lob">空中接力練習</a></p></div>
   <div class="hk"><i class="k3"></i><p><b>球鞋＝腳</b>　進攻：按住衝刺，快點一下做運球招式；防守：按住貼著對手滑步，快點一下換到離球最近的人（也可以直接點隊友）。</p></div>
   <b>中距離出手</b>　帶球加速後鬆開搖桿，立刻按住籃球做急停跳投。搖桿往遠離籃框的方向推再按籃球，跑動中也能後仰。離框約 3～6 公尺，往籃框推半格再按籃球做高拋。鍵盤可往前跑時按住 F 再投。<br>
-  <b>切入終結</b>　推方向連點球鞋轉身後接投籃。一般切入按籃球上籃，收球到出手前再點籃球或球鞋做拉桿。按住球鞋直衝，顯示「灌籃」時滑到籃球。空檔約 4～5 公尺偏向戰斧，約 3 公尺偏向雙手扣籃，體力或速度不足改上籃。<br>
+  <b>切入終結</b>　推方向連點球鞋轉身後接投籃。一般切入按籃球上籃，收球到出手前再點籃球或球鞋做拉桿。按住球鞋直衝，顯示「灌籃」時滑到籃球。體力或速度不足會改上籃。<br>
+  <b>灌籃</b>　空檔加速，約 3 公尺按籃球雙手扣，正面約 4～5 公尺做戰斧，斜切約 45° 做側身戰斧。沿底線切入，早收球可單手反扣，近一些可雙手倒扣。大空檔從側前方高速切入，有機會做風車或轉身 360°。也可在灌籃大賽點球鞋選招。<br>
   <b>運球招式</b>（快點球鞋，方向照螢幕）：不推搖桿＝原地胯下換手，連點球鞋或按住鍵盤 I／Q 讓左右腳輪流跨前・左／右＝換手切入 Crossover・左下／右下＝胯下運球・正下＝背後運球・正上＝猶豫步・左上／右上＝後撤步・推方向連點兩下＝轉身。離框約 4.5 公尺內，放開搖桿後長按球鞋＝背打，再點一下＝夢幻腳步；背打時投籃＝勾射（搖桿往側邊）或轉身後仰。<br><b>進階腳步</b>：投籃假動作之後馬上往籃框推＋籃球＝跨一步上籃・前場外圍接球還沒運球時原地長按球鞋＝試探步・上籃時搖桿往旁邊推＝歐洲步・背打時往籃框推＋籃球＝轉身切入・搶進攻籃板跳起來後再按一次籃球＝補籃。<br><b>發界外球</b>：按手掌，或直接點要傳的隊友（5 秒內）。<br><b>時間規則</b>：進攻 3 秒・防守 3 秒（技術犯規罰 1 球）・背身運球 5 秒・發球 5 秒・過半場 8 秒・進攻 24 秒・罰球 10 秒。左上「戰術」可換打法；右上 ❚❚ 可叫暫停、換人、看數據。<br><small>真人動作：CMU Graphics Lab Motion Capture Database、SkillMimic BallPlay-M（Apache 2.0）、JLPM22/MotionMatching（MIT）、Meshy 動作庫。球員模型：Meshy。木紋：Poly Haven（CC0）。</small></div>
 </div>
 <button id="browsePoses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="5" r="2.4"/><path d="M3 5l4 5h10l4-5M12 10v5m-6 6 6-6 6 6"/></svg>慶祝動作<span>30,000</span></button>
@@ -341,15 +374,16 @@ body.edit .btn{outline:2px dashed var(--gold);outline-offset:3px}#editDone{posit
 </div></div>
 <div id="brk" class="ov"><h2 id="brkTitle"></h2><div id="brkSub"></div><div id="brkStats" class="scrollable"></div><div class="row"><button class="big" id="brkBtn">繼續</button><button class="sm" id="brkBtn2" style="display:none">回主畫面</button></div></div>
 <div id="pause" class="ov"><h2>暫停</h2><button class="big" id="resume">繼續比賽</button><div class="g"><button class="sm" id="callTO">叫暫停</button><button class="sm" id="lineup">陣容與換人</button><button class="sm" id="boxBtn">比賽數據</button><button class="sm" id="mute">音效：開</button><button class="sm" id="setBtn2">設定</button><button class="sm" id="restart">重新開始</button><button class="sm" id="quit">回主畫面</button></div></div>
-<div id="tos"><div id="toL"><div id="toBench"></div><div id="toFive"></div></div><div id="toR"><span id="toLeft"></span><button id="toGo">回到比賽</button></div></div>
+<div id="tos"><div id="toL"><div id="toBench"></div><div id="toFive"></div></div><div id="toR"><span id="toLeft"></span><div id="toSpot" role="group" aria-label="暫停後發球位置" hidden><button id="toFront" aria-pressed="true">前場發球</button><button id="toOriginal" aria-pressed="false">原位發球</button></div><button id="toGo">回到比賽</button></div></div>
 <div id="subp" class="ov"><h2 id="subTitle">陣容與換人</h2><div class="subcols"><div><h4>場上</h4><div id="subCourt"></div></div><div><h4>板凳</h4><div id="subBench"></div></div></div><div id="subQ" class="note"></div><div class="row"><button class="sm" id="autoSub">電腦自動換人：開</button><button class="big" id="subGo">回到比賽</button></div></div>
 <div id="intro"><div id="introCard"></div></div>
 <div id="clubp" class="ov"><h2 id="clubHd"></h2><div class="beam"></div><div id="clubRow"></div><div id="clubInfo"></div><div class="row"><button class="big" id="clubGo">就這隊</button><button class="sm" id="clubNo">先不換</button></div></div>
-<div id="setp" class="ov"><h2>設定</h2>
+<div id="setp" class="ov scrollable"><h2>設定</h2>
   <div class="opt" data-s="size"><label>按鈕大小</label><button data-v="0.85">小</button><button data-v="1">中</button><button data-v="1.18">大</button></div>
   <div class="opt" data-s="lefty"><label>左右手</label><button data-v="0">搖桿在左</button><button data-v="1">搖桿在右</button></div>
   <div class="opt" data-s="caster"><label>轉播播報</label><button data-v="R">三人一起</button><button data-v="A">只有主播</button><button data-v="off">關</button></div>
   <div class="opt" data-s="vib"><label>震動</label><button data-v="1">開</button><button data-v="0">關</button></div>
+  <div class="opt" data-s="view"><label>比賽視角</label><button data-v="broadcast">場邊轉播</button><button data-v="follow">球員跟拍</button></div>
   <div class="opt" data-s="quality"><label>畫質</label><button data-v="high">高</button><button data-v="mid">中</button><button data-v="low">省電</button></div>
   <div class="note">震動只有 Android 支援。省電會關掉地板倒影和陰影，並降低解析度。</div>
   <div class="note credit">現場音效取自 FSD50K（Freesound）：Quistard、YleArkisto、guillem_abello（CC BY 3.0）等人；播報語音以 Qwen3-TTS 產生；部分動作資料來自 CMU Mocap（mocap.cs.cmu.edu）與 SkillMimic。</div>

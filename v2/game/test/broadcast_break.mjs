@@ -1,12 +1,11 @@
 // Midcourt steals, sideline sprints and quick passes to a runner.
 // Project both players and the rim through the actual broadcast camera.
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import {PerspectiveCamera,Vector3} from 'three';
 
-const source=readFileSync(new URL('../src/parts/16_render.js',import.meta.url),'utf8');
-const script=new Script(source.slice(0,source.indexOf('const camLook = V3'))+';({CAM,updateCamera})');
+import {cam,cameraScope} from './fixtures/broadcast.mjs';
+const script=new Script(cam+';({CAM,updateCamera})');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 const V3=(...xyz)=>new Vector3(...xyz);
@@ -18,6 +17,7 @@ function fastBreak(hz,width,side,{start=7,z=0,poke=false,outlet=0,angle=0}){
   const S={phase:'live',fc:start>0,attack:[side,-side],poss:0};
   const ball={state:'held',holder:old,pos:old.pos.clone().setY(1.2),vel:V3()};
   const {CAM,updateCamera}=script.runInNewContext({
+    ...cameraScope,
     camera,V3,innerWidth:width,innerHeight:390,basketX:t=>S.attack[t]*12.725,camLook:V3(),
     S,ball,players:[old,guard],CIN:{},CU:{q:[]},cineCam:()=>false,boothTime:()=>false,
     BASKET_X:12.725,HX:14.325,hyp:Math.hypot,clamp,smooth,D2R:Math.PI/180,

@@ -55,6 +55,15 @@ function blDo(p, n, o = {}) {
 const blSoon = (p, L, wait, o = {}) => { if (p && p.A) (p.blq = p.blq || []).push({ L, wait, o, ph: S.phase }); };
 // 這個人還可以閒多久（秒）；0＝該動了
 function blFree(p) {
+  // The designated retriever needs both hands for the loose ball.
+  // A full-body gesture also blocks the last step into the lane.
+  if(S.rb?.ft && (S.rb.f===p || ball.holder===p))return 0;
+  if(S.phase==='ft'){
+    if(ball.holder===p)return 0;
+    if(p.ftSpot && p!==S.ft?.shooter &&
+       (hyp(p.pos.x-p.ftSpot.x,p.pos.z-p.ftSpot.z)>.375 ||
+        Math.abs(p.ftSpot.x)>FT_X && Math.abs(p.pos.z)<KEY_HALF+.165))return 0;
+  }
   const ph = S.phase; if (ph === 'over') return 9; if (ph === 'tipoff') return p.idx === 4 || S.tip && S.tip.tossed ? 0 : 1.7 - S.timer;
   if (ph === 'dead') return S.runClock || S.next && S.next.live ? 0 : S.timer + (S.next && S.next.ft ? 1.6 : 0.8);
   if (ph === 'ft' && S.ft) { const f = S.ft; if (f.shooter === p) return f.stage === 'between' && f.t < 0.6 ? 1.6 : 0; if (f.stage === 'flight') return 0; if (p.ftSpot && hyp(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) > 0.6) return 0; return f.stage === 'aim' && Math.abs(p.ftSpot ? p.ftSpot.z : 0) < 3.4 && f.k >= f.n - 1 && !f.keep ? (f.t < 0.8 ? 1.4 : 0) : 3.2; }

@@ -2,14 +2,12 @@
 // intersecting triangles. Check the exported cut at both side seams
 // against the low point of the binding at full overhead reach.
 import assert from 'node:assert/strict';
-import {readdirSync} from 'node:fs';
+import {ARM_BUILD} from '../src/skin-light.js';
 import {courtRig} from '../tools/athletes/packed-surfaces.mjs';
 import {Fabric} from '../src/fabric.js';
 
-const ids=readdirSync(new URL('../../assets/',import.meta.url))
-  .filter(file=>/^pro_[ckqp]\d\.bin$/.test(file)).map(file=>file.slice(4,6));
-ids.push('k2');
-assert.equal(ids.length,20);
+const ids=Object.keys(ARM_BUILD);
+assert(ids.length>=60);
 function edgeVertices(rig,index,part){
   const edges=new Set();
   for(const [name,[start,n]] of Object.entries(rig.parts)){

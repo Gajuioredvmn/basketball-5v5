@@ -1,12 +1,12 @@
 import {fmtClock, possessionClock, periodHorn, arenaPlay, possessionCue} from './arena-clock.js';
-import {timing,meterRange,planShot,hoopImpact,through,newFlight,SHOT_STEP,shotFinish} from './shot-flight.js';
-import {kitGap,uniformStep,spaceRebounds} from './court-contact.js';
+import {timing,meterRange,planShot,curveScoop,hoopImpact,through,newFlight,SHOT_STEP,shotFinish} from './shot-flight.js';
+import {kitGap,uniformStep,withdrawArm,spaceRebounds} from './court-contact.js';
 import {courtRatio,nextScale,skipRefresh} from './display.js';
 import {absorbContact,braceLeg} from './body-motion.js';
 import {celebration, nextCelebration, trademark, signAt, POSE_COUNT} from './expression-motion.js';
 import * as THREE from 'three';
 import { Net } from './net.js';
-import { HX, HZ, RIM_H, RIM_R, BALL_R, BASKET_X, BOARD_X, BOARD_BOTTOM, BOARD_W, BOARD_H, THREE_R, THREE_SIDE, KEY_HALF, FT_X, CIRCLE_R, RA_R, G, TEAM_INFO, POS_NAMES, PALETTE } from './const.js';
+import { HX, HZ, RIM_H, RIM_R, RIM_MID, BALL_R, BASKET_X, BOARD_X, BOARD_BOTTOM, BOARD_W, BOARD_H, THREE_R, THREE_SIDE, KEY_HALF, FT_X, CIRCLE_R, RA_R, G, TEAM_INFO, POS_NAMES, PALETTE } from './const.js';
 import { lerp, smooth, wrap, damp, B as BN, qmul, qaxis } from './skel.js';
 import { MoDB } from './mocap.js';
 import { buildSets } from './animator.js';
@@ -27,7 +27,7 @@ import { initAudio, sfx, setMuted, loadSounds, audioSleep } from './audio.js';
 
 const params = new URLSearchParams(document.getElementById('filmroom') ? 'manual&norender&fast&botinput&seed=7' : location.search);
 const store = { get(k, d) { try { const v = localStorage.getItem('bb5v5.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bb5v5.' + k, JSON.stringify(v)); } catch (e) { } } };
-const SET = Object.assign({ voice: true, caster: 'R', size: 1, lefty: false, vib: true, quality: 'high', pos: {} }, store.get('settings', {}));
+const SET = Object.assign({ voice: true, caster: 'R', size: 1, lefty: false, vib: true, view: 'broadcast', quality: 'high', pos: {} }, store.get('settings', {}));
 function buzz(ms) { if (LINK.host && LINK.inSeat) { linkSend({ k: 'bz', v: ms }, LINK.inSeat); return; } if (SET.vib && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { } }
 const AUTO = params.has('auto'), MANUAL = params.has('manual'), NORENDER = params.has('norender');
 const $ = id => document.getElementById(id);

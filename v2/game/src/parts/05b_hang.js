@@ -35,24 +35,41 @@ function warmRim() {
 }
 function startHang(p) {
   const A = p.A, an = A.an, d = p.dunk; if (!d || !an.act) return; const P = A.body.P, rim = d.rim, s = Math.sign(rim.x), vx = p.vel.x, vz = p.vel.z, sp = hyp(vx, vz); let gx = P[0] - rim.x, gz = P[2]; const gl = hyp(gx, gz); if (gl < 0.18) { gx = d.dir.x; gz = d.dir.z; } else { gx /= gl; gz /= gl; } if (gx * s > 0.12) { gx = 0.12 * s; gz = Math.sign(gz || 1) * Math.sqrt(1 - 0.0144); }
+  if(d.rev){
+    // Keep the trailing shoulder on its own side of the rim. Reversing
+    // the facing direction must also reverse the two grip points.
+    const a=Math.atan2(d.dir.z,d.dir.x)+(d.gripTurn||0);
+    gx=Math.cos(a);gz=Math.sin(a);
+    if(gx*s>0){gx=0;gz=Math.sign(gz||1)}
+  }
   if (d.grip) {
     d.gripBall = ball.pos.clone();
     // The held-ball solve can only slide along the ball tangent. On
     // release, clear the rail immediately, before the first swing step.
     A.protectForearms(d, false, .012);
+    if(d.load){
+      // Carry the released pose into the first frames of the catch.
+      // The actual contact can be a finger, not the centre of the pad.
+      for(let h=0;h<2;h++){
+        const arm=d.load.arms[h],k=h?13:9;
+        arm.start=P.slice(k*3,k*3+3);
+        arm.q=A.body.D.slice(4*k,4*k+4);
+      }
+    }
   }
   const oh = (d.hand ? BN.LHand : BN.RHand) * 3, near2 = hyp(P[oh] - rim.x, P[oh + 2]) < 0.55 && P[oh + 1] > RIM_H - 0.5, two0 = !!d.two, two = d.two || (!d.grip && near2 && Math.random() < 0.3 && !d.rev), under = players.some(q => q !== p && q.team !== p.team && hyp(q.pos.x - P[0], q.pos.z - P[2]) < 1.0), sg = HANGSIG[p.sid ?? p.uid], L0 = sg && !p.forceHang ? sg.filter(k => !!HANG[k].two === !!two) : []; let k = p.forceHang || (L0.length && Math.random() < 0.72 ? pick(L0) : pick(two ? (sp > 2.2 ? ['swing2', 'tuck2', 'dangle2'] : ['pull2', 'dangle2', 'tuck2']) : (sp > 1.8 ? ['wide1', 'swing1', 'swing1'] : ['twist1', 'swing1', 'wide1']))); if (!p.forceHang && (p.sta < 0.25 || Math.random() < 0.12) && S.mode !== 'dunk') k = two ? 'quick2' : 'quick1';
+  if(d.brace || d.rev && !p.forceHang)k=two?'quick2':'quick1';
   const H = HANG[k], face = Math.sin(an.root.yaw) * -gx + Math.cos(an.root.yaw) * -gz, out = face < -0.15, fx = out ? gx : -gx, fz = out ? gz : -gz; // out＝背對籃框灌的，盪的方向是往外
-  const pv = d.pv; Object.assign(d, { t: 0, T: H.T * rand(0.94, 1.08), H, hk: k, two: !!H.two, late: !two0 && H.two ? (d.hand ? 0 : 1) : -1, g: [gx, gz], F: [fx, fz], yaw: Math.atan2(fx, fz), from: [P[0], P[1], P[2]], v0: [vx, pv ? clamp(pv[1], -4.5, 0.3) : an.vy || -0.6, vz], amp: clamp(0.36 + sp * 0.22, 0.36, 1.18) * rand(0.94, 1.06), ph: Math.random() < 0.5 ? 1 : -1, ch: null, under });
+  const pv = d.pv; Object.assign(d, { t: 0, T: d.brace ? .27 : H.T * rand(0.94, 1.08), H, hk: k, two: !!H.two, late: !two0 && H.two ? (d.hand ? 0 : 1) : -1, g: [gx, gz], F: [fx, fz], yaw: Math.atan2(fx, fz), from: [P[0], P[1], P[2]], v0: [vx, pv ? clamp(pv[1], -4.5, 0.3) : an.vy || -0.6, vz], amp: clamp(0.36 + sp * 0.22, 0.36, 1.18) * rand(0.94, 1.06), ph: Math.random() < 0.5 ? 1 : -1, ch: null, under });
   { // 扣下去那一刻肩膀在抓點後面（或前面）多少，就從那個角度開始盪，連往前衝的速度一起接上——以前一律從「人在後面 26 度」開始，肩膀已經衝到框下的人會被往回拉 30 公分再盪出去
     const ia = (d.hand ? BN.RArm : BN.LArm) * 3, iL = BN.LArm * 3, iR = BN.RArm * 3, sx = d.two ? (P[iL] + P[iR]) / 2 : P[ia], sz = d.two ? (P[iL + 2] + P[iR + 2]) / 2 : P[ia + 2], ln = (A.aA + A.aB) * 0.96 + 0.085 * A.k; rimPt(d, 0, _g0); const h0 = (sx - _g0.x - _g0.ux * 0.03) * fx + (sz - _g0.z - _g0.uz * 0.03) * fz; d.aa0 = Math.asin(clamp(h0 / ln, -0.64, 0.34)) / D2R; d.av0 = clamp((vx * fx + vz * fz) / ln / D2R, -60, 240); }
   p.action = 'hang'; p.actT = 0; an.act.hold = { f: 0, r: 0.02 }; an.pin = { x: P[0], y: P[1], z: P[2] }; an.over = { L: new Float32Array(88), w: 0, inT: 0.17, outT: 0.26 }; hangPose(p, 0); if (d.ch) d.ch.v.aa = d.av0; an.pinFn = b => { if (p.dunk === d && p.action === 'hang') return hangRoot(p, b); an.pinFn = null; an.pin = null; if (an.over) an.over.out = true; A.hands = null; A.hook = null; A.reach[0] = A.reach[1] = null; };   // 動作被打斷（換場、重新開始）就收掉
 }
 // 籃框上某個角度的位置（籃框被往下拉時跟著下沉）
-function rimPt(d, a, o) { const s = Math.sign(d.rim.x), c = Math.cos(a), n = Math.sin(a), ux = d.g[0] * c - d.g[1] * n, uz = d.g[0] * n + d.g[1] * c, r = RIM_R + 0.009, h = stage && stage.hoops[s > 0 ? 1 : 0], k = d.tilt ?? (h && h.rk || 0), dist = BOARD_X - 0.02 - (d.rim.x + ux * r) * s; o.x = s * (BOARD_X - 0.02 - dist * Math.cos(k)); o.y = RIM_H - dist * Math.sin(k); o.z = uz * r; o.ux = ux; o.uz = uz; return o; }
+function rimPt(d, a, o) { const s = Math.sign(d.rim.x), c = Math.cos(a), n = Math.sin(a), ux = d.g[0] * c - d.g[1] * n, uz = d.g[0] * n + d.g[1] * c, r = RIM_MID, h = stage && stage.hoops[s > 0 ? 1 : 0], k = d.tilt ?? (h && h.rk || 0), dist = BOARD_X - 0.02 - (d.rim.x + ux * r) * s; o.x = s * (BOARD_X - 0.02 - dist * Math.cos(k)); o.y = RIM_H - dist * Math.sin(k); o.z = uz * r; o.ux = ux; o.uz = uz; return o; }
 const _g0 = {}, _g1 = {};
 // 某一點離籃框鐵管表面多遠（籃框被拉下來的角度也算進去）：手指照這個距離彎，剛好勾住、不穿進鐵裡
-function rimDist(d) { const s = Math.sign(d.rim.x), hx = BOARD_X - 0.02, R = RIM_R + 0.009; return (x, y, z) => { const h = stage && stage.hoops[s > 0 ? 1 : 0], k = d.tilt ?? (h && h.rk || 0), c = Math.cos(k), n = Math.sin(k), dx = hx - x * s, dy = y - RIM_H, D = dx * c - dy * n, N = dx * n + dy * c; return Math.hypot(Math.hypot(hx - D - d.rim.x * s, z) - R, N) - 0.0095; }; }
+function rimDist(d) { const s = Math.sign(d.rim.x), hx = BOARD_X - 0.02, R = RIM_MID; return (x, y, z) => { const h = stage && stage.hoops[s > 0 ? 1 : 0], k = d.tilt ?? (h && h.rk || 0), c = Math.cos(k), n = Math.sin(k), dx = hx - x * s, dy = y - RIM_H, D = dx * c - dy * n, N = dx * n + dy * c; return Math.hypot(Math.hypot(hx - D - d.rim.x * s, z) - R, N) - 0.0095; }; }
 function hangPose(p, dt) {
   const d = p.dunk, H = d.H, an = p.A.an, L = an.over.L, u = d.t / d.T, sw = H.sw * d.amp, q = T => kfv(T, u);
   const tgt = { th: kfm([[0, 2], [0.15, sw * 0.46], [0.47, sw], [0.72, sw * 0.52], [1, -5]], u, sw * 3.3), fl: q([[0, -12], [0.13, -14], [0.42, H.fl], [0.66, H.fl * 0.82], [1, 12]]), kn: q([[0, 56], [0.13, 64], [0.42, H.kn], [0.70, H.kn * 0.9], [1, 24]]), ab: q([[0, 4], [0.12, 5], [0.42, H.ab], [0.74, H.ab * 0.85], [1, 7]]), aa: q([[0, d.aa0 ?? -26], [0.2, lerp(d.aa0 ?? -26, H.aa, 0.58)], [0.47, H.aa], [1, 0]]), ln: q([[0, 0.96], [0.2, 0.985], [0.44, H.pull], [0.74, H.pull * 0.45 + 0.54], [1, 0.99]]), sp: q([[0, -8], [0.16, -7], [0.45, H.sp], [1, -3]]), tw: q([[0, 0], [0.45, H.tw || 0], [1, (H.tw || 0) * 0.7]]), ro: q([[0, 0], [0.4, H.ro || 0], [1, (H.ro || 0) * 0.4]]) };

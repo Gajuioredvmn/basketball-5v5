@@ -1,34 +1,75 @@
 
 // ================= 灌籃 =================
-const DUNKS = { one: ['單手灌籃', 7.0], two: ['雙手暴扣', 7.4], windmill: ['風車灌籃', 8.6], '360': ['360 轉身灌籃', 9.0], reverse: ['背扣', 8.3] };
+// Keep the spoken category separate from the menu order. Numeric key
+// "360" comes first in Object.keys even when it was declared fourth.
+const dunkVoice=['one','two','windmill','360','reverse'];
+const DUNKS = {
+  one: ['單手伸展扣籃',7,'reach'], two: ['雙手暴扣',7.4,'power'],
+  tom: ['單手戰斧',8,'tom'], sideTom: ['側身戰斧',8.3,'sideTom'],
+  twoTom: ['雙手戰斧',8.2,'twoTom'], clutch: ['空中拉桿扣籃',8.5,'clutch'],
+  backOne: ['單手反身扣籃',8.4,'backOne'], reverse: ['雙手倒扣',8.3,'backTwo'],
+  windmill: ['大風車',8.6,'windmill'], '360': ['360 轉身扣籃',9,'spin']
+};
+const dunkOrder=['one','two','tom','sideTom','twoTom','clutch','backOne','reverse','windmill','360'];
 const TOMA = new Set([7, 42, 114, 125, 206, 421, 525].map(n => 'dD' + n));
 const RIMV = s => V3(s * BASKET_X, RIM_H, 0);
-const DCLIP = { one: ['gd1', 'gd2'], two: ['gd6'], windmill: ['gd3'], '360': ['gd4'], reverse: ['gd5'] };
-function runDunk(p, read = null) {
-  const requested = p.forceStyle;
-  const s = S.attack[p.team], rim = RIMV(s), lat = p.pos.z * s, left = Math.abs(lat) < 0.8 ? p.A.hand === 0 : lat < 0; let style = p.forceStyle, K = p.appr && p.dkpick && (!style || p.dkpick.style === style) ? p.dkpick : null; p.forceStyle = null;
-  if (!K) {
-    let L; const own = !style && sig(p, 'dD');
-    if (own) { // 招牌灌籃；籃下有人就在空中拉桿再灌；沒人追的快攻偶爾秀大風車、背扣、轉身灌
-      const rg = rimGuard(p), cd = nearestOpp(p)[1], alone = !rg && cd > 2.6, base = Math.abs(p.pos.x - rim.x) < 1.6 && Math.abs(p.pos.z) > 1.6; L = [[own, rg ? 0.4 : 0], [sig(p, 'dE'), rg ? -0.4 : alone ? 0.1 : 0.55]]; if (sig(p, 'dP')) L.push([sig(p, 'dP'), distB(p) < 2.7 || speedOf(p) < 3 ? -0.8 : 0.7]); if (alone && p.slash) L.push(['gd3', 0.25], ['gd4', 0.45]); if (base || (alone && Math.random() < 0.3)) L.push(['gd5', base ? -0.3 : 0.3]);
-    } else L = (DCLIP[style || (style = Math.random() < 0.6 ? 'one' : 'two')]).map(n => [n, 0]);
-    // 快攻直線起飛用戰斧，較短的助跑或斜切用雙手護球。保留招牌動作和灌籃大賽指定動作。
-    if (!requested && !p.forceDK && !rimGuard(p) && nearestOpp(p)[1] > 1.7) {
-      const B = toRim(p), straight = Math.abs(p.vel.x*B.z - p.vel.z*B.x) < 1.5;
-      const power = read === 'two' || distB(p) < 2.25 ||
-        (read !== 'tom' && (distB(p) < 3.45 || (isUser(p) && Math.abs(stickSide(p, B)) > .5)));
-      if (power) {
-        const two = [sig(p, 'dP'), own].find(n => n && glOf(n).two);
-        L = [[two || 'gd6', 0]];
-      } else if (read === 'tom' || straight && speedOf(p) > 4.25 && (isUser(p) || Math.random() < .55)) {
-        // TOMA：招牌就是單手戰斧的人。沒有指定戰斧時，招牌是單手灌的人用自己的（搖籃、單手點扣…），不要大家都灌同一種。
-        L = [[TOMA.has(own) || own && read !== 'tom' && !glOf(own).two ? own : 'dD7', 0]];
-      }
-    }
-    if (p.forceDK) L = [[sig(p, p.forceDK) || p.forceDK, 0]];
-    for (const [n, w] of L) { const U = glParam(n), j = db.by[n].j, mir = j ? (!!p.lefty) !== (Math.abs(lat) > 2.2 && (lat < 0) !== !!p.lefty && !U.two) : U.two ? lat < 0 : left !== !!U.left, P = dunkPlan(p, n, mir, rim, U), c = P.cost + w + rand(0, 0.6) + (distB(p) < 2.6 ? 0 : Math.max(0, clamp(speedOf(p) * 0.4, 0.6, 2.2) - P.F) * 2.2); if (!K || c < K.c) K = { n, U, mir, P, c, style: style || (j ? j.lb : { gd6: 'two', gd3: 'windmill', gd4: '360', gd5: 'reverse' }[n]) || 'one' }; }
-  } else K.P = dunkPlan(p, K.n, K.mir, rim, K.U);
-  const { n, U, mir, P } = K; p.dkpick = K; if (approach(p, P, () => runDunk(p, read))) return; p.dkpick = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: P.f, tgt: { x: P.T.x, z: P.T.z, yaw: P.yaw }, tk: P.tk, scale: clamp(P.sc, 0.72, 1.3), rate: U.rate }, K.style, P);
+import {dunkForm,gatherDunk,loadDunk} from './dunk-motion.js';
+const dunkStyle={tom:'one',twoTom:'two',sideTom:'one',reach:'one',clutch:'one',power:'two',windmill:'windmill',spin:'360',backOne:'reverse',backTwo:'reverse'};
+function dunkCut(p){
+  const dist=distB(p),B=toRim(p);
+  return {dist,lane:p.pos.z*S.attack[p.team]/(dist||1),speed:speedOf(p),
+    across:isUser(p)?stickSide(p,B):0,hand:p.A.hand,lift:p.reach+p.runLift,
+    spin:p.lastMove==='spin' && p.lastMoveT>0};
+}
+function dunkClip(p,form){
+  const own=sig(p,'dD'),air=sig(p,'dE'),close=sig(p,'dP');
+  switch(form){
+    case 'tom':return TOMA.has(own)?own:'dD7';
+    case 'sideTom':return own && db.by[own].j.lb==='one' ? own : 'dD7';
+    case 'twoTom':return [own,air].find(n=>n && db.by[n].j.lb==='two') || 'dD34';
+    case 'windmill':return [air,own].find(n=>n && db.by[n].j.lb==='windmill') || 'dD224';
+    case 'backOne':return 'gd3';
+    case 'backTwo':return air && db.by[air].j.lb==='reverse'?air:'dE15';
+    case 'spin':return 'dE212';
+    case 'reach':return own && db.by[own].j.lb==='one' && !TOMA.has(own)?own:'dD15';
+    case 'clutch':return air && db.by[air].j.lb==='one'?air:'dE212';
+    case 'power':return [close,own].find(n=>n && glOf(n).two) || 'gd6';
+  }
+}
+function runDunk(p, read=null, cut=null) {
+  const s=S.attack[p.team],rim=RIMV(s),lat=p.pos.z*s,requested=p.forceStyle;
+  let K=p.appr && !requested && !p.forceDK ? p.dkpick : null;
+  p.forceStyle=null;
+  if(!K){
+    const c=cut || dunkCut(p), [mark,space]=nearestOpp(p), helper=rimGuard(p);
+    // A guard on the far block is not necessarily in the take-off lane.
+    // Require an actual path toward the ball to rule out a free finish.
+    const guard=helper && (rimWall(p)>.11 || space<1.55 || distB(helper,p.team)<1.16) ? helper : null;
+    // The contest and test studio choose a named finish. In a game
+    // choose from the actual lane, not the difficulty or a random label.
+    const form=p.forceDK?null:requested?
+      DUNKS[requested]?.[2] ?? 'reach':
+      dunkForm(c,space,guard,distB(p),p.sta,p.lastDunk);
+    const n=p.forceDK ? sig(p,p.forceDK)||p.forceDK : dunkClip(p,form);
+    const U=glParam(n),left=Math.abs(lat)<.68?c.hand===0:lat<0;
+    const style=dunkStyle[form] || db.by[n].j?.lb || (U.two?'two':'one');
+    const under=guard || (space<1.7 && mark);
+    const away=under && (under.pos.z-p.pos.z)*(rim.x-p.pos.x)+(under.pos.x-p.pos.x)*p.pos.z>0;
+    const side=under && !U.two ? away : left;
+    const mir=form ? side!==!!U.left : db.by[n].j ?
+      (!!p.lefty)!==(Math.abs(lat)>2.2 && (lat<0)!==!!p.lefty && !U.two):
+      U.two?lat<0:left!==!!U.left;
+    K={n,U,mir,form,style};
+  }
+  const {n,U,mir,form,style}=K;
+  const P=dunkPlan(p,n,mir,rim,U,form);
+  p.dkpick=K;
+  if(approach(p,P,()=>runDunk(p,read,cut)))return;
+  p.dkpick=null;
+  if(p.drib)pickUp(p);
+  if(form)p.lastDunk=form;
+  dunkGo(p,n,{mir,from:P.f,tgt:{x:P.T.x,z:P.T.z,yaw:P.yaw},
+    tk:P.tk,scale:clamp(P.sc,.72,1.3),rate:U.rate},style,P,form);
 }
 // 收球時手還彎著的片段，讓手臂伸展補足距離。用站立摸高限制最高點，助跑另加少量高度。
 function dunkHs(p, n, rate = 1, max = 2.7) {
@@ -37,19 +78,26 @@ function dunkHs(p, n, rate = 1, max = 2.7) {
   return clamp(Math.min(dunkHop(p, n, rate, true), cap), .85, max);
 }
 const soar = p => smooth(4.0, 5.6, speedOf(p)) * smooth(2.9, 3.7, distB(p)) * clamp((p.jmp - 0.93) / 0.14, 0.3, 1),   // 衝得快、起跳得早：跳更高、飛更遠
-  dunkPlan = (p, n, mir, rim, U) => { const b = soar(p), hs = Math.min(2.7,p.runLift / p.A.an.airPeak(n,U.rate), dunkHs(p, n, U.rate) + 0.05 * b);
-    // Plan the shoulder line behind the rim. An unresolved long gather
-    // otherwise sends short guards past the backboard before takeoff.
-    const target = n==='gd6' ? {...U, along:-.435, right:0, yaw:0} : U;
+  dunkPlan = (p, n, mir, rim, U, form) => { const b = soar(p), hs = Math.min(2.7,p.runLift / p.A.an.airPeak(n,U.rate), dunkHs(p, n, U.rate) + 0.05 * b);
+    // Set the shoulder line before takeoff. On a reverse the body
+    // turns away but the hips remain clear of the cylinder.
+    const target = form==='backOne' ? {...U,along:-.335,right:.16,yaw:-164} :
+      form==='backTwo' ? {...U,along:-.33,right:0,yaw:158} :
+      form==='sideTom' ? {...U,along:-.625,right:0,yaw:55} :
+      form==='twoTom' ? {...U,along:-.46,right:0} :
+      form==='power' || n==='gd6' ? {...U,along:-.435,right:0,yaw:0} :
+      form ? {...U,along:form==='windmill'?-.648:form==='clutch'?-.58:-.625,right:.015} : U;
     const P = pathPlan(p, n, mir, rim, target, flyPlan(p, n, hs, U.rate, true, b)); P.hs = hs; return P; };
-function standDunk(p) { const own = sig(p, 'dS'), n = own || 'gd7', mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T = V3(s * BASKET_X + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale); p.forceStyle = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: own ? U.from[0] + 1 : 6, tgt: { x: T.x, z: T.z, yaw: yaw + U.yaw * D2R * sg }, rate: U.rate }, own ? db.by[n].j.lb : 'two', { T, ux, uz, hs: dunkHs(p, n, U.rate, 5.2) }); }   // 原地起跳的片段滯空很短，要跳到手真的搆得到籃框上方（倍率上限放寬；空中的動作會照比例放慢，重力還是真的）——以前封頂在 2.7，只跳 40 公分，球自己飛到籃框上、手在下面追
+function standDunk(p) { const own = sig(p, 'dS'), n = own || 'gd7', mir = !!(own && p.lefty), sg = mir ? -1 : 1, s = S.attack[p.team], yaw = dirTo(p, s * BASKET_X, 0), U = glParam(n), ux = Math.sin(yaw), uz = Math.cos(yaw), T = V3(s * BASKET_X + ux * U.along * p.scale - uz * sg * U.right * p.scale, 0, uz * U.along * p.scale + ux * sg * U.right * p.scale); p.forceStyle = null; if (p.drib) pickUp(p); dunkGo(p, n, { mir, from: own ? U.from[0] + 1 : 6, tgt: { x: T.x, z: T.z, yaw: yaw + U.yaw * D2R * sg }, rate: U.rate }, U.two?'two':'one', { T, ux, uz, hs: dunkHs(p, n, U.rate, 5.2) },U.two?'power':'reach'); }   // 原地起跳的片段滯空很短，要跳到手真的搆得到籃框上方（倍率上限放寬；空中的動作會照比例放慢，重力還是真的）——以前封頂在 2.7，只跳 40 公分，球自己飛到籃框上、手在下面追
 // 要跳多高：讓扣下去那一格球真的在籃框上方（照這一段動作手的位置算，手往前伸、身體往前折就要跳更高）
 function dunkHop(p, name, spd, dunk = false) { const y = RIM_H + 0.18, c = db.by[name], an = p.A.an, o = db.ball(Math.round(c.s + c.i.rel), false, {}); if (!(o.y > 0.5)) return an.hopFor(name, 'rel', y - p.reach, spd, dunk); const a = an.hopLift(name, 'rel', 1, spd, dunk), b = Math.max(0.05, an.hopLift(name, 'rel', 2, spd, dunk) - a); return 1 + (y - o.y * p.A.k - a) / b; }
-function dunkGo(p, clip, o, style, P) {
+function dunkGo(p, clip, o, style, P, form) {
   const A0 = p.A.an, s = S.attack[p.team], rim = RIMV(s), hs = P && P.hs || dunkHs(p, clip, o.rate), U = glOf(clip); p.shotKind = 'dunk'; p.released = false; p.sh = null;
   const hand = !!U.left !== !!o.mir ? 0 : 1, two = !!U.two, A = act(p, 'dunk', clip, { ...o, dunk: true, key: 'rel', gain: 1.6, hs, on: k => { if (k === 'land') p.landT = 0.25; }, end: () => { p.dunk = null; p.A.an.pin = null; p.A.fix = null; p.A.rim = null; } }); A.maxWarp = 2.6; A.leap = 1.2; if (P.tk) { A.fast = { to: A.ev.off, r: P.fast }; A.steer = 4; }
-  p.dunk = { style, hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim };
+  if(form==='spin') A.dunkSpin=o.mir?-1:1;
+  p.dunk = { style, form, rev:style==='reverse', hand, two, t: 0, slam: false, dir: V3(-P.ux, 0, -P.uz), rim };
   // 球跟著真人的手，快到籃框時修正到籃框正上方，再往下扣進去
+  if(form && p.A.body.c.build?.parts) gatherDunk(p.A,p.dunk);
   dunkFix(p, rim);
   notifyShot(p); cineQueue(p);
 }
@@ -57,40 +105,132 @@ function dunkFix(p, rim) {
   // 自己收球和接到空接球後，都從同一組手腕、手指和籃框約束開始。
   const { two, hand } = p.dunk;
   p.dunk.grip = !!p.A.body.c.build?.parts;
-  p.A.rim = { two, hand, x: rim.x, y: RIM_H, z: 0, R: RIM_R + 0.009, w: 1 };
+  p.A.rim = { two, hand, x: rim.x, y: RIM_H, z: 0, R: RIM_MID, w: 1 };
   const e = p.A.an.act.ev;   // 揮臂越來越快，到籃框上方不停留，直接砸進去；往上帶的時候球在籃框外側，不會從網子裡面穿過去
-  const W = p.dunk && p.dunk.two ? 7.1 : 6.8; p.A.fix = (q, dt) => { if (p.released) return; const f = p.A.an.f, u = p.A.fixU = clamp((f - (e.rel - W)) / W, 0, 1), go = u * u * (1.6 - 0.6 * u), up = smooth(0, 0.62, u), d0 = p.dunk ? p.dunk.dir : V3(), R = p.dunk?.two ? .455 : .405;
-    const out = () => { const x = q[0] - rim.x, z = q[2] - rim.z; if (q[1] > RIM_H + 0.145 || q[1] < RIM_H - 0.72 || hyp(x, z) >= R) return; const a = x * d0.x + z * d0.z, b = clamp(-x * d0.z + z * d0.x, -R * 0.9, R * 0.9), w = smooth(RIM_H - 0.72, RIM_H - 0.5, q[1]) * (1 - smooth(RIM_H + 0.10, RIM_H + 0.145, q[1])), A = lerp(a, Math.max(a, Math.sqrt(R * R - b * b)), w); q[0] = rim.x + d0.x * A - d0.z * b; q[2] = rim.z + d0.z * A + d0.x * b; };
+  const W=two?7.1:6.8, release=two?.98:.94;
+  if(p.dunk.load)p.A.an.act.strikeFrame=e.rel-W*(1-release);
+  p.A.fix = (q, dt) => { if (p.released) return; const f = p.A.an.f, u = p.A.fixU = clamp((f - (e.rel - W)) / W, 0, 1), go = u * u * (1.6 - 0.6 * u), up = smooth(0, 0.62, u), d0 = p.dunk ? p.dunk.dir : V3(), R = p.dunk?.two ? .455 : .405;
+    // A standing power finish starts below the net. Bring it to the
+    // outside shoulder during the rise, before the hands meet the net.
+    const standing=p.dunk?.form==='power',lowCarry=standing ? 1.58 : .72;
+    const out = () => { const x = q[0] - rim.x, z = q[2] - rim.z; if ((!standing && q[1] > RIM_H + 0.145) || q[1] < RIM_H - lowCarry || hyp(x, z) >= R) return; const a = x * d0.x + z * d0.z, b = clamp(-x * d0.z + z * d0.x, -R * 0.9, R * 0.9), w = smooth(RIM_H - lowCarry, RIM_H - 0.5, q[1]) * (1 - (standing ? smooth(.365,.64,u) : smooth(RIM_H + 0.10, RIM_H + 0.145, q[1]))), A = lerp(a, Math.max(a, Math.sqrt(R * R - b * b)), w); q[0] = rim.x + d0.x * A - d0.z * b; q[2] = rim.z + d0.z * A + d0.x * b; };
     // 球越過籃圈後，手腕向下壓，球離手繼續向下，手順勢去抓框。
     const uu = (f - (e.rel - W)) / W, dk = p.dunk; if (dk && dt > 0) { const P = p.A.body.P, o = dk.pp; if (o) dk.pv = [(P[0] - o[0]) / dt, (P[1] - o[1]) / dt, (P[2] - o[2]) / dt]; dk.pp = [P[0], P[1], P[2]]; } if (dk && !dk.guiding && uu > 0.5 && dk.mk == null) { if (p.forceMake != null) dk.mk = p.forceMake; else { const cd = contest(p)[1]; let pr = shotProb(p, hyp(p.pos.x - rim.x, p.pos.z), cd, false, 'dunk'); if (p.team === 1) pr += (D().ai - 1) * 0.4 * (1 - openness(cd)); dk.mk = Math.random() < clamp(pr, 0.02, 0.99); } }   // 進不進在往下砸之前就決定（只記在這一次灌籃上，動作被打斷也不會留到下一次出手）
-    const two = dk && dk.two, top = two ? .214 : .30;
-    const release = two ? .98 : .94, low = dk && dk.mk === false ? .155 : two ? .14 : .165;
+    const two = dk && dk.two, top = dk?.load ? (two?.21:.233) : two ? .214 : .30;
+    const low = dk && dk.mk === false ? .155 : dk?.load ? .105 : two ? .14 : .165;
     const sl = clamp((uu - .5) / (release - .5), 0, 1);
     const h = uu <= .5 ? .17 + (top - .17)*Math.sin(Math.PI*u) : top - (top - low)*Math.pow(sl, 3.2);
     // Carry past the near edge before the wrist rolls over. A forward
     // elbow on the one-handed swing needs space for the forearm here.
     const diagonal=two ? smooth(.28,.65,Math.abs(dk.gripTurn||0)) : 0;
-    const clearance=.031*diagonal*smooth(.54,.72,u)*(1-smooth(.85,.98,u));
-    const off = clearance + .03 + .035 * smooth(.5, 1.1, uu)
+    // Leave a little room outside the tube through the last push
+    // with two hands. Otherwise the two possible forearm corrections
+    // alternate as the wrist comes directly above the contact normal.
+    const clearance=.031*diagonal*smooth(.54,.72,u)*(1-smooth(.85,.98,u))
+      + (standing?.062*smooth(.53,.77,u)*(1-smooth(.83,.98,u)):0);
+    const centre = clearance + .03 + .035 * smooth(.5, 1.1, uu)
       + (two ? .065*smooth(.35,.61,u)*(1-smooth(.76,.97,u)) : .060*smooth(.54,.74,u)*(1-.36*smooth(.87,.98,u)));
+    // A short attempt descends onto the near tube. Let the normal
+    // hoop collision generate the carom, instead of flipping the ball
+    // upward in midair when the palm opens.
+    const off=dk?.load && dk.mk===false ? lerp(centre,RIM_R+.0144,smooth(.5,.92,u)) : centre;
     // Start the gather before the jump apex on clips with a low pocket.
     // Give the elbows room to come forward before extending the wrists.
-    if (two && uu<.55) {
+    if(dk?.load)loadDunk(p.A,dk,q);
+    if (!dk?.load && two && uu<.55) {
       const P=p.A.body.P;
       const shoulder=(P[22]+P[34])*.5;
       const lead=smooth(-.80,.12,uu)*(1-smooth(.14,.55,uu));
       q[1]+=lead*Math.max(0,shoulder+.39*p.A.k-q[1]);
     }
-    if (u < .64) out();
-    const pull = smooth(.41, .89, u), aim = lerp(go, 1, pull);
+    // On a standing gather the ball is already in the net's
+    // vertical range when u reaches zero. Apply the radius once.
+    // At 240 Hz the old 4.5 cm height window pulled the ball across
+    // the ring in three frames. On a standing jump roll both wrists
+    // forward over the entire apex, after the ball clears the tube.
+    if (u < .64 && !standing) out();
+    // An early tomahawk can leave the shoulder a full metre back
+    // during extension. Keep circling with the shoulder until the
+    // elbow has room to unroll past the leading edge of the ring.
+    // On a long take-off the shoulders are still behind the ball
+    // as it goes over the lip. The tall wind-up travels further than
+    // a direct reach. Two palms roll forward from a shorter arc.
+    const carry=dk?.form==='sideTom' || dk?.form==='tom' ? .277 :
+      dk?.form==='reach' ? .199 : dk?.form==='twoTom' ? .069 :
+      // The outside shoulder is still rounding the turn on a 360.
+      // Finish the arc in the hand before driving toward the centre.
+      dk?.form==='spin' ? .174 : dk?.form==='windmill' ? .157 : 0;
+    const pull = smooth(.41, .89, u), aim = lerp(go, 1, pull)
+      - carry*smooth(.39,.65,u)*(1-smooth(.65,.89,u));
     // Keep the centre of the ball and the two grip points on the same
     // approach radius when the shoulders turn across the lane.
     const turn=two ? (dk.gripTurn||0) : 0, co=Math.cos(turn), si=Math.sin(turn);
     const sideX=co*d0.x-si*d0.z,sideZ=si*d0.x+co*d0.z;
-    q[0] = lerp(q[0], rim.x + sideX * off, aim); q[2] = lerp(q[2], sideZ * off, aim); q[1] = lerp(q[1], RIM_H + 0.17, up) + h - 0.17; if (sl >= 1 && ball.holder === p) p.pathRel = true; if (u < .64 && u > 0) out(); }; }
+    q[0] = lerp(q[0], rim.x + sideX * off, aim); q[2] = lerp(q[2], sideZ * off, aim); q[1] = lerp(q[1], RIM_H + 0.17, up) + h - 0.17;
+    // A short wing can reach the apex before the shoulder has travelled
+    // over the lip. Keep the carry outside for that part of the swing.
+    // Preserve the strike point, elbow reserve and actual bone lengths.
+    if(dk?.load && u>.39 && u<.925 &&
+       (dk.form==='reach' || dk.form==='power' || dk.form==='windmill' ||
+        dk.form==='spin' || dk.form==='clutch')){
+      // Keep a two-hand gather inside the reach of *both* shoulders.
+      // The outside elbow of a turning dunk gets there a little later.
+      const a=p.A,P=a.body.P;
+      const reach=a.aA+a.aB+(two?.289:dk.form==='clutch'?.284:.304)*a.k;
+      let give=0;
+      for(let h=0;h<2;h++){
+        if(!two && h!==dk.hand)continue;
+        const i=h?33:21,x=q[0]-P[i],y=q[1]-P[i+1],z=q[2]-P[i+2];
+        const far=x*x+y*y+z*z-reach*reach;
+        const along=-(x*sideX+z*sideZ);
+        if(far>0 && along>.18)give=Math.max(give,Math.min(dk.form==='clutch'?.126:.078,far/(2*along)));
+      }
+      give*=smooth(.39,.595,u)*(1-smooth(.77,.925,u));
+      q[0]+=give*sideX;q[2]+=give*sideZ;
+    }
+    if (sl >= 1-1e-7 && ball.holder === p) p.pathRel = true;
+    if (u < .64 && (u > 0 || standing)) out();
+  };
+}
 // ================= 傳球 =================
-function passTarget(p, dir) { let best = null, bs = 1e9; for (const t of teams[p.team]) { if (t === p) continue; const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = hyp(dx, dz); let s = d * 0.05; if (dir) { const a = Math.acos(clamp((dx * dir.x + dz * dir.z) / (d || 1), -1, 1)); s += a * 2.2; } if (s < bs) { bs = s; best = t; } } return best; }
-import {PassStroke,passHand,catchPoint} from './pass-motion.js';
+// A runner can still be over the line after a baseline throw-in. The
+// lead calculation for the ball is in bounds, but his shoes may not be.
+function passOption(q){
+  if(!q || !q.onCourt || !q.A || q.hidden || downed(q))return false;
+  const x=q.pos.x,z=q.pos.z,mx=HX-Math.abs(x),mz=HZ-Math.abs(z);
+  if(mx>3.9 && mz>3.9)return true;
+  if(mx<=0 || mz<=0)return false;
+  const vx=Math.max(0,Math.sign(x)*q.vel.x),vz=Math.max(0,Math.sign(z)*q.vel.z);
+  if(mx<.13+.10*vx+vx*vx/15 || mz<.13+.10*vz+vz*vz/15)return false;
+  if(mx>.8 && mz>.8)return true;
+  return groundedOutside(q)<0;
+}
+// A raised shoe can cross the plane of the sideline. A player on the
+// floor steps out when a supporting heel or toe actually touches it.
+function groundedOutside(q){
+  const P=q.A.body.P;
+  for(const bone of inboundFeet){
+    const j=3*bone,heel=bone===BN.LFoot || bone===BN.RFoot;
+    if(P[j+1]<(heel ? .118 : .070)*q.scale && (Math.abs(P[j])>=HX || Math.abs(P[j+2])>=HZ))return j;
+  }
+  return -1;
+}
+function passTarget(p,dir){
+  let best=null,cost=Infinity;
+  const s=S.attack[p.team],front=S.phase==='live' && S.poss===p.team && S.fc;
+  for(const t of teams[p.team]){
+    if(t===p || !passOption(t))continue;
+    // Never redirect a button pass to a backcourt violation just
+    // because an intended corner receiver stepped out of bounds.
+    if(front && t.pos.x*s+Math.min(0,t.vel.x*s)*.3<=.18)continue;
+    const dx=t.pos.x-p.pos.x,dz=t.pos.z-p.pos.z,d=hyp(dx,dz);
+    const angle=dir?Math.acos(clamp((dx*dir.x+dz*dir.z)/((d*hyp(dir.x,dir.z))||1),-1,1)):0;
+    const score=d*.05+angle*2.2;
+    if(score<cost){cost=score;best=t}
+  }
+  return best;
+}
+import {PassStroke,passHand,catchPoint,bouncePlant,inboundArc,runPocket} from './pass-motion.js';
 import {readLane,passStyle,bounceFlight} from './passing.js';
 
 // A deliberate lob call can start a cut. The AI still evaluates screens,
@@ -101,7 +241,7 @@ function lobTarget(p,dir){
   if(dist<2.4 || dist>12.6)return null;
   let best=null,score=-Infinity;
   for(const q of teams[p.team]){
-    if(q===p || !q.canDunk || q.sta<.22 || !canAct(q) || downed(q))continue;
+    if(q===p || !q.canDunk || q.sta<.22 || !canAct(q) || !passOption(q))continue;
     const d=distB(q),dx=q.pos.x-p.pos.x,dz=q.pos.z-p.pos.z,gap=hyp(dx,dz);
     if(d<.65 || d>5.5 || gap<1.65 || gap>12.6 || d>dist+1.1)continue;
     const approach=((basketX(q.team)-q.pos.x)*q.vel.x-q.pos.z*q.vel.z)/d;
@@ -118,13 +258,27 @@ function requestPass(p,dir,onlyLob=false,buffered=false){
   if(target)return doPass(p,target,12.5,true);
   if(!onlyLob)doPass(p,passTarget(p,dir));
 }
-function behindDelivery(p,side,release){
-  const a=p.A,mirror=side<0,hand=mirror?0:1,live=S.phase==='live';
+function behindDelivery(p,side,release,backCut){
+  // Local +X points to the left. Send left with the right hand and
+  // right with the left, irrespective of team, camera, or handedness.
+  const a=p.A,mirror=side<0,hand=mirror?0:1;
   const motion=act(p,'pass','pick2back_7',{from:52,mir:mirror,rate:1.08,keepBall:true,
-    on:key=>{if(key==='deliver')release()}});
-  if(live)motion.rearHand=hand;
+    on:key=>{if(key==='deliver')motion.deliver=release}});
+  motion.rearHand=hand;
   motion.ev.deliver=motion.c.s+64;
   motion.to=motion.c.s+72;
+  if(backCut){
+    // A trailer can cut forward during the gather. Pivot over the
+    // loading hip to leave a clear lane behind the pelvis on release.
+    const start=p.facing,to=p.passTo;
+    motion.key=motion.ev.deliver;
+    motion.az=()=>{
+      const lead=.33+Math.max(0,(motion.key-a.an.f)/32.4);
+      const aim=dirTo(p,to.pos.x+lead*to.vel.x,to.pos.z+lead*to.vel.z);
+      return start+side*clamp(side*wrap(aim-start)-2.10,-1.12,-.08);
+    };
+    motion.tgt={yaw:motion.az()};
+  }
   const from=[a.bl.x,a.bl.y,a.bl.z],hip=a.body.P.slice(0,3);
   const support={l:hand?0:1,r:hand?1:0,up:0,dir:[0,.34,0]};
   a.bl.m='path';a.bl.src='p';a.bl.ox=a.bl.oy=a.bl.oz=0;
@@ -137,22 +291,30 @@ function behindDelivery(p,side,release){
     const blend=smooth(0,.46,u);
     // Carry the starting pocket along with the pelvis in stride. A
     // world-fixed gather leaves the ball behind a running ballhandler.
-    out[0]=lerp(from[0]+(live?P[0]-hip[0]:0),P[0]+cs*x+sn*z,blend);
+    out[0]=lerp(from[0]+P[0]-hip[0],P[0]+cs*x+sn*z,blend);
     out[1]=lerp(from[1],P[1]+(.13-.18*Math.sin(th))*k,blend);
-    out[2]=lerp(from[2]+(live?P[2]-hip[2]:0),P[2]-sn*x+cs*z,blend);
+    out[2]=lerp(from[2]+P[2]-hip[2],P[2]-sn*x+cs*z,blend);
     const dir=support.dir;
-    dir[0]=-side*cs;dir[2]=side*sn;
-    if(live){
-      // The palm trails the ball around the hip. Keep its arc within
-      // the current shoulder's reach while the upper body recoils.
-      const w=smooth(.28,.68,u),s=hand?33:21;
-      dir[1]=.34-.20*w;
-      dir[0]+=sn*.35*w;dir[2]+=cs*.35*w;
-      const dx=out[0]+dir[0]*BALL_R-P[s],dz=out[2]+dir[2]*BALL_R-P[s+2];
-      const reach=a.aA+a.aB+.046*k;
-      const floor=P[s+1]-dir[1]*BALL_R-Math.sqrt(Math.max(.045,reach*reach-dx*dx-dz*dz));
-      out[1]+=w*Math.max(0,floor-out[1]);
+    // Roll onto the trailing pads before the ball leaves the hip.
+    // Otherwise an extending fingertip can block its own pass.
+    const turn=smooth(.42,.89,u),to=p.passTo;
+    if(turn>0 && to){
+      const x=to.pos.x+.26*to.vel.x-out[0],z=to.pos.z+.26*to.vel.z-out[2];
+      const scale=.13/(hyp(x,z)||1);
+      const palm=motion.trail??=[0,0,0];
+      palm[0]=-x*scale;palm[1]=.012;palm[2]=-z*scale;
+      motion.cup=turn;
     }
+    dir[0]=-side*cs;dir[2]=side*sn;
+    // The palm trails the ball around the hip. Keep its arc within
+    // the current shoulder's reach while the upper body recoils.
+    const w=smooth(.28,.68,u),s=hand?33:21;
+    dir[1]=.34-.20*w;
+    dir[0]+=sn*.35*w;dir[2]+=cs*.35*w;
+    const dx=out[0]+dir[0]*BALL_R-P[s],dz=out[2]+dir[2]*BALL_R-P[s+2];
+    const reach=a.aA+a.aB+.046*k;
+    const floor=P[s+1]-dir[1]*BALL_R-Math.sqrt(Math.max(.045,reach*reach-dx*dx-dz*dz));
+    out[1]+=w*Math.max(0,floor-out[1]);
     return support;
   };
 }
@@ -162,29 +324,53 @@ const shortDeliveries=[['ps1',.5,-4,.95],['ps2',7.5,10,1.05],['ps3',7.5,-13,1.05
 const delivery={
   passC:shortDeliveries[1],passB:['ps3',6,-13,1.04],passH:shortDeliveries[0],
   passO:['gps1',14,18,1.38],high:['gps1',11,18,1.35],outlet:['gps3',13,22,1.25],
+  lobGather:['gps1',15,18,1.35],
   hook:['gps3',10,24,1.14],shovel:['gps3',16,17,1.25],pocket:['gps3',15,19,1.34],
   skip:['gps1',12,18,1.35],touch:['ps2',10,10,1.24],
   wrap:['gps3',14,22,1.32],lead:['gps3',15,22,1.42],lookaway:['gps3',14,22,1.36],oop:['ps1',.5,-4,1.04]
 };
 function doPass(p,to,speed=12.5,called=false){
-  if(isUser(p) && to && S.phase==='live'){scNote(p,'act','p',.95);scNote(p,'to',to.num,.94)}
-  if(!to || ball.holder!==p || p.action || !p.A)return;
-  to.gotFrom=p;
-  S.passN=(S.passN||0)+1;
+  if(!to || to===p || to.team!==p.team || ball.holder!==p || p.action || !p.A)return;
+  if((S.phase==='live' || S.phase==='inbound') && !passOption(to))return;
   // 已經過半場：電腦不把球傳給還在後場、或正往後場退的隊友（回場違例）。搶到進攻籃板就往後長傳時最常發生
   // 自己快跨過中線時也一樣：起手到放手之間人已經過線，球就變成往後場傳
   if(S.phase==='live' && !called && !isUser(p) && (to.pos.x+to.vel.x*.45)*S.attack[p.team]<.5 &&
      (S.fc || (p.pos.x+p.vel.x*.55)*S.attack[p.team]>-.4))return;
   if(p.A.bl.fly){const q=isUser(p)&&!globalThis.OLDKEYS;if(q)p.A.bl.rush=2.1;p.queue={fn:()=>doPass(p,to,speed,called),t:q?.14:.4};return}   // 玩家按了傳球：球加快彈回來，不空等
+  if(isUser(p) && S.phase==='live'){scNote(p,'act','p',.95);scNote(p,'to',to.num,.94)}
+  to.gotFrom=p;
+  if(S.phase==='live')S.passN=(S.passN||0)+1;
   const lane=readLane(p,to,opp(p)),side=Math.sign(lane.turn)||1;
-  const want=called || p.wantLob && lobOK(p,to);
-  const live=S.phase==='live';
-  let kind=want?'oop':passStyle(lane,p.post,handOff(p,to),live?p:null);if(live && !want && !p.post && !globalThis.OLDCUT)kind=saferPass(p,to,kind);
+  const live=S.phase==='live',inbound=S.phase==='inbound';
+  const want=live && (called && lobCan(to) || p.wantLob && lobOK(p,to));
+  const recentBehind=S.gameT<S.behindUntil[p.team];
+  let kind=want?'oop':passStyle(lane,p.post,handOff(p,to),live?p:null,recentBehind);
+  if(live && !want && !p.post && !globalThis.OLDCUT)kind=saferPass(p,to,kind,lane);
   if(globalThis.CAL && live)calPass(p,to);
+  p.preShot=null;
   p.passTo=to;p.passSpd=speed;p.passKind=kind;p.wantLob=false;
   p.laneCut=live && !want && !globalThis.OLDCUT ? spotPass(p,to,kind) : null;   // 傳球的起手動作：站在路線旁的人看得出來，先往球路移
+  // Once the passer commits, ease out of the call for the ball. A
+  // cutter signalling for a lob must still receive a chest pass low.
+  const call=to.A?.an?.ov;
+  if(call && (call.c.n===SIGNAL.lob || call.c.n===SIGNAL.want ||
+              call.c.n===SIGNAL.call))call.out=true;
   if(want && live)p.lobPl=lobPlan(to);
   p.lobCv=want && live ? lobPick(to,p.lobPl.o.T,Math.max(.82,Math.min(LOBMAX,p.lobPl.need))+.25) : null;   // 傳高球的起手動作看得出來：守方在球離手之前就開始往接球點跑
+  p.bounceLane=live && kind==='passB' ? lane.bounceLane : null;
+  const a=p.A;
+  let pickup=p.drib ? a.bl.h : -1;
+  if(live && kind!=='passH' && kind!=='behind' && !p.drib && a.heldCatch){
+    // On a catch and swing start from the hand still supporting the
+    // ball. Do not skip across the chest to the outside throwing hand.
+    const v=a._cp||=[];
+    pickup=+(a.handContact(1,v)<a.handContact(0,v));
+  }
+  if(kind!=='passH' && (live || inbound)){
+    // The displayed start already contains the previous torso offset.
+    a.bo.fill(0);
+    a.bsh?.fill(0);
+  }
   if(p.drib)pickUp(p);
   p.post=null;
   const deliver=()=>{
@@ -195,17 +381,32 @@ function doPass(p,to,speed=12.5,called=false){
       a.passFinish={kind,hand:kind==='behind'?a.an.act?.rearHand:-1,age:0,clip:a.an.ov||a.an.act};
     }
   };
-  if(kind==='behind')return behindDelivery(p,side,deliver);
-  const directed=live && kind!=='passH';
-  const hand=directed ? passHand(lane,p,kind) : -1;
+  if(kind==='behind')return behindDelivery(p,side,deliver,lane.backCut);
+  const directed=inbound || live && kind!=='passH';
+  const hand=live && directed ? passHand(lane,p,kind) : -1;
   // Start a wing push with the one-arm delivery, otherwise the original
   // two-hand clip continues pushing the guide hand after it lets go.
   const singlePush=hand>=0 && (kind==='passC' || kind==='passB');
-  const [clip,from,az,prt]=delivery[singlePush ? (kind==='passB'?'pocket':'lead') : kind];
-  const mir=hand>=0 ? hand===0 : clip==='gps3' ? side>0 : !!p.lefty;
+  // A lob after a bounce starts down at the hip. Use the high
+  // gather so the guide hand can join before the release overhead.
+  const lob=kind==='oop' && canTakeLob(to) ? lobPlan(to).o.at : null;
+  const style=singlePush ? (kind==='passB'?'pocket':'lead') :
+    kind==='oop' && pickup>=0 ? (lob?'lobGather':'high') : kind;
+  const [clip,entry,az,prt]=delivery[style];
+  // When the user taps early, the inbounder may still be facing the
+  // stands. Use the preparation step and turn before raising the ball.
+  const wheel=Math.abs(lane.turn)>1.12 && (inbound || directed && hand<0);
+  const windup=wheel ? Math.ceil((Math.abs(lane.turn)-1.12)*5) : 0;
+  const gather=pickup>=0 && directed && !a.heldCatch;
+  const extra=gather ? (hand!==pickup?5:3) : 0;
+  const from=Math.max(0,entry-Math.max(windup,extra));
+  const mir=hand>=0 ? hand===0 : wheel ? az*lane.turn<0 : clip==='gps3' ? side>0 : !!p.lefty;
   const trim=az*D2R*(mir?-1:1);
   let stroke;
-  const yaw=()=>stroke ? stroke.aim() : dirTo(p,to.pos.x+to.vel.x*.3,to.pos.z+to.vel.z*.3)-trim;
+  // Lead the lob to the airborne catch. Steering the shoulders towards
+  // a cutter's feet could send the pass out sideways on a baseline cut.
+  const yaw=()=>stroke ? stroke.aim() : lob ? dirTo(p,lob.x,lob.z)-trim :
+    dirTo(p,to.pos.x+to.vel.x*.3,to.pos.z+to.vel.z*.3)-trim;
   if(kind==='lookaway'){
     const fake=p.facing-side*.38;
     p.passDecoy=V3(p.pos.x+Math.sin(fake)*5,1.55,p.pos.z+Math.cos(fake)*5);
@@ -219,9 +420,35 @@ function doPass(p,to,speed=12.5,called=false){
     else deliver();
   };
   let motion;
-  if(speedOf(p)<1.5 && turn<2){
-    motion=act(p,'pass',clip,{from,mir,key:'rel',tgt:{yaw:yaw()},gain:2.2,rate:Math.min(1.15,prt),on});
-    motion.az=yaw;motion.to=motion.ev.rel+9;
+  // The planted gps3 clip steps through a quarter turn. Mirroring
+  // its feet from the throwing hand would turn away from the wing
+  // and can send the root around the long side of the angle seam.
+  const plant=directed && clip==='gps3' && Math.abs(lane.turn)>.55;
+  const plantSide=plant ? lane.turn<0 : mir;
+  // A jog leaves time to plant and open the hips to a wide pass.
+  // Keep the running stride for a sprint or a short forward push.
+  const stepToWing=plant && Math.abs(lane.turn)>1.10 && speedOf(p)<2.75;
+  if(inbound || stepToWing || speedOf(p)<1.5 && (turn<2 || plant) || directed && Math.abs(lane.turn)>1.76){
+    const tgt={yaw:yaw()};
+    if(inbound && S.ib){
+      const {stance,inward}=S.ib;
+      // Stay over the planted feet, without drifting toward the cutter.
+      const step=Math.min(0,(stance.x-p.pos.x)*inward.x+(stance.z-p.pos.z)*inward.z);
+      tgt.x=p.pos.x+step*inward.x;
+      tgt.z=p.pos.z+step*inward.z;
+    }
+    // Keep a planted lob in the same gather window as the moving
+    // delivery. The dribbler still has to load the second hand.
+    const rate=style==='lobGather' ? prt : Math.min(1.15,prt);
+    motion=act(p,'pass',clip,{from,mir:plantSide,swapArms:plantSide!==mir,key:'rel',tgt,gain:2.2,rate,on});
+    motion.az=plant ? ()=>{stroke.aim();return stroke.hips()} : yaw;
+    if(plant){motion.wingStep=true;motion.turn=lane.turn}
+    if(inbound){
+      motion.inboundGrip=new Float32Array(6);
+      for(let h=0;h<2;h++)p.A.palm(h,motion.inboundGrip,3*h);
+    }
+    if(wheel)motion.wheel=true;
+    motion.to=motion.ev.rel+9;
   }else{
     p.action='pass';p.actT=0;p.passYaw=yaw;
     motion=p.A.an.overlay(clip,{from,mir,rate:prt,inT:.17,outT:.24,to:evFrame(clip,'rel')+8,on,
@@ -229,8 +456,16 @@ function doPass(p,to,speed=12.5,called=false){
     motion.yaw=yaw();p.A.bl.m='ov';
   }
   if(directed){
+    motion.pickup=pickup;
+    if(lob)motion.lobPoint=lob;
     stroke=motion.stroke=new PassStroke(p,to,kind,hand,motion,from,trim);
     const a=p.A,b=a.bl;
+    if(live && kind==='passB' && !stroke.one && !stroke.pads){
+      // Six palm coordinates followed by both upper-arm and
+      // forearm rotations. A dribble pickup has its own palm trace.
+      stroke.pushGrip=new Float32Array(22);
+      for(let h=0;h<2;h++)a.palm(h,stroke.pushGrip,h*3);
+    }
     b.m='path';b.src='p';b.ox=b.oy=b.oz=0;
     a.path=(dt,q)=>stroke.carry(dt,q);
   }
@@ -245,31 +480,62 @@ function sendStroke(p,stroke){
   stroke.release(p.A,v);
   p.A.path=null;
 }
+function canTakeLob(to){
+  return S.phase==='live' && to.canDunk && canAct(to) && distB(to)<6.4;
+}
 function throwPass(p) {
   const to = p.passTo, speed = p.passSpd, kind = p.passKind; p.passTo = null; p.wantLob = false;
-  if(kind==='oop' && S.phase==='live' && to.canDunk && canAct(to) && distB(to)<6.4)
+  const quickShot=p.preShot;
+  p.preShot=null;
+  if(kind==='behind')S.behindUntil[p.team]=S.gameT+12;
+  if(kind==='oop' && canTakeLob(to))
     return lobPass(p,to);
   if(kind==='passH'){
     const b=p.A.bl,from=V3(b.x,b.y,b.z),c=chest(to);
-    const tgt=V3(c.x+to.vel.x*.16,1.08*to.scale,c.z+to.vel.z*.16);
+    // Give the ball on the inside hip as the cutter plants near a
+    // boundary, rather than leading them over the baseline.
+    const tgt=V3(clamp(c.x+to.vel.x*.16,-HX+.54,HX-.54),1.08*to.scale,
+                 clamp(c.z+to.vel.z*.16,-HZ+.54,HZ-.54));
     const T=clamp(from.distanceTo(tgt)/4.2,.12,.3),v=tgt.clone().sub(from).divideScalar(T);
     v.y+=.5*G*T;
     releaseBall(p,'pass');ball.pos.copy(from);ball.vel.copy(v);
-    ball.pass={from:p,to,t:0,T,tried:new Set(),kind,tgt,hand:true,prep:p.actT};
+    ball.pass={from:p,to,t:0,T,tried:new Set(),kind,tgt,quickShot,hand:true,prep:p.actT};
     sfx.pass(from,v,camera);
     p.noGrabT=.35;return;
   }
   // 趴在地上傳：球從手上（地板高度）出去，不會突然跳到胸口的高度
   const b=p.A.bl,from=V3(b.x,b.y,b.z);
   const bounce=kind==='passB'||kind==='pocket',tgt=V3();
-  const T=catchPoint(tgt,p,to,kind,from),catchY=tgt.y;
+  let T=catchPoint(tgt,p,to,kind,from);
+  const catchY=tgt.y;
+  if(S.phase==='inbound' && kind==='passO')T=inboundArc(from,tgt,T,opp(p));
+  const lane=p.bounceLane;
+  p.bounceLane=null;
   const v=tgt.clone().sub(from).divideScalar(T);v.y+=.5*G*T;
   if(bounce){
     const flight=bounceFlight(from.y,catchY,BALL_R,G,T);
     v.set((tgt.x-from.x)*flight.horizontal,flight.vy,(tgt.z-from.z)*flight.horizontal);
   }
   releaseBall(p,'pass');ball.pos.copy(from);ball.vel.copy(v);
-  ball.pass={from:p,to,t:0,T,tried:new Set(),kind,bounce,tgt:tgt.clone(),prep:p.actT};if(!globalThis.OLDCUT)planCut(ball.pass);
+  ball.pass={from:p,to,t:0,T,tried:new Set(),kind,bounce,quickShot,tgt:tgt.clone(),prep:p.actT};
+  if(!globalThis.OLDCUT)planCut(ball.pass);
+  // Plant behind the pocket. Chasing the ball's endpoint with the feet
+  // puts the receiver's chest between the hands and the incoming ball.
+  const groundSpeed=hyp(v.x,v.z)||1;
+  const closing=-(to.vel.x*v.x+to.vel.z*v.z)/groundSpeed;
+  const facing=-(Math.sin(to.facing)*v.x+Math.cos(to.facing)*v.z)/groundSpeed;
+  if(S.phase==='inbound' || kind==='outlet' || T<.36 && (kind==='passC'||kind==='lookaway') &&
+     (closing>.65 || closing>-.5 && facing>.62)){
+    // A cutter coming back towards a short pass will keep closing
+    // even while braking. Give the hands room before reaching the
+    // ball. A corner player still has to plant inside both lines.
+    const step=(kind==='outlet'?.41:.36)/groundSpeed;
+    ball.pass.feet={x:clamp(tgt.x+v.x*step,.61-HX,HX-.61),
+                    z:clamp(tgt.z+v.z*step,.61-HZ,HZ-.61)};
+  }else if(lane && kind==='passB'){
+    ball.pass.outside=true;
+    ball.pass.feet=bouncePlant(lane,to,tgt,v,T);
+  }
   sfx.pass(from,v,camera);
   if (S.phase === 'live' && S.fc && isUser(p)) p.gg = S.gameT;   // 玩家傳完球，操作權會跳到接球的人身上；留下來的這個人接著要做什麼，看 10i_mates.js
   if (S.phase === 'live' && S.fc && !isUser(p)) { if (p.role <= 2 && distB(p) > 5 && Math.random() < 0.3 &&
@@ -277,12 +543,12 @@ function throwPass(p) {
 }
 const oopHs = (p, n, rt) => clamp(Math.max(p.A.an.hopFor(n, 'top', RIM_H + 0.18 - p.reach, rt), dunkHop(p, n, rt)), 0.85, 2.3);
 // 高球要傳到哪：依接球人自己的空中接力動作，算出「接到球那一格」手在哪裡
-function oopPlan(to) {
+function oopPlan(to, running=false) {
   const s = S.attack[to.team], rim = RIMV(s), dir = V3(to.pos.x + to.vel.x * 0.35 - rim.x, 0, to.pos.z + to.vel.z * 0.35); if (dir.x * s > -0.25) dir.x = -s * 0.25; dir.normalize();
   // Twelve players have a dedicated catch. Retarget the same two-phase
   // takeoff and catch for the others, retaining their reach, lift and stride.
   // The generic rebound clip has no ball curves to synchronize against.
-  const n = sig(to, 'dO') || (db.by.dO7 ? 'dO7' : null), ux = -dir.x, uz = -dir.z, k = to.scale;
+  const n = (!running && sig(to, 'dO')) || (db.by.dO7 ? 'dO7' : null), ux = -dir.x, uz = -dir.z, k = to.scale;
   if (!n) return { dir, T: V3(rim.x + dir.x * 0.62, 0, dir.z * 0.62), at: V3(rim.x + dir.x * 0.5, RIM_H + 0.32, dir.z * 0.5) };
   const c = db.by[n], U = glParam(n), mir = !!to.lefty && !U.two, sg = mir ? -1 : 1, t0 = Math.round(c.s + c.i.top), t1 = Math.round(c.s + c.i.rel), D = db.rootDelta(t0, t1, false, {}), a = db.palmAt(t0, false, 0, new Float32Array(3)), b = db.palmAt(t0, false, 1, new Float32Array(3)), al = (a[2] + b[2]) / 2 * k, hs = oopHs(to, n, c.j.rt), an = to.A.an, tr = clamp((an.airSec(c.i, c.i.rel, hs, c.j.rt) - an.airSec(c.i, c.i.top, hs, c.j.rt)) * 2.3, hyp(D.x, D.z) * k, 0.8);   // 接到球之後還會往籃框飄多遠：接球點往外移，扣的那一刻人剛好在籃框前面
   const T = V3(rim.x + ux * U.along * k - uz * sg * U.right * k, 0, uz * U.along * k + ux * sg * U.right * k), R = T.clone(); T.x -= ux * tr; T.z -= uz * tr; return { dir, n, U, mir, two: !!U.two, hand: !!U.left !== mir ? 0 : 1, T, R, yaw: Math.atan2(ux, uz) + U.yaw * D2R * sg, at: V3(T.x + ux * al, RIM_H + 0.09, T.z + uz * al) };
@@ -291,13 +557,32 @@ function oopPlan(to) {
 // 不能靠把人硬拉過去（以前站在四公尺外也會滑到籃下、在空中飛五公尺）。來不及的就不能傳高球（LOBMAX）
 const LOBMAX = 1.46;
 function lobPlan(to) {
-  if (to.lpT === S.gameT && to.lpP) return to.lpP; const o = oopPlan(to), T0 = { o, x: o.T.x, z: o.T.z, f: 0, need: eta(to, o.T.x, o.T.z, 0.5) + 0.5 }; to.lpT = S.gameT; if (!o.n) return to.lpP = T0;
+  // A practice reset and a new possession can have the same clock
+  // value. A takeoff mark on the old end is not a reachable lob.
+  const s=S.attack[to.team];
+  if(to.lpT===S.gameT && to.lpP && to.lpSide===s &&
+     to.lpX===to.pos.x && to.lpZ===to.pos.z)return to.lpP;
+  to.lpSide=s;to.lpX=to.pos.x;to.lpZ=to.pos.z;
+  to.lpT=S.gameT;
+  const o=oopPlan(to);
+  if(!o.n)return to.lpP={o,x:o.T.x,z:o.T.z,f:0,need:eta(to,o.T.x,o.T.z,.5)+.5};
+  let best=lobEntry(to,o);
+  // A big already on the block can jump off a standstill. On a cut
+  // from the wing allow the running plant if it actually saves time.
+  if(o.n!=='dO7' && db.by.dO7 && hyp(to.pos.x-o.T.x,to.pos.z-o.T.z)>1.15 &&
+     hyp(best.x-o.T.x,best.z-o.T.z)<1.12){
+    const stride=lobEntry(to,oopPlan(to,true));
+    if(stride.need+.05<best.need)best=stride;
+  }
+  return to.lpP=best;
+}
+function lobEntry(to,o){
   const c = db.by[o.n], j = c.j, k = to.A.k, air = to.A.an.airSec(c.i, c.i.top, oopHs(to, o.n, j.rt), j.rt); let best = null;
   for (let u = 0; u <= 2; u++) {
     const f = Math.round(lerp(j.fr[0], j.fr[1], u / 2)), D = db.rootDelta(Math.round(c.s + f), Math.round(c.s + c.i.top), o.mir, {}), y = o.yaw - (D.yaw || 0), cs = Math.cos(y), sn = Math.sin(y), x = o.T.x - (cs * D.x + sn * D.z) * k, z = o.T.z - (-sn * D.x + cs * D.z) * k, need = eta(to, x, z, 0.4) + (c.i.off - f) / 30 / j.rt + air + 0.03;
     if (!best || need < best.need) best = { o, x, z, f, need };
   }
-  return to.lpP = best;
+  return best;
 }
 const lobCan = to => lobPlan(to).need < LOBMAX + 0.25;   // 起手到放手大約還有四分之一秒可以先跑
 function lobPass(p, to) {
@@ -318,6 +603,7 @@ function lobPick(to, at, T) {
   }
   return best;
 }
+import {tipLob} from './receive.js';
 function lobDefend(ps, left) {
   const C = ps.cov; if (!C) return false; const q = C.q, dx = ps.tgt.x - q.pos.x, dz = ps.tgt.z - q.pos.z, d = hyp(dx, dz);
   if (!C.j) {
@@ -326,9 +612,22 @@ function lobDefend(ps, left) {
     act(q, 'block', clip, { from, mir: left_, key: 'apex', gain: 1.5, hs: q.A.an.hopFor(clip, 'apex', clamp(ps.tgt.y - q.reach + 0.03, 0.3, (0.56 + 0.12 * q.blk) * q.jmp), 1.14), rate: 1.14, tgt: { x: q.pos.x + dx / (d || 1) * go, z: q.pos.z + dz / (d || 1) * go, yaw }, on: k => { if (k === 'land') { q.landT = 0.2; q.lobTip = false; } }, end: () => { q.lobTip = false; } });
     q.act.maxWarp = 1.3; q.act.leap = 0.35; q.act.to = Math.min(q.act.to, q.act.ev.land + 9); q.reachBall = left_ ? 0 : 1; q.lobTip = true; return false;
   }
-  if (q.action !== 'block' || !airborne(q) || palmGap(q) > 0.05) return false;
-  const st = S.stats, h = ps.from; st[q.team].stl++; q.st.stl++; st[h.team].tov++; h.st.tov++; pbpSteal(q, true); sfx.oh(); sfx.poke(ball.pos, camera);
-  cancelLobGrip(ps.to); ball.state = 'loose'; ball.lastTeam = q.team; const l = hyp(ball.vel.x, ball.vel.z) || 1; ball.vel.set(-dx / (d || 1) * -1.2 + ball.vel.x / l * 0.8 + rand(-1.2, 1.2), 0.6, -dz / (d || 1) * -1.2 + ball.vel.z / l * 0.8 + rand(-1.2, 1.2)); ps.to.noGrabT = 0.35; q.noGrabT = 0.25; return true;
+  if (q.action !== 'block' || !airborne(q)) return false;
+  if (palmGap(q) > .38) { C.track = false; return false; }
+  if (!tipLob(C, q.A, ball.pos)) return false;
+  // A tip changes last touch. Credit a steal and announce it only
+  // when this team controls the loose ball, including a teammate's save.
+  ball.poke={handler:ps.from,defender:q,pass:true};
+  ps.deflected=true;
+  sfx.oh(); sfx.poke(ball.pos, camera);
+  cancelLobGrip(ps.to);
+  ps.to.oop=null;
+  ball.state='loose'; ball.lastTeam=q.team;
+  const l=hyp(ball.vel.x,ball.vel.z)||1;
+  ball.vel.set(dx/(d||1)*1.2+ball.vel.x/l*.8+rand(-1.2,1.2),.6,
+    dz/(d||1)*1.2+ball.vel.z/l*.8+rand(-1.2,1.2));
+  ps.to.noGrabT=.35; q.noGrabT=.25;
+  return true;
 }
 // 助跑起跳：算好時間，讓「接到球那一格」剛好是球飛到的時候
 function oopJump(p) {
@@ -354,7 +653,11 @@ function startLobGrip(t) {
   // 不沿用上一球的避身位移或抓框進度。
   t.A.fixU = 0;
   t.A.bo.fill(0);
-  t.dunk = { guiding: true, padContact: true, lobAge: 0, spread: t.oop.spread, style: two ? 'two' : 'one',
+  // Keep the displayed reach. The authored catch pose at the jump
+  // apex can already be on the other side of the oncoming ball.
+  const palms=new Float32Array(6);
+  t.A.palm(0,palms);t.A.palm(1,palms,3);
+  t.dunk = { guiding: true, padContact: true, lobAge: 0, palms, spread: t.oop.spread, style: two ? 'two' : 'one',
     hand, two, t: 0, slam: false, dir: dir.clone(), rim };
   dunkFix(t, rim);
 }

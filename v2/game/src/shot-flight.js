@@ -1,8 +1,8 @@
 // Plan only the release. From then on, the same rim and glass response
 // applies to makes, misses, live tips and blocks. Distances are in metres.
-import {G,RIM_R,RIM_H,BALL_R,BASKET_X,BOARD_X,BOARD_BOTTOM,BOARD_H,BOARD_W,HX} from './const.js';
+import {G,RIM_R,RIM_MID,RIM_TUBE,RIM_H,BALL_R,BASKET_X,BOARD_X,BOARD_BOTTOM,BOARD_H,BOARD_W,HX} from './const.js';
 export const SHOT_STEP=1/480;
-const tube=BALL_R+.009,plane=BOARD_X-BALL_R;
+const tube=BALL_R+RIM_TUBE,plane=BOARD_X-BALL_R;
 const rimRestitution=.55,rimDrag=.9;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
@@ -14,6 +14,22 @@ export function timing(q){
   const time=clamp(q.up??q.t,0,q.R),err=time-q.T,offset=err/q.win;
   const grade=Math.abs(offset)<=1+1e-10?'perfect':Math.abs(offset)<=2.3?'good':'bad';
   return {time,err,offset,grade,fill:time/q.R};
+}
+
+// A diagonal scoop can clear the iron but still rise straight into
+// the bottom of the backboard. Preserve the radial clearance, steering
+// the lifting arm towards the exposed side before the fingertips let go.
+// Keep that side for the rest of the lift even if the torso turns.
+export function curveScoop(q,bx,w,side,hint){
+  const end=Math.sign(bx),lip=plane-BASKET_X-.035;
+  const depth=end*(q[0]-bx);
+  if(depth>lip && Math.abs(q[2])<BOARD_W*.5+BALL_R){
+    if(!side)side=Math.sign(q[2] || hint || 1);
+    const wide=Math.sqrt(depth*depth+q[2]*q[2]-lip*lip);
+    q[0]-=w*end*(depth-lip);
+    q[2]+=w*(side*wide-q[2]);
+  }
+  return side;
 }
 
 export function newFlight(){
@@ -39,11 +55,13 @@ function bounce(p,v,x,y,z,r,restitution,drag,s){
 export function hoopImpact(p,v,s,f,skipRim=false){
   f.rimSpeed=f.boardSpeed=0;
   const cx=s*BASKET_X,x=p.x-cx,z=p.z;
-  if(!skipRim && Math.abs(p.y-RIM_H)<tube && x*x+z*z<(RIM_R+tube)**2){
+  if(!skipRim && Math.abs(p.y-RIM_H)<tube && x*x+z*z<(RIM_MID+tube)**2){
     const d=Math.sqrt(x*x+z*z);
     if(d>1e-5){
-      const hit=bounce(p,v,cx+x/d*RIM_R,RIM_H,z/d*RIM_R,tube,rimRestitution,rimDrag,s);
+      const rising=!f.rims && v.y>0;
+      const hit=bounce(p,v,cx+x/d*RIM_MID,RIM_H,z/d*RIM_MID,tube,rimRestitution,rimDrag,s);
       if(hit){
+        if(rising)f.upRim=true;
         f.rimSpeed=hit;
         if(!f.rims){f.firstX=x/d;f.firstZ=z/d}
         // Sustained rolling contact is a single sound, not a new bounce
@@ -109,7 +127,7 @@ function reboundLaunch(from,d,ux,uz,height,lip,side,high,make){
   let nx=high ? -.38 : lip>0 ? -.88 : .46;
   if(high){c=1;s=0}
   for(let i=0;i<=4;i++){
-    const ny=Math.sqrt(1-nx*nx),y=ny*tube,x=lip*RIM_R+nx*tube;
+    const ny=Math.sqrt(1-nx*nx),y=ny*tube,x=lip*RIM_MID+nx*tube;
     // Snap the contact time to the live solver grid and solve for the
     // release speed. A micron inside the tube avoids a tangent roundoff.
     const t=SHOT_STEP*Math.round((vy+Math.sqrt(2*G*(height-RIM_H-y)))/(G*SHOT_STEP));
@@ -127,7 +145,7 @@ function reboundLaunch(from,d,ux,uz,height,lip,side,high,make){
       // with the far inside lip, then steer the height there. A few
       // centimetres decide whether the second tap goes in or kicks out.
       const vx=rimDrag*(radial+impulse*nx),vz=rimDrag*d*s/t;
-      const speed2=vx*vx+vz*vz,inner=RIM_R-tube+.005;
+      const speed2=vx*vx+vz*vz,inner=RIM_MID-tube+.005;
       const disc=speed2*inner*inner-x*x*vz*vz;
       if(disc<=0)return null;
       const dt=(-x*vx+Math.sqrt(disc))/speed2;
@@ -157,6 +175,17 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
   const ux=dx/d,uz=dz/d,front=dx*s;
   const ft=kind==='ft',jump=kind==='jump',hook=kind==='hook',lay=kind==='layup';
   const arc=ft ? 1.2 : jump ? .95+.115*d : hook ? .75 : lay ? (soft ? .6 : .46) : clamp(.85+.42*d,1.4,2.7);
+  // On a low reverse finish the hand can clear the wire but leave
+  // too little room to shoot directly towards the centre. Let u be
+  // the fraction of the flight available to rise to rim height before
+  // reaching the near lip. For a parabola the required apex above it
+  // is drop*(1-u)^2/(4u). Include 6 cm of depth and clearance for the
+  // sloping approach. The actual rim and glass still decide every shot.
+  let lift=0;
+  if(lay && d<.8 && from.y<RIM_H){
+    const u=Math.max(.01,(d-RIM_MID-tube-.004)/(d+.06));
+    lift=Math.min(1.25,(RIM_H-from.y)*(1-u)**2/(4*u));
+  }
   const r=random(),side=random()*2-1;
   const error=reading?.offset??(random()-.5)*3.5,off=Math.abs(error);
   const bankable=!ft && front>.32 && d<5.45 && Math.abs(uz)>.29 && Math.abs(uz)<.91;
@@ -180,7 +209,7 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
     const v=reboundLaunch(from,d,ux,uz,height,lip,spread,high,make);
     if(v){
       const f=traceShot(from,v,s);
-      if(f.made===make && !f.boards && (make ? f.time<2.8 : f.rims>1 && f.exit<2.8) &&
+      if(!f.upRim && f.made===make && !f.boards && (make ? f.time<2.8 : f.rims>1 && f.exit<2.8) &&
         (f.firstX*ux+f.firstZ*uz)*lip>0)return v;
     }
     return null;
@@ -194,11 +223,11 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
   let best=null,penalty=Infinity;
   for(let i=0;i<16;i++){
     const glass=make && bank && i<6;
-    const height=Math.max(RIM_H,from.y)+arc*(1+((i%5)-2)*.035+side*.04);
+    const height=Math.max(RIM_H,from.y)+Math.max(lift,arc*(1+((i%5)-2)*.035+side*.04));
     const vy=Math.sqrt(2*G*(height-from.y));
     const T=vy/G+Math.sqrt(2*(height-RIM_H)/G);
     const slope=d/T/Math.sqrt(2*G*(height-RIM_H));
-    const lip=tube*Math.sqrt(1+slope*slope)-RIM_R;
+    const lip=tube*Math.sqrt(1+slope*slope)-RIM_MID;
     const u=(i*.61803398875+Math.abs(side))%1;
     let along,across;
     if(glass){
@@ -218,7 +247,7 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
       // excess depth past either lip so a precise release grazes it.
       // If the preflight misses, narrow the spread before launch only.
       const aim=depth*Math.max(0,1-i*.14), inside=clamp(aim,-1,1);
-      const clearance=aim<0 ? Math.max(.005,-lip) : RIM_R-tube;
+      const clearance=aim<0 ? Math.max(.005,-lip) : RIM_MID-tube;
       along=inside*clearance+(aim-inside)*.065;
       across=side*.035;
     }else if(desired==='clean' || i>=13){
@@ -243,7 +272,9 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
     const f=traceShot(from,velocity,s);
     // Do not select a wedged ball or let a contest advance before the
     // shot has resolved. A miss must actually fall away in the trace.
-    if(f.made!==make || !(make ? f.time<2.9 : f.exit<2.9))continue;
+    // A rimmed make/miss must come off the top or side. A deliberate
+    // launch into the underside is not a viable layup.
+    if(f.upRim || f.made!==make || !(make ? f.time<2.9 : f.exit<2.9))continue;
     const contact=f.firstX*ux+f.firstZ*uz;
     if(reading && f.rims && contact*error<0)continue;
     // A straight, well timed shot should not need a kick off the glass

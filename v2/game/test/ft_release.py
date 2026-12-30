@@ -9,6 +9,9 @@ from hand_surface import HAND_SURFACE
 SHOT = r"""([id,hz,left,live])=>{
  const g=__g,t=+(id>=100),team=g.roster[t],k=team.findIndex(p=>p.num===id%100);
  const old=g.roster[0][2],p=team[k],sid=p.sid,hand=p.lefty,b=g.ball;
+ // Keep the actual shooting style when borrowing a practice slot.
+ // New teams can share a release without sharing a jersey number.
+ const signature=g.db.by['h'+p.uid] ? p.uid : sid;
  const dt=1/hz,a=p.A.an,{P,D,c}=a.b;
  """ + HAND_SURFACE + r"""
 
@@ -30,7 +33,7 @@ SHOT = r"""([id,hz,left,live])=>{
      if(i===1100)throw Error('No free throw');
      g.tick(9);
    }else{
-     g.roster[0][2]=p;team[k]=old;p.team=0;p.sid=id;p.lefty=left;
+     g.roster[0][2]=p;team[k]=old;p.team=0;p.lefty=left;
      g.startPractice(false);
      g.setPos(p,8.3,0,Math.PI/2);
      g.tick(24);
@@ -42,7 +45,8 @@ SHOT = r"""([id,hz,left,live])=>{
    let grip=0,finish=0,gap=0,free=0,pen=0,main=0,step=0,twist=0;
    // Compare final displayed poses, including the last contact solve.
    let liftSpeed=0,guideSpeed=0,digit=0,wristRate=0,guideOpen=0,point=1;
-   const previous=new Float32Array(26);
+   const previous=new Float32Array(26),lastBall=new g.THREE.Vector3();
+   let ballSpeed=0,guideGap=0;
    const before=[],offHand=[],after=[],last=new g.THREE.Quaternion();
    const q=new g.THREE.Quaternion(),fore=q.clone(),axis=new g.THREE.Vector3();
    for(let i=0;i<hz*1.5;i++){
@@ -67,14 +71,19 @@ SHOT = r"""([id,hz,left,live])=>{
          // A one-frame switch from the side of the ball to underneath
          // it can keep the pads touching while the wrist jumps across.
          if(grip>0){
+           ballSpeed=Math.max(ballSpeed,lastBall.distanceTo(b.pos)/dt);
            p.A.palm(left?0:1,after);
            liftSpeed=Math.max(liftSpeed,Math.hypot(...before.map((v,j)=>after[j]-v))/dt);
            p.A.palm(left?1:0,after);
            guideSpeed=Math.max(guideSpeed,Math.hypot(...offHand.map((v,j)=>after[j]-v))/dt);
          }
+         lastBall.copy(b.pos);
          grip++;
          const one=fingerDistance(left?0:1),two=fingerDistance(left?1:0);
          const d=Math.min(one.far,two.far);
+         // Test both hands through the dip. After the guide peels
+         // away, the shooting hand alone must support the ball.
+         if(A.ev.rel-a.f>4)guideGap=Math.max(guideGap,two.far);
          main=Math.max(main,one.far);
          free=Math.max(free,d);
          pen=Math.max(pen,-one.near,-two.near);
@@ -114,7 +123,7 @@ SHOT = r"""([id,hz,left,live])=>{
      }
      if(elapsed>=.38){drop=atRelease-(P[guide*3+1]-P[16]);break;}
    }
-   return {id,hz,left,main,liftSpeed,guideSpeed,digit,wristRate,guideOpen,point,live,clip:A.name,peak,drive,drop,finish,deadline,release,airtime,grip,gap,free,pen,step,twist};
+   return {id,signature,hz,guideGap,ballSpeed,left,main,liftSpeed,guideSpeed,digit,wristRate,guideOpen,point,live,clip:A.name,peak,drive,drop,finish,deadline,release,airtime,grip,gap,free,pen,step,twist};
  }finally{
    g.roster[0][2]=old;team[k]=p;p.team=t;p.sid=sid;p.lefty=hand;
  }
@@ -123,30 +132,34 @@ SHOT = r"""([id,hz,left,live])=>{
 
 async def main():
     os.environ['INIT']=SEED
-    async with G(port=8958,q='manual&fast&pr=.5&botinput&norender&seed=7',size=(844,390)) as game:
+    async with G(port=int(os.getenv("PORT",8958)),q='manual&fast&pr=.5&botinput&norender&seed=7',size=(844,390)) as game:
         await game.pg.wait_for_function('()=>__g.roster.flat().every(p=>p.A)',timeout=110000)
         ids=await game.ev('()=>{resetRandom(7);__g.newGame();return __g.roster.flat().map(p=>p.num+100*p.team)}')
         assert len(set(ids))==20
-        left=await game.ev('()=>!!__g.teams[0].find(p=>p.num===11).lefty')
-        series=await game.ev(SHOT,[11,60,left,True])
+        starter,left=await game.ev('''()=>{
+          const team=__g.teams[0],p=team.find(p=>p.num===11) || team[2];
+          return [p.num,!!p.lefty];
+        }''')
+        series=await game.ev(SHOT,[starter,60,left,True])
         print('match',series)
         rows=[series]
         for sid in ids:
-            for hz in (30,60,120):
+            for hz in map(int,os.getenv('FT_HZ','30,60,120,144,240').split(',')):
                 for mirrored in (False,True):
                     rows.append(await game.ev(SHOT,[sid,hz,mirrored,False]))
         print(len(rows),'throws')
-        for key in ['peak','drive','drop','finish','airtime','gap','free','pen','main','step','twist','liftSpeed','guideSpeed','digit','wristRate','point','guideOpen']:
+        for key in ['peak','drive','drop','ballSpeed','guideGap','finish','airtime','gap','free','pen','main','step','twist','liftSpeed','guideSpeed','digit','wristRate','point','guideOpen']:
             print(key,round(min(r[key] for r in rows),4),round(max(r[key] for r in rows),4))
         for key in ['main','step','twist']:
             print(key,max(rows,key=lambda r:r[key]))
         for r in rows:
-            assert r['clip']=='h'+str(r['id']) and r['grip']>0,r
+            assert r['clip']=='h'+str(r['signature']) and r['grip']>0,r
             assert abs(r['release']-r['deadline'])<1.01/r['hz'],r
             assert r['airtime']==0 and r['drive']>.025,r
             assert r['peak']<.03 and r['drop']>.10 and .59<r['finish']<.90,r
             assert r['gap']<.18 and r['main']<.005 and r['free']<.004,r
             assert r['pen']<.004,r
+            assert r['guideGap']<.04 and r['ballSpeed']<10,r
             # A wrist snap or position reset at the ball handoff would
             # otherwise pass both the hold and the follow-through checks.
             assert max(r['liftSpeed'],r['guideSpeed'])<12.5,r

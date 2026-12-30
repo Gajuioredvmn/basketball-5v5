@@ -2,7 +2,7 @@
 import { join } from './join.js';
 import * as THREE from 'three';
 import { Net } from './net.js'; import { Shade } from './shade.js';
-import { HX, HZ, RIM_H, RIM_R, BASKET_X, BOARD_X, BOARD_BOTTOM, BOARD_W, BOARD_H, THREE_R, THREE_SIDE, KEY_HALF, FT_X, CIRCLE_R, RA_R, BALL_R } from './const.js';
+import { HX, HZ, RIM_H, RIM_R, RIM_MID, RIM_TUBE, BASKET_X, BOARD_X, BOARD_BOTTOM, BOARD_W, BOARD_H, THREE_R, THREE_SIDE, KEY_HALF, FT_X, CIRCLE_R, RA_R, BALL_R } from './const.js';
 import CROWD from './crowd.json';
 import {CrowdResponse, standingPose} from './crowd-response.js';
 export const STAGE_FILES = ['st_maple.webp', 'st_crowd.webp'];
@@ -113,7 +113,11 @@ function buildStands(scene, U, tex, Q) {
   seats.sort((a, b) => a[2] - b[2]); U.farSeats = seats.findIndex(q => q[2] > 10.5); const sg = new THREE.PlaneGeometry(.47, .52).translate(0, .62, -.16), sm = new THREE.MeshBasicMaterial({ color: 0xffffff }), SI = new THREE.InstancedMesh(sg, sm, seats.length), o = new THREE.Object3D(), c = new THREE.Color(); U.seats = { mesh: SI, list: seats }; seats.forEach((s, i) => { o.position.set(s[0], s[1], s[2]); o.rotation.set(0, Math.atan2(s[3], s[4]), 0); o.updateMatrix(); SI.setMatrixAt(i, o.matrix); SI.setColorAt(i, c.setScalar(.1)); }); SI.frustumCulled = false; scene.add(SI);
   ppl.sort((a, b) => a[2] - b[2]); U.farPpl = ppl.findIndex(q => q[2] > 10.5); const t = new THREE.Texture(tex); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.flipY = false; t.needsUpdate = true; const n = ppl.length, qg = new THREE.InstancedBufferGeometry(); qg.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); qg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2)); qg.setIndex([0, 1, 2, 0, 2, 3]);
   const A = new Float32Array(n * 4), B = new Float32Array(n * 4), Cc = new Float32Array(n * 4), cell = k => [k[0] / 2048, k[1] / 1024, k[2] / 2048, k[3] / 1024], CA = [], CB = []; CROWD.sit.forEach(k => CA.push(cell(k))); CROWD.up.forEach(k => CB.push(cell(k))); const UA = new Float32Array(n * 4), UB = new Float32Array(n * 4); let ia = 0;
-  ppl.forEach((p, i) => { const r = p[5]; A.set([p[0], p[1], p[2], Math.atan2(p[3], p[4])], i * 4); const sc = 1.0 + rnd() * .12, flip = rnd() < .5 ? -1 : 1, lt = (r < 1 ? .92 : r < 4 ? .78 : .66 - r * .016) * (.82 + rnd() * .3); ia = (ia + 2 + Math.floor(rnd() * (CA.length - 5))) % CA.length;
+  // The light bank is aimed at the hardwood. Let it reach the lower
+  // seats but fall away in the upper tiers. Work once per seat, without
+  // reducing crowd resolution or changing the team's own uniform.
+  const spill = row => .98 - .56*THREE.MathUtils.smoothstep(row,2,18);
+  ppl.forEach((p, i) => { const r = p[5]; A.set([p[0], p[1], p[2], Math.atan2(p[3], p[4])], i * 4); const sc = 1.0 + rnd() * .12, flip = rnd() < .5 ? -1 : 1, lt = spill(r) * (r < 1 ? .92 : r < 4 ? .78 : .66 - r * .016) * (.82 + rnd() * .3); ia = (ia + 2 + Math.floor(rnd() * (CA.length - 5))) % CA.length;
     // Keep the original stand generator's sequence for subsequent seats.
     const variant=rnd();
     // More fans of each team sit behind its bench. Keep neutral spectators
@@ -206,7 +210,7 @@ function buildHoop(s, U) {
   rb(BOARD_H, .028, by, -BOARD_W / 2 + .007);
   rb(.028, BOARD_W, BOARD_BOTTOM + .018, 0);
   // 籃框
-  const rim = new THREE.Group(); rim.position.set(s * (BOARD_X - .02), RIM_H, 0); g.add(rim); const rg = new THREE.Mesh(new THREE.TorusGeometry(RIM_R + .009, .0095, 10, 48).rotateX(Math.PI / 2), orange); rg.position.x = -s * (BOARD_X - .02 - BASKET_X); rg.castShadow = true; rg.layers.enable(1); rim.add(rg); box(.15, .02, .17, orange, -s * .075, -.012, 0, rim); box(.02, .17, .22, orange, s * .008, -.07, 0, rim); const br = box(.17, .015, .015, orange, -s * .06, -.06, 0, rim); br.rotation.z = -s * .5; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, h = new THREE.Mesh(new THREE.TorusGeometry(.011, .0025, 5, 8), orange); h.position.set(rg.position.x + Math.cos(a) * RIM_R, -.013, Math.sin(a) * RIM_R); h.rotation.y = -a; rim.add(h); } rim.traverse(o => { o.layers.enable(5); if (o.material && !o.material.userData.ink) inkTag(o.material, U.ink); });
+  const rim = new THREE.Group(); rim.position.set(s * (BOARD_X - .02), RIM_H, 0); g.add(rim); const rg = new THREE.Mesh(new THREE.TorusGeometry(RIM_MID, RIM_TUBE, 10, 48).rotateX(Math.PI / 2), orange); rg.position.x = -s * (BOARD_X - .02 - BASKET_X); rg.castShadow = true; rg.layers.enable(1); rim.add(rg); box(.15, .02, .17, orange, -s * .075, -.012, 0, rim); box(.02, .17, .22, orange, s * .008, -.07, 0, rim); const br = box(.17, .015, .015, orange, -s * .06, -.06, 0, rim); br.rotation.z = -s * .5; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, h = new THREE.Mesh(new THREE.TorusGeometry(.011, .0025, 5, 8), orange); h.position.set(rg.position.x + Math.cos(a) * RIM_R, -.013, Math.sin(a) * RIM_R); h.rotation.y = -a; rim.add(h); } rim.traverse(o => { o.layers.enable(5); if (o.material && !o.material.userData.ink) inkTag(o.material, U.ink); });
   // 籃網
   const net = new Net(s, g); inkTag(net.cord.material, U.ink);
   // 24 秒計時器
@@ -292,7 +296,10 @@ export function buildStage({ scene, renderer, tex, quality }) {
   const chants=['MAKE SOME NOISE','加油！加油！'],regular=['FORMOSA HOOPS','DEFENSE!','全場 5v5','LET’S GO!'];
   let ribT = 0, tc = ['#c62828', '#1d3f91'], cheerTo = 0;
   const S = { ink: U.ink, shade, env, hoops, bodies: [], lights: { hemi, key, back, side }, jumbo,
-    setTeams(a, b) { const c = new THREE.Color(a.color), dk = c.clone().lerp(new THREE.Color(0x05060a), .35); FU.uKey.value.copy(c).multiplyScalar(.62); FU.uApron.value.copy(new THREE.Color(a.dark)).lerp(c, .35).multiplyScalar(.75); U.pad.color.copy(dk); tc = [a.ui, b.ui]; U.chairs[0].material.color.set(a.dark).lerp(new THREE.Color(a.color), .4); U.chairs[1].material.color.set(b.dark).lerp(new THREE.Color(b.color), .4); const { mesh, list } = U.seats, k = new THREE.Color(); list.forEach((s, i) => mesh.setColorAt(i, k.copy(dk).multiplyScalar(Math.max(.07, .30 - s[5] * .012)))); mesh.instanceColor.needsUpdate = true; ribT = 0; },
+    setTeams(a, b) { const c = new THREE.Color(a.color), dk = c.clone().lerp(new THREE.Color(0x05060a), .35); FU.uKey.value.copy(c).multiplyScalar(.62); FU.uApron.value.copy(new THREE.Color(a.dark)).lerp(c, .35).multiplyScalar(.75); U.pad.color.copy(dk); tc = [a.ui, b.ui]; U.chairs[0].material.color.set(a.dark).lerp(new THREE.Color(a.color), .4); U.chairs[1].material.color.set(b.dark).lerp(new THREE.Color(b.color), .4); const { mesh, list } = U.seats, k = new THREE.Color();
+      const seat=dk.clone().lerp(new THREE.Color(.04,.048,.064),.42);
+      list.forEach((s,i)=>mesh.setColorAt(i,k.copy(seat).multiplyScalar(Math.max(.048,.265-s[5]*.013))));
+      mesh.instanceColor.needsUpdate = true; ribT = 0; },
     setClock(shot,clock,lamp){
       const display=shot+'|'+clock+'|'+lamp;
       for(const h of hoops)drawScore(h,display);
@@ -307,11 +314,14 @@ export function buildStage({ scene, renderer, tex, quality }) {
     update(dt, I) {
       // Bias the existing crowd mipmaps without an extra render pass.
       const fade = I.crowdFade || 0;
-      U.uBlur.value = S.lineup ? .84 : 1.12 * fade;
+      // A low sideline lens sees the players against the moving crowd,
+      // rather than against the floor. Shift the focus only in the stands.
+      const low=I.tracking ? 1-THREE.MathUtils.smoothstep(S.cam.position.y,3,6.7) : 0;
+      U.uBlur.value = S.lineup ? .84 : .46*low + (1.12-.46*low)*fade;
       // Keep the stands below court luminance. A small cool shift
       // separates the warm floor and uniforms without blurring either.
-      const stands = S.lineup ? .58 : .74;
-      U.crowdTint.setRGB(stands*(1-.32*fade),stands*(1-.27*fade),stands*(1.025-.21*fade));
+      const stands = S.lineup ? .58 : .74-.1*low;
+      U.crowdTint.setRGB(stands*(1-.32*fade-.045*low),stands*(1-.27*fade),stands*(1.025-.21*fade+.032*low));
       U.response.step(I.match,I.ball,dt);
       if(!I.match?.paused){
         U.uT.value+=dt;

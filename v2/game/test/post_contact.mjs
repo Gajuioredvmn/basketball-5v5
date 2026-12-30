@@ -92,6 +92,7 @@ console.log(duels,'post duels passed, all players and both hands, 30–240 Hz');
   const h=player(3),g=player(13);
   h.pos.x=9;h.post={};h.drib=true;h.A.hand=1;
   g.pos.x=10.4;g.facing=-1.6;g.sta=g.spd=1;
+  const recovery=g.A.an.goal={edgeX:1,edgeZ:-1};
   g.A.an.pvOn=true;g.A.setMode=function(mode){this.mode=mode};
   const sim={ball:{holder:h,state:'held',pos:h.pos},S:{phase:'live',defense:['man','man'],poss:0},
     hyp:Math.hypot,RUN:4.5,basketX:()=>12.7,lineD:()=>0,paintD:()=>0,inp:{mag:0},dirTo:()=>-1.57,guardOf:()=>g,
@@ -101,6 +102,8 @@ console.log(duels,'post duels passed, all players and both hands, 30–240 Hz');
   const move=runInNewContext(js.slice(js.indexOf('function finishScorer('),js.indexOf('function openHips('))+'\nmove',sim);
   const short=user=>{move(g,1/60,{x:10.5,z:0,spd:.7},null,user);return g.A.an.goal.short};
   assert(short(false));
+  assert.equal(recovery.edgeX,0);
+  assert.equal(recovery.edgeZ,0);
   assert(!g.A.an.pvOn && g.A.mode==='low' && g.guard);
   assert(!short(true));
   sim.S.defense[1]='zone';assert(!short(false));

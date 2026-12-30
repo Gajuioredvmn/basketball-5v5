@@ -62,9 +62,11 @@ JS='''([N,seed,mode0,opt])=>{const g=__g,S=g.S,b=g.ball,I=g.inp;let r=seed;Math.
    if(S.score[T0]>s0||S.phase!=='live'){if(!sr){if(S.teamFouls[1-T0]>tf0){rec.rf=1;rec.ev=1}else rec.to=1}break}if(b.holder&&b.holder.team===1-T0){rec.to=sr?0:1;if(sr)rec.rb=0;break}if(sr&&b.holder&&b.holder.team===T0&&b.state==='held'&&t-srT>.8&&!b.shot){rec.rb=1;break}if(sr&&t-srT>4.5)break}
   if(sr&&/bl/i.test(sr.res||'')){rec.ev=0;rec.bl=1}I.b1=false;I.sprintHeld=false;I.x=I.z=I.mag=0;out.push(rec)}
  return out}'''.replace('__OFF__',json.dumps(OFF))
-def perfect(x):   # 跟 07_shot_ball.js 的 perfectProb 一樣：這一球如果放手完美，期望得幾分
-    d,b=x['d'],x.get('b') or .4; u=max(0,min(1,(x['ce']-.7)/1.8)); top=1 if d<=8.6 else .97*max(.05,min(.9,1-(d-8.6)*.16))
-    return (b+max(0,top-b)*(.2+.8*u*u*(3-2*u)))*(3 if d>7.2 else 2)
+def perfect(x):   # 出手時機在亮區內，實際封阻另外計算。
+    if x.get('bl'):return 0
+    d=x['d']
+    chance=1 if d<=8.6 else max(x.get('b') or 0,.97*max(.05,min(1,1-(d-8.6)*.16)))
+    return chance*(3 if d>7.2 else 2)
 def line(L):
     e=[x['ev'] for x in L]; sh=[x for x in L if x['d'] is not None]; N=len(L); pc=lambda k:100*sum(x.get(k,0) for x in L)/N
     s=f"{N:4d} 期望 {st.mean(e):.2f} ±{st.pstdev(e)/N**.5:.2f}｜失誤 {pc('to'):.0f}% 罰球 {pc('ft'):.0f}% 普通犯規 {pc('rf'):.0f}% 蓋 {pc('bl'):.0f}%｜籃下 {100*sum(x['d']<2.8 for x in sh)/max(1,len(sh)):.0f}% 防距 {st.mean(min(4,x['cd']) for x in sh) if sh else 0:.2f} 空檔>2 {100*sum(x['cd']>2 for x in sh)/max(1,len(sh)):.0f}% 第 {st.mean(x['sec'] for x in sh) if sh else 0:.1f} 秒"

@@ -2,6 +2,8 @@
 // ================= 鏡頭 =================
 // 電視轉播視角：場邊高處、長焦鏡頭，跟著球平移並小角度轉動
 // Sample the viewport once, before any HUD mutations in the frame.
+import {FollowCamera} from './follow-camera.js';
+const followView=new FollowCamera();
 let viewWidth=innerWidth,viewHeight=innerHeight;
 const CAM = { x: 0, z: 0, w: 18, fx: 0, fz: 0, yaw: 0, cut: true, lead: 0, poss: -1, run: 0 }, _cp = V3(), _cl = V3();
 function setFov(w, dist, minH) { const asp = viewWidth / Math.max(1, viewHeight), h = Math.max(w / asp, minH), v = clamp(2 * Math.atan(h / 2 / dist) / D2R, 8, 62); if (Math.abs(camera.fov - v) > 0.005 || Math.abs(camera.aspect - asp) > 1e-3) { camera.fov = v; camera.aspect = asp; camera.updateProjectionMatrix(); } }
@@ -36,14 +38,53 @@ function rimPoints() {
   el.style.transform = `translate(${anchor}px,${y}px) translate(-50%,-50%)`;
   el.style.opacity = smooth(.05,.14,age) * (1 - smooth(.53,.74,age));
 }
+// Share a fixed two-person shot with the delayed viewer. Send the
+// framing in court metres. Each phone still chooses its own FOV.
+function deliveryHeight(z){
+  const row=Math.max(1.4,KEY_HALF-.09-z);
+  return clamp(BALL_R+7.25*(2.39-BALL_R)/row,9.2,11.5);
+}
+function deliveryView(){
+  if(LINK.guest)return LINK.delivery;
+  const f=S.ft;
+  if(!f || !(f.b?.serve || f.stage==='aim' && f.t<.16 && !f.shooter.action))return null;
+  if(f.deliveryView && (!f.b?.serve || f.b.framed))return f.deliveryView;
+  const sh=f.shooter,r=ftRef();
+  if(!r)return null;
+  const x=(r.pos.x+sh.pos.x)*.5,z=(r.pos.z+sh.pos.z)*.5;
+  // Keep a clear ray over the near row of raised hands, all the
+  // way down to floor contact, even when the lead pivots.
+  const width=Math.max(7.58,hyp(sh.pos.x-r.pos.x,sh.pos.z-r.pos.z)+2.1);
+  if(f.b?.serve)f.b.framed=true;
+  return f.deliveryView={x,z,width};
+}
 function updateCamera(dt) {
-  const goal = jumpGoal();
+  const goal = jumpGoal(), phNow=S.phase;
+  const following=SET.view==='follow' && ['live','tipoff','inbound','ft','dead','practice'].includes(phNow);
+  if(!following)followView.active=false;
   // 球從觀眾席前方飛過時，只調整看台貼圖，球、網和球員保留原本的細節。
   const finish = goal || CIN.p || S.phase === 'replay' || ball.state === 'shot' ||
     (ball.state==='pass' && ball.pass?.lob) || ball.holder?.action === 'shoot' || ball.holder?.action === 'dunk' || ball.holder?.action === 'layup';
   CAM.crowdFade = lerp(CAM.crowdFade || 0, finish ? 1 : 0, 1 - Math.exp(-dt * (finish ? 4.6 : 2.8)));
   if (cineCam()) return; if (boothTime()) { boothCam(dt); S.boothOn = true; return; } if (S.boothOn) { S.boothOn = false; stage.blur(0); } if ((!goal || goal.age > (goal.slot>=0 ? 1.16 : .74)) && (CU.p || CU.q.length) && cuCam(dt)) return;
   const ph = S.phase, cut = CAM.cut; CAM.cut = false; const ease = r => cut ? 1 : 1 - Math.exp(-dt * r);
+  // Stay on both people through the catch. Cut to the shooting
+  // view for the routine, or immediately on an early button press.
+  const line=ph==='ft' && deliveryView();
+  if(line){
+    const {x,z,width}=line;
+    camLook.set(x,1.15,z);
+    camera.position.set(x,deliveryHeight(z),z+7.25);
+    camera.lookAt(camLook);
+    setFov(width,camera.position.distanceTo(camLook),3.62);
+    CAM.x=x;CAM.z=z;CAM.cut=true;
+    return;
+  }
+  if(following){
+    followView.update(camera,camLook,dt,cut,viewWidth,viewHeight,S,ball,goal,players,ctrl,LINK.guest ? LINK.lens : null);
+    CAM.x=camLook.x; CAM.z=camLook.z; CAM.yaw=-Math.atan2(followView.rightZ,followView.rightX);
+    return;
+  }
   if (ph === 'title') { // 標題：先看自己的五個人，過幾秒平移到對手
     if(showcase){
       const v=showcase,H=v.player.A.body.c.H,r=v.close?3.6:5.0;
@@ -278,12 +319,20 @@ function updateCamera(dt) {
   CAM.arcShot=fly;
   const height = fly || (!board && ball.missed && ball.pos.y > 3.6) ? clamp((CAM.apex || 0) - 3.7, 0, 3.2) : 0;
   CAM.up = lerp(CAM.up || 0, height, ease(fly ? 3.6 : 1.8));
-  const lift = goal ? (goal.slot>=0 ? .66 : .48) : board ? -.4+.85*smooth(.3,2,ball.pos.y) :
+  // Keep the toss below the scoreboard even on ultra-wide phones.
+  // Tilt as the referee lifts the ball. The two jumpers' feet stay in
+  // frame, and the extra height fades into the first possession.
+  const toss=ph==='tipoff';
+  const lift = toss ? (S.tip?.tossed ? .63 : .16) :
+    goal ? (goal.slot>=0 ? .66 : .48) : board ? -.4+.85*smooth(.3,2,ball.pos.y) :
     gather || paintGather || paintArc ? .43 : inside ? .09 : soloHandle ? -.8 :
     jump ? lerp(.68 + clamp((up-3.65)*.38, 0, 1.1),.43,plant)+.38*margin :
     pan ? pan*clamp((ball.pos.y-2)*.58,0,1.3)+lobRise : attackingLift;
   CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
   const zoomY = smooth(16, 10, CAM.w);
+  CAM.tossRoom=toss ? 1 : cut ? 0 : Math.max(0,(CAM.tossRoom||0)-2.5*dt);
+  const minH=6.9*(CAM.w+CAM.up*1.3)/17;
+  const frameH=minH+Math.max(0,5.36-minH)*CAM.tossRoom;
   _cp.set(CAM.x * .74, 7.9 - zoomY * 2.2, 19.8 - zoomY * 1.4);
   // 練習原地控球時從斜前方看兩腳。方向依進攻籃框固定，避免隨換手左右搖擺。
   CAM.handle = ph === 'practice' ? lerp(CAM.handle || 0, soloHandle ? 1 : 0, ease(soloHandle ? 3.4 : 6)) : 0;
@@ -293,7 +342,7 @@ function updateCamera(dt) {
     _cp.y = lerp(_cp.y, 3.8, u);
     _cp.z = lerp(_cp.z, CAM.z + 11.2, u);
   }
-  _cl.set(CAM.x, 0.95 + CAM.lift + zoomY * 0.85 + CAM.up * clamp(0.44 - ball.pos.z * 0.035, 0.18, 0.7), CAM.z - 0.15 + zoomY * 0.1); camera.position.copy(_cp); camLook.copy(_cl); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; } camera.lookAt(_cl); setFov(CAM.w + CAM.up * 0.9, _cp.distanceTo(_cl), 6.9 * (CAM.w + CAM.up * 1.3) / 17); CAM.yaw = Math.atan2(_cp.x - _cl.x, _cp.z - _cl.z);
+  _cl.set(CAM.x, 0.95 + CAM.lift + zoomY * 0.85 + CAM.up * clamp(0.44 - ball.pos.z * 0.035, 0.18, 0.7), CAM.z - 0.15 + zoomY * 0.1); camera.position.copy(_cp); camLook.copy(_cl); if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.05; camera.position.y += rand(-1, 1) * S.shake * 0.05; } camera.lookAt(_cl); setFov(CAM.w + CAM.up * 0.9, _cp.distanceTo(_cl), frameH); CAM.yaw = Math.atan2(_cp.x - _cl.x, _cp.z - _cl.z);
 }
 const camLook = V3(0, 1, 0);
 
@@ -344,7 +393,11 @@ function ballShape(dt) {
   // 快落地的最後零點零二秒先扁一點
   let pre = 0; if ((drib || free) && vy < -2.5 && y > R) { const t = (y - R) / -vy; if (t < 0.024) pre = squashOf(-vy, drib ? BSH.pw : 0) * smooth(0.024, 0.003, t); }
   // 還貼在地上多少：貼地時 1，放開後 SNAP 秒內回到 0（先慢後快：球先在原地彈回圓形，再射出去）；快回到手上時一定已經是 0，球不會離開手
-  const stick = drib || free ? (gone > 0 ? 1 - Math.min(1, gone / SNAP) ** 2.5 : 1) * (bl && bl.up ? smooth(0.012, 0.045, bl.T ?? 1) : 1) : 0;
+  // A bounce pass carries forward momentum through the impact. The
+  // dribble hold would park the mesh at the contact point even as
+  // the ball continued past a defender, then rush to the receiver.
+  const passing = b.state==='pass' || S.phase==='ft' && S.ft?.b?.to;
+  const stick = !passing && (drib || free) ? (gone > 0 ? 1 - Math.min(1, gone / SNAP) ** 2.5 : 1) * (bl && bl.up ? smooth(0.012, 0.045, bl.T ?? 1) : 1) : 0;
   // 一離開地面就很快變回圓的、再拉長（用力的那種 0.03 秒內），不會扁扁地飛上來
   const sq = Math.max(BSH.k * (BSH.pw > 0.3 ? 1 - smooth(0, 0.03, gone) : 1), pre); let s = 1, nx = 0, ny = 1, nz = 0;
   // 放開後的拉長：沿著飛的方向，力道越大越長
@@ -354,7 +407,10 @@ function ballShape(dt) {
   else if (BSH.k < -0.012) s = 1 - BSH.k;
   const q = 1 / Math.sqrt(s), e = s - q; T[0] = q + e * nx * nx; T[1] = q + e * ny * ny; T[2] = q + e * nz * nz; T[3] = e * nx * ny; T[4] = e * nx * nz; T[5] = e * ny * nz;
   const D = BSH.d, f = T[1] < D[1] && sq > 0.012 ? 1 : 1 - Math.exp(-dt / 0.008); for (let i = 0; i < 6; i++) D[i] += (T[i] - D[i]) * f;   // 壓下去是立刻的，其他變化稍微平滑（換方向時不會跳一下）
-  const low = R * D[1]; D[6] = stick > 0 ? (low - y) * stick : pre > 0 ? Math.min(0, low - y) * smooth(0.12, 0.01, y - R) : 0; D[7] = (BSH.cx - b.pos.x) * stick; D[8] = (BSH.cz - b.pos.z) * stick;   // 壓扁時球底貼著地板
+  const low = R * D[1];
+  // Compress the leather against the floor. Only compensate for the
+  // change in radius, never subtract the flight since the last tick.
+  D[6] = passing ? Math.min(0,low-R)*smooth(.075,0,y-R) : stick > 0 ? (low - y) * stick : pre > 0 ? Math.min(0, low - y) * smooth(0.12, 0.01, y - R) : 0; D[7] = (BSH.cx - b.pos.x) * stick; D[8] = (BSH.cz - b.pos.z) * stick;   // 壓扁時球底貼著地板
   // 球底離開地板多少，形狀就一定跟著彈回多少：不會有扁扁的球飛在半空中（球心高度 ÷ 球半徑＝最扁只能到這樣）
   { const need = clamp((y + D[6]) / R, 0, 1); if (D[1] < need - 0.01) { const m = Math.min(1, need + 0.02), h = 1 / Math.sqrt(m); D[0] = D[2] = h; D[1] = m; D[3] = D[4] = D[5] = 0; } }
   // 放開後追回球路的那一兩格飛得最快：照畫面上真正移動的方向拉長，看起來就是一顆子彈射出去（離地板太近時不拉長，免得插進地板）
@@ -402,7 +458,7 @@ let realDt = 1 / 60, lodT = 0;
 // 籃網附近的手、前臂、頭：給籃網碰撞用
 const NETB = [], NB_S = [[BN.LHand, 0.07, 0], [BN.RHand, 0.07, 0], [BN.LHand, 0.058, 0.5], [BN.RHand, 0.058, 0.5], [BN.LForeArm, 0.062, 0], [BN.RForeArm, 0.062, 0], [BN.Head, 0.125, -1]];
 function netBodies() { let n = 0; for (const p of players) { if (!p.A || Math.abs(Math.abs(p.pos.x) - BASKET_X) > 1.5 || Math.abs(p.pos.z) > 1.4) continue; const P = p.A.body.P, k = p.A.k; for (const [b, r, m] of NB_S) { let x = P[b*3], y = P[b*3+1], z = P[b*3+2]; if (m > 0) { const e = b - 1; x = lerp(x, P[e*3], m); y = lerp(y, P[e*3+1], m); z = lerp(z, P[e*3+2], m); } else if (m < 0) y += 0.09 * k; if (y < RIM_H - 0.65 || y > RIM_H + 0.15) continue; const q = NETB[n] || (NETB[n] = [0, 0, 0, 0]); q[0] = x; q[1] = y; q[2] = z; q[3] = r * k; n++; } } NETB.length = n; return NETB; }
-function stageStep(dt) { stage.cam = camera; stage.update(dt, { match:S, grip: players.find(p=>p.dunk?.grip && (p.action==="hang" || p.unhook))?.dunk, near: netBodies(), ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, crowdFade: Math.max(CAM.crowdFade, S.phase==='practice' ? .8*(CAM.handle || 0) : 0), focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt); }
+function stageStep(dt) { stage.cam = camera; stage.update(dt, { match:S, tracking:followView.active, grip: players.find(p=>p.dunk?.grip && (p.action==="hang" || p.unhook))?.dunk, near: netBodies(), ball: ball, hang: players.find(p => p.action === 'hang'), rimFlex, basketX, crowdFade: Math.max(CAM.crowdFade, S.phase==='practice' ? .8*(CAM.handle || 0) : 0), focus: CAM.x }); rimFlex[0] = Math.max(0, rimFlex[0] - dt); rimFlex[1] = Math.max(0, rimFlex[1] - dt); }
 // Keep the team and the floor in one full-resolution pass. Reserve
 // the depth-of-field composite for individual player portraits.
 function renderLineup(){
@@ -439,7 +495,11 @@ function bodyDetail(ph) {
     // 比賽中不在畫面裡的人不送去畫（陰影、倒影也一起省），留兩成多的邊；板凳和場邊的人看不到時動作也算得比較疏（seen，見 12b_side.js）
     b.seen = true; if (play) { const c = _cl.copy(p.pos); c.y = 1; c.project(camera); if (Math.abs(c.x) > 1.25 || Math.abs(c.y) > 1.6 || c.z > 1) { b.seen = false; b.group.visible = false; } }
     if (p.staff || !p.onCourt || !b.cloth) { if (b.cloth && b.cloth.active) { b.cloth.reset(); b.clothAttr.array.fill(0); b.uploadFabric(); b.clearSeams(); b.near = b.dense = false; } b.lod(px > 330 ? 0 : 2); continue; }
-    b.near = CLOTH.full || p === next || !play && (!CU.p || CU.p === p) && (ph === 'title' || tall > (b.near ? 0.46 : 0.52)); b.fine = b.near ? 2 : px > (b.fine ? 390 : 430) ? 1 : 0; b.lod(b.fine && b.dense ? 0 : 2); if (!b.near) b.clearSeams();   // dense：精細模型的球衣點都算過了才換上去；先換模型的話，沒算到的點停在舊位置，下襬會像被撕破（test/fabric_lod.py）
+    b.near = CLOTH.full || p === next || !play && (!CU.p || CU.p === p) && (ph === 'title' || tall > (b.near ? 0.46 : 0.52)); b.fine = b.near ? 2 : px > (b.fine ? 390 : 430) ? 1 : 0;
+    // Keep exposed joints round at phone scale. The fabric, court
+    // shadows and floor reflection keep their original resolution.
+    const focus=px > (b.focus?149:168) || tall > (b.focus?.225:.25);
+    b.lod(b.fine && b.dense ? 0 : 2,focus); if (!b.near) b.clearSeams();   // dense：精細模型的球衣點都算過了才換上去；先換模型的話，沒算到的點停在舊位置，下襬會像被撕破（test/fabric_lod.py）
   }
 }
 // 布料排隊算：拿球、跳起來、正在做動作的人約每 1/30 秒一次，其他人約每 1/16 秒一次，近拍每一格都算；一格最多算固定的量，不會突然卡一下
@@ -484,7 +544,8 @@ function render(dt) {
   }
   updateCamera(realDt); camera.updateMatrixWorld(); rimPoints(); updateTrail(S.paused ? 0 : dt);
   bodyDetail(ph); stepCloth(dt, ph);
-  ring.visible = !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); } linkRings();
+  const presentation=!!CU.p || (ph==='ft' && (S.ft?.stage==='setup' || S.ft?.stage==='between'));
+  ring.visible = !presentation && !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); } linkRings();
   cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of courtPeople) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
   stageStep(dt);
   // Changing a class, even to the same value, invalidates the HUD layout.
@@ -492,12 +553,20 @@ function render(dt) {
   const boxClass=cine?'on':'',skipClass=cine || (ph==='timeout' && S.showT>0) || (ph==='break' && S.brkT>0)?'on':'';
   if(letter.className!==boxClass)letter.className=boxClass;
   document.body.classList.toggle('cine',cine);
+  // The drive and steal buttons otherwise overlap the official's arms.
+  // Restore input on the same frame the shooter secures the ball.
+  document.body.classList.toggle('officiating',presentation);
+  document.body.classList.toggle('atLine',ph==='ft' && S.ft?.stage==='aim');
   if(skip.className!==skipClass)skip.className=skipClass;
   const m = $('meter'); S.meterHold = (S.meterHold || 0) - realDt; const sh = ctrl && ctrl.sh; const metering = ctrl && isUser(ctrl) && ((sh && !sh.tap && !ctrl.released && ['shoot', 'ftshoot'].includes(ctrl.action)) || S.meterHold > 0);
   if (metering) { const P0 = ctrl.A.body.P, v = _cl.set(P0[0], P0[1] + 0.15, P0[2]).project(camera), x = (v.x + 1) / 2 * viewWidth, y = (1 - v.y) / 2 * viewHeight, v2 = _cl.set(P0[0], P0[1] + 1.15, P0[2]).project(camera), hp = Math.abs((1 - v2.y) / 2 * viewHeight - y), k = clamp(hp * 1.95 / 128, 0.72, 1.35); m.style.transform = `translate(${(x + hp * 0.42 - 14 * k).toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`; if(m.style.display!=='block')m.style.display='block'; if(sh && !ctrl.released){
     sh.shown=Math.min(sh.R,sh.up??sh.t);setMeter(sh.shown/sh.R);
   } } else if(m.style.display!=='none')m.style.display='none';
-  if (ph !== 'title') stage.setScore({ names: [TEAM_INFO[0].name, TEAM_INFO[1].name], score: S.score, q: S.quarter <= 4 ? ['1ST', '2ND', '3RD', '4TH'][S.quarter - 1] : 'OT', clock: fmtClock(S.clock), colors: [PALETTE[S.colors[0]].ui, PALETTE[S.colors[1]].ui] });
+  if(ph!=='title'){
+    const clock=fmtClock(S.clock),q=syncBoard(clock);
+    stage.setScore({names:[TEAM_INFO[0].name,TEAM_INFO[1].name],score:S.score,q,clock,
+      colors:[PALETTE[S.colors[0]].ui,PALETTE[S.colors[1]].ui]});
+  }
   let look; if (ph === 'timeout' || ph === 'break') look = [0, 1.7, 7.5, 0, 1.2, 0]; else { const f = ball.holder ? ball.holder.pos : ball.pos; look = [clamp(f.x, -11, 11) * 0.85, 2.4, f.z + 6.5, f.x, 1.3, f.z]; } stage.feed(look); if (!CIN.cover) { if(ph==='title' && SET.quality!=='low')renderLineup();else stage.render(camera); } cineDraw();
 }
 let resK = 1; // 動態解析度倍率（主迴圈依流暢度調整）

@@ -24,7 +24,8 @@ JS="""sid=>{
      const norm=new T.Vector3(0,-1,0).applyQuaternion(Q);
      const palm=new T.Vector3().fromArray(A.palm(h,[0,0,0]));
      const r=ball.clone().sub(palm),d=fingerDistance(h,ball);
-     support.push({gap:d.near*1000,far:d.far*1000,face:norm.dot(r.clone().normalize()),dy:r.y,
+     const upper=[0,1,2].map(i=>P[(j-1)*3+i]-P[(j-2)*3+i]);
+     support.push({upper,gap:d.near*1000,far:d.far*1000,face:norm.dot(r.clone().normalize()),dy:r.y,
       wrist:Q.toArray(),local:r.clone().applyQuaternion(Q.clone().invert()).toArray(),palm:palm.toArray(),r:r.length()});
    }
    const body=ball.clone().sub(new T.Vector3().fromArray(P,9));
@@ -71,6 +72,10 @@ def verify(report):
         changes+=a['hand']!=b['hand']
         assert math.dist(a['body'],b['body'])<.115,(sid,a,b)
         for first,last in zip(a['support'],b['support']):
+            # Guide wrist continuity alone misses an elbow flipping to
+            # the other side of the shoulder-to-wrist line in one tick.
+            elbow=60*math.dist(first['upper'],last['upper'])
+            assert elbow<12,(sid,elbow,a['f'],b['f'])
             dot=sum(x*y for x,y in zip(first['wrist'],last['wrist']))
             angle=2*math.degrees(math.acos(min(1,abs(dot))))
             assert angle<50,(sid,angle,a,b)

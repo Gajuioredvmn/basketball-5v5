@@ -1,6 +1,6 @@
 """Put each rig into the same cutting position in the live fast-break drill."""
 from play import G
-from lob import CHECK
+from lob import play_lob
 import asyncio
 
 SWAP = """index=>{
@@ -25,9 +25,11 @@ async def main():
                 if not eligible:
                     print(model,'not eligible',flush=True)
                     continue
-                assert await game.pg.locator('#callLob').inner_text() == f'空接 {num} 號'
-                await game.pg.keyboard.press('o')
-                result=await game.ev(CHECK,60)
+                async def launch():
+                    assert await game.ev('()=>__g.teams[0][4].model') == model
+                    assert await game.pg.locator('#callLob').inner_text() == f'空接 {num} 號'
+                    await game.pg.keyboard.press('o')
+                result=await play_lob(game,60,launch)
                 rows.append(result)
                 print(model,num,result,flush=True)
             finally:

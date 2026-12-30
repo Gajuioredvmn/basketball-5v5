@@ -2,9 +2,16 @@
 // 整個畫面留給中場的啦啦隊，不蓋面板。換人直接在左下角：場上五個人的小背號，點一個、上面跳出板凳，再點一個就換好，暫停結束時上場。
 // 開頭先看大螢幕和教練圍圈（lead 秒，點一下跳過），接著一直跳到按「回到比賽」。
 const TOS = { lead: 3.6, sel: null };
+function selectSpot(advance){
+  TOS.advance=advance;
+  $('toFront').setAttribute('aria-pressed',String(advance));
+  $('toOriginal').setAttribute('aria-pressed',String(!advance));
+}
 function timeoutUI(on) {
   TOS.sel = null; document.body.classList.toggle('tshow', on); const show = on && !AUTO && !LINK.guest; $('tos').classList.toggle('show', show);
-  if (show) { $('toLeft').textContent = `${TEAM_INFO[S.toTeam].name}暫停${S.toTeam ? '' : `　剩 ${S.timeouts[0]} 次`}`; renderTos(); }
+  $('toSpot').hidden=!(show && S.toTeam===0 && S.toAdvance);
+  if(on)selectSpot(true);
+  if (show) { $('toLeft').textContent = `${S.toMandatory?'官方暫停':TEAM_INFO[S.toTeam].name+'暫停'}${S.toTeam ? '' : `　剩 ${S.timeouts[0]} 次`}`; renderTos(); }
 }
 function renderTos() {
   const at = p => roster[0].indexOf(p), chip = (p, o) => { const pct = Math.round(p.sta * 100), out = p.st.pf >= 6; return `<button class="tc${o.sel ? ' sel' : ''}${o.q ? ' q' : ''}${out ? ' out' : ''}" data-${o.slot != null ? 'slot' : 'in'}="${o.slot ?? at(p)}"${out && o.slot == null ? ' disabled' : ''}><b>${p.num}</b><em>${p.st.pf >= 4 ? p.st.pf + '犯' : POS_NAMES[p.role]}</em><span>${p.name}</span><i style="width:${pct}%;background:${pct > 60 ? '#5dd36b' : pct > 40 ? '#f2c14e' : '#ff5a4a'}"></i></button>`; };
@@ -16,6 +23,7 @@ function renderTos() {
 }
 $('tos').addEventListener('click', e => {
   if (S.phase !== 'timeout') return; const b = e.target.closest('button'); if (!b) return;
+  if(b.id==='toFront' || b.id==='toOriginal')return selectSpot(b.id==='toFront');
   if (b.id === 'toGo') return endTimeout(); if (b.id === 'toAuto') S.autoSub = !S.autoSub;
   else if (b.dataset.slot) { const o = teams[0][+b.dataset.slot]; TOS.sel = TOS.sel === o ? null : o; }
   else if (b.dataset.in && TOS.sel) { const p = roster[0][+b.dataset.in]; S.subQueue = S.subQueue.filter(x => x[0] !== TOS.sel && x[1] !== p); if (p !== TOS.sel) S.subQueue.push([TOS.sel, p]); TOS.sel = null; buzz(12); }

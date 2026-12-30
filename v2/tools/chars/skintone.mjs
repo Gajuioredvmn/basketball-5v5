@@ -17,7 +17,11 @@ const curves = JSON.parse(fs.readFileSync(curveFile ? path.resolve(curveFile) : 
 const tones = {};
 await D.ready;
 for (const name of Object.keys(curves).sort()) {
-  const pack = fs.readFileSync(path.join(assets, name + '.bin'));
+  // The added clubs ship their own calibration and only a pro_ mesh.
+  // Their packed surface has no legacy mask to sample here.
+  const model=path.join(assets,name+'.bin');
+  if(!fs.existsSync(model) && fs.existsSync(path.join(assets,'pro_'+name+'.bin')))continue;
+  const pack = fs.readFileSync(model);
   const len = [0, 1, 2, 3].map(i => pack.readUInt32LE(4 + i * 4)), b = pack.subarray(20, 20 + len[0]);
   const hl = b.readUInt32LE(0), m = JSON.parse(b.subarray(4, 4 + hl));
   const decode = (key, stride) => {
@@ -52,4 +56,12 @@ for (const name of Object.keys(curves).sort()) {
   tones[name] = rgb.map(list => Math.round(list.sort((p, q) => p - q)[list.length >> 1]));
   console.log(name, tones[name].join(','), '樣本', rgb[0].length);
 }
-fs.writeFileSync(out ? path.resolve(out) : path.join(here, '../../src/skintone.json'), JSON.stringify(tones) + '\n');
+// Only update the legacy roster in the game's combined table.
+// An explicit output is still a standalone extract.
+const target = out ? path.resolve(out) : path.join(here, '../../src/skintone.json');
+if(!out && fs.existsSync(target)){
+  const existing=JSON.parse(fs.readFileSync(target,'utf8'));
+  for(const [id,value] of Object.entries(existing))
+    if(!/^[pqck]\d$/.test(id)) tones[id]=value;
+}
+fs.writeFileSync(target, JSON.stringify(tones) + (out ? '\n' : ''));

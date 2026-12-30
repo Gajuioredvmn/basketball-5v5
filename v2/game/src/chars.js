@@ -4,7 +4,7 @@ import {fitNeck} from './neck.js';
 import { resolve } from './seams.js';
 import { Fabric } from './fabric.js';
 import {fitCourtBuffer} from './court-fit.js';
-import { courtLevels } from './court-lod.js';
+import { courtLevels, closerCourt } from './court-lod.js';
 import {FPOSE, fittedPoses, fingerSpread} from './hand-poses.js';
 export {FPOSE};
 import {fitHands} from './hand-rig.js';
@@ -189,7 +189,7 @@ export async function loadChar(base, n, get) {
   const off = new Float32Array(m.off.flat()), Ai = new Float32Array(NX * 4); m.bind.forEach((q, i) => { Ai[i*4] = -q[0]; Ai[i*4+1] = -q[1]; Ai[i*4+2] = -q[2]; Ai[i*4+3] = q[3]; });
   // 保留貼圖、臉部定位點和球衣滾邊的原始座標。
   const build = m.atelier ? {hands:!!replaceHands,base:new Float32Array(m.base.flat()), headScale:m.headScale,
-    parts:m.parts, tint:new THREE.Color().setRGB(...m.tint.map(v=>v/255), THREE.SRGBColorSpace)} : sleeves[n] ? fitAthlete(n, m.H, pf, jp0, off, Ai, J0, W0, at.skinIndex.array) : null;
+    parts:m.parts, fitted:!!m.physique, tint:new THREE.Color().setRGB(...m.tint.map(v=>v/255), THREE.SRGBColorSpace)} : sleeves[n] ? fitAthlete(n, m.H, pf, jp0, off, Ai, J0, W0, at.skinIndex.array) : null;
   if (build && !m.atelier) at.aPattern = new THREE.BufferAttribute(ps,4);
   const leg = Math.hypot(off[B.LLeg*3], off[B.LLeg*3+1], off[B.LLeg*3+2]) + Math.hypot(off[B.LFoot*3], off[B.LFoot*3+1], off[B.LFoot*3+2]);
   // 鞋底高度：腳踝、腳尖關節離地
@@ -198,6 +198,7 @@ export async function loadChar(base, n, get) {
     const cut=await courtLevels(n,(m.parts?c.geo0:c.geo1).index.array,at,!m.parts,get);
     const level=u=>{const g=new THREE.BufferGeometry();for(const k in at)g.setAttribute(k,at[k]);g.setIndex(new THREE.BufferAttribute(m.n<65536?new Uint16Array(u):u,1));g.boundingSphere=c.geo1.boundingSphere;return g};
     if(m.parts)c.geo2=level(cut[0]);
+    if(m.parts && cut.length===3)c.geoFocus=level(closerCourt(cut[0],cut[1],c.geo0.index.array,at));
     c.geo3=level(cut[cut.length-1]);
   }
   if(m.atelier && m.parts)fitCalves(m,at,c.geo0.index.array);
@@ -227,12 +228,12 @@ float armRelief(vec3 ref,float flex,float lift,float shade){
   float taut=flex*(2.-flex);
   float biceps=exp(-(135.+106.*flex)*peak*peak)*front*front;
   float triceps=exp(-113.*(s+.166)*(s+.166))*(1.-front);
-  float shoulder=s+.275-.27*lateral;
-  float cap=exp(-216.*shoulder*shoulder)*outer;
+  float shoulder=s+.267-.31*lateral;
+  float cap=exp(-161.*shoulder*shoulder)*outer;
   float radius=s-.079;
   float forearm=exp(-232.*radius*radius)*smoothstep(.004,.041,lateral-.19*s);
   float tendon=exp(-750.*(s+.045)*(s+.045))*front;
-  float split=exp(-980.*(shoulder-.062)*(shoulder-.062))*outer;
+  float split=exp(-665.*(shoulder-.075)*(shoulder-.075))*outer;
   // Hold the shoulder cap at rest too. The deltoid tapers into the
   // upper arm; leave the hinge, armpit and wrist on the rig.
   // Only add bulk on the exposed lateral surface. The upper limit is
@@ -240,9 +241,9 @@ float armRelief(vec3 ref,float flex,float lift,float shade){
   // Lighting falls off more gradually than vertex motion so the seam
   // constraint does not show up as a horizontal shine across the cap.
   float exposed=smoothstep(-.011-.022*shade,.030+.012*shade,lateral)*
-    smoothstep(-.294-.065*shade,-.232,s)*
+    smoothstep(-.294-.065*shade,-.210,s)*
     (1.-smoothstep(-.090,-.036,s));
-  float muscle=uArmBuild.x*((.009+.004*lift*uArmBuild.w)*cap-.0015*split)
+  float muscle=uArmBuild.x*((.0055+.0045*lift*uArmBuild.w)*cap-.0006*split)
     +uArmBuild.y*(.005+.006*taut*uArmBuild.w)*biceps
     +uArmBuild.z*(.008-.002*flex)*triceps;
   return exposed*min(.013,muscle*(1.-.62*shade))+((.0018+.0069*taut)*biceps+(.0037-.0025*flex)*triceps-.00125*flex*tendon+
@@ -306,7 +307,11 @@ const FACE_SWEAT = `
     // A broad wet film survives minification. Only subpixel drops are
     // filtered out. Keep the hair, headband, eyes and brows dry.
     float red=diffuseColor.r;
-    float skin=smoothstep(.041,.133,red)*smoothstep(.16,.37,(red-diffuseColor.b)/max(red,.001));
+    // Pale skin under white stadium lights loses chroma. Let the
+    // brow and temple keep small highlights without lifting the
+    // whole face or adding a wet film to white fabric and scalp.
+    float fair=smoothstep(.34,.7,red);
+    float skin=smoothstep(.041,.133,red)*smoothstep(.16-.05*fair,.37-.09*fair,(red-diffuseColor.b)/max(red,.001));
     float zone=max(max(forehead,temple),max(.83*cheek,.98*nose))*
       smoothstep(.016,.036,vBP.z/fs)*(1.-scalp)*(1.-vJoin)*(1.-max(fEye,fLid))*skin;
     // Wipe contact sweeps across the forehead. Keep the nose, eyes and
@@ -401,10 +406,12 @@ export function charMaterial(c, o = {}) {
           vNeck.z=aCl.y;
           vPit=0.;
         }
+        #ifndef FITTED_SOCK
         // Ease the covered end of the shin under the top of the sock.
         // Its last skin loop otherwise peeks through on a bent ankle.
         if(aCl.x>.12 && aCl.x<.4 && ref.y<.46)
           transformed.xz-=normal.xz*(uJer.x/2.14)*.005*(1.-smoothstep(.415,.46,ref.y));
+        #endif
         // Project the left and right clavicles into the rib cage frame.
         // A shrug fills in the hollow even with the elbow still down.
         if(aCl.x>.12 && aCl.x<.4 && position.y>uJer.x*.66) {
@@ -510,7 +517,7 @@ export function charMaterial(c, o = {}) {
   };
   if(c.build?.parts){
     const depth=m.playerDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
-    depth.defines={ATELIER:1,PLAYER_DEPTH:1,...(sleeves[c.name]?{KIT:1}:{})};
+    depth.defines={ATELIER:1,PLAYER_DEPTH:1,...(c.build.fitted?{FITTED_SOCK:1}:{}),...(sleeves[c.name]?{KIT:1}:{})};
     depth.onBeforeCompile=deform;
     depth.customProgramCacheKey=()=>fu?'playerJaw':'player';
     m.addEventListener('dispose',()=>depth.dispose());
@@ -530,7 +537,7 @@ export function charMaterial(c, o = {}) {
         (1.-smoothstep(1.862,1.92,vNeck.x+.017*smoothstep(.035,.077,vNeck.y))));
       vec3 footprint = fwidth(vBP);
       vec2 handX=dFdx(vHand.xy),handY=dFdy(vHand.xy);
-      float faceNormal=0.,surface=0.,relief=0.,faceBead=0.,beadHeight=0.,sweatFilm=0.,kitWet=0.;
+      float faceNormal=0.,surface=0.,skinDetail=0.,relief=0.,faceBead=0.,beadHeight=0.,sweatFilm=0.,kitWet=0.;
       float film=uInk<.5 ? uSweat*(1.48-.48*uSweat) : 0.;
       float pixelSpan=max(footprint.x,max(footprint.y,footprint.z));
       if(vCl>.12) {
@@ -569,7 +576,6 @@ export function charMaterial(c, o = {}) {
           float tissue;
           // Keep pigment, circulation and roughness correlated as the
           // athlete turns. Fade the finer field before the broad one.
-          float skinDetail=0.;
           if(vHand.w<.5 && uInk<.5){
             vec3 site=vBP*(2.14/uJer.x)+uBodyTint;
             if(pixelSpan<.028)surface=skinVariation(site*22.)*(1.-smoothstep(.012,.028,pixelSpan));
@@ -959,6 +965,7 @@ export function charMaterial(c, o = {}) {
           // reflections (material specular and the arena light bank).
           filmLight*=(.78+.22*smoothstep(.06,.24,uBodyTint.g))*(1.+.33*surface);
           filmLight/=1.+filmLight*(1.76-.88*smoothstep(.52,.9,uSweat));
+          filmLight*=1.+.28*smoothstep(.23,.44,uBodyTint.g)*topLight;
         }
         // The broad sweat film and the stadium lamps can coincide.
         // Compress the film alone and keep individual bead glints sharp.
@@ -981,9 +988,13 @@ export function charMaterial(c, o = {}) {
           float back=(1.-smoothstep(-.088,.038,vBP.z*(2.14/uJer.x)))*
             (1.-smoothstep(-.16,.45,vBN.z));
           filmLight+=back*(.072*wrap+.098*flash*flash)*(.9+.39*surface)*(1.-.36*arm);
-          // Preserve the rim, break up the reflection running down an
-          // arm. The same filtered pigment drives the specular response.
-          filmLight*=1.-vAw*(.084-.18*surface)*topLight;
+          // Carry the broken reflections into the mid shot with the
+          // same filtered skin detail. Keep the glints on the lit side,
+          // with a little more contrast over light diffuse tones.
+          float gain=smoothstep(.19,.432,tint);
+          float drops=smoothstep(.073,.48,skinDetail);
+          filmLight*=1.+vAw*((.18*surface-.066+.20*gain)*topLight+
+                             (.025+.47*gain+(.44+.53*gain)*drops)*fill);
         }
         float spec=vHand.w>.5 ? .021+.158*fill+.57*flash : .033+.183*fill+.62*flash;
         float glint=beadHeight*spec+faceBead*(.105+.19*fill);
@@ -1037,7 +1048,7 @@ export function charMaterial(c, o = {}) {
       #else
         float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .235, 1., max(clo, step(.4,vCl))), .05, 1.);
       #endif`); };
-  m.defines = { ...(m.defines || {}), ...(c.build?.parts ? { ATELIER:1 } : /^ca[123]$/.test(c.name) ? { PRESENTER:1 } : {}), ...(sleeves[c.name] ? { KIT: 1 } : {}), ...(o.num ? { HASNUM: 1 } : {}), ...(o.tat ? { TATTOO: 1 } : {}) }; m.customProgramCacheKey = () => 'char' + (m.defines.KIT ? 'k' : '') + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : '') + (o.nk ? 'n' : '') + (o.legs ? 'l' : '') + (m.defines.SCALP ? 's' : '') + (o.tat ? 't' : ''); return m;
+  m.defines = { ...(m.defines || {}), ...(c.build?.fitted ? {FITTED_SOCK:1} : {}), ...(c.build?.parts ? { ATELIER:1 } : /^ca[123]$/.test(c.name) ? { PRESENTER:1 } : {}), ...(sleeves[c.name] ? { KIT: 1 } : {}), ...(o.num ? { HASNUM: 1 } : {}), ...(o.tat ? { TATTOO: 1 } : {}) }; m.customProgramCacheKey = () => 'char' + (m.defines.KIT ? 'k' : '') + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : '') + (o.nk ? 'n' : '') + (o.legs ? 'l' : '') + (m.defines.SCALP ? 's' : '') + (o.tat ? 't' : ''); return m;
 }
 // ---------- 骨架（直接寫骨頭矩陣貼圖） ----------
 class Skel { constructor() { this.data = new Float32Array(16 * 16 * 4); this.boneTexture = new THREE.DataTexture(this.data, 16, 16, THREE.RGBAFormat, THREE.FloatType); this.boneTexture.needsUpdate = true; this.bones = []; this.boneInverses = []; } update() {} computeBoneTexture() {} dispose() {} }
@@ -1052,7 +1063,7 @@ export class Body {
       const attr=this.clothAttr=new THREE.BufferAttribute(new Int16Array(c.geo0.attributes.position.count*3),3,true);
       attr.setUsage(THREE.DynamicDrawUsage);
       this.contactAttr=new THREE.BufferAttribute(new Int16Array(attr.array.length),3,true).setUsage(THREE.DynamicDrawUsage);
-      for(const g of [c.geo0,c.geo1,c.geo2,c.geo3])g?.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
+      for(const g of [c.geo0,c.geo1,c.geo2,c.geo3,c.geoFocus])g?.setAttribute('aFabric',attr).setAttribute('aContact',this.contactAttr);
       cloth.court((c.geo2||c.geo1).index.array);
       this.clothKit=new Float32Array(5);this.clothBall=new Float32Array(3);
     }
@@ -1098,10 +1109,14 @@ export class Body {
     a.needsUpdate=true;
   }
   // 0 close-up, 1 half, 2 broadcast camera (crew: same as 1).
-  lod(k) {
+  lod(k,focus=false) {
     if (k === 2 && !this.m2) k = 1;
     this.m0.visible = k === 0; this.m1.visible = k === 1;
-    if (this.m2) this.m2.visible = k === 2;
+    if(this.m2){
+      this.m2.visible=k===2;
+      this.focus=k===2 && focus && !!this.c.geoFocus;
+      this.m2.geometry=this.focus?this.c.geoFocus:this.c.geo2;
+    }
     if (this.hair) this.hair.lod(k);
   }
   get shown() { return this.m0.visible || this.m1.visible || !!this.m2?.visible; }

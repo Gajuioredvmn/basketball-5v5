@@ -16,6 +16,7 @@ function applySettings() {
 document.querySelectorAll('#setp .opt').forEach(g => g.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const k = g.dataset.s;
   if (k === 'caster') { SET.voice = b.dataset.v !== 'off'; if (SET.voice) SET.caster = b.dataset.v; else castReset(); } else SET[k] = k === 'size' ? +b.dataset.v : (k === 'lefty' || k === 'vib') ? b.dataset.v === '1' : b.dataset.v;
+  if(k==='view')CAM.cut=true;
   store.set('settings', SET); applySettings(); if (k === 'caster') booth(['three', 'dunk', 'practice', 'tutorial'].includes(S.mode)); if (k === 'quality') { resK = 1; DYN.off = MANUAL || params.has('pr'); DYN.wait = 2; DYN.prev = DYN.bad = DYN.good = DYN.n = DYN.t = 0; DYN.light = false; DYN.last = DYN.hold = DYN.span = 0; applyQuality(); }
 }));
 const openSet = () => { $('setp').classList.add('show'); applySettings(); };
@@ -57,19 +58,31 @@ function applyTeamColors() {
 function newGame() {
   stage.clearRibbon();
   S.hornQuarter=0;
+  S.behindUntil.fill(0);
+  if(ball.swipes)ball.swipes.length=0;
   rally.reset();
   for(const g of BLQ.pairs)pairEnd(g);
   BLQ.pairs.length=BLQ.hist.length=0;
   for(const squad of roster)for(const p of squad){
     p.A?.an.reaction?.reset();
+    // gameT starts at zero. An old reach timestamp can otherwise
+    // turn the decay of the repeat-steal penalty into exponential growth.
+    p.reachN=p.stealCD=0;p.reachAt=p.digAt=-99;
+    // A new game can start while someone is still reaching for a
+    // rebound. Those palm targets belong to the old court coordinates.
+    if(p.A){
+      p.A.reach[0]=p.A.reach[1]=null;
+      p.A.rw.fill(0);p.A.boardTime=-99;
+      p.A.passClip=p.A.passFinish=null;p.A.passTail=0;
+    }
     p.blh=p.blq=p.blOn=p.lookQ=p.emo=p.chat=null;
     if(p.A)syncSweat(p.A);
   }
   endLobBreak();
   exitSolo(); S.attack = [1, -1]; S.score = [0, 0]; S.quarter = 1; S.clock = S.qlen; S.shotClock = 24; S.pendingEnd = false; S.pendingFT = null; S.ft = null; S.ib = null; S.replay = null;
-  S.teamFouls = [0, 0]; S.timeouts = [7, 7]; S.gameT = 0; S.lastReplay = -99; S.run = [0, 0]; S.aiTOused = false; S.subQueue = []; S.trap = null; S.trapAt = 0; S.want = S.freeAt = S.valve = null; S.boxD = null; for (const L of roster) for (const p of L) { p.wantAt = p.gg = p.outAt = p.rsp = null; p.opT = 0; } S.highlight = null; S.keepAfterFT = null; S.play[1] = 'motion'; S.defense[1] = 'man'; coachStart(); S.tacBy = [false, false]; S.runClock = false;
+  S.teamFouls = [0, 0]; S.lateFouls = [0, 0]; S.timeouts = [7, 7]; S.periodTO=0; S.toAdvance=false; S.gameT = 0; S.lastReplay = -99; S.run = [0, 0]; S.aiTOused = false; S.subQueue = []; S.subAt=null; S.trap = null; S.trapAt = 0; S.want = S.freeAt = S.valve = null; S.boxD = null; for (const L of roster) for (const p of L) { p.wantAt = p.gg = p.outAt = p.rsp = null; p.opT = 0; } S.highlight = null; S.keepAfterFT = null; S.play[1] = 'motion'; S.defense[1] = 'man'; coachStart(); S.tacBy = [false, false]; S.runClock = false;
   S.shots = []; S.stats = [0, 1].map(() => ({ fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, stl: 0, blk: 0, tov: 0, pf: 0 }));
-  for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => { p.onCourt = i < 5; p.idx = i < 5 ? p.role : -1; p.chair = -1; p.walkTo = null; p.sta = 1; p.hotN = 0; p.st = newStats(); p.ftSpot = null; p.scripted = null; p.oop = null; p.post = null; clearBenchPose(p); if (p.A) { if (p.A.an.act) p.A.an.endAct(); p.A.an.hipY = 0; p.A.an.hipC = 0; p.A.an.ov = null; } });
+  for (let t = 0; t < 2; t++) roster[t].forEach((p, i) => { p.onCourt = i < 5; p.idx = i < 5 ? p.role : -1; p.chair = -1; p.walkTo = null; p.sta = 1; p.hotN = 0; p.st = newStats(); p.lastDunk=null; p.ftSpot = null; p.scripted = null; p.oop = null; p.post = null; clearBenchPose(p); if (p.A) { if (p.A.an.act) p.A.an.endAct(); p.A.an.hipY = 0; p.A.an.hipC = 0; p.A.an.ov = null; } });
   rebuildLists(); REC.f.length = 0; $('title').classList.remove('show'); $('brk').classList.remove('show'); $('hud').classList.add('show'); CAM.cut = true; for (const p of players) p.action = null; if (AUTO || LINK.host) startTipoff(); else { placeTeams(); startIntro(); }
 }
 function titleScene() { leaveShowcase(); endLobBreak(); S.phase = 'title'; placeTeams(); for (let t = 0; t < 2; t++) teams[t].forEach((p, i) => { setPos(p, (t ? TX : -TX) + (t ? [.78,-.92,-.25,-1.86,2.04] : [-.90,.78,-.25,2.04,-1.86])[i], [2.08, 2.12, 2.84, 1.27, 1.18][i], [0.10, -0.08, 0, -0.16, 0.16][i] * (t ? -1 : 1)); p.facing0 = p.facing; p.intro = 'ui'; clearBenchPose(p); }); ball.state = 'dead'; ball.holder = null; ball.pos.set(0, -5, 0); setPos(referee, 0, -5, 0); CAM.cut = true; updateCamera(0); }

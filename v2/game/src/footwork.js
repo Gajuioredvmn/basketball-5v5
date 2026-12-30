@@ -78,3 +78,52 @@ export function swingStep(anim,h,target){
   target[1]+=w*o[i+1];
   target[2]+=w*(c*o[i+2]-s*o[i]);
 }
+
+// Brake on the inside foot, step toward the receiver and transfer
+// weight before following through. The clip was recorded from a wide
+// split. Its two contact tags can both be in swing during a live cut.
+// Use a court-space toe mark so the heel is free to pivot around it.
+export function passStep(anim,h,target,toe){
+  const {act:a,b,k}=anim,side=Math.sign(a.turn);
+  const u=(anim.f-a.from)/(a.ev.rel-a.from);
+  let step=a.passStep;
+  if(!step){
+    const s=Math.sin(a.stroke.start),c=Math.cos(a.stroke.start);
+    const x=b.P[0],z=b.P[2];
+    step=a.passStep={x,z,px:x+(.10*s-.136*c*side)*k,pz:z+(.10*c+.136*s*side)*k};
+  }
+  if(h===(side>0?1:0)){
+    const load=smooth(.028,.26,u)*(1-smooth(.55,.92,u));
+    target[0]+=load*(step.px-toe[0]-target[0]);
+    target[2]+=load*(step.pz-toe[2]-target[2]);
+    // Let the trailing knee come through on push-off. An overlong
+    // stride would lift the foot high behind a player who never jumped.
+    const x=target[0]-b.P[0],z=target[2]-b.P[2],d=Math.hypot(x,z)/k;
+    if(d>.38){
+      const shorten=(1-(.38+.078*(1-Math.exp((.38-d)/.078)))/d)*smooth(.55,.78,u);
+      target[0]-=shorten*x;target[2]-=shorten*z;
+    }
+    if(target[1]>b.c.ankleY+.12*k){
+      const rise=(target[1]-b.c.ankleY)/k;
+      target[1]-=(rise-.12-.045*(1-Math.exp((.12-rise)/.045)))*k*smooth(.54,.78,u);
+    }
+    return smooth(.025,.25,u)*(1-smooth(.575,.81,u));
+  }
+  // Shorten the outside step before it lands, then leave the toe
+  // in place. The root and shoulders still complete the full turn.
+  const x=target[0]-step.x,z=target[2]-step.z,r=Math.hypot(x,z)/k;
+  if(r>.61){
+    const trim=(1-(.61+.143*(1-Math.exp((.61-r)/.143)))/r)*
+      smooth(0,.24,u)*(1-smooth(1.05,1.54,u));
+    target[0]-=x*trim;
+    target[2]-=z*trim;
+  }
+  if(u>=.46){
+    step.lx??=target[0]+toe[0];
+    step.lz??=target[2]+toe[2];
+    const hold=1-smooth(1.04,1.53,u);
+    target[0]+=hold*(step.lx-toe[0]-target[0]);
+    target[2]+=hold*(step.lz-toe[2]-target[2]);
+  }
+  return smooth(.31,.51,u)*(1-smooth(1.06,1.5,u));
+}

@@ -4,10 +4,10 @@
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
 import {courtRig} from '../tools/athletes/packed-surfaces.mjs';
+import {ARM_BUILD} from '../src/skin-light.js';
 import {fitCalves} from '../src/calf-fit.js';
 
-const ids = ['k1','k2','c1','c2'];
-for(let i=1;i<=8;i++)ids.push('p'+i,'q'+i);
+const ids=Object.keys(ARM_BUILD);
 let sections=0, triangles=0, maxSpread=0;
 const a=new Vector3(),b=new Vector3(),c=new Vector3(),normal=new Vector3(),tmp=new Vector3();
 for(const id of ids){
@@ -19,6 +19,7 @@ for(const id of ids){
     const w=name.endsWith('ribbed sock')?32:name.endsWith('quadriceps + calf')?24:0;
     if(!w)continue;
     parts++;
+    assert.equal(count,2*w*(w===24?14:17),id+' '+name+' ring count');
     const strips=[];
     for(let j=start*3;j<(start+count)*3;j+=6*w)
       strips.push(new Set(index.subarray(j,j+6*w)));

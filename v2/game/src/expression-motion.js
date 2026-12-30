@@ -413,7 +413,9 @@ export function shapeHand(actor,h,dt){
         off?d.balanceOpen:1-smooth(onset,.46+onset,age);
       for(let i=0;i<4;i++){
         const release=smooth(onset+.035*(3-i),onset+.26+.035*(3-i),phase);
-        const curl=(.24+.082*i+.07*release)*(1-.69*fan);
+        const load=off && !released ? d.balanceLoad||0 : 0;
+        const curl=(.24+.082*i+.07*release)*(1-.69*fan)
+          +load*(.025+.066*i+.026*Math.sin(seed+i*1.53));
         pose[4+i]+=w*(curl-pose[4+i]);
         pose[8+i]+=w*(.065+1.18*curl-pose[8+i]);
       }

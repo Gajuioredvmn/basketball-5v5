@@ -8,7 +8,7 @@ CHECK = r"""()=>{
   g.newGame();
   g.S.introT=99;
   g.tick(40);
-  const p=g.roster[0].find(p=>p.num===34), b=p.A.body, u=b.mat.userData.u;
+  const p=g.roster[0].find(p=>p.num===34)??g.roster[0][4], b=p.A.body, u=b.mat.userData.u;
   const scene=new T.Scene(), cam=g.camera.clone();
   scene.background=new T.Color(0x22354c);
   scene.environment=g.scene.environment;
@@ -42,12 +42,16 @@ CHECK = r"""()=>{
   // Count distinct visible changes, excluding the jersey and chest in
   // the face comparison. The framebuffer origin is at the lower left.
   function compare(a,b,start){
-    let highlights=0,damp=0;
+    let highlights=0,damp=0,bright=0,shade=0;
     for(let i=start*N*4;i<a.length;i+=4){
       if(b[i+1]-a[i+1]>14)highlights++;
       if(a[i]-b[i]>17)damp++;
+      // Keep the original red-kit channel checks. On a navy uniform
+      // the red channel can already be below 17 in the dry frame.
+      if(Math.max(a[i]-b[i],a[i+1]-b[i+1],a[i+2]-b[i+2])>17)shade++;
+      if(Math.max(b[i]-a[i],b[i+1]-a[i+1],b[i+2]-a[i+2])>14)bright++;
     }
-    return {highlights,damp};
+    return {highlights,damp,bright,shade};
   }
   pose(.065,.84,.24);
   // Exercise the expression LOD switch on the same pose and camera.
@@ -67,7 +71,7 @@ CHECK = r"""()=>{
   // the shorts. Check the lower part of the frame, away from the top.
   const dry=read(0), belt=read(0,0,.9);
   const waist=compare(dry.subarray(0,N*N*2),belt,0);
-  return {face,drops,wiped,back,waist};
+  return {model:p.model,face,drops,wiped,back,waist};
 }"""
 
 
@@ -79,9 +83,13 @@ async def main():
         assert result['face']['highlights'] > 500
         assert result['wiped']['highlights'] > 5
         assert result['drops']['highlights'] > 5
-        assert result['back']['highlights'] > 500
-        assert result['back']['damp'] > 2400
-        assert result['waist']['damp'] > 350
+        assert result['back']['bright'] > 500
+        assert result['back']['shade'] > 2400
+        assert result['waist']['shade'] > 350
+        if result['model']=='p5':
+            assert result['back']['highlights'] > 500
+            assert result['back']['damp'] > 2400
+            assert result['waist']['damp'] > 350
 
 
 if __name__ == '__main__':

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {absorbContact,shiftWeight} from '../src/body-motion.js';
 import {B,NB,qmul} from '../src/skel.js';
-import {kitGap,uniformStep} from "../src/court-contact.js";
+import {kitGap,uniformStep,withdrawArm} from "../src/court-contact.js";
 
 function stance(yaw=0,k=1){
   const P=new Float32Array(3*NB),L=new Float32Array(4*NB);
@@ -200,3 +200,55 @@ for(const [wrist,tip] of [[9,29],[13,39]]){
   }
 }
 console.log('Fast hand-to-jersey contact recovered on both sides without stronger first impact');
+
+// The middle of a folded cutter's head reaches a moving jersey before the
+// neck capsule does. Only the head matrix changes between the two poses.
+for(const k of [.86,.95,1.02]){
+  const actor=x=>{
+    const P=new Float32Array(44*3),data=new Float32Array(52*16);
+    for(let i=0;i<44;i++)P.set([k*x,0,0],3*i);
+    data[85]=1;
+    return {k,body:{P,sk:{data}},an:{}};
+  };
+  const a=actor(0),b=actor(.96);
+  a.body.P.set([.39*k,.34*k,0,.49*k,.42*k,0],12);
+  b.body.P.set([.96*k,.25*k,0,.96*k,.52*k,0],6);
+  const f={},r={};
+  assert.equal(kitGap(a,b,f,-1,0,true),0);
+  a.body.sk.data.set([.96,.28,0],84);
+  const gap=kitGap(a,b,f,-1,0,true);
+  assert(gap>.02*k && gap<.065*k && f.x<-.98);
+  assert.equal(kitGap(b,a,r,1,0,true),gap);
+  assert.equal(f.x,-r.x);
+}
+
+// A four-player squeeze at the pocket. Pull either hand away on
+// the descending half of the bounce only. Do not steer the ball.
+for(const hz of [30,60,120,144,240])for(const h of [0,1])for(const order of [1,-1]){
+  const s=h?33:21,P=new Float32Array(44*3);
+  P.set([0,1.55,0],s);
+  P.set([.35,1.22,-.29],s+6);
+  const ball={x:.33,y:.74,z:-.36,h,to:h,on:true,m:'drib',fly:true,up:false};
+  let step=0,uploads=0;
+  const a={bl:ball,body:{P,skin(){uploads++}},last:[new Float32Array(7),new Float32Array(7)],an:{},
+    turnArm(index,x,y,z){
+      assert.equal(index,h);
+      assert(z>0);
+      step=Math.hypot(x,y,z);
+    }};
+  const hit={caught:(h+1)*order,x:order,z:0,pen:.184};
+  const initial={...ball};
+  withdrawArm(a,hit,1/hz);
+  assert(step>0 && step<=Math.min(.128,6.8/hz)+1e-6);
+  assert.deepEqual(ball,initial);
+  ball.up=true;
+  withdrawArm(a,hit,1/hz);
+  ball.up=false;ball.y=1.04;
+  withdrawArm(a,hit,1/hz);
+  ball.y=.74;ball.fly=false;
+  withdrawArm(a,hit,1/hz);
+  ball.on=false;a.last[h][6]=1;
+  withdrawArm(a,hit,1/hz);
+  assert.equal(uploads,1);
+}
+console.log('Crown clears the jersey, mirrored cuff reactions leave the grip and rising ball alone');
