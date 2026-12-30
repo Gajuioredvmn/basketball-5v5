@@ -66301,7 +66301,7 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
       this.preShot = this.outTo = this.dbuf = null;
       this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = void 0;
       this.pre = void 0;
-      this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = void 0;
+      this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = this.backC = void 0;
       this.triT = void 0;
       this.pumpCD = this.pumpT = this.rimT = this.follow = this.fade = this.reverse = this.floater = void 0;
       this.euro = this.lupick = this.clutched = void 0;
@@ -69375,9 +69375,9 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     if (p.A.bl.fly) {
       const drive = !p.post && (!read2 || read2 === "spin" || read2 === "float") && distB(p) < 5.7 && p.vel.dot(toRim(p)) > Math.max(1.6, speedOf(p) * 0.62);
       const approachVelocity = read2 === "pull" ? { x: p.vel.x, z: p.vel.z } : null;
-      const quick = isUser(p) && !p.post && !globalThis.OLDSHOT;
+      const quick = isUser(p) && !globalThis.OLDSHOT;
       if (quick) p.A.bl.rush = 2.1;
-      p.queue = { fn: () => startShot(p, read2), read: read2, drive, approachVelocity, t: p.post ? 0.42 : quick ? 0.12 : 0.24, age: 0, shot: true };
+      p.queue = { fn: () => startShot(p, read2), read: read2, drive, approachVelocity, t: quick ? p.post ? 0.2 : 0.12 : p.post ? 0.42 : 0.24, age: 0, shot: true };
       return;
     }
     const d = distB(p), [nd0, cd] = nearestOpp(p), bx = basketX(p.team), B3 = V32(bx - p.pos.x, 0, -p.pos.z).normalize(), v = speedOf(p), toward = p.vel.x * B3.x + p.vel.z * B3.z;
@@ -79665,6 +79665,10 @@ varying vec3 vO; uniform float uInk; float seam; float dots(vec3 p){ vec3 a = ab
     }
     if (h && h.team === t9 && h.drib && !h.action && !airborne(h)) {
       const bx = basketX(t9), toB = Math.atan2(bx - h.pos.x, -h.pos.z), off = Math.abs(Math.atan2(Math.sin(h.facing - toB), Math.cos(h.facing - toB)));
+      if (h.backC !== h.catchT) {
+        h.backC = h.catchT;
+        h.backT = 0;
+      }
       if (h.pos.x * s > FT_X && (h.post || off > 1.2)) {
         h.backT = (h.backT || 0) + dt;
         if (h.backT > 5) {
