@@ -141,19 +141,6 @@ function zoneSpot(p) {
   }
   return { x, z, face: h || null };
 }
-function pressSpot(p) {
-  const h = ball.holder, offT = 1 - p.team;
-  if (!h || h.team !== offT) return null;
-  const man = manOf(p);
-  const fwdDir = S.attack[offT]; // 對手的進攻方向
-  if (man === h) return { x: h.pos.x + fwdDir * 1.0, z: h.pos.z, face: h };
-  // 最近的隊友去包夾持球者（靠邊線那側）
-  let trap = null, td = 1e9;
-  for (const q of teams[p.team]) { if (manOf(q) === h) continue; const d = hyp(q.pos.x - h.pos.x, q.pos.z - h.pos.z); if (d < td) { td = d; trap = q; } }
-  if (trap === p && td < 7 && (Math.abs(h.pos.z) > HZ - 3.2 || S.bcT > 5)) return { x: h.pos.x + fwdDir * 0.5, z: h.pos.z + (h.pos.z > 0 ? 0.9 : -0.9), face: h };
-  // 其他人站在自己防守對象與球之間，阻斷傳球
-  const t = 0.3; return { x: man.pos.x + (h.pos.x - man.pos.x) * t, z: man.pos.z + (h.pos.z - man.pos.z) * t, face: h };
-}
 // 對方起手投籃：離他最近的人往前踏一大步、舉手封，站到他身前一個手臂的距離（留落地的空間，不撞上去）。
 // 原本只有「機率起跳」這一種反應，沒起跳的人就站在一公尺半外看他投
 function closeOut(p) {
@@ -198,7 +185,7 @@ const h0f = p => ball.holder && ball.holder.team !== p.team && guardOf(ball.hold
 function defenseSpot(p) {
   const sch = S.defense[p.team];
   if (sch === 'zone' && !foulNow(p.team) && S.fc && S.poss === 1 - p.team) return zoneSpot(p);
-  if (sch === 'press' && !S.fc && S.poss === 1 - p.team && S.phase === 'live') { const ps = pressSpot(p); if (ps) return ps; }
+  if (sch === 'press' && pressing(p.team)) { const ps = pressSpot(p); if (ps) return ps; }
   if (p.rimT > 0 && p.contestOf && (ball.holder === p.contestOf || (ball.shot && ball.shot.shooter === p.contestOf))) { const sh = p.contestOf, rx = basketX(sh.team), dx = sh.pos.x - rx, dz = sh.pos.z, l = hyp(dx, dz) || 1, r = Math.min(0.9, l * 0.5); return { x: rx + dx / l * r, z: dz / l * r, face: sh, run: true }; }   // 對方起步上籃或灌籃，這個人是籃下負責封的（notifyShot）：擋到他和籃框之間
   { const cv = screenCover(p); if (cv) return cv; }   // 對付持球掩護（10f_playbook.js）
   if (h0f(p)) { const h = ball.holder; return { x: h.pos.x + h.vel.x * 0.2, z: h.pos.z + h.vel.z * 0.2, face: h, run: true, spd: 1 }; }   // 要故意犯規停錶：直接上去抱
@@ -449,7 +436,7 @@ function giveSpace(p, t) {
 // through the centre circle. Fan out first, then pick up the runners.
 function recoverLane(p){
   const t=p.team,o=1-t;
-  if(S.poss!==o || S.defense[t]==='press' || t<0)return null;
+  if(S.poss!==o || t<0 || pressing(t) && pressPlan(t).up.includes(p))return null;
   const ph=S.phase,dead=ph==='dead' && S.next?.live && S.next.team===o;
   const inbound=ph==='inbound' && S.ib?.team===o && !S.ibFront;
   const h=ball.holder,s=S.attack[o];
@@ -584,7 +571,7 @@ function aiTarget0(p, ch) {
   { const c = closeOut(p); if (c) return c; }
   // 傳球的起手動作也看得出來（passRead）：球還沒離手，腳步就先往自己的人那邊移
   const early = ph === 'live' && S.poss === 1 - p.team && globalThis.NOEARLY == null && passRead(p), toMine = early || ph === 'live' && S.poss === 1 - p.team && ball.state === 'pass' && ball.pass && !ball.pass.lob && ball.pass.to === manOf(p) && hyp(ball.pass.to.pos.x - p.pos.x, ball.pass.to.pos.z - p.pos.z) > (globalThis.NOEARLY == null ? 1.35 : 1.8);
-  if ((p.closeT > 0 || toMine) && (S.fc || S.defense[p.team] === 'press' || distB(manOf(p)) < 11)) {   // 對方還在自己後場傳球（守下籃板後的第一傳）：不用衝到那麼遠去撲，照樣往回退
+  if ((p.closeT > 0 || toMine) && (S.fc || pressing(p.team) && pressPlan(p.team).up.includes(p) || distB(manOf(p)) < 11)) {   // 對方還在自己後場傳球（守下籃板後的第一傳）：不用衝到那麼遠去撲，照樣往回退
     const man = manOf(p), bx = basketX(man.team);
     const dx = bx - man.pos.x, dz = -man.pos.z, dd = hyp(dx, dz) || 1, tx = man.pos.x + dx / dd * 0.9, tz = man.pos.z + dz / dd * 0.9;
     const gap = hyp(tx - p.pos.x, tz - p.pos.z);
