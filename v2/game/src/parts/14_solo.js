@@ -54,6 +54,8 @@ function startPractice(tutorial) {
 }
 function practiceScored() { const sh = ball.shot; if (!sh || S.pr.counted === sh) return; S.pr.counted = sh; relaxAfterScore(); showGoal(S.attack[sh.team], sh.three ? 3 : 2); sfx.swish(netKind(sh),ball,camera); if (ball.hRec) ball.hRec.made = true; if (sh.kind === 'dunk') buzz(60); if (sh.three) tutEv('three'); if (sh.kind === 'layup') tutEv('layup'); if (sh.kind === 'dunk') tutEv('dunk'); }
 function updatePractice(dt) {
+  // 練習、教學時收過球（例如做完假動作）站一下就能重新運球，不會卡在原地跑不了
+  { const q = ctrl; if (ball.holder === q && q.usedDrib && !q.action && !q.appr && !q.queue) { if ((S.pr.still = (S.pr.still || 0) + dt) > 0.45) { q.usedDrib = false; S.pr.still = 0; } } else S.pr.still = 0; }
   const p = ctrl, pr = S.pr; if (ball.holder === p) { if (inp.b1Down && !p.action && !p.appr) startShot(p);
     userMove(p, dt); } else if (ball.holder !== p && inp.b1Down && canAct(p)) tryRebound(p, true); updatePlayers(dt);
   if (pr.ret) { const R = pr.ret; R.t += dt; const u = Math.min(1, R.t / R.T), to = chest(p); ball.pos.lerpVectors(R.from, to, u); ball.pos.y += Math.sin(u * Math.PI) * 1.2; if (u >= 1) { pr.ret = null; giveSoloBall(p); } }

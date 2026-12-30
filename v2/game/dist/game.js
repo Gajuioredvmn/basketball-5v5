@@ -87135,6 +87135,15 @@ float dots(vec3 p) {
     if (sh.kind === "dunk") tutEv("dunk");
   }
   function updatePractice(dt) {
+    {
+      const q2 = ctrl;
+      if (ball2.holder === q2 && q2.usedDrib && !q2.action && !q2.appr && !q2.queue) {
+        if ((S.pr.still = (S.pr.still || 0) + dt) > 0.45) {
+          q2.usedDrib = false;
+          S.pr.still = 0;
+        }
+      } else S.pr.still = 0;
+    }
     const p = ctrl, pr = S.pr;
     if (ball2.holder === p) {
       if (inp.b1Down && !p.action && !p.appr) startShot(p);
