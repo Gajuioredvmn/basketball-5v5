@@ -5,7 +5,7 @@ import os; os.environ.update(OMP_NUM_THREADS='1', MALLOC_ARENA_MAX='1', VOX='A',
 import sys, re, json, time, difflib; sys.path[:0] = ['/home/claude/work/voice', '/home/claude/ext/tw']
 from vx import *; torch.set_num_threads(1); import librosa; from opencc import OpenCC; from pypinyin import lazy_pinyin; from cnt import allof
 T = '/home/claude/ext/tw/'; OUT = '/home/claude/ext/tts/n'
-REF = {'At': ('twr/A3.wav', '欸你看喔，他每次都從右邊切，人家早就知道了啦，結果還是守不住，我真的覺得很好笑耶。'), 'Ct': ('twr/C2.wav', '沒有啦，我跟你講，我以前打球也是這樣啊，跑兩趟就喘到不行，然後教練就一直罵一直罵。'), 'Dt': ('twr/D2.wav', '不是啊，他旁邊明明就有人，傳一下會怎樣？每次都要自己來，自己來又不會進，我真的服了他。'),
+REF = {'Ab': ('md5/A001.wav', '過半場之後把球交到弧頂，隊友上來做掩護，往右邊帶一步，切進去，兩分！'), 'An': ('md5/A102.wav', '籃板球保護下來，馬上往前推進，把球分到底角，三分出手，進了！'), 'At': ('twr/A3.wav', '欸你看喔，他每次都從右邊切，人家早就知道了啦，結果還是守不住，我真的覺得很好笑耶。'), 'Ct': ('twr/C2.wav', '沒有啦，我跟你講，我以前打球也是這樣啊，跑兩趟就喘到不行，然後教練就一直罵一直罵。'), 'Dt': ('twr/D2.wav', '不是啊，他旁邊明明就有人，傳一下會怎樣？每次都要自己來，自己來又不會進，我真的服了他。'),
  'Am': ('md3/A13.wav', '來了來了，他要投了喔，欸，進了耶，好準喔！'), 'Cm': ('md3/C12.wav', '哇，他直接過掉兩個人耶，也太快了吧！'), 'Dm': ('md3/D03.wav', '欸不是，後面有人啦，小心小心，球要掉了！'),
  'Ax': ('md4/A102.wav', '哇！灌下去了！天啊，他直接灌下去了啦！'), 'Cx': ('md4/C001.wav', '喔喔喔！直接灌下去！天啊，也太狠了吧！'), 'Dx': ('md4/D001.wav', '哇！不會吧！這樣也可以喔！太誇張了吧！')}
 cc = OpenCC('t2s'); HZ = lambda t: re.sub(r'[^\u4e00-\u9fff]', '', t); NUM = '零一二三四五六七八九'
@@ -58,12 +58,13 @@ def split(y, ts):   # 幾句一起錄的，照辨識出來的字的時間切開
     C.append(len(y)); return [y[a:b] for a, b in zip(C, C[1:])]
 def save(v, k, y): y = trim(y); sf.write(f'{OUT}{v}/{k.replace(":", "-")}.wav', librosa.resample(y, orig_sr=SR, target_sr=24000), 24000)
 def jobs(who, pre):
+    from pro import PRO; NEW = {t for L in PRO.values() for t in L}
     G, S1 = [], []; MD = {'c': 't', 't': 't', 'm': 'm', 'x': 'x'}
     for v in who:
         cur = {}
         for k, s, t in allof(v).values():
             if k[0] == 'z' or os.path.exists(f'{OUT}{v}/{k.replace(":", "-")}.wav') or pre and not k.startswith(tuple(pre)): continue
-            s = MD[s]; core = t.rstrip('。！？，'); L = len(HZ(core))
+            s = {'c': 'b', 't': 'b', 'm': 'n', 'x': 'x'}[s] if v == 'A' and t in NEW else MD[s]; core = t.rstrip('。！？，'); L = len(HZ(core))
             if re.search('[，！？。]', core) or not 2 <= L <= 8 or k.startswith(('T', 'tut')): S1.append((v + s, [(k, t)])); continue
             c = cur.setdefault((s, k.split(':')[0] if ':' in k else ''), []); c.append((k, t))
             if len(c) >= (4 if s == 'x' else 6) or sum(len(HZ(b)) for _, b in c) >= 24: G.append((v + s, c[:])); c.clear()

@@ -149,6 +149,9 @@ function deflectShot(q,bx){
     const v=ball.vel,k=clamp(1.9+.45*speedOf(q),2.1,4.2);
     const n=q.A.contactProbe??=new Float32Array(3);
     const r=q.A.handContact(c.hand,n,null,ball.pos,true);
+    // A slow display runs two of these steps for one picture. Keep the
+    // distance at the touch itself, the ball is already leaving after it.
+    ball.shot.touchGap=r;
     const across=r>.001 && r<BALL_R+.025 ?
       clamp((n[0]*c.fz-n[2]*c.fx)/r,-1,1) : 0;
     const side=across*3.2+.24*(v.x*c.fz-v.z*c.fx);

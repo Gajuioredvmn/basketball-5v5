@@ -420,6 +420,8 @@ FACT = [
  ('D', 't', 'foul charge', '撞下去那一下，聽起來就很痛耶。'),
 ]
 CN = '零一二三四五六七八九'
+from pro import PRO
+for k_, L_ in PRO.items(): Q[k_][1].extend(L_)
 def num(k):
     if k < 10: return CN[k]
     if k < 20: return '十' + (CN[k - 10] if k > 10 else '')
@@ -440,7 +442,7 @@ def live_lines(v):
         L += [(f'{a}:{k}', s, f(k)) for a, r, s, f in NUM for k in r]
     else: L += [(f'F{i}', s, t) for i, (w, s, f, t, *_) in enumerate(FACT) if w == v] + [(f'n:{i}', 't', f'{n}，') for i, n in enumerate(NK)]
     return L
-def live_table(): return dict(Q={k: V for k, (s, V) in Q.items()}, QT={k: t for k, (s, t) in QT.items()}, F=[[w, f, t, *o] for w, s, f, t, *o in FACT], M={a: {k: f(k) for k in r} for a, r, s, f in NUM if a not in ('hi', 'lo')}, NM={k: t for k, s, t in NAMES})
+def live_table(): return dict(P={k: len(Q[k][1]) - len(L) for k, L in PRO.items()}, Q={k: V for k, (s, V) in Q.items()}, QT={k: t for k, (s, t) in QT.items()}, F=[[w, f, t, *o] for w, s, f, t, *o in FACT], M={a: {k: f(k) for k in r} for a, r, s, f in NUM if a not in ('hi', 'lo')}, NM={k: t for k, s, t in NAMES})
 if __name__ == '__main__':
     for v in 'ACD': L = live_lines(v); print(v, len(L), sum(len(t) for *_, t in L), '字')
     assert len({k for v in 'A' for k, *_ in live_lines(v)}) == len(live_lines('A'))
