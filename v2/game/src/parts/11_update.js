@@ -258,7 +258,7 @@ function rimJump(p, sh) {
   const left = relLeft(A, sh.A.an.f), lead = blockLead(p) + (dunk ? -0.05 : 0.02), d = hyp(x - p.pos.x, z - p.pos.z);
   if (left > lead + 0.03) { p.contestT = Math.min(0.05, left - lead); return true; }
   if (d < (speedOf(p) > 2.2 ? 1.35 : 1.05) && left > lead * 0.5 && canAct(p)) {
-    if (p.rimAct !== A) { p.rimAct = A; p.rimGo = Math.random() - 0.24 * paintD(p.team) < (p === nearestOpp(sh)[0] || p.rimT > 0 ? 0.42 + 0.26 * p.blk : 0.10 + 0.14 * p.blk); }
+    if (p.rimAct !== A) { p.rimAct = A; p.rimGo = Math.random() - 0.24 * paintD(p.team) < (p === nearestOpp(sh)[0] || p.rimT > 0 ? 0.42 + 0.26 * p.blk : 0.10 + 0.14 * p.blk) + (globalThis.RJ ?? (p.team === 1 ? [0.06, 0.22, 0.34][S.diff] ?? 0.22 : 0.22)); }   /* 對手一路切到籃下，守籃下的人多半要真的跳起來擋，不能只舉手看他放進去。實測一直往籃下切的人每回合得分 1.6 → 1.4，火鍋 2% → 12% */
     if (p.rimGo) contestJump(p, sh, { x, z }); else p.handsUp = 0.65; return true;
   }
   if (left > lead * 0.5) { p.contestT = 0.04; p.handsUp = Math.max(p.handsUp || 0, 0.2); return true; }
