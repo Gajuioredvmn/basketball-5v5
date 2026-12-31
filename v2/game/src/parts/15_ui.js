@@ -160,7 +160,7 @@ $('tbtn').addEventListener('click', () => { $('tac').classList.toggle('show'); r
 $('tac').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (LINK.guest && b.dataset.k) { linkSend({ k: 'tac', o: b.dataset.k, v: b.dataset.v }); $('tac').classList.remove('show'); return; }
-  if (b.dataset.k === 'o') S.play[0] = b.dataset.v; else if (b.dataset.k === 'd') S.defense[0] = b.dataset.v; else { $('tac').classList.remove('show'); return; }
+  if (b.dataset.k === 'o') requestOffense(0,b.dataset.v); else if (b.dataset.k === 'd') S.defense[0] = b.dataset.v; else { $('tac').classList.remove('show'); return; }
   renderTac(); if (b.dataset.k === 'o') msg('進攻：' + PLAY_NAMES[S.play[0]]); else cast([S.defense[0] + '_t'], { team: 0, pri: 4, ttl: 2 });
 });
 renderTac();

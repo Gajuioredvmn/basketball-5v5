@@ -158,6 +158,9 @@ function startLobBreak() {
     p.act=p.dunk=p.buf=p.sbk=p.pre=p.passTo=null;
     p.A.rim=p.A.fix=null;
     p.A.an.fall=null;
+    // Pick the first stride from the same rest frame every time, not
+    // from wherever the last dunk left the feet.
+    p.A.an.f=sets.free.id[0]%db.N;p.A.an.mir=false;
     const [x,z]=spots[i];
     setPos(p,x,z,p===roller?-1.9:1.57);
   });
@@ -165,6 +168,9 @@ function startLobBreak() {
   ball.shot=ball.pass=null;
   ball.missed=false;
   ctrl=handler;
+  // The last dunk may still be playing in slow motion.
+  S.slowmo=S.shake=0;S.timer=0;
+  for(const p of players)p.action=null,p.noGrabT=0,p.burstT=0;
   giveBall(handler,'pass');
   for(let i=0;i<12;i++)update(1/60);
   lobReady=true;

@@ -29,7 +29,37 @@ bool intersect(int a,int b){
     }
     return false;
 }
+// Opposite arms of the same athlete. Ignore the seam connecting a hand
+// to its own wrist, but do not exempt a hand running through the far cuff.
+static bool across(int a,int b,bool otherArm){
+    const Node &x=tree[a],&y=tree[b];
+    if(!x.box.touches(y.box))return false;
+    if(x.l>=0 && (y.l<0 || x.r-x.l>=y.r-y.l))
+        return across(x.l,b,otherArm)||across(x.r,b,otherArm);
+    if(y.l>=0)return across(a,y.l,otherArm)||across(a,y.r,otherArm);
+    for(int i=~x.l;i<x.r;i++){
+        if(!bounds[i].touches(y.box))continue;
+        for(int j=~y.l;j<y.r;j++){
+            if(!bounds[i].touches(bounds[j]))continue;
+            // The upper-body partition also contains the head. A
+            // finger can clip the cheek on either side of the face.
+            if(otherArm && vert[tri[j].i].j[0]!=5 &&
+               (vert[tri[i].i].p.x>0)==(vert[tri[j].i].p.x>0))continue;
+            if(hit(tri[i],tri[j]))return true;
+        }
+    }
+    return false;
+}
 extern "C" {
+// In the footwork drill the sample uses group 3 for the left leg
+// and shoe and group 5 for the right, at the LOD drawn by the camera.
+int crossedFeet(){
+    return across(root[3],root[5],false);
+}
+int screenHands(){
+    return across(root[5],root[5],true) | (across(root[5],root[1],true)<<1)
+        | (across(root[5],root[2],false)<<2) | (across(root[5],root[4],false)<<3);
+}
 void* buffer(int i){
     if(i==0)return root;
     if(i==1)return tree;

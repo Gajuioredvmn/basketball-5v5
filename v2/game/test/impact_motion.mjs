@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {absorbContact,shiftWeight} from '../src/body-motion.js';
 import {B,NB,qmul} from '../src/skel.js';
-import {kitGap,uniformStep,withdrawArm} from "../src/court-contact.js";
+import {kitGap,uniformStep,withdrawArm,frontBounce} from "../src/court-contact.js";
 
 function stance(yaw=0,k=1){
   const P=new Float32Array(3*NB),L=new Float32Array(4*NB);
@@ -201,6 +201,50 @@ for(const [wrist,tip] of [[9,29],[13,39]]){
 }
 console.log('Fast hand-to-jersey contact recovered on both sides without stronger first impact');
 
+// On the way out of a trap, a dribbler's leading fingers can pass
+// from the other player's lower ribs to the chest faster than the
+// recovery of his shoulders. Mirror that 60 Hz step on both sides.
+for(const side of [-1,1])for(const reverse of [false,true]){
+  const actor=(x,k)=>{
+    const P=new Float64Array(3*44);
+    for(let j=0;j<44;j++)P[3*j]=side*x;
+    return {body:{P},an:{},k};
+  };
+  const a=actor(-1,1.119),b=actor(1,1.136),h=side>0?0:1;
+  // Coordinates in metres relative to the moving hip; the hand and
+  // torso fixtures are sampled before any of the three projections.
+  const pos=(p,j,x,y,z)=>p.body.P.set([side*x,y,z],3*j);
+  pos(a,9+4*h,-.413,.205,-.068);
+  pos(a,27+10*h,-.256,.235,-.034);
+  pos(a,29+10*h,-.248,.229,-.065);
+  pos(b,0,0,0,0);pos(b,1,-.070,.128,.015);
+  pos(b,2,-.116,.268,.006);pos(b,3,-.157,.414,-.003);
+  b.S={contact:[.254,.242,.240,.176]};
+  const m=reverse?-side:side,out={};
+  const gap=()=>kitGap(reverse?b:a,reverse?a:b,out,m*-.953,(reverse?-1:1)*.302,false,false,true);
+  const dt=1/60;
+  for(let i=0;i<3;i++){
+    const d=gap();
+    if(!i)assert(d>.17 && d<.20);
+    assert(out.handShirt && out.x*m<0);
+    const size=uniformStep(out,i,0,dt);
+    if(!i)assert.equal(size,2.45*dt);
+    const share=reverse?-1:1;
+    for(let u=0;u<44*3;u+=3){
+      a.body.P[u]+=out.x*size*share;
+      a.body.P[u+2]+=out.z*size*share;
+    }
+  }
+  // The point on the fingertip which caught the rib panel in the
+  // displayed mesh. Measure in the plane normal to the tilted ribs.
+  const P=a.body.P,j=3*(27+10*h);
+  const x=side*P[j]+.040+.070,y=P[j+1]-.067-.128,z=P[j+2]+.021-.015;
+  const t=(-.046*x+.14*y-.009*z)/(.046**2+.14**2+.009**2);
+  const distance=Math.hypot(x+.046*t,y-.14*t,z+.009*t);
+  assert(distance>.230,'index fingertip inside the rising rib panel');
+}
+console.log('Both hands clear a moving rib panel on exit from a trap');
+
 // The middle of a folded cutter's head reaches a moving jersey before the
 // neck capsule does. Only the head matrix changes between the two poses.
 for(const k of [.86,.95,1.02]){
@@ -250,5 +294,53 @@ for(const hz of [30,60,120,144,240])for(const h of [0,1])for(const order of [1,-
   ball.on=false;a.last[h][6]=1;
   withdrawArm(a,hit,1/hz);
   assert.equal(uploads,1);
+  // A trailing hand can brush the defender after a blocked scoop.
+  // The two hands must stay put before release or on an ordinary shot.
+  hit.handShirt=true;
+  a.an.act={layup:true,ev:{rel:114}};a.an.f=115;
+  withdrawArm(a,hit,1/hz,true);
+  a.last[h][6]=0;
+  withdrawArm(a,hit,1/hz);
+  a.an.f=113;
+  withdrawArm(a,hit,1/hz,true);
+  a.an.f=116;ball.on=true;
+  withdrawArm(a,hit,1/hz,true);
+  assert.equal(uploads,1);
+  ball.on=false;
+  withdrawArm(a,hit,1/hz,true);
+  assert(step>0 && step<=Math.min(.058,4.6/hz)+1e-6);
+  assert.equal(uploads,2);
 }
 console.log('Crown clears the jersey, mirrored cuff reactions leave the grip and rising ball alone');
+
+// A crowded crossover failed when the projected floor point was clear
+// but the near knee was in the way. Rotate and mirror that same release.
+for(const k of [.84,.92,1])for(const h of [0,1])for(const yaw of [.14,1.14,-2.1,2.89]){
+  const phi=yaw-1.14,c=Math.cos(phi),s=Math.sin(phi),side=h?-1:1;
+  const vec=(x,z)=>({x:k*(c*x+s*z),z:k*side*(c*z-s*x)});
+  const bl={...vec(.334,-.526),y:.93*k,from:h},start={...bl};
+  const j=h?57:45,P=new Float32Array(3*NB),contact=new Float32Array(NB);
+  const knee=vec(.418,-.18),initial=vec(.574,.46);
+  P.set([knee.x,.812*k,knee.z],j);
+  const a={body:{P,c:{H:2.14*k}},S:{contact},bl};
+  contact[j/3]=.105*k;
+  const gap=p=>{
+    const dx=p.x-bl.x,dz=p.z-bl.z,rx=knee.x-bl.x,rz=knee.z-bl.z;
+    const t=Math.max(0,Math.min(1,(rx*dx+rz*dz)/(dx*dx+dz*dz)));
+    return Math.hypot(rx-dx*t,rz-dz*t);
+  };
+  const angle=h?Math.PI-yaw:yaw,target={...initial};
+  assert(gap(target)<.04*k);
+  frontBounce(target,a,.11,angle,9.81);
+  assert(gap(target)>.12+contact[j/3]+.023*k);
+  assert(target.x*Math.sin(angle)+target.z*Math.cos(angle)>.42*k);
+  assert(Math.hypot(target.x-bl.x,target.z-bl.z)<=.88+1e-6);
+  assert.deepEqual(bl,start);
+  const clear=vec(1.11,-.56),same={...clear};
+  frontBounce(clear,a,.11,angle,9.81);
+  assert.deepEqual(clear,same);
+  P[j+1]=.13*k;
+  frontBounce(initial,a,.11,angle,9.81);
+  assert.deepEqual(initial,vec(.574,.46));
+}
+console.log('Mirrored crossover clears the planted knee before the bounce');

@@ -86,10 +86,162 @@ function dunkStop(p) {
     if (Math.random() < clamp(0.6 + 0.35 * (q.blk - 1) + 0.6 * (q.H - p.H) - 0.6 * (postering(p) - 0.55) + 0.1 * paintD(q.team), 0.15, 0.9)) { dk.mk = false; dk.blk = q; releaseShot(p); return; }
   }
 }
-function releaseShot(p) {
+// A block can occur during the final upward shooting motion, before
+// the release marker. Dribbles, fakes and the low phase of a clutch
+// layup are not shots. Dunks keep their strength contest in dunkStop.
+function risingBlock(p,prevY,dt){
+  if(S.phase!=='live' || p.released || p.outTo || p.forceMake!=null ||
+     !(p.action==='layup' || p.action==='shoot') || !airborne(p) ||
+     !p.act || p.act.ev.rel==null || p.A.an.f<p.act.ev.off)return;
+  const b=ball.pos;
+  // A running gather can pass a defender's hand a third of a second
+  // before release. Follow the rising ball above the live shoulder,
+  // not a fixed time from the last flick of the fingers.
+  const lift=p.action==='layup' && !p.clutched;
+  if(!swatWindow(p,relLeft(p.act,p.A.an.f)))return;
+  if(lift){
+    const P=p.A.body.P;
+    if(b.y<(P[22]+P[34])*.5)return;
+  }else if(b.y<p.H)return;
+  if(b.y>RIM_H && hyp(b.x-basketX(p.team),b.z)<RIM_R)return;
+  for(const q of opp(p)){
+    const c=q.act?.chase;
+    if(!c || !q.A || q.hidden || q.action!=='block')continue;
+    // The hand can already be raised as the last foot pushes off.
+    // No new contact on the way down from a missed swat.
+    if(!airborne(q) && !(lift && q.A.an.f>=q.act.ev.off-3 && q.A.an.f<=q.act.ev.off+1))continue;
+    const watch=c.watch??={};
+    watch.track=watch.act===p.act && watch.age+dt===q.actT;
+    // A high scoop may level out briefly as it rolls over the palm.
+    // Keep an existing upward sweep alive through that one motion.
+    if(ball.pos.y<=prevY && (!watch.track || b.y<p.H+.18))continue;
+    watch.act=p.act;watch.age=q.actT;
+    if(tipLob(watch,q.A,b,c.hand,c.hand)){
+      releaseShot(p,{defender:q,point:b.clone()});
+      return;
+    }
+  }
+}
+
+// A foul on a missed shot gives free throws. It cannot also be a
+// field goal attempt or a credited block, even if a hand redirected it.
+function recordBlock(q) {
+  if(ball.shot?.fouled)return;
+  S.stats[q.team].blk++;q.st.blk++;
+  if(ball.shotRec)ball.shotRec.res='blk';
+  pbpBlock(q);sfx.block(q.pos,camera);
+  if(q.team===0)buzz(40);
+}
+import {glanceOffArm} from './chase-block.js';
+function deflectShot(q,bx){
+  const c=q.act?.chase;
+  // Running closeouts and chase-downs share the same recovery.
+  // The arm that just swatted the ball cannot catch it in that tick.
+  if(q.action==='block'){
+    const sh=ball.shot;
+    sh.blocker=q;sh.swatHand=c?.hand??q.reachBall;
+    sh.swatTime=ball.freeT;sh.swatFrame=q.A.an.f;
+  }
+  if(c){
+    c.follow=c.target;c.swat=q.A.an.f;c.weight=c.target?.w||0;
+    // The hand is travelling toward the glass. Keep that momentum
+    // and send the deflection across the drive, away from the wrist.
+    const v=ball.vel,k=clamp(1.9+.45*speedOf(q),2.1,4.2);
+    const n=q.A.contactProbe??=new Float32Array(3);
+    const r=q.A.handContact(c.hand,n,null,ball.pos,true);
+    const across=r>.001 && r<BALL_R+.025 ?
+      clamp((n[0]*c.fz-n[2]*c.fx)/r,-1,1) : 0;
+    const side=across*3.2+.24*(v.x*c.fz-v.z*c.fx);
+    v.set(c.fx*k+c.fz*side,-clamp(.41*v.y+.5,.7,3.7),c.fz*k-c.fx*side);
+    if(c.braking)glanceOffArm(ball,q,c.hand);
+  }else{
+    const away=V3(ball.pos.x-bx,0,ball.pos.z).normalize();
+    ball.vel.set(away.x*rand(3,5)+rand(-2,2),rand(0,2.2),away.z*rand(3,5)+rand(-2,2));
+  }
+  ball.state='loose';ball.missed=true;ball.lastTeam=q.team;
+  if(ball.shot.blocker)clearDeflection(S.dt);
+  recordBlock(q);
+}
+
+// A rejected layup can fall alongside the shooting arm until landing.
+// Keep both exit poses responsive, yielding to a new play on the ball.
+const SWAT_EXIT=.63;
+function swatExit(p){
+  const a=p.action;
+  return !a || a==='shoot' || a==='layup' || a==='block';
+}
+function clearDeflection(dt) {
+  const sh=ball.shot;
+  if(!sh?.blocker || ball.freeT-sh.swatTime>SWAT_EXIT)return;
+  // The ball leaves on its new path. Roll both wrists off it instead
+  // of driving the loose ball through the shooter's trailing fingers.
+  if(swatExit(sh.shooter))sh.shooter.A.clearShot(sh,ball.pos,dt,2);
+  if(swatExit(sh.blocker))sh.blocker.A.clearShot(sh.chaseExit??={},ball.pos,dt,sh.swatHand);
+  // clearShot runs after the body contacts. The returning fingers of
+  // a blocked scoop can meet the defender's back as both arms recoil.
+  // Recheck only that pair, without moving a foot or the loose ball.
+  const a=sh.shooter.A,b=sh.blocker.A;
+  if(!a.an.act?.layup || !b.an.act?.chase || a.bl.on || a.an.f<a.an.act.ev.rel)return;
+  const p=a.body.P,q=b.body.P,x=p[0]-q[0],z=p[2]-q[2],r=x*x+z*z;
+  if(r>1.44 || r<.0001)return;
+  const hit=sh.recoil??={},scale=1/Math.sqrt(r);
+  kitGap(a,b,hit,x*scale,z*scale,false,false,true);
+  if(hit.caught>0 && hit.handShirt && hit.pen>.069){
+    const i=hit.caught===1?27:39,u=ball.pos;
+    if(Math.hypot(p[i]-u.x,p[i+1]-u.y,p[i+2]-u.z)>.36)withdrawArm(a,hit,dt,true);
+  }
+}
+function fieldAttempt(p,three){
+  S.stats[p.team].fga++;p.st.fga++;
+  if(three){S.stats[p.team].tpa++;p.st.tpa++}
+  (S.shots??=[]).push(ball.hRec);
+}
+
+// Closing from behind can put the two roots within a step even though
+// the shooting arm is untouched. Check the loaded bodies and both arms
+// before attributing a foul. The ball and the shooter's hand on the
+// ball are not part of these segments.
+function shootingContact(p,q){
+  if(q.action!=='block')return true;
+  // During the gather sample the actual gap every tick. A brush
+  // that persists for several frames counts from the last contact.
+  if(p.released && q.act?.touchShot===p.act && q.act?.touchT>=S.gameT-.235)return true;
+  const a=p.A.body,b=q.A.body,A=a.c.shape?.contact,B=b.c.shape?.contact;
+  if(!A || !B)return true;
+  const P=a.P,Q=b.P;
+  // The clothing solver can already have separated the sleeves
+  // by a few millimetres. Allow for the knit but no extra reach.
+  const cloth=.009*Math.min(p.A.k,q.A.k);
+  if(segGap(P,0,3,Q,0,3)<A[2]+B[2]+cloth)return true;
+  for(const j of [7,8,11,12]){
+    if(segGap(P,0,3,Q,j,j+1)<A[2]+B[j]+cloth ||
+       segGap(P,j,j+1,Q,0,3)<A[j]+B[2]+cloth)return true;
+    for(const k of [7,8,11,12]){
+      if(segGap(P,j,j+1,Q,k,k+1)<A[j]+B[k]+cloth)return true;
+    }
+  }
+  return false;
+}
+// A defender can catch the elbow on the way up and be clear by
+// release. Keep the observed contact on this jump and shot only.
+function watchContact(p){
+  if(S.phase!=='live' || !p.act || p.act.ev.rel==null || p.released ||
+     (p.action!=='shoot' && p.action!=='layup') || relLeft(p.act,p.A.an.f)>.235)return;
+  for(const q of opp(p)){
+    if(q.action!=='block' || !q.act || !q.A || q.hidden)continue;
+    const dx=p.pos.x-q.pos.x,dz=p.pos.z-q.pos.z;
+    if(dx*dx+dz*dz>1.48*1.48)continue;
+    if(shootingContact(p,q)){
+      q.act.touchShot=p.act;
+      q.act.touchT=S.gameT;
+    }
+  }
+}
+function releaseShot(p,stop=null) {
   if (p.outTo) { const q = p.outTo; p.outTo = null; if (canAct(q) && !downed(q)) { p.released = true; p.sh = null; setMeter(0); p.passTo = q; p.passSpd = 13; p.passKind = 'high'; if (isUser(p)) { scNote(p, 'act', 'p', .95); scNote(p, 'to', q.num, .94); } throwPass(p); return; } }   // 跳起來以後改傳球（switchKey）
-  p.released = true; if (p.shotKind === 'jump') followThrough(p); const kind = p.shotKind, bx = basketX(p.team), s = S.attack[p.team], b = p.A.bl, from = V3(b.x, b.y, b.z), d = hyp(p.pos.x - bx, p.pos.z), three = kind === 'jump' && isThreeSpot(p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, p.team), [nd, cd] = contest(p), user = isUser(p), q = p.sh;
-  let prob = shotProb(p, d, kind === 'hook' ? cd * 1.6 : cd, three, kind); p.shotGrade = null; p.timingErr = 0;
+  p.released = true; if (p.shotKind === 'jump') followThrough(p); const kind = p.shotKind, bx = basketX(p.team), s = S.attack[p.team], b = p.A.bl, from = V3(b.x, b.y, b.z), d = hyp(p.pos.x - bx, p.pos.z), three = (kind === 'jump' || kind==='layup' && p.floater) && isThreeSpot(p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, p.team), [nd, cd] = contest(p), user = isUser(p), q = p.sh;
+  const range=kind==='layup' && p.floater && p.shotX!=null ? hyp(p.shotX-bx,p.shotZ) : d;
+  let prob = shotProb(p, range, kind === 'hook' ? cd * 1.6 : cd, three, kind); p.shotGrade = null; p.timingErr = 0;
   let mark=null;const base=prob,w=kind==='jump' || kind==='dunk' ? 0 : finishPress(p);
   const timed=user && q && !q.tap && kind!=='dunk',held=timed && q.up==null;
   if(timed){
@@ -101,19 +253,27 @@ function releaseShot(p) {
   } else if (p.team === 1) prob += (D().ai - 1) * 0.4 * (kind==='layup' && !p.floater ? w : 1 - openness(cd));
   const fadeK = kind === 'jump' && p.fade ? cd < 1.4 ? 0.06 : -0.04 : 0; prob += fadeK;
   let fouled = false; const inside = kind === 'layup' || kind === 'dunk';   // 籃下衝撞、打手的機會比外線大得多
-  if (nd && !p.fade && cd < (inside ? 1.1 : 0.85) && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (inside ? 0.28 : 0.11) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc) { fouled = true; prob -= 0.12; } }
+  if (!stop && nd && !p.fade && cd < (inside ? 1.1 : 0.85) && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (inside ? 0.33 : 0.2) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc && shootingContact(p,nd)) { fouled = true; prob -= 0.12; } }
   if(mark?.grade==='perfect')prob=gradedProb(kind,base,mark,q,d,w);
   const fixed = p.forceMake != null, top = kind === 'layup' ? 0.99 : 0.96, u = Math.random(), rnd = [Math.random(), Math.random(), Math.random(), Math.random()];
   prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 1 : top);
   if (kind === 'dunk') prob = p.dunk && p.dunk.mk === false ? 0 : 1;   // 灌得到就進；只有防守者的手真的碰到球（dunkStop）才擋得下來
-  let make = u < prob; if (kind === 'dunk') make = prob > 0; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
-  if (user) { if (kind === 'jump') { scShot(p, p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, three); } if (p.fakes && S.gameT - (p.fakeT || -9) < 2) scNote(p, 'fk', 'r', 0.95); else scNote(p, 'fk', 'r', 0.93); }
+  let make = !stop && u < prob; if (kind === 'dunk') make = prob > 0; if (p.forceMake != null) { make = p.forceMake; p.forceMake = null; }
+  if (user) { if (kind === 'jump' || three) { scShot(p, p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, three); } if (p.fakes && S.gameT - (p.fakeT || -9) < 2) scNote(p, 'fk', 'r', 0.95); else scNote(p, 'fk', 'r', 0.93); }
   if (globalThis.CAL) calRelease(p, cd, prob, three, kind);
   if (globalThis.CAL && p.est && kind === 'jump') { globalThis.CAL.push({ ...p.est, cdR: cd, pr: prob }); p.est = null; }
   (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), b: +base.toFixed(3), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), bk: S.co && S.co.used[p.team] || '', y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2), c: p.act ? p.act.c.n : '' }); ball.shotRec = window.__shots[window.__shots.length - 1];
   if(mark)ball.shotRec.timing=mark.offset;
-  S.stats[p.team].fga++; p.st.fga++; if (three) { S.stats[p.team].tpa++; p.st.tpa++; } ball.hRec = { team: p.team, num: p.num, dep: HX - p.pos.x * s, v: p.pos.z * s, three, made: false }; (S.shots = S.shots || []).push(ball.hRec);
-  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, t: 0, tried: new Set(), kind, make, cd, lateRelease: S.clock < 1.2, buzzer: false, glow: user && p.shotGrade === 'perfect' }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5; ball.netV = kind === 'dunk' ? 5 : 2.4;
+  ball.hRec = { team: p.team, num: p.num, dep: HX - p.pos.x * s, v: p.pos.z * s, three, made: false };
+  if(!fouled)fieldAttempt(p,three);
+  else ball.shotRec.res='foul';
+  releaseBall(p, 'shot'); ball.rimTouched = false; ball.missed = false; ball.shot = { team: p.team, shooter: p, three, fouled, t: 0, tried: new Set(), kind, make, cd, lateRelease: S.clock < 1.2, buzzer: false, glow: user && p.shotGrade === 'perfect' }; for (const o of players) o.keyT = 0; p.noGrabT = 0.5; ball.netV = kind === 'dunk' ? 5 : 2.4;
+  if(stop){
+    ball.pos.copy(stop.point);
+    ball.prevY=ball.pos.y;
+    deflectShot(stop.defender,bx);
+    return;
+  }
   if (kind === 'dunk') {
     const toShooter=V3(from.x-bx,0,from.z);
     if(toShooter.length()<.05)toShooter.set(-s,0,0);
@@ -141,7 +301,7 @@ function releaseShot(p) {
            q.A.handContact(1,n,null,from)<=BALL_R+.0005){blk=q;break}
       }
     }
-    if (blk) { const away = V3(from.x - bx, 0, from.z); if (away.length() < 0.05) away.copy(toShooter); away.normalize(); ball.pos.copy(from); ball.vel.set(away.x * rand(3, 5) + rand(-1.5, 1.5), rand(0.4, 2.2), away.z * rand(3, 5) + rand(-1.5, 1.5)); ball.prevY = ball.pos.y; ball.state = 'loose'; ball.lastTeam = blk.team; S.stats[blk.team].blk++; blk.st.blk++; if (ball.shotRec) ball.shotRec.res = 'blk'; pbpBlock(blk); sfx.block(blk.pos,camera); if (blk.team === 0) buzz(40); p.oopGo = false; S.shake = 0.3; }
+    if (blk) { const away = V3(from.x - bx, 0, from.z); if (away.length() < 0.05) away.copy(toShooter); away.normalize(); ball.pos.copy(from); ball.vel.set(away.x * rand(3, 5) + rand(-1.5, 1.5), rand(0.4, 2.2), away.z * rand(3, 5) + rand(-1.5, 1.5)); ball.prevY = ball.pos.y; ball.state = 'loose'; ball.lastTeam = blk.team; recordBlock(blk); p.oopGo = false; S.shake = 0.3; }
     else { pbpDunk(p, make, p.oopGo); p.oopGo = false; if (make) { sfx.slam(1,ball.pos,camera); sfx.cheer(1); } else if(!short) { sfx.rim(1,ball.pos,camera); } stage.cheer(make ? 1 : 0.3); rimFlex[bx > 0 ? 1 : 0] = 0.5; S.slowmo = AUTO || !make || CIN.p===p ? 0 : 0.35; S.shake = 0.35; if (make) startHang(p); }
     // On contact a missed dunk still has forward momentum. Briefly
     // brace against the near rim and absorb it before letting go.
@@ -217,22 +377,27 @@ const _bb = [0, 0, 0], BSEG = [...LEGS_, ...TORSO_];
 // A dunker bearing weight cannot get the upper arms out of the
 // path of a falling ball. Include them until the hands have let go.
 const HANG_SEG=[...BSEG,14,15,16,17];
+// After a swat both forearms yield (clearDeflection). A ricochet
+// against either upper arm must instead change the loose ball's path.
+const SWAT_SEG=[...BSEG,14,16];
 function collideBodies() {
   const b = ball.pos; if (b.y > 2.95) return; const L = S.phase === 'practice' || S.phase === 'contest3' || S.phase === 'contestD' ? players : players.concat(refs);
-  for (const p of L) { const A = p.A; if (!A || p.hidden) continue; const dx = b.x - p.pos.x, dz = b.z - p.pos.z; if (dx * dx + dz * dz > 1.7) continue; if (p.action === 'pickup' || p.action === 'rebound' || p.action === 'dive' || p.action === 'save' || p.action === 'steal' || p.action === 'block' || (p === ball.lastH && ball.freeT < 0.12 && !p.dunk?.g)) continue;
+  for (const p of L) { const A = p.A; if (!A || p.hidden) continue; const dx = b.x - p.pos.x, dz = b.z - p.pos.z; if (dx * dx + dz * dz > 1.7) continue; if (p.action === 'pickup' || p.action === 'rebound' || p.action === 'dive' || p.action === 'save' || p.action === 'steal' || (p.action === 'block' && ball.shot?.blocker!==p) || (p === ball.lastH && ball.freeT < 0.12 && !p.dunk?.g)) continue;
     _bb[0]=b.x; _bb[1]=b.y; _bb[2]=b.z;
     const hanging=p.dunk?.g && !p.dunk.releasedGrip;
-    if(pushOut(A.S,A.body,_bb,hanging?BALL_R+.007:BALL_R,hanging?HANG_SEG:BSEG,false,hanging?3:2)<.003)continue;
+    const swat=ball.state==='loose' && ball.shot?.blocker && ball.freeT-ball.shot.swatTime<=SWAT_EXIT && swatExit(p) &&
+      (p===ball.shot.blocker || p===ball.shot.shooter);
+    if(pushOut(A.S,A.body,_bb,hanging?BALL_R+.007:BALL_R,hanging?HANG_SEG:swat?SWAT_SEG:BSEG,false,hanging?3:2)<.003)continue;
     let nx = _bb[0] - b.x, ny = _bb[1] - b.y, nz = _bb[2] - b.z; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; b.set(_bb[0], _bb[1], _bb[2]);
     const ux = p.vel.x, uz = p.vel.z, vx = ball.vel.x - ux, vy = ball.vel.y, vz = ball.vel.z - uz, vn = vx * nx + vy * ny + vz * nz; if (vn >= 0) continue; const dead = ball.state === 'dead', j = -(dead ? 1.14 : 1.3) * vn, tf = dead ? 0.7 : 0.86; ball.vel.set(ux + (vx + j * nx) * tf, vy + j * ny, uz + (vz + j * nz) * tf); if (dead) { const m = hyp(ball.vel.x, ball.vel.z); if (m > 1.3) { ball.vel.x *= 1.3 / m; ball.vel.z *= 1.3 / m; } }   // 進球後掉下來的球被路過的人碰到只會慢慢彈開；原本會帶著那個人跑步的速度飛出去，發球的人要追七八公尺才撿得到
     // A ricochet changes the last touch, without transferring control.
-    if(p.onCourt && ball.state==='loose' && ball.pass && S.phase==='live'){
-      if(ball.pass.untouched && !touchInbound(p))return;
+    if(p.onCourt && ball.state==='loose' && (ball.pass || ball.shot?.blocker) && S.phase==='live'){
+      if(ball.pass?.untouched && !touchInbound(p))return;
       ball.lastTeam=p.team;
     }
     if (vn < -2.2 && ball.rimT < -0.2) { sfx.bounce(clamp(-vn / 14, 0.05, 0.3),b,camera); ball.rimT = 0; } }
 }
-import {resolvePass,deflectPass} from './receive.js';
+import {resolvePass,deflectPass,trapPass} from './receive.js';
 // A high wrist in the neighbourhood counts as a contest. To change the
 // trajectory, one of the two actual hands has to cross the ball surface.
 // Reuse the relative sweep used by lobs, including a fast first frame.
@@ -242,21 +407,65 @@ function touchShot(q,sh,last,dt){
   if((p.x-P[27])**2+(p.y-P[28])**2+(p.z-P[29])**2>limit &&
      (p.x-P[39])**2+(p.y-P[40])**2+(p.z-P[41])**2>limit)return false;
   sh.tried.add(q);
-  const watch=q.shotWatch??={};
+  const watch=q.shotWatch??={},arm=q.action==='block'?q.reachBall:-1;
   watch.track=watch.key===sh.tried && watch.time===last;
   watch.key=sh.tried;watch.time=sh.t;
   if(!last && sh.origin){
     const start=watch.start??=V3();
-    if(tipLob(watch,q.A,start.copy(sh.origin))){
+    if(tipLob(watch,q.A,start.copy(sh.origin),-1,arm)){
       p.copy(start);return true;
     }
   }
-  return tipLob(watch,q.A,p);
+  return tipLob(watch,q.A,p,-1,arm);
+}
+// NBA Rule 6, section I. Leave the ball where the whistle found
+// it until the cut to centre court. A pending foul, a non-final free
+// throw or the period horn already has its own restart.
+function lodgedBall(){
+  ball.sitT=0;
+  ball.sitN=(ball.sitN||0)+1;
+  ball.missed=true;
+  ball.vel.set(0,0,0);
+  if(S.phase==='live'){
+    if(S.pendingFT)return;
+    if(S.pendingEnd || S.clock<=0){deadBall('end',.55);return}
+    sfx.whistle();
+    S.highlight=null;
+    deadBall({jump:true},.74);
+    say('球卡在籃框上，中圈跳球');
+  }else{
+    // Solo play has no opponent. Use the regular ball return. A
+    // non-final free throw ends the attempt and waits for the official.
+    ball.state='dead';
+    if(S.phase==='practice'){
+      S.pr.idle=0;
+      S.pr.ret={from:ball.pos.clone(),t:0,T:.75};
+    }else if(S.phase==='ft' && S.ft?.stage==='flight'){
+      S.ft.stage='between';S.ft.t=0;
+    }
+  }
 }
 function stepBall(dt) {
+  if(S.phase==='dead' && S.next?.jump)return;
   ball.rimT -= dt; ball.boardT -= dt;
-  if (ball.state === 'held') { ball.lastH = ball.holder; ball.freeT = 0; const b = ball.holder.A.bl; ball.pos.set(b.x, b.y, b.z); ball.vel.set(b.vx || 0, b.vy || 0, b.vz || 0); if (ball.holder.pathRel) { ball.holder.pathRel = false; if (!ball.holder.released) releaseShot(ball.holder); }
-    if(ball.holder?.action==='dunk' && !ball.holder.released)dunkStop(ball.holder);
+  if (ball.state === 'held') {
+    const p=ball.holder,prevY=ball.pos.y,b=p.A.bl;
+    ball.lastH=p;ball.freeT=0;
+    ball.pos.set(b.x,b.y,b.z);ball.vel.set(b.vx || 0,b.vy || 0,b.vz || 0);
+    if(p.pathRel){
+      p.pathRel=false;
+      if(!p.released){
+        // A path-driven scoop ends here, after the pose has advanced.
+        // Complete the same moving-pad sweep as on the previous lift.
+        // The next tick already has a new wrist and cannot recover it.
+        if(p.action==='layup')risingBlock(p,prevY,dt);
+        if(ball.holder===p)releaseShot(p);
+      }
+    }else if(p.action==='dunk' && !p.released)dunkStop(p);
+    else if(p.act){
+      watchContact(p);
+      risingBlock(p,prevY,dt);
+    }
     if(ball.state!=='held')return;
     if(ball.swipes?.length && ball.holder)checkSwipes();
     return;
@@ -381,12 +590,10 @@ function stepBall(dt) {
     if (ball.pos.y <= BALL_R + 0.001) { const f = Math.max(0, 1 - (ball.state === 'dead' ? 2.4 : 0.7) * h); ball.vel.x *= f; ball.vel.z *= f; }
     if (Math.abs(ball.pos.z) > HZ + 1.9 && ball.pos.y < 1.0) { ball.pos.z = Math.sign(ball.pos.z) * (HZ + 1.9); ball.vel.z *= -0.4; } if (Math.abs(ball.pos.x) > 18.5) { ball.pos.x = Math.sign(ball.pos.x) * 18.5; ball.vel.x *= -0.4; } if (Math.abs(ball.pos.z) > 10.8) { ball.pos.z = Math.sign(ball.pos.z) * 10.8; ball.vel.z *= -0.4; }
   }
-  // 球停在籃框後緣、靠著籃板不動（框和板之間比球窄，球會架在上面；真的比賽偶爾也有）：那個高度沒人搆得到，底下的人會一直跳、一直抓不到。
-  // 停超過零點三秒就讓它往旁邊滾下來（往場內、往球偏的那一側，帶一點往上，剛好越過框緣掉在框外）
-  if ((ball.state === 'loose' || ball.state === 'shot') && ball.pos.y > RIM_H + 0.04 && ball.pos.y < RIM_H + 0.45 && ball.vel.lengthSq() < 0.16 && Math.abs(Math.abs(ball.pos.x) - BASKET_X) < RIM_R + 0.16 && Math.abs(ball.pos.z) < RIM_R + 0.16) {
-    ball.sitT = (ball.sitT || 0) + dt;
-    if (ball.sitT > 0.3) { const sx = Math.sign(ball.pos.x), sz = Math.abs(ball.pos.z) > 0.02 ? Math.sign(ball.pos.z) : (Math.random() < 0.5 ? -1 : 1); ball.vel.set(-sx * rand(0.6, 0.9), rand(0.6, 0.9), sz * rand(1.0, 1.3)); ball.sitT = 0; ball.sitN = (ball.sitN || 0) + 1; }
-  } else ball.sitT = 0;
+  if((ball.state==='loose'||ball.state==='shot') && perchedBall(ball.pos,ball.vel)){
+    ball.sitT=(ball.sitT||0)+dt;
+    if(ball.sitT>.3){lodgedBall();return}
+  }else ball.sitT=0;
   if(ball.state==='loose' && S.poss<0 && S.tip?.fold && ball.freeT<.31){
     const fold=S.tip.fold;
     for(let t=0;t<2;t++){
@@ -394,6 +601,7 @@ function stepBall(dt) {
       if(p.tipped && airborne(p))fold[t]=p.A.followTip(ball.pos,fold[t],dt);
     }
   }
+  if(ball.state==='loose' && ball.shot?.blocker)clearDeflection(dt);
   if (ball.state==='shot' && ball.freeT<.21 && ball.shot && ball.shot.kind!=='dunk') {
     ball.shot.shooter?.A?.clearShot(ball.shot,ball.pos,dt);
   }
@@ -403,20 +611,13 @@ function stepBall(dt) {
     sh.t+=dt;
     if(sh.kind!=='dunk' && !ball.missed && !ball.rimTouched){
       const bx=basketX(sh.team),glass=!!sh.flight?.boards;
-      const protectedShot=(glass || ball.vel.y<0) && ball.pos.y>RIM_H &&
-        hyp(ball.pos.x-bx,ball.pos.z)<1.6;
+      const protectedShot=protectedAttempt(ball.pos,ball.vel.y,bx,glass);
       if(protectedShot || (!glass && ball.vel.y>=0 && last<.45)){
         for(const q of opp(sh.shooter)){
           if(!q.A || q.hidden || !(airborne(q) || q.handsUp>.12 || q.action==='contest' || q.action==='block'))continue;
           if(!touchShot(q,sh,last,dt))continue;
           if(protectedShot){goaltend(sh,q);return}
-          const away=V3(ball.pos.x-bx,0,ball.pos.z).normalize();
-          ball.vel.set(away.x*rand(3,5)+rand(-2,2),rand(0,2.2),away.z*rand(3,5)+rand(-2,2));
-          ball.state='loose';ball.missed=true;ball.lastTeam=q.team;
-          S.stats[q.team].blk++;q.st.blk++;
-          if(ball.shotRec)ball.shotRec.res='blk';
-          pbpBlock(q);sfx.block(q.pos,camera);
-          if(q.team===0)buzz(40);
+          deflectShot(q,bx);
           break;
         }
       }
@@ -514,7 +715,7 @@ function stepBall(dt) {
         oopCatch(t); return;
       }
     } else { // 接球：球真的飛到手上那一刻才算接到（不會隔空吸過去）；接球的人臨時變向時，球在飛行途中微調落點，修正量小到看不出來
-      const c = chest(t), near = c.distanceTo(ball.pos), left = ps.T - ps.t; if (!ps.lob && ps.kind !== 'outlet' && ps.kind !== 'shovel' && ps.kind !== 'high' && !globalThis.NORP && runPocket(_rp, t, t.pos.x, t.pos.z, ps.o || (ps.o = { x: ball.pos.x, z: ball.pos.z }))) { c.x = lerp(c.x, _rp.x, _rp.w); c.z = lerp(c.z, _rp.z, _rp.w); } if (!shirt && !ps.deflected && left > 0.05 && (!ps.bounce || ps.bounced)) { let ax = (c.x + t.vel.x * left * 0.92 - ball.pos.x) / left - ball.vel.x, az = (c.z + t.vel.z * left * 0.92 - ball.pos.z) / left - ball.vel.z; const l = hyp(ax, az), m = Math.min(1, 9 * dt / (l || 1)); ball.vel.x += ax * m; ball.vel.z += az * m; }
+      const c = chest(t), near = c.distanceTo(ball.pos), left = ps.T - ps.t; if (!ps.lob && !ps.openPost && ps.kind !== 'outlet' && ps.kind !== 'high' && !globalThis.NORP && runPocket(_rp, t, t.pos.x, t.pos.z, ps.o || (ps.o = { x: ball.pos.x, z: ball.pos.z }), ps.stride)) { c.x = lerp(c.x, _rp.x, _rp.w); c.z = lerp(c.z, _rp.z, _rp.w); } if (!shirt && !ps.deflected && left > 0.05 && (!ps.bounce || ps.bounced)) { let ax = (c.x + t.vel.x * left * 0.92 - ball.pos.x) / left - ball.vel.x, az = (c.z + t.vel.z * left * 0.92 - ball.pos.z) / left - ball.vel.z; const l = hyp(ax, az), m = Math.min(1, 9 * dt / (l || 1)); ball.vel.x += ax * m; ball.vel.z += az * m; }
       if(!ps.bounce || ps.bounced){
         // An inbound becomes live on the same palm contact as a pass
         // in traffic. A near miss at the chest cannot award possession.
@@ -524,8 +725,11 @@ function stepBall(dt) {
         // Both palms are around the ball and nobody else has touched it.
         // Fingers close over those last few centimetres, and a ball that
         // brushes his own shirt is trapped against the chest.
-        if(S.phase==='live' && left<.05 && left>-.16 && !ps.carom && !downed(t) &&
-           palmGap(t)<(speedOf(t)>2.6 && (ps.kind==='passB' || ps.kind==='lead') ? .085 : .05) && !globalThis.NOTRAP){
+        // A bounce can turn up under a wrist. Distance alone would
+        // override the palm-facing test that just rejected the catch.
+        if(S.phase==='live' && !ps.bounce && ps.kind!=='lookaway' && ps.kind!=='lead' &&
+           left<.05 && left>-.16 && !ps.carom && !downed(t) && palmGap(t)<.05 && !globalThis.NOTRAP &&
+           trapPass(ps,t.A,ball.pos,dt)){
           giveBall(t,'pass');return;
         }
         if(S.phase==='inbound' && near<1.35 &&
@@ -534,7 +738,7 @@ function stepBall(dt) {
           if(!touchInbound(t))return;
         }
         if(ps.t>ps.T)for(const o of teams[ps.from.team]){
-          if(o!==t && o!==ps.from && chest(o).distanceTo(ball.pos)<.6 && palmGap(o)<.05){
+          if(o!==t && o!==ps.from && chest(o).distanceTo(ball.pos)<.6 && palmGap(o)<.05 && trapPass(ps,o.A,ball.pos,dt)){
             giveBall(o,'pass');return;
           }
         }
@@ -589,8 +793,10 @@ function laneGrip(q,w,dt){
   }
   return false;
 }
-function floorPickup(){
-  return S.phase==='live' && ball.state==='loose' && ball.pos.y<.5 &&
+function floorPickup(tracking=false){
+  // A ball can bounce above knee height while the pickup clip is
+  // already running. Keep checking this same contact until collected.
+  return S.phase==='live' && ball.state==='loose' && (tracking || ball.pos.y<.5) &&
     !ball.missed && !(S.poss<0 && S.tip?.res) && !ball.pass?.deflected && !ball.pass?.untouched;
 }
 // A brush on the way down is not a pickup. Keep the displayed
@@ -612,7 +818,7 @@ function tryGrab(dt) {
   const board=ball.state==='shot' || ball.missed;
   const tap=S.poss<0 && S.tip?.res && ball.state==='loose';
   const spill=ball.state==='loose' && (ball.pass?.deflected || ball.pass?.untouched) && !board && !tap;
-  const rolling=floorPickup();
+  const rolling=floorPickup(true);
   // A tipped pass remains next to the reaching hand even when the
   // deflector cannot grab it again yet. Let the fingers give while
   // the ball is live, without awarding the loose ball a second time.
@@ -625,6 +831,11 @@ function tryGrab(dt) {
   for (const p of players) {
     if (p.noGrabT > 0 || !p.A || offCourt(p) || ['shoot', 'layup', 'dunk', 'hang', 'pass', 'fall'].includes(p.action)) continue; const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (d > 1.25) continue;
     if(p.action==='dunkcatch' && airborne(p))continue;
+    // A swat is not a catch. The open hand is following the ball down
+    // and can still be inside the rebound pocket on the next frame.
+    // The other nine players can recover it immediately.
+    if(p===ball.shot?.blocker && p.action==='block' &&
+       (p.act?.air || p.A.an.f<ball.shot.swatFrame+6))continue;
     const grab=p.action==='rebound' || p.action==='pickup' || p.action==='dive' || p.action==='save';
     const A=p.act,hot=grab && A && Math.abs(A.ev.grab-p.A.an.f)<1.6;
     // palmGap also samples both palm positions. Reuse that pose for
@@ -658,18 +869,27 @@ function tryGrab(dt) {
         if(S.gameT-(p.nearBT??-9)>.3)p.nearB0=S.gameT;
         p.nearBT=S.gameT;
       }
+      // Chest proximity alone cannot secure an unseen deflection.
+      // A real fingertip interception is still allowed beside the hip.
+      if(!p.action && !board && !tap && S.phase==='live' &&
+          looseDepth(p,ball.pos)<-.09*p.A.k && gap>.016)continue;
       const close=!p.action && reach ? gap<reach : gap<.10 || d<.38 && S.gameT-p.nearB0>.12;
       if(!close || ball.pos.y<=.55 || ball.pos.y>=p.reach+.05 || d>=.8 || hyp(ball.vel.x,ball.vel.z)>=9)continue;
     }
-    const sc = dh - p.reb * 0.15 + rand(0, 0.1) - (p.boxing ? 0.08 : 0) + (p.boxedT > 0 ? 0.1 : 0) - (grab ? 0.25 : 0) + ((ball.state === 'shot' || ball.missed) && p.team === ball.lastTeam ? 0.14 - 0.12 * (clubAI(p.team).glass || 0) + 0.09 * Math.max(0, paintD(1 - p.team)) : 0); if (sc < bd) { bd = sc; best = p; }
+    const sc = dh - p.reb * 0.15 + rand(0, 0.1) - (p.boxing ? 0.08 : 0) + (p.boxedT > 0 ? 0.1 : 0) - (grab ? 0.25 : 0) + (board && p.team === reboundTeam() ? 0.14 - 0.12 * (clubAI(p.team).glass || 0) + 0.09 * Math.max(0, paintD(1 - p.team)) : 0); if (sc < bd) { bd = sc; best = p; }
   }
   if (!best) return;
   if (carryOut(best)) { if (best.team === ball.lastTeam) batBack(best); return; }   // 手碰到了，可是人煞不住會踩出去：自己隊的撥回場內，對手的就讓它出界
   if ((ball.state === 'shot' || ball.missed) && best.boxedT > 0 && airborne(best)) { const bx = players.find(q => q.team !== best.team && q.boxing && hyp(q.pos.x - best.pos.x, q.pos.z - best.pos.z) < 0.7 && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < hyp(best.pos.x - ball.pos.x, best.pos.z - ball.pos.z)); if (bx && Math.random() < 0.35) { ball.state = 'loose'; callFoul(best, bx, 'loose'); return; } }
   if (best.action === 'rebound' && (ball.state === 'shot' || ball.missed) && tipIn(best)) return;
   const floor=rolling && best.action==='pickup';
-  if(S.phase==='live' && (tap || board || spill || floor) && (!best.action || best.action==='pickup') &&
-     !airborne(best) && best.A.body.c.build?.parts && dt>0){
+  const stray=!best.action && ball.state==='loose' && !tap && !board && !spill;
+  // A teammate's swat can drop back into the raised arm, or bounce
+  // up into the opposite hand just as the defender lands. A nearby
+  // chest or wrist alone does not secure that loose ball.
+  const recovering=board && best.action==='block' && best.act;
+  if(S.phase==='live' && (recovering || (tap || board || spill || floor || stray) &&
+     (!best.action || best.action==='pickup') && !airborne(best)) && best.A.body.c.build?.parts && dt>0){
     // The broad phase also accepts a ball near the chest. On an
     // unassisted standing rebound, complete an actual hand contact
     // before switching from free flight to the holding pose.
@@ -682,10 +902,11 @@ function tryGrab(dt) {
     const previous=falling && (best===brushed && ball.pass.brushPalm ||
       Math.abs(S.gameT-a.boardTime-dt)<1e-5 && a.boardHands);
     let h=+(a.handContact(1,p,null,ball.pos)<a.handContact(0,p,null,ball.pos));
-    let held=a.seatPass(ball.pos,dt,'offer',h);
+    const attempt=floor || stray || recovering?'loose':'offer';
+    let held=a.seatPass(ball.pos,dt,attempt,h);
     if(!held){
       h^=1;
-      held=a.seatPass(ball.pos,dt,'offer',h);
+      held=a.seatPass(ball.pos,dt,attempt,h);
     }
     if(held && previous && spill){
       // A tipped ball can come back to the same open hand. Do not
@@ -706,9 +927,12 @@ function tryGrab(dt) {
     a.seatPass(ball.pos,dt,'brush',held?h^1:-1);
     // A descending rebound can brush the open guide hand before
     // either palm can support it. Unload the wrist even on a miss.
-    if(board || spill || floor){
-      const other=a.clearLayupHand(h^1,p,ball.pos,null,dt);
-      const free=!held && a.clearLayupHand(h,p,ball.pos,null,dt);
+    if(board || spill || floor || stray){
+      // After trying both hands h may be the *far* one. If neither
+      // secured the rebound, either hand can brush the loose ball.
+      const brush=!!recovering && !held;
+      const other=a.clearLayupHand(h^1,p,ball.pos,null,dt,null,null,false,brush);
+      const free=!held && a.clearLayupHand(h,p,ball.pos,null,dt,null,null,false,brush);
       if(other || free)a.body.skin();
       if(floor){
         floorBrush(a,best.act,held?h:-1);
@@ -762,7 +986,22 @@ function tryGrab(dt) {
         return;
       }
     }
-    if(best.action==='pickup' && best.act)best.act.collect=new Float32Array(9);
+    // A glancing finger can redirect the leather on a miss. Only
+    // a supported palm should turn the bounce into a rebound.
+    if(recovering){
+      a.clearCatch(ball.pos,dt);
+      const gap=a.handContact(h,p,null,ball.pos)-BALL_R;
+      a.palm(h,p);
+      if(Math.abs(gap)>.008 || hyp(p[0]-ball.pos.x,p[1]-ball.pos.y,p[2]-ball.pos.z)>.17){
+        a.pendingGive=false;return;
+      }
+    }
+    if(recovering || best.action==='pickup' && best.act)best.act.collect=new Float32Array(9);
+    if(recovering){
+      const P=a.body.P,b=ball.pos;
+      best.act.boardGrip={h,t:0,x:b.x-P[9],y:b.y-P[10],z:b.z-P[11],
+        u:p[0]-b.x,v:p[1]-b.y,w:p[2]-b.z};
+    }
   }
   if(ball.pass?.untouched && !touchInbound(best))return;
   giveBall(best,board?'rebound':'loose');

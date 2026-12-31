@@ -1,9 +1,46 @@
 // The shoe extends beyond the toe joint. Cache the lower part of each
 // player's actual shoe in shin, ankle and toe coordinates. The two LODs
 // share the vertex weights. Keep this out of the per-frame skinning loop.
-import {B,clamp,smooth,qrot,qmul,qinvmul,qaxis,qnorm} from './skel.js';
+import {B,clamp,smooth,qrot,qmul,qinvmul,qaxis,qnorm,qlog,qexp} from './skel.js';
 
-const tmp=new Float64Array(16);
+const tmp=new Float64Array(20);
+// Measure each shoe in its own ankle and toe frames. In the authored
+// meshes even the two shoes of one pair have different heel lengths.
+// Measure the sole, below the laces, to exclude the padded collar.
+function shoeEdges(c){
+  const p=c.geo0.attributes.position.array,idx=c.geo0.index.array;
+  const info=[[],[]],k=c.H/2.14;
+  for(let h=0;h<2;h++)for(let i=0;i<4;i++)
+    info[h].push({min:1,max:-1,back:1,front:-1,base:1});
+  for(const [name,[a,count]] of Object.entries(c.build.parts)){
+    if(!name.startsWith('Shoes'))continue;
+    for(let n=a*3;n<(a+count)*3;n++){
+      const v=3*idx[n],h=+(p[v]<0),o=h?60:48;
+      const y=(p[v+1]-c.jp[o+1])/k;
+      if(y>-.068)continue;
+      const x=(p[v]-c.jp[o])/k,z=(p[v+2]-c.jp[o+2])/k;
+      const f=info[h][z<-.022 ? 0 : z<.053 ? 1 : p[v+2]<c.jp[o+5]+.01*k ? 2 : 3];
+      f.min=Math.min(f.min,x);f.max=Math.max(f.max,x);
+      f.back=Math.min(f.back,z);f.front=Math.max(f.front,z);
+      f.base=Math.min(f.base,y);
+    }
+  }
+  return info.map((bins,h)=>{
+    const o=h?60:48;
+    return bins.map((r,i)=>{
+      if(r.max<r.min)return null;
+      const radius=clamp(.5*(r.max-r.min),.054,.078);
+      const u=.5*(r.max+r.min),z=i===0?r.back+radius:i===3?r.front-radius:.5*(r.back+r.front);
+      const y=r.base+(i===3?.037:.049);
+      return i===3 ? [u-(c.jp[o+3]-c.jp[o])/k,y-(c.jp[o+4]-c.jp[o+1])/k,
+        z-(c.jp[o+5]-c.jp[o+2])/k,radius] : [u,y,z,radius];
+    });
+  });
+}
+export function footprint(c,h){
+  if(!c.geo0 || !c.build?.parts)return null;
+  return (c.footprint??=shoeEdges(c))[h];
+}
 function buildSoles(c){
   const {position,skinIndex,skinWeight}=c.geo0.attributes;
   const p=position.array,j=skinIndex.array,w=skinWeight.array,points=[[],[]];
@@ -103,7 +140,15 @@ export function seatShoe(body,h,foot,lift,dt){
   if(!angle)return Math.max(lift,-low);
   qaxis(tmp,12,1,0,0,-angle);
   qmul(D,q+4,D,q+4,tmp,12);qnorm(D,q+4);
-  qinvmul(foot.motion.toe,0,D,q,D,q+4);
+  // The toe rolls around its own pitch axis. When it was already
+  // canted, the turn also changes the yaw in the shoe frame. Keep the
+  // side limits and measure the final outsole again below.
+  const toe=foot.motion.toe,rad=Math.PI/180;
+  qinvmul(toe,0,D,q,D,q+4);qlog(tmp,16,toe,0);
+  if(tmp[16]<-38*rad || tmp[16]>17*rad || Math.abs(tmp[17])>6*rad || Math.abs(tmp[18])>7*rad){
+    qexp(toe,0,clamp(tmp[16],-38*rad,17*rad),clamp(tmp[17],-6*rad,6*rad),clamp(tmp[18],-7*rad,7*rad));
+    qmul(D,q+4,D,q,toe,0);qnorm(D,q+4);
+  }
   row(P,D,f+1,8);
   let raise=lift;
   for(let j=0,n=0;j<points.length;j+=12,n++){

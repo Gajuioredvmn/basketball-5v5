@@ -9,35 +9,29 @@ function updateScreens(dt) {
   if (S.fc !== S.fcP) { S.fcP = S.fc; const t = S.poss; if (S.fc && t >= 0 && S.phase === 'live') { const O = S.offCD || (S.offCD = [3, 3]), r = Math.random(), pl = S.play[t]; if (pl === 'pnr' || (pl !== 'three' && r < 0.4)) { S.screenCD[t] = Math.min(S.screenCD[t], rand(0, 0.8)); O[t] = 3; } else { O[t] = rand(0, 0.6); S.screenCD[t] = Math.max(S.screenCD[t], 4.5); } } } // 過半場後先跑一套：擋拆，或先幫射手做無球掩護
   for (let t = 0; t < 2; t++) {
     S.screenCD[t] -= dt; const h = ball.holder, mine = h && h.team === t, live = S.phase === 'live', user = mine && isUser(h); let sc = S.screen[t];
-    // Let a backdoor cut finish before starting the next pick and roll.
-    if (!sc && !bookOn(t) && live && mine && S.poss === t && S.fc && !h.post && !h.action && S.shotClock > 8 &&
-        !teams[t].some(p=>p!==h && (p.cutting>0 || p.oop))) {
-      const pnr = S.play[t] === 'pnr', d = distB(h), g = guardOf(h), gd = g ? hyp(g.pos.x - h.pos.x, g.pos.z - h.pos.z) : 9, wait = user ? (inp.mag < 0.55 ? 1.1 : 2.0) * (1 - 0.35 * userStyle(h).three) : pnr ? 0.4 : 1.0;
-      if (g && !downed(g) && gd < 2.6 && d > 5.8 && d < 10 && h.holdT > wait && h.role < 3 && (S.screenCD[t] < 0 || (pnr && S.screenCD[t] < 4))) {
-        const far = q => hyp(q.pos.x - h.pos.x, q.pos.z - h.pos.z), C = teams[t].filter(p => p !== h && !p.post && !downed(p) && !p.action && far(p) < 9.5 && (p.role >= 3 || (p.role === 2 && p.H > 1.95))).sort((a, b) => far(a) - (a.role >= 3 ? 1.5 : 0) - far(b) + (b.role >= 3 ? 1.5 : 0));
-        if (C.length) { const p = C[0], side = openSide(h); p.cutting = 0; p.relocT = 0; p.vcutT = 0; S.screen[t] = sc = { screener: p, handler: h, stage: 'set', t: 0, side, spot: V3(p.pos.x, 0, p.pos.z), pop: p.three > 1.05 && Math.random() < 0.65 + 0.3 * userStyle(h).drive - 0.35 * userStyle(h).three, used: false, user }; S.screenCD[t] = user ? rand(5, 8) : pnr ? rand(5, 8) : rand(8, 13); cast(['pnr'], { pri: 2, ttl: 0.8, pr: 0.25, cd: 60 }); }
-      }
+    const call=S.screenCall;
+    let asked=false;
+    if(call && call.h.team===t){
+      if(!live || call.h!==h || call.group!==S.screen || sc || !S.fc || (call.left-=dt)<=0)S.screenCall=null;
+      else asked=true;
     }
-    if (!sc) { if (bookOn(t)) { if (S.off) S.off[t] = null; continue; } offBall(t, dt, h, live && S.poss === t && (mine || ball.state === 'pass'), mine); continue; }
+    // A manual call can use the other big while a teammate finishes a cut.
+    // Don't pull the cutter or a human-controlled player off his line.
+    if(!sc && !bookOn(t) && live && mine && S.poss===t && S.fc &&
+       !h.post && !h.action && !h.sh && S.shotClock>(asked?4:8) &&
+       (asked || !teams[t].some(p=>p!==h && (p.cutting>0 || p.oop)))){
+      sc=startHighScreen(t,h,user,asked);
+      if(sc && asked)S.screenCall=null;
+    }
+    if (!sc) { if (asked) continue; if (bookOn(t)) { if (S.off) S.off[t] = null; continue; } offBall(t, dt, h, live && S.poss === t && (mine || ball.state === 'pass'), mine); continue; }
     if (S.off && S.off[t]) S.off[t] = null; sc.t += dt; const p = sc.screener, H = sc.handler; if (!p.onCourt || !live || downed(p) || (ball.holder !== H && sc.stage !== 'roll' && sc.stage !== 'pop')) { endScreen(t); continue; }
-    if ((sc.stage === 'roll' || sc.stage === 'pop') && (ball.holder && ball.holder.team !== t || S.poss !== t)) { endScreen(t); continue; }
-    const g = guardOf(H), s = S.attack[t], bx = basketX(t);
-    if (sc.stage === 'set' || sc.stage === 'hold') { // 站位：貼在防守者旁邊、面向他，擋住他要追的那條路
-      const ux = bx - H.pos.x, uz = -H.pos.z, l = hyp(ux, uz) || 1, lx = -uz / l, lz = ux / l, sd = sc.side * (lz >= 0 ? 1 : -1), ox = sc.ox = lx * sd, oz = sc.oz = lz * sd, tx = g.pos.x + .16*g.vel.x + ox * .77 - ux / l * 0.12, tz = g.pos.z + .16*g.vel.z + oz * .77 - uz / l * 0.12;
-      if (sc.stage === 'set') { sc.spot.x = lerp(tx, sc.spot.x, Math.exp(-dt * 6)); sc.spot.z = lerp(tz, sc.spot.z, Math.exp(-dt * 6)); const dd = hyp(p.pos.x - tx, p.pos.z - tz); if (!sc.sg && dd < 5) { sc.sg = 1; signal(p, 'call'); } if (dd < .64 || (sc.t > 1.65 && dd < .95)) { sc.stage = 'hold'; sc.t = 0; sc.spot.set(p.pos.x, 0, p.pos.z); } else if (sc.t > 3.4) { endScreen(t, sc.user ? rand(9, 12) : 2.5); continue; }   /* 玩家持球時沒擋成：隔久一點才再來，不要一個接一個來擋 */ }
-      else {
-        const pass = distB(H) < distB(p) - 0.15 || Math.sign((H.pos.x - p.pos.x) * lx + (H.pos.z - p.pos.z) * lz) === sd && hyp(H.pos.x - p.pos.x, H.pos.z - p.pos.z) < 1.9; if (pass) sc.used = true;
-        if (g && g.slowT <= 0 && hyp(g.pos.x - p.pos.x, g.pos.z - p.pos.z) < 0.8 && speedOf(g) > 0.8) { // 防守者撞上掩護
-          g.slowT = fresh(g.team) ? 0.42 : 0.75; g.screenHitT = 1.5; sfx.bump && sfx.bump(0.35);
-        }
-        // 兩名防守者都上來包夾，提早順下。
-        const second = guardOf(p);
-        const trap = sc.t > .32 && second && second !== g &&
-          hyp(second.pos.x-H.pos.x,second.pos.z-H.pos.z)<1.85 &&
-          hyp(g.pos.x-H.pos.x,g.pos.z-H.pos.z)<1.7;
-        if (trap) sc.pop = false;
-        if (trap || (sc.used && sc.t > .4) || sc.t > (user ? 2.6 : 1.7)) { sc.stage = sc.pop ? 'pop' : 'roll'; sc.t = 0; sc.rs = Math.abs(H.pos.z) > .5 ? -Math.sign(H.pos.z) : -sc.side; }
-      }
+    if ((sc.stage === 'roll' || sc.stage === 'pop') && (ball.holder && ball.holder !== H || ball.state==='shot' || S.poss !== t)) { endScreen(t); continue; }
+    if (sc.stage==='set' || sc.stage==='hold') {
+      const g=guardOf(H);
+      if(!g || downed(g) || H.passTo || H.sh || H.post ||
+         H.action==='shoot' || H.action==='layup' || H.action==='dunk' || p.action)endScreen(t);
+      else if(sc.stage==='set')approachScreen(sc,g,dt);
+      else readScreen(sc,g);
     } else if (sc.stage === 'roll') { if (!sc.lb && distB(p) < 4.6 && ball.holder === H && nearestOpp(p)[1] > 0.9) { sc.lb = 1; signal(p, p.canDunk ? 'lob' : 'want'); } if (sc.t > 2.4) { endScreen(t); continue; } }
     else if (sc.stage === 'pop') { if (!sc.lb && sc.t > 0.7) { sc.lb = 1; signal(p, 'want'); } if (sc.t > 2.2) { endScreen(t); continue; } }
   }
@@ -48,7 +42,7 @@ function screenSpot(p, sc) {
     const space = ball.holder === sc.handler && distB(sc.handler) < 3.7;
     return { ...toWorld(p.team, 1.25, sc.rs * (space ? 2.18 : .87)), run: true };
   }
-  if (sc.stage === 'pop') { const sd = sc.handler.pos.z - p.pos.z > 0 ? -1 : 1, w = toWorld(p.team, 5.9, sd * 5.0); return { ...w, run: true }; } return { x: sc.spot.x, z: sc.spot.z, run: hyp(sc.spot.x - p.pos.x, sc.spot.z - p.pos.z) > 1.4 };
+  if (sc.stage === 'pop') { const w = toWorld(p.team, 5.9, sc.rs * 5.0); return { ...w, run: true }; } return { x: sc.spot.x, z: sc.spot.z, run: hyp(sc.spot.x - p.pos.x, sc.spot.z - p.pos.z) > 1.4 };
 }
 // 無球掩護：大個子去擋射手的防守者，射手貼著他的肩膀繞出來接球
 function offBall(t, dt, h, ok, mine) {
@@ -68,14 +62,29 @@ function offBall(t, dt, h, ok, mine) {
     O[t] = o = { run: R, big: B, sd, t: 0, stage: 'set', a, b, c }; return;
   }
   o.t += dt; const { run: R, big: B } = o, crowd = h && h.team === t && (hyp(o.c.x - h.pos.x, o.c.z - h.pos.z) < 3.8 || hyp(o.b.x - h.pos.x, o.b.z - h.pos.z) < 3.2);   // 持球人自己走到這一側來了：不跑了，讓出空間
-  if (!ok || crowd || h === R || h === B || !R.onCourt || !B.onCourt || downed(R) || downed(B) || R.action || (h && ['shoot', 'layup', 'dunk'].includes(h.action))) { if (B) B.screening = false; O[t] = null; CD[t] = crowd ? rand(3, 5) : rand(1.5, 3.5); return; }
+  if (!ok || crowd || h === R || h === B || h?.passTo===B || h?.passTo===R || B.action || !R.onCourt || !B.onCourt || downed(R) || downed(B) || R.action || (h && ['shoot', 'layup', 'dunk'].includes(h.action))) { if (B) B.screening = false; O[t] = null; CD[t] = crowd ? rand(3, 5) : rand(1.5, 3.5); return; }
   const near = (p, q, r) => hyp(p.pos.x - q.x, p.pos.z - q.z) < r;
-  if (o.stage === 'set') { if ((near(R, o.a, 0.9) && near(B, o.b, 0.6)) || o.t > 2.4) { o.stage = 'run'; o.t = 0; } }
+  if (o.stage === 'set') {
+    const pad=prepareAway(o,B,R,o.b,o.c,dt);
+    if(pad && near(R,o.a,1.28)){
+      pad.stage='hold';o.stage='run';o.t=0;
+    }else if(pad===false || S.shotClock<3.6 ||
+             o.t>3.8 && !(o.t<4.4 && near(B,o.b,.68) && near(R,o.a,1.28))){
+      // Let a big who has just reached the mark finish his last step.
+      // Do not keep a blocked or late cut alive into the shot clock.
+      O[t]=null;CD[t]=2.4;
+    }
+  }
   else if (o.stage === 'run') { if (near(R, o.c, 0.8) || o.t > 1.9) { o.stage = 'show'; o.t = 0; if (nearestOpp(R)[1] > 1.4) signal(R, 'want'); } }
   else if (o.t > 1.1) { B.screening = false; O[t] = null; CD[t] = rand(2, 4.5); }
 }
-function offSpot(p) { const o = S.off && S.off[p.team]; if (!o) return null; if (p === o.big) return { x: o.b.x, z: o.b.z, run: hyp(o.b.x - p.pos.x, o.b.z - p.pos.z) > 2 }; if (p === o.run) { if (o.stage === 'set') return { x: o.a.x, z: o.a.z, run: isUser(ball.holder) && hyp(o.a.x - p.pos.x, o.a.z - p.pos.z) > 2.2 }; const past = (basketX(p.team) - p.pos.x) * S.attack[p.team] > 3.1; return past ? { x: o.c.x, z: o.c.z, run: true } : { x: o.b.x, z: o.b.z + o.sd * 0.85, run: true }; } return null; }
-const isScreening = p => { if (bookScreening(p)) return true; const c = S.screen[p.team], o = S.off && S.off[p.team]; return (c && c.screener === p && c.stage === 'hold') || (o && o.big === p && o.stage === 'run'); };
+function offSpot(p) {
+  const o=S.off?.[p.team];
+  if(!o)return null;
+  if(p===o.big)return {...o.b,run:hyp(o.b.x-p.pos.x,o.b.z-p.pos.z)>2};
+  if(p===o.run)return awaySpot(p,o,o.c,o.a);
+  return null;
+}
 // 可以接高球直接灌：會灌、正往籃下跑、離籃框近、頭上沒人擋
 function lobOK(p, to) { if (!to.canDunk || !lobCan(to) || to.sta < 0.3 || !canAct(to) || distB(p) < 3.4 || distB(p) > 11) return false; const c = S.screen[to.team], roll = to.cutting > 0 || (c && c.screener === to && c.stage === 'roll') || (S.trans && S.trans.team === to.team && speedOf(to) > 4), d = distB(to), bx = basketX(to.team), v = (to.vel.x * (bx - to.pos.x) - to.vel.z * to.pos.z) / Math.max(0.3, d); if (d > 4.8 || d < 0.9 || v < 1.2) return false;
   // Reward an open hard cut even before the play assigns a roll.
@@ -134,7 +143,12 @@ function userSwitch(h, dt) {
 // 站在中距離運球、背框拿球都不夾——不然對方一個人運球，三四個防守者圍過去
 function helpWanted(h) {
   const d = distB(h), prim = guardOf(h), bx = basketX(h.team), drive = ((bx - h.pos.x) * h.vel.x - h.pos.z * h.vel.z) / Math.max(0.3, d);   // drive：往籃框的速度（公尺／秒）
-  const beaten = !prim || downed(prim) || (distB(prim, h.team) > d + 0.6 && drive > 0.8);
+  // Measure the step past the defender along the line to the rim.
+  // A slow back-down can put the primary two metres to the side.
+  // His distance from the rim then grows even without losing depth.
+  const dx=prim ? prim.pos.x-h.pos.x : 0, dz=prim ? prim.pos.z-h.pos.z : 0;
+  const ahead=(dx*(bx-h.pos.x)-dz*h.pos.z)/Math.max(.3,d);
+  const beaten = !prim || downed(prim) || (ahead < -.6 && drive > .8);
   const sr = scoutRead(h), more = sr ? sr.drive * SCW.help : 0; if (guardLine(1 - h.team) && !isUser(h)) { S.helpNeed = false; return false; }
   S.helpNeed = (drive > 1.7 - 0.4 * more && d < 7.5 + 1.2 * more) || d < 2.6 || (beaten && d < 9);   // 籃下的人先到位（rimHelper）可以早一點：他只是站到籃框前面，不會跑出去。防守者從起步到跑起來要半秒以上，等對方進到七公尺才動就來不及
   if ((drive > 1.7 - 0.4 * more && d < 6.5 + more) || d < 2.6 || (beaten && d < 7.5)) { S.helpAt = S.gameT; S.helpH = h; return true; }
@@ -143,9 +157,12 @@ function helpWanted(h) {
   const age = S.gameT - (S.helpAt ?? -9);
   if (S.helpH !== h || age >= .45 || d >= 5) return false;
   if (age >= .14 && d >= 3 && drive < 1.25 && prim && !h.action) {
-    const dx = prim.pos.x - h.pos.x, dz = prim.pos.z - h.pos.z;
-    const ahead = (dx*(bx-h.pos.x) - dz*h.pos.z) / d;
-    if (ahead > .15 && dx*dx + dz*dz < 1.9**2) {
+    const gap=dx*dx+dz*dz;
+    // A primary already square under the basket can contain a stop
+    // from a step farther back. A post defender can also be level
+    // with the ball while the ball-handler is shielding it.
+    const inside=ahead>.15 && (gap<1.9**2 || ahead<2.65 && gap-ahead*ahead<.64**2);
+    if (inside || h.post && ahead>-.45 && gap<2.1**2) {
       S.helpH = null;
       return false;
     }

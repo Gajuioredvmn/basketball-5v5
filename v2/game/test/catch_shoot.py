@@ -51,7 +51,7 @@ PLAY = reset.replace("kind=>{", "([s,hz,mode,timing,seed])=>{").replace(
   const graze=['graze','grazeTap','scramble'].includes(timing);
   const early=graze || ['lead','tap','turnover'].includes(timing);
   let thrown,press,receive,lift,release,button,kind,match=false,wrong=false,out=false;
-  let up=false,grade,clip,drift=0,centre,caught;
+  let up=false,grade,clip,drift=0,centre,caught,cut=false;
   for(let i=0;i<hz*3.7;i++){
     const feed=b.state==='pass' && b.pass?.to===q && b.pass;
     if(feed && thrown==null){thrown=i;kind=feed.kind;q.scripted=null}
@@ -68,6 +68,7 @@ PLAY = reset.replace("kind=>{", "([s,hz,mode,timing,seed])=>{").replace(
       up=true;touch('pointerup');
     }
     tick();
+    if(receive==null && b.pass?.deflected)cut=true;
     if(b.holder===q && receive==null){
       receive=i;centre=q.pos.clone();caught=g.ctrl===q;
     }
@@ -106,6 +107,9 @@ PLAY = reset.replace("kind=>{", "([s,hz,mode,timing,seed])=>{").replace(
   }
   if(!up)touch('pointerup');
   const ms=t=>!Number.isFinite(t)?null:Math.round(t*dt*1000);
+  // Someone reading the lane got a hand to it first. That is a different
+  // play, repeat it with the next draw.
+  if(cut && !match)return {read:true};
   return {model:q.model,side:s,hz,mode,timing,kind,angle,thrown,press,button,receive,caught,lift,release,
           clip,match,wrong,out,grade,drift:Math.round(1000*drift),
           ms:ms(release-receive),wait:ms(lift-Math.max(press,receive))};
@@ -137,6 +141,10 @@ async def main():
                 ):
                     await game.ev('n=>{resetRandom(n);__g.newGame();__g.S.introT=99}',7+index)
                     row = await game.ev(PLAY, [side,hz,mode,timing,7+index])
+                    for again in range(1,4):
+                        if not row.get('read'): break
+                        await game.ev('n=>{resetRandom(n);__g.newGame();__g.S.introT=99}',107*again+index)
+                        row = await game.ev(PLAY, [side,hz,mode,timing,107*again+index])
                     print(json.dumps(row,ensure_ascii=False),flush=True)
                     assert row['model'] == model
                     if mode=='blind':

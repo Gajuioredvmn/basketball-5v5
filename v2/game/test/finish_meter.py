@@ -13,10 +13,12 @@ JS=r'''([N,seed,kind,def_,off])=>{const g=__g,S=g.S,b=g.ball,I=g.inp,hy=Math.hyp
    const late=b.shot&&b.shot.late,v0=late?[b.vel.x,b.vel.y,b.vel.z]:null;
    g.tick(1,1/60);if(g.CIN.p){g.CIN.skip=true;g.cineStep(1/60)}
    if(p.sh&&p.sh.R){rec.T=p.sh.T;rec.win=p.sh.win;rec.tap=!!p.sh.tap}
-   if(late&&!b.shot.late&&b.state==='shot'){rec.jv=+hy(b.vel.x-v0[0],b.vel.y-v0[1]+9.8/60,b.vel.z-v0[2]).toFixed(2)}
+   if(late&&b.state==='shot'&&b.shot&&!b.shot.late){rec.jv=+hy(b.vel.x-v0[0],b.vel.y-v0[1]+9.8/60,b.vel.z-v0[2]).toFixed(2)}
    const W=window.__shots||[];if(W.length>nS&&!rec.k){const x=W[nS];rec.k=x.k;rec.b=x.b;rec.t=f;rec.d=x.d;rec.sho=p.name;rec.relT=p.sh&&p.sh.t;if(p.sh)rec.dT=+(p.sh.t-p.sh.T).toFixed(3)}
    if(rec.k&&f>rec.t+12&&!rec.g){const x=W[nS];rec.g=p.shotGrade||'-';rec.p=x.p;rec.mk=x.make?1:0;rec.res=x.res}
-   if(rec.k&&!rec.sc&&S.score[0]>s0)rec.sc=1;if(rec.k&&f>rec.t+110||S.phase!=='live'&&!rec.k)break}
+   if(rec.k&&!rec.sc&&S.score[0]>s0)rec.sc=1;
+   // A legal high bounce can still be in flight at tick 110.
+   if(rec.k&&f>rec.t+110&&(rec.sc||b.state!=='shot'||f>rec.t+190)||S.phase!=='live'&&!rec.k)break}
   I.b1=false;if(!rec.k)rec.ph=S.phase+' '+p.action+' '+b.state;const W=window.__shots||[];if(W.length>nS)rec.res=W[nS].res;out.push(rec)}return out}'''
 async def main():
     N=int(sys.argv[1]); bad=0
@@ -33,4 +35,5 @@ async def main():
                     print(kind,'有人守' if d else '沒人守','放開',{-9:'一點就放',10:'一直按著'}.get(off,f'{off:+.1f}格'),len(X),'評價',{g_:sum(x['g']==g_ for x in X) for g_ in sorted({x['g'] for x in X})},'基礎',m('b'),'機率',m('p'),'判進',sum(x['mk'] for x in X),'得分',sum(x.get('sc',0) for x in X),'蓋',sum(x['res']=='blk' for x in X),'窗±',m('win'),'甜蜜點',m('T'),'離手比甜蜜點晚',[x.get('dT') for x in X],'換軌跡速差',max([x['jv'] for x in X if x.get('jv') is not None] or [0]),[x for x in L if not x['k']][:1] or '',flush=True)
                     if off in(-.6,0,.6) and kind!='jump' and any(not x.get('sc') and x['res']!='blk' for x in X): print('   ！甜蜜點沒進',[x for x in X if not x.get('sc') and x['res']!='blk'][:3])
         print('err',g.err[:3])
+        assert not bad and not g.err,(bad,g.err[:3])
 asyncio.run(main())

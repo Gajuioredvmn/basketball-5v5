@@ -142,7 +142,7 @@ function updateHUD() {
   const jumpLabel=S.tip?.auto ? '代跳' : ctrl?.idx===4 ? '跳球' : '預備';
   const feed=ball.state==='pass' && ball.pass;
   const catchShot=LINK.guest ? LINK.catchShot : ctrl && (shotOnPass(ctrl) || expectCatch(feed,ctrl));
-  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? jumpLabel : catchShot ? '接投' : offense || solo ? shot : ball.holder ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === mt ? '傳球' : '抄球');
+  setTxt('b1t', ftUser ? '罰球' : S.phase === 'tipoff' ? jumpLabel : catchShot ? '接投' : offense || solo ? shot : blockTarget(mt) ? '火鍋' : '籃板'); setTxt('b2t', offense || S.phase === 'inbound' && S.ib && S.ib.team === mt ? '傳球' : '抄球');
   setTxt('b3t', S.mode === 'dunk' && solo ? '換動作' : skills ? footLabel(ctrl) : mine ? '招式' : offense || solo ? '衝刺' : swapTo() ? '換人' : ball.holder && toB < 4 ? '貼防' : '衝刺');
   $('replayTag').style.display = S.phase === 'replay' ? 'block' : 'none';
   const clutch = S.mode !== 'three' && S.mode !== 'dunk' && S.quarter >= 4 && S.clock <= S.qlen / 4 && Math.abs(S.score[0] - S.score[1]) <= 5 && ['live', 'dead', 'inbound', 'ft'].includes(S.phase);

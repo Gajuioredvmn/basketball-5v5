@@ -1,7 +1,7 @@
 // Additive Blender actions in the player's facing frame. The matched clip
 // remains responsible for stride, contacts and hand/ball timing.
 import {plant, slide, retreat} from './footwork-curves.js';
-import {smooth, qmul, qexp} from './skel.js';
+import {smooth, lerp, qmul, qexp, qnlerp} from './skel.js';
 
 const rotation=new Float32Array(4);
 export function footwork(anim,dt){
@@ -126,4 +126,51 @@ export function passStep(anim,h,target,toe){
     target[2]+=hold*(step.lz-toe[2]-target[2]);
   }
   return smooth(.31,.51,u)*(1-smooth(1.06,1.5,u));
+}
+
+// Keep the shoe on a single, court-space plant mark while the hip
+// rolls forward. Both sides use the athlete's actual limb lengths.
+export function driveKnee(an,tg){
+  const {act,b,f}=an,{ux,uz,hand,pace,reach,px,pz}=act.runner;
+  const {off,land,rel}=act.ev;
+  const load=smooth(act.from,off-1.75,f);
+  const trail=smooth(off+.75,rel-.8,f);
+  const up=smooth(off-2.6,rel-1.85,f);
+  const ease=1-smooth(rel+.5,land+1,f);
+  const w=load*ease;
+  if(!w)return;
+  const P=b.P,j=hand ? 42:54,len=hand ? an.lenA+an.lenB:an.rightA+an.rightB;
+  const ankle=b.c.ankleY;
+  // Carry the vertical impulse in the centre of mass. Blending the
+  // previous sprint's hip velocity into the jump a second time lifts
+  // both soles in the gather, before the official take-off.
+  const extend=smooth(off-3.1,off+.8,f);
+  const dx=(P[j]-px)/len,dz=(P[j+2]-pz)/len;
+  // Reserve ankle travel for a plant that falls ahead or wide of
+  // the hip. Recover that extension progressively as the heel rolls.
+  const reachY=Math.sqrt(Math.max(.78**2,.942**2-dx*dx-dz*dz));
+  const rise=.842+.124*extend;
+  const y=ankle+len*lerp(Math.min(rise,reachY),rise,smooth(off-1.65,off+1.5,f))+an.airH;
+  const shift=(y-P[j+1])*w;
+  b.root[1]+=shift;
+  for(let i=1;i<66;i+=3)P[i]+=shift;
+  for(let h=0;h<2;h++){
+    const lead=hand===h,i=h?54:42,g=h?-1:1;
+    const A=h?an.rightA:an.lenA,B=h?an.rightB:an.lenB;
+    const t=tg[h];
+    const side=(lead?.085:.051)*g*A;
+    const ahead=lead ? A*lerp(-.15,.58+.16*reach+.09*pace,up) : -B*(.51+.21*pace);
+    const depth=lead ? B+A*lerp(.80,.36+.12*reach-.08*pace,up) : A+.81*B;
+    let x=P[i]+ux*ahead+uz*side,y=P[i+1]-depth,z=P[i+2]+uz*ahead-ux*side;
+    if(!lead){
+      x=lerp(px,x,trail);z=lerp(pz,z,trail);
+      y=lerp(ankle+an.airH,y,trail);
+      const m=w*(1-trail);
+      const yaw=Math.atan2(ux,uz)*.5,k=(h?20:16)*4;
+      rotation[0]=rotation[2]=0;rotation[1]=Math.sin(yaw);rotation[3]=Math.cos(yaw);
+      qnlerp(b.D,k,b.D,k,rotation,0,m);
+    }
+    const weight=w*(lead?.9:.998);
+    t[0]=lerp(t[0],x,weight);t[1]=lerp(t[1],y,weight);t[2]=lerp(t[2],z,weight);
+  }
 }

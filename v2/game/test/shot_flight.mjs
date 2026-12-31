@@ -1,9 +1,18 @@
 // Deterministic release-to-contact checks. Compare the live integrator at
 // mixed frame rates with the analytic preflight, including both baskets.
 import assert from 'node:assert/strict';
-import {SHOT_STEP,through,planShot,curveScoop,traceShot,shotFinish,hoopImpact,newFlight,timing,meterRange} from '../src/shot-flight.js';
+import {perchedBall,SHOT_STEP,through,planShot,curveScoop,traceShot,shotFinish,hoopImpact,newFlight,timing,meterRange} from '../src/shot-flight.js';
 import {BASKET_X,RIM_H,G} from '../src/const.js';
 
+// Recover a wedged ball only next to the glass or balanced at rest.
+for(const s of [-1,1]){
+  const v={x:0,y:0,z:0};
+  assert.ok(perchedBall({x:s*12.986,y:3.175,z:.015},v));
+  assert.ok(perchedBall({x:s*(BASKET_X-.2376),y:3.1775,z:0},v));
+  assert.ok(!perchedBall({x:s*(BASKET_X-.2376),y:3.1775,z:0},{...v,x:.08}));
+  assert.ok(!perchedBall({x:s*12.81,y:3.13,z:-.11},{x:-.05,y:-.10,z:.07}));
+  assert.ok(!perchedBall({x:s*12.7,y:3.12,z:.13},v));
+}
 // The 18-inch rim dimension is the opening. Check both faces of the
 // actual orange tube, from each side of the hoop.
 // Sample through tube vertices so the 48-sided render mesh has no chord

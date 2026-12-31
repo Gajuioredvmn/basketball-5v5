@@ -164,6 +164,41 @@ for (const team of [0,1]) {
   assert(helpWanted(h));
   assert(S.helpNeed);
 
+  // A slow back-down and a true shoulder past the primary are
+  // different reads. A guard two metres to one side may be farther
+  // from the rim without actually being behind the dribbler.
+  for(const side of [-1,1]){
+    S.helpH=null;
+    h.post={t:.4};
+    place(h,3.64,0,1.12);
+    place(def[0],3.93,side*1.95);
+    assert(!helpWanted(h),'Post footwork alone should not send a double');
+    assert(!S.helpNeed);
+    place(def[0],4.42,side*.43);
+    assert(helpWanted(h),'A beaten primary still needs a rim protector');
+    assert(S.helpNeed);
+    place(h,3.5,0,.3);
+    place(def[0],3.61,side*1.22);
+    S.gameT+=.07;
+    assert(helpWanted(h),'Allow a short hesitation');
+    S.gameT+=.11;
+    assert(!helpWanted(h),'Let the helper recover once the post settles');
+    assert(!S.helpNeed);
+    def[0].down=true;
+    assert(helpWanted(h));
+    assert(S.helpNeed);
+    h.post=null;
+    place(h,3.64,0,3.4);
+    place(def[0],3.93,side*1.95);
+    assert(helpWanted(h),'Commit to the same lane on a real drive');
+    assert(S.helpNeed);
+    place(h,3.1,0,-.22);
+    place(def[0],.65,side*.04);
+    S.gameT+=.27;
+    assert(!helpWanted(h),'Do not stack two defenders in a recovered rim lane');
+    assert(!S.helpNeed);
+  }
+
   // Play back the midcourt crossing on either wing, before and after
   // crossing half court. The guard heads to the same matchup sooner.
   S.poss=team;

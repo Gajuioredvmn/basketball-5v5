@@ -149,7 +149,9 @@ def audit(row):
 
 
 async def main():
-    os.environ['INIT']=SEED
+    # Feet are measured to the centimetre here. Use the neutral stance,
+    # not the personal one (persona.js), so the line runs between them.
+    os.environ['INIT']='globalThis.NOPERS=1;\n'+SEED
     modes=os.getenv('RULE_CASES','air,eight,straddle,over,tap,post,tickout,carry,iron,front,touch,late,ot,early,technical,lateBack,latePair,lateFull,otFoul,make3,make4,roll3,roll4,makeAndOne').split(',')
     async with G(port=8976,size=(844,390),q='manual&fast&pr=.4&botinput&norender&seed=7') as game:
         assert (await game.ev(START))[0]=='live'

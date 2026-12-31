@@ -5,12 +5,12 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {BALL_R as BR} from '../src/const.js';
 import {B,len3,lerp,smooth,qrot,qmul,qnorm} from '../src/skel.js';
-import {pushOut,LEGS_,TORSO_} from '../src/shape.js';
+import {pushOut,depth,LEGS_,TORSO_} from '../src/shape.js';
 
 const src=readFileSync(new URL('../src/actor.js',import.meta.url),'utf8');
 const scan=src.slice(src.indexOf('function padClearanceSq('),src.indexOf('function armDepth('));
 const Actor=runInNewContext(scan+src.slice(src.indexOf('class Actor {'))+'\nActor',{
-  window:{},BR,B,len3,lerp,smooth,qrot,qmul,qnorm,T:new Float32Array(32),pushOut,BODY_:[...LEGS_,...TORSO_]
+  window:{},BR,B,len3,lerp,smooth,qrot,qmul,qnorm,T:new Float32Array(32),pushOut,depth,BODY_:[...LEGS_,...TORSO_]
 });
 
 function receiver(hz,left,right){
@@ -105,6 +105,22 @@ for(const hz of [30,60,90,120,144,165,240])for(const side of [1,-1]){
 }
 console.log('Low catches, guide isolation, bounded pad correction and protected flight at 30–240 Hz passed');
 
+// Two updates per image: a low ball hits on the first step and the
+// loaded wrist rolls out 10 mm on the second. Preserve the initial
+// pocket without moving the ball through either set of fingers.
+for(const side of [-1,1])for(const guard of [false,true]){
+  const guide=guard?-.116:.38;
+  const a=side>0?receiver(60,.122,-guide):receiver(60,guide,-.122);
+  const last=[.27,1,0,-.27,1,0,0,1,0];
+  const support=side<0?1:0;
+  last[3*(support^1)]=-side*.164;
+  a.palm=(h,p)=>{p[0]=h===support?side*.173:-side*.198;p[1]=1;p[2]=0};
+  a.receiveT=.2-1/60;
+  a.rollLowCatch(a.bl,last,1/60,[]);
+  if(guard)assert.equal(a.bl.x,0);
+  else assert(Math.abs(a.bl.x*side-.0032)<1e-6);
+}
+
 // First 120 Hz frame after a low catch. The new pocket is separating
 // from the intercepting pad. Only normal velocity adds a settling impulse.
 for(const sign of [-1,1]){
@@ -179,6 +195,103 @@ for(const hz of [30,60,90,120,144,165,240])for(const hand of [0,1])for(const sid
     a.body.skin=()=>skins++;
     a.clearCatch(a.bl,1/hz);
     assert.equal(checks,2);assert.equal(skins,active<0?0:1);
+  }
+}
+
+// The ball rolls down from the tipping hand to the fingers of the
+// other hand before that palm can close. At 240 Hz the first pad was
+// 153 mm away and the next was 140 mm away with the palm still 254 mm
+// away. The last small shoulder turn must not become a ball teleport.
+for(const hz of [30,60,120,144,240])for(const h of [0,1])for(const loose of [false,true]){
+  const s=h?-1:1,i=(h?B.RArm:B.LArm)*3,dt=1/hz;
+  const a=receiver(hz,h?-.153:-.14023,h?.14023:.153);
+  const {P}=a.body,D=a.body.D=new Float32Array(56);
+  for(let k=3;k<D.length;k+=4)D[k]=1;
+  P.set([0,1,-.59,-.24*s,.97,-.31,-.254*s,1,0],i);
+  const positions=a.body.c.geo0.attributes.position.array;
+  a.palm=(hand,p)=>{assert.equal(hand,h);p.set(P.subarray(i+6,i+9));};
+  a.body.skin=()=>{
+    const pad=[];
+    qrot(pad,0,D,(i/3+2)*4,.11377*s,0,0);
+    for(let j=0;j<3;j++)positions[3*h+j]=P[i+6+j]+pad[j];
+  };
+  const collect=new Float32Array(9);collect[7]=1;
+  a.an.act={boardGrip:{t:.088,h:1-h},collect};
+  a.bl.m='act';a.receiveT=0;
+  const ball=loose?{...a.bl}:a.bl;
+  a.clearCatch(ball,dt);
+  if(loose){
+    assert.equal(ball.x,0);assert.equal(P[i],0);assert.equal(D[4*i/3+1],0);
+    continue;
+  }
+  const pad=a.handContact(h,[]);
+  assert(pad<=BR+.009 && pad>=BR-.003,[hz,h,pad]);
+  assert(a.handContact(h^1,[])>=BR && Math.hypot(ball.x,ball.y-1,ball.z)<=2.5*dt+1e-6);
+  assert(Math.abs(D[4*i/3+1])<=1.25*dt+1e-7);
+}
+
+// A loose ball may only be claimed within the normal grip radius.
+// Once secured, the pad can roll along the fingers as the elbow brakes.
+// Here the centre already reached the travel limit at 240 Hz.
+for(const hz of [120,144,240])for(const h of [0,1])for(const held of [true,false]){
+  const i=(h?B.RArm:B.LArm)*3,j=(h?B.LArm:B.RArm)*3,s=h?-1:1;
+  const a=receiver(hz,h?-.56:-.0964,h?.0964:.56);
+  const {P}=a.body,D=a.body.D=new Float32Array(56);
+  for(let k=3;k<D.length;k+=4)D[k]=1;
+  P.set([0,1,-.69,-.16*s,1,-.36,-.169*s,1,0],i);
+  P.set([0,1,-.69,.26*s,1,-.26,.56*s,1,0],j);
+  const pos=a.body.c.geo0.attributes.position.array;
+  a.palm=(hand,p)=>p.set(P.subarray((hand===h?i:j)+6,(hand===h?i:j)+9));
+  a.body.skin=()=>{
+    const pad=[];
+    qrot(pad,0,D,(i/3+2)*4,.0726*s,0,0);
+    for(let k=0;k<3;k++)pos[h*3+k]=P[i+6+k]+pad[k];
+  };
+  const collect=new Float32Array(9);collect[6]=-9*s/hz;collect[7]=1;
+  a.an.act={boardGrip:{t:.013,h},collect};
+  a.bl.m='act';a.receiveT=0;
+  const ball=held?a.bl:{...a.bl};
+  a.clearCatch(ball,1/hz);
+  const d=a.handContact(h,[],null,ball);
+  const palm=Math.hypot(P[i+6],P[i+7]-1,P[i+8]);
+  assert(palm<=(held?.193:.17)+1e-5);
+  if(held)assert(d>=BR-.009 && d<=BR+.002,[hz,h,d,palm]);
+  assert(Math.abs(ball.x)<1e-6 && ball.y===1 && ball.z===0);
+  assert(Math.abs(D[4*i/3+1])<=3/hz+1e-7);
+}
+
+// At full extension a one-handed rebound meets the end stop of
+// the elbow. Exercise the actual skin pads with the arm already there.
+for(const hz of [30,60,120,144,240])for(const hand of [0,1])for(const sign of [-1,1]){
+  for(const test of ['give','guide','travel','loose','clear','roll','looseRoll','far','leaving']){
+    const gap=test==='roll' || test==='looseRoll' || test==='leaving';
+    const pad=-sign*(gap ? .139 : test==='far' ? .221 : test==='clear' ? .128 : .108);
+    const other=sign*(test==='guide' ? .121 : .29);
+    const a=receiver(hz,hand?other:pad,hand?pad:other);
+    const dt=1/hz,collect=new Float32Array(9);
+    a.receiveT=0;
+    a.an.act={boardGrip:{t:dt,h:hand},collect};
+    collect[6]=test==='travel' ? -8.95*dt*sign : test==='leaving' ? 8.95*dt*sign : 0;
+    collect[7]=1;
+    a.bl.m='act';
+    const ball=test==='loose'||test==='looseRoll' ? {...a.bl} : a.bl;
+    // Neither arm has any rotation left this tick.
+    a.clearLayupHand=(h,p,b,_,time,near)=>{
+      const d=a.handContact(h,p,null,b);
+      if(d<near[0])near.set([d,h,...p]);
+      return false;
+    };
+    a.cupCatch=()=>false;
+    a.clearCatch(ball,dt);
+    if(test==='roll'){
+      // The grip is secure but the last few millimetres of the roll
+      // would pull the leather away from the fully extended arm.
+      const expected=-sign*Math.min(.016,2.5*dt);
+      assert.ok(Math.abs(ball.x-expected)<1e-6,[hz,hand,sign,test,ball.x]);
+      assert.ok(a.handContact(hand,[])<=BR+.009);
+    }else assert.ok(Math.abs(ball.x-(test==='give'?sign*.010:0))<1e-6,[hz,hand,sign,test,ball.x]);
+    assert.equal(ball.y,1);assert.equal(ball.z,0);
+    assert.ok(Math.abs(ball.x-collect[6])<=dt*9);
   }
 }
 

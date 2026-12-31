@@ -1,7 +1,7 @@
 // Controlled contact histories, independent of AI and collision iteration order.
 import assert from 'node:assert/strict';
 import {Animator} from '../src/animator.js';
-import {absorbContact,shiftWeight,startLanding,braceLeg,legState} from '../src/body-motion.js';
+import {absorbContact,shiftWeight,startLanding,braceLeg,legState,gatherBase} from '../src/body-motion.js';
 import {B,qaxis,qmul,qrot,wrap} from '../src/skel.js';
 
 function stance(){
@@ -135,7 +135,7 @@ for(const hz of [30,60,90,120,144,240]){
 // Two defenders can push a planted player on the same update. Build the
 // leg with non-vertical rest offsets and a raised heel, then apply both
 // displacements without resetting the knee or ankle travel allowance.
-for(const hz of [30,60,120,240]){
+for(const hz of [30,60,120,144,240])for(const check of ["brush","yield","shove"]){
   for(let h=0;h<2;h++){
     const a=stance(),{c,P}=a.b,hip=h?B.RUpLeg:B.LUpLeg,ankle=hip+2;
     const D=a.b.D=new Float64Array(88),off=c.off=new Float64Array(66);
@@ -172,6 +172,43 @@ for(const hz of [30,60,120,240]){
     if(hz>=60)assert.ok(m.rollUsed>0);
     f.lock=false;
     assert.equal(braceLeg(a,h,0,-.01),false);
+    // A hard check on the last running block step leaves the leg
+    // unable to reach the planned mark. Hold where it actually landed.
+    const chase={foot:h,plantWeight:1,markX:P[toe],markZ:P[toe+2]};
+    a.act={chase,ev:{off:9}};a.f=6;
+    if(check==="yield"){
+      // At the end of the flexion budget a rearward check can
+      // displace the foot a few millimetres. It cannot turn a prior
+      // sideways ankle offset into a fresh step on the other axis.
+      const mark=chase.markX+=sg*.024;
+      const dz=-Math.min(.021,1.26/hz);
+      for(let j=hip*3+2;j<=toe+2;j+=3)P[j]+=dz;
+      assert.ok(braceLeg(a,h,0,dz));
+      assert.ok(Math.abs(chase.markX-mark)<.002);
+      continue;
+    }
+    if(check==="brush"){
+      // A roll of the shoe changes the displayed toe relative to the
+      // ground target. A brush absorbed by the knee must not turn that
+      // residual into a new horizontal step on every contact.
+      const mark=chase.markX+=sg*.017;
+      m.braceBase=m.flex;m.rollUsed=0;
+      for(let n=0;n<3;n++){
+        const dx=.0009*sg;
+        for(let j=hip*3;j<=toe;j+=3)P[j]+=dx;
+        assert.ok(braceLeg(a,h,dx,0));
+        assert.equal(chase.markX,mark);
+      }
+      continue;
+    }
+    const dz=-.135;
+    for(let j=hip*3+2;j<=toe+2;j+=3)P[j]+=dz;
+    assert.ok(braceLeg(a,h,0,dz));
+    assert.ok(Math.abs(chase.markZ-start)>.02);
+    assert.ok(Math.hypot(chase.markX-P[toe],chase.markZ-P[toe+2])<1e-5);
+    assert.ok(Math.abs(m.flex-m.braceBase)<=9/hz+.00001);
+    a.f=10;a.act.air=true;
+    assert.equal(braceLeg(a,h,0,-.01),false);
   }
 }
 // A free swing can cross the midline on a cut. A stale target more
@@ -198,3 +235,35 @@ for(const h of [0,1])for(const k of [.865,1.04])for(const angle of [0,1.2,-2.3])
   }
 }
 console.log('Support, mirrored hits, recovery, pivots and airborne contacts passed at 30–240 Hz');
+
+// A running clip whose last contact is well before take-off. In the
+// mirrored signature the left, rather than right, shoe lands second.
+for(const hz of [30,60,120,144,240])for(const mir of [false,true]){
+  for(const tagged of [false,true]){
+    const a=stance(),K=new Uint8Array(40);
+    const foot=mir?0:1;
+    a.db={K};
+    a.act={pullUp:true,mir,from:15,ev:{off:26},c:{s:0,e:40}};
+    K.fill(1,15,18);
+    if(tagged)K.fill(2,21,25);
+    a.a.c0=a.a.c1=false;
+    for(let h=0;h<2;h++){
+      const j=h?60:48;
+      a.b.P[j+1]=.12;
+      a.b.P[j+4]=a.b.c.toeY+.013;
+      a.b.P[j+3]=h?-.17:.17;
+    }
+    a.f=15+30/hz;
+    gatherBase(a);
+    assert.equal(a.act.stopFoot,tagged?-1:foot);
+    for(let h=0;h<2;h++){
+      assert.equal(!!a.a['c'+h],!tagged && h===foot);
+      assert.equal(a.feet[h].sole.x,h?-.17:.17);
+    }
+    a.f=26;
+    a.a.c0=a.a.c1=false;
+    gatherBase(a);
+    assert.ok(!a.a.c0 && !a.a.c1);
+  }
+}
+console.log('Pull-up support follows the last tagged stride on both sides.');

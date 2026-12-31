@@ -8,6 +8,104 @@ const NT = 7, NP = 12, T = new Float32Array(16);
 const SEGS = [[B.Hips, B.Spine], [B.Spine, B.Chest], [B.Chest, B.UpperChest], [B.UpperChest, B.Neck], [B.Neck, B.Head], [B.Head, null, [0, .2, 0]], [B.LUpLeg, B.LLeg], [B.LLeg, B.LFoot], [B.LFoot, B.LToe], [B.LToe, null, [0, 0, .08]], [B.RUpLeg, B.RLeg], [B.RLeg, B.RFoot], [B.RFoot, B.RToe], [B.RToe, null, [0, 0, .08]], [B.LArm, B.LForeArm], [B.LForeArm, B.LHand], [B.RArm, B.RForeArm], [B.RForeArm, B.RHand]];
 export const TORSO_ = [0, 1, 2, 3, 4, 5], LEGS_ = [6, 7, 8, 9, 10, 11, 12, 13];
 const irot = (o, q, i, x, y, z) => { const a = -q[i], b = -q[i+1], c = -q[i+2], w = q[i+3], tx = 2 * (b*z - c*y), ty = 2 * (c*x - a*z), tz = 2 * (a*y - b*x); o[0] = x + w*tx + b*tz - c*ty; o[1] = y + w*ty + c*tx - a*tz; o[2] = z + w*tz + a*ty - b*tx; return o; };
+// Cache the fitted collision sizes with the bind pose. The court
+// and close-up meshes share these measurements. Radii are in metres,
+// indexed by the first joint of each segment, with no second scaling.
+// Leave the free hem out of the thigh core. Its sweep is accounted
+// for separately during the stride (see court-contact).
+export function contactRadii(segs,k){
+  const r=new Float32Array(20);
+  function band(id,first,last,slack,lo,hi){
+    const g=segs[id];
+    if(!g)return;
+    let m=0;
+    for(let i=first*NP;i<(last+1)*NP;i++)m=Math.max(m,g.r[i]);
+    if(m>0)r[g.b]=clamp(m+slack*k,lo*k,hi*k);
+  }
+  // Waist, lower and upper ribs, then the two clavicles.
+  band(0,0,6,.014,.19,.241);
+  band(1,0,6,.015,.18,.228);
+  band(2,0,6,.016,.18,.226);
+  band(3,4,6,.002,.13,.17);
+  band(5,1,5,.008,.126,.165);
+  for(const i of [6,10]){
+    band(i,2,4,.021,.148,.184);
+    band(i+1,2,4,.002,.076,.10);
+  }
+  for(const i of [14,16]){
+    band(i,1,5,.011,.071,.099);
+    band(i+1,1,5,.009,.054,.075);
+  }
+  return r;
+}
+// Use the actual shirt and both panels of the shorts. Dominant skin
+// weights don't coincide with the cut of the pattern near the waistband.
+// Work in the bind pose once; the existing bone segments then carry the
+// surface through every turn and stride. Soft outer fabric can yield.
+export function fitUniform(r,attrs,jp,H,k){
+  const mask=attrs.aCl?.array;
+  if(!mask||!jp)return r;
+  const p=attrs.position.array,h=H/2.14;
+  let first=0;
+  while(first<mask.length && mask[first]!==192)first+=4;
+  let waist=0,ribs=0,chest=0,strap=0,left=0,right=0;
+  for(let j=first/4*3;j<p.length;j+=3){
+    const x=p[j],y=p[j+1],z=p[j+2],v=y/h;
+    if(v<.94){
+      // Each cuff pivots about its own thigh. The bridge over the fly
+      // belongs to the waistband, not either of these moving panels.
+      const i=x>0?42:54,t=clamp((jp[i+1]-y)/(jp[i+1]-jp[i+4]));
+      const dx=x-jp[i]-t*(jp[i+3]-jp[i]);
+      const dz=z-jp[i+2]-t*(jp[i+5]-jp[i+2]);
+      const d=dx*dx+dz*dz;
+      if(x>0)left=Math.max(left,d);
+      else right=Math.max(right,d);
+    }else if(v>1.14){
+      const i=v<1.33?0:v<1.50?3:v<1.69?6:9;
+      const dz=z-jp[i+2],d=x*x+dz*dz;
+      if(i===0)waist=Math.max(waist,d);
+      else if(i===3)ribs=Math.max(ribs,d);
+      else if(i===6)chest=Math.max(chest,d);
+      else strap=Math.max(strap,d);
+    }
+  }
+  function panel(j,m,play){
+    if(m)r[j]=Math.max(r[j],Math.sqrt(m)+play*k);
+  }
+  panel(0,waist,.024);
+  panel(1,ribs,.026);
+  panel(2,chest,.025);
+  panel(3,strap,-.024);
+  panel(14,left,.023);
+  panel(18,right,.023);
+  return r;
+}
+// In the shared 2.14 m pattern the raised binding slopes towards
+// the outside of the chest. Project both sides of the head onto it
+// as the eyes turn. The nape reaches the opposite binding around 46
+// degrees, the jaw around 65. Fit once alongside the limb radii.
+export function collarClearance(pos,head,H){
+  const k=H/2.14;
+  if(!(k>0))return {jaw:0,nape:0};
+  let clearance=0,rear=0;
+  for(const n of head){
+    const i=3*n,y=pos[i+1]/k;
+    if(y>1.89)continue;
+    const x=Math.abs(pos[i])/k,z=pos[i+2]/k;
+    if(x>.045 && z<-.07){
+      const side=.694*x-.72*(z+.043);
+      rear=Math.max(rear,1.8215+.34*side-y);
+    }
+    if(x>.085 || z<.028)continue;
+    const side=.42*x+.906*(z+.043);
+    const gap=1.817+.35*side-y;
+    if(gap>clearance)clearance=gap;
+  }
+  // Rotation is shared with the neck. Limit the compensations to
+  // roughly eight and three degrees, in opposite directions.
+  return {jaw:.14*Math.tanh(clearance/.0056),nape:.052*Math.tanh(rear/.003)};
+}
+
 export function buildShape(c, geo) {
   const pos = geo.attributes.position.array, ji = c.J0 || geo.attributes.skinIndex.array, wt = c.W0 || geo.attributes.skinWeight.array, n = geo.attributes.position.count, by = Array.from({ length: 44 }, () => []); for (let i = 0; i < n; i++) { let m = 0, b = 0; for (let j = 0; j < 4; j++) if (wt[i*4+j] > m) { m = wt[i*4+j]; b = ji[i*4+j]; } by[b].push(i); }
   const loc = (b, i, o) => { const x = pos[i*3] - c.jp[b*3], y = pos[i*3+1] - c.jp[b*3+1], z = pos[i*3+2] - c.jp[b*3+2]; qrot(o, 0, c.Ai, b*4, x, y, z); return o; }, v = new Float32Array(3);
@@ -31,7 +129,8 @@ export function buildShape(c, geo) {
     }
     const first = 24 + h*10, surface = by[hb].concat(...by.slice(first, first+10));
     return { py, fg, hull: [...hull], surface, forearm: by[hb-1].concat(by[22+h]) }; });
-  return { segs, hand };
+  return { segs, hand, collar: c.build?.parts ? collarClearance(pos,by[B.Head],c.H) : null,
+    contact: c.build?.parts ? fitUniform(contactRadii(segs,c.k),geo.attributes,c.jp,c.H,c.k) : null };
 }
 // 點（半徑 R 的球）插進身體多深：把點往外推，回傳推了多少。idx＝檢查哪幾段；flat＝只往水平推
 const q3 = [0, 0, 0], w3 = new Float32Array(3);

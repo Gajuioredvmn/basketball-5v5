@@ -12,7 +12,7 @@ function scored(s) {
   sfx.swish(netKind(sh),ball,camera);
   if (sh && sh.kind === 'ft') {
     relaxAfterScore();
-    S.score[team] += 1; faceEvent('ft', sh.shooter, { made: true, team, shot:sh }); S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; ftCall(true); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; showGoal(s, 1, sh); return; }
+    S.score[team] += 1; S.run[team] += 1; S.run[1 - team] = 0; faceEvent('ft', sh.shooter, { made: true, team, shot:sh }); S.stats[team].ftm++; sh.shooter.st.ftm++; sh.shooter.st.pts++; PB.shot = null; ftCall(true); sfx.cheer(team === 0 ? 0.5 : 0.15); if (S.phase === 'ft') { S.ft.made = true; ball.state = 'dead'; showGoal(s, 1, sh); return; }
     ball.state = 'dead'; ball.shot = null; S.phase = 'dead'; showGoal(s, 1, sh); S.timer = 1.0; S.poss = 1 - team; S.next = S.pendingEnd ? 'end' : { team: 1 - team, kind: 'baseline', x: s * (HX + 0.5), z: 1.9, live: true }; return;
   }
   creditBasket(team, sh && sh.team === team ? sh.shooter : null, sh && sh.team === team && sh.three ? 3 : 2, s);
@@ -69,6 +69,9 @@ function showGoal(side, pts, shot=ball.shot) {
 }
 function creditBasket(team, shooter, pts, s, crossed=true) {
   if (ball.shotRec) ball.shotRec.res = 'in'; let asst = null; const sh = ball.shot; if (ball.hRec && sh && sh.kind !== 'ft') ball.hRec.made = true; S.score[team] += pts;
+  // Wait for the actual basket on a shooting foul, including an
+  // and-one awarded on a goaltend. A planned make can still miss.
+  if(sh?.fouled && shooter===sh.shooter)fieldAttempt(shooter,sh.three);
   if (shooter) { S.stats[team].fgm++; shooter.st.fgm++; shooter.st.pts += pts; if (pts === 3) { S.stats[team].tpm++; shooter.st.tpm++; } const a = S.assist; if (a && a.to === shooter && S.gameT - a.t < 5 && a.passer.team === team) { a.passer.st.ast++; asst = a.passer; } }
   const andOne = S.pendingFT && shooter && S.pendingFT.shooter === shooter, k = sh ? sh.kind : 'jump';
   const short=S.quarter>=4 && S.pendingEnd && !S.clock && !andOne && S.score[team]<S.score[1-team];
@@ -149,7 +152,7 @@ function outOfBounds(x, z, lastTeam) {
 }
 function deadBall(next, t) {
   ball.poke=null;
-  S.runClock = false; S.phase = 'dead'; S.timer = t; S.next = next; if (!next.ft && next !== 'end') { S.poss = next.team; pressCall(next); } if (ball.holder && (downed(ball.holder) || airborne(ball.holder))) { const h = ball.holder; releaseBall(h, 'dead'); ball.vel.set(h.vel.x * 0.4, 0, h.vel.z * 0.4); } rbStart(next);
+  S.runClock = false; S.phase = 'dead'; S.timer = t; S.next = next; if (!next.ft && !next.jump && next !== 'end') { S.poss = next.team; pressCall(next); } if (ball.holder && (downed(ball.holder) || airborne(ball.holder))) { const h = ball.holder; releaseBall(h, 'dead'); ball.vel.set(h.vel.x * 0.4, 0, h.vel.z * 0.4); } if(next.jump)S.rb=null;else rbStart(next);
   if (ball.holder) { const h = ball.holder; if (h.A.an.act && h.jy < 0.05 && ['shoot', 'ftshoot', 'pass', 'move', 'layup', 'fake', 'jab'].includes(h.action)) h.A.an.endAct(); if (S.rb) { h.drib = false; h.usedDrib = true; h.passTo = null; if (h.action === 'pass') h.action = null; if (h.A.bl.on) h.A.bl.m = 'hold'; ball.vel.set(0, 0, 0); } else { releaseBall(h, 'dead'); ball.vel.set(h.vel.x * 0.4, 0, h.vel.z * 0.4); } } if (!ball.holder) { ball.vel.y = Math.min(0, ball.vel.y); ball.state = 'dead'; } ball.shot = null; ball.pass = null; for (const p of players) { if (p.action === 'move') p.action = null; p.queue = null; p.appr = null; p.moveOn = 0; p.mv = null; p.sbk = null; p.post = null; p.oop = null; p.biteT = p.breakT = 0; }
 }
 function startInbound(n) {
@@ -450,7 +453,7 @@ function setForInbound(n) {
   const bx = basketX(t); teams[1 - t].forEach((q, i) => { const m = teams[t][i], thr = m === th, dx = thr ? ix : bx - m.pos.x, dz = thr ? iz : -m.pos.z, d = hyp(dx, dz) || 1, r = thr ? 1.5 : 1.5; put(q, m.pos.x + dx / d * r, m.pos.z + dz / d * r, m.pos.x, m.pos.z); });
   settle('ready');
 }
-function endTimeout() { cast(['to_end'], { pri: 4, ttl: 1.5 }); $('subp').classList.remove('show'); timeoutUI(false); S.showT = 0; for (const p of [...roster[0], ...roster[1]]) p.huddle = null; extras.clear(); /* 啦啦隊和吉祥物直接回底線外：畫面切回球場時不能還在球員中間 */ const r=S.toAdvance && TOS.advance ? frontRestart(S.toResume) : S.toResume; S.toAdvance=false; autoSubs(r?.ft?r.shooter:null,!!r?.ft && (r.n>1 || r.keep)); S.toResume = null; if (r && r.ft) startFT(r.shooter, r.n, r.keep); else if (r === 'end') endQuarter(); else { const n = { ...(r || { team: S.poss, kind: 'side', x: 0, z: -(HZ + 0.45) }), live: false, cut: true }; setForInbound(n); startInbound(n); } }
+function endTimeout() { cast(['to_end'], { pri: 4, ttl: 1.5 }); $('subp').classList.remove('show'); timeoutUI(false); S.showT = 0; for (const p of [...roster[0], ...roster[1]]) p.huddle = null; extras.clear(); /* 啦啦隊和吉祥物直接回底線外：畫面切回球場時不能還在球員中間 */ const r=S.toAdvance && TOS.advance ? frontRestart(S.toResume) : S.toResume; S.toAdvance=false; autoSubs(r?.ft?r.shooter:null,!!r?.ft && (r.n>1 || r.keep)); S.toResume = null; if(r?.jump)startTipoff(false,0,true); else if (r && r.ft) startFT(r.shooter, r.n, r.keep); else if (r === 'end') endQuarter(); else { const n = { ...(r || { team: S.poss, kind: 'side', x: 0, z: -(HZ + 0.45) }), live: false, cut: true }; setForInbound(n); startInbound(n); } }
 let subSel = null;
 function openSubPanel() { const el = $('subp'); el.classList.add('show'); $('subTitle').textContent = '陣容與換人'; $('subGo').textContent = '關閉'; subSel = null; renderSubPanel(); }   // 從暫停選單看能力和換人；比賽叫暫停時用角落的小背號（08b_timeout.js）
 function renderSubPanel() {
@@ -469,7 +472,15 @@ function holdToss(){
   referee.A.inHand(1,_ph);
   ball.pos.set(_ph[0],_ph[1],_ph[2]);
 }
-function startTipoff(ot,retoss=0) {
+function startTipoff(ot,retoss=0,mid=false) {
+  if(mid){
+    S.next=null;S.prs=null;S.screen=[null,null];S.back=null;
+    ball.rimTouched=false;ball.shotRec=null;ball.hRec=null;
+    for(const p of players){
+      p.noGrabT=0;p.follow=p.oop=p.cut=p.sh=null;
+      p.contestT=p.rimT=0;
+    }
+  }
   if(!retoss)WD.t=0;
   ball.poke=null;
   // No team controls the toss, including the opening of overtime.
@@ -484,7 +495,7 @@ function startTipoff(ot,retoss=0) {
   }
   settle('low'); for (const t of teams) { const c = t[4], q = act(c, 'tipset', 'fTip', { from: 6 + Math.random() * 60 | 0, rate: 0.9 }); q.lp = [q.c.s + 6, q.c.s + 90]; q.hold2 = 99; c.A.an.root.x = c.pos.x; c.A.an.root.z = c.pos.z; }
   ball.missed=false;ball.shot=ball.pass=null;
-  ball.state = 'toss'; ball.holder = null; ball.pos.set(0, 1.35, -0.62); ball.vel.set(0, 0, 0); S.tip = { retoss, since:LINK.host?performance.now():0, auto:LINK.vs && retoss>=2, tossed: false, res: false, aiJump: [rand(.30, .42), rand(.28, .45)] };
+  ball.state = 'toss'; ball.holder = null; ball.pos.set(0, 1.35, -0.62); ball.vel.set(0, 0, 0); S.tip = { retoss, mid, since:LINK.host?performance.now():0, auto:LINK.vs && retoss>=2, tossed: false, res: false, aiJump: [rand(.30, .42), rand(.28, .45)] };
   if(referee.A){
     amb(referee,null);
     setPos(referee,.3,-.82,-.279);
@@ -518,13 +529,13 @@ function startTipoff(ot,retoss=0) {
     say(note);
     for(const h of humans)tellSeat(h,note);
   }
-  cast(['tip'], { pri: 7, ttl: 2, flush: true });
+  if(!mid)cast(['tip'], { pri: 7, ttl: 2, flush: true });
   document.body.classList.toggle('tiphint',!S.tip.auto);
 }
 function updateTipoff(dt) {
-  if(S.tip.retry){startTipoff(S.quarter>4,S.tip.retoss+1);return}
+  if(S.tip.retry){startTipoff(S.quarter>4,S.tip.retoss+1,S.tip.mid);return}
   S.timer += dt; const tip = S.tip; const RA = referee.A, tf = RA && RA.an.act && RA.an.act.name === 'rToss' ? RA.an.f - RA.an.act.c.s : -1; if (tf >= 0 && S.timer > 0.5 && RA.an.act.hold) RA.an.act.hold = null;
-  if (!tip.tossed && (tf >= 50 || S.timer > 2.2)) { tip.tossed = true; if (S.quarter === 1) cast(['tipgo'], { pri: 4, ttl: 1 }); const T = 1.05, y = ball.pos.y; ball.vel.set(-ball.pos.x / T, Math.sqrt(2 * G * Math.max(0.6, 3.95 - y)), -ball.pos.z / T); }
+  if (!tip.tossed && (tf >= 50 || S.timer > 2.2)) { tip.tossed = true; if (S.quarter === 1 && !tip.mid) cast(['tipgo'], { pri: 4, ttl: 1 }); const T = 1.05, y = ball.pos.y; ball.vel.set(-ball.pos.x / T, Math.sqrt(2 * G * Math.max(0.6, 3.95 - y)), -ball.pos.z / T); }
   if(!tip.tossed)return;
   // The referee's wind-up can span different numbers of samples.
   // Everyone reacts to the actual release, including the CPU.

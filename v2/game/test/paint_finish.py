@@ -27,7 +27,7 @@ from receive_low import G, SEED, START, SWAP, SETUP
 
 reset, split, _ = SETUP.partition("    g.setPos(h,")
 assert split
-DRILL = reset.replace("kind=>{", "([side,hz,dep,lat,mode,make,seed,length])=>{").replace(
+DRILL = reset.replace("kind=>{", "([side,hz,dep,lat,mode,make,seed,length],track=null)=>{").replace(
     "const s=S.attack[0];", "const s=side;S.attack=[s,-s];") + r"""
   const p=q,a=p.A,b=g.ball,dt=1/hz,bx=s*12.725;
   const rim=v=>Math.hypot(v.x-bx,v.z);
@@ -36,7 +36,8 @@ DRILL = reset.replace("kind=>{", "([side,hz,dep,lat,mode,make,seed,length])=>{")
   const clutch=mode==='clutch'||mode==='wing';
   const stride=mode==='last',late=mode==='late'||stride;
   const boost=mode==='power'||mode==='behind'||stride;
-  const run=clutch||mode==='drive'||mode==='scoop'||late;
+  const light=mode==='runner';
+  const run=clutch||mode==='drive'||mode==='scoop'||late||light;
   for(const other of g.players){
     other.scripted={x:other.pos.x,z:other.pos.z};
     other.stealCD=4;other.noGrabT=4;
@@ -54,14 +55,20 @@ DRILL = reset.replace("kind=>{", "([side,hz,dep,lat,mode,make,seed,length])=>{")
   const tick=()=>{
     if(g.CIN.p){g.CIN.skip=true;g.cineStep(dt)}
     g.tick(1,dt);
+    if(track)track.frame(g,dt);
   };
   const drive=()=>{
     const r=rim(p.pos)||1;
     Object.assign(I,{mag:1,x:(bx-p.pos.x)/r,z:-p.pos.z/r});
   };
+  const gather=()=>{
+    drive();
+    if(light){I.x*=.61;I.z*=.61;I.mag=.61}
+  };
   for(let i=0;i<Math.max(10,Math.round(.35*hz));i++)tick();
   if(run){
     for(let i=0;i<3*hz && rim(p.pos)>dep;i++){drive();tick()}
+    if(light)gather();
     if(mode==='scoop')p.forceLU='lB';
     if(clutch)p.forceLU='lC';
   }else{
@@ -101,12 +108,17 @@ DRILL = reset.replace("kind=>{", "([side,hz,dep,lat,mode,make,seed,length])=>{")
     if(a.body.P[w+1]<2.52)return;
     const O=pts[hand],d=a.handContact(hand,pad,O,b.pos)-.12;
     if(b.holder!==p)after=Math.min(after,d);
+    // A live power finish can bend the rim during the follow-through.
+    // Undo the rotation about the board hinge exactly as in dunk_live.
+    // At takeoff and on an ordinary layup this is the original circle.
+    const tilt=p.dunk?.grip?p.dunk.tilt||0:0,c=Math.cos(tilt),n=Math.sin(tilt);
     for(let k=0;k<O.length;k+=3){
       const y=b.pos.y-O[k+1];
       if(y<2.86)continue;
       const x=s*(b.pos.x-bx-O[k]),z=b.pos.z-O[k+2];
       if(y>2.896 && Math.abs(z)<.9145)board=Math.min(board,.381-x);
-      rail=Math.min(rail,Math.hypot(Math.hypot(x,z)-.2376,y-3.048)-.0095);
+      const u=x-.361,v=y-3.048,r=Math.hypot(u*c+v*n+.361,z);
+      rail=Math.min(rail,Math.hypot(r-.2376,v*c-u*n)-.0095);
     }
   }
   p.forceMake=make;resetRandom(seed);window.__shots=[];
@@ -120,9 +132,10 @@ DRILL = reset.replace("kind=>{", "([side,hz,dep,lat,mode,make,seed,length])=>{")
   for(let i=0;i<hz*3.8;i++){
     if(post && i===1)I.mag=I.x=I.z=0;
     if(stride){I.x=s;I.z=0;I.mag=1}
-    else if(run&&!clip)drive();
+    else if(run&&!clip)gather();
     if(boost&&i===Math.ceil(hz*.33))I.sprintHeld=I.b3=false;
     tick();
+    if(track)track.step(g,p,b,bx,release,hit);
     if((pump || post) && release==null){
       if(!take && p.jy>.045)take=[p.pos.x,p.pos.z];
       if(take)travel=Math.max(travel,Math.hypot(take[0]-p.pos.x,take[1]-p.pos.z));
@@ -190,6 +203,7 @@ DRILL = reset.replace("kind=>{", "([side,hz,dep,lat,mode,make,seed,length])=>{")
       }
       if(__shots.length){
         release=i;shot=__shots[0];flight=b.shot?.flight;origin=point(v);
+        if(track)track.launch(p,b,bx,v);
       }
     }
     if(release!=null){
@@ -204,7 +218,7 @@ DRILL = reset.replace("kind=>{", "([side,hz,dep,lat,mode,make,seed,length])=>{")
   }
   p.forceLU=p.forceMake=null;
   const completed=!!scoop && scoop.scoopHand===scoop.finishHand;
-  return {model,side,hz,mode,travel:mm(travel),leg0,legs:+legs.toFixed(2),mx:+mx.toFixed(2),length,dep,lat,make,clip,action,init,first,release,completed,drift:mm(drift),
+  return {model,side,hz,mode,...track?.end(g,flight),travel:mm(travel),leg0,legs:+legs.toFixed(2),mx:+mx.toFixed(2),length,dep,lat,make,clip,action,init,first,release,completed,drift:mm(drift),
           grip,lo:mm(handMin),hi:mm(handMax),iron:mm(iron),glass:mm(glass),
           speed:+speed.toFixed(2),arm:+arm.toFixed(2),elbow:+elbow.toFixed(2),origin,hit,blocked,basket,
           rail:mm(rail),board:mm(board),after:mm(after),follow:+follow.toFixed(2),

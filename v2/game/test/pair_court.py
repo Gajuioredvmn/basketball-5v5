@@ -8,21 +8,22 @@ HERE=Path(__file__).resolve().parent
 def probe():
     with tempfile.TemporaryDirectory() as d:
         file=Path(d)/'probe.wasm'
-        subprocess.run([os.environ.get('ZIG','zig'),'c++','-target','wasm32-freestanding','-ffreestanding','-fno-exceptions','-fno-rtti','-std=c++17','-O3','-ffp-contract=off','-fno-math-errno','-nostdlib','-Wl,--no-entry','-Wl,--strip-all',*['-Wl,--export='+k for k in ('ptr','prepare','buffer','pose','legPatches','countNodes','contacts')],str(HERE/'pair_surface.cpp'),'-o',str(file)],check=True)
+        subprocess.run([os.environ.get('ZIG','zig'),'c++','-target','wasm32-freestanding','-ffreestanding','-fno-exceptions','-fno-rtti','-std=c++17','-O3','-ffp-contract=off','-fno-math-errno','-nostdlib','-Wl,--no-entry','-Wl,--strip-all',*['-Wl,--export='+k for k in ('ptr','prepare','buffer','pose','legPatches','countNodes','contacts','screenHands','crossedFeet')],str(HERE/'pair_surface.cpp'),'-o',str(file)],check=True)
         return base64.b64encode(file.read_bytes()).decode()
 
 JS=r"""encoded=>{
 const g=__g;
 // The original close-up tests demand zero intersections on the studio
 // surface. In court mode check the triangles actually drawn during play.
-const court=!!encoded.court;
+const court=!!encoded.court,screen=court&&encoded.screen,cut=court&&encoded.cut,feet=screen&&encoded.feet;
 if(court)encoded=encoded.wasm;
 if(g.CLOTH)g.CLOTH.full=!court;
 const cache=new WeakMap(), types=['upper','shirt','legs','shorts','hands'];
 const kernel=new WebAssembly.Module(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)));
 function sample(p){
   const b=p.A.body;
-  let data=cache.get(b);
+  const drawn=screen || cut ? (b.m2?.visible?b.m2:b.m1.visible?b.m1:b.m0).geometry : null;
+  let data=cache.get(drawn || b);
   if(!data){
     const {c,cloth}=b;
     // The simplified surface reuses the original vertex attributes. Its
@@ -40,10 +41,10 @@ function sample(p){
     }
     let z=0,t=0;
     const tags=court?new Uint8Array(n):null;
-    for(const part of ['Upper body','Jersey','quadriceps','Shorts','Hands']){
+    for(const part of ['Upper body','Jersey','quadriceps','Shorts',feet?'Shoes':'Hands']){
       t++;
       for(const [name,[at,count]] of Object.entries(c.build.parts)){
-        if(!name.includes(part))continue;
+        if(!name.includes(part) && !(feet && t===3 && name.includes('ribbed sock')))continue;
         for(let j=at*3;j<(at+count)*3;j+=3){
           if(court){
             for(let i=0;i<3;i++)tags[c.geo0.index.array[j+i]]=t;
@@ -55,7 +56,17 @@ function sample(p){
       }
     }
     if(court){
-      const idx=c.geo2.index.array;
+      if(feet){
+        // Partition the shins, socks and shoes by anatomical side in
+        // the bind pose, including when the feet cross in world space.
+        let shoes=0;
+        for(let i=0;i<n;i++)if(tags[i]===3||tags[i]===5){
+          shoes+=tags[i]===5;
+          tags[i]=a.position.array[i*3]>0?3:5;
+        }
+        if(!shoes)throw Error('missing shoes on '+p.model);
+      }
+      const idx=(drawn || c.geo2).index.array;
       for(let type=1;type<=types.length;type++)for(let j=0;j<idx.length;j+=3){
         const i=idx[j],k=idx[j+1],l=idx[j+2];
         if(tags[i]!==type)continue;
@@ -68,14 +79,14 @@ function sample(p){
     data={e,frame:new Float32Array(mem,e.ptr(3),841),cloth:new Int16Array(mem,e.ptr(4),3*cloth.count),
       skin:new Int16Array(mem,e.ptr(5),n*3),src:[view(0,24),view(1,32*e.countNodes()),view(2,n*12),new Uint8Array(mem,e.ptr(1),2*z)],
       dst:[view(3,24),view(4,32*46000),view(5,27000*12),view(6,8*46000)]};
-    cache.set(b,data);
+    cache.set(drawn || b,data);
   }
   const {frame}=data,u=b.mat.userData.u;
   frame.set(b.sk.data.subarray(0,832));u.uSway.value.toArray(frame,832);
   frame[835]=u.uHem.value.z;frame[836]=u.uHem.value.w;g.ball.pos.toArray(frame,837);
   data.skin.set(b.contactAttr.array);
-  if(court){
-    if(!b.m2?.visible || b.near || !b.cloth.active)throw Error('not testing the match surface');
+  if(court && !screen){
+    if(!cut && (!b.m2?.visible || b.near) || !b.cloth.active)throw Error('not testing the match surface');
     // Same pose, spring state and simulation budget, before fitting the
     // binding. The displayed pose must run last for the pair test below.
     data.cloth.set(b.cloth.packed);
@@ -84,6 +95,19 @@ function sample(p){
   }
   data.cloth.set(b.clothAttr.array.subarray(3*b.cloth.first));
   data.self=data.e.pose();return data;
+}
+if(screen){
+  g.renderer.render=()=>{};
+  window.screenKit=p=>{
+    if(!p.A.body.shown)throw Error('missing body on court');
+    const {e,self}=sample(p);
+    return [self,e.screenHands()];
+  };
+  window.screenSurface=p=>{
+    if(!p.A.body.shown)throw Error('screener missing from the court');
+    const e=sample(p).e;return feet?e.crossedFeet():e.screenHands();
+  };
+  return;
 }
 function audit(row,p,q,f,cacheFrame){
   const once=p=>{
@@ -191,6 +215,13 @@ async def main():
             for i in (range(1) if live else range(10)):
                 row=await game.ev('n=>live(n)',int(os.getenv('TICKS','720'))) if live else await game.ev('a=>pair(a)',[i,k])
                 rows.append(row)
+                if os.getenv('WHO'):
+                    import collections
+                    c=collections.Counter()
+                    for h in row['hits']:
+                        if h[3]: c[(h[1],h[6])]+=1
+                        if h[4]: c[(h[2],h[7])]+=1
+                    print(c.most_common(14))
                 print(k,i,*[row[key] for key in ('samples','cross','self','near','impulse')],round(row['min'],3),row['hits'][:1],flush=True)
                 if len(sys.argv)>2:Path(sys.argv[2]).write_text(json.dumps(rows))
         assert not game.err,game.err

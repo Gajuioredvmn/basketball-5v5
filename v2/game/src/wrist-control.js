@@ -1,5 +1,6 @@
 // Shared guard for each player's left and right wrist. Test contact
 // independently of the clip: a dunk continues well after the rim is clear.
+import {guardHand,openArm} from './joint-limits.js';
 import {smooth,lerp,qinvmul,qnorm,qrot,qbetween,qmul,qnlerp,qexp} from './skel.js';
 import {limitWrist} from './shape.js';
 import {followPalm} from './arm-motion.js';
@@ -19,7 +20,7 @@ export function releaseWeight(a,h){
 // Measure swing in the palm's axes, including after pronation. The hand
 // trails changes in forearm direction, not changes in world position. No
 // inertia from pure roll, a cut to a new pose or an interrupted grip.
-function carryPalm(a,h,dt,continuous){
+function carryPalm(a,h,dt,continuous,guard=false){
   const D=a.body.D,j=h?52:36,sg=h?-1:1;
   // Previous forearm quaternion, two loads, live flag and displayed angles.
   const u=(a.palmCarry ??= [new Float32Array(9),new Float32Array(9)])[h];
@@ -43,6 +44,23 @@ function carryPalm(a,h,dt,continuous){
   const f=Math.atan2(y,sg*x)+bend,v=Math.asin(Math.max(-1,Math.min(1,z)))+side;
   const range=f<0?.42:.45;
   let flex=range*Math.tanh(f/range),dev=.20*Math.tanh(v/.20);
+  if(guard){
+    flex=-.11+.212*Math.tanh((f+.11)/.28);
+    dev=.06+.123*Math.tanh((v-.06)/.17);
+  }
+  if(!continuous && guard && a.hq0 && a.armStart && !a.fr_){
+    // A pointing signal or a steal can end inside a defensive shuffle.
+    // Resume from the previous local bend, not the new clip's default.
+    const q=a.hq0,P=a.armStart,i=6*h+3,k=4*h;
+    const x=P[i],y=P[i+1],z=P[i+2],d=Math.sqrt(x*x+y*y+z*z);
+    if(d>.01){
+      T[0]=-q[k];T[1]=-q[k+1];T[2]=-q[k+2];T[3]=q[k+3];
+      qrot(T,4,T,0,x/d,y/d,z/d);
+      u[7]=Math.atan2(T[5],sg*T[4]);
+      u[8]=Math.asin(Math.max(-1,Math.min(1,T[6])));
+      continuous=true;
+    }
+  }
   if(continuous){
     // A quick plant or a reversal of the palm normal can otherwise add
     // the whole change in load to a single frame. Limit only wrist swing
@@ -66,6 +84,20 @@ export function softenWrist(a,h,history,dt,reset){
   const live=a.palmCarry?.[h][6];
   if(live)a.palmCarry[h][6]=0;
   if(a.last[h][6]>.1 || a.hook?.[h] || a.receiveT || a.fold || a.seat)return false;
+  const low=guardHand(a,h);
+  const arm=a.reach[h],signal=a.an.ov;
+  const chase=a.an.act?.chase;
+  if(dt>0 && chase && chase.hand!==h && !arm && !a.bl.on){
+    carryPalm(a,h,dt,live && !reset,true);
+    return true;
+  }
+  const leaving=signal?.out && signal.w<.7 && !arm && (a.mode==='low' || a.an.goal?.shading);
+  const prepare=arm?.contest || arm?.cup!=null;
+  if(dt>0 && (low || openArm(a,h) && (leaving || (!signal || signal.name==='sgF') &&
+      (prepare || a.an.goal?.screenFlow || a.offerArm || a.rw[h]>.1 || arm?.cover!=null)))){
+    carryPalm(a,h,dt,live && !reset,low || prepare || arm?.cover!=null || !arm);
+    return true;
+  }
   const off=a.looseArm===h,landing=releaseWeight(a,h);
   const d=a.dunkPose;
   // Retain the rim solver until the fingers have actually passed it.

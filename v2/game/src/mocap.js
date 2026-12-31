@@ -113,7 +113,7 @@ export class MoDB {
   norm(S, q) { for (let d = 0; d < FD; d++) q[d] = (q[d] - S.mean[d]) * S.sc[d]; return q; }
   cost(S, q, k) { let s = 0; const F = S.F, o = k * FD; for (let d = 0; d < FD; d++) { const x = F[o+d] - q[d]; s += x * x; } return s; }
   search(S, q, best = 1e9, skip = null) {   // q 已正規化；回傳 [索引, 分數]
-    const { F, mn, mx, nb, n } = S; let bi = -1;
+    const { F, mn, mx, nb, n } = S, bias = this.bias, cid = this.cid, N = this.N; let bi = -1;   // bias：這個人對每一段動作的偏好（persona.js），加在分數上
     for (let b = 0; b < nb; b++) { let s = 0; const o = b * FD; for (let d = 0; d < FD; d++) { const v = q[d], a = mn[o+d], c = mx[o+d]; if (v < a) s += (a - v) * (a - v); else if (v > c) s += (v - c) * (v - c); if (s >= best) break; } if (s >= best) continue;
       // Features are contiguous in six-value groups. A partial sum is a
       // lower bound, so an eliminated frame cannot win or trigger skip().
@@ -145,6 +145,7 @@ export class MoDB {
         x=F[p+26]-q[26];t+=x*x;  x=F[p+27]-q[27];t+=x*x;
         x=F[p+28]-q[28];t+=x*x;  x=F[p+29]-q[29];t+=x*x;
         x=F[p+30]-q[30];t+=x*x;
+        if(bias)t+=bias[cid[S.id[k]%N]];
         if(t<best && !(skip && skip(S.id[k]))){best=t;bi=k}
       }
     }

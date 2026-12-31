@@ -266,6 +266,7 @@ export class Fabric {
     put(25,this.fac);put(26,this.edges);
     this.mobility=put(27,nodes.map(x=>x.mob),Float64Array);
     this.dryMobility=put(39,this.mobility);
+    this.pose=view(32,Float32Array,n*3);
     this.offset=view(33,Float32Array,n*3);
     this.packed=view(35,Int16Array,n*3);
     e.bind();

@@ -1,10 +1,11 @@
 import {len3} from './skel.js';
 import {fitNeck} from './neck.js';
 // 球員模型：讀檔、材質（隊色、號碼）、骨架計算
-import { resolve } from './seams.js';
+import { resolve,followSeams } from './seams.js';
 import { Fabric } from './fabric.js';
 import {fitCourtBuffer} from './court-fit.js';
 import { courtLevels, closerCourt } from './court-lod.js';
+import { slimArms } from './arm-fit.js';
 import {FPOSE, fittedPoses, fingerSpread} from './hand-poses.js';
 export {FPOSE};
 import {fitHands} from './hand-rig.js';
@@ -12,6 +13,7 @@ import { extendFlanks } from './skin-contact.js';
 import { SKIN_LIGHT, ARM_BUILD } from './skin-light.js';
 import { fitCalves } from './calf-fit.js';
 import { PORTRAIT } from './portrait.js';
+import {COACH_UNIFORMS,COACH_SHAPE,COACH_PAINT} from './coach-portrait.js';
 import { fitAthlete } from './proportions.js';
 import sleeves from './sleeves.json';
 import tones from './skintone.json';
@@ -202,6 +204,7 @@ export async function loadChar(base, n, get) {
     c.geo3=level(cut[cut.length-1]);
   }
   if(m.atelier && m.parts)fitCalves(m,at,c.geo0.index.array);
+  if(m.atelier && !globalThis.NOSLIM)slimArms(pf,J0,W0,jp0,m.n);
   c.tris=[c.geo0,c.geo1,c.geo2,c.geo3].filter(Boolean).map(g=>g.index.count/3);
   c.ankleY = c.jp[B.LFoot*3+1]; c.toeY = c.jp[B.LToe*3+1];
   c.cl0 = new Float32Array(4); for (let s = 0; s < 2; s++) { const cl = s ? B.RShoulder : B.LShoulder, x = jp0[(cl+1)*3] - jp0[cl*3], y = jp0[(cl+1)*3+1] - jp0[cl*3+1], z = jp0[(cl+1)*3+2] - jp0[cl*3+2], l = Math.hypot(x, y, z) || 1; c.cl0[s*2] = Math.asin(y / l); c.cl0[s*2+1] = Math.asin(z / l); }   // 原始姿勢時鎖骨的上提角、前引角
@@ -372,10 +375,18 @@ export function charMaterial(c, o = {}) {
   // uTone：這個人袖口內側的膚色（src/skintone.json，tools/chars/skintone.mjs 從貼圖算的）。腋下和袖口下半圈補膚色時用它；
   // 沒有資料的角色（工作人員、啦啦隊…）照舊在貼圖上取樣（uSkin：上臂靠手肘的一個頂點，取模糊過的顏色——戴袖套的人會取到袖套的顏色，所以球員不用）。
   const u = m.userData.u = { uHeadScale: { value: c.build?.headScale || 1 }, uBall: { value: new THREE.Vector4(0, -10, 0, 0) }, uShoulder: { value: new THREE.Vector2(ref[B.LArm*3+1], ref[B.RArm*3+1]) }, uMask: { value: c.msk }, uTat: { value: o.tat || null }, uPri: { value: new THREE.Color(o.pri ?? 0xffffff) }, uTrim: { value: new THREE.Color(o.trim ?? 0x222222) }, uNumC: { value: new THREE.Color(0xffffff) }, uNum: { value: o.num || null }, uNumR: { value: new THREE.Vector4(...(o.rect || [0, 0, 1, 1])) }, uJer: { value: new THREE.Vector4(c.H, ref[B.Neck*3+1] - .27 * c.H / 1.9, .42 * c.H / 1.9, 0) }, uSway: { value: new THREE.Vector3() }, uHem: { value: new THREE.Vector4(c.hem, c.jp[B.Hips*3+1], 0, 0) }, uSweat: { value: 0 }, uSweatTime: { value: 0 }, uBrowDry: { value: new THREE.Vector2() }, uClothWet: { value: new THREE.Vector4(0,0,0,0) }, uInk: { value: 0 }, uSkin: { value: new THREE.Vector2(...(c.skinUV || [.5, .5])) }, uTone: { value: tones[c.name] ? new THREE.Vector4(...new THREE.Color().setRGB(tones[c.name][0] / 255, tones[c.name][1] / 255, tones[c.name][2] / 255, THREE.SRGBColorSpace).toArray(), 1) : new THREE.Vector4(0, 0, 0, 0) }, uScC: { value: new THREE.Vector3() }, uScR: { value: new THREE.Vector3(1, 1, 1) }, uScCol: { value: new THREE.Color(0x15100d) }, uScH: { value: new Float32Array(24).fill(2) } }, fu = faceUniforms(c.name); if (fu) Object.assign(u, fu); if (o.cut) u.uCut = { value: o.cut }; if (o.nk) u.uNk = { value: new THREE.Color(o.nk) }; if (o.legs) { u.uLegY = { value: o.legs[0] }; u.uLegC = { value: new THREE.Color(o.legs[1]) }; }   // legs：[高度, 顏色]＝這個高度以下一律當深色長褲與皮鞋
+  if(o.coach){
+    const {features:v,kit}=o.coach;
+    u.uCoachForm={value:new THREE.Vector4(v[0],v[1],v[2],v[3])};
+    u.uCoachCut={value:new THREE.Vector4(v[4],+(c.name==='co2'),v[5],v[6])};
+    ['uJacket','uShirt','uSuit','uClubPin','uCoachHair','uComplexion'].forEach((key,i)=>{
+      u[key]={value:new THREE.Color(kit[i])};
+    });
+  }
   if (c.build?.parts) {
     u.uBodyTint = {value:c.build.tint};
     const e=3*B.LForeArm, k=3*B.LLeg;
-    u.uArmBuild = {value:new THREE.Vector4(...(ARM_BUILD[c.name] || [0,0,0,0]))};
+    u.uArmBuild = {value:new THREE.Vector4(...(ARM_BUILD[c.name] || [0,0,0,0]).map((v,i)=>i<3?v*.5:v))};
     u.uJoints = {value:new THREE.Vector4(c.jp[e],c.jp[e+2],c.jp[k],c.jp[k+2]).multiplyScalar(2.14/c.H)};
     u.uHand = {value:c.hand};
     u.uStrain = {value:new THREE.Vector4(0,0,0,0)};
@@ -390,7 +401,7 @@ export function charMaterial(c, o = {}) {
   const deform = s => { Object.assign(s.uniforms, u);
     // 臉的打光用「圓順的頭」的法線：貼圖本身已經有五官的明暗，低面數網格上的小凹凸和法線貼圖再打一次光，臉會髒、嘴邊多出一圈紋路。眉毛上面一點到下巴、臉的正面才套用，往耳朵、髮際淡出
     const FSM = fu ? `{ float s_ = uF[0].y; vec3 fc = vec3(uF[4].x, mix(uF[4].y, uF[1].y, .55), uF[0].w - .112 * s_), fd = REST_POS - fc; float fw = smoothstep(uF[5].z - .012 * s_, uF[5].z + .022 * s_, REST_POS.y) * smoothstep(.022 * s_, .062 * s_, fd.z) * (1. - smoothstep(uF[6].y + .045 * s_, uF[6].y + .085 * s_, REST_POS.y)); vFw = fw; objectNormal = normalize(mix(objectNormal, normalize(fd * vec3(1., .82, 1.15)), fw * ${c.build?.parts?".23":/^ca[123]$/.test(c.name)?".44":SH.FS.toFixed(2)})); }` : 'vFw = 0.;';
-    s.vertexShader = s.vertexShader.replace('#include <common>', VP + (fu ? FACE_VERT + '\nvarying vec3 vJaw;' : '')).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FSM).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.w;
+    s.vertexShader = s.vertexShader.replace('#include <common>', VP + (o.coach?COACH_UNIFORMS:'') + (fu ? FACE_VERT + '\nvarying vec3 vJaw;' : '')).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FSM).replace('#include <begin_vertex>', `#include <begin_vertex>\nvBP = REST_POS; vBN = normal; vCl = aCl.x; vPit = aCl.y; vSd = aCl.z; vAw = aCl.w;
       vBend = 0.;
       vLift = 0.;
       #ifdef ATELIER
@@ -453,7 +464,7 @@ export function charMaterial(c, o = {}) {
       #ifndef PLAYER_DEPTH
       vArm = aCl.w * (1. - smoothstep(-.25, .75, skinMatrix[1].y)) * step(.4, aCl.x);${SH.dbg ? 'vDbg = aDbg;' : ''}
       #endif
-      ` + (fu ? 'vJaw = faceMove(REST_POS); transformed += (vJaw - REST_POS) * uHeadScale;' : ''));
+      ` + (o.coach?COACH_SHAPE:'') + (fu ? 'vJaw = faceMove(REST_POS); transformed += (vJaw - REST_POS) * uHeadScale;' : ''));
     if (c.build?.parts) s.vertexShader = s.vertexShader.replace('step(.4, aCl.x)', '1.');
     // The body under a jersey is a real surface, and in a hard twist the skin of
     // the belly or the shoulder can come a few millimetres through the cloth.
@@ -524,7 +535,7 @@ export function charMaterial(c, o = {}) {
   }
   m.onBeforeCompile = s => {
     deform(s);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', FP + (fu ? FACE_FRAG + PORTRAIT : '') + (o.cut ? '\nuniform float uCut;' : '') + (o.nk ? '\nuniform vec3 uNk;' : '') + (o.legs ? '\nuniform float uLegY; uniform vec3 uLegC;' : '')).replace('#include <map_fragment>', `${fu ? FACE_UV : '#include <map_fragment>'}
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', FP + (o.coach?COACH_UNIFORMS:'') + (fu ? FACE_FRAG + PORTRAIT : '') + (o.cut ? '\nuniform float uCut;' : '') + (o.nk ? '\nuniform vec3 uNk;' : '') + (o.legs ? '\nuniform float uLegY; uniform vec3 uLegC;' : '')).replace('#include <map_fragment>', `${fu ? FACE_UV : '#include <map_fragment>'}
       // 遮罩的紅（布料）、藍（滾邊）在領口、袖口附近存的是「離邊緣多遠」的斜坡：0.5 就是邊緣。用 0.5 當門檻、照畫面上一個像素的變化量做抗鋸齒，邊緣在貼圖很粗的地方（腋下）也是平滑的線
       #ifdef ATELIER
       // Meshy atlas only on the grafts. Skin, sock and cloth use typed geometry.
@@ -859,7 +870,7 @@ export function charMaterial(c, o = {}) {
       #ifdef SCALP
       { vec3 sd = (vBP - uScC) / uScR; float sl = length(sd); if (sl > .55 && vBP.y > uScC.y - uScR.y * 1.35) { float sx = (atan(sd.x, sd.z) / 6.2831853 + .5) * 24. - .5, s0 = floor(sx); int sa = int(mod(s0 + 24., 24.)), sb = int(mod(s0 + 25., 24.)); float hl = mix(uScH[sa], uScH[sb], sx - s0); scalp=smoothstep(hl + .03, hl + .12, sd.y / sl); diffuseColor.rgb = mix(diffuseColor.rgb, uScCol, scalp); } }   // 頭髮底下的頭皮：髮色（髮束之間不會露出光頭）
       #endif
-     ${o.legs ? 'if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));' : ''}${fu ? FACE_PAINT + FACE_SWEAT : ''}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+     ${o.legs ? 'if (vBP.y < uLegY && abs(vBP.x) < .27) diffuseColor.rgb = uLegC * (.55 + .45 * dot(diffuseColor.rgb, vec3(.33)));' : ''}${o.coach?COACH_PAINT:''}${fu ? FACE_PAINT + FACE_SWEAT : ''}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       reflectedLight.indirectDiffuse *= 1. + .50 * vArm * (1. - clo);
       ${fu ? `#if defined(ATELIER) || defined(PRESENTER)
       if(skinDepth>.001) {
@@ -1048,7 +1059,7 @@ export function charMaterial(c, o = {}) {
       #else
         float roughnessFactor = clamp(mk.g * mix(1. - uSweat * .235, 1., max(clo, step(.4,vCl))), .05, 1.);
       #endif`); };
-  m.defines = { ...(m.defines || {}), ...(c.build?.fitted ? {FITTED_SOCK:1} : {}), ...(c.build?.parts ? { ATELIER:1 } : /^ca[123]$/.test(c.name) ? { PRESENTER:1 } : {}), ...(sleeves[c.name] ? { KIT: 1 } : {}), ...(o.num ? { HASNUM: 1 } : {}), ...(o.tat ? { TATTOO: 1 } : {}) }; m.customProgramCacheKey = () => 'char' + (m.defines.KIT ? 'k' : '') + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : '') + (o.nk ? 'n' : '') + (o.legs ? 'l' : '') + (m.defines.SCALP ? 's' : '') + (o.tat ? 't' : ''); return m;
+  m.defines = { ...(m.defines || {}), ...(c.build?.fitted ? {FITTED_SOCK:1} : {}), ...(c.build?.parts ? { ATELIER:1 } : o.coach || /^ca[123]$/.test(c.name) ? { PRESENTER:1 } : {}), ...(sleeves[c.name] ? { KIT: 1 } : {}), ...(o.num ? { HASNUM: 1 } : {}), ...(o.tat ? { TATTOO: 1 } : {}) }; m.customProgramCacheKey = () => (o.coach?'coach':'char') + (m.defines.KIT ? 'k' : '') + (o.num ? 1 : 0) + (fu ? 'f' : '') + (o.cut ? 'c' : '') + (o.nk ? 'n' : '') + (o.legs ? 'l' : '') + (m.defines.SCALP ? 's' : '') + (o.tat ? 't' : ''); return m;
 }
 // ---------- 骨架（直接寫骨頭矩陣貼圖） ----------
 class Skel { constructor() { this.data = new Float32Array(16 * 16 * 4); this.boneTexture = new THREE.DataTexture(this.data, 16, 16, THREE.RGBAFormat, THREE.FloatType); this.boneTexture.needsUpdate = true; this.bones = []; this.boneInverses = []; } update() {} computeBoneTexture() {} dispose() {} }
@@ -1080,7 +1091,7 @@ export class Body {
   // detail 2: close-up, all vertices and the triangle-exact seam pass.
   // 1: all vertices, no seam pass. 0: broadcast distance, only the vertices
   // of the court model (the seam corrections are below a pixel there).
-  updateFabric(dt,ball,upload=true,detail=2){
+  updateFabric(dt,ball,upload=true,detail=2,near=null){
     if(!this.cloth)return;
     const coarse=detail===0;
     this.cloth.detail(coarse);
@@ -1091,17 +1102,20 @@ export class Body {
     this.mat.userData.u.uStrain.value.fromArray(cloth.strain);
     const start=3*cloth.first, a=clothAttr.array;
     a.set(cloth.packed,start);
-    if(detail!==2)fitCourtBuffer(cloth.fit,coarse,this.sk.data,cloth.flexL,cloth.flexR,a);
+    if(detail!==2)fitCourtBuffer(cloth.fit,coarse,this.sk.data,cloth.flexL,cloth.flexR,a,this,near);
     if(upload){this.uploadFabric();if(detail===2)this.resolveSeams(ball)}
     return this.clothOutput??=a.subarray(start);
   }
   resolveSeams(ball){
     if(this.cloth)resolve(this,ball);
   }
+  followSeams(ball){
+    followSeams(this,ball);
+  }
   // Leave the close-up: the corrections of an old pose must not remain.
   clearSeams(){
     if(!this.contact?.active)return;
-    this.contact.active=0;this.contactAttr.array.fill(0);this.contactAttr.needsUpdate=true;
+    this.contact.active=0;this.contact.followed=false;this.contactAttr.array.fill(0);this.contactAttr.needsUpdate=true;
   }
   uploadFabric(){
     const a=this.clothAttr;

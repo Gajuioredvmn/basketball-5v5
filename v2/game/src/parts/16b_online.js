@@ -27,11 +27,12 @@ const tellSeat = (h, m) => linkSend({ k: 'msg', m }, h);
 function linkEvent(name, args) { if (LINK.host && LINK.ev.length < 60) LINK.ev.push([name, args]); }
 // 聲音：房主這邊算比賽時叫到的音效，記下名字和參數，客人那邊照樣播
 const LSKIP = new Set(['pressure', 'courtFeet', 'init', 'setCrowd', 'update', 'tick']); let soundsHooked = false;
+const staffArg = a => a && typeof a === 'object' && a.num != null && a.team != null && a.kind !== 'ref' && !roster[a.team];   // 教練、場邊工作人員不在名單裡，他們的聲音不用傳給對方
 const lenc = a => a == null || typeof a === 'number' || typeof a === 'string' || typeof a === 'boolean' ? typeof a === 'number' ? Math.round(a * 1000) / 1000 : a : a === ball ? { B: 1 } : a === camera ? { C: 1 } : a.num != null && a.team != null ? { p: pid(a) } : typeof a.x === 'number' && typeof a.z === 'number' ? { v: [a.x, a.y || 0, a.z].map(n => Math.round(n * 100) / 100) } : null;
 const ldec = a => a == null || typeof a !== 'object' ? a : a.B ? ball : a.C ? camera : a.p != null ? byPid(a.p) : a.v ? new THREE.Vector3(...a.v) : null;
 function hookSounds() {
   if (soundsHooked) return; soundsHooked = true;
-  for (const k of Object.keys(sfx)) { const f = sfx[k]; if (typeof f !== 'function' || LSKIP.has(k)) continue; sfx[k] = function (...a) { if (LINK.host && LINK.sim) linkEvent('s.' + k, a.map(lenc)); return f.apply(this, a); }; }
+  for (const k of Object.keys(sfx)) { const f = sfx[k]; if (typeof f !== 'function' || LSKIP.has(k)) continue; sfx[k] = function (...a) { if (LINK.host && LINK.sim && !a.some(staffArg)) linkEvent('s.' + k, a.map(lenc)); return f.apply(this, a); }; }
   for (const k of ['cheer', 'clearRibbon', 'scoreRibbon']) { const f = stage[k]; if (typeof f === 'function') stage[k] = function (...a) { if (LINK.host && LINK.sim) linkEvent('g.' + k, a.map(lenc)); return f.apply(this, a); }; }
   const c = extras.cheer; extras.cheer = function (b) { if (LINK.host && LINK.sim) linkEvent('x.cheer', [!!b]); return c.call(this, b); };
 }
@@ -56,7 +57,7 @@ function hostMsg(seat, m) {
   else if (o.k === 'pi') linkSend({ k: 'po', t: o.t }, seat);
   else if (o.k === 'bye') dropSeat(seat, '離開了，改由電腦操作他的球員');
   else if (o.k === 'tap') asSeat(seat, () => tapDo(byPid(o.p)));
-  else if (o.k === 'tac') { const t = seat.team; if (o.o === 'o' && PLAY_NAMES[o.v]) S.play[t] = o.v; else if (o.o === 'd' && DEF_NAMES[o.v]) { S.defense[t] = o.v; S.tacBy[t] = true; } renderTac(); for (const h of humans) if (h.team === t) tellSeat(h, (o.o === 'o' ? '進攻：' + PLAY_NAMES[S.play[t]] : '防守：' + DEF_NAMES[S.defense[t]])); }
+  else if (o.k === 'tac') { const t = seat.team; if (o.o === 'o' && PLAY_NAMES[o.v]) requestOffense(t,o.v); else if (o.o === 'd' && DEF_NAMES[o.v]) { S.defense[t] = o.v; S.tacBy[t] = true; } renderTac(); for (const h of humans) if (h.team === t) tellSeat(h, (o.o === 'o' ? '進攻：' + PLAY_NAMES[S.play[t]] : '防守：' + DEF_NAMES[S.defense[t]])); }
   else if (o.k === 'cont' && S.phase === 'break') { $('brk').classList.remove('show'); continueBreak(); }
 }
 const _lbuf = new ArrayBuffer(LHEAD + 16 * linkPose.PERSON), _lv = new DataView(_lbuf), _lx = { kit: [0, 0, 0, 0, 0] };

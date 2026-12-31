@@ -1,4 +1,6 @@
+import {footprint} from './sole.js';
 import {rangeDrive} from './shot-form.js';
+import {fingerSpread} from './hand-poses.js';
 import {len2,len3} from './skel.js';
 // Constraints in the player's anatomical frame, in metres and radians.
 // Soft zones are tuned for the court rig. Keep the mocap inside each zone.
@@ -65,12 +67,33 @@ function joint(D,bone,parent,limits,memory,dt,rate){
   qmul(D,b,D,a,t,8);qnorm(D,b);
 }
 const ankle=[-39,55,-30,30,-24,24],toe=[-38,17,-6,6,-7,7];
+// A cuff sweep or a late flexion adjustment can rotate the shin
+// under a planted shoe after the normal ankle pass. Correct only the
+// excess, carry the forefoot and feed back the displayed orientation.
+// Do not advance the motion filter for a second time in the same tick.
+function followShin(body,hip,motion){
+  // Before the first leg update there is no ankle envelope in memory.
+  // Keep the authored footprint until that initial pose has been solved.
+  if(!motion?.ankle?.[4])return;
+  const {D}=body,a=4*hip+4,b=a+4;
+  qinvmul(t,0,D,a,D,b);qlog(t,4,t,0);
+  const x=clamp(t[4],ankle[0]*rad,ankle[1]*rad);
+  const y=clamp(t[5],ankle[2]*rad,ankle[3]*rad);
+  const z=clamp(t[6],ankle[4]*rad,ankle[5]*rad);
+  if(Math.abs(x-t[4])+Math.abs(y-t[5])+Math.abs(z-t[6])<1e-5)return;
+  qinvmul(t,8,D,b,D,b+4);
+  qexp(motion.ankle,0,x,y,z);
+  qmul(D,b,D,a,motion.ankle,0);qnorm(D,b);
+  qmul(D,b+4,D,b,t,8);qnorm(D,b+4);
+  child(body,hip+3);
+}
+
 export function legState(){
   return {ankle:new Float32Array(5),toe:new Float32Array(5)};
 }
 // Run once per simulation tick, *after* the iterative foot IK. A second
 // pass of IK within the tick must not consume another frame of motion.
-export function finishLeg(body,h,state,dt,track,releaseKnee=0) {
+export function finishLeg(body,h,state,dt,track,releaseKnee=0,plant=0) {
   const {D,P}=body,hip=h?B.RUpLeg:B.LUpLeg;
   const thigh=4*hip,shin=thigh+4;
   qinvmul(t,0,D,thigh,D,shin);
@@ -80,7 +103,8 @@ export function finishLeg(body,h,state,dt,track,releaseKnee=0) {
   const dx=P[foot]-P[base],dy=P[foot+1]-P[base+1],dz=P[foot+2]-P[base+2];
   const length=len3(dx,dy,dz)||1;
   const a=-body.c.off[base+4],b=-body.c.off[base+7];
-  const speed=track?len2(track[3],track[5]):0;
+  // A planted chase toe overrides the velocity of the preceding swing.
+  const speed=track?(1-plant)*len2(track[3],track[5]):0;
   const swing=clamp((speed-.034)/.084);
   // A fast foot about to plant or roll off its toe can be almost
   // straight. Keep the clearance floor for the high recovery swing.
@@ -134,11 +158,49 @@ export function finishLeg(body,h,state,dt,track,releaseKnee=0) {
 
       for(let i=0;i<4;i++)D[shin+i]=t[i];
       child(body,hip+1);child(body,hip+2);child(body,hip+3);
+      followShin(body,hip,state);
       state.flex=angle+more;
     }
   }
   state.braceBase=state.flex;state.rollUsed=0;
   return Math.max(0,body.c.jp[foot+1]-P[foot+1]+.032*swing,body.c.jp[foot+4]-P[foot+4]+.032*swing);
+}
+
+// Some signature jumpers enter after the last tagged running contact.
+// Keep the existing support through the first frame of the gather and
+// find the arriving shoe if the capture lost both contacts before lift.
+export function gatherBase(anim){
+  const A=anim.act;
+  if(!A?.pullUp || !anim.b.c.build?.parts || A.ev.off==null || A.air ||
+     anim.f>=A.ev.off || anim.pin || anim.fall)return;
+  const {b:{P,c},feet}=anim;
+  if(A.stopFoot==null){
+    A.stopFoot=-1;
+    for(let h=0;h<2;h++){
+      const i=h?63:51,F=feet[h];
+      if(!F.sole && P[i+1]-c.toeY<.018)
+        F.sole={x:P[i],z:P[i+2],dx:0,dz:0};
+    }
+    const end=Math.min(A.c.e,Math.ceil(A.ev.off));
+    for(let f=Math.max(Math.floor(A.from),end-5);f<end;f++)
+      if(anim.db.K[f]&3)return;
+    // Transfer from a single running contact to the opposite foot.
+    // Mirror the captured support along with the shooter's stance.
+    for(let f=end-6;f>=Math.floor(A.from);f--){
+      const mask=anim.db.K[f]&3;
+      if(!mask)continue;
+      if(mask!==3)A.stopFoot=(mask===1?1:0)^Number(!!A.mir);
+      break;
+    }
+    if(A.stopFoot<0)A.stopFoot=Math.min(P[61]-c.ankleY,P[64]-c.toeY)<
+      Math.min(P[49]-c.ankleY,P[52]-c.toeY) ? 1 : 0;
+  }
+  const h=A.stopFoot;
+  if(h<0)return;
+  const i=h?63:51,low=P[i+1]-c.toeY;
+  if(low<.054*anim.k || anim.f>=A.ev.off-6){
+    if(h)anim.a.c1=1;else anim.a.c0=1;
+  }
 }
 
 // Limiting the ankle and knee after IK can displace a loaded sole by
@@ -185,14 +247,14 @@ export function steadySole(anim,h,dt) {
 
 // When a catch folds the forearm back onto the upper arm, open both
 // segments around the bend axis. Keep the palm facing the same direction.
-export function unfoldElbow(body,h){
+export function unfoldElbow(body,h,max=151){
   const {P,D}=body,a=h?B.RArm:B.LArm,i=3*a,j=i+3;
   const x=P[j]-P[i],y=P[j+1]-P[i+1],z=P[j+2]-P[i+2];
   const u=P[j+3]-P[j],v=P[j+4]-P[j+1],w=P[j+5]-P[j+2];
   const dot=x*u+y*v+z*w;
   if(dot>=0)return false;
   const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u,len=len3(nx,ny,nz);
-  const angle=Math.atan2(len,dot),excess=angle-soft(angle,151*rad,.15);
+  const angle=Math.atan2(len,dot),excess=angle-soft(angle,max*rad,.15);
   if(excess<1e-6 || len<1e-8)return false;
   for(let k=0;k<2;k++){
     qaxis(t,0,nx/len,ny/len,nz/len,(k?-.5:.5)*excess);
@@ -283,12 +345,18 @@ export function clearKit(actor,h,held){
 // out of travel, the unabsorbed translation stays with the shoe.
 export function braceLeg(anim,h,dx,dz){
   const {b,k}=anim,{P,D,c}=b,foot=anim.feet[h],m=foot.motion;
-  if(!c.build?.parts || !foot.lock || foot.st || anim.act?.air ||
+  const chase=anim.act?.chase;
+  // A running contest can load the opposite shoe to the source clip.
+  // The plant is still grounded during the jump's approach. Absorb
+  // a late shoulder check at the knee before the toe leaves the floor.
+  const load=chase && chase.foot===h && anim.f<anim.act.ev.off
+    ? smooth(.56,.98,chase.plantWeight) : 0;
+  if(!c.build?.parts || (!load && (!foot.lock || foot.st || anim.act?.air)) ||
      anim.pin || anim.fall || anim.hipY || !m || !Number.isFinite(m.flex))return false;
   const hip=h?B.RUpLeg:B.LUpLeg,i=hip*3,j=i+6;
   const height=Math.min(P[j+1]-c.ankleY,P[j+4]-c.toeY)/k;
   const dt=anim.supportDt||1/60;
-  const grip=(1-smooth(.014,.05,height))*Math.min(1,5.2*k*dt/len2(dx,dz));
+  const grip=(1-smooth(.014,.05,height))*Math.min(1,5.2*k*dt/len2(dx,dz))*(load || 1);
   if(grip<.001)return false;
   const x=P[j]-P[i],y=P[j+1]-P[i+1],z=P[j+2]-P[i+2];
   const a=-c.off[i+4],bLen=-c.off[i+7],bend=m.flex;
@@ -344,12 +412,28 @@ export function braceLeg(anim,h,dx,dz){
   qrot(t,4,D,shin,o[j],o[j+1],o[j+2]);
   qbetween(t,0,t[0]+t[4],t[1]+t[5],t[2]+t[6],u,w,v);
   qmul(D,thigh,t,0,D,thigh);qmul(D,shin,t,0,D,shin);
+  // separateBody already shifted all the joints. Recover the
+  // point touching the floor immediately before this particular hit.
+  const preX=P[j+3]-dx,preZ=P[j+5]-dz;
   child(b,hip+1);child(b,hip+2);child(b,hip+3);
+  followShin(b,hip,m);
   // Separation happens after steadySole. Reuse the actual point of
   // support, including any unavoidable yield, on the next simulation tick.
   const anchor=foot.sole || (foot.sole={dx:0,dz:0});
   anchor.x=P[j+3];anchor.z=P[j+5];
+  if(load>.98 && height<.022 && (grip<.999 || Math.abs(plane-scale)>.001*k)){
+    // Yield only the unabsorbed part of this hit. The displayed toe
+    // can already be offset from the target by the ankle roll. Using
+    // its absolute position would feed that offset back into the next
+    // plant, even at right angles to the contact.
+    const ex=anchor.x-preX,ez=anchor.z-preZ;
+    if(ex*ex+ez*ez>(.009*k)**2){
+      chase.markX+=ex;
+      chase.markZ+=ez;
+    }
+  }
   m.flex=angle;
+  anim.braced=true;
   qinvmul(m.ankle,0,D,shin,D,ankle);
   return true;
 }
@@ -795,6 +879,50 @@ export function shiftWeight(anim,dt) {
 // The inertial blend can send the inside arm through the ribcage when a
 // player turns quickly. Sweep the actual final pose against the moving trunk.
 // A swing at the shoulder keeps both link lengths and the wrist axis intact.
+// An off-ball hand swinging past the hem can turn edge-on. In that
+// pose the thumb and outside fingers extend well beyond a flat palm.
+// Sample their actual bends in wrist space once per sweep. The shoulder
+// correction rotates the forearm and all of these points together.
+const swingPads=new Float64Array(4*6);
+function swingEdge(actor,h,k){
+  const {fp,c:{off,build}}=actor.body,f=fp[h],s=h?-1:1;
+  let j=0;
+  for(let i=0;i<=4;i+=2){
+    const {k:id,l2,t1,t2}=actor.S.hand[h].fg[i],o=id*3;
+    if(!i)qexp(t,0,f[0],f[1]*s,-f[2]*s);
+    else qexp(t,0,0,fingerSpread(f,i)*s,-f[3+i]*s);
+    const roll=!i && build.hands?smooth(.36,.78,f[0]):0;
+    qrot(t,4,t,0,off[o+3],off[o+4],off[o+5]);
+    const x=off[o]+t[4],y=off[o+1]+t[5]-.011*roll,z=off[o+2]+t[6]+.009*roll;
+    swingPads[j++]=x;swingPads[j++]=y;swingPads[j++]=z;
+    swingPads[j++]=t1/k+(i?.011:.016);
+    if(!i)qexp(t,4,0,f[3]*.8*s,-f[3]*.5*s);
+    else qexp(t,4,0,0,-f[7+i]*s);
+    qmul(t,8,t,0,t,4);
+    if(!i && build.hands)qrot(t,0,t,8,.025*s,-.0032,.016);
+    else qrot(t,0,t,8,l2*s,0,0);
+    swingPads[j++]=x+t[0];swingPads[j++]=y+t[1];swingPads[j++]=z+t[2];
+    swingPads[j++]=t2/k+.011;
+  }
+}
+const shieldPads=new Float64Array(4*6);
+const shieldArm=new Float64Array(9),shieldHead=new Float64Array(6);
+function curledTips(f){
+  for(let i=0;i<4;i++){
+    // Both phalanges bend towards the palm. The thumb crosses the
+    // fingertips as the hand closes, so its envelope narrows too.
+    const a=f[i+4],b=a+f[i+8],len=i===3?.071:i===1?.094:.088,j=4*i;
+    shieldPads[j]=(i===3?.104:.118)+len*(.55*Math.cos(a)+.45*Math.cos(b));
+    shieldPads[j+1]=-len*(.55*Math.sin(a)+.45*Math.sin(b));
+    shieldPads[j+2]=.036-.024*i;
+    shieldPads[j+3]=.027;
+  }
+  const open=1-smooth(.22,.85,f[0]);
+  shieldPads[16]=.071;shieldPads[17]=-.016;shieldPads[18]=.061;shieldPads[19]=.03;
+  shieldPads[20]=.111;shieldPads[21]=-.050+.018*open;
+  shieldPads[22]=.057+.035*open;shieldPads[23]=.043;
+}
+
 export function sweepSleeveless(actor,h,held){
   const {P,D,c}=actor.body, k=c.H/2.14, s=(h?11:7)*3, sign=h?-1:1;
   const x0=P[s],y0=P[s+1],z0=P[s+2];
@@ -828,23 +956,56 @@ export function sweepSleeveless(actor,h,held){
     child(actor.body,s/3+2);
     opened=true;
   }
-  if(P[s+4]>y0+.08*k && P[s+7]>y0)return opened;
+  // The open hand calling the pick can reach the cheek well before
+  // either arm comes down to the jersey. A high elbow may skip the
+  // kit, but the hand still has to pass around the jaw and temple.
+  const screen=(actor.an.goal?.screenFlow || actor.an.screenLoad>.002) && !actor.bl.on;
+  const raised=P[s+4]>y0+.08*k && P[s+7]>y0;
+  const cheek=screen && P[s+7]>P[16]-.33*k &&
+    len3(P[s+6]-P[15],P[s+7]-P[16],P[s+8]-P[17])<.595*k;
+  if(raised && !cheek)return opened;
+  if(cheek){
+    qrot(t,0,D,20,0,.061*k,.036*k);
+    for(let j=0;j<3;j++)shieldHead[j]=P[15+j]+t[j];
+    qrot(t,0,D,20,0,.199*k,.023*k);
+    for(let j=0;j<3;j++)shieldHead[3+j]=P[15+j]+t[j];
+  }
   const ax=(x0-P[9])/(.24*k),ay=(y0-P[10])/(.24*k),az=(z0-P[11])/(.24*k);
+  // Swing around the flank first. If a hand is still behind the hip
+  // while the chest turns, the nearest radial escape points backwards.
+  // Guide the whole arm out on its own side before folding it in front.
+  const routing=screen && !actor.an.goal.pickSet && P[s+7]<y0+.055*k;
+  const scale=routing ? 1/(len2(ax,az)||1) : 0;
+  const xx=scale*ax,zz=scale*az;
   let best,dx,dy,dz,used=0;
   function test(x,y,z,r,upper){
     const X=x-x0,Y=y-y0,Z=z-z0;
-    for(let i=0;i<(upper?3:5);i++){
-      const j=(i<3?i:i===3?14:18)*3;
-      const ex=P[j+3]-P[j],ey=P[j+4]-P[j+1],ez=P[j+5]-P[j+2];
-      const a=x-P[j],b=y-P[j+1],c=z-P[j+2];
+    for(let i=cheek && !upper ? -1:0;i<(raised?0:upper?3:pair?7:5);i++){
+      const chain=i<0?shieldHead:i<5?P:shieldArm;
+      const j=(i<0?0:i<3?i:i===3?14:i===4?18:i-5)*3;
+      const ex=chain[j+3]-chain[j],ey=chain[j+4]-chain[j+1],ez=chain[j+5]-chain[j+2];
+      const a=x-chain[j],b=y-chain[j+1],c=z-chain[j+2];
       const f=clamp((a*ex+b*ey+c*ez)/(ex*ex+ey*ey+ez*ez+1e-8));
       let nx=a-f*ex,ny=b-f*ey,nz=c-f*ez;
-      const rr=k*(r+(i<3?.227+.006*i:.185-.027*f));
+      const rad=i<0 ? .14 : i<3?.227+.006*i:i<5?.185-.027*f:i===5?.069-.015*f:.061;
+      let rr=k*(r+rad);
+      if(swing && !upper && i>=0 && i<5)
+        rr=Math.max(rr,k*r+actor.S.contact[j/3]-(i<3?.006:.013*f))
+          +(approach && i<3?.022*k:0);
       const d2=nx*nx+ny*ny+nz*nz;
+      if(routing && !upper && i>=0 && i<=4 && d2<.136*k*k){
+        const front=sign*(nz*xx-nx*zz)/k;
+        const channel=smooth(.203,.061,front)*smooth(-.39,-.185,front);
+        if(channel>0){
+          rr+=k*channel*(i<3?.051:.023);
+          const bias=.28*k*channel;
+          nx+=xx*bias;nz+=zz*bias;
+        }
+      }
       if(d2>rr*rr)continue;
       const distance=Math.sqrt(d2),depth=rr-distance;
       // A crossing behind the waist cannot choose the opposite side.
-      if(upper||distance<rr*.66){
+      if(i>=0 && (upper||distance<rr*.66)){
         const w=.16*k*(upper?1:1-smooth(.26,.66,distance/rr));
         nx+=ax*w;ny+=ay*w;nz+=az*w;
       }
@@ -855,6 +1016,25 @@ export function sweepSleeveless(actor,h,held){
       if(angle>best){best=angle;dx=u/len;dy=v/len;dz=w/len}
     }
   }
+  // Keep the two hands on opposite sides of the far cuff, including
+  // the transition into and out of the brace. Rotate the whole arm in
+  // the same sweep as the jersey so neither correction undoes the other.
+  const other=h?24:36;
+  const pair=screen && len3(P[s+6]-P[other+3],P[s+7]-P[other+4],P[s+8]-P[other+5])<.56*k;
+  if(pair){
+    const i=other/3+1;
+    for(let j=0;j<6;j++)shieldArm[j]=P[other+j];
+    qrot(t,0,D,i*4,-sign*.166*k,-.025*k,0);
+    for(let j=0;j<3;j++)shieldArm[6+j]=P[other+3+j]+t[j];
+  }
+  // The first reach still carries the defensive running swing. Route
+  // the curled fingers past the side seam before the hand rises.
+  const approach=actor.an.act?.chase && actor.an.f<actor.an.act.ev.off-2;
+  const swing=!screen && !held && !actor.bl.on && (actor.mode==='free' || approach) &&
+    actor.S?.contact && P[s+7]<P[10]+.114*k &&
+    Math.abs(P[s+6]-P[0])<.49*k && Math.abs(P[s+8]-P[2])<.49*k;
+  if(swing)swingEdge(actor,h,k);
+  if(screen)curledTips(actor.body.fp[h]);
   for(let n=0;n<8;n++){
     best=.0015;
     for(let j=1;j<=5;j++){
@@ -866,7 +1046,29 @@ export function sweepSleeveless(actor,h,held){
       qrot(t,0,D,(s/3+2)*4,sign*(i?.164:.09)*k,-.014*k,(i-1)*.036*k);
       test(P[s+6]+t[0],P[s+7]+t[1],P[s+8]+t[2],i?.029:.05,false);
     }
-    const angle=Math.min(.18,best,(held?.68:.94)-used);
+    if(swing){
+      test(P[s+6],P[s+7],P[s+8],.055,false);
+      for(let i=0;i<swingPads.length;i+=4){
+        qrot(t,0,D,(s/3+2)*4,swingPads[i],swingPads[i+1],swingPads[i+2]);
+        test(P[s+6]+t[0],P[s+7]+t[1],P[s+8]+t[2],swingPads[i+3],false);
+      }
+    }
+    // When folding the hands over a screen or opening to the ball,
+    // the tips curl in toward the jersey, off the open-palm plane.
+    if(screen){
+      test(P[s+6],P[s+7],P[s+8],.054,false);
+      for(let i=0;i<shieldPads.length;i+=4){
+        qrot(t,0,D,(s/3+2)*4,sign*shieldPads[i]*k,shieldPads[i+1]*k,shieldPads[i+2]*k);
+        test(P[s+6]+t[0],P[s+7]+t[1],P[s+8]+t[2],shieldPads[i+3],false);
+      }
+      for(let j=-1;j<=1;j+=2){
+        qrot(t,0,D,(s/3+2)*4,sign*.125*k,-.031*k,.041*j*k);
+        test(P[s+6]+t[0],P[s+7]+t[1],P[s+8]+t[2],.037,false);
+      }
+    }
+    // An off-ball offer decays after the screen call. Its residual
+    // IK weight is not a grip: the free arm can finish the arc.
+    const angle=Math.min(.18,best,(held && !screen ? .68 : .94)-used);
     if(angle<=.0015)break;
     actor.turnArm(h,dx*angle,dy*angle,dz*angle);used+=angle;
   }
@@ -909,10 +1111,31 @@ export function clearWaist(actor,h){
 const cuffPoints=new Float64Array(12);
 export function clearCuffs(body,feet,dt){
   const {P,D,c}=body, k=c.H/2.14;
+  // On a change of direction the feet can exchange sides while
+  // there is still room fore and aft. Lead a swinging foot round
+  // the other shin before the heels draw level. Keep the arc signed
+  // in the pelvis frame even when the player is retreating.
+  let stride=0;
+  if(!feet[0].lock || !feet[1].lock){
+    const ax=P[48]-P[60],ay=P[49]-P[61],az=P[50]-P[62];
+    const hx=P[42]-P[54],hz=P[44]-P[56],side=ax*hx+az*hz;
+    if(side<0 && ax*ax+ay*ay+az*az<.87*.87*k*k){
+      const d=(len2(hx,hz)||1)*k;
+      const order=side/d,along=Math.abs(ax*hz-az*hx)/d;
+      const narrow=smooth(.61,.258,along)*smooth(.265,.118,Math.abs(ay)/k);
+      stride=Math.min(.255,(.064-.59*order)*smooth(0,-.127,order))*narrow;
+    }
+  }
   for(let side=0;side<2;side++){
     const hip=side?18:14,alt=side?14:18,F=feet[side],o=hip*3;
     const ground=P[o+7]-c.jp[o+7];
-    const free=F.lock?0:smooth(.015,.119,ground/k);
+    // A clip can mark touchdown while the shoe is still descending
+    // through its last 3 cm. Avoid snapping a lifted, crossing leg
+    // back through its support leg at the change of contact bit.
+    const carry=F.lock && F.held<.025 && F.cuffTurn>.03 ?
+      smooth(.011,.033,(F.lift||0)/k)*(1-smooth(0,.025,F.held)) : 0;
+    F.clearance=carry;
+    const free=F.lock?carry:smooth(.015,.119,ground/k);
     // This turn is multiplied by free. Reset it for a planted leg, but
     // still handle the two-knee clearance below after both sides.
     if(free===0){F.cuffTurn=0;continue}
@@ -930,13 +1153,14 @@ export function clearCuffs(body,feet,dt){
       for(let j=0;j<4;j++){
         const dx=x-cuffPoints[j*3],dy=y-cuffPoints[j*3+1],dz=z-cuffPoints[j*3+2];
         const dd=dx*dx+dy*dy+dz*dz;
-        const width=.229-.033*(i+j)/4;
+        const width=.263-.036*(i+j)/4;
         if(dd>width*width*k*k+1e-10)continue;
         pressure=Math.max(pressure,(width-Math.sqrt(dd)/k)/arm);
       }
     }
     const prev=F.cuffTurn||0;
-    F.cuffTurn=free*clamp(Math.max(.98*pressure,prev*Math.exp(-17*dt)),0,.27);
+    const arc=F.lock?0:stride*smooth(.008,.044,Math.max(ground,(F.lift||0))/k);
+    F.cuffTurn=Math.max(arc,free*clamp(Math.max(.98*pressure,prev*Math.exp(-17*dt)),0,.27));
     if(F.cuffTurn<.0001)continue;
     const dx=P[o]-P[3*alt],dz=P[o+2]-P[3*alt+2];
     const inv=1/(len2(dx,dz)||1);
@@ -946,13 +1170,384 @@ export function clearCuffs(body,feet,dt){
       child(body,j+1);
     }
     child(body,hip+3);
+    followShin(body,hip,F.motion);
   }
   // The final foot and cuff rotations can bring both knees back together,
   // especially when the feet cross on a turn. Swivel about each hip-ankle
   // axis, so neither the sole nor the knee's flexion angle has to change.
+  separateKnees(body,feet,k,.235,.27);
+  // When both knee arcs start nearly tangent, the first turn changes
+  // the best direction appreciably. Re-evaluate only the residual gap.
+  separateKnees(body,feet,k,.188,.145);
+  // At the end of a crossover the two knees can already have traded
+  // sides. Only a lifted leg may open at the hip. A flat shoe keeps its
+  // world anchor; distinguish the anatomical sides using the hip line.
   const dx=P[45]-P[57],dy=P[46]-P[58],dz=P[47]-P[59];
-  const gap=len3(dx,dy,dz), clearance=.172*k;
-  if(gap>=clearance || gap<1e-6)return;
+  const tight=dx*dx+dy*dy+dz*dz<.245*.245*k*k;
+  if(!tight && !feet[0].unwind && !feet[1].unwind)return;
+  let x=P[42]-P[54],z=P[44]-P[56];
+  const span=len2(x,z)||1;x/=span;z/=span;
+  const back=dx*z-dz*x;
+  const room=tight ? Math.sqrt(Math.max(0,.244*.244*k*k-back*back-dy*dy)) : 0;
+  const need=room-dx*x-dz*z;
+  let leverage=0;
+  for(let side=0;side<2;side++){
+    const F=feet[side],i=side?54:42,s=side?-1:1;
+    const lift=(P[i+7]-c.jp[i+7])/k;
+    const free=F.lock?F.clearance:smooth(.003,.038,Math.max(lift,(F.lift||0)/k));
+    const dir=((P[i+3]-P[i])*x+(P[i+5]-P[i+2])*z)*s/k;
+    const gap=tight && need>0 ? smooth(.130,-.034,dir)*smooth(0,.115,room/k) : 0;
+    // A long planted stride can cross to the opposite hip.
+    // Let the swing leg clear that knee even if its own knee
+    // already points outwards. Keep the loaded foot in place.
+    const opposite=side?48:60;
+    const crossed=tight && need>0 && feet[1-side].lock ?
+      smooth(.22,.118,len3(dx,dy,dz)/k)*smooth(.028,.12,
+        s*((P[opposite]-P[i])*x+(P[opposite+2]-P[i+2])*z)/k) : 0;
+    F.open=free*Math.max(gap,crossed);
+    leverage+=Math.max(.12*k,P[i+1]-P[i+4])*F.open;
+  }
+  for(let side=0;side<2;side++){
+    const F=feet[side],hip=side?18:14,s=side?-1:1;
+    const turn=Math.min(.324,need/Math.max(.327*k,leverage))*F.open;
+    const step=F.unwind=(!F.lock || F.clearance) ?
+      Math.max(Math.min(turn,(F.unwind||0)+dt*5.1),(F.unwind||0)*Math.exp(-18*dt)) : 0;
+    if(step<.001){F.unwind=0;continue}
+    qaxis(t,0,-s*z,0,s*x,step);
+    for(let j=hip;j<hip+2;j++){
+      qmul(D,j*4,t,0,D,j*4);
+      child(body,j+1);
+    }
+    child(body,hip+3);
+    followShin(body,hip,F.motion);
+  }
+}
+// Rotate the shoe around the planted ball of the foot and follow
+// with the ankle. A hip rotation keeps the knee bend and leg lengths.
+function turnHeel(body,hip,F,yaw){
+  const {P,D}=body,o=hip*3;
+  const dx=P[o+9]-P[o+6],dz=P[o+11]-P[o+8];
+  const x=P[o+6]-P[o],z=P[o+8]-P[o+2],y=P[o+7]-P[o+1];
+  qaxis(t,0,0,1,0,yaw);
+  qrot(t,4,t,0,dx,0,dz);
+  const u=x+dx-t[4],v=z+dz-t[6],yy=x*x+z*z+y*y-u*u-v*v;
+  if(y>-.31||yy<.07)return;
+  for(let j=hip+2;j<hip+4;j++)qmul(D,j*4,t,0,D,j*4);
+  qbetween(t,0,x,y,z,u,-Math.sqrt(yy),v);
+  for(let j=hip;j<hip+2;j++){
+    qmul(D,j*4,t,0,D,j*4);
+    child(body,j+1);
+  }
+  child(body,hip+3);
+  followShin(body,hip,F.motion);
+}
+// The final ankle limit can move the forefoot away from a valid
+// ground contact during a quick pivot. Recover that contact at the
+// hip before steering a heel or opening a swing leg.
+function pinStance(body,h,F,k,w){
+  if(!F.lock || !(F.held>0) || F.st || F.lx==null)return;
+  const {P,D,c}=body,hip=h?18:14,o=hip*3;
+  const ex=F.lx-P[o+9],ez=F.lz-P[o+11];
+  const d=len2(ex,ez)/k;
+  const v=w*smooth(.009,.036,d)*smooth(.213,.155,d)*
+    smooth(.094,.043,(P[o+10]-c.jp[o+10])/k);
+  if(!v)return;
+  const x=P[o+6]-P[o],y=P[o+7]-P[o+1],z=P[o+8]-P[o+2];
+  const u=x+v*ex,a=z+v*ez,r2=x*x+y*y+z*z,yy=r2-u*u-a*a;
+  if(y>-.29*k||yy<.055*k*k)return;
+  const b=clamp(-Math.sqrt(yy),y-.016*k,y+.016*k);
+  qbetween(t,0,x,y,z,u,b,a);
+  for(let i=hip;i<hip+2;i++){
+    qmul(D,i*4,t,0,D,i*4);
+    child(body,i+1);
+  }
+  child(body,hip+3);
+  followShin(body,hip,F.motion);
+}
+// The sole projects past the ankle and toe joints. In a change of
+// direction the heel may already be striking the support shoe while
+// the two toe targets are still comfortably apart. Follow the heel,
+// instep, ball of the foot and toe cap in the final posed shoe frames.
+const steps=new Float64Array(64);
+// Skeleton-only poses have no inverse bind palette. Their shoe
+// samples are already expressed in the joint frame.
+function shoeFrame(D,c,foot){
+  const i=4*foot;
+  if(c.Ai)qmul(t,0,D,i,c.Ai,i);
+  else {t[0]=D[i];t[1]=D[i+1];t[2]=D[i+2];t[3]=D[i+3]}
+}
+function shoePoints(body,side,k){
+  const {P,D,c}=body,foot=side?20:16,o=3*foot,j=side?32:0;
+  const s=side?-1:1,shape=footprint(c,side);
+  for(let a=0;a<3;a++){
+    const u=a*.27,i=j+a*4;
+    for(let d=0;d<3;d++)steps[i+d]=P[o+d]+(P[o+d-3]-P[o+d])*u;
+    steps[i+3]=(.053+.009*a)*k;
+  }
+  shoeFrame(D,c,foot);
+  if(shape?.every(Boolean)){
+    const heel=shape[0];
+    shoePoint(P,o,j+12,heel[0],-.061,heel[2]+.005,heel[3],k);
+    for(let n=0;n<3;n++){
+      const a=shape[n];
+      shoePoint(P,o,j+16+n*4,a[0],a[1],a[2],a[3],k);
+    }
+    const tip=shape[3];
+    shoeFrame(D,c,foot+1);
+    shoePoint(P,o+3,j+28,tip[0],tip[1],tip[2],tip[3],k);
+    return;
+  }
+  shoePoint(P,o,j+12,-.004*s,-.074,-.037,.060,k);
+  shoePoint(P,o,j+16,-.003*s,-.126,-.045,.064,k);
+  shoePoint(P,o,j+20,.015*s,-.109,.042,.061,k);
+  shoePoint(P,o,j+24,.031*s,-.13,.115,.065,k);
+  shoeFrame(D,c,foot+1);
+  shoePoint(P,o+3,j+28,.011*s,-.008,.069,.063,k);
+}
+function shoePoint(P,o,j,x,y,z,r,k){
+  qrot(t,4,t,0,x*k,y*k,z*k);
+  for(let d=0;d<3;d++)steps[j+d]=P[o+d]+t[4+d];
+  steps[j+3]=r*k;
+}
+// A loaded foot pivots on the forefoot. Recheck just the bottom of
+// each shoe after ankle limits: the longest toe and the back of a
+// square heel can still meet even when the shin has cleared.
+// Turn about the planted points using the normal of that contact.
+function swivelHeels(body,L,R,k,oldL,oldR,dt){
+  const {P}=body;
+  shoePoints(body,0,k);shoePoints(body,1,k);
+  let need=0,left=0,right=0;
+  for(let i=12;i<32;i+=4)for(let j=44;j<64;j+=4){
+    const r=steps[i+3]+steps[j+3]+.018*k;
+    const y=steps[i+1]-steps[j+1];
+    if(Math.abs(y)>=r)continue;
+    const a=steps[i]-steps[j],b=steps[i+2]-steps[j+2];
+    const dd=a*a+b*b;
+    if(dd+y*y>=r*r || dd<.0004*k*k)continue;
+    const d=Math.sqrt(dd),gap=Math.sqrt(r*r-y*y)-d;
+    if(gap<=need)continue;
+    const x=a/d,z=b/d;
+    const u=(steps[i+2]-P[53])*x-(steps[i]-P[51])*z;
+    const v=(steps[j]-P[63])*z-(steps[j+2]-P[65])*x;
+    const amount=gap/(u*u+v*v+.0009*k*k);
+    left=u*amount;right=v*amount;need=gap;
+  }
+  if(!need)return;
+  for(let h=0;h<2;h++){
+    const F=h?R:L,now=F.stepYaw||0,last=h?oldR:oldL;
+    const target=clamp(now+(h?right:left),-.34,.34);
+    const next=clamp(target,last-dt*11.4,last+dt*11.4);
+    if(Math.abs(next-now)<.001)continue;
+    turnHeel(body,h?18:14,F,next-now);
+    F.stepYaw=next;
+  }
+}
+// Open from the hip only while the leg is free. Keep knee flexion,
+// sole orientation and any planted pivot. At touchdown remember the
+// corrected toe position so that the next step starts there.
+export function separateSteps(body,feet,dt,post=false){
+  const {P,D,c}=body,k=c.H/2.14,L=feet[0],R=feet[1];
+  const dx=P[48]-P[60],dy=P[49]-P[61],dz=P[50]-P[62];
+  const near=dx*dx+dy*dy+dz*dz<.49*.49*k*k;
+  const ax=P[45]-P[57],ay=P[46]-P[58],az=P[47]-P[59];
+  // With both shoes in flight a knee can pass close to the
+  // opposite ankle while the two kneecaps stay well apart. Follow
+  // the whole shin in that case, including the elevated heel.
+  const flying=!L.lock && !R.lock && P[49]>.22*k && P[61]>.22*k;
+  const span=flying?.68:.357;
+  const legs=ax*ax+ay*ay+az*az<span*span*k*k && (!L.lock||!R.lock);
+  if(!near && !legs && (post || !L.stepTurn && !R.stepTurn && !L.stepYaw && !R.stepYaw))return;
+  let x=P[42]-P[54],z=P[44]-P[56];
+  const width=len2(x,z)||1;
+  x/=width;z/=width;
+  let need=0,leverage=0,left=0,right=0,best=0;
+  let nx=x,nz=z,duress=0,heel=0;
+  const yawL=L.stepYaw||0,yawR=R.stepYaw||0;
+  for(let h=0;h<2;h++){
+    const F=feet[h],o=h?54:42;
+    // When a crossing stride first lands, the regular foot IK may
+    // still be braking a few centimetres short of the corrected toe
+    // mark. Retain only the part it has yet to absorb. Do not move
+    // that mark again while the sole is loaded.
+    const lift=(F.lift||0)/k;
+    const striking=F.lock && F.held>0;
+    const swing=striking && F.held<.06 ?
+      smooth(.004,.019,lift)*(1-smooth(.024,.060,F.held)) : 0;
+    F.stepFree=striking ? .5*swing :
+      .38+.62*smooth(0,.08,Math.max(lift,(P[o+7]-c.jp[o+7])/k));
+    // When diving for a loose ball the shoes rise above the hips.
+    // Project the actual hip-to-ankle vector across the court stance.
+    // A horizontal-only rotation reverses the correction in that pose.
+    const height=P[o+1]-P[o+7];
+    const across=(P[o+8]-P[o+2])*x-(P[o+6]-P[o])*z;
+    const arc=across*smooth(.64,.37,height/k);
+    const l=len2(height,arc);
+    leverage+=F.stepFree*Math.max(.32*k,l? (height*height+arc*across)/l : 0);
+  }
+  if(post && !leverage)return;
+  if(legs && leverage){
+    // A long crossing step can miss an ankle-only proximity test.
+    // Test halfway up each thigh, and each knee against the closest
+    // point on the other calf. Convert that gap to a swing angle
+    // using the length of leg actually available at that point.
+    const mx=.5*(ax+P[42]-P[54]),my=.5*(ay+P[43]-P[55]),mz=.5*(az+P[44]-P[56]);
+    const gap=len3(mx,my,mz);
+    if(gap<.188*k && mx*x+mz*z<.152*k)
+      need=4.55*(.188*k-gap);
+    for(let side=0;side<2;side++){
+      const o=side?57:45,s=side?-1:1;
+      const a=P[o+3]-P[o],b=P[o+4]-P[o+1],c=P[o+5]-P[o+2];
+      const u=clamp(-s*(ax*a+ay*b+az*c)/(a*a+b*b+c*c),0,flying?1:.73);
+      const d=len3(ax+u*s*a,ay+u*s*b,az+u*s*c);
+      const cuff=flying?.032*smooth(.2,.68,u):0;
+      need=Math.max(need,((.194+cuff)*k-d)*1.9);
+      if(cuff)heel=Math.max(heel,smooth(.274,.182,d/k)*smooth(.39,.68,u));
+    }
+  }
+  if(near){
+    if(!post){
+      const w=smooth(.486,.33,len3(dx,dy,dz)/k);
+      pinStance(body,0,L,k,w);
+      pinStance(body,1,R,k,w);
+    }
+    shoePoints(body,0,k);shoePoints(body,1,k);
+    for(let i=0;i<32;i+=4)for(let j=32;j<64;j+=4){
+      if(i<8 && j<40)continue;
+      // The square heel and the seams on the toe cap extend past
+      // the inscribed spheres. Anticipate that edge during the swing.
+      const r=steps[i+3]+steps[j+3]+(i<12 || j<44 ? .067 : .038)*k;
+      const y=steps[i+1]-steps[j+1];
+      if(Math.abs(y)>=r)continue;
+      const a=steps[i]-steps[j],b=steps[i+2]-steps[j+2];
+      const sq=a*a+b*b+y*y;
+      if(sq>=r*r)continue;
+      if(!leverage || L.lock && R.lock){
+        // Both forefeet are planted. A turning heel can still swivel
+        // out of the other shoe's way without sliding either toe.
+        const d=len2(a,b)||1;
+        const gap=Math.sqrt(r*r-y*y)-d+.009*k;
+        if(gap>best){
+          const ux=.45*x+.55*a/d,uz=.45*z+.55*b/d;
+          const u=(steps[i+2]-P[53])*ux-(steps[i]-P[51])*uz;
+          const v=(steps[j]-P[63])*uz-(steps[j+2]-P[65])*ux;
+          const q=gap/(u*u+v*v+.0009*k*k);
+          left=clamp(u*q,-.302,.302);right=clamp(v*q,-.302,.302);best=gap;
+        }
+        if(!leverage)continue;
+      }
+      const side=a*x+b*z;
+      // A crossover or scramble can already have one toe behind
+      // the opposite heel. Give along their line of contact instead
+      // of steering both shoes through the centre of the other one.
+      const short=len2(a,b);
+      if(short>.025*k && r-Math.sqrt(sq)>duress){
+        // When one heel rises against the opposite shorts the shoe
+        // normal can point through the other knee. Open at the hips
+        // until the shin is clear, then allow a normal crossover.
+        const blend=(1-heel)*smooth(.084,-.02,side/k)*smooth(.43,.81,Math.abs(b*x-a*z)/short);
+        duress=r-Math.sqrt(sq);
+        nx=x+(a/short-x)*blend;nz=z+(b/short-z)*blend;
+        const mag=len2(nx,nz)||1;
+        nx/=mag;nz/=mag;
+      }
+      const extra=Math.sqrt(r*r-sq+side*side)-side;
+      need=Math.max(need,extra*smooth(0,.024,(r-Math.sqrt(sq))/k));
+    }
+  }
+  for(let h=0;h<2;h++){
+    const F=feet[h],hip=h?18:14,o=3*hip,s=h?-1:1;
+    const old=F.stepYaw||0,aim=h?right:left;
+    if(!post && (aim||old)){
+      const rate=dt*(Math.abs(aim)>Math.abs(old)?11.4:5.7);
+      const yaw=clamp(aim,old-rate,old+rate);
+      F.stepYaw=Math.abs(yaw)<.0005?0:yaw;
+      if(F.stepYaw)turnHeel(body,hip,F,yaw);
+    }
+    const prev=F.stepTurn||0;
+    const used=post?prev:0;
+    const landed=F.lock && F.held>0;
+    let goal=need>0?Math.min(Math.max(0,.20-used),1.04*need/leverage*F.stepFree):0;
+    if(landed && F.stepFree){
+      const gap=s*((F.lx-P[o+9])*x+(F.lz-P[o+11])*z);
+      // A heel that has not settled yet can open under its own
+      // weight. The target for the already loaded forefoot is fixed.
+      goal=Math.min(goal,Math.max(.086*F.stepFree,Math.min(prev,Math.max(0,gap)/Math.max(.32*k,P[o+1]-P[o+7]))));
+    }
+    const rate=6.3+2.8*smooth(.035,.15,goal-prev);
+    let turn=F.stepFree ? clamp(goal,post||landed?0:prev*Math.exp(-21*dt),(post?0:prev)+rate*dt) : 0;
+    let ux=nx,uz=nz;
+    // A foot can clear the heel and encounter the toe on the same
+    // stride. Limit the change of direction as well as the amount of
+    // swing. On release, unwind along the original line of contact.
+    if(!post && prev && turn && F.stepX!=null){
+      const a=F.stepX,b=F.stepZ;
+      if(!need){ux=a;uz=b}
+      else {
+        const ex=turn*ux-prev*a,ez=turn*uz-prev*b;
+        const d=len2(ex,ez);
+        if(d>rate*dt){
+          const p=prev*a+ex*rate*dt/d,q=prev*b+ez*rate*dt/d;
+          turn=len2(p,q);
+          if(turn>.0001){ux=p/turn;uz=q/turn}
+        }
+      }
+    }
+    F.stepTurn=turn+used<.0005 ? 0 : turn+used;
+    if(turn<.0005)continue;
+    F.stepX=ux;F.stepZ=uz;
+    const px=P[o+9],pz=P[o+11];
+    const height=P[o+1]-P[o+7];
+    const arc=((P[o+8]-P[o+2])*ux-(P[o+6]-P[o])*uz)*smooth(.64,.37,height/k);
+    const u=s/(len2(height,arc)||1);
+    qaxis(t,0,-u*uz*height,u*arc,u*ux*height,turn);
+    for(let j=hip;j<hip+2;j++){
+      qmul(D,j*4,t,0,D,j*4);
+      child(body,j+1);
+    }
+    child(body,hip+3);
+    followShin(body,hip,F.motion);
+    if(F.lock && !landed){
+      F.lx+=P[o+9]-px;F.lz+=P[o+11]-pz;
+      F.px=F.lx;F.pz=F.lz;
+    }
+  }
+  if(!post && best && L.lock && R.lock)swivelHeels(body,L,R,k,yawL,yawR,dt);
+}
+// Releasing a closing defender can reload the planted knee after
+// its regular solve. Remove the residual once for the whole group.
+export function settleCuffs(anim){
+  const {b,feet}=anim,{P}=b,k=b.c.H/2.14;
+  anim.braced=false;
+  const dx=P[45]-P[57],dy=P[46]-P[58],dz=P[47]-P[59];
+  if(dx*dx+dy*dy+dz*dz>=.245*.245*k*k)return;
+  separateKnees(b,feet,k,.258,.255,true);
+  b.skin();
+}
+// Rotate the knee around the hip-to-ankle line only as far as the
+// foot can counter-rotate. A braced shoe has already found its support.
+function plantedTurn(D,q,x,y,z,angle){
+  for(let n=0;n<4;n++){
+    qaxis(t,0,x,y,z,angle);qmul(t,4,t,0,D,q+4);
+    qinvmul(t,8,t,4,D,q+8);qlog(t,12,t,8);
+    if(t[12]>=ankle[0]*rad && t[12]<=ankle[1]*rad &&
+       t[13]>=ankle[2]*rad && t[13]<=ankle[3]*rad &&
+       t[14]>=ankle[4]*rad && t[14]<=ankle[5]*rad)return angle;
+    angle*=.5;
+  }
+  return 0;
+}
+function separateKnees(body,feet,k,width,limit,braced=false){
+  const {P,D}=body;
+  const dx=P[45]-P[57],dy=P[46]-P[58],dz=P[47]-P[59];
+  const gap=len3(dx,dy,dz), clearance=width*k;
+  if(gap>=clearance)return;
+  // In a hard cut the projected knee centres can already have crossed.
+  // A radial push would prise them farther apart on the wrong sides.
+  // Keep fore/aft clearance but bias the bend toward the hip line.
+  const hx=P[42]-P[54],hz=P[44]-P[56],l=len2(hx,hz)||1;
+  const correction=Math.max(0,.144*k-(hx*dx+hz*dz)/l)/l;
+  const ex=dx+hx*correction,ez=dz+hz*correction;
+  const norm=len3(ex,dy,ez)||1;
   for(let side=0;side<2;side++){
     const i=side?54:42, q=side?72:56;
     let x=P[i+6]-P[i],y=P[i+7]-P[i+1],z=P[i+8]-P[i+2];
@@ -963,13 +1558,18 @@ export function clearCuffs(body,feet,dt){
     const u=y*c-z*b,v=z*a-x*c,w=x*b-y*a;
     const radius=len3(u,v,w);
     if(radius<.025*k)continue;
-    const gain=(side?-1:1)*(u*dx+v*dy+w*dz)/(gap*radius);
-    const angle=soft(.55*(clearance-gap)/radius,.27,.07)*gain*smooth(.025,.07,radius/k);
+    const gain=(side?-1:1)*(u*ex+v*dy+w*ez)/(norm*radius);
+    // A loaded foot can have no rotation left. Spread a little more of
+    // the residual over the other leg, within the same angular budget.
+    const share=braced && !feet[side].lock ? .82 : .55;
+    let angle=soft(share*(clearance-gap)/radius,limit,.07)*gain*smooth(.025,.07,radius/k);
+    if(braced && feet[side].lock)angle=plantedTurn(D,q,x,y,z,angle);
     if(Math.abs(angle)<1e-5)continue;
     qaxis(t,0,x,y,z,angle);
     qmul(D,q,t,0,D,q);qnorm(D,q);
     qmul(D,q+4,t,0,D,q+4);qnorm(D,q+4);
     qrot(t,4,t,0,a,b,c);
     P[i+3]=P[i]+t[4];P[i+4]=P[i+1]+t[5];P[i+5]=P[i+2]+t[6];
+    followShin(body,side?18:14,feet[side].motion);
   }
 }

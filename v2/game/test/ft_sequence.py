@@ -1,5 +1,6 @@
 """Three shots immediately after the tip, without teleporting the officials.
 
+FT_EXPRESSIONS=1 FT_HZ=30 FT_STARTERS=4 python test/ft_sequence.py
 FT_VIEW=915,412 FT_HZ=30,60,120 FT_STARTERS=4,0 CLUBS=2,3 python test/ft_sequence.py
 FT_RETURN_ONLY=1 FT_HZ=30,120,240 FT_STARTERS=4,0,2,1,3 CLUBS=4,5 python test/ft_sequence.py
 """
@@ -9,7 +10,7 @@ import json
 import os
 from ft_return import G, SEED, START
 
-TRIP = r"""([hz,n,side,returnOnly])=>{
+TRIP = r"""([hz,n,side,returnOnly,performance])=>{
   const g=__g,S=g.S,b=g.ball,I=g.inp,dt=1/hz,mm=x=>Math.round(x*1000);
   resetRandom(n+7);
   g.newGame();
@@ -57,9 +58,10 @@ TRIP = r"""([hz,n,side,returnOnly])=>{
   // Run camera tracking but skip the extra render pass in the isolated
   // portrait. ft_camera.py separately checks the foreground cutout.
   g.renderer.render=()=>{};
+  const expressions=performance ? {delivery:0,catch:0,settle:0,aim:0,watch:0,idle:0}:null;
   for(let i=0;i<55*hz;i++){
     I.b1Down=I.b1Up=false;
-    if(f.stage==='aim' && f.t>.48 && !q.A.bl.fly && !q.action && request!==f.k){
+    if(f.stage==='aim' && f.t>(performance?1.78:.48) && !q.A.bl.fly && !q.action && request!==f.k){
       request=f.k;
       I.b1=I.b1Down=true;
     }
@@ -72,6 +74,28 @@ TRIP = r"""([hz,n,side,returnOnly])=>{
     g.camStep(dt);
     if(S.phase!=='ft')break;
     const l=f.b;
+    if(performance){
+      // Run the actual face and uniform updates at game camera size.
+      // A visible shooter needs to react before and after the catch,
+      // and the lane must not go back to bench idles during the shot.
+      g.render(dt);
+      const face=q.face;
+      if(face.E[5].w>.5){
+        if((l?.serve||l?.to) && face.cn==='catchEye')expressions.delivery++;
+        if(f.stage==='aim'){
+          if(face.cn==='catchSet')expressions.catch++;
+          if(face.cn==='settle')expressions.settle++;
+          if(face.cn==='lineSet')expressions.aim++;
+        }
+        if(f.stage==='flight' && (face.cn==='aim'||face.cn==='track'))expressions.watch++;
+      }
+      if(f.stage==='aim' || f.stage==='flight'){
+        // Hidden characters retain their previous cn until they re-enter
+        // the camera. Check what is displayed, including that first frame.
+        for(const p of g.players)if(p.onCourt && p.ftSpot && p.face.E[5].w>.5 &&
+            ['yawn','doze'].includes(p.face.cn))expressions.idle++;
+      }
+    }
     if(handoff && sender && handoff.h===sender && (handoff.st==='pass'||handoff.st==='air')){
       transfer??={from:sender.model,back:0,carry:0};
       const d=gap(sender.A);
@@ -166,7 +190,7 @@ TRIP = r"""([hz,n,side,returnOnly])=>{
     if(last && f.stage==='aim' && (q.action!=='ftshoot' || !q.released))last.shoe=Math.max(last.shoe,shoe());
     P.copy(b.pos);
   }
-  return {model:q.model,side,hz,request,phase:S.phase,passes};
+  return {model:q.model,side,hz,request,phase:S.phase,passes,expressions};
 }"""
 
 
@@ -193,13 +217,14 @@ async def main():
     rates=list(map(int,os.getenv('FT_HZ','30,60').split(',')))
     players=list(map(int,os.getenv('FT_STARTERS','4,0').split(',')))
     return_only=os.getenv('FT_RETURN_ONLY')=='1'
+    perform=os.getenv('FT_EXPRESSIONS')=='1' and not return_only
     rows=[]
     async with G(port=int(os.getenv('PORT',8835)),size=size,
-                 q='manual&fast&botinput&pr=.37&norender&seed=7') as g:
+                 q='manual&fast&botinput&norender&seed=7&pr='+('1' if perform else '.37')) as g:
         assert (await g.ev(START))[0]=='live'
         await g.pg.wait_for_function('()=>__g.roster.flat().every(p=>p.A)',timeout=110000)
         for case in product(rates,players,[1,-1]):
-            row=await g.ev(TRIP,[*case,return_only])
+            row=await g.ev(TRIP,[*case,return_only,perform])
             print(json.dumps(row),flush=True)
             rows.append(row)
         assert not g.err,g.err
@@ -211,6 +236,11 @@ async def main():
             assert r and r['from'] and max(r['back'],r['carry'],abs(r['release']))<=12,row
         else:
             check(row)
+            if perform:
+                counts=row['expressions']
+                assert not counts['idle'],row
+                for name in ('delivery','catch','settle','aim','watch'):
+                    assert counts[name]>0,(name,row)
 
 
 if __name__=='__main__':

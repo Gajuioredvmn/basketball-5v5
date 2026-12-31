@@ -116,8 +116,14 @@ export class PlayerReaction {
       const span=(.105+.048*r.box+.034*lead)*k*sign;
       const reach=(.284-.066*r.box+.082*r.rise+.031*lead)*k;
       const height=(-.187+.067*this.flair-.081*r.box+.404*r.rise+.092*lead)*k;
-      target.x=P[i]+c*span+s*reach;
-      target.z=P[i+2]-s*span+c*reach;
+      // Read the airborne ball from the moving shoulder. On the first
+      // box-out step the chest can travel farther than the forearm.
+      target.anchor=i;
+      target.dx=c*span+s*reach;
+      target.dy=height;
+      target.dz=-s*span+c*reach;
+      target.x=P[i]+target.dx;
+      target.z=P[i+2]+target.dz;
       target.y=P[i+1]+height;
       target.w=load*(.59+.17*r.rise+.065*lead+.073*r.box);
       target.hl=.076-.043*r.rise;

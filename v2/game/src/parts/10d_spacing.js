@@ -248,6 +248,11 @@ function yieldLane(p,g) {
   const t=p.team, attack=t===h.team, sc=S.screen[t], off=S.off?.[t];
   if(!attack)wingRecovery(p,h,g);
   if(!S.fc)return;
+  // A scripted cutter needs the same shoulder clearance as a free
+  // down screen. The general two-metre spacing rule otherwise steers
+  // him away from both planted bigs in a stagger.
+  const pattern=attack && S.book?.[t];
+  const curl=pattern && pattern.pk?.pad?.handler===p && pattern.pk.stage==='run';
   const priority=attack ? p.cutting>0 || sc?.screener===p || off?.run===p : guardOf(h)===p || S.helpRot?.[t]?.helper===p;
   let dx=0,dz=0;
   for(const q of teams[t]){
@@ -255,6 +260,7 @@ function yieldLane(p,g) {
     // Partners in a screen, curl or handoff need to get shoulder to shoulder.
     if(attack && ((sc?.screener===p && sc.handler===q) ||
        (off && ((p===off.run && q===off.big) || (p===off.big && q===off.run))) ||
+       (curl && (pattern.pk.pad.screener===q || pattern.stack?.pad?.screener===q)) ||
        (q===h && h.passTo===p)))continue;
     if(priority && (attack || guardOf(h)!==q))continue;
     const x=p.pos.x-q.pos.x,z=p.pos.z-q.pos.z,r2=x*x+z*z;

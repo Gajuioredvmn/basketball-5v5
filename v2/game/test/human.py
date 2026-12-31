@@ -59,7 +59,7 @@ JS='''([N,seed,mode0,opt])=>{const g=__g,S=g.S,b=g.ball,I=g.inp;let r=seed;Math.
    g.tick(1,1/60);if(g.CIN.p){g.CIN.skip=true;g.cineStep(1/60)}
    const W=window.__shots||[];if(W.length>nS){nS=W.length;const w=W[nS-1];if(w.team===T0&&!sr){sr=w;srT=t;rec.ev=(opt.perfect||w.b==null||T0?w.p:w.k==='jump'?Math.min(.96,w.b+.05):w.p)*(w.three?3:2);rec.k=w.k;rec.b=w.b;rec.ce=w.cd;const q=b.shot&&b.shot.shooter||h||p;rec.d=+D(q).toFixed(1);rec.cd=+near(q,1-T0).toFixed(2);rec.me=q===who?1:0;rec.u=q.uid;rec.sec=+t.toFixed(1)}}
    const F=S.pendingFT||S.ft;if(F&&F.shooter&&F.shooter.team===T0){const pm=sr?(T0||sr.k!=='jump'?sr.p:sr.b+.05):0;rec.ev=pm*((sr&&sr.three?3:2)+.75)+(1-pm)*F.n*.75;rec.ft=1;break}
-   if(S.score[T0]>s0||S.phase!=='live'){if(!sr){if(S.teamFouls[1-T0]>tf0){rec.rf=1;rec.ev=1}else rec.to=1}break}if(b.holder&&b.holder.team===1-T0){rec.to=sr?0:1;if(sr)rec.rb=0;break}if(sr&&b.holder&&b.holder.team===T0&&b.state==='held'&&t-srT>.8&&!b.shot){rec.rb=1;break}if(sr&&t-srT>4.5)break}
+   if(S.score[T0]>s0||S.phase!=='live'){if(!sr){if(S.teamFouls[1-T0]>tf0){rec.rf=1;rec.ev=1}else{rec.to=1;rec.why='停錶 '+S.phase+' '+(globalThis.__viol||'')+' '+(rec.lp||'')+' '+t.toFixed(1)+'s'}}break}if(b.holder&&b.holder.team===T0){rec.lh=b.holder.role+(b.holder.action?'/'+b.holder.action:'')+(b.holder.drib?' 運':' 停')+' 離框'+D(b.holder).toFixed(1)+' 防'+near(b.holder,1-T0).toFixed(1)+' '+b.holder.holdT.toFixed(1)+'s'+(b.holder.plan?' '+b.holder.plan.k:'')}if(b.state==='pass'&&b.pass){const q=b.pass,L=hy(q.to?.pos.x-q.from.pos.x,q.to?.pos.z-q.from.pos.z);rec.lp='傳 '+q.from.role+'→'+(q.to?q.to.role:'?')+' '+L.toFixed(1)+'m '+(q.kind||'')+(q.lob?' 高':'')+(q.deflected?' 被碰':'')+(q.untouched?' 沒接到':'')+' 接球人離框'+(q.to?D(q.to).toFixed(1):'')}else if(b.holder)rec.lp=rec.lh;if(b.holder&&b.holder.team===1-T0){rec.why=(rec.lp||'')+' ⇒ '+b.holder.role+'/'+(b.holder===g.ctrl2()?'玩家':'電腦')+(b.holder.action||'')+' '+t.toFixed(1)+'s';rec.to=sr?0:1;if(sr)rec.rb=0;break}if(sr&&b.holder&&b.holder.team===T0&&b.state==='held'&&t-srT>.8&&!b.shot){rec.rb=1;break}if(sr&&t-srT>4.5)break}
   if(sr&&/bl/i.test(sr.res||'')){rec.ev=0;rec.bl=1}I.b1=false;I.sprintHeld=false;I.x=I.z=I.mag=0;out.push(rec)}
  return out}'''.replace('__OFF__',json.dumps(OFF))
 def perfect(x):   # 出手時機在亮區內，實際封阻另外計算。
@@ -99,6 +99,7 @@ async def main():
                 for i in range(0,N,20):
                     L+=[dict(x,h=h) for x in await g.ev(JS,[min(20,N-i),seed*1000+i,h,dict(opt,auto=auto)])]; assert not g.err,g.err[:2]
                 print(h.ljust(6),line(L),flush=True); res+=L
+                if os.environ.get('WHY'): [print('      ',x['n'],x['why']) for x in L if x.get('to')]
                 if out: open(out,'a').write('\n'.join(map(json.dumps,L))+'\n')
     O=[x['ev'] for x in res if x['h'] in OFF]; D=[x['ev'] for x in res if x['h'] in DEF and x['h']!='base']
     if O: print('進攻全部',round(st.mean(O),3),'±',round(st.pstdev(O)/len(O)**.5,3))
