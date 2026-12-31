@@ -6,7 +6,8 @@ import VT from './voice.json';
 import {watchMove,readMoveCall,moveCurrent} from './move-call.js';
 import { voice } from './audio.js';
 const CREW = { A: ['明峰', '#ffd34d', 0], C: ['阿翔', '#86d8ff', -0.34], D: ['雅琪', '#ffabcb', 0.34] }, VTXT = {}, VVAR = {}, PID = {}, TD = VT.talk || { D: [], B: {}, Y: {}, W: {}, U: [] };
-VT.n.forEach((x, i) => { PID[x] = i; for (const k in VT.N) VTXT[k + ':' + i] = VT.N[k].replace('{n}', x); for (const k in TD.W) VTXT[k + ':' + i] = TD.W[k][1].replace('{n}', x); });
+VT.s ||= VT.n;   // 聊天時叫的名字（冠廷、子恆…）
+VT.n.forEach((x, i) => { PID[x] = i; for (const k in VT.N) VTXT[k + ':' + i] = VT.N[k].replace('{n}', VT.s[i]); for (const k in TD.W) VTXT[k + ':' + i] = TD.W[k][1].replace('{n}', VT.s[i]); });
 for (const k in VT.T) VT.t.forEach((x, i) => { VTXT[k + '_t' + i] = VT.T[k].replace('{t}', x); });
 TD.U.forEach((y, k) => VT.t.forEach((x, i) => { VTXT[`up${k + 1}_t${i}`] = y.replace('{t}', x); }));
 for (const k in VT.G) VVAR[k] = VT.G[k].map((x, i) => { VTXT[k + '.' + i] = x; return k + '.' + i; });
@@ -80,7 +81,7 @@ function castStart(L) {
 // 主播在喊的同時，旁邊兩位跟著叫：yes 進球、wow 灌籃火鍋、no 沒進、up 出手
 function yell(k, pr = 0.85) { let d = rand(0.12, 0.4); for (const v of Math.random() < 0.5 ? VO.side : VO.side.slice().reverse()) { const n = ((TD.Y[k] || {})[v] || []).length, ks = []; for (let i = 0; i < n; i++) if (voFind(v, `Ty_${k}.${i}`)) ks.push(`Ty_${k}.${i}`); if (!ks.length || Math.random() > pr) continue; const key = ks.length > 1 ? pick(ks.filter(x => x !== yell['l' + v])) : ks[0]; yell['l' + v] = key; later(d, () => utter(v, key, { gain: 0.62, sub: false })); d += rand(0.1, 0.45); } }
 // 附和：0 嗯、對…  1 笑
-const LAUGH = /哈哈/; function backch(v, laugh) { const L = (TD.B[v] || []).map((t, i) => [t, `Tb.${i}`]).filter(([t, k]) => LAUGH.test(t) === !!laugh && k !== backch['l' + v] && voFind(v, k)); if (!L.length || speaking(v)) return; const k = pick(L)[1]; backch['l' + v] = k; utter(v, k, { gain: laugh ? 0.62 : 0.5, sub: false }); }
+const LAUGH = /哈哈/; function backch(v, laugh, full) { const L = (TD.B[v] || []).map((t, i) => [t, `Tb.${i}`]).filter(([t, k]) => LAUGH.test(t) === !!laugh && k !== backch['l' + v] && voFind(v, k)); if (!L.length || speaking(v)) return; const k = pick(L)[1]; backch['l' + v] = k; utter(v, k, full ? {} : { gain: laugh ? 0.62 : 0.5, sub: false }); }
 
 // ---------- 三人對話 ----------
 const TK = { d: null, i: 0, at: 0, end: 0, v: null, cut: 0, until: 0, pri: 0, ok: null, then: null, last: {}, seen: store.get('tkseen', []) };

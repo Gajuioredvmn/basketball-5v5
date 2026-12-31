@@ -4,18 +4,19 @@
 import sys, os, json, struct, subprocess, numpy as np, soundfile as sf; from scipy.signal import lfilter; from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from script import lines as base_lines, NAMED, TEAM, G, K
 from talk import talk_lines, talk_table, WHO, TALK, D_CTX
-SRC = '/home/claude/ext/tts/out'; OUT = '/home/claude/work/game/assets/'; SR = 24000
+SRC = '/home/claude/ext/tts/n'; OUT = '/home/claude/work/game/assets/'; SR = 24000
 SIDE = set(K) | {'wow', 'tie', 'close', 'back', 'fill', 'swing', 'lead', 'run', 'ten', 'hot'}   # 接話、比數變化
-LV = {'c': -20.0, 't': -18.8, 'm': -18.0, 'x': -15.5}
+LV = {'c': -18.8, 't': -18.8, 'm': -17.6, 'x': -16.0}   # 聊天的口氣：大喊和平常講話不要差太多
 CTX = {k: c for k, c, _ in TALK}
 CLUB_TALK = {'preh': 2, 'prej': 3, 'pren': 4, 'prey': 5}   # 只有某一隊在場才會講的對話：開頭 → 第幾隊
+NUMK = {'hi', 'lo', 'pt', 'rb', 'as', 'to', 'tt', 'tm', 'rn', 'sa', 'fa', 'sb', 'pc'}   # 冒號後面是數字、不是第幾個人
 def club(k):   # 這一句屬於第幾隊：0、1（台北、高雄）和共用的跟主要語音包放一起；2 以後每隊自己一包，那一隊上場才下載
     import re; b = k.split('.')[0]
     if k[0] == 'T' and k[1] not in 'byk':
         m = re.match(r'Tpl(\d+)$', b); return int(m[1]) // 10 if m else next((c for p, c in CLUB_TALK.items() if b[1:].startswith(p)), 0)
     m = re.search(r'_t(\d+)$', k); c = int(m[1]) if m else 0
-    m = re.match(r'(\w+):(\d+)$', k); return int(m[2]) // 10 if m and m[1] != 'd' else c
-def lines(v): return list({x[0]: x for x in base_lines() + [x for p in talk_lines(v) for x in p]}.values())
+    m = re.match(r'(\w+):(\d+)$', k); return int(m[2]) // 10 if m and m[1] not in NUMK else c
+def lines(v): return list({x[0]: x for x in base_lines() + [x for p in talk_lines(v) for x in p]}.values())   # 只包有錄到的
 def part(k):
     if k[0] == 'T': return 'd' if k[1] in 'byk' else 'd' if CTX[k[1:].split('.')[0]] in D_CTX else 'e'
     if k.split(':')[0] in WHO or k.startswith('up') and k[2].isdigit(): return 'w'
@@ -45,7 +46,7 @@ def pack_live(v):   # 實況短句：l＝先載（名字、動作、進球、來
     for p in 'lu':
         ix, B, o = {}, [], 0
         for (k, s), (y, b) in zip(L, R):
-            if ('u' if k.startswith(('d:', 'nb:')) else 'l') == p: ix[k] = [o, len(b), round(len(y) / SR * 1000)]; B.append(b); o += len(b)
+            if ('u' if k.split(':')[0] in NUMK else 'l') == p: ix[k] = [o, len(b), round(len(y) / SR * 1000)]; B.append(b); o += len(b)
         if not ix: continue
         j = json.dumps(ix, separators=(',', ':')).encode(); open(f'{OUT}vo{v}_{p}.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(B)); print(v, p, len(ix), '句', round((o + len(j)) / 1024), 'KB', round(sum(x[2] for x in ix.values()) / 1000), '秒')
 def pack_clubs(v):   # 台北、高雄以外的球隊：喊名字、隊名、介紹球員的對話，一隊一包（X_c2＝新竹…）

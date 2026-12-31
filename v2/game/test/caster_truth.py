@@ -37,21 +37,22 @@ def check(o,NM):
     ks=o['k'].split('+'); E=o['ev']; bad=[]
     def last(k,within=6): L=[e for e in E if e['k']==k and e['ago']<=within]; return L[-1] if L else None
     who={o['h']}|{e.get('p') for e in E if e['k'] in('shot','score','miss','stl','blk','foul','seq') and e['ago']<8}|{e.get('p') for e in E if e['k']=='hold' and e['ago']<3.5}|({e.get('g') for e in E if e['k']=='shot'}|{e.get('from') for e in E if e['k']=='hold' and e['ago']<12} if re.search(r'\+F\d',o['k']) else set())
-    names=[int(k.split(':')[1]) for k in ks if re.match(r'^(n|nb|nm|nx|[a-z0-9]+):\d+$',k) and not k.startswith('d:')]
+    NUMK={'hi','lo','pt','rb','as','to','tt','tm','rn','sa','fa','sb','pc'}; num=lambda *a:[int(k.split(':')[1]) for k in ks if k.split(':')[0] in a]
+    names=[int(k.split(':')[1]) for k in ks if re.match(r'^[a-z0-9]+:\d+$',k) and k.split(':')[0] not in NUMK]
     groups=[re.match(r'^q?([a-zA-Z0-9]+?)(?:\.\d+)?$',k).group(1) if re.match(r'^q?([a-zA-Z0-9]+?)(?:\.\d+)?$',k) else k.split(':')[0] for k in ks]
     G=set(g for g in groups); t=o['x']
     # 轉播整理全場得分時，榜首可能在板凳上。用當下的得分榜核對人名及數字。
     if 'topsc' in G:
         player=str(names[0]) if len(names)==1 else None
-        points=[int(k[2:]) for k in ks if k.startswith('d:')]
+        points=num('pt')
         if player not in o['pts'] or o['pts'][player][0]!=max(v[0] for v in o['pts'].values()):
             bad.append('不是得分最高')
         elif points!=[o['pts'][player][0]]:
             bad.append(('得分',points,o['pts'][player]))
         else:
             who.add(names[0])
-    sub=G&{'subin','suboff','subs','screen','roll','ft','one','two','three','mvp','top','asts','rebs','sub_t0','sub_t1'} or o['k'].startswith('sub_t')
-    if not sub and o['ph'] not in('over','break','timeout','intro','replay') and not o['k'].startswith(('T','pl')):
+    sub=G&{'subin','suboff','subs','screen','roll','ft','one','two','three','mvp','top','as','rb','sub_t0','sub_t1'} or o['k'].startswith('sub_t')
+    if not sub and not set(ks) & {"x"} and o['ph'] not in('over','break','timeout','intro','replay') and not o['k'].startswith(('T','pl')):
         for n in names:
             if n not in who: bad.append(f'名字 {NM[n]} 跟現在發生的事無關')
     sc=last('score',3.2); ms=last('miss',3); sh=last('shot',2.2)
@@ -79,12 +80,12 @@ def check(o,NM):
     if G&{'reb','oreb'} and not last('hold',1.6): bad.append('沒有人抓到')
     if G&{'blk'} and not last('blk',1.5): bad.append('沒有火鍋')
     if G&{'poke','cut','stl','int'} and not last('stl',1.5): bad.append('沒有抄截')
-    d=[int(k[2:]) for k in ks if k.startswith('d:')]
-    if 'bi' in G and 'treb' not in o['k'] and sorted(d,reverse=True)!=sorted(o['sc'],reverse=True): bad.append(('比數',d,o['sc']))
+    d=num('hi','lo')
+    if d and 'treb' not in o['k'] and sorted(d,reverse=True)!=sorted(o['sc'],reverse=True): bad.append(('比數',d,o['sc']))
     m=re.match(r'.*up(\d+)_t(\d)',o['k']); side=lambda c:o['cl'].index(int(c))   # 台詞的 _t＝第幾隊（台北 0、高雄 1、新竹 2），換成場上哪一邊
     if m and o['sc'][side(m[2])]-o['sc'][1-side(m[2])]!=int(m[1]): bad.append(('領先',m[0][-7:],o['sc']))
-    if ('has' in G or 'got' in G) and names and d and o['pts'][str(names[0])][0]!=d[0]: bad.append(('得分',d,o['pts'][str(names[0])]))
-    if 'n3' in G and d and o['pts'][str(names[0])][1]!=d[0]: bad.append(('三分數',d,o['pts'][str(names[0])]))
+    if num('pt') and names and o['pts'][str(names[0])][0]!=num('pt')[0]: bad.append(('得分',num('pt'),o['pts'][str(names[0])]))
+    if num('tm') and names and o['pts'][str(names[0])][1]!=num('tm')[0]: bad.append(('三分數',num('tm'),o['pts'][str(names[0])]))
     m=re.search(r'over_t(\d)|lead_t(\d)',o['k'])
     if m: a=side(m[1] or m[2]); (o['sc'][a]>o['sc'][1-a]) or bad.append('沒有超前')
     if G&{'tie','even'} and o['sc'][0]!=o['sc'][1]: bad.append('不是平手')
@@ -95,8 +96,8 @@ def check(o,NM):
         if m and o['q']!=int(m[1]): bad.append(('節次',k,o['q']))
         m=re.match(r'^f([1-5])$',k)
         if m and names and o['pts'][str(names[0])][2]!=int(m[1]): bad.append(('犯規次數',k,o['pts'][str(names[0])][2]))
-    if 'zero' in G and d:
-        s=[e for e in E if e['k'] in('score','ftin')]; (s and s[-1]['run']==d[0]) or bad.append(('攻勢',d,s[-1] if s else None))
+    if num('rn'):
+        s=[e for e in E if e['k'] in('score','ftin')]; (s and s[-1]['run']==num('rn')[0]) or bad.append(('攻勢',num('rn'),s[-1] if s else None))
     s=last('seq',6)
     if G&{'st3'} and not(s and s['s'].endswith('111')): bad.append(('連三',s))
     bad+=judge(o)
@@ -113,7 +114,7 @@ async def main():
                 b=check(o,NM); tot+=1; say+=o['d']
                 if b: bad+=1; W.append(o); print('✗',o['t'],o['x'],o['k'],b,o['ph'],flush=True)
                 for k in o['k'].split('+'):
-                    if re.match(r'^(n|nb|nm|nx|d):',k) or k in('qbi.0',): continue
+                    if re.match(r'^(n|nk|nm|nx|hi|lo):',k) or k.startswith('Tb.'): continue
                     if k in at and o['t']-at[k]<30 and o['ph'] in('live','dead','inbound'): near+=1; ph_[k].append(round(o['t']-at[k]))
                     used[k]+=1; at[k]=o['t']
             T=out[-1]['t']; print(f'第 {n+1} 場 {sc}｜{len(out)} 句、{len(used)} 種說法｜開口的時間 {100*say/T:.0f}%｜每分鐘 {60*len(out)/T:.1f} 句｜30 秒內重複 {near} 次｜最多的',[(k,c) for k,c in used.most_common(8)],dict(list(ph_.items())[:8]),flush=True)

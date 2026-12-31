@@ -17,7 +17,7 @@ function doSteal(p) {
   if (Math.random() < ch) {
     beginSwipe(p,h);
   } else {
-    p.slowT = 0.45; if (Math.random() < Math.min(0.5, (behind ? 0.35 : 0.15) + 0.08 * rn)) beginSwipe(p,h,true);
+    p.slowT = 0.45; if (Math.random() < Math.min(0.5, (behind ? 0.35 : isUser(p) ? 0.15 : 0.3) + 0.08 * rn)) beginSwipe(p,h,true);
     else if (!isUser(h) && h.drib && !h.action && !h.post && S.fc && d < 1.6 && distB(h) > 2.5 && Math.random() < 0.6) { h.plan = { k: 'drive', t: 0.9, sp: true }; h.burstT = Math.max(h.burstT || 0, 0.3); h.decT = 0; }   // 他撲空、重心在前面：趁這一下過他
   }
 }
@@ -288,9 +288,12 @@ function updateFallen(g) { if (!g.fallen || g.action) return; if (g.A.an.act) re
 // ================= 犯規與罰球 =================
 // NBA Rule 12B, Section V. The score strip shows the penalty when the
 // next common defensive foul would award two free throws.
+// 「最後兩分鐘第二次犯規就罰球」是照 12 分鐘一節訂的（最後六分之一）。每節 2、3 分鐘的時候照比例縮短，
+// 不然整節都算最後兩分鐘，剛開打第二次打手就罰球了
+const lastTwo=()=>S.clock<=Math.min(120,S.qlen/6);
 function inPenalty(t){
   return S.teamFouls[t]>=(S.quarter>=5?3:4) ||
-    S.clock<=120 && S.lateFouls[t]>0;
+    lastTwo() && S.lateFouls[t]>0;
 }
 function callFoul(def,off,kind,nShots){
   if(S.phase!=='live')return;
@@ -304,7 +307,7 @@ function callFoul(def,off,kind,nShots){
   coachReact(t,pick(['cAngry','aWide','aBig','gReplay','gMadClap','aSky','dStop','gDrop']),.65);
   if(!offensive){
     S.teamFouls[t]++;
-    if(S.clock<=120)S.lateFouls[t]++;
+    if(lastTwo())S.lateFouls[t]++;
   }
   pbpFoul(def,kind,bonus && !shot);
   if(t===0)buzz(20);
