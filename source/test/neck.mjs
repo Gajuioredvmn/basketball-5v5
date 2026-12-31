@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {courtRig} from '../tools/athletes/packed-surfaces.mjs';
 import {balanceGaze} from '../src/neck.js';
+import {collarClearance} from '../src/shape.js';
 import {B,qaxis,qmul,qinvmul,qrot} from '../src/skel.js';
 
 const names=['c1','c2','k1','k2'];
@@ -18,6 +19,24 @@ function closed(id,indices,vertices){
   }
   assert(edges.size>100,id+' missing neck');
   for(const uses of edges.values())assert(uses>1,id+' open edge');
+}
+
+// A prominent jaw on either side needs the same clearance. Growing
+// the whole athlete in proportion must not increase the tilt.
+const below=(scale,side,y)=>collarClearance(
+  [side*.039*scale,y*scale,.079*scale, 0,1.76*scale,-.08*scale], [0,1], 2.14*scale).jaw;
+const fit=below(1,1,1.855);
+assert(fit>.03 && fit<=.14);
+for(const k of [.82,.9,1])for(const side of [-1,1]){
+  assert(Math.abs(below(k,side,1.855)-fit)<1e-7);
+  assert.equal(below(k,side,1.88),0);
+  assert(below(k,side,1.84)>=fit && below(k,side,1.84)<=.14);
+}
+assert.deepEqual(collarClearance([],[],2),{jaw:0,nape:0});
+for(const s of [-1,1]){
+  const r=collarClearance([s*.087,1.86,-.134],[0],2.14);
+  assert.equal(r.jaw,0);
+  assert(r.nape>.02 && r.nape<=.052);
 }
 
 let joins=0;

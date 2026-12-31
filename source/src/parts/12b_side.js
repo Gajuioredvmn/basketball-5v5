@@ -4,14 +4,14 @@
 const staff = [];
 function makeStaff(model, x, z, yaw, o = {}) { const p = { staff: true, model, team: o.team ?? -1, num: staff.length, A: null, pos: V3(x, 0, z), vel: V3(), facing: yaw, jy: 0, action: null, spd: 1, sta: 1, home: V3(x, 0, z), homeYaw: yaw, scale: 1, amb: null, ...o }; staff.push(p); return p; }
 const refs = [makeStaff('rf', 0, -HZ - 0.6, 0, { kind: 'ref', role: 0 }), makeStaff('rf', HX + 0.6, 3.2, -Math.PI / 2, { kind: 'ref', role: 1, tone: 0xeee2d8 }), makeStaff('rf', 5, HZ + 0.5, Math.PI, { kind: 'ref', role: 2, tone: 0xdccdc2 })], referee = refs[0];
-function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff, cut: p.wear ? c.jp[1] + 0.05 : 0, nk: p.wear && p.v === 'A' ? 0xc99a78 : 0, legs: p.wear ? [c.jp[1] + 0.05, 0x1b1d24] : null }); p.face = new Face(m, p.num * 3); if (p.tone) m.color.set(p.tone); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); if (p.kind === 'dancer') p.A.hands = ['fist', 'fist']; if (p.hairDo && HAIRF[p.hairDo.style]) p.hair = new Hair(HAIRF[p.hairDo.style], c, p.A.body, p.hairDo); if (p.kind === 'caster') wearHeadset(p); }
+function attachStaff(p) { const c = CH[p.model]; if (!c || p.A) return; const t = p.team < 0 ? null : PALETTE[S.colors[p.team]], m = charMaterial(c, { coach:p.coach, pri: t ? t.color : p.pri || 0xffffff, trim: t ? t.trim : p.trim || 0xffffff, cut: p.wear ? c.jp[1] + 0.05 : 0, nk: p.wear && p.v === 'A' ? 0xc99a78 : 0, legs: p.wear ? [c.jp[1] + 0.05, 0x1b1d24] : null }); p.face = new Face(m, p.num * 3); if (p.tone) m.color.set(p.tone); p.A = new Actor(db, c, m, sets, 200 + p.num * 7); p.A.body.group.visible = false; scene.add(p.A.body.group); p.A.an.place(p.pos.x, p.pos.z, p.facing); if (p.kind === 'coach') p.A.coach=p.coach; if (p.kind === 'dancer') p.A.hands = ['fist', 'fist']; if (p.hairDo && HAIRF[p.hairDo.style]) p.hair = new Hair(HAIRF[p.hairDo.style], c, p.A.body, p.hairDo); if (p.kind === 'caster') wearHeadset(p); }
 // 播放循環片段（坐、站、鼓掌…）；name=null＝回到一般走動
 const HANDS = { rFoul: [0, 'fist'], rThree: ['open', 'open'], rTwo: [0, 'point'], rOut: ['open', 'open'], cYell: [0, 'point'], cFist: [0, 'fist'], cShout: ['open', 'open'], cClap: ['open', 'open'], cAngry: ['open', 'open'], bUp3: ['open', 'three'], bUpA: ['fist', 'fist'], bWave: [0, 'fist'], bClap: ['open', 'open'], bDrink: [0, 'ball'], cBoard: ['ball', 'point'] };
 const FOLDS = { cArms: 1, bBack: 1 };
 function amb(p, name, o = {}) {
   const an = p.A.an; if (!name) p.A.seat = null; if (!name || !db.by[name]) { p.A.fold = null; if (p.amb) { p.amb = null; if (an.act) an.endAct(); an.hipY = 0; an.hl = 0.1; if (p.kind !== 'dancer') p.A.hands = null; } return; }
-  if (p.amb !== name || !an.act) { const first = p.amb !== name, c = db.by[name], r = first && !o.from0 ? Math.floor(rand(0, Math.max(1, c.l * 0.7))) : o.start || 0; p.amb = name; an.hl = o.hl || 0.12; an.play(name, { from: r, to: o.to, rate: (o.rate || 1) * (o.sync ? 1 : rand(0.95, 1.05)), key: o.tgt ? c.l - 6 : null, tgt: o.tgt, gain: 1.2, mir: o.mir, hold: o.hold }); an.act.amb = true; if (name === 'bChin2' || name === 'bHide') an.act.flat = true; if (o.tgt) an.act.key = c.s + c.l - 6; p.cel = c.j && (c.j.hd || c.j.lk != null) ? { O: an.act, H: (c.j.h || ['relax', 'relax']).map(handSeq), mir: !!o.mir, J: c.j, s: c.s, full: 1 } : null; if (!o.bench && c.j && c.j.fx && p.face) emo(p, pick(c.j.fx), Math.min(3, c.l / 30), 1, 0.1); if (p.kind !== 'dancer') { const h = HANDS[name] || (c.j && c.j.h); p.A.hands = h && !(p.model === 'co1' && h.some(x => x === 'fist' || x === 'point')) ? (o.mir ? [h[1], h[0]] : h) : null; } }
-  p.A.fold = FOLDS[name] ? (p.foldS ||= { s: Math.random() < .5 }) : null; an.hipY = o.hipY || 0;
+  if (p.amb !== name || !an.act) { const first = p.amb !== name, c = db.by[name], r = first && !o.from0 ? Math.floor(rand(0, Math.max(1, c.l * 0.7))) : o.start || 0; p.amb = name; an.hl = o.hl || 0.12; an.play(name, { from: r, to: o.to, rate: (o.rate || 1) * (o.sync ? 1 : rand(0.95, 1.05)), key: o.tgt ? c.l - 6 : null, tgt: o.tgt, gain: 1.2, mir: o.mir, hold: o.hold }); an.act.amb = true; if (name === 'bChin2' || name === 'bHide') an.act.flat = true; if (o.tgt) an.act.key = c.s + c.l - 6; p.cel = c.j && (c.j.hd || c.j.lk != null) ? { O: an.act, H: (c.j.h || ['relax', 'relax']).map(handSeq), mir: !!o.mir, J: c.j, s: c.s, full: 1 } : null; if (!o.bench && !p.coach && c.j && c.j.fx && p.face) emo(p, pick(c.j.fx), Math.min(3, c.l / 30), 1, 0.1); if (p.kind !== 'dancer') { const h = HANDS[name] || (c.j && c.j.h); p.A.hands = h && !(!p.coach && p.model === 'co1' && h.some(x => x === 'fist' || x === 'point')) ? (o.mir ? [h[1], h[0]] : h) : null; } }
+  p.A.fold = !p.coach && FOLDS[name] ? (p.foldS ||= { s: Math.random() < .5 }) : null; an.hipY = o.hipY || 0;
 }
 const ambOn = p => !!(p.amb && p.A.an.act && p.A.an.act.amb), seq = (p, name, o) => { p.amb = null; amb(p, name, { from0: true, hl: 0.2, ...o }); };
 function pickW(L, not) { let t = 0; const M = L.filter(x => x[0] !== not && db.by[x[0]] || x[0] === 'walk'); for (const x of M) t += x[1]; let r = Math.random() * t; for (const x of M) if ((r -= x[1]) <= 0) return x[0]; return M[0][0]; }
@@ -37,7 +37,7 @@ function updateReferee(dt) {
     S.refTip = false; const at = [[s * (HX - 9.4), -HZ - 0.3], [s * (HX + 0.6), 2], [s * (HX - 5.6), HZ + 0.4]], cost = q => q.reduce((c, role, i) => c + hyp(refs[i].pos.x - at[role][0], refs[i].pos.z - at[role][1]) ** 2, 0);
     let b = null; for (const q of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) if (!b || cost(q) < cost(b)) b = q; b.forEach((role, i) => { refs[i].role = role; });
   }
-  const tip = S.phase === 'tipoff', ft = S.phase === 'ft' && S.ft, fs = ft ? S.attack[S.ft.team] : s, shot3 = ball.state === 'shot' && ball.shot && ball.shot.three && !ball.missed ? ball.shot : null;
+  const tip = S.phase === 'tipoff', ft = S.phase === 'ft' ? S.ft : null, fs = ft ? S.attack[S.ft.team] : s, shot3 = ball.state === 'shot' && ball.shot && ball.shot.three && !ball.missed ? ball.shot : null;
   refs.forEach((r, i) => { if (!r.A || r.hidden) return; let tx, tz, w = null; const an = r.A.an;
     if (S.phase === 'timeout' || S.phase === 'break') { tx = [-2.75, 2.35, 3.15][i]; tz = -HZ - 0.5 - (i === 2 ? 0.2 : 0); } /* 站在記錄台兩側，不擋到轉播台 */
     else if (tip) { if (r === referee) { if (r.amb) w = 'toss'; else { tx = 0; tz = -HZ - 0.3; } } else { tx = i === 1 ? -6.5 : 6.5; tz = i === 1 ? -HZ - 0.3 : HZ + 0.4; } }
@@ -180,15 +180,98 @@ function benchReact(team, big) {
 }
 
 // ---- 教練：抱胸、插腰、蹲著看、拍手、指揮、抗議、握拳、抱頭；暫停時拿戰術板畫戰術 ----
-const coaches = []; for (const t of [0, 1]) coaches.push(makeStaff(t ? 'co2' : 'co1', (t ? 1 : -1) * 3.3, -(HZ + 1.15), 0, { kind: 'coach', side: t }));
-const C_TALK = [['dGo', 1], ['dStop', 1], ['dSweep', 1], ['dHail', 0.7], ['dWaveL', 0.7], ['dSignal', 0.8], ['dThere', 1.2], ['dCome', 1.2], ['dSideL', 0.8], ['aChop', 1], ['aBig', 0.7], ['aOut', 0.8], ['tTell', 0.8], ['tSide', 0.8], ['cTeach2', 1], ['gCalm', 1.2], ['gRotate', 1], ['gSpot', 1], ['gTellD', 1], ['gBack', 0.8], ['hChin', 1.3], ['iHips', 1], ['iWatch', 0.8], ['iStill', 0.8], ['iHipB', 1], ['hHips', 1], ['hBack', 0.8]], C_DEF = [...C_TALK, ['cArms', 3], ['cYell', 2], ['cClap', 2], ['cCrouch', 1.2], ['cHips', 1.2], ['cShout', 1.6], ['walk', 2.5]], C_OFF = [...C_TALK, ['kOne', 0.8], ['kTwo', 0.8], ['kMotion', 0.9], ['kFist', 0.8], ['cArms', 3], ['cHips', 2], ['cYell', 1.4], ['cShout', 1.4], ['cCrouch', 1.2], ['walk', 2.5]];
-function coachReact(t, n, p = 1) { const c = coaches[t]; if (c && c.A && Math.random() < p) c.react = { n, t: rand(0.1, 0.45) }; }
-function updateCoach(c, i, dt) {
-  const s = i ? 1 : -1, n = extras.n; if (S.phase === 'timeout' || S.phase === 'break') { const hx = s * 6.4, hz = -(HZ + 0.6); if (hyp(c.pos.x - hx, c.pos.z - hz) > (c.amb === 'cBoard' ? 1.2 : 0.4)) { amb(c, null); walkTo(c, hx, hz, 1.9, 0, true); } else if (!ambOn(c)) seq(c, 'cBoard', { tgt: { x: hx, z: hz, yaw: 0 } }); c.tx = null; c.react = null; c.A.look = null; }
-  else { if (c.react && (c.react.t -= dt) <= 0) { seq(c, c.react.n, { hl: 0.2 }); c.react = null; c.tx = null; }
-    if (!ambOn(c) && c.tx == null) { const m = pickW(S.poss === i ? C_OFF : C_DEF, c.amb || 'cBoard'); if (m === 'walk') { c.tx = s * rand(2.7, 6.9); amb(c, null); } else seq(c, m, { hl: m === 'cCrouch' || c.amb === 'cCrouch' ? 0.42 : 0.24 }); }
-    if (c.tx != null) { const d = hyp(c.pos.x - c.tx, c.pos.z - c.home.z); if (d < 0.3) c.tx = null; else walkTo(c, c.tx, c.home.z, 1.25, 0, true); } c.A.look = ball.pos; }
-  c.A.setMode('free'); if ((n + i) % 2 === 0) { stepActor(c, dt * 2); if (c.amb) { turnTo(c, 0, dt * 2); const r = c.A.an.root, z = S.phase === 'timeout' || S.phase === 'break' ? -(HZ + 0.6) : c.home.z; r.z += clamp(z - r.z, -0.12 * dt, 0.12 * dt); } }
+import {COACHES,readBench,nextSignal,benchFace} from './bench-coach.js';
+const coaches = [0,1].map(side=>{
+  const coach=COACHES[S.clubs[side]];
+  return makeStaff(coach.model,(side?1:-1)*3.3,-(HZ+1.15),0,{kind:'coach',side,coach});
+});
+function changeCoaches(){
+  for(const c of coaches){
+    const next=COACHES[S.clubs[c.side]];
+    if(next===c.coach)continue;
+    if(c.A){
+      const b=c.A.body;
+      scene.remove(b.group);
+      b.mat.dispose();
+      b.sk.boneTexture.dispose();
+      // Geometry and atlas also belong to photographers and the table.
+      c.A=c.face=c.cel=c.foldS=null;
+    }
+    c.model=next.model;c.coach=next;
+    c.amb=c.read=c.react=c.tx=c.voice=c.emq=null;
+    c.wait=c.elapsed=c.cycle=0;
+    c.pos.copy(c.home);c.facing=c.homeYaw;
+    attachStaff(c);
+  }
+}
+function coachReact(t,n,p=1){
+  const c=coaches[t];
+  if(c?.A && Math.random()<p)c.react={n,t:rand(.1,.38)};
+}
+function cueCoach(c,name,read){
+  const quick=read==='retreat' || read==='hurry' || read==='switch';
+  const settle=c.amb==='cCrouch' || name==='cCrouch' || c.amb==='cBoard';
+  c.tx=null;
+  seq(c,name,{hl:settle?.35:.18,rate:c.coach.tempo*(quick?1.08:1),sync:true});
+  c.read=read;c.cycle=(c.cycle||0)+1;
+  c.wait=read==='reaction'?1.5:quick?1.12:1.46;
+  c.elapsed=0;
+}
+function updateCoach(c,i,dt){
+  const s=i?1:-1,huddle=S.phase==='timeout' || S.phase==='break';
+  const a=c.A,root=a.an.root;
+  let yaw=0;
+  c.elapsed=(c.elapsed||0)+dt;
+  c.wait=Math.max(0,(c.wait||0)-dt);
+  if(huddle){
+    const x=s*6.4,z=-(HZ+.6);
+    if(hyp(c.pos.x-x,c.pos.z-z)>(c.amb==='cBoard'?1.2:.4)){
+      amb(c,null);walkTo(c,x,z,1.9,0,true);
+    }else if(c.amb!=='cBoard' || !ambOn(c)){
+      seq(c,'cBoard',{tgt:{x,z,yaw:0},hl:.23});
+    }
+    c.tx=c.react=null;c.read='board';c.wait=0;
+    a.look=null;
+  }else{
+    const read=readBench(c,S,ball);
+    const change=c.read!==read && read!=='glass';
+    const active=S.phase==='live' || S.phase==='inbound';
+    if(c.react && (c.react.t-=dt)<=0){
+      cueCoach(c,c.react.n,'reaction');c.react=null;
+    }else if(c.tx==null && (!ambOn(c) || !c.wait && change || c.elapsed>3.8)){
+      // Pace towards the end of the floor that needs attention,
+      // inside the technical area. Stop to call a screen or a switch.
+      const mark=s*clamp(Math.abs(ball.pos.x)*.49+2.25,3.05,6.25);
+      const step=active && (read==='guard' || read==='set') &&
+        c.amb!=='cBoard' && c.cycle%3===2 && Math.abs(mark-c.pos.x)>1.15;
+      if(step){amb(c,null);c.tx=mark;c.read=read;c.cycle++;c.elapsed=0}
+      else cueCoach(c,nextSignal(c,read),read);
+    }
+    if(c.tx!=null){
+      const d=hyp(c.pos.x-c.tx,c.home.z-c.pos.z);
+      if(d<.26 || c.elapsed>2.5 || change && c.elapsed>.54)c.tx=null;
+      else walkTo(c,c.tx,c.home.z,1.33,0,true);
+    }
+    a.look=ball.pos;
+    yaw=clamp(Math.atan2(ball.pos.x-c.pos.x,Math.max(.6,ball.pos.z-c.pos.z))*.7,-.96,.96);
+  }
+  if(c.amb){
+    turnTo(c,yaw,dt);
+    root.z+=clamp((huddle?-(HZ+.6):c.home.z)-root.z,-.27*dt,.27*dt);
+  }
+  a.setMode('free');
+  stepActor(c,dt);
+}
+function sidelineStep(c,i,dt){
+  if(!c.A || c.hidden){c.due=0;return}
+  // Advance by elapsed time once. The old nested decimation passed
+  // twice the elapsed time even for an on-camera coach.
+  const near=c.A.body.seen!==false && c.pos.distanceToSquared(camera.position)<100;
+  const interval=c.A.body.seen===false ? 1/12 : near ? 1/60 : 1/30;
+  const step=(c.due||0)+dt;
+  if(step+1e-6<interval){c.due=step;return}
+  c.due=0;
+  updateCoach(c,i,step);
 }
 
 // ---- 啦啦隊（拿彩球）、吉祥物 ----
@@ -281,7 +364,7 @@ const extras = {
     const m = mascot; if (m.A && !m.hidden) { const tg = show ? m.spot : m.home, far = hyp(m.pos.x - tg.x, m.pos.z - tg.z); m.wT = (m.wT || 0) - dt;
       if (far > (m.amb ? 1.6 : 0.3)) { amb(m, null); walkTo(m, tg.x, tg.z, far > 3 ? 3.2 : 1.5, show ? 0 : m.homeYaw, true); m.A.setMode('free'); m.big = null; } else if (m.big) { amb(m, m.big, { from0: true }); if (m.A.an.act && m.A.an.f > m.A.an.act.to - 2) m.big = null; } else { if (m.wT < 0) { m.wT = rand(5, 9); m.cur = show ? pick(['fun', 'cheer4', 'flip', 'flex']) : pick(['wave', 'id1', 'cheer5', 'id2', 'fun']); m.new = true; } amb(m, m.cur || 'wave', { from0: true }); }
       m.A.look = ball.pos; stepActor(m, dt); if (m.amb && far < 1.5) turnTo(m, show ? 0 : m.homeYaw, dt); }
-    coaches.forEach((c, i) => { const n = c.A && !c.hidden ? beat(c, this.n + i, 2) : 0; if (n) updateCoach(c, i, dt * n); }); if (!show) sideBodies(dt);
+    for(let i=0;i<coaches.length;i++)sidelineStep(coaches[i],i,dt); if (!show) sideBodies(dt);
     photogs.forEach((p, i) => { const n = p.A && !p.hidden ? beat(p, this.n + i, 3) : 0; if (n) updatePhoto(p, dt * n); }); desk.forEach((p, i) => { const n = p.A && !p.hidden ? beat(p, this.n + i, 4) : 0; if (n) updateDesk(p, dt * n); }); if (!deskChairs.done && this.n > 1) deskChairs(); crew.forEach((p, i) => { if (!p.A || p.hidden) return; const n = S.boothOn ? 1 : beat(p, this.n + i, 3); if (n) updateCaster(p, dt * n); });
   } };
 

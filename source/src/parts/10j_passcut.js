@@ -26,7 +26,7 @@ function bodyScan(x, y, z, vx, vy, vz, T, from, to, lead) {
   if (globalThis.NOBODY || S.phase !== 'live') return 0; let w = 0; const h = 0.03;
   for (let t = h; t < T - 0.07; t += h) {
     vy -= G * h; x += vx * h; y += vy * h; z += vz * h; if (y < BALL_R) { y = BALL_R; vy = Math.abs(vy) * 0.76; vx *= 0.88; vz *= 0.88; }
-    for (const q of players) { if (q === from || q === to || !q.onCourt || q.hidden) continue; const k = q.scale || 1, top = (downed(q) ? 0.6 : 1.97 * k) + (q.jy || 0); if (y > top + 0.12) continue; const m = Math.min(lead + t, 0.45), d = hyp(x - q.pos.x - q.vel.x * m, z - q.pos.z - q.vel.z * m), r = (y < 0.95 ? 0.16 : y < 1.6 * k ? 0.23 : 0.15) * k + BALL_R + 0.13 * smooth(0.3, 1.5, hyp(q.vel.x, q.vel.z)); w = Math.max(w, smooth(r + 0.08, r - 0.03, d));   /* 正在動的人預測不準，多留一點 */ }
+    for (const q of players) { if (q === from || q === to || !q.onCourt || q.hidden) continue; const k = q.scale || 1, top = (downed(q) ? 0.6 : 1.97 * k) + (q.jy || 0); if (y > top + 0.12) continue; const m = Math.min(lead + t, 0.45), d = hyp(x - q.pos.x - q.vel.x * m, z - q.pos.z - q.vel.z * m), arm = q.team !== from.team && t < 0.14 && y > 0.95 && y < 2.05 * k && !globalThis.NVETO ? 0.13 : 0, r = (y < 0.95 ? 0.16 : y < 1.6 * k ? 0.23 : 0.15) * k + arm + BALL_R + 0.13 * smooth(0.3, 1.5, hyp(q.vel.x, q.vel.z)); w = Math.max(w, smooth(r + 0.08, r - 0.03, d));   /* 正在動的人預測不準，多留一點 */ }
     if (w > 0.98) break;
   }
   return w;

@@ -302,6 +302,10 @@ function updateCamera(dt) {
   }
   // Give high, late arcs room below the clock on wide phone screens.
   // This uses current velocity only. Makes and misses get the same framing.
+  // A long floater can reach the clock too. Anticipate its peak from
+  // the launch velocity; keep the near side's feet at take-off.
+  const loft=paintArc ? smooth(3.8,5.35,up)*smooth(0,.19,fly.t??0) : 0;
+  w+=.68*loft;
   const margin=jump && fly && S.quarter>=4 && S.clock<=24 && Math.abs(S.score[0]-S.score[1])<=3
     ? smooth(3.9,5.1,up)*smooth(0,.20,fly.t)*(1+.55*smooth(-2,-6,bz)) : 0;
   w+=.91*margin;
@@ -325,7 +329,7 @@ function updateCamera(dt) {
   const toss=ph==='tipoff';
   const lift = toss ? (S.tip?.tossed ? .63 : .16) :
     goal ? (goal.slot>=0 ? .66 : .48) : board ? -.4+.85*smooth(.3,2,ball.pos.y) :
-    gather || paintGather || paintArc ? .43 : inside ? .09 : soloHandle ? -.8 :
+    gather || paintGather || paintArc ? .43+.51*loft : inside ? .09 : soloHandle ? -.8 :
     jump ? lerp(.68 + clamp((up-3.65)*.38, 0, 1.1),.43,plant)+.38*margin :
     pan ? pan*clamp((ball.pos.y-2)*.58,0,1.3)+lobRise : attackingLift;
   CAM.lift = lerp(CAM.lift || 0, lift, ease(follow ? 6 : 3.8));
@@ -495,7 +499,7 @@ function bodyDetail(ph) {
     // 比賽中不在畫面裡的人不送去畫（陰影、倒影也一起省），留兩成多的邊；板凳和場邊的人看不到時動作也算得比較疏（seen，見 12b_side.js）
     b.seen = true; if (play) { const c = _cl.copy(p.pos); c.y = 1; c.project(camera); if (Math.abs(c.x) > 1.25 || Math.abs(c.y) > 1.6 || c.z > 1) { b.seen = false; b.group.visible = false; } }
     if (p.staff || !p.onCourt || !b.cloth) { if (b.cloth && b.cloth.active) { b.cloth.reset(); b.clothAttr.array.fill(0); b.uploadFabric(); b.clearSeams(); b.near = b.dense = false; } b.lod(px > 330 ? 0 : 2); continue; }
-    b.near = CLOTH.full || p === next || !play && (!CU.p || CU.p === p) && (ph === 'title' || tall > (b.near ? 0.46 : 0.52)); b.fine = b.near ? 2 : px > (b.fine ? 390 : 430) ? 1 : 0;
+    b.near = CLOTH.full || p === CIN.p || p === next || !play && (!CU.p || CU.p === p) && (ph === 'title' || tall > (b.near ? 0.46 : 0.52)); b.fine = b.near ? 2 : px > (b.fine ? 390 : 430) ? 1 : 0;
     // Keep exposed joints round at phone scale. The fabric, court
     // shadows and floor reflection keep their original resolution.
     const focus=px > (b.focus?149:168) || tall > (b.focus?.225:.25);
@@ -503,6 +507,27 @@ function bodyDetail(ph) {
   }
 }
 // 布料排隊算：拿球、跳起來、正在做動作的人約每 1/30 秒一次，其他人約每 1/16 秒一次，近拍每一格都算；一格最多算固定的量，不會突然卡一下
+// In a rapid cross-step the previous pose's cuff lift may be pointing
+// into the other knee. Prioritise that panel for an existing cloth slot.
+// Motion is measured relative to the opposite knee, so running downcourt
+// at a constant stride cannot trigger an update by translation alone.
+function panelInterval(p,b,busy){
+  const base=busy?.030:.060;
+  if(b.near || !b.cloth.active)return base;
+  const P=b.P,H=b.c.H;
+  const dx=P[45]-P[57],dy=P[46]-P[58],dz=P[47]-P[59];
+  const d=dx*dx+dy*dy+dz*dz;
+  if(d<.029*H*H){
+    const raw=b.cloth.bones;
+    const x=dx-(raw[45]-raw[57]),y=dy-(raw[46]-raw[58]),z=dz-(raw[47]-raw[59]);
+    const v=(x*x+y*y+z*z)/(H*H);
+    if(v>.00044 || (v>.00020 && d<.021*H*H))return .016;
+    if(v>.000075)return .030;
+  }
+  // A low crossing dribble folds one binding while lifting the other.
+  if(p.A.an.act?.handleMove && P[16]-P[10]<.078*H)return .016;
+  return base;
+}
 function stepCloth(dt, ph) {
   const L = ph === 'title' && showcase ? [showcase.player] : players, Q = CLOTH.due; Q.length = 0;
   for (const p of L) if (p.A) {
@@ -510,8 +535,14 @@ function stepCloth(dt, ph) {
     b.fabricTime = (b.fabricTime || 0) + dt;
     // 標題畫面鏡頭在兩隊之間平移：畫面外的先不算，進畫面前重新開始
     if (ph === 'title' && !showcase && camera.position.z > 5) { const c = _cl.copy(p.pos); c.y = 1; c.project(camera); if (Math.abs(c.x) > 1.31 || c.z > 1) { b.fabricTime = 0; b.cloth.reset(); continue; } }
-    const busy = p.A.bl.on || p.action || p.jy > 0.04 || p === ctrl, gap = b.near ? (ph === 'title' && !showcase || ph === 'intro' ? 0.045 : 0.001) : busy ? 0.030 : 0.060;
-    b.clothDue = !b.cloth.active ? 99 : b.fabricTime / gap + (b.near ? 9 : 0); if (b.clothDue >= 1) Q.push(b);
+    const busy = p.A.bl.on || p.action || p.jy > 0.04 || p === ctrl, gap = b.near ? (ph === 'title' && !showcase || ph === 'intro' ? 0.045 : 0.001) : panelInterval(p,b,busy);
+    b.fabricPeers=p.A.near;
+    // Prepare the dunker before the camera closes in. A cooldown
+    // from a previous cut should not defer the first complete kit.
+    if(b.near && !b.dense)b.clothRest=0;
+    b.clothDue = !b.cloth.active ? 99 : b.fabricTime / gap + (b.near ? 9 : 0);
+    if(p===CIN.p && !b.dense)b.clothDue+=100;
+    if(b.clothDue>=1)Q.push(b);
   }
   Q.sort((a, b) => b.clothDue - a.clothDue); let room = ['live', 'inbound', 'dead', 'ft'].includes(ph) && !CU.p && !CIN.p && !CLOTH.full ? EASE.lv && dt < 0.028 ? 3 - EASE.lv : EASE.lv ? 2 : 3 : CLOTH.full ? 99 : 4; const full = room;   // 額度：近拍算 3、完整不縫合算 2、比賽距離算 1
   for (const b of Q) {
@@ -520,8 +551,20 @@ function stepCloth(dt, ph) {
     if (b.near && b.clothRest > 0 && !CLOTH.full) { b.clothRest--; continue; }
     // Use the pose's four moisture channels, including interpolated replay frames.
     b.cloth.wet = b.mat.userData.u.uClothWet.value;
-    room -= cost; const t0 = b.near ? performance.now() : 0; b.updateFabric(b.fabricTime, ball.pos, true, b.near ? 2 : b.fine); b.dense = b.near || !!b.fine; b.fabricTime = 0;
-    if (b.near) b.clothRest = Math.min(3, Math.floor((performance.now() - t0) * CLOTH.slow / 14));
+    room -= cost; const t0 = b.near ? performance.now() : 0; b.updateFabric(b.fabricTime, ball.pos, true, b.near ? 2 : b.fine,b.fabricPeers); b.dense = b.near || !!b.fine; b.fabricTime = 0;
+    if (b.near) {
+      b.clothRest = Math.min(3, Math.floor((performance.now() - t0) * CLOTH.slow / 14));
+      // Switch on the draw which first has a complete fabric solution.
+      // The court mesh bridges the newly corrected strap differently.
+      if(!b.m0.visible)b.lod(0);
+    }
+  }
+  if(dt>0 && !S.paused)for(const p of L){
+    const b=p.A?.body;
+    if(!(b?.fabricTime>0 && b.cloth?.active && b.group.visible))continue;
+    if(!b.near && !b.fine)followBinding(b);
+    else if(b.near && b.dense && (CU.p===p || CIN.p && (CIN.p===p || p.action==='block')))
+      b.followSeams(ball.pos);
   }
 }
 function render(dt) {

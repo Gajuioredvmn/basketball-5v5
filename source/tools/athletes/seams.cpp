@@ -1,6 +1,9 @@
 // The seam pass runs after skinning, cloth, shoulder shaping and ball contact.
 // Freestanding C++ so the court and the offline audit use the same equations.
 // Distances are in metres. Indices are 16-bit on all current player rigs.
+#ifdef __wasm_simd128__
+#include <wasm_simd128.h>
+#endif
 namespace seams {
 using Byte = unsigned char;
 using Index = unsigned short;
@@ -20,21 +23,46 @@ struct V {
 };
 struct Vert{V p;Byte j[4],w[4],sw[4];};
 struct Tri{Index i,j,k,g;};
-struct Box{
+struct Range{
     V a,b;
     void init(V p){a=b=p;}
     void add(V p){a={min(a.x,p.x),min(a.y,p.y),min(a.z,p.z)};b={max(b.x,p.x),max(b.y,p.y),max(b.z,p.z)};}
-    bool touches(const Box& v)const{
+    bool touches(const Range& v)const{
        return b.x>=v.a.x && b.y>=v.a.y && b.z>=v.a.z && a.x<=v.b.x && a.y<=v.b.y && a.z<=v.b.z;
     }
 };
 
 static Vert vert[N];
 static Tri tri[F];
-static V points[N],base[N];
+static V points[N+1],base[N];
 static short output[3*N];
 static float frame[841];
 static int size,split,root[6],nodeCount;
+#ifdef __wasm_simd128__
+// The fourth lane reads the beginning of the next vertex (or the
+// extra slot after the last one). Only the XYZ lanes participate.
+struct __attribute__((packed,aligned(4))) Box{
+    v128_t a,b;
+    void fit(const Tri& f){
+       v128_t p=wasm_v128_load(points+f.i),q=wasm_v128_load(points+f.j),r=wasm_v128_load(points+f.k);
+       a=wasm_f32x4_pmin(p,wasm_f32x4_pmin(q,r));
+       b=wasm_f32x4_pmax(p,wasm_f32x4_pmax(q,r));
+    }
+    void join(const Box& other){
+       a=wasm_f32x4_pmin(a,other.a);
+       b=wasm_f32x4_pmax(b,other.b);
+    }
+    bool touches(const Box& v)const{
+       const v128_t apart=wasm_v128_or(wasm_f32x4_lt(b,v.a),wasm_f32x4_lt(v.b,a));
+       return !(wasm_i32x4_bitmask(apart)&7);
+    }
+};
+#else
+struct Box : Range {
+    void fit(const Tri& f){init(points[f.i]);add(points[f.j]);add(points[f.k]);}
+    void join(const Box& other){add(other.a);add(other.b);}
+};
+#endif
 struct Node {Box box; int l,r;};
 static Node tree[F];
 static Box bounds[F];
@@ -47,7 +75,7 @@ int build(int a,int b,int depth){
  const int index=nodeCount++;
  Node &node=tree[index];
  if(b-a<=6||depth>25){node.l=~a;node.r=b;return index;}
- Box box;box.init(centre(a));
+ Range box;box.init(centre(a));
  for(int i=a+1;i<b;i++)box.add(centre(i));
  V size=box.b-box.a;int k=size.y>size.x?1:0;
  if(size.z>size.at(k))k=2;
@@ -60,18 +88,75 @@ int build(int a,int b,int depth){
  node.l=build(a,split,depth+1);node.r=build(split,b,depth+1);
  return index;
 }
-void refit(){
- for(int i=nodeCount-1;i>=0;--i){
+// The initial pass tests every pair. An iteration can only create a
+// new intersection on a face with a vertex moved by relaxation. Also
+// retain all previous hits, including saturated or opposing contacts.
+// Skipping clean subtrees preserves traversal and patch order.
+static Byte moving[N],dirty[F];
+static Index changed[N];
+static int moved;
+inline void mark(int i){
+ if(!moving[i]){moving[i]=1;changed[moved++]=i;}
+}
+// The swing of an arm or a leg can overtake an earlier spring
+// solution at the neckline or either cuff. Use the actual triangles
+// of this rig, including the complete leaves along the edge of the band.
+static Byte selected[F];
+static Index band[N],branch[F];
+static int bandSize,branches;
+float playerScale=0;
+bool nearBinding(int i){
+ const V p=vert[i].p;
+ return p.y<1.964f*playerScale &&
+   ((p.y>1.66f*playerScale && abs(p.x)<.348f*playerScale) ||
+    (p.y>1.289f*playerScale && p.z>.004f*playerScale && abs(p.x)<.211f*playerScale));
+}
+void findEdges(){
+ bandSize=branches=0;
+ for(int i=0;i<size;i++)moving[i]=0;
+ for(int i=root[5]-1;i>=0;--i){
+   const Node& n=tree[i];
+   bool use=i>=root[3];
+   if(n.l<0){
+     for(int j=~n.l;j<n.r && !use;j++)
+       use=nearBinding(tri[j].i)||nearBinding(tri[j].j)||nearBinding(tri[j].k);
+     if(use)for(int j=~n.l;j<n.r;j++)
+       moving[tri[j].i]=moving[tri[j].j]=moving[tri[j].k]=1;
+   }else use=selected[n.l]||selected[n.r];
+   selected[i]=use;
+   if(use)branch[branches++]=i;
+ }
+ for(int i=0;i<size;i++)if(moving[i])band[bandSize++]=i;
+}
+template<bool again=false,bool partial=false> void refit(){
+ for(int at=0;at<(partial?branches:nodeCount);at++){
+   const int i=partial?branch[at]:nodeCount-1-at;
    Node &n=tree[i];
+   if constexpr(again){
+     int active=0;
+     if(n.l<0){
+       for(int j=~n.l;j<n.r;++j){
+         const Tri &f=tri[j];
+         active|=moving[f.i]|moving[f.j]|moving[f.k];
+       }
+     }else if constexpr(partial)active=(selected[n.l]&dirty[n.l])|(selected[n.r]&dirty[n.r]);
+     else active=dirty[n.l]|dirty[n.r];
+     dirty[i]=active;
+     if(!active)continue;
+   }
    if(n.l<0){
      for(int j=~n.l;j<n.r;++j){
        const Tri &f=tri[j];Box &b=bounds[j];
-       b.init(points[f.i]);b.add(points[f.j]);b.add(points[f.k]);
-       if(j==~n.l)n.box=b;else{n.box.add(b.a);n.box.add(b.b);}
+       b.fit(f);
+       if(j==~n.l)n.box=b;else n.box.join(b);
      }
    }else{
+     if constexpr(partial){
+       if(!selected[n.l]){n.box=tree[n.r].box;continue;}
+       if(!selected[n.r]){n.box=tree[n.l].box;continue;}
+     }
      n.box=tree[n.l].box;
-     n.box.add(tree[n.r].box.a);n.box.add(tree[n.r].box.b);
+     n.box.join(tree[n.r].box);
    }
  }
 }
@@ -91,7 +176,6 @@ float flex(const float*M){
     float u=clamp((M[4]*M[20]+M[5]*M[21]+M[6]*M[22]+.19f)/.99f,0.f,1.f);
     return 1-u*u*(3-2*u);
 }
-float playerScale=0;
 float smooth(float a,float b,float x){
     float u=clamp((x-a)/(b-a),0.f,1.f);
     return u*u*(3-2*u);
@@ -103,11 +187,12 @@ float shrug(const float* M,int side){
     float u=clamp((dot-.025f)/.405f,0.f,1.f);
     return u*u*(3-2*u);
 }
-void deform(float*M,int first,const short*c){
+template<bool partial=false> void deform(float*M,int first,const short*c){
     const float*l=M+832;
     float lift[2]={shrug(M,0),shrug(M,1)};
     float bend[2]={flex(M+14*16),flex(M+18*16)};
-    for(int i=0;i<size;i++){
+    for(int index=0;index<(partial?bandSize:size);index++){
+        const int i=partial?band[index]:index;
         const Vert &v=vert[i];V p=v.p,pt={};
         if(i>=first){
             float h=v.sw[1]/255.f, s=v.sw[0]/255.f, amp=s+.65f*h;
@@ -153,6 +238,10 @@ void deform(float*M,int first,const short*c){
           pt=pt+d*(clamp(.12f-dist,0.f,.018f)*smooth(.035f,.085f,dist)/max(.001f,dist));
         }
         base[i]=points[i]=pt;
+        if constexpr(partial){
+          const short* q=output+3*i;
+          points[i]=pt+V{float(q[0]),float(q[1]),float(q[2])}*(1.f/32767);
+        }
     }
 }
 V jp[22],B[22];
@@ -191,7 +280,7 @@ void addPair(Tri a, Tri b){
    if((part==31 && vert[b.i].j[0]==18)||(part==32 && vert[b.i].j[0]==14))part+=10;
    V no=unit(d);
    if(no.dot(no)<.01f)return;
-   // A lifted clavicle can fold the skin back under the top binding.
+   // A lifted clavicle can fold the skin back under the partial binding.
    // Normals then point at each other. Use the chest's up direction at
    // this narrow band so both sides of the fold give way together.
    if(part==12 && (jnt==4||jnt==6||jnt==10) &&
@@ -219,24 +308,37 @@ void addPair(Tri a, Tri b){
    if(patches<48)list[patches++]={p,no,1,part};
 }
 
-void collect(int a,int b){
+template<bool again=false,bool partial=false> void collect(int a,int b){
+ if constexpr(partial)if(!selected[a]||!selected[b])return;
+ if constexpr(again)if(!(dirty[a]|dirty[b]))return;
  const auto &x=tree[a], &y=tree[b];
  if(!x.box.touches(y.box))return;
  if(x.l<0&&y.l<0){
    for(int i=~x.l;i<x.r;i++){
      if(!bounds[i].touches(y.box))continue;
      for(int j=~y.l;j<y.r;j++)
-        if(bounds[i].touches(bounds[j]) && hit(tri[i],tri[j]))addPair(tri[i],tri[j]);
+        if(bounds[i].touches(bounds[j]) && hit(tri[i],tri[j])){
+          mark(tri[i].i);mark(tri[j].i);
+          addPair(tri[i],tri[j]);
+        }
    }
  }else if(y.l<0 || (x.l>=0 && x.r-x.l>=y.r-y.l)){
-   collect(x.l,b);collect(x.r,b);
- }else{collect(a,y.l);collect(a,y.r);}
+   collect<again,partial>(x.l,b);collect<again,partial>(x.r,b);
+ }else{collect<again,partial>(a,y.l);collect<again,partial>(a,y.r);}
+}
+template<bool again,bool partial> void testPairs(){
+   refit<again,partial>();patches=0;
+   collect<again,partial>(root[1],root[2]);
+   collect<again,partial>(root[3],root[4]);
+   if constexpr(partial)return;
+   collect<again>(root[5],root[2]);collect<again>(root[5],root[4]);collect<again>(root[1],root[4]);
 }
 static bool pivot[3];
-void relax(int n,int first,int iter){
+template<bool partial=false> void relax(int n,int first,int iter){
     for(int j=0;j<patches;j++){
       Patch &m=list[j];V norm=unit(m.normal);
       if(m.side>70){
+        if constexpr(partial)continue;
         int side=m.side-70;
         float l=.009f+min(1.f,m.weight/30.f)*.018f;
         // A folded arm can bring the fingertips back inside the binding
@@ -252,7 +354,7 @@ void relax(int n,int first,int iter){
             V d=points[i]-elbow;
             float w=smooth(.0004f,.0081f,d.dot(d));
             V delta=axis.cross(d)*sn+(axis*axis.dot(d)-d)*(1-cs);
-            points[i]=points[i]+delta*w;
+            mark(i);points[i]=points[i]+delta*w;
           }
           pivot[side]=true;
           continue;
@@ -261,7 +363,7 @@ void relax(int n,int first,int iter){
           int joint=vert[i].j[0];
           if(arm(joint)!=side)continue;
           V d=points[i]-B[side==1?8:12]; float w=smooth(.001f,.090f,d.dot(d));
-          points[i]=points[i]-norm*(l*w);
+          mark(i);points[i]=points[i]-norm*(l*w);
         }
         continue;
       }
@@ -286,7 +388,8 @@ void relax(int n,int first,int iter){
       float r=collar?.108f:leg?.118f:.108f;
       float l=.002f+.00031f*min(22.f,m.weight);
       float share=collar?.49f:leg?.36f:.51f;
-      for(int i=0;i<n;i++){
+      for(int index=0;index<(partial?bandSize:n);index++){
+        const int i=partial?band[index]:index;
         V d=points[i]-m.p;
         float w=1-d.dot(d)/(r*r);
         if(w<=0)continue;
@@ -296,7 +399,7 @@ void relax(int n,int first,int iter){
           if(leg && ((vert[i].p.x>0?31:32)!=side||joint<14||joint>=22))continue;
           if(!leg && !collar && joint==5)continue;
         }
-        points[i]=points[i]+norm*((i<first?-share:1-share)*l*w*w);
+        mark(i);points[i]=points[i]+norm*((i<first?-share:1-share)*l*w*w);
       }
     }
 }
@@ -313,7 +416,7 @@ void* ptr(int i){
 }
 int prepare(int n,int first,int faces,float scale){
  if(n>N||faces>F||first>=n||first<1)return 0;
- size=n;split=first;nodeCount=0;playerScale=scale;
+ size=n;split=first;nodeCount=0;moved=0;playerScale=scale;
  int begin=0;
  for(int g=1;g<=5;g++){
    int end=begin;
@@ -321,22 +424,26 @@ int prepare(int n,int first,int faces,float scale){
    if(end==begin)return 0;
    root[g]=build(begin,end,0);begin=end;
  }
+ findEdges();
  return begin==faces;
 }
-int solve(){
+}
+template<bool partial> int correct(){
  setup(frame);
- deform(frame,split,cloth);
+ deform<partial>(frame,split,cloth);
  int step=0;
  pivot[1]=pivot[2]=false;
+ moved=0;
+ for(int i=0;i<size;i++)moving[i]=0;
  for(;;){
-   refit();patches=0;
-   collect(root[1],root[2]);collect(root[3],root[4]);
-   collect(root[5],root[2]);collect(root[5],root[4]);collect(root[1],root[4]);
+   if(step)testPairs<true,partial>();else testPairs<false,partial>();
    if(!patches||step==26)break;
-   relax(size,split,step++);
+   if(!partial && !step)for(int i=0;i<3*size;i++)output[i]=0;
+   relax<partial>(size,split,step++);
    // Test the exact normalised short values in the next iteration. A
    // rounded contact near the hem can re-enter a neighbouring triangle.
-   for(int i=0;i<size;i++){
+   for(int j=0;j<moved;j++){
+    int i=changed[j];
     V d=points[i]-base[i];float len=__builtin_sqrtf(d.dot(d));
     float limit=(i<split && pivot[arm(vert[i].j[0])])?.087f:.041f;
     // At full overhead extension the deltoid can still press through
@@ -352,5 +459,6 @@ int solve(){
  }
  return patches?-step:step;
 }
-}
+extern "C" int solve(){return correct<false>();}
+extern "C" int follow(){return correct<true>();}
 }

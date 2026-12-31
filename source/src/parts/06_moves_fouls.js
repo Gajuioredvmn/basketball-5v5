@@ -57,7 +57,7 @@ function checkSwipes(){
       if(!reachContact(sweep))continue;
       list.length=0;
       const shot=h.action==='shoot',finish=h.action==='layup' || h.action==='dunk';
-      if(shot || finish)callFoul(p,h,'shoot',shot && isThreeSpot(h.pos.x,h.pos.z,h.team)?3:2);
+      if(shot || finish)callFoul(p,h,'shoot',(shot || h.action==='layup' && h.floater) && isThreeSpot(h.shotX??h.pos.x,h.shotZ??h.pos.z,h.team)?3:2);
       else callFoul(p,h,'reach');
       return;
     }

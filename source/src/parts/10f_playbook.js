@@ -43,7 +43,17 @@ const useBook = t => globalThis.NOBOOK !== t && globalThis.NOBOOK !== 2;
 const place = (K, a) => toWorld(K.t, a[0], a[1] * K.m), nearTo = (p, w, r) => hyp(p.pos.x - w.x, p.pos.z - w.z) < r;
 function enterStep(K, i) {
   K.i = i; K.st = K.P.steps[i]; K.sT = 0; K.set = false; const st = K.st; if (st.go) for (const s in st.go) K.at[s] = st.go[s]; K.pk = null;
-  if (st.pick) { K.pk = { ...st.pick, stage: 'set', t: 0 }; K.at[st.pick.by] = [...st.pick.at, 'run']; }
+  // A stagger is one cut through two teammates. Prepare the second
+  // screener during the first pick so he never runs across the cutter.
+  const next=K.stack;
+  K.stack=null;
+  if(st.pick){
+    K.pk=next?.at===st.pick.at ? next : {...st.pick,stage:'set',t:0};
+    K.at[st.pick.by]=[...st.pick.at,'run'];
+    const second=K.P.steps[i+1]?.pick;
+    if(second && second.for===st.pick.for && second.by!==st.pick.by)
+      K.stack={...second,stage:'set',t:0};
+  }
   if (st.roll) K.at[st.roll] = [1.5, (K.at[st.roll][1] > 0 ? 1 : -1) * 1.2, 'run'];
   if (st.pnr) { const h = ball.holder, p = K.who[st.pnr]; if (h && p && !S.screen[K.t]) { const g = guardOf(h); if (g) { const lz = K.m * (st.side || 1); S.screen[K.t] = { screener: p, handler: h, stage: 'set', t: 0, side: lz, spot: V3(p.pos.x, 0, p.pos.z), pop: !!st.pop || p.three > 1.05 && Math.random() < 0.5, used: false, user: isUser(h), book: 1 }; } } }
 }
@@ -56,7 +66,13 @@ function updateBook(dt) {
       if (!live || !h || h.team !== t || globalThis.NOBOOK === t || globalThis.NOBOOK === 2 || BK[t] > 0 && !S.bookAsk || h.role > 2 || h.post || h.action || h.holdT < 0.25 || distB(h) < 6 || (lateGame(t).eff < (S.bookAsk ? 9 : 11) && !(S.clock < 8.4 && S.shotClock > 6)) || lastShot(t) && !isUser(h) || S.trans && S.trans.team === t && S.trans.t > 1.5 || S.screen[t] || S.mode === 'practice' || S.mode === 'tutorial') continue;
       if (isUser(h) && !globalThis.UBOOK) continue;   // 玩家拿球時不跑寫好的戰術：他不知道現在在跑哪一套，看到的只是四個人自顧自地跑來跑去。改成看他在做什麼來配合（10i_mates.js）
       if (isUser(h) && h.holdT < 0.9) continue; const who = castRoles(t, h), id = who && pickPlay(t, h); if (!id) { BK[t] = 1; continue; }
-      const P = BOOK[id], T = tuned(id), v1 = P.start[1][1], m = v1 ? (Math.abs(h.pos.z) > 1 ? Math.sign(h.pos.z) * Math.sign(v1) : Math.random() < 0.5 ? 1 : -1) : Math.random() < 0.5 ? 1 : -1, slot = new Map(); for (const s in who) slot.set(who[s], s);
+      const P = BOOK[id], T = tuned(id), v1 = P.start[1][1], m = v1 ? (Math.abs(h.pos.z) > 1 ? Math.sign(h.pos.z) * Math.sign(v1) : Math.random() < 0.5 ? 1 : -1) : Math.random() < 0.5 ? 1 : -1, slot = new Map();
+      if(id==='floppy'){
+        // Both bigs start at matching low blocks. Take the nearest side
+        // rather than making them trade places through the paint.
+        if(m*(who.F.pos.z-who.B.pos.z)>1.35)[who.B,who.F]=[who.F,who.B];
+      }
+      for(const s in who)slot.set(who[s],s);
       if (S.off) S.off[t] = null; for (const p of teams[t]) { p.cutting = p.vcutT = p.relocT = 0; p.space = null; }
       S.book[t] = { id, P, t, m, who, slot, at: { ...P.start }, thr: T.thr, k: T.k, T: 0, user: isUser(h) }; enterStep(S.book[t], 0); S.bookAsk = null; if (S.co) S.co.used[t] = id; continue;
     }
@@ -69,9 +85,34 @@ function updateBook(dt) {
     if (s !== st.ball) { const nx = K.P.steps.findIndex((q, i) => i > K.i && q.ball === s); if (nx === K.i + 1 || st.pass === s && nx > 0) { enterStep(K, nx); continue; } endBook(t, 2.2); continue; }   // 球跑到戰術以外的人手上：照平常打
     if (h.post && !st.post || ['shoot', 'layup', 'dunk'].includes(h.action)) { endBook(t, 1.5); continue; }
     // 無球掩護：掩護的人站定了，跑的人才出發
-    if (K.pk) { const k = K.pk, a = place(K, k.at), by = K.who[k.by], fo = K.who[k.for]; k.t += dt; if (k.stage === 'set' && (nearTo(by, a, 0.55) || k.t > 1.3)) { k.stage = 'run'; k.t = 0; } else if (k.stage === 'run' && (nearTo(fo, place(K, k.to), 0.9) || k.t > 1.9)) { K.at[k.for] = k.to; K.pk = null; } }
+    if(K.pk){
+      const k=K.pk,p=K.who[k.by],r=K.who[k.for],to=place(K,k.to);
+      k.t+=dt;
+      const next=K.stack;
+      if(next?.stage==='set'){
+        const q=K.who[next.by];
+        const pad=prepareAway(next,q,r,place(K,next.at),place(K,next.to),dt,to);
+        if(pad===false){endBook(t,1.6);continue;}
+        if(pad){
+          pad.stage='hold';
+          next.stage='run';
+        }
+      }
+      if(k.stage==='set'){
+        const pad=prepareAway(k,p,r,place(K,k.at),to,dt);
+        if(pad && nearTo(r,pad.spot,3.75) &&
+           (!next || next.stage==='run' || nearTo(K.who[next.by],next.pad.spot,.84))){
+          pad.stage='hold';k.stage='run';k.t=0;
+        }else if(pad===false || k.t>3.25){endBook(t,1.6);continue;}
+      }else if(nearTo(r,to,next?.stage==='run' ? 1.72:.9) ||
+               k.t>2.2 || p.keyT>2.08 || h.passTo===r || h.passTo===p){
+        K.at[k.for]=k.to;K.pk=null;
+      }
+    }
     // 這一步做完了沒
     const T = (st.t || 1.5) * K.k * (K.user ? 1.5 : 1), sc = S.screen[t]; let done = K.sT > T;
+    if(st.pick && K.pk)done=false;
+    if(st.pnr && sc?.book && (sc.stage==='set' || sc.stage==='hold'))done=false;
     if (!done && K.sT > (st.min || 0.35)) {
       if (st.pnr) done = !sc || sc.stage === 'roll' || sc.stage === 'pop'; else if (st.pass || st.iso || st.post || st.drive) done = false; else if (st.pick) done = !K.pk; else if (!st.read || K.i === 0) done = Object.keys(K.at).every(q => q === st.ball || nearTo(K.who[q], place(K, K.at[q]), 1.1));
     }
@@ -81,10 +122,9 @@ function updateBook(dt) {
 // 沒球的人現在該站哪（offenseSpot 先問這裡）
 function bookSpot(p) {
   const K = bookOf(p); if (!K || p === ball.holder) return null; const s = K.slot.get(p), sc = S.screen[p.team]; if (sc && sc.screener === p) return null;
-  if (K.pk && K.pk.for === s) { const k = K.pk; if (k.stage === 'set') { const w = place(K, K.at[s]); return { ...w, run: false }; } const a = place(K, k.at), b = place(K, k.to), past = (p.pos.x - a.x) * (b.x - a.x) + (p.pos.z - a.z) * (b.z - a.z) > -0.1; if (past) return { ...b, run: true }; const dx = b.x - a.x, dz = b.z - a.z, l = hyp(dx, dz) || 1, sd = Math.sign((p.pos.x - a.x) * -dz + (p.pos.z - a.z) * dx) || 1; return { x: a.x - dz / l * 0.62 * sd, z: a.z + dx / l * 0.62 * sd, run: true }; }   // 貼著掩護的人的肩膀過去
+  if(K.pk?.for===s)return awaySpot(p,K.pk,place(K,K.pk.to),place(K,K.at[s]));
   const a = K.at[s]; if (!a) return null; const w = place(K, a); return { ...w, run: a[2] === 'run' || hyp(w.x - p.pos.x, w.z - p.pos.z) > 3.2 };
 }
-const bookScreening = p => { const K = bookOf(p); return !!(K && K.pk && K.pk.by === K.slot.get(p) && K.pk.stage === 'run'); };
 // ================= 每個選擇值幾分（期望得分） =================
 // 切進去值幾分：我到籃下要多久，跟每個防守者趕到籃框前一步要多久比。比我早到的人越多越不划算；正前方有人站著也扣
 function driveWorth(p, d) {
@@ -145,7 +185,7 @@ function freeRead(p, d, cd, three) {
 // 電腦持球時照戰術做決定。回傳 null＝這一刻照平常的判斷
 function bookHandler(p, d, cd, three) {
   const K = bookOf(p); if (!K || isUser(p)) return null; const st = K.st; if (st.ball !== K.slot.get(p)) return null; const bx = basketX(p.team), sc = S.screen[p.team], setT = K.sT;
-  const wait_ = K.i === 0 || st.pnr && sc && sc.stage === 'set', used = st.pnr && sc && (sc.used || sc.stage !== 'set');   // wait_：還在就位、或等隊友來擋
+  const wait_ = K.i === 0 || st.pnr && sc && sc.stage === 'set', used = st.pnr && sc && (sc.used || sc.slip);   // wait_：還在就位、或等隊友來擋
   const mates = (st.read && setT > 0.2 ? st.read.map(x => K.who[x]) : []); if (used && sc.screener && (sc.stage === 'roll' || sc.stage === 'pop')) mates.push(sc.screener);
   if (setT > 0.2 && !wait_) for (const q of teams[p.team]) if (q !== p && !mates.includes(q)) mates.push(q);   // 戰術指定以外的人突然空了也看得到
   const bar = K.thr + moreMove(p, d) + (wait_ ? 0.22 : 0) - (st.last ? 0.08 : 0) - smooth(12, 5, lateGame(p.team).eff) * 0.22 + lateGame(p.team).burn, B = bestChoice(p, d, cd, three, mates);
@@ -184,16 +224,83 @@ function pickCover(sc) {
   let r = Math.random() * (W_.drop + W_.hedge + W_.switch); for (const k in W_) if ((r -= W_[k]) <= 0) return k; return 'hedge';
 }
 function screenCover(p) {
-  if (!fresh(p.team)) return null;
-  const h = ball.holder, o = 1 - p.team; if (!h || h.team !== o || S.phase !== 'live' || S.defense[p.team] === 'zone') return null; const sc = S.screen[o]; let C = S.cover && S.cover[p.team];
-  if (sc && sc.handler === h && sc.stage === 'hold' && (!C || C.sc !== sc)) { (S.cover || (S.cover = [null, null]))[p.team] = C = { sc, k: pickCover(sc), g: guardOf(h), b: guardOf(sc.screener), t0: S.gameT, used: 0, big: sc.screener }; }
-  if (!C || C.sc.handler !== h || S.gameT - C.t0 > 3.2) return null; if (p !== C.g && p !== C.b) return null;
-  const bx = basketX(o), d = distB(h) || 1, ux = (bx - h.pos.x) / d, uz = -h.pos.z / d, hs = hyp(h.vel.x, h.vel.z), gd = hyp(C.g.pos.x - h.pos.x, C.g.pos.z - h.pos.z);
-  if (!C.used && C.sc.used) C.used = S.gameT;
-  if (C.k === 'switch') { if (C.used && !C.done && C.g && C.b) { C.done = 1; swapDuty(p.team, C.g, C.b); } if (C.done) return null; if (p === C.b) { const l = 1.5; return { x: h.pos.x + ux * l + C.sc.ox * 1.3, z: h.pos.z + uz * l + C.sc.oz * 1.3, face: h, run: true }; } return null; }
-  if (p === C.g) { if (!C.used) return null; const lead = clamp(hs * 0.22, 0, 1); return { x: h.pos.x + h.vel.x / (hs || 1) * lead + ux * 0.75, z: h.pos.z + h.vel.z / (hs || 1) * lead + uz * 0.75, face: h, run: gd > 1.5 }; }   // 從掩護上面追，往他要去的地方抄過去
-  if (C.k === 'drop') { if (!C.used && C.sc.stage === 'set') return null; const r = clamp(d * 0.52, 1.6, 4.4), rx = bx - ux * r, rz = -uz * r, m = C.big, md = distB(m); if (md < d - 0.6 && md < 3.2) return { x: lerp(rx, m.pos.x, 0.45), z: lerp(rz, m.pos.z, 0.45), face: h, run: true }; return { x: rx, z: rz, face: h, run: hyp(rx - p.pos.x, rz - p.pos.z) > 1.6 }; }
-  // 延誤：守持球人的人追回來（1.3 公尺內、而且在前面）或拖太久就回去
-  const back = gd < 1.25 && (C.g.pos.x - h.pos.x) * ux + (C.g.pos.z - h.pos.z) * uz > 0.1; if (C.used && (back || S.gameT - C.used > 1.15)) { C.k2 = 1; } if (C.k2) return null;
-  return { x: h.pos.x + ux * 0.75 + (C.sc.ox || 0) * 1.25, z: h.pos.z + uz * 0.75 + (C.sc.oz || 0) * 1.25, face: h, run: true };
+  const h=ball.holder, t=p.team;
+  if(!fresh(t) || !h || h.team===t || S.phase!=='live' || S.defense[t]==='zone')return null;
+  const sc=S.screen[h.team];
+  if(!sc || sc.handler!==h)return null;
+  if(sc.stage==='set'){
+    // During the big's last step, keep the on-ball defender square
+    // to a stationary dribbler. A lateral idle shuffle into the arriving
+    // player would force both of them to restart their footwork.
+    if(!sc.marked || speedOf(h)>.72 || h.mv || p.action || h.sh || h.passTo)return null;
+    const u=sc.screener;
+    if(p!==guardOf(h)){
+      // The second defender sinks a step on the basket side while
+      // calling the screen. Trailing directly into the big's hip would
+      // force the two pairs of knees through one another as he stops.
+      if(p!==guardOf(u) || hyp(u.pos.x-sc.spot.x,u.pos.z-sc.spot.z)>1.53)return null;
+      const trail=clamp((p.pos.x-sc.spot.x)*sc.ux+(p.pos.z-sc.spot.z)*sc.uz,1.26,1.67);
+      return {x:sc.spot.x+trail*sc.ux+.34*sc.ox,
+        z:sc.spot.z+trail*sc.uz+.34*sc.oz,face:h};
+    }
+    const edge=(sc.spot.x-h.pos.x)*sc.ox+(sc.spot.z-h.pos.z)*sc.oz;
+    const drift=clamp(edge-1.03,-.22,0);
+    const gap=hyp(p.pos.x-h.pos.x,p.pos.z-h.pos.z);
+    const depth=clamp(gap,.89,1.22);
+    return {x:h.pos.x+depth*sc.ux+drift*sc.ox,
+      z:h.pos.z+depth*sc.uz+drift*sc.oz,face:h};
+  }
+  const covers=S.cover || (S.cover=[null,null]);
+  let C=covers[t];
+  if(C?.sc!==sc){
+    if(sc.stage!=='hold')return null;
+    const g=guardOf(h), b=guardOf(sc.screener);
+    if(!b || !g || b===g)return null;
+    const k=pickCover(sc);
+    C=covers[t]={sc,g,b,k,t0:S.gameT,used:0,big:sc.screener,
+      under:k==='drop' && h.three<1.02 && S.shotClock>6};
+  }
+  if(p!==C.g && p!==C.b || C.done)return null;
+  if(!C.used && (sc.used || sc.slip))C.used=S.gameT;
+  if(C.used && S.gameT-C.used>1.72)return null;
+  const {ox,oz,ux,uz,spot:a}=sc;
+  const side=(h.pos.x-a.x)*ox+(h.pos.z-a.z)*oz;
+  const go=sc.used || side>sc.start+.13 && h.vel.x*ox+h.vel.z*oz>.65;
+  const target=(deep,edge)=>({x:a.x+deep*ux+edge*ox,z:a.z+deep*uz+edge*oz,face:h,run:true});
+  if(C.k==='switch'){
+    // 先站在掩護後側接人。只有真的繞出去才交接對位。
+    if(sc.used){
+      if(guardOf(h)===C.g && guardOf(C.big)===C.b)swapDuty(t,C.g,C.b);
+      C.done=1;
+      return null;
+    }
+    if(p===C.b)return target(go ? .62 : 1.16, go ? .95 : .38);
+    return null;
+  }
+  const dx=C.g.pos.x-h.pos.x,dz=C.g.pos.z-h.pos.z,gd=hyp(dx,dz);
+  const bx=basketX(h.team), d=distB(h)||1, rx=(bx-h.pos.x)/d, rz=-h.pos.z/d;
+  if(p===C.g){
+    if(!go && !sc.slip)return null;
+    // 繞下留出投籃空隙，繞上先過掩護的肩，再追到持球人身後。
+    if(!sc.slip && (!sc.used || sc.stage==='hold' || sc.t<.19)){
+      const f=(p.pos.x-a.x)*ux+(p.pos.z-a.z)*uz;
+      const across=(p.pos.x-a.x)*ox+(p.pos.z-a.z)*oz;
+      const line=C.under?1:-1;
+      if(across<.42 && f*line>-.72)return target(line*.88, f*line>.42 ? .92:-.27);
+    }
+    const lead=clamp(.18*(gd-.72),.035,.22);
+    return {x:h.pos.x+h.vel.x*lead+rx*.68,z:h.pos.z+h.vel.z*lead+rz*.68,face:h,run:gd>1.35};
+  }
+  if(C.k==='drop'){
+    // 長人一面看球一面退守，保持在持球人與順下長人之間。
+    const r=clamp(d*.61,1.68,5.4);
+    const m=C.big, low=distB(m)<d-.3;
+    const x=bx-rx*r,z=-rz*r;
+    const shade=low ? .39 : .2;
+    return {x:low?lerp(x,m.pos.x,shade):x,z:lerp(z,m.pos.z,shade),face:h,run:hyp(x-p.pos.x,z-p.pos.z)>2};
+  }
+  if(!C.used)return go ? target(-.42,.99) : target(.61,.77);
+  // 延誤到小個子回位，立即找回自己的掩護人。
+  if(gd<1.27 && dx*rx+dz*rz>.1 || S.gameT-C.used>1.05){C.done=true;return null;}
+  return {x:h.pos.x+rx*.87+ox*.67,z:h.pos.z+rz*.87+oz*.67,face:h,run:true};
 }

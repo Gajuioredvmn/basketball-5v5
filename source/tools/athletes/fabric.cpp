@@ -4,7 +4,7 @@
 
 // World-space PBD and lining projection, one instance per uniform.
 // The buffers mirror the JS solver: double arithmetic, round to float at
-// each write, never fuse a multiply-add or reorder a constraint.
+// each write, never fuse a multiply-add or reorder constraints at a vertex.
 using byte=unsigned char;
 using u16=unsigned short;
 constexpr int N=6000, A=12000, C=1450, E=6000;
@@ -19,11 +19,19 @@ static byte sw[4*N],regions[N],fresh[N];
 static Skin cloth[N],skin[A];
 static Sphere base[A];
 static u16 mix[4*N],ids[C],few[N],pins[N];
-static float fac[4*N],edges[4*E];
+static float fac[4*N];
+// The loader supplies four floats. bind() converts the two position
+// offsets in place, once per uniform. Rest length and weight stay put.
+struct Edge {
+  union { float first; int a; };
+  union { float second; int b; };
+  float rest,weight;
+};
+static_assert(sizeof(Edge)==4*sizeof(float));
+static Edge edges[E];
 static double mobility[C],reference[E],radius[C];
 static float hips[2*N],dryDrape[3*N],grip[4*C];
 static double dryMobility[C],lastMoisture[4];
-static u16 endpoints[2*E];
 static float x[3*C],prev[3*C],target[3*C],delta[3*C];
 static float centres[3*N],offset[3*N],liningPrev[3*N];
 static short packed[3*N];
@@ -170,12 +178,44 @@ static inline bool project(float *v,int i){
 // detail. Compute them once when the JS loader has copied the mesh.
 struct Cut { double belly,strap,nape,push; };
 static Cut cuts[N];
+static void orderLinks(){
+  // Reuse the empty anchor grid buffers while binding the garment.
+  // Each link must follow every previous link incident to either end.
+  // Within a level all writes are disjoint. Preserve the exact order of
+  // operations at each vertex while spacing out dependent loads.
+  static_assert(E+C<=A);
+  u16 *depth=keys,*next=keys+E,*counts=occupied;
+  for(int i=0;i<nodes;i++)next[i]=0;
+  for(int i=0;i<links;i++)counts[i]=0;
+  for(int i=0;i<links;i++){
+    int a=int(edges[i].first)/3,b=int(edges[i].second)/3;
+    int t=next[a]>next[b]?next[a]:next[b];
+    next[a]=next[b]=t+1;
+    depth[i]=t;
+    counts[t]++;
+  }
+  for(int i=0,at=0;i<links;i++){
+    int size=counts[i];
+    counts[i]=at;
+    at+=size;
+  }
+  // Stable counting sort, followed by an in-place permutation.
+  for(int i=0;i<links;i++)depth[i]=counts[depth[i]]++;
+  for(int i=0;i<links;i++)while(depth[i]!=i){
+    int j=depth[i];
+    Edge link=edges[i];
+    edges[i]=edges[j];
+    edges[j]=link;
+    depth[i]=depth[j];depth[j]=j;
+  }
+}
 extern "C" void bind(){
+  orderLinks();
   // Endpoints are integer position offsets shipped alongside float weights.
   // Convert once instead of twice for each link on every solver sweep.
   for(int n=0;n<links;n++){
-    endpoints[2*n]=edges[4*n];
-    endpoints[2*n+1]=edges[4*n+1];
+    edges[n].a=int(edges[n].first);
+    edges[n].b=int(edges[n].second);
   }
   for(int n=0;n<vertices;n++){
     if(regions[n])continue;
@@ -239,16 +279,16 @@ static void solve(double h,double drag,double gravity,bool reset,bool hasBall,do
     }
   }
   for(int n=0;n<links;n++){
-    int a=endpoints[2*n],b=endpoints[2*n+1];
-    double rest=edges[4*n+2],at=sqrt(sq(diff(target[a],target[b]))+
+    int a=edges[n].a,b=edges[n].b;
+    double rest=edges[n].rest,at=sqrt(sq(diff(target[a],target[b]))+
       sq(diff(target[a+1],target[b+1]))+sq(diff(target[a+2],target[b+2])));
     reference[n]=rest+.74*(at-rest);
   }
   for(int iter=0;iter<3;iter++){
     for(int n=0;n<links;n++){
-      int a=endpoints[2*n],b=endpoints[2*n+1];
+      int a=edges[n].a,b=edges[n].b;
       double dx=diff(x[a],x[b]),dy=diff(x[a+1],x[b+1]),dz=diff(x[a+2],x[b+2]);
-      double l=sqrt(dx*dx+dy*dy+dz*dz+1e-12),v=(1-reference[n]/l)*edges[n*4+3];
+      double l=sqrt(dx*dx+dy*dy+dz*dz+1e-12),v=(1-reference[n]/l)*edges[n].weight;
       x[a]-=dx*v;x[a+1]-=dy*v;x[a+2]-=dz*v;
       x[b]+=dx*v;x[b+1]+=dy*v;x[b+2]+=dz*v;
     }
@@ -444,7 +484,9 @@ extern "C" void step(int size,int npose,int close,int reset,int catchUp,int hasB
           int hip=r==1?42:54;
           const double ax=bones[hip],ay=bones[hip+1],az=bones[hip+2];
           const double ex=bones[hip+3]-ax,ey=bones[hip+4]-ay,ez=bones[hip+5]-az;
-          int t=sat(((v[i]-ax)*ex+(v[i+1]-ay)*ey+(v[i+2]-az)*ez)/(ex*ex+ey*ey+ez*ez+1e-9));
+          // Continuous position along the thigh. Truncating to an int
+          // pulled the whole inner panel toward the hip up to the knee.
+          const double t=sat(((v[i]-ax)*ex+(v[i+1]-ay)*ey+(v[i+2]-az)*ez)/(ex*ex+ey*ey+ez*ez+1e-9));
           const double ux=v[i]-ax-ex*t,uy=v[i+1]-ay-ey*t,uz=v[i+2]-az-ez*t;
           const double l=sqrt(ux*ux+uy*uy+uz*uz);
           const double spare=max(0,l-k*(.126-.045*t));
@@ -466,5 +508,7 @@ extern "C" void step(int size,int npose,int close,int reset,int catchUp,int hasB
       liningPrev[i+j]=offset[i+j]=jump?goal:last+max(-lim,min(lim,goal-last));
       packed[i+j]=short(__builtin_floor(double(offset[i+j])*32767+.5));
     }
+    // Keep the undamped skinned point for the court binding pass.
+    if(r){v[i]=x;v[i+1]=h;v[i+2]=z;}
   }
 }

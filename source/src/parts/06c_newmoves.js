@@ -60,7 +60,7 @@ function euroPick(p, rim, ux, uz) {
 }
 // 補籃：進攻方跳起來碰到沒進的球，不拿下來，直接用手掌點回籃框（玩家：跳起來之後再按一下籃球）
 function tipIn(p) {
-  const bx = basketX(p.team), d = hyp(ball.pos.x - bx, ball.pos.z); if (p.team !== ball.lastTeam || d > 1.25 || ball.pos.y < 2.55 || p.jy < 0.12 || S.phase !== 'live') return false;
+  const bx = basketX(p.team), d = hyp(ball.pos.x - bx, ball.pos.z); if (p.team !== reboundTeam() || d > 1.25 || ball.pos.y < 2.55 || p.jy < 0.12 || S.phase !== 'live') return false;
   if (isUser(p) ? !(p.tipQ > 0) : Math.random() > 0.2 + 0.16 * p.reb * (S.shotClock < 3 ? 2 : 1)) return false;
   const cd = nearestOpp(p)[1], pr = clamp(0.44 + (p.reb - 1) * 0.16 + (p.jmp - 1) * 0.3 - (cd < 0.8 ? 0.12 : 0) - (d > 0.8 ? 0.1 : 0) + (isUser(p) ? 0.08 : 0), 0.2, 0.72), make = Math.random() < pr, tgt = V3(bx, RIM_H, 0), o = V3(ball.pos.x - bx, 0, ball.pos.z); if (o.length() < 0.05) o.set(-Math.sign(bx), 0, 0); o.normalize();
   if (make) { tgt.x += rand(-0.03, 0.03); tgt.z += rand(-0.03, 0.03); } else tgt.addScaledVector(o, Math.random() < 0.5 ? rand(0.25, 0.32) : -rand(0.33, 0.38));
@@ -69,7 +69,15 @@ function tipIn(p) {
   if (S.shotClock < 14) S.shotClock = 14; p.noGrabT = 0.45; p.tipQ = 0; p.tipT = 0.16; sfx.catch(0.8); PB.shot = null; tutEv('tipin'); return true;
 }
 // 兩個隊友靠在一起：直接把球交到他手上，不用丟
-const handOff = (p, to) => hyp(to.pos.x - p.pos.x, to.pos.z - p.pos.z) < 1.55 && !p.post && Math.abs(wrap(dirTo(p, to.pos.x, to.pos.z) - p.facing)) < 1.9;
+function handOff(p,to){
+  const x=to.pos.x-p.pos.x,z=to.pos.z-p.pos.z,d=hyp(x,z);
+  if(p.post || d>=1.55 || Math.abs(wrap(dirTo(p,to.pos.x,to.pos.z)-p.facing))>=1.9)return false;
+  // A cutter already sprinting away won't be at the inside hip
+  // when the ball arrives. Step into a short lead pass instead.
+  if((S.trans?.team===p.team || !S.fc) && p.vel.x*S.attack[p.team]>2.6 &&
+     to.vel.x*S.attack[p.team]>1.35)return false;
+  return x*to.vel.x+z*to.vel.z<1.6*d;
+}
 // 電腦在外圍接到球、有人貼著：四成機會不急著下球，先三威脅站好
 function triCatch(p) {
   p.jabs = 0; p.triT = 0;

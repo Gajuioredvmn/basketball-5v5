@@ -37,7 +37,7 @@ PLAY=reset.replace("kind=>{", "([side,hz,dist,coverage,seed,offset])=>{").replac
   const start=()=>[+(p.pos.x*s).toFixed(2),+p.pos.z.toFixed(2),+(d.pos.x*s).toFixed(2),+d.pos.z.toFixed(2)];
   let zone,shown,marked,saved,win,shot,rec,guard,released,form,fill,entry,raw;
   let near=999,deep=false,hit=false,touch=0,perfect=false;
-  const v=[],span=()=>Math.min(...[0,1].map(j=>d.A.handContact(j,v,null,b.pos)));
+  const v=[],span=()=>Math.min(...[0,1].map(j=>d.A.handContact(j,v,null,b.pos,d.action==='block' && j===d.reachBall)));
   for(let i=0;i<Math.round(hz*4.4);i++){
     const met=p.sh;
     if(met && (!p.released || b.shot?.late?.q===met) && I.b1 && met.t>=met.T+met.win*(offset || -.5)-dt*.49){

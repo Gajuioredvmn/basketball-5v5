@@ -6,6 +6,8 @@ Set LOW_ROSTER=1 to repeat the bounce drill with all 20 players per rate.
 Set UPPER_CATCH=1 in a fresh process for chest passes and moving cuts.
 Set UPPER_ROSTER=1 to rotate all 20 receivers on both sides at each rate.
 Use CATCH_HZ=240 to check a fresh 240 Hz session.
+CATCH_SPLIT=1 checks the first visible frame after advanceSim substeps.
+CATCH_VIEW=915,412 selects a different landscape viewport.
 """
 import asyncio
 import json
@@ -171,7 +173,8 @@ def wing(side):
 
 async def main():
     os.environ['INIT']=SEED
-    async with G(port=8879,q='manual&fast&pr=.35&botinput&norender&seed=7',size=(844,390)) as g:
+    view=tuple(map(int,os.environ.get('CATCH_VIEW','844,390').split(',')))
+    async with G(port=8879,q='manual&fast&pr=.35&botinput&norender&seed=7',size=view) as g:
         assert (await g.ev(START))[0]=='live'
         await g.pg.wait_for_function('()=>__g.roster.flat().every(p=>!!p.A)', timeout=110000)
         roster=os.environ.get('UPPER_ROSTER')=='1'
@@ -183,6 +186,8 @@ async def main():
         if os.getenv('CATCH_HZ'):
             rates=tuple(map(int,os.environ['CATCH_HZ'].split(',')))
         for hz in rates:
+            if os.environ.get('CATCH_SPLIT')=='1':
+                await g.ev('n=>{window.SUB=n}',ceil(1/hz/.0225))
             rows=[]
             # Keep the original order in the short and low-pass drills.
             slots=[4,0] if upper else [4,0,1,2]

@@ -172,9 +172,12 @@ function dunkFix(p, rim) {
     // Preserve the strike point, elbow reserve and actual bone lengths.
     if(dk?.load && u>.39 && u<.925 &&
        (dk.form==='reach' || dk.form==='power' || dk.form==='windmill' ||
-        dk.form==='spin' || dk.form==='clutch')){
+        dk.form==='spin' || dk.form==='clutch' ||
+        dk.form==='sideTom' || dk.form==='tom')){
       // Keep a two-hand gather inside the reach of *both* shoulders.
       // The outside elbow of a turning dunk gets there a little later.
+      // A tomahawk also turns the shoulder away from the rim. On a
+      // long last step the wrist may already be at full extension.
       const a=p.A,P=a.body.P;
       const reach=a.aA+a.aB+(two?.289:dk.form==='clutch'?.284:.304)*a.k;
       let give=0;
@@ -230,7 +233,7 @@ function passTarget(p,dir){
   }
   return best;
 }
-import {PassStroke,passHand,catchPoint,bouncePlant,inboundArc,runPocket} from './pass-motion.js';
+import {PassStroke,passHand,catchPoint,bouncePlant,inboundArc,runPocket,postTarget} from './pass-motion.js';
 import {readLane,passStyle,bounceFlight} from './passing.js';
 
 // A deliberate lob call can start a cut. The AI still evaluates screens,
@@ -339,6 +342,7 @@ function doPass(p,to,speed=12.5,called=false){
   if(p.A.bl.fly){const q=isUser(p)&&!globalThis.OLDKEYS;if(q)p.A.bl.rush=2.1;p.queue={fn:()=>doPass(p,to,speed,called),t:q?.14:.4};return}   // 玩家按了傳球：球加快彈回來，不空等
   if(isUser(p) && S.phase==='live'){scNote(p,'act','p',.95);scNote(p,'to',to.num,.94)}
   to.gotFrom=p;
+  to.runSide=0;
   if(S.phase==='live')S.passN=(S.passN||0)+1;
   const lane=readLane(p,to,opp(p)),side=Math.sign(lane.turn)||1;
   const live=S.phase==='live',inbound=S.phase==='inbound';
@@ -346,9 +350,24 @@ function doPass(p,to,speed=12.5,called=false){
   const recentBehind=S.gameT<S.behindUntil[p.team];
   let kind=want?'oop':passStyle(lane,p.post,handOff(p,to),live?p:null,recentBehind);
   if(live && !want && !p.post && !globalThis.OLDCUT)kind=saferPass(p,to,kind,lane);
+  // 要傳之前最後看一眼：從起手到球離手要 0.4 秒左右，照那時候守的人會站的位置再算一次。會被抄走就不傳，先把球拿穩、下一眼再找人
+  if(live && !want && !called && !isUser(p) && !globalThis.NVETO && !['passH','behind'].includes(kind) &&
+     p.action!=='dive' && S.shotClock>3.2 && S.clock>3 && (S.fc || S.bcT<5.5) && !(p.keyT>2) && (S.gameT-(p.vetoT||-9)>2.6 || S.gameT-(p.vetoT||-9)<.02 || (p.vetoN||0)<3)){
+    const o=[.28,.44].map(l=>passOdds(p,to,kind,l)?.p||0),risk=Math.max(o[0],.85*o[1]);
+    if(risk>.17 && Math.random()<.93*Math.min(1.05,p.pass)){
+      p.vetoN=S.gameT-(p.vetoT||-9)>2.6?1:(p.vetoN||0)+1;p.vetoT=S.gameT;p.decT=Math.max(p.decT||0,.14);
+      if(S.passN)S.passN--;
+      return;
+    }
+  }
   if(globalThis.CAL && live)calPass(p,to);
+  const PLOG=globalThis.PLOG;if(PLOG && live && !want){const o=passOdds(p,to,kind);PLOG.push({t:S.gameT,p:+(o?.p||0).toFixed(2),b:+!!o?.body,kind,d:+lane.d.toFixed(1),u:+isUser(p),team:p.team,hold:+p.holdT.toFixed(1),role:p.role,sc:S.shotClock|0,sp:+speedOf(p).toFixed(1),cd:+nearestOpp(p)[1].toFixed(1)})}
   p.preShot=null;
   p.passTo=to;p.passSpd=speed;p.passKind=kind;p.wantLob=false;
+  // Don't turn the receiver back into a short feed as the passer
+  // draws level. Keep the next stride through the gather.
+  p.runThrough=live && (S.trans?.team===p.team || !S.fc) &&
+    lane.d<2.06 && kind!=='oop' && kind!=='passH' && breakLane(to,p,true);
   p.laneCut=live && !want && !globalThis.OLDCUT ? spotPass(p,to,kind) : null;   // 傳球的起手動作：站在路線旁的人看得出來，先往球路移
   // Once the passer commits, ease out of the call for the ball. A
   // cutter signalling for a lob must still receive a chest pass low.
@@ -506,6 +525,7 @@ function throwPass(p) {
   // 趴在地上傳：球從手上（地板高度）出去，不會突然跳到胸口的高度
   const b=p.A.bl,from=V3(b.x,b.y,b.z);
   const bounce=kind==='passB'||kind==='pocket',tgt=V3();
+  to.runSide=0;
   let T=catchPoint(tgt,p,to,kind,from);
   const catchY=tgt.y;
   if(S.phase==='inbound' && kind==='passO')T=inboundArc(from,tgt,T,opp(p));
@@ -518,7 +538,15 @@ function throwPass(p) {
   }
   releaseBall(p,'pass');ball.pos.copy(from);ball.vel.copy(v);
   ball.pass={from:p,to,t:0,T,tried:new Set(),kind,bounce,quickShot,tgt:tgt.clone(),prep:p.actT};
+  // Lock the near shoulder once, at release. The passer may have
+  // gathered on the other side, or the cutter just rounded a screen.
+  if((kind==='passO' || kind==='passC') && postTarget(to,from,kind==='passC'))ball.pass.openPost=true;
+  if(to.runSide && !bounce && kind!=='outlet' && kind!=='high'){
+    ball.pass.o={x:from.x,z:from.z};
+    ball.pass.stride=to.runSide;
+  }
   if(!globalThis.OLDCUT)planCut(ball.pass);
+  if(globalThis.PLOG?.length){const L=globalThis.PLOG,e=L[L.length-1],c=ball.pass.cut;e.rel=+(S.gameT-e.t).toFixed(2);e.cp=c?+c.p.toFixed(2):0;e.ok=c?.ok?1:0;e.ps=ball.pass}
   // Plant behind the pocket. Chasing the ball's endpoint with the feet
   // puts the receiver's chest between the hands and the incoming ball.
   const groundSpeed=hyp(v.x,v.z)||1;

@@ -1,4 +1,29 @@
-import {len2,len3,smooth} from './skel.js';
+import {len2,len3,smooth,qrot,qaxis} from './skel.js';
+import {BALL_R} from './const.js';
+
+// A clear patch beyond the toe can still send the descending ball
+// through the lead knee. Aim along its forward tangent at release.
+// The free ball keeps its velocity until the next physical contact.
+export function frontBounce(plan,actor,down,yaw,gravity){
+  const {body,bl}=actor, P=body.P, k=body.c.H/2.14;
+  const j=bl.from?57:45;
+  const x=P[j]-bl.x,z=P[j+2]-bl.z,d2=x*x+z*z;
+  const ax=plan.x-bl.x,az=plan.z-bl.z,proj=ax*x+az*z,l2=ax*ax+az*az;
+  if(proj<=0 || proj>=l2 || d2<=1e-5)return;
+  const radius=BALL_R+(actor.S?.contact?.[j/3] || .099*k)+.024*k;
+  if(d2-proj*proj/l2>=radius*radius)return;
+  const f=proj/l2,y=Math.max(BALL_R+.005,bl.y);
+  const dy=y+(BALL_R-y)*f+.5*gravity*down*down*f*(1-f)-P[j+1];
+  if(dy>=radius || dy<=-.37*k)return;
+  // The tangency point becomes ill-defined if the ball is already
+  // brushing the knee. Leave that overlap to the regular body solver.
+  const r=Math.min(radius,.984*Math.sqrt(d2));
+  const along=Math.sqrt(d2-r*r),side=z*Math.sin(yaw)-x*Math.cos(yaw)>0?1:-1;
+  const tx=(x*along+side*z*r)/d2,tz=(z*along-side*x*r)/d2;
+  const reach=Math.min(8*down,Math.max(.74*k,ax*tx+az*tz));
+  plan.x=bl.x+tx*reach;plan.z=bl.z+tz*reach;
+}
+
 // Contact zones in the fitted 2.14 m rest rig, before scaling by the player.
 // Follow both shorts legs independently. The waist, chest and shoulder seams
 // are much narrower front-to-back than a single shoulder-width cylinder.
@@ -19,8 +44,10 @@ const limbs=[
   [7,8,.09],[11,12,.09],[8,9,.066],[12,13,.066],
   [9,29,.069],[13,39,.069],[28,29,.064],[38,39,.064],[30,31,.060],[40,41,.060],[9,25,.034],[13,35,.034],
   [9,27,.063],[13,37,.063],[9,33,.047],[13,43,.047],
+  [25,25,.021],[35,35,.021],
   [15,16,.078],[19,20,.078]
 ];
+const thumb=new Float64Array(3);
 const clamp01=x=>Math.min(1,Math.max(0,x));
 
 // Compute a minimum separating direction in the court plane. Project onto
@@ -29,9 +56,31 @@ const clamp01=x=>Math.min(1,Math.max(0,x));
 // cannot contribute five independent impulses to a single contact.
 function check(a,b,parts,out,sign,kit){
   const A=a.body.P,B=b.body.P;
+  const left=parts===frontKit || parts===head ? null : a.S?.contact;
+  const right=kit===frontKit || kit===head ? null : b.S?.contact;
+  // A single broad rejection per moving limb, including thumb and pad
+  // thickness. Keep the individual panel solve for all close pairs.
+  let xmin=Infinity,xmax=-Infinity,zmin=Infinity,zmax=-Infinity;
+  for(let j=0;j<kit.length;j++){
+    const t=kit[j],o=t[0]*3,q=t[1]*3;
+    let r=right?.[t[0]] || b.k*t[2];
+    if(t[0]===2 && out.greeting)r=Math.max(r,b.k*frontKit[2][2]);
+    xmin=Math.min(xmin,Math.min(B[o],B[q])-r);
+    xmax=Math.max(xmax,Math.max(B[o],B[q])+r);
+    zmin=Math.min(zmin,Math.min(B[o+2],B[q+2])-r);
+    zmax=Math.max(zmax,Math.max(B[o+2],B[q+2])+r);
+  }
   for(let i=0;i<parts.length;i++){
     const s=parts[i],x=s[0]*3,y=s[1]*3;
     let ox=0,oy=0,oz=0;
+    if(s[0]===25 || s[0]===35){
+      // The terminal thumb pad turns out toward the loose panel
+      // even with a straight wrist. Use the same oblique segment as
+      // the leather contact pass, not an inflated palm at all angles.
+      if(!a.body.c?.build?.hands || !a.body.D)continue;
+      qrot(thumb,0,a.body.D,s[0]*4,s[0]===25?.025:-.025,-.0032,.016);
+      ox=thumb[0];oy=thumb[1];oz=thumb[2];
+    }
     if(s[0]===5){
       // A low cutter can put the crown into a jersey while the neck
       // clears it. Follow the head's up axis, not the vertical axis.
@@ -49,13 +98,18 @@ function check(a,b,parts,out,sign,kit){
     // The thumb capsule ends at the last articulated joint, before
     // the fleshy pad. Account for this only at the moving shirt.
     const pad=hand && out.palm ? out.palm+((s[1]===25||s[1]===35)?.010*a.k:0) : 0;
-    const radius=a.k*s[2]+(hand ? 0 : out.drape);
+    const loose=hand && right && out.palm ? (out.drape?.013:.011)*b.k:0;
+    const radius=(left?.[s[0]] || a.k*s[2])+(hand ? 0 : out.drape);
+    const margin=radius+Math.max(pad,cuff+loose)+.001;
+    if(Math.max(A[x],A[y])+ox<xmin-margin || Math.min(A[x],A[y])+ox>xmax+margin ||
+       Math.max(A[x+2],A[y+2])+oz<zmin-margin || Math.min(A[x+2],A[y+2])+oz>zmax+margin)continue;
     const mx=ux*.5,my=uy*.5,mz=uz*.5;
     const ex=Math.abs(mx)+.001,ey=Math.abs(my)+.001,ez=Math.abs(mz)+.001;
     for(let j=0;j<kit.length;j++){
       const t=kit[j],z=t[0]*3,w=t[1]*3;
-      const depth=s[0]===4 && out.greeting && t[0]===2 ? frontKit[2][2] : t[2];
-      const r=radius+b.k*depth+(t[0]<14 ? pad : cuff);
+      const depth=s[0]===4 && out.greeting && t[0]===2 ? b.k*frontKit[2][2] :
+        right?.[t[0]] || b.k*t[2];
+      const r=radius+depth+(t[0]<14 ? pad : cuff+loose);
       // Midpoint bounds reject separated axes before the closest-pair solve.
       const dx=A[x]+ox-B[z],vx=B[w]-B[z];
       if(Math.abs(dx+mx-.5*vx)>r+ex+.5*Math.abs(vx))continue;
@@ -79,7 +133,13 @@ function check(a,b,parts,out,sign,kit){
       const u=gx+out.nx*blend,v=gz+out.nz*blend,k=1/len2(u,v);
       out.x=u*k;out.z=v*k;out.pen=pen;
       out.handShirt=hand && t[0]<14 && !!out.palm;
-      out.caught=hand && t[0]>=14 ? sign*(s[0]===13||s[0]>=34?2:1) : 0;
+      out.knees=parts===kit && s[0]>=14 && t[0]>=14;
+      // In a three-way trap the nearest point can be the elbow
+      // dug into a shoulder seam. Tuck only the unloaded arm.
+      out.elbow=!!out.drape && pen>.105 && parts===limbs && (s[0]===7 || s[0]===11) && (t[0]===2 || t[0]===3);
+      out.caught=out.elbow ? sign*(s[0]===11?2:1) :
+        hand && (t[0]>=14 || out.handShirt && (out.drape || a.an.act?.layup && b.an.act?.chase))
+          ? sign*(s[0]===13||s[0]>=34?2:1) : 0;
     }
   }
 }
@@ -91,7 +151,7 @@ export function kitGap(a,b,out,nx,nz,crowd=false,front=false,moving=false){
   // the knit thickness and one interval of sway at the exposed palm.
   // Cuffs already have their own allowance below, never add both.
   out.palm=moving?(crowd?.019:.014)*Math.max(a.k,b.k):0;
-  out.nx=nx;out.nz=nz;out.pen=0;out.handShirt=false;out.caught=0;
+  out.nx=nx;out.nz=nz;out.pen=0;out.knees=false;out.handShirt=false;out.caught=0;out.elbow=false;
   // Cloth keeps moving during ordinary strides, too. Each thigh needs
   // room for the hanging side panel even outside a named action.
   const gathering=a.an.act?.gw && b.an.act?.gw;
@@ -111,17 +171,40 @@ export function kitGap(a,b,out,nx,nz,crowd=false,front=false,moving=false){
 // The first impulse, planted feet and the hand-to-ball pose stay unchanged.
 export function uniformStep(contact,pass,cluster,dt){
   const speed=pass===0?2.45:pass<3?1.35:.85;
+  // When the third player leaves the trap the pair loses four
+  // solver passes at once. A hand still carrying the bounce can
+  // cross a rising side panel on that step. Share just the deep
+  // remainder between the two follow-ups, after the first impulse.
   const extra=!cluster && contact.handShirt && (pass===1 || pass===2)
-    ? Math.min(.011,.72*dt)*smooth(.055,.087,contact.pen) : 0;
-  return Math.min(contact.pen+.001,dt*speed+extra);
+    ? Math.min(.011,.72*dt)*smooth(.055,.087,contact.pen)+
+      Math.min(.005,.30*dt)*smooth(.115,.14,contact.pen) : 0;
+  // Opposing corrections in a trap can cancel most of the first
+  // step. Recover only a deep, persisting overlap, sharing the load
+  // between the remaining passes. A graze must not move either foot.
+  const trapped=cluster && pass>=3 && contact.pen>.042
+    ? Math.min(.017,dt*1.65)*smooth(.042,.104,contact.pen) : 0;
+  // Even without a third player, two swinging knees can close
+  // faster than the hips. Recover the fold on the two later passes,
+  // leaving the approach, plant and first impulse unchanged.
+  const stride=!cluster && contact.knees && pass>0 && contact.pen>.049 ?
+    Math.min(.010,dt*1.65)*smooth(.049,.121,contact.pen) : 0;
+  return Math.min(contact.pen+.001,dt*speed+extra+trapped+stride);
 }
 
+const retreat=new Float64Array(7);
 // When a cuff sweeps into the extended fingers in a cluster, the
 // body separation budget is shared with other defenders. Withdraw the
 // unloaded arm once about the shoulder, leaving the pivot and grip alone.
-export function withdrawArm(actor,hit,dt){
+export function withdrawArm(actor,hit,dt,swatted=false){
   const h=Math.abs(hit.caught)-1;
-  if(actor.rim || actor.last[h][6]>.25 || actor.an.act || actor.an.ov)return;
+  if(actor.rim || actor.last[h][6]>.25 || actor.an.ov)return;
+  const act=actor.an.act,step=act?.chase && !actor.bl.on && !hit.elbow && !hit.handShirt &&
+    actor.an.f<act.ev.off && !act.boardGrip;
+  // The ball has already been blocked and the guide is returning
+  // past the chaser's back. Let the shoulder give, keeping the same
+  // elbow and wrist angles. Leave both the live shot and rebound free.
+  const follow=swatted && hit.handShirt && act?.layup && !actor.bl.on && actor.an.f>=act.ev.rel;
+  if(act && !step && !follow)return;
   const P=actor.body.P,s=h?33:21,ball=actor.bl;
   if(ball.on && (ball.h===h || ball.to===h)){
     // A downward bounce is free flight even though the same player
@@ -130,13 +213,42 @@ export function withdrawArm(actor,hit,dt){
     if(!ball.fly || ball.m!=='drib' || ball.up ||
         len3(P[s+6]-ball.x,P[s+7]-ball.y,P[s+8]-ball.z)<.338)return;
   }
-  const x=P[s+6]-P[s],y=P[s+7]-P[s+1],z=P[s+8]-P[s+2];
+  const at=hit.elbow?s+3:s+6;
+  const x=P[at]-P[s],y=P[at+1]-P[s+1],z=P[at+2]-P[s+2];
   const ax=y*hit.z,ay=z*hit.x-x*hit.z,az=-y*hit.x;
   const radius=len3(ax,ay,az);
-  if(radius<.18)return;
-  const step=Math.min(.128,6.8*dt,(hit.pen-.054)/radius);
-  const u=step*Math.sign(hit.caught)/radius;
+  if(radius<(follow?.088:.18))return;
+  // On the last stride a trailing knee can swing up in front of the
+  // contesting fingers. Let the shoulder yield a few degrees instead
+  // of moving the shooter's airborne body. Keep the forearm and wrist
+  // angles, the launch point and the timing of the block intact.
+  const sense=Math.sign(hit.caught)/radius;
+  let angle=follow ? Math.min(.058,4.6*dt)*smooth(.069,.098,hit.pen) :
+    step ? Math.min(.097,9.4*dt,(hit.pen-.067)/radius)*smooth(.075,.146,hit.pen) :
+    Math.min(hit.elbow?.21:.128,6.8*dt,(hit.pen-.054)/radius);
+  if(hit.elbow){
+    // Sweeping a free elbow can fold the wrist back into its own
+    // ribs. Shorten the rotation before the wrist touches the knit.
+    const r=(actor.S?.contact?.[1] || .213*actor.k)+.027*actor.k;
+    const x=P[s+6]-P[s],y=P[s+7]-P[s+1],z=P[s+8]-P[s+2];
+    for(let i=0;i<3;i++){
+      qaxis(retreat,0,ax*sense,ay*sense,az*sense,angle);
+      qrot(retreat,4,retreat,0,x,y,z);
+      const u=P[s]+retreat[4]-P[3],v=P[s+1]+retreat[5]-P[4],w=P[s+2]+retreat[6]-P[5];
+      if(u*u+v*v+w*w>=r*r)break;
+      angle*=.5;
+    }
+  }
+  const u=angle*sense;
   actor.turnArm(h,ax*u,ay*u,az*u);
+  if((step || follow) && actor.motionHistory){
+    // The arm spring must start the lift from the displayed windup.
+    const hist=actor.motionHistory;
+    for(let j=0;j<2;j++)for(let i=0;i<3;i++){
+      const q=s+3*j+i;
+      hist[12*h+6*j+i]=P[q+3]-P[q];
+    }
+  }
   actor.body.skin();
 }
 
@@ -154,6 +266,7 @@ export function yieldArm(actor,h,dt){
   if(actor.near)for(const other of actor.near){
     let xBest=0,yBest=0,zBest=0,depth=0;
     const M=other.beforeContact || other.body.P,b=other.an.sim;
+    const radii=other.S?.contact;
     const rx=a.vx-b.vx,rz=a.vz-b.vz;
     const lead=Math.min(.046,.19/(.01+len2(rx,rz)));
     const dx=rx*lead-b.vx*dt,dz=rz*lead-b.vz*dt;
@@ -166,7 +279,7 @@ export function yieldArm(actor,h,dt){
       hiY=Math.max(y0,y1),loZ=Math.min(z0,z1),hiZ=Math.max(z0,z1);
     let mask=0;
     for(let n=0;n<kit.length;n++){
-      const band=kit[n],i=band[0]*3,j=band[1]*3,r=other.k*band[2]+reach+1e-7;
+      const band=kit[n],i=band[0]*3,j=band[1]*3,r=(radii?.[band[0]] || other.k*band[2])+reach+1e-7;
       if(hiX+r<Math.min(M[i],M[j])||loX-r>Math.max(M[i],M[j])||
          hiZ+r<Math.min(M[i+2],M[j+2])||loZ-r>Math.max(M[i+2],M[j+2])||
          hiY+r<Math.min(M[i+1],M[j+1])||loY-r>Math.max(M[i+1],M[j+1]))continue;
@@ -178,7 +291,7 @@ export function yieldArm(actor,h,dt){
       for(let bits=mask;bits;bits&=bits-1){
         const band=kit[31-Math.clz32(bits&-bits)];
         const i=band[0]*3,j=band[1]*3;
-        const r=other.k*band[2]+reach;
+        const r=(radii?.[band[0]] || other.k*band[2])+reach;
         const px=x-M[i],py=y-M[i+1],pz=z-M[i+2];
         const u=M[j]-M[i],vy=M[j+1]-M[i+1],t=M[j+2]-M[i+2];
         const k=clamp01((px*u+py*vy+pz*t)/(u*u+vy*vy+t*t+1e-9));
@@ -208,6 +321,13 @@ export function yieldArm(actor,h,dt){
     bx+=(arm[elbow-3]-arm[w])*tuck;
     by+=Math.max(.12,arm[elbow-2]-arm[w+1])*tuck;
     bz+=(arm[elbow-1]-arm[w+2])*tuck;
+  }
+  const tucked=actor.reach?.[h]?.close;
+  if(tucked){
+    // A supported forearm has no loose swinging fingertips beyond its
+    // line of travel. Keep contact response, without prying the hands apart.
+    const q=1-.69*tucked;
+    bx*=q;by*=q;bz*=q;
   }
   const x=bx-v[0],y=by-v[1],z=bz-v[2];
   const f=Math.min(1-Math.exp(-dt*(peak>0?32:14)),dt*2.6/(.00001+len3(x,y,z)));

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import FACES from './faces.json';
 import {FacePerformance} from './face-performance.js';
+import {COURT_FACES} from './court-face.js';
 import {createFaceTrack} from './reaction-face.js';
 import { clamp, smooth, lerp, damp, qrot, B } from './skel.js';
 // uF 固定（每張臉）：0 起算高度,尺寸,本來就露齒的高度,鼻尖z｜1 2 左右眼 中心xy,半寬,傾斜｜3 上下眼瞼高｜4 嘴 中心xy,半寬,嘴角高低｜5 上唇,下唇厚,下巴y,傾斜｜6 7 左右眉 內xy,外xy｜8 鼻翼,鼻尖y,鼻樑y｜9 臉頰xy,下顎角xy｜10 瞳孔
@@ -302,6 +303,7 @@ export function faceUniforms(name) {
 // bi 眉頭、bo 眉尾（＋抬 −壓）、fu 皺眉、as 單邊挑眉、lid 眼皮半閉、sq 瞇、wd 瞪大、jw 張嘴、ur 上唇抬、ll 下唇拉、cu 嘴角上揚、co 嘴往外（−嘟）、sm 歪嘴、ck 臉頰抬、pf 鼓嘴、nw 皺鼻、gx gy 眼神、wk 單眼、br 喘氣幅度、tk 講話幅度
 export const KEYS = ['bi', 'bo', 'fu', 'as', 'lid', 'sq', 'wd', 'jw', 'ur', 'll', 'cu', 'co', 'sm', 'ck', 'pf', 'nw', 'gx', 'gy', 'wk', 'br', 'tk', 'mx', 'tg', 'cr', 'wl'];
 export const EX = {
+  ...COURT_FACES,
   calm: {}, focus: { bi: -.35, bo: -.10, fu: .35, sq: .35 }, aim: { bi: .12, bo: .18, wd: .30, ur: .10, ll: .12, jw: .05 }, aim2: { bi: -.25, fu: .30, sq: .45, ll: -.35, cu: -.10 }, tongue: { bi: -.2, fu: .25, sq: .3, jw: .16, co: .15, sm: .35 },
   fierce: { bi: -.70, bo: .18, fu: .80, sq: .45, nw: .40, cu: -.28, ur: .15 }, grit: { bi: -.65, fu: .80, sq: .55, nw: .60, ur: .75, ll: .85, co: .45, cu: .10, ck: .40 }, strain: { bi: -.60, bo: -.1, fu: .85, sq: .50, lid: .35, nw: .65, ur: .80, ll: .75, co: .50, jw: .18, ck: .50 },
   roar: { bi: -.60, bo: .12, fu: .75, sq: .45, nw: .85, jw: 1, ur: .75, ll: .55, co: .25, ck: .50 }, scream: { bi: .30, bo: .60, wd: .5, jw: 1, ur: .6, ll: .5, co: .15, ck: .3 }, shout: { bi: -.25, bo: .15, fu: .35, jw: .70, ur: .35, ll: .30, co: .10, tk: .5 }, call: { bi: .40, bo: .50, jw: .55, co: -.25, wd: .25, tk: .6 },
@@ -386,7 +388,9 @@ export class Face {
     if(!calc){
       this.on=false;
       // A reaction on the bench should not restart at the next close-up.
-      if(this.ev?.card && (this.talk || (this.ev.t+=dt)>=this.ev.sec))this.ev=null;
+      // Ordinary reactions (foul, pain, relief) expire too. Otherwise
+      // the next camera angle can resurrect a reaction from the last play.
+      if(this.ev && (this.ev.card && this.talk || (this.ev.t+=dt)>=this.ev.sec))this.ev=null;
       return;
     }
     const first=!this.on;
@@ -424,6 +428,11 @@ export class Face {
         amt*=.69+.31*r.press;
         hl=.075;
       }
+    }
+    if(!ev && !cue && this.situation && !this.talk){
+      // The eyes on a pass or a defensive call have only a few frames.
+      // Keep the return to the resting face slower than the first read.
+      hl=Math.min(hl,this.readTime);
     }
     const k=first?1:1-damp(hl,dt);
     for(let i=0;i<N;i++)v[i]+=(tg[i]*amt*this.ex-v[i])*k;

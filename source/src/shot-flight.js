@@ -6,6 +6,33 @@ const tube=BALL_R+RIM_TUBE,plane=BOARD_X-BALL_R;
 const rimRestitution=.55,rimDrag=.9;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
+// While a shot still has a chance to score, contact above the
+// cylinder or after the glass cannot be credited as a legal block.
+export function protectedAttempt(pos,vy,bx,glass) {
+  const dx=pos.x-bx,r2=dx*dx+pos.z*pos.z;
+  if(pos.y>RIM_H && r2<RIM_R*RIM_R)return true;
+  if(r2>=1.6*1.6)return false;
+  if(glass && vy>0)return pos.y+vy*vy/(2*G)>RIM_H;
+  return pos.y>RIM_H && (glass || vy<0);
+}
+
+// The centre of a ball wedged against the glass sits OUTSIDE the
+// rim centreline. An inside roll can be slower than 0.4 m/s for
+// almost a second, especially after several contacts on a deep shot.
+// Leave its path to the same physics that evaluated the launch.
+export function perchedBall(p,v) {
+  if(p.y<RIM_H+.04 || p.y>RIM_H+tube+.005 || v.x*v.x+v.y*v.y+v.z*v.z>.16)return false;
+  const x=Math.abs(p.x),d=x-BASKET_X;
+  const r2=d*d+p.z*p.z;
+  if(x>=plane-.003 && x<=plane+.003 && r2>RIM_MID*RIM_MID){
+    return r2<(RIM_MID+tube)**2;
+  }
+  // A perfectly balanced ball on top of the tube also has no
+  // downhill direction. Require essentially no horizontal motion.
+  return Math.abs(r2-RIM_MID*RIM_MID)<.00075 &&
+    p.y>=RIM_H+tube-.002 && v.x*v.x+v.z*v.z<.000144;
+}
+
 export function meterRange(q){
   return [Math.max(0,(q.T-q.win)/q.R),Math.min(1,(q.T+q.win)/q.R)];
 }
@@ -174,7 +201,13 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
   if(d<1e-5)return null;
   const ux=dx/d,uz=dz/d,front=dx*s;
   const ft=kind==='ft',jump=kind==='jump',hook=kind==='hook',lay=kind==='layup';
-  const arc=ft ? 1.2 : jump ? .95+.115*d : hook ? .75 : lay ? (soft ? .6 : .46) : clamp(.85+.42*d,1.4,2.7);
+  // An extended scoop rolls over the lip. A runner clears a raised
+  // hand earlier, then drops through. Use actual finger-to-rim range,
+  // including the extra distance from the long one-foot gather.
+  const runner=kind==='floater',touch=lay || runner;
+  const arc=ft ? 1.2 : jump ? .95+.115*d : hook ? .75 :
+    lay ? clamp((soft?.49:.33)+.285*d,soft?.61:.46,1.17) :
+    clamp(.405+.347*d,.67,2.64);
   // On a low reverse finish the hand can clear the wire but leave
   // too little room to shoot directly towards the centre. Let u be
   // the fraction of the flight available to rise to rim height before
@@ -182,7 +215,7 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
   // is drop*(1-u)^2/(4u). Include 6 cm of depth and clearance for the
   // sloping approach. The actual rim and glass still decide every shot.
   let lift=0;
-  if(lay && d<.8 && from.y<RIM_H){
+  if(touch && d<.8 && from.y<RIM_H){
     const u=Math.max(.01,(d-RIM_MID-tube-.004)/(d+.06));
     lift=Math.min(1.25,(RIM_H-from.y)*(1-u)**2/(4*u));
   }
@@ -195,13 +228,13 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
   // leaves slightly more depth variation even with impeccable timing.
   const green=reading && off<=1+1e-10;
   const depth=green ? error*1.23+(2*r-1)*(1.06+.11*clamp((d-3)/5,0,1)) : 0;
-  const clean=!reading && r<(lay ? .68 : .49);
+  const clean=!reading && r<(touch ? .79 : .49);
   const long=error>=0;
   const desired=!make?'miss':bank?'bank':green?'entry':clean?'clean':'rim';
   // Keep centre releases clean unless the sampled depth actually reaches
   // a lip. An early release must still touch the near side first.
   const edge=green ? Math.abs(depth)>1 && depth*error>=0 : !clean;
-  const kick=make ? !bank && edge && (green ? Math.abs(side)<.5 : r>.74) :
+  const kick=touch ? r>.965 && d>1.2 && !bank : make ? !bank && edge && (green ? Math.abs(side)<.5 : r>.74) :
     r>.81 && (!reading || off<2.3);
   function tryRebound(high,spread){
     const lip=(error || depth)>=0 ? 1 : -1;
@@ -216,7 +249,7 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
   }
   const inRange=d>.8 && d<15;
   if(kick && inRange){
-    const high=make ? (green ? Math.abs(side)<.14 : r>.93) : r>.96;
+    const high=!touch && (make ? (green ? Math.abs(side)<.14 : r>.93) : r>.96);
     const v=tryRebound(high,green && make ? side/(high ? .14 : .5) : side);
     if(v)return v;
   }
@@ -287,6 +320,10 @@ export function planShot(from,s,kind,make,reading,random=Math.random,soft=false)
     let cost=desired==='bank'?+!f.boards:desired==='clean'?+(f.boards+f.rims>0):
       desired==='miss'?+(f.rims+f.boards===0):+(f.rims!==1);
     if(cost===1 && f.rims>1 && desired==='rim')cost=.5;
+    // A soft miss usually rolls off to the rebounder after one
+    // contact. Keep genuine rim rolls, but avoid long repeated
+    // bounces on a light touch. Only the launch velocity is chosen.
+    if(touch && !make && r<.88 && f.rims>1)cost+=Math.min(1,.43*(f.rims-1));
     if(f.made && f.time>T+.72)cost+=2;
     if(cost<penalty){best=velocity;penalty=cost}
     if(cost===0)break;

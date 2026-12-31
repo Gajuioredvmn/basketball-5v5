@@ -5,6 +5,8 @@ import {habit} from './match-feel.js';
 // 同一時間場上不會有兩個人做一樣的；每個人有自己的個性和習慣。動作以真人捕捉為主（mo/real.py），籃球特有的手勢另外編（mo/gest.py）
 const BLQ = { hist: [], pairs: [], ph: '' }, WL = s => s.trim().split(/\s+/).map(x => { const [n, w] = x.split(':'); return [n, +(w || 1)]; });
 const BLG = {
+  lineWait: WL('iWatch iShift iHipOne iClasp hFront hWrist'),
+  lineRest: WL('hSweat hBrow hHips hAir hHem'),
   foulBy: WL('aWide:2 aPoint aSelf:2 aOpen:2 aOpen2 aSky aThrow aBig aFinger aHands:2 aInsist aBoth aEars gMe:2 gClean:3 gNo:2 gReplay gBeg gMadClap gDrop:2 gHead gPalm gRaise:2 gMyBad:2 eShrug:2 eShrug2:2'),   // 被吹犯規
   foulOn: WL('gAnd1:2 gPump:2 gClap gPump2 gClap2 gThumb hWipe hShorts gKong hHips aOpen'),                       // 被犯規的人
   viol: WL('gHead:2 gPalm:2 gDang:2 gDrop:2 eUpset wFace:2 eShrug gMyBad:2 fStomp wHead gMadClap wDrop gRaise'),   // 自己失誤
@@ -50,7 +52,7 @@ function blDo(p, n, o = {}) {
     feel.rest=blLen(c)+2.35+(feel.id*7%9)*.22;
   }
   blh0(p);
-  BLQ.hist.push(n); if (BLQ.hist.length > 22) BLQ.hist.shift(); p.blh.push(n); if (p.blh.length > 7) p.blh.shift(); p.blOn = { n, full, O: full ? p.A.an.act : p.A.an.ov, k: o.k, keep: o.keep }; if (J.fx && !o.nof) emo(p, pick(J.fx), Math.min(2.8, c.l / 30), 2, 0.05); return true;
+  BLQ.hist.push(n); if (BLQ.hist.length > 22) BLQ.hist.shift(); p.blh.push(n); if (p.blh.length > 7) p.blh.shift(); p.blOn = { n, full, O: full ? p.A.an.act : p.A.an.ov, k: o.k, keep: o.keep }; if (J.fx && !o.nof) emo(p, pick(J.fx), Math.min(2.8, c.l / 30), 2, 0.05,p.blOn); return true;
 }
 const blSoon = (p, L, wait, o = {}) => { if (p && p.A) (p.blq = p.blq || []).push({ L, wait, o, ph: S.phase }); };
 // 這個人還可以閒多久（秒）；0＝該動了
@@ -59,14 +61,14 @@ function blFree(p) {
   // A full-body gesture also blocks the last step into the lane.
   if(S.rb?.ft && (S.rb.f===p || ball.holder===p))return 0;
   if(S.phase==='ft'){
-    if(ball.holder===p)return 0;
+    if(ball.holder===p || S.ft?.b?.serve || S.ft?.b?.to || S.ft?.stage==='aim')return 0;
     if(p.ftSpot && p!==S.ft?.shooter &&
        (hyp(p.pos.x-p.ftSpot.x,p.pos.z-p.ftSpot.z)>.375 ||
         Math.abs(p.ftSpot.x)>FT_X && Math.abs(p.pos.z)<KEY_HALF+.165))return 0;
   }
   const ph = S.phase; if (ph === 'over') return 9; if (ph === 'tipoff') return p.idx === 4 || S.tip && S.tip.tossed ? 0 : 1.7 - S.timer;
   if (ph === 'dead') return S.runClock || S.next && S.next.live ? 0 : S.timer + (S.next && S.next.ft ? 1.6 : 0.8);
-  if (ph === 'ft' && S.ft) { const f = S.ft; if (f.shooter === p) return f.stage === 'between' && f.t < 0.6 ? 1.6 : 0; if (f.stage === 'flight') return 0; if (p.ftSpot && hyp(p.pos.x - p.ftSpot.x, p.pos.z - p.ftSpot.z) > 0.6) return 0; return f.stage === 'aim' && Math.abs(p.ftSpot ? p.ftSpot.z : 0) < 3.4 && f.k >= f.n - 1 && !f.keep ? (f.t < 0.8 ? 1.4 : 0) : 3.2; }
+  if (ph === 'ft' && S.ft) { const f = S.ft; if (f.shooter === p) return f.stage === 'between' && f.t < 0.6 ? 1.6 : 0; if (f.stage === 'flight') return 0; return 3.2; }
   if (ph === 'inbound' && S.ib && p !== S.ib.thrower && p !== S.ib.receiver) return S.ib.step === 'passed' ? 0 : S.runClock ? 0 : 1.3; return 0;
 }
 function langEvent(k, p, o = {}) {
@@ -206,6 +208,11 @@ function bodyLang(dt) {
   const ph = S.phase; updatePairs(dt); if (ph !== BLQ.ph) { BLQ.ph = ph; for (const p of players) { p.blT = ph === 'inbound' ? Math.max(p.blT || 0, rand(0.4, 6)) : ph === 'dead' ? rand(0.3, 3.2) : rand(0.2, 2); if (ph === 'live') p.chat = null; } }
   for (const p of players) {
     if (!p.A) continue; const an = p.A.an, on = p.blOn, u = isUser(p), free = blFree(p);
+    // Stop walking/stretching overlays before the official bounces
+    // the ball. The shooter and lane players can still acknowledge
+    // one another between attempts.
+    if(ph==='ft' && on && !on.full && an.ov===on.O && free<=0 && !p.pairing)
+      an.ov.out=true;
     // Yield the arms before a catch, switch of possession or player takeover.
     if(on?.signal&&an.ov===on.O&&(ph!=='live'||u||ball.holder!==on.signal||
        on.signal.passTo||p.action||p.oop||p.cutting>0||p.closeT>0))an.ov.out=true;
@@ -227,11 +234,22 @@ function bodyLang(dt) {
     if (p.blq && p.blq.length) { for (let i = p.blq.length - 1; i >= 0; i--) { const e = p.blq[i]; if ((e.wait -= dt) > 0) continue; if (p.action === 'gest' && !p.pairing) an.endAct(); if (blBusy(p) && e.wait > -0.9) continue; p.blq.splice(i, 1); if (blBusy(p) || ball.holder === p && ph === 'live') continue; if (e.o.far && ph === 'live' && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 3.5) continue; const T = e.o.any ? 3 : Math.max(0, free); if (T <= 0.4) continue; const n = blPick(p, e.L, { T: Math.max(1.8, T), move: e.o.move || speedOf(p) > 0.7 }); let rf = null; if (e.o.ref) for (const q of refs) if (q.A && !q.hidden && (!rf || hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < hyp(rf.pos.x - p.pos.x, rf.pos.z - p.pos.z))) rf = q; if(e.o.to && (ph==='live' || !e.o.to.onCourt || ball.holder===p || p.pairing || p.A.bl.on))continue; if (n && blDo(p, n, { move: e.o.move, yaw: rf ? dirTo(p, rf.pos.x, rf.pos.z) : null })) { if(e.o.to)p.lookQ={q:e.o.to,t:1.25,point:n==='gPass'}; if (rf) { p.lookQ = { q: rf, t: 2.4 }; rf.argue = { q: p, t: 3, w: rand(0.5, 1) }; } p.blT = rand(1.4, 3); } } }
     if (p.lookQ && ((p.lookQ.t -= dt) <= 0 || ph === 'live')) p.lookQ = null;
     if (ph === 'live') { livePlayer(p, dt); continue; } p.blT = (p.blT ?? rand(0.3, 2)) - dt; if (p.blT > 0 || free <= 0.5 || blBusy(p) || (p.blq && p.blq.length) || u && inp.mag > 0.12) continue; if (ball.holder === p) { p.blT = 1; continue; }
+    if(ph==='ft'){
+      // Keep the lane on the shooter and official. Save conversation,
+      // stretching and off-court idle gestures for other stoppages.
+      p.blT=1.22+(p.idx%3)*.31;
+      if(!p.pairing && p!==S.ft?.shooter && speedOf(p)<.42){
+        const L=p.sta<.55?BLG.lineRest:BLG.lineWait;
+        const n=blPick(p,L,{T:free,move:true});
+        if(n)blDo(p,n,{move:1,nof:true});
+      }
+      continue;
+    }
     const mv_ = speedOf(p) > 0.7; p.blT = rand(0.8, 3.6); if (Math.random() < (ph === 'inbound' ? 0.6 : 0.22)) continue; const tired = p.sta < 0.5 && Math.random() < 0.75 - p.sta * 0.8, q1 = S.quarter === 1 && ph === 'tipoff';
     if(!mv_ && idleResponse(p,free,tired))continue;
     if (!mv_ && !tired && ph !== 'inbound' && free > 1.8 && Math.random() < 0.34 && blTalk(p, dt)) continue; const own=habit(p,{T:free,move:mv_||ph==='inbound'},db,BLQ.hist,blh0(p),HAB[p.uid]||[]);
     if(own && blDo(p,own,{move:mv_||ph==='inbound'}))continue;
-    const L = mv_ ? BLG.walk : tired ? BLG.tired : ph === 'tipoff' || Math.random() < 0.16 ? BLG.warm : p.chat ? BLG.talk : BLG.idle, n = blPick(p, L, { T: ph === 'ft' ? 5 : Math.max(1.6, free), move: mv_ || ph === 'inbound' }); if (n) blDo(p, n, { move: mv_ || ph === 'inbound' });
+    const L = mv_ ? BLG.walk : tired ? BLG.tired : ph === 'tipoff' || Math.random() < 0.16 ? BLG.warm : p.chat ? BLG.talk : BLG.idle, n = blPick(p, L, { T: Math.max(1.6, free), move: mv_ || ph === 'inbound' }); if (n) blDo(p, n, { move: mv_ || ph === 'inbound' });
   }
 }
 // 比賽進行中：控球的人用空著的手叫戰術、防守的人指位置

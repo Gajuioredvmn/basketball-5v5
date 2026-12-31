@@ -31,6 +31,22 @@ for(const sx of [-1,1])for(const sz of [-1,1]){
   }
 }
 
+// At the end of a closing step the outside edge of the hip is
+// enough to clear a retreating defender close to the receiver.
+// A longer lead here used to catch the back of the hand at 144 Hz.
+for(const sx of [-1,1])for(const sz of [-1,1])for(const scale of [.93,1,1.06]){
+  const point=(x,z)=>({x:sx*x,z:sz*z});
+  const from={...point(-5,2.68),y:1.032},base={},wide={};
+  const p={pos:point(-4.5,2.6),passSpd:12.8,pass:.92};
+  const to={pos:point(-8.86,2.78),vel:point(2.2,.6),scale,facing:Math.atan2(sx,.21*sz)};
+  const time=catchPoint(base,p,to,'passB',from);
+  p.bounceLane={q:{pos:point(-7.15,2.86),vel:point(-1.44,.15)},sign:sx*sz,committed:true};
+  assert.equal(catchPoint(wide,p,to,'passB',from),time);
+  const offset=Math.hypot(wide.x-base.x,wide.z-base.z)/scale;
+  assert(offset>.30 && offset<.38,offset);
+  assert((wide.z-base.z)*sz>0);
+}
+
 // Two late sideline passes. A marker is closing the inbounder's
 // space in one and crossing the middle of the lane in the other.
 // Mirror the same releases. Do not change the receiver's spot or

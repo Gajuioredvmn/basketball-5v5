@@ -24,7 +24,18 @@ const CEFACE = { 3: 'cool', 11: 'smirk', 7: 'roar', 23: 'yell', 34: 'tease', 0: 
   302: 'smirk', 322: 'holler', 316: 'stern', 332: 'moved', 345: 'cold', 301: 'tongueOut', 319: 'content', 327: 'shout', 335: 'mutter', 352: 'pout',
   412: 'soft', 477: 'smug', 433: 'cackle', 440: 'hmm', 499: 'stare', 403: 'evil', 428: 'chinUp', 421: 'grit', 441: 'squint', 466: 'beam', 505: 'grin', 511: 'yawn', 525: 'focus', 544: 'content', 588: 'shy', 507: 'wow', 520: 'winkL', 529: 'squint', 536: 'giggle', 554: 'strain' };   // 招牌慶祝動作配的表情
 const temper = p => TEMPER[p.fc ? p.fc[0] : 'cool'];
-function emo(p, name, sec = 1.4, pri = 2, wait = 0) { if (!p || !p.face) return; if (wait > 0) (p.emq = p.emq || []).push([wait, name, sec, pri]); else p.face.play(Array.isArray(name) ? pick(name) : name, sec, pri); }
+function emo(p,name,sec=1.4,pri=2,wait=0,gesture=null){
+  const F=p?.face;
+  if(!F)return;
+  if(wait>0){
+    (p.emq ||= []).push([wait,name,sec,pri,gesture]);
+    return;
+  }
+  if(gesture && gesture!==p.blOn)return;
+  const old=F.ev;
+  F.play(Array.isArray(name)?pick(name):name,sec,pri);
+  if(gesture && F.ev && F.ev!==old)F.ev.gesture=gesture;
+}
 const benchOf = t => roster[t].filter(p => !p.onCourt && p.face);
 // 場上發生的事 → 大家的反應
 function faceEvent(k, p, o = {}) {
@@ -45,15 +56,25 @@ function faceEvent(k, p, o = {}) {
 function faceMood(p, dt) {
   const F = p.face, a = p.action, live = S.phase === 'live', T = temper(p), sp = speedOf(p); p.fmT = (p.fmT || 0) - dt; let b = null; F.breath = S.phase === 'title' ? 0 : clamp((0.72 - (p.sta ?? 1)) * 1.7, 0, 1) * (p.onCourt ? 1 : 0.3); const ov = p.A.an.ov && p.A.an.ov.name || '';
   b=F.actionExpression(p,ball.holder,a==='layup' && !p.released && nearestOpp(p)[1]<1.1);
+  const active=p.onCourt && !p.cel && !p.pairing && !F.talk;
+  const read=active && live ? liveExpression(p,S,ball,b,ov,sp) :
+    active && S.phase==='ft' ? freeThrowExpression(p,S.ft,b) : null;
+  setCourtRead(F,read,p.A.an.reaction);
+  if(read){p.fmT=0;return;}
   if(!b){
     if (ov.startsWith('sg')) b = 'call'; else if (S.phase === 'ft' && S.ft && S.ft.shooter === p) b = S.ft.stage === 'between' ? 'blow' : 'focus'; else if (S.phase === 'title' || p.intro) b = p.fc ? p.fc[1] : 'calm';
   }
   if (b) { F.base = b; F.amt = 1; p.fmT = 0; return; } if (p.fmT > 0) return; p.fmT = rand(1.6, 4.2); F.amt = rand(0.75, 1);
-  if (!p.onCourt) F.base = S.phase === 'timeout' ? pick(['focus', 'nod', 'stern', 'calm']) : pick(['calm', 'soft', 'smile', 'focus', 'think', 'awe', 'laugh', 'worry', 'nod', 'chew', 'mutter', 'yawn', 'hmm', 'giggle', 'sideEye', 'lick', 'content', 'chant', 'bite', 'eyeRoll']); else if (live && ball.holder === p) F.base = p.drib ? pick(sp > 3.4 ? ['focus', 'run', 'fierce'] : ['focus', 'call', 'calm', 'think', 'press', 'shout']) : pick(['focus', 'glare', 'think']); else if (live && p.guard) F.base = pick(T.def); else if (live && sp > 3.2) F.base = pick(['run', 'run', 'focus', 'shout', 'grit', 'resolve', 'pant', 'holler']); else if (live) F.base = pick(['focus', 'call', 'run', 'mutter'].concat(T.idle)); else F.base = pick(T.idle.concat(p.sta < 0.45 ? ['pant', 'tired', 'exhale', 'blow', 'relief', 'doze'] : ['calm', 'sigh', 'exhale', 'press', 'chew', 'sniff', 'yawn', 'sideEye', 'mutter']));
+  if (!p.onCourt) F.base = S.phase === 'timeout' ? pick(['focus', 'nod', 'stern', 'calm']) : pick(['calm', 'soft', 'smile', 'focus', 'think', 'awe', 'laugh', 'worry', 'nod', 'chew', 'mutter', 'yawn', 'hmm', 'giggle', 'sideEye', 'lick', 'content', 'chant', 'bite', 'eyeRoll']); else if (live && ball.holder === p) F.base = p.drib ? pick(sp > 3.4 ? ['focus', 'run', 'fierce'] : ['focus', 'call', 'calm', 'think', 'press', 'shout']) : pick(['focus', 'glare', 'think']); else if (live && p.guard) F.base = pick(T.def); else if (live && sp > 3.2) F.base = pick(['run', 'run', 'focus', 'shout', 'grit', 'resolve', 'pant', 'holler']); else if (live) F.base = pick(['focus', 'call', 'run', 'mutter'].concat(T.idle)); else F.base = pick(T.idle.concat(p.sta < 0.45 ? ['pant', 'tired', 'exhale', 'blow', 'relief', 'settle'] : ['calm', 'sigh', 'exhale', 'press', 'chew', 'sniff', 'survey', 'sideEye', 'mutter']));
 }
 function faceStaff(p, dt) {
+  if(p.kind==='coach'){
+    p.face.base=benchFace(p);
+    p.face.amt=p.read==='reaction' || p.read==='hurry' ? 1 : .86;
+    return;
+  }
   const F = p.face, live = S.phase === 'live'; p.fmT = (p.fmT || 0) - dt; if (p.kind === 'caster') return faceCaster(p, dt); if (p.fmT > 0) return; p.fmT = rand(1.6, 4.5); F.amt = rand(0.75, 1);
-  if (p.kind === 'dancer') F.base = pick(['smile', 'grin', 'joy', 'laugh', 'smile', 'wink']); else if (p.kind === 'coach') F.base = S.phase === 'timeout' ? pick(['shout', 'yell', 'shout', 'stern', 'focus']) : live ? pick(['stern', 'focus', 'shout', 'worry', 'glare', 'think', 'yell', 'press', 'holler', 'squint', 'resolve', 'mutter', 'chew', 'hmm', 'grimace']) : pick(['stern', 'think', 'nod', 'sigh', 'protest', 'exhale', 'disgust', 'eyeRoll', 'mutter', 'suspect', 'relief', 'tsk']); else if (p.kind === 'photo') F.base = 'aim2'; else if (p.kind === 'desk') F.base = pick(['calm', 'focus', 'think', 'soft']); else F.base = pick(['stern', 'calm', 'focus', 'stern', 'squint', 'hmm', 'suspect', 'seal']);
+  if (p.kind === 'dancer') F.base = pick(['smile', 'grin', 'joy', 'laugh', 'smile', 'wink']); else if (p.kind === 'photo') F.base = 'aim2'; else if (p.kind === 'desk') F.base = pick(['calm', 'focus', 'think', 'soft']); else F.base = pick(['stern', 'calm', 'focus', 'stern', 'squint', 'hmm', 'suspect', 'seal']);
 }
 // 主播：講話時嘴型對著台詞，表情看內容；聽別人講時會笑、點頭、思考
 const TALKFACE = t => LAUGH.test(t) ? pick(['laugh', 'joy']) : /？/.test(t) ? pick(['huh', 'awe', 'think', 'soft']) : /漂亮|太強|厲害|精彩|好球|帥/.test(t) ? pick(['joy', 'wow', 'grin']) : /可惜|糟|麻煩|失誤|受傷|不妙/.test(t) ? pick(['worry', 'oops', 'disbelief', 'press']) : /！/.test(t) ? pick(['joy', 'awe', 'shout', 'grin']) : pick(['soft', 'smile', 'stern', 'think', 'calm', 'nod']);
@@ -65,7 +86,33 @@ function faceCaster(p, dt) {
 // populated before play, and later model loads fill their existing A.
 let courtPeople = []; const setCourtPeople = () => { courtPeople = [...roster[0], ...roster[1], ...staff]; }; setCourtPeople();
 function updateFaces(dt) {
-  const ppm = viewHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * D2R / 2)), c = camera.position; for (const p of courtPeople) { const F = p.face; if (!F) continue; const b = p.A.body, P = b.P, h = BN.Head * 3, vis = b.group.visible, on = vis && 0.24 * ppm / Math.max(0.5, Math.hypot(P[h] - c.x, P[h + 1] - c.y, P[h + 2] - c.z)) > 15; if (p.emq) { for (let i = p.emq.length - 1; i >= 0; i--) if ((p.emq[i][0] -= dt) <= 0) { const [, n, s, q] = p.emq.splice(i, 1)[0]; emo(p, n, s, q); } } if ((S.phase === 'replay' || LINK.guest) && (!p.kind && p.onCourt || p.kind === 'ref')) continue; const calc = on || !p.kind && p.onCourt && vis; if (calc) { if (p.kind) faceStaff(p, dt); else faceMood(p, dt); } F.update(dt, b, p.A.look, on, calc);
+  const ppm=viewHeight*renderer.getPixelRatio()/(2*Math.tan(camera.fov*D2R/2)),c=camera.position;
+  for(const p of courtPeople){
+    const F=p.face;
+    if(!F)continue;
+    const b=p.A.body,P=b.P,h=BN.Head*3,vis=b.group.visible;
+    const active=!p.kind && p.onCourt;
+    const on=vis && courtFaceVisible(
+      .24*ppm/Math.max(.5,Math.hypot(P[h]-c.x,P[h+1]-c.y,P[h+2]-c.z)),
+      active,F.E?.[5]?.w>.5);
+    if(p.emq)for(let i=p.emq.length-1;i>=0;i--)if((p.emq[i][0]-=dt)<=0){
+      const [,name,sec,pri,gesture]=p.emq.splice(i,1)[0];
+      emo(p,name,sec,pri,0,gesture);
+    }
+    if((S.phase==='replay'||LINK.guest) && (active || p.kind==='ref'))continue;
+    const calc=on || active && vis;
+    if(calc){
+      if(p.kind)faceStaff(p,dt);
+      else faceMood(p,dt);
+      // Only cancel a filler gesture. A score, foul or reaction card
+      // keeps its own timing, also when multiple events share a frame.
+      if(F.ev?.gesture && (p.blOn!==F.ev.gesture ||
+          active && S.phase==='ft' && (S.ft?.b?.serve || S.ft?.b?.to ||
+          S.ft?.stage==='aim' || S.ft?.stage==='flight') || active && S.phase==='live' &&
+          (p.action || p.screening || p.screenHitT>0 || p.A.an.goal.brace ||
+           F.situation==='warn' || F.situation==='catchEye' || F.situation==='chase')))F.ev=null;
+    }
+    F.update(dt,b,p.A.look,on,calc);
     if(F.scoreBeat)applyScoreFace(p,S,calc);
   }
 }

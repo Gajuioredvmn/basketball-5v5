@@ -1,6 +1,7 @@
 import {passFingers} from './pass-motion.js';
 import {sellCut} from './cut-read.js';
 import {leanPost} from './post-contact.js';
+import {turnInside} from './screen-stance.js';
 import {applyReactionGesture} from './reaction-gesture.js';
 // Gesture indices are stable across teams and devices. The five accents
 // affect the path of the trunk and both shoulders, not the playback speed.
@@ -165,6 +166,7 @@ export function articulate(anim,dt){
   if(!anim.b.c.build?.parts)return;
   if(anim.cutRead || anim.cutLean || anim.act?.cut)sellCut(anim,bend,dt);
   if(anim.postPose || anim.postLean)leanPost(anim,dt,bend);
+  if(anim.squeeze)turnInside(anim,bend);
   const L=anim.b.L,o=anim.ov,v=o?.variant;
   const t=anim.handClock=(anim.handClock||0)+dt;
   const seed=anim.handSeed ??= [...anim.b.c.name].reduce((a,c)=>(a*31+c.charCodeAt(0))%97,1)*.73;
@@ -291,8 +293,10 @@ export function shapeHand(actor,h,dt){
   const gesture=actor.hands?.[h];
   const landing=releaseWeight(actor,h);
   const released=landing>0 && !explicit && (!gesture || gesture==='relax' || gesture==='open');
-  const name=released?'relax':explicit || gesture || (actor.rw[h]>.4?'open':'relax');
-  if(!b.c.build?.parts){
+  const rest=actor.coach && actor.benchPose?.rest>.14;
+  const name=rest && (actor.coach.id&1)!==h ? 'fist' :
+    released?'relax':explicit || gesture || (actor.rw[h]>.4?'open':'relax');
+  if(!b.c.build?.parts && !actor.coach){
     b.setFingers(h,name,1-Math.pow(.5,dt/.045));return;
   }
   const t=an.handClock||0,seed=(an.handSeed||0)+h*4.28;
@@ -437,6 +441,17 @@ export function shapeHand(actor,h,dt){
       pose[2]+=.12*gather;
       pose[3]+=.19*gather;
     }else pose[12]+=.012*Math.sin(t*3.3+seed);
+  }
+  const screen=actor.reach?.[h];
+  if(screen?.close && !grip && !explicit && !actor.bl.on){
+    // Fold the trailing fingers first. The outer hand cups the opposite
+    // wrist while the inner one rests against the waistband.
+    const w=screen.close;
+    const curl=(screen.cover ? .43:.59)+.082*Math.sin(t*2.66+seed);
+    for(let i=0;i<13;i++){
+      const m=i>=4 && i<=11?curl+.041*((i-4)%4):i===12?1:curl;
+      pose[i]+=w*(fittedPoses.relax[i]+m*(fittedPoses.grip[i]-fittedPoses.relax[i])-pose[i]);
+    }
   }
   // A box-out uses the body to hold space. Only open into a catch
   // as the ball comes down, before the actual grab owns the fingers.

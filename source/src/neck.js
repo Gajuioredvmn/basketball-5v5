@@ -101,7 +101,7 @@ function shoulderLimit(v,start,limit){
   const a=Math.max(0,Math.abs(v)-start),d=limit-start;
   return a ? Math.sign(v)*(start+d*(1-Math.exp(-a/d))) : v;
 }
-export function balanceGaze(D){
+export function balanceGaze(D,raised=0){
   const chest=B.UpperChest*4,h=B.Head*4,n=B.Neck*4;
   qinvmul(Q,0,D,chest,D,h);
   qrot(Q,4,Q,0,0,0,1);
@@ -115,7 +115,9 @@ export function balanceGaze(D){
   const tuck=smooth(.40,.75,Math.abs(yaw));
   const pitch=pitch0<0 ? shoulderLimit(pitch0,.41-.26*tuck,.68-.41*tuck)
     : shoulderLimit(pitch0,.41-.19*end,.74-.22*end);
-  const roll=shoulderLimit(roll0,.116,.34-.125*end);
+  // A raised shoulder leaves less room for ear-to-shoulder tilt,
+  // even when the player is looking straight ahead at the rebound.
+  const roll=shoulderLimit(roll0,.116,.34-.125*Math.max(end,raised));
   qaxis(Q,0,0,1,0,yaw);qaxis(Q,4,1,0,0,-pitch);qaxis(Q,8,0,0,1,roll);
   qmul(Q,12,Q,0,Q,4);qmul(Q,16,Q,12,Q,8);
   qmul(D,h,D,chest,Q,16);qnorm(D,h);

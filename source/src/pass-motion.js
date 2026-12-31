@@ -7,21 +7,31 @@ import {HX,HZ,G} from './const.js';
 // the shirt, so throw it past the shoulder on the passer's side and
 // slightly ahead of him, where both hands can meet it on the run.
 // Keep the chosen shoulder for the whole pass.
-export function runPocket(out,to,x,z,from){
+export function runPocket(out,to,x,z,from,side=0){
   const sp=Math.hypot(to.vel.x,to.vel.z);
-  if(sp<2.6){to.runSide=0;return false}
+  if(sp<1.7)return false;
   const fx=to.vel.x/sp,fz=to.vel.z/sp,dx=x-from.x,dz=z-from.z,d=Math.hypot(dx,dz)||1;
   const along=(dx*fx+dz*fz)/d;
-  const w=smooth(.30,.62,along)*smooth(2.6,4,sp);
+  const w=smooth(.26,.65,along)*smooth(1.7,2.8,sp);
   if(!w)return false;
   // Positive is towards the runner's left.
   const across=(from.x-x)*fz-(from.z-z)*fx;
-  if(!to.runSide || Math.abs(across)>1.1)to.runSide=Math.sign(across)||1;
-  const R=globalThis.RP||[.54,.38],lat=R[0]*to.scale*to.runSide,fw=R[1]*to.scale;
+  if(!side && (!to.runSide || Math.abs(across)>1.1))to.runSide=Math.sign(across)||1;
+  const R=globalThis.RP||[.53,.38],lat=R[0]*to.scale*(side||to.runSide),fw=R[1]*to.scale;
   out.x=x+fz*lat+fx*fw;out.z=z-fx*lat+fz*fw;out.w=w;
   return true;
 }
 const pocketAt={x:0,z:0,w:0};
+// A cutter can backpedal upcourt with both hands still facing the post.
+// In that case lead the chest, not the shoulder on the far side of it.
+export function postTarget(to,from,chest=false){
+  const x=to.pos.x-from.x,z=to.pos.z-from.z;
+  const s=Math.sin(to.facing),c=Math.cos(to.facing);
+  // A backpedalling cutter can also be broadside to a short feed.
+  // The leading shoulder then lies behind the receiving elbow.
+  if(chest && x*x+z*z<3.4**2 && to.vel.x*s+to.vel.z*c<.15*Math.hypot(to.vel.x,to.vel.z))return true;
+  return x*s+z*c<-.48*Math.hypot(x,z);
+}
 export function catchPoint(out,p,to,kind,from){
   const d=Math.hypot(to.pos.x-from.x,to.pos.z-from.z);
   const bounce=kind==='passB'||kind==='pocket',high=kind==='high'||kind==='oop';
@@ -48,7 +58,7 @@ export function catchPoint(out,p,to,kind,from){
   const back=near ? near/(Math.hypot(x-from.x,z-from.z)||1) : 0;
   out.x=clamp(x+(back?(from.x-x)*back:Math.sin(to.facing)*.3),-HX+.6,HX-.6);
   out.z=clamp(z+(back?(from.z-z)*back:Math.cos(to.facing)*.3),-HZ+.6,HZ-.6);
-  if(!back && !high && !globalThis.NORP && runPocket(pocketAt,to,x,z,from)){
+  if(kind!=='outlet' && !high && !((kind==='passO' || kind==='passC') && postTarget(to,from,kind==='passC')) && !globalThis.NORP && runPocket(pocketAt,to,x,z,from)){
     out.x=clamp(lerp(out.x,pocketAt.x,pocketAt.w),-HX+.6,HX-.6);
     out.z=clamp(lerp(out.z,pocketAt.z,pocketAt.w),-HZ+.6,HZ-.6);
   }
@@ -93,7 +103,15 @@ export function catchPoint(out,p,to,kind,from){
     // the reaching hand. Deliver to that hip before releasing.
     const closing=-(to.vel.x*ux+to.vel.z*uz);
     const into=smooth(.26,.62,cross*lane.side)*smooth(.28,1.28,closing);
-    const reach=lerp(stride,Math.min(stride,.52*to.scale),into);
+    // A receiver coming back to a low pass has one braking step, not
+    // a second lateral stride. Lead that step only once. In a short
+    // lane aim for the outside of the hip, within the open palm.
+    const braking=smooth(1.26,1.93,closing)*smooth(-.06,.18,cross*lane.side)*
+      (1-smooth(.38,.64,T));
+    // A guard close to the passer needs a wider angle than one
+    // arriving beside the receiver, where a hip-width feed suffices.
+    const edge=(.52-(.18*smooth(.60,.72,t))*braking)*to.scale;
+    const reach=lerp(stride,Math.min(stride,edge),Math.max(into,braking));
     const amount=clamp((.67+shade*lane.sign)/t,0,Math.min(reach,.18*d));
     const open=lane.side*amount;
     out.x=clamp(out.x+open*uz,-HX+.6,HX-.6);

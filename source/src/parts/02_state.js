@@ -1,3 +1,4 @@
+import { personaOf } from './persona.js';
 import { PlayerReaction, reactToPlay } from './player-reaction.js';
 
 // ================= 球員（每隊 10 人：5 先發 + 5 替補） =================
@@ -60,6 +61,7 @@ function attach(p) {
   const m = charMaterial(c, { pri: 0xffffff, trim: 0xffffff, num: p.numTex, tat: TATF[p.uid] }); m.userData.u.uPri.value.copy(j.pri); m.userData.u.uTrim.value.copy(j.trim); m.envMapIntensity = 1; p.fc = FACEOF[p.uid]; p.face = new Face(m, p.num);
   p.A = new Actor(db, c, m, sets, p.uid % 100 + p.club * 50); p.A.body.group.visible = false; scene.add(p.A.body.group); if (p.lefty) p.A.hand = 0; p.A.ev = (k, a, b) => ballEvent(p, k, a, b); if (HAIRDO[p.uid] && HAIRF[HAIRDO[p.uid].style]) p.hair = new Hair(HAIRF[HAIRDO[p.uid].style], c, p.A.body, HAIRDO[p.uid]); p.reach = c.jp[BN.LArm * 3 + 1] + p.A.aA + p.A.aB + .10 * p.A.k + .06; p.A.an.place(p.pos.x, p.pos.z, p.facing);
   p.face.reaction = p.A.an.reaction = new PlayerReaction(p.uid, p.fc?.[0]);
+  p.A.an.persona = personaOf(db, p.uid, ROSTER[p.club].find(r => r[0] === p.model)?.[4], p.H);   // 站姿、跑姿、運球高低、手怎麼擺、愛用哪一種步伐：六十個人都不一樣
   // Set up the starting lineup's buffers during model loading. No module
   // compilation or rest-mesh copy on the first dribble after tip-off.
   if(p.onCourt)p.A.body.cloth?.prepare();

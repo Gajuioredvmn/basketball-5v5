@@ -20,21 +20,23 @@ export function receivePoint(out,p,v,t,dt){
 // A jumping defender can brush a lob with the tips before the palm
 // arrives. Sweep the moving ball against each skinned pad in relative
 // coordinates. Only sample the contesting player near the pass.
-export function tipLob(guard,actor,pos,hand=-1){
+export function tipLob(guard,actor,pos,hand=-1,arm=-1){
   const history=guard.pads??=[];
   const radius=BALL_R+.0005;
   let first=2,mx=0,my=0,mz=0;
   for(let h=0;h<2;h++){
     if(hand!==-1 && h!==hand)continue;
-    const xyz=actor.padPositions(h);
-    const prev=history[h]??=new Float32Array(xyz.length);
+    const xyz=actor.padPositions(h,h===arm);
+    const track=guard.track && history[h]?.length===xyz.length;
+    if(history[h]?.length!==xyz.length)history[h]=new Float32Array(xyz.length);
+    const prev=history[h];
     for(let i=0;i<xyz.length;i+=3){
       const x=pos.x-xyz[i],y=pos.y-xyz[i+1],z=pos.z-xyz[i+2];
       const a=prev[i],b=prev[i+1],c=prev[i+2];
       prev[i]=x;prev[i+1]=y;prev[i+2]=z;
       // Backtrack to entry. At 30 Hz the far end of this sweep
       // can already be outside the opposite side of the ball.
-      if(guard.track){
+      if(track){
         const u=x-a,v=y-b,w=z-c,d=u*u+v*v+w*w,k=-(a*u+b*v+c*w);
         if(k<=0 || d<1e-10)continue;
         const det=k*k-d*(a*a+b*b+c*c-radius*radius);
@@ -54,7 +56,7 @@ export function tipLob(guard,actor,pos,hand=-1){
   for(let k=0;k<3;k++){
     let moved=false;
     for(let h=0;h<2;h++){
-      const d=actor.handContact(h,n,null,pos);
+      const d=actor.handContact(h,n,null,pos,h===arm);
       if(d>=BALL_R || d<1e-6)continue;
       const s=(radius-d)/d;
       pos.x+=s*n[0];pos.y+=s*n[1];pos.z+=s*n[2];moved=true;
@@ -206,8 +208,7 @@ export function receiveHands(A,upper,s,c,ball,pass,dt){
   // A disguised pass can run across the back of the guide hand.
   // Unfold the forearms while there is still time to offer a palm.
   const offer=pass?.bounce ? close*clamp(pair.low) :
-    look && meet ? smooth(.245,.1,left)*Math.max(
-      smooth(.18,.80,pair.frontal),smooth(-.56,-.16,pair.frontal)*smooth(.32,-.08,pair.frontal)) : 0;
+    look && meet ? smooth(.285,.135,left) : 0;
   const v=offer && ball.vel;
   const inv=offer ? 1/(Math.hypot(v.x,v.z)||1) : 0;
   const vx=offer ? v.x*inv : 0,vz=offer ? v.z*inv : 0;
@@ -251,7 +252,7 @@ export function receiveHands(A,upper,s,c,ball,pass,dt){
         t.x+=g*arc*pair.axisX;
         t.z+=g*arc*pair.axisZ;
       }
-      const show=offer*smooth(-.32,.46,vx*t.n[0]+vz*t.n[2]);
+      const show=offer*smooth(look?-.56:-.32,.46,vx*t.n[0]+vz*t.n[2]);
       if(show>0){
         const x=t.n[0]-show*1.56*vx,y=t.n[1]-show*.18,z=t.n[2]-show*1.56*vz;
         const scale=1/(Math.hypot(x,y,z)||1);
@@ -465,6 +466,24 @@ export function meetPass(pass,actor,ball,dt){
 }
 // A fingertip can be on the leather with the palm still outside the
 // pocket. Check both on the same hand after braking.
+// A short return can hit the shirt just outside either hand's
+// sweep. The pocket is only a candidate. Finish the wrap with the
+// closer hand or leave the free ball in play at the same position.
+export function trapPass(pass,actor,ball,dt){
+  if(!actor.handContact || !actor.body.c.build?.parts)return true;
+  const p=pass.probe??=new Float32Array(3);
+  if(seated(pass,actor,ball))return true;
+  if(!actor.seatPass || actor.an.air || actor.an.act || !(dt>0))return false;
+  const l=actor.handContact(0,p,null,ball),r=actor.handContact(1,p,null,ball);
+  const h=+(r<l);
+  actor.seatPass(ball,dt,'loose',h);
+  if(actor.handContact(h^1,p,null,ball)<BALL_R-.012)
+    actor.seatPass(ball,dt,'brush',h^1);
+  if(seated(pass,actor,ball))return true;
+  actor.pendingGive=false;
+  return false;
+}
+
 function seated(pass,actor,ball,sink=.020){
   const p=pass.probe;
   let held=false;
@@ -515,7 +534,12 @@ function intercept(pass,actor,ball,dt){
   const continuous=pass.sampleAt!=null && Math.abs(pass.t-pass.sampleAt-dt)<.00001;
   pass.sampleAt=pass.t;
   // A long outlet can cross the same pocket between two samples.
-  const sweep=isSidePass(pass) || pass.kind==='outlet';
+  // A lead to someone running away from us can cross the near
+  // shoulder between ticks like a long outlet. Let the receiver
+  // reach along that segment; require the same pad AND palm contact.
+  const v=pass.to?.vel;
+  const running=pass.kind==='lead' && v && v.x*v.x+v.z*v.z>1.7**2;
+  const sweep=isSidePass(pass) || pass.kind==='outlet' || pass.stride || pass.kind==='lookaway' || running;
   let closest=.25**2,sideHand=-1,cx,cy,cz;
   let graze=false,skim=0,first=2,x=0,y=0,z=0,hand,rx,ry,rz;
   for(let h=0;h<2;h++){
