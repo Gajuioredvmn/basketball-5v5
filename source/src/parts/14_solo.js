@@ -32,18 +32,18 @@ function soloSetup(p) {
 function giveSoloBall(p) { ball.state = 'held'; ball.holder = p; ball.shot = null; ball.pass = null; ball.vel.set(0, 0, 0); ball.missed = false; ball.rimTouched = false; p.holdT = 0; p.drib = false; p.usedDrib = false; const c = chest(p); if (ball.pos.y < 0 || c.distanceTo(ball.pos) > 1.2) ball.pos.copy(c); p.A.take(ball.pos.x, ball.pos.y, ball.pos.z, 'hold'); }
 const tutRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 40), new THREE.MeshBasicMaterial({ color: 0x5dd36b, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })); tutRing.rotation.x = -Math.PI / 2; tutRing.position.y = 0.02; tutRing.visible = false; scene.add(tutRing);
 const TUT = [
-  { v: 0, text: '歡迎來到教學。用左下角的搖桿移動，走到地上的綠色圈圈。', ring: [6.0, 3.5], done: (p, t) => t.atRing },
-  { v: 1, text: '很好！右邊只有三顆按鍵。按住「球鞋」再推搖桿，可以跑得更快。加速跑到下一個圈圈。', ring: [9.5, -4.0], done: (p, t) => t.atRing && t.sprinted },
-  { v: 2, text: '放開搖桿，點一下「球鞋」做原地胯下換手。連點讓左右腳輪流跨前，球從胯下換到另一手。', done: (p, t) => t.ev.xover },
-  { v: 3, text: '快點「球鞋」時的搖桿方向（照螢幕）：左右＝換手往那邊切、左下右下＝胯下、正下＝背後、正上＝猶豫步、左上右上＝後撤步；推方向連點兩下＝轉身。做一次任何招式。', done: (p, t) => t.ev.move },
-  { v: 4, text: '練跳投：按住「籃球」，球舉到最高、快要離手的那一刻放開（綠色區），就是完美出手。投一次完美出手。', ring: [4.6, 0], done: (p, t) => t.ev.perfect },
-  { v: 5, text: '綠色區會變寬變窄：離籃框越遠、被防守越緊就越窄。上籃也有綠色區，用法一樣。到三分線外投進一球。', ring: [8.0, 0], done: (p, t) => t.ev.three },
-  { v: 'fake', text: '「籃球」點一下就放開，是投籃假動作，防守的人可能會被騙跳起來。做一次假動作。', ring: [6.6, 0], done: (p, t) => t.ev.fake },
-  { v: 6, text: '往籃框跑，靠近時按「籃球」就是上籃。上籃進一球。', ring: [7.0, -3.0], done: (p, t) => t.ev.layup },
-  { v: 7, text: '按住「球鞋」往籃框衝，靠近時手指直接滑到「籃球」就是灌籃。灌進一球。', ring: [8.0, 2.5], done: (p, t) => t.ev.dunk },
-  { v: 8, text: '往框切入按「籃球」上籃，收球到出手前再點一次「籃球」或「球鞋」，把球收回再挑出。試一次拉桿。', done: (p, t) => t.ev.clutch },
-  { v: 9, text: '沿著底線切入，靠近籃框時把搖桿往籃框另一邊推再按「籃球」，就是反手上籃。做一次反手上籃。', ring: [1.2, 4.0], done: (p, t) => t.ev.reverse },
-  { v: 10, text: '教學完成！防守也是這三顆：「籃球」跳起來蓋火鍋、搶籃板，「手掌」抄球，按住「球鞋」貼著對手防守。之後可以在主畫面選「練習」自由練習。', done: (p, t) => t.t > 5 },
+  { v: 0, text: '來，我教你怎麼玩。左下角那個搖桿可以移動，先走到地上那個綠色圈圈。', ring: [6.0, 3.5], done: (p, t) => t.atRing },
+  { v: 1, text: '很好！右邊只有三顆按鍵。按住「球鞋」再推搖桿，就可以跑比較快。跑到下一個圈圈看看。', ring: [9.5, -4.0], done: (p, t) => t.atRing && t.sprinted },
+  { v: 2, text: '放開搖桿，點一下「球鞋」，就是胯下換手。連點的話，兩隻腳會輪流往前，球一直從胯下換手。試試看。', done: (p, t) => t.ev.xover },
+  { v: 3, text: '快點「球鞋」的時候推搖桿，招式就不一樣。左右，是換手往那邊切。左下、右下，是從胯下過。正下，是從背後過。正上，是停一下騙他。左上、右上，是往後退一步。推著方向連點兩下，是轉身。隨便做一招看看。', done: (p, t) => t.ev.move },
+  { v: 4, text: '來練投籃。按住「籃球」，球舉到最高、快要出手的時候放開，也就是綠色那一塊，就是完美出手。投一次看看。', ring: [4.6, 0], done: (p, t) => t.ev.perfect },
+  { v: 5, text: '綠色那一塊會變寬變窄。離籃框越遠、守你的人越近，就越窄。上籃也一樣有綠色。跑到三分線外面，投進一球。', ring: [8.0, 0], done: (p, t) => t.ev.three },
+  { v: 'fake', text: '「籃球」點一下就放開，是假裝要投，守你的人可能會被騙起來。試一次看看。', ring: [6.6, 0], done: (p, t) => t.ev.fake },
+  { v: 6, text: '往籃框跑，靠近的時候按「籃球」，就是上籃。進一球看看。', ring: [7.0, -3.0], done: (p, t) => t.ev.layup },
+  { v: 7, text: '按住「球鞋」往籃框衝，快到的時候手指直接滑到「籃球」，就是灌籃。灌一個來看看。', ring: [8.0, 2.5], done: (p, t) => t.ev.dunk },
+  { v: 8, text: '往籃框切，按「籃球」上籃。球還沒出手之前，再點一次「籃球」或「球鞋」，可以把球收回來再放。試一次拉桿。', done: (p, t) => t.ev.clutch },
+  { v: 9, text: '沿著底線切進去，靠近籃框的時候，搖桿往籃框另外一邊推，再按「籃球」，就是反手上籃。試一次看看。', ring: [1.2, 4.0], done: (p, t) => t.ev.reverse },
+  { v: 10, text: '好，教完了！防守也是這三顆。「籃球」是跳起來蓋火鍋、搶籃板，「手掌」是抄球，按住「球鞋」是貼著他守。想再練的話，主畫面有「練習」可以選。', done: (p, t) => t.t > 5 },
 ];
 function tutEv(k) { if (S.tut) S.tut.ev[k] = true; }
 function tutStep(i) { const t = S.tut; t.i = i; t.t = 0; t.ev = {}; t.atRing = false; t.sprinted = false; const st = TUT[i]; t.text = st.text; cast(['tut.' + (st.v ?? i)], { pri: 6.5, ttl: 3, v: 'A', txt: st.text }); if (st.ring) { const w = toWorld(0, st.ring[0], st.ring[1]); tutRing.position.set(w.x, 0.02, w.z); tutRing.visible = true; } else tutRing.visible = false; }

@@ -101,7 +101,7 @@ function releaseShot(p) {
   } else if (p.team === 1) prob += (D().ai - 1) * 0.4 * (kind==='layup' && !p.floater ? w : 1 - openness(cd));
   const fadeK = kind === 'jump' && p.fade ? cd < 1.4 ? 0.06 : -0.04 : 0; prob += fadeK;
   let fouled = false; const inside = kind === 'layup' || kind === 'dunk';   // 籃下衝撞、打手的機會比外線大得多
-  if (nd && !p.fade && cd < (inside ? 1.1 : 0.85) && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (inside ? 0.33 : 0.2) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc) { fouled = true; prob -= 0.12; } }
+  if (nd && !p.fade && cd < (inside ? 1.1 : 0.85) && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (inside ? 0.28 : 0.11) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc) { fouled = true; prob -= 0.12; } }
   if(mark?.grade==='perfect')prob=gradedProb(kind,base,mark,q,d,w);
   const fixed = p.forceMake != null, top = kind === 'layup' ? 0.99 : 0.96, u = Math.random(), rnd = [Math.random(), Math.random(), Math.random(), Math.random()];
   prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 1 : top);
@@ -540,7 +540,7 @@ function stepBall(dt) {
         }
       }
     }
-    if (ps.t > ps.T + 0.45) ball.state = 'loose';
+    if (ps.t > ps.T + 0.45 || flownBy(ps)) ball.state = 'loose';
   }
   if(ball.state==='loose' && S.phase==='inbound' && S.ib?.step==='passed' && ball.pass){
     // A rolling pass is available for pickup immediately. Do not start
@@ -623,7 +623,7 @@ function tryGrab(dt) {
   const reach=S.phase!=='live' ? 0 : tap ? .185 : board ? Math.min(.113,8.5*dt)+.05 : 0;
   let best = null, bd = 1e9;
   for (const p of players) {
-    if (p.noGrabT > 0 || !p.A || ['shoot', 'layup', 'dunk', 'hang', 'pass', 'fall'].includes(p.action)) continue; const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (d > 1.25) continue;
+    if (p.noGrabT > 0 || !p.A || offCourt(p) || ['shoot', 'layup', 'dunk', 'hang', 'pass', 'fall'].includes(p.action)) continue; const d = hyp(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z); if (d > 1.25) continue;
     if(p.action==='dunkcatch' && airborne(p))continue;
     const grab=p.action==='rebound' || p.action==='pickup' || p.action==='dive' || p.action==='save';
     const A=p.act,hot=grab && A && Math.abs(A.ev.grab-p.A.an.f)<1.6;
@@ -664,6 +664,7 @@ function tryGrab(dt) {
     const sc = dh - p.reb * 0.15 + rand(0, 0.1) - (p.boxing ? 0.08 : 0) + (p.boxedT > 0 ? 0.1 : 0) - (grab ? 0.25 : 0) + ((ball.state === 'shot' || ball.missed) && p.team === ball.lastTeam ? 0.14 - 0.12 * (clubAI(p.team).glass || 0) + 0.09 * Math.max(0, paintD(1 - p.team)) : 0); if (sc < bd) { bd = sc; best = p; }
   }
   if (!best) return;
+  if (carryOut(best)) { if (best.team === ball.lastTeam) batBack(best); return; }   // 手碰到了，可是人煞不住會踩出去：自己隊的撥回場內，對手的就讓它出界
   if ((ball.state === 'shot' || ball.missed) && best.boxedT > 0 && airborne(best)) { const bx = players.find(q => q.team !== best.team && q.boxing && hyp(q.pos.x - best.pos.x, q.pos.z - best.pos.z) < 0.7 && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < hyp(best.pos.x - ball.pos.x, best.pos.z - ball.pos.z)); if (bx && Math.random() < 0.35) { ball.state = 'loose'; callFoul(best, bx, 'loose'); return; } }
   if (best.action === 'rebound' && (ball.state === 'shot' || ball.missed) && tipIn(best)) return;
   const floor=rolling && best.action==='pickup';

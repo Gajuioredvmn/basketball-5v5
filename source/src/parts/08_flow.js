@@ -121,6 +121,7 @@ function touchInbound(p){
   return true;
 }
 function outOfBounds(x, z, lastTeam) {
+  S.outN = (S.outN || 0) + 1; S.outBy = ball.holder;   // 測試用：test/oob.py 看每一次出界前發生什麼事
   sfx.whistle(); const team = 1 - lastTeam; PB.shot = null; pbpOut(team, !!(ball.pass && ball.pass.from && ball.pass.from.team === lastTeam)); refSignal('out', { dir: S.attack[team] });
   // Charge a single turnover for a lost dribble or an uncollected
   // bad pass. No turnover when the defense knocked the pass away.

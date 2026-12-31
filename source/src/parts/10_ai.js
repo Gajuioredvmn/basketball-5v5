@@ -279,6 +279,7 @@ function defenseSpot(p) {
 function predictLanding() {
   const p = ball.pos.clone(), v = ball.vel.clone();
   for (let i = 0; i < 60; i++) { if (v.y < 0 && p.y < 2.6) break; v.y -= G * 0.03; p.addScaledVector(v, 0.03); }
+  p.x = clamp(p.x, -HX + 0.3, HX - 0.3); p.z = clamp(p.z, -HZ + 0.3, HZ - 0.3);   // 落點在界外：在線內等，不要跑到界外去站著接
   return p;
 }
 // 誰去追沒人的球、追到哪裡：把球接下來兩秒多的路線算出來，看每個人最早在哪一點攔得到，朝那一點跑（跑向球「現在」的位置會永遠跟在球後面）。
@@ -293,9 +294,9 @@ function chasers() {
     if (!loose || reboundPhase()) { res.add(s[0]); if (s[1] && (ball.missed || ball.state === 'shot')) res.add(s[1]); continue; }   // 投籃後讓第二人進來卡位
     const L = s.map(q => { let hit = null; if (!downed(q) && q.noGrabT < 0.5) for (const R of _route) if (R.y < 2.3 && eta(q, R.x, R.z, 0.5) <= R.t) { hit = R; break; } const e = hit || _route[_route.length - 1] || lp; return { q, e, k: hit ? hit.t : 5 + hyp(q.pos.x - e.x, q.pos.z - e.z) * 0.2 }; }).sort((a, b) => a.k - b.k);
     if (!L.length) continue;   // 練習模式只有一個人，另一隊是空的
-    const mine = ball.lastTeam === t[0].team, go = c => { res.add(c.q); at.set(c.q, { x: clamp(c.e.x, -HX + 0.2, HX - 0.2), z: clamp(c.e.z, -HZ + 0.2, HZ - 0.2) }); };
+    const mine = ball.lastTeam === t[0].team, go = c => { res.add(c.q); at.set(c.q, { x: clamp(c.e.x, -HX + 0.2, HX - 0.2), z: clamp(c.e.z, -HZ + 0.2, HZ - 0.2), t: Math.min(c.e.t ?? 1, out) }); };
     if (out < 9 && !mine && L[0].k > out) continue;   // 對方碰出去的、攔不到：讓它出界
-    go(L[0]); if (isUser(L[0].q) && L[1]) go(L[1]);   // 最近的是玩家操作的人：他不一定會去追，隊友也要去
+    go(L[0]); if (isUser(L[0].q) && L[1]) go(L[1]); if (out < 9 && !globalThis.N2C) { let n = null, nd = 2.6; for (const c of L) { const d = hyp(c.q.pos.x - ball.pos.x, c.q.pos.z - ball.pos.z); if (d < nd && !downed(c.q)) { nd = d; n = c; } } if (n && !res.has(n.q)) go(n); }   // 最近的是玩家操作的人：他不一定會去追，隊友也要去
   }
   return { set: res, lp, at };
 }
@@ -551,7 +552,7 @@ function aiTarget0(p, ch) {
   if (reboundPhase()) { const rt = reboundTarget(p, ch); if (rt) return rt; }
   if ((ball.state === 'loose' || (ball.state === 'shot' && ball.shot && ball.shot.t > 0.3)) && ch && ch.set.has(p)) {
     const t = ch.at && ch.at.get(p) || (ball.pos.y < 1.2 ? ball.pos : ch.lp);
-    return { x: t.x, z: t.z, spd: 1, sprint: true };
+    return { x: clamp(t.x, -HX + 0.2, HX - 0.2), z: clamp(t.z, -HZ + 0.2, HZ - 0.2), spd: 1, sprint: true, chase: ch.at && ch.at.get(p) && S.phase === 'live' && S.poss >= 0 ? t.t : null };
   }
   // 跳球還沒分出球權時，外圍球員先沿兩側展開，避免十人同時穿越中圈。
   if (S.poss < 0 && ball.state === 'loose' && Math.abs(ball.pos.x) < 3 && !ball.missed) {

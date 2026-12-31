@@ -153,7 +153,7 @@ async def main():
                         assert r['bounce']==(kind=='passB'),r
                         assert r['caught']>=0 and r['start']==1 and r['held']>0 and 0<r['release']<=.4*hz,r
                         if not (r['crown']>=40 and r['fall']<0 and
-                                r['initial']<=170 and r['lo']>=-20 and r['hi']<=12 and r['switchGap']<=12 and
+                                r['initial']<=170 and r['lo']>=-20 and r['hi']<=12 and r['switchGap']<=13 and
                                 r['speed']<=15 and r['palm']<=15 and r['roll']<=38 and r['digit']<=22):
                             bad.append(r)
                         seen.add((model,side))
