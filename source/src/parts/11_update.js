@@ -96,6 +96,7 @@ function syncSweat(A) {
   else skin.uClothWet.value.set(0,0,0,0);
 }
 function stepActor(p, dt) { const A = p.A; if (p.cel) celebHands(p);
+  if (p.action === 'layup' && !p.released && ball.holder === p) finTrack(p, dt);
   // Reach for a pass from the neutral stance. The catch was planned with it.
   A.an.recv=ball.state==='pass' && ball.pass?.to===p || A.receiveT>0;
   const r=A.an.reaction;
@@ -643,7 +644,7 @@ function readQuickShot(p){
   return q;
 }
 function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
-  const user = isUser(p), live = S.phase === 'live', A = p.A, an = A.an;
+  const user = isUser(p), live = S.phase === 'live', A = p.A, an = A.an; an.goal.sharp = 0; an.goal.meet = live && (ball.state === 'pass' ? ball.pass && ball.pass.to === p : ball.holder && ball.holder !== p && ball.holder.passTo === p) ? 1 : 0; /* 球要傳給我了：腳步要馬上動，不能還在慢慢起步 */ p.trWas = an.goal.turnRun; an.goal.turnRun = 0;
   p.slowT -= dt; p.stealCD -= dt; p.noGrabT -= dt; p.landT -= dt; p.moveCD -= dt; p.openT -= dt; p.boxedT = (p.boxedT || 0) - dt; p.beatBoxT = (p.beatBoxT || 0) - dt; p.closeT = (p.closeT || 0) - dt; p.vcutT = (p.vcutT || 0) - dt; p.relocT = (p.relocT || 0) - dt; p.pumpT = (p.pumpT || 0) - dt; p.triT = (p.triT || 0) - dt; p.pumpCD = (p.pumpCD || 0) - dt; p.celebT = (p.celebT || 0) - dt; p.dejT = (p.dejT || 0) - dt; if (p.lastMoveT > 0) { p.lastMoveT -= dt; if (p.lastMoveT <= 0) p.lastMove = null; }
   if (ball.holder === p) p.holdT += dt; if (speedOf(p) < 2.2) p.slowAt = S.gameT; if (!reboundPhase() || p.action) p.boxing = null; if (p.action) p.actT += dt; if (p.sh) { if (p.sh.lay && !p.action) p.sh = null; else { p.sh.t += dt; if (p.sh.lay) aimFinish(p); } }
   const F = 720 / S.qlen; if (live) { p.st.sec += dt; p.sta = Math.max(0.05, p.sta - dt * F * (0.0007 + (p.sprint ? 0.0009 : 0))); }
@@ -943,6 +944,7 @@ function move(p, dt, tgt, ch, user) {
       }
     }
     let onbT = false; const tight = (ball.state === 'pass' && ball.pass && ball.pass.to === p) || ball.state === 'loose' || ball.state === 'shot' || !live || mine; let v = base * tgt.spd * slow * (mine ? 0.92 : 1), sprint = !!tgt.sprint && d > 1.2; if (sprint || p.burstT > 0) v = base * SPRINT * slow * (mine ? 0.92 : 1); if (live && S.poss === 1 - p.team) v *= 1 + 0.04 * lineD(p.team);   // 防守型的球隊腳步快
+    if (globalThis.DBG) p.dbg = { x: tgt.x, z: tgt.z, onb: tgt.onb, on: onBall, man: manOf(p)?.role };
     p.sprint = sprint; if (live && S.poss === p.team && !mine && d < 3.5 && !sprint && !(p.cutting > 0) && !(p.vcutT > 0)) v = Math.min(v, 1.1 + d * 1.1); if (!live && S.phase !== 'inbound' && !sprint) v = Math.min(v, d > 5 ? 3.2 : 1.7); if (S.phase === 'inbound' && S.poss !== p.team && d < 5) v = Math.min(v, 3.4);
     let face = null, keep = false;
     if (S.phase === 'ft' && S.ft) face = dirTo(p, basketX(S.ft.team), 0);
@@ -1056,6 +1058,8 @@ function move(p, dt, tgt, ch, user) {
     const run=!globalThis.NCR && tgt.chase!=null && ball.state==='loose' && !p.action;
     if(run){v=base*SPRINT*slow;face=d<.6 || hyp(ball.pos.x-p.pos.x,ball.pos.z-p.pos.z)<1.7 && speedOf(p)<3 ? by : null;keep=false;p.guard=false;p.sprint=true;}
     walkTo(p, tgt.x, tgt.z, v, face, tight || onbT || !!(p.space?.snug && live && h && S.poss===p.team), keep);
+    an.goal.sharp = live && S.poss === 1 - p.team && !p.action && !p.boxing && !globalThis.NOSH && (onBall || tgt.run || tgt.sprint || p.closeT > 0) ? 1 : 0;   /* 防守追人、撲防：腳步走的方向要準，偏掉三四十度就換一段（原本偏六十度才算走錯，人會斜斜地漂到別的地方去） */
+    if (p.dbg && globalThis.DBG) Object.assign(p.dbg, { v, gv: hyp(an.goal.vx, an.goal.vz), gx: an.goal.vx, gz: an.goal.vz, sl: p.slowT, k: keep, hl: an.goal.hl, bt: p.biteT, sp: speedOf(p) });
     if(tgt.curl && !p._arr){
       // A shoulder is a waypoint. Keep running through it and let the
       // actual catch spot, not the screen, brake the last two steps.
@@ -1143,7 +1147,7 @@ function move(p, dt, tgt, ch, user) {
       an.goal.gatherBrake=plant;
     }
   }
-  const gs = hyp(an.goal.vx, an.goal.vz); if (mine) mode = p.drib ? 'drib' : gs > 0.3 ? 'free' : (live || S.phase === 'practice' || S.phase === 'contest3' || S.phase === 'contestD') && speedOf(p) < 1.2 ? 'tri' : 'hold'; /* 比賽中拿著球站定＝三威脅姿勢 */ else if (p.oop && !p.action) mode=gs>.7?'free':'ready'; else if ((ball.state === 'pass' && ball.pass && ball.pass.to === p) || (S.phase==='ft' && S.ft?.b?.to && S.ft.shooter===p)) mode = 'recv'; else if (p.guard) mode = 'low'; else if (mode === 'free' && !p.scripted) mode = S.phase === 'tipoff' ? 'low' : p.follow && gs < 0.4 ? 'rest' /* 剛投完、手還舉著看球：站直，不要馬上蹲成預備姿勢 */ : live || S.phase === 'inbound' || (S.phase === 'ft' && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6) ? 'ready' : 'rest'; if (live && !mine && an.goal.yaw != null && gs > (A.mode === 'low' ? 0.6 : 1) && (mode === 'low' || mode === 'ready' && S.poss === 1 - p.team)) { mode = 'low'; openHips(p, an.goal); } /* 防守時面向著球移動＝蹲低滑步（預備姿勢那一組沒有橫移的動作，會站在原地） */ A.setMode(mode); an.brk = mine && !p.drib && !p.action && gs < 0.3 && live; an.stay = mine && !!p.drib && !p.action && gs < 0.05 && !(p.moveOn > 0) && !p.pre && live; an.pvOn = mine && mode === 'tri' && !p.action && !p.post && (an.pvOn || speedOf(p) < 0.35); if (an.pvOn) pivotObstacles(p,an); if (!mine || p.drib || p.action) an.pvH = -1; if (user && live || p.upAt > 0 && S.gameT >= p.upAt && !p.action || tgt && tgt.onb != null && !p.action) an.goal.am = 9; // 沒球時：比賽中屈膝準備，死球時放鬆站
+  const gs = hyp(an.goal.vx, an.goal.vz); if (mine) mode = p.drib ? 'drib' : gs > 0.3 ? 'free' : (live || S.phase === 'practice' || S.phase === 'contest3' || S.phase === 'contestD') && speedOf(p) < 1.2 ? 'tri' : 'hold'; /* 比賽中拿著球站定＝三威脅姿勢 */ else if (p.oop && !p.action) mode=gs>.7?'free':'ready'; else if ((ball.state === 'pass' && ball.pass && ball.pass.to === p) || (S.phase==='ft' && S.ft?.b?.to && S.ft.shooter===p)) mode = 'recv'; else if (p.guard) mode = 'low'; else if (mode === 'free' && !p.scripted) mode = S.phase === 'tipoff' ? 'low' : p.follow && gs < 0.4 ? 'rest' /* 剛投完、手還舉著看球：站直，不要馬上蹲成預備姿勢 */ : live || S.phase === 'inbound' || (S.phase === 'ft' && p.ftSpot && distB(p, S.ft ? S.ft.team : p.team) < 6) ? 'ready' : 'rest'; turnAndRun(p, an.goal, gs, mode, mine || user) && (mode = 'low'); if (live && !mine && an.goal.yaw != null && !an.goal.turnRun && gs > (A.mode === 'low' ? 0.6 : 1) && (mode === 'low' || mode === 'ready' && S.poss === 1 - p.team)) { mode = 'low'; openHips(p, an.goal); } /* 防守時面向著球移動＝蹲低滑步（預備姿勢那一組沒有橫移的動作，會站在原地） */ A.setMode(mode); an.brk = mine && !p.drib && !p.action && gs < 0.3 && live; an.stay = mine && !!p.drib && !p.action && gs < 0.05 && !(p.moveOn > 0) && !p.pre && live; an.pvOn = mine && mode === 'tri' && !p.action && !p.post && (an.pvOn || speedOf(p) < 0.35); if (an.pvOn) pivotObstacles(p,an); if (!mine || p.drib || p.action) an.pvH = -1; if (user && live || p.upAt > 0 && S.gameT >= p.upAt && !p.action || tgt && tgt.onb != null && !p.action) an.goal.am = 9; // 沒球時：比賽中屈膝準備，死球時放鬆站
 }
 // A stationary player must be able to step around a planted foot
 // before passing back to the official, even outside a live possession.
@@ -1159,6 +1163,15 @@ function pivotObstacles(p,an){
 // 防守移動時的身體方向。真人防守往後退會打開髖部、身體斜四十五度左右，往前上步會側一點身，不會正對著人直直倒退；動作庫裡的防守腳步也都是橫的和斜的。
 // 原本面向一直正對持球人，往正後方退時挑不到接得上的動作，人就站在原地被切過去。移動方向跟面向的夾角落在正前、正後附近時，把身體轉開到剛好差 45 度；
 // 往哪邊開看身體現在偏哪邊，選了就先用著，不左右搖擺
+// 被切過去、要回頭追的時候：開髖、交叉步先跑出去，一邊跑一邊把身體轉過去。跑步的動作庫裡沒有「往旁邊、往後面起跑」的片段，
+// 直接換成跑步就只能挑到原地慢慢轉身的那種，人要在原地轉七八成秒才開始跑（量到的速度只有每秒一公尺多），所以持球的人一起步就甩開他。
+// 身體跟要去的方向還差很多時，先用防守腳步（有往旁邊、斜後方跨出去的）把人帶出去，差不到四十幾度才接跑步
+function turnAndRun(p, g, gs, mode, skip) {
+  const was = p.trWas; if (skip || globalThis.NOTR || S.phase !== 'live' || S.poss !== 1 - p.team || p.action || p.boxing || p.scripted || gs < 2.4 || mode !== 'low' && mode !== 'ready') return false;
+  if (g.yaw != null && mode === 'low') return false;
+  const dir = Math.atan2(g.vx, g.vz), a = Math.abs(wrap(dir - p.facing)); if (a < (was ? 0.7 : 0.95)) return false;
+  g.yaw = dir; g.turnRun = 1; openHips(p, g); return true;
+}
 function openHips(p, g) {
   const r = wrap(Math.atan2(g.vx, g.vz) - g.yaw), a = Math.abs(r), Q = Math.PI / 4; if (a >= Q && a <= 3 * Q) { p.hipS = 0; return; }
   const o = a < Q ? Q : 3 * Q, A = wrap(r - o), B = wrap(r + o), cur = wrap(p.facing - g.yaw), ca = Math.abs(wrap(cur - A)) + 0.3 * Math.abs(A), cb = Math.abs(wrap(cur - B)) + 0.3 * Math.abs(B);
@@ -1166,8 +1179,15 @@ function openHips(p, g) {
   g.yaw = wrap(g.yaw + (p.hipS < 0 ? A : B));
 }
 import {markPost,stagePost} from './post-contact.js';
+// 快攻打不成了：球過了半場，對方已經有四個人退到球和籃框之間。這時候就停下來打陣地戰。
+// 原本只看秒數，愛跑的球隊「快攻狀態」有八秒，對方都站好了還照快攻的標準急著出手，每一波少拿兩成的分
+function breakOver(dt) {
+  const T = S.trans, h = ball.holder; if (!h || h.team !== T.team || !S.fc || globalThis.NOBO) return; const d = distB(h);
+  let n = 0; for (const q of opp(h)) if (!downed(q) && distB(q, h.team) < d - 0.4) n++;
+  T.set = n >= 4 ? (T.set || 0) + dt : 0; if (T.set > 0.45) T.t = 0;
+}
 function updatePlayers(dt) {
-  S.dt = dt; const ch = (ball.state === 'loose' || ball.state === 'shot') ? chasers() : null; if (S.trans) { S.trans.t -= dt; if (S.trans.t <= 0 || S.poss !== S.trans.team || S.phase !== 'live') S.trans = null; }
+  S.dt = dt; const ch = (ball.state === 'loose' || ball.state === 'shot') ? chasers() : null; if (S.trans) { S.trans.t -= dt; breakOver(dt); if (S.trans.t <= 0 || S.poss !== S.trans.team || S.phase !== 'live') S.trans = null; }
   const hh=ball.holder;
   userSwitch(hh, dt);   // 玩家操作的人自己上去防別人防的持球人：兩個人換防
   backState(dt);        // 對方快攻：回防狀態什麼時候結束

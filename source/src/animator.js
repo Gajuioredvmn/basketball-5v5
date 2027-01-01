@@ -5,7 +5,7 @@ import {footprint,seatShoe} from './sole.js';
 import {screenBase, screenKnee, screenFoot, shuffleStep, trailHeight, avoidSole} from './screen-stance.js';
 import {articulate} from './expression-motion.js';
 import {loadStep,aimKnee,chaseYaw} from './chase-step.js';
-import {wearPersona} from './persona.js';
+import {wearPersona,wearShot} from './persona.js';
 import {shareLean, shiftWeight, legState, finishLeg, steadySole, clearCuffs, separateSteps, startLanding, gatherBase} from './body-motion.js';
 // 角色動作核心：模擬移動 → 動作匹配 → 慣性銜接 → 腳鎖地（IK）
 import { NB, B, PARENT, LEG, clamp, lerp, smooth, wrap, damp, qmul, qmulinv, qrot, qnlerp, qnorm, qlog, qexp, qbetween, qaxis } from './skel.js';
@@ -77,7 +77,7 @@ export class Animator {
     if (this.startDrib) { Q[27] = .95; Q[28] = -.8; Q[29] = Math.sin(2.5); Q[30] = Math.cos(2.5); this.startDrib = 0; } return db.norm(S, Q);
   }
   // 要不要換到別的動作：現在這段還合適就繼續播（少換＝腳步完整、不會一直抖），明顯更合適或快播完才換
-  trySearch(force) { const db=this.db; db.bias=this.persona && !globalThis.NOPERS && !globalThis.NOBIAS ? this.persona.bias : null; try { this.pickClip(force); } finally { db.bias=null; } }
+  trySearch(force) { const db=this.db; db.bias=this.persona && !this.recv && !this.goal.meet && this.set!==this.sets.recv && !globalThis.NOPERS && !globalThis.NOBIAS ? this.persona.bias : null; /* 接球的時候腳步要剛好對上球，不照個人偏好挑 */ try { this.pickClip(force); } finally { db.bias=null; } }
   pickClip(force) {
     const db = this.db, S = this.set, N = db.N, me = clamp(Math.round(this.f), 0, N - 1), c = db.clips[db.cid[me]], dry = (S === this.sets.dribL || S === this.sets.dribR) && !(this.bq && this.bq.fly) && (!db.bs[me] || !db.bs[Math.min(me + 2, c.e - 1)]), end = dry || this.f > c.e - 3, mm = this.mir, at = S.pos.get(me + (mm ? N : 0)), age = this.t - (this.swT ?? -9);
     if (this.dribGo && (S === this.sets.dribL || S === this.sets.dribR)) {   // 開始運球：接到球一動就要把球放到地上，不能拿著走。直接換到「手正要把球往下送」的那一格，球在 0.1 秒左右就離手
@@ -93,8 +93,8 @@ export class Animator {
     const gs = len2(g.vx, g.vz), lagging = !still && !force && MM.wake && gs > .8 && !this.lock && len2(this.sim.x - this.root.x, this.sim.z - this.root.z) > .1 && !(this.pushT > 0) && (cm[me] || this.astray(me, mm, g.vx / gs, g.vz / gs));
     if (!lagging) this.waitT = null; else if (this.waitT == null) this.waitT = this.t; else if (this.t - this.waitT > (gs > 2.2 ? MM.wake * .45 : MM.wake)) {   // 要快跑的時候少等一點
      
-      const cy = Math.cos(this.root.yaw), sy = Math.sin(this.root.yaw), ux = g.vx / gs, uz = g.vz / gs, D = this._wd || (this._wd = {}), away = id2 => { const m = id2 >= N, f = m ? id2 - N : id2; if (cm[f]) return true; if (clash && clash(m, f, true)) return true; db.rootDelta(f, Math.min(f + 14, db.clips[db.cid[f]].e - 1), m, D); const d = (cy * D.x + sy * D.z) * ux + (-sy * D.x + cy * D.z) * uz; return d < .1 || d < .7 * len2(D.x, D.z); };
-      const [w, wc] = db.search(S, Q, 1e9, away); if (w >= 0) { const d = S.id[w]; if (MM.dbg) this.why = ['該走了', c.n, 0, +wc.toFixed(1)]; this.waitT = null; this.swT = this.t; this.outT = null; this.jump(d % N, d >= N); return; }
+      const cy = Math.cos(this.root.yaw), sy = Math.sin(this.root.yaw), ux = g.vx / gs, uz = g.vz / gs, D = this._wd || (this._wd = {}), away = id2 => { const m = id2 >= N, f = m ? id2 - N : id2; if (cm[f]) return true; if (clash && clash(m, f, true)) return true; db.rootDelta(f, Math.min(f + 14, db.clips[db.cid[f]].e - 1), m, D); const d = (cy * D.x + sy * D.z) * ux + (-sy * D.x + cy * D.z) * uz; return d < need || d < aim * len2(D.x, D.z); };
+      let need = g.sharp && !clash && gs > 3 && !globalThis.NOUR ? Math.min(.62, .14 * gs) : g.meet && !clash && gs > 1.4 && !globalThis.NOMT ? Math.min(.36, .10 * gs) : .1, aim = g.sharp ? .88 : .7, [w, wc] = db.search(S, Q, 1e9, away); if (w < 0 && need > .1) { need = .1; aim = .7; [w, wc] = db.search(S, Q, 1e9, away); }   /* 要快跑：挑半秒內真的跨得出去的片段，不挑慢慢起步的 */ if (w >= 0) { const d = S.id[w]; if (MM.dbg) this.why = ['該走了', c.n, 0, +wc.toFixed(1)]; this.waitT = null; this.swT = this.t; this.outT = null; this.jump(d % N, d >= N); return; }
     }
     const calmSkip = (end || this.fresh) && !still ? null : id2 => { const m = id2 >= N, f = m ? id2 - N : id2; return still && !cm[f] || !end && !this.fresh && m === mm && Math.abs(f - me) < 9; }; let [k, cost] = db.search(S, Q, base, !clash ? calmSkip : id2 => clash(id2 >= N, id2 % N) || !!calmSkip && calmSkip(id2)); if (clash && k < 0 && end) { [k, cost] = db.search(S, Q, base, id2 => clash(id2 >= N, id2 % N, true) || !!calmSkip && calmSkip(id2)); if (k < 0) [k, cost] = db.search(S, Q, base, calmSkip); }   // 找不到球剛好對得上的：先放寬時間（球可以快一點慢一點），真的沒有才不管球 this.cost = cost;
     // 要站定了卻還在播會走的片段、又找不到更合適的：不等它播完（也不接到另一段會走的），直接換到站著的片段——球對不上手就放寬，真的沒有才不管球。
@@ -106,7 +106,7 @@ export class Animator {
   // 目前這段接下來 0.7 秒（22 格）會把人帶到哪：往目標方向走不到 0.25 公尺、或大半是往旁邊走，就算走錯了。原地轉身再跨步出去的片段看得到後半段的跨步，不會被誤判
   astray(f, m, ux, uz) {
     const db = this.db, D = this._wd || (this._wd = {}), cy = Math.cos(this.root.yaw), sy = Math.sin(this.root.yaw); db.rootDelta(f, Math.min(f + 22, db.clips[db.cid[f]].e - 1), m, D);
-    const d = (cy * D.x + sy * D.z) * ux + (-sy * D.x + cy * D.z) * uz; return d < .25 || d < .5 * len2(D.x, D.z);
+    const d = (cy * D.x + sy * D.z) * ux + (-sy * D.x + cy * D.z) * uz; return d < (this.goal.meet && !globalThis.NOMT ? Math.max(.25, Math.min(.62, .22 * len2(this.goal.vx, this.goal.vz))) : .25) || d < (this.goal.sharp ? .8 : .5) * len2(D.x, D.z);
   }
   // 運球招式：type＝x 體前換手、l 胯下、b 背後、s 轉身；hand＝目前運球手（0 左 1 右）
   move(type, hand) { const S = this.sets.mv[type][hand]; if (!S || !S.n) return false; const q = this.query(S); this.db.bias = this.persona && !globalThis.NOPERS && !globalThis.NOBIAS ? this.persona.bias : null; const [k] = this.db.search(S, q, 1e9); this.db.bias = null; if (k < 0) return false; const N = this.db.N, d = S.id[k], f = d % N, c = this.db.clips[this.db.cid[f]], v = c.ev.find(e => c.s + e[0] > f && e[1] !== e[3]); this.jump(f, d >= N); this.lock = { to: Math.min(c.s + (v ? v[2] : 20) + 5, c.e - 3), c, spin: type === 's' }; this.srch = .1; return v ? (c.s + v[2] - f) / 30 : .5; }
@@ -191,7 +191,7 @@ export class Animator {
       // correction only as the turn slows with a shoulder still closed.
       const open=g.openLane ? g.openLane*clamp((mv-.19)/.72)*
         clamp((4.6-Math.abs(s.yr))/2.4)*clamp((4.6-turn)/2.4) : 0;
-      const ey=wrap(s.yaw-r.yaw),yl=(.35+Math.min(mv,5)*.55+turn*.3+open*1.48)*dt;
+      const ey=wrap(s.yaw-r.yaw),yl=(.35+Math.min(mv,5)*.55+turn*.3+open*1.48+(g.turnRun ? (globalThis.TRY ?? 2.6)*clamp(mv/1.4) : 0))*dt;
       r.yaw=wrap(r.yaw+clamp(ey*(1-damp(.14-.04*open,dt)),-yl,yl));
       if(g.screenFlow && g.brace && g.yaw!=null){
         // Turn on the last braking steps. With a stationary clip's tiny
@@ -217,7 +217,7 @@ export class Animator {
       const step=loaded && f1===strike ? Math.min(dt,(f1-f0)/(30*A.r)) : dt;
       const at=loaded?f0:f1;
       const tk = A.key != null && A.tgt && A.tgt.x != null && A.key > at + .01 ? (A.key - at) / 30 / Math.max(.3, A.r) : 0;
-      if (!q) { const D = db.rootDelta(clamp(Math.round(f1), 0, db.N - 1), Math.min(Math.round(e.land), c2.e - 1), this.mir, this._d || (this._d = {})), T = Math.max(.05, A.hold ? (e.land - f1) / 30 / Math.max(.3, A.r) : this.airLeft(A, f1)), c = Math.cos(r.yaw), s2 = Math.sin(r.yaw); q = A.bal = { x: (c * D.x + s2 * D.z) * k * st / T, z: (-s2 * D.x + c * D.z) * k * st / T }; if (tk > .04) { q.x = (A.tgt.x - r.x) / tk; q.z = (A.tgt.z - r.z) / tk; } const l = len2(q.x, q.z), m = Math.max(1.6, Math.min(5, len2(this.vx, this.vz) + (A.leap ?? .9))); if (l > m) { q.x *= m / l; q.z *= m / l; } this.dvx = this.dvz = 0; }
+      if (!q) { const D = db.rootDelta(clamp(Math.round(f1), 0, db.N - 1), Math.min(Math.round(e.land), c2.e - 1), this.mir, this._d || (this._d = {})), T = Math.max(.05, A.hold ? (e.land - f1) / 30 / Math.max(.3, A.r) : this.airLeft(A, f1)), c = Math.cos(r.yaw), s2 = Math.sin(r.yaw); q = A.bal = { x: (c * D.x + s2 * D.z) * k * st / T, z: (-s2 * D.x + c * D.z) * k * st / T }; if (tk > .04) { q.x = (A.tgt.x - r.x) / tk; q.z = (A.tgt.z - r.z) / tk; } const l = len2(q.x, q.z), m = Math.max(1.6, Math.min(5, len2(this.vx, this.vz) + (A.leap ?? .9))); if (l > m) { q.x *= m / l; q.z *= m / l; } if (A.drift) { q.x += A.drift.x; q.z += A.drift.z; } this.dvx = this.dvz = 0; }
       if (tk > .05) { const ax = (A.tgt.x - r.x) / tk - q.x, az = (A.tgt.z - r.z) / tk - q.z, l = len2(ax, az), lm = (A.steer ?? 5) * dt, m = l > lm ? lm / l : 1; q.x += ax * m; q.z += az * m; }
       mx = (q.x + (A.push ? A.push.x : 0)) * step; mz = (q.z + (A.push ? A.push.z : 0)) * step; if (A.key != null && A.tgt && A.tgt.yaw != null && f1 < A.key) { const D = db.rootDelta(clamp(Math.round(f1), 0, db.N - 1), Math.min(Math.round(A.key), c2.e - 1), this.mir, this._d || (this._d = {})), rem = Math.max(1, A.key - f1); r.yaw = wrap(r.yaw + clamp((A.chase?chaseYaw(fromYaw,r.yaw,A.tgt.yaw,D.yaw):wrap(A.tgt.yaw - r.yaw - D.yaw)) * clamp((f1 - f0) / rem * A.gain, 0, 1), -MM.yr * dt, MM.yr * dt)); }
       if (A.spin) { const T_ = Math.max(.05, this.airSec(e, e.apex, A.hs, A.spd, A.dunk)), st2 = Math.min(Math.abs(A.spin) * dt / T_, Math.abs(A.spin) - (A.spun || 0)); A.spun = (A.spun || 0) + st2; r.yaw = wrap(r.yaw + Math.sign(A.spin) * st2); } }
@@ -453,7 +453,7 @@ export class Animator {
     }
     T[4] = 0; T[5] = Math.sin(r.yaw / 2); T[6] = 0; T[7] = Math.cos(r.yaw / 2); T[0] = L[0]; T[1] = L[1]; T[2] = L[2]; T[3] = L[3]; qmul(L, 0, T, 4, T, 0); this.stepOverlay(dt); if (this.ov && this.ov.w > .001) this.applyOverlay(); const X = this.extra; if (X) for (let i = 1; i <= 3; i++) { qexp(T, 0, (X.p || 0) / 3, (X.y || 0) / 3, (X.r || 0) / 3); T[4] = L[i*4]; T[5] = L[i*4+1]; T[6] = L[i*4+2]; T[7] = L[i*4+3]; qmul(L, i*4, T, 4, T, 0); } const OV = this.over; if (OV) { OV.w = clamp(OV.w + (OV.out ? -dt / OV.outT : dt / OV.inT)); if (OV.w <= 0 && OV.out) this.over = null; else { const w = OV.w * OV.w * (3 - 2 * OV.w); for (let i = 0; i < NB; i++) if (w > .999) { L[i*4] = OV.L[i*4]; L[i*4+1] = OV.L[i*4+1]; L[i*4+2] = OV.L[i*4+2]; L[i*4+3] = OV.L[i*4+3]; } else qnlerp(L, i*4, L, i*4, OV.L, i*4, w); } }
     articulate(this,dt);
-    const c = Math.cos(r.yaw), s = Math.sin(r.yaw), hx = (a.h[0] + ho[0]) * k, hz = (a.h[2] + ho[2]) * k; b.root[0] = r.x + c * hx + s * hz; b.root[2] = r.z - s * hx + c * hz; b.root[1] = (a.h[1] + ho[1]) * k + (b.c.ankleY - .145 * k) + this.lift - this.drop + (this.yo || 0) + (this.hipC || 0) + this.sinkY(dt); if (this.hipY || this.hipC) this.hipC = lerp(this.hipY || 0, this.hipC || 0, this.hipSnap ? 0 : damp(.1, dt)); if (this.yo) { this.yo *= damp(.09, dt); if (Math.abs(this.yo) < .002) this.yo = 0; } const F = this.fall; if (F) { F.t += dt; const y = F.y + F.vy * F.t - 4.905 * F.t * F.t; if (F.t >= F.T || !this.act) { this.yo = F.y + F.vy * F.T - 4.905 * F.T * F.T - (b.root[1] - (this.yo || 0)); b.root[1] += this.yo; this.fall = null; } else b.root[1] = y; } if (this.pin) { b.root[0] = this.pin.x; b.root[1] = this.pin.y; b.root[2] = this.pin.z; } if(b.c.build?.parts){if(this.persona && !globalThis.NOPERS && !globalThis.NOWEAR)wearPersona(this,dt);shiftWeight(this,dt);footwork(this,dt);if(!this.pin)shareLean(L);
+    const c = Math.cos(r.yaw), s = Math.sin(r.yaw), hx = (a.h[0] + ho[0]) * k, hz = (a.h[2] + ho[2]) * k; b.root[0] = r.x + c * hx + s * hz; b.root[2] = r.z - s * hx + c * hz; b.root[1] = (a.h[1] + ho[1]) * k + (b.c.ankleY - .145 * k) + this.lift - this.drop + (this.yo || 0) + (this.hipC || 0) + this.sinkY(dt); if (this.hipY || this.hipC) this.hipC = lerp(this.hipY || 0, this.hipC || 0, this.hipSnap ? 0 : damp(.1, dt)); if (this.yo) { this.yo *= damp(.09, dt); if (Math.abs(this.yo) < .002) this.yo = 0; } const F = this.fall; if (F) { F.t += dt; const y = F.y + F.vy * F.t - 4.905 * F.t * F.t; if (F.t >= F.T || !this.act) { this.yo = F.y + F.vy * F.T - 4.905 * F.T * F.T - (b.root[1] - (this.yo || 0)); b.root[1] += this.yo; this.fall = null; } else b.root[1] = y; } if (this.pin) { b.root[0] = this.pin.x; b.root[1] = this.pin.y; b.root[2] = this.pin.z; } if(b.c.build?.parts){if(this.persona && !globalThis.NOPERS && !globalThis.NOWEAR){wearPersona(this,dt);wearShot(this,dt)};shiftWeight(this,dt);footwork(this,dt);if(!this.pin)shareLean(L);
       if(this.goal.brace || this.screenLoad)screenBase(this,dt);
     } b.fk(); if (this.pinFn) { this.pinFn(b); b.fk(); }
   }

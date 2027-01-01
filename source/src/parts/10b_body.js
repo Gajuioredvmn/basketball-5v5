@@ -8,9 +8,17 @@ function segGap(P, a, b, M, c, d) {
 }
 const solid = q => q.A && !q.hidden && (!downed(q) || q.action === 'dive');
 let _side = null; const sideFolk = () => _side || (_side = [...dancers, mascot, ...coaches].filter(Boolean));   // 站在線外、會讓路的人
+// 補防的人站在持球人往籃框的路上：不讓路。原本人家一衝過來，補防的人跟別人一樣「看到有人要撞到就往旁邊繞」，等於自己把路讓開
+function holdsLane(p, h) {
+  if (S.phase !== 'live' || ball.holder !== h || h.team === p.team || p.team < 0) return false;
+  if (!(helpingNow(p) && (p.rimT > 0 ? p.contestOf === h : true))) return false;
+  const bx = basketX(h.team); return hyp(p.pos.x - bx, p.pos.z) < distB(h) + 0.15;
+}
 // 移動前先看路：照目前的方向再走 0.85 秒會撞到誰，就提早往旁邊繞（腳步自己踩出來，不是被推著滑）
 function avoid(p, g) {
   const sp = hyp(g.vx, g.vz); if (sp < 0.5 || p.action || p.scripted) return; const nx = -g.vz / sp, nz = g.vx / sp, user = isUser(p), sc0 = S.screen[p.team], scr = sc0 && sc0.screener === p && sc0.stage === 'set' ? sc0 : null; /* 要去擋人的不用閃開他要擋的那個防守者（持球的隊友還是要繞開，不能把他撞開） */ let side = 0, brake = 1; p.avT = (p.avT || 0) - S.dt;
+  // 防持球人的人被隊友或掩護的人擋到：往籃框那一側繞，不要繞到外面去——繞到外面就等於把往籃框的路讓出來
+  const H = ball.holder, onb = !globalThis.NOIN && S.phase === 'live' && H && p.team >= 0 && H.team === 1 - p.team && !user && guardOf(H) === p && speedOf(H) > 1.8 ? toRim(H) : null;
   const out = Math.abs(p.pos.x) > HX - 1.5 || Math.abs(p.pos.z) > HZ - 1.5, M = players.length, N = M + refs.length;   // 跑到線外附近：啦啦隊、吉祥物、教練也要繞開
   for (let i = 0; i < (out ? N + sideFolk().length : N); i++) {
     const q = i < M ? players[i] : i < N ? refs[i - M] : _side[i - N];   /* 場上的裁判也要繞開，裁判自己走路也會繞開球員 */
@@ -28,8 +36,8 @@ function avoid(p, g) {
     }
     const t=clamp((dx*rx+dz*rz)/a,0,horizon);
     if(t<=0)continue; const cx = dx - rx * t, cz = dz - rz * t, m = hyp(cx, cz), R = 0.37 * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0); if (m >= R) continue;
-    const lat = cx * nx + cz * nz; let sd = lat > 0 ? -1 : 1; if (Math.abs(lat) < 0.16 && p.avT > 0) sd = p.avS; p.avS = sd; p.avT = 0.45; // 一旦決定從哪邊繞就不要反覆
-    const mine = ball.holder === q && q.team >= 0 && guardOf(q) === p, k = (1 - m / R) * (1 - t / 0.9) * (user ? 0.45 : mine ? 0.35 : ball.holder === p ? 0.85 : 1.15); side += sd * k; if (D < R * 1.25 && (dx * g.vx + dz * g.vz) / (D * sp) > 0.75) brake = Math.min(brake, user ? 0.8 : 0.55);
+    const lat = cx * nx + cz * nz; let sd = lat > 0 ? -1 : 1; if (Math.abs(lat) < 0.16 && p.avT > 0) sd = p.avS; if (onb && q !== ball.holder) { const e = nx * onb.x + nz * onb.z; if (Math.abs(e) > 0.25 && Math.abs(lat) < R * 0.75) sd = Math.sign(e); } p.avS = sd; p.avT = 0.45; // 一旦決定從哪邊繞就不要反覆
+    const mine = ball.holder === q && q.team >= 0 && guardOf(q) === p, wall = !globalThis.NOWALL && !user && holdsLane(p, q), k = wall ? 0 : (1 - m / R) * (1 - t / 0.9) * (user ? 0.45 : mine ? 0.35 : ball.holder === p ? 0.85 : 1.15); side += sd * k; if (!wall && !(mine && !globalThis.NOREC && rx * rx + rz * rz < 4 && speedOf(q) > 2) && D < R * 1.25 && (dx * g.vx + dz * g.vz) / (D * sp) > 0.75) brake = Math.min(brake, user ? 0.8 : 0.55);
   }
   if (!side && brake === 1) return; side = clamp(side, -1.1, 1.1); const f = Math.max(0.15, 1 - Math.abs(side) * 0.55) * brake; g.vx = g.vx * f + nx * side * sp * 0.85; g.vz = g.vz * f + nz * side * sp * 0.85; const l = hyp(g.vx, g.vz); if (l > sp) { g.vx *= sp / l; g.vz *= sp / l; } g.tx = g.tz = null;
 }

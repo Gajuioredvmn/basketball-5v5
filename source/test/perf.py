@@ -1,6 +1,6 @@
 """手機跑不跑得順：量比賽中每一格的運算時間（遊戲運算＋準備畫面，不含顯示卡）和送給顯示卡的量，太重就不過。
 
-perf.py [秒數=20] [當成慢幾倍的機器]
+perf.py [秒數=60] [當成慢幾倍的機器]
 運算時間會跟著測試機的快慢變，所以先跑一段固定的計算量出這台機器多快，再換算成「標準機」的毫秒數；上限看的是換算後的數字，不要拿原始毫秒數跟別台機器比。
 2026-12-26 中午有一版平均 42 毫秒（球衣布料每格做三角形級的縫合檢查），手機只剩二十幾張、變成慢動作。
 """
@@ -21,7 +21,7 @@ REF = 10
 async def main():
     async with G(port=8856, q='auto&manual&fast&pr=2', size=(844, 390)) as g:
         if len(sys.argv) > 2: await (await g.pg.context.new_cdp_session(g.pg)).send('Emulation.setCPUThrottlingRate', {'rate': float(sys.argv[2])})   # 當成慢幾倍的機器（檢查換算準不準）
-        a = await g.ev(SPEED); r = await g.ev(JS, [int(sys.argv[1]) if len(sys.argv) > 1 else 20]); k = (a + await g.ev(SPEED)) / 2 / REF; avg, p95 = r['avg'] / k, r['p95'] / k
+        a = await g.ev(SPEED); r = await g.ev(JS, [int(sys.argv[1]) if len(sys.argv) > 1 else 60]); k = (a + await g.ev(SPEED)) / 2 / REF; avg, p95 = r['avg'] / k, r['p95'] / k
         print(f"換算後 平均 {avg:.1f} 毫秒（上限 8）｜最慢 5% {p95:.1f}（上限 14）｜三角形 {r['tri'] / 1e6:.2f} 百萬（上限 0.8）｜繪製 {r['calls']} 次（上限 260）")
         print(f"這台機器是標準機的 {k:.2f} 倍時間：原始 平均 {r['avg']:.1f}（遊戲 {r['tick']:.1f}＋準備畫面 {r['prep']:.1f}）、最慢 5% {r['p95']:.1f}、最久 {r['max']:.0f}")
         assert not g.err and avg < 8 and p95 < 14 and r['tri'] < 8e5 and r['calls'] < 260, (g.err, r)

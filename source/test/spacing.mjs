@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 
 const plays = readFileSync(new URL('../src/parts/10c_plays.js', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../src/parts/10d_spacing.js', import.meta.url), 'utf8');
+// 補防的人來不來得及，用跟遊戲同一個算法（10e_rotate.js 的 eta）
+const rotate = readFileSync(new URL('../src/parts/10e_rotate.js', import.meta.url), 'utf8');
+const etaSource = 'const RUN=4.5,SPRINT=1.36,airborne=()=>false;'+/function eta\(q[\s\S]*?\n}/.exec(rotate)[0];
 const hyp = Math.hypot;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
 function smooth(lo, hi, x) {
@@ -15,11 +18,11 @@ function smooth(lo, hi, x) {
 const basketX = team => team ? -12.725 : 12.725;
 const distB = (p, team=p.team) => hyp(p.pos.x-basketX(team),p.pos.z);
 const teams = [0,1].map(team => Array.from({length:5}, (_,idx) => ({
-  idx, team, role:idx, pos:{x:0,z:0}, vel:{x:0,z:0}, three:1
+  idx, team, role:idx, pos:{x:0,z:0}, vel:{x:0,z:0}, three:1, spd:1
 })));
 const S = {phase:'live',fc:true,screen:[],defense:['man','man']};
 const ball = {};
-const {helpWanted,yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety} = runInNewContext(plays+'\n'+source+'\n;({helpWanted,yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety})', {
+const {helpWanted,yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety} = runInNewContext(etaSource+'\n'+plays+'\n'+source+'\n;({helpWanted,yieldLane,helpAssignment,cutTarget,canCut,driveOutlet,transitionSafety})', {
   teams, S, ball, basketX, distB, hyp, smooth, clamp, HZ:7.62,
   lerp:(a,b,t)=>a+(b-a)*t, toWorld:(t,u,z)=>({x:basketX(t)-(t?-1:1)*u,z}),
   guardOf:p=>S.dmap && p.team===1?teams[0][S.dmap.indexOf(p.idx)]:teams[1-p.team][p.idx],

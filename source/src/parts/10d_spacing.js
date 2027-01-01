@@ -323,6 +323,8 @@ function helpAssignment(h){
   // 協防的人要去的那一點（籃框前 0.9～1.7 公尺、在持球人和籃框的連線上，跟 10c_plays.js 的 helpSpot 同一個算法）：誰離那裡近就誰去。
   // 原本量的是「持球人到籃框三分之一處」，他還在外線時會挑到側翼的人
   const reach=clamp(d-1.9,.9,1.7),spot={x:bx-(bx-h.pos.x)/(d||1)*reach,z:h.pos.z/(d||1)*reach};
+  // 持球人幾秒會到那一點：趕不到的人派了也沒用，讓來得及的那個去（強側底角的人平常不離開射手，可是籃下沒有別人的時候該他站出來）
+  const due=Math.max(.15,d-reach-.35)/Math.max(3.4,attack);
   for(const q of teams[team]){
     if(q===primary || !solid(q) || downed(q) || isUser(q))continue;
     const man=manOf(q);
@@ -330,7 +332,8 @@ function helpAssignment(h){
     const shooter=isThreeSpot(man.pos.x,man.pos.z,h.team) && man.three>.95;
     const guardRim=distB(man)<2.5 && man.canDunk;
     const stay=old?.handler===h && old.helper===q ? .9 : 0;
-    const value=travel+(shooter?1.55:0)+(guardRim ? .82 : 0)-(q.role>=3 ? .45 : 0)-stay;
+    const value=travel+(shooter?1.55:0)+(guardRim ? .82 : 0)-(q.role>=3 ? .45 : 0)-stay
+      +(globalThis.NORACE || d>7 ? 0 : 2.6*smooth(.05,.45,eta(q,spot.x,spot.z,.35)-due));
     if(value<best){choice=q;best=value}
   }
   if(!choice)return null;

@@ -14,10 +14,11 @@ NM = ['台北', '高雄', '新竹', '台中', '台南', '花蓮']
 def table(ALL):
     D = {}
     for r in ALL:
-        c = r['clubs'][1]; d = D.setdefault(c, dict(g=0, w=0, A=[], B=[], st={}, ot={}, p=0, o=0, pas=0, post=0, prs=0, liv=0, off=0)); d['g'] += 1; d['w'] += r['score'][1] > r['score'][0]; d['p'] += r['score'][1]; d['o'] += r['score'][0]; d['pas'] += r['pas'][1]; d['post'] += r['post'][1]; d['prs'] += r['prs'][1]; d['liv'] += r['liv'][1]; d['off'] += r['liv'][0]
-        for s in r['L']: d['A' if s[0] == 1 else 'B'].append(s)
-        for k, s in (('st', 1), ('ot', 0)):
-            for a, b in r['st'][s].items(): d[k][a] = d[k].get(a, 0) + (b or 0)
+        for me in ((1, 0) if os.environ.get('BOTH') else (1,)):   # BOTH=1：兩側都算（兩隊都是電腦打的），場數等於加倍
+            ot = 1 - me; c = r['clubs'][me]; d = D.setdefault(c, dict(g=0, w=0, A=[], B=[], st={}, ot={}, p=0, o=0, pas=0, post=0, prs=0, liv=0, off=0)); d['g'] += 1; d['w'] += r['score'][me] > r['score'][ot]; d['p'] += r['score'][me]; d['o'] += r['score'][ot]; d['pas'] += r['pas'][me]; d['post'] += r['post'][me]; d['prs'] += r['prs'][me]; d['liv'] += r['liv'][me]; d['off'] += r['liv'][ot]
+            for s in r['L']: d['A' if s[0] == me else 'B'].append(s)
+            for k, s in (('st', me), ('ot', ot)):
+                for a, b in r['st'][s].items(): d[k][a] = d[k].get(a, 0) + (b or 0)
     P=lambda x:max(1,x['fga']-x.get('oreb',0)+x['tov']+.44*x['fta']); m=lambda L:sum(L)/max(1,len(L)); med=lambda L:sorted(L)[len(L)//2] if L else 0
     print('隊   場/勝 | 每波得 三分占 出手秒 籃下占 快攻占 每波傳 每10秒傳 助攻率 低位 進攻籃板 失誤 單人最多出手占 | 對手命中 對手每波 對手籃下占/命中 防距 逼失誤 緊逼')
     for c,d in sorted(D.items()):
@@ -28,8 +29,11 @@ def table(ALL):
 
 async def main():
     ALL = []
+    if sys.argv[1] == 'table': return table([json.loads(l) for f in sys.argv[2:] for l in open(f)])
     for cl in sys.argv[2:]:
         async with G(9400 + os.getpid() % 90, (300, 200), f'auto&manual&fast&pr=.3&norender&clubs={cl}') as g:
-            for k in range(int(sys.argv[1])): ALL.append(await g.ev(JS, [1031 + k * 7, 9, 75]))
+            for k in range(int(sys.argv[1])):
+                r = await g.ev(JS, [int(os.environ.get('SEED', 1031)) + k * 7, 9, 75]); ALL.append(r)
+                if os.environ.get('OUT'): open(os.environ['OUT'], 'a').write(json.dumps(r) + '\n')   # 每場存一行，中途停掉也留得住；看表：club_style.py table 檔案…
     table(ALL)
 asyncio.run(main())
