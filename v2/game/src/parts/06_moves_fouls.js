@@ -7,11 +7,11 @@ function passSwipe(p) {
   if (tc < 0.5 && tc < ps.T - ps.t + 0.03 && dc < 0.95 && y > 0.3 && y < p.reach + 0.08) { const B = ballAt(tc, V3()); ps.cut = { q: p, t: ps.t + tc, x: B.x, y: B.y, z: B.z, p: 1, w: 1, jump: false, ok: Math.random() < clamp(0.95 - 0.5 * dc, 0.3, 0.85) * Math.min(1.1, p.def), clean: Math.random() < 0.55 }; return true; }
   const a = wrap(Math.atan2(rx, rz) - p.facing); p.action = 'steal'; p.actT = 0; p.stealHand = a > 0 ? 0 : 1; if (Math.abs(a) < 1.9) p.A.an.overlay('gst', { from: 15, to: 32, rate: 1.35, bones: 13, inT: 0.05, outT: 0.16, mir: p.stealHand === 0 }); return true;
 }
-function doSteal(p) {
-  if (p.stealCD > 0 || !canAct(p)) return; scNote(p, 'df', 's', 0.95); if (passSwipe(p)) return; p.stealCD = 0.9; p.action = 'steal'; p.actT = 0; p.stealHand = Math.random() < 0.5 ? 0 : 1; const h = ball.holder; if (!h || h.team === p.team || S.phase !== 'live') return;
+function doSteal(p, dig = 1) {   // dig：運球的人從旁邊硬擠過去，球就在手邊，比正面伸手好撥
+  if (p.stealCD > 0 || !canAct(p)) return; scNote(p, 'df', 's', 0.95); if (passSwipe(p)) return; p.stealCD = 0.9; p.action = 'steal'; p.actT = 0; p.stealGo = false; p.stealHand = Math.random() < 0.5 ? 0 : 1; const h = ball.holder; if (!h || h.team === p.team || S.phase !== 'live') return;
   const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz); { const a = wrap(Math.atan2(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) - p.facing); p.stealHand = a > 0 ? 0 : 1; p.A.an.overlay('gst', { from: 15, to: 32, rate: 1.35, bones: 13, inT: 0.05, outT: 0.16, mir: p.stealHand === 0 }); } if (d > 1.6) { p.slowT = 0.3; return; }
   if (airborne(h) || h.action === 'shoot') { if (Math.random() < .35) beginSwipe(p,h,true); else p.slowT=.5; return; }
-  const behind = fwd(h).dot(V3(-dx, 0, -dz).normalize()) < -0.3; let ch = 0.24 * p.def / h.handle * (p.team === 1 ? D().steal : 1); if (!h.drib) ch *= 0.6; ch *= smooth(1.45, 1.0, hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z));   // 球在手臂搆不到的地方就抄不到
+  const behind = fwd(h).dot(V3(-dx, 0, -dz).normalize()) < -0.3; let ch = 0.24 * dig * p.def / h.handle * (p.team === 1 ? D().steal : 1); if (!h.drib) ch *= 0.6; ch *= smooth(1.45, 1.0, hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z));   // 球在手臂搆不到的地方就抄不到
   // 一直伸手的人越來越難抄到：對方看得出來，把球護到另一邊；伸手多了也容易打到手
   const rn = (p.reachN || 0) * Math.exp(-(S.gameT - (p.reachAt ?? -99)) / 5); p.reachN = rn + 1; p.reachAt = S.gameT; ch /= 1 + 0.75 * rn;
   if (Math.random() < ch) {
@@ -26,6 +26,7 @@ function doSteal(p) {
 function beginSwipe(p,h,penalty=false){
   const sweep=p.swipe??={p,at:V3()};
   sweep.h=h;sweep.hand=p.stealHand;sweep.track=false;sweep.penalty=penalty;
+  p.stealGo=!penalty && !globalThis.NODG;   // 看準了：腳往球踏一步、手多伸一下，不然常常差一個手掌
   (ball.swipes??=[]).push(sweep);
 }
 // A risky reach is not a whistle. The reaching forearm or palm
@@ -47,7 +48,7 @@ function checkSwipes(){
   const list=ball.swipes,h=ball.holder;
   for(let i=list.length-1;i>=0;i--){
     const sweep=list[i],{p,hand,at}=sweep;
-    if(S.phase!=='live' || h!==sweep.h || p.action!=='steal' || p.actT>.29 ||
+    if(S.phase!=='live' || h!==sweep.h || p.action!=='steal' || p.actT>(p.stealGo?.46:.29) ||
        p.hidden || !p.onCourt || !p.A || !h?.A ||
        !sweep.penalty && (airborne(h) || h.action==='shoot' || h.action==='layup' || h.action==='dunk')){
       list.splice(i,1);continue;
@@ -79,7 +80,7 @@ function checkSwipes(){
     return;
   }
 }
-function enterPost(p) { if (!canAct(p) || ball.holder !== p) return; if (!p.drib && !startDribble(p)) return; p.post = { t: 0, dur: rand(1.1, 2.9), away: 0 }; }
+function enterPost(p) { if (!canAct(p) || ball.holder !== p) return; if (!p.drib && !startDribble(p)) return; p.post = { t: 0, dur: rand(1.5, 3.1), away: 0 }; }
 // 背框單打的身體：面向外、寬站蹲低，球在遠離防守者那隻手；往籃框推＝一步一步往後頂，不推＝原地護球晃肩。一段播完接下一段，隨時可以出手、傳球、轉身
 function updatePost(p, dt) {
   const an = p.A.an, on = an.act && an.act.post; if (on && p.post) p.post.t += dt; if (p.action) return; if (!p.post || ball.holder !== p || (S.phase !== 'live' && S.phase !== 'practice')) { if (on && !p.A.bl.fly) an.endAct(); return; }

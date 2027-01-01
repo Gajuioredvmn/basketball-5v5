@@ -4,6 +4,13 @@ const SIGNAL = { call: 'sgF', lob: 'sgL', want: 'sgC' }, signal = (p, k) => { if
 // 往哪一邊擋：看兩側哪邊人少，就把持球者帶往那邊
 function openSide(h) { const s = S.attack[h.team], bx = basketX(h.team); let w = 0; for (const q of players) { if (q === h || q === guardOf(h)) continue; const u = (bx - q.pos.x) * s; if (u < -1 || u > 9) continue; const dz = q.pos.z - h.pos.z; if (Math.abs(dz) < 0.4) continue; w += Math.sign(dz) * (q.team === h.team ? 0.7 : 1) / (1 + Math.abs(dz) * 0.35); } if (h.pos.z > 3.4) w += 1.5; if (h.pos.z < -3.4) w -= 1.5; w += s * userStyle(h).side * 1.3; return w > 0 ? -1 : 1; }
 // 掩護結束。下一次掩護至少隔一段時間才來（從結束起算）：玩家持球時，用過的隔 6～8 秒、沒用到的隔 11～14 秒，不然他一站定隊友就一個接一個跑來擋，人全擠在球旁邊
+// 進攻的人沒拿球又在禁區裡站快兩秒了：掩護不擋了、戰術不等了，先走出去。動得起來就不會被吹三秒
+const lingers = p => !globalThis.NOK3 && S.phase === 'live' && S.poss === p.team && ball.holder !== p && !isUser(p) && p.keyT > 1.85 && inKey(p.pos.x, p.pos.z, S.attack[p.team]) && speedOf(p) < 2.2 && !(ball.state === 'pass' && ball.pass && ball.pass.to === p);
+function laneOut(p) {   // 從最近的那一邊走出禁區，旁邊有人擋著就走另一邊
+  const s = S.attack[p.team], free = (x, z) => players.every(q => q === p || !q.onCourt || hyp(q.pos.x - x, q.pos.z - z) > 0.8);
+  const L = [{ x: p.pos.x + p.vel.x * .2, z: KEY_HALF + .7 }, { x: p.pos.x + p.vel.x * .2, z: -KEY_HALF - .7 }, { x: s * (FT_X - .7), z: p.pos.z }].map(o => ({ ...o, d: hyp(o.x - p.pos.x, o.z - p.pos.z) + (free(p.pos.x + (o.x - p.pos.x) * .5, p.pos.z + (o.z - p.pos.z) * .5) ? 0 : 1.2) }));
+  L.sort((a, b) => a.d - b.d); return { x: L[0].x, z: L[0].z, spd: 1, sprint: true, run: true };
+}
 function endScreen(t, cd) { const c = S.screen[t]; if (c && c.screener) c.screener.screening = false; S.screen[t] = null; if (cd != null) S.screenCD[t] = cd; else if (c) S.screenCD[t] = Math.max(S.screenCD[t], c.user ? (c.used ? rand(6, 8) : rand(11, 14)) * (1 - 0.35 * userStyle(c.handler).three) : 3); }
 function updateScreens(dt) {
   if (S.fc !== S.fcP) { S.fcP = S.fc; const t = S.poss; if (S.fc && t >= 0 && S.phase === 'live') { const O = S.offCD || (S.offCD = [3, 3]), r = Math.random(), pl = S.play[t]; if (pl === 'pnr' || (pl !== 'three' && r < 0.4)) { S.screenCD[t] = Math.min(S.screenCD[t], rand(0, 0.8)); O[t] = 3; } else { O[t] = rand(0, 0.6); S.screenCD[t] = Math.max(S.screenCD[t], 4.5); } } } // 過半場後先跑一套：擋拆，或先幫射手做無球掩護
@@ -24,7 +31,7 @@ function updateScreens(dt) {
       if(sc && asked)S.screenCall=null;
     }
     if (!sc) { if (asked) continue; if (bookOn(t)) { if (S.off) S.off[t] = null; continue; } offBall(t, dt, h, live && S.poss === t && (mine || ball.state === 'pass'), mine); continue; }
-    if (S.off && S.off[t]) S.off[t] = null; sc.t += dt; const p = sc.screener, H = sc.handler; if (!p.onCourt || !live || downed(p) || (ball.holder !== H && sc.stage !== 'roll' && sc.stage !== 'pop')) { endScreen(t); continue; }
+    if (S.off && S.off[t]) S.off[t] = null; sc.t += dt; const p = sc.screener, H = sc.handler; if ((lingers(p) || p.k3go) && sc.stage !== 'roll') { endScreen(t, 2.5); continue; } if (!p.onCourt || !live || downed(p) || (ball.holder !== H && sc.stage !== 'roll' && sc.stage !== 'pop')) { endScreen(t); continue; }
     if ((sc.stage === 'roll' || sc.stage === 'pop') && (ball.holder && ball.holder !== H || ball.state==='shot' || S.poss !== t)) { endScreen(t); continue; }
     if (sc.stage==='set' || sc.stage==='hold') {
       const g=guardOf(H);
