@@ -10738,7 +10738,8 @@ function wearHeadset(p) { const c = p.A.body.c, m = new THREE.Mesh(makeHeadset(h
 const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pq2 = new THREE.Quaternion(), _ps = V3(1, 1, 1), _pv = V3(), _px = V3(), _py = V3(), _pz = V3(), _ph = new Float32Array(3);
 const HAIR_FILES = () => [...new Set(staff.filter(p => p.hairDo).map(p => p.hairDo.style))];
 // 頭髮每一格都要算（頭一動，髮尾慢半拍跟上）；看不到的人不算
-function updateHair(dt) { for (const p of [...staff, ...roster[0], ...roster[1]]) if (p.hair && p.A) { const on = p.A.body.group.visible; if (on && dt > 0) p.hair.update(dt); else if (!on && p.hair.on) p.hair.still(); p.hair.on = on; } }
+// 重播時：球員照錄下來的骨頭擺，頭髮跟著頭走（hair.rigid）；沒有錄進去的人（啦啦隊、主播、板凳）身體還在動，頭髮照常更新，不然髮尾留在原地拖成一條線
+function updateHair(dt, replay = null) { const taped = replay && replay.F[0] && replay.F[0].L; for (const p of [...staff, ...roster[0], ...roster[1]]) if (p.hair && p.A) { if (taped && taped.includes(p)) continue; const on = p.A.body.group.visible; if (on && dt > 0) p.hair.update(dt); else if (!on && p.hair.on) p.hair.still(); p.hair.on = on; } }
 function updateProps() {
   dancers.forEach((d, i) => { for (let h = 0; h < 2; h++) { const on = d.A && d.A.body.group.visible; if (on) { const b = d.A.body, k = (h ? BN.RHand : BN.LHand) * 4; d.A.palm(h, _ph); _pv.set(_ph[0], _ph[1], _ph[2]); _pq.set(b.D[k], b.D[k + 1], b.D[k + 2], b.D[k + 3]); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.pom.setMatrixAt(i * 2 + h, _pm.compose(_pv, _pq, _ps)); } }); PROPS.pom.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
   photogs.forEach((p, i) => { const on = !!(p.A && p.A.body.group.visible), C = p.cam; if (on) { _pz.copy(C.d); _px.set(C.d.z, 0, -C.d.x).normalize(); _py.crossVectors(_pz, _px); _pq.setFromRotationMatrix(_pm.makeBasis(_px, _py, _pz)); _ps.setScalar(1); } else _ps.setScalar(0); PROPS.cam.setMatrixAt(i, _pm.compose(C.p, _pq, _ps)); const f = PROPS.flash[i]; if (p.flash && on) { f.visible = true; p.shown = 3; p.flash = 0; f.position.copy(C.p); f.position.y += 0.1; } else if (f.visible && --p.shown <= 0) f.visible = false; }); PROPS.cam.instanceMatrix.needsUpdate = true; _ps.setScalar(1);
@@ -11038,7 +11039,7 @@ function replayCam(R) {
 }
 // 鏡頭前面太近的人（頭離鏡頭不到兩公尺）先不畫：重播、特寫不會被一顆頭擋住半個畫面
 function tooClose(p) { if (S.replay && S.replay.who === p) return false; const b = p.A.body, o = tooClose.o || (tooClose.o = [0, 0, 0]), c = camera.position; bonePt(b.sk.data, BN.Head * 16, b.c.jp, BN.Head, o); return Math.hypot(o[0] - c.x, o[1] - c.y, o[2] - c.z) < 1.9; }
-function applyFrame(t) { const R = S.replay, F = R.F; let i = 0; while (i < F.length - 2 && F[i + 1].t <= t) i++; const a = F[i], b = F[i + 1], u = clamp((t - a.t) / Math.max(1e-3, b.t - a.t), 0, 1); a.L.forEach((p, k) => { const D_ = p.A.body.sk.data, o = k * RBN, A = a.m, B = b.m; for (let j = 0; j < RBN; j++) D_[j] = A[o + j] + (B[o + j] - A[o + j]) * u; p.A.body.sk.boneTexture.needsUpdate = true; const cloth = p.A.body.mat.userData.u, j = k*5;
+function applyFrame(t) { const R = S.replay, F = R.F; let i = 0; while (i < F.length - 2 && F[i + 1].t <= t) i++; const a = F[i], b = F[i + 1], u = clamp((t - a.t) / Math.max(1e-3, b.t - a.t), 0, 1); a.L.forEach((p, k) => { const D_ = p.A.body.sk.data, o = k * RBN, A = a.m, B = b.m; for (let j = 0; j < RBN; j++) D_[j] = A[o + j] + (B[o + j] - A[o + j]) * u; p.hair?.rigid?.(); p.A.body.sk.boneTexture.needsUpdate = true; const cloth = p.A.body.mat.userData.u, j = k*5;
     if(cloth.uSweat && a.sweat)cloth.uSweat.value=lerp(a.sweat[k],b.sweat[k],u);
     if(cloth.uSweatTime && a.sweatTime)cloth.uSweatTime.value=lerp(a.sweatTime[k],b.sweatTime[k],u);
     cloth.uBrowDry.value.set(lerp(a.browDry[2*k],b.browDry[2*k],u),
@@ -12506,7 +12507,7 @@ function render(dt) {
   bodyDetail(ph); stepCloth(dt, ph);
   const presentation=!!CU.p || (ph==='ft' && (S.ft?.stage==='setup' || S.ft?.stage==='between'));
   ring.visible = !presentation && !AUTO && !!ctrl && !['title', 'break', 'over', 'replay', 'intro', 'timeout'].includes(ph); if (ctrl) { ring.position.x = ctrl.pos.x; ring.position.z = ctrl.pos.z; ring.rotation.y = ctrl.facing; ring.material.opacity = 0.9 * (1 - Math.min(0.6, ctrl.jy)); } linkRings();
-  cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused || replay ? 0 : dt); updateProps(); stage.bodies.length = 0; for (const p of courtPeople) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
+  cineClear(); updateFaces(realDt || dt); uiBalls(); updateHair(S.paused ? 0 : dt, replay ? S.replay : null); updateProps(); stage.bodies.length = 0; for (const p of courtPeople) if (p.A && p.A.body.group.visible) stage.bodies.push(p.A.body);
   stageStep(dt);
   // Changing a class, even to the same value, invalidates the HUD layout.
   const letter=$('letterbox'),skip=$('skip'),cine=replay || ph==='intro';

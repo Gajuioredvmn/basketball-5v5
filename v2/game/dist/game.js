@@ -67040,6 +67040,11 @@ float n1_(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
       }
       for (const [i2, j] of this.tfill) out[i2].copy(out[j]);
     }
+    // 重播：身體用錄下來的骨頭擺，頭髮沒有錄。讓整條髮鏈跟著頭走，不然髮尾會留在原地，拖出一條橫跨球場的細線
+    rigid() {
+      const M2 = this.body.sk.data, s = B.Head * 16;
+      for (let i2 = 0; i2 < 8; i2++) M2.copyWithin((HB0 + i2) * 16, s, s + 16);
+    }
     // 髮鏈骨頭的矩陣寫進骨頭貼圖（56 起）
     write() {
       const M2 = this.body.sk.data;
@@ -91452,8 +91457,10 @@ float dots(vec3 p) {
   var _pz = V32();
   var _ph = new Float32Array(3);
   var HAIR_FILES = () => [...new Set(staff.filter((p2) => p2.hairDo).map((p2) => p2.hairDo.style))];
-  function updateHair(dt) {
+  function updateHair(dt, replay = null) {
+    const taped = replay && replay.F[0] && replay.F[0].L;
     for (const p2 of [...staff, ...roster[0], ...roster[1]]) if (p2.hair && p2.A) {
+      if (taped && taped.includes(p2)) continue;
       const on = p2.A.body.group.visible;
       if (on && dt > 0) p2.hair.update(dt);
       else if (!on && p2.hair.on) p2.hair.still();
@@ -92045,6 +92052,7 @@ float dots(vec3 p) {
     a.L.forEach((p2, k) => {
       const D_ = p2.A.body.sk.data, o = k * RBN, A = a.m, B3 = b.m;
       for (let j2 = 0; j2 < RBN; j2++) D_[j2] = A[o + j2] + (B3[o + j2] - A[o + j2]) * u;
+      p2.hair?.rigid?.();
       p2.A.body.sk.boneTexture.needsUpdate = true;
       const cloth = p2.A.body.mat.userData.u, j = k * 5;
       if (cloth.uSweat && a.sweat) cloth.uSweat.value = lerp(a.sweat[k], b.sweat[k], u);
@@ -95016,7 +95024,7 @@ float dots(vec3 p) {
     cineClear();
     updateFaces(realDt || dt);
     uiBalls();
-    updateHair(S.paused || replay ? 0 : dt);
+    updateHair(S.paused ? 0 : dt, replay ? S.replay : null);
     updateProps();
     stage.bodies.length = 0;
     for (const p2 of courtPeople) if (p2.A && p2.A.body.group.visible) stage.bodies.push(p2.A.body);
