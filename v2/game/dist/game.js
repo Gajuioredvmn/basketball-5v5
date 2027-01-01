@@ -51194,7 +51194,7 @@ void main() {
       const sn = Math.sin(r.yaw), cs = Math.cos(r.yaw), F2 = d.fx * sn + d.fz * cs, l = (d.fx * cs - d.fz * sn) * 0.62, f = F2 > 0 ? F2 * 0.36 : F2;
       const a = reelBack(d.t), c = reelCatch(d.t), g = d.k;
       const p2 = (a * 0.52 - c * 0.11) * g, ro = (a * 0.4 - c * 0.12) * g;
-      tilt(an, w, p2 * 0.34 * f, 0, -ro * 0.3 * l, -(0.03 * a + 0.055 * c) * g, -0.07 * a * g * f, 0.06 * a * g * l, p2 * 0.5 * f, p2 * 0.62 * f, p2 * 0.5 * f, (a * 0.42 - c * 0.2) * g * (l || 0.4) * 1.1, -ro * l * 1.5);
+      tilt(an, w, p2 * 0.34 * f, 0, -ro * 0.3 * l, Math.max(-(0.03 * a + 0.055 * c) * g, Math.min(0.06, 0.8 - b.root[1] / k) * Math.max(a, c)), -0.07 * a * g * f, 0.06 * a * g * l, p2 * 0.5 * f, p2 * 0.62 * f, p2 * 0.5 * f, (a * 0.42 - c * 0.2) * g * (l || 0.4) * 1.1, -ro * l * 1.5);
     } else if (d.kind === "post") {
       const load = d.lift, hit = d.slam;
       tilt(an, w, 0.05 * load - 0.24 * hit, 0, 0, -0.07 * load - 0.035 * hit, -0.045 * load + 0.15 * hit, 0, 0.05 * load - 0.06 * hit, 0.06 * load - 0.12 * hit, 0.04 * load - 0.15 * hit, (0.3 * hit - 0.12 * load) * s, -0.1 * hit * s);
@@ -84260,7 +84260,7 @@ float dots(vec3 p) {
       }
       const t9 = clamp6((dx * rx + dz * rz) / a, 0, horizon);
       if (t9 <= 0) continue;
-      const cx = dx - rx * t9, cz = dz - rz * t9, m = hyp2(cx, cz), R = 0.37 * (p2.scale + q5.scale) + (q5.team === p2.team ? 0.1 : 0);
+      const cx = dx - rx * t9, cz = dz - rz * t9, m = hyp2(cx, cz), R = (q5.screening && q5.team !== p2.team && p2.team >= 0 && !globalThis.NOCL ? 0.25 : 0.37) * (p2.scale + q5.scale) + (q5.team === p2.team ? 0.1 : 0);
       if (m >= R) continue;
       const lat = cx * nx + cz * nz;
       let sd = lat > 0 ? -1 : 1;
@@ -84328,6 +84328,7 @@ float dots(vec3 p) {
     const A = h.A.an.act;
     if (globalThis.NOBUMP || S.phase !== "live" || !A || !A.air || h.action !== "layup" || A.bumped || dv2 < 1 || downed(q5)) return;
     A.bumped = true;
+    h.landOff = { x: -nx, z: -nz, k: clamp6(0.3 + 0.14 * dv2, 0.35, 0.85), t: S.gameT };
     const k = clamp6(0.22 + 0.15 * dv2, 0.3, 0.8) * clamp6(heft(q5) / heft(h), 0.7, 1.35);
     A.push = { x: -nx * k, z: -nz * k };
     absorbContact(h.A.an, q5.A.an, -nx, -nz, dv2 * 2, 0.8);
@@ -84444,7 +84445,8 @@ float dots(vec3 p) {
           const close = separation.caught > 0 ? b.A : a.A;
           if (k === (close.an.act?.chase ? 2 : 3)) withdrawArm(close, separation, dt);
         }
-        const dist = uniformStep(separation, k, cluster, dt);
+        let dist = uniformStep(separation, k, cluster, dt);
+        if (a.A.close === b.A && separation.pen > 0.012) dist = Math.max(dist, separation.pen * 0.62);
         const x2 = separation.x * dist, z = separation.z * dist;
         separateBody(a, -x2 * wa, -z * wa);
         separateBody(b, x2 * (1 - wa), z * (1 - wa));
@@ -85267,6 +85269,7 @@ float dots(vec3 p) {
       absorbContact(q5.A.an, p2.A.an, -dx / d, -dz / d, into, 1);
       q5.slowT = clamp6(0.12 + 0.07 * into, 0.17, 0.41);
       q5.screenHitT = 1.25;
+      if (into > 1.5) startReel(q5, -dx / d, -dz / d, 0.25 + 0.16 * into);
       sfx.bump?.(Math.min(0.48, 0.14 + 0.075 * into));
     }
   }
@@ -90400,6 +90403,15 @@ float dots(vec3 p) {
       let kind = null, o = null, man = null;
       p2.duelMan = null;
       if (p2.reel && (p2.reel.t += dt) > REEL) p2.reel = null;
+      if (p2.landOff) {
+        if (S.gameT - p2.landOff.t > 2.2) p2.landOff = null;
+        else if (!p2.action && !airborne(p2) && p2 !== H) {
+          const o2 = p2.landOff;
+          p2.landOff = null;
+          startReel(p2, o2.x, o2.z, o2.k);
+          if (p2.reel) shoved(p2, o2.x, o2.z, 0.7 + o2.k);
+        }
+      }
       if (live2 && p2.onCourt && !globalThis.NODU && !p2.screening && !(an.goal.brace > 0) && !p2.scripted && !p2.pairing && !airborne(p2) && !downed(p2)) {
         if (p2.reel && !p2.action && (p2 !== H || p2.post)) {
           kind = "reel";
@@ -90446,6 +90458,39 @@ float dots(vec3 p) {
       if (m && m.A && hyp2(m.pos.x - p2.pos.x, m.pos.z - p2.pos.z) < 1.3) {
         p2.A.close = m.A;
         m.A.close = p2.A;
+      }
+    }
+    if (!live2 || globalThis.NOCL) return;
+    const free = (p2) => p2.A && !p2.A.close && p2.onCourt && !airborne(p2) && !downed(p2) && !p2.action;
+    const pair = (p2, r) => {
+      let m = null, b = r;
+      for (const q5 of opp(p2)) {
+        if (!free(q5)) continue;
+        const d = hyp2(q5.pos.x - p2.pos.x, q5.pos.z - p2.pos.z);
+        if (d < b) {
+          b = d;
+          m = q5;
+        }
+      }
+      return m;
+    };
+    for (const p2 of players) {
+      const sc = S.screen && S.screen[p2.team], on = p2.screening || p2.A && p2.A.an.goal.pickSet || sc && sc.screener === p2 && sc.stage === "hold";
+      if (!on || !free(p2)) continue;
+      const q5 = pair(p2, 1.15);
+      if (q5) {
+        p2.A.close = q5.A;
+        q5.A.close = p2.A;
+      }
+    }
+    if (H && H.drib && !H.post && free(H) && speedOf(H) > 1.6) {
+      const q5 = pair(H, 1.05);
+      if (q5) {
+        const dx = q5.pos.x - H.pos.x, dz = q5.pos.z - H.pos.z, d = hyp2(dx, dz) || 1;
+        if ((H.vel.x * dx + H.vel.z * dz) / d > 0.9) {
+          H.A.close = q5.A;
+          q5.A.close = H.A;
+        }
       }
     }
   }

@@ -35,7 +35,7 @@ function avoid(p, g) {
       horizon=Math.min(horizon,hyp(mark.x-p.pos.x,mark.z-p.pos.z)/sp);
     }
     const t=clamp((dx*rx+dz*rz)/a,0,horizon);
-    if(t<=0)continue; const cx = dx - rx * t, cz = dz - rz * t, m = hyp(cx, cz), R = 0.37 * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0); if (m >= R) continue;
+    if(t<=0)continue; const cx = dx - rx * t, cz = dz - rz * t, m = hyp(cx, cz), R = (q.screening && q.team !== p.team && p.team >= 0 && !globalThis.NOCL ? 0.25 : 0.37) * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0); if (m >= R) continue;
     const lat = cx * nx + cz * nz; let sd = lat > 0 ? -1 : 1; if (Math.abs(lat) < 0.16 && p.avT > 0) sd = p.avS; if (onb && q !== ball.holder) { const e = nx * onb.x + nz * onb.z; if (Math.abs(e) > 0.25 && Math.abs(lat) < R * 0.75) sd = Math.sign(e); } p.avS = sd; p.avT = 0.45; // 一旦決定從哪邊繞就不要反覆
     const mine = ball.holder === q && q.team >= 0 && guardOf(q) === p, wall = !globalThis.NOWALL && !user && holdsLane(p, q), k = wall ? 0 : (1 - m / R) * (1 - t / 0.9) * (user ? 0.45 : mine ? 0.35 : ball.holder === p ? 0.85 : 1.15); side += sd * k; if (!wall && !(mine && !globalThis.NOREC && rx * rx + rz * rz < 4 && speedOf(q) > 2) && D < R * 1.25 && (dx * g.vx + dz * g.vz) / (D * sp) > 0.75) brake = Math.min(brake, user ? 0.8 : 0.55);
   }
@@ -63,7 +63,7 @@ function driveBump(h, q, nx, nz, va, vb) {   // nx,nz：從進攻的人指向防
 // 上籃起跳以後在空中被撞到：身體被頂歪、往旁邊飄一點，手照樣把球往籃框送（一次起跳只算第一下）
 function airBump(h, q, nx, nz, dv) {
   const A = h.A.an.act; if (globalThis.NOBUMP || S.phase !== 'live' || !A || !A.air || h.action !== 'layup' || A.bumped || dv < 1 || downed(q)) return;
-  A.bumped = true; const k = clamp(0.22 + 0.15 * dv, 0.3, 0.8) * clamp(heft(q) / heft(h), 0.7, 1.35); A.push = { x: -nx * k, z: -nz * k };
+  A.bumped = true; h.landOff = { x: -nx, z: -nz, k: clamp(0.3 + 0.14 * dv, 0.35, 0.85), t: S.gameT }; const k = clamp(0.22 + 0.15 * dv, 0.3, 0.8) * clamp(heft(q) / heft(h), 0.7, 1.35); A.push = { x: -nx * k, z: -nz * k };
   absorbContact(h.A.an, q.A.an, -nx, -nz, dv * 2, 0.8); absorbContact(q.A.an, h.A.an, nx, nz, dv * 1.1, 0.6); if (!q.action) { shoved(q, nx, nz, 1.1 + dv * 0.35); startReel(q, nx, nz, 0.25 + dv * 0.16); } sfx.bump && sfx.bump(clamp(0.2 + dv / 9, 0.2, 0.7));
 }
 function shoved(p, x, z, v) { if (p.action || airborne(p) || p === ball.holder) return; p.shoveT = 0.24; p.shoveX = x * v; p.shoveZ = z * v; }
@@ -181,7 +181,8 @@ function clearUniforms(dt){
         const close=separation.caught>0 ? b.A : a.A;
         if(k===(close.an.act?.chase?2:3))withdrawArm(close,separation,dt);
       }
-      const dist=uniformStep(separation,k,cluster,dt);
+      let dist=uniformStep(separation,k,cluster,dt);
+      if(a.A.close===b.A && separation.pen>.012)dist=Math.max(dist,separation.pen*.62);   // 衝進來貼身的那一下要馬上擋住，不能先陷進去再慢慢推開
       const x=separation.x*dist,z=separation.z*dist;
       separateBody(a,-x*wa,-z*wa);
       separateBody(b,x*(1-wa),z*(1-wa));

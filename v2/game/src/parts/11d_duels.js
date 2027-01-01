@@ -20,6 +20,8 @@ function readDuels(dt) {
     if (!p.A) continue; const an = p.A.an; if (!an.duel && !(live && p.onCourt)) continue;
     let kind = null, o = null, man = null; p.duelMan = null;
     if (p.reel && (p.reel.t += dt) > REEL) p.reel = null;
+    // 空中被撞過：落地站不穩，順著被撞的方向踉蹌一兩步
+    if (p.landOff) { if (S.gameT - p.landOff.t > 2.2) p.landOff = null; else if (!p.action && !airborne(p) && p !== H) { const o = p.landOff; p.landOff = null; startReel(p, o.x, o.z, o.k); if (p.reel) shoved(p, o.x, o.z, .7 + o.k); } }
     if (live && p.onCourt && !globalThis.NODU && !p.screening && !(an.goal.brace > 0) && !p.scripted && !p.pairing && !airborne(p) && !downed(p)) {
       if (p.reel && !p.action && (p !== H || p.post)) { kind = 'reel'; const r = p.reel; o = { t: r.t, k: r.k, fx: r.fx, fz: r.fz, sideT: latOf(p, r.fx, r.fz) >= 0 ? 1 : -1 }; }
       else if (p === hs) { const q = p.post.duel; if (q) { kind = 'post'; o = { lift: q.pull || 0, slam: q.slam || 0, sideT: p.A.hand ? 1 : -1 }; } }
@@ -41,6 +43,13 @@ function readDuels(dt) {
   // 正在貼身對抗的一對：碰撞改用貼著身體的框
   for (const p of players) if (p.A) p.A.close = null;
   for (const p of players) { const m = p.duelMan; if (m && m.A && hyp(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 1.3) { p.A.close = m.A; m.A.close = p.A; } }
+  if (!live || globalThis.NOCL) return;
+  const free = p => p.A && !p.A.close && p.onCourt && !airborne(p) && !downed(p) && !p.action;
+  const pair = (p, r) => { let m = null, b = r; for (const q of opp(p)) { if (!free(q)) continue; const d = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z); if (d < b) { b = d; m = q; } } return m; };
+  // 掩護：防守者要真的撞在擋人的人身上，肩膀擦著他擠過去
+  for (const p of players) { const sc = S.screen && S.screen[p.team], on = p.screening || p.A && p.A.an.goal.pickSet || sc && sc.screener === p && sc.stage === 'hold'; if (!on || !free(p)) continue; const q = pair(p, 1.15); if (q) { p.A.close = q.A; q.A.close = p.A; } }
+  // 切入：運球的人壓著防守者的身體往裡擠
+  if (H && H.drib && !H.post && free(H) && speedOf(H) > 1.6) { const q = pair(H, 1.05); if (q) { const dx = q.pos.x - H.pos.x, dz = q.pos.z - H.pos.z, d = hyp(dx, dz) || 1; if ((H.vel.x * dx + H.vel.z * dz) / d > .9) { H.A.close = q.A; q.A.close = H.A; } } }
 }
 // 卡位的兩個人要真的貼在一起：不能用一般走路的「差不多到了就停」，要一直往對方身上靠、跟著他移動
 function pressIn(p, h) {

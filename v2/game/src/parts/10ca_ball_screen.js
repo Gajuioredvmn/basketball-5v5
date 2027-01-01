@@ -272,6 +272,7 @@ function screenContact(p){
     absorbContact(q.A.an,p.A.an,-dx/d,-dz/d,into,1);
     q.slowT=clamp(.12+.07*into,.17,.41);
     q.screenHitT=1.25;
+    if(into>1.5)startReel(q,-dx/d,-dz/d,.25+.16*into);   // 沒看到掩護，一頭撞上去
     sfx.bump?.(Math.min(.48,.14+.075*into));
   }
 }

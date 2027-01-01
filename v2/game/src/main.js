@@ -6179,7 +6179,7 @@ function avoid(p, g) {
       horizon=Math.min(horizon,hyp(mark.x-p.pos.x,mark.z-p.pos.z)/sp);
     }
     const t=clamp((dx*rx+dz*rz)/a,0,horizon);
-    if(t<=0)continue; const cx = dx - rx * t, cz = dz - rz * t, m = hyp(cx, cz), R = 0.37 * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0); if (m >= R) continue;
+    if(t<=0)continue; const cx = dx - rx * t, cz = dz - rz * t, m = hyp(cx, cz), R = (q.screening && q.team !== p.team && p.team >= 0 && !globalThis.NOCL ? 0.25 : 0.37) * (p.scale + q.scale) + (q.team === p.team ? 0.1 : 0); if (m >= R) continue;
     const lat = cx * nx + cz * nz; let sd = lat > 0 ? -1 : 1; if (Math.abs(lat) < 0.16 && p.avT > 0) sd = p.avS; if (onb && q !== ball.holder) { const e = nx * onb.x + nz * onb.z; if (Math.abs(e) > 0.25 && Math.abs(lat) < R * 0.75) sd = Math.sign(e); } p.avS = sd; p.avT = 0.45; // 一旦決定從哪邊繞就不要反覆
     const mine = ball.holder === q && q.team >= 0 && guardOf(q) === p, wall = !globalThis.NOWALL && !user && holdsLane(p, q), k = wall ? 0 : (1 - m / R) * (1 - t / 0.9) * (user ? 0.45 : mine ? 0.35 : ball.holder === p ? 0.85 : 1.15); side += sd * k; if (!wall && !(mine && !globalThis.NOREC && rx * rx + rz * rz < 4 && speedOf(q) > 2) && D < R * 1.25 && (dx * g.vx + dz * g.vz) / (D * sp) > 0.75) brake = Math.min(brake, user ? 0.8 : 0.55);
   }
@@ -6207,7 +6207,7 @@ function driveBump(h, q, nx, nz, va, vb) {   // nx,nz：從進攻的人指向防
 // 上籃起跳以後在空中被撞到：身體被頂歪、往旁邊飄一點，手照樣把球往籃框送（一次起跳只算第一下）
 function airBump(h, q, nx, nz, dv) {
   const A = h.A.an.act; if (globalThis.NOBUMP || S.phase !== 'live' || !A || !A.air || h.action !== 'layup' || A.bumped || dv < 1 || downed(q)) return;
-  A.bumped = true; const k = clamp(0.22 + 0.15 * dv, 0.3, 0.8) * clamp(heft(q) / heft(h), 0.7, 1.35); A.push = { x: -nx * k, z: -nz * k };
+  A.bumped = true; h.landOff = { x: -nx, z: -nz, k: clamp(0.3 + 0.14 * dv, 0.35, 0.85), t: S.gameT }; const k = clamp(0.22 + 0.15 * dv, 0.3, 0.8) * clamp(heft(q) / heft(h), 0.7, 1.35); A.push = { x: -nx * k, z: -nz * k };
   absorbContact(h.A.an, q.A.an, -nx, -nz, dv * 2, 0.8); absorbContact(q.A.an, h.A.an, nx, nz, dv * 1.1, 0.6); if (!q.action) { shoved(q, nx, nz, 1.1 + dv * 0.35); startReel(q, nx, nz, 0.25 + dv * 0.16); } sfx.bump && sfx.bump(clamp(0.2 + dv / 9, 0.2, 0.7));
 }
 function shoved(p, x, z, v) { if (p.action || airborne(p) || p === ball.holder) return; p.shoveT = 0.24; p.shoveX = x * v; p.shoveZ = z * v; }
@@ -6325,7 +6325,8 @@ function clearUniforms(dt){
         const close=separation.caught>0 ? b.A : a.A;
         if(k===(close.an.act?.chase?2:3))withdrawArm(close,separation,dt);
       }
-      const dist=uniformStep(separation,k,cluster,dt);
+      let dist=uniformStep(separation,k,cluster,dt);
+      if(a.A.close===b.A && separation.pen>.012)dist=Math.max(dist,separation.pen*.62);   // 衝進來貼身的那一下要馬上擋住，不能先陷進去再慢慢推開
       const x=separation.x*dist,z=separation.z*dist;
       separateBody(a,-x*wa,-z*wa);
       separateBody(b,x*(1-wa),z*(1-wa));
@@ -6908,6 +6909,7 @@ function screenContact(p){
     absorbContact(q.A.an,p.A.an,-dx/d,-dz/d,into,1);
     q.slowT=clamp(.12+.07*into,.17,.41);
     q.screenHitT=1.25;
+    if(into>1.5)startReel(q,-dx/d,-dz/d,.25+.16*into);   // 沒看到掩護，一頭撞上去
     sfx.bump?.(Math.min(.48,.14+.075*into));
   }
 }
@@ -10253,6 +10255,8 @@ function readDuels(dt) {
     if (!p.A) continue; const an = p.A.an; if (!an.duel && !(live && p.onCourt)) continue;
     let kind = null, o = null, man = null; p.duelMan = null;
     if (p.reel && (p.reel.t += dt) > REEL) p.reel = null;
+    // 空中被撞過：落地站不穩，順著被撞的方向踉蹌一兩步
+    if (p.landOff) { if (S.gameT - p.landOff.t > 2.2) p.landOff = null; else if (!p.action && !airborne(p) && p !== H) { const o = p.landOff; p.landOff = null; startReel(p, o.x, o.z, o.k); if (p.reel) shoved(p, o.x, o.z, .7 + o.k); } }
     if (live && p.onCourt && !globalThis.NODU && !p.screening && !(an.goal.brace > 0) && !p.scripted && !p.pairing && !airborne(p) && !downed(p)) {
       if (p.reel && !p.action && (p !== H || p.post)) { kind = 'reel'; const r = p.reel; o = { t: r.t, k: r.k, fx: r.fx, fz: r.fz, sideT: latOf(p, r.fx, r.fz) >= 0 ? 1 : -1 }; }
       else if (p === hs) { const q = p.post.duel; if (q) { kind = 'post'; o = { lift: q.pull || 0, slam: q.slam || 0, sideT: p.A.hand ? 1 : -1 }; } }
@@ -10274,6 +10278,13 @@ function readDuels(dt) {
   // 正在貼身對抗的一對：碰撞改用貼著身體的框
   for (const p of players) if (p.A) p.A.close = null;
   for (const p of players) { const m = p.duelMan; if (m && m.A && hyp(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 1.3) { p.A.close = m.A; m.A.close = p.A; } }
+  if (!live || globalThis.NOCL) return;
+  const free = p => p.A && !p.A.close && p.onCourt && !airborne(p) && !downed(p) && !p.action;
+  const pair = (p, r) => { let m = null, b = r; for (const q of opp(p)) { if (!free(q)) continue; const d = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z); if (d < b) { b = d; m = q; } } return m; };
+  // 掩護：防守者要真的撞在擋人的人身上，肩膀擦著他擠過去
+  for (const p of players) { const sc = S.screen && S.screen[p.team], on = p.screening || p.A && p.A.an.goal.pickSet || sc && sc.screener === p && sc.stage === 'hold'; if (!on || !free(p)) continue; const q = pair(p, 1.15); if (q) { p.A.close = q.A; q.A.close = p.A; } }
+  // 切入：運球的人壓著防守者的身體往裡擠
+  if (H && H.drib && !H.post && free(H) && speedOf(H) > 1.6) { const q = pair(H, 1.05); if (q) { const dx = q.pos.x - H.pos.x, dz = q.pos.z - H.pos.z, d = hyp(dx, dz) || 1; if ((H.vel.x * dx + H.vel.z * dz) / d > .9) { H.A.close = q.A; q.A.close = H.A; } } }
 }
 // 卡位的兩個人要真的貼在一起：不能用一般走路的「差不多到了就停」，要一直往對方身上靠、跟著他移動
 function pressIn(p, h) {
