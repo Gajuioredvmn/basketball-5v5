@@ -6179,6 +6179,22 @@ function avoid(p, g) {
   if (!side && brake === 1) return; side = clamp(side, -1.1, 1.1); const f = Math.max(0.15, 1 - Math.abs(side) * 0.55) * brake; g.vx = g.vx * f + nx * side * sp * 0.85; g.vz = g.vz * f + nz * side * sp * 0.85; const l = hyp(g.vx, g.vz); if (l > sp) { g.vx *= sp / l; g.vz *= sp / l; } g.tx = g.tz = null;
 }
 // 被衝過來的人頂到：自己往後退一兩步
+// 運球切進去、肩膀頂到人：兩個人照體重、力量和速度交換一次速度。防守的人被頂退一兩步、中間空出一小塊，進攻的人自己也慢下來，再決定要停、要繼續往裡面壓還是換方向。
+// 原本只是把重疊的兩個人慢慢推開：人黏在一起走，看不出誰撞了誰。照比賽影片看，頂到之後 0.4 秒兩人大約離一公尺，防守者被頂退半公尺到一公尺
+const heft = p => p.scale ** 3 * (1 + 0.5 * ((p.postA || 1) - 1) + 0.25 * (p.slash || 0) + (p.role >= 3 ? 0.12 : 0));
+function driveBump(h, q, nx, nz, va, vb) {   // nx,nz：從進攻的人指向防守的人；va、vb：兩人沿這個方向的速度
+  if (globalThis.NOBUMP || S.phase !== 'live' || va < 1.5 || va - vb < 1.5 || h.post || h.screening || q.screening || airborne(h) || airborne(q) || downed(q) || q.action && q.action !== 'contest' || (h.bumpAt ?? -9) > S.gameT - 0.7) return;
+  h.bumpAt = S.gameT; const set = speedOf(q) < 1.1 && q.guard ? 1 : 0, mh = heft(h), mq = heft(q) * (1 + 0.55 * (q.def - 1)) * (1 + 0.22 * set), M = mh + mq, dv = va - vb, vc = (mh * va + mq * vb) / M, e = 0.42;
+  const vq = clamp(vc + e * mh / M * dv, 0.8, 3), vh = Math.max(0.15, vc - e * mq / M * dv); q.shoveT = 0.2 + 0.075 * vq; q.shoveX = nx * vq; q.shoveZ = nz * vq; q.bumped = S.gameT;
+  absorbContact(q.A.an, h.A.an, nx, nz, dv * 1.15, 0.8); absorbContact(h.A.an, q.A.an, -nx, -nz, dv * 0.8, 0.35);   // 防守的人胸口往後仰、進攻的人肩膀頂住
+  const m = h.A.an.sim, c = Math.max(0, m.vx * nx + m.vz * nz - vh); m.vx -= nx * c; m.vz -= nz * c; h.bumpV = vh; sfx.bump && sfx.bump(clamp(0.18 + dv / 9, 0.2, 0.75));
+}
+// 上籃起跳以後在空中被撞到：身體被頂歪、往旁邊飄一點，手照樣把球往籃框送（一次起跳只算第一下）
+function airBump(h, q, nx, nz, dv) {
+  const A = h.A.an.act; if (globalThis.NOBUMP || S.phase !== 'live' || !A || !A.air || h.action !== 'layup' || A.bumped || dv < 1 || downed(q)) return;
+  A.bumped = true; const k = clamp(0.22 + 0.15 * dv, 0.3, 0.8) * clamp(heft(q) / heft(h), 0.7, 1.35); A.push = { x: -nx * k, z: -nz * k };
+  absorbContact(h.A.an, q.A.an, -nx, -nz, dv * 2, 0.8); absorbContact(q.A.an, h.A.an, nx, nz, dv * 1.1, 0.6); if (!q.action) shoved(q, nx, nz, 1.1 + dv * 0.35); sfx.bump && sfx.bump(clamp(0.2 + dv / 9, 0.2, 0.7));
+}
 function shoved(p, x, z, v) { if (p.action || airborne(p) || p === ball.holder) return; p.shoveT = 0.24; p.shoveX = x * v; p.shoveZ = z * v; }
 // 碰撞發生在蒙皮之後。把本格修正量同步到關節和骨架，下一對碰撞也看得到更新的位置。
 // The carry is relative to the athlete until the hands reach the rim.
@@ -6324,6 +6340,8 @@ function bodies(dt) {
     const circ=pa || pb ? 0 : contest ? radius-d-.54*Math.max(0,up-.20)
       : up<.55 ? radius-d : 0;
     const pen=Math.max(deep,circ);
+    // 快要碰到的那一刻就要知道撞得多重：真的疊到才算的話，兩個人的速度已經被擋掉了
+    if (pen > -0.09 && a.team !== b.team && !pa && !pb && up < .7 && d > 1e-3) { const H = ball.holder === a ? a : ball.holder === b ? b : null; if (H && (H.drib || H.action === 'layup')) { const o = H === a ? b : a, sg = H === a ? 1 : -1, ux = dx / d * sg, uz = dz / d * sg; const vh = H.vel.x * ux + H.vel.z * uz, vo = o.vel.x * ux + o.vel.z * uz; if (H.A.an.act?.air) airBump(H, o, ux, uz, vh - vo); else driveBump(H, o, ux, uz, vh, vo); } }
     if(pen<=0)continue;
     let nx = dx / (d || 1), nz = dz / (d || 1); if (deep > 0 && deep >= circ) { const h = hyp(_sg.x, _sg.z); if (h > 0.035) { nx = _sg.x / h; nz = _sg.z / h; } } if (d < 1e-3) { nx = 1; nz = 0; }
     if (circ > 0 && up < .55 && S.phase === 'live' && S.chargeCD < 0 && a.team !== b.team && contactFoul(a, b, nx, nz)) continue;
@@ -9169,7 +9187,7 @@ function move(p, dt, tgt, ch, user) {
     p.moveOn -= dt; const v = p.moveSpd * p.spd; steer(p, p.moveDir.x * v, p.moveDir.z * v, p.moveKind === 'stepback' ? p.moveFace : null, 0.13); if (p.moveOn <= 0 && p.moveBurst) p.burstT = p.moveBurst; A.setMode('drib'); return; }
   p.burstT = (p.burstT || 0) - dt;
   if (p.pre) { steer(p, p.vel.x * 0.25, p.vel.z * 0.25, null, 0.07); A.setMode('drib'); return; }
-  if (p.shoveT > 0) { p.shoveT -= dt; if (!p.action && !isUser(p) && ball.holder !== p) { const g = an.goal; const yieldK=smooth(0,.17,p.shoveT); g.vx = p.shoveX*yieldK; g.vz = p.shoveZ*yieldK; g.tx = g.tz = null; g.yaw = h ? dirTo(p, h.pos.x, h.pos.z) : by; g.hl = 0.08; A.setMode(p.guard || S.poss !== p.team ? 'low' : 'ready'); return; } } // 被頂到：退一步
+  if (p.shoveT > 0) { p.shoveT -= dt; if (!p.action && (!isUser(p) || S.gameT - (p.bumped ?? -9) < 0.24) && ball.holder !== p) { const g = an.goal; const yieldK=smooth(0,.17,p.shoveT); g.vx = p.shoveX*yieldK; g.vz = p.shoveZ*yieldK; g.tx = g.tz = null; g.yaw = h ? dirTo(p, h.pos.x, h.pos.z) : by; g.hl = 0.08; A.setMode(p.guard || S.poss !== p.team ? 'low' : 'ready'); return; } } // 被頂到：退一步
   if(p.biteT>0){
     const read=an.cutRead,dir=p.biteDir;
     const speed=read?.fake===dir ? read.speed : 3.2;

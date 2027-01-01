@@ -3128,11 +3128,12 @@
     const x2 = to.pos.x + to.vel.x * T10 * lead2, z = to.pos.z + to.vel.z * T10 * lead2;
     const near = kind === "outlet" ? 0.41 : kind === "shovel" ? 0.32 : 0;
     const back = near ? near / (Math.hypot(x2 - from.x, z - from.z) || 1) : 0;
-    out.x = clamp2(x2 + (back ? (from.x - x2) * back : Math.sin(to.facing) * 0.3), -HX + 0.6, HX - 0.6);
-    out.z = clamp2(z + (back ? (from.z - z) * back : Math.cos(to.facing) * 0.3), -HZ + 0.6, HZ - 0.6);
+    const roomX = 0.6 + (globalThis.NOLR ? 0 : Math.min(1.9, 0.3 * Math.max(0, to.vel.x * Math.sign(x2) - 1.5))), roomZ = 0.6 + (globalThis.NOLR ? 0 : Math.min(1.5, 0.3 * Math.max(0, to.vel.z * Math.sign(z) - 1.5)));
+    out.x = clamp2(x2 + (back ? (from.x - x2) * back : Math.sin(to.facing) * 0.3), -HX + roomX, HX - roomX);
+    out.z = clamp2(z + (back ? (from.z - z) * back : Math.cos(to.facing) * 0.3), -HZ + roomZ, HZ - roomZ);
     if (kind !== "outlet" && !high && !((kind === "passO" || kind === "passC") && postTarget(to, from, kind === "passC")) && !globalThis.NORP && runPocket(pocketAt, to, x2, z, from)) {
-      out.x = clamp2(lerp(out.x, pocketAt.x, pocketAt.w), -HX + 0.6, HX - 0.6);
-      out.z = clamp2(lerp(out.z, pocketAt.z, pocketAt.w), -HZ + 0.6, HZ - 0.6);
+      out.x = clamp2(lerp(out.x, pocketAt.x, pocketAt.w), -HX + roomX, HX - roomX);
+      out.z = clamp2(lerp(out.z, pocketAt.z, pocketAt.w), -HZ + roomZ, HZ - roomZ);
     }
     if (kind === "passB" && p2.bounceLane) {
       const lane = p2.bounceLane, { q: q4 } = lane, dx = out.x - p2.pos.x, dz = out.z - p2.pos.z;
@@ -84002,6 +84003,35 @@ float dots(vec3 p) {
     }
     g.tx = g.tz = null;
   }
+  var heft = (p2) => p2.scale ** 3 * (1 + 0.5 * ((p2.postA || 1) - 1) + 0.25 * (p2.slash || 0) + (p2.role >= 3 ? 0.12 : 0));
+  function driveBump(h, q4, nx, nz, va, vb) {
+    if (globalThis.NOBUMP || S.phase !== "live" || va < 1.5 || va - vb < 1.5 || h.post || h.screening || q4.screening || airborne(h) || airborne(q4) || downed(q4) || q4.action && q4.action !== "contest" || (h.bumpAt ?? -9) > S.gameT - 0.7) return;
+    h.bumpAt = S.gameT;
+    const set = speedOf(q4) < 1.1 && q4.guard ? 1 : 0, mh = heft(h), mq = heft(q4) * (1 + 0.55 * (q4.def - 1)) * (1 + 0.22 * set), M2 = mh + mq, dv2 = va - vb, vc = (mh * va + mq * vb) / M2, e = 0.42;
+    const vq = clamp6(vc + e * mh / M2 * dv2, 0.8, 3), vh = Math.max(0.15, vc - e * mq / M2 * dv2);
+    q4.shoveT = 0.2 + 0.075 * vq;
+    q4.shoveX = nx * vq;
+    q4.shoveZ = nz * vq;
+    q4.bumped = S.gameT;
+    absorbContact(q4.A.an, h.A.an, nx, nz, dv2 * 1.15, 0.8);
+    absorbContact(h.A.an, q4.A.an, -nx, -nz, dv2 * 0.8, 0.35);
+    const m = h.A.an.sim, c = Math.max(0, m.vx * nx + m.vz * nz - vh);
+    m.vx -= nx * c;
+    m.vz -= nz * c;
+    h.bumpV = vh;
+    sfx.bump && sfx.bump(clamp6(0.18 + dv2 / 9, 0.2, 0.75));
+  }
+  function airBump(h, q4, nx, nz, dv2) {
+    const A = h.A.an.act;
+    if (globalThis.NOBUMP || S.phase !== "live" || !A || !A.air || h.action !== "layup" || A.bumped || dv2 < 1 || downed(q4)) return;
+    A.bumped = true;
+    const k = clamp6(0.22 + 0.15 * dv2, 0.3, 0.8) * clamp6(heft(q4) / heft(h), 0.7, 1.35);
+    A.push = { x: -nx * k, z: -nz * k };
+    absorbContact(h.A.an, q4.A.an, -nx, -nz, dv2 * 2, 0.8);
+    absorbContact(q4.A.an, h.A.an, nx, nz, dv2 * 1.1, 0.6);
+    if (!q4.action) shoved(q4, nx, nz, 1.1 + dv2 * 0.35);
+    sfx.bump && sfx.bump(clamp6(0.2 + dv2 / 9, 0.2, 0.7));
+  }
   function shoved(p2, x2, z, v) {
     if (p2.action || airborne(p2) || p2 === ball2.holder) return;
     p2.shoveT = 0.24;
@@ -84133,6 +84163,15 @@ float dots(vec3 p) {
       const radius = 0.33 * (a.scale + b.scale);
       const circ = pa || pb ? 0 : contest2 ? radius - d - 0.54 * Math.max(0, up - 0.2) : up < 0.55 ? radius - d : 0;
       const pen = Math.max(deep, circ);
+      if (pen > -0.09 && a.team !== b.team && !pa && !pb && up < 0.7 && d > 1e-3) {
+        const H = ball2.holder === a ? a : ball2.holder === b ? b : null;
+        if (H && (H.drib || H.action === "layup")) {
+          const o = H === a ? b : a, sg = H === a ? 1 : -1, ux = dx / d * sg, uz = dz / d * sg;
+          const vh = H.vel.x * ux + H.vel.z * uz, vo = o.vel.x * ux + o.vel.z * uz;
+          if (H.A.an.act?.air) airBump(H, o, ux, uz, vh - vo);
+          else driveBump(H, o, ux, uz, vh, vo);
+        }
+      }
       if (pen <= 0) continue;
       let nx = dx / (d || 1), nz = dz / (d || 1);
       if (deep > 0 && deep >= circ) {
@@ -88545,7 +88584,7 @@ float dots(vec3 p) {
     }
     if (p2.shoveT > 0) {
       p2.shoveT -= dt;
-      if (!p2.action && !isUser(p2) && ball2.holder !== p2) {
+      if (!p2.action && (!isUser(p2) || S.gameT - (p2.bumped ?? -9) < 0.24) && ball2.holder !== p2) {
         const g = an.goal;
         const yieldK = smooth(0, 0.17, p2.shoveT);
         g.vx = p2.shoveX * yieldK;
