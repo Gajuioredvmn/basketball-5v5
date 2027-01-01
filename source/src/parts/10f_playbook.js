@@ -34,8 +34,11 @@ function feedStar(t, h) {
 }
 // 愛打低位的球隊（ai.big，而且這一波要打低位）：長人在籃下附近要到位置就先餵進去，一次進攻一次
 function feedPost(t, h) {
-  if (!goInside(t) || S.play[t] !== 'post' || !S.star || S.star[t].n > 0 || isUser(h) || S.bookAsk || h.A.bl.fly || h.holdT < 0.25 || lateGame(t).eff < 7) return false;
-  let best = null, bv = -9; for (const q of teams[t]) { if (q === h || q.role < 3 || airborne(q) || q.action || distB(q) > 5.2 || !canFeed(h, q) || nearestOpp(q)[1] < 0.45) continue; const v = q.postA + 0.25 * Math.min(2, nearestOpp(q)[1]) - 0.08 * distB(q); if (v > bv) { bv = v; best = q; } }
+  const F = S.star && S.star[t], inside = goInside(t) && S.play[t] === 'post'; if (!F) return false;
+  // 別的球隊偶爾也會往低位塞一球；看到長人被矮一截的人守（換防換錯了）就更想塞
+  if (!inside) { if (globalThis.NOPA) return false; if (F.pt == null) F.pt = Math.random(); if (F.pt > (goInside(t) ? 0.5 : 0.34)) return false; }
+  if (F.n > 0 || isUser(h) || S.bookAsk || h.A.bl.fly || h.holdT < 0.25 || lateGame(t).eff < 7) return false;
+  let best = null, bv = -9; for (const q of teams[t]) { if (q === h || q.role < 3 || airborne(q) || q.action || distB(q) > 5.2 || !canFeed(h, q) || nearestOpp(q)[1] < 0.45) continue; const g = guardOf(q), mis = g ? (q.scale - g.scale) * 6 + 0.4 * (q.postA - g.def) : 0, v = q.postA + 0.25 * Math.min(2, nearestOpp(q)[1]) - 0.08 * distB(q) + mis; if (!inside && !(F.pt < 0.1 + 0.2 * clamp(mis, 0, 1.2) + 0.12 * (q.postA - 1))) continue; if (v > bv) { bv = v; best = q; } }
   if (!best) return false; S.star[t].n = 9; best.postUp = S.gameT; doPass(h, best); return true;
 }
 function endBook(t, cd = 1.6) { const K = S.book && S.book[t]; if (!K) return; for (const p of K.slot.keys()) p.screening = false; S.book[t] = null; BK[t] = cd; (S.lastBook || (S.lastBook = []))[t] = K.id; }
@@ -61,7 +64,7 @@ function updateBook(dt) {
   coachTick();
   if (!S.star) S.star = [{ n: 0 }, { n: 0 }]; if (!S.book) { S.book = [null, null]; S.cover = [null, null]; }
   for (let t = 0; t < 2; t++) {
-    if (S.poss !== t || !S.fc) { S.star[t].n = 0; S.star[t].go = null; } BK[t] -= dt; const h = ball.holder, K = S.book[t], live = S.phase === 'live' && S.poss === t && S.fc;
+    if (S.poss !== t || !S.fc) { S.star[t].n = 0; S.star[t].go = S.star[t].pt = null; } BK[t] -= dt; const h = ball.holder, K = S.book[t], live = S.phase === 'live' && S.poss === t && S.fc;
     if (!K) {
       if (!live || !h || h.team !== t || globalThis.NOBOOK === t || globalThis.NOBOOK === 2 || BK[t] > 0 && !S.bookAsk || h.role > 2 || h.post || h.action || h.holdT < 0.25 || distB(h) < 6 || (Math.max(lateGame(t).eff, clubAI(t).tempo < 0.7 && !lateGame(t).hurry && S.shotClock > 13.5 ? 12 : 0) < (S.bookAsk ? 9 : 11) && !(S.clock < 8.4 && S.shotClock > 6)) || lastShot(t) && !isUser(h) || S.trans && S.trans.team === t && S.trans.t > 1.5 || S.screen[t] || S.mode === 'practice' || S.mode === 'tutorial') continue;
       if (isUser(h) && !globalThis.UBOOK) continue;   // 玩家拿球時不跑寫好的戰術：他不知道現在在跑哪一套，看到的只是四個人自顧自地跑來跑去。改成看他在做什麼來配合（10i_mates.js）

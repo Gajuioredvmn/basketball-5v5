@@ -79,7 +79,7 @@ const guardLine = t => fresh3(t) && S.quarter >= 4 && S.clock < 10 && S.score[t]
 // 運球穿過人群：從旁邊經過的防守者伸手撥球（不是防他的那個人），一次切入最多撥一次
 function digSteal(p, dt) {
   const h = ball.holder; if (!h || h.team === p.team || S.phase !== 'live' || !fresh3(p.team) || !h.drib || !S.fc || h.action || airborne(h) || guardOf(h) === p || !canAct(p) || p.stealCD > 0 || S.gameT - (h.digAt || -9) < 1.4 || speedOf(h) < 2.6) return; const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz); if (d > 1.12 || d < 0.3) return;
-  if (hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) > d + 0.12) return; h.digAt = S.gameT; if (Math.random() < 0.34 * (1 + 0.5 * lineD(p.team)) * p.def * D().steal) doSteal(p);   // 球在靠他這一側才撥得到
+  if (hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) > d + 0.12) return; h.digAt = S.gameT; if (Math.random() < 0.34 * (1 + 0.5 * lineD(p.team)) * p.def * D().steal) doSteal(p, globalThis.NODG ? 1 : 2.2);   // 球在靠他這一側才撥得到
 }
 
 // ================= 手感燙就包夾 =================

@@ -436,6 +436,8 @@ function glassStep(p) {
   const s = S.attack[p.team], bx = BASKET_X * s, o = plan[1 - i], sd = o ? (p.pos.z >= o.pos.z ? 1 : -1) : Math.sign(p.pos.z) || 1, x = bx - s * (i ? 1.9 : 1.1), z = sd * 1.35;
   return { x, z, spd: 1, sprint: hyp(x - p.pos.x, z - p.pos.z) > 1.6, run: true };
 }
+// 有人貼在我和籃框中間，才值得背框；前面沒人就直接攻
+function onBack(p) { if (globalThis.NOPA) return true; const bx = basketX(p.team) - p.pos.x, bz = -p.pos.z, l = hyp(bx, bz) || 1; return opp(p).some(o => { const dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, d = hyp(dx, dz); return !downed(o) && d < 1.45 && dx * bx + dz * bz > 0.45 * d * l; }); }
 // 搶籃板：防守方轉身用屁股把自己的人卡在外面；進攻方長人衝籃下
 function reboundTarget(p, ch) {
   const offT = reboundTeam(), bx = basketX(offT);
@@ -597,7 +599,7 @@ function aiTarget0(p, ch) {
     if (p === ib.thrower && ib.step === 'fetch') { const d = hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z), B = ballAt(clamp(d / 5 - 0.1, 0, 0.8), _ibB); return { x: B.x, z: B.z, spd: 1, sprint: d > 4 }; }   // 往球會到的地方跑，不是跟在球後面追
     if (p === ib.thrower) {
       const mark=ib.stance;
-      return {x:mark.x,z:mark.z,spd:hyp(mark.x-p.pos.x,mark.z-p.pos.z)>2.2?.95:.6};
+      return {x:mark.x,z:mark.z,spd:hyp(mark.x-p.pos.x,mark.z-p.pos.z)>(ib.made?1.1:2.2)?.95:.6};
     }
     // Once the pass leaves the sideline the cutter has to meet the
     // actual pass. Running on to the next playbook mark can carry the
@@ -825,11 +827,11 @@ function aiHandler(p, dt) {
     if (q) { doPass(p, q, 15); return p.drive; }
   }
   if (back) { const w = toWorld(p.team, 7.8, clamp(p.pos.z * 0.6, -3.5, 3.5)), rush = lateGame(p.team).hurry || clubAI(p.team).tempo < 0.9 || clubAI(p.team).run || S.bcT > 4 || (S.trans && S.trans.team === p.team) || S.shotClock < 15; p.plan = null; p.drive = { x: w.x, z: w.z, sprint: rush, spd: rush ? 1 : 0.86 }; return p.drive; }
-  if (!p.post && p.role >= 3 && d < (S.gameT - (p.postUp ?? -9) < 3 ? 5.6 : 4.6) && p.holdT < 0.8 && (cd < 1.7 || globalThis.NCR2 != null) && Math.random() < (p.postA > 1.2 || S.gameT - (p.postUp ?? -9) < 3 ? 0.9 : p.three > 1.1 ? 0.25 : 0.6)) enterPost(p);
+  if (!p.post && p.role >= 3 && d < (S.gameT - (p.postUp ?? -9) < 3 ? 5.6 : 5.0) && p.holdT < 1.0 && (cd < 1.7 || globalThis.NCR2 != null) && Math.random() < (p.postA > 1.2 || S.gameT - (p.postUp ?? -9) < 3 ? 0.95 : p.three > 1.1 ? 0.35 : 0.75) && onBack(p)) enterPost(p);
   if (p.post) {
     // 背後沒有人可以背：不要對著空氣往後坐，轉過來面對籃框直接打
     if (!globalThis.NOPA) { const near = opp(p).some(o => !downed(o) && hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 1.75); p.airT = near ? 0 : (p.airT || 0) + 0.22; if (p.airT > 0.3) { p.airT = 0; p.post = null; p.plan = { k: 'drive', t: 1.2, sp: true }; p.burstT = Math.max(p.burstT || 0, 0.3); return attack(p, bx); } }
-    const doubled = opp(p).filter(o => hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 2.0).length >= 2;
+    const doubled = opp(p).filter(o => hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < (globalThis.NOPA ? 2.0 : 1.4)).length >= 2;   // 第二個人真的貼上來才算包夾，站在兩公尺外協防的不算
     if ((doubled && p.post.t > 0.6) || p.post.t > p.post.dur || p.holdT > 6) { // 真的背著人頂了一陣子才做決定
       if (doubled) {
         let best = null, bd = 0; for (const t of teams[p.team]) { if (t === p) continue; const od = nearestOpp(t)[1]; if (od > bd && canFeed(p, t)) { bd = od; best = t; } }

@@ -46,8 +46,8 @@ function avoid(p, g) {
 function boxShove(p, o, nx, nz) {   // p 在裡面卡位、o 在外面想鑽進來；nx,nz 從 p 指向 o
   if (globalThis.NOFT || S.phase !== 'live' || (p.boxAt ?? -9) > S.gameT || p.action || o.action) return; p.boxAt = S.gameT + rand(0.38, 0.66);
   const a = heft(p) * p.reb * 1.35, b = heft(o) * o.reb * (1 + 0.5 * (clubAI(o.team).glass || 0)), win = Math.random() < a / (a + b), v = 0.75 + 0.5 * Math.random();
-  if (win) { shoved(o, nx, nz, v); absorbContact(o.A.an, p.A.an, nx, nz, 2.5, 0.7); absorbContact(p.A.an, o.A.an, -nx, -nz, 1.7, 0.4); }
-  else { shoved(p, -nx, -nz, v * 0.8); absorbContact(p.A.an, o.A.an, -nx, -nz, 2.3, 0.7); absorbContact(o.A.an, p.A.an, nx, nz, 1.6, 0.4); }
+  if (win) { p.slamAt = S.gameT; if (v > 1.08) startReel(o, nx, nz, 0.3 + 0.9 * (v - 1.08)); shoved(o, nx, nz, v); absorbContact(o.A.an, p.A.an, nx, nz, 2.5, 0.7); absorbContact(p.A.an, o.A.an, -nx, -nz, 1.7, 0.4); }
+  else { o.slamAt = S.gameT; shoved(p, -nx, -nz, v * 0.8); absorbContact(p.A.an, o.A.an, -nx, -nz, 2.3, 0.7); absorbContact(o.A.an, p.A.an, nx, nz, 1.6, 0.4); }
   sfx.bump && sfx.bump(0.2);
 }
 // 運球切進去、肩膀頂到人：兩個人照體重、力量和速度交換一次速度。防守的人被頂退一兩步、中間空出一小塊，進攻的人自己也慢下來，再決定要停、要繼續往裡面壓還是換方向。
@@ -56,7 +56,7 @@ const heft = p => p.scale ** 3 * (1 + 0.5 * ((p.postA || 1) - 1) + 0.25 * (p.sla
 function driveBump(h, q, nx, nz, va, vb) {   // nx,nz：從進攻的人指向防守的人；va、vb：兩人沿這個方向的速度
   if (globalThis.NOBUMP || S.phase !== 'live' || va < 1.5 || va - vb < 1.5 || h.post || h.screening || q.screening || airborne(h) || airborne(q) || downed(q) || q.action && q.action !== 'contest' || (h.bumpAt ?? -9) > S.gameT - 0.7) return;
   h.bumpAt = S.gameT; const set = speedOf(q) < 1.1 && q.guard ? 1 : 0, mh = heft(h), mq = heft(q) * (1 + 0.55 * (q.def - 1)) * (1 + 0.22 * set), M = mh + mq, dv = va - vb, vc = (mh * va + mq * vb) / M, e = 0.42;
-  const vq = clamp(vc + e * mh / M * dv, 0.8, 3), vh = Math.max(0.15, vc - e * mq / M * dv); q.shoveT = 0.2 + 0.075 * vq; q.shoveX = nx * vq; q.shoveZ = nz * vq; q.bumped = S.gameT;
+  const vq = clamp(vc + e * mh / M * dv, 0.8, 3), vh = Math.max(0.15, vc - e * mq / M * dv); q.shoveT = 0.2 + 0.075 * vq; q.shoveX = nx * vq; q.shoveZ = nz * vq; q.bumped = S.gameT; if (vq > 1.25) startReel(q, nx, nz, (vq - 0.8) / 1.3);
   absorbContact(q.A.an, h.A.an, nx, nz, dv * 1.15, 0.8); absorbContact(h.A.an, q.A.an, -nx, -nz, dv * 0.8, 0.35);   // 防守的人胸口往後仰、進攻的人肩膀頂住
   const m = h.A.an.sim, c = Math.max(0, m.vx * nx + m.vz * nz - vh); m.vx -= nx * c; m.vz -= nz * c; h.bumpV = vh; sfx.bump && sfx.bump(clamp(0.18 + dv / 9, 0.2, 0.75));
 }
@@ -64,7 +64,7 @@ function driveBump(h, q, nx, nz, va, vb) {   // nx,nz：從進攻的人指向防
 function airBump(h, q, nx, nz, dv) {
   const A = h.A.an.act; if (globalThis.NOBUMP || S.phase !== 'live' || !A || !A.air || h.action !== 'layup' || A.bumped || dv < 1 || downed(q)) return;
   A.bumped = true; const k = clamp(0.22 + 0.15 * dv, 0.3, 0.8) * clamp(heft(q) / heft(h), 0.7, 1.35); A.push = { x: -nx * k, z: -nz * k };
-  absorbContact(h.A.an, q.A.an, -nx, -nz, dv * 2, 0.8); absorbContact(q.A.an, h.A.an, nx, nz, dv * 1.1, 0.6); if (!q.action) shoved(q, nx, nz, 1.1 + dv * 0.35); sfx.bump && sfx.bump(clamp(0.2 + dv / 9, 0.2, 0.7));
+  absorbContact(h.A.an, q.A.an, -nx, -nz, dv * 2, 0.8); absorbContact(q.A.an, h.A.an, nx, nz, dv * 1.1, 0.6); if (!q.action) { shoved(q, nx, nz, 1.1 + dv * 0.35); startReel(q, nx, nz, 0.25 + dv * 0.16); } sfx.bump && sfx.bump(clamp(0.2 + dv / 9, 0.2, 0.7));
 }
 function shoved(p, x, z, v) { if (p.action || airborne(p) || p === ball.holder) return; p.shoveT = 0.24; p.shoveX = x * v; p.shoveZ = z * v; }
 // 碰撞發生在蒙皮之後。把本格修正量同步到關節和骨架，下一對碰撞也看得到更新的位置。

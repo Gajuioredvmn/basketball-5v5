@@ -89,7 +89,7 @@ function creditBasket(team, shooter, pts, s, crossed=true) {
   if(cue)stage.scoreRibbon(team,TEAM_INFO[team].name,cue);
   if(rally.moment && shooter)rally.moment.scorer=shooter.name;
   if (!short && big && sh && S.gameT - S.lastReplay > 40 && !AUTO && !linked()) { S.highlight = { side: s, kind: sh.kind, who: shooter, three: !!sh.three, clean: sh.finish === 'clean', clu: !!(shooter && shooter.clutched) }; S.lastReplay = S.gameT; }
-  ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.75;
+  ball.state = 'dead'; ball.shot = null; ball.missed = false; S.poss = 1 - team; S.lastScoreSide = s; S.phase = 'dead'; S.timer = S.highlight ? 1.7 : 0.45;
   // Rule 5 V. Use the time on the scoreboard even in a short game.
   // A whistle (including a continuation) already stopped the clock.
   S.runClock=crossed && !andOne && S.clock>(S.quarter>=4?120:60);
@@ -164,7 +164,7 @@ function startInbound(n) {
   // Leave a shoe length for the lead foot. Keep the official spot for
   // the referee, the playbook, and the next possession after a violation.
   const stance=spot.clone().addScaledVector(inward,-.32*thrower.scale);
-  S.ib = { thrower, receiver, spot, stance, inward, t: 0, step: S.rb ? 'ref' : 'fetch', kind: n.kind, team: n.team }; const keep = n.keepClock && S.poss === n.team; if (S.poss !== n.team || !keep) S.shotClock = n.keepClock ? Math.max(S.shotClock, 14) : 24;
+  S.ib = { thrower, receiver, spot, stance, inward, t: 0, step: S.rb ? 'ref' : 'fetch', kind: n.kind, team: n.team, made: !!n.live && n.kind === 'baseline' }; const keep = n.keepClock && S.poss === n.team; if (S.poss !== n.team || !keep) S.shotClock = n.keepClock ? Math.max(S.shotClock, 14) : 24;
   S.poss=n.team;
   if(!keep)S.passN=0;
   S.ibFront=n.x*S.attack[n.team]>=0;
@@ -213,7 +213,7 @@ function updateInbound(dt) {
       ib.tapBy=go.p;
     }
     if(th.action){ib.t=Math.min(ib.t,.1);return}
-    const at=hyp(th.pos.x-ib.stance.x,th.pos.z-ib.stance.z)<.42;
+    const at=hyp(th.pos.x-ib.stance.x,th.pos.z-ib.stance.z)<(ib.made?.6:.42);
     if((!at && !ib.at && ib.t<4) || !inboundReady(ib)){
       if(!ib.at){
         ib.w=(ib.w||0)+dt;
@@ -233,7 +233,7 @@ function updateInbound(dt) {
       }
       if (ib.tapTo) { let to = ib.tapTo; if (to === th) to = ib.receiver; if (to === th) return; ib.receiver = to; ibPass(th, to); if (!seats.some(h => h.p === to)) { const h = ib.tapBy && seats.find(k => k.p === ib.tapBy) || go || seats[0]; h.p = to; } }
     }
-    else if(ib.t>.7){
+    else if(ib.t>(ib.made && !pressing(1-ib.team) ? .3 : .7)){
       if(ibPlan()){
         const q=ibRead(th,ib.t);
         if(q){ib.receiver=q;ibPass(th,q);return}
@@ -257,7 +257,9 @@ function updateInbound(dt) {
     }
   } else if (ib.step === 'passed') { if (ball.state === 'held' && ball.holder === th && !th.action && !th.queue && ib.t > 0.5) { ib.step = 'wait'; ib.t = 0.4; ib.at = true; } else if (ball.state === 'held' && ball.holder !== th) { S.phase = 'live'; S.ib = null; } }
 }
-function ibTake(th) { const ib = S.ib; ball.state = 'held'; ball.holder = th; ball.lastTeam = th.team; ball.shot = null; th.drib = false; th.usedDrib = true; th.A.take(ball.pos.x, ball.pos.y, ball.pos.z, th.act && th.act.c.b != null ? 'act' : 'hold'); ib.step = 'wait'; ib.t = 0; ib.w = 0; }
+function ibTake(th) { const ib = S.ib; ball.state = 'held'; ball.holder = th; ball.lastTeam = th.team; ball.shot = null; th.drib = false; th.usedDrib = true; th.A.take(ball.pos.x, ball.pos.y, ball.pos.z, th.act && th.act.c.b != null ? 'act' : 'hold'); ib.step = 'wait'; ib.t = 0; ib.w = 0;
+  // 對方進球後，底線任何地方都可以發：在撿到球的地方就近踏出去（避開籃板正後方），不用抱著球走四、五公尺到固定的點
+  if (ib.made && !globalThis.NOIBN) { const z = th.pos.z, s = z < -0.3 ? -1 : 1; ib.spot.z = ib.stance.z = s * clamp(Math.abs(z), 1.95, 5.2); } }
 function ibPass(th, to) { if(!inboundOption(to))return; th.usedDrib = false; doPass(th, to, 10); S.ib.step = 'passed'; S.ib.t = 0; th.noGrabT = 0.8; }
 
 // ================= 換人與體力 =================

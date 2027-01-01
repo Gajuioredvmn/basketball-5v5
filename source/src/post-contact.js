@@ -45,6 +45,9 @@ export function stagePost(h,g,dt){
   const from=ev && f>=ev[1][0] ? ev[1] : ev?.[0];
   const t=from ? (f-from[0])/(from[2]-from[0]) : 0;
   const beat=smooth(-.1,.56,t)*(1-smooth(.62,1.34,t));
+  // 背框往後撞的節奏：拍球前沉肩收一下，腳一蹬整個背撞出去
+  const soft=1-Math.exp(-dt*26),pull=push ? smooth(-.75,-.1,t)*(1-smooth(.18,.48,t)) : 0,slam=push ? smooth(.22,.58,t)*(1-smooth(.82,1.45,t)) : 0;
+  d.pull=(d.pull||0)+(pull-(d.pull||0))*soft;d.slam=(d.slam||0)+(slam-(d.slam||0))*soft;
   const o=an.postPose=d.attack;
   o.turn=side*(.235+.106*beat);
   o.roll=side*(.031-.067*beat);
@@ -77,6 +80,7 @@ export function stagePost(h,g,dt){
   if(m && push && !globalThis.NOPB && t>0 && !(d.beatT>0) && close>.35 && w>.45){
     const mass=p=>p.scale**3*(1+.6*((p.postA||1)-1)+.35*(p.def-1)),v=clamp(.95*mass(h)/mass(g),.45,1.5);
     m.vx-=nx*v;m.vz-=nz*v;
+    d.bump=v;d.bx=-nx;d.bz=-nz;
     absorbContact(g.A.an,h.A.an,-nx,-nz,1.1+1.3*v,.7);
     absorbContact(h.A.an,g.A.an,nx,nz,1.5,.3);
   }
