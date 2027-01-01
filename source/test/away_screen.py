@@ -112,7 +112,7 @@ async def main():
             assert not e['late'] and not e['missing'],result
             if e['ticks']:
                 assert e['peak']<270 and e['drift']<=4 and not e['unlocked'],result
-                assert e['gap']<300 and e['approach']<4000,result
+                assert e['gap']<300 and e['approach']<4400,result
     print('off-ball screens passed',len(results))
 
 

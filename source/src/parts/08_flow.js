@@ -393,7 +393,7 @@ function canAdvance(t,n){
 }
 function timeoutRestart(){
   if(S.phase==='live'){
-    const p=ball.holder.pos;
+    const p=(ball.holder||ball).pos;   // 球剛好在空中、沒人拿著時也要能暫停
     return {team:S.poss,kind:'side',x:clamp(p.x,-FT_X,FT_X),z:(p.z<0?-1:1)*(HZ+.45),
       keepClock:true,backTime:S.fc?0:S.bcT};
   }

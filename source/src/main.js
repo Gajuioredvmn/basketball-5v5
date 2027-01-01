@@ -693,7 +693,7 @@ function factsOf(p) {
   { const pt = three ? 3 : 2, ev = F.ev = shotProb(p, d, k === 'jump' ? roomAtRelease(p) : contest(p)[1], three, k) * pt, low = S.shotClock < 5 || S.clock < 5, since0 = LV.po && LV.po.team === p.team ? S.gameT - LV.po.t0 : 99; let mate = 0, near = 0, free = 0; for (const t of teams[p.team]) { if (t === p || downed(t) || airborne(t)) continue; if (hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) < 12 && inFront(t.team, t.pos.x) && laneClear(p, t)) { const v = mateChance(p, t); mate = Math.max(mate, v); if (nearestOpp(t)[1] > 2.3 && distB(t) < 8.6) free = Math.max(free, v); } if (distB(t) < 10) near++; } F.mate = mate; { const M = teams[p.team].filter(t => t !== p); if (!M.some(t => distB(t) < Math.max(8, d - 0.5))) F.add('alone'); if (!M.some(t => t.pos.x * S.attack[p.team] > 0.3)) F.add('nofront'); if (LV.rb && LV.rb.p === p && S.gameT - LV.rb.t < 3.6) F.add('fromreb'); if (!opp(p).some(q => distB(q, p.team) < 3)) F.add('norim'); if (LV.rb && LV.rb.p.team === p.team && S.gameT - LV.rb.t < 8) F.add('fbreb'); }
     if (k === 'jump') { if (d > 10.4) F.add('heave'); else if (d > 8.9) F.add('deep'); if (d > 8.9 && !low && S.shotClock > 9) F.add('waste'); if (d > 8.9 && (S.clock < 3 || S.shotClock < 2.5)) F.add('buzzer'); }
     const hasty = k === 'jump' && since0 < 3.2 && !low && (near < 2 || ev < 0.9) && !(three && !out && cd > 2.4 && ev > 1.05); if (hasty) F.add('hasty'); if (!low && free > 1.02 && free > ev + 0.42 && cd < 2.4) F.add('bettermate'); else if (!(mate > 1.02 && mate > ev + 0.42)) F.add('nomate');   // 「旁邊那個是空的，他沒傳」：隊友身邊真的沒人、投的人自己也不是大空檔才講
-    if (!out && !hasty && ev > 0.95 && mate < ev + 0.35) F.add('good'); if (!low && ev < 0.62 && !F.has('heave') && !(distB(p) < 5 && nearestOpp(p)[1] > 2)) F.add('bad'); } if (G[0] < 0.15 && G[2] > 0.6 && (k === 'layup' || k === 'dunk')) F.add('beat'); F.add(helpers ? 'help' : 'nohelp'); if (k === 'jump') { F.delete('nohelp'); F.delete('help'); if (LV.ct && LV.ct.p === p && LV.ct.off > 3.2 && LV.ct.in) F.add('help'); }   // 投籃的 help＝守他的人是跑去補別人才放空的
+    if (!out && !hasty && ev > 0.95 && mate < ev + 0.35) F.add('good'); if (!low && ev < 0.62 && !F.has('heave') && !(nearestOpp(p)[1] > (distB(p) < 5 ? 2 : 3.2))) F.add('bad')   /* 身邊三公尺沒人就是空檔，不能說他沒等空檔 */; } if (G[0] < 0.15 && G[2] > 0.6 && (k === 'layup' || k === 'dunk')) F.add('beat'); F.add(helpers ? 'help' : 'nohelp'); if (k === 'jump') { F.delete('nohelp'); F.delete('help'); if (LV.ct && LV.ct.p === p && LV.ct.off > 3.2 && LV.ct.in) F.add('help'); }   // 投籃的 help＝守他的人是跑去補別人才放空的
   if (dish) { F.add('dish'); F.from = ps.from; if (ps.crowd >= 2) F.add('draw'); if (k === 'layup' || k === 'dunk' || ps.crowd >= 2 || hyp(ps.x - p.pos.x, ps.z - p.pos.z) > 8.5) F.add('gpass'); if (ps.cut && (k === 'layup' || k === 'dunk')) F.add('cutin'); } const T = S.trans && S.trans.team === p.team || S.back && S.back.team === p.team; if (T && LV.po && S.gameT - LV.po.t0 < 6.5 && opp(p).filter(q => distB(q, p.team) < d - 0.3 && !downed(q)).length < 3) F.add('fb');
   if (S.shotClock > 14 && !F.has('fb')) F.add('early'); if (S.quarter >= 4 && S.clock < S.qlen * 0.35 && Math.abs(S.score[0] - S.score[1]) <= 6) F.add('crunch'); if (S.shotClock < 3.6) F.add('clocklow'); if (p.sta < 0.5) F.add('tired'); if (LV.orb && LV.orb.p === p && S.gameT - LV.orb.t < 1.6) F.add('put'); if (p.st.tpm >= 2 && three) F.near3 = 1;
   if (g && !downed(g) && !F.has('help') && cd > 2.2 && G[2] > 2.2) F.add('mine');   // 沒有人防是因為守他的人自己離太遠（不是跑去補別人）
@@ -4840,7 +4840,7 @@ function canAdvance(t,n){
 }
 function timeoutRestart(){
   if(S.phase==='live'){
-    const p=ball.holder.pos;
+    const p=(ball.holder||ball).pos;   // 球剛好在空中、沒人拿著時也要能暫停
     return {team:S.poss,kind:'side',x:clamp(p.x,-FT_X,FT_X),z:(p.z<0?-1:1)*(HZ+.45),
       keepClock:true,backTime:S.fc?0:S.bcT};
   }
@@ -8624,9 +8624,11 @@ function tryRebound(p, force) {
 }
 // 撲球：地板上的球離得有點遠、對手也在搶，整個人往前撲出去用雙手把球蓋住（Meshy 動作）。拿到球的人趴在地上不能抱著球站起來（走步），要馬上傳給隊友，自己再爬起來
 const DV = ['dv1'];
+// 兩隊離球差不多近：誰先撲就是誰的
+const fiftyFifty = p => { const d = hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z); return !globalThis.NOCL && opp(p).some(q => !downed(q) && Math.abs(hyp(ball.pos.x - q.pos.x, ball.pos.z - q.pos.z) - d) < .7); };
 function tryDive(p, force) {
   if (!canAct(p) || p.noGrabT > 0.4 || ball.holder || ball.state !== 'loose' || ball.pos.y > 0.6 || S.gameT - (p.diveT || -9) < 3.5 || airborne(p)) return false;
-  const P = planGrab(p, DV, 0.6, 1.9); if (!P || P.t < p.noGrabT + 0.03 || (!force && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 1.3)) return false;   // 剛被拍掉球的人也可以撲（撲到的時候已經過了不能碰球的那一下）
+  const P = planGrab(p, DV, 0.6, 1.9); if (!P || P.t < p.noGrabT + 0.03 || (!force && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < (fiftyFifty(p) ? 0.9 : 1.3))) return false;   // 剛被拍掉球的人也可以撲（撲到的時候已經過了不能碰球的那一下）
   // 撲出去會滑一段：落點不能在界外太遠（不然拿到也是出界）
   if (Math.abs(P.tx) > HX + 0.2 || Math.abs(P.tz) > HZ + 0.2) return false;
   const A = act(p, 'dive', P.name, { mir: P.mir, from: P.from, key: 'grab', tgt: { x: P.tx, z: P.tz, yaw: P.yaw }, gain: 1.7, rate: P.rate, keepBall: true }); A.maxWarp = 4.5; A.steer = 8; db.ball(A.c.s + A.c.i.grab, P.mir, _o); A.gw = [_o.wl, _o.wr]; p.diveT = S.gameT; p.dvT = 0; p.sprint = false; cast(['dive'], { pri: 3, ttl: 0.5, pr: 0.7, cd: 10 }); return true;
@@ -9133,7 +9135,7 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   // 球快出界、出界就是對方的球：離得最近的人跳起來救（電腦看情況，玩家按籃球鍵）
   if (!user && live && canAct(p) && !ball.holder && ball.lastTeam === p.team && (ball.state === 'loose' || (ball.state === 'shot' && ball.missed)) && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 3.2) { p.svCD = (p.svCD || 0) - dt; if (p.svCD <= 0) { p.svCD = 0.12; if (Math.random() < 0.7) trySave(p); } }
   // 地板球有人在搶、自己正衝過去又還差一點：撲出去（電腦看情況，玩家按手掌）
-  if (live && canAct(p) && ball.state === 'loose' && ball.pos.y < 0.5 && p.noGrabT <= 0) { const d = hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z); if (d > 1.3 && d < 3.6) { if (!user) { p.dvCD = (p.dvCD || 0) - dt; if (p.dvCD <= 0) { p.dvCD = 0.25; const tw = (p.vel.x * (ball.pos.x - p.pos.x) + p.vel.z * (ball.pos.z - p.pos.z)) / d, rival = opp(p).some(q => canAct(q) && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < d + 1.2), mate = teams[p.team].some(q => q !== p && canAct(q) && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < d - 0.3); if (rival && !mate && tw > 1.4 && Math.random() < 0.6) tryDive(p); } } } }
+  if (live && canAct(p) && ball.state === 'loose' && ball.pos.y < 0.5 && p.noGrabT <= 0) { const d = hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z); if (d > (fiftyFifty(p) ? 0.9 : 1.3) && d < 3.6) { if (!user) { p.dvCD = (p.dvCD || 0) - dt; if (p.dvCD <= 0) { p.dvCD = 0.1; const tw = (p.vel.x * (ball.pos.x - p.pos.x) + p.vel.z * (ball.pos.z - p.pos.z)) / d, rival = opp(p).some(q => canAct(q) && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < d + 1.2), mate = teams[p.team].some(q => q !== p && canAct(q) && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < d - 0.3); if (rival && !mate && tw > (fiftyFifty(p) ? 0.7 : 1.4) && Math.random() < 0.3 + 0.25 * p.def) tryDive(p); } } } }
   if (live && canAct(p) && ball.state === 'loose' && ball.pos.y < 0.9 && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 1.9 && p.noGrabT <= 0) { p.rbT = (p.rbT || 0) - dt; if (p.rbT <= 0) { p.rbT = 0.05; startPickup(p); } }
   // 招式還沒做完就先按投籃／傳球：記住，做完馬上接
   if (user && live && p.action === 'rebound' && inp.b1Down && p.actT > 0.08) p.tipQ = 0.55; else if (p.tipQ > 0) p.tipQ -= dt; if (p.tipT > -0.4) p.tipT -= dt;
