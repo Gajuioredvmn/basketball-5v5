@@ -125,7 +125,7 @@ function giveBall(p, how) {
   // A return pass or a recovered deflection begins a new possession
   // for this player even when the team keeps the shot clock.
   p.backT=0;
-  p.holdT = 0; p.pickAt = -9; p.decT = rand(0.15, 0.35); p.drib = false; p.usedDrib = false; p.catchT = S.gameT; p.combo = 0; p.lastMove = null; p.lastMoveT = 0; p.space = null; p.moveOn = 0; p.closeT = 0;
+  p.holdT = 0; p.pickAt = -9; p.decT = how === 'pass' ? rand(0.1, 0.22) : rand(0.15, 0.35); p.drib = false; p.usedDrib = false; p.catchT = S.gameT; p.combo = 0; p.lastMove = null; p.lastMoveT = 0; p.space = null; p.moveOn = 0; p.closeT = 0;
   // 空接已從觸球點沿手掌滾入。取得球權時保留這段動量。
   if (!p.dunk?.guiding) p.A.take(ball.pos.x, ball.pos.y, ball.pos.z, p.act && p.act.c.b != null ? 'act' : 'hold',intercepted);
   p.A.reach[0] = p.A.reach[1] = null;

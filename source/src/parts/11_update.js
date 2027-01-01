@@ -1030,7 +1030,7 @@ function move(p, dt, tgt, ch, user) {
         keep=true;
       }
     }
-    if (mine && live && !p.drib && !p.usedDrib && !p.action && d > 0.5 && p.holdT > 0.12 && !(p.pumpT > 0) && !(p.triT > 0)) startDribble(p);
+    if (mine && live && !p.drib && !p.usedDrib && !p.action && d > 0.5 && p.holdT > 0.12 && !(p.pumpT > 0) && !(p.triT > 0) && firstLook(p)) startDribble(p);
     if (mine && live && !p.drib && !p.action && (p.usedDrib || p.holdT > 0.12)) v = 0;
     const lineup=S.phase==='ft' && p.ftSpot && S.ft?.shooter!==p && !p.action;
     if(lineup){
@@ -1057,6 +1057,7 @@ function move(p, dt, tgt, ch, user) {
     }
     const run=!globalThis.NCR && tgt.chase!=null && ball.state==='loose' && !p.action;
     if(run){v=base*SPRINT*slow;face=d<.6 || hyp(ball.pos.x-p.pos.x,ball.pos.z-p.pos.z)<1.7 && speedOf(p)<3 ? by : null;keep=false;p.guard=false;p.sprint=true;}
+    if (mine && live && p.drib && !user && speedOf(p) > 1.5) { const x = clamp(tgt.x, 1 - HX, HX - 1), z = clamp(tgt.z, 1.15 - HZ, HZ - 1.15); if (x !== tgt.x || z !== tgt.z) tgt = { ...tgt, x, z }; }   /* 運球推進的路線離邊線、底線留一步半，煞得住 */
     walkTo(p, tgt.x, tgt.z, v, face, tight || onbT || !!(p.space?.snug && live && h && S.poss===p.team), keep);
     an.goal.sharp = live && S.poss === 1 - p.team && !p.action && !p.boxing && !globalThis.NOSH && (onBall || tgt.run || tgt.sprint || p.closeT > 0) ? 1 : 0;   /* 防守追人、撲防：腳步走的方向要準，偏掉三四十度就換一段（原本偏六十度才算走錯，人會斜斜地漂到別的地方去） */
     if (p.dbg && globalThis.DBG) Object.assign(p.dbg, { v, gv: hyp(an.goal.vx, an.goal.vz), gx: an.goal.vx, gz: an.goal.vz, sl: p.slowT, k: keep, hl: an.goal.hl, bt: p.biteT, sp: speedOf(p) });

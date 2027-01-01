@@ -16,7 +16,7 @@ class PlayerState {
     this.preShot = this.outTo = this.dbuf = null; this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = this.bounceLane = undefined;
     this.pre = undefined;
     this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = this.backC = undefined;
-    this.triT = undefined;
+    this.triT = this.lookT = undefined;
     this.pumpCD = this.pumpT = this.rimT = this.follow = this.fade = this.reverse = this.floater = undefined;
     this.euro = this.lupick = this.clutched = undefined;
     // 跑位、掩護和碰撞
@@ -55,7 +55,7 @@ function fillRoster(t, club) { roster[t].length = 0; for (let i = 0; i < 10; i++
 for (let t = 0; t < 2; t++) fillRoster(t, CLUB_PAIR[t]);
 function rebuildLists() { for (let t = 0; t < 2; t++) { teams[t] = [null, null, null, null, null]; for (const p of roster[t]) if (p.onCourt) teams[t][p.idx] = p; } players = [...teams[0], ...teams[1]].filter(Boolean); }
 rebuildLists();
-const jerseyOf = p => { const c = PALETTE[S.colors[p.team]]; return { pri: new THREE.Color(c.color), trim: new THREE.Color(c.trim), num: c.num, edge: c.trim === c.num ? c.dark : c.trim }; };
+const jerseyOf = p => { const c = kitOf(S.colors, p.team);   /* 兩隊球衣太像，客隊換白底球衣 */ return { pri: new THREE.Color(c.color), trim: new THREE.Color(c.trim), num: c.num, edge: c.trim === c.num ? c.dark : c.trim }; };
 function attach(p) {
   const c = CH[p.model]; if (!c || p.A) return; const j = jerseyOf(p); p.numTex = numberTexture(null, CLUBS[p.club].city, p.en, p.num, j.num, j.edge);
   const m = charMaterial(c, { pri: 0xffffff, trim: 0xffffff, num: p.numTex, tat: TATF[p.uid] }); m.userData.u.uPri.value.copy(j.pri); m.userData.u.uTrim.value.copy(j.trim); m.envMapIntensity = 1; p.fc = FACEOF[p.uid]; p.face = new Face(m, p.num);

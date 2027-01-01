@@ -131,7 +131,7 @@ function buildStands(scene, U, tex, Q) {
   });
   qg.setAttribute('aP', new THREE.InstancedBufferAttribute(A, 4)); qg.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4)); qg.setAttribute('aUA', new THREE.InstancedBufferAttribute(UA, 4)); qg.setAttribute('aUB', new THREE.InstancedBufferAttribute(UB, 4)); qg.instanceCount = n;
   U.crowdTint = new THREE.Color(1, .97, .93);
-  const cm = new THREE.ShaderMaterial({ uniforms: { map: { value: t }, uT: U.uT, uCheer: U.uCheer, uResponse: U.response, uBlur: U.uBlur, uTint: { value: U.crowdTint } }, vertexShader: `
+  const cm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, /* 有一半的人左右翻面，只畫正面就會整個不見 */ uniforms: { map: { value: t }, uT: U.uT, uCheer: U.uCheer, uResponse: U.response, uBlur: U.uBlur, uTint: { value: U.crowdTint } }, vertexShader: `
     attribute vec4 aP, aB, aUA, aUB;
     uniform float uT, uCheer;
     uniform vec4 uResponse;
@@ -321,7 +321,7 @@ export function buildStage({ scene, renderer, tex, quality }) {
       U.uBlur.value = S.lineup ? .84 : .46*low + (1.12-.46*low)*fade;
       // Keep the stands below court luminance. A small cool shift
       // separates the warm floor and uniforms without blurring either.
-      const stands = S.lineup ? .58 : .74-.1*low;
+      const stands = S.lineup ? .58 : .63-.07*low;
       U.crowdTint.setRGB(stands*(1-.32*fade-.045*low),stands*(1-.27*fade),stands*(1.025-.21*fade+.032*low));
       U.response.step(I.match,I.ball,dt);
       if(!I.match?.paused){
