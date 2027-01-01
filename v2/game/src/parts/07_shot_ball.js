@@ -2,13 +2,19 @@
 // ================= 出手與球物理 =================
 // 從起跳動作開始到手舉到最高要多久。守籃下的人要算好這段時間，在球到最高點時剛好到；原本固定提早 0.26～0.40 秒，每次都是人家出手了他才離地
 const blockLead = q => { const v = q.num % 3, c = db.by[['gb4', 'gb5', 'gb3'][v]].i; return (c.apex - [6, 4, 5][v]) / 30 / 1.14; };
+// 他這一下會在哪裡把球放出去（上籃一起步，步伐和要繞到籃框哪一邊就定了）：守籃下的人往那裡封，不是追著他現在的位置跑。
+// 追現在的位置，對手從籃框底下鑽到另一邊時，守的人永遠慢一步，看著他在另一邊輕鬆放進
+function finishAt(sh) {
+  const A = sh.act, T = A && A.tgt; if (globalThis.NORP || sh.action !== 'layup' || !T || T.x == null || sh.released) return null;
+  const bx = basketX(sh.team), x = lerp(T.x, bx, 0.3), z = T.z * 0.7; return { x, z };
+}
 function notifyShot(shooter) { const near = nearestOpp(shooter)[0]; if (S.phase === 'live' && (shooter.action === 'layup' || shooter.action === 'dunk' || shooter.shotKind === 'hook')) pbpShotUp(shooter);   // 跳投要等真的離地才報（可能是假動作），在 jumpShot 裡
   // 上籃或灌籃：起步時人還在三四公尺外，原本只通知他身邊 2.6 公尺內的防守者（而且只有離他最近的那個比較會跳，通常是被甩在身後的人），
   // 站在籃下的人就看著他放進去。找一個擋得到的人：比出手的人靠近籃框、離「他和籃框之間、框前 0.9 公尺」那一點最近（3.4 公尺內）、不是玩家操作的。
   // 這段時間他跑到那一點（defenseSpot 的 rimT），出手的人到的時候起跳封
-  if (shooter.action === 'layup' || shooter.action === 'dunk') { const bx = basketX(shooter.team), A = shooter.act, rel = A ? A.ev.rel ? relLeft(A) : secTo(A, 'apex') : 0.5, sx = shooter.pos.x - bx, sz = shooter.pos.z, sl = hyp(sx, sz) || 1, mx = bx + sx / sl * Math.min(0.9, sl * 0.5), mz = sz / sl * Math.min(0.9, sl * 0.5); let rp = null, rd = 3.4;
+  if (shooter.action === 'layup' || shooter.action === 'dunk') { const bx = basketX(shooter.team), A = shooter.act, rel = A ? A.ev.rel ? relLeft(A) : secTo(A, 'apex') : 0.5, sx = shooter.pos.x - bx, sz = shooter.pos.z, sl = hyp(sx, sz) || 1, R0 = finishAt(shooter), mx = R0 ? R0.x : bx + sx / sl * Math.min(0.9, sl * 0.5), mz = R0 ? R0.z : sz / sl * Math.min(0.9, sl * 0.5); let rp = null, rd = 3.4;
     for (const q of opp(shooter)) { if (isUser(q) || !canAct(q) || downed(q) || (hyp(q.pos.x - bx, q.pos.z) > sl + 0.2 && sl > 1.6)) continue; const r = hyp(q.pos.x - mx, q.pos.z - mz); if (r < rd) { rd = r; rp = q; } }   // 出手的人已經在框下（接到就放）：不限「比他靠近籃框」，附近的人都算
-    if (rp) { rp.rimT = rel + 0.25; rp.contestT = Math.max(0.03, rel - blockLead(rp) + (shooter.action === 'dunk' ? -0.05 : 0.02) + rand(-0.05, 0.10) * D().react); rp.contestOf = shooter; } }
+    if (rp) { rp.rimAt = S.gameT; rp.rimT = rel + 0.25; rp.contestT = Math.max(0.03, rel - blockLead(rp) + (shooter.action === 'dunk' ? -0.05 : 0.02) + rand(-0.05, 0.10) * D().react); rp.contestOf = shooter; } }
   for (const q of opp(shooter)) { if (q.rimT > 0 && q.contestOf === shooter) continue; if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = !A ? 0.5 : A.ev.rel && !A.jumpShot ? relLeft(A) : secTo(A, A.ev.rel ? 'rel' : 'apex'); q.contestT = Math.max(0.03, shooter.action === 'shoot' && shooter.shotKind === 'jump' ? rel - 0.42 + rand(0.0, 0.16) * D().react : rel - blockLead(q) + rand(-0.03, 0.12) * D().react); q.contestOf = shooter; if (q === near && shooter.action === 'shoot') q.upAt = S.gameT + rand(0.09, 0.2) * (1 - 0.45 * lineD(q.team)) * D().react / clamp(q.def, 0.85, 1.3) * (1 - 0.5 * scHot(scoutRead(shooter), shooter.pos.x, shooter.pos.z, shooter.team)); } else if (q === near && d < 4.6 + 0.9 * lineD(q.team) && canAct(q)) { q.closeT = 0.9; q.contestT = 0.12; q.contestOf = shooter; if (shooter.action === 'shoot') q.upAt = S.gameT + 0.05; } /* 離比較遠：衝過去、手舉高 */ } }
 function meterFlash(kind) { if (LINK.host && LINK.inSeat) { linkSend({ k: 'meter', v: kind }, LINK.inSeat); return; } S.meterHold = 0.55; if (kind === 'perfect') { sfx.perfect(); buzz(35); if (S.phase !== 'live' && S.phase !== 'ft') cast(['perfect'], { pri: 4, ttl: 0.2, pr: 0.45, cd: 6 }); } else buzz(12); const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
 // 凍結亮條與計算放手誤差時使用同一個時間點。
@@ -245,7 +251,7 @@ function releaseShot(p,stop=null) {
   p.released = true; if (p.shotKind === 'jump') followThrough(p); const kind = p.shotKind, bx = basketX(p.team), s = S.attack[p.team], b = p.A.bl, from = V3(b.x, b.y, b.z), d = hyp(p.pos.x - bx, p.pos.z), three = (kind === 'jump' || kind==='layup' && p.floater) && isThreeSpot(p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, p.team), [nd, cd] = contest(p), user = isUser(p), q = p.sh;
   const range=kind==='layup' && p.floater && p.shotX!=null ? hyp(p.shotX-bx,p.shotZ) : d;
   let prob = shotProb(p, range, kind === 'hook' ? cd * 1.6 : cd, three, kind); p.shotGrade = null; p.timingErr = 0;
-  let mark=null;const base=prob,w=kind==='jump' || kind==='dunk' ? 0 : finishPress(p);
+  let mark=null;const base=prob,w=kind==='jump' || kind==='dunk' ? 0 : finW(p);
   const timed=user && q && !q.tap && kind!=='dunk',held=timed && q.up==null;
   if(timed){
     mark=held ? timing({...q,up:q.R}) : releaseReading(q);

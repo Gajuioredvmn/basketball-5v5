@@ -66,6 +66,81 @@ export const BOOK = {
     { ball: 'B', go: { W: [1, C], S: [6.6, -3.2, 'run'] }, read: ['1', 'S'], t: 1.2 },
     { ball: 'B', pass: 'S', hand: 1, t: 1.4 },
     { ball: 'S', roll: 'B', drive: 1, read: ['B', '1', 'F'], t: 1.8 }] },
+  // ---- 各隊自己的招牌戰術（club＝哪一隊在用，其他隊不會跑）----
+  // 台北：五個人一直傳、一直切
+  five: { name: '五人傳切', club: 0, vs: ['man'], start: { 1: [8.2, 0.4], S: [6.4, 5.4], W: [6.4, -5.4], F: [1, C], B: [4.7, -2.3] }, steps: [
+    { ball: '1', t: 1.2 },
+    { ball: '1', pass: 'S', t: 1.2 },
+    { ball: 'S', go: { 1: [1.3, 0.9, 'run'], W: [8.0, -0.8, 'run'] }, read: ['1', 'W'], t: 1.3 },
+    { ball: 'S', pass: 'W', go: { 1: [1, -C, 'run'] }, read: ['F'], t: 1.2 },
+    { ball: 'W', go: { S: [1.3, 1.1, 'run'], F: [6.4, 5.0, 'run'] }, read: ['S', '1', 'F'], t: 1.4 },
+    { ball: 'W', pnr: 'B', side: -1, go: { S: [1, C] }, read: ['1', 'F', 'S'], t: 3.4 },
+    { ball: 'W', read: ['B', '1', 'F', 'S'], drive: 1, t: 1.2 }] },
+  zipper: { name: '上切接球擋拆', club: 0, vs: ['man'], start: { 1: [7.0, 4.4], S: [1.6, 2.7], B: [4.4, 2.7], F: [1.6, -3.0], W: [1, -C] }, steps: [
+    { ball: '1', t: 1.3 },
+    { ball: '1', pick: { by: 'B', for: 'S', at: [4.4, 2.5], to: [8.0, 0.4] }, read: ['S'], t: 1.8 },
+    { ball: '1', pass: 'S', t: 1.0 },
+    { ball: 'S', pnr: 'B', side: -1, go: { 1: [6.4, 5.4], F: [1.3, -3.1] }, read: ['1', 'W'], t: 3.8 },
+    { ball: 'S', read: ['B', '1', 'W'], drive: 1, t: 1.3 }] },
+  // 高雄：還沒站好就先擋、直接往籃下砸
+  drag: { name: '快攻拖掩護', club: 1, quick: 1, vs: ['man'], start: { 1: [8.8, 1.2], B: [6.9, 2.3], S: [1, -C], W: [1, C], F: [7.2, -3.8] }, steps: [
+    { ball: '1', t: 0.8 },
+    { ball: '1', pnr: 'B', side: 1, read: ['F', 'S', 'W'], t: 4.4 },
+    { ball: '1', read: ['B', 'F', 'S', 'W'], t: 1.4 }] },
+  seal: { name: '高低位硬吃', club: 1, vs: ['man'], start: { 1: [7.9, 1.6], F: [4.8, 0.6], B: [1.9, 2.8], W: [6.2, 5.4], S: [6.4, -5.2] }, steps: [
+    { ball: '1', t: 1.2 },
+    { ball: '1', pass: 'F', go: { B: [1.7, 1.6] }, read: ['B'], t: 1.4 },
+    { ball: 'F', go: { B: [1.2, 0.5, 'run'], W: [1, C] }, read: ['B', 'S'], t: 1.3 },
+    { ball: 'F', pass: '1', go: { B: [2.0, 2.9], F: [1.8, -2.9, 'run'], W: [6.2, 5.4, 'run'] }, t: 1.2 },
+    { ball: '1', pass: 'B', read: ['B'], t: 1.4 },
+    { ball: 'B', post: 1, read: ['F', 'S', 'W'], t: 3.4 }] },
+  // 新竹：第一時間就要三分
+  hammer: { name: '弱側底角三分', club: 2, quick: 1, vs: ['man'], start: { 1: [7.6, 3.2], B: [6.2, 1.8], S: [6.3, -5.2], F: [3.6, -4.2], W: [1, C] }, steps: [
+    { ball: '1', t: 0.8 },
+    { ball: '1', pnr: 'B', side: 1, go: { S: [6.0, -5.6] }, read: ['W'], t: 2.0 },
+    { ball: '1', pick: { by: 'F', for: 'S', at: [3.4, -5.2], to: [0.9, -C] }, read: ['S', 'W', 'B'], drive: 1, t: 1.9 },
+    { ball: '1', read: ['S', 'W', 'B', 'F'], drive: 1, t: 1.0 }] },
+  pistol: { name: '邊線快速手遞手', club: 2, quick: 1, vs: ['man'], start: { 1: [8.4, 4.2], W: [5.8, 6.2], B: [7.2, 1.6], S: [1, -C], F: [6.4, -5.0] }, steps: [
+    { ball: '1', pass: 'W', t: 0.9 },
+    { ball: 'W', pass: '1', hand: 1, go: { 1: [6.3, 5.6, 'run'] }, read: ['F'], t: 1.2 },
+    { ball: '1', pnr: 'B', side: -1, go: { W: [1, C, 'run'], F: [7.0, -4.4] }, read: ['F', 'S', 'W'], t: 2.6 },
+    { ball: '1', read: ['F', 'S', 'W', 'B'], t: 1.0 }] },
+  // 台中：慢慢磨，把時間用掉再要一個好機會
+  wheel: { name: '三層掩護慢磨', club: 3, vs: ['man'], start: { 1: [8.3, -1.4], S: [1.0, C], W: [1, -C], F: [3.6, 4.4], B: [5.6, 2.8] }, steps: [
+    { ball: '1', t: 2.2 },
+    { ball: '1', pick: { by: 'F', for: 'S', at: [3.4, 4.9], to: [5.7, 4.0] }, t: 1.8 },
+    { ball: '1', pick: { by: 'B', for: 'S', at: [5.9, 2.6], to: [8.0, 1.6] }, go: { F: [1.7, 3.0] }, read: ['S'], t: 1.9 },
+    { ball: '1', pass: 'S', t: 1.2 },
+    { ball: 'S', pnr: 'B', side: 1, go: { 1: [6.6, -5.0] }, read: ['1', 'W', 'F'], t: 3.8 },
+    { ball: 'S', read: ['B', 'F', '1', 'W'], drive: 1, t: 1.4 }] },
+  elbow: { name: '肘區策應背切', club: 3, vs: ['man'], start: { 1: [8.0, 1.4], B: [4.9, 2.2], F: [4.9, -2.2], S: [6.2, 5.6], W: [6.2, -5.6] }, steps: [
+    { ball: '1', t: 1.8 },
+    { ball: '1', pass: 'B', t: 1.4 },
+    { ball: 'B', go: { S: [1.2, 1.4, 'run'], 1: [6.6, 4.8] }, read: ['S'], t: 1.5 },
+    { ball: 'B', go: { S: [1, C], W: [1.2, -1.2, 'run'], F: [7.0, -3.4] }, read: ['W', 'S', 'F'], t: 1.6 },
+    { ball: 'B', pass: '1', hand: 1, go: { 1: [5.9, 3.4, 'run'], W: [1, -C] }, t: 1.6 },
+    { ball: '1', roll: 'B', drive: 1, read: ['B', 'F', 'S', 'W'], t: 2.0 }] },
+  // 台南：全部人讓開，看蕭亦辰一個人
+  clear: { name: '王牌清空半場', club: 4, vs: ['man'], ace: '1', start: { 1: [7.2, 3.9], B: [1.4, -3.1], F: [6.6, -3.8], S: [1, -C], W: [5.4, -6.2] }, steps: [
+    { ball: '1', t: 1.3 },
+    { ball: '1', iso: 1, read: ['F', 'S'], t: 3.2 },
+    { ball: '1', iso: 1, go: { B: [1.3, -1.2, 'run'] }, read: ['B', 'F', 'S', 'W'], t: 2.2 }] },
+  gate: { name: '雙人關門給王牌', club: 4, vs: ['man'], ace: 'S', start: { 1: [7.4, 4.0], S: [1.2, 0.4], B: [4.9, 1.1], F: [4.9, -1.1], W: [1, -C] }, steps: [
+    { ball: '1', t: 1.5 },
+    { ball: '1', pick: { by: 'B', for: 'S', at: [5.2, 0.7], to: [7.8, -0.4] }, read: ['S'], t: 1.8 },
+    { ball: '1', pass: 'S', go: { F: [1.6, -3.0], B: [1.6, 3.0], 1: [1, C, 'run'] }, t: 1.1 },
+    { ball: 'S', iso: 1, read: ['1', 'W', 'B'], t: 3.6 }] },
+  // 花蓮：兩個長人輪流砸，投不進還有人在裡面等
+  tower: { name: '雙塔低位', club: 5, vs: ['man'], start: { 1: [7.9, 1.0], W: [6.3, 5.2], S: [6.3, -5.2], B: [1.8, -2.9], F: [1.8, 2.9] }, steps: [
+    { ball: '1', t: 1.3 },
+    { ball: '1', pass: 'W', pick: { by: 'F', for: 'B', at: [1.7, 0.6], to: [1.9, 2.9] }, t: 2.1 },
+    { ball: 'W', pass: 'B', go: { F: [1.5, -2.6] }, read: ['B'], t: 1.6 },
+    { ball: 'B', post: 1, go: { F: [1.2, -1.5], W: [1, C] }, read: ['F', 'S', '1'], t: 3.6 }] },
+  ram: { name: '連環擋人衝籃下', club: 5, vs: ['man'], start: { 1: [8.4, -1.6], B: [3.4, 1.0], F: [5.4, 2.4], S: [1, -C], W: [1, C] }, steps: [
+    { ball: '1', t: 1.2 },
+    { ball: '1', pick: { by: 'F', for: 'B', at: [5.0, 1.8], to: [6.6, 0.6] }, t: 1.2 },
+    { ball: '1', pnr: 'B', side: 1, go: { F: [6.6, -3.6] }, read: ['F', 'S', 'W'], t: 4.2 },
+    { ball: '1', read: ['B', 'F', 'S', 'W'], t: 1.4 }] },
   high: { name: '罰球線策應破區域', vs: ['zone'], start: { 1: [8.4, 0], W: [6.4, 5.0], S: [6.4, -5.0], F: [1.4, 3.6], B: [1.4, -3.4] }, steps: [
     { ball: '1', t: 1.2, read: ['W', 'S'] },
     { ball: '1', go: { F: [4.7, 0.2, 'run'] }, pass: 'F', read: ['F'], t: 1.8 },

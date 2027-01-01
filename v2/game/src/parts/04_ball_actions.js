@@ -215,9 +215,16 @@ function finishPress(p) {
   }
   return Math.min(1, w + w2 * 0.3) * (p.openT > 0 ? 0.6 : 1);
 }
+// 起跳之後閃過了擋在前面的人（反手、從籃框底下鑽過去），出手的那一刻身邊是空的，可是人已經被逼到另一邊、身體也扭了：
+// 一路上被干擾得最厲害的那一下還要算進去，隔越久影響越小。原本只看離手那一瞬間，鑽過補防的人就跟沒人守一樣必進
+function finW(p) { const w = finishPress(p); return p.action === 'layup' && p.finA === p.act && !globalThis.NOFK ? Math.max(w, 0.8 * (p.finK || 0)) : w; }
+function finTrack(p, dt) {
+  if (p.finA !== p.act) { p.finA = p.act; p.finK = 0; }
+  p.finK = Math.max((p.finK || 0) * Math.exp(-0.9 * dt), finishPress(p));
+}
 function shotProb(p, d, cd, three, kind) {
   if (kind === 'layup' && !p.floater) {   // 上籃、挑籃：沒人干擾就該進；越靠近、手越高、跳得越準的防守越難進
-    const w = finishPress(p), nd = nearestOpp(p)[0], A = clubAI(p.team), k = 0.25 + 0.75 * w;
+    const w = finW(p), nd = nearestOpp(p)[0], A = clubAI(p.team), k = 0.25 + 0.75 * w;
     return lerp(0.985, isUser(p) ? 0.50 : 0.43, w)   // 電腦沒有手指可以對時機，被干擾時低一點
       - (nd && nd.blk > 1.6 ? 0.06 * w : 0) - 0.11 * paintD(1 - p.team) * k + (p.slash ? 0.05 * w : 0) - (A.cold && A.star !== p.uid ? A.cold * k : 0) - (1 - p.sta) * (0.05 + 0.08 * w);
   }
@@ -353,6 +360,11 @@ function jumpShot(p, fade, turn, pullUp = false) {
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
   // 玩家按投籃到離地太久的動作（多半是跑動中停下來的那幾種）：只加快收球、停步那一段，離地之後照真人速度
   if (isUser(p) && !p.forceJS && !globalThis.OLDSHOT && A.ev.off != null && A.ev.off < A.ev.rel) { const F = A.fast || { to: A.ev.load || A.ev.off - 2, r: 1 }, seg = Math.max(0, F.to - A.from) / 30 / A.spd / F.r; A.fast = F; const over = secTo(A, 'off') - 0.32; if (over > 0.01 && seg > 0.05) F.r *= seg / Math.max(seg * 0.6, seg - over); else if (F.r === 1) A.fast = null; }
+  { const W = p.A.an.persona && p.A.an.persona.shot;   // 每個人收球、蹬地的快慢不一樣，落地往前飄或往後退也不一樣（persona.js）
+    if (W && !p.forceJS && !globalThis.NOSHP) {
+      const r = isUser(p) ? Math.max(0.97, W.pace) : W.pace; if (A.fast) A.fast.r *= r; else if (A.ev.off != null && A.ev.off < A.ev.rel) A.fast = { to: A.ev.off, r };
+      if (!A.fadeAway && tag !== 'h' && (tag !== 'b' || W.drift < 0)) { const x = Math.sin(az), z = Math.cos(az), f = W.drift * (tag === 'j' ? 1 : 0.5); A.drift = { x: x * f + z * W.side, z: z * f - x * W.side }; }
+    } }
   if (!p.forceJS) A.rangeForm = rangeShot(A, d, tag);
   const rT = secTo(A, 'rel'); p.sh = { t: 0, T: rT, R: rT + LATE, up: null, range:d, deep:d>NORMAL_RANGE, win:shotWindow(p,d,three,v>2) }; if (isUser(p)) setZone(p.sh); if (globalThis.CAL) p.est = calShot(p, d, three); notifyShot(p);
 }
