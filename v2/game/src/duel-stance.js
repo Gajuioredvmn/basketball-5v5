@@ -50,8 +50,8 @@ export function duelBase(an,dt){
     tilt(an,w,.30+.10*push,0,-.05*s,sit-.025*push,.085+.05*push,0,-.03,-.10-.05*push,-.12-.05*push,.16*s,.07*s);
   }else if(d.kind==='seal'){
     // 被擋在後面：低頭彎腰、整個人往前壓，腿在後面蹬
-    const y=b.root[1]/k,sit=Math.min(0,.835-y),push=d.slam;
-    tilt(an,w,.16+.07*push,0,0,sit,-.03-.05*push,0,.10+.05*push,.10+.04*push,.04,-.20*s,.06*s);
+    const y=b.root[1]/k,sit=Math.min(0,.885-y),push=d.slam;
+    tilt(an,w,.06+.05*push,0,0,sit,-.10-.05*push,0,.07+.05*push,.09+.04*push,.05,-.20*s,.06*s);
   }else if(d.kind==='swim'){
     // 側身從旁邊擠過去，過去的那一側肩膀先鑽
     const u=clamp(d.t/SWIM),m=Math.sin(Math.PI*smooth(0,1,u));
@@ -90,7 +90,7 @@ export function duelHands(p,man,prep,rise){
     for(let h=0;h<2;h++){
       const g=h?-1:1,near=smooth(-.25,.75,g*S);   // 人靠在哪一邊，那隻手肘就往後撐住他
       const beat=.02*Math.sin(an.t*5.1+h*2)+.035*d.slam;
-      set(h,.315+.05*near,.155-.16*near+beat,.15-.19*near,.95,.02-.10*near,-.35,.15,.18,.95,.97,.05);
+      set(h,.335+.06*near,.155-.13*near+beat,.15-.07*near,.95,.02-.10*near,-.35,.15,.18,.95,.97,.05);
     }
   }else if(d.kind==='seal'){
     const up=S>0?0:1;   // 一隻手舉著等球，另一隻手前臂頂在他背上
@@ -101,9 +101,9 @@ export function duelHands(p,man,prep,rise){
         set(h,-.02,-.20,.34,.8,-.55,.1,-.05,.1,1,.95,.04);
         if(man){ // 手掌真的貼在他的背上
           const M=man.A.body.P,j=3*B.Chest,dx=p.pos.x-man.pos.x,dz=p.pos.z-man.pos.z,l=len2(dx,dz)||1,mk=man.A.k;
-          const x=M[j]+dx/l*.175*mk+c*g*.07*k,z=M[j+2]+dz/l*.175*mk-s*g*.07*k,y=M[j+1]-.02*mk;
+          const x=M[j]+dx/l*.03*mk+c*g*.235*k,z=M[j+2]+dz/l*.03*mk-s*g*.235*k,y=M[j+1]-.10*mk;   // 手扶在他的腰側，不夾在兩人中間
           const rx=x-P[i],ry=y-P[i+1],rz=z-P[i+2];
-          if(len2(rx,rz)<.52*k){T.dx=rx;T.dy=ry;T.dz=rz;T.x=x;T.y=y;T.z=z;T.n[0]=-dx/l;T.n[1]=.12;T.n[2]=-dz/l;}
+          if(len2(rx,rz)<.52*k){T.dx=rx;T.dy=ry;T.dz=rz;T.x=x;T.y=y;T.z=z;T.n[0]=-c*g*.9-dx/l*.3;T.n[1]=.1;T.n[2]=s*g*.9-dz/l*.3;}
         }
       }
     }

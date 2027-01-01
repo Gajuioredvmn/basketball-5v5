@@ -300,7 +300,10 @@ export function deflectPass(pass,ball,p=pass.to){
   if(d<1e-10 || along>=0)return;
   // Cloth takes most of a chest-on impact. A glancing pass keeps
   // more of its tangential velocity and can escape to the sideline.
-  const normal=1.24*along/d,slide=clamp(.9+.045*along/Math.sqrt(d),.54,.9);
+  // The man it was meant for is already giving with the pass: chest and
+  // forearms soak it up and it drops at his feet instead of flying out.
+  const own=p===pass.to;
+  const normal=(own?1.12:1.24)*along/d,slide=clamp(.9+.045*along/Math.sqrt(d),.54,.9)*(own?.42:1);
   // Keep the incoming endpoint and velocity for the hand sweep. The
   // reflected flight only counts if neither hand arrived first.
   const stop={x:b.x,y:b.y,z:b.z,vx:v.x,vy:v.y,vz:v.z};

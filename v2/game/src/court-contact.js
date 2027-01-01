@@ -1,5 +1,6 @@
 import {len2,len3,smooth,qrot,qaxis} from './skel.js';
 import {BALL_R} from './const.js';
+import {surfaceDepth} from './shape.js';
 
 // A clear patch beyond the toe can still send the descending ball
 // through the lead knee. Aim along its forward tangent at release.
@@ -47,6 +48,13 @@ const limbs=[
   [25,25,.021],[35,35,.021],
   [15,16,.078],[19,20,.078]
 ];
+// 軀幹朝某個水平方向有多厚。身體左右寬、前後薄，用同一個半徑畫圓的話，胸貼背時中間會空一大段
+export function trunkDepth(a,bone,ux,uz,round){
+  const e=a.S?.contact?.dir?.[bone],M=a.body.sk?.data;
+  if(!e || !M || globalThis.ROUND)return round;
+  const o=bone*16,s=M[o]*ux+M[o+2]*uz,f=M[o+8]*ux+M[o+10]*uz;
+  return Math.min(round,Math.sqrt((s*e[0])**2+(f*(f>0?e[1]:e[2]))**2)+.004*a.k);
+}
 const thumb=new Float64Array(3);
 const clamp01=x=>Math.min(1,Math.max(0,x));
 
@@ -125,13 +133,31 @@ function check(a,b,parts,out,sign,kit){
       const gx=sign*(dx+p*ux-q*vx),gz=sign*(dz+p*uz-q*vz),gy=dy+p*uy-q*vy;
       const d2=gx*gx+gz*gz;
       if(d2+gy*gy>=r*r)continue;
-      const d=Math.sqrt(d2),pen=Math.sqrt(r*r-gy*gy)-d;
+      const d=Math.sqrt(d2);
+      let R=r;
+      if(out.close && d>.02){
+        const ux=sign*gx/d,uz=sign*gz/d;   // 從 b 指向 a
+        if(t[0]<3)R-=depth-trunkDepth(b,t[0],ux,uz,depth);
+        if(s[0]<3){const base=left?.[s[0]] || a.k*s[2];R-=base-trunkDepth(a,s[0],-ux,-uz,base);}
+        // 褲管最寬的地方在大腿中段，膝蓋細得多。貼身對抗時照腿真正的粗細算，才靠得過去
+        if(out.close){
+          if(t[0]>=14)R-=depth*(.40+.20*q);
+          if(s[0]>=14)R-=(left?.[s[0]] || a.k*s[2])*(.40+.20*p);
+          if(cuff)R-=cuff*.8;
+          if(s[0]>5 && s[0]<14 || s[0]>=24)R-=pad*.8+.030*a.k;   // 手臂是靠著對方的，肉會壓下去一點
+        }
+        if(d2+gy*gy>=R*R)continue;
+      }
+      const pen=Math.sqrt(R*R-gy*gy)-d;
       if(pen<=out.pen)continue;
+      // 貼身時手臂碰到人：手臂自己讓開（avoidArms），真的卡很深才推身體
+      if(out.close && parts===limbs && (s[0]>5 && s[0]<14 || s[0]>=24) && pen<.075*a.k)continue;
       const approach=out.nx*gx+out.nz*gz;
       // Deeply folded or crossed limbs must separate on the entry side.
       const blend=Math.max(0,.65*d-approach)+.003;
       const u=gx+out.nx*blend,v=gz+out.nz*blend,k=1/len2(u,v);
       out.x=u*k;out.z=v*k;out.pen=pen;
+      out.sa=s[0];out.sb=t[0];out.sign=sign;
       out.handShirt=hand && t[0]<14 && !!out.palm;
       out.knees=parts===kit && s[0]>=14 && t[0]>=14;
       // In a three-way trap the nearest point can be the elbow
@@ -151,6 +177,7 @@ export function kitGap(a,b,out,nx,nz,crowd=false,front=false,moving=false){
   // the knit thickness and one interval of sway at the exposed palm.
   // Cuffs already have their own allowance below, never add both.
   out.palm=moving?(crowd?.019:.014)*Math.max(a.k,b.k):0;
+  out.close=!globalThis.ROUND && a.close===b && b.close===a;
   out.nx=nx;out.nz=nz;out.pen=0;out.knees=false;out.handShirt=false;out.caught=0;out.elbow=false;
   // Cloth keeps moving during ordinary strides, too. Each thigh needs
   // room for the hanging side panel even outside a named action.
@@ -160,7 +187,10 @@ export function kitGap(a,b,out,nx,nz,crowd=false,front=false,moving=false){
   out.greeting=front && !crowd;
   const suit=out.greeting?frontKit:kit;
   if(out.greeting)check(a,b,head,out,1,head);
-  check(a,b,suit,out,1,suit);
+  if(out.close){
+    const d=Math.max(surfaceDepth(a,b),surfaceDepth(b,a))-.006;   // 球衣和肉會壓下去半公分
+    if(d>0){out.pen=d;out.x=nx;out.z=nz;}
+  }else check(a,b,suit,out,1,suit);
   check(a,b,limbs,out,1,kit);
   check(b,a,limbs,out,-1,kit);
   return out.pen;

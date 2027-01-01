@@ -35,6 +35,29 @@ function readDuels(dt) {
         }
       }
     }
+    if (p === hs) man = guardOf(p); else if (hs && p === guardOf(hs)) man = hs;
     p.duelMan = man; setDuel(p, kind, dt, o);
   }
+  // 正在貼身對抗的一對：碰撞改用貼著身體的框
+  for (const p of players) if (p.A) p.A.close = null;
+  for (const p of players) { const m = p.duelMan; if (m && m.A && hyp(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 1.3) { p.A.close = m.A; m.A.close = p.A; } }
+}
+// 卡位的兩個人要真的貼在一起：不能用一般走路的「差不多到了就停」，要一直往對方身上靠、跟著他移動
+function pressIn(p, h) {
+  if (globalThis.ROUND || S.phase !== 'live' || h || p.action || airborne(p) || p.reel && p.reel.t < .3 || !reboundPhase()) return false;
+  // 已經頂住了就撐到球掉下來，不要半秒就放掉
+  if (p.boxing) { p.holdMan = p.boxing; } else if (p.holdMan && p.team !== reboundTeam() && p.sealT > S.gameT - .12 && ball.pos.y > 2.5 && !(ball.holder)) p.boxing = p.holdMan;
+  const o = p.boxing, by = o ? null : opp(p).find(q => q.boxing === p && !airborne(q)), m = o || by; if (!m || airborne(m) || downed(m) || m.action) return false;
+  const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z, d = hyp(dx, dz) || 1; if (d > 1.7) return false;
+  if (ball.missed && ball.pos.y < 2.7 && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 1.5) return false;   // 球到手邊了，去搶
+  const t = reboundTeam(), gx = basketX(t) - m.pos.x, gz = -m.pos.z, gl = hyp(gx, gz) || 1;
+  if (o) {   // 站到他和籃框中間，屁股頂上去
+    const ahead = -(dx * gx + dz * gz) / gl; if (ahead < -.15) return false;
+    if (d < .95) p.sealT = S.gameT; const c = .13 * (p.scale + m.scale), ex = m.pos.x + gx / gl * c - p.pos.x, ez = m.pos.z + gz / gl * c - p.pos.z;
+    let vx = m.vel.x * .85 + ex * 6.5, vz = m.vel.z * .85 + ez * 6.5; const l = hyp(vx, vz), k = l > 3.6 ? 3.6 / l : 1;
+    steer(p, vx * k, vz * k, Math.atan2(-dx, -dz), .09); p.guard = true; p.A.setMode('low'); return true;
+  }
+  if (p.beatBoxT > 0) return false;   // 找到空隙，從旁邊鑽
+  const lane = latOf(p, dx, dz) > 0 ? -1 : 1, s = Math.sin(p.facing), c = Math.cos(p.facing), push = d < .62 ? 1.15 : 2.6;
+  steer(p, dx / d * push + c * lane * .45, dz / d * push - s * lane * .45, Math.atan2(dx, dz), .1); p.guard = true; p.A.setMode('low'); return true;
 }

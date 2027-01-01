@@ -11,7 +11,7 @@ export function markPost(g,h,bx,slow){
   const dx=g.pos.x-h.pos.x,dz=g.pos.z-h.pos.z,d=len2(dx,dz);
   if(d>2.25 || d<.15 || r<.55 || x*dx+z*dz<.42*d*r)return;
   const nx=x/r,nz=z/r,side=h.A.hand?1:-1;
-  const gap=.34*(g.scale+h.scale)+.048;
+  const gap=globalThis.ROUND ? .34*(g.scale+h.scale)+.048 : .22*(g.scale+h.scale);
   // Shade the dribbling side a few centimetres. Leave the far hip
   // available for a spin, and allow an actual drop step to beat the mark.
   const along=nx*dx+nz*dz,lateral=nz*dx-nx*dz;
@@ -64,7 +64,7 @@ export function stagePost(h,g,dt){
   const nx=dx/r,nz=dz/r;
   const back=nx*Math.sin(h.facing)+nz*Math.cos(h.facing);
   const front=nx*Math.sin(g.facing)+nz*Math.cos(g.facing);
-  const k=g.A.k,l=h.A.k,space=r-.33*(h.scale+g.scale);
+  const k=g.A.k,l=h.A.k,space=r-(globalThis.ROUND ? .33 : .235)*(h.scale+g.scale);
   const w=smooth(.32,.83,back)*smooth(.37,.89,front)*(1-smooth(.43,.84,space));
   if(!w)return;
   if(d.last!==g){d.give=d.load=0;d.last=g}

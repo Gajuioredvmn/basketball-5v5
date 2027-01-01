@@ -1017,6 +1017,460 @@
     }
   }
 
+  // src/hand-poses.js
+  var FPOSE = {
+    // 手指姿勢：[拇指1xyz, 拇指2z, 四指根節彎, 四指中節彎, 張開]
+    relax: { th: [0.05, 0.1, 0.1], t2: 0.15, c1: [0.22, 0.28, 0.34, 0.4], c2: [0.25, 0.32, 0.38, 0.45], sp: 0.02 },
+    open: { th: [0, -0.15, 0], t2: 0, c1: [-0.02, 0, 0, 0.02], c2: [0.05, 0.05, 0.05, 0.08], sp: 0.1 },
+    ball: { th: [0.1, -0.3, 0.15], t2: 0.15, c1: [0.12, 0.1, 0.12, 0.16], c2: [0.22, 0.22, 0.24, 0.28], sp: 0.17 },
+    fist: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 },
+    point: { th: [0.45, 0.4, 0.5], t2: 0.6, c1: [0.02, 1.3, 1.35, 1.4], c2: [0.06, 1.55, 1.6, 1.6], sp: 0 },
+    three: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [1.2, 0.02, 0, 0.02], c2: [1.4, 0.06, 0.05, 0.08], sp: 0.1 },
+    ok: { th: [0.55, 0.3, 0.35], t2: 0.35, c1: [0.7, 0.06, 0.02, 0.04], c2: [0.95, 0.1, 0.08, 0.1], sp: 0.12 },
+    thumb: { th: [-0.55, -0.55, -0.35], t2: -0.1, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 },
+    flick: { th: [0.1, 0.1, 0.1], t2: 0.2, c1: [0.55, 0.5, 0.55, 0.6], c2: [0.35, 0.35, 0.4, 0.45], sp: 0.05 },
+    two: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [0, 0, 1.35, 1.4], c2: [0.04, 0.04, 1.6, 1.6], sp: 0.13 },
+    four: { th: [0.5, 0.55, 0.5], t2: 0.8, c1: [0, 0, 0, 0.02], c2: [0.05, 0.05, 0.05, 0.08], sp: 0.09 },
+    horns: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [0, 1.35, 1.35, 0.02], c2: [0.05, 1.55, 1.6, 0.06], sp: 0.06 },
+    phone: { th: [-0.45, -0.55, -0.3], t2: -0.05, c1: [1.25, 1.3, 1.35, 0.05], c2: [1.5, 1.55, 1.6, 0.08], sp: 0.1 },
+    pinch: { th: [0.42, 0.3, 0.25], t2: 0.35, c1: [0.72, 0.62, 0.68, 0.75], c2: [0.62, 0.55, 0.6, 0.65], sp: 0.02 },
+    hook: { th: [0.15, 0.12, 0.15], t2: 0.3, c1: [0.62, 0.66, 0.7, 0.74], c2: [0.95, 1, 1, 1], sp: 0.02 },
+    beak: { th: [0.35, 0.55, 0.25], t2: 0.25, c1: [0.55, 0.55, 0.58, 0.62], c2: [0.18, 0.18, 0.2, 0.22], sp: 0 },
+    grip: { th: [0.3, 0.3, 0.25], t2: 0.45, c1: [1.12, 1.16, 1.16, 1.12], c2: [1.55, 1.6, 1.6, 1.55], sp: 0.03 },
+    clasp: { th: [0.1, 0.2, 0.1], t2: 0.3, c1: [0.75, 0.8, 0.85, 0.9], c2: [0.55, 0.6, 0.6, 0.65], sp: 0.08 }
+  };
+  var fittedPoses = Object.fromEntries(Object.entries(FPOSE).map(([key, p2]) => [key, [...p2.th, p2.t2, ...p2.c1, ...p2.c2, p2.sp]]));
+  Object.assign(fittedPoses, {
+    fist: [1.07, -0.15, 0.35, 1.32, 1.28, 1.38, 1.43, 1.47, 1.85, 1.76, 1.76, 1.73, 0],
+    grip: [0.41, -0.02, 0.36, 0.7, 1.12, 1.16, 1.16, 1.12, 1.55, 1.6, 1.6, 1.55, 0.03],
+    point: [0.8, 0.23, 0.21, 1.22, 0.02, 1.42, 1.46, 1.49, 0.06, 1.75, 1.78, 1.75, 0.012],
+    two: [0.96, 0.61, 0.24, 1.35, 0.02, 0.04, 1.46, 1.49, 0.05, 0.06, 1.78, 1.75, 0.14],
+    three: [0.08, -0.32, 0.04, 0.06, 0.01, 0.03, 1.46, 1.49, 0.05, 0.07, 1.78, 1.75, 0.14],
+    four: [0.66, 0.65, 0.22, 0.76, 0.01, 0.02, 0.04, 0.08, 0.03, 0.05, 0.07, 0.1, 0.13],
+    ok: [0.32, 0.18, 0.315, 0.45, 0.67, 0.09, 0.07, 0.12, 1.25, 0.11, 0.14, 0.21, 0.085],
+    pinch: [0.32, 0.21, 0.315, 0.45, 0.67, 0.62, 0.68, 0.75, 1.25, 0.55, 0.6, 0.65, 0.02],
+    horns: [0.8, 0.23, 0.21, 1.22, 0.02, 1.42, 1.46, 0.07, 0.05, 1.75, 1.78, 0.12, 0.065],
+    thumb: [0.03, -0.64, 0.05, 0.06, 1.38, 1.42, 1.46, 1.49, 1.72, 1.75, 1.78, 1.75, 0],
+    phone: [0.03, -0.64, 0.05, 0.06, 1.38, 1.42, 1.46, 0.06, 1.72, 1.75, 1.78, 0.12, 0.08]
+  });
+  function fingerSpread(f, i2) {
+    return (i2 - 2.2) * f[12] + (i2 === 2 ? 0 : f[i2 === 1 ? 13 : 11 + i2] || 0);
+  }
+
+  // src/shape.js
+  var NT = 7;
+  var NP = 12;
+  var T = new Float32Array(16);
+  var SEGS = [[B.Hips, B.Spine], [B.Spine, B.Chest], [B.Chest, B.UpperChest], [B.UpperChest, B.Neck], [B.Neck, B.Head], [B.Head, null, [0, 0.2, 0]], [B.LUpLeg, B.LLeg], [B.LLeg, B.LFoot], [B.LFoot, B.LToe], [B.LToe, null, [0, 0, 0.08]], [B.RUpLeg, B.RLeg], [B.RLeg, B.RFoot], [B.RFoot, B.RToe], [B.RToe, null, [0, 0, 0.08]], [B.LArm, B.LForeArm], [B.LForeArm, B.LHand], [B.RArm, B.RForeArm], [B.RForeArm, B.RHand]];
+  var TORSO_ = [0, 1, 2, 3, 4, 5];
+  var LEGS_ = [6, 7, 8, 9, 10, 11, 12, 13];
+  var irot = (o, q5, i2, x2, y, z) => {
+    const a = -q5[i2], b = -q5[i2 + 1], c = -q5[i2 + 2], w = q5[i2 + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x2 - a * z), tz = 2 * (a * y - b * x2);
+    o[0] = x2 + w * tx + b * tz - c * ty;
+    o[1] = y + w * ty + c * tx - a * tz;
+    o[2] = z + w * tz + a * ty - b * tx;
+    return o;
+  };
+  function contactRadii(segs, k) {
+    const r = new Float32Array(20);
+    function band(id, first, last2, slack, lo, hi) {
+      const g = segs[id];
+      if (!g) return;
+      let m = 0;
+      for (let i2 = first * NP; i2 < (last2 + 1) * NP; i2++) m = Math.max(m, g.r[i2]);
+      if (m > 0) r[g.b] = clamp2(m + slack * k, lo * k, hi * k);
+    }
+    band(0, 0, 6, 0.014, 0.19, 0.241);
+    band(1, 0, 6, 0.015, 0.18, 0.228);
+    band(2, 0, 6, 0.016, 0.18, 0.226);
+    band(3, 4, 6, 2e-3, 0.13, 0.17);
+    band(5, 1, 5, 8e-3, 0.126, 0.165);
+    for (const i2 of [6, 10]) {
+      band(i2, 2, 4, 0.021, 0.148, 0.184);
+      band(i2 + 1, 2, 4, 2e-3, 0.076, 0.1);
+    }
+    for (const i2 of [14, 16]) {
+      band(i2, 1, 5, 0.011, 0.071, 0.099);
+      band(i2 + 1, 1, 5, 9e-3, 0.054, 0.075);
+    }
+    return r;
+  }
+  function fitUniform(r, attrs, jp, H, k) {
+    const mask = attrs.aCl?.array;
+    if (!mask || !jp) return r;
+    const p2 = attrs.position.array, h = H / 2.14;
+    let first = 0;
+    while (first < mask.length && mask[first] !== 192) first += 4;
+    let waist = 0, ribs = 0, chest2 = 0, strap = 0, left = 0, right = 0;
+    const wide = [0, 0, 0], front = [0, 0, 0], back = [0, 0, 0];
+    for (let j = first / 4 * 3; j < p2.length; j += 3) {
+      const x2 = p2[j], y = p2[j + 1], z = p2[j + 2], v = y / h;
+      if (v < 0.94) {
+        const i2 = x2 > 0 ? 42 : 54, t9 = clamp2((jp[i2 + 1] - y) / (jp[i2 + 1] - jp[i2 + 4]));
+        const dx = x2 - jp[i2] - t9 * (jp[i2 + 3] - jp[i2]);
+        const dz = z - jp[i2 + 2] - t9 * (jp[i2 + 5] - jp[i2 + 2]);
+        const d = dx * dx + dz * dz;
+        if (x2 > 0) left = Math.max(left, d);
+        else right = Math.max(right, d);
+      } else if (v > 1.14) {
+        const i2 = v < 1.33 ? 0 : v < 1.5 ? 3 : v < 1.69 ? 6 : 9;
+        const dz = z - jp[i2 + 2], d = x2 * x2 + dz * dz;
+        if (i2 < 9) {
+          const q5 = i2 / 3;
+          wide[q5] = Math.max(wide[q5], Math.abs(x2));
+          front[q5] = Math.max(front[q5], dz);
+          back[q5] = Math.max(back[q5], -dz);
+        }
+        if (i2 === 0) waist = Math.max(waist, d);
+        else if (i2 === 3) ribs = Math.max(ribs, d);
+        else if (i2 === 6) chest2 = Math.max(chest2, d);
+        else strap = Math.max(strap, d);
+      }
+    }
+    function panel(j, m, play2) {
+      if (m) r[j] = Math.max(r[j], Math.sqrt(m) + play2 * k);
+    }
+    r.dir = wide[0] && wide[1] && wide[2] ? [0, 1, 2].map((q5) => [wide[q5] + 0.022 * k, front[q5] + 0.016 * k, back[q5] + 0.016 * k]) : null;
+    panel(0, waist, 0.024);
+    panel(1, ribs, 0.026);
+    panel(2, chest2, 0.025);
+    panel(3, strap, -0.024);
+    panel(14, left, 0.023);
+    panel(18, right, 0.023);
+    return r;
+  }
+  function collarClearance(pos, head3, H) {
+    const k = H / 2.14;
+    if (!(k > 0)) return { jaw: 0, nape: 0 };
+    let clearance = 0, rear = 0;
+    for (const n of head3) {
+      const i2 = 3 * n, y = pos[i2 + 1] / k;
+      if (y > 1.89) continue;
+      const x2 = Math.abs(pos[i2]) / k, z = pos[i2 + 2] / k;
+      if (x2 > 0.045 && z < -0.07) {
+        const side2 = 0.694 * x2 - 0.72 * (z + 0.043);
+        rear = Math.max(rear, 1.8215 + 0.34 * side2 - y);
+      }
+      if (x2 > 0.085 || z < 0.028) continue;
+      const side = 0.42 * x2 + 0.906 * (z + 0.043);
+      const gap = 1.817 + 0.35 * side - y;
+      if (gap > clearance) clearance = gap;
+    }
+    return { jaw: 0.14 * Math.tanh(clearance / 56e-4), nape: 0.052 * Math.tanh(rear / 3e-3) };
+  }
+  function buildShape(c, geo) {
+    const pos = geo.attributes.position.array, ji = c.J0 || geo.attributes.skinIndex.array, wt = c.W0 || geo.attributes.skinWeight.array, n = geo.attributes.position.count, by = Array.from({ length: 44 }, () => []);
+    for (let i2 = 0; i2 < n; i2++) {
+      let m = 0, b = 0;
+      for (let j = 0; j < 4; j++) if (wt[i2 * 4 + j] > m) {
+        m = wt[i2 * 4 + j];
+        b = ji[i2 * 4 + j];
+      }
+      by[b].push(i2);
+    }
+    const loc = (b, i2, o) => {
+      const x2 = pos[i2 * 3] - c.jp[b * 3], y = pos[i2 * 3 + 1] - c.jp[b * 3 + 1], z = pos[i2 * 3 + 2] - c.jp[b * 3 + 2];
+      qrot(o, 0, c.Ai, b * 4, x2, y, z);
+      return o;
+    }, v = new Float32Array(3);
+    const segs = SEGS.map(([b, ch, vec]) => {
+      const a = vec ? vec.map((q5) => q5 * c.k) : [c.off[ch * 3], c.off[ch * 3 + 1], c.off[ch * 3 + 2]], L = Math.hypot(...a) || 0.05, u = a.map((q5) => q5 / L), e1 = Math.abs(u[0]) > 0.8 ? [0, 1, 0] : [1, 0, 0], d = e1[0] * u[0] + e1[1] * u[1] + e1[2] * u[2];
+      for (let q5 = 0; q5 < 3; q5++) e1[q5] -= u[q5] * d;
+      const l1 = Math.hypot(...e1);
+      for (let q5 = 0; q5 < 3; q5++) e1[q5] /= l1;
+      const e2 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
+      let t0 = 9, t12 = -9;
+      const pts = [];
+      for (const i2 of by[b]) {
+        loc(b, i2, v);
+        const t9 = (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / L, x2 = v[0] * e1[0] + v[1] * e1[1] + v[2] * e1[2], y = v[0] * e2[0] + v[1] * e2[1] + v[2] * e2[2];
+        pts.push([t9, Math.atan2(y, x2), Math.hypot(x2, y)]);
+      }
+      if (pts.length < 4) return null;
+      pts.sort((p2, q5) => p2[0] - q5[0]);
+      t0 = pts[Math.floor(pts.length * 0.01)][0];
+      t12 = pts[Math.floor(pts.length * 0.99)][0];
+      const r = new Float32Array(NT * NP);
+      for (const [t9, a2, l] of pts) {
+        const x2 = clamp2((t9 - t0) / (t12 - t0 || 1)) * (NT - 1), y = (a2 / 6.2832 + 1) % 1 * NP;
+        for (const i2 of [Math.floor(x2), Math.ceil(x2)]) for (const j of [Math.floor(y) % NP, (Math.floor(y) + 1) % NP]) {
+          const k = i2 * NP + j;
+          if (l > r[k]) r[k] = l;
+        }
+      }
+      for (let i2 = 0; i2 < NT; i2++) for (let j = 0; j < NP; j++) if (!r[i2 * NP + j]) {
+        let m = 0;
+        for (let q5 = 1; q5 < NP && !m; q5++) m = Math.max(r[i2 * NP + (j + q5) % NP], r[i2 * NP + (j - q5 + NP) % NP]);
+        r[i2 * NP + j] = m || 0.03;
+      }
+      let mx = 0;
+      for (const q5 of r) mx = Math.max(mx, q5);
+      return { b, u, e1, e2, L, t0, t1: t12, r, mx, rr: mx + Math.max(Math.abs(t0), Math.abs(t12)) * L };
+    });
+    const hand2 = [0, 1].map((h) => {
+      const hb = h ? B.RHand : B.LHand, sg = h ? -1 : 1, k = c.k, vs = [];
+      for (const i2 of by[hb]) {
+        loc(hb, i2, v);
+        vs.push([v[0], v[1], v[2]]);
+      }
+      let py2 = -0.01 * k;
+      for (let q5 = 0; q5 < 14; q5++) {
+        const cx = 0.088 * k * sg, cy = py2 - 0.12, cz = 0.012 * k, ds = vs.map((p2) => 0.12 - Math.hypot(p2[0] - cx, p2[1] - cy, p2[2] - cz)).filter((d) => d > 0).sort((a, b) => b - a), m = ds.length ? ds[Math.min(ds.length - 1, Math.floor(vs.length * 0.012))] : 0;
+        if (m < 3e-3) break;
+        py2 -= Math.max(15e-4, m * 0.8);
+        if (py2 < -0.05 * k) {
+          py2 = -0.05 * k;
+          break;
+        }
+      }
+      const fg = [];
+      for (let i2 = 0; i2 < 5; i2++) {
+        const kA = 24 + h * 10 + i2 * 2;
+        let l2 = 0.03, t12 = 0.01, t23 = 0.01;
+        for (const [j, q5] of [[0, kA], [1, kA + 1]]) {
+          const xs = [], yy = [];
+          for (const m of by[q5]) {
+            loc(q5, m, v);
+            xs.push(v[0] * sg);
+            yy.push(-v[1]);
+          }
+          if (xs.length > 5) {
+            xs.sort((p2, r) => p2 - r);
+            yy.sort((p2, r) => p2 - r);
+            const e = xs[Math.floor(xs.length * 0.95)], th = clamp2(yy[Math.floor(yy.length * 0.85)], 7e-3, 0.015);
+            if (j) {
+              l2 = clamp2(e, 0.018, 0.06);
+              t23 = th;
+            } else t12 = th;
+          }
+        }
+        fg.push({ k: kA, l2, t1: t12, t2: t23 });
+      }
+      const hull = /* @__PURE__ */ new Set();
+      if (vs.length) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) {
+        if (!a && !b && !d) continue;
+        let best = -Infinity, v2;
+        for (const pt of vs) {
+          const dot2 = a * pt[0] + b * pt[1] + d * pt[2];
+          if (dot2 > best) {
+            best = dot2;
+            v2 = pt;
+          }
+        }
+        hull.add(v2);
+      }
+      const first = 24 + h * 10, surface = by[hb].concat(...by.slice(first, first + 10));
+      return { py: py2, fg, hull: [...hull], surface, forearm: by[hb - 1].concat(by[22 + h]) };
+    });
+    const skin = [], cell = /* @__PURE__ */ new Map();
+    for (let i2 = 0; i2 < n; i2++) {
+      const x2 = pos[i2 * 3], y = pos[i2 * 3 + 1] / c.k, z = pos[i2 * 3 + 2];
+      if (y < 0.5 || y > 1.66 || Math.abs(x2) > 0.3 * c.k) continue;
+      const a = Math.round(Math.atan2(x2, z) / 0.35), h = Math.round(y / 0.085), key = a * 100 + h, d = x2 * x2 + z * z, o = cell.get(key);
+      if (!o || d > o[1]) cell.set(key, [i2, d]);
+    }
+    for (const [i2] of cell.values()) {
+      let t9 = 0;
+      for (let q5 = 0; q5 < 4; q5++) t9 += wt[i2 * 4 + q5];
+      skin.push([pos[i2 * 3], pos[i2 * 3 + 1], pos[i2 * 3 + 2], ...[0, 1, 2, 3].map((q5) => ji[i2 * 4 + q5] * 16), ...[0, 1, 2, 3].map((q5) => wt[i2 * 4 + q5] / (t9 || 1))]);
+    }
+    return {
+      segs,
+      hand: hand2,
+      skin,
+      collar: c.build?.parts ? collarClearance(pos, by[B.Head], c.H) : null,
+      contact: c.build?.parts ? fitUniform(contactRadii(segs, c.k), geo.attributes, c.jp, c.H, c.k) : null
+    };
+  }
+  var q3 = [0, 0, 0];
+  var w3 = new Float32Array(3);
+  function pushOut(S2, body, p2, R, idx2, flat = false, it = 2) {
+    const { P, D: D2 } = body;
+    let tot = 0;
+    for (let n = 0; n < it; n++) {
+      let any = false;
+      for (let nSeg = 0; nSeg < idx2.length; nSeg++) {
+        const G3 = S2.segs[idx2[nSeg]];
+        if (!G3) continue;
+        const b = G3.b;
+        const dx = p2[0] - P[b * 3], dy = p2[1] - P[b * 3 + 1], dz = p2[2] - P[b * 3 + 2], rr = G3.rr + R;
+        if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+        irot(q3, D2, b * 4, dx, dy, dz);
+        const t9 = (q3[0] * G3.u[0] + q3[1] * G3.u[1] + q3[2] * G3.u[2]) / G3.L, tc = clamp2(t9, G3.t0, G3.t1), ax = q3[0] - G3.u[0] * tc * G3.L, ay = q3[1] - G3.u[1] * tc * G3.L, az = q3[2] - G3.u[2] * tc * G3.L;
+        const bound = G3.mx + R, d2 = ax * ax + ay * ay + az * az;
+        if (d2 > bound * bound) continue;
+        const d = Math.sqrt(d2) || 1e-5, x2 = ax * G3.e1[0] + ay * G3.e1[1] + az * G3.e1[2], y = ax * G3.e2[0] + ay * G3.e2[1] + az * G3.e2[2], u = clamp2((tc - G3.t0) / (G3.t1 - G3.t0 || 1)) * (NT - 1), v = (Math.atan2(y, x2) / 6.2832 + 1) % 1 * NP, i2 = Math.min(NT - 2, Math.floor(u)), j = Math.floor(v) % NP, j2 = (j + 1) % NP, f = u - i2, g = v - Math.floor(v), r = (G3.r[i2 * NP + j] * (1 - g) + G3.r[i2 * NP + j2] * g) * (1 - f) + (G3.r[(i2 + 1) * NP + j] * (1 - g) + G3.r[(i2 + 1) * NP + j2] * g) * f, pen = r + R - d;
+        if (pen <= 0) continue;
+        qrot(w3, 0, D2, b * 4, ax / d, ay / d, az / d);
+        let nx = w3[0], ny = w3[1], nz = w3[2];
+        if (flat) {
+          const h = len2(nx, nz);
+          if (h > 0.25) {
+            const q5 = Math.min(1 / h, 1.7);
+            nx *= q5;
+            nz *= q5;
+            ny = 0;
+          }
+        }
+        p2[0] += nx * pen;
+        p2[1] += ny * pen;
+        p2[2] += nz * pen;
+        tot += pen;
+        any = true;
+      }
+      if (!any) break;
+    }
+    return tot;
+  }
+  function depth(S2, body, px2, py2, pz2, R, idx2) {
+    const { P, D: D2 } = body;
+    let m = 0;
+    for (let nSeg = 0; nSeg < idx2.length; nSeg++) {
+      const G3 = S2.segs[idx2[nSeg]];
+      if (!G3) continue;
+      const b = G3.b, dx = px2 - P[b * 3], dy = py2 - P[b * 3 + 1], dz = pz2 - P[b * 3 + 2], rr = G3.rr + R;
+      if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+      irot(q3, D2, b * 4, dx, dy, dz);
+      const t9 = (q3[0] * G3.u[0] + q3[1] * G3.u[1] + q3[2] * G3.u[2]) / G3.L, tc = clamp2(t9, G3.t0, G3.t1), ax = q3[0] - G3.u[0] * tc * G3.L, ay = q3[1] - G3.u[1] * tc * G3.L, az = q3[2] - G3.u[2] * tc * G3.L;
+      const bound = G3.mx + R, d2 = ax * ax + ay * ay + az * az;
+      if (d2 > bound * bound) continue;
+      const d = Math.sqrt(d2);
+      const x2 = ax * G3.e1[0] + ay * G3.e1[1] + az * G3.e1[2], y = ax * G3.e2[0] + ay * G3.e2[1] + az * G3.e2[2], u = clamp2((tc - G3.t0) / (G3.t1 - G3.t0 || 1)) * (NT - 1), v = (Math.atan2(y, x2) / 6.2832 + 1) % 1 * NP, i2 = Math.min(NT - 2, Math.floor(u)), j = Math.floor(v) % NP, j2 = (j + 1) % NP, f = u - i2, g = v - Math.floor(v), r = (G3.r[i2 * NP + j] * (1 - g) + G3.r[i2 * NP + j2] * g) * (1 - f) + (G3.r[(i2 + 1) * NP + j] * (1 - g) + G3.r[(i2 + 1) * NP + j2] * g) * f, pen = r + R - d;
+      if (pen > m) m = pen;
+    }
+    return m;
+  }
+  function limitWrist(D2, h, ext, flex, dev = 0.38) {
+    const fo = (h ? B.RForeArm : B.LForeArm) * 4, ha = (h ? B.RHand : B.LHand) * 4, sg = h ? -1 : 1;
+    qrot(T, 0, D2, fo, sg, 0, 0);
+    irot(T, D2, ha, T[0], T[1], T[2]);
+    const cx = T[0], cy = T[1], cz = T[2], x2 = cx * sg, f = Math.atan2(cy, x2), v = Math.asin(clamp2(cz, -1, 1)), f2 = clamp2(f, -ext, flex), v2 = clamp2(v, -dev, dev);
+    if (Math.abs(f - f2) + Math.abs(v - v2) < 4e-3) return 0;
+    const cv = Math.cos(v2), nx = Math.cos(f2) * cv * sg, ny = Math.sin(f2) * cv, nz = Math.sin(v2);
+    qbetween(T, 8, nx, ny, nz, cx, cy, cz);
+    T[12] = D2[ha];
+    T[13] = D2[ha + 1];
+    T[14] = D2[ha + 2];
+    T[15] = D2[ha + 3];
+    qmul(D2, ha, T, 12, T, 8);
+    qnorm(D2, ha);
+    return Math.abs(f - f2) + Math.abs(v - v2);
+  }
+  var QA = new Float32Array(4);
+  var QB = new Float32Array(4);
+  var O3 = new Float32Array(3);
+  var M3 = new Float32Array(3);
+  function conform(S2, c, h, f, dist, o = {}) {
+    const sg = h ? -1 : 1, H = S2.hand[h], off = c.off, lo = o.lo ?? -0.32, h1 = o.h1 ?? 1.25, h2 = o.h2 ?? 1.7;
+    const nom = o.nom === void 0 ? 0.22 : o.nom;
+    let ox, oy, oz;
+    for (let i2 = 1; i2 < 5; i2++) {
+      const F3 = H.fg[i2], k2 = F3.k * 3, ax = off[k2], ay = off[k2 + 1], az = off[k2 + 2], bx = off[k2 + 3], by = off[k2 + 4], bz = off[k2 + 5], sp = fingerSpread(f, i2) * sg;
+      const P2 = (a2) => {
+        qexp(QB, 0, 0, 0, -a2 * sg);
+        T[4] = QA[0];
+        T[5] = QA[1];
+        T[6] = QA[2];
+        T[7] = QA[3];
+        qmul(T, 0, T, 4, QB, 0);
+        qrot(O3, 0, T, 0, F3.l2 * sg, 0, 0);
+        return Math.min(dist(ox + O3[0], oy + O3[1], oz + O3[2]), dist(ox + O3[0] * 0.5, oy + O3[1] * 0.5, oz + O3[2] * 0.5)) - F3.t2;
+      };
+      const P1 = (a2) => {
+        qexp(QA, 0, 0, sp, -a2 * sg);
+        qrot(M3, 0, QA, 0, bx, by, bz);
+        ox = ax + M3[0];
+        oy = ay + M3[1];
+        oz = az + M3[2];
+        const d = Math.min(dist(ox, oy, oz), dist(lerp(ax, ox, 0.55), lerp(ay, oy, 0.55), lerp(az, oz, 0.55))) - F3.t1;
+        return nom == null ? d : Math.min(d, P2(nom));
+      };
+      let a = lo;
+      const N4 = o.scan || 7;
+      {
+        let good2 = lo, bad2 = null;
+        for (let n = 1; n <= N4; n++) {
+          const t9 = lo + (h1 - lo) * n / N4;
+          if (P1(t9) < 0) {
+            bad2 = t9;
+            break;
+          }
+          good2 = t9;
+        }
+        if (bad2 != null) for (let n = 0; n < 5; n++) {
+          const m = (good2 + bad2) / 2;
+          if (P1(m) < 0) bad2 = m;
+          else good2 = m;
+        }
+        a = good2;
+      }
+      P1(a);
+      let good = 0, bad = null;
+      for (let n = 1; n <= N4; n++) {
+        const t9 = h2 * n / N4;
+        if (P2(t9) < 0) {
+          bad = t9;
+          break;
+        }
+        good = t9;
+      }
+      if (bad != null) for (let n = 0; n < 5; n++) {
+        const m = (good + bad) / 2;
+        if (P2(m) < 0) bad = m;
+        else good = m;
+      }
+      const q5 = o.k ?? 1;
+      f[3 + i2] += (a - f[3 + i2]) * q5;
+      f[7 + i2] += (good - f[7 + i2]) * q5;
+    }
+    const F2 = H.fg[0], k = F2.k * 3;
+    let best = 0, bd = -9;
+    for (let n = 0; n <= 5; n++) {
+      const u = n / 5, e0 = lerp(0.16, -0.1, u), e1 = lerp(-0.22, -0.72, u), e2 = lerp(0.24, -0.28, u), e3 = lerp(0.2, -0.05, u);
+      qexp(QA, 0, e0, e1 * sg, -e2 * sg);
+      qrot(M3, 0, QA, 0, off[k + 3], off[k + 4], off[k + 5]);
+      const jx = off[k] + M3[0], jy = off[k + 1] + M3[1], jz = off[k + 2] + M3[2];
+      qexp(QB, 0, 0, e3 * 0.8 * sg, -e3 * 0.5 * sg);
+      qmul(T, 0, QA, 0, QB, 0);
+      if (c.build?.hands) qrot(O3, 0, T, 0, 0.025 * sg, -32e-4, 0.016);
+      else qrot(O3, 0, T, 0, F2.l2 * sg, 0, 0);
+      const d = Math.min(dist(jx, jy, jz) - F2.t1, dist(jx + O3[0], jy + O3[1], jz + O3[2]) - F2.t2);
+      if (d > bd) {
+        bd = d;
+        best = u;
+      }
+      if (d >= 0) {
+        best = u;
+        break;
+      }
+    }
+    f[0] = lerp(0.16, -0.1, best);
+    f[1] = lerp(-0.22, -0.72, best);
+    f[2] = lerp(0.24, -0.28, best);
+    f[3] = lerp(0.2, -0.05, best);
+  }
+  var CORE = [...TORSO_.slice(0, 5), 6, 7, 10, 11];
+  function surfaceDepth(a, b) {
+    const L = a.S?.skin, M2 = a.body.sk?.data, P = b.body.P;
+    let m = 0;
+    if (!L || !M2 || !b.S) return 0;
+    for (const v of L) {
+      let x2 = 0, y = 0, z = 0;
+      for (let q5 = 0; q5 < 4; q5++) {
+        const w = v[7 + q5];
+        if (!w) continue;
+        const o = v[3 + q5];
+        x2 += w * (M2[o] * v[0] + M2[o + 4] * v[1] + M2[o + 8] * v[2] + M2[o + 12]);
+        y += w * (M2[o + 1] * v[0] + M2[o + 5] * v[1] + M2[o + 9] * v[2] + M2[o + 13]);
+        z += w * (M2[o + 2] * v[0] + M2[o + 6] * v[1] + M2[o + 10] * v[2] + M2[o + 14]);
+      }
+      if ((x2 - P[0]) ** 2 + (z - P[2]) ** 2 > 0.42) continue;
+      const d = depth(b.S, b.body, x2, y, z, 0, CORE);
+      if (d > m) m = d;
+    }
+    return m;
+  }
+
   // src/court-contact.js
   function frontBounce(plan2, actor, down, yaw, gravity) {
     const { body, bl } = actor, P = body.P, k = body.c.H / 2.14;
@@ -1074,6 +1528,12 @@
     [15, 16, 0.078],
     [19, 20, 0.078]
   ];
+  function trunkDepth(a, bone, ux, uz, round) {
+    const e = a.S?.contact?.dir?.[bone], M2 = a.body.sk?.data;
+    if (!e || !M2 || globalThis.ROUND) return round;
+    const o = bone * 16, s = M2[o] * ux + M2[o + 2] * uz, f = M2[o + 8] * ux + M2[o + 10] * uz;
+    return Math.min(round, Math.sqrt((s * e[0]) ** 2 + (f * (f > 0 ? e[1] : e[2])) ** 2) + 4e-3 * a.k);
+  }
   var thumb = new Float64Array(3);
   var clamp01 = (x2) => Math.min(1, Math.max(0, x2));
   function check(a, b, parts, out, sign2, kit2) {
@@ -1137,14 +1597,35 @@
         const gx = sign2 * (dx + p2 * ux - q5 * vx), gz = sign2 * (dz + p2 * uz - q5 * vz), gy = dy + p2 * uy - q5 * vy;
         const d2 = gx * gx + gz * gz;
         if (d2 + gy * gy >= r * r) continue;
-        const d = Math.sqrt(d2), pen = Math.sqrt(r * r - gy * gy) - d;
+        const d = Math.sqrt(d2);
+        let R = r;
+        if (out.close && d > 0.02) {
+          const ux2 = sign2 * gx / d, uz2 = sign2 * gz / d;
+          if (t9[0] < 3) R -= depth2 - trunkDepth(b, t9[0], ux2, uz2, depth2);
+          if (s[0] < 3) {
+            const base = left?.[s[0]] || a.k * s[2];
+            R -= base - trunkDepth(a, s[0], -ux2, -uz2, base);
+          }
+          if (out.close) {
+            if (t9[0] >= 14) R -= depth2 * (0.4 + 0.2 * q5);
+            if (s[0] >= 14) R -= (left?.[s[0]] || a.k * s[2]) * (0.4 + 0.2 * p2);
+            if (cuff) R -= cuff * 0.8;
+            if (s[0] > 5 && s[0] < 14 || s[0] >= 24) R -= pad2 * 0.8 + 0.03 * a.k;
+          }
+          if (d2 + gy * gy >= R * R) continue;
+        }
+        const pen = Math.sqrt(R * R - gy * gy) - d;
         if (pen <= out.pen) continue;
+        if (out.close && parts === limbs && (s[0] > 5 && s[0] < 14 || s[0] >= 24) && pen < 0.075 * a.k) continue;
         const approach2 = out.nx * gx + out.nz * gz;
         const blend = Math.max(0, 0.65 * d - approach2) + 3e-3;
         const u = gx + out.nx * blend, v = gz + out.nz * blend, k = 1 / len2(u, v);
         out.x = u * k;
         out.z = v * k;
         out.pen = pen;
+        out.sa = s[0];
+        out.sb = t9[0];
+        out.sign = sign2;
         out.handShirt = hand2 && t9[0] < 14 && !!out.palm;
         out.knees = parts === kit2 && s[0] >= 14 && t9[0] >= 14;
         out.elbow = !!out.drape && pen > 0.105 && parts === limbs && (s[0] === 7 || s[0] === 11) && (t9[0] === 2 || t9[0] === 3);
@@ -1155,6 +1636,7 @@
   function kitGap(a, b, out, nx, nz, crowd2 = false, front = false, moving = false) {
     out.drape = crowd2 ? 0.014 * Math.max(a.k, b.k) : 0;
     out.palm = moving ? (crowd2 ? 0.019 : 0.014) * Math.max(a.k, b.k) : 0;
+    out.close = !globalThis.ROUND && a.close === b && b.close === a;
     out.nx = nx;
     out.nz = nz;
     out.pen = 0;
@@ -1168,7 +1650,14 @@
     out.greeting = front && !crowd2;
     const suit2 = out.greeting ? frontKit : kit;
     if (out.greeting) check(a, b, head, out, 1, head);
-    check(a, b, suit2, out, 1, suit2);
+    if (out.close) {
+      const d = Math.max(surfaceDepth(a, b), surfaceDepth(b, a)) - 6e-3;
+      if (d > 0) {
+        out.pen = d;
+        out.x = nx;
+        out.z = nz;
+      }
+    } else check(a, b, suit2, out, 1, suit2);
     check(a, b, limbs, out, 1, kit);
     check(b, a, limbs, out, -1, kit);
     return out.pen;
@@ -1613,46 +2102,6 @@
   function rangeDrive(A, f) {
     const { off } = A.ev, { dip, power } = A.rangeForm;
     return power * smooth(A.from, dip, f) * (1 - smooth(dip, off, f));
-  }
-
-  // src/hand-poses.js
-  var FPOSE = {
-    // 手指姿勢：[拇指1xyz, 拇指2z, 四指根節彎, 四指中節彎, 張開]
-    relax: { th: [0.05, 0.1, 0.1], t2: 0.15, c1: [0.22, 0.28, 0.34, 0.4], c2: [0.25, 0.32, 0.38, 0.45], sp: 0.02 },
-    open: { th: [0, -0.15, 0], t2: 0, c1: [-0.02, 0, 0, 0.02], c2: [0.05, 0.05, 0.05, 0.08], sp: 0.1 },
-    ball: { th: [0.1, -0.3, 0.15], t2: 0.15, c1: [0.12, 0.1, 0.12, 0.16], c2: [0.22, 0.22, 0.24, 0.28], sp: 0.17 },
-    fist: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 },
-    point: { th: [0.45, 0.4, 0.5], t2: 0.6, c1: [0.02, 1.3, 1.35, 1.4], c2: [0.06, 1.55, 1.6, 1.6], sp: 0 },
-    three: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [1.2, 0.02, 0, 0.02], c2: [1.4, 0.06, 0.05, 0.08], sp: 0.1 },
-    ok: { th: [0.55, 0.3, 0.35], t2: 0.35, c1: [0.7, 0.06, 0.02, 0.04], c2: [0.95, 0.1, 0.08, 0.1], sp: 0.12 },
-    thumb: { th: [-0.55, -0.55, -0.35], t2: -0.1, c1: [1.25, 1.3, 1.35, 1.4], c2: [1.5, 1.55, 1.6, 1.6], sp: 0 },
-    flick: { th: [0.1, 0.1, 0.1], t2: 0.2, c1: [0.55, 0.5, 0.55, 0.6], c2: [0.35, 0.35, 0.4, 0.45], sp: 0.05 },
-    two: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [0, 0, 1.35, 1.4], c2: [0.04, 0.04, 1.6, 1.6], sp: 0.13 },
-    four: { th: [0.5, 0.55, 0.5], t2: 0.8, c1: [0, 0, 0, 0.02], c2: [0.05, 0.05, 0.05, 0.08], sp: 0.09 },
-    horns: { th: [0.5, 0.5, 0.5], t2: 0.7, c1: [0, 1.35, 1.35, 0.02], c2: [0.05, 1.55, 1.6, 0.06], sp: 0.06 },
-    phone: { th: [-0.45, -0.55, -0.3], t2: -0.05, c1: [1.25, 1.3, 1.35, 0.05], c2: [1.5, 1.55, 1.6, 0.08], sp: 0.1 },
-    pinch: { th: [0.42, 0.3, 0.25], t2: 0.35, c1: [0.72, 0.62, 0.68, 0.75], c2: [0.62, 0.55, 0.6, 0.65], sp: 0.02 },
-    hook: { th: [0.15, 0.12, 0.15], t2: 0.3, c1: [0.62, 0.66, 0.7, 0.74], c2: [0.95, 1, 1, 1], sp: 0.02 },
-    beak: { th: [0.35, 0.55, 0.25], t2: 0.25, c1: [0.55, 0.55, 0.58, 0.62], c2: [0.18, 0.18, 0.2, 0.22], sp: 0 },
-    grip: { th: [0.3, 0.3, 0.25], t2: 0.45, c1: [1.12, 1.16, 1.16, 1.12], c2: [1.55, 1.6, 1.6, 1.55], sp: 0.03 },
-    clasp: { th: [0.1, 0.2, 0.1], t2: 0.3, c1: [0.75, 0.8, 0.85, 0.9], c2: [0.55, 0.6, 0.6, 0.65], sp: 0.08 }
-  };
-  var fittedPoses = Object.fromEntries(Object.entries(FPOSE).map(([key, p2]) => [key, [...p2.th, p2.t2, ...p2.c1, ...p2.c2, p2.sp]]));
-  Object.assign(fittedPoses, {
-    fist: [1.07, -0.15, 0.35, 1.32, 1.28, 1.38, 1.43, 1.47, 1.85, 1.76, 1.76, 1.73, 0],
-    grip: [0.41, -0.02, 0.36, 0.7, 1.12, 1.16, 1.16, 1.12, 1.55, 1.6, 1.6, 1.55, 0.03],
-    point: [0.8, 0.23, 0.21, 1.22, 0.02, 1.42, 1.46, 1.49, 0.06, 1.75, 1.78, 1.75, 0.012],
-    two: [0.96, 0.61, 0.24, 1.35, 0.02, 0.04, 1.46, 1.49, 0.05, 0.06, 1.78, 1.75, 0.14],
-    three: [0.08, -0.32, 0.04, 0.06, 0.01, 0.03, 1.46, 1.49, 0.05, 0.07, 1.78, 1.75, 0.14],
-    four: [0.66, 0.65, 0.22, 0.76, 0.01, 0.02, 0.04, 0.08, 0.03, 0.05, 0.07, 0.1, 0.13],
-    ok: [0.32, 0.18, 0.315, 0.45, 0.67, 0.09, 0.07, 0.12, 1.25, 0.11, 0.14, 0.21, 0.085],
-    pinch: [0.32, 0.21, 0.315, 0.45, 0.67, 0.62, 0.68, 0.75, 1.25, 0.55, 0.6, 0.65, 0.02],
-    horns: [0.8, 0.23, 0.21, 1.22, 0.02, 1.42, 1.46, 0.07, 0.05, 1.75, 1.78, 0.12, 0.065],
-    thumb: [0.03, -0.64, 0.05, 0.06, 1.38, 1.42, 1.46, 1.49, 1.72, 1.75, 1.78, 1.75, 0],
-    phone: [0.03, -0.64, 0.05, 0.06, 1.38, 1.42, 1.46, 0.06, 1.72, 1.75, 1.78, 0.12, 0.08]
-  });
-  function fingerSpread(f, i2) {
-    return (i2 - 2.2) * f[12] + (i2 === 2 ? 0 : f[i2 === 1 ? 13 : 11 + i2] || 0);
   }
 
   // src/body-motion.js
@@ -3722,7 +4171,7 @@
     const dx = g.pos.x - h.pos.x, dz = g.pos.z - h.pos.z, d = len2(dx, dz);
     if (d > 2.25 || d < 0.15 || r < 0.55 || x2 * dx + z * dz < 0.42 * d * r) return;
     const nx = x2 / r, nz = z / r, side = h.A.hand ? 1 : -1;
-    const gap = 0.34 * (g.scale + h.scale) + 0.048;
+    const gap = globalThis.ROUND ? 0.34 * (g.scale + h.scale) + 0.048 : 0.22 * (g.scale + h.scale);
     const along = nx * dx + nz * dz, lateral = nz * dx - nx * dz;
     const back = clamp2((gap - along) * 4.7, -2.05, 1.22);
     const slide2 = clamp2((side * 0.1 - lateral) * 4.5, -1.92, 1.92);
@@ -3767,7 +4216,7 @@
     const nx = dx / r, nz = dz / r;
     const back = nx * Math.sin(h.facing) + nz * Math.cos(h.facing);
     const front = nx * Math.sin(g.facing) + nz * Math.cos(g.facing);
-    const k = g.A.k, l = h.A.k, space = r - 0.33 * (h.scale + g.scale);
+    const k = g.A.k, l = h.A.k, space = r - (globalThis.ROUND ? 0.33 : 0.235) * (h.scale + g.scale);
     const w = smooth(0.32, 0.83, back) * smooth(0.37, 0.89, front) * (1 - smooth(0.43, 0.84, space));
     if (!w) return;
     if (d.last !== g) {
@@ -4464,378 +4913,6 @@
     qmul(body.D, i2, t2, 0, body.D, i2);
     qnorm(body.D, i2);
     return true;
-  }
-
-  // src/shape.js
-  var NT = 7;
-  var NP = 12;
-  var T = new Float32Array(16);
-  var SEGS = [[B.Hips, B.Spine], [B.Spine, B.Chest], [B.Chest, B.UpperChest], [B.UpperChest, B.Neck], [B.Neck, B.Head], [B.Head, null, [0, 0.2, 0]], [B.LUpLeg, B.LLeg], [B.LLeg, B.LFoot], [B.LFoot, B.LToe], [B.LToe, null, [0, 0, 0.08]], [B.RUpLeg, B.RLeg], [B.RLeg, B.RFoot], [B.RFoot, B.RToe], [B.RToe, null, [0, 0, 0.08]], [B.LArm, B.LForeArm], [B.LForeArm, B.LHand], [B.RArm, B.RForeArm], [B.RForeArm, B.RHand]];
-  var TORSO_ = [0, 1, 2, 3, 4, 5];
-  var LEGS_ = [6, 7, 8, 9, 10, 11, 12, 13];
-  var irot = (o, q5, i2, x2, y, z) => {
-    const a = -q5[i2], b = -q5[i2 + 1], c = -q5[i2 + 2], w = q5[i2 + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x2 - a * z), tz = 2 * (a * y - b * x2);
-    o[0] = x2 + w * tx + b * tz - c * ty;
-    o[1] = y + w * ty + c * tx - a * tz;
-    o[2] = z + w * tz + a * ty - b * tx;
-    return o;
-  };
-  function contactRadii(segs, k) {
-    const r = new Float32Array(20);
-    function band(id, first, last2, slack, lo, hi) {
-      const g = segs[id];
-      if (!g) return;
-      let m = 0;
-      for (let i2 = first * NP; i2 < (last2 + 1) * NP; i2++) m = Math.max(m, g.r[i2]);
-      if (m > 0) r[g.b] = clamp2(m + slack * k, lo * k, hi * k);
-    }
-    band(0, 0, 6, 0.014, 0.19, 0.241);
-    band(1, 0, 6, 0.015, 0.18, 0.228);
-    band(2, 0, 6, 0.016, 0.18, 0.226);
-    band(3, 4, 6, 2e-3, 0.13, 0.17);
-    band(5, 1, 5, 8e-3, 0.126, 0.165);
-    for (const i2 of [6, 10]) {
-      band(i2, 2, 4, 0.021, 0.148, 0.184);
-      band(i2 + 1, 2, 4, 2e-3, 0.076, 0.1);
-    }
-    for (const i2 of [14, 16]) {
-      band(i2, 1, 5, 0.011, 0.071, 0.099);
-      band(i2 + 1, 1, 5, 9e-3, 0.054, 0.075);
-    }
-    return r;
-  }
-  function fitUniform(r, attrs, jp, H, k) {
-    const mask = attrs.aCl?.array;
-    if (!mask || !jp) return r;
-    const p2 = attrs.position.array, h = H / 2.14;
-    let first = 0;
-    while (first < mask.length && mask[first] !== 192) first += 4;
-    let waist = 0, ribs = 0, chest2 = 0, strap = 0, left = 0, right = 0;
-    for (let j = first / 4 * 3; j < p2.length; j += 3) {
-      const x2 = p2[j], y = p2[j + 1], z = p2[j + 2], v = y / h;
-      if (v < 0.94) {
-        const i2 = x2 > 0 ? 42 : 54, t9 = clamp2((jp[i2 + 1] - y) / (jp[i2 + 1] - jp[i2 + 4]));
-        const dx = x2 - jp[i2] - t9 * (jp[i2 + 3] - jp[i2]);
-        const dz = z - jp[i2 + 2] - t9 * (jp[i2 + 5] - jp[i2 + 2]);
-        const d = dx * dx + dz * dz;
-        if (x2 > 0) left = Math.max(left, d);
-        else right = Math.max(right, d);
-      } else if (v > 1.14) {
-        const i2 = v < 1.33 ? 0 : v < 1.5 ? 3 : v < 1.69 ? 6 : 9;
-        const dz = z - jp[i2 + 2], d = x2 * x2 + dz * dz;
-        if (i2 === 0) waist = Math.max(waist, d);
-        else if (i2 === 3) ribs = Math.max(ribs, d);
-        else if (i2 === 6) chest2 = Math.max(chest2, d);
-        else strap = Math.max(strap, d);
-      }
-    }
-    function panel(j, m, play2) {
-      if (m) r[j] = Math.max(r[j], Math.sqrt(m) + play2 * k);
-    }
-    panel(0, waist, 0.024);
-    panel(1, ribs, 0.026);
-    panel(2, chest2, 0.025);
-    panel(3, strap, -0.024);
-    panel(14, left, 0.023);
-    panel(18, right, 0.023);
-    return r;
-  }
-  function collarClearance(pos, head3, H) {
-    const k = H / 2.14;
-    if (!(k > 0)) return { jaw: 0, nape: 0 };
-    let clearance = 0, rear = 0;
-    for (const n of head3) {
-      const i2 = 3 * n, y = pos[i2 + 1] / k;
-      if (y > 1.89) continue;
-      const x2 = Math.abs(pos[i2]) / k, z = pos[i2 + 2] / k;
-      if (x2 > 0.045 && z < -0.07) {
-        const side2 = 0.694 * x2 - 0.72 * (z + 0.043);
-        rear = Math.max(rear, 1.8215 + 0.34 * side2 - y);
-      }
-      if (x2 > 0.085 || z < 0.028) continue;
-      const side = 0.42 * x2 + 0.906 * (z + 0.043);
-      const gap = 1.817 + 0.35 * side - y;
-      if (gap > clearance) clearance = gap;
-    }
-    return { jaw: 0.14 * Math.tanh(clearance / 56e-4), nape: 0.052 * Math.tanh(rear / 3e-3) };
-  }
-  function buildShape(c, geo) {
-    const pos = geo.attributes.position.array, ji = c.J0 || geo.attributes.skinIndex.array, wt = c.W0 || geo.attributes.skinWeight.array, n = geo.attributes.position.count, by = Array.from({ length: 44 }, () => []);
-    for (let i2 = 0; i2 < n; i2++) {
-      let m = 0, b = 0;
-      for (let j = 0; j < 4; j++) if (wt[i2 * 4 + j] > m) {
-        m = wt[i2 * 4 + j];
-        b = ji[i2 * 4 + j];
-      }
-      by[b].push(i2);
-    }
-    const loc = (b, i2, o) => {
-      const x2 = pos[i2 * 3] - c.jp[b * 3], y = pos[i2 * 3 + 1] - c.jp[b * 3 + 1], z = pos[i2 * 3 + 2] - c.jp[b * 3 + 2];
-      qrot(o, 0, c.Ai, b * 4, x2, y, z);
-      return o;
-    }, v = new Float32Array(3);
-    const segs = SEGS.map(([b, ch, vec]) => {
-      const a = vec ? vec.map((q5) => q5 * c.k) : [c.off[ch * 3], c.off[ch * 3 + 1], c.off[ch * 3 + 2]], L = Math.hypot(...a) || 0.05, u = a.map((q5) => q5 / L), e1 = Math.abs(u[0]) > 0.8 ? [0, 1, 0] : [1, 0, 0], d = e1[0] * u[0] + e1[1] * u[1] + e1[2] * u[2];
-      for (let q5 = 0; q5 < 3; q5++) e1[q5] -= u[q5] * d;
-      const l1 = Math.hypot(...e1);
-      for (let q5 = 0; q5 < 3; q5++) e1[q5] /= l1;
-      const e2 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
-      let t0 = 9, t12 = -9;
-      const pts = [];
-      for (const i2 of by[b]) {
-        loc(b, i2, v);
-        const t9 = (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / L, x2 = v[0] * e1[0] + v[1] * e1[1] + v[2] * e1[2], y = v[0] * e2[0] + v[1] * e2[1] + v[2] * e2[2];
-        pts.push([t9, Math.atan2(y, x2), Math.hypot(x2, y)]);
-      }
-      if (pts.length < 4) return null;
-      pts.sort((p2, q5) => p2[0] - q5[0]);
-      t0 = pts[Math.floor(pts.length * 0.01)][0];
-      t12 = pts[Math.floor(pts.length * 0.99)][0];
-      const r = new Float32Array(NT * NP);
-      for (const [t9, a2, l] of pts) {
-        const x2 = clamp2((t9 - t0) / (t12 - t0 || 1)) * (NT - 1), y = (a2 / 6.2832 + 1) % 1 * NP;
-        for (const i2 of [Math.floor(x2), Math.ceil(x2)]) for (const j of [Math.floor(y) % NP, (Math.floor(y) + 1) % NP]) {
-          const k = i2 * NP + j;
-          if (l > r[k]) r[k] = l;
-        }
-      }
-      for (let i2 = 0; i2 < NT; i2++) for (let j = 0; j < NP; j++) if (!r[i2 * NP + j]) {
-        let m = 0;
-        for (let q5 = 1; q5 < NP && !m; q5++) m = Math.max(r[i2 * NP + (j + q5) % NP], r[i2 * NP + (j - q5 + NP) % NP]);
-        r[i2 * NP + j] = m || 0.03;
-      }
-      let mx = 0;
-      for (const q5 of r) mx = Math.max(mx, q5);
-      return { b, u, e1, e2, L, t0, t1: t12, r, mx, rr: mx + Math.max(Math.abs(t0), Math.abs(t12)) * L };
-    });
-    const hand2 = [0, 1].map((h) => {
-      const hb = h ? B.RHand : B.LHand, sg = h ? -1 : 1, k = c.k, vs = [];
-      for (const i2 of by[hb]) {
-        loc(hb, i2, v);
-        vs.push([v[0], v[1], v[2]]);
-      }
-      let py2 = -0.01 * k;
-      for (let q5 = 0; q5 < 14; q5++) {
-        const cx = 0.088 * k * sg, cy = py2 - 0.12, cz = 0.012 * k, ds = vs.map((p2) => 0.12 - Math.hypot(p2[0] - cx, p2[1] - cy, p2[2] - cz)).filter((d) => d > 0).sort((a, b) => b - a), m = ds.length ? ds[Math.min(ds.length - 1, Math.floor(vs.length * 0.012))] : 0;
-        if (m < 3e-3) break;
-        py2 -= Math.max(15e-4, m * 0.8);
-        if (py2 < -0.05 * k) {
-          py2 = -0.05 * k;
-          break;
-        }
-      }
-      const fg = [];
-      for (let i2 = 0; i2 < 5; i2++) {
-        const kA = 24 + h * 10 + i2 * 2;
-        let l2 = 0.03, t12 = 0.01, t23 = 0.01;
-        for (const [j, q5] of [[0, kA], [1, kA + 1]]) {
-          const xs = [], yy = [];
-          for (const m of by[q5]) {
-            loc(q5, m, v);
-            xs.push(v[0] * sg);
-            yy.push(-v[1]);
-          }
-          if (xs.length > 5) {
-            xs.sort((p2, r) => p2 - r);
-            yy.sort((p2, r) => p2 - r);
-            const e = xs[Math.floor(xs.length * 0.95)], th = clamp2(yy[Math.floor(yy.length * 0.85)], 7e-3, 0.015);
-            if (j) {
-              l2 = clamp2(e, 0.018, 0.06);
-              t23 = th;
-            } else t12 = th;
-          }
-        }
-        fg.push({ k: kA, l2, t1: t12, t2: t23 });
-      }
-      const hull = /* @__PURE__ */ new Set();
-      if (vs.length) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) {
-        if (!a && !b && !d) continue;
-        let best = -Infinity, v2;
-        for (const pt of vs) {
-          const dot2 = a * pt[0] + b * pt[1] + d * pt[2];
-          if (dot2 > best) {
-            best = dot2;
-            v2 = pt;
-          }
-        }
-        hull.add(v2);
-      }
-      const first = 24 + h * 10, surface = by[hb].concat(...by.slice(first, first + 10));
-      return { py: py2, fg, hull: [...hull], surface, forearm: by[hb - 1].concat(by[22 + h]) };
-    });
-    return {
-      segs,
-      hand: hand2,
-      collar: c.build?.parts ? collarClearance(pos, by[B.Head], c.H) : null,
-      contact: c.build?.parts ? fitUniform(contactRadii(segs, c.k), geo.attributes, c.jp, c.H, c.k) : null
-    };
-  }
-  var q3 = [0, 0, 0];
-  var w3 = new Float32Array(3);
-  function pushOut(S2, body, p2, R, idx2, flat = false, it = 2) {
-    const { P, D: D2 } = body;
-    let tot = 0;
-    for (let n = 0; n < it; n++) {
-      let any = false;
-      for (let nSeg = 0; nSeg < idx2.length; nSeg++) {
-        const G3 = S2.segs[idx2[nSeg]];
-        if (!G3) continue;
-        const b = G3.b;
-        const dx = p2[0] - P[b * 3], dy = p2[1] - P[b * 3 + 1], dz = p2[2] - P[b * 3 + 2], rr = G3.rr + R;
-        if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
-        irot(q3, D2, b * 4, dx, dy, dz);
-        const t9 = (q3[0] * G3.u[0] + q3[1] * G3.u[1] + q3[2] * G3.u[2]) / G3.L, tc = clamp2(t9, G3.t0, G3.t1), ax = q3[0] - G3.u[0] * tc * G3.L, ay = q3[1] - G3.u[1] * tc * G3.L, az = q3[2] - G3.u[2] * tc * G3.L;
-        const bound = G3.mx + R, d2 = ax * ax + ay * ay + az * az;
-        if (d2 > bound * bound) continue;
-        const d = Math.sqrt(d2) || 1e-5, x2 = ax * G3.e1[0] + ay * G3.e1[1] + az * G3.e1[2], y = ax * G3.e2[0] + ay * G3.e2[1] + az * G3.e2[2], u = clamp2((tc - G3.t0) / (G3.t1 - G3.t0 || 1)) * (NT - 1), v = (Math.atan2(y, x2) / 6.2832 + 1) % 1 * NP, i2 = Math.min(NT - 2, Math.floor(u)), j = Math.floor(v) % NP, j2 = (j + 1) % NP, f = u - i2, g = v - Math.floor(v), r = (G3.r[i2 * NP + j] * (1 - g) + G3.r[i2 * NP + j2] * g) * (1 - f) + (G3.r[(i2 + 1) * NP + j] * (1 - g) + G3.r[(i2 + 1) * NP + j2] * g) * f, pen = r + R - d;
-        if (pen <= 0) continue;
-        qrot(w3, 0, D2, b * 4, ax / d, ay / d, az / d);
-        let nx = w3[0], ny = w3[1], nz = w3[2];
-        if (flat) {
-          const h = len2(nx, nz);
-          if (h > 0.25) {
-            const q5 = Math.min(1 / h, 1.7);
-            nx *= q5;
-            nz *= q5;
-            ny = 0;
-          }
-        }
-        p2[0] += nx * pen;
-        p2[1] += ny * pen;
-        p2[2] += nz * pen;
-        tot += pen;
-        any = true;
-      }
-      if (!any) break;
-    }
-    return tot;
-  }
-  function depth(S2, body, px2, py2, pz2, R, idx2) {
-    const { P, D: D2 } = body;
-    let m = 0;
-    for (let nSeg = 0; nSeg < idx2.length; nSeg++) {
-      const G3 = S2.segs[idx2[nSeg]];
-      if (!G3) continue;
-      const b = G3.b, dx = px2 - P[b * 3], dy = py2 - P[b * 3 + 1], dz = pz2 - P[b * 3 + 2], rr = G3.rr + R;
-      if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
-      irot(q3, D2, b * 4, dx, dy, dz);
-      const t9 = (q3[0] * G3.u[0] + q3[1] * G3.u[1] + q3[2] * G3.u[2]) / G3.L, tc = clamp2(t9, G3.t0, G3.t1), ax = q3[0] - G3.u[0] * tc * G3.L, ay = q3[1] - G3.u[1] * tc * G3.L, az = q3[2] - G3.u[2] * tc * G3.L;
-      const bound = G3.mx + R, d2 = ax * ax + ay * ay + az * az;
-      if (d2 > bound * bound) continue;
-      const d = Math.sqrt(d2);
-      const x2 = ax * G3.e1[0] + ay * G3.e1[1] + az * G3.e1[2], y = ax * G3.e2[0] + ay * G3.e2[1] + az * G3.e2[2], u = clamp2((tc - G3.t0) / (G3.t1 - G3.t0 || 1)) * (NT - 1), v = (Math.atan2(y, x2) / 6.2832 + 1) % 1 * NP, i2 = Math.min(NT - 2, Math.floor(u)), j = Math.floor(v) % NP, j2 = (j + 1) % NP, f = u - i2, g = v - Math.floor(v), r = (G3.r[i2 * NP + j] * (1 - g) + G3.r[i2 * NP + j2] * g) * (1 - f) + (G3.r[(i2 + 1) * NP + j] * (1 - g) + G3.r[(i2 + 1) * NP + j2] * g) * f, pen = r + R - d;
-      if (pen > m) m = pen;
-    }
-    return m;
-  }
-  function limitWrist(D2, h, ext, flex, dev = 0.38) {
-    const fo = (h ? B.RForeArm : B.LForeArm) * 4, ha = (h ? B.RHand : B.LHand) * 4, sg = h ? -1 : 1;
-    qrot(T, 0, D2, fo, sg, 0, 0);
-    irot(T, D2, ha, T[0], T[1], T[2]);
-    const cx = T[0], cy = T[1], cz = T[2], x2 = cx * sg, f = Math.atan2(cy, x2), v = Math.asin(clamp2(cz, -1, 1)), f2 = clamp2(f, -ext, flex), v2 = clamp2(v, -dev, dev);
-    if (Math.abs(f - f2) + Math.abs(v - v2) < 4e-3) return 0;
-    const cv = Math.cos(v2), nx = Math.cos(f2) * cv * sg, ny = Math.sin(f2) * cv, nz = Math.sin(v2);
-    qbetween(T, 8, nx, ny, nz, cx, cy, cz);
-    T[12] = D2[ha];
-    T[13] = D2[ha + 1];
-    T[14] = D2[ha + 2];
-    T[15] = D2[ha + 3];
-    qmul(D2, ha, T, 12, T, 8);
-    qnorm(D2, ha);
-    return Math.abs(f - f2) + Math.abs(v - v2);
-  }
-  var QA = new Float32Array(4);
-  var QB = new Float32Array(4);
-  var O3 = new Float32Array(3);
-  var M3 = new Float32Array(3);
-  function conform(S2, c, h, f, dist, o = {}) {
-    const sg = h ? -1 : 1, H = S2.hand[h], off = c.off, lo = o.lo ?? -0.32, h1 = o.h1 ?? 1.25, h2 = o.h2 ?? 1.7;
-    const nom = o.nom === void 0 ? 0.22 : o.nom;
-    let ox, oy, oz;
-    for (let i2 = 1; i2 < 5; i2++) {
-      const F3 = H.fg[i2], k2 = F3.k * 3, ax = off[k2], ay = off[k2 + 1], az = off[k2 + 2], bx = off[k2 + 3], by = off[k2 + 4], bz = off[k2 + 5], sp = fingerSpread(f, i2) * sg;
-      const P2 = (a2) => {
-        qexp(QB, 0, 0, 0, -a2 * sg);
-        T[4] = QA[0];
-        T[5] = QA[1];
-        T[6] = QA[2];
-        T[7] = QA[3];
-        qmul(T, 0, T, 4, QB, 0);
-        qrot(O3, 0, T, 0, F3.l2 * sg, 0, 0);
-        return Math.min(dist(ox + O3[0], oy + O3[1], oz + O3[2]), dist(ox + O3[0] * 0.5, oy + O3[1] * 0.5, oz + O3[2] * 0.5)) - F3.t2;
-      };
-      const P1 = (a2) => {
-        qexp(QA, 0, 0, sp, -a2 * sg);
-        qrot(M3, 0, QA, 0, bx, by, bz);
-        ox = ax + M3[0];
-        oy = ay + M3[1];
-        oz = az + M3[2];
-        const d = Math.min(dist(ox, oy, oz), dist(lerp(ax, ox, 0.55), lerp(ay, oy, 0.55), lerp(az, oz, 0.55))) - F3.t1;
-        return nom == null ? d : Math.min(d, P2(nom));
-      };
-      let a = lo;
-      const N4 = o.scan || 7;
-      {
-        let good2 = lo, bad2 = null;
-        for (let n = 1; n <= N4; n++) {
-          const t9 = lo + (h1 - lo) * n / N4;
-          if (P1(t9) < 0) {
-            bad2 = t9;
-            break;
-          }
-          good2 = t9;
-        }
-        if (bad2 != null) for (let n = 0; n < 5; n++) {
-          const m = (good2 + bad2) / 2;
-          if (P1(m) < 0) bad2 = m;
-          else good2 = m;
-        }
-        a = good2;
-      }
-      P1(a);
-      let good = 0, bad = null;
-      for (let n = 1; n <= N4; n++) {
-        const t9 = h2 * n / N4;
-        if (P2(t9) < 0) {
-          bad = t9;
-          break;
-        }
-        good = t9;
-      }
-      if (bad != null) for (let n = 0; n < 5; n++) {
-        const m = (good + bad) / 2;
-        if (P2(m) < 0) bad = m;
-        else good = m;
-      }
-      const q5 = o.k ?? 1;
-      f[3 + i2] += (a - f[3 + i2]) * q5;
-      f[7 + i2] += (good - f[7 + i2]) * q5;
-    }
-    const F2 = H.fg[0], k = F2.k * 3;
-    let best = 0, bd = -9;
-    for (let n = 0; n <= 5; n++) {
-      const u = n / 5, e0 = lerp(0.16, -0.1, u), e1 = lerp(-0.22, -0.72, u), e2 = lerp(0.24, -0.28, u), e3 = lerp(0.2, -0.05, u);
-      qexp(QA, 0, e0, e1 * sg, -e2 * sg);
-      qrot(M3, 0, QA, 0, off[k + 3], off[k + 4], off[k + 5]);
-      const jx = off[k] + M3[0], jy = off[k + 1] + M3[1], jz = off[k + 2] + M3[2];
-      qexp(QB, 0, 0, e3 * 0.8 * sg, -e3 * 0.5 * sg);
-      qmul(T, 0, QA, 0, QB, 0);
-      if (c.build?.hands) qrot(O3, 0, T, 0, 0.025 * sg, -32e-4, 0.016);
-      else qrot(O3, 0, T, 0, F2.l2 * sg, 0, 0);
-      const d = Math.min(dist(jx, jy, jz) - F2.t1, dist(jx + O3[0], jy + O3[1], jz + O3[2]) - F2.t2);
-      if (d > bd) {
-        bd = d;
-        best = u;
-      }
-      if (d >= 0) {
-        best = u;
-        break;
-      }
-    }
-    f[0] = lerp(0.16, -0.1, best);
-    f[1] = lerp(-0.22, -0.72, best);
-    f[2] = lerp(0.24, -0.28, best);
-    f[3] = lerp(0.2, -0.05, best);
   }
 
   // src/arm-motion.js
@@ -51108,8 +51185,8 @@ void main() {
       const y = b.root[1] / k, sit = Math.min(0, 0.765 - y), push = d.slam;
       tilt(an, w, 0.3 + 0.1 * push, 0, -0.05 * s, sit - 0.025 * push, 0.085 + 0.05 * push, 0, -0.03, -0.1 - 0.05 * push, -0.12 - 0.05 * push, 0.16 * s, 0.07 * s);
     } else if (d.kind === "seal") {
-      const y = b.root[1] / k, sit = Math.min(0, 0.835 - y), push = d.slam;
-      tilt(an, w, 0.16 + 0.07 * push, 0, 0, sit, -0.03 - 0.05 * push, 0, 0.1 + 0.05 * push, 0.1 + 0.04 * push, 0.04, -0.2 * s, 0.06 * s);
+      const y = b.root[1] / k, sit = Math.min(0, 0.885 - y), push = d.slam;
+      tilt(an, w, 0.06 + 0.05 * push, 0, 0, sit, -0.1 - 0.05 * push, 0, 0.07 + 0.05 * push, 0.09 + 0.04 * push, 0.05, -0.2 * s, 0.06 * s);
     } else if (d.kind === "swim") {
       const u = clamp2(d.t / SWIM), m = Math.sin(Math.PI * smooth(0, 1, u));
       tilt(an, w * m, 0.1, -0.22 * s, -0.06 * s, -0.045, 0, 0.05 * s, 0.07, 0.08, 0.03, -0.62 * s, -0.24 * s);
@@ -51164,7 +51241,7 @@ void main() {
       for (let h = 0; h < 2; h++) {
         const g = h ? -1 : 1, near = smooth(-0.25, 0.75, g * S2);
         const beat2 = 0.02 * Math.sin(an.t * 5.1 + h * 2) + 0.035 * d.slam;
-        set(h, 0.315 + 0.05 * near, 0.155 - 0.16 * near + beat2, 0.15 - 0.19 * near, 0.95, 0.02 - 0.1 * near, -0.35, 0.15, 0.18, 0.95, 0.97, 0.05);
+        set(h, 0.335 + 0.06 * near, 0.155 - 0.13 * near + beat2, 0.15 - 0.07 * near, 0.95, 0.02 - 0.1 * near, -0.35, 0.15, 0.18, 0.95, 0.97, 0.05);
       }
     } else if (d.kind === "seal") {
       const up = S2 > 0 ? 0 : 1;
@@ -51175,7 +51252,7 @@ void main() {
           set(h, -0.02, -0.2, 0.34, 0.8, -0.55, 0.1, -0.05, 0.1, 1, 0.95, 0.04);
           if (man) {
             const M2 = man.A.body.P, j = 3 * B.Chest, dx = p2.pos.x - man.pos.x, dz = p2.pos.z - man.pos.z, l = len2(dx, dz) || 1, mk = man.A.k;
-            const x2 = M2[j] + dx / l * 0.175 * mk + c * g * 0.07 * k, z = M2[j + 2] + dz / l * 0.175 * mk - s * g * 0.07 * k, y = M2[j + 1] - 0.02 * mk;
+            const x2 = M2[j] + dx / l * 0.03 * mk + c * g * 0.235 * k, z = M2[j + 2] + dz / l * 0.03 * mk - s * g * 0.235 * k, y = M2[j + 1] - 0.1 * mk;
             const rx = x2 - P[i2], ry = y - P[i2 + 1], rz = z - P[i2 + 2];
             if (len2(rx, rz) < 0.52 * k) {
               T10.dx = rx;
@@ -51184,9 +51261,9 @@ void main() {
               T10.x = x2;
               T10.y = y;
               T10.z = z;
-              T10.n[0] = -dx / l;
-              T10.n[1] = 0.12;
-              T10.n[2] = -dz / l;
+              T10.n[0] = -c * g * 0.9 - dx / l * 0.3;
+              T10.n[1] = 0.1;
+              T10.n[2] = s * g * 0.9 - dz / l * 0.3;
             }
           }
         }
@@ -71966,7 +72043,8 @@ void main(){
     const u = v.x - p2.vel.x, w = v.z - p2.vel.z, d = x2 * x2 + y * y + z * z;
     const along = u * x2 + v.y * y + w * z;
     if (d < 1e-10 || along >= 0) return;
-    const normal2 = 1.24 * along / d, slide2 = clamp2(0.9 + 0.045 * along / Math.sqrt(d), 0.54, 0.9);
+    const own2 = p2 === pass.to;
+    const normal2 = (own2 ? 1.12 : 1.24) * along / d, slide2 = clamp2(0.9 + 0.045 * along / Math.sqrt(d), 0.54, 0.9) * (own2 ? 0.42 : 1);
     const stop = { x: b.x, y: b.y, z: b.z, vx: v.x, vy: v.y, vz: v.z };
     v.x = p2.vel.x + slide2 * (u - normal2 * x2);
     v.y = slide2 * (v.y - normal2 * y);
@@ -83214,14 +83292,14 @@ float dots(vec3 p) {
     }
     {
       const R = p2.role >= 3 ? 1.75 : p2.role === 2 ? 2.2 : 2.7, gap = hyp2(p2.pos.x - m.pos.x, p2.pos.z - m.pos.z);
-      if (!globalThis.NLINE && !ball2.missed && d > R + 0.9 && gap > 0.8) {
+      if (!globalThis.NLINE && !ball2.missed && d > R + 0.9 && gap > (globalThis.ROUND || d > 5 ? 0.8 : 1.9)) {
         p2.boxing = gap < 1.5 ? m : null;
         const r = Math.max(R, d - 0.7 - clamp6(run, 0, 5) * 0.62), tx2 = gx - dx / d * Math.min(r, R + 0.5), tz2 = gz - dz / d * Math.min(r, R + 0.5), l = hyp2(tx2 - p2.pos.x, tz2 - p2.pos.z);
         return { x: tx2, z: tz2, spd: 1, sprint: l > 1.1 };
       }
     }
     p2.boxing = m;
-    const lead2 = clamp6(run, 0, 4) * 0.22, k = Math.min(0.62 + lead2, Math.max(0.35, d * 0.75)), tx = m.pos.x + dx / d * k, tz = m.pos.z + dz / d * k;
+    const lead2 = clamp6(run, 0, 4) * 0.22, k = Math.min((globalThis.ROUND ? 0.62 : 0.4) + lead2, Math.max(0.35, d * 0.75)), tx = m.pos.x + dx / d * k, tz = m.pos.z + dz / d * k;
     return { x: tx, z: tz, spd: 1, sprint: hyp2(tx - p2.pos.x, tz - p2.pos.z) > 0.9 };
   }
   function crashLanes(p2, lp, ch, low) {
@@ -83253,7 +83331,8 @@ float dots(vec3 p) {
       z = (ball2.missed ? lp.z : clamp6(lp.z, -0.75, 0.75)) + sd * (weak ? 0.96 : 0.32);
       const box = opp(p2).find((o) => o.boxing === p2 && hyp2(o.pos.x - p2.pos.x, o.pos.z - p2.pos.z) < 1);
       if (box && !(p2.beatBoxT > 0)) {
-        z = box.pos.z + sd * 0.91;
+        const q5 = globalThis.ROUND ? 0.91 : 0.26;
+        z = box.pos.z + sd * q5;
         x2 = box.pos.x;
       }
     }
@@ -83327,7 +83406,7 @@ float dots(vec3 p) {
       let tx = lp.x, tz = lp.z;
       if (b && (p2.beatBoxT || 0) <= 0) {
         const sd = p2.pos.z > b.pos.z ? 1 : -1;
-        tz = b.pos.z + sd * 0.9;
+        tz = b.pos.z + sd * (globalThis.ROUND ? 0.9 : 0.26);
         tx = b.pos.x;
       }
       return { x: tx, z: tz, spd: 1, sprint: true };
@@ -84215,12 +84294,12 @@ float dots(vec3 p) {
     if (win) {
       p2.slamAt = S.gameT;
       if (v > 1.08) startReel(o, nx, nz, 0.3 + 0.9 * (v - 1.08));
-      shoved(o, nx, nz, v);
+      shoved(o, nx, nz, v * 0.5);
       absorbContact(o.A.an, p2.A.an, nx, nz, 2.5, 0.7);
       absorbContact(p2.A.an, o.A.an, -nx, -nz, 1.7, 0.4);
     } else {
       o.slamAt = S.gameT;
-      shoved(p2, -nx, -nz, v * 0.8);
+      shoved(p2, -nx, -nz, v * 0.4);
       absorbContact(p2.A.an, o.A.an, -nx, -nz, 2.3, 0.7);
       absorbContact(o.A.an, p2.A.an, nx, nz, 1.6, 0.4);
     }
@@ -84335,6 +84414,10 @@ float dots(vec3 p) {
         const front = a.pairing && facingPartner(a, b, nx, nz);
         const gap = kitGap(b.A, a.A, separation, nx, nz, cluster, front, S.phase === "live" || S.phase === "tipoff" || S.phase === "practice");
         if (gap < 6e-4) continue;
+        if (globalThis.__sep && (a.duelMan === b || b.duelMan === a)) {
+          const q5 = [a.duelMan === b ? separation.sign > 0 ? "\u5361" : "\u5916" : separation.sign > 0 ? "\u5916" : "\u5361", separation.sa, separation.sb].join(":");
+          globalThis.__sep[q5] = (globalThis.__sep[q5] || 0) + 1;
+        }
         const fixedA = a.A.an.pin || rimAnchor(a), fixedB = b.A.an.pin || rimAnchor(b);
         if (fixedA && fixedB) continue;
         const wa = fixedA ? 0 : fixedB ? 1 : plantedBase(a) ? 0 : plantedBase(b) ? 1 : a === ball2.holder ? 0.14 : b === ball2.holder ? 0.86 : a.screening ? 0.18 : b.screening ? 0.82 : a.action && !b.action ? 0.24 : b.action && !a.action ? 0.76 : 0.5;
@@ -84374,6 +84457,11 @@ float dots(vec3 p) {
       if (anim?.braced) settleCuffs(anim);
     }
   }
+  var rams = (a, b, nx, nz) => {
+    const h = ball2.holder;
+    if (a.team === b.team || h !== a && h !== b || !h.drib || h.post || S.phase !== "live") return false;
+    return (a.vel.x - b.vel.x) * nx + (a.vel.z - b.vel.z) * nz > 1.5;
+  };
   function bodies(dt) {
     S.chargeCD -= dt;
     const n = players.length;
@@ -84385,12 +84473,14 @@ float dots(vec3 p) {
       const depth2 = a.pairing && d > 0.01 && facingPartner(a, b, dx / d, dz / d) ? 0.141 : TORSO;
       const pa = a.A.an.pin, pb = b.A.an.pin, ka = a.A.k, kb = b.A.k;
       const gap = segGap(b.A.body.P, 0, 4, a.A.body.P, 0, 4);
-      const deep = depth2 * (ka + kb) - gap, up = Math.abs(a.A.body.P[1] - b.A.body.P[1]);
+      const gl = hyp2(_sg.x, _sg.z), duel = a.A.close === b.A && b.A.close === a.A, ram = !duel && rams(a, b, dx / (d || 1), dz / (d || 1)), thin = gl > 0.02 && !a.pairing && !globalThis.ROUND && (duel || ram), ux_ = _sg.x / gl, uz_ = _sg.z / gl;
+      const wrap2 = thin ? Math.max(trunkDepth(a.A, 1, ux_, uz_, depth2 * ka), trunkDepth(a.A, 0, ux_, uz_, depth2 * ka)) + Math.max(trunkDepth(b.A, 1, -ux_, -uz_, depth2 * kb), trunkDepth(b.A, 0, -ux_, -uz_, depth2 * kb)) : depth2 * (ka + kb);
+      const deep = wrap2 - gap, up = Math.abs(a.A.body.P[1] - b.A.body.P[1]);
       const contest2 = a.action === "block" || b.action === "block";
-      const radius = 0.33 * (a.scale + b.scale);
+      const radius = (duel ? 0.13 : ram ? 0.25 : 0.33) * (a.scale + b.scale);
       const circ = pa || pb ? 0 : contest2 ? radius - d - 0.54 * Math.max(0, up - 0.2) : up < 0.55 ? radius - d : 0;
       const pen = Math.max(deep, circ);
-      if (pen > -0.09 && a.team !== b.team && !pa && !pb && up < 0.7 && d > 1e-3) {
+      if (pen > (ram ? -0.03 : -0.09) && a.team !== b.team && !pa && !pb && up < 0.7 && d > 1e-3) {
         const H = ball2.holder === a ? a : ball2.holder === b ? b : null;
         if (H && (H.drib || H.action === "layup")) {
           const o = H === a ? b : a, sg = H === a ? 1 : -1, ux = dx / d * sg, uz = dz / d * sg;
@@ -84543,7 +84633,7 @@ float dots(vec3 p) {
     w += s * userStyle(h).side * 1.3;
     return w > 0 ? -1 : 1;
   }
-  var lingers = (p2) => !globalThis.NOK3 && S.phase === "live" && S.poss === p2.team && ball2.holder !== p2 && !isUser(p2) && p2.keyT > 1.85 && inKey(p2.pos.x, p2.pos.z, S.attack[p2.team]) && speedOf(p2) < 2.2 && !(ball2.state === "pass" && ball2.pass && ball2.pass.to === p2);
+  var lingers = (p2) => !globalThis.NOK3 && S.phase === "live" && S.poss === p2.team && ball2.holder !== p2 && !isUser(p2) && p2.keyT > 1.85 && inKey(p2.pos.x, p2.pos.z, S.attack[p2.team]) && (speedOf(p2) < 2.2 || p2.keyT > 2.3) && !(ball2.state === "pass" && ball2.pass && ball2.pass.to === p2);
   function laneOut(p2) {
     const s = S.attack[p2.team], free = (x2, z) => players.every((q5) => q5 === p2 || !q5.onCourt || hyp2(q5.pos.x - x2, q5.pos.z - z) > 0.8);
     const L = [{ x: p2.pos.x + p2.vel.x * 0.2, z: KEY_HALF + 0.7 }, { x: p2.pos.x + p2.vel.x * 0.2, z: -KEY_HALF - 0.7 }, { x: s * (FT_X - 0.7), z: p2.pos.z }].map((o) => ({ ...o, d: hyp2(o.x - p2.pos.x, o.z - p2.pos.z) + (free(p2.pos.x + (o.x - p2.pos.x) * 0.5, p2.pos.z + (o.z - p2.pos.z) * 0.5) ? 0 : 1.2) }));
@@ -89025,6 +89115,7 @@ float dots(vec3 p) {
         tgt = laneOut(p2);
       }
       tgt = tgt || aiTarget(p2, ch);
+      if (!p2.k3go && pressIn(p2, h)) return;
       const dx = tgt.x - p2.pos.x, dz = tgt.z - p2.pos.z, d = hyp2(dx, dz), onBall = live2 && h && h.team !== p2.team && (S.defense[p2.team] === "zone" && S.fc && fresh(p2.team) ? S.zoneBall : guardOf(h)) === p2, man = manOf(p2), dMan = man ? hyp2(man.pos.x - p2.pos.x, man.pos.z - p2.pos.z) : 9;
       if (onBall && h.post && !user && S.defense[p2.team] !== "zone" && !tgt.out && !tgt.run) {
         const mark = markPost(p2, h, basketX(h.team), slow);
@@ -90344,9 +90435,49 @@ float dots(vec3 p) {
           }
         }
       }
+      if (p2 === hs) man = guardOf(p2);
+      else if (hs && p2 === guardOf(hs)) man = hs;
       p2.duelMan = man;
       setDuel(p2, kind, dt, o);
     }
+    for (const p2 of players) if (p2.A) p2.A.close = null;
+    for (const p2 of players) {
+      const m = p2.duelMan;
+      if (m && m.A && hyp2(m.pos.x - p2.pos.x, m.pos.z - p2.pos.z) < 1.3) {
+        p2.A.close = m.A;
+        m.A.close = p2.A;
+      }
+    }
+  }
+  function pressIn(p2, h) {
+    if (globalThis.ROUND || S.phase !== "live" || h || p2.action || airborne(p2) || p2.reel && p2.reel.t < 0.3 || !reboundPhase()) return false;
+    if (p2.boxing) {
+      p2.holdMan = p2.boxing;
+    } else if (p2.holdMan && p2.team !== reboundTeam() && p2.sealT > S.gameT - 0.12 && ball2.pos.y > 2.5 && !ball2.holder) p2.boxing = p2.holdMan;
+    const o = p2.boxing, by = o ? null : opp(p2).find((q5) => q5.boxing === p2 && !airborne(q5)), m = o || by;
+    if (!m || airborne(m) || downed(m) || m.action) return false;
+    const dx = m.pos.x - p2.pos.x, dz = m.pos.z - p2.pos.z, d = hyp2(dx, dz) || 1;
+    if (d > 1.7) return false;
+    if (ball2.missed && ball2.pos.y < 2.7 && hyp2(ball2.pos.x - p2.pos.x, ball2.pos.z - p2.pos.z) < 1.5) return false;
+    const t9 = reboundTeam(), gx = basketX(t9) - m.pos.x, gz = -m.pos.z, gl = hyp2(gx, gz) || 1;
+    if (o) {
+      const ahead = -(dx * gx + dz * gz) / gl;
+      if (ahead < -0.15) return false;
+      if (d < 0.95) p2.sealT = S.gameT;
+      const c2 = 0.13 * (p2.scale + m.scale), ex = m.pos.x + gx / gl * c2 - p2.pos.x, ez = m.pos.z + gz / gl * c2 - p2.pos.z;
+      let vx = m.vel.x * 0.85 + ex * 6.5, vz = m.vel.z * 0.85 + ez * 6.5;
+      const l = hyp2(vx, vz), k = l > 3.6 ? 3.6 / l : 1;
+      steer(p2, vx * k, vz * k, Math.atan2(-dx, -dz), 0.09);
+      p2.guard = true;
+      p2.A.setMode("low");
+      return true;
+    }
+    if (p2.beatBoxT > 0) return false;
+    const lane = latOf(p2, dx, dz) > 0 ? -1 : 1, s = Math.sin(p2.facing), c = Math.cos(p2.facing), push = d < 0.62 ? 1.15 : 2.6;
+    steer(p2, dx / d * push + c * lane * 0.45, dz / d * push - s * lane * 0.45, Math.atan2(dx, dz), 0.1);
+    p2.guard = true;
+    p2.A.setMode("low");
+    return true;
   }
   var resetKeyT = () => {
     for (const p2 of players) {

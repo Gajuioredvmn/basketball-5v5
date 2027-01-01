@@ -952,7 +952,8 @@ function move(p, dt, tgt, ch, user) {
     }
     if (p.k3go && (!live || !(p.keyT > 0) || h === p || S.poss !== p.team || ball.state === 'pass' && ball.pass?.to === p)) p.k3go = false;
     if (live && (p.k3go || lingers(p))) { p.k3go = true; tgt = laneOut(p); }   // 決定要走出禁區就走到底，不要走一半又被叫回去
-    tgt = tgt || aiTarget(p, ch); const dx = tgt.x - p.pos.x, dz = tgt.z - p.pos.z, d = hyp(dx, dz), onBall = live && h && h.team !== p.team && (S.defense[p.team] === 'zone' && S.fc && fresh(p.team) ? S.zoneBall : guardOf(h)) === p, man = manOf(p), dMan = man ? hyp(man.pos.x - p.pos.x, man.pos.z - p.pos.z) : 9;
+    tgt = tgt || aiTarget(p, ch); if (!p.k3go && pressIn(p, h)) return;
+    const dx = tgt.x - p.pos.x, dz = tgt.z - p.pos.z, d = hyp(dx, dz), onBall = live && h && h.team !== p.team && (S.defense[p.team] === 'zone' && S.fc && fresh(p.team) ? S.zoneBall : guardOf(h)) === p, man = manOf(p), dMan = man ? hyp(man.pos.x - p.pos.x, man.pos.z - p.pos.z) : 9;
     if(onBall && h.post && !user && S.defense[p.team]!=='zone' && !tgt.out && !tgt.run){
       const mark=markPost(p,h,basketX(h.team),slow);
       if(mark){

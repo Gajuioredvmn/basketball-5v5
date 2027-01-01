@@ -1,7 +1,7 @@
 import {fmtClock, possessionClock, periodHorn, arenaPlay, possessionCue} from './arena-clock.js';
 import {timing,meterRange,planShot,curveScoop,hoopImpact,through,newFlight,SHOT_STEP,shotFinish,protectedAttempt,perchedBall} from './shot-flight.js';
 import { followBinding } from './court-fit.js';
-import {kitGap,uniformStep,withdrawArm,spaceRebounds} from './court-contact.js';
+import {trunkDepth,kitGap,uniformStep,withdrawArm,spaceRebounds} from './court-contact.js';
 import {courtRatio,nextScale,nextLevel,skipRefresh} from './display.js';
 import {absorbContact,braceLeg,settleCuffs,separateSteps} from './body-motion.js';
 import {celebration, nextCelebration, trademark, signAt, POSE_COUNT} from './expression-motion.js';

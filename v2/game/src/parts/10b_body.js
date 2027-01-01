@@ -46,8 +46,8 @@ function avoid(p, g) {
 function boxShove(p, o, nx, nz) {   // p 在裡面卡位、o 在外面想鑽進來；nx,nz 從 p 指向 o
   if (globalThis.NOFT || S.phase !== 'live' || (p.boxAt ?? -9) > S.gameT || p.action || o.action) return; p.boxAt = S.gameT + rand(0.38, 0.66);
   const a = heft(p) * p.reb * 1.35, b = heft(o) * o.reb * (1 + 0.5 * (clubAI(o.team).glass || 0)), win = Math.random() < a / (a + b), v = 0.75 + 0.5 * Math.random();
-  if (win) { p.slamAt = S.gameT; if (v > 1.08) startReel(o, nx, nz, 0.3 + 0.9 * (v - 1.08)); shoved(o, nx, nz, v); absorbContact(o.A.an, p.A.an, nx, nz, 2.5, 0.7); absorbContact(p.A.an, o.A.an, -nx, -nz, 1.7, 0.4); }
-  else { o.slamAt = S.gameT; shoved(p, -nx, -nz, v * 0.8); absorbContact(p.A.an, o.A.an, -nx, -nz, 2.3, 0.7); absorbContact(o.A.an, p.A.an, nx, nz, 1.6, 0.4); }
+  if (win) { p.slamAt = S.gameT; if (v > 1.08) startReel(o, nx, nz, 0.3 + 0.9 * (v - 1.08)); shoved(o, nx, nz, v * 0.5); absorbContact(o.A.an, p.A.an, nx, nz, 2.5, 0.7); absorbContact(p.A.an, o.A.an, -nx, -nz, 1.7, 0.4); }
+  else { o.slamAt = S.gameT; shoved(p, -nx, -nz, v * 0.4); absorbContact(p.A.an, o.A.an, -nx, -nz, 2.3, 0.7); absorbContact(o.A.an, p.A.an, nx, nz, 1.6, 0.4); }
   sfx.bump && sfx.bump(0.2);
 }
 // 運球切進去、肩膀頂到人：兩個人照體重、力量和速度交換一次速度。防守的人被頂退一兩步、中間空出一小塊，進攻的人自己也慢下來，再決定要停、要繼續往裡面壓還是換方向。
@@ -154,6 +154,7 @@ function clearUniforms(dt){
       const front=a.pairing && facingPartner(a,b,nx,nz);
       const gap=kitGap(b.A,a.A,separation,nx,nz,cluster,front,S.phase==='live' || S.phase==='tipoff' || S.phase==='practice');
       if(gap<.0006)continue;
+      if(globalThis.__sep && (a.duelMan===b || b.duelMan===a)){const q=[a.duelMan===b?(separation.sign>0?'卡':'外'):(separation.sign>0?'外':'卡'),separation.sa,separation.sb].join(':');globalThis.__sep[q]=(globalThis.__sep[q]||0)+1}
       const fixedA=a.A.an.pin||rimAnchor(a),fixedB=b.A.an.pin||rimAnchor(b);
       if(fixedA&&fixedB)continue;
       // 掩護時讓持球人繞過站定的隊友。手或球衣擦過不會把人推著跑。
@@ -193,6 +194,8 @@ function clearUniforms(dt){
     if(anim?.braced)settleCuffs(anim);
   }
 }
+// 持球的人正往防守者身上切：讓肩膀真的頂到胸口，不要隔著一步就彈開
+const rams = (a, b, nx, nz) => { const h = ball.holder; if (a.team === b.team || h !== a && h !== b || !h.drib || h.post || S.phase !== 'live') return false; return (a.vel.x - b.vel.x) * nx + (a.vel.z - b.vel.z) * nz > 1.5; };
 function bodies(dt) {
   S.chargeCD -= dt; const n = players.length;
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
@@ -202,17 +205,20 @@ function bodies(dt) {
     const depth=a.pairing && d>.01 && facingPartner(a,b,dx/d,dz/d) ? .141 : TORSO;
     const pa=a.A.an.pin,pb=b.A.an.pin,ka=a.A.k,kb=b.A.k;
     const gap=segGap(b.A.body.P,0,4,a.A.body.P,0,4);
-    const deep=depth*(ka+kb)-gap,up=Math.abs(a.A.body.P[1]-b.A.body.P[1]);
+    // 用身體真正的形狀判斷：前後薄、左右寬。一個大圓框會讓胸貼背的兩個人中間隔著一圈空氣
+    const gl=hyp(_sg.x,_sg.z),duel=a.A.close===b.A && b.A.close===a.A,ram=!duel && rams(a,b,dx/(d||1),dz/(d||1)),thin=gl>.02 && !a.pairing && !globalThis.ROUND && (duel || ram),ux_=_sg.x/gl,uz_=_sg.z/gl;
+    const wrap2=thin ? Math.max(trunkDepth(a.A,1,ux_,uz_,depth*ka),trunkDepth(a.A,0,ux_,uz_,depth*ka))+Math.max(trunkDepth(b.A,1,-ux_,-uz_,depth*kb),trunkDepth(b.A,0,-ux_,-uz_,depth*kb)) : depth*(ka+kb);
+    const deep=wrap2-gap,up=Math.abs(a.A.body.P[1]-b.A.body.P[1]);
     // A shot blocker can be descending while the shooter is already
     // on the floor. Ease the landing space back in with hip height:
     // switching on the full cylinder at 55 cm kicked both bodies apart.
     const contest=a.action==='block' || b.action==='block';
-    const radius=.33*(a.scale+b.scale);
+    const radius=(duel ? .13 : ram ? .25 : .33)*(a.scale+b.scale);
     const circ=pa || pb ? 0 : contest ? radius-d-.54*Math.max(0,up-.20)
       : up<.55 ? radius-d : 0;
     const pen=Math.max(deep,circ);
     // 快要碰到的那一刻就要知道撞得多重：真的疊到才算的話，兩個人的速度已經被擋掉了
-    if (pen > -0.09 && a.team !== b.team && !pa && !pb && up < .7 && d > 1e-3) { const H = ball.holder === a ? a : ball.holder === b ? b : null; if (H && (H.drib || H.action === 'layup')) { const o = H === a ? b : a, sg = H === a ? 1 : -1, ux = dx / d * sg, uz = dz / d * sg; const vh = H.vel.x * ux + H.vel.z * uz, vo = o.vel.x * ux + o.vel.z * uz; if (H.A.an.act?.air) airBump(H, o, ux, uz, vh - vo); else driveBump(H, o, ux, uz, vh, vo); } }
+    if (pen > (ram ? -0.03 : -0.09) && a.team !== b.team && !pa && !pb && up < .7 && d > 1e-3) { const H = ball.holder === a ? a : ball.holder === b ? b : null; if (H && (H.drib || H.action === 'layup')) { const o = H === a ? b : a, sg = H === a ? 1 : -1, ux = dx / d * sg, uz = dz / d * sg; const vh = H.vel.x * ux + H.vel.z * uz, vo = o.vel.x * ux + o.vel.z * uz; if (H.A.an.act?.air) airBump(H, o, ux, uz, vh - vo); else driveBump(H, o, ux, uz, vh, vo); } }
     if(pen<=0)continue;
     let nx = dx / (d || 1), nz = dz / (d || 1); if (deep > 0 && deep >= circ) { const h = hyp(_sg.x, _sg.z); if (h > 0.035) { nx = _sg.x / h; nz = _sg.z / h; } } if (d < 1e-3) { nx = 1; nz = 0; }
     if (circ > 0 && up < .55 && S.phase === 'live' && S.chargeCD < 0 && a.team !== b.team && contactFoul(a, b, nx, nz)) continue;

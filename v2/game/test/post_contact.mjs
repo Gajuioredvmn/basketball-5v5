@@ -32,7 +32,7 @@ try{
     ctx.ball={holder:h,state:'held'};
     const an=h.A.an;
     an.act={name,c,post:true,mir:!hand};
-    const gap=.33*(g.scale+h.scale)+.04;
+    const gap=.235*(g.scale+h.scale)+.04;
     h.pos.z=4;g.pos.z=h.pos.z-gap;
     for(const a of [h,g])a.A.body.P.set([0,1.35*a.scale,a.pos.z],B.UpperChest*3);
     let peak=0,peakAt=0,reply=0,replyAt=0;
@@ -77,7 +77,7 @@ try{
       g.pos.x+=m.vx/60;g.pos.z+=m.vz/60;
     }
     const gap=Math.hypot(h.pos.x-g.pos.x,h.pos.z-g.pos.z);
-    assert(gap>.33*(h.scale+g.scale) && gap<.84);
+    assert(gap>.18*(h.scale+g.scale) && gap<.84);
     g.action='steal';assert(!markPost(g,h,13*dir,1));g.action=null;
     g.pos.x=7.5*dir;assert(!markPost(g,h,13*dir,1));
   }
@@ -96,7 +96,7 @@ console.log(duels,'post duels passed, all players and both hands, 30–240 Hz');
   g.A.an.pvOn=true;g.A.setMode=function(mode){this.mode=mode};
   const sim={ball:{holder:h,state:'held',pos:h.pos},S:{phase:'live',defense:['man','man'],poss:0},
     hyp:Math.hypot,RUN:4.5,basketX:()=>12.7,lineD:()=>0,paintD:()=>0,inp:{mag:0},dirTo:()=>-1.57,guardOf:()=>g,
-    manOf:()=>h,markPost,speedOf:()=>0,isScreening:()=>false,lingers:()=>false,
+    manOf:()=>h,markPost,speedOf:()=>0,isScreening:()=>false,lingers:()=>false,pressIn:()=>false,
     steer:(p,vx,vz,yaw)=>{p.A.an.goal={vx,vz,yaw,short:true}},
     walkTo:p=>{p.A.an.goal={vx:0,vz:0,yaw:0,short:false}}};
   const move=runInNewContext(js.slice(js.indexOf('function finishScorer('),js.indexOf('function openHips('))+'\nmove',sim);
