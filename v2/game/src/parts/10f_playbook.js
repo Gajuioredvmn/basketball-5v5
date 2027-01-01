@@ -155,11 +155,18 @@ function calRelease(p, cd, prob, three, kind) {
   if (D) { if (D.p.team === p.team) { const { p: q, t0, ...r } = D; globalThis.CAL.push({ ...r, dt: S.gameT - t0, self: q === p ? 1 : 0, kind, out: S.gameT - t0 < 3.2 ? v : -1 }); } S.calD = null; }
 }
 function calTurn(p, how) { const D = S.calD, M = S.calP; if (D && D.p.team !== p.team) { const { p: q, t0, ...r } = D; if (how !== 'rebound') globalThis.CAL.push({ ...r, dt: S.gameT - t0, self: 0, kind: 'to', out: 0 }); S.calD = null; } if (M && M.to.team !== p.team) { const { to, t0, ...r } = M; if (how === 'steal' || how === 'loose') globalThis.CAL.push({ ...r, k: 'x' }); S.calP = null; } else if (M && M.to === p) globalThis.CAL.push({ k: 'o', risk: M.risk }); }
+// 現代籃球的帳：三分線裡面一步的兩分球最不划算，往外退一步就多一分，或再往裡面帶一步命中率就高很多。
+// 所以還有時間的時候不急著投長兩分（時間快到、招牌就是急停中投或後仰的人、低位除外）；接到球就有空檔的三分不用猶豫
+function lookTaste(p, d, three) {
+  if (globalThis.NOL2 || d < 4.5 || p.post) return 0; const c = lateGame(p.team).eff;
+  if (three) return p.three > 0.85 && !p.drib && S.gameT - (p.pickAt ?? -9) > 1.1 ? 0.08 * smooth(0.85, 1.1, p.three) + 0.02 : p.three > 1.02 ? 0.03 : 0;
+  return -0.2 * smooth(4.5, 5.6, d) * (1 - 0.65 * clamp(Math.max(p.bag.pull, p.bag.fade) - 1.45, 0, 1)) * smooth(4, 9, c);
+}
 // 看一輪，回傳最值得的選擇
 function bestChoice(p, d, cd, three, who) {
   const G_ = lateGame(p.team), pt = three ? 3 * G_.w3 : 2 * G_.w2, out = { k: null, v: 0, q: null }, star = starOf(p.team), big = goInside(p.team), share = clubAI(p.team).pass || 0;
-  if (d < 8.8 && p.holdT > 0.16) { const near = d < 2.3, rd = near ? null : midrangeRead(p, ...nearestOpp(p), d, basketX(p.team)), v = shotProb(p, d, near ? contest(p)[1] : roomAtRelease(p), three, near ? 'layup' : 'jump') * (near ? 2 * G_.w2 : pt) + (rd === 'fade' ? (cd < 1.4 ? 0.12 : -0.06) + (p.bag.fade - 1) * 0.07 : rd === 'pull' ? (p.bag.pull - 1) * 0.07 : 0) + (p === star ? 0.24 : 0); if (v > out.v) { out.v = v; out.k = 'shoot'; } }
-  for (const q of who) { if (!q || q === p || airborne(q) || q.action || (q.pos.x + q.vel.x * 0.45) * S.attack[q.team] < 0.5) continue; const direct = laneClear(p, q); if (!direct && !canFeed(p, q)) continue; const v = (direct ? passWorth(p, q) + share : mateChance(p, q) - 0.16) * (isThreeSpot(q.pos.x, q.pos.z, q.team) ? G_.w3 : G_.w2) + (q === star ? 0.17 : 0) + (big && q.role >= 3 && distB(q) < 4.6 ? 0.12 : 0); if (v > out.v + 0.02) { out.v = v; out.k = 'pass'; out.q = q; } }
+  if (d < 8.8 && p.holdT > 0.16) { const near = d < 2.3, rd = near ? null : midrangeRead(p, ...nearestOpp(p), d, basketX(p.team)), v = shotProb(p, d, near ? contest(p)[1] : roomAtRelease(p), three, near ? 'layup' : 'jump') * (near ? 2 * G_.w2 : pt) + (rd === 'fade' ? (cd < 1.4 ? 0.12 : -0.06) + (p.bag.fade - 1) * 0.07 : rd === 'pull' ? (p.bag.pull - 1) * 0.07 : 0) + (p === star ? 0.24 : 0) + (rd ? 0.35 : 1) * lookTaste(p, d, three); if (v > out.v) { out.v = v; out.k = 'shoot'; } }
+  for (const q of who) { if (!q || q === p || airborne(q) || q.action || (q.pos.x + q.vel.x * 0.45) * S.attack[q.team] < 0.5) continue; const direct = laneClear(p, q); if (!direct && !canFeed(p, q)) continue; const v = (direct ? passWorth(p, q) + share : mateChance(p, q) - 0.16) * (isThreeSpot(q.pos.x, q.pos.z, q.team) ? G_.w3 : G_.w2) + (q === star ? 0.17 : 0) + (big && q.role >= 3 && distB(q) < 4.6 ? 0.12 : 0) + 0.5 * lookTaste(q, distB(q), isThreeSpot(q.pos.x, q.pos.z, q.team)); if (v > out.v + 0.02) { out.v = v; out.k = 'pass'; out.q = q; } }
   return out;
 }
 // 沒在跑戰術時也用同一套算法：每個選擇值幾分，跟「再等一下」比。時間越少，標準越低

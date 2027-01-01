@@ -49997,6 +49997,18 @@ void main() {
     }
   };
 
+  // src/kit.js
+  var rgb = (c) => [1, 3, 5].map((i2) => parseInt(c.slice(i2, i2 + 2), 16));
+  function kitGap2(a, b) {
+    const [r, g, u] = rgb(PALETTE[a].color), [R, G3, U2] = rgb(PALETTE[b].color), m = (r + R) / 512;
+    return Math.sqrt((2 + m) * (r - R) ** 2 + 4 * (g - G3) ** 2 + (3 - m) * (u - U2) ** 2);
+  }
+  function kitOf(colors, team) {
+    const c = PALETTE[colors[team]];
+    if (team === 0 || kitGap2(colors[0], colors[1]) >= 215) return c;
+    return { ...c, color: "#e6e8ec", num: c.color, trim: c.color, light: true };
+  }
+
   // ../node_modules/fflate/esm/browser.js
   var u8 = Uint8Array;
   var u16 = Uint16Array;
@@ -68243,6 +68255,8 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
     qg.instanceCount = n;
     U2.crowdTint = new Color(1, 0.97, 0.93);
     const cm = new ShaderMaterial({
+      side: DoubleSide,
+      /* 有一半的人左右翻面，只畫正面就會整個不見 */
       uniforms: { map: { value: t9 }, uT: U2.uT, uCheer: U2.uCheer, uResponse: U2.response, uBlur: U2.uBlur, uTint: { value: U2.crowdTint } },
       vertexShader: `
     attribute vec4 aP, aB, aUA, aUB;
@@ -68961,7 +68975,7 @@ float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * c
         const fade = I.crowdFade || 0;
         const low = I.tracking ? 1 - MathUtils.smoothstep(S2.cam.position.y, 3, 6.7) : 0;
         U2.uBlur.value = S2.lineup ? 0.84 : 0.46 * low + (1.12 - 0.46 * low) * fade;
-        const stands = S2.lineup ? 0.58 : 0.74 - 0.1 * low;
+        const stands = S2.lineup ? 0.58 : 0.63 - 0.07 * low;
         U2.crowdTint.setRGB(stands * (1 - 0.32 * fade - 0.045 * low), stands * (1 - 0.27 * fade), stands * (1.025 - 0.21 * fade + 0.032 * low));
         U2.response.step(I.match, I.ball, dt);
         if (!I.match?.paused) {
@@ -73235,7 +73249,7 @@ float dots(vec3 p) {
       this.catchT = this.recvInKey = this.passYaw = this.passSpd = this.passTo = this.passKind = this.wantLob = this.bounceLane = void 0;
       this.pre = void 0;
       this.moveKind = this.combo = this.jabs = this.lastMove = this.lastMoveT = this.lastClip = this.backT = this.backC = void 0;
-      this.triT = void 0;
+      this.triT = this.lookT = void 0;
       this.pumpCD = this.pumpT = this.rimT = this.follow = this.fade = this.reverse = this.floater = void 0;
       this.euro = this.lupick = this.clutched = void 0;
       this.space = this.guard = this.drive = this.plan = this.sprint = this.acc = this.pvx = void 0;
@@ -73373,7 +73387,7 @@ float dots(vec3 p) {
   }
   rebuildLists();
   var jerseyOf = (p2) => {
-    const c = PALETTE[S.colors[p2.team]];
+    const c = kitOf(S.colors, p2.team);
     return { pri: new Color(c.color), trim: new Color(c.trim), num: c.num, edge: c.trim === c.num ? c.dark : c.trim };
   };
   function attach(p2) {
@@ -76097,7 +76111,7 @@ float dots(vec3 p) {
     p2.backT = 0;
     p2.holdT = 0;
     p2.pickAt = -9;
-    p2.decT = rand(0.15, 0.35);
+    p2.decT = how === "pass" ? rand(0.1, 0.22) : rand(0.15, 0.35);
     p2.drib = false;
     p2.usedDrib = false;
     p2.catchT = S.gameT;
@@ -78609,6 +78623,10 @@ float dots(vec3 p) {
     else {
       const w = kind === "behind" ? 0.35 : kind === "hesi" || kind === "dbl" ? 0.45 : kind === "cross" ? 0.45 : 0.72;
       Dv = ahead.clone().addScaledVector(lf, toSide * w).normalize();
+    }
+    if (!isUser(p2) && v > 1.2) for (const [k, L] of [["x", HX], ["z", HZ]]) {
+      const sg = Math.sign(p2.pos[k]) || 1;
+      if (Dv[k] * sg > 0 && Math.abs(p2.pos[k]) + Dv[k] * sg * (1.6 + v * 0.45) > L - 0.7) Dv[k] = -sg * 0.3;
     }
     {
       const t9 = p2.pos.clone().addScaledVector(Dv, 2.4);
@@ -83241,6 +83259,21 @@ float dots(vec3 p) {
     const dist = hyp2(x2 - at, z - p2.pos.z);
     return { x: x2 * s, z, spd: 1, sprint: dist > 2.4, run: true, face: h || man };
   }
+  function lineGap(x2, z, t9) {
+    const s = S.attack[t9], c = BASKET_X - Math.sqrt(THREE_R ** 2 - THREE_SIDE ** 2);
+    return x2 * s > c ? Math.abs(z) - THREE_SIDE : hyp2(x2 - basketX(t9), z) - THREE_R;
+  }
+  function behindLine(p2, t9) {
+    if (globalThis.NOBL || !t9 || S.phase !== "live" || S.poss !== p2.team || !S.fc || ball2.holder === p2 || p2.cutting > 0 || p2.screening || p2.action || p2.three < 0.8 || S.screen[p2.team]?.screener === p2 || ball2.state === "shot" || ball2.state === "loose") return t9;
+    const g = lineGap(t9.x, t9.z, p2.team), rec = ball2.state === "pass" && ball2.pass && ball2.pass.to === p2;
+    if (g >= 0.42 || g <= (p2.three >= 0.92 && p2.role < 4 && !rec && !t9.curl ? -1.35 : -0.5)) return t9;
+    if (rec && (ball2.pass.lob || lineGap(p2.pos.x, p2.pos.z, p2.team) < -0.1)) return t9;
+    const k = 0.45 - g, s = S.attack[p2.team], bx = basketX(p2.team), c = BASKET_X - Math.sqrt(THREE_R ** 2 - THREE_SIDE ** 2);
+    if (rec && k > 0.5) return t9;
+    if (t9.x * s > c) return { ...t9, z: clamp6(t9.z + Math.sign(t9.z) * k, 0.42 - HZ, HZ - 0.42) };
+    const dx = t9.x - bx, dz = t9.z, L = hyp2(dx, dz) || 1;
+    return { ...t9, x: t9.x + dx / L * k, z: clamp6(t9.z + dz / L * k, 0.42 - HZ, HZ - 0.42) };
+  }
   function aiTarget(p2, ch) {
     const reset = recoverLane(p2);
     if (reset) return reset;
@@ -83272,7 +83305,7 @@ float dots(vec3 p) {
         return dz < dx ? { x: p2.pos.x, z: outZ, spd: 1, sprint: (p2.keyT || 0) > 1.6 } : { x: outX, z: p2.pos.z, spd: 1, sprint: (p2.keyT || 0) > 1.6 };
       }
     }
-    return t9;
+    return behindLine(p2, t9);
   }
   function breakOpen(p2) {
     const d = distB(p2);
@@ -83496,7 +83529,7 @@ float dots(vec3 p) {
   }
   function catchRead(p2, d, cd, nd, three, back) {
     if (globalThis.NCR2 === p2.team || globalThis.NCR2 === 2 || back || p2.drib || p2.post || !nd || p2.A.bl.fly || p2.holdT < 0.1 || p2.holdT > 0.55 || p2.gotFrom == null || S.shotClock < 2.2) return null;
-    const s = S.attack[p2.team], bx = basketX(p2.team), x2 = (bx - p2.pos.x) / (d || 1), z = -p2.pos.z / (d || 1), room = roomAtRelease(p2, 0.4), v = d < 8.7 ? shotProb(p2, d, room, three, "jump") * (three ? 3 : 2) : 0;
+    const s = S.attack[p2.team], bx = basketX(p2.team), x2 = (bx - p2.pos.x) / (d || 1), z = -p2.pos.z / (d || 1), room = roomAtRelease(p2, 0.4), v = d < 8.7 ? shotProb(p2, d, room, three, "jump") * (three ? 3 : 2) + lookTaste(p2, d, three) : 0;
     const vx = nd.vel.x, vz = nd.vel.z, ex = p2.pos.x - nd.pos.x, ez = p2.pos.z - nd.pos.z, close = (vx * ex + vz * ez) / (cd || 1);
     if (cd > 1.7) p2.triT = 0;
     if (d < 5 && p2.role >= 2 && cd > 1.5 && laneCrowd(p2) < 2 && d > 1.9) {
@@ -83521,6 +83554,10 @@ float dots(vec3 p) {
     }
     return null;
   }
+  function firstLook(p2) {
+    if (!globalThis.NOFL && p2.holdT < 0.9 && (HX - Math.abs(p2.pos.x) < 0.75 || HZ - Math.abs(p2.pos.z) < 0.6) && !isUser(p2)) return false;
+    return globalThis.NOFL || p2.lookT === p2.catchT || p2.holdT > 0.45 || speedOf(p2) > 2.8 || p2.pos.x * S.attack[p2.team] < 0.5;
+  }
   function aiHandler(p2, dt) {
     p2.decT -= dt;
     const bx = basketX(p2.team), s = S.attack[p2.team];
@@ -83539,6 +83576,7 @@ float dots(vec3 p) {
     }
     if (p2.decT > 0) return p2.drive;
     p2.decT = rand(0.18, 0.32);
+    p2.lookT = p2.catchT;
     const d = distB(p2);
     const [nd, cd] = nearestOpp(p2);
     const three = isThreeSpot(p2.pos.x, p2.pos.z, p2.team);
@@ -83564,7 +83602,7 @@ float dots(vec3 p) {
       const r = catchRead(p2, d, cd, nd, three, back);
       if (r) return r;
     }
-    if (p2.setCatch != null && p2.setCatch === p2.catchT && p2.holdT < 0.46 && !p2.drib && !p2.post && !back && cd > 2 && d < 8.6 && shotProb(p2, d, cd, three, "jump") * (three ? 3 : 2) >= 1.05) {
+    if (p2.setCatch != null && p2.setCatch === p2.catchT && p2.holdT < 0.46 && !p2.drib && !p2.post && !back && cd > 2 && d < 8.6 && shotProb(p2, d, cd, three, "jump") * (three ? 3 : 2) + lookTaste(p2, d, three) >= 1.05) {
       startShot(p2);
       return p2.drive;
     }
@@ -83753,7 +83791,7 @@ float dots(vec3 p) {
         }
       }
     }
-    const cdR = smart(p2) ? Math.min(cd + 0.4, roomAtRelease(p2)) : cd, q4 = shotProb(p2, d, cdR, three, "jump"), ev = q4 * (three ? 3 : 2), setT = 24 - S.shotClock, late = S.shotClock < 8, run2 = S.screen[p2.team] || S.off && S.off[p2.team], brk = S.trans && S.trans.team === p2.team, thr = (late ? 0.66 : brk ? 1.1 : setT < 5 ? 1.36 : setT < 9 ? 1.2 : setT < 13 ? 1.08 : 0.97) - (three ? 0.09 : 0) + (run2 && !late ? 0.06 : 0);
+    const cdR = smart(p2) ? Math.min(cd + 0.4, roomAtRelease(p2)) : cd, q4 = shotProb(p2, d, cdR, three, "jump"), ev = q4 * (three ? 3 : 2) + lookTaste(p2, d, three), setT = 24 - S.shotClock, late = S.shotClock < 8, run2 = S.screen[p2.team] || S.off && S.off[p2.team], brk = S.trans && S.trans.team === p2.team, thr = (late ? 0.66 : brk ? 1.1 : setT < 5 ? 1.36 : setT < 9 ? 1.2 : setT < 13 ? 1.08 : 0.97) - (three ? 0.09 : 0) + (run2 && !late ? 0.06 : 0);
     const read2 = midrangeRead(p2, nd, cd, d, bx);
     const fade = read2 === "fade", value = fade ? (q4 + (cdR < 1.4 ? 0.06 : -0.04)) * (three ? 3 : 2) : ev;
     if (!useBook(p2.team) && d < 8.9 && p2.holdT > 0.18 && (fade || cd > (three ? 1.15 : 1)) && value > thr - (p2.openT > 0 ? 0.15 : 0) && Math.random() < (!p2.drib && p2.holdT < 1 && cd > 2 ? 0.92 : (cd > 1.8 ? 0.62 : 0.4) * (three ? 1.3 : 0.9) * (setT < 9 && !brk ? 0.6 : 1))) {
@@ -85909,10 +85947,16 @@ float dots(vec3 p) {
       S.calP = null;
     } else if (M2 && M2.to === p2) globalThis.CAL.push({ k: "o", risk: M2.risk });
   }
+  function lookTaste(p2, d, three) {
+    if (globalThis.NOL2 || d < 4.5 || p2.post) return 0;
+    const c = lateGame(p2.team).eff;
+    if (three) return p2.three > 0.85 && !p2.drib && S.gameT - (p2.pickAt ?? -9) > 1.1 ? 0.08 * smooth(0.85, 1.1, p2.three) + 0.02 : p2.three > 1.02 ? 0.03 : 0;
+    return -0.2 * smooth(4.5, 5.6, d) * (1 - 0.65 * clamp6(Math.max(p2.bag.pull, p2.bag.fade) - 1.45, 0, 1)) * smooth(4, 9, c);
+  }
   function bestChoice(p2, d, cd, three, who) {
     const G_ = lateGame(p2.team), pt = three ? 3 * G_.w3 : 2 * G_.w2, out = { k: null, v: 0, q: null }, star = starOf(p2.team), big = goInside(p2.team), share = clubAI(p2.team).pass || 0;
     if (d < 8.8 && p2.holdT > 0.16) {
-      const near = d < 2.3, rd = near ? null : midrangeRead(p2, ...nearestOpp(p2), d, basketX(p2.team)), v = shotProb(p2, d, near ? contest(p2)[1] : roomAtRelease(p2), three, near ? "layup" : "jump") * (near ? 2 * G_.w2 : pt) + (rd === "fade" ? (cd < 1.4 ? 0.12 : -0.06) + (p2.bag.fade - 1) * 0.07 : rd === "pull" ? (p2.bag.pull - 1) * 0.07 : 0) + (p2 === star ? 0.24 : 0);
+      const near = d < 2.3, rd = near ? null : midrangeRead(p2, ...nearestOpp(p2), d, basketX(p2.team)), v = shotProb(p2, d, near ? contest(p2)[1] : roomAtRelease(p2), three, near ? "layup" : "jump") * (near ? 2 * G_.w2 : pt) + (rd === "fade" ? (cd < 1.4 ? 0.12 : -0.06) + (p2.bag.fade - 1) * 0.07 : rd === "pull" ? (p2.bag.pull - 1) * 0.07 : 0) + (p2 === star ? 0.24 : 0) + (rd ? 0.35 : 1) * lookTaste(p2, d, three);
       if (v > out.v) {
         out.v = v;
         out.k = "shoot";
@@ -85922,7 +85966,7 @@ float dots(vec3 p) {
       if (!q4 || q4 === p2 || airborne(q4) || q4.action || (q4.pos.x + q4.vel.x * 0.45) * S.attack[q4.team] < 0.5) continue;
       const direct = laneClear(p2, q4);
       if (!direct && !canFeed(p2, q4)) continue;
-      const v = (direct ? passWorth(p2, q4) + share : mateChance(p2, q4) - 0.16) * (isThreeSpot(q4.pos.x, q4.pos.z, q4.team) ? G_.w3 : G_.w2) + (q4 === star ? 0.17 : 0) + (big && q4.role >= 3 && distB(q4) < 4.6 ? 0.12 : 0);
+      const v = (direct ? passWorth(p2, q4) + share : mateChance(p2, q4) - 0.16) * (isThreeSpot(q4.pos.x, q4.pos.z, q4.team) ? G_.w3 : G_.w2) + (q4 === star ? 0.17 : 0) + (big && q4.role >= 3 && distB(q4) < 4.6 ? 0.12 : 0) + 0.5 * lookTaste(q4, distB(q4), isThreeSpot(q4.pos.x, q4.pos.z, q4.team));
       if (v > out.v + 0.02) {
         out.v = v;
         out.k = "pass";
@@ -87040,7 +87084,7 @@ float dots(vec3 p) {
   }
   function lineBrake(p2, g) {
     if (S.phase !== "live" || isUser(p2) || airborne(p2) || p2.action === "dive" || p2.savT > S.gameT) return;
-    const h = p2 === ball2.holder, k = h ? 0.62 : 0.4, lag = h ? 0.3 : 0.2;
+    const h = p2 === ball2.holder, k = h ? 0.62 : 0.4, lag = h ? 0.42 : 0.2;
     for (const [a, v, L] of [["x", "vx", HX], ["z", "vz", HZ]]) {
       const s = Math.sign(p2.pos[a]) || 1, o = p2.vel[a] * s, d = L - k - Math.abs(p2.pos[a]) - Math.max(0, o) * lag, m = d > 0 ? Math.sqrt((h ? 6.4 : 9) * d) : -1.6;
       if (g[v] * s > m) g[v] = m * s;
@@ -87050,6 +87094,14 @@ float dots(vec3 p) {
           g[v] = b * s;
           g.tx = g.tz = null;
           g.hl = Math.min(g.hl, 0.1);
+        }
+      }
+      if (h && !globalThis.NOEG) {
+        const room = L - 0.5 * p2.scale - Math.abs(p2.pos[a]);
+        if (room < 1.3 && o > 0) {
+          const q4 = Math.max(0, room + 0.09), c = s * Math.max(0.01, Math.min(Math.sqrt(15 * q4), 4.8 * q4));
+          if (a === "x") g.edgeX = c;
+          else g.edgeZ = c;
         }
       }
     }
@@ -88775,7 +88827,7 @@ float dots(vec3 p) {
           keep = true;
         }
       }
-      if (mine && live2 && !p2.drib && !p2.usedDrib && !p2.action && d > 0.5 && p2.holdT > 0.12 && !(p2.pumpT > 0) && !(p2.triT > 0)) startDribble(p2);
+      if (mine && live2 && !p2.drib && !p2.usedDrib && !p2.action && d > 0.5 && p2.holdT > 0.12 && !(p2.pumpT > 0) && !(p2.triT > 0) && firstLook(p2)) startDribble(p2);
       if (mine && live2 && !p2.drib && !p2.action && (p2.usedDrib || p2.holdT > 0.12)) v = 0;
       const lineup = S.phase === "ft" && p2.ftSpot && S.ft?.shooter !== p2 && !p2.action;
       if (lineup) {
@@ -88803,6 +88855,10 @@ float dots(vec3 p) {
         keep = false;
         p2.guard = false;
         p2.sprint = true;
+      }
+      if (mine && live2 && p2.drib && !user && speedOf(p2) > 1.5) {
+        const x2 = clamp6(tgt.x, 1 - HX, HX - 1), z = clamp6(tgt.z, 1.15 - HZ, HZ - 1.15);
+        if (x2 !== tgt.x || z !== tgt.z) tgt = { ...tgt, x: x2, z };
       }
       walkTo(p2, tgt.x, tgt.z, v, face, tight || onbT || !!(p2.space?.snug && live2 && h && S.poss === p2.team), keep);
       an.goal.sharp = live2 && S.poss === 1 - p2.team && !p2.action && !p2.boxing && !globalThis.NOSH && (onBall || tgt.run || tgt.sprint || p2.closeT > 0) ? 1 : 0;

@@ -19,10 +19,11 @@ function flownBy(ps) {
 // 往線外跑的速度上限：照人煞得住的距離算（玩家自己操作的人不管，要踩出去是他的選擇）
 // 平常跑動提早收；自己隊的球要出去了就用衝的，衝到線邊才收，不然還沒到就先慢下來，眼睜睜看球出去
 function lineBrake(p, g) {
-  if (S.phase !== 'live' || isUser(p) || airborne(p) || p.action === 'dive' || p.savT > S.gameT) return; const h = p === ball.holder, k = h ? 0.62 : 0.4, lag = h ? 0.3 : 0.2;   // 運球的人煞得比較慢，早一點收
+  if (S.phase !== 'live' || isUser(p) || airborne(p) || p.action === 'dive' || p.savT > S.gameT) return; const h = p === ball.holder, k = h ? 0.62 : 0.4, lag = h ? 0.42 : 0.2;   // 運球的人煞得比較慢，早一點收
   for (const [a, v, L] of [['x', 'vx', HX], ['z', 'vz', HZ]]) {
     const s = Math.sign(p.pos[a]) || 1, o = p.vel[a] * s, d = L - k - Math.abs(p.pos[a]) - Math.max(0, o) * lag, m = d > 0 ? Math.sqrt((h ? 6.4 : 9) * d) : -1.6; if (g[v] * s > m) g[v] = m * s;
     if (h && o > m + 0.6 && o > 1) { const b = -clamp((o - m) * 1.5, 0.8, 3.4); if (g[v] * s > b) { g[v] = b * s; g.tx = g.tz = null; g.hl = Math.min(g.hl, 0.1); } }   // 動作還在往外衝：往回用力才停得住
+    if (h && !globalThis.NOEG) { const room = L - 0.5 * p.scale - Math.abs(p.pos[a]); if (room < 1.3 && o > 0) { const q = Math.max(0, room + 0.09), c = s * Math.max(0.01, Math.min(Math.sqrt(15 * q), 4.8 * q)); if (a === 'x') g.edgeX = c; else g.edgeZ = c; } }   // 最後一步也不准跨出去：沿著線的速度留著，只收住往外的那一份
   }
 }
 // 追沒人的球：來不及走過去就一路用衝的，不要快到了先放慢（以前離球兩公尺半以內會變成防守小碎步，看起來就是擋在那裡不去拿）

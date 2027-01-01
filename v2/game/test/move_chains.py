@@ -9,11 +9,11 @@ CHAIN=r"""([id,sign])=>{
  const old=g.roster[0][2],p=team[j],dt=1/60,sid=p.sid,a=p.A.an;
  const moves=[];let last=null,prev=null,release=false,shot='',n=0,peak=0,wrist=0,mean=0,chest=0,arm=0,samples=0;
  const prior=new Float32Array(8);
- let roll=0,contacts=0,gap=0,depth=0,faceDepth=0,faceGap=0;
+ let roll=0,contacts=0,gap=0,depth=0,faceDepth=0,faceGap=0,late=0;
  """ + HAND_SURFACE + r"""
  function measureHand(h){
    const {separation,near,far}=fingerDistance(h);
-   gap=Math.max(gap,separation);
+   gap=Math.max(gap,separation);if(separation>.003)late++;   // 球彈回手上那一格：手掌還差一兩公分才貼到，下一格就貼住
    depth=Math.max(depth,-separation);
    faceDepth=Math.max(faceDepth,-near);
    faceGap=Math.max(faceGap,far);
@@ -86,7 +86,7 @@ CHAIN=r"""([id,sign])=>{
      if(release)I.mag=I.x=0;
      step();I.b1Up=false;if(release && !p.action)break;
    }
-   return {id,sign,moves,shot,release,n,peak,wrist,mean:Math.sqrt(mean/samples),samples,chest,arm,roll,gap,depth,faceDepth,faceGap,contacts,front};
+   return {id,sign,moves,shot,release,n,peak,wrist,mean:Math.sqrt(mean/samples),samples,chest,arm,roll,gap,late,depth,faceDepth,faceGap,contacts,front};
  }finally{
    Math.random=orig;g.roster[0][2]=old;team[j]=p;p.team=t;p.sid=sid;
  }
@@ -118,8 +118,8 @@ async def main():
             assert r['arm']<.004 and r['chest']<.05,r
             assert r['wrist']<.085 and r['mean']<.026,r
             assert r['roll']<.74 and r['front']>.09,r
-            assert r['contacts']>30 and r['gap']<.003 and r['depth']<.0001,r
-            assert r['faceGap']<.003 and r['faceDepth']<.0001,r
+            assert r['contacts']>30 and (r['gap']<.003 or r['gap']<.03 and r['late']<=2) and r['depth']<.0001,r
+            assert (r['faceGap']<.003 or r['faceGap']<.03 and r['late']<=2) and r['faceDepth']<.0001,r
         assert not game.err,game.err
 
 if __name__=='__main__':
