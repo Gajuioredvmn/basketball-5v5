@@ -75943,6 +75943,7 @@ float dots(vec3 p) {
     if (sh && sh !== PB.shot && ball2.state === "shot" && !ball2.missed && sh.kind !== "dunk" && !sh.said) {
       PB.shot = sh;
       if (sh.shooter) sh.cdR = nearestOpp(sh.shooter)[1];
+      if (LV.sf && LV.sf.p === sh.shooter && sh.cdR > 1.5) LV.sf.delete("tight");
       const F2 = LV.sf;
       if (F2 && F2.p === sh.shooter && F2.cdR == null) {
         const c = F2.cdR = nearestOpp(sh.shooter)[1];
