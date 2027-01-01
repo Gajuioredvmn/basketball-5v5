@@ -42,6 +42,14 @@ function avoid(p, g) {
   if (!side && brake === 1) return; side = clamp(side, -1.1, 1.1); const f = Math.max(0.15, 1 - Math.abs(side) * 0.55) * brake; g.vx = g.vx * f + nx * side * sp * 0.85; g.vz = g.vz * f + nz * side * sp * 0.85; const l = hyp(g.vx, g.vz); if (l > sp) { g.vx *= sp / l; g.vz *= sp / l; } g.tx = g.tz = null;
 }
 // 被衝過來的人頂到：自己往後退一兩步
+// 搶籃板卡位的角力：隔半秒左右頂一下。壯的、會搶籃板的那一邊把對方頂開半步，另一邊被頂得晃一下再頂回來
+function boxShove(p, o, nx, nz) {   // p 在裡面卡位、o 在外面想鑽進來；nx,nz 從 p 指向 o
+  if (globalThis.NOFT || S.phase !== 'live' || (p.boxAt ?? -9) > S.gameT || p.action || o.action) return; p.boxAt = S.gameT + rand(0.38, 0.66);
+  const a = heft(p) * p.reb * 1.35, b = heft(o) * o.reb * (1 + 0.5 * (clubAI(o.team).glass || 0)), win = Math.random() < a / (a + b), v = 0.75 + 0.5 * Math.random();
+  if (win) { shoved(o, nx, nz, v); absorbContact(o.A.an, p.A.an, nx, nz, 2.5, 0.7); absorbContact(p.A.an, o.A.an, -nx, -nz, 1.7, 0.4); }
+  else { shoved(p, -nx, -nz, v * 0.8); absorbContact(p.A.an, o.A.an, -nx, -nz, 2.3, 0.7); absorbContact(o.A.an, p.A.an, nx, nz, 1.6, 0.4); }
+  sfx.bump && sfx.bump(0.2);
+}
 // 運球切進去、肩膀頂到人：兩個人照體重、力量和速度交換一次速度。防守的人被頂退一兩步、中間空出一小塊，進攻的人自己也慢下來，再決定要停、要繼續往裡面壓還是換方向。
 // 原本只是把重疊的兩個人慢慢推開：人黏在一起走，看不出誰撞了誰。照比賽影片看，頂到之後 0.4 秒兩人大約離一公尺，防守者被頂退半公尺到一公尺
 const heft = p => p.scale ** 3 * (1 + 0.5 * ((p.postA || 1) - 1) + 0.25 * (p.slash || 0) + (p.role >= 3 ? 0.12 : 0));

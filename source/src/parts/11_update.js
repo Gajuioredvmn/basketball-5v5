@@ -253,10 +253,15 @@ function airSave(p) {
 }
 function startPickup(p, still) { if (!canAct(p)) return false; const P = planGrab(p, PK, 0.62, still ? 2.2 : 1.5); if (P) { startGrab(p, P, 'pickup'); return true; } return false; }
 // 籃下封阻：算好出手的地方和還剩多少時間。跳了碰得到球才跳；還差一兩步就繼續跑過去；來不及就只把手舉高，不在遠處亂跳
+// 跳的時機不是每次都準：晚跳一拍，手到的時候球已經過去了，只剩下干擾（也比較容易打到手）。
+// 原本一跳幾乎都算得剛剛好，火鍋多到是真實比賽的快兩倍。會蓋火鍋的人比較少跳晚
+function lateJump(p, A) {
+  if (globalThis.NOLJ || isUser(p)) return 0; if (p.lateA !== A) { p.lateA = A; p.lateJ = Math.random() < clamp(0.62 - 0.34 * (p.blk - 0.8), 0.18, 0.66) ? rand(0.055, 0.115) : 0; } return p.lateJ;
+}
 function rimJump(p, sh) {
   const A = sh.act, e = A && A.ev; if (!e || e.rel == null || ball.holder !== sh || !sh.A.an) return false;
   const dunk = sh.action === 'dunk', bx = basketX(sh.team), T = A.tgt || sh.pos, x = dunk ? bx : lerp(T.x ?? sh.pos.x, bx, 0.35), z = dunk ? 0 : (T.z ?? sh.pos.z) * 0.65;
-  const left = relLeft(A, sh.A.an.f), lead = blockLead(p) + (dunk ? -0.05 : 0.02), d = hyp(x - p.pos.x, z - p.pos.z);
+  const left = relLeft(A, sh.A.an.f), lead = blockLead(p) + (dunk ? -0.05 : 0.02) - lateJump(p, A), d = hyp(x - p.pos.x, z - p.pos.z);
   if (left > lead + 0.03) { p.contestT = Math.min(0.05, left - lead); return true; }
   if (d < (speedOf(p) > 2.2 ? 1.35 : 1.05) && left > lead * 0.5 && canAct(p)) {
     if (p.rimAct !== A) { p.rimAct = A; p.rimGo = Math.random() - 0.24 * paintD(p.team) < (p === nearestOpp(sh)[0] || p.rimT > 0 ? 0.42 + 0.26 * p.blk : 0.10 + 0.14 * p.blk) + (globalThis.RJ ?? (p.team === 1 ? [0.06, 0.22, 0.34][S.diff] ?? 0.22 : 0.22)); }   /* 對手一路切到籃下，守籃下的人多半要真的跳起來擋，不能只舉手看他放進去。實測一直往籃下切的人每回合得分 1.6 → 1.4，火鍋 2% → 12% */
@@ -949,6 +954,7 @@ function move(p, dt, tgt, ch, user) {
     let face = null, keep = false;
     if (S.phase === 'ft' && S.ft) face = dirTo(p, basketX(S.ft.team), 0);
     else if (p.boxing) { face = dirTo(p, basketX(p.boxing.team), 0); const far = !globalThis.OLDBOX && d > 0.95; keep = d < (far ? 0.95 : 1.6); p.guard = !far; if (!far) v = Math.min(v, 3.4); }   /* 還沒到位先用跑的搶到他前面，到了才轉身用屁股頂住 */
+    else if (p.boxedT > 0 && live && !globalThis.NOFT && (ball.state === 'shot' || ball.state === 'loose') && !p.action) { face = dirTo(p, basketX(p.team), 0); keep = true; p.guard = true; v = Math.max(v, 1.6); }   /* 被人用背卡住：蹲低頂回去、找縫鑽，不是站在後面看 */
     else if (p.post && mine) { face = dirTo(p, basketX(p.team), 0) + Math.PI; keep = true; v = Math.min(v, 1.35); }
     else if (mine && S.phase==='inbound' && S.ib) {
       // Back into the spot facing the cutters, leaving the last step for balance.
@@ -1238,7 +1244,7 @@ function updatePlayers(dt) {
   }
   if(!S.paused && !S.replay)sfx.courtFeet(players,dt,S.phase,camera,ball.pos,ctrl);
   // 卡位接觸
-  for (const p of players) { const o = p.boxing; if (!o || airborne(p)) continue; const bx = basketX(o.team), dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, d = hyp(dx, dz), behind = (o.pos.x - bx) ** 2 + o.pos.z ** 2 > (p.pos.x - bx) ** 2 + p.pos.z ** 2; if (d < 0.85 && behind && o.beatBoxT <= 0 && !airborne(o)) { o.boxedT = 0.25; o.slowT = Math.max(o.slowT, 0.12); if (d > 0.01) separateBody(o, dx / d * 0.4 * dt, dz / d * 0.4 * dt); if (Math.random() < dt * 0.9 * o.reb / Math.max(0.5, p.reb) * (o.role >= 3 ? 1.2 : 0.8) * (1 + (clubAI(o.team).glass || 0))) o.beatBoxT = 0.7; } }
+  for (const p of players) { const o = p.boxing; if (!o || airborne(p)) continue; const bx = basketX(o.team), dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, d = hyp(dx, dz), behind = (o.pos.x - bx) ** 2 + o.pos.z ** 2 > (p.pos.x - bx) ** 2 + p.pos.z ** 2; if (d < 0.85 && behind && o.beatBoxT <= 0 && !airborne(o)) { o.boxedT = 0.25; o.slowT = Math.max(o.slowT, 0.12); if (d > 0.01) separateBody(o, dx / d * 0.4 * dt, dz / d * 0.4 * dt); boxShove(p, o, dx / (d || 1), dz / (d || 1)); if (Math.random() < dt * 0.9 * o.reb / Math.max(0.5, p.reb) * (o.role >= 3 ? 1.2 : 0.8) * (1 + (clubAI(o.team).glass || 0))) o.beatBoxT = 0.7; } }
   bodies(dt); // 身體碰撞、帶球撞人
   // A bump can still translate the passer and the held ball together.
   // Start flight at that final grip, before any of the free-ball steps.

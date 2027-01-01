@@ -262,7 +262,7 @@ function releaseShot(p,stop=null) {
   } else if (p.team === 1) prob += (D().ai - 1) * 0.4 * (kind==='layup' && !p.floater ? w : 1 - openness(cd));
   const fadeK = kind === 'jump' && p.fade ? cd < 1.4 ? 0.06 : -0.04 : 0; prob += fadeK;
   let fouled = false; const inside = kind === 'layup' || kind === 'dunk';   // 籃下衝撞、打手的機會比外線大得多
-  if (!stop && nd && !p.fade && cd < (inside ? 1.1 : 0.85) && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (inside ? 0.33 : 0.2) * (cd < 0.6 ? 1.3 : 1); if (Math.random() < fc && shootingContact(p,nd)) { fouled = true; prob -= 0.12; } }
+  if (!stop && nd && !p.fade && cd < (inside ? 1.1 : 0.85) && (airborne(nd) || nd.action === 'contest' || nd.action === 'steal' || nd.action === 'block')) { const fc = (inside ? 0.33 + (globalThis.NOLJ ? 0 : (nd.lateA === p.act && nd.lateJ ? 0.07 : 0) + (p.act?.bumped ? 0.05 : 0)) : 0.2) * (cd < 0.6 ? 1.3 : 1);   /* 晚跳、在空中撞到人：打手犯規多一點 */ if (Math.random() < fc && shootingContact(p,nd)) { fouled = true; prob -= 0.12; } }
   if(mark?.grade==='perfect')prob=gradedProb(kind,base,mark,q,d,w);
   const fixed = p.forceMake != null, top = kind === 'layup' ? 0.99 : 0.96, u = Math.random(), rnd = [Math.random(), Math.random(), Math.random(), Math.random()];
   prob = clamp(prob, 0.02, p.shotGrade === 'perfect' ? 1 : top);
