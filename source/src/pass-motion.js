@@ -56,11 +56,14 @@ export function catchPoint(out,p,to,kind,from){
   // turning. Present it to the near hip, not the far side of the kit.
   const near=kind==='outlet'?.41:kind==='shovel'?.32:0;
   const back=near ? near/(Math.hypot(x-from.x,z-from.z)||1) : 0;
-  out.x=clamp(x+(back?(from.x-x)*back:Math.sin(to.facing)*.3),-HX+.6,HX-.6);
-  out.z=clamp(z+(back?(from.z-z)*back:Math.cos(to.facing)*.3),-HZ+.6,HZ-.6);
+  // A receiver sprinting at the line needs the last two steps to stop.
+  // Put a long lead short of it: catching on the line gives the ball away.
+  const roomX=.6+(globalThis.NOLR?0:Math.min(1.9,.3*Math.max(0,to.vel.x*Math.sign(x)-1.5))),roomZ=.6+(globalThis.NOLR?0:Math.min(1.5,.3*Math.max(0,to.vel.z*Math.sign(z)-1.5)));
+  out.x=clamp(x+(back?(from.x-x)*back:Math.sin(to.facing)*.3),-HX+roomX,HX-roomX);
+  out.z=clamp(z+(back?(from.z-z)*back:Math.cos(to.facing)*.3),-HZ+roomZ,HZ-roomZ);
   if(kind!=='outlet' && !high && !((kind==='passO' || kind==='passC') && postTarget(to,from,kind==='passC')) && !globalThis.NORP && runPocket(pocketAt,to,x,z,from)){
-    out.x=clamp(lerp(out.x,pocketAt.x,pocketAt.w),-HX+.6,HX-.6);
-    out.z=clamp(lerp(out.z,pocketAt.z,pocketAt.w),-HZ+.6,HZ-.6);
+    out.x=clamp(lerp(out.x,pocketAt.x,pocketAt.w),-HX+roomX,HX-roomX);
+    out.z=clamp(lerp(out.z,pocketAt.z,pocketAt.w),-HZ+roomZ,HZ-roomZ);
   }
   if(kind==='passB' && p.bounceLane){
     // A high hand leaves the low lane open, but a defender stepping
