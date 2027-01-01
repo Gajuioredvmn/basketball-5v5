@@ -174,6 +174,8 @@ export class Hair {
     }
     for (const [i, j] of this.tfill) out[i].copy(out[j]);
   }
+  // 重播：身體用錄下來的骨頭擺，頭髮沒有錄。讓整條髮鏈跟著頭走，不然髮尾會留在原地，拖出一條橫跨球場的細線
+  rigid() { const M = this.body.sk.data, s = B.Head * 16; for (let i = 0; i < 8; i++) M.copyWithin((HB0 + i) * 16, s, s + 16); }
   // 髮鏈骨頭的矩陣寫進骨頭貼圖（56 起）
   write() {
     const M = this.body.sk.data; for (let i = 0; i < 8; i++) { const o = (HB0 + i) * 16, s = B.Head * 16; for (let q = 0; q < 16; q++) M[o + q] = M[s + q]; }   // 沒用到的先跟頭一樣
