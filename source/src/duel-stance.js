@@ -61,7 +61,7 @@ export function duelBase(an,dt){
     const a=reelBack(d.t),c=reelCatch(d.t),g=d.k;
     const p=(a*.52-c*.11)*g,ro=(a*.40-c*.12)*g;
     // f<0 是往背後倒：上身後仰，骨盆被推著先走
-    tilt(an,w,p*.34*f,0,-ro*.3*l,-(.03*a+.055*c)*g,-.07*a*g*f,.06*a*g*l,p*.5*f,p*.62*f,p*.5*f,(a*.42-c*.2)*g*(l||.4)*1.1,-ro*l*1.5);
+    tilt(an,w,p*.34*f,0,-ro*.3*l,Math.max(-(.03*a+.055*c)*g,Math.min(.06,.80-b.root[1]/k)*Math.max(a,c)),-.07*a*g*f,.06*a*g*l,p*.5*f,p*.62*f,p*.5*f,(a*.42-c*.2)*g*(l||.4)*1.1,-ro*l*1.5);
   }else if(d.kind==='post'){
     // 先沉肩往前收，再整個背往後撞
     const load=d.lift,hit=d.slam;
