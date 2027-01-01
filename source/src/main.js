@@ -1,7 +1,7 @@
 import {fmtClock, possessionClock, periodHorn, arenaPlay, possessionCue} from './arena-clock.js';
 import {timing,meterRange,planShot,curveScoop,hoopImpact,through,newFlight,SHOT_STEP,shotFinish,protectedAttempt,perchedBall} from './shot-flight.js';
 import { followBinding } from './court-fit.js';
-import {kitGap,uniformStep,withdrawArm,spaceRebounds} from './court-contact.js';
+import {trunkDepth,kitGap,uniformStep,withdrawArm,spaceRebounds} from './court-contact.js';
 import {courtRatio,nextScale,nextLevel,skipRefresh} from './display.js';
 import {absorbContact,braceLeg,settleCuffs,separateSteps} from './body-motion.js';
 import {celebration, nextCelebration, trademark, signAt, POSE_COUNT} from './expression-motion.js';
@@ -5593,8 +5593,8 @@ function boxOut(p, offT, bx, lp) {
   const dx = gx - m.pos.x, dz = gz - m.pos.z, d = hyp(dx, dz) || 1, ahead = ((p.pos.x - m.pos.x) * dx + (p.pos.z - m.pos.z) * dz) / d;
   if (ahead < -0.25 && d > 0.8) { p.boxing = null; const sd = Math.sign((p.pos.x - m.pos.x) * -dz + (p.pos.z - m.pos.z) * dx) || 1; const k = Math.min(1.1, d * 0.7), x = m.pos.x + dx / d * k - dz / d * 0.7 * sd, z = m.pos.z + dz / d * k + dx / d * 0.7 * sd; return { x, z, spd: 1, sprint: true }; }
   // 他還在外面、離我有一段：不用跑出去貼他。站在他進籃下的那條線上、離籃框兩步的地方等，他一衝過來就用身體頂住，球掉下來也搶得到
-  { const R = p.role >= 3 ? 1.75 : p.role === 2 ? 2.2 : 2.7, gap = hyp(p.pos.x - m.pos.x, p.pos.z - m.pos.z); if (!globalThis.NLINE && !ball.missed && d > R + 0.9 && gap > 0.8) { p.boxing = gap < 1.5 ? m : null; const r = Math.max(R, d - 0.7 - clamp(run, 0, 5) * 0.62), tx = gx - dx / d * Math.min(r, R + 0.5), tz = gz - dz / d * Math.min(r, R + 0.5), l = hyp(tx - p.pos.x, tz - p.pos.z); return { x: tx, z: tz, spd: 1, sprint: l > 1.1 }; } }
-  p.boxing = m; const lead = clamp(run, 0, 4) * 0.22, k = Math.min(0.62 + lead, Math.max(0.35, d * 0.75)), tx = m.pos.x + dx / d * k, tz = m.pos.z + dz / d * k;
+  { const R = p.role >= 3 ? 1.75 : p.role === 2 ? 2.2 : 2.7, gap = hyp(p.pos.x - m.pos.x, p.pos.z - m.pos.z); if (!globalThis.NLINE && !ball.missed && d > R + 0.9 && gap > (globalThis.ROUND || d > 5 ? 0.8 : 1.9)) { p.boxing = gap < 1.5 ? m : null; const r = Math.max(R, d - 0.7 - clamp(run, 0, 5) * 0.62), tx = gx - dx / d * Math.min(r, R + 0.5), tz = gz - dz / d * Math.min(r, R + 0.5), l = hyp(tx - p.pos.x, tz - p.pos.z); return { x: tx, z: tz, spd: 1, sprint: l > 1.1 }; } }
+  p.boxing = m; const lead = clamp(run, 0, 4) * 0.22, k = Math.min((globalThis.ROUND ? 0.62 : 0.40) + lead, Math.max(0.35, d * 0.75)), tx = m.pos.x + dx / d * k, tz = m.pos.z + dz / d * k;
   return { x: tx, z: tz, spd: 1, sprint: hyp(tx - p.pos.x, tz - p.pos.z) > 0.9 };
 }
 // Commit once on release. If every big and every cutter aims for the
@@ -5634,7 +5634,7 @@ function crashLanes(p,lp,ch,low){
     x=end-s*(weak?.74:.26);
     z=(ball.missed?lp.z:clamp(lp.z,-.75,.75))+sd*(weak?.96:.32);
     const box=opp(p).find(o=>o.boxing===p && hyp(o.pos.x-p.pos.x,o.pos.z-p.pos.z)<1);
-    if(box && !(p.beatBoxT>0)){z=box.pos.z+sd*.91;x=box.pos.x}
+    if(box && !(p.beatBoxT>0)){const q=globalThis.ROUND?.91:.26;z=box.pos.z+sd*q;x=box.pos.x}   // 被擋住就貼上去頂，找空隙再鑽，不是隔著一步繞
   }
   // Nobody knows it is a miss yet. A shooter's team mate looks up
   // first, then goes; the man guarding him has already turned.
@@ -5675,7 +5675,7 @@ function reboundTarget(p, ch) {
     // 繞過卡位的人往落點擠
     const b = opp(p).find(o => o.boxing === p && hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 1.0);
     let tx = lp.x, tz = lp.z;
-    if (b && (p.beatBoxT || 0) <= 0) { const sd = p.pos.z > b.pos.z ? 1 : -1; tz = b.pos.z + sd * 0.9; tx = b.pos.x; }
+    if (b && (p.beatBoxT || 0) <= 0) { const sd = p.pos.z > b.pos.z ? 1 : -1; tz = b.pos.z + sd * (globalThis.ROUND ? 0.9 : 0.26); tx = b.pos.x; }
     return { x: tx, z: tz, spd: 1, sprint: true };
   }
   return null;
@@ -6190,8 +6190,8 @@ function avoid(p, g) {
 function boxShove(p, o, nx, nz) {   // p 在裡面卡位、o 在外面想鑽進來；nx,nz 從 p 指向 o
   if (globalThis.NOFT || S.phase !== 'live' || (p.boxAt ?? -9) > S.gameT || p.action || o.action) return; p.boxAt = S.gameT + rand(0.38, 0.66);
   const a = heft(p) * p.reb * 1.35, b = heft(o) * o.reb * (1 + 0.5 * (clubAI(o.team).glass || 0)), win = Math.random() < a / (a + b), v = 0.75 + 0.5 * Math.random();
-  if (win) { p.slamAt = S.gameT; if (v > 1.08) startReel(o, nx, nz, 0.3 + 0.9 * (v - 1.08)); shoved(o, nx, nz, v); absorbContact(o.A.an, p.A.an, nx, nz, 2.5, 0.7); absorbContact(p.A.an, o.A.an, -nx, -nz, 1.7, 0.4); }
-  else { o.slamAt = S.gameT; shoved(p, -nx, -nz, v * 0.8); absorbContact(p.A.an, o.A.an, -nx, -nz, 2.3, 0.7); absorbContact(o.A.an, p.A.an, nx, nz, 1.6, 0.4); }
+  if (win) { p.slamAt = S.gameT; if (v > 1.08) startReel(o, nx, nz, 0.3 + 0.9 * (v - 1.08)); shoved(o, nx, nz, v * 0.5); absorbContact(o.A.an, p.A.an, nx, nz, 2.5, 0.7); absorbContact(p.A.an, o.A.an, -nx, -nz, 1.7, 0.4); }
+  else { o.slamAt = S.gameT; shoved(p, -nx, -nz, v * 0.4); absorbContact(p.A.an, o.A.an, -nx, -nz, 2.3, 0.7); absorbContact(o.A.an, p.A.an, nx, nz, 1.6, 0.4); }
   sfx.bump && sfx.bump(0.2);
 }
 // 運球切進去、肩膀頂到人：兩個人照體重、力量和速度交換一次速度。防守的人被頂退一兩步、中間空出一小塊，進攻的人自己也慢下來，再決定要停、要繼續往裡面壓還是換方向。
@@ -6298,6 +6298,7 @@ function clearUniforms(dt){
       const front=a.pairing && facingPartner(a,b,nx,nz);
       const gap=kitGap(b.A,a.A,separation,nx,nz,cluster,front,S.phase==='live' || S.phase==='tipoff' || S.phase==='practice');
       if(gap<.0006)continue;
+      if(globalThis.__sep && (a.duelMan===b || b.duelMan===a)){const q=[a.duelMan===b?(separation.sign>0?'卡':'外'):(separation.sign>0?'外':'卡'),separation.sa,separation.sb].join(':');globalThis.__sep[q]=(globalThis.__sep[q]||0)+1}
       const fixedA=a.A.an.pin||rimAnchor(a),fixedB=b.A.an.pin||rimAnchor(b);
       if(fixedA&&fixedB)continue;
       // 掩護時讓持球人繞過站定的隊友。手或球衣擦過不會把人推著跑。
@@ -6337,6 +6338,8 @@ function clearUniforms(dt){
     if(anim?.braced)settleCuffs(anim);
   }
 }
+// 持球的人正往防守者身上切：讓肩膀真的頂到胸口，不要隔著一步就彈開
+const rams = (a, b, nx, nz) => { const h = ball.holder; if (a.team === b.team || h !== a && h !== b || !h.drib || h.post || S.phase !== 'live') return false; return (a.vel.x - b.vel.x) * nx + (a.vel.z - b.vel.z) * nz > 1.5; };
 function bodies(dt) {
   S.chargeCD -= dt; const n = players.length;
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
@@ -6346,17 +6349,20 @@ function bodies(dt) {
     const depth=a.pairing && d>.01 && facingPartner(a,b,dx/d,dz/d) ? .141 : TORSO;
     const pa=a.A.an.pin,pb=b.A.an.pin,ka=a.A.k,kb=b.A.k;
     const gap=segGap(b.A.body.P,0,4,a.A.body.P,0,4);
-    const deep=depth*(ka+kb)-gap,up=Math.abs(a.A.body.P[1]-b.A.body.P[1]);
+    // 用身體真正的形狀判斷：前後薄、左右寬。一個大圓框會讓胸貼背的兩個人中間隔著一圈空氣
+    const gl=hyp(_sg.x,_sg.z),duel=a.A.close===b.A && b.A.close===a.A,ram=!duel && rams(a,b,dx/(d||1),dz/(d||1)),thin=gl>.02 && !a.pairing && !globalThis.ROUND && (duel || ram),ux_=_sg.x/gl,uz_=_sg.z/gl;
+    const wrap2=thin ? Math.max(trunkDepth(a.A,1,ux_,uz_,depth*ka),trunkDepth(a.A,0,ux_,uz_,depth*ka))+Math.max(trunkDepth(b.A,1,-ux_,-uz_,depth*kb),trunkDepth(b.A,0,-ux_,-uz_,depth*kb)) : depth*(ka+kb);
+    const deep=wrap2-gap,up=Math.abs(a.A.body.P[1]-b.A.body.P[1]);
     // A shot blocker can be descending while the shooter is already
     // on the floor. Ease the landing space back in with hip height:
     // switching on the full cylinder at 55 cm kicked both bodies apart.
     const contest=a.action==='block' || b.action==='block';
-    const radius=.33*(a.scale+b.scale);
+    const radius=(duel ? .13 : ram ? .25 : .33)*(a.scale+b.scale);
     const circ=pa || pb ? 0 : contest ? radius-d-.54*Math.max(0,up-.20)
       : up<.55 ? radius-d : 0;
     const pen=Math.max(deep,circ);
     // 快要碰到的那一刻就要知道撞得多重：真的疊到才算的話，兩個人的速度已經被擋掉了
-    if (pen > -0.09 && a.team !== b.team && !pa && !pb && up < .7 && d > 1e-3) { const H = ball.holder === a ? a : ball.holder === b ? b : null; if (H && (H.drib || H.action === 'layup')) { const o = H === a ? b : a, sg = H === a ? 1 : -1, ux = dx / d * sg, uz = dz / d * sg; const vh = H.vel.x * ux + H.vel.z * uz, vo = o.vel.x * ux + o.vel.z * uz; if (H.A.an.act?.air) airBump(H, o, ux, uz, vh - vo); else driveBump(H, o, ux, uz, vh, vo); } }
+    if (pen > (ram ? -0.03 : -0.09) && a.team !== b.team && !pa && !pb && up < .7 && d > 1e-3) { const H = ball.holder === a ? a : ball.holder === b ? b : null; if (H && (H.drib || H.action === 'layup')) { const o = H === a ? b : a, sg = H === a ? 1 : -1, ux = dx / d * sg, uz = dz / d * sg; const vh = H.vel.x * ux + H.vel.z * uz, vo = o.vel.x * ux + o.vel.z * uz; if (H.A.an.act?.air) airBump(H, o, ux, uz, vh - vo); else driveBump(H, o, ux, uz, vh, vo); } }
     if(pen<=0)continue;
     let nx = dx / (d || 1), nz = dz / (d || 1); if (deep > 0 && deep >= circ) { const h = hyp(_sg.x, _sg.z); if (h > 0.035) { nx = _sg.x / h; nz = _sg.z / h; } } if (d < 1e-3) { nx = 1; nz = 0; }
     if (circ > 0 && up < .55 && S.phase === 'live' && S.chargeCD < 0 && a.team !== b.team && contactFoul(a, b, nx, nz)) continue;
@@ -6415,7 +6421,7 @@ const SIGNAL = { call: 'sgF', lob: 'sgL', want: 'sgC' }, signal = (p, k) => { if
 function openSide(h) { const s = S.attack[h.team], bx = basketX(h.team); let w = 0; for (const q of players) { if (q === h || q === guardOf(h)) continue; const u = (bx - q.pos.x) * s; if (u < -1 || u > 9) continue; const dz = q.pos.z - h.pos.z; if (Math.abs(dz) < 0.4) continue; w += Math.sign(dz) * (q.team === h.team ? 0.7 : 1) / (1 + Math.abs(dz) * 0.35); } if (h.pos.z > 3.4) w += 1.5; if (h.pos.z < -3.4) w -= 1.5; w += s * userStyle(h).side * 1.3; return w > 0 ? -1 : 1; }
 // 掩護結束。下一次掩護至少隔一段時間才來（從結束起算）：玩家持球時，用過的隔 6～8 秒、沒用到的隔 11～14 秒，不然他一站定隊友就一個接一個跑來擋，人全擠在球旁邊
 // 進攻的人沒拿球又在禁區裡站快兩秒了：掩護不擋了、戰術不等了，先走出去。動得起來就不會被吹三秒
-const lingers = p => !globalThis.NOK3 && S.phase === 'live' && S.poss === p.team && ball.holder !== p && !isUser(p) && p.keyT > 1.85 && inKey(p.pos.x, p.pos.z, S.attack[p.team]) && speedOf(p) < 2.2 && !(ball.state === 'pass' && ball.pass && ball.pass.to === p);
+const lingers = p => !globalThis.NOK3 && S.phase === 'live' && S.poss === p.team && ball.holder !== p && !isUser(p) && p.keyT > 1.85 && inKey(p.pos.x, p.pos.z, S.attack[p.team]) && (speedOf(p) < 2.2 || p.keyT > 2.3) && !(ball.state === 'pass' && ball.pass && ball.pass.to === p);
 function laneOut(p) {   // 從最近的那一邊走出禁區，旁邊有人擋著就走另一邊
   const s = S.attack[p.team], free = (x, z) => players.every(q => q === p || !q.onCourt || hyp(q.pos.x - x, q.pos.z - z) > 0.8);
   const L = [{ x: p.pos.x + p.vel.x * .2, z: KEY_HALF + .7 }, { x: p.pos.x + p.vel.x * .2, z: -KEY_HALF - .7 }, { x: s * (FT_X - .7), z: p.pos.z }].map(o => ({ ...o, d: hyp(o.x - p.pos.x, o.z - p.pos.z) + (free(p.pos.x + (o.x - p.pos.x) * .5, p.pos.z + (o.z - p.pos.z) * .5) ? 0 : 1.2) }));
@@ -9350,7 +9356,8 @@ function move(p, dt, tgt, ch, user) {
     }
     if (p.k3go && (!live || !(p.keyT > 0) || h === p || S.poss !== p.team || ball.state === 'pass' && ball.pass?.to === p)) p.k3go = false;
     if (live && (p.k3go || lingers(p))) { p.k3go = true; tgt = laneOut(p); }   // 決定要走出禁區就走到底，不要走一半又被叫回去
-    tgt = tgt || aiTarget(p, ch); const dx = tgt.x - p.pos.x, dz = tgt.z - p.pos.z, d = hyp(dx, dz), onBall = live && h && h.team !== p.team && (S.defense[p.team] === 'zone' && S.fc && fresh(p.team) ? S.zoneBall : guardOf(h)) === p, man = manOf(p), dMan = man ? hyp(man.pos.x - p.pos.x, man.pos.z - p.pos.z) : 9;
+    tgt = tgt || aiTarget(p, ch); if (!p.k3go && pressIn(p, h)) return;
+    const dx = tgt.x - p.pos.x, dz = tgt.z - p.pos.z, d = hyp(dx, dz), onBall = live && h && h.team !== p.team && (S.defense[p.team] === 'zone' && S.fc && fresh(p.team) ? S.zoneBall : guardOf(h)) === p, man = manOf(p), dMan = man ? hyp(man.pos.x - p.pos.x, man.pos.z - p.pos.z) : 9;
     if(onBall && h.post && !user && S.defense[p.team]!=='zone' && !tgt.out && !tgt.run){
       const mark=markPost(p,h,basketX(h.team),slow);
       if(mark){
@@ -10261,8 +10268,31 @@ function readDuels(dt) {
         }
       }
     }
+    if (p === hs) man = guardOf(p); else if (hs && p === guardOf(hs)) man = hs;
     p.duelMan = man; setDuel(p, kind, dt, o);
   }
+  // 正在貼身對抗的一對：碰撞改用貼著身體的框
+  for (const p of players) if (p.A) p.A.close = null;
+  for (const p of players) { const m = p.duelMan; if (m && m.A && hyp(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 1.3) { p.A.close = m.A; m.A.close = p.A; } }
+}
+// 卡位的兩個人要真的貼在一起：不能用一般走路的「差不多到了就停」，要一直往對方身上靠、跟著他移動
+function pressIn(p, h) {
+  if (globalThis.ROUND || S.phase !== 'live' || h || p.action || airborne(p) || p.reel && p.reel.t < .3 || !reboundPhase()) return false;
+  // 已經頂住了就撐到球掉下來，不要半秒就放掉
+  if (p.boxing) { p.holdMan = p.boxing; } else if (p.holdMan && p.team !== reboundTeam() && p.sealT > S.gameT - .12 && ball.pos.y > 2.5 && !(ball.holder)) p.boxing = p.holdMan;
+  const o = p.boxing, by = o ? null : opp(p).find(q => q.boxing === p && !airborne(q)), m = o || by; if (!m || airborne(m) || downed(m) || m.action) return false;
+  const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z, d = hyp(dx, dz) || 1; if (d > 1.7) return false;
+  if (ball.missed && ball.pos.y < 2.7 && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 1.5) return false;   // 球到手邊了，去搶
+  const t = reboundTeam(), gx = basketX(t) - m.pos.x, gz = -m.pos.z, gl = hyp(gx, gz) || 1;
+  if (o) {   // 站到他和籃框中間，屁股頂上去
+    const ahead = -(dx * gx + dz * gz) / gl; if (ahead < -.15) return false;
+    if (d < .95) p.sealT = S.gameT; const c = .13 * (p.scale + m.scale), ex = m.pos.x + gx / gl * c - p.pos.x, ez = m.pos.z + gz / gl * c - p.pos.z;
+    let vx = m.vel.x * .85 + ex * 6.5, vz = m.vel.z * .85 + ez * 6.5; const l = hyp(vx, vz), k = l > 3.6 ? 3.6 / l : 1;
+    steer(p, vx * k, vz * k, Math.atan2(-dx, -dz), .09); p.guard = true; p.A.setMode('low'); return true;
+  }
+  if (p.beatBoxT > 0) return false;   // 找到空隙，從旁邊鑽
+  const lane = latOf(p, dx, dz) > 0 ? -1 : 1, s = Math.sin(p.facing), c = Math.cos(p.facing), push = d < .62 ? 1.15 : 2.6;
+  steer(p, dx / d * push + c * lane * .45, dz / d * push - s * lane * .45, Math.atan2(dx, dz), .1); p.guard = true; p.A.setMode('low'); return true;
 }
 
 

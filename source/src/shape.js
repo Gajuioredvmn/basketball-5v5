@@ -49,6 +49,7 @@ export function fitUniform(r,attrs,jp,H,k){
   let first=0;
   while(first<mask.length && mask[first]!==192)first+=4;
   let waist=0,ribs=0,chest=0,strap=0,left=0,right=0;
+  const wide=[0,0,0],front=[0,0,0],back=[0,0,0];   // 軀幹是扁的：左右、前、後各量一次
   for(let j=first/4*3;j<p.length;j+=3){
     const x=p[j],y=p[j+1],z=p[j+2],v=y/h;
     if(v<.94){
@@ -63,6 +64,7 @@ export function fitUniform(r,attrs,jp,H,k){
     }else if(v>1.14){
       const i=v<1.33?0:v<1.50?3:v<1.69?6:9;
       const dz=z-jp[i+2],d=x*x+dz*dz;
+      if(i<9){const q=i/3;wide[q]=Math.max(wide[q],Math.abs(x));front[q]=Math.max(front[q],dz);back[q]=Math.max(back[q],-dz);}
       if(i===0)waist=Math.max(waist,d);
       else if(i===3)ribs=Math.max(ribs,d);
       else if(i===6)chest=Math.max(chest,d);
@@ -72,6 +74,7 @@ export function fitUniform(r,attrs,jp,H,k){
   function panel(j,m,play){
     if(m)r[j]=Math.max(r[j],Math.sqrt(m)+play*k);
   }
+  r.dir=wide[0] && wide[1] && wide[2] ? [0,1,2].map(q=>[wide[q]+.022*k,front[q]+.016*k,back[q]+.016*k]) : null;
   panel(0,waist,.024);
   panel(1,ribs,.026);
   panel(2,chest,.025);
@@ -129,7 +132,16 @@ export function buildShape(c, geo) {
     }
     const first = 24 + h*10, surface = by[hb].concat(...by.slice(first, first+10));
     return { py, fg, hull: [...hull], surface, forearm: by[hb-1].concat(by[22+h]) }; });
-  return { segs, hand, collar: c.build?.parts ? collarClearance(pos,by[B.Head],c.H) : null,
+  // 身體表面的取樣點（軀幹、大腿、上臂根部）：貼身對抗時兩個人用真正的表面互相擋，剛好碰到、不插進去
+  const skin=[],cell=new Map();
+  for(let i=0;i<n;i++){
+    const x=pos[i*3],y=pos[i*3+1]/c.k,z=pos[i*3+2];
+    if(y<.50 || y>1.66 || Math.abs(x)>.30*c.k)continue;
+    const a=Math.round(Math.atan2(x,z)/.35),h=Math.round(y/.085),key=a*100+h,d=x*x+z*z,o=cell.get(key);
+    if(!o || d>o[1])cell.set(key,[i,d]);
+  }
+  for(const [i] of cell.values()){let t=0;for(let q=0;q<4;q++)t+=wt[i*4+q];skin.push([pos[i*3],pos[i*3+1],pos[i*3+2],...[0,1,2,3].map(q=>ji[i*4+q]*16),...[0,1,2,3].map(q=>wt[i*4+q]/(t||1))]);}
+  return { segs, hand, skin, collar: c.build?.parts ? collarClearance(pos,by[B.Head],c.H) : null,
     contact: c.build?.parts ? fitUniform(contactRadii(segs,c.k),geo.attributes,c.jp,c.H,c.k) : null };
 }
 // 點（半徑 R 的球）插進身體多深：把點往外推，回傳推了多少。idx＝檢查哪幾段；flat＝只往水平推
@@ -182,4 +194,18 @@ export function conform(S, c, h, f, dist, o = {}) {
     if(d>=0){best=u;break;}
   }
   f[0] = lerp(.16, -.10, best); f[1] = lerp(-.22, -.72, best); f[2] = lerp(.24, -.28, best); f[3] = lerp(.20, -.05, best);
+}
+
+const CORE=[...TORSO_.slice(0,5),6,7,10,11];
+// a 的表面點插進 b 的身體最深多少（公尺）
+export function surfaceDepth(a,b){
+  const L=a.S?.skin,M=a.body.sk?.data,P=b.body.P;let m=0;
+  if(!L || !M || !b.S)return 0;
+  for(const v of L){
+    let x=0,y=0,z=0;
+    for(let q=0;q<4;q++){const w=v[7+q];if(!w)continue;const o=v[3+q];x+=w*(M[o]*v[0]+M[o+4]*v[1]+M[o+8]*v[2]+M[o+12]);y+=w*(M[o+1]*v[0]+M[o+5]*v[1]+M[o+9]*v[2]+M[o+13]);z+=w*(M[o+2]*v[0]+M[o+6]*v[1]+M[o+10]*v[2]+M[o+14]);}
+    if((x-P[0])**2+(z-P[2])**2>.42)continue;
+    const d=depth(b.S,b.body,x,y,z,0,CORE);if(d>m)m=d;
+  }
+  return m;
 }

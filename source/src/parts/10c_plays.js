@@ -5,7 +5,7 @@ const SIGNAL = { call: 'sgF', lob: 'sgL', want: 'sgC' }, signal = (p, k) => { if
 function openSide(h) { const s = S.attack[h.team], bx = basketX(h.team); let w = 0; for (const q of players) { if (q === h || q === guardOf(h)) continue; const u = (bx - q.pos.x) * s; if (u < -1 || u > 9) continue; const dz = q.pos.z - h.pos.z; if (Math.abs(dz) < 0.4) continue; w += Math.sign(dz) * (q.team === h.team ? 0.7 : 1) / (1 + Math.abs(dz) * 0.35); } if (h.pos.z > 3.4) w += 1.5; if (h.pos.z < -3.4) w -= 1.5; w += s * userStyle(h).side * 1.3; return w > 0 ? -1 : 1; }
 // 掩護結束。下一次掩護至少隔一段時間才來（從結束起算）：玩家持球時，用過的隔 6～8 秒、沒用到的隔 11～14 秒，不然他一站定隊友就一個接一個跑來擋，人全擠在球旁邊
 // 進攻的人沒拿球又在禁區裡站快兩秒了：掩護不擋了、戰術不等了，先走出去。動得起來就不會被吹三秒
-const lingers = p => !globalThis.NOK3 && S.phase === 'live' && S.poss === p.team && ball.holder !== p && !isUser(p) && p.keyT > 1.85 && inKey(p.pos.x, p.pos.z, S.attack[p.team]) && speedOf(p) < 2.2 && !(ball.state === 'pass' && ball.pass && ball.pass.to === p);
+const lingers = p => !globalThis.NOK3 && S.phase === 'live' && S.poss === p.team && ball.holder !== p && !isUser(p) && p.keyT > 1.85 && inKey(p.pos.x, p.pos.z, S.attack[p.team]) && (speedOf(p) < 2.2 || p.keyT > 2.3) && !(ball.state === 'pass' && ball.pass && ball.pass.to === p);
 function laneOut(p) {   // 從最近的那一邊走出禁區，旁邊有人擋著就走另一邊
   const s = S.attack[p.team], free = (x, z) => players.every(q => q === p || !q.onCourt || hyp(q.pos.x - x, q.pos.z - z) > 0.8);
   const L = [{ x: p.pos.x + p.vel.x * .2, z: KEY_HALF + .7 }, { x: p.pos.x + p.vel.x * .2, z: -KEY_HALF - .7 }, { x: s * (FT_X - .7), z: p.pos.z }].map(o => ({ ...o, d: hyp(o.x - p.pos.x, o.z - p.pos.z) + (free(p.pos.x + (o.x - p.pos.x) * .5, p.pos.z + (o.z - p.pos.z) * .5) ? 0 : 1.2) }));

@@ -375,8 +375,8 @@ function boxOut(p, offT, bx, lp) {
   const dx = gx - m.pos.x, dz = gz - m.pos.z, d = hyp(dx, dz) || 1, ahead = ((p.pos.x - m.pos.x) * dx + (p.pos.z - m.pos.z) * dz) / d;
   if (ahead < -0.25 && d > 0.8) { p.boxing = null; const sd = Math.sign((p.pos.x - m.pos.x) * -dz + (p.pos.z - m.pos.z) * dx) || 1; const k = Math.min(1.1, d * 0.7), x = m.pos.x + dx / d * k - dz / d * 0.7 * sd, z = m.pos.z + dz / d * k + dx / d * 0.7 * sd; return { x, z, spd: 1, sprint: true }; }
   // 他還在外面、離我有一段：不用跑出去貼他。站在他進籃下的那條線上、離籃框兩步的地方等，他一衝過來就用身體頂住，球掉下來也搶得到
-  { const R = p.role >= 3 ? 1.75 : p.role === 2 ? 2.2 : 2.7, gap = hyp(p.pos.x - m.pos.x, p.pos.z - m.pos.z); if (!globalThis.NLINE && !ball.missed && d > R + 0.9 && gap > 0.8) { p.boxing = gap < 1.5 ? m : null; const r = Math.max(R, d - 0.7 - clamp(run, 0, 5) * 0.62), tx = gx - dx / d * Math.min(r, R + 0.5), tz = gz - dz / d * Math.min(r, R + 0.5), l = hyp(tx - p.pos.x, tz - p.pos.z); return { x: tx, z: tz, spd: 1, sprint: l > 1.1 }; } }
-  p.boxing = m; const lead = clamp(run, 0, 4) * 0.22, k = Math.min(0.62 + lead, Math.max(0.35, d * 0.75)), tx = m.pos.x + dx / d * k, tz = m.pos.z + dz / d * k;
+  { const R = p.role >= 3 ? 1.75 : p.role === 2 ? 2.2 : 2.7, gap = hyp(p.pos.x - m.pos.x, p.pos.z - m.pos.z); if (!globalThis.NLINE && !ball.missed && d > R + 0.9 && gap > (globalThis.ROUND || d > 5 ? 0.8 : 1.9)) { p.boxing = gap < 1.5 ? m : null; const r = Math.max(R, d - 0.7 - clamp(run, 0, 5) * 0.62), tx = gx - dx / d * Math.min(r, R + 0.5), tz = gz - dz / d * Math.min(r, R + 0.5), l = hyp(tx - p.pos.x, tz - p.pos.z); return { x: tx, z: tz, spd: 1, sprint: l > 1.1 }; } }
+  p.boxing = m; const lead = clamp(run, 0, 4) * 0.22, k = Math.min((globalThis.ROUND ? 0.62 : 0.40) + lead, Math.max(0.35, d * 0.75)), tx = m.pos.x + dx / d * k, tz = m.pos.z + dz / d * k;
   return { x: tx, z: tz, spd: 1, sprint: hyp(tx - p.pos.x, tz - p.pos.z) > 0.9 };
 }
 // Commit once on release. If every big and every cutter aims for the
@@ -416,7 +416,7 @@ function crashLanes(p,lp,ch,low){
     x=end-s*(weak?.74:.26);
     z=(ball.missed?lp.z:clamp(lp.z,-.75,.75))+sd*(weak?.96:.32);
     const box=opp(p).find(o=>o.boxing===p && hyp(o.pos.x-p.pos.x,o.pos.z-p.pos.z)<1);
-    if(box && !(p.beatBoxT>0)){z=box.pos.z+sd*.91;x=box.pos.x}
+    if(box && !(p.beatBoxT>0)){const q=globalThis.ROUND?.91:.26;z=box.pos.z+sd*q;x=box.pos.x}   // 被擋住就貼上去頂，找空隙再鑽，不是隔著一步繞
   }
   // Nobody knows it is a miss yet. A shooter's team mate looks up
   // first, then goes; the man guarding him has already turned.
@@ -457,7 +457,7 @@ function reboundTarget(p, ch) {
     // 繞過卡位的人往落點擠
     const b = opp(p).find(o => o.boxing === p && hyp(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 1.0);
     let tx = lp.x, tz = lp.z;
-    if (b && (p.beatBoxT || 0) <= 0) { const sd = p.pos.z > b.pos.z ? 1 : -1; tz = b.pos.z + sd * 0.9; tx = b.pos.x; }
+    if (b && (p.beatBoxT || 0) <= 0) { const sd = p.pos.z > b.pos.z ? 1 : -1; tz = b.pos.z + sd * (globalThis.ROUND ? 0.9 : 0.26); tx = b.pos.x; }
     return { x: tx, z: tz, spd: 1, sprint: true };
   }
   return null;
