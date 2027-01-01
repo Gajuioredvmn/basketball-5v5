@@ -51131,6 +51131,24 @@ void main() {
   var make = () => ({ kind: null, w: 0, side: 1, sideT: 1, t: 0, k: 0, fx: 0, fz: 0, slam: 0, lift: 0, hands: [arm(), arm()] });
   var REEL = 0.74;
   var SWIM = 0.62;
+  var habit = (p2) => p2._habit ?? (p2._habit = (() => {
+    const r = (q5) => {
+      const v = Math.sin(p2.uid * 12.9898 + q5 * 78.233) * 43758.5453;
+      return v - Math.floor(v) - 0.5;
+    };
+    const big = clamp2(((p2.role ?? 2) - 1) / 3);
+    return {
+      low: 0.028 * (big - 0.5) * -1 + 0.05 * r(1),
+      wide: 0.05 * (big - 0.5) + 0.09 * r(2),
+      high: 0.2 * r(3),
+      lean: 0.05 * (big - 0.5) + 0.11 * r(4),
+      twist: 0.22 * r(5),
+      flail: 1 + 0.55 * r(6),
+      beat: 4.2 + 3 * (r(7) + 0.5),
+      swing: r(8) > 0.18 ? 1 : 0,
+      press: 0.1 * r(9)
+    };
+  })());
   function setDuel(p2, kind, dt, o) {
     const an = p2.A.an;
     let d = an.duel;
@@ -51140,6 +51158,7 @@ void main() {
       if (!kind) return null;
       d = an.duel = make();
       d.kind = kind;
+      d.st = habit(p2);
     }
     const same = d.kind === kind;
     if (!same && kind) {
@@ -51180,24 +51199,24 @@ void main() {
   function duelBase(an, dt) {
     const d = an.duel;
     if (!d || d.w < 0.01 || an.pin || an.fall || an.air) return;
-    const { b, k, root: r } = an, w = smooth(0, 1, d.w), s = d.side;
+    const { b, k, root: r } = an, w = smooth(0, 1, d.w), s = d.side, h = d.st;
     if (d.kind === "box") {
-      const y = b.root[1] / k, sit = Math.min(0, 0.765 - y), push = d.slam;
-      tilt(an, w, 0.3 + 0.1 * push, 0, -0.05 * s, sit - 0.025 * push, 0.085 + 0.05 * push, 0, -0.03, -0.1 - 0.05 * push, -0.12 - 0.05 * push, 0.16 * s, 0.07 * s);
+      const y = b.root[1] / k, sit = Math.min(0, 0.765 + h.low - y), push = d.slam;
+      tilt(an, w, 0.3 + 0.1 * push, 0, -0.05 * s, sit - 0.025 * push, 0.085 + 0.05 * push, 0, -0.03 - h.lean * 0.3, -0.1 - h.lean * 0.4 - 0.05 * push, -0.12 - h.lean * 0.4 - 0.05 * push, 0.16 * s + h.twist, 0.07 * s);
     } else if (d.kind === "seal") {
       const y = b.root[1] / k, sit = Math.min(0, 0.885 - y), push = d.slam;
-      tilt(an, w, 0.06 + 0.05 * push, 0, 0, sit, -0.1 - 0.05 * push, 0, 0.07 + 0.05 * push, 0.09 + 0.04 * push, 0.05, -0.2 * s, 0.06 * s);
+      tilt(an, w, 0.06 + 0.05 * push, 0, 0, sit, -0.1 - 0.05 * push, 0, 0.07 + h.press * 0.4 + 0.05 * push, 0.09 + h.press * 0.5 + 0.04 * push, 0.05, -0.2 * s, 0.06 * s);
     } else if (d.kind === "swim") {
       const u = clamp2(d.t / SWIM), m = Math.sin(Math.PI * smooth(0, 1, u));
       tilt(an, w * m, 0.1, -0.22 * s, -0.06 * s, -0.045, 0, 0.05 * s, 0.07, 0.08, 0.03, -0.62 * s, -0.24 * s);
     } else if (d.kind === "reel") {
       const sn = Math.sin(r.yaw), cs = Math.cos(r.yaw), F2 = d.fx * sn + d.fz * cs, l = (d.fx * cs - d.fz * sn) * 0.62, f = F2 > 0 ? F2 * 0.36 : F2;
-      const a = reelBack(d.t), c = reelCatch(d.t), g = d.k;
+      const a = reelBack(d.t), c = reelCatch(d.t), g = d.k * h.flail;
       const p2 = (a * 0.52 - c * 0.11) * g, ro = (a * 0.4 - c * 0.12) * g;
       tilt(an, w, p2 * 0.34 * f, 0, -ro * 0.3 * l, Math.max(-(0.03 * a + 0.055 * c) * g, Math.min(0.06, 0.8 - b.root[1] / k) * Math.max(a, c)), -0.07 * a * g * f, 0.06 * a * g * l, p2 * 0.5 * f, p2 * 0.62 * f, p2 * 0.5 * f, (a * 0.42 - c * 0.2) * g * (l || 0.4) * 1.1, -ro * l * 1.5);
     } else if (d.kind === "post") {
       const load = d.lift, hit = d.slam;
-      tilt(an, w, 0.05 * load - 0.24 * hit, 0, 0, -0.07 * load - 0.035 * hit, -0.045 * load + 0.15 * hit, 0, 0.05 * load - 0.06 * hit, 0.06 * load - 0.12 * hit, 0.04 * load - 0.15 * hit, (0.3 * hit - 0.12 * load) * s, -0.1 * hit * s);
+      tilt(an, w, 0.05 * load - 0.24 * hit, 0, 0, -0.07 * load - 0.035 * hit, -0.045 * load + 0.15 * hit, 0, 0.05 * load - 0.06 * hit, 0.06 * load - 0.12 * hit, 0.04 * load - 0.15 * hit, (0.3 * hit - 0.12 * load) * s * (1 + h.twist * 2), -0.1 * hit * s);
     }
     for (let i2 = 0; i2 < 4; i2++) if (!isFinite(b.L[i2])) throw Error("duel");
   }
@@ -51240,13 +51259,13 @@ void main() {
     if (d.kind === "box") {
       for (let h = 0; h < 2; h++) {
         const g = h ? -1 : 1, near = smooth(-0.25, 0.75, g * S2);
-        const beat2 = 0.02 * Math.sin(an.t * 5.1 + h * 2) + 0.035 * d.slam;
-        set(h, 0.335 + 0.06 * near, 0.155 - 0.13 * near + beat2, 0.15 - 0.07 * near, 0.95, 0.02 - 0.1 * near, -0.35, 0.15, 0.18, 0.95, 0.97, 0.05);
+        const q5 = d.st, beat2 = 0.02 * Math.sin(an.t * q5.beat + h * 2) + 0.035 * d.slam + (q5.swing && h === (S2 > 0 ? 1 : 0) ? 0.07 : 0);
+        set(h, 0.335 + 0.06 * near + q5.wide, 0.155 + q5.high - 0.13 * near + beat2, 0.15 - 0.07 * near, 0.95, 0.02 - 0.1 * near, -0.35, 0.15, 0.18, 0.95, 0.97, 0.05);
       }
     } else if (d.kind === "seal") {
       const up = S2 > 0 ? 0 : 1;
       for (let h = 0; h < 2; h++) {
-        if (h === up) set(h, 0.16, 0.34 + 0.03 * Math.sin(an.t * 4), 0.25, 0.75, -0.35, 0.2, -0.1, 0.25, 0.95, 0.95, 0.055);
+        if (h === up) set(h, 0.16 + d.st.wide * 0.6, 0.34 + d.st.high * 0.5 + 0.03 * Math.sin(an.t * d.st.beat), 0.25, 0.75, -0.35, 0.2, -0.1, 0.25, 0.95, 0.95, 0.055);
         else {
           const T10 = out[h], g = h ? -1 : 1, i2 = 3 * (h ? B.RArm : B.LArm);
           set(h, -0.02, -0.2, 0.34, 0.8, -0.55, 0.1, -0.05, 0.1, 1, 0.95, 0.04);
@@ -71032,7 +71051,7 @@ void main(){
     }
   };
   var rituals = ["hSweat", "hWrist", "hAir", "hNose", "hShake", "gDrop", "fLace", "hBrow", "hTuck", "hShorts", "fSole", "hCollar"];
-  function habit(p2, options, db2, history, list, personal) {
+  function habit2(p2, options, db2, history, list, personal) {
     const r = p2.A?.an?.reaction, m = r?.feel;
     if (!m || m.rest > 0 || r.intro || p2.pairing || p2.chat || p2.emo || p2.cel || p2.post || !options.T) return null;
     const n = m.habits, hot = m.wet > 0.44 || m.wear > 0.34;
@@ -75175,7 +75194,7 @@ float dots(vec3 p) {
       if (!low && free > 1.02 && free > ev + 0.42 && cd < 2.4) F2.add("bettermate");
       else if (!(mate > 1.02 && mate > ev + 0.42)) F2.add("nomate");
       if (!out && !hasty && ev > 0.95 && mate < ev + 0.35) F2.add("good");
-      if (!low && ev < 0.62 && !F2.has("heave") && !(distB(p2) < 5 && nearestOpp(p2)[1] > 2)) F2.add("bad");
+      if (!low && ev < 0.62 && !F2.has("heave") && !(nearestOpp(p2)[1] > (distB(p2) < 5 ? 2 : 3.2))) F2.add("bad");
     }
     if (G3[0] < 0.15 && G3[2] > 0.6 && (k === "layup" || k === "dunk")) F2.add("beat");
     F2.add(helpers ? "help" : "nohelp");
@@ -81867,7 +81886,7 @@ float dots(vec3 p) {
   }
   function timeoutRestart() {
     if (S.phase === "live") {
-      const p2 = ball2.holder.pos;
+      const p2 = (ball2.holder || ball2).pos;
       return {
         team: S.poss,
         kind: "side",
@@ -87993,10 +88012,14 @@ float dots(vec3 p) {
     return false;
   }
   var DV = ["dv1"];
+  var fiftyFifty = (p2) => {
+    const d = hyp2(ball2.pos.x - p2.pos.x, ball2.pos.z - p2.pos.z);
+    return !globalThis.NOCL && opp(p2).some((q5) => !downed(q5) && Math.abs(hyp2(ball2.pos.x - q5.pos.x, ball2.pos.z - q5.pos.z) - d) < 0.7);
+  };
   function tryDive(p2, force) {
     if (!canAct(p2) || p2.noGrabT > 0.4 || ball2.holder || ball2.state !== "loose" || ball2.pos.y > 0.6 || S.gameT - (p2.diveT || -9) < 3.5 || airborne(p2)) return false;
     const P = planGrab(p2, DV, 0.6, 1.9);
-    if (!P || P.t < p2.noGrabT + 0.03 || !force && hyp2(ball2.pos.x - p2.pos.x, ball2.pos.z - p2.pos.z) < 1.3) return false;
+    if (!P || P.t < p2.noGrabT + 0.03 || !force && hyp2(ball2.pos.x - p2.pos.x, ball2.pos.z - p2.pos.z) < (fiftyFifty(p2) ? 0.9 : 1.3)) return false;
     if (Math.abs(P.tx) > HX + 0.2 || Math.abs(P.tz) > HZ + 0.2) return false;
     const A = act(p2, "dive", P.name, { mir: P.mir, from: P.from, key: "grab", tgt: { x: P.tx, z: P.tz, yaw: P.yaw }, gain: 1.7, rate: P.rate, keepBall: true });
     A.maxWarp = 4.5;
@@ -88781,13 +88804,13 @@ float dots(vec3 p) {
     }
     if (live2 && canAct(p2) && ball2.state === "loose" && ball2.pos.y < 0.5 && p2.noGrabT <= 0) {
       const d = hyp2(ball2.pos.x - p2.pos.x, ball2.pos.z - p2.pos.z);
-      if (d > 1.3 && d < 3.6) {
+      if (d > (fiftyFifty(p2) ? 0.9 : 1.3) && d < 3.6) {
         if (!user) {
           p2.dvCD = (p2.dvCD || 0) - dt;
           if (p2.dvCD <= 0) {
-            p2.dvCD = 0.25;
+            p2.dvCD = 0.1;
             const tw = (p2.vel.x * (ball2.pos.x - p2.pos.x) + p2.vel.z * (ball2.pos.z - p2.pos.z)) / d, rival = opp(p2).some((q5) => canAct(q5) && hyp2(q5.pos.x - ball2.pos.x, q5.pos.z - ball2.pos.z) < d + 1.2), mate = teams[p2.team].some((q5) => q5 !== p2 && canAct(q5) && hyp2(q5.pos.x - ball2.pos.x, q5.pos.z - ball2.pos.z) < d - 0.3);
-            if (rival && !mate && tw > 1.4 && Math.random() < 0.6) tryDive(p2);
+            if (rival && !mate && tw > (fiftyFifty(p2) ? 0.7 : 1.4) && Math.random() < 0.3 + 0.25 * p2.def) tryDive(p2);
           }
         }
       }
@@ -90162,7 +90185,7 @@ float dots(vec3 p) {
       const tired = p2.sta < 0.5 && Math.random() < 0.75 - p2.sta * 0.8, q1 = S.quarter === 1 && ph === "tipoff";
       if (!mv_ && idleResponse(p2, free, tired)) continue;
       if (!mv_ && !tired && ph !== "inbound" && free > 1.8 && Math.random() < 0.34 && blTalk(p2, dt)) continue;
-      const own2 = habit(p2, { T: free, move: mv_ || ph === "inbound" }, db, BLQ.hist, blh0(p2), HAB[p2.uid] || []);
+      const own2 = habit2(p2, { T: free, move: mv_ || ph === "inbound" }, db, BLQ.hist, blh0(p2), HAB[p2.uid] || []);
       if (own2 && blDo(p2, own2, { move: mv_ || ph === "inbound" })) continue;
       const L = mv_ ? BLG.walk : tired ? BLG.tired : ph === "tipoff" || Math.random() < 0.16 ? BLG.warm : p2.chat ? BLG.talk : BLG.idle, n = blPick(p2, L, { T: Math.max(1.6, free), move: mv_ || ph === "inbound" });
       if (n) blDo(p2, n, { move: mv_ || ph === "inbound" });

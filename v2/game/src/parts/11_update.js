@@ -218,9 +218,11 @@ function tryRebound(p, force) {
 }
 // 撲球：地板上的球離得有點遠、對手也在搶，整個人往前撲出去用雙手把球蓋住（Meshy 動作）。拿到球的人趴在地上不能抱著球站起來（走步），要馬上傳給隊友，自己再爬起來
 const DV = ['dv1'];
+// 兩隊離球差不多近：誰先撲就是誰的
+const fiftyFifty = p => { const d = hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z); return !globalThis.NOCL && opp(p).some(q => !downed(q) && Math.abs(hyp(ball.pos.x - q.pos.x, ball.pos.z - q.pos.z) - d) < .7); };
 function tryDive(p, force) {
   if (!canAct(p) || p.noGrabT > 0.4 || ball.holder || ball.state !== 'loose' || ball.pos.y > 0.6 || S.gameT - (p.diveT || -9) < 3.5 || airborne(p)) return false;
-  const P = planGrab(p, DV, 0.6, 1.9); if (!P || P.t < p.noGrabT + 0.03 || (!force && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 1.3)) return false;   // 剛被拍掉球的人也可以撲（撲到的時候已經過了不能碰球的那一下）
+  const P = planGrab(p, DV, 0.6, 1.9); if (!P || P.t < p.noGrabT + 0.03 || (!force && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < (fiftyFifty(p) ? 0.9 : 1.3))) return false;   // 剛被拍掉球的人也可以撲（撲到的時候已經過了不能碰球的那一下）
   // 撲出去會滑一段：落點不能在界外太遠（不然拿到也是出界）
   if (Math.abs(P.tx) > HX + 0.2 || Math.abs(P.tz) > HZ + 0.2) return false;
   const A = act(p, 'dive', P.name, { mir: P.mir, from: P.from, key: 'grab', tgt: { x: P.tx, z: P.tz, yaw: P.yaw }, gain: 1.7, rate: P.rate, keepBall: true }); A.maxWarp = 4.5; A.steer = 8; db.ball(A.c.s + A.c.i.grab, P.mir, _o); A.gw = [_o.wl, _o.wr]; p.diveT = S.gameT; p.dvT = 0; p.sprint = false; cast(['dive'], { pri: 3, ttl: 0.5, pr: 0.7, cd: 10 }); return true;
@@ -727,7 +729,7 @@ function think(p, dt, ch) { // 決定這一格要做什麼：回傳移動意圖
   // 球快出界、出界就是對方的球：離得最近的人跳起來救（電腦看情況，玩家按籃球鍵）
   if (!user && live && canAct(p) && !ball.holder && ball.lastTeam === p.team && (ball.state === 'loose' || (ball.state === 'shot' && ball.missed)) && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 3.2) { p.svCD = (p.svCD || 0) - dt; if (p.svCD <= 0) { p.svCD = 0.12; if (Math.random() < 0.7) trySave(p); } }
   // 地板球有人在搶、自己正衝過去又還差一點：撲出去（電腦看情況，玩家按手掌）
-  if (live && canAct(p) && ball.state === 'loose' && ball.pos.y < 0.5 && p.noGrabT <= 0) { const d = hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z); if (d > 1.3 && d < 3.6) { if (!user) { p.dvCD = (p.dvCD || 0) - dt; if (p.dvCD <= 0) { p.dvCD = 0.25; const tw = (p.vel.x * (ball.pos.x - p.pos.x) + p.vel.z * (ball.pos.z - p.pos.z)) / d, rival = opp(p).some(q => canAct(q) && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < d + 1.2), mate = teams[p.team].some(q => q !== p && canAct(q) && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < d - 0.3); if (rival && !mate && tw > 1.4 && Math.random() < 0.6) tryDive(p); } } } }
+  if (live && canAct(p) && ball.state === 'loose' && ball.pos.y < 0.5 && p.noGrabT <= 0) { const d = hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z); if (d > (fiftyFifty(p) ? 0.9 : 1.3) && d < 3.6) { if (!user) { p.dvCD = (p.dvCD || 0) - dt; if (p.dvCD <= 0) { p.dvCD = 0.1; const tw = (p.vel.x * (ball.pos.x - p.pos.x) + p.vel.z * (ball.pos.z - p.pos.z)) / d, rival = opp(p).some(q => canAct(q) && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < d + 1.2), mate = teams[p.team].some(q => q !== p && canAct(q) && hyp(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z) < d - 0.3); if (rival && !mate && tw > (fiftyFifty(p) ? 0.7 : 1.4) && Math.random() < 0.3 + 0.25 * p.def) tryDive(p); } } } }
   if (live && canAct(p) && ball.state === 'loose' && ball.pos.y < 0.9 && hyp(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 1.9 && p.noGrabT <= 0) { p.rbT = (p.rbT || 0) - dt; if (p.rbT <= 0) { p.rbT = 0.05; startPickup(p); } }
   // 招式還沒做完就先按投籃／傳球：記住，做完馬上接
   if (user && live && p.action === 'rebound' && inp.b1Down && p.actT > 0.08) p.tipQ = 0.55; else if (p.tipQ > 0) p.tipQ -= dt; if (p.tipT > -0.4) p.tipT -= dt;
