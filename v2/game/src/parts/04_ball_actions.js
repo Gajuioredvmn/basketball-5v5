@@ -225,7 +225,7 @@ function finTrack(p, dt) {
 function shotProb(p, d, cd, three, kind) {
   if (kind === 'layup' && !p.floater) {   // 上籃、挑籃：沒人干擾就該進；越靠近、手越高、跳得越準的防守越難進
     const w = finW(p), nd = nearestOpp(p)[0], A = clubAI(p.team), k = 0.25 + 0.75 * w;
-    return lerp(0.985, isUser(p) ? 0.50 : 0.43, w)   // 電腦沒有手指可以對時機，被干擾時低一點
+    return lerp(0.985, isUser(p) || !globalThis.NOLJ ? 0.50 : 0.43, w)   // 電腦沒有手指可以對時機，被干擾時低一點
       - (nd && nd.blk > 1.6 ? 0.06 * w : 0) - 0.11 * paintD(1 - p.team) * k + (p.slash ? 0.05 * w : 0) - (A.cold && A.star !== p.uid ? A.cold * k : 0) - (1 - p.sta) * (0.05 + 0.08 * w);
   }
   if (p.openT > 0) cd += 1.0; if (kind === 'hook') cd *= 1; const flt = kind === 'layup' && p.floater, o = openness(cd), nd = nearestOpp(p)[0], dq = nd ? clamp(nd.def, 0.8, 1.35) : 1, rimP = nd && nd.blk > 1.6 && cd < 1.8 && hyp(nd.pos.x - basketX(p.team), nd.pos.z) < 2.2; let a, b;   // a 被貼住、b 大空檔

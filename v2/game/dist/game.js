@@ -3775,6 +3775,15 @@
     d.give += (d.load - d.give) * (1 - Math.exp(-dt * 15));
     d.load += (w * close * beat2 * (push ? 1 : 0.32) - d.load) * (1 - Math.exp(-dt * 24));
     const load = d.load * close, give = d.give * close;
+    const m = g.A.an.sim;
+    if (m && push && !globalThis.NOPB && t9 > 0 && !(d.beatT > 0) && close > 0.35 && w > 0.45) {
+      const mass = (p3) => p3.scale ** 3 * (1 + 0.6 * ((p3.postA || 1) - 1) + 0.35 * (p3.def - 1)), v = clamp2(0.95 * mass(h) / mass(g), 0.45, 1.5);
+      m.vx -= nx * v;
+      m.vz -= nz * v;
+      absorbContact(g.A.an, h.A.an, -nx, -nz, 1.1 + 1.3 * v, 0.7);
+      absorbContact(h.A.an, g.A.an, nx, nz, 1.5, 0.3);
+    }
+    d.beatT = t9;
     o.turn += 0.057 * side * load;
     o.pitch -= 0.049 * load;
     const b = g.A.an.postPose = d.defend;
@@ -76267,7 +76276,7 @@ float dots(vec3 p) {
   function shotProb(p2, d, cd, three, kind) {
     if (kind === "layup" && !p2.floater) {
       const w = finW(p2), nd2 = nearestOpp(p2)[0], A = clubAI(p2.team), k = 0.25 + 0.75 * w;
-      return lerp(0.985, isUser(p2) ? 0.5 : 0.43, w) - (nd2 && nd2.blk > 1.6 ? 0.06 * w : 0) - 0.11 * paintD(1 - p2.team) * k + (p2.slash ? 0.05 * w : 0) - (A.cold && A.star !== p2.uid ? A.cold * k : 0) - (1 - p2.sta) * (0.05 + 0.08 * w);
+      return lerp(0.985, isUser(p2) || !globalThis.NOLJ ? 0.5 : 0.43, w) - (nd2 && nd2.blk > 1.6 ? 0.06 * w : 0) - 0.11 * paintD(1 - p2.team) * k + (p2.slash ? 0.05 * w : 0) - (A.cold && A.star !== p2.uid ? A.cold * k : 0) - (1 - p2.sta) * (0.05 + 0.08 * w);
     }
     if (p2.openT > 0) cd += 1;
     if (kind === "hook") cd *= 1;
@@ -80151,7 +80160,7 @@ float dots(vec3 p) {
     let fouled = false;
     const inside = kind === "layup" || kind === "dunk";
     if (!stop && nd && !p2.fade && cd < (inside ? 1.1 : 0.85) && (airborne(nd) || nd.action === "contest" || nd.action === "steal" || nd.action === "block")) {
-      const fc = (inside ? 0.33 : 0.2) * (cd < 0.6 ? 1.3 : 1);
+      const fc = (inside ? 0.33 + (globalThis.NOLJ ? 0 : (nd.lateA === p2.act && nd.lateJ ? 0.07 : 0) + (p2.act?.bumped ? 0.05 : 0)) : 0.2) * (cd < 0.6 ? 1.3 : 1);
       if (Math.random() < fc && shootingContact(p2, nd)) {
         fouled = true;
         prob -= 0.12;
@@ -83728,6 +83737,17 @@ float dots(vec3 p) {
     }
     if (!p2.post && p2.role >= 3 && d < (S.gameT - (p2.postUp ?? -9) < 3 ? 5.6 : 4.6) && p2.holdT < 0.8 && (cd < 1.7 || globalThis.NCR2 != null) && Math.random() < (p2.postA > 1.2 || S.gameT - (p2.postUp ?? -9) < 3 ? 0.9 : p2.three > 1.1 ? 0.25 : 0.6)) enterPost(p2);
     if (p2.post) {
+      if (!globalThis.NOPA) {
+        const near = opp(p2).some((o) => !downed(o) && hyp2(o.pos.x - p2.pos.x, o.pos.z - p2.pos.z) < 1.75);
+        p2.airT = near ? 0 : (p2.airT || 0) + 0.22;
+        if (p2.airT > 0.3) {
+          p2.airT = 0;
+          p2.post = null;
+          p2.plan = { k: "drive", t: 1.2, sp: true };
+          p2.burstT = Math.max(p2.burstT || 0, 0.3);
+          return attack(p2, bx);
+        }
+      }
       const doubled = opp(p2).filter((o) => hyp2(o.pos.x - p2.pos.x, o.pos.z - p2.pos.z) < 2).length >= 2;
       if (doubled && p2.post.t > 0.6 || p2.post.t > p2.post.dur || p2.holdT > 6) {
         if (doubled) {
@@ -84002,6 +84022,21 @@ float dots(vec3 p) {
       g.vz *= sp / l;
     }
     g.tx = g.tz = null;
+  }
+  function boxShove(p2, o, nx, nz) {
+    if (globalThis.NOFT || S.phase !== "live" || (p2.boxAt ?? -9) > S.gameT || p2.action || o.action) return;
+    p2.boxAt = S.gameT + rand(0.38, 0.66);
+    const a = heft(p2) * p2.reb * 1.35, b = heft(o) * o.reb * (1 + 0.5 * (clubAI(o.team).glass || 0)), win = Math.random() < a / (a + b), v = 0.75 + 0.5 * Math.random();
+    if (win) {
+      shoved(o, nx, nz, v);
+      absorbContact(o.A.an, p2.A.an, nx, nz, 2.5, 0.7);
+      absorbContact(p2.A.an, o.A.an, -nx, -nz, 1.7, 0.4);
+    } else {
+      shoved(p2, -nx, -nz, v * 0.8);
+      absorbContact(p2.A.an, o.A.an, -nx, -nz, 2.3, 0.7);
+      absorbContact(o.A.an, p2.A.an, nx, nz, 1.6, 0.4);
+    }
+    sfx.bump && sfx.bump(0.2);
   }
   var heft = (p2) => p2.scale ** 3 * (1 + 0.5 * ((p2.postA || 1) - 1) + 0.25 * (p2.slash || 0) + (p2.role >= 3 ? 0.12 : 0));
   function driveBump(h, q4, nx, nz, va, vb) {
@@ -87759,11 +87794,19 @@ float dots(vec3 p) {
     }
     return false;
   }
+  function lateJump(p2, A) {
+    if (globalThis.NOLJ || isUser(p2)) return 0;
+    if (p2.lateA !== A) {
+      p2.lateA = A;
+      p2.lateJ = Math.random() < clamp6(0.62 - 0.34 * (p2.blk - 0.8), 0.18, 0.66) ? rand(0.055, 0.115) : 0;
+    }
+    return p2.lateJ;
+  }
   function rimJump(p2, sh) {
     const A = sh.act, e = A && A.ev;
     if (!e || e.rel == null || ball2.holder !== sh || !sh.A.an) return false;
     const dunk = sh.action === "dunk", bx = basketX(sh.team), T10 = A.tgt || sh.pos, x2 = dunk ? bx : lerp(T10.x ?? sh.pos.x, bx, 0.35), z = dunk ? 0 : (T10.z ?? sh.pos.z) * 0.65;
-    const left = relLeft(A, sh.A.an.f), lead2 = blockLead(p2) + (dunk ? -0.05 : 0.02), d = hyp2(x2 - p2.pos.x, z - p2.pos.z);
+    const left = relLeft(A, sh.A.an.f), lead2 = blockLead(p2) + (dunk ? -0.05 : 0.02) - lateJump(p2, A), d = hyp2(x2 - p2.pos.x, z - p2.pos.z);
     if (left > lead2 + 0.03) {
       p2.contestT = Math.min(0.05, left - lead2);
       return true;
@@ -88780,6 +88823,11 @@ float dots(vec3 p) {
         keep = d < (far2 ? 0.95 : 1.6);
         p2.guard = !far2;
         if (!far2) v = Math.min(v, 3.4);
+      } else if (p2.boxedT > 0 && live2 && !globalThis.NOFT && (ball2.state === "shot" || ball2.state === "loose") && !p2.action) {
+        face = dirTo(p2, basketX(p2.team), 0);
+        keep = true;
+        p2.guard = true;
+        v = Math.max(v, 1.6);
       } else if (p2.post && mine) {
         face = dirTo(p2, basketX(p2.team), 0) + Math.PI;
         keep = true;
@@ -89102,6 +89150,7 @@ float dots(vec3 p) {
         o.boxedT = 0.25;
         o.slowT = Math.max(o.slowT, 0.12);
         if (d > 0.01) separateBody(o, dx / d * 0.4 * dt, dz / d * 0.4 * dt);
+        boxShove(p2, o, dx / (d || 1), dz / (d || 1));
         if (Math.random() < dt * 0.9 * o.reb / Math.max(0.5, p2.reb) * (o.role >= 3 ? 1.2 : 0.8) * (1 + (clubAI(o.team).glass || 0))) o.beatBoxT = 0.7;
       }
     }

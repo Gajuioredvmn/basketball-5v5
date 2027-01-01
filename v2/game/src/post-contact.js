@@ -1,4 +1,5 @@
 import {B,clamp,len2,smooth,wrap} from './skel.js';
+import {absorbContact} from './body-motion.js';
 
 // Inside the last two metres, a moving reference and short slide steps
 // keep the primary defender from stopping at the normal walkTo dead band.
@@ -70,6 +71,16 @@ export function stagePost(h,g,dt){
   d.give+=(d.load-d.give)*(1-Math.exp(-dt*15));
   d.load+=(w*close*beat*(push?1:.32)-d.load)*(1-Math.exp(-dt*24));
   const load=d.load*close,give=d.give*close;
+  // Each recorded plant is a shove with the hips. The heavier, stronger
+  // back wins a half-step; a stout defender only rocks and holds.
+  const m=g.A.an.sim;
+  if(m && push && !globalThis.NOPB && t>0 && !(d.beatT>0) && close>.35 && w>.45){
+    const mass=p=>p.scale**3*(1+.6*((p.postA||1)-1)+.35*(p.def-1)),v=clamp(.95*mass(h)/mass(g),.45,1.5);
+    m.vx-=nx*v;m.vz-=nz*v;
+    absorbContact(g.A.an,h.A.an,-nx,-nz,1.1+1.3*v,.7);
+    absorbContact(h.A.an,g.A.an,nx,nz,1.5,.3);
+  }
+  d.beatT=t;
   o.turn+=.057*side*load;
   o.pitch-=.049*load;
   const b=g.A.an.postPose=d.defend;
