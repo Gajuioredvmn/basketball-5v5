@@ -361,6 +361,14 @@ function jumpShot(p, fade, turn, pullUp = false) {
     A.fadeAway = {x:Math.sin(az), z:Math.cos(az), turn:tag==='t', lean:.393+.042*smooth(.55,2.3,2.7-close)};
   }
   p.fade = !!A.fadeAway;
+  // 腳在三分線附近：收球這幾步踩到線外再起跳，不會往前滑半步踩線。只管到起跳，跳起來照樣自然往前飄
+  if (!globalThis.NOLO && (tag === 'j' || tag === 'p' || tag === 'l' || tag === 'r') && !p.forceJS && !A.fadeAway && S.phase === 'live' && p.three >= .7 && A.ev.off != null && A.ev.off < A.ev.rel) {
+    const g = lineGap(p.pos.x, p.pos.z, p.team), c = BASKET_X - Math.sqrt(THREE_R ** 2 - THREE_SIDE ** 2), side = p.pos.x * S.attack[p.team] > c;
+    if (g > -.45 && g < .3) {
+      const ux = side ? 0 : (p.pos.x - bx) / d, uz = side ? Math.sign(p.pos.z) : p.pos.z / d, k = Math.max(0, .13 - g);
+      A.tk = { x: p.pos.x + ux * k, z: clamp(p.pos.z + uz * k, .3 - HZ, HZ - .3) }; A.tgt.x = A.tk.x - ux * .1; A.tgt.z = A.tk.z - uz * .1; A.maxWarp = 1.5;
+    }
+  }
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
   // 玩家按投籃到離地太久的動作（多半是跑動中停下來的那幾種）：只加快收球、停步那一段，離地之後照真人速度
   if (isUser(p) && !p.forceJS && !globalThis.OLDSHOT && A.ev.off != null && A.ev.off < A.ev.rel) { const F = A.fast || { to: A.ev.load || A.ev.off - 2, r: 1 }, seg = Math.max(0, F.to - A.from) / 30 / A.spd / F.r; A.fast = F; const over = secTo(A, 'off') - 0.32; if (over > 0.01 && seg > 0.05) F.r *= seg / Math.max(seg * 0.6, seg - over); else if (F.r === 1) A.fast = null; }

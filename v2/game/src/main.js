@@ -1272,6 +1272,14 @@ function jumpShot(p, fade, turn, pullUp = false) {
     A.fadeAway = {x:Math.sin(az), z:Math.cos(az), turn:tag==='t', lean:.393+.042*smooth(.55,2.3,2.7-close)};
   }
   p.fade = !!A.fadeAway;
+  // 腳在三分線附近：收球這幾步踩到線外再起跳，不會往前滑半步踩線。只管到起跳，跳起來照樣自然往前飄
+  if (!globalThis.NOLO && (tag === 'j' || tag === 'p' || tag === 'l' || tag === 'r') && !p.forceJS && !A.fadeAway && S.phase === 'live' && p.three >= .7 && A.ev.off != null && A.ev.off < A.ev.rel) {
+    const g = lineGap(p.pos.x, p.pos.z, p.team), c = BASKET_X - Math.sqrt(THREE_R ** 2 - THREE_SIDE ** 2), side = p.pos.x * S.attack[p.team] > c;
+    if (g > -.45 && g < .3) {
+      const ux = side ? 0 : (p.pos.x - bx) / d, uz = side ? Math.sign(p.pos.z) : p.pos.z / d, k = Math.max(0, .13 - g);
+      A.tk = { x: p.pos.x + ux * k, z: clamp(p.pos.z + uz * k, .3 - HZ, HZ - .3) }; A.tgt.x = A.tk.x - ux * .1; A.tgt.z = A.tk.z - uz * .1; A.maxWarp = 1.5;
+    }
+  }
   A.az = az2; if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9); if (A.ev.load && J.gr) A.fast = { to: A.ev.load, r: J.gr * (close < 1.3 ? 1.12 : 1) }; // 收球、停步加快，起跳到出手維持真人速度；有人撲過來收得更快
   // 玩家按投籃到離地太久的動作（多半是跑動中停下來的那幾種）：只加快收球、停步那一段，離地之後照真人速度
   if (isUser(p) && !p.forceJS && !globalThis.OLDSHOT && A.ev.off != null && A.ev.off < A.ev.rel) { const F = A.fast || { to: A.ev.load || A.ev.off - 2, r: 1 }, seg = Math.max(0, F.to - A.from) / 30 / A.spd / F.r; A.fast = F; const over = secTo(A, 'off') - 0.32; if (over > 0.01 && seg > 0.05) F.r *= seg / Math.max(seg * 0.6, seg - over); else if (F.r === 1) A.fast = null; }
@@ -2289,6 +2297,18 @@ function sendStroke(p,stroke){
 function canTakeLob(to){
   return S.phase==='live' && to.canDunk && canAct(to) && distB(to)<6.4;
 }
+// 射手站在線內一步：球傳到他外側半步，接球時順勢退到三分線外，不會踩在線內一步接了就投長兩分
+function leadOut(tgt,to,kind,T){
+  if(globalThis.NOLO || S.phase!=='live' || !S.fc || to.three<.85 || to.role>3 || to.cutting>0 || to.action ||
+     kind==='oop' || kind==='outlet' || kind==='pocket')return;
+  const t=to.team,g=lineGap(to.pos.x,to.pos.z,t),bx=basketX(t),d=hyp(to.pos.x-bx,to.pos.z)||1;
+  const into=((bx-to.pos.x)*to.vel.x-to.pos.z*to.vel.z)/d;
+  if(g>.3 || g<-1.2 || into>1.6)return;
+  const k=Math.min(.42-g,.25+2.3*T-.3*Math.max(0,into));if(k<=0)return;
+  const c=BASKET_X-Math.sqrt(THREE_R**2-THREE_SIDE**2),side=to.pos.x*S.attack[t]>c;
+  const ux=side?0:(to.pos.x-bx)/d,uz=side?Math.sign(to.pos.z):to.pos.z/d;
+  tgt.x=clamp(tgt.x+ux*k,-HX+.6,HX-.6);tgt.z=clamp(tgt.z+uz*k,-HZ+.36,HZ-.36);
+}
 function throwPass(p) {
   const to = p.passTo, speed = p.passSpd, kind = p.passKind; p.passTo = null; p.wantLob = false;
   const quickShot=p.preShot;
@@ -2314,6 +2334,7 @@ function throwPass(p) {
   const bounce=kind==='passB'||kind==='pocket',tgt=V3();
   to.runSide=0;
   let T=catchPoint(tgt,p,to,kind,from);
+  leadOut(tgt,to,kind,T);
   const catchY=tgt.y;
   if(S.phase==='inbound' && kind==='passO')T=inboundArc(from,tgt,T,opp(p));
   const lane=p.bounceLane;
@@ -3448,7 +3469,7 @@ function notifyShot(shooter) { const near = nearestOpp(shooter)[0]; if (S.phase 
   if (shooter.action === 'layup' || shooter.action === 'dunk') { const bx = basketX(shooter.team), A = shooter.act, rel = A ? A.ev.rel ? relLeft(A) : secTo(A, 'apex') : 0.5, sx = shooter.pos.x - bx, sz = shooter.pos.z, sl = hyp(sx, sz) || 1, R0 = finishAt(shooter), mx = R0 ? R0.x : bx + sx / sl * Math.min(0.9, sl * 0.5), mz = R0 ? R0.z : sz / sl * Math.min(0.9, sl * 0.5); let rp = null, rd = 3.4;
     for (const q of opp(shooter)) { if (isUser(q) || !canAct(q) || downed(q) || (hyp(q.pos.x - bx, q.pos.z) > sl + 0.2 && sl > 1.6)) continue; const r = hyp(q.pos.x - mx, q.pos.z - mz); if (r < rd) { rd = r; rp = q; } }   // 出手的人已經在框下（接到就放）：不限「比他靠近籃框」，附近的人都算
     if (rp) { rp.rimAt = S.gameT; rp.rimT = rel + 0.25; rp.contestT = Math.max(0.03, rel - blockLead(rp) + (shooter.action === 'dunk' ? -0.05 : 0.02) + rand(-0.05, 0.10) * D().react); rp.contestOf = shooter; } }
-  for (const q of opp(shooter)) { if (q.rimT > 0 && q.contestOf === shooter) continue; if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = !A ? 0.5 : A.ev.rel && !A.jumpShot ? relLeft(A) : secTo(A, A.ev.rel ? 'rel' : 'apex'); q.contestT = Math.max(0.03, shooter.action === 'shoot' && shooter.shotKind === 'jump' ? rel - 0.42 + rand(0.0, 0.16) * D().react + (globalThis.NOFJ ? 0 : smooth(2.6, 5.2, distB(shooter)) * rand(0.05, 0.14)) /* 外線跳投是看到他起跳才跟著跳，手到得了眼前但多半碰不到球；跳得一樣早的話，三分線外會一直被蓋 */ : rel - blockLead(q) + rand(-0.03, 0.12) * D().react); q.contestOf = shooter; if (q === near && shooter.action === 'shoot') q.upAt = S.gameT + rand(0.09, 0.2) * (1 - 0.45 * lineD(q.team)) * D().react / clamp(q.def, 0.85, 1.3) * (1 - 0.5 * scHot(scoutRead(shooter), shooter.pos.x, shooter.pos.z, shooter.team)); } else if (q === near && d < 4.6 + 0.9 * lineD(q.team) && canAct(q)) { q.closeT = 0.9; q.contestT = 0.12; q.contestOf = shooter; if (shooter.action === 'shoot') q.upAt = S.gameT + 0.05; } /* 離比較遠：衝過去、手舉高 */ } }
+  for (const q of opp(shooter)) { if (q.rimT > 0 && q.contestOf === shooter) continue; if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = !A ? 0.5 : A.ev.rel && !A.jumpShot ? relLeft(A) : secTo(A, A.ev.rel ? 'rel' : 'apex'); q.contestT = Math.max(0.03, shooter.action === 'shoot' && shooter.shotKind === 'jump' ? rel - 0.42 + rand(0.0, 0.16) * D().react + (globalThis.NOFJ ? 0 : smooth(2.6, 5.2, distB(shooter)) * rand(0.10, 0.20)) /* 外線跳投是看到他起跳才跟著跳，手到得了眼前但多半碰不到球；跳得一樣早的話，三分線外會一直被蓋 */ : rel - blockLead(q) + rand(-0.03, 0.12) * D().react); q.contestOf = shooter; if (q === near && shooter.action === 'shoot') q.upAt = S.gameT + rand(0.09, 0.2) * (1 - 0.45 * lineD(q.team)) * D().react / clamp(q.def, 0.85, 1.3) * (1 - 0.5 * scHot(scoutRead(shooter), shooter.pos.x, shooter.pos.z, shooter.team)); } else if (q === near && d < 4.6 + 0.9 * lineD(q.team) && canAct(q)) { q.closeT = 0.9; q.contestT = 0.12; q.contestOf = shooter; if (shooter.action === 'shoot') q.upAt = S.gameT + 0.05; } /* 離比較遠：衝過去、手舉高 */ } }
 function meterFlash(kind) { if (LINK.host && LINK.inSeat) { linkSend({ k: 'meter', v: kind }, LINK.inSeat); return; } S.meterHold = 0.55; if (kind === 'perfect') { sfx.perfect(); buzz(35); if (S.phase !== 'live' && S.phase !== 'ft') cast(['perfect'], { pri: 4, ttl: 0.2, pr: 0.45, cd: 6 }); } else buzz(12); const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
 // 凍結亮條與計算放手誤差時使用同一個時間點。
 function releaseReading(q){
@@ -5259,15 +5280,17 @@ function offenseSpot(p) {
   if (scr && scr.screener === p) return screenSpot(p, scr);
   { const bs = bookSpot(p); if (bs) return bs; }   // 正在跑戰術（10f_playbook.js）
   const ob = offSpot(p); if (ob) return ob;
-  let [u, v] = SPOTS[p.idx];
   const h = ball.holder;
   const play = S.play[p.team];
+  const slot = play !== 'three' && floorSlot(p, h);
+  let [u, v] = slot || SPOTS[p.idx];
   const bs = h ? (h.pos.z >= 0 ? 1 : -1) : 1;
   if (play === 'post') {
     if (p.role === 4) { u = 1.7; v = bs * (KEY_HALF + 0.5); }
+    else if (slot) ;   // 低位一對一：其他人照樣站開，底角和弱側都留人
     else if (p.role === 3) { u = 5.4; v = -bs * 1.8; }
     else if (p.idx === 2) { u = 1.0; v = -bs * 7.05; }
-  } else if (play === 'pnr') {
+  } else if (play === 'pnr' && globalThis.NOSLOT) {
     if (p.role === 3) { u = 1.0; v = 7.05; } else if (p.idx === 2) { u = 1.0; v = -7.05; }
   } else if (play === 'three' && (p.idx === 1 || p.idx === 2)) {
     // 射手繞掩護：在籃下與側翼／底角之間來回
@@ -5281,7 +5304,7 @@ function offenseSpot(p) {
     const d = hyp(h.pos.x - w.x, h.pos.z - w.z);
     if (d < 2.8) { const away = Math.sign(v - h.pos.z) || 1; w = toWorld(p.team, Math.max(1.0, u - 1.5), clamp(v + away * 2.6, -7.1, 7.1)); }
   }
-  if (p.relocT > 0) w = toWorld(p.team, clamp(u + p.reloc[0], 0.9, 8.2), clamp(v + p.reloc[1], -7.1, 7.1)); // 傳球後換位置
+  if (p.relocT > 0) { const k = slot ? .3 : 1; w = toWorld(p.team, clamp(u + p.reloc[0] * k, 0.9, 8.2), clamp(v + p.reloc[1] * k, -7.1, 7.1)); } // 傳球後換位置
   // 拉開空間：跟隊友站太近（3m 內）就往外推開
   for (const t of teams[p.team]) {
     if (t === p || t === h) continue;
@@ -5297,6 +5320,8 @@ function offenseSpot(p) {
   }
   // 3 秒：在禁區待太久就出來
   if (p.keyT > 1.6) w = { x: w.x, z: (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.7) };
+  // 位置換了就小跑過去，不要用走的：還沒到位球又傳走，場地永遠拉不開
+  if (slot) { w.slot = true; if (hyp(w.x - p.pos.x, w.z - p.pos.z) > (p.slotRun ? .9 : 2.1)) w.run = p.slotRun = true; else p.slotRun = false; }
   return w;
 }
 // 同一時間只有一個人可以離開自己的人去幫忙擋持球人：已經指派協防的、籃下負責封的、弱側縮進來的優先，都沒有就挑離切入路線最近的那個。
@@ -7155,7 +7180,7 @@ function spreadSpot(p, base) {
   const US = userStyle(h), dr = US.drive, sx = dx + rx*.5 + rz/length*US.side*1.7, sz = dz + rz*.5 - rx/length*US.side*1.7, sw = dr * Math.abs(US.side);
   const trySpot = (x, z) => {
     if (Math.abs(z) > HZ - .42 || Math.abs(x) > HX - .55 || x * S.attack[t] < .8) return;
-    let cost = .36 * hyp(x-base.x, z-base.z) + .09 * hyp(x-p.pos.x, z-p.pos.z);
+    let cost = (base.slot ? .8 : .36) * hyp(x-base.x, z-base.z) + .09 * hyp(x-p.pos.x, z-p.pos.z);
     if (outside && !isThreeSpot(x, z, t)) cost += 1.8;
     if (prev && prev.h === h) cost += .18 * Math.min(3, hyp(x-prev.x, z-prev.z));
     const u = clamp(((x-dx)*rx + (z-dz)*rz) / Math.max(.01, len2), 0, 1);
@@ -7427,6 +7452,33 @@ function helpAssignment(h){
     if(cost<dist){dist=cost;rot=q}
   }
   return {helper:choice,man,rot,handler:h};
+}
+
+// ================= 半場站位：把場地拉開 =================
+// 固定的五個位置只有一個底角有人，也不管球在哪一邊；持球人換邊、有人切過去之後就擠成一團（五個人圍起來只有 30 平方公尺，NBA 大約 80）。
+// 真的球隊是跟著球補位：兩個底角先站滿，其餘的人補離球最遠的側翼或弧頂，中鋒在弱側籃下外側，球過來就讓到另一邊。
+const SLOTS = [[1.0, 7.05], [1.0, -7.05], [6.0, 5.3], [6.0, -5.3], [8.1, 0]];
+function floorSlot(p, h) {
+  if (globalThis.NOSLOT || !h || h.team !== p.team || p === h || !S.fc || S.trans) return null;
+  const t = p.team, F = (S.floor ||= [null, null]); let K = F[t];
+  if (!K || K.h !== h || S.gameT - K.at > .5 || S.gameT < K.at) {
+    const s = S.attack[t], loc = q => [basketX(t) * s - q.pos.x * s, q.pos.z], H = loc(h), old = K && S.gameT - K.at < 3 ? K.m : null, m = new Map();
+    const big = h.role === 4 ? teams[t].filter(q => q !== h).sort((a, b) => a.three - b.three)[0] : teams[t].find(q => q.role === 4) || null;
+    if (big && big !== h) { const was = old && old.get(big), sd = Math.abs(H[1]) > 1.4 ? -Math.sign(H[1]) : was && was[2] ? Math.sign(was[1]) : Math.sign(big.pos.z) || -1; m.set(big, [1.5, sd * 3.05, 1]); }
+    const rest = teams[t].filter(q => q !== h && q !== big);
+    // 每個空位離球多遠：太靠近持球人的那一格就是他自己的位置，不用再站人
+    const open = SLOTS.map((w, k) => [k, hyp(w[0] - H[0], w[1] - H[1])]).filter(x => x[1] > 3.6);
+    let best = Infinity, pick = null;
+    const go = (i, used, cost, L) => {
+      if (cost >= best) return;
+      if (i === rest.length) { let c = cost; if (!used.has(0) && open.some(x => x[0] === 0)) c += 7; if (!used.has(1) && open.some(x => x[0] === 1)) c += 7; if (c < best) { best = c; pick = L; } return; }
+      const q = rest[i], P = loc(q), was = old && old.get(q);
+      for (const [k, d] of open) if (!used.has(k)) { const w = SLOTS[k]; used.add(k); go(i + 1, used, cost + hyp(P[0] - w[0], P[1] - w[1]) + .9 * Math.max(0, 5 - d) - (was === w ? 1.6 : 0) + (k === 4 && q.role === 3 ? 1.5 : 0), [...L, [q, w]]); used.delete(k); }
+    };
+    go(0, new Set(), 0, []); if (pick) for (const [q, w] of pick) m.set(q, w);
+    K = F[t] = { h, at: S.gameT, m };
+  }
+  return K.m.get(p) || null;
 }
 
 

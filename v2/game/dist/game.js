@@ -76785,6 +76785,16 @@ float dots(vec3 p) {
       A.fadeAway = { x: Math.sin(az), z: Math.cos(az), turn: tag2 === "t", lean: 0.393 + 0.042 * smooth(0.55, 2.3, 2.7 - close) };
     }
     p2.fade = !!A.fadeAway;
+    if (!globalThis.NOLO && (tag2 === "j" || tag2 === "p" || tag2 === "l" || tag2 === "r") && !p2.forceJS && !A.fadeAway && S.phase === "live" && p2.three >= 0.7 && A.ev.off != null && A.ev.off < A.ev.rel) {
+      const g = lineGap(p2.pos.x, p2.pos.z, p2.team), c = BASKET_X - Math.sqrt(THREE_R ** 2 - THREE_SIDE ** 2), side = p2.pos.x * S.attack[p2.team] > c;
+      if (g > -0.45 && g < 0.3) {
+        const ux = side ? 0 : (p2.pos.x - bx) / d, uz = side ? Math.sign(p2.pos.z) : p2.pos.z / d, k = Math.max(0, 0.13 - g);
+        A.tk = { x: p2.pos.x + ux * k, z: clamp6(p2.pos.z + uz * k, 0.3 - HZ, HZ - 0.3) };
+        A.tgt.x = A.tk.x - ux * 0.1;
+        A.tgt.z = A.tk.z - uz * 0.1;
+        A.maxWarp = 1.5;
+      }
+    }
     A.az = az2;
     if (A.ev.land) A.to = Math.min(A.to, A.ev.land + 9);
     if (A.ev.load && J2.gr) A.fast = { to: A.ev.load, r: J2.gr * (close < 1.3 ? 1.12 : 1) };
@@ -77930,6 +77940,18 @@ float dots(vec3 p) {
   function canTakeLob(to) {
     return S.phase === "live" && to.canDunk && canAct(to) && distB(to) < 6.4;
   }
+  function leadOut(tgt, to, kind, T10) {
+    if (globalThis.NOLO || S.phase !== "live" || !S.fc || to.three < 0.85 || to.role > 3 || to.cutting > 0 || to.action || kind === "oop" || kind === "outlet" || kind === "pocket") return;
+    const t9 = to.team, g = lineGap(to.pos.x, to.pos.z, t9), bx = basketX(t9), d = hyp2(to.pos.x - bx, to.pos.z) || 1;
+    const into = ((bx - to.pos.x) * to.vel.x - to.pos.z * to.vel.z) / d;
+    if (g > 0.3 || g < -1.2 || into > 1.6) return;
+    const k = Math.min(0.42 - g, 0.25 + 2.3 * T10 - 0.3 * Math.max(0, into));
+    if (k <= 0) return;
+    const c = BASKET_X - Math.sqrt(THREE_R ** 2 - THREE_SIDE ** 2), side = to.pos.x * S.attack[t9] > c;
+    const ux = side ? 0 : (to.pos.x - bx) / d, uz = side ? Math.sign(to.pos.z) : to.pos.z / d;
+    tgt.x = clamp6(tgt.x + ux * k, -HX + 0.6, HX - 0.6);
+    tgt.z = clamp6(tgt.z + uz * k, -HZ + 0.36, HZ - 0.36);
+  }
   function throwPass(p2) {
     const to = p2.passTo, speed = p2.passSpd, kind = p2.passKind;
     p2.passTo = null;
@@ -77960,6 +77982,7 @@ float dots(vec3 p) {
     const bounce2 = kind === "passB" || kind === "pocket", tgt = V32();
     to.runSide = 0;
     let T10 = catchPoint(tgt, p2, to, kind, from);
+    leadOut(tgt, to, kind, T10);
     const catchY = tgt.y;
     if (S.phase === "inbound" && kind === "passO") T10 = inboundArc(from, tgt, T10, opp(p2));
     const lane = p2.bounceLane;
@@ -80160,7 +80183,7 @@ float dots(vec3 p) {
       const d = hyp2(q5.pos.x - shooter.pos.x, q5.pos.z - shooter.pos.z);
       if (d < 2.6) {
         const A = shooter.act, rel = !A ? 0.5 : A.ev.rel && !A.jumpShot ? relLeft(A) : secTo(A, A.ev.rel ? "rel" : "apex");
-        q5.contestT = Math.max(0.03, shooter.action === "shoot" && shooter.shotKind === "jump" ? rel - 0.42 + rand(0, 0.16) * D().react + (globalThis.NOFJ ? 0 : smooth(2.6, 5.2, distB(shooter)) * rand(0.05, 0.14)) : rel - blockLead(q5) + rand(-0.03, 0.12) * D().react);
+        q5.contestT = Math.max(0.03, shooter.action === "shoot" && shooter.shotKind === "jump" ? rel - 0.42 + rand(0, 0.16) * D().react + (globalThis.NOFJ ? 0 : smooth(2.6, 5.2, distB(shooter)) * rand(0.1, 0.2)) : rel - blockLead(q5) + rand(-0.03, 0.12) * D().react);
         q5.contestOf = shooter;
         if (q5 === near && shooter.action === "shoot") q5.upAt = S.gameT + rand(0.09, 0.2) * (1 - 0.45 * lineD(q5.team)) * D().react / clamp6(q5.def, 0.85, 1.3) * (1 - 0.5 * scHot(scoutRead(shooter), shooter.pos.x, shooter.pos.z, shooter.team));
       } else if (q5 === near && d < 4.6 + 0.9 * lineD(q5.team) && canAct(q5)) {
@@ -82744,22 +82767,24 @@ float dots(vec3 p) {
     }
     const ob = offSpot(p2);
     if (ob) return ob;
-    let [u, v] = SPOTS[p2.idx];
     const h = ball2.holder;
     const play2 = S.play[p2.team];
+    const slot = play2 !== "three" && floorSlot(p2, h);
+    let [u, v] = slot || SPOTS[p2.idx];
     const bs = h ? h.pos.z >= 0 ? 1 : -1 : 1;
     if (play2 === "post") {
       if (p2.role === 4) {
         u = 1.7;
         v = bs * (KEY_HALF + 0.5);
-      } else if (p2.role === 3) {
+      } else if (slot) ;
+      else if (p2.role === 3) {
         u = 5.4;
         v = -bs * 1.8;
       } else if (p2.idx === 2) {
         u = 1;
         v = -bs * 7.05;
       }
-    } else if (play2 === "pnr") {
+    } else if (play2 === "pnr" && globalThis.NOSLOT) {
       if (p2.role === 3) {
         u = 1;
         v = 7.05;
@@ -82790,7 +82815,10 @@ float dots(vec3 p) {
         w = toWorld(p2.team, Math.max(1, u - 1.5), clamp6(v + away * 2.6, -7.1, 7.1));
       }
     }
-    if (p2.relocT > 0) w = toWorld(p2.team, clamp6(u + p2.reloc[0], 0.9, 8.2), clamp6(v + p2.reloc[1], -7.1, 7.1));
+    if (p2.relocT > 0) {
+      const k = slot ? 0.3 : 1;
+      w = toWorld(p2.team, clamp6(u + p2.reloc[0] * k, 0.9, 8.2), clamp6(v + p2.reloc[1] * k, -7.1, 7.1));
+    }
     for (const t9 of teams[p2.team]) {
       if (t9 === p2 || t9 === h) continue;
       const dx = w.x - t9.pos.x, dz = w.z - t9.pos.z, d = hyp2(dx, dz);
@@ -82806,6 +82834,11 @@ float dots(vec3 p) {
       else w = { x: bx2 + dx / dd * 7.75, z: clamp6(dz / dd * 7.75, -7.2, 7.2) };
     }
     if (p2.keyT > 1.6) w = { x: w.x, z: (p2.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.7) };
+    if (slot) {
+      w.slot = true;
+      if (hyp2(w.x - p2.pos.x, w.z - p2.pos.z) > (p2.slotRun ? 0.9 : 2.1)) w.run = p2.slotRun = true;
+      else p2.slotRun = false;
+    }
     return w;
   }
   function soleHelper(h) {
@@ -85537,7 +85570,7 @@ float dots(vec3 p) {
     const US = userStyle(h), dr = US.drive, sx = dx + rx * 0.5 + rz / length * US.side * 1.7, sz = dz + rz * 0.5 - rx / length * US.side * 1.7, sw = dr * Math.abs(US.side);
     const trySpot = (x2, z) => {
       if (Math.abs(z) > HZ - 0.42 || Math.abs(x2) > HX - 0.55 || x2 * S.attack[t9] < 0.8) return;
-      let cost = 0.36 * hyp2(x2 - base.x, z - base.z) + 0.09 * hyp2(x2 - p2.pos.x, z - p2.pos.z);
+      let cost = (base.slot ? 0.8 : 0.36) * hyp2(x2 - base.x, z - base.z) + 0.09 * hyp2(x2 - p2.pos.x, z - p2.pos.z);
       if (outside && !isThreeSpot(x2, z, t9)) cost += 1.8;
       if (prev && prev.h === h) cost += 0.18 * Math.min(3, hyp2(x2 - prev.x, z - prev.z));
       const u = clamp6(((x2 - dx) * rx + (z - dz) * rz) / Math.max(0.01, len22), 0, 1);
@@ -85794,6 +85827,47 @@ float dots(vec3 p) {
       }
     }
     return { helper: choice, man, rot, handler: h };
+  }
+  var SLOTS = [[1, 7.05], [1, -7.05], [6, 5.3], [6, -5.3], [8.1, 0]];
+  function floorSlot(p2, h) {
+    if (globalThis.NOSLOT || !h || h.team !== p2.team || p2 === h || !S.fc || S.trans) return null;
+    const t9 = p2.team, F2 = S.floor || (S.floor = [null, null]);
+    let K2 = F2[t9];
+    if (!K2 || K2.h !== h || S.gameT - K2.at > 0.5 || S.gameT < K2.at) {
+      const s = S.attack[t9], loc = (q5) => [basketX(t9) * s - q5.pos.x * s, q5.pos.z], H = loc(h), old = K2 && S.gameT - K2.at < 3 ? K2.m : null, m = /* @__PURE__ */ new Map();
+      const big = h.role === 4 ? teams[t9].filter((q5) => q5 !== h).sort((a, b) => a.three - b.three)[0] : teams[t9].find((q5) => q5.role === 4) || null;
+      if (big && big !== h) {
+        const was = old && old.get(big), sd = Math.abs(H[1]) > 1.4 ? -Math.sign(H[1]) : was && was[2] ? Math.sign(was[1]) : Math.sign(big.pos.z) || -1;
+        m.set(big, [1.5, sd * 3.05, 1]);
+      }
+      const rest2 = teams[t9].filter((q5) => q5 !== h && q5 !== big);
+      const open2 = SLOTS.map((w, k) => [k, hyp2(w[0] - H[0], w[1] - H[1])]).filter((x2) => x2[1] > 3.6);
+      let best = Infinity, pick3 = null;
+      const go = (i2, used, cost, L) => {
+        if (cost >= best) return;
+        if (i2 === rest2.length) {
+          let c = cost;
+          if (!used.has(0) && open2.some((x2) => x2[0] === 0)) c += 7;
+          if (!used.has(1) && open2.some((x2) => x2[0] === 1)) c += 7;
+          if (c < best) {
+            best = c;
+            pick3 = L;
+          }
+          return;
+        }
+        const q5 = rest2[i2], P = loc(q5), was = old && old.get(q5);
+        for (const [k, d] of open2) if (!used.has(k)) {
+          const w = SLOTS[k];
+          used.add(k);
+          go(i2 + 1, used, cost + hyp2(P[0] - w[0], P[1] - w[1]) + 0.9 * Math.max(0, 5 - d) - (was === w ? 1.6 : 0) + (k === 4 && q5.role === 3 ? 1.5 : 0), [...L, [q5, w]]);
+          used.delete(k);
+        }
+      };
+      go(0, /* @__PURE__ */ new Set(), 0, []);
+      if (pick3) for (const [q5, w] of pick3) m.set(q5, w);
+      K2 = F2[t9] = { h, at: S.gameT, m };
+    }
+    return K2.m.get(p2) || null;
   }
   var PERM5 = (() => {
     const out = [], a = [0, 1, 2, 3, 4], f = (k) => {
