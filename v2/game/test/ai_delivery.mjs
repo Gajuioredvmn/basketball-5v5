@@ -18,7 +18,7 @@ const ai=runInNewContext(eligibility+source+'\n;({laneClear,canFeed,shootOrShare
   nearestOpp:p=>[opp(p)[0],1.65],isThreeSpot:()=>false,distB:()=>7,
   inFront:(team,x)=>x*(team?-1:1)>.05,airborne:p=>p.jy>.06,
   downed:p=>p.fallen,eta:()=>4,shotProb:p=>p.open?.92:.21,
-  startShot:()=> 'shot',doPass:(p,t)=>passStyle(readLane(p,t,opp(p)),p.post,false,p)
+  NOGATE:2,startShot:()=> 'shot',doPass:(p,t)=>passStyle(readLane(p,t,opp(p)),p.post,false,p)
 });
 let cases=0;
 for(const team of [0,1])for(const [model] of ROSTER[team])for(const side of [-1,1]){

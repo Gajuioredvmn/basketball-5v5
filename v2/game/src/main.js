@@ -1386,6 +1386,7 @@ function shotRead(p) {
 }
 function startShot(p, read = shotRead(p), cut = null, post = null) {
   if (!canAct(p) || ball.holder !== p) return;
+  if (globalThis.SQL && (!p.sq || S.gameT - p.sq.t > 1.6)) { const d0 = distB(p), L = opp(p).map(q => [hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z), eta(q, p.pos.x, p.pos.z, 0.7), ((p.pos.x - q.pos.x) * q.vel.x + (p.pos.z - q.pos.z) * q.vel.z) / (hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) || 1), q.H]).sort((a, b) => a[1] - b[1]), B0 = toRim(p); p.sq = { t: S.gameT, d: d0, three: isThreeSpot(p.pos.x, p.pos.z, p.team), c: nearestOpp(p)[1], e: L[0][1], e2: L[1][1], cl: L[0][2], v: speedOf(p), to: p.vel.x * B0.x + p.vel.z * B0.z, room: roomAtRelease(p), sc: S.shotClock, h: p.holdT, role: p.role, sk: p.three, sh: p.shoot, drib: p.drib ? 1 : 0, post: p.post ? 1 : 0, read: read || '', crowd: laneCrowd(p), H: p.H, oH: L[0][3], trap: p.A.bl.fly ? 1 : 0 }; }
   // A post dribble can still be on the floor when the shot button
   // goes down. Capture the requested shoulder now. Releasing the stick
   // during the bounce must not turn the hook into a turnaround jumper.
@@ -3725,6 +3726,7 @@ function releaseShot(p,stop=null) {
   if (user) { if (kind === 'jump' || three) { scShot(p, p.shotX ?? p.pos.x, p.shotZ ?? p.pos.z, three); } if (p.fakes && S.gameT - (p.fakeT || -9) < 2) scNote(p, 'fk', 'r', 0.95); else scNote(p, 'fk', 'r', 0.93); }
   if (globalThis.CAL) calRelease(p, cd, prob, three, kind);
   if (globalThis.CAL && p.est && kind === 'jump') { globalThis.CAL.push({ ...p.est, cdR: cd, pr: prob }); p.est = null; }
+  if (globalThis.SQL && p.sq) { globalThis.SQL.push({ ...p.sq, gw: p.gw || '-', k: kind, p: prob, cdr: cd, dr: d, t1: S.gameT, fade: p.fade ? 1 : 0, flo: p.floater ? 1 : 0 }); p.sq = null; }
   (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), b: +base.toFixed(3), make, team: p.team, res: null, role: p.role, three, sc: +S.shotClock.toFixed(0), bk: S.co && S.co.used[p.team] || '', y: +from.y.toFixed(2), h: +hyp(from.x - bx, from.z).toFixed(2), c: p.act ? p.act.c.n : '' }); ball.shotRec = window.__shots[window.__shots.length - 1];
   if(mark)ball.shotRec.timing=mark.offset;
   ball.hRec = { team: p.team, num: p.num, dep: HX - p.pos.x * s, v: p.pos.z * s, three, made: false };
@@ -5941,17 +5943,68 @@ function mateChance(p, t) {
 // 時間快到、剛傳過來的球、已經很空的時候都不用想，直接投
 // 測試用：window.OLDAI＝哪一隊用舊的判斷（test 裡讓新舊對打比勝負）
 const smart = p => globalThis.OLDAI !== p.team;
+// ================= 起手之前的最後把關：這球值不值得投 =================
+// 決定要投的地方有十幾處，標準各不相同，結果三球裡就有一球是時間還多、卻被貼著硬投的（期望得分不到 0.9）。
+// 現在電腦要起手之前都先過這一關：估出手那一刻防守的人會離多近（用 500 次實際出手擬合，test/shot_choice.py），算出值幾分，跟「繼續打下去」能拿到的比。
+const GO_BAR = [[0, 0], [3.5, .30], [5.5, .68], [8, .86], [12, .98], [17, 1.04], [24, 1.08]];   // 剩幾秒：至少要值幾分
+function goBar(c) { let k = 0; while (k < GO_BAR.length - 2 && c > GO_BAR[k + 1][0]) k++; return lerp(GO_BAR[k][1], GO_BAR[k + 1][1], clamp((c - GO_BAR[k][0]) / (GO_BAR[k + 1][0] - GO_BAR[k][0]), 0, 1)); }
+function roomThen(p) {
+  let e = 9, cl = 0; for (const q of opp(p)) { if (downed(q)) continue; const t = eta(q, p.pos.x, p.pos.z, .7); if (t < e) { e = t; const x = p.pos.x - q.pos.x, z = p.pos.z - q.pos.z; cl = (x * q.vel.x + z * q.vel.z) / (hyp(x, z) || 1); } }
+  return clamp(.24 + .32 * Math.min(nearestOpp(p)[1], 4) + 1.45 * Math.min(e, 1.2) - .06 * clamp(cl, -2, 5), .4, 3);
+}
+function shotWorth(p, read) {
+  const d = distB(p), bx = basketX(p.team), three = isThreeSpot(p.pos.x, p.pos.z, p.team), toward = ((bx - p.pos.x) * p.vel.x - p.pos.z * p.vel.z) / (d || 1), cd = nearestOpp(p)[1];
+  if (p.post) { const hook = p.postPick === 'hook'; return { rim: false, post: true, v: 2 * (shotProb(p, d, roomThen(p) + .15, false, hook ? 'hook' : 'jump') + (hook ? 0 : .05)) }; }
+  if (read !== 'fade' && read !== 'pull' && (d < 1.9 || d < 5.7 && toward > 1.6)) return { rim: true, v: 2 * clamp(.50 + .04 * d + .12 * smooth(.8, 2, cd) - .15 * laneCrowd(p) + .5 * (p.H - (nearestOpp(p)[0]?.H || p.H)) * smooth(1.6, .8, cd), .1, .97) };
+  return { rim: false, v: (shotProb(p, d, roomThen(p), three, 'jump') + (read === 'fade' ? .05 : 0)) * (three ? 3 : 2) };
+}
+// 球傳過去被攔掉的機會（算到球飛到的時候他人在哪）
+const laneRisk = (p, t) => { const T = .25 + hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) / 13; return spotOdds(p, t.pos.x + t.vel.x * T * .8, t.pos.z + t.vel.z * T * .8, null, t.scale); };
+function aiShot(p, read) {
+  const go = (why = 'free') => { if (globalThis.SQL) { p.sq = null; p.gw = why + (w ? ' ' + w.v.toFixed(2) + '/' + bar.toFixed(2) : ''); } return read === undefined ? startShot(p) : startShot(p, read); }; let w = null, bar = 0;
+  const gated = globalThis.NOGATE !== p.team && globalThis.NOGATE !== 2 && S.phase === 'live' && !isUser(p) && ball.holder === p && canAct(p);
+  // 禁區三秒快到、背框太久：不得不處理球，也先看有沒有人可以傳，不閉著眼睛往上扔
+  if (gated && ((p.keyT || 0) > 2.3 || (p.backT || 0) > 3.6) && S.shotClock > 4 && !p.wantStep && S.gameT - (p.pasT || -9) > .45 && shotWorth(p, read).v < .86) {
+    const out = teams[p.team].filter(t => t !== p && !t.action && !airborne(t) && inFront(t.team, t.pos.x) && nearestOpp(t)[1] > 1.1 && canFeed(p, t) && laneRisk(p, t) < .3).sort((a, b) => mateChance(p, b) - mateChance(p, a))[0];
+    if (out) { p.pasT = S.gameT; p.post = null; return doPass(p, out); }
+  }
+  if (!gated || S.phase !== 'live' || isUser(p) || S.shotClock < 2.6 || S.clock < 2.6 || (p.keyT || 0) > 2.3 || (p.backT || 0) > 3.6 || p.wantStep || p.sbShot ||
+      p.forceMake != null || p.forceJS || p.forceLU || p.forceDK || p.forceStyle || ball.holder !== p || !canAct(p) || rimOpen(p) && distB(p) < 5 && (nearestOpp(p)[1] > 1.25 || speedOf(p) > 2.2 && p.vel.dot(toRim(p)) > 1.8)) return go();   // 前面沒人也沒人貼著才算空籃；旁邊有人貼著的時候停下來投一點都不空
+  w = shotWorth(p, read); const d = distB(p), c = Math.min(S.shotClock, S.clock), brk = S.trans && S.trans.team === p.team, [nd, cd] = nearestOpp(p);
+  // 籃下的機會不容易再來一次，標準放低；快攻不用等
+  bar = goBar(c) - (w.rim ? .16 : 0) - (w.post ? .10 : 0) - (brk ? .06 : 0) - (p.openT > 0 ? .12 : 0);
+  if (w.v >= bar) return go('ok');
+  p.passUp = S.gameT;
+  let best = null, bv = Math.max(w.v + .12, .84);
+  for (const t of teams[p.team]) { if (t === p || !inFront(t.team, t.pos.x) || airborne(t) || t.action || hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) > 11 || t === p.gotFrom && p.holdT < .8 || !canFeed(p, t)) continue; const v = mateChance(p, t) - 1.5 * laneRisk(p, t); if (v > bv) { bv = v; best = t; } }
+  if (best && S.gameT - (p.pasT || -9) > .45) { p.pasT = S.gameT; p.post = null; return doPass(p, best); }
+  if (w.post) { if (S.gameT - (p.shakeT || -9) > 1.5) { p.shakeT = S.gameT; return dreamShake(p); } return go('post'); }
+  if (d < 3.2) {   // 籃下被擋住：先假投把他騙起來，騙不到就傳出去重新組織，都不行才硬上
+    if (!p.drib && nd && !airborne(nd) && cd < 1.6 && (p.pumpCD || 0) <= 0 && S.shotClock > 4) { p.pumpT = .6; p.pumpCD = 5; p.drive = { x: p.pos.x, z: p.pos.z }; return pumpFake(p); }
+    const out = (p.keyT || 0) > .6 && teams[p.team].filter(t => t !== p && distB(t) > 4.5 && nearestOpp(t)[1] > 1.5 && !t.action && canFeed(p, t) && laneRisk(p, t) < .25).sort((a, b) => nearestOpp(b)[1] - nearestOpp(a)[1])[0];
+    if (out && c > 5) { p.post = null; return doPass(p, out); }
+    // 球還活著：別在人堆裡硬拔，往外帶一步重新來
+    if (p.drib && (p.keyT || 0) < 1.7 && c > 7 && cd < 1.3 && S.gameT - (p.outAt ?? -9) > 4) {
+      const sd = Math.abs(p.pos.z) > .4 ? Math.sign(p.pos.z) : p.idx % 2 ? 1 : -1; p.outAt = S.gameT; p.post = null;
+      p.plan = { k: 'probe', t: 1.1, u: 6.6, v: sd * 4.6 }; const o = toWorld(p.team, 4.6, sd * 4.4); p.drive = { x: o.x, z: o.z, sprint: true, spd: 1 }; p.decT = .55; return;
+    }
+    return go('rim');
+  }
+  // 外圍：防守的人貼上來或撲過來，就從他旁邊切；中間有人堵著就先往外拉、看下一步
+  if (p.usedDrib && !p.drib) { const out = teams[p.team].filter(t => t !== p && !t.action && inFront(t.team, t.pos.x) && canFeed(p, t)).sort((a, b) => nearestOpp(b)[1] - nearestOpp(a)[1])[0]; if (out) return doPass(p, out); if (p.holdT > 2.5 || c < 6) return go('dead'); p.drive = { x: p.pos.x, z: p.pos.z }; return; }
+  p.triT = 0; if (laneCrowd(p) < 2 && cd < 2.2 && d > 3.2) { p.plan = { k: 'drive', t: 1.2, sp: true }; p.burstT = Math.max(p.burstT || 0, .3); attack(p, basketX(p.team)); p.decT = .3; }
+}
 function shootOrShare(p, read, shotValue) {
-  if (!smart(p)) return startShot(p);
+  if (!smart(p)) return aiShot(p);
   const [, cd] = nearestOpp(p), d = distB(p);
-  if ((!read && (p.A.bl.fly || cd > 2.2)) || S.shotClock < 3 || S.clock < 3 || p.holdT < 0.22) return startShot(p,read);
+  if ((!read && (p.A.bl.fly || cd > 2.2)) || S.shotClock < 3 || S.clock < 3 || p.holdT < 0.22) return aiShot(p,read);
   const three = isThreeSpot(p.pos.x, p.pos.z, p.team), going = (basketX(p.team) - p.pos.x) * p.vel.x - p.pos.z * p.vel.z > 1.6 * d, kind = !read && (d < 5.7 && going || d < 1.9) ? 'layup' : 'jump';
   // Keep the same release window, including separation on a fade.
   const mine = shotValue ?? shotProb(p, d, kind === 'jump' ? roomAtRelease(p) : contest(p)[1], three, kind) * (three ? 3 : 2);
   let best = null, bv = mine + (p.pass > 1.12 ? 0.10 : 0.18) + (p.slash ? 0.05 : 0) - (clubAI(p.team).pass || 0) * 1.3;
   for (const t of teams[p.team]) { if (t === p || !inFront(t.team, t.pos.x) || airborne(t) || t.action || !canFeed(p, t) || hyp(t.pos.x - p.pos.x, t.pos.z - p.pos.z) > 11) continue; const v = mateChance(p, t); if (v > bv) { bv = v; best = t; } }
   if (best && S.gameT - (S.shareT || -9) > 0.9) { S.shareT = S.gameT; p.post = null; return doPass(p, best); }
-  return startShot(p,read);
+  return aiShot(p,read);
 }
 // Read the guard at the gather, before committing to a layup. A soft
 // drop leaves braking room. A close-out over the shooting shoulder
@@ -5987,7 +6040,7 @@ function catchRead(p, d, cd, nd, three, back) {
   if (cd > 1.7) p.triT = 0;   // 面前沒有人，不用試探
   if (d < 5 && p.role >= 2 && cd > 1.5 && laneCrowd(p) < 2 && d > 1.9) { p.plan = { k: 'drive', t: 1.1, sp: true }; p.burstT = Math.max(p.burstT || 0, 0.3); return attack(p, bx); }
   const bar = Math.min(barAt(S.shotClock), 1.13) - 0.05 + moreMove(p, d) + (d < 7 && !three && d > 4 ? 0.04 : 0);
-  if (cd > 1.55 && room > 1.35 && v > bar) { startShot(p); return p.drive; }
+  if (cd > 1.55 && room > 1.35 && v > bar) { aiShot(p); return p.drive; }
   if (cd < 3 && cd > 0.9 && close > 2.6 && d > 3.2 && laneCrowd(p) < 2 && Math.random() < 0.5 + (p.slash ? 0.25 : 0) - (p.role >= 4 ? 0.3 : 0)) {   // 衝過頭的人煞不住：往他重心的反方向切
     const side = Math.sign(vx * z - vz * x) || (Math.random() < 0.5 ? 1 : -1), a = 0.62; p.triT = 0; p.plan = { k: 'drive', t: 1.2, sp: true }; p.burstT = Math.max(p.burstT || 0, 0.35);
     const ux = x * Math.cos(a) - z * side * Math.sin(a), uz = z * Math.cos(a) + x * side * Math.sin(a); p.drive = { x: clamp(p.pos.x + ux * 3, 0.6 - HX, HX - 0.6), z: clamp(p.pos.z + uz * 3, 0.6 - HZ, HZ - 0.6), sprint: true, spd: 1 }; p.decT = 0.3; return p.drive;
@@ -6004,20 +6057,20 @@ function aiHandler(p, dt) {
   const back = p.pos.x * s < 0.5;
   if (!p.drive) p.drive = { x: p.pos.x, z: p.pos.z };
   if (S.phase !== 'live' || p.action || airborne(p) || p.mv || p.moveOn > 0 || p.queue || p.appr) return p.drive;
-  if ((p.backT || 0) > 3.6) { p.post = null; startShot(p); return p.drive; } // 快到 5 秒背身運球就出手
-  if ((p.keyT || 0) > 2.3) { p.post = null; startShot(p); return p.drive; } // 拿球在禁區快 3 秒：直接出手
+  if ((p.backT || 0) > 3.6) { p.post = null; aiShot(p); return p.drive; } // 快到 5 秒背身運球就出手
+  if ((p.keyT || 0) > 2.3) { p.post = null; aiShot(p); return p.drive; } // 拿球在禁區快 3 秒：直接出手
   if (p.decT > 0) return p.drive;
   p.decT = rand(0.18, 0.32); p.lookT = p.catchT;
   const d = distB(p);
   const [nd, cd] = nearestOpp(p);
   const three = isThreeSpot(p.pos.x, p.pos.z, p.team);
-  if (!p.drib && S.gameT - (p.fakeT || -9) < 1.35 && d < 3.5 && nd && (airborne(nd) || nd.landT > 0 || cd > 1.0)) { p.wantStep = true; startShot(p); p.wantStep = false; return p.drive; } // 對方被騙起來：跨一步從旁邊放進
+  if (!p.drib && S.gameT - (p.fakeT || -9) < 1.35 && d < 3.5 && nd && (airborne(nd) || nd.landT > 0 || cd > 1.0)) { p.wantStep = true; aiShot(p); p.wantStep = false; return p.drive; } // 對方被騙起來：跨一步從旁邊放進
   if (p.pumpT > 0) return p.drive;
   // 前面沒人擋（快攻跑在最前面、把防守的人甩在身後、或接到球時面前是空的）：自己攻到底——不分球、不試探、不背框、不等隊友來擋，到距離就起步上籃或灌籃。
   // 原本只看「身邊有幾個防守者」和「跳投的期望得分」，被人從後面追的空籃也會被當成被包夾而往後傳
   if (!p.post && d < 20 && rimOpen(p)) {   // 不管快攻狀態還在不在（它只維持 4.5 秒，跑全場常常不夠）
     const toward = (p.vel.x * (bx - p.pos.x) - p.vel.z * p.pos.z) / (d || 1);
-    if (p.holdT > 0.1 && (d < 2.6 || (d < 4.9 && toward > 1.8))) { startShot(p); return p.drive; }
+    if (p.holdT > 0.1 && (d < 2.6 || (d < 4.9 && toward > 1.8))) { aiShot(p); return p.drive; }
     p.plan = { k: 'drive', t: 1.2, sp: true }; p.burstT = Math.max(p.burstT || 0, 0.3); p.drive = { x: bx - s * 1.0, z: p.pos.z * 0.25, sprint: true, spd: 1 }; return p.drive;
   }
   { const r = catchRead(p, d, cd, nd, three, back); if (r) return r; }
@@ -6025,7 +6078,7 @@ function aiHandler(p, dt) {
   if (p.setCatch != null && p.setCatch === p.catchT && p.holdT < .46 &&
       !p.drib && !p.post && !back && cd > 2 && d < 8.6 &&
       shotProb(p,d,cd,three,'jump') * (three ? 3 : 2) + lookTaste(p,d,three) >= 1.05) {
-    startShot(p); return p.drive;
+    aiShot(p); return p.drive;
   }
   if (back) { const q = beatTrap(p); if (q) { doPass(p, q); return p.drive; } }
   if (!back && fresh3(p.team) && !p.post && nd && nd.slowT > 0.18 && cd < 1.9 && d > 3 && p.drib && S.shotClock > 2.5) { p.plan = { k: 'drive', t: 1.0, sp: true }; p.burstT = Math.max(p.burstT || 0, 0.3); if (d > 4) return attack(p, bx); }   // 防我的人剛撲空、伸手沒抄到：趁他失去重心馬上切
@@ -6056,7 +6109,7 @@ function aiHandler(p, dt) {
     p.pumpT = 0.6; p.pumpCD = 5; p.drive = { x: p.pos.x, z: p.pos.z }; pumpFake(p); if (Math.random() < 0.45 && canAct(nd)) { nd.contestT = 0.18; nd.contestOf = p; }
     return p.drive;
   }
-  if (!back && S.shotClock < 2.2) { startShot(p); return p.drive; }
+  if (!back && S.shotClock < 2.2) { aiShot(p); return p.drive; }
   { const o = S.off && S.off[p.team]; if (o && !back && !p.post && d > 6 && S.shotClock > 7 && cd > 0.75 && (o.stage === 'set' || (o.stage === 'run' && o.t < 0.8))) { p.drive = { x: p.pos.x + Math.sin(S.gameT * 1.7) * 0.3, z: p.pos.z + Math.sin(S.gameT * 2.3 + p.num) * 0.5, spd: 0.3 }; return p.drive; } } // 射手正在繞掩護：先控球等他出來
   if (!back && d < 2.5 && p.holdT > 0.12) {   // 人在籃下
     // 身邊 1.5 公尺內的防守者。自己正在跑（快攻、切入）時，從後面追上來的不算——他們擋不到，為了他們往後傳反而把空籃送掉
@@ -6117,7 +6170,7 @@ function aiHandler(p, dt) {
       Math.random() < (!p.drib && p.holdT < 1.0 && cd > 2.0 ? 0.92 : (cd > 1.8 ? 0.62 : 0.4) * (three ? 1.3 : 0.9) * (setT < 9 && !brk ? 0.6 : 1))) {
     shootOrShare(p,read,read ? value : undefined); return p.drive;
   }
-  if (late && d < 7.8 && cd > 0.9 && Math.random() < 0.25) { startShot(p); return p.drive; }
+  if (late && d < 7.8 && cd > 0.9 && Math.random() < 0.25) { aiShot(p); return p.drive; }
   // 被貼身防守時用運球招式
   if (cd < 1.75 && p.drib && p.moveCD <= 0 && !p.mv && Math.random() < 0.22 * p.handle * p.bag.rate) { dribbleRead(p, nd, cd, d); return p.drive; }
   for (const t of teams[p.team]) if (t !== p && lobOK(p, t) && Math.random() < (p.pass > 1.15 ? 0.2 : 0.13)) { p.wantLob = true; doPass(p, t); return p.drive; } // 空中接力
@@ -7807,7 +7860,7 @@ function swingTo(p, d, cd, three) {
 }
 function freeRead(p, d, cd, three) {
   if (p.triT > 0 && p.holdT < 0.3 || d > 9.2 && p.holdT < 0.3) return null; const G_ = lateGame(p.team), c = Math.min(G_.eff, S.trans && S.trans.team === p.team ? 12 : 24), bar = barAt(c) + (d < 3 ? 0 : G_.burn) + moreMove(p, d) + (globalThis.BAR_ || 0) - (p.openT > 0 ? 0.1 : 0), B = bestChoice(p, d, cd, three, teams[p.team]);
-  if (B.v < bar || p.A.bl.fly) return null; if (B.k === 'shoot') { startShot(p); return p.drive; } if (B.k === 'pass' && S.gameT - (p.pasT || -9) > 0.5) { p.pasT = S.gameT; doPass(p, B.q); return p.drive; } return null;
+  if (B.v < bar || p.A.bl.fly) return null; if (B.k === 'shoot') { aiShot(p); return p.drive; } if (B.k === 'pass' && S.gameT - (p.pasT || -9) > 0.5) { p.pasT = S.gameT; doPass(p, B.q); return p.drive; } return null;
 }
 // 電腦持球時照戰術做決定。回傳 null＝這一刻照平常的判斷
 function bookHandler(p, d, cd, three) {
@@ -7818,7 +7871,7 @@ function bookHandler(p, d, cd, three) {
   const bar = K.thr + moreMove(p, d) + (wait_ ? 0.22 : 0) - (st.last ? 0.08 : 0) - smooth(12, 5, lateGame(p.team).eff) * 0.22 + lateGame(p.team).burn, B = bestChoice(p, d, cd, three, mates);
   p.decT = used || st.drive ? 0.1 : p.decT;
   if (B.k === 'pass' && B.v > bar && !p.A.bl.fly) { doPass(p, B.q); return p.drive; }
-  if (B.k === 'shoot' && B.v > bar) { startShot(p); return p.drive; }
+  if (B.k === 'shoot' && B.v > bar) { aiShot(p); return p.drive; }
   if (st.pass) { const q = K.who[st.pass], g = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z), w = place(K, K.at[st.pass]); if (st.hand ? g < 1.5 : (nearTo(q, w, 1.4) || setT > 0.8) && laneClear(p, q) && !q.action) { doPass(p, q, st.hand ? 6 : 12.5); return p.drive; } if (st.hand) { p.drive = { x: p.pos.x, z: p.pos.z, spd: 0.2 }; return p.drive; } }
   if (st.post) { if (!p.post) enterPost(p); return null; }
   const dv = driveWorth(p, d) + (starOf(p.team) === p ? 0.12 : 0), F = p.drvF || {}, free_ = used || st.drive || st.iso || st.last || K.i === K.P.steps.length - 1, hot = d > 2.2 && dv > Math.max(bar - 0.1, B.v) && (free_ || F.front < 0.2 && F.a < 0.55 && cd > 0.9);   // 戰術還在跑的時候，只有前面真的空了才自己切

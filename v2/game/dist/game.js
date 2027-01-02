@@ -76949,6 +76949,10 @@ float dots(vec3 p) {
   }
   function startShot(p2, read2 = shotRead(p2), cut = null, post = null) {
     if (!canAct(p2) || ball2.holder !== p2) return;
+    if (globalThis.SQL && (!p2.sq || S.gameT - p2.sq.t > 1.6)) {
+      const d0 = distB(p2), L = opp(p2).map((q5) => [hyp2(q5.pos.x - p2.pos.x, q5.pos.z - p2.pos.z), eta(q5, p2.pos.x, p2.pos.z, 0.7), ((p2.pos.x - q5.pos.x) * q5.vel.x + (p2.pos.z - q5.pos.z) * q5.vel.z) / (hyp2(q5.pos.x - p2.pos.x, q5.pos.z - p2.pos.z) || 1), q5.H]).sort((a, b) => a[1] - b[1]), B0 = toRim(p2);
+      p2.sq = { t: S.gameT, d: d0, three: isThreeSpot(p2.pos.x, p2.pos.z, p2.team), c: nearestOpp(p2)[1], e: L[0][1], e2: L[1][1], cl: L[0][2], v: speedOf(p2), to: p2.vel.x * B0.x + p2.vel.z * B0.z, room: roomAtRelease(p2), sc: S.shotClock, h: p2.holdT, role: p2.role, sk: p2.three, sh: p2.shoot, drib: p2.drib ? 1 : 0, post: p2.post ? 1 : 0, read: read2 || "", crowd: laneCrowd(p2), H: p2.H, oH: L[0][3], trap: p2.A.bl.fly ? 1 : 0 };
+    }
     if (p2.post && isUser(p2) && !post) {
       const dir = toRim(p2);
       post = { step: stickTo(p2, dir) > 0.6, side: inp.x * dir.z - inp.z * dir.x };
@@ -80516,6 +80520,10 @@ float dots(vec3 p) {
       globalThis.CAL.push({ ...p2.est, cdR: cd, pr: prob });
       p2.est = null;
     }
+    if (globalThis.SQL && p2.sq) {
+      globalThis.SQL.push({ ...p2.sq, gw: p2.gw || "-", k: kind, p: prob, cdr: cd, dr: d, t1: S.gameT, fade: p2.fade ? 1 : 0, flo: p2.floater ? 1 : 0 });
+      p2.sq = null;
+    }
     (window.__shots = window.__shots || []).push({ k: kind, d: +d.toFixed(1), cd: +cd.toFixed(1), p: +prob.toFixed(2), b: +base.toFixed(3), make: make2, team: p2.team, res: null, role: p2.role, three, sc: +S.shotClock.toFixed(0), bk: S.co && S.co.used[p2.team] || "", y: +from.y.toFixed(2), h: +hyp2(from.x - bx, from.z).toFixed(2), c: p2.act ? p2.act.c.n : "" });
     ball2.shotRec = window.__shots[window.__shots.length - 1];
     if (mark) ball2.shotRec.timing = mark.offset;
@@ -83844,10 +83852,126 @@ float dots(vec3 p) {
     return shotProb(t9, td2, room, t33, td2 < 2.5 ? "layup" : "jump") * (t33 ? 3 : 2);
   }
   var smart = (p2) => globalThis.OLDAI !== p2.team;
+  var GO_BAR = [[0, 0], [3.5, 0.3], [5.5, 0.68], [8, 0.86], [12, 0.98], [17, 1.04], [24, 1.08]];
+  function goBar(c) {
+    let k = 0;
+    while (k < GO_BAR.length - 2 && c > GO_BAR[k + 1][0]) k++;
+    return lerp(GO_BAR[k][1], GO_BAR[k + 1][1], clamp6((c - GO_BAR[k][0]) / (GO_BAR[k + 1][0] - GO_BAR[k][0]), 0, 1));
+  }
+  function roomThen(p2) {
+    let e = 9, cl2 = 0;
+    for (const q5 of opp(p2)) {
+      if (downed(q5)) continue;
+      const t9 = eta(q5, p2.pos.x, p2.pos.z, 0.7);
+      if (t9 < e) {
+        e = t9;
+        const x2 = p2.pos.x - q5.pos.x, z = p2.pos.z - q5.pos.z;
+        cl2 = (x2 * q5.vel.x + z * q5.vel.z) / (hyp2(x2, z) || 1);
+      }
+    }
+    return clamp6(0.24 + 0.32 * Math.min(nearestOpp(p2)[1], 4) + 1.45 * Math.min(e, 1.2) - 0.06 * clamp6(cl2, -2, 5), 0.4, 3);
+  }
+  function shotWorth(p2, read2) {
+    const d = distB(p2), bx = basketX(p2.team), three = isThreeSpot(p2.pos.x, p2.pos.z, p2.team), toward = ((bx - p2.pos.x) * p2.vel.x - p2.pos.z * p2.vel.z) / (d || 1), cd = nearestOpp(p2)[1];
+    if (p2.post) {
+      const hook = p2.postPick === "hook";
+      return { rim: false, post: true, v: 2 * (shotProb(p2, d, roomThen(p2) + 0.15, false, hook ? "hook" : "jump") + (hook ? 0 : 0.05)) };
+    }
+    if (read2 !== "fade" && read2 !== "pull" && (d < 1.9 || d < 5.7 && toward > 1.6)) return { rim: true, v: 2 * clamp6(0.5 + 0.04 * d + 0.12 * smooth(0.8, 2, cd) - 0.15 * laneCrowd(p2) + 0.5 * (p2.H - (nearestOpp(p2)[0]?.H || p2.H)) * smooth(1.6, 0.8, cd), 0.1, 0.97) };
+    return { rim: false, v: (shotProb(p2, d, roomThen(p2), three, "jump") + (read2 === "fade" ? 0.05 : 0)) * (three ? 3 : 2) };
+  }
+  var laneRisk = (p2, t9) => {
+    const T10 = 0.25 + hyp2(t9.pos.x - p2.pos.x, t9.pos.z - p2.pos.z) / 13;
+    return spotOdds(p2, t9.pos.x + t9.vel.x * T10 * 0.8, t9.pos.z + t9.vel.z * T10 * 0.8, null, t9.scale);
+  };
+  function aiShot(p2, read2) {
+    const go = (why = "free") => {
+      if (globalThis.SQL) {
+        p2.sq = null;
+        p2.gw = why + (w ? " " + w.v.toFixed(2) + "/" + bar.toFixed(2) : "");
+      }
+      return read2 === void 0 ? startShot(p2) : startShot(p2, read2);
+    };
+    let w = null, bar = 0;
+    const gated = globalThis.NOGATE !== p2.team && globalThis.NOGATE !== 2 && S.phase === "live" && !isUser(p2) && ball2.holder === p2 && canAct(p2);
+    if (gated && ((p2.keyT || 0) > 2.3 || (p2.backT || 0) > 3.6) && S.shotClock > 4 && !p2.wantStep && S.gameT - (p2.pasT || -9) > 0.45 && shotWorth(p2, read2).v < 0.86) {
+      const out = teams[p2.team].filter((t9) => t9 !== p2 && !t9.action && !airborne(t9) && inFront(t9.team, t9.pos.x) && nearestOpp(t9)[1] > 1.1 && canFeed(p2, t9) && laneRisk(p2, t9) < 0.3).sort((a, b) => mateChance(p2, b) - mateChance(p2, a))[0];
+      if (out) {
+        p2.pasT = S.gameT;
+        p2.post = null;
+        return doPass(p2, out);
+      }
+    }
+    if (!gated || S.phase !== "live" || isUser(p2) || S.shotClock < 2.6 || S.clock < 2.6 || (p2.keyT || 0) > 2.3 || (p2.backT || 0) > 3.6 || p2.wantStep || p2.sbShot || p2.forceMake != null || p2.forceJS || p2.forceLU || p2.forceDK || p2.forceStyle || ball2.holder !== p2 || !canAct(p2) || rimOpen(p2) && distB(p2) < 5 && (nearestOpp(p2)[1] > 1.25 || speedOf(p2) > 2.2 && p2.vel.dot(toRim(p2)) > 1.8)) return go();
+    w = shotWorth(p2, read2);
+    const d = distB(p2), c = Math.min(S.shotClock, S.clock), brk = S.trans && S.trans.team === p2.team, [nd, cd] = nearestOpp(p2);
+    bar = goBar(c) - (w.rim ? 0.16 : 0) - (w.post ? 0.1 : 0) - (brk ? 0.06 : 0) - (p2.openT > 0 ? 0.12 : 0);
+    if (w.v >= bar) return go("ok");
+    p2.passUp = S.gameT;
+    let best = null, bv = Math.max(w.v + 0.12, 0.84);
+    for (const t9 of teams[p2.team]) {
+      if (t9 === p2 || !inFront(t9.team, t9.pos.x) || airborne(t9) || t9.action || hyp2(t9.pos.x - p2.pos.x, t9.pos.z - p2.pos.z) > 11 || t9 === p2.gotFrom && p2.holdT < 0.8 || !canFeed(p2, t9)) continue;
+      const v = mateChance(p2, t9) - 1.5 * laneRisk(p2, t9);
+      if (v > bv) {
+        bv = v;
+        best = t9;
+      }
+    }
+    if (best && S.gameT - (p2.pasT || -9) > 0.45) {
+      p2.pasT = S.gameT;
+      p2.post = null;
+      return doPass(p2, best);
+    }
+    if (w.post) {
+      if (S.gameT - (p2.shakeT || -9) > 1.5) {
+        p2.shakeT = S.gameT;
+        return dreamShake(p2);
+      }
+      return go("post");
+    }
+    if (d < 3.2) {
+      if (!p2.drib && nd && !airborne(nd) && cd < 1.6 && (p2.pumpCD || 0) <= 0 && S.shotClock > 4) {
+        p2.pumpT = 0.6;
+        p2.pumpCD = 5;
+        p2.drive = { x: p2.pos.x, z: p2.pos.z };
+        return pumpFake(p2);
+      }
+      const out = (p2.keyT || 0) > 0.6 && teams[p2.team].filter((t9) => t9 !== p2 && distB(t9) > 4.5 && nearestOpp(t9)[1] > 1.5 && !t9.action && canFeed(p2, t9) && laneRisk(p2, t9) < 0.25).sort((a, b) => nearestOpp(b)[1] - nearestOpp(a)[1])[0];
+      if (out && c > 5) {
+        p2.post = null;
+        return doPass(p2, out);
+      }
+      if (p2.drib && (p2.keyT || 0) < 1.7 && c > 7 && cd < 1.3 && S.gameT - (p2.outAt ?? -9) > 4) {
+        const sd = Math.abs(p2.pos.z) > 0.4 ? Math.sign(p2.pos.z) : p2.idx % 2 ? 1 : -1;
+        p2.outAt = S.gameT;
+        p2.post = null;
+        p2.plan = { k: "probe", t: 1.1, u: 6.6, v: sd * 4.6 };
+        const o = toWorld(p2.team, 4.6, sd * 4.4);
+        p2.drive = { x: o.x, z: o.z, sprint: true, spd: 1 };
+        p2.decT = 0.55;
+        return;
+      }
+      return go("rim");
+    }
+    if (p2.usedDrib && !p2.drib) {
+      const out = teams[p2.team].filter((t9) => t9 !== p2 && !t9.action && inFront(t9.team, t9.pos.x) && canFeed(p2, t9)).sort((a, b) => nearestOpp(b)[1] - nearestOpp(a)[1])[0];
+      if (out) return doPass(p2, out);
+      if (p2.holdT > 2.5 || c < 6) return go("dead");
+      p2.drive = { x: p2.pos.x, z: p2.pos.z };
+      return;
+    }
+    p2.triT = 0;
+    if (laneCrowd(p2) < 2 && cd < 2.2 && d > 3.2) {
+      p2.plan = { k: "drive", t: 1.2, sp: true };
+      p2.burstT = Math.max(p2.burstT || 0, 0.3);
+      attack(p2, basketX(p2.team));
+      p2.decT = 0.3;
+    }
+  }
   function shootOrShare(p2, read2, shotValue) {
-    if (!smart(p2)) return startShot(p2);
+    if (!smart(p2)) return aiShot(p2);
     const [, cd] = nearestOpp(p2), d = distB(p2);
-    if (!read2 && (p2.A.bl.fly || cd > 2.2) || S.shotClock < 3 || S.clock < 3 || p2.holdT < 0.22) return startShot(p2, read2);
+    if (!read2 && (p2.A.bl.fly || cd > 2.2) || S.shotClock < 3 || S.clock < 3 || p2.holdT < 0.22) return aiShot(p2, read2);
     const three = isThreeSpot(p2.pos.x, p2.pos.z, p2.team), going = (basketX(p2.team) - p2.pos.x) * p2.vel.x - p2.pos.z * p2.vel.z > 1.6 * d, kind = !read2 && (d < 5.7 && going || d < 1.9) ? "layup" : "jump";
     const mine = shotValue ?? shotProb(p2, d, kind === "jump" ? roomAtRelease(p2) : contest(p2)[1], three, kind) * (three ? 3 : 2);
     let best = null, bv = mine + (p2.pass > 1.12 ? 0.1 : 0.18) + (p2.slash ? 0.05 : 0) - (clubAI(p2.team).pass || 0) * 1.3;
@@ -83864,7 +83988,7 @@ float dots(vec3 p) {
       p2.post = null;
       return doPass(p2, best);
     }
-    return startShot(p2, read2);
+    return aiShot(p2, read2);
   }
   function midrangeRead(p2, guard, gap, d, bx) {
     if (!smart(p2) || S.phase !== "live" || d <= 1.9 || d >= 6.8 || !guard || downed(guard) || airborne(guard) || p2.post || p2.wantStep || p2.sbShot || p2.forceJS || p2.forceLU || p2.forceDK || p2.forceStyle || p2.lastMove === "spin" && p2.lastMoveT > 0) return;
@@ -83900,7 +84024,7 @@ float dots(vec3 p) {
     }
     const bar = Math.min(barAt(S.shotClock), 1.13) - 0.05 + moreMove(p2, d) + (d < 7 && !three && d > 4 ? 0.04 : 0);
     if (cd > 1.55 && room > 1.35 && v > bar) {
-      startShot(p2);
+      aiShot(p2);
       return p2.drive;
     }
     if (cd < 3 && cd > 0.9 && close > 2.6 && d > 3.2 && laneCrowd(p2) < 2 && Math.random() < 0.5 + (p2.slash ? 0.25 : 0) - (p2.role >= 4 ? 0.3 : 0)) {
@@ -83927,12 +84051,12 @@ float dots(vec3 p) {
     if (S.phase !== "live" || p2.action || airborne(p2) || p2.mv || p2.moveOn > 0 || p2.queue || p2.appr) return p2.drive;
     if ((p2.backT || 0) > 3.6) {
       p2.post = null;
-      startShot(p2);
+      aiShot(p2);
       return p2.drive;
     }
     if ((p2.keyT || 0) > 2.3) {
       p2.post = null;
-      startShot(p2);
+      aiShot(p2);
       return p2.drive;
     }
     if (p2.decT > 0) return p2.drive;
@@ -83943,7 +84067,7 @@ float dots(vec3 p) {
     const three = isThreeSpot(p2.pos.x, p2.pos.z, p2.team);
     if (!p2.drib && S.gameT - (p2.fakeT || -9) < 1.35 && d < 3.5 && nd && (airborne(nd) || nd.landT > 0 || cd > 1)) {
       p2.wantStep = true;
-      startShot(p2);
+      aiShot(p2);
       p2.wantStep = false;
       return p2.drive;
     }
@@ -83951,7 +84075,7 @@ float dots(vec3 p) {
     if (!p2.post && d < 20 && rimOpen(p2)) {
       const toward = (p2.vel.x * (bx - p2.pos.x) - p2.vel.z * p2.pos.z) / (d || 1);
       if (p2.holdT > 0.1 && (d < 2.6 || d < 4.9 && toward > 1.8)) {
-        startShot(p2);
+        aiShot(p2);
         return p2.drive;
       }
       p2.plan = { k: "drive", t: 1.2, sp: true };
@@ -83964,7 +84088,7 @@ float dots(vec3 p) {
       if (r) return r;
     }
     if (p2.setCatch != null && p2.setCatch === p2.catchT && p2.holdT < 0.46 && !p2.drib && !p2.post && !back && cd > 2 && d < 8.6 && shotProb(p2, d, cd, three, "jump") * (three ? 3 : 2) + lookTaste(p2, d, three) >= 1.05) {
-      startShot(p2);
+      aiShot(p2);
       return p2.drive;
     }
     if (back) {
@@ -84048,7 +84172,7 @@ float dots(vec3 p) {
       return p2.drive;
     }
     if (!back && S.shotClock < 2.2) {
-      startShot(p2);
+      aiShot(p2);
       return p2.drive;
     }
     {
@@ -84171,7 +84295,7 @@ float dots(vec3 p) {
       return p2.drive;
     }
     if (late && d < 7.8 && cd > 0.9 && Math.random() < 0.25) {
-      startShot(p2);
+      aiShot(p2);
       return p2.drive;
     }
     if (cd < 1.75 && p2.drib && p2.moveCD <= 0 && !p2.mv && Math.random() < 0.22 * p2.handle * p2.bag.rate) {
@@ -86528,7 +86652,7 @@ float dots(vec3 p) {
     const G_ = lateGame(p2.team), c = Math.min(G_.eff, S.trans && S.trans.team === p2.team ? 12 : 24), bar = barAt(c) + (d < 3 ? 0 : G_.burn) + moreMove(p2, d) + (globalThis.BAR_ || 0) - (p2.openT > 0 ? 0.1 : 0), B3 = bestChoice(p2, d, cd, three, teams[p2.team]);
     if (B3.v < bar || p2.A.bl.fly) return null;
     if (B3.k === "shoot") {
-      startShot(p2);
+      aiShot(p2);
       return p2.drive;
     }
     if (B3.k === "pass" && S.gameT - (p2.pasT || -9) > 0.5) {
@@ -86557,7 +86681,7 @@ float dots(vec3 p) {
       return p2.drive;
     }
     if (B3.k === "shoot" && B3.v > bar) {
-      startShot(p2);
+      aiShot(p2);
       return p2.drive;
     }
     if (st.pass) {
