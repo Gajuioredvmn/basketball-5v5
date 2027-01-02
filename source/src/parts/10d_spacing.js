@@ -76,7 +76,7 @@ function spreadSpot(p, base) {
   const US = userStyle(h), dr = US.drive, sx = dx + rx*.5 + rz/length*US.side*1.7, sz = dz + rz*.5 - rx/length*US.side*1.7, sw = dr * Math.abs(US.side);
   const trySpot = (x, z) => {
     if (Math.abs(z) > HZ - .42 || Math.abs(x) > HX - .55 || x * S.attack[t] < .8) return;
-    let cost = .36 * hyp(x-base.x, z-base.z) + .09 * hyp(x-p.pos.x, z-p.pos.z);
+    let cost = (base.slot ? .8 : .36) * hyp(x-base.x, z-base.z) + .09 * hyp(x-p.pos.x, z-p.pos.z);
     if (outside && !isThreeSpot(x, z, t)) cost += 1.8;
     if (prev && prev.h === h) cost += .18 * Math.min(3, hyp(x-prev.x, z-prev.z));
     const u = clamp(((x-dx)*rx + (z-dz)*rz) / Math.max(.01, len2), 0, 1);
@@ -348,4 +348,31 @@ function helpAssignment(h){
     if(cost<dist){dist=cost;rot=q}
   }
   return {helper:choice,man,rot,handler:h};
+}
+
+// ================= 半場站位：把場地拉開 =================
+// 固定的五個位置只有一個底角有人，也不管球在哪一邊；持球人換邊、有人切過去之後就擠成一團（五個人圍起來只有 30 平方公尺，NBA 大約 80）。
+// 真的球隊是跟著球補位：兩個底角先站滿，其餘的人補離球最遠的側翼或弧頂，中鋒在弱側籃下外側，球過來就讓到另一邊。
+const SLOTS = [[1.0, 7.05], [1.0, -7.05], [6.0, 5.3], [6.0, -5.3], [8.1, 0]];
+function floorSlot(p, h) {
+  if (globalThis.NOSLOT || !h || h.team !== p.team || p === h || !S.fc || S.trans) return null;
+  const t = p.team, F = (S.floor ||= [null, null]); let K = F[t];
+  if (!K || K.h !== h || S.gameT - K.at > .5 || S.gameT < K.at) {
+    const s = S.attack[t], loc = q => [basketX(t) * s - q.pos.x * s, q.pos.z], H = loc(h), old = K && S.gameT - K.at < 3 ? K.m : null, m = new Map();
+    const big = h.role === 4 ? teams[t].filter(q => q !== h).sort((a, b) => a.three - b.three)[0] : teams[t].find(q => q.role === 4) || null;
+    if (big && big !== h) { const was = old && old.get(big), sd = Math.abs(H[1]) > 1.4 ? -Math.sign(H[1]) : was && was[2] ? Math.sign(was[1]) : Math.sign(big.pos.z) || -1; m.set(big, [1.5, sd * 3.05, 1]); }
+    const rest = teams[t].filter(q => q !== h && q !== big);
+    // 每個空位離球多遠：太靠近持球人的那一格就是他自己的位置，不用再站人
+    const open = SLOTS.map((w, k) => [k, hyp(w[0] - H[0], w[1] - H[1])]).filter(x => x[1] > 3.6);
+    let best = Infinity, pick = null;
+    const go = (i, used, cost, L) => {
+      if (cost >= best) return;
+      if (i === rest.length) { let c = cost; if (!used.has(0) && open.some(x => x[0] === 0)) c += 7; if (!used.has(1) && open.some(x => x[0] === 1)) c += 7; if (c < best) { best = c; pick = L; } return; }
+      const q = rest[i], P = loc(q), was = old && old.get(q);
+      for (const [k, d] of open) if (!used.has(k)) { const w = SLOTS[k]; used.add(k); go(i + 1, used, cost + hyp(P[0] - w[0], P[1] - w[1]) + .9 * Math.max(0, 5 - d) - (was === w ? 1.6 : 0) + (k === 4 && q.role === 3 ? 1.5 : 0), [...L, [q, w]]); used.delete(k); }
+    };
+    go(0, new Set(), 0, []); if (pick) for (const [q, w] of pick) m.set(q, w);
+    K = F[t] = { h, at: S.gameT, m };
+  }
+  return K.m.get(p) || null;
 }

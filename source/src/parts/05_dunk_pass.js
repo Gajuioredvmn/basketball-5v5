@@ -502,6 +502,18 @@ function sendStroke(p,stroke){
 function canTakeLob(to){
   return S.phase==='live' && to.canDunk && canAct(to) && distB(to)<6.4;
 }
+// 射手站在線內一步：球傳到他外側半步，接球時順勢退到三分線外，不會踩在線內一步接了就投長兩分
+function leadOut(tgt,to,kind,T){
+  if(globalThis.NOLO || S.phase!=='live' || !S.fc || to.three<.85 || to.role>3 || to.cutting>0 || to.action ||
+     kind==='oop' || kind==='outlet' || kind==='pocket')return;
+  const t=to.team,g=lineGap(to.pos.x,to.pos.z,t),bx=basketX(t),d=hyp(to.pos.x-bx,to.pos.z)||1;
+  const into=((bx-to.pos.x)*to.vel.x-to.pos.z*to.vel.z)/d;
+  if(g>.3 || g<-1.2 || into>1.6)return;
+  const k=Math.min(.42-g,.25+2.3*T-.3*Math.max(0,into));if(k<=0)return;
+  const c=BASKET_X-Math.sqrt(THREE_R**2-THREE_SIDE**2),side=to.pos.x*S.attack[t]>c;
+  const ux=side?0:(to.pos.x-bx)/d,uz=side?Math.sign(to.pos.z):to.pos.z/d;
+  tgt.x=clamp(tgt.x+ux*k,-HX+.6,HX-.6);tgt.z=clamp(tgt.z+uz*k,-HZ+.36,HZ-.36);
+}
 function throwPass(p) {
   const to = p.passTo, speed = p.passSpd, kind = p.passKind; p.passTo = null; p.wantLob = false;
   const quickShot=p.preShot;
@@ -527,6 +539,7 @@ function throwPass(p) {
   const bounce=kind==='passB'||kind==='pocket',tgt=V3();
   to.runSide=0;
   let T=catchPoint(tgt,p,to,kind,from);
+  leadOut(tgt,to,kind,T);
   const catchY=tgt.y;
   if(S.phase==='inbound' && kind==='passO')T=inboundArc(from,tgt,T,opp(p));
   const lane=p.bounceLane;

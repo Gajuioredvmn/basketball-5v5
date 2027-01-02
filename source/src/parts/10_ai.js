@@ -37,15 +37,17 @@ function offenseSpot(p) {
   if (scr && scr.screener === p) return screenSpot(p, scr);
   { const bs = bookSpot(p); if (bs) return bs; }   // 正在跑戰術（10f_playbook.js）
   const ob = offSpot(p); if (ob) return ob;
-  let [u, v] = SPOTS[p.idx];
   const h = ball.holder;
   const play = S.play[p.team];
+  const slot = play !== 'three' && floorSlot(p, h);
+  let [u, v] = slot || SPOTS[p.idx];
   const bs = h ? (h.pos.z >= 0 ? 1 : -1) : 1;
   if (play === 'post') {
     if (p.role === 4) { u = 1.7; v = bs * (KEY_HALF + 0.5); }
+    else if (slot) ;   // 低位一對一：其他人照樣站開，底角和弱側都留人
     else if (p.role === 3) { u = 5.4; v = -bs * 1.8; }
     else if (p.idx === 2) { u = 1.0; v = -bs * 7.05; }
-  } else if (play === 'pnr') {
+  } else if (play === 'pnr' && globalThis.NOSLOT) {
     if (p.role === 3) { u = 1.0; v = 7.05; } else if (p.idx === 2) { u = 1.0; v = -7.05; }
   } else if (play === 'three' && (p.idx === 1 || p.idx === 2)) {
     // 射手繞掩護：在籃下與側翼／底角之間來回
@@ -59,7 +61,7 @@ function offenseSpot(p) {
     const d = hyp(h.pos.x - w.x, h.pos.z - w.z);
     if (d < 2.8) { const away = Math.sign(v - h.pos.z) || 1; w = toWorld(p.team, Math.max(1.0, u - 1.5), clamp(v + away * 2.6, -7.1, 7.1)); }
   }
-  if (p.relocT > 0) w = toWorld(p.team, clamp(u + p.reloc[0], 0.9, 8.2), clamp(v + p.reloc[1], -7.1, 7.1)); // 傳球後換位置
+  if (p.relocT > 0) { const k = slot ? .3 : 1; w = toWorld(p.team, clamp(u + p.reloc[0] * k, 0.9, 8.2), clamp(v + p.reloc[1] * k, -7.1, 7.1)); } // 傳球後換位置
   // 拉開空間：跟隊友站太近（3m 內）就往外推開
   for (const t of teams[p.team]) {
     if (t === p || t === h) continue;
@@ -75,6 +77,8 @@ function offenseSpot(p) {
   }
   // 3 秒：在禁區待太久就出來
   if (p.keyT > 1.6) w = { x: w.x, z: (p.pos.z < 0 ? -1 : 1) * (KEY_HALF + 0.7) };
+  // 位置換了就小跑過去，不要用走的：還沒到位球又傳走，場地永遠拉不開
+  if (slot) { w.slot = true; if (hyp(w.x - p.pos.x, w.z - p.pos.z) > (p.slotRun ? .9 : 2.1)) w.run = p.slotRun = true; else p.slotRun = false; }
   return w;
 }
 // 同一時間只有一個人可以離開自己的人去幫忙擋持球人：已經指派協防的、籃下負責封的、弱側縮進來的優先，都沒有就挑離切入路線最近的那個。
