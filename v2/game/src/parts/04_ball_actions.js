@@ -72,6 +72,10 @@ function giveBall(p, how) {
      S.phase==='live' && S.poss===ball.pass.from.team && S.poss!==p.team){
     S.stats[S.poss].tov++;
     ball.pass.from.st.tov++;
+    // NBA 的記法：傳球被防守者碰下來、自己隊友撿到，抄截算碰到球的那個人；
+    // 球是打到進攻方自己人才掉的，就算撿到的人
+    const by=ball.pass.carom?.team===p.team?ball.pass.carom:p;
+    S.stats[p.team].stl++;by.st.stl++;
   }
   if(poke && how==='loose' && ball.state==='loose' && S.phase==='live' &&
      S.poss===poke.handler.team && p.team===poke.defender.team){

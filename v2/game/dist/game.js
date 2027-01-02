@@ -1265,8 +1265,9 @@
     const skin = [], cell = /* @__PURE__ */ new Map();
     for (let i2 = 0; i2 < n; i2++) {
       const x2 = pos[i2 * 3], y = pos[i2 * 3 + 1] / c.k, z = pos[i2 * 3 + 2];
-      if (y < 0.5 || y > 1.66 || Math.abs(x2) > 0.3 * c.k) continue;
-      const a = Math.round(Math.atan2(x2, z) / 0.35), h = Math.round(y / 0.085), key = a * 100 + h, d = x2 * x2 + z * z, o = cell.get(key);
+      if (y < 0.26 || y > 1.7 || Math.abs(x2) > 0.34 * c.k) continue;
+      const leg2 = y < 0.9 ? x2 > 0 ? 1 : 2 : 0, cx = leg2 ? (leg2 === 1 ? 1 : -1) * 0.1 * c.k : 0;
+      const a = Math.round(Math.atan2(x2 - cx, z) / (leg2 ? 0.62 : 0.35)), h = Math.round(y / 0.085), key = leg2 * 1e4 + (a + 20) * 100 + h, d = (x2 - cx) ** 2 + z * z, o = cell.get(key);
       if (!o || d > o[1]) cell.set(key, [i2, d]);
     }
     for (const [i2] of cell.values()) {
@@ -1449,7 +1450,7 @@
     f[2] = lerp(0.24, -0.28, best);
     f[3] = lerp(0.2, -0.05, best);
   }
-  var CORE = [...TORSO_.slice(0, 5), 6, 7, 10, 11];
+  var CORE = [...TORSO_, ...LEGS_];
   function surfaceDepth(a, b) {
     const L = a.S?.skin, M2 = a.body.sk?.data, P = b.body.P;
     let m = 0;
@@ -4440,7 +4441,7 @@
   }
   function trailHeight(an, tg, dt) {
     const b = an.b, k = an.k, P = b.P;
-    let lift = an.slideStep * Math.min(0.122 * k, Math.max(0, 0.897 * k - P[1]));
+    let lift = an.slideStep * (1 - (an.guardW || 0)) * Math.min(0.122 * k, Math.max(0, 0.897 * k - P[1]));
     for (let h = 0; h < 2 && lift > 0; h++) {
       const t9 = tg[h], i2 = h ? 54 : 42;
       const x2 = t9[0] - P[i2], z = t9[2] - P[i2 + 2];
@@ -51149,6 +51150,7 @@ void main() {
       press: 0.1 * r(9)
     };
   })());
+  var bodyHabit = habit;
   function setDuel(p2, kind, dt, o) {
     const an = p2.A.an;
     let d = an.duel;
@@ -51195,6 +51197,26 @@ void main() {
     b.root[0] += w * k * (-back * sn + slide2 * cs);
     b.root[2] += w * k * (-back * cs - slide2 * sn);
     b.root[1] += w * k * drop;
+  }
+  function guardBase(an, dt) {
+    const free = !(an.act || an.pin || an.fall || an.landing || an.pvOn || an.screenStance) && an.lift < 0.01;
+    const go = free ? an.goal.guard || 0 : 0, v = an.guardW || 0;
+    an.guardW = lerp(go, v, damp(go > v ? 0.1 : free ? 0.09 : 0.045, dt));
+    if (an.guardW < 4e-3) {
+      an.guardW = 0;
+      return;
+    }
+    const { b, k } = an, w = an.guardW, h = an.goal.guardHabit;
+    const y = b.root[1] / k, sit = Math.min(0, 0.775 + (h ? h.low * 0.6 : 0) - y);
+    tilt(an, w, 0.07 + (h ? h.lean * 0.2 : 0), 0, 0, Math.max(-0.13, sit), 0.03, 0, -0.01, -0.02, -0.02);
+  }
+  function guardStep(an, h, x2, z, out) {
+    const { b, k } = an, r = an.root, cs = Math.cos(r.yaw), sn = Math.sin(r.yaw), g = h ? -1 : 1;
+    const lat = g * (cs * (x2 - b.P[0]) - sn * (z - b.P[2])) / k, wide = 0.088 + (an.goal.guardHabit ? an.goal.guardHabit.wide * 0.25 : 0);
+    const low = 0.155 - (lat + wide), more = low < -0.05 ? 0 : low > 0.05 ? low : (low + 0.05) * (low + 0.05) / 0.2;
+    const o = g * an.guardW * k * (wide + more * 0.85);
+    out[0] = x2 + cs * o;
+    out[1] = z - sn * o;
   }
   function duelBase(an, dt) {
     const d = an.duel;
@@ -52848,6 +52870,7 @@ void main() {
         if (!this.pin) shareLean(L);
         if (this.goal.brace || this.screenLoad) screenBase(this, dt);
         if (this.duel) duelBase(this, dt);
+        if (this.goal.guard || this.guardW) guardBase(this, dt);
       }
       b.fk();
       if (this.pinFn) {
@@ -52974,6 +52997,14 @@ void main() {
             delete F2.st.catchX;
             delete F2.st.catchZ;
           }
+        }
+        if (this.guardW) {
+          guardStep(this, h, tx, tz, V3);
+          tx = V3[0];
+          tz = V3[1];
+          guardStep(this, h, gx, gz, V3);
+          gx = V3[0];
+          gz = V3[1];
         }
         if (this.slideStep) {
           shuffleStep(this, h, tx, tz, V3);
@@ -76346,6 +76377,9 @@ float dots(vec3 p) {
     if (!poke && how === "loose" && ball2.state === "loose" && ball2.pass?.carom && S.phase === "live" && S.poss === ball2.pass.from.team && S.poss !== p2.team) {
       S.stats[S.poss].tov++;
       ball2.pass.from.st.tov++;
+      const by = ball2.pass.carom?.team === p2.team ? ball2.pass.carom : p2;
+      S.stats[p2.team].stl++;
+      by.st.stl++;
     }
     if (poke && how === "loose" && ball2.state === "loose" && S.phase === "live" && S.poss === poke.handler.team && p2.team === poke.defender.team) {
       const { defender, handler } = poke;
@@ -80126,7 +80160,7 @@ float dots(vec3 p) {
       const d = hyp2(q5.pos.x - shooter.pos.x, q5.pos.z - shooter.pos.z);
       if (d < 2.6) {
         const A = shooter.act, rel = !A ? 0.5 : A.ev.rel && !A.jumpShot ? relLeft(A) : secTo(A, A.ev.rel ? "rel" : "apex");
-        q5.contestT = Math.max(0.03, shooter.action === "shoot" && shooter.shotKind === "jump" ? rel - 0.42 + rand(0, 0.16) * D().react : rel - blockLead(q5) + rand(-0.03, 0.12) * D().react);
+        q5.contestT = Math.max(0.03, shooter.action === "shoot" && shooter.shotKind === "jump" ? rel - 0.42 + rand(0, 0.16) * D().react + (globalThis.NOFJ ? 0 : smooth(2.6, 5.2, distB(shooter)) * rand(0.05, 0.14)) : rel - blockLead(q5) + rand(-0.03, 0.12) * D().react);
         q5.contestOf = shooter;
         if (q5 === near && shooter.action === "shoot") q5.upAt = S.gameT + rand(0.09, 0.2) * (1 - 0.45 * lineD(q5.team)) * D().react / clamp6(q5.def, 0.85, 1.3) * (1 - 0.5 * scHot(scoutRead(shooter), shooter.pos.x, shooter.pos.z, shooter.team));
       } else if (q5 === near && d < 4.6 + 0.9 * lineD(q5.team) && canAct(q5)) {
@@ -84511,6 +84545,20 @@ float dots(vec3 p) {
           else driveBump(H, o, ux, uz, vh, vo);
         }
       }
+      if (duel && !pa && !pb && d < 0.98 && d > 0.05) {
+        const cx = dx / d, cz = dz / d, into = (a.vel.x - b.vel.x) * cx + (a.vel.z - b.vel.z) * cz, lim = 0.45 + 5 * Math.max(0, d - 0.7), cut = (into - lim) * 0.5 * Math.min(1, dt * 30);
+        if (cut > 0) {
+          const s = a.A.an.sim, t9 = b.A.an.sim;
+          if (!a.A.an.act) {
+            s.vx -= cx * cut;
+            s.vz -= cz * cut;
+          }
+          if (!b.A.an.act) {
+            t9.vx += cx * cut;
+            t9.vz += cz * cut;
+          }
+        }
+      }
       if (pen <= 0) continue;
       let nx = dx / (d || 1), nz = dz / (d || 1);
       if (deep > 0 && deep >= circ) {
@@ -88126,7 +88174,7 @@ float dots(vec3 p) {
     if (globalThis.NOLJ || isUser(p2)) return 0;
     if (p2.lateA !== A) {
       p2.lateA = A;
-      p2.lateJ = Math.random() < clamp6(0.62 - 0.34 * (p2.blk - 0.8), 0.18, 0.66) ? rand(0.055, 0.115) : 0;
+      p2.lateJ = Math.random() < clamp6(0.8 - 0.34 * (p2.blk - 0.8), 0.34, 0.84) ? rand(0.07, 0.14) : 0;
     }
     return p2.lateJ;
   }
@@ -90412,6 +90460,15 @@ float dots(vec3 p) {
     }
     return m;
   }
+  function guardLow(p2, h) {
+    var _a3;
+    if (globalThis.NOGS || !h || h.team === p2.team || !p2.onCourt || p2.action || airborne(p2) || downed(p2) || p2.screening || guardOf(h) !== p2) return 0;
+    const dx = h.pos.x - p2.pos.x, dz = h.pos.z - p2.pos.z, d = hyp2(dx, dz), v = speedOf(p2);
+    if (d > 3.4) return 0;
+    const face = (dx * Math.sin(p2.facing) + dz * Math.cos(p2.facing)) / (d || 1), run = v > 0.5 ? (p2.vel.x * Math.sin(p2.facing) + p2.vel.z * Math.cos(p2.facing)) / v : 0;
+    (_a3 = p2.A.an.goal).guardHabit || (_a3.guardHabit = bodyHabit(p2));
+    return (1 - smooth(2.2, 3.4, d)) * smooth(-0.1, 0.5, face) * (1 - smooth(1.5, 4, v) * smooth(0.45, 0.85, run)) * (1 - 0.75 * smooth(4.2, 6.2, v)) * (S.fc ? 1 : 0.7);
+  }
   function readDuels(dt) {
     const live2 = S.phase === "live" || S.phase === "practice", reb = live2 && !ball2.holder && reboundPhase(), H = live2 ? ball2.holder : null, hs = H && H.post && H.drib ? H : null;
     const pq = hs && hs.post.duel;
@@ -90423,6 +90480,7 @@ float dots(vec3 p) {
     for (const p2 of players) {
       if (!p2.A) continue;
       const an = p2.A.an;
+      an.goal.guard = live2 ? guardLow(p2, H) : 0;
       if (!an.duel && !(live2 && p2.onCourt)) continue;
       let kind = null, o = null, man = null;
       p2.duelMan = null;

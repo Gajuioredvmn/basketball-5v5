@@ -136,8 +136,10 @@ export function buildShape(c, geo) {
   const skin=[],cell=new Map();
   for(let i=0;i<n;i++){
     const x=pos[i*3],y=pos[i*3+1]/c.k,z=pos[i*3+2];
-    if(y<.50 || y>1.66 || Math.abs(x)>.30*c.k)continue;
-    const a=Math.round(Math.atan2(x,z)/.35),h=Math.round(y/.085),key=a*100+h,d=x*x+z*z,o=cell.get(key);
+    if(y<.26 || y>1.70 || Math.abs(x)>.34*c.k)continue;
+    // 腿要繞著自己的軸取點。整個人一起繞的話，兩腿內側和膝蓋都取不到，膝蓋就會插進對方腿裡
+    const leg=y<.90?(x>0?1:2):0,cx=leg?(leg===1?1:-1)*.10*c.k:0;
+    const a=Math.round(Math.atan2(x-cx,z)/(leg?.62:.35)),h=Math.round(y/.085),key=leg*10000+(a+20)*100+h,d=(x-cx)**2+z*z,o=cell.get(key);
     if(!o || d>o[1])cell.set(key,[i,d]);
   }
   for(const [i] of cell.values()){let t=0;for(let q=0;q<4;q++)t+=wt[i*4+q];skin.push([pos[i*3],pos[i*3+1],pos[i*3+2],...[0,1,2,3].map(q=>ji[i*4+q]*16),...[0,1,2,3].map(q=>wt[i*4+q]/(t||1))]);}
@@ -196,7 +198,7 @@ export function conform(S, c, h, f, dist, o = {}) {
   f[0] = lerp(.16, -.10, best); f[1] = lerp(-.22, -.72, best); f[2] = lerp(.24, -.28, best); f[3] = lerp(.20, -.05, best);
 }
 
-const CORE=[...TORSO_.slice(0,5),6,7,10,11];
+const CORE=[...TORSO_,...LEGS_];
 // a 的表面點插進 b 的身體最深多少（公尺）
 export function surfaceDepth(a,b){
   const L=a.S?.skin,M=a.body.sk?.data,P=b.body.P;let m=0;
@@ -209,3 +211,4 @@ export function surfaceDepth(a,b){
   }
   return m;
 }
+

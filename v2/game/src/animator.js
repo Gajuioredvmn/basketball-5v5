@@ -2,7 +2,7 @@ import {len2,len3} from './skel.js';
 import {rangeRate} from './shot-form.js';
 import {footwork,swingStep,passStep,driveKnee} from './footwork.js';
 import {footprint,seatShoe} from './sole.js';
-import {duelBase} from './duel-stance.js';
+import {duelBase, guardBase, guardStep} from './duel-stance.js';
 import {screenBase, screenKnee, screenFoot, shuffleStep, trailHeight, avoidSole} from './screen-stance.js';
 import {articulate} from './expression-motion.js';
 import {loadStep,aimKnee,chaseYaw} from './chase-step.js';
@@ -457,6 +457,7 @@ export class Animator {
     const c = Math.cos(r.yaw), s = Math.sin(r.yaw), hx = (a.h[0] + ho[0]) * k, hz = (a.h[2] + ho[2]) * k; b.root[0] = r.x + c * hx + s * hz; b.root[2] = r.z - s * hx + c * hz; b.root[1] = (a.h[1] + ho[1]) * k + (b.c.ankleY - .145 * k) + this.lift - this.drop + (this.yo || 0) + (this.hipC || 0) + this.sinkY(dt); if (this.hipY || this.hipC) this.hipC = lerp(this.hipY || 0, this.hipC || 0, this.hipSnap ? 0 : damp(.1, dt)); if (this.yo) { this.yo *= damp(.09, dt); if (Math.abs(this.yo) < .002) this.yo = 0; } const F = this.fall; if (F) { F.t += dt; const y = F.y + F.vy * F.t - 4.905 * F.t * F.t; if (F.t >= F.T || !this.act) { this.yo = F.y + F.vy * F.T - 4.905 * F.T * F.T - (b.root[1] - (this.yo || 0)); b.root[1] += this.yo; this.fall = null; } else b.root[1] = y; } if (this.pin) { b.root[0] = this.pin.x; b.root[1] = this.pin.y; b.root[2] = this.pin.z; } if(b.c.build?.parts){if(this.persona && !globalThis.NOPERS && !globalThis.NOWEAR){wearPersona(this,dt);wearShot(this,dt)};shiftWeight(this,dt);footwork(this,dt);if(!this.pin)shareLean(L);
       if(this.goal.brace || this.screenLoad)screenBase(this,dt);
       if(this.duel)duelBase(this,dt);
+      if(this.goal.guard || this.guardW)guardBase(this,dt);
     } b.fk(); if (this.pinFn) { this.pinFn(b); b.fk(); }
   }
   // Exact damped spring response for the portion of a landing the
@@ -529,6 +530,12 @@ export class Animator {
       if(F.st?.catchX!=null){
         if(!this.act && !this.pvOn && !this.pin){gx+=F.st.catchX;gz+=F.st.catchZ;}
         else {delete F.st.catchX;delete F.st.catchZ;}
+      }
+      if(this.guardW){
+        guardStep(this,h,tx,tz,V3);
+        tx=V3[0];tz=V3[1];
+        guardStep(this,h,gx,gz,V3);
+        gx=V3[0];gz=V3[1];
       }
       if(this.slideStep){
         shuffleStep(this,h,tx,tz,V3);

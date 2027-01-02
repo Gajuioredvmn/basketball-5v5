@@ -1,5 +1,5 @@
 // ================= 看得出來的對抗動作：誰在卡位、誰被卡住、誰被撞到踉蹌、誰在背框頂人 =================
-import {setDuel,duelHands,REEL,SWIM} from './duel-stance.js';
+import {setDuel,duelHands,bodyHabit,REEL,SWIM} from './duel-stance.js';
 const slamPulse = t => t < 0 || t > .4 ? 0 : smooth(0, .07, t) * (1 - smooth(.13, .38, t));
 // 被撞到：往 nx,nz 方向踉蹌，k＝0～1 多嚴重
 function startReel(p, nx, nz, k) {
@@ -13,11 +13,19 @@ function userSeal(p) {
   for (const o of teams[t]) { const dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, d = hyp(dx, dz); if (d < b && !airborne(o) && distB(o, t) > distB(p, t) + .25 && dx * Math.sin(p.facing) + dz * Math.cos(p.facing) < .1) { b = d; m = o; } }
   return m;
 }
+// 守持球人要蹲多低、站多寬（0–1）：貼近才蹲；已經被過、要轉身追的時候就放開腳步去跑（真人這時改用交叉步）
+function guardLow(p, h) {
+  if (globalThis.NOGS || !h || h.team === p.team || !p.onCourt || p.action || airborne(p) || downed(p) || p.screening || guardOf(h) !== p) return 0;
+  const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz), v = speedOf(p); if (d > 3.4) return 0;
+  const face = (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / (d || 1), run = v > .5 ? (p.vel.x * Math.sin(p.facing) + p.vel.z * Math.cos(p.facing)) / v : 0;
+  p.A.an.goal.guardHabit ||= bodyHabit(p);
+  return (1 - smooth(2.2, 3.4, d)) * smooth(-.1, .5, face) * (1 - smooth(1.5, 4, v) * smooth(.45, .85, run)) * (1 - .75 * smooth(4.2, 6.2, v)) * (S.fc ? 1 : .7);
+}
 function readDuels(dt) {
   const live = S.phase === 'live' || S.phase === 'practice', reb = live && !ball.holder && reboundPhase(), H = live ? ball.holder : null, hs = H && H.post && H.drib ? H : null;
   const pq = hs && hs.post.duel; if (pq && pq.bump) { const g = guardOf(hs); if (g && pq.bump > .7) startReel(g, pq.bx, pq.bz, .3 + .55 * (pq.bump - .7)); pq.bump = 0; }
   for (const p of players) {
-    if (!p.A) continue; const an = p.A.an; if (!an.duel && !(live && p.onCourt)) continue;
+    if (!p.A) continue; const an = p.A.an; an.goal.guard = live ? guardLow(p, H) : 0; if (!an.duel && !(live && p.onCourt)) continue;
     let kind = null, o = null, man = null; p.duelMan = null;
     if (p.reel && (p.reel.t += dt) > REEL) p.reel = null;
     // 空中被撞過：落地站不穩，順著被撞的方向踉蹌一兩步

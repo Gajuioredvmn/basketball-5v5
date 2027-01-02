@@ -15,6 +15,7 @@ const habit=p=>p._habit ??= (()=>{
   return {low:.028*(big-.5)*-1+.05*r(1),wide:.05*(big-.5)+.09*r(2),high:.20*r(3),lean:.05*(big-.5)+.11*r(4),twist:.22*r(5),
     flail:1+.55*r(6),beat:4.2+3*(r(7)+.5),swing:r(8)>.18?1:0,press:.10*r(9)};
 })();
+export const bodyHabit=habit;
 // 每一格先決定每個人現在在做哪一種對抗。kind 換掉時先把舊的收掉，再換成新的
 export function setDuel(p,kind,dt,o){
   const an=p.A.an; let d=an.duel;
@@ -48,6 +49,26 @@ function tilt(an,w,pitch,yaw,roll,drop,back,slide,s1,s2,s3,twist=0,lean=0){
   b.root[0]+=w*k*(-back*sn+slide*cs);
   b.root[2]+=w*k*(-back*cs-slide*sn);
   b.root[1]+=w*k*drop;
+}
+// 守持球人的架式：兩腳比肩寬、屁股坐低、胸口抬著。真人防守兩腳距離大約是身高的四成，橫移時腳也不會併在一起；
+// 動作片段裡的人站得太窄太直，這裡把骨盆放低，腳由 guardStep 往外放
+export function guardBase(an,dt){
+  const free=!(an.act || an.pin || an.fall || an.landing || an.pvOn || an.screenStance) && an.lift<.01;
+  const go=free ? an.goal.guard||0 : 0,v=an.guardW||0;
+  an.guardW=lerp(go,v,damp(go>v ? .10 : free ? .09 : .045,dt));
+  if(an.guardW<.004){an.guardW=0;return;}
+  const {b,k}=an,w=an.guardW,h=an.goal.guardHabit;
+  const y=b.root[1]/k,sit=Math.min(0,.775+(h?h.low*.6:0)-y);
+  tilt(an,w,.07+(h?h.lean*.2:0),0,0,Math.max(-.13,sit),.03,0,-.01,-.02,-.02);
+}
+// 兩腳各往外放一點。加的是固定距離，踩住的腳不會因此被拖動
+export function guardStep(an,h,x,z,out){
+  const {b,k}=an,r=an.root,cs=Math.cos(r.yaw),sn=Math.sin(r.yaw),g=h?-1:1;
+  const lat=g*(cs*(x-b.P[0])-sn*(z-b.P[2]))/k,wide=.088+(an.goal.guardHabit?an.goal.guardHabit.wide*.25:0);
+  // 滑步收腳時兩腳也留著大約一個肩寬，不會併在一起
+  const low=.155-(lat+wide),more=low<-.05 ? 0 : low>.05 ? low : (low+.05)*(low+.05)/.2;
+  const o=g*an.guardW*k*(wide+more*.85);
+  out[0]=x+cs*o;out[1]=z-sn*o;
 }
 export function duelBase(an,dt){
   const d=an.duel;if(!d || d.w<.01 || an.pin || an.fall || an.air)return;

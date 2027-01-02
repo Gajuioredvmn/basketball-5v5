@@ -220,6 +220,11 @@ function bodies(dt) {
     const pen=Math.max(deep,circ);
     // 快要碰到的那一刻就要知道撞得多重：真的疊到才算的話，兩個人的速度已經被擋掉了
     if (pen > (ram ? -0.03 : -0.09) && a.team !== b.team && !pa && !pb && up < .7 && d > 1e-3) { const H = ball.holder === a ? a : ball.holder === b ? b : null; if (H && (H.drib || H.action === 'layup')) { const o = H === a ? b : a, sg = H === a ? 1 : -1, ux = dx / d * sg, uz = dz / d * sg; const vh = H.vel.x * ux + H.vel.z * uz, vo = o.vel.x * ux + o.vel.z * uz; if (H.A.an.act?.air) airBump(H, o, ux, uz, vh - vo); else driveBump(H, o, ux, uz, vh, vo); } }
+    // 貼身前先用腿撐住：快碰到時把往對方衝的速度收掉，不然一格就走四公分，會陷進去再彈出來
+    if(duel && !pa && !pb && d<.98 && d>.05){
+      const cx=dx/d,cz=dz/d,into=(a.vel.x-b.vel.x)*cx+(a.vel.z-b.vel.z)*cz,lim=.45+5*Math.max(0,d-.70),cut=(into-lim)*.5*Math.min(1,dt*30);
+      if(cut>0){const s=a.A.an.sim,t=b.A.an.sim;if(!a.A.an.act){s.vx-=cx*cut;s.vz-=cz*cut;}if(!b.A.an.act){t.vx+=cx*cut;t.vz+=cz*cut;}}
+    }
     if(pen<=0)continue;
     let nx = dx / (d || 1), nz = dz / (d || 1); if (deep > 0 && deep >= circ) { const h = hyp(_sg.x, _sg.z); if (h > 0.035) { nx = _sg.x / h; nz = _sg.z / h; } } if (d < 1e-3) { nx = 1; nz = 0; }
     if (circ > 0 && up < .55 && S.phase === 'live' && S.chargeCD < 0 && a.team !== b.team && contactFoul(a, b, nx, nz)) continue;

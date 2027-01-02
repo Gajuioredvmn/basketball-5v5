@@ -258,7 +258,7 @@ function startPickup(p, still) { if (!canAct(p)) return false; const P = planGra
 // 跳的時機不是每次都準：晚跳一拍，手到的時候球已經過去了，只剩下干擾（也比較容易打到手）。
 // 原本一跳幾乎都算得剛剛好，火鍋多到是真實比賽的快兩倍。會蓋火鍋的人比較少跳晚
 function lateJump(p, A) {
-  if (globalThis.NOLJ || isUser(p)) return 0; if (p.lateA !== A) { p.lateA = A; p.lateJ = Math.random() < clamp(0.62 - 0.34 * (p.blk - 0.8), 0.18, 0.66) ? rand(0.055, 0.115) : 0; } return p.lateJ;
+  if (globalThis.NOLJ || isUser(p)) return 0; if (p.lateA !== A) { p.lateA = A; p.lateJ = Math.random() < clamp(0.80 - 0.34 * (p.blk - 0.8), 0.34, 0.84) ? rand(0.07, 0.14) : 0; } return p.lateJ;
 }
 function rimJump(p, sh) {
   const A = sh.act, e = A && A.ev; if (!e || e.rel == null || ball.holder !== sh || !sh.A.an) return false;
