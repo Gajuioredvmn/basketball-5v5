@@ -175,7 +175,7 @@ export function shuffleStep(an,h,x,z,out){
 // of direction. Never overwrite a shot, a fall, or the foot pivots.
 export function trailHeight(an,tg,dt){
   const b=an.b,k=an.k,P=b.P;
-  let lift=an.slideStep*Math.min(.122*k,Math.max(0,.897*k-P[1]));
+  let lift=an.slideStep*(1-(an.guardW||0))*Math.min(.122*k,Math.max(0,.897*k-P[1]));
   for(let h=0;h<2 && lift>0;h++){
     const t=tg[h],i=h?54:42;
     const x=t[0]-P[i],z=t[2]-P[i+2];

@@ -983,6 +983,10 @@ function giveBall(p, how) {
      S.phase==='live' && S.poss===ball.pass.from.team && S.poss!==p.team){
     S.stats[S.poss].tov++;
     ball.pass.from.st.tov++;
+    // NBA 的記法：傳球被防守者碰下來、自己隊友撿到，抄截算碰到球的那個人；
+    // 球是打到進攻方自己人才掉的，就算撿到的人
+    const by=ball.pass.carom?.team===p.team?ball.pass.carom:p;
+    S.stats[p.team].stl++;by.st.stl++;
   }
   if(poke && how==='loose' && ball.state==='loose' && S.phase==='live' &&
      S.poss===poke.handler.team && p.team===poke.defender.team){
@@ -3444,7 +3448,7 @@ function notifyShot(shooter) { const near = nearestOpp(shooter)[0]; if (S.phase 
   if (shooter.action === 'layup' || shooter.action === 'dunk') { const bx = basketX(shooter.team), A = shooter.act, rel = A ? A.ev.rel ? relLeft(A) : secTo(A, 'apex') : 0.5, sx = shooter.pos.x - bx, sz = shooter.pos.z, sl = hyp(sx, sz) || 1, R0 = finishAt(shooter), mx = R0 ? R0.x : bx + sx / sl * Math.min(0.9, sl * 0.5), mz = R0 ? R0.z : sz / sl * Math.min(0.9, sl * 0.5); let rp = null, rd = 3.4;
     for (const q of opp(shooter)) { if (isUser(q) || !canAct(q) || downed(q) || (hyp(q.pos.x - bx, q.pos.z) > sl + 0.2 && sl > 1.6)) continue; const r = hyp(q.pos.x - mx, q.pos.z - mz); if (r < rd) { rd = r; rp = q; } }   // 出手的人已經在框下（接到就放）：不限「比他靠近籃框」，附近的人都算
     if (rp) { rp.rimAt = S.gameT; rp.rimT = rel + 0.25; rp.contestT = Math.max(0.03, rel - blockLead(rp) + (shooter.action === 'dunk' ? -0.05 : 0.02) + rand(-0.05, 0.10) * D().react); rp.contestOf = shooter; } }
-  for (const q of opp(shooter)) { if (q.rimT > 0 && q.contestOf === shooter) continue; if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = !A ? 0.5 : A.ev.rel && !A.jumpShot ? relLeft(A) : secTo(A, A.ev.rel ? 'rel' : 'apex'); q.contestT = Math.max(0.03, shooter.action === 'shoot' && shooter.shotKind === 'jump' ? rel - 0.42 + rand(0.0, 0.16) * D().react : rel - blockLead(q) + rand(-0.03, 0.12) * D().react); q.contestOf = shooter; if (q === near && shooter.action === 'shoot') q.upAt = S.gameT + rand(0.09, 0.2) * (1 - 0.45 * lineD(q.team)) * D().react / clamp(q.def, 0.85, 1.3) * (1 - 0.5 * scHot(scoutRead(shooter), shooter.pos.x, shooter.pos.z, shooter.team)); } else if (q === near && d < 4.6 + 0.9 * lineD(q.team) && canAct(q)) { q.closeT = 0.9; q.contestT = 0.12; q.contestOf = shooter; if (shooter.action === 'shoot') q.upAt = S.gameT + 0.05; } /* 離比較遠：衝過去、手舉高 */ } }
+  for (const q of opp(shooter)) { if (q.rimT > 0 && q.contestOf === shooter) continue; if (isUser(q)) continue; const d = hyp(q.pos.x - shooter.pos.x, q.pos.z - shooter.pos.z); if (d < 2.6) { const A = shooter.act, rel = !A ? 0.5 : A.ev.rel && !A.jumpShot ? relLeft(A) : secTo(A, A.ev.rel ? 'rel' : 'apex'); q.contestT = Math.max(0.03, shooter.action === 'shoot' && shooter.shotKind === 'jump' ? rel - 0.42 + rand(0.0, 0.16) * D().react + (globalThis.NOFJ ? 0 : smooth(2.6, 5.2, distB(shooter)) * rand(0.05, 0.14)) /* 外線跳投是看到他起跳才跟著跳，手到得了眼前但多半碰不到球；跳得一樣早的話，三分線外會一直被蓋 */ : rel - blockLead(q) + rand(-0.03, 0.12) * D().react); q.contestOf = shooter; if (q === near && shooter.action === 'shoot') q.upAt = S.gameT + rand(0.09, 0.2) * (1 - 0.45 * lineD(q.team)) * D().react / clamp(q.def, 0.85, 1.3) * (1 - 0.5 * scHot(scoutRead(shooter), shooter.pos.x, shooter.pos.z, shooter.team)); } else if (q === near && d < 4.6 + 0.9 * lineD(q.team) && canAct(q)) { q.closeT = 0.9; q.contestT = 0.12; q.contestOf = shooter; if (shooter.action === 'shoot') q.upAt = S.gameT + 0.05; } /* 離比較遠：衝過去、手舉高 */ } }
 function meterFlash(kind) { if (LINK.host && LINK.inSeat) { linkSend({ k: 'meter', v: kind }, LINK.inSeat); return; } S.meterHold = 0.55; if (kind === 'perfect') { sfx.perfect(); buzz(35); if (S.phase !== 'live' && S.phase !== 'ft') cast(['perfect'], { pri: 4, ttl: 0.2, pr: 0.45, cd: 6 }); } else buzz(12); const m = $('meter'); m.dataset.r = kind; m.classList.add('flash'); clearTimeout(meterFlash.t); meterFlash.t = setTimeout(() => m.classList.remove('flash'), 550); }
 // 凍結亮條與計算放手誤差時使用同一個時間點。
 function releaseReading(q){
@@ -6364,6 +6368,11 @@ function bodies(dt) {
     const pen=Math.max(deep,circ);
     // 快要碰到的那一刻就要知道撞得多重：真的疊到才算的話，兩個人的速度已經被擋掉了
     if (pen > (ram ? -0.03 : -0.09) && a.team !== b.team && !pa && !pb && up < .7 && d > 1e-3) { const H = ball.holder === a ? a : ball.holder === b ? b : null; if (H && (H.drib || H.action === 'layup')) { const o = H === a ? b : a, sg = H === a ? 1 : -1, ux = dx / d * sg, uz = dz / d * sg; const vh = H.vel.x * ux + H.vel.z * uz, vo = o.vel.x * ux + o.vel.z * uz; if (H.A.an.act?.air) airBump(H, o, ux, uz, vh - vo); else driveBump(H, o, ux, uz, vh, vo); } }
+    // 貼身前先用腿撐住：快碰到時把往對方衝的速度收掉，不然一格就走四公分，會陷進去再彈出來
+    if(duel && !pa && !pb && d<.98 && d>.05){
+      const cx=dx/d,cz=dz/d,into=(a.vel.x-b.vel.x)*cx+(a.vel.z-b.vel.z)*cz,lim=.45+5*Math.max(0,d-.70),cut=(into-lim)*.5*Math.min(1,dt*30);
+      if(cut>0){const s=a.A.an.sim,t=b.A.an.sim;if(!a.A.an.act){s.vx-=cx*cut;s.vz-=cz*cut;}if(!b.A.an.act){t.vx+=cx*cut;t.vz+=cz*cut;}}
+    }
     if(pen<=0)continue;
     let nx = dx / (d || 1), nz = dz / (d || 1); if (deep > 0 && deep >= circ) { const h = hyp(_sg.x, _sg.z); if (h > 0.035) { nx = _sg.x / h; nz = _sg.z / h; } } if (d < 1e-3) { nx = 1; nz = 0; }
     if (circ > 0 && up < .55 && S.phase === 'live' && S.chargeCD < 0 && a.team !== b.team && contactFoul(a, b, nx, nz)) continue;
@@ -8664,7 +8673,7 @@ function startPickup(p, still) { if (!canAct(p)) return false; const P = planGra
 // 跳的時機不是每次都準：晚跳一拍，手到的時候球已經過去了，只剩下干擾（也比較容易打到手）。
 // 原本一跳幾乎都算得剛剛好，火鍋多到是真實比賽的快兩倍。會蓋火鍋的人比較少跳晚
 function lateJump(p, A) {
-  if (globalThis.NOLJ || isUser(p)) return 0; if (p.lateA !== A) { p.lateA = A; p.lateJ = Math.random() < clamp(0.62 - 0.34 * (p.blk - 0.8), 0.18, 0.66) ? rand(0.055, 0.115) : 0; } return p.lateJ;
+  if (globalThis.NOLJ || isUser(p)) return 0; if (p.lateA !== A) { p.lateA = A; p.lateJ = Math.random() < clamp(0.80 - 0.34 * (p.blk - 0.8), 0.34, 0.84) ? rand(0.07, 0.14) : 0; } return p.lateJ;
 }
 function rimJump(p, sh) {
   const A = sh.act, e = A && A.ev; if (!e || e.rel == null || ball.holder !== sh || !sh.A.an) return false;
@@ -10236,7 +10245,7 @@ function idleResponse(p,free,tired){
 }
 
 // ================= 看得出來的對抗動作：誰在卡位、誰被卡住、誰被撞到踉蹌、誰在背框頂人 =================
-import {setDuel,duelHands,REEL,SWIM} from './duel-stance.js';
+import {setDuel,duelHands,bodyHabit,REEL,SWIM} from './duel-stance.js';
 const slamPulse = t => t < 0 || t > .4 ? 0 : smooth(0, .07, t) * (1 - smooth(.13, .38, t));
 // 被撞到：往 nx,nz 方向踉蹌，k＝0～1 多嚴重
 function startReel(p, nx, nz, k) {
@@ -10250,11 +10259,19 @@ function userSeal(p) {
   for (const o of teams[t]) { const dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, d = hyp(dx, dz); if (d < b && !airborne(o) && distB(o, t) > distB(p, t) + .25 && dx * Math.sin(p.facing) + dz * Math.cos(p.facing) < .1) { b = d; m = o; } }
   return m;
 }
+// 守持球人要蹲多低、站多寬（0–1）：貼近才蹲；已經被過、要轉身追的時候就放開腳步去跑（真人這時改用交叉步）
+function guardLow(p, h) {
+  if (globalThis.NOGS || !h || h.team === p.team || !p.onCourt || p.action || airborne(p) || downed(p) || p.screening || guardOf(h) !== p) return 0;
+  const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, d = hyp(dx, dz), v = speedOf(p); if (d > 3.4) return 0;
+  const face = (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / (d || 1), run = v > .5 ? (p.vel.x * Math.sin(p.facing) + p.vel.z * Math.cos(p.facing)) / v : 0;
+  p.A.an.goal.guardHabit ||= bodyHabit(p);
+  return (1 - smooth(2.2, 3.4, d)) * smooth(-.1, .5, face) * (1 - smooth(1.5, 4, v) * smooth(.45, .85, run)) * (1 - .75 * smooth(4.2, 6.2, v)) * (S.fc ? 1 : .7);
+}
 function readDuels(dt) {
   const live = S.phase === 'live' || S.phase === 'practice', reb = live && !ball.holder && reboundPhase(), H = live ? ball.holder : null, hs = H && H.post && H.drib ? H : null;
   const pq = hs && hs.post.duel; if (pq && pq.bump) { const g = guardOf(hs); if (g && pq.bump > .7) startReel(g, pq.bx, pq.bz, .3 + .55 * (pq.bump - .7)); pq.bump = 0; }
   for (const p of players) {
-    if (!p.A) continue; const an = p.A.an; if (!an.duel && !(live && p.onCourt)) continue;
+    if (!p.A) continue; const an = p.A.an; an.goal.guard = live ? guardLow(p, H) : 0; if (!an.duel && !(live && p.onCourt)) continue;
     let kind = null, o = null, man = null; p.duelMan = null;
     if (p.reel && (p.reel.t += dt) > REEL) p.reel = null;
     // 空中被撞過：落地站不穩，順著被撞的方向踉蹌一兩步
