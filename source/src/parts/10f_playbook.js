@@ -190,7 +190,7 @@ function swingTo(p, d, cd, three) {
 }
 function freeRead(p, d, cd, three) {
   if (p.triT > 0 && p.holdT < 0.3 || d > 9.2 && p.holdT < 0.3) return null; const G_ = lateGame(p.team), c = Math.min(G_.eff, S.trans && S.trans.team === p.team ? 12 : 24), bar = barAt(c) + (d < 3 ? 0 : G_.burn) + moreMove(p, d) + (globalThis.BAR_ || 0) - (p.openT > 0 ? 0.1 : 0), B = bestChoice(p, d, cd, three, teams[p.team]);
-  if (B.v < bar || p.A.bl.fly) return null; if (B.k === 'shoot') { startShot(p); return p.drive; } if (B.k === 'pass' && S.gameT - (p.pasT || -9) > 0.5) { p.pasT = S.gameT; doPass(p, B.q); return p.drive; } return null;
+  if (B.v < bar || p.A.bl.fly) return null; if (B.k === 'shoot') { aiShot(p); return p.drive; } if (B.k === 'pass' && S.gameT - (p.pasT || -9) > 0.5) { p.pasT = S.gameT; doPass(p, B.q); return p.drive; } return null;
 }
 // 電腦持球時照戰術做決定。回傳 null＝這一刻照平常的判斷
 function bookHandler(p, d, cd, three) {
@@ -201,7 +201,7 @@ function bookHandler(p, d, cd, three) {
   const bar = K.thr + moreMove(p, d) + (wait_ ? 0.22 : 0) - (st.last ? 0.08 : 0) - smooth(12, 5, lateGame(p.team).eff) * 0.22 + lateGame(p.team).burn, B = bestChoice(p, d, cd, three, mates);
   p.decT = used || st.drive ? 0.1 : p.decT;
   if (B.k === 'pass' && B.v > bar && !p.A.bl.fly) { doPass(p, B.q); return p.drive; }
-  if (B.k === 'shoot' && B.v > bar) { startShot(p); return p.drive; }
+  if (B.k === 'shoot' && B.v > bar) { aiShot(p); return p.drive; }
   if (st.pass) { const q = K.who[st.pass], g = hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z), w = place(K, K.at[st.pass]); if (st.hand ? g < 1.5 : (nearTo(q, w, 1.4) || setT > 0.8) && laneClear(p, q) && !q.action) { doPass(p, q, st.hand ? 6 : 12.5); return p.drive; } if (st.hand) { p.drive = { x: p.pos.x, z: p.pos.z, spd: 0.2 }; return p.drive; } }
   if (st.post) { if (!p.post) enterPost(p); return null; }
   const dv = driveWorth(p, d) + (starOf(p.team) === p ? 0.12 : 0), F = p.drvF || {}, free_ = used || st.drive || st.iso || st.last || K.i === K.P.steps.length - 1, hot = d > 2.2 && dv > Math.max(bar - 0.1, B.v) && (free_ || F.front < 0.2 && F.a < 0.55 && cd > 0.9);   // 戰術還在跑的時候，只有前面真的空了才自己切

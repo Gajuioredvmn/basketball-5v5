@@ -42,7 +42,7 @@ const court={S:{gameT:5,clock:25,shotClock:12},teams:[[]],smart:()=>true,
   nearestOpp:()=>[{},1],distB:()=>4,isThreeSpot:()=>false,basketX:()=>12.725,
   clubAI:()=>({}),roomAtRelease:()=>1,shotProb:()=>.45,airborne:()=>false,canFeed:()=>true,
   inFront:()=>true,hyp:Math.hypot,mateChance:(p,t)=>t.value,
-  startShot:(p,read)=>read,doPass:()=> 'pass'};
+  startShot:(p,read)=>read,aiShot:(p,read)=>read,doPass:()=> 'pass'};
 const choose=runInNewContext(src.slice(decision,src.indexOf('\n}',decision)+2)+'\nshootOrShare',court);
 const guard={team:0,holdT:.5,pos:{x:8.725,z:0},vel:{x:0,z:0},pass:1,A:{bl:{}}};
 const wing={team:0,pos:{x:7,z:4},value:1.14};

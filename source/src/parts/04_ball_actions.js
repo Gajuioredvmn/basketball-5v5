@@ -475,6 +475,7 @@ function shotRead(p) {
 }
 function startShot(p, read = shotRead(p), cut = null, post = null) {
   if (!canAct(p) || ball.holder !== p) return;
+  if (globalThis.SQL && (!p.sq || S.gameT - p.sq.t > 1.6)) { const d0 = distB(p), L = opp(p).map(q => [hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z), eta(q, p.pos.x, p.pos.z, 0.7), ((p.pos.x - q.pos.x) * q.vel.x + (p.pos.z - q.pos.z) * q.vel.z) / (hyp(q.pos.x - p.pos.x, q.pos.z - p.pos.z) || 1), q.H]).sort((a, b) => a[1] - b[1]), B0 = toRim(p); p.sq = { t: S.gameT, d: d0, three: isThreeSpot(p.pos.x, p.pos.z, p.team), c: nearestOpp(p)[1], e: L[0][1], e2: L[1][1], cl: L[0][2], v: speedOf(p), to: p.vel.x * B0.x + p.vel.z * B0.z, room: roomAtRelease(p), sc: S.shotClock, h: p.holdT, role: p.role, sk: p.three, sh: p.shoot, drib: p.drib ? 1 : 0, post: p.post ? 1 : 0, read: read || '', crowd: laneCrowd(p), H: p.H, oH: L[0][3], trap: p.A.bl.fly ? 1 : 0 }; }
   // A post dribble can still be on the floor when the shot button
   // goes down. Capture the requested shoulder now. Releasing the stick
   // during the bounce must not turn the hook into a turnaround jumper.
